@@ -3872,3 +3872,9 @@ are `AssetRef`s where they were path strings, and both types lose `operator==`. 
 is `PartitionProbeResidency`, and `ProbeVolumeSet::AddVolumes` returns nothing: a volume that finds no slot waits. The cooked
 manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
 `.sworld` files, saves and the wire do not change.
+
+## v204
+
+**A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
+value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
+surface at the squares' corners. No type changes size, and no save, wire or cooked format changes.

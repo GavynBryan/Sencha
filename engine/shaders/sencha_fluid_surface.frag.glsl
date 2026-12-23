@@ -18,6 +18,7 @@
 // From sencha_fluid_surface.vert.glsl.
 layout(location = 7) flat in float inEyeAbove;
 layout(location = 8) in vec3 inSwellLean;
+layout(location = 9) in vec3 inCornerDiffuse;
 
 layout(location = 0) out vec4 outColor;
 
@@ -96,17 +97,24 @@ vec3 AmbientToward(vec3 direction)
     return max(SampleProbeAmbient(inWorldPos, direction, sky), vec3(max(frame.MinAmbient, 0.0)));
 }
 
-struct SurfaceLight
+// How much the surface shows of the light on it: of the diffuse light, by colour, and of the highlights.
+struct LightWeights
 {
     vec3 Diffuse;
-    vec3 Highlight;
+    float Highlight;
 };
 
-// `toEye` is on the surface's upper side, where the lights are.
-SurfaceLight LightFromAbove(vec3 up, vec3 rippled, vec3 toEye)
+// `colour` with the lights added, but for what `inCornerDiffuse` holds. Every light goes straight into `colour`,
+// for the reason in docs/renderer/material-shaders.md, "What is held through the lights". `toEye` is on the
+// surface's upper side, where the lights are.
+vec3 AddLights(vec3 colour, LightWeights weights, vec3 up, vec3 rippled, vec3 toEye)
 {
     float exponent = exp2(mix(11.0, 1.0, clamp(pushData.RoughnessFactor, 0.0, 1.0)));
-    SurfaceLight result = SurfaceLight(AmbientToward(up), vec3(0.0));
+    // Past this a highlight has under 2^-24 of its brightest: too little to see even close under a bright lamp.
+    float faintestCosine = exp2(-24.0 / exponent);
+    // What a surface mirrors turns by twice the angle the surface does.
+    float faintestMirroredCosine = 2.0 * faintestCosine * faintestCosine - 1.0;
+    vec3 mirrorward = reflect(-toEye, rippled);
     vec3 shadowed = inWorldPos + (rippled - up * dot(rippled, up)) * SHADOW_METRES;
     uint count = min(frame.LightCount, MAX_LIGHTS);
     for (uint i = 0u; i < count; ++i)
@@ -114,13 +122,18 @@ SurfaceLight LightFromAbove(vec3 up, vec3 rippled, vec3 toEye)
         GpuLight light = frame.Lights[i];
         CONTINUE_UNLESS_LIGHT_LIVE(light, false);
         CONTINUE_UNLESS_LIGHT_IN_RANGE(light, inWorldPos)
-        float visibility = ResolveSingleShadowVisibility(light, shadowed, up);
-        DirectLightTerms terms =
-            EvaluateDirectLight(light, inWorldPos, rippled, toEye, 0.0, exponent, visibility);
-        result.Diffuse += terms.Diffuse * terms.Radiance;
-        result.Highlight += terms.Diffuse * terms.Specular * terms.Radiance;
+        bool litAtCorners = IsLitAtCorners(light);
+        vec3 toLight = light.PositionRange.xyz - inWorldPos;
+        if (litAtCorners && dot(mirrorward, toLight) < faintestMirroredCosine * length(toLight))
+            continue;
+        ArrivingLight arriving = LightArriving(light, inWorldPos);
+        vec3 irradiance = arriving.Radiance * WrappedDiffuse(dot(rippled, arriving.Toward), 0.0)
+                        * ResolveSingleShadowVisibility(light, shadowed, up);
+        vec3 diffuseWeight = litAtCorners ? vec3(0.0) : weights.Diffuse;
+        float highlight = HighlightStrength(rippled, arriving.Toward, toEye, exponent);
+        colour += irradiance * (diffuseWeight + weights.Highlight * highlight);
     }
-    return result;
+    return colour;
 }
 
 // Where what stands behind it comes within the foam's depth of the surface, with a ragged edge.
@@ -151,8 +164,6 @@ void main()
     vec3 rippled = normalize(up + inSwellLean + drifting + waves);
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
 
-    // All that needs no light comes first, so that little is held through the loop over the lights:
-    // docs/renderer/material-shaders.md, "What is held through the lights".
     SeenThrough behind = SeeThrough(rippled - up * dot(rippled, up), toEye, above);
     // Seen from below, what is behind the surface is air.
     float hidden = above ? pushData.BaseColor.a * (1.0 - exp(-behind.Metres / ClearMetres())) : 0.0;
@@ -165,17 +176,17 @@ void main()
     float reflected = above ? SchlickReflectance(cosine) : ReflectanceFromBelow(cosine);
     float coverage = 1.0 - (1.0 - hidden) * (1.0 - reflected);
 
-    SurfaceLight light = LightFromAbove(up, rippled, toEyeAbove);
-    vec3 fluid = pushData.BaseColor.rgb * light.Diffuse;
     vec3 mirrorward = reflect(-toEye, rippled);
-    vec3 mirrored = above ? AmbientToward(mirrorward) : fluid * FluidLightToward(dot(mirrorward, up));
+    // The fluid's own colour is seen through the surface from above, and mirrored by it from below.
+    float fluidShown = above ? hidden * (1.0 - reflected) : reflected * FluidLightToward(dot(mirrorward, up));
+    vec3 roomMirrored = above ? AmbientToward(mirrorward) * reflected : vec3(0.0);
+    LightWeights weights = LightWeights(mix(pushData.BaseColor.rgb * fluidShown, vec3(1.0), foam), 1.0 - foam);
 
-    vec3 colour = fluid * hidden * (1.0 - reflected) + mirrored * reflected + light.Highlight;
     // Blending leaves this much of what is straight behind, blended surfaces there included, so what is
     // seen instead goes on as the difference.
-    colour += behind.Change * (1.0 - coverage);
-    colour = mix(colour, light.Diffuse, foam);
-    coverage = mix(coverage, 1.0, foam);
+    vec3 seenBent = behind.Change * (1.0 - coverage);
+    vec3 colour = (roomMirrored + seenBent) * (1.0 - foam) + (AmbientToward(up) + inCornerDiffuse) * weights.Diffuse;
+    colour = AddLights(colour, weights, up, rippled, toEyeAbove);
     // Already weighed by coverage, so nothing more is.
-    outColor = MeshOutput(vec3(0.0), colour, coverage);
+    outColor = MeshOutput(vec3(0.0), colour, mix(coverage, 1.0, foam));
 }

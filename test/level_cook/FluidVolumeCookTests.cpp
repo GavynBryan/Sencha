@@ -186,9 +186,6 @@ TEST_F(FluidVolumeCookTest, TheSurfaceIsCutAsFinelyAsItsVolumeAsks)
     EXPECT_GE(triangles(result), 2 * 24u) << "four metres by six, in squares of a metre";
     EXPECT_TRUE(result.Diagnostics.empty());
 
-    Entities().TryGet<FluidVolume>(pool)->SurfaceCell = 0.0f;
-    EXPECT_EQ(triangles(Cook()), 2u);
-
     Entities().TryGet<FluidVolume>(pool)->SurfaceCell = 0.01f;
     result = Cook();
     EXPECT_TRUE(result.Success) << result.Error;

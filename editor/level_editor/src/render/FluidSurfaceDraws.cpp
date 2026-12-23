@@ -43,7 +43,8 @@ namespace
 
     bool IsStillOnItsGrid(const FluidSurfaceDraws::Surface& drawn, const Vec3d& position)
     {
-        return drawn.Cell <= 0.0f || MovesByWholeCells(position - drawn.CutAt, drawn.From.Up, drawn.Cell);
+        const bool wasRefused = !drawn.Baked.Handle.IsValid();
+        return wasRefused || MovesByWholeCells(position - drawn.CutAt, drawn.From.Up, drawn.Cell);
     }
 }
 

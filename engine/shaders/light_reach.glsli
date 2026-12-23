@@ -57,6 +57,23 @@ float LightAttenuation(GpuLight light, vec3 lightDirection, float distanceToLigh
          / (distanceToLight * distanceToLight + 1e-4);
 }
 
+// A light at a point, before any shadow.
+struct ArrivingLight
+{
+    vec3 Toward; // the light, a unit vector
+    float Attenuation;
+    vec3 Radiance;
+};
+
+ArrivingLight LightArriving(GpuLight light, vec3 worldPosition)
+{
+    vec3 toLight = light.PositionRange.xyz - worldPosition;
+    float distanceToLight = length(toLight);
+    vec3 toward = toLight / max(distanceToLight, 1e-4);
+    float attenuation = LightAttenuation(light, toward, distanceToLight);
+    return ArrivingLight(toward, attenuation, light.ColorIntensity.rgb * (light.ColorIntensity.w * attenuation));
+}
+
 // `wrap` carries the light round past the edge its cosine would stop at.
 float WrappedDiffuse(float cosine, float wrap)
 {
