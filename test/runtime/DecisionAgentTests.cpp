@@ -562,10 +562,14 @@ TEST(DecisionAgents, HowLongItsOptionHasRunStartsAgainWithAnotherOption)
 {
     DecisionAgentWorld world;
     world.Profile.DecisionSeconds = 0.0f;
+    AbilityDefinition waits;
+    waits.Phases.emplace_back();
+    for (const std::string_view ability : { kActAbility, kIdleAbility })
+        (void)world.Entities.GetResource<AbilityRegistry>().Define(ability, waits);
     const EntityId agent = world.Agent();
-    world.Step(60);
+    world.StepWithAbilities(60);
     EXPECT_NEAR(world.Decisions.OptionSeconds(agent).value_or(0.0f), 1.0f, 0.05f);
     world.Mood.Eager = 0.0f;
-    world.Step(2);
+    world.StepWithAbilities(2);
     EXPECT_LT(world.Decisions.OptionSeconds(agent).value_or(1.0f), 0.1f);
 }
