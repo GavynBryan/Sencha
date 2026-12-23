@@ -475,7 +475,6 @@
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
 127	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
 49	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
-16	engine/src/participant_spawn/ParticipantBodySpawns.cpp	ParticipantBodySpawns::Settle
 18	engine/src/particles/ParticleEffect.cpp	Appearance
 21	engine/src/particles/ParticleEffect.cpp	Emission
 26	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::FindApertures
@@ -492,7 +491,6 @@
 17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile
 18	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::SyncToPhysics
 21	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
-18	engine/src/physics/SensorOverlaps.cpp	SensorOverlaps::Commit
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState

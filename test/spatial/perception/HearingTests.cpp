@@ -3,50 +3,15 @@
 // stages a stimulus through perception.stimulus.
 
 #include <authored/AuthoredApi.h>
-#include "PerceptionHarness.h"
+#include "HearingHarness.h"
 
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <perception/HearingSensor.h>
-#include <perception/ObservationMemory.h>
 #include <perception/ObservationMemorySystem.h>
 #include <perception/PerceptionStimuli.h>
 #include <world/SimulationAuthority.h>
-
-namespace
-{
-    struct HearingHarness : PerceptionHarness
-    {
-        HearingHarness()
-        {
-            Entities.RegisterComponent<HearingSensor>();
-            Entities.RegisterComponent<ObservationMemory>();
-        }
-
-        EntityId Ear(const Vec3d& position, float sensitivity = 1.0f)
-        {
-            const EntityId entity = Entities.CreateEntity();
-            Entities.AddComponent<WorldTransform>(entity, WorldTransform{ Transform3f(position, Quatf::Identity(), Vec3d::One()) });
-            Entities.AddComponent<HearingSensor>(entity, HearingSensor{ .Sensitivity = sensitivity, .EarOffset = Vec3d::Zero() });
-            return entity;
-        }
-
-        const Observation* Heard(EntityId observer, EntityId subject) const
-        {
-            const PerceptionSenses* senses = Entities.TryGetResource<PerceptionSenses>();
-            return senses != nullptr ? Frame().Find(observer, senses->Hearing, subject) : nullptr;
-        }
-
-        std::size_t HeardCount(EntityId observer) const
-        {
-            const PerceptionSenses* senses = Entities.TryGetResource<PerceptionSenses>();
-            const SenseScan* scan = Frame().ScanOf(observer, senses->Hearing);
-            return scan != nullptr ? scan->Count : 0;
-        }
-    };
-}
 
 TEST(Hearing, ReachesEarsWithinTheRadiusTimesTheirSensitivity)
 {
@@ -115,6 +80,32 @@ TEST(Hearing, EachSoundKeepsItsKindWhenOneSourceMakesSeveral)
     EXPECT_TRUE(tags.IsDescendantOf(heard[0].Kind, tags.FindTag("sound.gunshot")));
     EXPECT_EQ(heard[1].Kind, footstep);
     EXPECT_FALSE(heard[2].Kind.IsValid());
+}
+
+TEST(Hearing, SoundsOfOneTickAreHeardInTheOrderTheyWereMadeHoweverLoud)
+{
+    HearingHarness harness;
+    const EntityId runner = harness.Entities.CreateEntity();
+    const EntityId ear = harness.Ear(Vec3d(2, 0, 0));
+    for (const float radius : { 4.0f, 20.0f, 10.0f })
+        ASSERT_TRUE(StagePerceptionStimulus(harness.Entities, { .Source = runner, .Radius = radius }));
+    harness.Step();
+    const SenseScan* scan = harness.Frame().ScanOf(ear, harness.Entities.GetResource<PerceptionSenses>().Hearing);
+    ASSERT_NE(scan, nullptr);
+    const std::span<const Observation> heard = harness.Frame().ObservationsOf(*scan);
+    ASSERT_EQ(heard.size(), 3u);
+    EXPECT_NEAR(heard[0].Confidence, 0.5f, 1e-5f);
+    EXPECT_NEAR(heard[1].Confidence, 0.9f, 1e-5f);
+    EXPECT_NEAR(heard[2].Confidence, 0.8f, 1e-5f);
+}
+
+TEST(Hearing, WhatAnObserverDidToItselfIsNotHeard)
+{
+    HearingHarness harness;
+    const EntityId clumsy = harness.Ear(Vec3d::Zero());
+    ASSERT_TRUE(StagePerceptionStimulus(harness.Entities, { .Source = clumsy, .Only = clumsy }));
+    harness.Step();
+    EXPECT_EQ(harness.HeardCount(clumsy), 0u);
 }
 
 TEST(Hearing, AClientStagesNothing)

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -51,6 +52,16 @@ struct AcousticMix
         ->Route;
 }
 
+// How far off, with nothing in the way, a sound would be as loud as the loudest of these. What hears by a reach in
+// metres hears what seems no farther than that.
+[[nodiscard]] inline float SeemsAsFarAs(std::span<const AcousticArrival> arrivals)
+{
+    float least = std::numeric_limits<float>::infinity();
+    for (const AcousticArrival& arrival : arrivals)
+        least = std::min(least, SeemsAsFarAs(arrival.Route.Metres, arrival.Route.Loss.Decibels));
+    return least;
+}
+
 // `gainAt(metres)` is how loud the sound is that far off with nothing in the way, and what is in the
 // way never makes it louder. `here` is the position the query stood at.
 template <typename GainAt>
@@ -84,7 +95,11 @@ class AcousticQuery
 public:
     // The position every Ask is about, until the next call. It can be the one who hears or the
     // sound, whichever is asked about more often.
-    void StandAt(const AcousticZones& zones, const Vec3d& position) { Walk.StandAt(zones, position); }
+    // Sound is not followed round corners through openings farther than `mostMetres`.
+    void StandAt(const AcousticZones& zones, const Vec3d& position, float mostMetres = AcousticWalk::kMostMetres)
+    {
+        Walk.StandAt(zones, position, mostMetres);
+    }
 
     // Every way sound goes between there and `other`: Direct or Through, and then at most
     // AcousticWalk::kMostRoutes Around, after Direct only those through world links. Good until the next call.

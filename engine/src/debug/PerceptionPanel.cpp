@@ -55,7 +55,11 @@ void PerceptionPanel::DrawContents()
     ImGui::Text("seen %u  blocked %u  out of range %u  outside cone %u  untested %u", stats.Seen,
                 stats.Blocked, stats.OutOfRange, stats.OutsideCone, stats.Untested);
     ImGui::Text("rays %u  partial scans %u", stats.Raycasts, stats.PartialScans);
-    ImGui::Text("stimuli %u  heard %u", Perception.LastStimuli(), Perception.LastHeard());
+    const HearingStats& hearing = Perception.LastHearingStats();
+    ImGui::Text("ears %u  stimuli %u  heard %u", hearing.Sensors, hearing.Stimuli, hearing.Heard);
+    ImGui::Text("walks %u of %u  questions %u of %u  unasked %u  partial scans %u", hearing.Walks,
+                HearingStats::kMostWalks, hearing.Questions, HearingStats::kMostQuestions, hearing.Unasked,
+                hearing.PartialScans);
 
     const PerceptionFrame* frame = Entities.TryGetResource<PerceptionFrame>();
     const EntityId selected = Perception.SelectedObserver();
