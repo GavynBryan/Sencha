@@ -1,5 +1,7 @@
 #pragma once
 
+#include <assets/static_mesh/MeshGeometry.h>
+#include <assets/static_mesh/MeshTriangles.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 #include <render/static_mesh/StaticMeshHandle.h>
@@ -7,12 +9,19 @@
 class LoggingProvider;
 class StaticMeshCache;
 
+// What LoadStaged hands to a commit.
+struct StagedStaticMesh
+{
+    MeshGeometry Geometry;
+    MeshTriangles Triangles; // empty without a cache to keep them
+};
+
 //=============================================================================
 // StaticMeshAssetLoader
 //
 // Staged-load contract for .smesh (docs/assets/pipeline.md, Decision C).
-// Stage: bytes -> MeshGeometry (the static path rejects a skinned file).
-// Commit: GPU upload via StaticMeshCache. Payload type: MeshGeometry.
+// Stage: bytes -> StagedStaticMesh (the static path rejects a skinned file).
+// Commit: GPU upload via StaticMeshCache.
 // Skinned meshes are a distinct asset type (SkinnedMeshAssetLoader).
 //=============================================================================
 class StaticMeshAssetLoader final : public IAssetStager
@@ -35,6 +44,9 @@ public:
     [[nodiscard]] bool CommitReload(AssetStaging&& staged);
 
 private:
+    // The staged mesh, or null after logging why it cannot be committed.
+    [[nodiscard]] StagedStaticMesh* CommittableIn(AssetStaging& staged) const;
+
     Logger& Log;
     StaticMeshCache* Cache = nullptr;
 };

@@ -60,7 +60,12 @@ mask's width. The cap is enforced at cook, serialize, load, and upload, and a
 
 `StaticMeshCache::ReloadInPlace` swaps geometry on a resident entry, keeping the
 slot, generation, refcount, and handle, and retires the old GPU buffers through
-the deletion queue.
+the deletion queue. `ReloadCount` goes up, which is how whoever cut something from
+the mesh knows it is out of date.
+
+Beside the buffers the cache keeps each loaded mesh's triangles in main memory
+(`Triangles`), for cutting decals from while the game runs
+([decals.md](decals.md#the-triangles-a-mesh-keeps)).
 
 ## Materials
 

@@ -1,7 +1,8 @@
 #include <render/ViewScratchNeeds.h>
 
 #include <graphics/GpuFrameScratch.h>
-#include <render/pass/MeshForwardPass.h>
+#include <render/MeshInstanceData.h>
+#include <render/MeshViewUniforms.h>
 
 #include <algorithm>
 #include <ranges>
@@ -57,6 +58,7 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
         CombinedNeed(needs.Essential, BlendedScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
 
     needs.Optional = DecalScratchNeed(view.Queue.Decals().size());
+    // The last billboard reads a record past it as its next. The pass's view block shares the Optional pool.
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
     needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] +=
         (particles > 0 ? ViewBlockBytes(uniformAlignment) : 0)
