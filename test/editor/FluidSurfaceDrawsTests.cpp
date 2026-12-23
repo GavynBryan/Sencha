@@ -99,6 +99,7 @@ TEST_F(FluidSurfaceDrawsTest, AVolumeTheCookWouldRefuseDrawsNoSurface)
     Place(pool, tilted);
     EXPECT_TRUE(Refresh());
     EXPECT_FALSE(Draws.Surfaces()[0].Baked.Handle.IsValid());
+    EXPECT_FALSE(Refresh()) << "it is not tried again until something changes";
 }
 
 TEST_F(FluidSurfaceDrawsTest, ASurfaceGoesWithItsFluidAndWithItsVisibilityInGame)

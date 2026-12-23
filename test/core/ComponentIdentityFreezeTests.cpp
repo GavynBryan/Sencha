@@ -135,10 +135,14 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.net_spawn_prefab",              0x83F9926C441E229Bull },
     { "sencha.net_participant_identity",      0xE57E247501B6AB85ull },
     { "SoundBlocker",                         0x477635D61118FCBEull },
+    { "AcousticRoom",                         0xAD66A623E847B1B1ull },
+    { "AcousticEdge",                         0x162138D610C1DABBull },
 };
 
 constexpr FrozenSerializer kFrozenSerializers[] = {
     { "AbilityGrants",       0xED200FDB07495669ull, MakeFourCC('A','B','G','R'), 0x2BD2B28870E6133Aull },
+    { "AcousticEdge",        0x162138D610C1DABBull, MakeFourCC('A','C','E','D'), 0x6074171723AECDE3ull },
+    { "AcousticRoom",        0xAD66A623E847B1B1ull, MakeFourCC('A','C','R','M'), 0xCFE9963A169AB4D4ull },
     { "AimOrigin",           0x15FDEA7DFC8BE3DDull, MakeFourCC('A','I','M','O'), 0x9EC0B639A8AFC9ACull },
     { "AimFacing",           0xA70764228D1A908Dull, MakeFourCC('A','I','M','F'), 0x141188942D7459D8ull },
     { "AppliedEffects",      0xE27A50938E1A35B3ull, MakeFourCC('A','E','F','X'), 0x129283A64B3BC0A4ull },

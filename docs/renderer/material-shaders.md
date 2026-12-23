@@ -83,7 +83,11 @@ vertices can bend.
 On an Intel GPU a shader runs on 16 pixels at once when its values fit the registers and on 8 when they
 do not, with nothing said. The loop over the lights is where most is held. A shader that finishes what needs
 no light before that loop holds less: ordering `sencha.fluid_surface` so took it from 2.49 to 1.72 ms with the
-same picture. `INTEL_DEBUG=fs` with `MESA_SHADER_CACHE_DISABLE=true` prints the widths a shader compiled at.
+same picture. Where what is shown is a plain sum over the lights, work out beforehand how much of each kind of
+light is shown and add every light straight to the colour, so that the loop holds one colour and not one for each
+kind. Most of what a light costs can be deciding that it adds nothing, so decide it first, by the cheapest test that
+never rejects a light whose part could be seen. `INTEL_DEBUG=fs` with `MESA_SHADER_CACHE_DISABLE=true` prints the
+widths a shader compiled at.
 
 ## The engine's own
 

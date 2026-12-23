@@ -16,7 +16,7 @@ fluid.
 A brush draws it. **Make Fluid Volume** in Kyusu gives a brush `volume`, `volume_sensor`
 and `fluid_volume`; the cook gives the volume's entity a `StaticMesh` of the brush's level
 top, in the material painted there (`document/FluidSurfaceCook.h`), cut into squares whose corners waves
-move. `surface_cell` is how many metres across they are, 0.5 unless changed and 0 for none. The squares lie on lines
+move. `surface_cell` is how many metres across they are, 0.5 unless changed and from 0.1 to 4. The squares lie on lines
 fixed in the world, so volumes set side by side meet corner to corner, and a surface with the area of
 more than 65536 is cut into wider ones, with a warning. It casts no shadow,
 and the light bakes do not see it. A brush whose "Visible in game" is off holds fluid and
@@ -45,6 +45,10 @@ so is the room above from below. The shader reads a copy of the opaque scene for
 such a surface in view pays for once; `render.refraction` off leaves the copy out and the view through the
 surface straight, as it always is in a linked view and in Kyusu's viewports. A blended surface under the fluid, such as
 glass, shows through it and is not bent.
+
+Lights are worked out in two places. The diffuse light of one without a shadow is worked out at the squares'
+corners and blended across them, which is what lets a pool have many lamps cheaply. The swell shades it and the
+ripples do not. Its glint is worked out for each pixel, ripples and all, and so is all the light of one with a shadow.
 
 The swell and the ripples are placed by world position, so the surfaces of volumes set side by side join.
 
@@ -199,6 +203,8 @@ prop, are never replicated or saved, and never change the simulation.
   sensor, so a volume that rises is one that moves up.
 - A wave shorter than two squares of the surface is not in its shape, only in its shading. An outlined volume's
   outline is drawn around the level surface.
+- A lamp without a shadow that is nearer the surface than a square is wide lights it more softly than it would a floor,
+  and one whose light falls wholly between the squares' corners leaves only its glint. A smaller `surface_cell` helps.
 - Waves do not stop at the fluid's edge, so one there rises past the wall it meets, or sinks and shows the wall.
 - A wave seen from so low that it hides another's near side is drawn over it, and the two blend.
 - Two volumes side by side with different `surface_cell` do not meet corner to corner, and waves open slits there.

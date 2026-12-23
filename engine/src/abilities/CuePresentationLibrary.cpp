@@ -6,8 +6,10 @@
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <gameplay_tags/TagRows.h>
 
 #include <format>
+#include <optional>
 
 namespace
 {
@@ -57,13 +59,13 @@ std::vector<CuePresentationLibrary::SurfaceRow> CompileSurfaceRows(const CuePres
     std::vector<CuePresentationLibrary::SurfaceRow> rows;
     for (const CueSurfaceRow& row : entry.BySurface)
     {
-        const GameplayTagId surface = row.Surface.empty() ? GameplayTagId{} : environment.Tags->FindTag(row.Surface);
-        if (!row.Surface.empty() && !surface.IsValid())
+        const std::optional<GameplayTagId> surface = FindTagOfRow(*environment.Tags, row.Surface);
+        if (!surface)
         {
             errors.push_back(std::format("{} {}: no gameplay tag '{}'", path, entry.Key, row.Surface));
             continue;
         }
-        rows.push_back({ surface, CompileAll(row.Once, VerbKind::Instant, environment, errors) });
+        rows.push_back({ *surface, CompileAll(row.Once, VerbKind::Instant, environment, errors) });
     }
     return rows;
 }

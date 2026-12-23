@@ -15,8 +15,6 @@
 class RoomEffect
 {
 public:
-    static constexpr float kLongestEchoSeconds = 1.0f; // a wall 170 m away
-
     explicit RoomEffect(float sampleRate);
 
     void SetRoom(const RoomSound& room);

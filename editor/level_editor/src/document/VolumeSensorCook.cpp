@@ -2,14 +2,26 @@
 
 #include "brush/BrushBoxFit.h"
 #include "brush/BrushEvaluation.h"
+#include "document/BrushComponents.h"
 #include "document/EditorScene.h"
+
+#include <ecs/World.h>
+#include <world/registry/Registry.h>
 
 #include <format>
 #include <vector>
 
-std::optional<Collider> CookVolumeSensor(const EditorScene& scene, EntityId entity, std::string& reason)
+bool CooksToSensor(const EditorScene& scene, EntityId entity)
 {
-    const BrushEvaluated* evaluated = scene.TryGetBrushPieces(entity, BrushEvaluationPolicy::Cook());
+    return scene.TryGetBrush(entity) != nullptr
+        && scene.GetRegistry().Components.HasComponent<VolumeSensor>(entity)
+        && scene.IsEntityEffectivelyVisible(entity);
+}
+
+std::optional<Collider> CookVolumeSensor(const EditorScene& scene, EntityId entity,
+                                         const BrushEvaluationPolicy& policy, std::string& reason)
+{
+    const BrushEvaluated* evaluated = scene.TryGetBrushPieces(entity, policy);
     const Transform3f* world = scene.TryGetWorldTransform(entity);
     if (evaluated == nullptr || world == nullptr)
     {
