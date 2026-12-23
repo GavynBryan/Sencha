@@ -25,6 +25,15 @@ once for the wish, once for gravity and once for the link they may cross, each s
 
 ## Measured
 
-- **Where they end:** equal to the bit, 1000 characters after 600 ticks, against main at 78bbf9557 (`dev`).
-- **Time and instructions:** not yet. To be run on an idle machine from the `profile` preset, before and after,
-  three times each.
+2026-12-23, `profile` preset (-O3), one pinned core, the build lock held and the machine otherwise idle, before
+and after in turn, three times each. Before is main at 2047ebd0a; after is f76a004b2.
+
+| 1000 characters, 600 ticks | Before | After | Change |
+|---|---|---|---|
+| Median tick, ms (middle of three) | 1.014 | 1.038 | +0.024 |
+| Whole run, ms (middle of three) | 609.2 | 623.6 | +2.4% |
+| Instructions, millions | 7272.1 | 7338.1 | +0.9% |
+
+- **What it comes to:** about 110 instructions and 25 ns a character a tick. The instruction counts repeat to within
+  1200 of seven billion. The slowest run before and the fastest after are 0.5% apart, so the time is less certain.
+- **Where they end:** equal to the bit in all six runs.
