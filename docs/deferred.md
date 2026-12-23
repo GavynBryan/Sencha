@@ -3284,6 +3284,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   refuse the route by name first. A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.
 
+## Room to walk, not only to fit
+
+- **What:** `CharacterHasRoomAt` says whether a capsule fits, less `ApertureTolerance::CapsuleRoom` at each end, and
+  adds none of the skin the mover needs clear above and below to walk. Rising from a crouch asks for it on top
+  (`HasRoomToRise`). Coming out of a link, out of a seat and out of the water onto a ledge do not, so under a
+  ceiling less than 4 cm higher than the character each could leave them standing and unable to walk.
+- **Where:** `movement/CharacterRoom.cpp`; `LinkTraversal.cpp`, `SwimLocomotion.cpp` and `RoomToStepOut` ask it.
+- **Trigger:** a level with a ceiling that close to a character's height at one of those places. Then
+  `CharacterRoom` answers "room to walk" itself and the crouch uses it.
+- **Consumer:** that level.
+
 ## Swimming on a wall
 
 - **What:** someone whose up is not the World's floats along their own up, so in a pool they come out of its
