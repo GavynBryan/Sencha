@@ -203,8 +203,6 @@
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
 22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
 16	editor/level_editor/src/render/IrradianceVolumeRenderer.cpp	IrradianceVolumeRenderer::DrawViewport
-22	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::BuildMeshQueue
-19	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::EmitPreviewQueue
 20	editor/level_editor/src/render/SceneWireframeRenderer.cpp	SceneWireframeRenderer::DrawWireframe
 26	editor/level_editor/src/render/SelectionRenderer.cpp	SelectionRenderer::DrawViewport
 16	editor/level_editor/src/render/VolumeRenderer.cpp	VolumeRenderer::DrawViewport

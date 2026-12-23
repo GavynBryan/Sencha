@@ -66,6 +66,7 @@ SceneRenderQueueBuilder::SceneRenderQueueBuilder(AssetSystem& assets,
     , Logging(logging)
     , Log(logging.GetLogger<SceneRenderQueueBuilder>())
     , FluidSurfaces(bakes)
+    , Decals(bakes, meshes, materials)
 {
 }
 
@@ -76,14 +77,11 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
     const EditorScene& scene = document.GetScene();
     const bool changed = Draws.Refresh(scene, Bakes, document.GetDefaultMaterial());
     const bool surfacesChanged = FluidSurfaces.Refresh(scene, document.GetDefaultMaterial());
-    if (changed || surfacesChanged || EmittedVersion != Draws.Version())
-    {
-        EmitBrushQueue();
+    const bool brushesChanged = changed || surfacesChanged || EmittedVersion != Draws.Version();
+    const std::vector<DecalPlacement> decals = VisibleDecalsOf(document);
+    if (brushesChanged)
         RebuildBrushCasters(document);
-        EmittedVersion = Draws.Version();
-    }
-    const bool preview = PreviewEnabled && PreviewRegistry != nullptr;
-    if (preview)
+    if (CompiledViewShowing())
     {
         // The cooked snapshot replaces both solid queues: cells carry the
         // atlas, and placements carry their cooked scale/bias. Live geometry
@@ -94,7 +92,15 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
         PlacedMeshes.Sort();
     }
     else
+    {
         BuildMeshQueue(document, outlines);
+        const bool brushDecalsChanged = Decals.Refresh(document, decals, Draws, ShownMeshes);
+        Decals.EmitOnPlacedMeshes(PlacedMeshes);
+        PlacedMeshes.Sort();
+        if (brushesChanged || brushDecalsChanged)
+            EmitBrushQueue();
+        EmittedVersion = Draws.Version();
+    }
     BuildLights(document);
     BuildShadowCasters(document);
 
@@ -116,8 +122,17 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
             });
     }
 
+    uint64_t decalsHash = kFnv1aOffsetBasis;
+    for (const DecalPlacement& decal : decals)
+    {
+        HashFnv1aValue(decalsHash, decal.Material.ToToken());
+        HashFnv1aValue(decalsHash, decal.Box);
+        HashFnv1aValue(decalsHash, decal.Order);
+    }
+
     CurrentDocHash = Draws.ContentDigest() ^ (LightsHash * 0x9E3779B97F4A7C15ull)
-        ^ (probeVolumesHash * 0xC2B2AE3D27D4EB4Full);
+        ^ (probeVolumesHash * 0xC2B2AE3D27D4EB4Full)
+        ^ (decalsHash * 0x165667B19E3779F9ull);
     PreviewStale = PreviewRegistry != nullptr && (PreviewUnverified || CurrentDocHash != PreviewDocHash);
 }
 
@@ -155,6 +170,7 @@ void SceneRenderQueueBuilder::EmitBrushQueue()
         instance.WorldBounds = surface.WorldBounds;
         EmitMeshSections(instance, *mesh, surface.Baked.SlotMaterials, Materials, Brushes);
     }
+    Decals.EmitOnBrushes(Brushes);
     Brushes.Sort();
 }
 
@@ -202,80 +218,69 @@ void SceneRenderQueueBuilder::RebuildBrushCasters(const EditorDocument& document
     }
 }
 
+std::optional<SceneRenderQueueBuilder::ResolvedMesh> SceneRenderQueueBuilder::Resolve(
+    const StaticMeshComponent& renderer, const Transform3f& toWorld) const
+{
+    MeshDrawInstance instance;
+    instance.Mesh = renderer.Mesh;
+    instance.SectionMask = renderer.Visible ? renderer.SectionMask : 0;
+    instance.DecalOrder = renderer.DecalOrder;
+    return Place(instance, Meshes.Get(renderer.Mesh), renderer.Materials, toWorld);
+}
+
+std::optional<SceneRenderQueueBuilder::ResolvedMesh> SceneRenderQueueBuilder::Resolve(
+    const SkinnedMeshComponent& renderer, const Transform3f& toWorld) const
+{
+    MeshDrawInstance instance;
+    instance.SkinnedMesh = renderer.Mesh;
+    instance.SectionMask = renderer.Visible ? renderer.SectionMask : 0;
+    return Place(instance, SkinnedMeshes != nullptr ? SkinnedMeshes->Get(renderer.Mesh) : nullptr, renderer.Materials,
+                 toWorld);
+}
+
+std::optional<SceneRenderQueueBuilder::ResolvedMesh> SceneRenderQueueBuilder::Place(
+    MeshDrawInstance instance, const GpuStaticMesh* mesh, MaterialSetHandle materials, const Transform3f& toWorld) const
+{
+    const std::vector<MaterialHandle>* slotMaterials = MaterialSets.Get(materials);
+    if (instance.SectionMask == 0 || mesh == nullptr || slotMaterials == nullptr || slotMaterials->empty())
+        return std::nullopt;
+    instance.WorldMatrix = toWorld.ToMat4();
+    instance.WorldBounds = TransformAabb(mesh->LocalBounds, instance.WorldMatrix);
+    return ResolvedMesh{ .Instance = instance, .Mesh = mesh, .SlotMaterials = *slotMaterials };
+}
+
 void SceneRenderQueueBuilder::BuildMeshQueue(const EditorDocument& document, OutlineFrame* outlines)
 {
     PlacedMeshes.Reset();
+    ShownMeshes.clear();
 
     const EditorScene& scene = document.GetScene();
     const World& world = scene.GetRegistry().Components;
+    const auto emit = [&](EntityId entity, const ResolvedMesh& drawn) {
+        EmitMeshSections(drawn.Instance, *drawn.Mesh, drawn.SlotMaterials, Materials, PlacedMeshes);
+        if (RenderQueue* mask = outlines != nullptr ? outlines->QueueFor(entity) : nullptr)
+            EmitMeshSections(drawn.Instance, *drawn.Mesh, drawn.SlotMaterials, Materials, *mask);
+    };
     for (const EntityId entity : scene.GetAllEntities())
     {
-        if (!scene.IsEntityEffectivelyVisible(entity))
+        const Transform3f* toWorld = scene.TryGetWorldTransform(entity);
+        if (toWorld == nullptr || !scene.IsEntityEffectivelyVisible(entity))
             continue;
-        const StaticMeshComponent* renderer = world.TryGet<StaticMeshComponent>(entity);
-        if (renderer == nullptr || !renderer->Visible)
-            continue;
-
-        const GpuStaticMesh* mesh = Meshes.Get(renderer->Mesh);
-        const std::vector<MaterialHandle>* sectionMaterials = MaterialSets.Get(renderer->Materials);
-        if (mesh == nullptr || sectionMaterials == nullptr || sectionMaterials->empty())
-            continue;
-        const Transform3f* transform = scene.TryGetWorldTransform(entity);
-        if (transform == nullptr)
-            continue;
-
-        const Mat4 worldMatrix = transform->ToMat4();
-
-        MeshDrawInstance instance;
-        instance.Mesh = renderer->Mesh;
-        instance.WorldMatrix = worldMatrix;
-        instance.WorldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
-        instance.SectionMask = renderer->SectionMask;
-        instance.DecalOrder = renderer->DecalOrder;
-        EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, PlacedMeshes);
-        if (outlines != nullptr)
-            if (RenderQueue* mask = outlines->QueueFor(entity))
-                EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, *mask);
+        if (const StaticMeshComponent* renderer = world.TryGet<StaticMeshComponent>(entity))
+            if (const std::optional<ResolvedMesh> drawn = Resolve(*renderer, *toWorld))
+            {
+                emit(entity, *drawn);
+                ShownMeshes.push_back({ .Entity = entity,
+                                        .Mesh = renderer->Mesh,
+                                        .SlotMaterials = drawn->SlotMaterials,
+                                        .SectionMask = drawn->Instance.SectionMask,
+                                        .ToWorld = *toWorld,
+                                        .WorldBounds = drawn->Instance.WorldBounds });
+            }
+        if (const SkinnedMeshComponent* renderer = world.TryGet<SkinnedMeshComponent>(entity))
+            if (const std::optional<ResolvedMesh> drawn = Resolve(*renderer, *toWorld))
+                emit(entity, *drawn);
     }
-
-    // Skinned placements, at rest geometry through the same expansion the
-    // runtime uses. No lightmap or AO stamp: a skinned mesh is the canonical
-    // movable non-receiver. Without a skinned cache the loop emits nothing.
-    if (SkinnedMeshes != nullptr)
-    {
-        for (const EntityId entity : scene.GetAllEntities())
-        {
-            if (!scene.IsEntityEffectivelyVisible(entity))
-                continue;
-            const SkinnedMeshComponent* renderer =
-                world.TryGet<SkinnedMeshComponent>(entity);
-            if (renderer == nullptr || !renderer->Visible)
-                continue;
-
-            const GpuStaticMesh* mesh = SkinnedMeshes->Get(renderer->Mesh);
-            const std::vector<MaterialHandle>* sectionMaterials =
-                MaterialSets.Get(renderer->Materials);
-            if (mesh == nullptr || sectionMaterials == nullptr
-                || sectionMaterials->empty())
-                continue;
-            const Transform3f* transform = scene.TryGetWorldTransform(entity);
-            if (transform == nullptr)
-                continue;
-
-            const Mat4 worldMatrix = transform->ToMat4();
-
-            MeshDrawInstance instance;
-            instance.SkinnedMesh = renderer->Mesh;
-            instance.WorldMatrix = worldMatrix;
-            instance.WorldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
-            instance.SectionMask = renderer->SectionMask;
-            EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, PlacedMeshes);
-            if (outlines != nullptr)
-                if (RenderQueue* mask = outlines->QueueFor(entity))
-                    EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, *mask);
-        }
-    }
-    PlacedMeshes.Sort();
 }
 
 namespace
@@ -417,63 +422,33 @@ void SceneRenderQueueBuilder::EmitPreviewQueue()
         BuildZoneLightmapTable(resolved, lightmapTable);
     }
 
-    if (world.IsRegistered<StaticMeshComponent>() && world.IsRegistered<WorldTransform>())
-        world.ForEachComponent<StaticMeshComponent>(
-            [&](EntityId entity, const StaticMeshComponent& renderer)
-            {
-                if (!renderer.Visible)
-                    return;
-                const WorldTransform* transform = world.TryGet<WorldTransform>(entity);
-                const GpuStaticMesh* mesh = Meshes.Get(renderer.Mesh);
-                const std::vector<MaterialHandle>* sectionMaterials =
-                    MaterialSets.Get(renderer.Materials);
-                if (transform == nullptr || mesh == nullptr
-                    || sectionMaterials == nullptr || sectionMaterials->empty())
-                    return;
-
-                const Mat4 worldMatrix = transform->Value.ToMat4();
-                const ZoneLightmapIndices lightmap = LookupZoneLightmap(
-                    lightmapTable, world.GetEntityPartition(entity));
-
-                MeshDrawInstance instance;
-                instance.Mesh = renderer.Mesh;
-                instance.WorldMatrix = worldMatrix;
-                instance.WorldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
-                instance.SectionMask = renderer.SectionMask;
-                instance.LightmapTextureIndex = lightmap.Lightmap;
-                instance.AoTextureIndex = lightmap.Ao;
-                instance.LightmapScaleBias = renderer.LightmapScaleBias;
-                instance.DecalOrder = renderer.DecalOrder;
-                EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, Brushes);
-            });
+    if (!world.IsRegistered<WorldTransform>())
+        return Brushes.Sort();
+    if (world.IsRegistered<StaticMeshComponent>())
+        world.ForEachComponent<StaticMeshComponent>([&](EntityId entity, const StaticMeshComponent& renderer) {
+            const WorldTransform* transform = world.TryGet<WorldTransform>(entity);
+            std::optional<ResolvedMesh> drawn =
+                transform != nullptr ? Resolve(renderer, transform->Value) : std::nullopt;
+            if (!drawn.has_value())
+                return;
+            const ZoneLightmapIndices lightmap = LookupZoneLightmap(lightmapTable, world.GetEntityPartition(entity));
+            drawn->Instance.LightmapTextureIndex = lightmap.Lightmap;
+            drawn->Instance.AoTextureIndex = lightmap.Ao;
+            drawn->Instance.LightmapScaleBias = renderer.LightmapScaleBias;
+            EmitMeshSections(drawn->Instance, *drawn->Mesh, drawn->SlotMaterials, Materials, Brushes);
+        });
 
     // Skinned placements appear in the preview too: the cooked scene carries
     // them (the runtime draws them), and a character vanishing when the
     // preview toggles would misrepresent the cook. No lightmap stamp.
-    if (SkinnedMeshes != nullptr && world.IsRegistered<SkinnedMeshComponent>()
-        && world.IsRegistered<WorldTransform>())
-        world.ForEachComponent<SkinnedMeshComponent>(
-            [&](EntityId entity, const SkinnedMeshComponent& renderer)
-            {
-                if (!renderer.Visible)
-                    return;
-                const WorldTransform* transform = world.TryGet<WorldTransform>(entity);
-                const GpuStaticMesh* mesh = SkinnedMeshes->Get(renderer.Mesh);
-                const std::vector<MaterialHandle>* sectionMaterials =
-                    MaterialSets.Get(renderer.Materials);
-                if (transform == nullptr || mesh == nullptr
-                    || sectionMaterials == nullptr || sectionMaterials->empty())
-                    return;
-
-                const Mat4 worldMatrix = transform->Value.ToMat4();
-
-                MeshDrawInstance instance;
-                instance.SkinnedMesh = renderer.Mesh;
-                instance.WorldMatrix = worldMatrix;
-                instance.WorldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
-                instance.SectionMask = renderer.SectionMask;
-                EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, Brushes);
-            });
+    if (world.IsRegistered<SkinnedMeshComponent>())
+        world.ForEachComponent<SkinnedMeshComponent>([&](EntityId entity, const SkinnedMeshComponent& renderer) {
+            const WorldTransform* transform = world.TryGet<WorldTransform>(entity);
+            if (transform == nullptr)
+                return;
+            if (const std::optional<ResolvedMesh> drawn = Resolve(renderer, transform->Value))
+                EmitMeshSections(drawn->Instance, *drawn->Mesh, drawn->SlotMaterials, Materials, Brushes);
+        });
     Brushes.Sort();
 }
 

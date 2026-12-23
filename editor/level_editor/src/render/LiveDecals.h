@@ -1,0 +1,173 @@
+#pragma once
+
+#include "document/DecalPlacement.h"
+#include "document/DecalReceiver.h"
+
+#include <ecs/EntityId.h>
+#include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Transform3d.h>
+#include <math/spatial/BoundsTree.h>
+#include <render/DecalClip.h>
+#include <render/static_mesh/StaticMeshHandle.h>
+
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
+#include <vector>
+
+class BrushBakeCache;
+class BrushDrawSet;
+class EditorDocument;
+class MaterialCache;
+class MeshTriangles;
+class RenderQueue;
+class StaticMeshCache;
+
+// A placed mesh the solid view draws this frame.
+struct ShownMesh
+{
+    EntityId Entity;
+    StaticMeshHandle Mesh;
+    std::span<const MaterialHandle> SlotMaterials;
+    std::uint32_t SectionMask = 0;
+    Transform3f ToWorld = Transform3f::Identity();
+    Aabb3d WorldBounds = Aabb3d::Empty();
+};
+
+// The open document's decals, cut from what its solid view shows by the cook's own rules (DecalReceiver.h). A decal
+// is cut again only when it, or something inside its box, changed: docs/renderer/decals.md, "In Kyusu's viewports".
+class LiveDecals
+{
+public:
+    LiveDecals(BrushBakeCache& bakes, const StaticMeshCache& meshes, const MaterialCache& materials);
+    ~LiveDecals();
+
+    LiveDecals(const LiveDecals&) = delete;
+    LiveDecals& operator=(const LiveDecals&) = delete;
+
+    // Once a frame, after `brushes` is refreshed. `decals` is VisibleDecalsOf(document) and `placed` lives until
+    // this returns. Returns whether what to draw on the brushes changed.
+    bool Refresh(const EditorDocument& document, std::span<const DecalPlacement> decals, const BrushDrawSet& brushes,
+                 std::span<const ShownMesh> placed);
+
+    void EmitOnBrushes(RenderQueue& queue) const;
+    void EmitOnPlacedMeshes(RenderQueue& queue) const;
+
+    [[nodiscard]] std::size_t ClipCount() const { return Clips; } // decals cut so far, each time counted
+
+private:
+    enum class ReceiverKind : std::uint8_t
+    {
+        Brush,
+        PlacedMesh,
+    };
+
+    struct ReceiverId
+    {
+        ReceiverKind Kind = ReceiverKind::Brush;
+        EntityId Entity;
+        std::uint32_t Piece = 0; // of a brush: its place among the entity's placements
+
+        friend auto operator<=>(const ReceiverId&, const ReceiverId&) = default;
+    };
+
+    // All that a cut follows from but the decal.
+    struct ReceiverState
+    {
+        ReceiverId Id;
+        DecalReceiver Receiver;
+        std::uint64_t Triangles = 0; // which they are: a brush's content hash, or a mesh's handle
+        std::uint32_t Reloads = 0;   // of that mesh
+
+        friend bool operator==(const ReceiverState&, const ReceiverState&) = default;
+    };
+
+    struct Receiver
+    {
+        ReceiverState State;
+        const MeshTriangles* Triangles = nullptr;
+    };
+
+    // One piece of a brush, by where the draw set keeps it.
+    struct BrushPieceAt
+    {
+        std::uint32_t Entity = 0;
+        std::uint32_t Mesh = 0;
+        std::uint32_t Placement = 0;
+    };
+
+    struct Cut
+    {
+        std::size_t On = 0; // index into LaidDecal::Near
+        DecalGeometry Geometry;
+    };
+
+    struct LaidDecal
+    {
+        DecalPlacement Placement;
+        DecalFault Fault = DecalFault::None;
+        std::vector<ReceiverState> Near; // all it may lie on
+        std::vector<Cut> Cuts;
+        std::size_t CutNumber = 0; // unlike any other cut's
+    };
+
+    struct ReceiverCuts
+    {
+        Transform3f ToWorld = Transform3f::Identity();
+        std::vector<DecalCut> Cuts;
+        std::vector<std::size_t> CutNumbers;
+    };
+
+    // The decals of one order on one receiver.
+    struct Layer
+    {
+        std::int32_t Order = 0;
+        StaticMeshHandle Mesh;
+        std::vector<MaterialHandle> SlotMaterials;
+        Aabb3d WorldBounds = Aabb3d::Empty();
+    };
+    struct DrawnReceiver
+    {
+        std::vector<std::size_t> CutNumbers; // of what the layers were made from
+        Transform3f ToWorld = Transform3f::Identity();
+        std::vector<Layer> Layers;
+    };
+
+    // These two bring the trees up to date.
+    void FindBrushPieces(const BrushDrawSet& brushes);
+    void FindPlacedMeshes(std::span<const ShownMesh> placed);
+    [[nodiscard]] std::vector<Receiver> ReceiversNear(const DecalPlacement& decal, const EditorDocument& document,
+                                                      const BrushDrawSet& brushes,
+                                                      std::span<const ShownMesh> placed) const;
+    [[nodiscard]] Receiver ReceiverOf(const BrushPieceAt& piece, const EditorDocument& document,
+                                      const BrushDrawSet& brushes) const;
+    [[nodiscard]] Receiver ReceiverOf(const ShownMesh& mesh, const EditorDocument& document) const;
+    [[nodiscard]] std::uint32_t SectionsThatTakeDecals(StaticMeshHandle mesh,
+                                                       std::span<const MaterialHandle> slotMaterials) const;
+    [[nodiscard]] LaidDecal Lay(const DecalPlacement& decal, DecalFault fault, std::span<const Receiver> receivers);
+
+    // Makes the meshes of each receiver whose cuts changed. Returns whether a brush was among them.
+    bool RebuildLayers();
+    [[nodiscard]] std::map<ReceiverId, ReceiverCuts> CutsByReceiver() const;
+    [[nodiscard]] DrawnReceiver BuildLayers(const ReceiverCuts& cuts);
+    void DestroyLayers(const DrawnReceiver& drawn);
+    void Emit(ReceiverKind kind, RenderQueue& queue) const;
+
+    BrushBakeCache& Bakes;
+    const StaticMeshCache& Meshes;
+    const MaterialCache& Materials;
+
+    // The brushes' pieces as of one version of the draw set, and trees over them and over the placed meshes.
+    std::vector<BrushPieceAt> BrushPieces;
+    std::optional<std::uint64_t> BrushesFoundAt;
+    BoundsTree BrushPiecesByPlace;
+    std::vector<Aabb3d> PlacedBounds;
+    BoundsTree PlacedMeshesByPlace;
+
+    std::vector<LaidDecal> Laid; // in document order
+    std::map<ReceiverId, DrawnReceiver> Drawn;
+    std::size_t Clips = 0;
+};

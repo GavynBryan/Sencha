@@ -4,8 +4,8 @@ A decal is geometry: the surface's own triangles, clipped to the decal's box. Th
 the surface and keep its normals and lightmap coordinates, so they are lit as the surface under them is.
 
 **Today** a level can hold placed decals, which its cook cuts out of what they lie on, and a decal can be
-modelled into a mesh. Kyusu edits a placed decal as it does any component, and shows it only in the cooked level: it has no
-tool for one yet. Loaded meshes already keep the triangles that marks will be cut from, and nothing makes a mark while the
+modelled into a mesh. Kyusu edits a placed decal as it does any component and shows it at once on what it lies on; it has no
+tool for placing one yet. Loaded meshes already keep the triangles that marks will be cut from, and nothing makes a mark while the
 game runs yet. The approved design of both is [docs/plans/decals.md](../plans/decals.md).
 
 ## Decal materials
@@ -16,7 +16,7 @@ colour's, covers them all, the glow included: where it is 0 the wall is untouche
 its alpha.
 
 - **Order.** `StaticMesh`'s `decal_order` says which of two that overlap lies on top, the higher. Give two
-  that overlap different orders. At one order the tie goes to where their meshes stand in the mesh cache, then to
+  that overlap different orders. It holds between everything a view draws, brushes and placed meshes alike. At one order the tie goes to where their meshes stand in the mesh cache, then to
   which came first: it does not change as the camera moves, but can when a level loads again. Never by distance.
 - **When it draws.** After every opaque surface of the view and before anything transparent, so glass in front
   of a decal covers it. It writes no depth.
@@ -53,6 +53,10 @@ with a mesh lies on that mesh only, moving or not, which is how a crate gets its
 entities; the nearest mesh above it counts. Only opaque sections take one: not grates, glass or other decals, not a
 surface its material's shader moves, not a hidden section and not a skinned mesh. A decal hidden in Kyusu is not cooked.
 
+These rules are in one place, for the cook and for Kyusu: `VisibleDecalsOf`, `FaultOf` and `IsMovedByPhysics`
+(`document/DecalPlacement.h`), `MayLieOn`, `CutOutOf` and `MeshesOfDecals` (`document/DecalReceiver.h`), and `TakesDecals`
+(`render/TakesDecals.h`) for a material.
+
 **What the cook makes** (`document/DecalCook.h`). For each cell of brushes or placed mesh, and each order, one mesh of the
 pieces `ClipToDecalBox` cuts out of it, drawn by a `StaticMesh` entity that casts no shadow and blocks no baked light. The
 component itself is not in the cooked level, so the game knows nothing of it. The pieces are cut after the lightmap is laid
@@ -72,6 +76,54 @@ A decal does not reach into another zone: each zone's cook sees its own surfaces
 
 Baked light ignores a normal map, so where every light on a surface is baked, a decal's relief does not show,
 as a wall's own does not.
+
+## In Kyusu's viewports
+
+`LiveDecals` (`editor/level_editor/src/render/LiveDecals.h`) cuts the open document's decals out of what its solid view draws, by
+the functions the cook uses, so what is seen is what will be cooked (`LiveDecalTest.WhatIsShownOn...` and
+`WhatIsCookedOnCleanedBrushes...`). A change to a decal, or to what it lies on, shows in the same frame, with no cook.
+
+| On | Its triangles are | Drawn with |
+|---|---|---|
+| A brush | kept by `BrushBakeCache` when it bakes the brush | the brushes, so only where a view shows them solid |
+| A placed mesh | those the mesh cache keeps (below) | the placed meshes, in every view |
+
+**What is cut again.** Each frame the decals are compared with the frame before, and with them, for each decal, the surfaces
+its box meets: where they stand, their triangles, which sections take decals, and whether they stand still. A decal is
+cut only when something in that list changed, once a frame at most. A surface's meshes are made again only when one of its decals was cut.
+`LiveDecals::ClipCount` counts, and the tests read it.
+
+**What it costs.** An idle frame compares every decal and cuts none, so its cost grows with the decals and not the brushes. The first decal
+in a level also makes each frame in which any brush changes find all the brushes' pieces again, which grows with the
+brushes. Milliseconds of CPU for `SceneRenderQueueBuilder::Build`, 4,096 brushes and 200 placed meshes:
+
+| Frame | No decals | 200 decals | Decals cut |
+|---|---|---|---|
+| Idle | 38.9 | 48.3 | 0 |
+| A wall without a decal dragged | 50.0 | 67.1 | 0 |
+| A wall with one decal dragged | 50.9 | 65.4 | 1 |
+| One decal dragged | | 51.8 | 1 |
+| Every decal dragged | | 57.8 | 200 |
+
+These are the median of 240 frames, the middle of three runs, on a Core i7-13620H in the unoptimised `dev` build, so
+read them against each other. An optimised build has not been measured. `LiveDecalBench` writes them when
+`SENCHA_LIVE_DECAL_BENCH_OUT` names a file.
+
+**Where the view and the cook differ:**
+
+- A cook that removes hidden faces drops what another brush covers, and may split a wall into other triangles. What can be seen of a decal is the same.
+- A placed mesh past `decals.max_receiver_bytes` keeps no triangles, so its decals are not shown. They are cooked all the same.
+- A brush or mesh hidden in Kyusu shows no decals. The cook leaves the brush out too, but cooks the mesh, with its decals.
+- The compiled view shows the cooked decals and none of these. Changing a decal marks that view out of date.
+
+**Ghosts, drafts and scene pictures** are documents of their own through the same `SceneRenderQueueBuilder`, so each shows the
+decals that lie on what it holds. A prefab's decal meant for the wall it will be placed on lies on nothing in the ghost
+and appears once it is placed. A ghost that moves has its own few decals cut again each frame.
+
+**Too many layers.** A decal that lies over more than three others at one place is a warning in the problem list
+(`document/DecalCrowding.h`): with it that is five layers, and four is the most whose cost is measured
+([constraints.md](constraints.md#decals)). It is judged by the decals' boxes at 64 places over the picture. The cook's
+`decal.crowded_order` is another rule: it is about how many materials one mesh can hold at one order, and says that the order is uncertain, not that it is slow.
 
 ## The clip
 
@@ -154,3 +206,6 @@ names the mesh, and the log says when no refused mesh is left and how many there
   two do.
 - `editor_decal`: Kyusu's viewports of a thin brush that wears the sign, on a placed block. The block is drawn
   from a later queue; a block without a sign means each queue drew its own decals.
+- `editor_live_decals`: placed decals in Kyusu's viewport, with no cook: a sign on a wall with grime over its end, grime round
+  the corner of a pier, a tilted sign on a block. At the lower left a sheet painted with the sign stands before a block with grime of a lower
+  order. Grime over that sign means decals of the placed meshes cover those of the brushes whatever their order.
