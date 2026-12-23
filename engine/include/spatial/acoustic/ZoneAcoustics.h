@@ -60,7 +60,8 @@ public:
     void Remove(ZoneId zone);
 
     // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `blocker`
-    // being the entity that covers most of it, `along` metres from the middle of the wall the way `way` leads.
+    // being the entity that covers most of it, and what stands nearest being `along` metres from the middle of the
+    // wall, the way `way` leads.
     // No loss clears it.
     void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker, float along = 0.0f);
     [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }

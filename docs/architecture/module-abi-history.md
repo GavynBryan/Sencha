@@ -3867,5 +3867,6 @@ gains `RaycastBody`. No save, wire or cooked format changes, and a scene without
 
 **A placed door parts the air where it stands.** `AcousticBakeInput` gains `Partings`. `BlockedRectangle` gains `From` and
 `To`, and its `Frame` is where the blocker stands in the wall. `AcousticZones::Block` takes how far along the way that is,
-and `StandingBlocker` gains `AlongSum` and `Along`. No save, wire, scene or cooked format changes; a level with a
+`StandingBlocker` gains `Nearest`, `NearestAlongSum` and `Along`, `AcousticBakeResult` gains `PartingsLeftOut`, and
+`ProbeHaloZone` gains `Partings`. No save, wire, scene or cooked format changes; a level with a
 `SoundBlocker` in it bakes its acoustics again.

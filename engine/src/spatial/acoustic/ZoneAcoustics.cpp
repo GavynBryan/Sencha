@@ -1,5 +1,7 @@
 #include <spatial/acoustic/ZoneAcoustics.h>
 
+#include <spatial/acoustic/BlockerMeasure.h>
+
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/RuntimeWorld.h>
@@ -84,8 +86,10 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
                                                      .Blocker = {} });
     blocked->Loss = loss;
     blocked->Blocker = blocker;
-    // No farther than the wall goes, so that nothing gets from room to room without crossing it.
-    blocked->Frame.Origin = way.Frame.Origin + way.Frame.Normal * std::clamp(along, -way.Depth * 0.5f, way.Depth * 0.5f);
+    // No farther than the wall goes, so that nothing gets from room to room without crossing it. A way with no wall
+    // of its own is part way along a passage or on a dock, where the passage goes on.
+    const float farthest = way.Depth > 0.0f ? way.Depth * 0.5f : kBlockerReach;
+    blocked->Frame.Origin = way.Frame.Origin + way.Frame.Normal * std::clamp(along, -farthest, farthest);
     if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
     {
         blocked->DecibelsWalked = loss.Decibels;

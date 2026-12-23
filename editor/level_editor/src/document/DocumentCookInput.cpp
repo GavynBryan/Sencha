@@ -464,7 +464,8 @@ namespace
             halo.push_back({ .ContentHash = zone.ContentHash,
                              .Bounds = zone.Bounds,
                              .Triangles = zone.Triangles,
-                             .Solids = {} });
+                             .Solids = {},
+                             .Partings = {} });
         return halo;
     }
 
@@ -759,6 +760,7 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& f
     const auto isSolid = [](const CookFace&) { return true; };
     zone.Triangles = TrianglesOfFaces(brushes.Render, occludes);
     zone.Solids = TrianglesOfFaces(brushes.CollisionBrushes(), isSolid);
+    zone.Partings = CollectPartings(document);
     for (const LightmapPlacement& placement : placements)
         GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, zone.Triangles);
 

@@ -186,6 +186,6 @@ void SoundBlockerSystem::Measure(AcousticZones& zones, OpenRectangle& rectangle)
         rectangle.OpenPlaces =
             FindOpenPlaces(*rectangle.Way, zones.Find(rectangle.Zone)->Zone, zones.Find(rectangle.Way->ToZone)->Zone);
     const AcousticLoss loss = MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
-    const StandingBlocker& blocker = CoveringMost(Standing);
-    zones.Block(rectangle.Zone, *rectangle.Way, loss, blocker.Entity, blocker.Along());
+    const StandingBlocker& nearest = *std::ranges::max_element(Standing, {}, &StandingBlocker::Nearest);
+    zones.Block(rectangle.Zone, *rectangle.Way, loss, CoveringMost(Standing).Entity, nearest.Along());
 }

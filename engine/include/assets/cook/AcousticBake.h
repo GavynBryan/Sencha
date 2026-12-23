@@ -30,8 +30,8 @@ struct AcousticBakeInput
     std::span<const std::uint8_t> Materials;
     // Nothing is baked for one with no inside.
     Aabb3d Zone;
-    // Where something that opens stands shut. When the air on its two sides meets nowhere beside it they are two
-    // nodes, with an opening there.
+    // Where something that opens stands. When it shuts what it stands in, the air on its two sides is two nodes,
+    // with an opening there.
     std::span<const ApertureFrame> Partings = {};
 };
 
@@ -51,6 +51,8 @@ struct AcousticBakeResult
     float SmallestCell = 0.0f;
     // Gaps between two nodes too narrow to measure, which join nothing.
     std::uint32_t GapsLeftOut = 0;
+    // Partings given up because a limit was reached with them and not without.
+    std::uint32_t PartingsLeftOut = 0;
     // Empty unless Baked.
     AcousticZone Zone;
 };

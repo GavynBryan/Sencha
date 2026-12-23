@@ -59,9 +59,11 @@ takes 5 ms, nearly all of it the tree, and a worker does it.
    region may be looked past a little to each side, so a pillar does not divide a hall. A doorway is
    too narrow for that.
 5. **Leftovers.** A region under a cubic metre joins what it opens onto. A sealed one is no node.
-6. **Partings.** Where the level says something stands shut (`AcousticBakeInput::Partings`), the air on its two sides
-   does not join, and cells there are cut to the smallest. Two regions with more of their border shut than open stay
-   two. A door in the middle of a room leaves the way round it open, so it parts nothing.
+6. **Partings.** The level says where its doors are placed (`AcousticBakeInput::Partings`). One counts only when it
+   shuts what it stands in: along each of its four edges, at 6 of 8 places, something solid or the next leaf is
+   within a smallest cell (`FindShutPartings`). A door ajar, against a wall or in the middle of a room changes
+   nothing. Through one that counts the air does not join, and cells there are cut to the smallest. Two regions with
+   more of their border shut than open stay two.
 7. **Openings.** Each patch of border between two nodes is one opening. It is moved into the wall
    around it, and lines through it measure how much is open. The border can lie beside the doorway,
    aslant or round every side of a little air that came out of it; the wall still says where the
@@ -87,7 +89,7 @@ this step existed keeps what was there too, until the step is added to it.
 - **It bakes again** when any of that changes, a neighbour's wall within the box included, and
   otherwise keeps the file. Painting a wall with another material of the same surface changes nothing.
 - **It fails** past the node limit, and names the zone, the nodes it needs and the limit. It warns when
-  the smallest cell had to double and when gaps were left out, also when the file was kept.
+  the smallest cell had to double and when gaps or doors were left out, also when the file was kept.
 
 A world's own scene is baked like a zone, but nothing loads it, and the zones around it do not take its
 walls into account.
@@ -117,6 +119,7 @@ the level while it was not open. An edit to a neighbouring zone is not noticed.
 | --- | --- | --- |
 | Cells in a zone | 1,048,576 | The smallest cell doubles until they fit. `SmallestCell` says what was used. Narrow doorways may then be missed, and a place in a corner that no sample sees may be answered as solid: 1 of 20,000 in nine furnished rooms held to 2,000 cells. |
 | Nodes in a zone | 8,192 | The bake fails with `TooManyNodes`, and `NodeCount` says how many it needs. |
+| Doors that part the air | as many as the two limits above leave room for | When a limit is reached with them and not without, the zone is baked without them. `PartingsLeftOut` counts them, and the cook warns. A door in an ordinary doorway still muffles. |
 | Gaps too narrow to measure | none | Under about 5 cm they may join nothing. `GapsLeftOut` counts those found and not measured. |
 
 The cells of 2 km of flat ground with three buildings come to 254,193, a quarter of the limit.

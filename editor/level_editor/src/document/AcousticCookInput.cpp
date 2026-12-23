@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <tuple>
 #include <utility>
 
 namespace
@@ -54,10 +55,10 @@ std::optional<ApertureFrame> PartingOf(const CollisionShape& shape, const Transf
     return parting;
 }
 
-std::array<float, 6> PlaceOf(const ApertureFrame& parting)
+std::array<float, 11> NumbersOf(const ApertureFrame& parting)
 {
-    return { parting.Origin.X, parting.Origin.Y, parting.Origin.Z,
-             parting.Normal.X, parting.Normal.Y, parting.Normal.Z };
+    const auto [origin, normal, up, half] = std::tie(parting.Origin, parting.Normal, parting.Up, parting.HalfExtents);
+    return { origin.X, origin.Y, origin.Z, normal.X, normal.Y, normal.Z, up.X, up.Y, up.Z, half.X, half.Y };
 }
 } // namespace
 
@@ -75,7 +76,6 @@ std::vector<ApertureFrame> CollectPartings(const EditorDocument& document)
         if (const std::optional<ApertureFrame> parting = PartingOf(ScaledCollisionShape(collider->Shape, pose.Scale), pose))
             partings.push_back(*parting);
     });
-    std::ranges::sort(partings, {}, PlaceOf);
     return partings;
 }
 
@@ -91,8 +91,14 @@ std::optional<AcousticCookInput> CollectAcousticCookInput(const StaticCollisionG
         std::ranges::copy_if(neighbour.Solids, std::back_inserter(input.NeighbourSolids),
                              [&](const Triangle3d& triangle) { return BoundsOf(triangle).Intersects(input.Zone); });
     std::ranges::sort(input.NeighbourSolids, {}, CoordinatesOf);
-    std::ranges::copy_if(partings, std::back_inserter(input.Partings),
-                         [&](const ApertureFrame& parting) { return ApertureBounds(parting).Intersects(input.Zone); });
+    const auto addPartings = [&](std::span<const ApertureFrame> of) {
+        std::ranges::copy_if(of, std::back_inserter(input.Partings),
+                             [&](const ApertureFrame& parting) { return ApertureBounds(parting).Intersects(input.Zone); });
+    };
+    addPartings(partings);
+    for (const ProbeHaloZone& neighbour : neighbours)
+        addPartings(neighbour.Partings);
+    std::ranges::sort(input.Partings, {}, NumbersOf);
     return input;
 }
 

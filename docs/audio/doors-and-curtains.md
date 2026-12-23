@@ -12,8 +12,10 @@ ajar, a shutter halfway up, a door torn off and a crate pushed into a vent all s
 to cook again when a door moves in the game.
 
 **Place a door where it stands shut.** The cook then puts an opening there, also in the middle of a long corridor or
-a bunker's thick wall, where it would find none by itself. A door that is placed open and slides shut in such a
-passage muffles nothing. Cook again after placing one elsewhere.
+a bunker's thick wall, where it would find none by itself. A door that is placed open or ajar and slides shut in such a
+passage muffles nothing. In an ordinary doorway it does not matter how the door is placed. Cook again after placing one
+elsewhere. A level cooks with the doors of the zones around it, so cook the world when a door stands where two
+zones overlap.
 
 | What it is | `decibels` |
 | --- | --- |
@@ -39,7 +41,8 @@ same doorway, or in doorways less than about half a metre apart, the stronger co
   large it is.
 - The cook makes an opening only for a flat box: one at most half as thick as it is wide and high. A crate or a round
   hatch cover in a long passage muffles only near an opening that is there anyway.
-- A door that leaves most of the passage open where it is placed gets no opening of its own.
+- In a long passage, a door gets an opening of its own only when it shuts the passage where it is placed, with less than
+  40 cm open at any edge.
 - Level geometry needs no `SoundBlocker`. The cook already knows it ([acoustic-bake.md](acoustic-bake.md)).
 - A level that was not cooked with acoustics has no openings, so a `SoundBlocker` does nothing there.
 - A door only counts while its zone has physics. In a zone kept without it the doorway is open to sound.
@@ -48,7 +51,7 @@ same doorway, or in doorways less than about half a metre apart, the stronger co
 ## How it works
 
 The cook takes each placed `SoundBlocker` with a flat box as a *parting* (`CollectPartings`): the air on its two sides
-is never joined through it. Unless they meet round the side of it, they become two nodes with an opening between them
+is never joined through it. When it shuts what it stands in they become two nodes with an opening between them
 ([acoustic-bake.md](acoustic-bake.md)).
 
 `SoundBlockerSystem` (`engine/include/spatial/acoustic/SoundBlockerSystem.h`) runs after physics in every fixed tick, on
@@ -62,7 +65,8 @@ rectangle loses the average of them as energy: `-10 log10(mean of 10^(-decibels 
 same way from one and a half times the decibels.
 
 The nodes on both sides of an opening meet somewhere in the wall, which need not be where the door is. So an opening
-also keeps where in the wall its blocker stands, and whoever is in the doorway counts as being on their own side of it
+also keeps where its nearest blocker stands, no farther than the wall goes, or half a metre where it is on a dock or
+part way along a passage, and whoever is in the doorway counts as being on their own side of it
 (`AcousticWalk::OnItsSideOfBlockers`). With an ear against a shut door you hear through the door.
 
 `AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.

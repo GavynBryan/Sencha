@@ -426,14 +426,67 @@ TEST(AcousticBake, TheAirRightUpToAHighGateIsOnItsOwnSide)
 TEST(AcousticBake, ADoorThatShutsNothingPartsNothing)
 {
     const std::array inARoom{ DoorAcrossX({ 3.0f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
-    const AcousticBakeResult rooms = BakeParted(TwoRooms(std::array{ kDoor }), inARoom);
-    EXPECT_EQ(rooms.NodeCount, 2u);
-    EXPECT_EQ(rooms.Zone.Openings.size(), 1u);
+    const Level rooms = TwoRooms(std::array{ kDoor });
+    ExpectSameZone(BakeParted(rooms, inARoom).Zone, Bake(rooms).Zone);
 
     Level hall;
     AddShell(hall, { 14.0f, kHeight, 6.0f });
     const std::array screen{ DoorAcrossX({ 7.0f, 1.05f, 3.0f }, { 1.0f, 1.05f }) };
     EXPECT_EQ(BakeParted(hall, screen).NodeCount, 1u);
+}
+
+TEST(AcousticBake, ADoorPlacedAjarLeavesItsDoorwayAsItIs)
+{
+    for (const float thickness : { 0.2f, 0.6f })
+    {
+        const Level rooms = TwoRooms(std::array{ kDoor }, thickness);
+        for (int degrees = 0; degrees <= 170; degrees += 10)
+        {
+            const float turned = ToRadians(static_cast<float>(degrees));
+            const Vec3d alongLeaf(-std::sin(turned), 0.0f, std::cos(turned));
+            ApertureFrame leaf;
+            leaf.Origin = Vec3d(kRoom, 1.05f, 2.5f) + alongLeaf * 0.5f;
+            leaf.Right = alongLeaf;
+            leaf.Normal = leaf.Right.Cross(leaf.Up);
+            leaf.HalfExtents = { 0.5f, 1.05f };
+            const AcousticZone zone = BakeParted(rooms, std::array{ leaf }).Zone;
+            ASSERT_EQ(zone.Openings.size(), 1u) << degrees;
+            EXPECT_GT(std::abs(zone.Openings[0].Frame.Normal.X), 0.99f) << degrees << " degrees open";
+            EXPECT_NEAR(zone.Openings[0].Area, 2.1f, 0.2f) << degrees << " degrees open";
+        }
+    }
+}
+
+TEST(AcousticBake, TwoLeavesTogetherPartThePassageTheyShut)
+{
+    constexpr float kAt = kRoom + 2.0f;
+    const std::array leaves{ DoorAcrossX({ kAt, 1.05f, 2.75f }, { 0.25f, 1.05f }),
+                             DoorAcrossX({ kAt, 1.05f, 3.25f }, { 0.25f, 1.05f }) };
+    const auto isAtDoor = [](const AcousticOpening& opening) { return std::abs(opening.Frame.Origin.X - kAt) < 0.1f; };
+    const Level rooms = TwoRooms(std::array{ kDoor }, 4.0f);
+    EXPECT_TRUE(std::ranges::any_of(BakeParted(rooms, leaves).Zone.Openings, isAtDoor));
+    EXPECT_FALSE(std::ranges::any_of(BakeParted(rooms, std::span(leaves).first(1)).Zone.Openings, isAtDoor))
+        << "one leaf leaves half of it open";
+}
+
+TEST(AcousticBake, GivesUpItsDoorsBeforeItsWalls)
+{
+    const Level rooms = TwoRooms(std::array{ kDoor }, 4.0f);
+    const std::array door{ DoorAcrossX({ kRoom + 1.5f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    const AcousticBakeResult whole = Bake(rooms);
+    const AcousticBakeResult parted = BakeParted(rooms, door);
+    ASSERT_GT(parted.NodeCount, whole.NodeCount);
+    ASSERT_EQ(parted.PartingsLeftOut, 0u);
+
+    const AcousticBakeResult tooManyNodes = Bake(rooms, rooms.Bounds(), { .MaxNodes = whole.NodeCount }, nullptr, door);
+    EXPECT_EQ(tooManyNodes.Status, AcousticBakeStatus::Baked);
+    EXPECT_EQ(tooManyNodes.NodeCount, whole.NodeCount);
+    EXPECT_EQ(tooManyNodes.PartingsLeftOut, 1u);
+
+    ASSERT_GT(parted.CellCount, whole.CellCount);
+    const AcousticBakeResult tooManyCells = Bake(rooms, rooms.Bounds(), { .MaxCells = whole.CellCount }, nullptr, door);
+    EXPECT_EQ(tooManyCells.SmallestCell, whole.SmallestCell);
+    EXPECT_EQ(tooManyCells.PartingsLeftOut, 1u);
 }
 
 TEST(AcousticBake, ADoorHungOnTheFaceOfAWallIsAnOpeningOfTheWall)
@@ -642,6 +695,17 @@ TEST(AcousticBake, WorkersAndRepeatsChangeNothing)
     ExpectSameZone(serial.Zone, parallel.Zone);
     EXPECT_EQ(serial.GapsLeftOut, again.GapsLeftOut);
     EXPECT_EQ(serial.GapsLeftOut, parallel.GapsLeftOut);
+}
+
+TEST(AcousticBake, WorkersChangeNothingAboutAPartedPassage)
+{
+    const Level rooms = TwoRooms(std::array{ kDoor }, 4.0f);
+    const std::array doors{ DoorAcrossX({ kRoom + 1.0f, 1.05f, 3.0f }, { 0.5f, 1.05f }),
+                            DoorAcrossX({ kRoom + 2.6f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    JobSystem jobs(4);
+    const AcousticZone serial = BakeParted(rooms, doors).Zone;
+    ASSERT_GE(serial.Openings.size(), 2u);
+    ExpectSameZone(serial, Bake(rooms, rooms.Bounds(), {}, &jobs, doors).Zone);
 }
 
 TEST(AcousticBake, ALineLosesWhatItsWallsStop)

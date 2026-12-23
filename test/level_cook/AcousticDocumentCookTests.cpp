@@ -9,6 +9,7 @@
 
 #include "../support/CapturedLog.h"
 #include "../support/ReadBytes.h"
+#include "../support/AcousticBaking.h"
 #include "../support/WalledRooms.h"
 
 #include <core/assets/AssetPath.h>
@@ -479,6 +480,25 @@ TEST(AcousticCookInput, NeighboursAreReadInAnOrderOfTheirOwn)
     EXPECT_FALSE(CollectAcousticCookInput({}, forward, {}).has_value());
 }
 
+TEST(AcousticCookInput, ANeighboursDoorIsReadLikeTheZonesOwn)
+{
+    StaticCollisionGeometry solid;
+    solid.Positions = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 4.0f }, { 4.0f, 0.0f, 0.0f } };
+    solid.Indices = { 0, 1, 2 };
+    solid.TriangleSurfaces = { 0 };
+    solid.Bounds = Aabb3d({ 0.0f, 0.0f, 0.0f }, { 4.0f, 0.0f, 4.0f });
+    const ApertureFrame narrow = DoorAcrossX({ 2.0f, 1.0f, 2.0f }, { 0.5f, 1.0f });
+    const ApertureFrame wide = DoorAcrossX({ 2.0f, 1.0f, 2.0f }, { 0.8f, 1.0f });
+    const auto partingsWith = [&](const ApertureFrame& own, const ApertureFrame& neighbours) {
+        ProbeHaloZone neighbour;
+        neighbour.Partings = { neighbours, DoorAcrossX({ 50.0f, 1.0f, 2.0f }, { 0.5f, 1.0f }) };
+        return CollectAcousticCookInput(solid, std::span(&neighbour, 1), std::span(&own, 1)).value().Partings;
+    };
+    const std::vector<ApertureFrame> partings = partingsWith(narrow, wide);
+    EXPECT_EQ(partings.size(), 2u) << "one is out of reach";
+    EXPECT_EQ(partings, partingsWith(wide, narrow)) << "whoever has which, the order is the same";
+}
+
 TEST(AcousticDiagnostics, SayHowABakeFellShort)
 {
     const AcousticBakeParams asked{ .SmallestCell = 0.5f, .MaxCells = 100, .MaxNodes = 8 };
@@ -488,14 +508,16 @@ TEST(AcousticDiagnostics, SayHowABakeFellShort)
             rules.push_back(diagnostic.Rule);
         return rules;
     };
-    AcousticCookSummary summary{ .NodeCount = 8, .OpeningCount = 2, .CellCount = 100, .SmallestCell = 0.5f, .GapsLeftOut = 0 };
+    AcousticCookSummary summary{ .NodeCount = 8, .OpeningCount = 2, .CellCount = 100, .SmallestCell = 0.5f, .GapsLeftOut = 0, .PartingsLeftOut = 0 };
     EXPECT_EQ(rulesFor(summary), std::vector<std::string>{});
     summary.SmallestCell = 1.0f;
     summary.GapsLeftOut = 3;
-    EXPECT_EQ(rulesFor(summary), (std::vector<std::string>{ "acoustics.cells.coarse", "acoustics.gaps.left_out" }));
+    summary.PartingsLeftOut = 2;
+    EXPECT_EQ(rulesFor(summary), (std::vector<std::string>{ "acoustics.cells.coarse", "acoustics.gaps.left_out",
+                                                            "acoustics.partings.left_out" }));
     EXPECT_FALSE(HasCookErrors(AcousticDiagnostics("levels/hall", summary, asked)));
 
-    summary = { .NodeCount = 9, .OpeningCount = 0, .CellCount = 100, .SmallestCell = 0.5f, .GapsLeftOut = 0 };
+    summary = { .NodeCount = 9, .OpeningCount = 0, .CellCount = 100, .SmallestCell = 0.5f, .GapsLeftOut = 0, .PartingsLeftOut = 0 };
     const std::vector<CookDiagnostic> failed = AcousticDiagnostics("levels/hall", summary, asked);
     ASSERT_EQ(failed.size(), 1u);
     EXPECT_TRUE(HasCookErrors(failed));

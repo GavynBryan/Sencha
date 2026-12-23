@@ -23,14 +23,29 @@ Vec3d PlaceOf(const ApertureFrame& frame, std::size_t ray)
 float DecibelsAlong(const Vec3d& from, const Vec3d& direction, float metres,
                     std::span<StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
+    StandingBlocker* strongest = nullptr;
+    StandingBlocker* nearest = nullptr;
+    float along = 0.0f;
     for (StandingBlocker& blocker : strongestFirst)
-        if (const std::optional<float> met = bodies.RaycastBody(blocker.Body, from, direction, metres))
+    {
+        const std::optional<float> met = bodies.RaycastBody(blocker.Body, from, direction, metres);
+        if (!met)
+            continue;
+        if (strongest == nullptr)
+            strongest = &blocker;
+        const float fromMiddle = *met - metres * 0.5f;
+        if (nearest == nullptr || std::abs(fromMiddle) < std::abs(along))
         {
-            ++blocker.Covered;
-            blocker.AlongSum += *met - metres * 0.5f;
-            return blocker.Decibels;
+            nearest = &blocker;
+            along = fromMiddle;
         }
-    return 0.0f;
+    }
+    if (strongest == nullptr)
+        return 0.0f;
+    ++strongest->Covered;
+    ++nearest->Nearest;
+    nearest->NearestAlongSum += along;
+    return strongest->Decibels;
 }
 
 // Adds up sound as energy, so what little is open counts for most.
