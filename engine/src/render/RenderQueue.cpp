@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <numeric>
+#include <optional>
 #include <tuple>
 
 uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
@@ -168,6 +169,44 @@ void RenderQueue::SortDecals()
     };
     std::ranges::sort(DecalOrderIndices, {}, placement);
     MergeNeighboursIntoRuns(DecalItems, DecalOrderIndices, DecalRunList);
+}
+
+namespace
+{
+// The queue whose next decal is lowest, the first of those alike; none when every decal is taken.
+std::optional<uint32_t> QueueOfLowestDecal(std::span<const SortedMeshLayer> queues, std::span<const uint32_t> taken)
+{
+    std::optional<uint32_t> lowest;
+    const auto nextOrder = [&](uint32_t queue) {
+        return queues[queue].Items[queues[queue].Order[taken[queue]]].DecalOrder;
+    };
+    for (uint32_t queue = 0; queue < queues.size(); ++queue)
+        if (taken[queue] < queues[queue].Order.size()
+            && (!lowest.has_value() || nextOrder(queue) < nextOrder(*lowest)))
+            lowest = queue;
+    return lowest;
+}
+} // namespace
+
+void OrderDecalsOfQueues(std::span<const SortedMeshLayer> queues, std::vector<DecalStretch>& stretches,
+                         std::vector<uint32_t>& taken)
+{
+    stretches.clear();
+    taken.assign(queues.size(), 0);
+    while (const std::optional<uint32_t> queue = QueueOfLowestDecal(queues, taken))
+    {
+        if (stretches.empty() || stretches.back().Queue != *queue)
+            stretches.push_back({ .Queue = *queue, .First = taken[*queue], .Count = 0 });
+        ++stretches.back().Count;
+        ++taken[*queue];
+    }
+}
+
+RenderQueueRun PartOfRunWithin(const RenderQueueRun& run, uint32_t first, uint32_t count)
+{
+    const uint32_t begin = std::max(run.First, first);
+    const uint32_t end = std::min(run.First + run.Count, first + count);
+    return { .First = begin, .Count = end > begin ? end - begin : 0 };
 }
 
 void RenderQueue::SortOpaque()

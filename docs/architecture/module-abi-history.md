@@ -3915,6 +3915,21 @@ changes; a mix state without `waver` is as it was.
 
 ## v209
 
+**Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
+its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
+New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and
+`graphics/UndrawnDecalLog.h`, through which `Renderer` logs lost decals and counts them into `RenderStats` in place of
+`MeshRenderFeature`. `DecalBox` compares equal. `Renderer`, `MeshForwardPass` and `MeshRenderFeature` change size. No
+save, wire, scene or cooked format changes.
+
+## v210
+
+**A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
+value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
+surface at the squares' corners. No type changes size, and no save, wire or cooked format changes.
+
+## v211
+
 **A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
 map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
 hashes each type once. `DecisionTurn::Hold` lets a decision that falls due go by, so agents released from a hold together

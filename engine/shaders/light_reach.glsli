@@ -1,7 +1,7 @@
 #ifndef SENCHA_LIGHT_REACH_GLSLI
 #define SENCHA_LIGHT_REACH_GLSLI
 
-// What of a light reaches a point, whatever is there to be lit. Include mesh_view.glsli first.
+// How much of a light reaches a point, before what is there to be lit is considered. Include mesh_view.glsli first.
 
 // The light tests every light loop shares, as macros so each loop compiles as if written out:
 // docs/renderer/linked-lights.md, "Cost". A charted receiver takes a baked light from its lightmap.
@@ -35,7 +35,7 @@ bool LightImageReaches(GpuLightImage image, vec3 worldPosition)
     return all(lessThanEqual(abs(at), vec2(1.0)));
 }
 
-// Its brightness there of 1, by distance, range and cone.
+// What a light of intensity 1 gives there, by distance, range and cone.
 float LightAttenuation(GpuLight light, vec3 lightDirection, float distanceToLight)
 {
     float coneAttenuation = 1.0;
@@ -55,6 +55,23 @@ float LightAttenuation(GpuLight light, vec3 lightDirection, float distanceToLigh
     return coneAttenuation
          * (window * window)
          / (distanceToLight * distanceToLight + 1e-4);
+}
+
+// A light at a point, before any shadow.
+struct ArrivingLight
+{
+    vec3 Toward; // the light, a unit vector
+    float Attenuation;
+    vec3 Radiance;
+};
+
+ArrivingLight LightArriving(GpuLight light, vec3 worldPosition)
+{
+    vec3 toLight = light.PositionRange.xyz - worldPosition;
+    float distanceToLight = length(toLight);
+    vec3 toward = toLight / max(distanceToLight, 1e-4);
+    float attenuation = LightAttenuation(light, toward, distanceToLight);
+    return ArrivingLight(toward, attenuation, light.ColorIntensity.rgb * (light.ColorIntensity.w * attenuation));
 }
 
 // `wrap` carries the light round past the edge its cosine would stop at.

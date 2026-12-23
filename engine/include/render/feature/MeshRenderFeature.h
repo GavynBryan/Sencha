@@ -1,6 +1,5 @@
 #pragma once
 
-#include <core/logging/RepeatedFailureLog.h>
 #include <render/RenderViewFrame.h>
 #include <render/SceneViewContent.h>
 #include <render/pass/MeshForwardPass.h>
@@ -8,8 +7,6 @@
 #include <render/SkinnedPoseFrameData.h>
 
 #include <memory>
-
-struct RenderFrameHealth;
 
 // Adds one pass's draws to the frame's counters, when they are being kept.
 void CountMeshDraws(const RenderInstrumentation* instrumentation, const MeshForwardPass::DrawStats& drawn);
@@ -57,8 +54,6 @@ public:
 
 private:
     [[nodiscard]] MeshForwardPass::DrawContext ContextOf(const RenderViewFrame& view);
-    // The frame's, linked views included: those record before this feature draws.
-    void ReportDroppedDecals();
 
     const RenderViewFrame& View;
     StaticMeshCache* Meshes = nullptr;
@@ -69,8 +64,5 @@ private:
     ProbeVolumeSet* Probes = nullptr;
     const FluidRippleMap* Ripples = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
-    const RenderFrameHealth* Health = nullptr;
-    Logger* Log = nullptr;
-    RepeatedFailureLog DroppedDecals;
     MeshForwardPass Pass;
 };

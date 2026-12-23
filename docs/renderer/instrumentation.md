@@ -43,7 +43,7 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 |---|---|---|
 | Identity | `FrameIndex` | the engine, at push time |
 | Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` that `DrawOpaqueThenDecals` and `DrawBlended` return |
-| Decals | `DecalsDropped` | `MeshRenderFeature::ReportDroppedDecals`, from `RenderFrameHealth` |
+| Decals | `DecalsDropped` | `Renderer::DrawFrameScheduled`, from `RenderFrameHealth` |
 | Skinning | `SkinnedFirstPose`, `SkinnedRefreshed`, `SkinnedHeld`, `SkinnedAwaitingFirstPose`, `SkinnedBindFallback`, `SkinnedPoseFailures`, `PosedBuffers`, `PosedBufferBytes` | `SkinnedPoseRenderFeature::OnDraw` |
 | Lights | `LightsVisible`, `LightsDroppedAtCap`, `ShadowCastingLights` | `DefaultRenderPipeline::PublishExtractionStats` |
 | Shadow pass | `ShadowViewsRendered`, `PointShadowFacesRendered`, `ShadowCasterDraws`, `ShadowCastersTested`, `ShadowCastersVisible`, `ShadowCastersDropped`, `ShadowInstanceRuns` | `ShadowRenderFeature::OnDraw` |

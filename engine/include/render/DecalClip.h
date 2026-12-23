@@ -32,6 +32,8 @@ struct DecalBox
     float LargestFacingAngle = ToRadians(60.0f);
     // The part of the texture that holds the picture, in texture coordinates.
     Rect2d Picture{ 0.0f, 0.0f, 1.0f, 1.0f };
+
+    friend bool operator==(const DecalBox&, const DecalBox&) = default;
 };
 
 // The box's bounds in the space of a surface that stands at `surfaceToWorld`. A triangle whose own bounds do
