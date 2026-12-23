@@ -1215,6 +1215,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   rig placed by its stride. Counting from the presented position's motion over
   the ground, rather than from velocity, serves both without sending anything.
 
+## A step taken again after a correction
+
+- **What:** a character put back to an earlier tick and run forward again, as a prediction correction does, can take
+  a step on another tick than it did the first time. A restore finds what the capsule touches afresh, at a finer
+  tolerance than the sweep that found it before. Measured on stairs with a small bevel on the nosing: 347 of 3,612
+  tries ended elsewhere, by at most 2.4 cm, and none on a plain riser. 321 of them did before stairs looked ahead the
+  way a character walks; the 26 it added are under 3 mm.
+- **Where:** `CharacterMoverPool::RestorePosition` and `CharacterMover::Move` (`engine/src/physics`).
+- **Trigger:** corrections seen at stairs in networked play, or a replay that has to end on the same bits there. What
+  a mover touched would then have to be saved and restored with its position.
+- **Consumer:** networked play in Loss Function.
+
 ## Steps made of box colliders
 
 - **What:** a character walking straight at a step 0.29 to 0.32 m high that is a box collider stops at its
