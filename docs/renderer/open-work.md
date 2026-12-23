@@ -109,6 +109,12 @@ device-lost fault injection are owed in the same bucket.
   behind it re-acquiring the slot. A probe volume authored into a streamed zone
   would close it, and would also exercise the transient 2x slot demand a zone
   reload creates.
+- **A surface on the edge of a probe volume speckles.** `SampleProbeAmbient` tests
+  each pixel against the volume and falls back to the sky's ambient outside it, with
+  no margin or fade. Where a wall or ceiling lies exactly on the edge, as when a
+  volume is fitted to a room, rounding sends neighbouring pixels either way. Seen
+  2026-12-22 on `probe_spike`'s ceiling, whose volume now reaches a cell past the
+  walls. A designer has to do the same until the volume's edge has a margin.
 - **Feature status is a bool.** `Setup` returning true after a pass failed to
   build is deliberate degradation (the frame still presents), and the failing
   passes now log what will be missing. A structured Ready/Degraded/Failed status

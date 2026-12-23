@@ -3691,3 +3691,16 @@ installed by half stops startup (`PawnKitAdded`, `HasPawnVocabulary`); `FirstPer
 `navigation.order_over` are new queries. The `render.crt.*` settings are registered only for a game that asks, and
 level collision is connected when physics is registered, without a game call. Scenes place starts as tagged arrival
 points; the templates' `game.settings` gives way to `pawn.settings`. No save, wire or cooked format changes.
+
+## v190
+
+**A mirrored body turns upright after a tilted link too.** `RelocationSerial` gains `LeanTurn`, sent with it, and grows from
+4 to 20 bytes, so `kNetProtocolVersion` is 19 and the replication table hash moves. `AdvanceRelocationSerial` writes both.
+`FrameRelocation` gains `Root`, the member of its group that comes first.
+`FrameRelocations` gains `RecordMirrored`, `Mirrored` and `FindMirrored` for the new `MirroredCrossing`, with
+`RecordMirroredCrossing`, a `TimedCrossingOf` for one, and `WasKeptStandingThroughTiltedLink`.
+`ReplicationInterpolation::Present` is no longer const. Its `PresentedPose` holds the whole `RelocationSerial` as `Serial`
+and gains `FirstOfTrack`.
+`IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
+`LeanFollower::QueueCrossing` takes a crossing with the serial of the last. `PresentationLeans` lets a body and its parts
+lean together or not at all. No save, scene or cooked format changes.
