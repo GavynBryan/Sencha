@@ -3907,7 +3907,7 @@ second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked for
 size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
 `math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.
 
-## v207
+## v208
 
 **A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
 `BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
