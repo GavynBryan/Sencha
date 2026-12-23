@@ -606,6 +606,7 @@ void MeshForwardPass::CountUndrawn(MeshLayer layer, uint32_t asked, uint32_t str
     const uint32_t undrawn = asked - streamed;
     if (layer == MeshLayer::Decal)
     {
+        Stats.DecalsDropped += undrawn;
         if (Health != nullptr)
             Health->DecalsDropped += undrawn;
         return;

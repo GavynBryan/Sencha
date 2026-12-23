@@ -15,7 +15,7 @@ struct RenderFrameHealth
     std::uint32_t ScratchTagFailures[ScratchTagCounters::kTagCount]{};
     std::uint32_t PassesSkipped = 0;
     std::uint32_t InstancesDropped = 0;
-    // Decals left undrawn: past the scratch grant, or in a linked view short of room for them.
+    // Decals left undrawn: no frame scratch for them, or no pipelines to draw them with.
     std::uint32_t DecalsDropped = 0;
     std::uint32_t ShadowCastersDropped = 0;
     // Visible particles left undrawn, past the instance budget or the scratch grant.

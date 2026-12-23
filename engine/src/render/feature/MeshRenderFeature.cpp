@@ -83,7 +83,7 @@ void MeshRenderFeature::ReportDroppedDecals()
     if (Log == nullptr)
         return;
     if (report.Started)
-        Log->Warn("Decals left undrawn: {} this frame, past what the frame scratch holds; counting until none are",
+        Log->Warn("Decals left undrawn: {} this frame; counting until none are",
                   Health->DecalsDropped);
     if (report.Ended.has_value())
         Log->Info("Decals are all drawn again after {} frames that left out {} in all", report.Ended->Periods,

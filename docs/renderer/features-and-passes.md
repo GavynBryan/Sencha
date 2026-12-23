@@ -398,8 +398,8 @@ The short-grant rule: a partial instance grant is treated as a **prefix** of the
 draw order, not a gap in it. Draws index instances by queue position, and every
 run left over would need slice space that the short grant just proved is gone.
 
-Decals left undrawn set neither: they are counted in `RenderFrameHealth::DecalsDropped`
-and cost no mesh its place ([constraints.md](constraints.md#decals)).
+Decals left undrawn set neither: they are counted apart, in `DrawStats::DecalsDropped` and
+`RenderFrameHealth::DecalsDropped`, whether the frame scratch or a missing pipeline left them out, and cost no mesh its place ([constraints.md](constraints.md#decals)).
 
 ### Push constants
 
