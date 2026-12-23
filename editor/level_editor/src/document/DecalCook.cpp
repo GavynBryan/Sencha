@@ -155,10 +155,14 @@ void ReportDecals(const DecalCookInput& decals, DocumentCookResult& result)
                                        .Message = std::move(message) });
     };
     for (const std::uint32_t i : result.DecalsOnNothing)
-        if (i < decals.Decals.size())
-            warn("decal.on_nothing",
-                 std::format("{} lies on nothing: {} inside its box faces it and takes decals", decals.Decals[i].Label,
-                             decals.Decals[i].Placement.OnlyOnMesh.IsValid() ? "no part of the mesh it hangs from" : "no still surface"));
+    {
+        if (i >= decals.Decals.size())
+            continue;
+        const bool isHung = decals.Decals[i].Placement.OnlyOnMesh.IsValid();
+        warn("decal.on_nothing",
+             std::format("{} lies on nothing: {} inside its box faces it and takes decals", decals.Decals[i].Label,
+                         isHung ? "no part of the mesh it hangs from" : "no still surface"));
+    }
     for (const std::int32_t order : result.CrowdedDecalOrders)
         warn("decal.crowded_order",
              std::format("the decals of order {} on one surface change material more often than the {} sections of a "

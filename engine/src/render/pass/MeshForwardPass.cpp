@@ -853,7 +853,9 @@ void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx
     const uint32_t streamed =
         BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order.subspan(first, count), viewUniforms);
     const auto endsBefore = [first](const RenderQueueRun& run) { return run.First + run.Count <= first; };
-    for (auto run = std::ranges::partition_point(sorted.Runs, endsBefore); run != sorted.Runs.end() && run->First < first + streamed; ++run)
+    const std::size_t end = first + streamed;
+    for (auto run = std::ranges::partition_point(sorted.Runs, endsBefore);
+         run != sorted.Runs.end() && run->First < end; ++run)
     {
         const RenderQueueRun drawn = PartOfRunWithin(*run, first, streamed);
         RecordItem(frame, ctx, sorted.Items[sorted.Order[drawn.First]], sorted.Layer, drawn.First - first, drawn.Count);
