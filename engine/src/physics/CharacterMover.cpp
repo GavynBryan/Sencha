@@ -51,6 +51,19 @@ float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMove
     return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
 }
 
+// The least a contact's normal rises for the backend to count it into the ground's normal.
+constexpr float kLeastRiseCountedAsGround = 0.08f;
+
+// Whether the ground's normal leans out from an edge the character is against, and so says which way a step is.
+// Without one it leans only with the floor, or by its rounding.
+bool GroundLeansFromAnEdge(const JPH::CharacterVirtual& character)
+{
+    return std::ranges::any_of(character.GetActiveContacts(), [&](const JPH::CharacterVirtual::Contact& contact) {
+        return contact.mHadCollision && !contact.mWasDiscarded && character.IsSlopeTooSteep(contact.mSurfaceNormal)
+            && contact.mSurfaceNormal.Dot(character.GetUp()) >= kLeastRiseCountedAsGround;
+    });
+}
+
 // The backend fixes what of a character may hold it up when it is made.
 class CapsuleCharacter final : public JPH::CharacterVirtual
 {
@@ -164,6 +177,9 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();
     updateSettings.mWalkStairsStepForwardTest = StairForwardTest;
+    // More than any cosine: looks ahead the way it walks.
+    if (!GroundLeansFromAnEdge(character))
+        updateSettings.mWalkStairsCosAngleForwardContact = 2.0f;
     if (request.AllowGroundSnap)
     {
         updateSettings.mStickToFloorStepDown = ToJph(up * -Impl->GroundSnapDistance);
