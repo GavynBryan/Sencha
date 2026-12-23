@@ -147,9 +147,8 @@ public:
         // A queue's opaque or blended items recorded no draws at all, for want of pipelines or
         // frame scratch, so a frame that lost its scene does not read as a cheap one.
         bool Skipped = false;
-        // Of QueueItems, those left undrawn: opaque and blended ones, then decals.
+        // Of QueueItems, the opaque and blended ones left undrawn. RenderFrameHealth counts lost decals.
         uint32_t InstancesDropped = 0;
-        uint32_t DecalsDropped = 0;
     };
 
     // Each binds all it draws with, so whatever records between them is free to bind its own.

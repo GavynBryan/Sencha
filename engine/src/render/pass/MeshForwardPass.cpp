@@ -607,7 +607,6 @@ void MeshForwardPass::CountUndrawn(MeshLayer layer, uint32_t asked, uint32_t str
     const uint32_t undrawn = asked - streamed;
     if (layer == MeshLayer::Decal)
     {
-        Stats.DecalsDropped += undrawn;
         if (Health != nullptr)
             Health->DecalsDropped += undrawn;
         return;
@@ -893,8 +892,9 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameCont
     RoomKeptForBlended = {};
     for (const DrawContext& queue : queues)
     {
-        RoomKeptForBlended = CombinedNeed(RoomKeptForBlended, BlendedScratchNeed(queue.Queue.Transparent().size(),
-                                                                   Scratch->GetUniformAlignment()));
+        RoomKeptForBlended =
+            CombinedNeed(RoomKeptForBlended,
+                         BlendedScratchNeed(queue.Queue.Transparent().size(), Scratch->GetUniformAlignment()));
         ActivateQueue(queue);
         const bool drawsAny = !queue.Queue.Opaque().empty() || !queue.Queue.Decals().empty();
         ViewUniformsByQueue.push_back(drawsAny ? UploadViewUniforms(frame, queue) : std::nullopt);
