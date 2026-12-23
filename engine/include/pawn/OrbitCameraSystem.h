@@ -22,7 +22,8 @@ inline constexpr float kOrbitRestPitch = -0.45f;
 
 // Where the orbit is looking from. Written by the look action each frame, read
 // by the steering system for its frame: the two agree because they read one
-// resource rather than each deriving a yaw of their own.
+// resource rather than each deriving a yaw of their own. Its angles and its pivot's
+// height are measured in the body's gravity frame (world/GravityFrame.h).
 struct OrbitCameraState
 {
     float Yaw = 0.0f;
@@ -30,7 +31,7 @@ struct OrbitCameraState
     float Distance = 6.0f;
     float MinPitch = -1.2f;
     float MaxPitch = 0.2f;
-    // Above the body's origin, so the boom pivots around its chest and not its feet.
+    // Above the body's origin along its own up, so the boom pivots around its chest and not its feet.
     float PivotHeight = 1.0f;
 
     // The body whose relocations the orbit follows, the RelocationSerial whose frame
@@ -48,7 +49,8 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// The boom `aim` points from `pivot`: placed at the pivot, looking along the aim.
+// The boom `aim` points from `pivot`: placed at the pivot, looking along the aim. Its rotation is in the body's
+// gravity frame, as LeanedBoom's is.
 [[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
 
 // What a lean at a crossing does to the orbit's angles: the boom it carried, pitched within the

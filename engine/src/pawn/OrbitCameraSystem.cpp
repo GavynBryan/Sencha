@@ -17,6 +17,7 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsStepSystem.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
@@ -135,9 +136,13 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
     const PresentationSample drawn = PlacedSampleOf(world, body, now.Alpha);
-    const Vec3d uprightPivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
+    const GravityFrame frame = GravityFrameOf(world, body);
+    const auto inWorld = [&](const Transform3f& boom) {
+        return Transform3f{ boom.Position, FrameToWorld(frame, boom.Rotation), Vec3d::One() };
+    };
+    const Vec3d uprightPivot = drawn.Pose.Position + FrameToWorld(frame, Vec3d{ 0.0f, orbit.PivotHeight, 0.0f });
     const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
-    const Transform3f upright = OrbitBoom(uprightPivot, aim);
+    const Transform3f upright = inWorld(OrbitBoom(uprightPivot, aim));
     righting.View.Update(world,
                          { .Camera = camera,
                            .Rig = body,
@@ -158,7 +163,7 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
         righting.Read = BoomLeanOf(aim, easing.AtCrossing.Turn, limits);
         righting.TurnRead = easing.AtCrossing.Turn;
     }
-    const Transform3f boom = LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits);
+    const Transform3f boom = inWorld(LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits));
     righting.TurnDrawn = upright.Rotation.Conjugate() * boom.Rotation;
     return BoomReach(boom, orbit.Distance, uprightPivot);
 }

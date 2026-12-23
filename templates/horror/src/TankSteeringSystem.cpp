@@ -13,10 +13,10 @@
 #include <math/Quat.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementTags.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 
 TankStep TankSteer(float yaw, Vec2d move, float turnRate, float dt)
@@ -62,18 +62,18 @@ void TankSteeringSystem::FixedLogic(FixedLogicContext& ctx)
         auto intents = view.template Write<MovementIntent>();
         auto transforms = view.template Write<LocalTransform>();
         const auto entityTags = view.template Read<GameplayTagContainer>();
+        const auto frames = view.template TryRead<GravityFrame>();
         for (std::uint32_t index = 0; index < view.Count(); ++index)
         {
             if (!entityTags[index].HasExact(tags->Controlled))
                 continue;
             const InputActionView input = sources.TickFor(view.Entity(index));
-            const Vec3d facing =
-                transforms[index].Value.Rotation.RotateVector(Vec3d::Forward());
-            const float yaw = std::atan2(-facing.X, -facing.Z);
+            const GravityFrame frame = frames.empty() ? GravityFrame{} : frames[index];
+            const float yaw = StandingYaw(frame, transforms[index].Value.Rotation);
             const TankStep step = TankSteer(yaw, input.Axis2(actionIds->Move), TurnRate, dt);
             intents[index].WishDir = step.Wish;
             intents[index].Jump = false;
-            transforms[index].Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), step.Yaw);
+            transforms[index].Value.Rotation = StandingRotation(frame, step.Yaw);
         }
     });
 }
