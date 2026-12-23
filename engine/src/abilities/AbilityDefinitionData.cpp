@@ -1192,13 +1192,41 @@ namespace
             }
         }
 
-        void CheckTagParameter(const std::string& name, const std::string& key, const std::string& path)
+        // all_params and none_params name tag parameters the ability declares.
+        void CheckTagParameters(const AbilityConditionDecl& condition)
         {
-            const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
-            if (found == Declared.Parameters.end())
-                Report.Error("param_unknown", key, path, std::format("no parameter '{}'", name));
-            else if (found->Type != AbilityParameterType::Tag)
-                Report.Error("param_type", key, path, std::format("'{}' is not a tag parameter", name));
+            for (const auto* names : { &condition.ParameterAll, &condition.ParameterNone })
+                for (const std::string& name : *names)
+                {
+                    const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
+                    if (found == Declared.Parameters.end())
+                        Report.Error("param_unknown", condition.Key, condition.Path,
+                                     std::format("no parameter '{}'", name));
+                    else if (found->Type != AbilityParameterType::Tag)
+                        Report.Error("param_type", condition.Key, condition.Path,
+                                     std::format("'{}' is not a tag parameter", name));
+                }
+        }
+
+        // A local, hit or target-lost condition reads a local of the kind it compares.
+        void CheckLocalSubject(const AbilityConditionDecl& condition)
+        {
+            const AbilityLocalType* type = TypeOf(condition.Subject.Local);
+            if (type == nullptr)
+                Report.Error("local_unknown", condition.Key, condition.Path,
+                             std::format("no local '{}'", condition.Subject.Local));
+            else if (condition.Kind == AbilityConditionKind::TargetLost && *type != AbilityLocalType::Entity
+                     && *type != AbilityLocalType::Hit)
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' does not hold one entity to lose", condition.Subject.Local));
+            else if (condition.Kind == AbilityConditionKind::Hit && *type != AbilityLocalType::Hit)
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' is not a hit", condition.Subject.Local));
+            else if (condition.Kind == AbilityConditionKind::Local
+                     && (*type == AbilityLocalType::Hit || *type == AbilityLocalType::Entities
+                         || *type == AbilityLocalType::Vec3 || *type == AbilityLocalType::Entity))
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' is not a number to compare", condition.Subject.Local));
         }
 
         void CheckCondition(const AbilityConditionDecl& condition, const AbilityOpDecl* op)
@@ -1207,26 +1235,7 @@ namespace
             {
             case AbilityConditionKind::Local:
             case AbilityConditionKind::Hit:
-            case AbilityConditionKind::TargetLost:
-            {
-                const AbilityLocalType* type = TypeOf(condition.Subject.Local);
-                if (type == nullptr)
-                    Report.Error("local_unknown", condition.Key, condition.Path,
-                                 std::format("no local '{}'", condition.Subject.Local));
-                else if (condition.Kind == AbilityConditionKind::TargetLost && *type != AbilityLocalType::Entity
-                         && *type != AbilityLocalType::Hit)
-                    Report.Error("local_type", condition.Key, condition.Path,
-                                 std::format("'{}' does not hold one entity to lose", condition.Subject.Local));
-                else if (condition.Kind == AbilityConditionKind::Hit && *type != AbilityLocalType::Hit)
-                    Report.Error("local_type", condition.Key, condition.Path,
-                                 std::format("'{}' is not a hit", condition.Subject.Local));
-                else if (condition.Kind == AbilityConditionKind::Local
-                         && (*type == AbilityLocalType::Hit || *type == AbilityLocalType::Entities
-                             || *type == AbilityLocalType::Vec3 || *type == AbilityLocalType::Entity))
-                    Report.Error("local_type", condition.Key, condition.Path,
-                                 std::format("'{}' is not a number to compare", condition.Subject.Local));
-                break;
-            }
+            case AbilityConditionKind::TargetLost: CheckLocalSubject(condition); break;
             case AbilityConditionKind::Entity:
                 if (condition.Subject.Source == AbilityValueSource::Local)
                 {
@@ -1247,11 +1256,7 @@ namespace
                     Report.Error("schema", condition.Key, condition.Path,
                                  "phase ticks and pulses are a phase's; this condition is outside one");
                 break;
-            case AbilityConditionKind::Tags:
-                for (const auto* names : { &condition.ParameterAll, &condition.ParameterNone })
-                    for (const std::string& name : *names)
-                        CheckTagParameter(name, condition.Key, condition.Path);
-                break;
+            case AbilityConditionKind::Tags: CheckTagParameters(condition); break;
             default:
                 break;
             }

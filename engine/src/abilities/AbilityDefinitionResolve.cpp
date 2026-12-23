@@ -31,6 +31,14 @@ namespace
         Tag,
     };
 
+    // A refused commit ends the activation unless it says otherwise; any other op goes on.
+    bool EndsOnFail(const AbilityOpDecl& declared)
+    {
+        if (declared.OnFail)
+            return *declared.OnFail == AbilityOnFail::End;
+        return declared.Kind == AbilityOpKind::Commit;
+    }
+
     const DataFieldSchema& Unwrapped(const DataFieldSchema& field)
     {
         return field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
@@ -292,6 +300,20 @@ namespace
                     (void)Tag(parameter.DefaultText, parameter.Key, parameter.Path + ".default_text");
         }
 
+        std::optional<Shape> ParameterShape(const std::string& key) const
+        {
+            const auto found = std::ranges::find(Declared.Parameters, key, &AbilityParameterDecl::Key);
+            if (found == Declared.Parameters.end())
+                return std::nullopt;
+            switch (found->Type)
+            {
+            case AbilityParameterType::Number: return Shape::Number;
+            case AbilityParameterType::String: return Shape::Text;
+            case AbilityParameterType::Tag: return Shape::Tag;
+            }
+            return std::nullopt;
+        }
+
         const AbilityLocalType* LocalType(const std::string& key) const
         {
             const auto found = LocalIndex.find(key);
@@ -314,18 +336,7 @@ namespace
                 }
             }
             if (value.Source == AbilityValueSource::Parameter)
-            {
-                const auto found = std::ranges::find(Declared.Parameters, value.Parameter, &AbilityParameterDecl::Key);
-                if (found == Declared.Parameters.end())
-                    return std::nullopt;
-                switch (found->Type)
-                {
-                case AbilityParameterType::Number: return Shape::Number;
-                case AbilityParameterType::String: return Shape::Text;
-                case AbilityParameterType::Tag: return Shape::Tag;
-                }
-                return std::nullopt;
-            }
+                return ParameterShape(value.Parameter);
             if (value.Source != AbilityValueSource::Local)
                 return std::nullopt;
             const AbilityLocalType* type = LocalType(value.Local);
@@ -600,8 +611,7 @@ namespace
             if (const auto found = LocalIndex.find(declared.Local); found != LocalIndex.end())
                 op.Local = found->second;
 
-            op.EndsOnFail = declared.OnFail ? *declared.OnFail == AbilityOnFail::End
-                                            : declared.Kind == AbilityOpKind::Commit;
+            op.EndsOnFail = EndsOnFail(declared);
             switch (declared.Kind)
             {
             case AbilityOpKind::Invoke:

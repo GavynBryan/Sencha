@@ -472,6 +472,18 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
     return true;
 }
 
+// An invoke whose op ends on refusal ends the activation when the verb refuses.
+bool AbilityPass::GoesOnAfterInvoke(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                                    VerbAnswer answer, std::uint16_t index)
+{
+    if (!Live(actor, slot))
+        return false;
+    if (!op.EndsOnFail || answer.Accepted())
+        return true;
+    End(actor, slot, AbilityEndReason::InvokeRefused, index);
+    return false;
+}
+
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                           std::uint16_t index)
 {
@@ -503,14 +515,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
         traced.Answer = Host.Verbs != nullptr ? AnswerOf(Host.Verbs->Invoke(op.Binding, Inputs, source))
                                               : VerbAdmission::Unavailable;
         Trace(traced);
-        if (!Live(actor, slot))
-            return false;
-        if (op.EndsOnFail && !traced.Answer.Accepted())
-        {
-            End(actor, slot, AbilityEndReason::InvokeRefused, index);
-            return false;
-        }
-        return true;
+        return GoesOnAfterInvoke(actor, slot, op, traced.Answer, index);
     case AbilityOpKind::Lease:
     {
         fill(op.Inputs);

@@ -73,9 +73,13 @@ const AbilityParameterValue* AbilityPass::ParameterOf(const AbilityActor& actor,
 }
 
 // An unset or unknown tag parameter asks nothing of the actor.
-bool AbilityPass::ParameterTagsHold(const AbilityActor& actor, std::size_t slot, const AbilityCondition& condition,
-                                    const GameplayTagContainer& tags) const
+bool AbilityPass::TagsHold(const AbilityActor& actor, std::size_t slot, const AbilityCondition& condition) const
 {
+    static const GameplayTagContainer kNoTags{};
+    const GameplayTagContainer* held = actor.Tags();
+    const GameplayTagContainer& tags = held != nullptr ? *held : kNoTags;
+    if (TagRegistry == nullptr || !condition.Tags.Matches(tags, *TagRegistry))
+        return false;
     const auto carries = [&](std::uint8_t parameter, bool wanted) {
         const AbilityParameterValue* value = ParameterOf(actor, slot, parameter);
         return value == nullptr || !value->Tag.IsValid() || tags.HasDescendantOf(*TagRegistry, value->Tag) == wanted;
@@ -181,23 +185,7 @@ void AbilityPass::Evaluate(const AbilityActor& actor, std::size_t slot, const Ab
     }
     if (value.Source == AbilityValueSource::Parameter)
     {
-        out = AuthoredValue{};
-        if (value.Parameter >= definition.Parameters.size())
-            return;
-        const AbilityParameterDecl& declared = definition.Parameters[value.Parameter];
-        const AbilityParameterValue* supplied = ParameterOf(actor, slot, value.Parameter);
-        switch (declared.Type)
-        {
-        case AbilityParameterType::Number:
-            out = NumberAs(supplied != nullptr ? supplied->Number : declared.Default, value.As);
-            return;
-        case AbilityParameterType::String:
-            out = AuthoredValue::String(supplied != nullptr ? supplied->Text : declared.DefaultText);
-            return;
-        case AbilityParameterType::Tag:
-            out = AuthoredValue::Tag(supplied != nullptr ? supplied->Tag : GameplayTagId{});
-            return;
-        }
+        out = ParameterValue(actor, slot, definition, value);
         return;
     }
     if (value.Source == AbilityValueSource::Port)
@@ -213,27 +201,46 @@ void AbilityPass::Evaluate(const AbilityActor& actor, std::size_t slot, const Ab
         default: out = NumberAs(Number(actor, slot, definition, value), value.As); return;
         }
     }
+    out = LocalValue(actor, slot, definition, value);
+}
 
-    if (slot >= kAbilitySlotCapacity || value.Local == kAbilityNoLocal)
+AuthoredValue AbilityPass::ParameterValue(const AbilityActor& actor, std::size_t slot,
+                                          const AbilityDefinition& definition, const AbilityValue& value) const
+{
+    if (value.Parameter >= definition.Parameters.size())
+        return AuthoredValue{};
+    const AbilityParameterDecl& declared = definition.Parameters[value.Parameter];
+    const AbilityParameterValue* supplied = ParameterOf(actor, slot, value.Parameter);
+    switch (declared.Type)
     {
-        out = AuthoredValue{};
-        return;
+    case AbilityParameterType::Number: return NumberAs(supplied != nullptr ? supplied->Number : declared.Default, value.As);
+    case AbilityParameterType::String:
+        return AuthoredValue::String(supplied != nullptr ? supplied->Text : declared.DefaultText);
+    case AbilityParameterType::Tag: return AuthoredValue::Tag(supplied != nullptr ? supplied->Tag : GameplayTagId{});
     }
+    return AuthoredValue{};
+}
+
+AuthoredValue AbilityPass::LocalValue(const AbilityActor& actor, std::size_t slot,
+                                      const AbilityDefinition& definition, const AbilityValue& value)
+{
+    if (slot >= kAbilitySlotCapacity || value.Local == kAbilityNoLocal)
+        return AuthoredValue{};
     const AbilityLocalValue& local = actor.Locals(slot).Values[value.Local];
     switch (definition.Locals[value.Local].Type)
     {
-    case AbilityLocalType::Bool: out = AuthoredValue::Bool(local.Number != 0.0); return;
+    case AbilityLocalType::Bool: return AuthoredValue::Bool(local.Number != 0.0);
     case AbilityLocalType::Int:
-    case AbilityLocalType::Float: out = NumberAs(local.Number, value.As); return;
-    case AbilityLocalType::Vec3: out = VectorOf(local.Point); return;
-    case AbilityLocalType::Entity: out = AuthoredValue::Entity(local.Entity); return;
+    case AbilityLocalType::Float: return NumberAs(local.Number, value.As);
+    case AbilityLocalType::Vec3: return VectorOf(local.Point);
+    case AbilityLocalType::Entity: return AuthoredValue::Entity(local.Entity);
     case AbilityLocalType::Hit:
-        out = value.Field == AbilityHitField::Entity ? AuthoredValue::Entity(local.Entity)
-            : value.Field == AbilityHitField::Normal ? VectorOf(local.Normal)
-                                                     : VectorOf(local.Point);
-        return;
-    case AbilityLocalType::Entities: out = AuthoredValue{}; return;
+        return value.Field == AbilityHitField::Entity ? AuthoredValue::Entity(local.Entity)
+            : value.Field == AbilityHitField::Normal  ? VectorOf(local.Normal)
+                                                      : VectorOf(local.Point);
+    case AbilityLocalType::Entities: return AuthoredValue{};
     }
+    return AuthoredValue{};
 }
 
 bool AbilityPass::AllHold(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
@@ -257,14 +264,7 @@ bool AbilityPass::Holds(const AbilityActor& actor, std::size_t slot, const Abili
     const World& world = Entities;
     switch (condition.Kind)
     {
-    case AbilityConditionKind::Tags:
-    {
-        static const GameplayTagContainer kNoTags{};
-        const GameplayTagContainer* tags = actor.Tags();
-        const GameplayTagContainer& held = tags != nullptr ? *tags : kNoTags;
-        return TagRegistry != nullptr && condition.Tags.Matches(held, *TagRegistry)
-            && ParameterTagsHold(actor, slot, condition, held);
-    }
+    case AbilityConditionKind::Tags: return TagsHold(actor, slot, condition);
     case AbilityConditionKind::Attribute:
     {
         const AttributeSet* set = world.IsRegistered<AttributeSet>() ? world.TryGet<AttributeSet>(actor.Entity) : nullptr;
