@@ -155,7 +155,7 @@ ABI number if it changes an installed header.
 - **Tests:** a wall, a corner, a sliver, a face edge-on, a mirrored transform, lightmap
   coordinates at the cut, a box that touches nothing. Fluid surfaces cook to the same bytes.
 
-### D2. Decal materials
+### D2. Decal materials (built, not merged)
 
 - `alpha_mode: "decal"`, through the loader, the writer and the Materials workspace.
 - `RenderQueue` gains a decal list, with its own sort (above). Order is a
@@ -178,8 +178,7 @@ ABI number if it changes an installed header.
   animation viewport twice, the material preview) become `RenderQueue::Add`. `bool blended`,
   passed through seven functions of `MeshForwardPass`, becomes one named layer.
   `OverlayDepthBias` moves from the editor to `DepthState.h`, so lines, fills and decals share
-  one bias. Decals take a quarter of its slope: with all of it a sign covered trim a centimetre
-  proud from about 10 m (`docs/renderer/depth.md`, "Winning a tie").
+  one bias.
 - **Measured:** one, two and four layers of decal filling a 1920x1080 view, GPU time against the
   same wall with none. A decal lights its pixels again, so this is the cost a designer can run
   into; the numbers go in `docs/renderer/constraints.md`.
@@ -188,6 +187,25 @@ ABI number if it changes an installed header.
   main view and three linked ones; decals lost to a full scratch cost no portal. Golden images: grazing
   angle near and at 50 m, trim 1 cm off the wall, a decal across a portal opening with and
   without `SENCHA_CLIP_DISTANCE`, a decal seen through a portal.
+
+**As built, four things differ from the text above:**
+
+1. **Decals take a quarter of the shared bias's slope.** With all of it, a sign covered trim a
+   centimetre proud of the wall from about 10 m away. With a quarter, the trim holds to about 25 m
+   at 720 lines and 37 m at 1080 (`docs/renderer/depth.md`, "Winning a tie").
+2. **The main view gives up its decals and particles before a linked view is dropped.** A linked view
+   used to be admitted only beside all that the main view wanted. A room covered in decals would then
+   have closed every portal in it. Particles are included because the two share one pool.
+3. **Two sets of decal pipelines are built when first needed, not at start:** those for meshes drawn in
+   part, and those for lights carried through links. The other layers' already worked so, and decals
+   join them: the first link in view builds the first set for every layer at once, so no decal causes
+   a hitch of its own. The ordinary ones, which a first bullet hole uses, are built at start.
+4. **Two golden images more.** `decal_far_out` is a decal in a tilted wall 2 km from the origin, because
+   the smaller slope of point 1 leaves less to cover the rounding of positions that far out.
+   `decal_glow` shows that a decal's glow follows its alpha, which glass's does not.
+
+Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and four cost 0.82 ms
+(`docs/renderer/constraints.md`, "Decals").
 
 ### D3. Placed decals in the cook
 
@@ -229,6 +247,9 @@ ABI number if it changes an installed header.
 - The Level workspace places, moves, turns and resizes decals. The solid view shows them live
   through D1's function; the compiled view shows the cooked ones.
 - Kyusu warns on a decal that lies over more others than D2's numbers can afford.
+- `decal_order` holds between Kyusu's two queues, brushes and placed meshes. Today each queue's
+  decals are ordered among themselves only.
+- Kyusu says when it leaves decals undrawn for want of frame scratch. Today only the game does.
 - **Removes:** `SceneRenderQueueBuilder::BuildMeshQueue` walks placed meshes twice in copied
   loops, one for static and one for skinned, and decals would be a third. One walk serves all,
   and the function leaves the complexity baseline.
