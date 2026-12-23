@@ -556,7 +556,6 @@
 69	engine/src/zone/ZonePackageImporter.cpp	ImportPackageIntoPartitionImpl
 17	engine/src/zone/ZoneStateLists.cpp	DecodeHuntingList
 30	engine/src/zone/ZoneStateMemory.cpp	RecordGained
-16	engine/src/zone/ZoneStateMemory.cpp	RecordOccupancy
 26	engine/src/zone/ZoneStateStore.cpp	ZoneStateStore::Encode
 30	engine/src/zone/ZoneStateStore.cpp	ZoneStateStore::Parse
 16	engine/src/zone/ZoneStateStore.cpp	ZoneStateStore::SettleHolding
