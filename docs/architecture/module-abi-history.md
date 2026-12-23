@@ -3832,3 +3832,11 @@ join `spatial/acoustic/`. `LoadedAcousticZone` gains `Ways` and `Joins`. `Acoust
 its `Put` takes the zone's docks and so does `AttachZoneAcoustics`, and it gains `All` and `Version`. `AcousticZone.h`
 gains `FindNearestAir`, and `ApertureFrame.h` gains `AperturePoint`, `NearestPointInAperture` and `ApertureFromBehind`. No
 save, wire, scene or cooked format changes.
+
+## v201
+
+**What is in the way of a sound muffles it.** `AudioService::SetGainPanAndPitch` becomes `Set`, which takes a
+`VoiceSettings`, now in `audio/AudioVoice.h`, and `PlayParams` gains `LowPassHz`. `SoundPlayer` changes size, and its
+`IsInReach` is also false for a sound too well shut off to hear. `spatial/acoustic/AcousticQuery.h` gains
+`DirectionHeard`, and `MixArrivals` weighs an arrival from within a metre less in `Toward`. No save, wire, scene or
+cooked format changes.

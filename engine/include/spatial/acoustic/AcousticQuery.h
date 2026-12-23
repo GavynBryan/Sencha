@@ -26,6 +26,14 @@ struct AcousticArrival
     AcousticRoute Route;
 };
 
+// Which way something `offset` metres away seems to be. Shorter than 1 within a metre, where it comes
+// from all sides, so that passing by it does not flip it from one side to the other.
+[[nodiscard]] inline Vec3d DirectionHeard(const Vec3d& offset)
+{
+    constexpr float kAllAroundMetres = 1.0f;
+    return offset / std::max(offset.Magnitude(), kAllAroundMetres);
+}
+
 // Every arrival of one Ask heard together: its amplitude as a share of the sound's own, and which
 // way it seems to come from, shorter the more it comes from all sides.
 struct AcousticMix
@@ -50,9 +58,7 @@ template <typename GainAt>
         const float heard = gain * gain * std::pow(10.0f, -arrival.Route.Loss.Decibels / 10.0f);
         energy += heard;
         highs += gain * gain * std::pow(10.0f, -arrival.Route.Loss.HighDecibels / 10.0f);
-        const Vec3d way = arrival.Route.FirstPoint - here;
-        if (const float metres = way.Magnitude(); metres > 0.0f)
-            toward += way * (heard / metres);
+        toward += DirectionHeard(arrival.Route.FirstPoint - here) * heard;
     }
     if (energy <= 0.0f)
         return {};

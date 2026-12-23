@@ -2,8 +2,8 @@
 
 `AcousticQuery` (`engine/include/spatial/acoustic/AcousticQuery.h`) answers how sound gets from one
 position to another: how far it goes, what it loses, and where it seems to come from. It knows no sound,
-no listener and no character, so what plays a sound and what perceives one get the same answer. Nothing
-plays through it yet.
+no listener and no character, so what plays a sound and what perceives one get the same answer. Sounds
+play through it ([sound-definitions.md](sound-definitions.md), "Behind walls"); characters do not hear through it yet.
 
 It reads what [the acoustic bake](acoustic-bake.md) made of each zone:
 
@@ -56,7 +56,7 @@ decibel. Three things do change it at once:
 - **Both sides of a building.** Left and right of a building that stands across an open dock are one arrival,
   and so the direction changes sides as the shorter way does.
 
-What plays a sound has to move to a new answer over a moment.
+What plays a sound has to move to a new answer over a moment, as `SoundPlayer` does.
 
 ## How the walk goes
 

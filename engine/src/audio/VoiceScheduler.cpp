@@ -4,8 +4,6 @@
 
 namespace
 {
-    constexpr float kQuietestHeard = 0.001f; // 60 dB down
-
     // Two sounds of nearly the same loudness would otherwise swap places every frame.
     constexpr float kHeardAdvantage = 1.25f;
 

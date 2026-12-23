@@ -4,8 +4,9 @@
 #include <audio/AudioVoice.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
-#include <math/DistanceFalloff.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <spatial/acoustic/AcousticQuery.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -32,11 +33,14 @@ struct SoundStart
     std::optional<Vec3d> Point{}; // where it is when it has no target to follow
 };
 
-// Plays sounds as their definitions say, and keeps each one where it belongs as it and the
-// listener move. Main thread only. Docs: docs/audio/sound-definitions.md.
+// Plays sounds as their definitions say, and keeps each one where it belongs, muffled by what is in
+// its way, as it and the listener move. Main thread only. Docs: docs/audio/sound-definitions.md.
 class SoundPlayer
 {
 public:
+    // How many sounds a frame are asked again what is in their way. The rest go by their last answer.
+    static constexpr std::size_t kMostAskedAgain = 16;
+
     // Everything given outlives it.
     SoundPlayer(LoggingProvider& logging, AudioService& service, const AudioClipCache& clips,
                 const DataAssetCache& definitions);
@@ -56,9 +60,10 @@ public:
     [[nodiscard]] bool CanPlay() const;
     // Paused counts.
     [[nodiscard]] bool IsPlaying(VoiceId voice) const;
-    // False when it is too far away to hear at any volume, and once it has ended.
+    // False when it is too far away or too well shut off to hear at any volume, and once it has ended.
     [[nodiscard]] bool IsInReach(VoiceId voice) const;
-    // True when it is certain that it could not be heard from the listener, were it to play.
+    // True when it is certain that it could not be heard from the listener, were it to play. Looks at
+    // how far away it is, and not at what is in the way.
     [[nodiscard]] bool WouldBeOutOfReach(const World& world, DataAssetHandle sound, const SoundStart& start) const;
     // The mix state of every sound in reach that has one, repeats and all.
     void AppendMixStates(std::vector<DataAssetHandle>& held) const;
@@ -70,21 +75,7 @@ public:
     void Update(const World& world, const Transform3f* listener, double presentationAlpha, double wallDeltaSeconds);
 
 private:
-    struct PlayingSound
-    {
-        VoiceId Voice{};
-        DataAssetHandle Sound{};
-        std::optional<DistanceFalloff> Falloff{};
-        DataAssetHandle HeldMixState{};
-        EntityId Target{};
-        std::optional<Vec3d> LastPlace{};
-        float Gain = 1.0f; // before distance
-        float Pitch = 1.0f; // before the actor's time
-        bool OnActorTime = false;
-        float ActorSpeed = 1.0f;
-        bool Looping = false;
-        bool InReach = true;
-    };
+    struct PlayingSound;
 
     struct SoundHistory
     {
@@ -97,7 +88,15 @@ private:
     void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
     void FollowTarget(const World& world, PlayingSound& playing) const;
+    // How loud it would be with nothing in the way, before its own gain.
+    [[nodiscard]] float ClearGainOf(const PlayingSound& playing) const;
     [[nodiscard]] SoundPlacement PlacementOf(const PlayingSound& playing) const;
+    // Before asking about any sound: the zones or the listener may have changed.
+    void StandAtListener(const World& world);
+    // What is in the way of one near enough to hear. The first answer holds at once, and it moves to a later one.
+    void AskWhatIsInTheWay(PlayingSound& playing);
+    // Asks about those just come near enough, and then about some of the rest in turn.
+    void AskAboutAll();
     // Invalid when there is room. Nothing when all there are matter as much: loops, or
     // sounds in reach while the new one is not.
     [[nodiscard]] std::optional<VoiceId> VoiceToReplace(const PlayingSound& starting, std::uint32_t mostAtOnce) const;
@@ -112,6 +111,9 @@ private:
     std::vector<PlayingSound> Playing; // oldest first
     std::unordered_map<DataAssetHandle, SoundHistory> LastPlayed;
     std::optional<Transform3f> Listener;
+    AcousticQuery Acoustics;
+    const AcousticZones NoZones; // for a world that has none
+    std::size_t LastAsked = 0; // of those playing
     double PresentationAlpha = 0.0;
     double Now = 0.0;
     std::uint64_t Seed = 0;
