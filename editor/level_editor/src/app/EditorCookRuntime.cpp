@@ -42,7 +42,6 @@ void EditorCookRuntime::RefreshPreviewNow(SceneRenderQueueBuilder& previewBuilde
     const std::optional<CookSession::Publication>& published = Session.FocusPublication();
     if (published)
         previewBuilder.SetLightmapPreview({ .CookedScenePath = published->Scene,
-                                            .ContentRoot = published->ContentRoot,
                                             .CookedThisSession = published->ThisSession });
     else
         previewBuilder.ClearLightmapPreview();

@@ -1,40 +1,65 @@
 #include "LevelWithMeshesFixture.h"
 
+#include "../support/QuadGltf.h"
 #include "../support/ScopedEnv.h"
 
 #include "document/CookSourceFiles.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentCookSnapshot.h"
+#include "document/PlacedMeshes.h"
 
+#include <assets/cook/ContentImporters.h>
+#include <assets/cook/ImportOnDemand.h>
 #include <render/PointLightComponent.h>
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
 #include <optional>
+#include <vector>
 
 using CookSourceFilesTest = LevelWithMeshesTest;
 
 TEST_F(CookSourceFilesTest, AMeshAndAMaterialAreReadOnceAndKept)
 {
     WriteMesh("meshes/panel.smesh", TriangleDrawnBySections(1));
+    ScanContent();
     CookSourceFiles files(Root, Logging);
-    const auto mesh = files.FindMesh("asset://meshes/panel.smesh");
+    const auto mesh = files.FindMesh(Assets.Registry, "asset://meshes/panel.smesh");
     const MaterialDescription* material = files.FindMaterial(kSticker);
     ASSERT_TRUE(mesh != nullptr && material != nullptr);
 
     std::filesystem::remove(Root / "meshes/panel.smesh");
     std::filesystem::remove(Root / "materials/sticker.smat");
-    EXPECT_EQ(files.FindMesh("asset://meshes/panel.smesh"), mesh);
+    EXPECT_EQ(files.FindMesh(Assets.Registry, "asset://meshes/panel.smesh"), mesh);
     EXPECT_EQ(files.FindMaterial(kSticker), material);
 }
 
 TEST_F(CookSourceFilesTest, AMeshThatCannotBeReadIsReportedOnce)
 {
     CookSourceFiles files(Root, Logging);
-    EXPECT_EQ(files.FindMesh("asset://meshes/gone.smesh"), nullptr);
-    EXPECT_EQ(files.FindMesh("asset://meshes/gone.smesh"), nullptr);
+    EXPECT_EQ(files.FindMesh(Assets.Registry, "asset://meshes/gone.smesh"), nullptr);
+    EXPECT_EQ(files.FindMesh(Assets.Registry, "asset://meshes/gone.smesh"), nullptr);
     EXPECT_EQ(Log->Count(LogLevel::Error, "asset://meshes/gone.smesh"), 1u);
+}
+
+// A source of one mesh is named by its file, one of several by each of its nodes too.
+TEST_F(CookSourceFilesTest, AnImportedMeshIsReadFromTheFileItWasCookedTo)
+{
+    WriteText("meshes/panel.gltf", QuadGltf(kQuadMeshNoTangents));
+    WriteText("meshes/pair.gltf",
+              QuadGltf(kQuadMeshNoTangents, R"([{"name":"Left","mesh":0},{"name":"Right","mesh":0}])"));
+    ContentImporterSet importers;
+    ASSERT_TRUE(ImportAssetsOnDemand(Root.generic_string(), importers.Registry(), Assets.Registry, Logging));
+    for (const char* mesh : { "asset://meshes/panel.gltf", "asset://meshes/pair.gltf#Left",
+                              "asset://meshes/pair.gltf#Right" })
+        PlaceMesh(Transform3f::Identity(), mesh, { kPlain });
+
+    CookSourceFiles files(Root, Logging);
+    const std::vector<PlacedMesh> placed = CollectPlacedMeshes(Document, &Assets, files);
+    ASSERT_EQ(placed.size(), 3u);
+    for (const PlacedMesh& mesh : placed)
+        EXPECT_EQ(mesh.Geometry->Vertices.size(), 4u);
 }
 
 TEST_F(CookSourceFilesTest, EveryPlacedCopyAndEveryCollectionShareOneReading)
@@ -66,10 +91,11 @@ TEST_F(CookSourceFilesTest, WhatTheProjectLacksIsReadFromTheEnginesContent)
     WriteMesh("meshes/shipped.smesh", TriangleDrawnBySections(1));
     Root = project;
     const ScopedEnv engineRoot("SENCHA_ENGINE_CONTENT", engine.string().c_str());
+    (void)ScanAssetsDirectory(engine.generic_string(), Assets.Registry, Assets.Assets.Kinds());
 
     CookSourceFiles files(Root, Logging);
     EXPECT_TRUE(files.IsDecal({ AssetType::Material, "asset://materials/shipped.smat" }));
-    EXPECT_NE(files.FindMesh("asset://meshes/shipped.smesh"), nullptr);
+    EXPECT_NE(files.FindMesh(Assets.Registry, "asset://meshes/shipped.smesh"), nullptr);
     EXPECT_FALSE(files.IsDecal(kPlain)) << "the project's own file comes first";
     std::filesystem::remove_all(engine);
 }
