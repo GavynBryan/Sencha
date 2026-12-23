@@ -363,6 +363,38 @@ TEST(AcousticBake, ADoorALittleSmallerThanItsPassageStillPartsIt)
     }
 }
 
+TEST(AcousticBake, ADoorThatReachesIntoTheWallsOfItsPassagePartsIt)
+{
+    constexpr float kAt = kRoom + 1.5f;
+    for (const float into : { 0.2f, 0.45f, 0.6f })
+    {
+        const std::array door{ DoorAcrossX({ kAt, 1.05f, 3.0f }, { 0.5f + into, 1.05f + into }) };
+        const AcousticZone zone = BakeParted(TwoRooms(std::array{ kDoor }, 4.0f), door).Zone;
+        EXPECT_TRUE(std::ranges::any_of(zone.Openings, [](const AcousticOpening& opening)
+            { return std::abs(opening.Frame.Origin.X - kAt) < 0.25f; })) << into;
+    }
+}
+
+TEST(AcousticBake, AGatePartsTheVaultedHallItShuts)
+{
+    constexpr float kHalfWide = 3.0f;
+    constexpr float kSpring = 1.0f;
+    constexpr int kSteps = 24;
+    constexpr float kHigh = kSpring + kHalfWide;
+    Level hall;
+    AddShell(hall, { 14.0f, kHigh, kHalfWide * 2.0f });
+    for (int i = 0; i < kSteps; ++i)
+    {
+        const float z = static_cast<float>(i) * kHalfWide * 2.0f / static_cast<float>(kSteps);
+        const float nextZ = static_cast<float>(i + 1) * kHalfWide * 2.0f / static_cast<float>(kSteps);
+        const float off = (z + nextZ) * 0.5f - kHalfWide;
+        hall.AddSolid({ 0.0f, kSpring + std::sqrt(kHalfWide * kHalfWide - off * off), z }, { 14.0f, kHigh, nextZ });
+    }
+    const std::array gate{ DoorAcrossX({ 7.0f, kHigh * 0.5f, kHalfWide }, { kHalfWide, kHigh * 0.5f }) };
+    const AcousticZone zone = BakeParted(hall, gate).Zone;
+    EXPECT_NE(FindAcousticNode(zone, { 2.0f, 1.0f, kHalfWide }), FindAcousticNode(zone, { 12.0f, 1.0f, kHalfWide }));
+}
+
 TEST(AcousticBake, AShutGatePartsTheHallItCrosses)
 {
     Level straight;
@@ -467,6 +499,17 @@ TEST(AcousticBake, TwoLeavesTogetherPartThePassageTheyShut)
     EXPECT_TRUE(std::ranges::any_of(BakeParted(rooms, leaves).Zone.Openings, isAtDoor));
     EXPECT_FALSE(std::ranges::any_of(BakeParted(rooms, std::span(leaves).first(1)).Zone.Openings, isAtDoor))
         << "one leaf leaves half of it open";
+}
+
+TEST(AcousticBake, SlidingLeavesOnTwoTracksPartThePassageTheyShut)
+{
+    constexpr float kAt = kRoom + 1.5f;
+    constexpr float kTracksApart = 0.3f;
+    const std::array leaves{ DoorAcrossX({ kAt, 1.05f, 2.75f }, { 0.28f, 1.05f }),
+                             DoorAcrossX({ kAt + kTracksApart, 1.05f, 3.25f }, { 0.28f, 1.05f }) };
+    const AcousticZone zone = BakeParted(TwoRooms(std::array{ kDoor }, 4.0f), leaves).Zone;
+    EXPECT_TRUE(std::ranges::any_of(zone.Openings, [](const AcousticOpening& opening)
+        { return opening.Frame.Origin.X > kAt - 0.1f && opening.Frame.Origin.X < kAt + kTracksApart + 0.1f; }));
 }
 
 TEST(AcousticBake, GivesUpItsDoorsBeforeItsWalls)

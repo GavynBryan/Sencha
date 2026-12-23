@@ -21,13 +21,13 @@ struct StandingBlocker
     EntityId Entity;
     PhysicsBodyId Body;
     float Decibels = 0.0f;  // what it stops where it covers an opening completely
-    // Once measured: the open places of the rectangle where it is the strongest, and those where it is nearest to
-    // the middle of the wall. The door of the next doorway can be the stronger and still stands in that one.
+    // Once measured: the open places of the rectangle it covers, those where it is also the strongest, and how far
+    // past the way's plane it stands, added up over all it covers.
     std::size_t Covered = 0;
-    std::size_t Nearest = 0;
-    float NearestAlongSum = 0.0f;  // metres from the middle along the way's normal, added up over Nearest
+    std::size_t Strongest = 0;
+    float AlongSum = 0.0f;
 
-    [[nodiscard]] float Along() const { return Nearest > 0 ? NearestAlongSum / static_cast<float>(Nearest) : 0.0f; }
+    [[nodiscard]] float Along() const { return Covered > 0 ? AlongSum / static_cast<float>(Covered) : 0.0f; }
 };
 
 inline constexpr std::size_t kRaysAcross = 8;

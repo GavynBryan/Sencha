@@ -152,14 +152,12 @@ AcousticPlace AcousticWalk::OnItsSideOfBlockers(const Vec3d& position, AcousticP
 {
     for (const BlockedRectangle& blocked : Zones->BlockedRectangles())
     {
-        const float past = ApertureSignedDistance(blocked.Frame, position);
-        if (std::abs(past) > kInOpening
-            || !InsideApertureRectangle(blocked.Frame, ApertureCoordinates(blocked.Frame, position)))
+        if (!blocked.IsBeside(position))
             continue;
         const AcousticPlace from = PlaceOf(blocked.Zone, blocked.From);
         const AcousticPlace to = PlaceOf(blocked.ToZone, blocked.To);
         if (place == from || place == to)
-            return past < 0.0f ? from : to;
+            return blocked.IsBefore(position) ? from : to;
     }
     return place;
 }

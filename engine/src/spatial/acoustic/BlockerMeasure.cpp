@@ -24,27 +24,17 @@ float DecibelsAlong(const Vec3d& from, const Vec3d& direction, float metres,
                     std::span<StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
     StandingBlocker* strongest = nullptr;
-    StandingBlocker* nearest = nullptr;
-    float along = 0.0f;
     for (StandingBlocker& blocker : strongestFirst)
-    {
-        const std::optional<float> met = bodies.RaycastBody(blocker.Body, from, direction, metres);
-        if (!met)
-            continue;
-        if (strongest == nullptr)
-            strongest = &blocker;
-        const float fromMiddle = *met - metres * 0.5f;
-        if (nearest == nullptr || std::abs(fromMiddle) < std::abs(along))
+        if (const std::optional<float> met = bodies.RaycastBody(blocker.Body, from, direction, metres))
         {
-            nearest = &blocker;
-            along = fromMiddle;
+            ++blocker.Covered;
+            blocker.AlongSum += *met - metres * 0.5f;
+            if (strongest == nullptr)
+                strongest = &blocker;
         }
-    }
     if (strongest == nullptr)
         return 0.0f;
-    ++strongest->Covered;
-    ++nearest->Nearest;
-    nearest->NearestAlongSum += along;
+    ++strongest->Strongest;
     return strongest->Decibels;
 }
 

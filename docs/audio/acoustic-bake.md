@@ -60,8 +60,8 @@ takes 5 ms, nearly all of it the tree, and a worker does it.
    too narrow for that.
 5. **Leftovers.** A region under a cubic metre joins what it opens onto. A sealed one is no node.
 6. **Partings.** The level says where its doors are placed (`AcousticBakeInput::Partings`). One counts only when it
-   shuts what it stands in: along each of its four edges, at 6 of 8 places, something solid or the next leaf is
-   within a smallest cell (`FindShutPartings`). A door ajar, against a wall or in the middle of a room changes
+   shuts what it stands in: along each of its four edges, at three quarters of the places in air, something solid or
+   the next leaf is within a smallest cell (`FindShutPartings`). It may reach into the wall, as under an arch. A door ajar, against a wall or in the middle of a room changes
    nothing. Through one that counts the air does not join, and cells there are cut to the smallest. Two regions with
    more of their border shut than open stay two.
 7. **Openings.** Each patch of border between two nodes is one opening. It is moved into the wall
@@ -119,7 +119,7 @@ the level while it was not open. An edit to a neighbouring zone is not noticed.
 | --- | --- | --- |
 | Cells in a zone | 1,048,576 | The smallest cell doubles until they fit. `SmallestCell` says what was used. Narrow doorways may then be missed, and a place in a corner that no sample sees may be answered as solid: 1 of 20,000 in nine furnished rooms held to 2,000 cells. |
 | Nodes in a zone | 8,192 | The bake fails with `TooManyNodes`, and `NodeCount` says how many it needs. |
-| Doors that part the air | as many as the two limits above leave room for | When a limit is reached with them and not without, the zone is baked without them. `PartingsLeftOut` counts them, and the cook warns. A door in an ordinary doorway still muffles. |
+| Doors that part the air | as many as the two limits above leave room for | When a limit is reached with them and not without, the zone is baked without them. `PartingsLeftOut` counts them, and the cook warns. Such a zone is baked twice at every cook. A door in an ordinary doorway still muffles. |
 | Gaps too narrow to measure | none | Under about 5 cm they may join nothing. `GapsLeftOut` counts those found and not measured. |
 
 The cells of 2 km of flat ground with three buildings come to 254,193, a quarter of the limit.

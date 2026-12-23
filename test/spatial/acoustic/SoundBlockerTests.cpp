@@ -447,6 +447,27 @@ TEST_F(SoundBlockerTest, NoLineSlipsPastTheEdgeOfADoorHungOffTheWall)
     EXPECT_NEAR(heard.front().Route.Loss.Decibels, 30.0f, 0.5f);
 }
 
+TEST_F(SoundBlockerTest, NoLineSlipsPastADoorHungOffTheWallWhereTwoZonesMeet)
+{
+    using namespace WalledRooms;
+    PutEitherSideOf(kRoom + kWall * 0.5f, TwoRooms(std::array{ kDoor }), { 0.5f, 1.05f });
+    Stand({ kRoom + kWall + 0.4f, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    EXPECT_NEAR(LeastLossBetween({ kRoom - 1.0f, 1.0f, 1.7f }, { kRoom + 1.2f, 1.0f, 4.35f }), 30.0f, 0.5f);
+}
+
+TEST_F(SoundBlockerTest, AShutDoorPartsTheDoorwayWhereItStandsAndNotAtTheCurtainBeforeIt)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 1.0f;
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, kThick)).Zone);
+    Stand({ kRoom + kThick * 0.5f, 1.05f, 3.0f }, { 0.02f, 1.05f, 0.5f }, 3.0f);
+    Stand({ kRoom + kThick - 0.05f, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f }, 30.0f);
+    Tick();
+    const Vec3d between(kRoom + kThick * 0.75f, 1.6f, 3.0f);
+    EXPECT_NEAR(LeastLossBetween(between, { kRoom + kThick + 4.0f, 1.6f, 3.0f }), 30.0f, 0.5f);
+}
+
 TEST_F(SoundBlockerTest, ADoorDeepInAThickWallMufflesWhatIsPastIt)
 {
     using namespace WalledRooms;

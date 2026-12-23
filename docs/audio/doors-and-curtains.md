@@ -65,9 +65,14 @@ rectangle loses the average of them as energy: `-10 log10(mean of 10^(-decibels 
 same way from one and a half times the decibels.
 
 The nodes on both sides of an opening meet somewhere in the wall, which need not be where the door is. So an opening
-also keeps where its nearest blocker stands, no farther than the wall goes, or half a metre where it is on a dock or
-part way along a passage, and whoever is in the doorway counts as being on their own side of it
-(`AcousticWalk::OnItsSideOfBlockers`). With an ear against a shut door you hear through the door.
+also keeps how far along it the blocker that covers most of it stands, and whoever is in the doorway counts as being on
+their own side of that (`AcousticWalk::OnItsSideOfBlockers`). With an ear against a shut door you hear through the door,
+also with a curtain in between. A blocker more than a quarter of a metre outside the wall can be the door of the next
+doorway along, so then the nearest that covers as much is taken instead (`WhereShut`).
+
+A straight line meets the blocker when its ends are on different sides of it and it goes through the blocker's rectangle
+or the doorway's (`BlockedRectangle::StandsBetween`). The second is for a door hung off the wall, past whose edge a line
+can come out of the doorway.
 
 `AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.
 [The acoustic query](acoustic-query.md) reads it from there. Where zones overlap, one door can stand in an opening of

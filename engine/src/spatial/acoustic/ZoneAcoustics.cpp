@@ -1,7 +1,5 @@
 #include <spatial/acoustic/ZoneAcoustics.h>
 
-#include <spatial/acoustic/BlockerMeasure.h>
-
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/RuntimeWorld.h>
@@ -68,6 +66,27 @@ void AcousticZones::Remove(ZoneId zone)
     std::erase_if(CurrentlyBlocked, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
 }
 
+bool BlockedRectangle::IsBeside(const Vec3d& position) const
+{
+    constexpr float kPastDoorway = 1.0f;
+    return PointWithinApertureDepth(Frame, position, std::abs(Along) + kPastDoorway);
+}
+
+bool BlockedRectangle::IsBefore(const Vec3d& position) const
+{
+    return ApertureSignedDistance(Frame, position) < (IsBeside(position) ? Along : 0.0f);
+}
+
+bool BlockedRectangle::StandsBetween(const Vec3d& a, const Vec3d& b) const
+{
+    if (IsBefore(a) == IsBefore(b))
+        return false;
+    ApertureFrame blocker = Frame;
+    blocker.Origin += Frame.Normal * Along;
+    // Past the edge of a blocker that hangs off the wall, a line still comes out of the doorway behind it.
+    return CrossAperture(blocker, a, b).has_value() || CrossAperture(Frame, a, b).has_value();
+}
+
 void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker,
                           float along)
 {
@@ -86,10 +105,7 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
                                                      .Blocker = {} });
     blocked->Loss = loss;
     blocked->Blocker = blocker;
-    // No farther than the wall goes, so that nothing gets from room to room without crossing it. A way with no wall
-    // of its own is part way along a passage or on a dock, where the passage goes on.
-    const float farthest = way.Depth > 0.0f ? way.Depth * 0.5f : kBlockerReach;
-    blocked->Frame.Origin = way.Frame.Origin + way.Frame.Normal * std::clamp(along, -farthest, farthest);
+    blocked->Along = along;
     if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
     {
         blocked->DecibelsWalked = loss.Decibels;
