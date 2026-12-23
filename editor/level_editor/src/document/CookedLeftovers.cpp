@@ -68,6 +68,8 @@ std::vector<FileLock> ClearAndHoldCookedFolders(std::span<const fs::path> conten
     {
         const fs::path cooked = root / kCookedCacheDirName;
         std::error_code ec;
+        if (!fs::is_directory(root, ec)) // made here, a root whose drive is away would look like an empty one
+            continue;
         fs::create_directories(cooked, ec);
         if (const std::optional<FileLock> alone = FileLock::TryExclusive(cooked / kLockFileName))
         {
