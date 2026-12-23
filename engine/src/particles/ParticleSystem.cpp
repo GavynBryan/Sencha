@@ -94,7 +94,7 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     // queries never overlap the physics step (docs/particles/runtime.md, "Collision").
     const ParticleEnvironment environment{
         .Collision = Collision.has_value() ? &*Collision : nullptr,
-        .Gravity = GravityOf(ctx.Entities),
+        .Gravity = WorldGravityOf(ctx.Entities),
         .Wind = Presentation != nullptr ? WindVelocity(Presentation->Wind) : Vec3d::Zero(),
         .Viewers = Viewers,
         .Jobs = Jobs,

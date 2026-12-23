@@ -384,7 +384,7 @@ void CharacterMoverPool::Drive(
     State& state = *S;
     if (!state.DriveQuery)
         state.DriveQuery.emplace(world);
-    const Vec3d gravity = GravityOf(world).Acceleration();
+    const Vec3d gravity = WorldGravityOf(world).Acceleration();
 
     state.DriveQuery->ForEachChunkIn(partitions, [&](auto& view)
     {
@@ -434,7 +434,7 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
         return false;
 
     CharacterSweep result =
-        Sweep(world, entity, *slot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
+        Sweep(world, entity, *slot, request, dt, WorldGravityOf(world).Acceleration(), *kinematics, *support,
               *transform);
     if (swept != nullptr)
     {

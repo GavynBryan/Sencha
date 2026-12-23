@@ -55,7 +55,7 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // squared length is too small for a float (a length under 1e-19) or too large for one (over 1e19).
 [[nodiscard]] std::optional<Quatf> CanonicalGravityFrame(const Quatf& rotation);
 
-// Which to ask. GravityOf(world): something with no way down of its own, such as water or a room.
+// Which to ask. WorldGravityOf(world): something with no way down of its own, such as water or a room.
 // GravityOf(world, entity): anything that falls or stands. GravityIn: the same, in a loop that already
 // holds the world's answer and each entity's frame.
 [[nodiscard]] Gravity GravityOf(const World& world, EntityId entity);

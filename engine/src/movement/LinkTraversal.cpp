@@ -311,7 +311,7 @@ namespace
         const MotionRequest* request = std::as_const(world).TryGet<MotionRequest>(entity);
         if (motion == nullptr || request == nullptr)
             return;
-        const Gravity gravity = GravityOf(world);
+        const Gravity gravity = WorldGravityOf(world);
         motion->Velocity =
             VelocityRisingAtLeast(motion->Velocity, gravity.Up, gravity.Strength * request->GravityScale, rise);
     }
@@ -444,7 +444,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
                               .Shape = *shape,
                               .From = from,
                               .Centre = to,
-                              .Up = GravityOf(world).Up,
+                              .Up = WorldGravityOf(world).Up,
                               .WishDir = wishDir };
     const SensedAperture sensed = SenseAperture(*links, crossing, sweep);
     if (crossing.Phase == CrossingPhase::Clear && sensed.Sight.Contact == ApertureContact::Apart)
@@ -494,7 +494,7 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
     LinkArrival arrival{ .Mapping = MappingFrom(*entered.Link, entered.Side),
                          .Zone = ExitZone(*entered.Link, entered.Side),
                          .SweepFraction = tickFraction };
-    arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, GravityOf(reader).Up);
+    arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, WorldGravityOf(reader).Up);
     arrival.PoseMapping =
         PoseMappingFor(reader, character, placed->Value.Position, arrival.Mapping, arrival.AimRotation);
     arrival.Centre = arrival.Mapping.TransformPoint(placed->Value.Position);

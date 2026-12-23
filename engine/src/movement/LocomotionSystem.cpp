@@ -29,7 +29,7 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
     if (modes == nullptr)
         return;
 
-    const Gravity gravity = GravityOf(world);
+    const Gravity gravity = WorldGravityOf(world);
     CharacterMoverPool* movers = Physics != nullptr ? &Physics->GetCharacterMovers() : nullptr;
     const auto visit = [&](auto& view)
     {

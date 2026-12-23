@@ -64,7 +64,7 @@ characters, replayed ticks, projectiles and particles. The World resource
 squared, and a World without the resource has the default, so a test, a tool or a
 preview that installs nothing falls as a game does.
 
-`GravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
+`WorldGravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
 acceleration made from the two. Up is a field of its own because a world at zero
 strength still has one, which a character floating in it steers by. A loop asks
 once, before it starts. Content never states an acceleration: `gravity_scale` on a
@@ -96,10 +96,10 @@ one, owed by `CharacterMovement`; nothing else does. A direction alone would not
 since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
-- **Which to ask.** `GravityOf(world)` for something with no way down of its own, such as water
+- **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands. `GravityIn(theWorlds, frame)`
   answers the same in a loop that already holds the world's gravity and reads the column. An entity with
-  no frame, or whose frame keeps world up, is answered with `GravityOf(world)` bit for bit.
+  no frame, or whose frame keeps world up, is answered with `WorldGravityOf(world)` bit for bit.
 - **Is it the world's.** `FallsAsTheWorldDoes` is the one answer. It asks only about up, since someone
   back on the floor may carry a turn about it.
 - **One writer.** `SetGravityFrame(world, entity, rotation)` makes every value. It refuses an entity with

@@ -217,7 +217,7 @@ component a replay resumes (`CharacterTickResumes`), or a correction loses it.
 accelerate / drag / gravity through the pure kernels in `MovementStep.h`, all
 coefficients from `ResolvedMovementTuning`.
 
-Gravity and the up axis are the World's (`GravityOf`,
+Gravity and the up axis are the World's (`WorldGravityOf`,
 `docs/physics/rigid-bodies.md`, "The world's gravity"). No movement system holds
 or is handed either: the bulk systems, the dilated step, the mover pool and a
 replayed tick each ask the World they step, so a tick run again falls as it did

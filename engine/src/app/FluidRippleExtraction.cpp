@@ -47,7 +47,7 @@ void FluidRippleExtraction::Extract(World& world, const StoragePartitionSet& par
     if (impulses == nullptr || !world.IsRegistered<FluidVolume>() || !world.IsRegistered<StaticMeshComponent>())
         return;
     const CameraRenderData& eye = views.Main().Camera;
-    const Gravity gravity = GravityOf(world);
+    const Gravity gravity = WorldGravityOf(world);
     map.Place = FluidRipplePlaceAround(eye, gravity);
     map.Seconds = eye.TimeSeconds;
     map.GravityStrength = gravity.Strength;

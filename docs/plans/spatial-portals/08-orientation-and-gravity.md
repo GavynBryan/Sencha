@@ -105,7 +105,7 @@ could disagree.
 - **No resource is the default.** A World without one answers with `WorldGravity{}`. Some
   twenty tests, tools and previews build a World with no shared setup; an install step
   they could each forget would be the same fault again.
-- **One question.** `GravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
+- **One question.** `WorldGravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
   with `Acceleration()` derived, so up and gravity cannot disagree and a world at zero
   strength still has an up. 16B adds the form that takes an entity and reads its
   `GravityFrame`; callers that have an entity change then.

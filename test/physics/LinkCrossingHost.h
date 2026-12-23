@@ -271,7 +271,7 @@ namespace LinkCrossingTest
         void StepBodies()
         {
             World& world = Runtime.Entities();
-            Physics.SetGravity(GravityOf(world).Acceleration());
+            Physics.SetGravity(WorldGravityOf(world).Acceleration());
             Bodies.SyncToPhysics(world, Partitions, kDt);
             (void)Sets.BuildPending();
             AtApertures.BeforeStep(world, kDt);

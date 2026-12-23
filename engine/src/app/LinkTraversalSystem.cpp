@@ -413,7 +413,7 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
         ? centre
         : MovedToApertureStandOff(straddler.Frame, centre);
     const std::optional<Vec3d> roomy = shape != nullptr
-        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, WorldGravityOf(Entities).Up, centre,
                              StaticCollisionSource{})
         : std::nullopt;
     const Vec3d clear = roomy.value_or(onSide);
@@ -509,7 +509,7 @@ void LinkTraversalSystem::RescueStranded()
         if (shape == nullptr)
             continue;
         const std::optional<Vec3d> roomy = NearestRoomInFront(
-            Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+            Host.Physics, straddler.Entity, *shape, straddler.Frame, WorldGravityOf(Entities).Up, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
         if (roomy)
         {

@@ -132,7 +132,7 @@ Gravity GravityIn(const Gravity& theWorlds, const GravityFrame& frame)
 Gravity GravityOf(const World& world, EntityId entity)
 {
     const GravityFrame* frame = world.TryGetIfRegistered<GravityFrame>(entity);
-    return frame != nullptr ? GravityIn(GravityOf(world), *frame) : GravityOf(world);
+    return frame != nullptr ? GravityIn(WorldGravityOf(world), *frame) : WorldGravityOf(world);
 }
 
 bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation)

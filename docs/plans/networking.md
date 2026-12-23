@@ -1377,7 +1377,7 @@ an ability. Where prediction later covers abilities or weapons, the growth belon
 that composition and in the rollback contract below -- not in a `net/`-side pile of
 `Step*Tick` calls, and not in a second scheduler.
 
-Gravity and the up axis belong to the World (`GravityOf`, `docs/physics/rigid-bodies.md`,
+Gravity and the up axis belong to the World (`WorldGravityOf`, `docs/physics/rigid-bodies.md`,
 "The world's gravity"), and the replay request carries neither: the re-run tick asks the
 World the live tick asked, so it cannot integrate under different physics than the tick
 it corrects.

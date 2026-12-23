@@ -250,11 +250,11 @@ TEST(EntityGravity, WithoutAFrameOrWithOneThatKeepsWorldUpItIsTheWorldsBitForBit
 {
     World bare;
     const EntityId alone = bare.CreateEntity();
-    EXPECT_TRUE(BytesEqual(GravityOf(bare, alone), GravityOf(bare)));
+    EXPECT_TRUE(BytesEqual(GravityOf(bare, alone), WorldGravityOf(bare)));
 
     GameWorld world;
     world.Entities.SetResource(WorldGravity{ .Strength = 3.7f });
-    const Gravity worlds = GravityOf(world.Entities);
+    const Gravity worlds = WorldGravityOf(world.Entities);
     EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, world.Entities.CreateEntity()), worlds));
     const EntityId character = world.Character();
     EXPECT_TRUE(BytesEqual(world.FrameOf(character), Quatf::Identity())) << "every character owes a frame";

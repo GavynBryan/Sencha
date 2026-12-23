@@ -196,7 +196,7 @@ void StepScaledCharacterTick(World& world,
         .Movers = movers,
         .Intent = intent,
         .RootMotion = carried ? &rootMotion : nullptr,
-        .Fall = GravityOf(world),
+        .Fall = WorldGravityOf(world),
         .StepSeconds = static_cast<float>(fixedDeltaSeconds * scale / substeps),
         .CarryScale = static_cast<float>(1.0 / scale),
     };
