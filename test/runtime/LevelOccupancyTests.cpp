@@ -25,6 +25,7 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -271,7 +272,10 @@ TEST_F(LevelOccupancy, AnOccupantBeingSpawnedHasNotLeft)
     Import(Yard());
     GainedSpawnRequests& spawning = Entities().HasResource<GainedSpawnRequests>()
         ? Entities().GetResource<GainedSpawnRequests>() : Entities().AddResource<GainedSpawnRequests>();
-    spawning.Add({ .Scope = Scope(), .Id = kCrate });
+    GainedSpawnRequest crate;
+    crate.Scope = Scope();
+    crate.Id = kCrate;
+    spawning.Add(std::move(crate));
     SeedOccupantsThatLeft(Entities());
     EXPECT_EQ(Entities().GetResource<SensorOverlaps>().Awaited().size(), 1u);
     spawning.Remove(Scope(), kCrate);
