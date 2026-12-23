@@ -55,7 +55,7 @@ struct StrikeOnce
 
     void FixedLogic(FixedLogicContext& ctx)
     {
-        if (ctx.Time.TickIndex == 5 && Hit.IsValid())
+        if (!StruckAt->has_value() && Hit.IsValid())
         {
             (void)ApplyEffect(ctx.Entities, Target, Hit, ctx.Time);
             *StruckAt = ctx.Time.TickIndex;
@@ -64,7 +64,7 @@ struct StrikeOnce
 
     void FrameUpdate(FrameUpdateContext&)
     {
-        if (++Frames >= 60)
+        if (++Frames >= 400)
             Host->RequestExit();
     }
 };
