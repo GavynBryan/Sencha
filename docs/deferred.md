@@ -3447,3 +3447,31 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content that must answer a ratio or a per-entity level rather than read it. A HUD's
   critical level is a read and does not need this.
 - **Consumer:** that game's low-health answers, such as a heartbeat or a boss's second stage.
+
+## A render-mesh-only cook writes cells without lightmap coordinates
+
+- **What:** a cook profile that targets only render meshes keeps the lightmap of an earlier cook, but
+  lays out no charts, so the cells it writes, and the decals cut from them, have no lightmap
+  coordinates and do not read it.
+- **Where:** `BakesLightmap` (`document/DocumentCookSnapshot.h`), which `CollectDocumentCookInput`
+  asks before it charts the brushes.
+- **Impact:** a level cooked that way shows without its baked light until it is cooked in full.
+- **Trigger:** the first cook profile, built in or a project's own, that targets render meshes without
+  the lightmap.
+- **Consumer:** that profile's user: a designer who recooks geometry and keeps the light.
+
+## Placed decals of a prop hidden while the game runs
+
+- **What:** a placed decal on a mesh cooks to a mesh entity of its own, the mesh's child, with its own
+  visibility. Hiding the mesh leaves the decal drawn.
+- **Where:** `EmitDecals` (`document/DecalCook.cpp`); `docs/renderer/decals.md`, "Placed decals".
+- **Trigger:** the first game that hides a mesh while it runs that wears a placed decal.
+- **Consumer:** that game's props, such as a pickup or a breakable with a label.
+
+## Placed decals that reach into the next zone
+
+- **What:** each zone's cook cuts its decals from its own surfaces. A box that crosses a zone's border
+  takes nothing on the other side, and a mesh on several zones' borders gets its own zone's decals only.
+- **Where:** `CollectDecals` (`document/DecalCookInput.cpp`), which sees one zone's document.
+- **Trigger:** the first level that wants one picture across a border between two zones.
+- **Consumer:** designers of worlds split into zones.
