@@ -3865,6 +3865,16 @@ gains `RaycastBody`. No save, wire or cooked format changes, and a scene without
 
 ## v203
 
+**A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
+read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
+are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in
+`world/LevelReference.h`. `LoadedLevel` changes size: it holds a world scene's light probes, which load now. `ZoneProbeResidency`
+is `PartitionProbeResidency`, and `ProbeVolumeSet::AddVolumes` returns nothing: a volume that finds no slot waits. The cooked
+manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
+`.sworld` files, saves and the wire do not change.
+
+## v204
+
 **Enemy content that does not fit is reported by name.** `DescribeSelectionTrace` takes the table, so it can name what it
 describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `logic/decision/DecisionAgentSystem.h`;
 `DecisionAgents::Describe` is how a game reads it. An option whose ability its agent is not granted is ruled out before

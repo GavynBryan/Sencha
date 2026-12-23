@@ -11,12 +11,12 @@
 #include "document/WorldCook.h"
 #include "document/WorldDocument.h"
 
+#include "../support/CookedWorld.h"
 #include "../support/FarPlaces.h"
 #include "../support/ReadBytes.h"
 
 #include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetPath.h>
-#include <core/json/JsonParser.h>
 #include <math/Quat.h>
 #include <physics/components/RigidBody.h>
 #include <render/EngineMaterialShaders.h>
@@ -280,20 +280,15 @@ TEST_F(DecalCookTest, EachZoneOfAWorldHoldsItsOwnDecal)
 
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, &Assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
-    const std::vector<std::byte> bytes = ReadBytes(cooked.CookedManifestPath);
-    const auto json = JsonParse({ reinterpret_cast<const char*>(bytes.data()), bytes.size() });
-    ASSERT_TRUE(json.has_value());
-    std::string error;
-    const auto manifest = ReadWorldPartitionManifest(*json, &error);
-    ASSERT_TRUE(manifest.has_value());
-    ASSERT_EQ(manifest->Zones.size(), 2u);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
+    ASSERT_EQ(manifest.Zones.size(), 2u);
 
     const std::string own[] = { kSticker.Path, poster.Path };
     for (std::size_t zone = 0; zone < 2; ++zone)
     {
         DocumentCookResult zoneCook;
         zoneCook.Success = true;
-        zoneCook.CookedScenePath = Root / manifest->Zones[zone].CookedSceneRef;
+        zoneCook.CookedScenePath = CookedSceneFile(Root, manifest.Zones[zone].CookedSceneRef);
         const CookedLevel level = ReadLevel(std::move(zoneCook));
         ASSERT_EQ(level.Decals.size(), 1u) << "zone " << zone;
         EXPECT_EQ(level.Decals[0].Materials(), std::vector<std::string>{ own[zone] });

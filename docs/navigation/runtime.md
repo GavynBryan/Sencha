@@ -56,6 +56,16 @@ parameters, area names in index order, the zone's static triangles with each
 tile's triangle list, each profile's tiles, and the links. The runtime needs
 nothing else.
 
+### What a world scene does not have
+
+A world scene is in no zone, so nothing would find navigation baked for it, and the world
+cook bakes none. Two things follow for a designer:
+
+- a floor or an obstacle in the world scene is unknown to the zones' navigation. Put what
+  characters walk on, or around, in the zone they do it in. A primitive collider with
+  `NavigationGeometry` is seen in any zone it stands in, whichever scene it came from;
+- a navigation link in a world scene is never used. The cook warns about one.
+
 ## Module layout
 
 Public headers hold the vocabulary (`NavigationTypes.h`), the file format

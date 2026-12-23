@@ -9,12 +9,40 @@
 #include <core/assets/AssetPath.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/io/FileBytes.h>
-#include <core/json/JsonParser.h>
+#include <core/logging/Logger.h>
+#include <core/logging/LoggingProvider.h>
+#include <world/LevelReference.h>
 #include <world/scene/SmapFormat.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <cstddef>
 #include <vector>
+
+namespace
+{
+std::filesystem::path CookedFile(const ContentRootPaths& root, std::string_view assetPath)
+{
+    return root.Cooked / ContentRelativePath(assetPath);
+}
+
+// Absent when no cook published it, and, once logged, when its file cannot be read.
+std::optional<WorldPartitionManifest> ReadPublishedWorld(const std::filesystem::path& assetsRoot,
+                                                         std::string_view worldStem, LoggingProvider& logging)
+{
+    const std::filesystem::path file = CookedWorldPath(assetsRoot, worldStem);
+    std::error_code ec;
+    if (!std::filesystem::exists(file, ec))
+        return std::nullopt;
+    std::vector<std::byte> bytes;
+    WorldPartitionManifest world;
+    std::string wrong = "it cannot be read";
+    if (ReadFileBytes(file, bytes) && DecodeCookedWorld(bytes, world, &wrong))
+        return world;
+    logging.GetLogger<WorldPartitionManifest>().Error("'{}': {}", file.generic_string(), wrong);
+    return std::nullopt;
+}
+} // namespace
 
 std::string StandaloneCookName(const EditorDocument& document)
 {
@@ -39,29 +67,32 @@ std::filesystem::path StandaloneCookScenePath(const std::filesystem::path& asset
     return DeriveDocumentCookPaths(assetsRoot, DocumentCookSource(document, levelName), levelName, {}, 0).Scene;
 }
 
-std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot, std::string_view worldStem,
-                                         std::optional<ZoneId> zone)
+std::filesystem::path CookedWorldPath(const std::filesystem::path& assetsRoot, std::string_view worldStem)
 {
-    const std::optional<JsonValue> json =
-        JsonParseFile(assetsRoot / ".cooked/worlds" / (std::string(worldStem) + ".sworld.json"));
-    const std::optional<WorldPartitionManifest> manifest =
-        json ? ReadWorldPartitionManifest(*json, nullptr) : std::nullopt;
-    if (!manifest)
+    return CookedFile(ResolveContentRoot(assetsRoot),
+                      CookedAssetOf({ .Kind = LevelKind::World, .Name = std::string(worldStem) }).Path);
+}
+
+std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot, std::string_view worldStem,
+                                         std::optional<ZoneId> zone, LoggingProvider& logging)
+{
+    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, logging);
+    if (!world)
         return {};
-    std::string sceneRef = manifest->CookedWorldSceneRef;
+    AssetRef scene = world->CookedWorldSceneRef;
     if (zone)
     {
-        const ZoneHeader* header = FindZoneHeader(*manifest, *zone);
-        sceneRef = header != nullptr ? header->CookedSceneRef : std::string();
+        const ZoneHeader* header = FindZoneHeader(*world, *zone);
+        scene = header != nullptr ? header->CookedSceneRef : AssetRef{};
     }
-    return sceneRef.empty() ? std::filesystem::path() : assetsRoot / sceneRef;
+    return scene.IsValid() ? CookedFile(ResolveContentRoot(assetsRoot), scene.Path) : std::filesystem::path();
 }
 
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
 {
     const auto mountIfCooked = [&](const std::string& assetPath)
     {
-        const std::filesystem::path file = root.Cooked / ContentRelativePath(assetPath);
+        const std::filesystem::path file = CookedFile(root, assetPath);
         std::error_code ec;
         if (std::filesystem::is_regular_file(file, ec))
             MountCookedFile(root, assets, file);
@@ -83,6 +114,21 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
             mountIfCooked(named.Sidecars.Acoustics->Path);
     }
     MountCookedFile(root, assets, scene);
+}
+
+void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& assets, std::string_view worldStem,
+                      LoggingProvider& logging)
+{
+    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, logging);
+    if (!world)
+        return;
+    const ContentRootPaths root = ResolveContentRoot(assetsRoot);
+    if (world->CookedWorldSceneRef.IsValid())
+        MountCookedScene(root, assets, CookedFile(root, world->CookedWorldSceneRef.Path));
+    for (const ZoneHeader& zone : world->Zones)
+        if (zone.CookedSceneRef.IsValid())
+            MountCookedScene(root, assets, CookedFile(root, zone.CookedSceneRef.Path));
+    MountCookedFile(root, assets, CookedWorldPath(assetsRoot, worldStem));
 }
 
 void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook)

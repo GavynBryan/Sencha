@@ -84,6 +84,8 @@ struct DocumentCookOptions
     std::string OutputNamespace{};
 };
 
+[[nodiscard]] const CookProfile& SelectedCookProfile(const DocumentCookOptions& options);
+
 // What the rest of a world offers one zone's cook: the other zones' bake halos,
 // the light its links carry in, and the navigation links its same-zone world
 // links give it (WorldLinkNavLinks).
