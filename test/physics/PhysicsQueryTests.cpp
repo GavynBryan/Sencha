@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include <physics/PhysicsQueries.h>
@@ -102,7 +103,7 @@ namespace
 const EntityId kTriggerEntity{ 9, 1 };
 
 // A thin sensor slab at y = 3, between the ray origin at y = 5 and the box.
-void AddTriggerAbove(PhysicsWorld& world)
+PhysicsBodyId AddTriggerAbove(PhysicsWorld& world)
 {
     BodyDesc trigger;
     trigger.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 0.1f, 2.0f));
@@ -111,7 +112,7 @@ void AddTriggerAbove(PhysicsWorld& world)
     trigger.Layer = CollisionLayer::Trigger;
     trigger.IsTrigger = true;
     trigger.UserData = PackEntity(kTriggerEntity);
-    (void)world.AddBody(trigger);
+    return world.AddBody(trigger);
 }
 
 const Vec3d kDown(0.0f, -1.0f, 0.0f);
@@ -168,6 +169,32 @@ TEST(PhysicsQueries, FilteredRaycastPassesThroughIgnoredEntities)
     const RaycastHit hit = queries.Raycast(kAbove, kDown, 10.0f, PhysicsQueryFilter{ .IgnoreEntities = ignored });
 
     EXPECT_FALSE(hit.Hit);
+}
+
+TEST(PhysicsQueries, RaycastBodyMeetsThatBodyAlone)
+{
+    PhysicsWorld world;
+    const PhysicsBodyId box = AddBoxAtOrigin(world);
+    AddTriggerAbove(world);
+    PhysicsQueries queries(world);
+
+    const std::optional<float> metres = queries.RaycastBody(box, kAbove, kDown, 10.0f);
+    ASSERT_TRUE(metres.has_value()) << "the trigger above it is not in the way";
+    EXPECT_NEAR(*metres, 4.0f, 0.05f);
+    EXPECT_FALSE(queries.RaycastBody(box, kAbove, kDown, 3.0f).has_value());
+    EXPECT_FALSE(queries.RaycastBody(box, Vec3d(5.0f, 5.0f, 0.0f), kDown, 10.0f).has_value());
+
+    world.SetBodyTransform(box, Vec3d(5.0f, 1.0f, 0.0f), Quatf::Identity());
+    EXPECT_NEAR(queries.RaycastBody(box, Vec3d(5.0f, 5.0f, 0.0f), kDown, 10.0f).value_or(0.0f), 3.0f, 0.05f);
+    world.RemoveBody(box);
+    EXPECT_FALSE(queries.RaycastBody(box, Vec3d(5.0f, 5.0f, 0.0f), kDown, 10.0f).has_value());
+}
+
+TEST(PhysicsQueries, RaycastBodyMeetsATrigger)
+{
+    PhysicsWorld world;
+    const PhysicsBodyId trigger = AddTriggerAbove(world);
+    EXPECT_TRUE(PhysicsQueries(world).RaycastBody(trigger, kAbove, kDown, 10.0f).has_value());
 }
 
 // A trace from inside a body does not report the body it starts in when told to
