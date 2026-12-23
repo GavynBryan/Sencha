@@ -1,11 +1,10 @@
 #include "PlacedMeshes.h"
 
 #include "CookSourceFiles.h"
-#include "EditorDocument.h"
+#include "PlacedComponents.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetPath.h>
-#include <world/registry/Registry.h>
 
 #include <string>
 #include <string_view>
@@ -14,28 +13,22 @@
 std::vector<PlacedMesh> CollectPlacedMeshes(const EditorDocument& document, const RuntimeAssets* assets,
                                             CookSourceFiles& files)
 {
-    const World& world = document.GetRegistry().Components;
     std::vector<PlacedMesh> placed;
-    if (assets == nullptr || !world.IsRegistered<StaticMeshComponent>())
+    if (assets == nullptr)
         return placed;
-    for (const EntityId entity : document.GetScene().GetAllEntities())
-    {
-        const StaticMeshComponent* renderer = world.TryGet<StaticMeshComponent>(entity);
-        const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
-        if (renderer == nullptr || toWorld == nullptr)
-            continue;
-        const std::string_view path = assets->Assets.GetPathForLease(AssetType::StaticMesh, renderer->Mesh.ToToken());
-        if (path.size() <= kAssetPathPrefix.size())
-            continue;
-        PlacedMesh mesh{ entity, *renderer, *toWorld, files.FindMesh(path), {} };
-        if (mesh.Geometry == nullptr)
-            continue;
-        if (const std::vector<MaterialHandle>* slots = assets->MaterialSets.Get(renderer->Materials))
+    const auto collect = [&](EntityId entity, const StaticMeshComponent& component, const Transform3f& toWorld) {
+        const std::string_view path = assets->Assets.GetPathForLease(AssetType::StaticMesh, component.Mesh.ToToken());
+        const bool namesAFile = path.size() > kAssetPathPrefix.size();
+        const std::shared_ptr<const MeshGeometry> geometry = namesAFile ? files.FindMesh(path) : nullptr;
+        if (geometry == nullptr)
+            return;
+        PlacedMesh& mesh = placed.emplace_back(entity, component, toWorld, geometry);
+        if (const std::vector<MaterialHandle>* slots = assets->MaterialSets.Get(component.Materials))
             for (const MaterialHandle slot : *slots)
                 mesh.SlotMaterials.push_back(AssetRef{
                     AssetType::Material,
                     std::string(assets->Assets.GetPathForLease(AssetType::Material, slot.ToToken())) });
-        placed.push_back(std::move(mesh));
-    }
+    };
+    ForEachPlacedComponent<StaticMeshComponent>(document, collect);
     return placed;
 }

@@ -32,7 +32,7 @@ struct PlacedDecal
     DecalBox Box;
     std::int32_t Order = 0;
     // The one mesh it lies on, by its place in DecalCookInput::Meshes. Without one it lies on all that stands still.
-    std::optional<std::size_t> OnlyOn;
+    std::optional<std::size_t> OnlyOnMesh;
 };
 
 // A placed mesh a decal may lie on.
@@ -49,12 +49,14 @@ struct DecalCookInput
 {
     std::vector<PlacedDecal> Decals; // in document order
     std::vector<DecalMesh> Meshes;
-    std::set<std::string, std::less<>> BrushMaterialsWithoutDecals; // the paths of those that take none
+    std::set<std::string, std::less<>> BrushMaterialsThatTakeNoDecals; // paths
 };
 
-// Every visible decal of the level and what it may lie on; empty for a level without one. `placed` is the
-// level's meshes, `brushes` is what the cells are made of, and `sceneIndices` says where in the cooked scene an entity is. A decal that cannot
-// be laid is left out and named in `diagnostics`.
+[[nodiscard]] bool HasDecalsToCook(const EditorDocument& document);
+
+// Every visible decal of the level and what it may lie on; empty for a level without one, and when `assets` is
+// null, for a material's handle cannot then be turned into its path. `brushes` is what the cells are made of,
+// and `sceneIndices` says where in the cooked scene an entity is. `diagnostics` names each decal left out.
 [[nodiscard]] DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets* assets,
                                            CookSourceFiles& files, std::span<const PlacedMesh> placed,
                                            const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,

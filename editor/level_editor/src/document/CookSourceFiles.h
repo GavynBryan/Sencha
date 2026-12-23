@@ -32,7 +32,7 @@ public:
     [[nodiscard]] bool IsDecal(const AssetRef& material);
 
 private:
-    // The content root's own file, else the engine's; empty when neither has it.
+    // The authored file, the content root's before the engine's; else the cooked one, in the same order; else empty.
     [[nodiscard]] std::filesystem::path FileOf(std::string_view assetPath) const;
 
     std::filesystem::path AssetsRoot;

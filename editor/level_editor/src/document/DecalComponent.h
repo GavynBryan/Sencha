@@ -29,7 +29,7 @@ Decal
     Vec2d Size = Vec2d{ 1.0f, 1.0f };
 
     SENCHA_FIELD("depth")
-    SENCHA_TOOLTIP("Metres the box reaches, half in front of the entity and half behind. Give it more to go round a corner.")
+    SENCHA_TOOLTIP("Metres the box reaches, half in front of the entity and half behind. More goes round a corner.")
     float Depth = 0.25f;
 
     SENCHA_FIELD("order")

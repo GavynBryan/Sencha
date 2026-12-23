@@ -42,13 +42,14 @@ namespace
 
     std::vector<DecalReceiver> ReceiversOf(const DecalCookInput& decals, std::span<const PendingCellMesh> cells)
     {
+        const auto takesNone = [&](const AssetRef& material) {
+            return decals.BrushMaterialsThatTakeNoDecals.contains(material.Path);
+        };
         std::vector<DecalReceiver> receivers;
         for (const PendingCellMesh& cell : cells)
             receivers.push_back({ .Geometry = cell.Geometry,
                                   .ToWorld = Transform3f::Translation(cell.Origin),
-                                  .Sections = SectionsWithout(cell.Geometry, cell.Materials, [&](const AssetRef& material) {
-                                      return decals.BrushMaterialsWithoutDecals.contains(material.Path);
-                                  }) });
+                                  .Sections = SectionsWithout(cell.Geometry, cell.Materials, takesNone) });
         for (const DecalMesh& mesh : decals.Meshes)
             receivers.push_back(
                 { .Geometry = *mesh.Geometry, .ToWorld = mesh.ToWorld, .Sections = mesh.Sections, .Mesh = &mesh });
@@ -57,8 +58,8 @@ namespace
 
     bool MayLieOn(const PlacedDecal& decal, const DecalReceiver& receiver, const DecalCookInput& decals)
     {
-        if (decal.OnlyOn.has_value())
-            return receiver.Mesh == &decals.Meshes[*decal.OnlyOn];
+        if (decal.OnlyOnMesh.has_value())
+            return receiver.Mesh == &decals.Meshes[*decal.OnlyOnMesh];
         return receiver.Mesh == nullptr || receiver.Mesh->StandsStill;
     }
 
@@ -112,7 +113,8 @@ namespace
         return { std::move(geometry), std::move(materials) };
     }
 
-    // On a placed mesh a decal is its child, in its space, and reads the part of the lightmap that it reads.
+    // A decal on a placed mesh is that entity's child, in its space, and copies its lightmap scale and bias. One on
+    // a cell needs neither: a cell's lightmap coordinates are already those of the whole atlas.
     void AddDecalEntity(const DecalReceiver& receiver, JsonValue::Object component, JsonValue& scene)
     {
         JsonValue::Array& entities = scene.Find("entities")->AsArray();
@@ -183,7 +185,7 @@ void ReportDecals(const DecalCookInput& decals, DocumentCookResult& result)
         if (i < decals.Decals.size())
             warn("decal.on_nothing",
                  std::format("{} lies on nothing: {} inside its box faces it and takes decals", decals.Decals[i].Label,
-                             decals.Decals[i].OnlyOn ? "no part of the mesh it hangs from" : "no still surface"));
+                             decals.Decals[i].OnlyOnMesh ? "no part of the mesh it hangs from" : "no still surface"));
     for (const std::int32_t order : result.CrowdedDecalOrders)
         warn("decal.crowded_order",
              std::format("the decals of order {} on one surface change material more often than the {} sections of a "

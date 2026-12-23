@@ -5,6 +5,7 @@
 #include "DecalCookInput.h"
 #include "NavigationCookInput.h"
 #include "EditorDocument.h"
+#include "PlacedComponents.h"
 #include "PlacedMeshes.h"
 #include "SectionsByMaterial.h"
 
@@ -58,7 +59,6 @@
 // baked cone matches the shader cone exactly.
 std::vector<BakeDirectLight> CollectBakeLights(const EditorDocument& document, bool includeIndirect)
 {
-    const World& world = document.GetRegistry().Components;
     const auto contributes = [includeIndirect](LightBakeContribution bake)
     {
         return bake == LightBakeContribution::Direct
@@ -66,52 +66,36 @@ std::vector<BakeDirectLight> CollectBakeLights(const EditorDocument& document, b
     };
 
     std::vector<BakeDirectLight> lights;
-    if (world.IsRegistered<PointLightComponent>())
-    {
-        world.ForEachComponent<PointLightComponent>(
-            [&](EntityId entity, const PointLightComponent& light)
-            {
-                if (!contributes(light.BakeContribution))
-                    return;
-                const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
-                if (toWorld == nullptr)
-                    return;
-                BakeDirectLight baked{};
-                baked.Kind = BakeLightKind::Point;
-                baked.Position = toWorld->Position;
-                baked.Color = light.Color;
-                baked.Intensity = light.Intensity;
-                baked.Range = light.Range;
-                lights.push_back(baked);
-            });
-    }
-
-    if (world.IsRegistered<SpotLightComponent>())
-    {
-        world.ForEachComponent<SpotLightComponent>(
-            [&](EntityId entity, const SpotLightComponent& light)
-            {
-                if (!contributes(light.BakeContribution))
-                    return;
-                const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
-                if (toWorld == nullptr)
-                    return;
-                const GpuLight packed = MakeSpotGpuLight(toWorld->Position, toWorld->Forward(), light);
-                BakeDirectLight baked{};
-                baked.Kind = BakeLightKind::Spot;
-                baked.Position = toWorld->Position;
-                baked.Color = light.Color;
-                baked.Intensity = light.Intensity;
-                baked.Range = light.Range;
-                baked.Direction = Vec3d(packed.DirectionCone.X,
-                                        packed.DirectionCone.Y,
-                                        packed.DirectionCone.Z);
-                baked.ConeScale = packed.ConeScale;
-                baked.ConeOffset = packed.ConeOffset;
-                lights.push_back(baked);
-            });
-    }
-
+    ForEachPlacedComponent<PointLightComponent>(
+        document, [&](EntityId, const PointLightComponent& light, const Transform3f& toWorld)
+        {
+            if (!contributes(light.BakeContribution))
+                return;
+            BakeDirectLight& baked = lights.emplace_back();
+            baked.Kind = BakeLightKind::Point;
+            baked.Position = toWorld.Position;
+            baked.Color = light.Color;
+            baked.Intensity = light.Intensity;
+            baked.Range = light.Range;
+        });
+    ForEachPlacedComponent<SpotLightComponent>(
+        document, [&](EntityId, const SpotLightComponent& light, const Transform3f& toWorld)
+        {
+            if (!contributes(light.BakeContribution))
+                return;
+            const GpuLight packed = MakeSpotGpuLight(toWorld.Position, toWorld.Forward(), light);
+            BakeDirectLight& baked = lights.emplace_back();
+            baked.Kind = BakeLightKind::Spot;
+            baked.Position = toWorld.Position;
+            baked.Color = light.Color;
+            baked.Intensity = light.Intensity;
+            baked.Range = light.Range;
+            baked.Direction = Vec3d(packed.DirectionCone.X,
+                                    packed.DirectionCone.Y,
+                                    packed.DirectionCone.Z);
+            baked.ConeScale = packed.ConeScale;
+            baked.ConeOffset = packed.ConeOffset;
+        });
     return lights;
 }
 
@@ -120,23 +104,17 @@ namespace
 // The lattice is along the world's axes about where the volume stands: no turn or scale applies.
 std::vector<ProbeVolumeInput> CollectProbeVolumes(const EditorDocument& document)
 {
-    const World& world = document.GetRegistry().Components;
     std::vector<ProbeVolumeInput> volumes;
-    if (!world.IsRegistered<IrradianceVolumeComponent>())
-        return volumes;
-
-    world.ForEachComponent<IrradianceVolumeComponent>(
-        [&](EntityId entity, const IrradianceVolumeComponent& volume)
+    ForEachPlacedComponent<IrradianceVolumeComponent>(
+        document, [&](EntityId, const IrradianceVolumeComponent& volume, const Transform3f& toWorld)
         {
-            const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
-            if (toWorld == nullptr || volume.CellSize <= 0.0f)
+            if (volume.CellSize <= 0.0f)
                 return;
-            ProbeVolumeInput input;
+            ProbeVolumeInput& input = volumes.emplace_back();
             input.Grid = GridTransform3d::FromBounds(
-                Aabb3d::FromCenterHalfExtent(toWorld->Position, volume.HalfExtents),
+                Aabb3d::FromCenterHalfExtent(toWorld.Position, volume.HalfExtents),
                 volume.CellSize);
             input.Priority = volume.Priority;
-            volumes.push_back(input);
         });
     return volumes;
 }
@@ -183,7 +161,7 @@ std::vector<LightmapPlacement> LightmapPlacementsOf(std::span<const PlacedMesh> 
         placement.ToWorld = toWorld;
         placement.Geometry = mesh.Geometry;
         placement.WorldExtent = Vec2d{ std::max(extent.X, 1e-3f), std::max(extent.Y, 1e-3f) };
-        placement.OccludingSections = mesh.Renderer.AffectsBakedLighting
+        placement.OccludingSections = mesh.Component.AffectsBakedLighting
             ? SectionsWithout(*mesh.Geometry, mesh.SlotMaterials, isDecal)
             : 0;
     }
@@ -203,10 +181,9 @@ Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
     return bounds;
 }
 
-// A sensor volume reaches the level as its entity, carrying the collider its
-// box cooks to; every other brush is geometry the cells and collision carry.
-// A hidden one is left out, as a hidden brush is.
-bool PassesThrough(const EditorDocument& document, EntityId entity)
+// Whether the cooked scene holds the entity. A visible sensor volume is there with the collider its box cooks
+// to; every other brush is only geometry in the cells and the collision.
+bool StaysAnEntity(const EditorDocument& document, EntityId entity)
 {
     const World& world = document.GetRegistry().Components;
     if (document.GetScene().TryGetBrush(entity) == nullptr)
@@ -240,7 +217,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
     for (std::size_t oldIndex = 0; oldIndex < alive.size(); ++oldIndex)
     {
         const EntityId entity = alive[oldIndex];
-        if (!PassesThrough(document, entity))
+        if (!StaysAnEntity(document, entity))
             continue;
         std::optional<Collider> sensor;
         if (document.GetScene().TryGetBrush(entity) != nullptr)
@@ -379,7 +356,7 @@ CookedTop CookedTopEntities(const EditorDocument& document)
     for (const EntityId entity : world.GetAliveEntities())
     {
         const EntityId parent = scene.GetParent(entity);
-        if (PassesThrough(document, entity) && (!parent.IsValid() || !PassesThrough(document, parent)))
+        if (StaysAnEntity(document, entity) && (!parent.IsValid() || !StaysAnEntity(document, parent)))
             top.Entities.push_back(entity);
         // A sensor volume passes through as an entity and cooks its faces as well.
         // Only the Render stream makes cells, so a brush not visible in game has none.
@@ -416,7 +393,7 @@ namespace
         return surfaces;
     }
 
-    std::set<std::string, std::less<>> BrushFaceDecalMaterialPathsOf(std::span<const CookBrushGeometry> brushes,
+    std::set<std::string, std::less<>> DecalMaterialsOnBrushFaces(std::span<const CookBrushGeometry> brushes,
                                                                      CookSourceFiles& files)
     {
         std::set<std::string, std::less<>> decals;
@@ -439,7 +416,7 @@ namespace
         };
     }
 
-    bool WearsDecal(const BrushEvaluated& brush, const AssetRef& levelDefault, CookSourceFiles& files)
+    bool HasFacePaintedWithDecal(const BrushEvaluated& brush, const AssetRef& levelDefault, CookSourceFiles& files)
     {
         return std::ranges::any_of(brush.Pieces, [&](const BrushPiece& piece) {
             return std::ranges::any_of(piece.Mesh->Faces, [&](const BrushFace& face) {
@@ -448,13 +425,13 @@ namespace
         });
     }
 
-    void WarnOfBrushesWearingDecals(const EditorDocument& document, CookSourceFiles& files,
+    void WarnOfBrushesPaintedWithDecals(const EditorDocument& document, CookSourceFiles& files,
                                     std::vector<CookDiagnostic>& diagnostics)
     {
         for (const EntityId entity : CookedTopEntities(document).Cells)
         {
             const BrushEvaluated* brush = document.GetScene().TryGetBrushPieces(entity, BrushEvaluationPolicy::Cook());
-            if (brush == nullptr || !WearsDecal(*brush, document.GetDefaultMaterial(), files))
+            if (brush == nullptr || !HasFacePaintedWithDecal(*brush, document.GetDefaultMaterial(), files))
                 continue;
             CookDiagnostic& diagnostic = diagnostics.emplace_back();
             diagnostic.Severity = CookDiagnosticSeverity::Warning;
@@ -669,8 +646,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
-    snapshot.BrushFaceDecalMaterialPaths = BrushFaceDecalMaterialPathsOf(snapshot.Brushes.Render, files);
-    WarnOfBrushesWearingDecals(document, files, snapshot.AuthoringDiagnostics);
+    snapshot.BrushFaceDecalMaterialPaths = DecalMaterialsOnBrushFaces(snapshot.Brushes.Render, files);
+    WarnOfBrushesPaintedWithDecals(document, files, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())
@@ -686,7 +663,10 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
                     + " exceeds the piece limit;";
         return fail(message.c_str());
     }
-    const std::vector<PlacedMesh> placed = CollectPlacedMeshes(document, assets, files);
+    const bool bakesLight = BakesLightmap(snapshot) || !snapshot.ProbeVolumes.empty();
+    const std::vector<PlacedMesh> placed = bakesLight || HasDecalsToCook(document)
+        ? CollectPlacedMeshes(document, assets, files)
+        : std::vector<PlacedMesh>{};
     snapshot.Decals = CollectDecals(document, assets, files, placed, sceneIndices, snapshot.Brushes.Render,
                                     snapshot.AuthoringDiagnostics);
     if (selectNavigation)
@@ -697,9 +677,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         snapshot.NavLinks = CollectNavLinks(document);
         snapshot.WorldLinkNavLinks.assign(fromWorld.NavLinks.begin(), fromWorld.NavLinks.end());
     }
-    snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
-        ? std::vector<LightmapPlacement>{}
-        : LightmapPlacementsOf(placed, files);
+    if (bakesLight)
+        snapshot.Placements = LightmapPlacementsOf(placed, files);
     if (!snapshot.LinkedHalos.empty())
     {
         const bool lightmapBeforeReach = BakesLightmap(snapshot);

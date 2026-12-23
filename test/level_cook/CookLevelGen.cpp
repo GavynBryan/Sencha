@@ -64,7 +64,7 @@ TEST(CookLevel, Generate)
             continue;
         const DocumentCookResult result = CookDocument(
             std::filesystem::path(level), std::filesystem::path(root),
-            /*cellSize*/ 16.0, &logging, &assets);
+            /*cellSize*/ 16.0, &logging, &assets, {}, { .ForceRebuild = true });
         ASSERT_TRUE(result.Success) << level << ": " << result.Error;
         std::printf(
             "cooked '%.*s': cells=%zu directLights=%zu atlas=%ux%u probes=%zu\n",

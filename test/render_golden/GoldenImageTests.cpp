@@ -126,7 +126,7 @@ struct GoldenScene
         ? EditorCommand()
             + " --project " + SENCHA_GOLDEN_CONTENT_ROOT + "/project.senchaproj"
             + " +editor.open " + authored
-            + " +cook full +set app.exit_after_frames 3000 >/dev/null 2>&1"
+            + " +cook --rebuild full +set app.exit_after_frames 3000 >/dev/null 2>&1"
         : std::string("SENCHA_COOK_LEVEL=") + authored
             + " SENCHA_COOK_ROOT=" + SENCHA_GOLDEN_CONTENT_ROOT + "/assets "
             + SENCHA_GOLDEN_COOK + " --gtest_filter=CookLevel.Generate >/dev/null 2>&1";

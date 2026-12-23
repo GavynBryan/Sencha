@@ -1,4 +1,5 @@
-// What the bake reads of an entity that hangs from another is taken where it stands in the world.
+// What a bake reads of a level: lights and probe volumes where they stand in the world, in an order that editing
+// does not change, and mesh files only when something needs them.
 
 #include "LevelWithMeshesFixture.h"
 
@@ -8,6 +9,7 @@
 #include "document/EditorScene.h"
 
 #include <math/Quat.h>
+#include <physics/components/RigidBody.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/PointLightComponent.h>
 #include <render/SpotLightComponent.h>
@@ -19,7 +21,7 @@
 
 namespace
 {
-class ParentedBakeInputTest : public LevelWithMeshesTest
+class BakeInputTest : public LevelWithMeshesTest
 {
 protected:
     // Hangs `component` two metres above a holder ten metres along X, turned a quarter turn to the left.
@@ -53,7 +55,7 @@ protected:
 };
 }
 
-TEST_F(ParentedBakeInputTest, APointLightIsBakedWhereItStands)
+TEST_F(BakeInputTest, APointLightIsBakedWhereItStands)
 {
     Hang(PointLightComponent{ .BakeContribution = LightBakeContribution::Direct });
     const DocumentCookInput input = Collect();
@@ -61,7 +63,7 @@ TEST_F(ParentedBakeInputTest, APointLightIsBakedWhereItStands)
     ExpectAt(input.Snapshot().BakeLights[0].Position, { 10, 2, 0 });
 }
 
-TEST_F(ParentedBakeInputTest, ASpotLightIsBakedWhereItStandsAndPointsAsItDoes)
+TEST_F(BakeInputTest, ASpotLightIsBakedWhereItStandsAndPointsAsItDoes)
 {
     Hang(SpotLightComponent{ .BakeContribution = LightBakeContribution::Direct });
     const DocumentCookInput input = Collect();
@@ -71,7 +73,7 @@ TEST_F(ParentedBakeInputTest, ASpotLightIsBakedWhereItStandsAndPointsAsItDoes)
 }
 
 // The probe lattice is along the world's axes: a turn, its own or a holder's, does not turn it.
-TEST_F(ParentedBakeInputTest, AProbeVolumeIsBakedAboutWhereItStands)
+TEST_F(BakeInputTest, AProbeVolumeIsBakedAboutWhereItStands)
 {
     Hang(IrradianceVolumeComponent{ .HalfExtents = Vec3d(2, 1, 3) });
     const DocumentCookInput input = Collect();
@@ -79,4 +81,36 @@ TEST_F(ParentedBakeInputTest, AProbeVolumeIsBakedAboutWhereItStands)
     const Aabb3d bounds = input.Snapshot().ProbeVolumes[0].Grid.Bounds();
     ExpectAt(bounds.Min, { 8, 1, -3 });
     ExpectAt(bounds.Max, { 12, 3, 3 });
+}
+
+TEST_F(BakeInputTest, AddingAndRemovingAComponentDoesNotReorderLights)
+{
+    EditorScene& scene = Document.GetScene();
+    World& world = scene.GetRegistry().Components;
+    const auto addLight = [&](float x) {
+        const EntityId light = scene.CreateEntity(Transform3f::Translation({ x, 0, 0 }), "Light");
+        world.AddComponent(light, PointLightComponent{ .BakeContribution = LightBakeContribution::Direct });
+        return light;
+    };
+    const EntityId first = addLight(1);
+    addLight(2);
+    world.AddComponent(first, RigidBody{});
+    world.RemoveComponent<RigidBody>(first);
+    scene.RefreshDerivedTransforms();
+
+    const DocumentCookInput input = Collect();
+    ASSERT_EQ(input.Snapshot().BakeLights.size(), 2u);
+    ExpectAt(input.Snapshot().BakeLights[0].Position, { 1, 0, 0 });
+}
+
+TEST_F(BakeInputTest, MeshesAreReadOnlyForLightOrDecals)
+{
+    WriteMesh("meshes/panel.smesh", TriangleDrawnBySections(1));
+    PlaceMesh(Transform3f::Identity(), "asset://meshes/panel.smesh", { kPlain });
+    std::filesystem::remove(Root / "meshes/panel.smesh");
+    (void)Collect();
+    EXPECT_EQ(Log->Count("could not read mesh"), 0u);
+    Hang(PointLightComponent{ .BakeContribution = LightBakeContribution::Direct });
+    (void)Collect();
+    EXPECT_EQ(Log->Count("could not read mesh"), 1u);
 }

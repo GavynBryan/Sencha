@@ -170,7 +170,7 @@ namespace
         {
             fingerprint.AddString("material", decal.Material.Path)
                 .AddU32("order", static_cast<std::uint32_t>(decal.Order))
-                .AddU64("only_on", decal.OnlyOn.value_or(input.Meshes.size()));
+                .AddU64("only_on", decal.OnlyOnMesh.value_or(input.Meshes.size()));
             AddVec3(fingerprint, "center", decal.Box.Center);
             AddQuat(fingerprint, "rotation", decal.Box.Rotation);
             AddVec3(fingerprint, "size", decal.Box.Size);
@@ -186,7 +186,7 @@ namespace
             AddVec3(fingerprint, "scale", mesh.ToWorld.Scale);
             AddMeshBytes(fingerprint, *mesh.Geometry);
         }
-        for (const std::string& material : input.BrushMaterialsWithoutDecals)
+        for (const std::string& material : input.BrushMaterialsThatTakeNoDecals)
             fingerprint.AddString("without_decals", material);
         document.AddDependency("placed_decals", fingerprint.Value());
     }

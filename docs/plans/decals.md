@@ -227,10 +227,10 @@ Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and f
 2. **A decal belongs to the nearest entity above it that has a mesh,** not only to its direct parent. Under one that has none, such as
    a group or a prefab's root, it lies on every still surface; if that moves, the decal is left out with a warning.
 3. **A mesh on more than one zone's border** gets decals from its own zone only. A decal does not reach into the next zone.
-4. **Two warnings and not one.** `decal.on_nothing` for a box that holds nothing to lie on, `decal.left_out` for a decal whose material,
-   box or parent is at fault.
-5. **A lightmapped mesh hung from another was baked where its own transform says, not where it stands.** Decals on props would have
-   shown it. Fixed with this ticket, in a change of its own.
+4. **Three warnings and not one.** `decal.on_nothing` for a box that holds nothing to lie on, `decal.left_out` for a decal whose material,
+   box or parent is at fault, `decal.crowded_order` for one order that needs more than one mesh on a surface.
+5. **Meshes, lights and probe volumes hung from another entity were baked where their own transform says, not where they
+   stand.** Decals on props would have shown it. Fixed with this ticket, in changes of their own.
 6. **The figures the test host laid in `golden_decals` are now placed in that level,** and what layers cost is measured
    in `bench_decal_layers`. Those on links stay with the host, which lays their links and walls too.
 

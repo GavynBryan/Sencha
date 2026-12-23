@@ -17,13 +17,13 @@ struct RuntimeAssets;
 struct PlacedMesh
 {
     EntityId Entity;
-    StaticMeshComponent Renderer;
+    StaticMeshComponent Component;
     Transform3f ToWorld = Transform3f::Identity();
     std::shared_ptr<const MeshGeometry> Geometry;
     std::vector<AssetRef> SlotMaterials;
 };
 
 // In entity order. The geometry is read from disk, since the runtime caches hold none on the CPU.
-// None when `assets` is null, for nothing then says which file a handle names.
+// None when `assets` is null: a mesh's handle cannot then be turned into its path.
 [[nodiscard]] std::vector<PlacedMesh> CollectPlacedMeshes(const EditorDocument& document, const RuntimeAssets* assets,
                                                           CookSourceFiles& files);

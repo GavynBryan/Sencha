@@ -406,7 +406,7 @@ TEST_F(DecalOnAMeshTest, OneOnAPlacedMeshIsItsChildAndReadsItsPartOfTheLightmap)
         EXPECT_EQ(decal.Component->Find("lightmap_scale_bias")->AsArray()[i].AsNumber(), scaleBias[i].AsNumber());
 }
 
-TEST_F(DecalOnAMeshTest, HowTheLevelWasEditedDoesNotChangeWhatItCooksTo)
+TEST_F(DecalOnAMeshTest, AddingAndRemovingAComponentDoesNotChangeWhatALevelCooksTo)
 {
     Light(kOnWall + Vec3d(0, 0, 3));
     const EntityId first = Panel(Facing({}));
@@ -511,7 +511,7 @@ TEST_F(DecalOnAMeshTest, AMeshScaledToNothingTakesNoneAndCooks)
     EXPECT_EQ(DecalWarnings(level).size(), 1u);
 }
 
-TEST_F(DecalOnAMeshTest, OnlyOpaqueSectionsThatAreDrawnAndStandStillTakeThem)
+TEST_F(DecalOnAMeshTest, OnlyDrawnOpaqueSectionsWhoseShaderMovesNothingTakeThem)
 {
     MaterialShaderCatalog shaders;
     RegisterEngineMaterialShaders(shaders);
@@ -600,7 +600,7 @@ TEST_F(DecalCookTest, AHiddenOneIsNotInTheLevel)
     EXPECT_TRUE(DecalWarnings(level).empty());
 }
 
-TEST_F(DecalCookTest, OneMeshDrawsAsManyRunsOfAMaterialAsItHasSections)
+TEST_F(DecalCookTest, RunsOfMaterialsPastAMeshsSectionsGoToASecondMeshWithAWarning)
 {
     Wall();
     const AssetRef poster = Poster(1);

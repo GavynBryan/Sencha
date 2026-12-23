@@ -61,7 +61,7 @@ that mesh's child, in its space and with its part of the lightmap, so it moves, 
 mesh while the game runs does not hide its decals.
 
 - **Of one order**, decals keep the order of the document. Neighbours in it that share a material share a section. Past 32 such
-  runs on one surface the cook makes another mesh, and warns, for which of two meshes of one order lies on top is not
+  runs on one surface the cook makes another mesh, and warns (`decal.crowded_order`), for which of two meshes of one order lies on top is not
   promised.
 - **A decal that cannot be laid** is a warning that names it: `decal.left_out` when its material, its box or what it hangs
   from is at fault, `decal.on_nothing` when nothing in its box takes it. A prefab cooked alone reports the second for a decal meant for the

@@ -5,6 +5,7 @@
 #include "DecalComponent.h"
 #include "EditorDocument.h"
 #include "EntityLabel.h"
+#include "PlacedComponents.h"
 #include "PlacedMeshes.h"
 #include "SectionsByMaterial.h"
 
@@ -23,24 +24,23 @@ namespace
 {
     std::vector<EntityId> VisibleDecalsOf(const EditorDocument& document)
     {
-        const EditorScene& scene = document.GetScene();
-        const World& world = document.GetRegistry().Components;
         std::vector<EntityId> decals;
-        for (const EntityId entity : scene.GetAllEntities())
-            if (world.TryGetIfRegistered<Decal>(entity) != nullptr && scene.TryGetWorldTransform(entity) != nullptr
-                && scene.IsEntityEffectivelyVisible(entity))
+        ForEachPlacedComponent<Decal>(document, [&](EntityId entity, const Decal&, const Transform3f&) {
+            if (document.GetScene().IsEntityEffectivelyVisible(entity))
                 decals.push_back(entity);
+        });
         return decals;
     }
 
-    // One that cannot be read is drawn opaque, so it takes them.
+    // A material that cannot be read is drawn opaque, so it takes decals. A shader with a vertex stage of its own
+    // may move the surface away from a decal cut by the cook, so it takes none.
     bool TakesDecals(const MaterialDescription* material, const MaterialShaderCatalog& shaders)
     {
         if (material == nullptr)
             return true;
         const MaterialShaderType* shader = shaders.Get(shaders.Find(material->Shader));
-        const bool movesTheMesh = shader != nullptr && !shader->VertexSpirv.empty();
-        return material->AlphaMode == MaterialAlphaMode::Opaque && !movesTheMesh;
+        const bool mayMoveTheMesh = shader != nullptr && !shader->VertexSpirv.empty();
+        return material->AlphaMode == MaterialAlphaMode::Opaque && !mayMoveTheMesh;
     }
 
     // Whether physics moves the entity or anything it hangs from.
@@ -57,8 +57,7 @@ namespace
         return false;
     }
 
-    // The nearest entity above `entity` that draws a mesh, or none.
-    EntityId MeshAbove(const EditorDocument& document, EntityId entity)
+    EntityId NearestAncestorWithMesh(const EditorDocument& document, EntityId entity)
     {
         const World& world = document.GetRegistry().Components;
         EntityId above = document.GetScene().GetParent(entity);
@@ -100,22 +99,23 @@ namespace
             const auto index = sceneIndices.find(mesh.Entity.Index);
             if (index == sceneIndices.end())
                 continue;
-            const std::uint32_t drawn = mesh.Renderer.Visible ? mesh.Renderer.SectionMask : 0;
+            const std::uint32_t drawn = mesh.Component.Visible ? mesh.Component.SectionMask : 0;
             meshes.OfEntity.emplace(mesh.Entity, meshes.Meshes.size());
             meshes.Meshes.push_back({ .SceneEntityIndex = index->second,
                                       .ToWorld = mesh.ToWorld,
                                       .Geometry = mesh.Geometry,
-                                      .Sections = drawn & SectionsWithout(*mesh.Geometry, mesh.SlotMaterials, takesNone),
+                                      .Sections =
+                                          drawn & SectionsWithout(*mesh.Geometry, mesh.SlotMaterials, takesNone),
                                       .StandsStill = !IsMovedByPhysics(document, mesh.Entity) });
         }
         return meshes;
     }
 
-    // Aims a decal at the mesh it hangs from, if it hangs from one. Returns why it can lie on nothing, or empty.
-    std::string AimAtItsMesh(const EditorDocument& document, EntityId entity, const DecalMeshes& meshes,
+    // Keeps a decal to the mesh it hangs from, if it hangs from one. Returns why it can lie on nothing, or empty.
+    std::string KeepToAncestorsMesh(const EditorDocument& document, EntityId entity, const DecalMeshes& meshes,
                              PlacedDecal& decal)
     {
-        const EntityId above = MeshAbove(document, entity);
+        const EntityId above = NearestAncestorWithMesh(document, entity);
         if (!above.IsValid())
             return IsMovedByPhysics(document, entity)
                 ? "hangs from something that moves and draws no mesh; parent it to the mesh it lies on"
@@ -123,9 +123,14 @@ namespace
         const auto mesh = meshes.OfEntity.find(above);
         if (mesh == meshes.OfEntity.end())
             return std::format("hangs from {}, whose mesh cannot be read", EntityLabel(document, above));
-        decal.OnlyOn = mesh->second;
+        decal.OnlyOnMesh = mesh->second;
         return {};
     }
+}
+
+bool HasDecalsToCook(const EditorDocument& document)
+{
+    return !VisibleDecalsOf(document).empty();
 }
 
 DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets* assets, CookSourceFiles& files,
@@ -144,7 +149,7 @@ DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets
     for (const CookBrushGeometry& brush : brushes)
         for (const CookFace& face : brush.Faces)
             if (takesNone(face.Material))
-                input.BrushMaterialsWithoutDecals.insert(face.Material.Path);
+                input.BrushMaterialsThatTakeNoDecals.insert(face.Material.Path);
 
     DecalMeshes meshes = DecalMeshesOf(document, placed, sceneIndices, takesNone);
     for (const EntityId entity : entities)
@@ -156,10 +161,10 @@ DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets
                            .Material = AssetRef{ AssetType::Material, std::string(material) },
                            .Box = DecalBoxOf(authored, *document.GetScene().TryGetWorldTransform(entity)),
                            .Order = authored.Order,
-                           .OnlyOn = {} };
+                           .OnlyOnMesh = {} };
         std::string whyNot = WhyNoPicture(decal, files);
         if (whyNot.empty())
-            whyNot = AimAtItsMesh(document, entity, meshes, decal);
+            whyNot = KeepToAncestorsMesh(document, entity, meshes, decal);
         if (whyNot.empty())
             input.Decals.push_back(std::move(decal));
         else
