@@ -6,6 +6,8 @@
 #include <spatial/acoustic/ZoneAcoustics.h>
 #include <zone/WorldPartitionManifest.h>
 
+#include <math/DistanceFalloff.h>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -57,6 +59,21 @@ float FallingOff(float metres)
     return 1.0f / std::max(metres, 1.0f);
 }
 
+// As the game's sounds do: hardly any quieter for being a little farther off.
+float FallingOffSlowly(float metres)
+{
+    const float strength = DistanceFalloff{ .Inner = 1.0f, .Outer = 30.0f }.StrengthAt(metres);
+    return strength * strength;
+}
+
+using GainAt = float (*)(float metres);
+
+AcousticLoss QuietingOf(std::span<const AcousticArrival> arrivals, const Vec3d& here, GainAt gainAt)
+{
+    const AcousticMix mix = MixArrivals(arrivals, here, gainAt);
+    return { -20.0f * std::log10(mix.Gain), -20.0f * std::log10(mix.HighGain) };
+}
+
 std::optional<AcousticRoute> ByLink(std::span<const AcousticArrival> arrivals)
 {
     const auto found = std::ranges::find_if(arrivals, [](const AcousticArrival& arrival)
@@ -90,8 +107,7 @@ protected:
 
     AcousticLoss Quieter(const Vec3d& here, const Vec3d& there)
     {
-        const AcousticMix mix = MixArrivals(Between(here, there), here, FallingOff);
-        return { -20.0f * std::log10(mix.Gain), -20.0f * std::log10(mix.HighGain) };
+        return QuietingOf(Between(here, there), here, FallingOff);
     }
 
     float Loudness(const Vec3d& here, const Vec3d& there) { return -Quieter(here, there).Decibels; }
@@ -246,22 +262,35 @@ TEST_F(AcousticLinkTest, WalkingRoundBehindOneNeverJumps)
     std::vector<Vec3d> acrossNearTheFloor;
     for (float along = -0.6f; along < 0.6f; along += 0.005f)
         acrossNearTheFloor.push_back({ middle.X + 0.3f, 0.05f, middle.Z + along });
-    for (const std::vector<Vec3d>& walk : { round, across, acrossNearTheFloor })
-        for (const Vec3d& sound : { InFrontThere, InFrontThere - Vec3d(0.0f, 1.4f, 0.0f), InFrontThere + Vec3d(0.0f, 1.2f, 0.0f),
-                                    BehindThere, BehindThere + Vec3d(-0.8f, 0.0f, 1.0f),
-                                    BehindThere + Vec3d(0.4f, 0.0f, -1.5f), BehindThere - Vec3d(0.0f, 1.4f, 0.0f) })
-        {
-            AcousticLoss before = Quieter(walk.front(), sound);
-            for (const Vec3d& here : walk)
+    std::vector<Vec3d> acrossClose;
+    for (float along = -1.0f; along < 1.0f; along += 0.005f)
+        acrossClose.push_back({ middle.X + 0.23f, middle.Y, middle.Z + along });
+    std::vector<Vec3d> pastASide;
+    for (float along = -0.5f; along < 0.5f; along += 0.005f)
+        pastASide.push_back({ middle.X + along, kEar, middle.Z + 0.6f });
+    const Vec3d besideThere = Link.FrameB.Origin + Vec3d(0.21f, 0.0f, 1.57f);
+    for (const Vec3d& sound : { besideThere, InFrontThere, InFrontThere - Vec3d(0.0f, 1.4f, 0.0f),
+                                InFrontThere + Vec3d(0.0f, 1.2f, 0.0f), BehindThere, BehindThere + Vec3d(-0.8f, 0.0f, 1.0f),
+                                BehindThere + Vec3d(0.4f, 0.0f, -1.5f), BehindThere - Vec3d(0.0f, 1.4f, 0.0f) })
+    {
+        // It is as loud both ways, and from here there is one walk to make.
+        Query.StandAt(Zones, sound);
+        for (const std::vector<Vec3d>& walk : { round, across, acrossNearTheFloor, acrossClose, pastASide })
+            for (const GainAt gainAt : { FallingOff, FallingOffSlowly })
             {
-                const AcousticLoss now = Quieter(here, sound);
-                const auto where = ::testing::Message() << "at " << here.X << ", " << here.Y << ", " << here.Z << ", sound at "
-                                                        << sound.X - kAway.X << ", " << sound.Y << ", " << sound.Z;
-                EXPECT_NEAR(now.Decibels, before.Decibels, 0.7f) << where;
-                EXPECT_NEAR(now.HighDecibels, before.HighDecibels, 1.5f) << where;
-                before = now;
+                AcousticLoss before = QuietingOf(Query.Ask(walk.front(), {}), sound, gainAt);
+                for (const Vec3d& here : walk)
+                {
+                    const AcousticLoss now = QuietingOf(Query.Ask(here, {}), sound, gainAt);
+                    const auto where = ::testing::Message() << "at " << here.X << ", " << here.Y << ", " << here.Z
+                                                            << ", sound at " << sound.X - kAway.X << ", " << sound.Y << ", "
+                                                            << sound.Z;
+                    EXPECT_NEAR(now.Decibels, before.Decibels, 0.7f) << where;
+                    EXPECT_NEAR(now.HighDecibels, before.HighDecibels, 1.5f) << where;
+                    before = now;
+                }
             }
-        }
+    }
 }
 
 TEST_F(AcousticLinkTest, AHairPastOneIsStillStandingInIt)

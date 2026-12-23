@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <span>
 
 namespace
 {
@@ -130,59 +131,64 @@ WayCrossing CrossAt(const AcousticWay& way, const WayEnds& ends, const Vec3d& cr
     float whole = std::min(crossed.MetresTo / kFullTurn, 1.0f);
     if (ends.IsLast)
         whole *= std::min(crossed.MetresFrom / kFullTurn, 1.0f);
-    crossed.Loss = TurnLoss(whole * (from.Turn + std::max(0.0f, 1.0f - in.Dot(out)) + to.Turn), way.Area);
+    // Round the back of both ends it comes out the way it went in, so between them it turns back as well.
+    const float between = std::max(1.0f - in.Dot(out), std::min(from.Turn, to.Turn));
+    crossed.Loss = TurnLoss(whole * (from.Turn + std::max(0.0f, between) + to.Turn), way.Area);
     return crossed;
 }
 
-// The loudest crossing round the sides of a link, its highs those of whichever has the loudest highs. So neither steps
-// where one way round takes over from another.
-class LoudestRound
+// The shortest crossing round the sides of a link, losing the least that any of them does. So one side taking over
+// from another is never heard as a jump, however a sound falls off with distance.
+class LeastRound
 {
 public:
     void Offer(const WayCrossing& crossing)
     {
         const float metres = crossing.MetresTo + crossing.MetresFrom;
-        LeastHighs = std::min(LeastHighs, SeemsAsFarAs(metres, crossing.Loss.HighDecibels));
-        const float seems = SeemsAsFarAs(metres, crossing.Loss.Decibels);
-        if (seems >= Least)
-            return;
-        Least = seems;
-        Loudest = crossing;
+        if (metres < LeastMetres)
+        {
+            LeastMetres = metres;
+            Shortest = crossing;
+        }
+        LeastLoss.Decibels = std::min(LeastLoss.Decibels, crossing.Loss.Decibels);
+        LeastLoss.HighDecibels = std::min(LeastLoss.HighDecibels, crossing.Loss.HighDecibels);
     }
 
     [[nodiscard]] WayCrossing Take() const
     {
-        WayCrossing taken = Loudest;
-        const float metres = std::max(taken.MetresTo + taken.MetresFrom, kNoDistance);
-        taken.Loss.HighDecibels = 20.0f * std::log10(std::max(LeastHighs, kNoDistance) / metres);
+        WayCrossing taken = Shortest;
+        taken.Loss = LeastLoss;
         return taken;
     }
 
 private:
-    WayCrossing Loudest;
-    float Least = std::numeric_limits<float>::max();
-    float LeastHighs = std::numeric_limits<float>::max();
+    static constexpr float kNone = std::numeric_limits<float>::max();
+    WayCrossing Shortest;
+    float LeastMetres = kNone;
+    AcousticLoss LeastLoss{ .Decibels = kNone, .HighDecibels = kNone };
 };
+
+// The ways an end can stand in the aperture's plane: round each side from behind, and as it is from in front.
+std::span<const Side> SidesRoundTo(bool isBehind)
+{
+    return std::span(kSides).first(isBehind ? kSides.size() : 1);
+}
 
 WayCrossing CrossRound(const AcousticWay& way, const WayEnds& ends, bool isFromBehind, bool isToBehind)
 {
     const ApertureFrame& frame = way.Frame;
-    LoudestRound loudest;
-    for (const Side& in : kSides)
-        for (const Side& out : kSides)
+    LeastRound least;
+    for (const Side& in : SidesRoundTo(isFromBehind))
+    {
+        const CrossingEnd from = isFromBehind ? SwungRound(frame, ends.From, in) : CrossingEnd{ ends.From };
+        for (const Side& out : SidesRoundTo(isToBehind))
         {
-            const bool goesRoundTwo = &in != &out;
-            if (goesRoundTwo && !(isFromBehind && isToBehind))
-                continue;
-            const CrossingEnd from = isFromBehind ? SwungRound(frame, ends.From, in) : CrossingEnd{ ends.From };
             const CrossingEnd to = isToBehind ? SwungRound(frame, ends.To, out) : CrossingEnd{ ends.To };
-            WayCrossing crossing = CrossAt(way, ends, CrossingOn(frame, out, from.Position, to.Position), from, to);
-            // From behind it is the side it comes in by that is seen, and not the one it leaves by.
-            if (goesRoundTwo)
-                crossing.Position = NearestPointInAperture(frame, from.Position);
-            loudest.Offer(crossing);
+            for (const Side& by : kSides)
+                least.Offer(CrossAt(way, ends, CrossingOn(frame, by, from.Position, to.Position), from, to));
         }
-    return loudest.Take();
+    }
+    return least.Take();
 }
 } // namespace
 
