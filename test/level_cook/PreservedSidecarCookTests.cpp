@@ -94,12 +94,18 @@ protected:
         ASSERT_TRUE(doc.SaveAs(Level.generic_string()));
     }
 
-    [[nodiscard]] DocumentCookResult CookRenderMeshesOnly(LoggingProvider* logging = nullptr) const
+    [[nodiscard]] static CookProfile RenderMeshesOnly()
     {
         CookProfile profile;
         profile.Id = "render_meshes_only_test";
         profile.Name = "Render Meshes Only Test";
         profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
+        return profile;
+    }
+
+    [[nodiscard]] DocumentCookResult CookRenderMeshesOnly(LoggingProvider* logging = nullptr) const
+    {
+        const CookProfile profile = RenderMeshesOnly();
         return CookDocument(Level, Root, 16.0, logging, nullptr, {}, DocumentCookOptions{ .Profile = &profile });
     }
 
@@ -153,9 +159,7 @@ TEST_F(PreservedSidecarCookTest, AZoneWhoseContentChangedKeepsTheCollisionOfItsL
     const std::string shape = ReadCookedScene(before.CookedScenePath).Sidecars.Collision.value().Shape.Path;
 
     WriteLevelWithoutBrushes();
-    CookProfile profile;
-    profile.Id = "render_meshes_only_test";
-    profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
+    const CookProfile profile = RenderMeshesOnly();
     asZone.Profile = &profile;
     const DocumentCookResult after = CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, asZone);
     ASSERT_TRUE(after.Success) << after.Error;
