@@ -40,14 +40,26 @@ namespace
 constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2.0f;
 const Vec3d kOnWall{ 8, 8, 4 };
 
+std::string PathOf(const JsonValue& reference)
+{
+    return reference.IsString() ? std::string(reference.AsString()) : std::string(reference.Find("path")->AsString());
+}
+
 // A decal's mesh as the cooked level draws it.
 struct CookedDecal
 {
     MeshGeometry Geometry;
-    std::vector<std::string> Materials; // by section slot
     const JsonValue* Component = nullptr;
     const SmapEntityRecord* Entity = nullptr;
 
+    // By section slot.
+    [[nodiscard]] std::vector<std::string> Materials() const
+    {
+        std::vector<std::string> paths;
+        for (const JsonValue& material : Component->Find("materials")->AsArray())
+            paths.push_back(PathOf(material));
+        return paths;
+    }
     [[nodiscard]] int Order() const { return static_cast<int>(Component->Find("decal_order")->AsNumber()); }
     [[nodiscard]] bool IsOnAMesh() const { return Entity->Parent != UINT32_MAX; }
 };
@@ -59,11 +71,6 @@ struct CookedLevel
     std::vector<CookedDecal> Decals;
     std::vector<MeshGeometry> Cells;
 };
-
-std::string PathOf(const JsonValue& reference)
-{
-    return reference.IsString() ? std::string(reference.AsString()) : std::string(reference.Find("path")->AsString());
-}
 
 float AreaOf(const MeshGeometry& mesh, const Transform3f& toWorld = Transform3f::Identity())
 {
@@ -119,21 +126,19 @@ protected:
         {
             const JsonValue* component = FindCookedComponent(entity, "StaticMesh");
             const std::string mesh = component != nullptr ? PathOf(*component->Find("mesh")) : "";
-            const std::filesystem::path file = Root / ".cooked" / ContentRelativePath(mesh);
             if (mesh.find("/cell_") != std::string::npos)
-            {
-                EXPECT_TRUE(LoadMeshFromFile(file, level.Cells.emplace_back())) << mesh;
-            }
-            if (mesh.find("/decals_") == std::string::npos)
-                continue;
-            CookedDecal& decal = level.Decals.emplace_back();
-            decal.Component = component;
-            decal.Entity = &entity;
-            for (const JsonValue& material : component->Find("materials")->AsArray())
-                decal.Materials.push_back(PathOf(material));
-            EXPECT_TRUE(LoadMeshFromFile(file, decal.Geometry)) << mesh;
+                level.Cells.push_back(CookedMesh(mesh));
+            if (mesh.find("/decals_") != std::string::npos)
+                level.Decals.push_back({ .Geometry = CookedMesh(mesh), .Component = component, .Entity = &entity });
         }
         return level;
+    }
+
+    MeshGeometry CookedMesh(const std::string& path)
+    {
+        MeshGeometry geometry;
+        EXPECT_TRUE(LoadMeshFromFile(Root / ".cooked" / ContentRelativePath(path), geometry)) << path;
+        return geometry;
     }
 
     // Every cooked file by its path, but for the records of the cook itself.
@@ -212,7 +217,7 @@ TEST_F(DecalCookTest, OneOnAWallIsCutOutOfItAndDrawnAsItsOwnEntity)
     ASSERT_EQ(level.Decals.size(), 1u);
     const CookedDecal& decal = level.Decals[0];
     EXPECT_NEAR(AreaOf(decal.Geometry), 2.0f, 1e-3f);
-    EXPECT_EQ(decal.Materials, std::vector<std::string>{ kSticker.Path });
+    EXPECT_EQ(decal.Materials(), std::vector<std::string>{ kSticker.Path });
     EXPECT_EQ(decal.Order(), 3);
     EXPECT_FALSE(decal.Component->Find("cast_shadows")->AsBool());
     EXPECT_FALSE(decal.Component->Find("affects_baked_lighting")->AsBool());
@@ -257,7 +262,7 @@ TEST_F(DecalCookTest, ThoseOfOneOrderShareAMeshInDocumentOrder)
 
     ASSERT_EQ(level.Decals.size(), 2u);
     EXPECT_EQ(level.Decals[0].Order(), 0);
-    EXPECT_EQ(level.Decals[0].Materials, (std::vector<std::string>{ kSticker.Path, poster.Path, kSticker.Path }));
+    EXPECT_EQ(level.Decals[0].Materials(), (std::vector<std::string>{ kSticker.Path, poster.Path, kSticker.Path }));
     EXPECT_EQ(level.Decals[1].Order(), 1);
 }
 
