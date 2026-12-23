@@ -18,6 +18,13 @@
 #include <unordered_map>
 #include <vector>
 
+// What a pose is sampled with and never drawn ahead of. Each is held, never blended.
+struct PoseCompanions
+{
+    RelocationSerial Serial{};
+    GravityFrame Frame{};
+};
+
 //=============================================================================
 // ReplicationInterpolation
 //
@@ -84,11 +91,7 @@ public:
     // one.
     [[nodiscard]] bool InterceptsPose(ComponentTypeId type) const;
 
-    [[nodiscard]] bool InterceptsSerial(ComponentTypeId type) const;
-
-    [[nodiscard]] bool InterceptsGravityFrame(ComponentTypeId type) const;
-
-    // Any of the three.
+    // The pose, or one of its companions.
     [[nodiscard]] bool Intercepts(ComponentTypeId type) const;
 
     // Off writes arriving poses straight to the world, which is the stepping
@@ -158,13 +161,9 @@ public:
     void Commit(EntityId entity, std::uint64_t authorityTick,
                 const LocalTransform& pose);
 
-    // Every pose committed after it is sampled under it.
-    void CommitSerial(EntityId entity, const RelocationSerial& serial);
-    [[nodiscard]] const RelocationSerial* TryAuthoritativeSerial(EntityId entity) const;
-
-    // Every pose committed after it is sampled under it, as under a serial.
-    void CommitGravityFrame(EntityId entity, const GravityFrame& frame);
-    [[nodiscard]] const GravityFrame* TryAuthoritativeGravityFrame(EntityId entity) const;
+    // Every pose committed after them is sampled with them.
+    void CommitCompanions(EntityId entity, const PoseCompanions& companions);
+    [[nodiscard]] const PoseCompanions* TryAuthoritativeCompanions(EntityId entity) const;
 
     [[nodiscard]] const void* TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const;
 
@@ -174,8 +173,7 @@ public:
     struct PresentedPose
     {
         LocalTransform Pose;
-        RelocationSerial Serial;
-        GravityFrame Frame;
+        PoseCompanions With;
         // The first since the entity began to be tracked: what it is drawn at until then did not come from here.
         bool FirstOfTrack = false;
     };
@@ -213,8 +211,7 @@ private:
     {
         std::uint64_t Tick = 0;
         LocalTransform Pose;
-        RelocationSerial Serial;
-        GravityFrame Frame;
+        PoseCompanions With;
         bool Filled = false;
     };
 
@@ -227,10 +224,8 @@ private:
         // What the authority last said, which is what its deltas are against.
         LocalTransform Authoritative{};
         bool SeenAuthority = false;
-        RelocationSerial AuthoritativeSerial{};
-        bool SeenSerial = false;
-        GravityFrame AuthoritativeFrame{};
-        bool SeenFrame = false;
+        PoseCompanions Companions{};
+        bool SeenCompanions = false;
         bool PresentedBefore = false;
     };
 
@@ -292,7 +287,7 @@ public:
 
 private:
     void HandToPrediction(World& world, EntityId entity);
-    void HandSerialToPrediction(World& world, EntityId entity);
+    void HandSerialToPrediction(World& world, EntityId entity, const RelocationSerial& authoritative);
 
     ReplicationInterpolation* Interpolation = nullptr;
     const ClientPrediction* Prediction = nullptr;

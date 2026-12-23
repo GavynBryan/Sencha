@@ -1250,10 +1250,10 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
     const Vec3d hall{ 39.9f, 1, 0 };
     const Quatf turned = Quatf::FromAxisAngle(Vec3d::Up(), 2.0f);
     ReplicationInterpolation interpolation;
-    interpolation.CommitSerial(entity, RelocationSerial{ 0 });
+    interpolation.CommitCompanions(entity, { .Serial = { .Value = 0 } });
     interpolation.Commit(entity, 10, PoseAt(room - Vec3d{ 0, 0, 0.3f }));
     interpolation.Commit(entity, 13, PoseAt(room));
-    interpolation.CommitSerial(entity, RelocationSerial{ 1 });
+    interpolation.CommitCompanions(entity, { .Serial = { .Value = 1 } });
     interpolation.Commit(entity, 16, PoseAt(hall, turned));
     interpolation.Commit(entity, 19, PoseAt(hall - Vec3d{ 0.3f, 0, 0 }, turned));
 
@@ -1262,13 +1262,13 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
         const std::optional<ReplicationInterpolation::PresentedPose> presented = interpolation.Present(entity, tick);
         ASSERT_TRUE(presented.has_value());
         const Vec3d at = presented->Pose.Value.Position;
-        if (presented->Serial.Value == 0)
+        if (presented->With.Serial.Value == 0)
             EXPECT_LT(at.X, 1.0f) << "tick " << tick << " drew the room's side past it";
         else
             EXPECT_GT(at.X, 39.0f) << "tick " << tick << " drew the hall's side before it";
-        EXPECT_EQ(presented->Serial.Value, tick < 16 ? 0u : 1u) << tick;
+        EXPECT_EQ(presented->With.Serial.Value, tick < 16 ? 0u : 1u) << tick;
         const float yaw = YawAboutWorldUp(presented->Pose.Value.Rotation);
-        EXPECT_NEAR(yaw, presented->Serial.Value == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
+        EXPECT_NEAR(yaw, presented->With.Serial.Value == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u);
 }
@@ -1287,9 +1287,9 @@ TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySna
 
     ReplicationInterpolation interpolation;
     interpolation.SetDelayTicks(0);
-    interpolation.CommitSerial(entity, RelocationSerial{ 0 });
+    interpolation.CommitCompanions(entity, { .Serial = { .Value = 0 } });
     interpolation.Commit(entity, 100, PoseAt(Vec3d{ 0, 1, -0.1f }));
-    interpolation.CommitSerial(entity, RelocationSerial{ 1 });
+    interpolation.CommitCompanions(entity, { .Serial = { .Value = 1 } });
     interpolation.Commit(entity, 104, PoseAt(Vec3d{ 39.9f, 1, 0 }));
 
     ClientPrediction prediction;

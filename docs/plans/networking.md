@@ -1886,14 +1886,18 @@ structural first, then the Section 10.2 hardening discipline pointed the other w
   *Status 2026-08-11: the never-partially-applied half is now true of snapshots
   and is the reason the applier reads a whole snapshot before writing any of it
   (Section 6.5). The rest of this paragraph is still a description of intent.
-  Unquantized floats are not checked for finiteness -- a float field is 32 bits
-  bit-cast, so a hostile authority can put NaN into any of them; enum payloads
+  Enum payloads
   are not range-checked; there are no replicated entity references or parent
   links to validate, because the layout refuses an entity handle as a field.
   And nothing strikes: the snapshot path logs a refusal, and `NetSession::Strike`
   is private and reachable only from datagram decode. The whole paragraph is
   scoped to the hostile-authority posture, which is G6 and not yet claimed --
   v1 clients trust their authority.*
+
+  *Status 2026-12-22: a replicated float or double that is not finite refuses the
+  snapshot it is in, in the codec, so no component has to ask. The authority asserts
+  the same as it writes. A rotation is checked for no more than that: one of length
+  zero can arrive, as a quantized one always could.*
 - **Bounded client resources.** Grant counts, per-zone entity caps, snapshot ring
   depth, reliable-window sizes, and event rates bound what a hostile authority can
   make a client allocate; exceeding a cap is a protocol violation, not a growth

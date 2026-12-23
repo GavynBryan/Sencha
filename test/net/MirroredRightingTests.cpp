@@ -391,8 +391,8 @@ TEST(MirroredRighting, TheLeanStartsWhenTheCrossingIsDrawnAndNotWhenItArrives)
         link.Client.DrawFrame(0.5);
         EXPECT_EQ(link.Client.Following(), 0u);
         EXPECT_TRUE(link.Client.Lean().IsSettled());
-        const RelocationSerial* arrived = link.Client.Interpolation.TryAuthoritativeSerial(link.Client.Pawn);
-        arrivedAhead += arrived != nullptr && arrived->Value == 1 ? 1 : 0;
+        const PoseCompanions* arrived = link.Client.Interpolation.TryAuthoritativeCompanions(link.Client.Pawn);
+        arrivedAhead += arrived != nullptr && arrived->Serial.Value == 1 ? 1 : 0;
         link.Tick();
         ASSERT_LT(link.Client.Ticks, 60u);
     }

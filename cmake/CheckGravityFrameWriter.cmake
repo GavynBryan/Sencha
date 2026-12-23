@@ -1,9 +1,12 @@
 # Enforces one writer for an entity's gravity (docs/physics/rigid-bodies.md, "An
-# entity's own gravity"): SetGravityFrame changes a GravityFrame, and nothing else
-# takes one it could change. A reader asks GravityOf(world, entity), or GravityIn
-# where a query already reads the column.
+# entity's own gravity"): SetGravityFrame makes every value of a GravityFrame, and
+# nothing else takes one it could change. A reader asks GravityOf(world, entity), or
+# GravityIn where a query already reads the column.
 #
-# TryGet is refused for reading too: this cannot tell a const World from a mutable one.
+# Sees GravityFrame named: as the type of a World call that can change it, in Write<>
+# of a query, or as a reference or pointer that is not const, however spaced. TryGet is
+# refused for reading too, since a const World looks the same as a mutable one here.
+# Does not see a type reached another way: an alias, a component id or bytes.
 #
 # Run standalone (no build needed):
 #   cmake -P cmake/CheckGravityFrameWriter.cmake
@@ -19,8 +22,11 @@ set(ALLOWED
     # Stores what a file says as SetGravityFrame would.
     "engine/src/world/GravityFrameSerializer.cpp"
 )
-set(MUTABLE_ACCESS
-    "(Write|TryGet|InitializeComponent|AddComponent|SetComponent|RemoveComponent)<GravityFrame>|[^A-Za-z0-9_]AddComponent\\([^;]*[^A-Za-z0-9_]GravityFrame{")
+set(CONST_ACCESS "const[ \t\r\n]+GravityFrame[ \t\r\n]*[&*]|GravityFrame[ \t\r\n]+const[ \t\r\n]*[&*]")
+set(MUTABLE_CALL
+    "(Write|TryGet|InitializeComponent|AddComponent|SetComponent|RemoveComponent)[ \t\r\n]*<[ \t\r\n]*GravityFrame[ \t\r\n]*>")
+set(MUTABLE_ADD "[^A-Za-z0-9_]AddComponent[ \t\r\n]*\\([^;]*[^A-Za-z0-9_]GravityFrame[ \t\r\n]*{")
+set(MUTABLE_REFERENCE "[^A-Za-z0-9_]GravityFrame[ \t\r\n]*[&*]")
 
 set(SOURCES "")
 foreach(tree engine editor templates example app tools)
@@ -40,7 +46,8 @@ endforeach()
 list(REMOVE_ITEM SOURCES ${ALLOWED})
 foreach(source ${SOURCES})
     file(READ "${REPO}/${source}" content)
-    if(content MATCHES "${MUTABLE_ACCESS}")
+    string(REGEX REPLACE "${CONST_ACCESS}" "" content "${content}")
+    if(content MATCHES "${MUTABLE_CALL}|${MUTABLE_ADD}|${MUTABLE_REFERENCE}")
         list(APPEND VIOLATIONS "${source} takes a GravityFrame it could change: call SetGravityFrame, or read through GravityOf")
     endif()
 endforeach()

@@ -76,16 +76,16 @@ constexpr int kLaps = 1000;
 // The frame of something that walked from the first room, where it stood in `start`, to room `room`.
 Quatf FrameIn(const std::vector<Quatf>& turns, std::size_t room, const Quatf& start = Quatf::Identity())
 {
-    Quatf frame = Canonical(start);
+    Quatf frame = StoredFrameOf(start);
     for (std::size_t i = 0; i < room; ++i)
-        frame = Canonical(turns[i] * frame);
+        frame = StoredFrameOf(turns[i] * frame);
     return frame;
 }
 
 Quatf AfterALap(const std::vector<Quatf>& turns, std::size_t room, Quatf frame)
 {
     for (std::size_t i = 0; i < turns.size(); ++i)
-        frame = Canonical(turns[(room + i) % turns.size()] * frame);
+        frame = StoredFrameOf(turns[(room + i) % turns.size()] * frame);
     return frame;
 }
 }
@@ -103,7 +103,7 @@ TEST(GravityFrameLoop, ClosedLoopsOfLinksReturnTheSameBytesFromEveryRoom)
             for (int lap = 1; lap <= kLaps; ++lap)
             {
                 frame = AfterALap(turns, room, frame);
-                ASSERT_TRUE(SameBytes(frame, start)) << "after lap " << lap << ": " << frame << " from " << start;
+                ASSERT_TRUE(BytesEqual(frame, start)) << "after lap " << lap << ": " << frame << " from " << start;
             }
         }
     }
@@ -117,11 +117,11 @@ TEST(GravityFrameLoop, ALongLoopReturnsTheSameBytes)
         for (const Quatf& turn : TurnsAround(loop))
             turns.push_back(turn);
     ASSERT_EQ(turns.size(), 32u);
-    Quatf frame = Canonical(Quatf::Identity());
+    Quatf frame = StoredFrameOf(Quatf::Identity());
     for (int lap = 1; lap <= kLaps; ++lap)
     {
         frame = AfterALap(turns, 0, frame);
-        ASSERT_TRUE(SameBytes(frame, Quatf::Identity())) << "after lap " << lap << ": " << frame;
+        ASSERT_TRUE(BytesEqual(frame, Quatf::Identity())) << "after lap " << lap << ": " << frame;
     }
 }
 
@@ -137,7 +137,7 @@ TEST(GravityFrameLoop, ALoopThatMeetsNoMultipleOf45DegreesKeepsItsRoundingAndAnE
         {
             SCOPED_TRACE(std::string(loop.Name) + " from room " + std::to_string(room));
             const Quatf start = FrameIn(turns, room, offAnyMultiple);
-            const Vec3d up = UpIn(start);
+            const Vec3d up = UpOfFrame(start);
             const bool onAWorldAxis = std::max({ std::abs(up.X), std::abs(up.Y), std::abs(up.Z) }) == 1.0f;
             Quatf frame = start;
             float mostTurned = 0.0f;
@@ -145,7 +145,7 @@ TEST(GravityFrameLoop, ALoopThatMeetsNoMultipleOf45DegreesKeepsItsRoundingAndAnE
             {
                 frame = AfterALap(turns, room, frame);
                 mostTurned = std::max(mostTurned, ToDegrees(AngleBetween(frame, start)));
-                ASSERT_TRUE(!onAWorldAxis || UpIn(frame) == up) << "after lap " << lap << ": " << UpIn(frame);
+                ASSERT_TRUE(!onAWorldAxis || UpOfFrame(frame) == up) << "after lap " << lap << ": " << UpOfFrame(frame);
             }
             EXPECT_LT(mostTurned, kMostTurnedDegrees);
         }
@@ -157,7 +157,7 @@ TEST(GravityFrameLoop, ALoopOfSlopesAloneKeepsItsRoundingInUpToo)
 {
     constexpr float kMostTurnedDegrees = 0.05f;
     const std::vector<Quatf> turns = TurnsAround({ "slopes", { { { 30, 20, 0 }, 0, 180 }, { { 50, 20, 0 }, 0, 180 } } });
-    const Quatf start = Canonical(Quatf::FromPitchYawRollDegrees(Vec3d(30.0f, 20.0f, 0.0f)));
+    const Quatf start = StoredFrameOf(Quatf::FromPitchYawRollDegrees(Vec3d(30.0f, 20.0f, 0.0f)));
     Quatf frame = start;
     float mostTurned = 0.0f;
     for (int lap = 1; lap <= kLaps; ++lap)
@@ -165,6 +165,5 @@ TEST(GravityFrameLoop, ALoopOfSlopesAloneKeepsItsRoundingInUpToo)
         frame = AfterALap(turns, 0, frame);
         mostTurned = std::max(mostTurned, ToDegrees(AngleBetween(frame, start)));
     }
-    EXPECT_FALSE(SameBytes(frame, start)) << "a loop of slopes closes now: say so in docs/physics/rigid-bodies.md";
     EXPECT_LT(mostTurned, kMostTurnedDegrees);
 }

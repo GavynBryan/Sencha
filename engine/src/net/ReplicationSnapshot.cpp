@@ -218,27 +218,29 @@ namespace
         return value;
     }
 
-    // The serial and the gravity frame first, whatever the table's order: the pose was sampled under them.
+    // What a datagram lacks comes from what was last committed, else from what is drawn. A serial alone
+    // makes no sample, since the move behind it brings a pose; a frame can turn on a body at rest, so it does.
     void CommitMirrored(ReplicationInterpolation& mirrored, const World& world, EntityId entity, std::uint64_t tick,
                         std::span<const PlannedComponent> planned, std::span<const std::byte> decoded)
     {
         std::optional<LocalTransform> pose = MirroredValue<LocalTransform>(planned, decoded);
-        std::optional<RelocationSerial> serial = MirroredValue<RelocationSerial>(planned, decoded);
-        std::optional<GravityFrame> frame = MirroredValue<GravityFrame>(planned, decoded);
-        // A frame can turn on a body that stays where it is, and only a sample is ever drawn.
+        const std::optional<RelocationSerial> serial = MirroredValue<RelocationSerial>(planned, decoded);
+        const std::optional<GravityFrame> frame = MirroredValue<GravityFrame>(planned, decoded);
+        if (!pose && !serial && !frame)
+            return;
         if (frame && !pose)
         {
             const LocalTransform* last = mirrored.TryAuthoritative(entity);
             pose = last != nullptr ? *last : DrawnValueOf<LocalTransform>(world, entity);
         }
-        if (pose && !serial && mirrored.TryAuthoritativeSerial(entity) == nullptr)
-            serial = DrawnValueOf<RelocationSerial>(world, entity);
-        if (pose && !frame && mirrored.TryAuthoritativeGravityFrame(entity) == nullptr)
-            frame = DrawnValueOf<GravityFrame>(world, entity);
-        if (serial)
-            mirrored.CommitSerial(entity, *serial);
-        if (frame)
-            mirrored.CommitGravityFrame(entity, *frame);
+        const PoseCompanions* last = mirrored.TryAuthoritativeCompanions(entity);
+        PoseCompanions with = last != nullptr ? *last
+                                              : PoseCompanions{ .Serial = DrawnValueOf<RelocationSerial>(world, entity),
+                                                                .Frame = DrawnValueOf<GravityFrame>(world, entity) };
+        with.Serial = serial.value_or(with.Serial);
+        with.Frame = frame.value_or(with.Frame);
+        // Before the pose, whatever the table's order: it is sampled with them.
+        mirrored.CommitCompanions(entity, with);
         if (pose)
             mirrored.Commit(entity, tick, *pose);
     }
@@ -266,7 +268,7 @@ std::string_view SnapshotApplyErrorToString(SnapshotApplyError error)
     switch (error)
     {
     case SnapshotApplyError::None:                   return "none";
-    case SnapshotApplyError::Truncated:              return "truncated";
+    case SnapshotApplyError::Truncated:              return "truncated or malformed";
     case SnapshotApplyError::CapExceeded:            return "cap exceeded";
     case SnapshotApplyError::UnknownComponent:       return "unknown component key";
     case SnapshotApplyError::UnknownComponentStorage:

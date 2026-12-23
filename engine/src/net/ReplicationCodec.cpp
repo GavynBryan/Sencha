@@ -196,10 +196,12 @@ namespace
             return;
         case FieldScalar::Float:
             assert(field.Size == sizeof(float));
+            assert(std::isfinite(LoadAs<float>(at)) && "a peer refuses a snapshot holding this");
             writer.WriteFloat(LoadAs<float>(at));
             return;
         case FieldScalar::Double:
             assert(field.Size == sizeof(double));
+            assert(std::isfinite(LoadAs<double>(at)) && "a peer refuses a snapshot holding this");
             writer.WriteDouble(LoadAs<double>(at));
             return;
         case FieldScalar::Color3:
@@ -269,6 +271,10 @@ namespace
     bool ReadRuns(std::span<const ReplicatedField> fields, std::span<std::byte> bytes, std::uint64_t mask,
                   NetBitReader& reader);
 
+    // A value that is not finite spreads to whatever is computed from it, so no component is handed one.
+    bool ReadFinite(NetBitReader& reader, float& out) { return reader.ReadFloat(out) && std::isfinite(out); }
+    bool ReadFinite(NetBitReader& reader, double& out) { return reader.ReadDouble(out) && std::isfinite(out); }
+
     bool ReadScalar(const ReplicatedField& field, std::byte* at, NetBitReader& reader)
     {
         if (IsQuantizedFloat(field))
@@ -320,7 +326,7 @@ namespace
         {
             assert(field.Size == sizeof(float));
             float value = 0.0f;
-            if (!reader.ReadFloat(value))
+            if (!ReadFinite(reader, value))
                 return false;
             StoreAs(at, value);
             return true;
@@ -329,7 +335,7 @@ namespace
         {
             assert(field.Size == sizeof(double));
             double value = 0.0;
-            if (!reader.ReadDouble(value))
+            if (!ReadFinite(reader, value))
                 return false;
             StoreAs(at, value);
             return true;

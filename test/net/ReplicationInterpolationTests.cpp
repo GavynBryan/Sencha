@@ -329,8 +329,8 @@ namespace
     {
         const auto presented = interpolation.Present(kPawn, tick);
         ASSERT_TRUE(presented.has_value()) << tick;
-        EXPECT_EQ(presented->Serial.Value, serial.Value) << tick;
-        EXPECT_EQ(presented->Serial.LeanTurn, serial.LeanTurn) << tick;
+        EXPECT_EQ(presented->With.Serial.Value, serial.Value) << tick;
+        EXPECT_EQ(presented->With.Serial.LeanTurn, serial.LeanTurn) << tick;
     }
 
     [[nodiscard]] bool IsFirstOfTrack(ReplicationInterpolation& interpolation, std::uint64_t tick)
@@ -345,11 +345,11 @@ TEST(ReplicationInterpolation, ATurnIsPresentedWithTheSampleItCameWith)
 {
     ReplicationInterpolation interpolation;
     Walk(interpolation, 10);
-    interpolation.CommitSerial(kPawn, kStood);
+    interpolation.CommitCompanions(kPawn, { .Serial = kStood });
     ExpectPresentedUnder(interpolation, 20, RelocationSerial{});
     Walk(interpolation, 13);
     Walk(interpolation, 16);
-    interpolation.CommitSerial(kPawn, kStoodAgain);
+    interpolation.CommitCompanions(kPawn, { .Serial = kStoodAgain });
     Walk(interpolation, 19);
 
     for (std::uint64_t tick = 8; tick <= 21; ++tick)
@@ -360,10 +360,10 @@ TEST(ReplicationInterpolation, ATickToldTwiceOrLateKeepsTheOrderOfTheTurns)
 {
     ReplicationInterpolation interpolation;
     Walk(interpolation, 10);
-    interpolation.CommitSerial(kPawn, kStood);
+    interpolation.CommitCompanions(kPawn, { .Serial = kStood });
     Walk(interpolation, 16);
     Walk(interpolation, 13);
-    interpolation.CommitSerial(kPawn, kStoodAgain);
+    interpolation.CommitCompanions(kPawn, { .Serial = kStoodAgain });
     Walk(interpolation, 13);
     Walk(interpolation, 16);
 
@@ -376,7 +376,7 @@ TEST(ReplicationInterpolation, AGravityFrameIsPresentedWithTheSampleItCameWithAn
     constexpr GravityFrame kOnAWall{ Quatf(0.70710677f, 0.0f, 0.0f, 0.70710677f) };
     ReplicationInterpolation interpolation;
     Walk(interpolation, 10);
-    interpolation.CommitGravityFrame(kPawn, kOnAWall);
+    interpolation.CommitCompanions(kPawn, { .Frame = kOnAWall });
     Walk(interpolation, 14);
     Walk(interpolation, 18);
 
@@ -384,7 +384,7 @@ TEST(ReplicationInterpolation, AGravityFrameIsPresentedWithTheSampleItCameWithAn
     {
         const auto presented = interpolation.Present(kPawn, tick);
         ASSERT_TRUE(presented.has_value()) << tick;
-        EXPECT_EQ(presented->Frame.Rotation, tick < 14 ? Quatf::Identity() : kOnAWall.Rotation) << tick;
+        EXPECT_EQ(presented->With.Frame.Rotation, tick < 14 ? Quatf::Identity() : kOnAWall.Rotation) << tick;
     }
     EXPECT_EQ(interpolation.HeldAcrossRelocation(), 0u) << "the poses of one serial blend, whatever their frames";
 }
@@ -392,7 +392,7 @@ TEST(ReplicationInterpolation, AGravityFrameIsPresentedWithTheSampleItCameWithAn
 TEST(ReplicationInterpolation, OnlyTheFirstPoseOfATrackIsPresentedAsTheFirst)
 {
     ReplicationInterpolation interpolation;
-    interpolation.CommitSerial(kPawn, kStood);
+    interpolation.CommitCompanions(kPawn, { .Serial = kStood });
     EXPECT_FALSE(interpolation.Present(kPawn, 10).has_value()) << "a serial alone is nothing to draw";
 
     Walk(interpolation, 10);

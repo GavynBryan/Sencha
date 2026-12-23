@@ -27,6 +27,7 @@
 
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
@@ -34,7 +35,7 @@
 
 namespace
 {
-Quatf Turned(float pitch, float yaw, float roll)
+Quatf PitchYawRoll(float pitch, float yaw, float roll)
 {
     return Quatf::FromPitchYawRollDegrees(Vec3d(pitch, yaw, roll));
 }
@@ -46,8 +47,8 @@ struct OntoAxis
     Vec3d Up;
 };
 const std::vector<OntoAxis> kOntoAxes{
-    { Turned(0, 0, 0), Vec3d(0, 1, 0) },  { Turned(180, 0, 0), Vec3d(0, -1, 0) }, { Turned(90, 0, 0), Vec3d(0, 0, 1) },
-    { Turned(-90, 0, 0), Vec3d(0, 0, -1) }, { Turned(0, 0, 90), Vec3d(-1, 0, 0) }, { Turned(0, 0, -90), Vec3d(1, 0, 0) },
+    { PitchYawRoll(0, 0, 0), Vec3d(0, 1, 0) },  { PitchYawRoll(180, 0, 0), Vec3d(0, -1, 0) }, { PitchYawRoll(90, 0, 0), Vec3d(0, 0, 1) },
+    { PitchYawRoll(-90, 0, 0), Vec3d(0, 0, -1) }, { PitchYawRoll(0, 0, 90), Vec3d(-1, 0, 0) }, { PitchYawRoll(0, 0, -90), Vec3d(1, 0, 0) },
 };
 
 // Every engine component, its serializers and the World a level loads into.
@@ -95,9 +96,9 @@ TEST(CanonicalGravityFrame, ATiltNearAWorldAxisIsPutOnItAndKeepsItsTurn)
             for (const float off : { 0.0f, 0.01f, 0.2f })
             {
                 SCOPED_TRACE(testing::Message() << axis.Up << " yaw " << yaw << " off " << off);
-                const Quatf meant = axis.Rotation * Turned(0.0f, yaw, 0.0f);
-                const Quatf frame = Canonical(Turned(off, 0.0f, 0.0f) * meant);
-                EXPECT_EQ(UpIn(frame), axis.Up);
+                const Quatf meant = axis.Rotation * PitchYawRoll(0.0f, yaw, 0.0f);
+                const Quatf frame = StoredFrameOf(PitchYawRoll(off, 0.0f, 0.0f) * meant);
+                EXPECT_EQ(UpOfFrame(frame), axis.Up);
                 // Only the tilt goes: what is left differs from what was meant by no more than was put on.
                 EXPECT_LE(ToDegrees(AngleBetween(frame, meant)), off + 1.0e-3f);
             }
@@ -107,10 +108,10 @@ TEST(CanonicalGravityFrame, ATiltAPersonCanSeeIsKept)
 {
     for (const OntoAxis& axis : kOntoAxes)
     {
-        const Quatf leaned = axis.Rotation * Turned(0.5f, 20.0f, 0.0f);
-        EXPECT_LT(ToDegrees(AngleBetween(Canonical(leaned), leaned)), 1.0e-3f);
-        EXPECT_NE(UpIn(Canonical(leaned)), axis.Up);
-        EXPECT_NEAR(UpIn(Canonical(leaned)).Magnitude(), 1.0f, 1.0e-6f);
+        const Quatf leaned = axis.Rotation * PitchYawRoll(0.5f, 20.0f, 0.0f);
+        EXPECT_LT(ToDegrees(AngleBetween(StoredFrameOf(leaned), leaned)), 1.0e-3f);
+        EXPECT_NE(UpOfFrame(StoredFrameOf(leaned)), axis.Up);
+        EXPECT_NEAR(UpOfFrame(StoredFrameOf(leaned)).Magnitude(), 1.0f, 1.0e-6f);
     }
 }
 
@@ -121,10 +122,10 @@ TEST(CanonicalGravityFrame, ATurnAHundredthOfADegreeOffAMultipleOf45IsKept)
             for (const float off : { -0.01f, 0.01f })
             {
                 SCOPED_TRACE(testing::Message() << axis.Up << " eighth " << eighth << " off " << off);
-                const Quatf multiple = axis.Rotation * Turned(0.0f, 45.0f * static_cast<float>(eighth), 0.0f);
-                const Quatf frame = Canonical(multiple * Turned(0.0f, off, 0.0f));
-                EXPECT_NEAR(ToDegrees(AngleBetween(frame, Canonical(multiple))), 0.01f, 1.0e-4f);
-                EXPECT_EQ(UpIn(frame), axis.Up);
+                const Quatf multiple = axis.Rotation * PitchYawRoll(0.0f, 45.0f * static_cast<float>(eighth), 0.0f);
+                const Quatf frame = StoredFrameOf(multiple * PitchYawRoll(0.0f, off, 0.0f));
+                EXPECT_NEAR(ToDegrees(AngleBetween(frame, StoredFrameOf(multiple))), 0.01f, 1.0e-4f);
+                EXPECT_EQ(UpOfFrame(frame), axis.Up);
             }
 }
 
@@ -134,10 +135,10 @@ TEST(CanonicalGravityFrame, HalfTurnsAreEqualBytesWhicheverWayRoundAndHoweverSma
     for (const Vec3d& axis : { Vec3d(1, 0, 0), Vec3d(0, 1, 0), Vec3d(0, 0, 1), Vec3d(1, 0, 1), Vec3d(1, 1, 0) })
     {
         SCOPED_TRACE(axis);
-        const Quatf there = Canonical(Quatf::FromAxisAngle(axis, half));
-        EXPECT_TRUE(SameBytes(there, Canonical(Quatf::FromAxisAngle(axis, -half)))) << there;
-        EXPECT_TRUE(SameBytes(there, Canonical(Quatf::FromAxisAngle(axis, half + 1.0e-6f)))) << there;
-        EXPECT_TRUE(SameBytes(there, Canonical(Quatf::FromAxisAngle(axis, half - 1.0e-6f)))) << there;
+        const Quatf there = StoredFrameOf(Quatf::FromAxisAngle(axis, half));
+        EXPECT_TRUE(BytesEqual(there, StoredFrameOf(Quatf::FromAxisAngle(axis, -half)))) << there;
+        EXPECT_TRUE(BytesEqual(there, StoredFrameOf(Quatf::FromAxisAngle(axis, half + 1.0e-6f)))) << there;
+        EXPECT_TRUE(BytesEqual(there, StoredFrameOf(Quatf::FromAxisAngle(axis, half - 1.0e-6f)))) << there;
     }
 }
 
@@ -147,11 +148,11 @@ TEST(CanonicalGravityFrame, ARotationAndItsNegativeAreTheSameBytesAnyLengthIsRea
         for (int yaw = -180; yaw <= 180; yaw += 20)
             for (int roll = -180; roll <= 180; roll += 30)
             {
-                const Quatf rotation = Turned(static_cast<float>(pitch), static_cast<float>(yaw), static_cast<float>(roll));
-                const Quatf frame = Canonical(rotation);
-                ASSERT_TRUE(SameBytes(frame, Canonical(-rotation))) << rotation;
-                ASSERT_TRUE(SameBytes(frame, Canonical(frame))) << rotation;
-                ASSERT_LT(AngleBetween(frame, Canonical(rotation * 4.0f)), 1.0e-6f) << rotation;
+                const Quatf rotation = PitchYawRoll(static_cast<float>(pitch), static_cast<float>(yaw), static_cast<float>(roll));
+                const Quatf frame = StoredFrameOf(rotation);
+                ASSERT_TRUE(BytesEqual(frame, StoredFrameOf(-rotation))) << rotation;
+                ASSERT_TRUE(BytesEqual(frame, StoredFrameOf(frame))) << rotation;
+                ASSERT_LT(AngleBetween(frame, StoredFrameOf(rotation * 4.0f)), 1.0e-6f) << rotation;
                 ASSERT_NEAR(frame.Length(), 1.0f, 1.0e-6f);
                 ASSERT_GE(frame.W, 0.0f);
             }
@@ -161,15 +162,87 @@ TEST(CanonicalGravityFrame, RoundingNextToTheIdentityIsTheIdentityAndNeverItsNeg
 {
     for (const float y : { 1.8e-7f, -1.8e-7f })
         for (const float w : { 1.0f, -1.0f })
-            EXPECT_TRUE(SameBytes(Canonical(Quatf{ -0.0f, y, -0.0f, w }), Quatf::Identity()));
+            EXPECT_TRUE(BytesEqual(StoredFrameOf(Quatf{ -0.0f, y, -0.0f, w }), Quatf::Identity()));
 }
 
-TEST(CanonicalGravityFrame, AZeroOrNonFiniteRotationIsNone)
+namespace
+{
+// `about` turned by `radians` about its own up, then tilted by `tiltDegrees`, in double until it is stored.
+Quatf TurnedAndTilted(const Quatf& about, double radians, double tiltDegrees)
+{
+    const auto product = [](const Quatd& a, const Quatd& b) { return a * b; };
+    const double tilt = tiltDegrees * std::numbers::pi / 180.0;
+    const Quatd turn{ 0.0, std::sin(radians / 2.0), 0.0, std::cos(radians / 2.0) };
+    const Quatd lean{ std::sin(tilt / 2.0), 0.0, 0.0, std::cos(tilt / 2.0) };
+    const Quatd q = product(Quatd{ about.X, about.Y, about.Z, about.W }, product(turn, lean));
+    return Quatf{ static_cast<float>(q.X), static_cast<float>(q.Y), static_cast<float>(q.Z), static_cast<float>(q.W) };
+}
+}
+
+// The two tolerances a stored frame's bytes rest on, whatever a link's become.
+TEST(CanonicalGravityFrame, ATiltJustUnderAQuarterOfADegreeIsTakenOffAndOneJustOverIsKept)
+{
+    for (const OntoAxis& axis : kOntoAxes)
+        for (const double yaw : { 0.0, 0.4, 2.1 })
+        {
+            SCOPED_TRACE(testing::Message() << axis.Up << " yaw " << yaw);
+            for (const double under : { 0.1, 0.25, 0.254 })
+                EXPECT_EQ(UpOfFrame(StoredFrameOf(TurnedAndTilted(axis.Rotation, yaw, under))), axis.Up) << under;
+            for (const double over : { 0.259, 0.27, 0.5 })
+                EXPECT_NE(UpOfFrame(StoredFrameOf(TurnedAndTilted(axis.Rotation, yaw, over))), axis.Up) << over;
+        }
+}
+
+TEST(CanonicalGravityFrame, ATurnJustUnderTenMicroradiansOffAMultipleOf45IsTakenOffAndOneJustOverIsKept)
+{
+    for (const OntoAxis& axis : kOntoAxes)
+        for (int eighth = 0; eighth < 8; ++eighth)
+        {
+            SCOPED_TRACE(testing::Message() << axis.Up << " eighth " << eighth);
+            const double multiple = eighth * std::numbers::pi / 4.0;
+            const Quatf onIt = StoredFrameOf(TurnedAndTilted(axis.Rotation, multiple, 0.0));
+            for (const double sign : { -1.0, 1.0 })
+            {
+                EXPECT_TRUE(BytesEqual(StoredFrameOf(TurnedAndTilted(axis.Rotation, multiple + sign * 0.9e-5, 0.0)), onIt));
+                EXPECT_FALSE(BytesEqual(StoredFrameOf(TurnedAndTilted(axis.Rotation, multiple + sign * 1.1e-5, 0.0)), onIt));
+            }
+        }
+}
+
+TEST(CanonicalGravityFrame, AFrameStoredAgainIsTheSameBytesOnBothSidesOfBothEdges)
+{
+    constexpr int kSteps = 400;
+    for (const OntoAxis& axis : kOntoAxes)
+        for (int eighth = 0; eighth < 8; ++eighth)
+            for (int step = 0; step <= kSteps; ++step)
+            {
+                const double across = static_cast<double>(step) / kSteps;
+                const double turn = eighth * std::numbers::pi / 4.0 + (0.9 + 0.2 * across) * 1.0e-5;
+                for (const double tilt : { 0.0, 0.2, 0.254 + 0.005 * across })
+                {
+                    const Quatf once = StoredFrameOf(TurnedAndTilted(axis.Rotation, turn, tilt));
+                    ASSERT_TRUE(BytesEqual(StoredFrameOf(once), once))
+                        << axis.Up << " eighth " << eighth << " turn " << turn << " tilt " << tilt << ": " << once;
+                }
+            }
+}
+
+// What a hostile authority can put there: the decoder refuses only what is not finite.
+TEST(EntityGravity, AnyFiniteFrameAnswersAnUpOfLengthOne)
+{
+    for (const float size : { 1.0e-45f, 1.0e-30f, 1.0f, 1.0e30f, 3.0e38f })
+        for (const Quatf& frame : { Quatf(size, 0, 0, 0), Quatf(size, 0, 0, size), Quatf(size, size, -size, size) })
+            EXPECT_NEAR(UpOfFrame(frame).Magnitude(), 1.0f, 1.0e-6f) << frame;
+    EXPECT_EQ(UpOfFrame(Quatf(0, 0, 0, 0)), Vec3d::Up());
+}
+
+TEST(CanonicalGravityFrame, AZeroANonFiniteOrAnUnmeasurableRotationIsNone)
 {
     constexpr float kInfinity = std::numeric_limits<float>::infinity();
     constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
     for (const Quatf& none : { Quatf(0, 0, 0, 0), Quatf(kNaN, 0, 0, 1), Quatf(0, kInfinity, 0, 1),
-                               Quatf(0, 0, -kInfinity, 1), Quatf(0, 0, 0, kNaN) })
+                               Quatf(0, 0, -kInfinity, 1), Quatf(0, 0, 0, kNaN), Quatf(1.0e-20f, 0, 0, 1.0e-20f),
+                               Quatf(1.0e20f, 0, 0, 1.0e20f) })
         EXPECT_FALSE(CanonicalGravityFrame(none).has_value()) << none;
 }
 
@@ -177,20 +250,20 @@ TEST(EntityGravity, WithoutAFrameOrWithOneThatKeepsWorldUpItIsTheWorldsBitForBit
 {
     World bare;
     const EntityId alone = bare.CreateEntity();
-    EXPECT_TRUE(SameBytes(GravityOf(bare, alone), GravityOf(bare)));
+    EXPECT_TRUE(BytesEqual(GravityOf(bare, alone), GravityOf(bare)));
 
     GameWorld world;
     world.Entities.SetResource(WorldGravity{ .Strength = 3.7f });
     const Gravity worlds = GravityOf(world.Entities);
-    EXPECT_TRUE(SameBytes(GravityOf(world.Entities, world.Entities.CreateEntity()), worlds));
+    EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, world.Entities.CreateEntity()), worlds));
     const EntityId character = world.Character();
-    EXPECT_TRUE(SameBytes(world.FrameOf(character), Quatf::Identity())) << "every character owes a frame";
-    EXPECT_TRUE(SameBytes(GravityOf(world.Entities, character), worlds));
+    EXPECT_TRUE(BytesEqual(world.FrameOf(character), Quatf::Identity())) << "every character owes a frame";
+    EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, character), worlds));
     for (const float yaw : { 37.0f, -90.0f, 180.0f, 271.0f })
     {
-        ASSERT_TRUE(SetGravityFrame(world.Entities, character, Turned(0.0f, yaw, 0.0f)));
+        ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(0.0f, yaw, 0.0f)));
         EXPECT_NE(world.FrameOf(character), Quatf::Identity());
-        EXPECT_TRUE(SameBytes(GravityOf(world.Entities, character), worlds)) << "turned about up by " << yaw;
+        EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, character), worlds)) << "turned about up by " << yaw;
     }
 }
 
@@ -213,14 +286,14 @@ TEST(EntityGravity, TheWriterRefusesWhatIsNoRotationAndWhatCarriesNoFrame)
 {
     GameWorld world;
     const EntityId character = world.Character();
-    ASSERT_TRUE(SetGravityFrame(world.Entities, character, Turned(90.0f, 0.0f, 0.0f)));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(90.0f, 0.0f, 0.0f)));
     const Quatf before = world.FrameOf(character);
     EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(0, 0, 0, 0)));
     EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(std::numeric_limits<float>::quiet_NaN(), 0, 0, 1)));
-    EXPECT_TRUE(SameBytes(world.FrameOf(character), before));
+    EXPECT_TRUE(BytesEqual(world.FrameOf(character), before));
 
     const EntityId without = world.Entities.CreateEntity();
-    EXPECT_FALSE(SetGravityFrame(world.Entities, without, Turned(90.0f, 0.0f, 0.0f)));
+    EXPECT_FALSE(SetGravityFrame(world.Entities, without, PitchYawRoll(90.0f, 0.0f, 0.0f)));
     EXPECT_FALSE(world.Entities.HasComponent<GravityFrame>(without));
 }
 
@@ -235,7 +308,7 @@ TEST(EntityGravity, TheQueryAnswersTheDirectionAndWhetherItIsTheWorlds)
     EXPECT_EQ(answer->Strength, WorldGravity{}.Strength);
     EXPECT_TRUE(answer->IsTheWorlds);
 
-    ASSERT_TRUE(SetGravityFrame(world.Entities, character, Turned(90.0f, 0.0f, 0.0f)));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(90.0f, 0.0f, 0.0f)));
     answer = queries.OfEntity(character);
     ASSERT_TRUE(answer.has_value());
     EXPECT_EQ(answer->Down, Vec3d(0, 0, -1));
@@ -253,7 +326,7 @@ TEST(GravityFrameSaves, ACharacterStandingAsTheWorldDoesAddsNothingAndAFrameCome
     const JsonValue asItWas = CaptureEntityPatch(saved.Entities, character, {}, kSaved, saved.Serializers, saved.Context);
     EXPECT_EQ(asItWas.Find("GravityFrame"), nullptr) << JsonStringify(asItWas);
 
-    for (const Quatf& turn : { Turned(90.0f, 0.0f, 0.0f), Turned(33.0f, 71.0f, -12.0f), Turned(0.0f, 37.0f, 0.0f) })
+    for (const Quatf& turn : { PitchYawRoll(90.0f, 0.0f, 0.0f), PitchYawRoll(33.0f, 71.0f, -12.0f), PitchYawRoll(0.0f, 37.0f, 0.0f) })
     {
         ASSERT_TRUE(SetGravityFrame(saved.Entities, character, turn));
         const JsonValue patch =
@@ -264,19 +337,19 @@ TEST(GravityFrameSaves, ACharacterStandingAsTheWorldDoesAddsNothingAndAFrameCome
         GameWorld restored;
         const EntityId again = restored.Character();
         ASSERT_TRUE(ReadEntityRecord(restored.Entities, again, read, restored.Serializers, restored.Context));
-        EXPECT_TRUE(SameBytes(restored.FrameOf(again), saved.FrameOf(character))) << JsonStringify(patch);
+        EXPECT_TRUE(BytesEqual(restored.FrameOf(again), saved.FrameOf(character))) << JsonStringify(patch);
     }
 
     GameWorld old;
     const EntityId again = old.Character();
     ASSERT_TRUE(ReadEntityRecord(old.Entities, again, asItWas, old.Serializers, old.Context));
-    EXPECT_TRUE(SameBytes(old.FrameOf(again), Quatf::Identity())) << "a save from before the frame";
+    EXPECT_TRUE(BytesEqual(old.FrameOf(again), Quatf::Identity())) << "a save from before the frame";
 }
 
 TEST(GravityFrameScenes, ACookedSceneWithoutTheFrameLoadsAsTheIdentityAndOneWithItRoundTrips)
 {
     GameWorld world;
-    const Quatf onAWall = Canonical(Turned(90.0f, 20.0f, 0.0f));
+    const Quatf onAWall = StoredFrameOf(PitchYawRoll(90.0f, 20.0f, 0.0f));
     const auto loadedFrom = [&](std::optional<Quatf> frame) {
         SmapContents contents;
         SmapEntityRecord& record = contents.Entities.emplace_back();
@@ -304,8 +377,8 @@ TEST(GravityFrameScenes, ACookedSceneWithoutTheFrameLoadsAsTheIdentityAndOneWith
         }
         return world.FrameOf(entity);
     };
-    EXPECT_TRUE(SameBytes(loadedFrom(std::nullopt), Quatf::Identity()));
-    EXPECT_TRUE(SameBytes(loadedFrom(onAWall), onAWall));
+    EXPECT_TRUE(BytesEqual(loadedFrom(std::nullopt), Quatf::Identity()));
+    EXPECT_TRUE(BytesEqual(loadedFrom(onAWall), onAWall));
 }
 
 TEST(GravityFrameScenes, AnAuthoredFrameIsStoredAsTheWriterWouldAndOneThatIsNoRotationFailsTheLoad)
@@ -319,13 +392,18 @@ TEST(GravityFrameScenes, AnAuthoredFrameIsStoredAsTheWriterWouldAndOneThatIsNoRo
     };
     const EntityId wall = world.Character();
     ASSERT_TRUE(load(R"({"rotation":[-2.0,0.0,0.0,-2.0001]})", wall));
-    EXPECT_TRUE(SameBytes(world.FrameOf(wall), Canonical(Turned(90.0f, 0.0f, 0.0f))));
+    EXPECT_TRUE(BytesEqual(world.FrameOf(wall), StoredFrameOf(PitchYawRoll(90.0f, 0.0f, 0.0f))));
 
     const EntityId unsaid = world.Character();
     ASSERT_TRUE(load("{}", unsaid));
-    EXPECT_TRUE(SameBytes(world.FrameOf(unsaid), Quatf::Identity()));
+    EXPECT_TRUE(BytesEqual(world.FrameOf(unsaid), Quatf::Identity()));
 
     EXPECT_FALSE(load(R"({"rotation":[0.0,0.0,0.0,0.0]})", world.Character()));
+
+    // Equal to the identity, and not its bytes.
+    const EntityId negativeZeros = world.Character();
+    ASSERT_TRUE(load(R"({"rotation":[-0.0,0.0,-0.0,1.0]})", negativeZeros));
+    EXPECT_TRUE(BytesEqual(world.FrameOf(negativeZeros), Quatf::Identity()));
 }
 
 TEST(GravityFrameCost, ACharacterGainsSixteenBytesAndNothingElseGainsAny)

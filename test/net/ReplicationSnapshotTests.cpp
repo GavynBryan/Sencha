@@ -56,6 +56,7 @@
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <vector>
 
 namespace
@@ -3793,8 +3794,8 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     prediction.SetPredicted(EntityId{});
     ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
     pair.Replicate(5, nullptr, &prediction, &interpolation);
-    ASSERT_NE(interpolation.TryAuthoritativeSerial(mirror), nullptr);
-    EXPECT_EQ(interpolation.TryAuthoritativeSerial(mirror)->Value, 3u);
+    ASSERT_NE(interpolation.TryAuthoritativeCompanions(mirror), nullptr);
+    EXPECT_EQ(interpolation.TryAuthoritativeCompanions(mirror)->Serial.Value, 3u);
     EXPECT_EQ(pair.Client.TryGet<RelocationTurns>(mirror)->Count, 0u) << "another peer was sent the owner's turns";
 
     // And back: the owner-only runs that moved while it was away are sent again.
@@ -3847,6 +3848,11 @@ namespace
         {
             pair.Authority.TryGet<LocalTransform>(pawn)->Value.Position.X = x;
             pair.Replicate(5, nullptr, &prediction, &interpolation);
+            PresentTick();
+        }
+
+        void PresentTick()
+        {
             FixedLogicContext context{ .Config = config,
                                        .Runtime = frames,
                                        .Time = FixedSimTime{ .DeltaSeconds = 1.0 / 60.0, .TickIndex = pair.Tick },
@@ -4022,12 +4028,73 @@ TEST(ReplicatedGravityFrame, AnAdoptedPawnIsHandedTheAuthoritysFrameAndSoIsItsSh
     ASSERT_EQ(FrameOf(rig.pair.Client, rig.mirror), Quatf::Identity()) << "the drawn frame lags the authority's";
 
     rig.prediction.SetPredicted(rig.mirror);
-    rig.Snapshot(7.0f);
+    rig.PresentTick();
     EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), turned);
     ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, Quatf::Identity()));
     rig.Snapshot(8.0f);
     EXPECT_EQ(ShadowOf<GravityFrame>(rig.prediction).Rotation, Quatf::Identity());
     EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), turned) << "the owner's own was overwritten between corrections";
+}
+
+// A snapshot and its correction can come between the adoption and the tick that hands the track over, and
+// what the pawn does from there is its own.
+TEST(ReplicatedGravityFrame, AHandOverPutsNothingOlderBackOnAPawnAlreadyCorrectedAndAhead)
+{
+    AdoptionRig rig;
+    rig.pair.Authority.AddComponent<GravityFrame>(rig.pawn, GravityFrame{});
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+
+    rig.prediction.SetPredicted(rig.mirror);
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall));
+    (void)RelocateEntity(rig.pair.Authority, rig.pawn, kQuarterTurn);
+    rig.pair.Authority.TryGet<LocalTransform>(rig.pawn)->Value.Position.X = 20.0f;
+    rig.pair.Replicate(5, nullptr, &rig.prediction, &rig.interpolation);
+    ASSERT_TRUE(rig.prediction.RestoreTo(rig.pair.Client, rig.pair.Schema, rig.mirror));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Client, rig.mirror, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))));
+    const Quatf ahead = FrameOf(rig.pair.Client, rig.mirror);
+
+    rig.PresentTick();
+    EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), ahead);
+    EXPECT_EQ(RelocationSerialOf(rig.pair.Client, rig.mirror), 2u);
+    EXPECT_NEAR(rig.pair.Client.TryGet<LocalTransform>(rig.mirror)->Value.Position.X, 20.0f, kWirePosition);
+}
+
+// Not the pose alone: any run the wire carries as a whole float.
+TEST(ReplicatedGravityFrame, ASnapshotHoldingOneThatIsNotFiniteIsRefusedWhole)
+{
+    using Wire = ReplicationSnapshotWire;
+    for (const float notFinite : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
+    {
+        Pair pair;
+        std::uint8_t frameIndex = 0;
+        while (pair.Layout.At(frameIndex)->Type != ResolveComponentTypeId<GravityFrame>())
+            ++frameIndex;
+        std::array<std::byte, 64> forged{};
+        NetBitWriter writer(forged);
+        writer.WriteU64(1);
+        writer.WriteBits(1, Wire::SequenceBits);
+        writer.WriteU64(0);
+        writer.WriteBits(0, Wire::CountBits);
+        writer.WriteBits(1, Wire::CountBits);
+        writer.WriteVarUInt(1);
+        writer.WriteBits(0, Wire::IntroducesBits);
+        writer.WriteBits(0, Wire::ZonePresentBits);
+        writer.WriteBits(1, Wire::ComponentCountBits);
+        writer.WriteBits(frameIndex, Wire::ComponentIndexBits);
+        writer.WriteBool(true);
+        for (const float component : { 0.0f, notFinite, 0.0f, 1.0f })
+            writer.WriteFloat(component);
+        writer.WriteBits(0, Wire::RemovalsPresentBits);
+
+        SnapshotApplyRequest apply;
+        apply.Target = &pair.Client;
+        apply.Schema = &pair.Schema;
+        apply.Layout = &pair.Layout;
+        apply.Identity = &pair.ClientIdentity;
+        EXPECT_FALSE(ReplicationApplySnapshot(apply, writer.Written()).Ok());
+        EXPECT_EQ(pair.ClientIdentity.Size(), 0u);
+    }
 }
 
 TEST(ReplicatedRelocation, OwnershipGrantedAfterARelocationKeepsNoTurnFromBeforeIt)
@@ -4065,9 +4132,9 @@ TEST(ReplicatedRelocation, AnUnmappedSnapIsHeldAcrossOnMirrorsAndTurnsNoCommand)
         const auto presented = rig.interpolation.Present(rig.mirror, tick);
         ASSERT_TRUE(presented.has_value());
         const float x = presented->Pose.Value.Position.X;
-        EXPECT_TRUE((presented->Serial.Value == 1 && x <= 5.0f + kWirePosition)
-                    || (presented->Serial.Value == 2 && x >= 50.0f - kWirePosition))
-            << "tick " << tick << " drew x " << x << " under serial " << presented->Serial.Value;
+        EXPECT_TRUE((presented->With.Serial.Value == 1 && x <= 5.0f + kWirePosition)
+                    || (presented->With.Serial.Value == 2 && x >= 50.0f - kWirePosition))
+            << "tick " << tick << " drew x " << x << " under serial " << presented->With.Serial.Value;
     }
 
     // A command framed before the snap is carried through it by no turn, and
@@ -4340,5 +4407,5 @@ TEST_P(ReplicationIntroduction, AMirrorIsDrawnAtTheDefaults)
     ASSERT_TRUE(drawn.has_value());
     EXPECT_NEAR(drawn->Pose.Value.Position.X, 0.0f, kWirePosition);
     EXPECT_NEAR(drawn->Pose.Value.Scale.X, 1.0f, 1.0e-3f);
-    EXPECT_EQ(drawn->Frame.Rotation, Quatf::Identity());
+    EXPECT_EQ(drawn->With.Frame.Rotation, Quatf::Identity());
 }

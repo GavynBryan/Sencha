@@ -3727,13 +3727,15 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 
 **Each character stores which way is down for it, and nothing falls by it yet.** `GravityFrame` (`world/GravityFrame.h`)
 is new, in `WorldComponents` and among what `CharacterMovement` owes, so every character grows by 16 bytes. With it come
-`GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`,
+`GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`, `SameFrameBytes`,
+`Gravity::Down`,
 `MakeGravityFrameSerializer`, and the query `entity.gravity` (`world/GravityQueries.h`, `EngineVocabularyBindings::BindGravity`).
 It is replicated and predicted, so `kNetProtocolVersion` is 21 and the replication table hash moves.
 An entity record also says which components it introduces, and leaves out their runs at the default:
 `ReplicationIntroduces`, `ReplicationStageDefaults` and `ReplicationSnapHeadToWire` are new, `ReplicatedComponent::WireDefault`
 is snapped to the wire's precision and mixed into the table hash, and `ReplicationSnapshotWire` gains `IntroducesBits`,
 `SeesOwnerFieldsBits` and `ComponentIntroducedBits`.
-`ReplicationInterpolation` stages it with the pose and the serial: `PresentedPose` gains `Frame`, and `Intercepts`,
-`InterceptsGravityFrame`, `CommitGravityFrame` and `TryAuthoritativeGravityFrame` are new. A save or a scene
+`ReplicationInterpolation` stages it with the pose and the serial, together as `PoseCompanions`: a `PresentedPose` holds
+them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativeCompanions` take the place of
+`InterceptsSerial`, `CommitSerial` and `TryAuthoritativeSerial`. A replicated float that is not finite refuses its snapshot. A save or a scene
 without it reads as the world's gravity.

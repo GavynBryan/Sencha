@@ -25,7 +25,7 @@ void WriteGravityFrame(World& world, EntityId entity, const GravityFrame& frame)
 {
     // Read as const, for the reason the serial is below.
     const GravityFrame* held = std::as_const(world).TryGetIfRegistered<GravityFrame>(entity);
-    if (held != nullptr && held->Rotation != frame.Rotation)
+    if (held != nullptr && !SameFrameBytes(*held, frame))
         *world.TryGet<GravityFrame>(entity) = frame;
 }
 
@@ -41,24 +41,41 @@ void RecordCrossingIfTilted(World& world, EntityId entity, const RelocationSeria
                                     .RotationAfter = ComposeWorldTransform(world, entity).Rotation });
 }
 
-void WritePresentedPose(World& world, EntityId entity, const ReplicationInterpolation::PresentedPose& presented)
+void WriteSerialAndPose(World& world, EntityId entity, const ReplicationInterpolation::PresentedPose& presented)
 {
-    WriteGravityFrame(world, entity, presented.Frame);
+    const RelocationSerial& serial = presented.With.Serial;
     // Read as const, since mutable access marks the serial changed on every tick.
     const RelocationSerial* drawn = std::as_const(world).TryGetIfRegistered<RelocationSerial>(entity);
-    if (drawn == nullptr || drawn->Value == presented.Serial.Value)
+    if (drawn == nullptr || drawn->Value == serial.Value)
     {
         WriteLocalPose(world, entity, presented.Pose);
         return;
     }
-    const bool sawExactlyOneMove = !presented.FirstOfTrack && presented.Serial.Value == drawn->Value + 1;
+    const bool sawExactlyOneMove = !presented.FirstOfTrack && serial.Value == drawn->Value + 1;
     const Quatf rotationBefore = ComposeWorldTransform(world, entity).Rotation;
     WriteLocalPose(world, entity, presented.Pose);
     // A change of the presented serial is a move drawn without a blend.
     RequestTransformHistorySnapForSerial(world, entity);
-    *world.TryGet<RelocationSerial>(entity) = presented.Serial;
+    *world.TryGet<RelocationSerial>(entity) = serial;
     if (sawExactlyOneMove)
-        RecordCrossingIfTilted(world, entity, presented.Serial, rotationBefore);
+        RecordCrossingIfTilted(world, entity, serial, rotationBefore);
+}
+
+void WritePresentedPose(World& world, EntityId entity, const ReplicationInterpolation::PresentedPose& presented)
+{
+    // Before the serial, so what answers a crossing finds the body already falling as it does past the link.
+    WriteGravityFrame(world, entity, presented.With.Frame);
+    WriteSerialAndPose(world, entity, presented);
+}
+
+// Null for a type that is no companion.
+const void* CompanionBytes(const PoseCompanions& companions, ComponentTypeId type)
+{
+    if (type == ResolveComponentTypeId<RelocationSerial>())
+        return &companions.Serial;
+    if (type == ResolveComponentTypeId<GravityFrame>())
+        return &companions.Frame;
+    return nullptr;
 }
 } // namespace
 
@@ -67,19 +84,9 @@ bool ReplicationInterpolation::InterceptsPose(ComponentTypeId type) const
     return Enabled && type == ResolveComponentTypeId<LocalTransform>();
 }
 
-bool ReplicationInterpolation::InterceptsSerial(ComponentTypeId type) const
-{
-    return Enabled && type == ResolveComponentTypeId<RelocationSerial>();
-}
-
-bool ReplicationInterpolation::InterceptsGravityFrame(ComponentTypeId type) const
-{
-    return Enabled && type == ResolveComponentTypeId<GravityFrame>();
-}
-
 bool ReplicationInterpolation::Intercepts(ComponentTypeId type) const
 {
-    return InterceptsPose(type) || InterceptsSerial(type) || InterceptsGravityFrame(type);
+    return InterceptsPose(type) || (Enabled && CompanionBytes(PoseCompanions{}, type) != nullptr);
 }
 
 void ReplicationInterpolation::Record(EntityId entity, std::uint64_t authorityTick,
@@ -122,7 +129,7 @@ void ReplicationInterpolation::Record(EntityId entity, std::uint64_t authorityTi
         --at;
     }
 
-    track.Samples[at] = Sample{ authorityTick, pose, track.AuthoritativeSerial, track.AuthoritativeFrame, true };
+    track.Samples[at] = Sample{ authorityTick, pose, track.Companions, true };
     ++track.Count;
 }
 
@@ -148,49 +155,29 @@ void ReplicationInterpolation::Commit(EntityId entity,
     Record(entity, authorityTick, pose);
 }
 
-void ReplicationInterpolation::CommitSerial(EntityId entity, const RelocationSerial& serial)
+void ReplicationInterpolation::CommitCompanions(EntityId entity, const PoseCompanions& companions)
 {
     if (!entity.IsValid())
         return;
     Track& track = Entities[entity];
-    track.AuthoritativeSerial = serial;
-    track.SeenSerial = true;
+    track.Companions = companions;
+    track.SeenCompanions = true;
 }
 
-const RelocationSerial* ReplicationInterpolation::TryAuthoritativeSerial(EntityId entity) const
+const PoseCompanions* ReplicationInterpolation::TryAuthoritativeCompanions(EntityId entity) const
 {
     const auto it = Entities.find(entity);
-    if (it == Entities.end() || !it->second.SeenSerial)
+    if (it == Entities.end() || !it->second.SeenCompanions)
         return nullptr;
-    return &it->second.AuthoritativeSerial;
-}
-
-void ReplicationInterpolation::CommitGravityFrame(EntityId entity, const GravityFrame& frame)
-{
-    if (!entity.IsValid())
-        return;
-    Track& track = Entities[entity];
-    track.AuthoritativeFrame = frame;
-    track.SeenFrame = true;
-}
-
-const GravityFrame* ReplicationInterpolation::TryAuthoritativeGravityFrame(EntityId entity) const
-{
-    const auto it = Entities.find(entity);
-    if (it == Entities.end() || !it->second.SeenFrame)
-        return nullptr;
-    return &it->second.AuthoritativeFrame;
+    return &it->second.Companions;
 }
 
 const void* ReplicationInterpolation::TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const
 {
     if (InterceptsPose(type))
         return TryAuthoritative(entity);
-    if (InterceptsSerial(type))
-        return TryAuthoritativeSerial(entity);
-    if (InterceptsGravityFrame(type))
-        return TryAuthoritativeGravityFrame(entity);
-    return nullptr;
+    const PoseCompanions* companions = Enabled ? TryAuthoritativeCompanions(entity) : nullptr;
+    return companions != nullptr ? CompanionBytes(*companions, type) : nullptr;
 }
 
 std::optional<ReplicationInterpolation::PresentedPose> ReplicationInterpolation::Present(
@@ -203,7 +190,7 @@ std::optional<ReplicationInterpolation::PresentedPose> ReplicationInterpolation:
     Track& track = it->second;
     const bool firstOfTrack = !std::exchange(track.PresentedBefore, true);
     const auto shown = [firstOfTrack](const Sample& sample) {
-        return PresentedPose{ sample.Pose, sample.Serial, sample.Frame, firstOfTrack };
+        return PresentedPose{ sample.Pose, sample.With, firstOfTrack };
     };
     ++ResolvedTicks;
 
@@ -236,7 +223,7 @@ std::optional<ReplicationInterpolation::PresentedPose> ReplicationInterpolation:
             continue;
 
         const Sample& reached = presentTick == after.Tick ? after : before;
-        if (before.Serial.Value != after.Serial.Value)
+        if (before.With.Serial.Value != after.With.Serial.Value)
         {
             ++HeldTicks;
             ++RelocationHeldTicks;
@@ -296,26 +283,30 @@ std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetTickEsti
 
 // A drawn serial that lags the authority's is handed over with its pose: a
 // predicted pawn is not sent its serial again until it changes.
-void ReplicationInterpolationSystem::HandSerialToPrediction(World& world, EntityId entity)
+void ReplicationInterpolationSystem::HandSerialToPrediction(World& world, EntityId entity,
+                                                            const RelocationSerial& authoritative)
 {
-    const RelocationSerial* authoritative = Interpolation->TryAuthoritativeSerial(entity);
     RelocationSerial* held = world.IsRegistered<RelocationSerial>() ? world.TryGet<RelocationSerial>(entity) : nullptr;
-    if (authoritative == nullptr || held == nullptr || held->Value == authoritative->Value)
+    if (held == nullptr || held->Value == authoritative.Value)
         return;
     RequestTransformHistorySnapForSerial(world, entity);
-    *held = *authoritative;
+    *held = authoritative;
     const LocalTransform* pose = Interpolation->TryAuthoritative(entity);
     if (LocalTransform* drawn = world.TryGet<LocalTransform>(entity); pose != nullptr && drawn != nullptr)
         *drawn = *pose;
 }
 
+// Before the pawn's first predicted tick, so nothing of its own is lost. A component the prediction has heard
+// about since is newer than the track, and the correction that brought it is already on the pawn.
 void ReplicationInterpolationSystem::HandToPrediction(World& world, EntityId entity)
 {
-    if (!world.IsAlive(entity))
+    const PoseCompanions* companions = Interpolation->TryAuthoritativeCompanions(entity);
+    if (companions == nullptr || !world.IsAlive(entity))
         return;
-    HandSerialToPrediction(world, entity);
-    if (const GravityFrame* authoritative = Interpolation->TryAuthoritativeGravityFrame(entity))
-        WriteGravityFrame(world, entity, *authoritative);
+    if (!Prediction->HasAuthoritativeState(ResolveComponentTypeId<RelocationSerial>()))
+        HandSerialToPrediction(world, entity, companions->Serial);
+    if (!Prediction->HasAuthoritativeState(ResolveComponentTypeId<GravityFrame>()))
+        WriteGravityFrame(world, entity, companions->Frame);
 }
 
 void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)

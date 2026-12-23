@@ -207,7 +207,8 @@ void ReplicationSnapHeadToWire(const ReplicatedComponent& component, std::span<s
 // receiver's current value for this component: fields whose mask bit is clear
 // are left exactly as they were, which is what makes a delta a delta.
 //
-// Returns false on a truncated or malformed message. The target is not
+// Returns false on a truncated or malformed message, which one with a float or a
+// double that is not finite is. The target is not
 // guaranteed untouched on failure -- callers decode into staging bytes and
 // commit only on success.
 //
