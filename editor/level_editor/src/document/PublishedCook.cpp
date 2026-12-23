@@ -17,7 +17,6 @@
 #include <zone/WorldPartitionManifest.h>
 
 #include <cstddef>
-#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -75,6 +74,19 @@ std::optional<std::vector<std::string>> AssetsNamedBy(const std::filesystem::pat
             assets.push_back(sidecar->Path);
     return assets;
 }
+
+// The id the index gives a published file, which it will go by once the root is mounted again.
+void AssignRecordedId(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file)
+{
+    CookedCacheIndex index;
+    if (!CookedCacheIndex::LoadFromFile((root.Cooked / kCookedCacheIndexFileName).generic_string(), index))
+        return;
+    const std::string path = AssetPathOf(file.lexically_relative(root.Cooked).generic_string());
+    for (const auto& [key, entry] : index.Entries())
+        for (const CookedArtifact& artifact : entry.Artifacts)
+            if (artifact.Path == path)
+                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, assets.Registry.MountHolding(root.Authored));
+}
 } // namespace
 
 std::string StandaloneCookName(const EditorDocument& document)
@@ -122,24 +134,30 @@ std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot
     return scene.IsValid() ? CookedFile(ResolveContentRoot(assetsRoot), scene.Path) : std::filesystem::path();
 }
 
-std::optional<std::set<std::string>> AssetsAPublishedWorldLoads(const std::filesystem::path& assetsRoot,
-                                                                std::string_view worldStem, Logger& log)
+std::optional<std::set<std::filesystem::path>> FilesAPublishedWorldLoads(const std::filesystem::path& assetsRoot,
+                                                                         std::string_view worldStem, Logger& log)
 {
-    std::set<std::string> loaded;
+    std::set<std::filesystem::path> loaded;
     std::error_code ec;
-    if (!std::filesystem::exists(CookedWorldPath(assetsRoot, worldStem), ec))
-        return ec ? std::nullopt : std::optional(loaded);
+    const bool published = std::filesystem::exists(CookedWorldPath(assetsRoot, worldStem), ec);
+    if (!published && !ec)
+        return loaded;
     const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, log);
     if (!world)
         return std::nullopt;
     const ContentRootPaths root = ResolveContentRoot(assetsRoot);
-    for (std::string& scene : ScenesLoadedBy(*world))
+    for (const std::string& scene : ScenesLoadedBy(*world))
     {
-        std::optional<std::vector<std::string>> named = AssetsNamedBy(CookedFile(root, scene));
-        if (!named)
+        std::optional<std::vector<std::string>> assets = AssetsNamedBy(CookedFile(root, scene));
+        if (!assets)
             return std::nullopt;
-        loaded.insert(std::move(scene));
-        loaded.insert(std::make_move_iterator(named->begin()), std::make_move_iterator(named->end()));
+        assets->push_back(scene);
+        for (const std::string& asset : *assets)
+        {
+            loaded.insert(std::filesystem::weakly_canonical(CookedFile(root, asset), ec));
+            if (ec)
+                return std::nullopt;
+        }
     }
     return loaded;
 }
@@ -167,6 +185,7 @@ void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& as
     for (const std::string& scene : ScenesLoadedBy(*world))
         MountCookedScene(root, assets, CookedFile(root, scene));
     MountCookedFile(root, assets, CookedWorldPath(assetsRoot, worldStem));
+    AssignRecordedId(root, assets, CookedWorldPath(assetsRoot, worldStem));
 }
 
 void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook)
@@ -175,12 +194,5 @@ void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, co
     for (const std::string& path : cook.WithdrawnPaths)
         (void)assets.Registry.Unregister(path, mount);
     MountCookedScene(root, assets, cook.CookedScenePath);
-    CookedCacheIndex index;
-    if (!CookedCacheIndex::LoadFromFile((root.Cooked / kCookedCacheIndexFileName).generic_string(), index))
-        return;
-    const std::string path = AssetPathOf(cook.CookedScenePath.lexically_relative(root.Cooked).generic_string());
-    for (const auto& [key, entry] : index.Entries())
-        for (const CookedArtifact& artifact : entry.Artifacts)
-            if (artifact.Path == path)
-                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, mount);
+    AssignRecordedId(root, assets, cook.CookedScenePath);
 }

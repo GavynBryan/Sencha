@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <set>
 #include <string>
 #include <vector>
@@ -190,8 +191,8 @@ TEST_F(WorldLeftoversTest, AWorldThatCannotBeReadKeepsAllItsCopies)
 TEST_F(WorldLeftoversTest, AWorldNoContentRootHoldsLosesAllItPublished)
 {
     const fs::path elsewhere = Folder / "shared";
-    fs::create_directories(elsewhere / "maps");
-    fs::rename(Root / "town.sworld", elsewhere / "maps/town.sworld");
+    fs::create_directories(elsewhere);
+    fs::rename(Root / "town.sworld", elsewhere / "town.sworld");
     const std::set<std::string> cooked = ZoneCopies();
     Open({ elsewhere });
     EXPECT_EQ(ZoneCopies(), cooked) << "another content root holds it";
@@ -201,7 +202,7 @@ TEST_F(WorldLeftoversTest, AWorldNoContentRootHoldsLosesAllItPublished)
     EXPECT_EQ(ZoneCopies(), cooked) << "the root that may hold it cannot be asked";
 
     fs::rename(Folder / "away", elsewhere);
-    fs::remove(elsewhere / "maps/town.sworld");
+    fs::remove(elsewhere / "town.sworld");
     Open({ elsewhere });
 
     EXPECT_TRUE(ZoneCopies().empty());
@@ -230,11 +231,50 @@ TEST_F(WorldLeftoversTest, ACookedFolderWithNoSourceBesideItIsLeftAsItIs)
     EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town")));
 }
 
-TEST_F(WorldLeftoversTest, AWorldFileFromBeforeSwmapGoes)
+TEST_F(WorldLeftoversTest, AWorldInAFolderThatIsALinkOrCannotBeReadIsStillThere)
 {
-    const fs::path retired = Root / ".cooked/worlds/town.sworld.json";
-    ASSERT_TRUE(WriteFileText(retired, "{}"));
+    const fs::path linked = Folder / "linked";
+    fs::create_directories(linked);
+    fs::create_directory_symlink(linked, Root / "maps");
+    ASSERT_TRUE(World.SaveWorldAs((Root / "maps/town.sworld").string()));
+    Cook();
+    fs::remove(Root / "town.sworld");
+    const std::set<std::string> cooked = ZoneCopies();
+
     Open();
-    EXPECT_FALSE(fs::exists(retired));
+    EXPECT_EQ(ZoneCopies(), cooked);
+    EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town"))) << "the world it was saved as took its place";
+
+    fs::permissions(linked, fs::perms::none);
+    Open();
+    fs::permissions(linked, fs::perms::owner_all);
+    EXPECT_EQ(ZoneCopies(), cooked);
     EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town")));
+
+    fs::remove(linked / "town.sworld");
+    Open();
+    EXPECT_FALSE(fs::exists(CookedWorldPath(Root, "town")));
+}
+
+TEST_F(WorldLeftoversTest, AWorldFileNoCookMadeHereStays)
+{
+    const fs::path byHand = CookedWorldPath(Root, "shipped_by_hand");
+    fs::copy_file(CookedWorldPath(Root, "town"), byHand);
+    Open();
+    EXPECT_TRUE(fs::exists(byHand));
+}
+
+// Where Town and town are one folder, a renamed world loads its zones by the new name from the folder of the old one.
+TEST_F(WorldLeftoversTest, AFileTheWorldLoadsByAnotherSpellingIsNotACopy)
+{
+    const fs::path generations = Root / ".cooked/levels" / kWorldGenerationsFolder;
+    ASSERT_TRUE(fs::is_directory(generations / "town"));
+    fs::rename(generations / "town", generations / "TOWN");
+    fs::create_directory_symlink("TOWN", generations / "town");
+    fs::create_symlink("town.swmap", CookedWorldPath(Root, "TOWN"));
+    const auto files = [&] { return std::distance(fs::recursive_directory_iterator(generations / "TOWN"), {}); };
+    const auto before = files();
+    ASSERT_GT(before, 0);
+    Open();
+    EXPECT_EQ(files(), before);
 }

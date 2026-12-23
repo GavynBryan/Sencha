@@ -4,7 +4,8 @@
 #include <system_error>
 #include <vector>
 
-// Listed before anything is done with them, so a caller may delete as it goes. Empty for a folder that is not there.
+// Listed before anything is done with them, so a caller may delete as it goes. Ends at the first folder that cannot be
+// read: something not listed may still be there.
 template <typename Iterator>
 [[nodiscard]] std::vector<std::filesystem::path> ListFolderBy(const std::filesystem::path& folder)
 {

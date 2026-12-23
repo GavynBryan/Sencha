@@ -2,15 +2,19 @@
 
 #include "CookArtifactTransaction.h"
 #include "CookSourceFiles.h"
+#include "DocumentPublication.h"
 #include "EditorDocument.h"
 #include "LinkCook.h"
 #include "NavigationCookInput.h"
 #include "PublishedCook.h"
 #include "WorldDocument.h"
 
+#include "scene_source/SceneSourcePaths.h"
+
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <core/assets/AssetPath.h>
+#include <core/hash/ContentHash.h>
 #include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
@@ -85,6 +89,27 @@ std::vector<std::filesystem::path> ContentRootsOf(const WorldDocument& world, co
     return world.ContentRoots().empty() ? std::vector{ assetsRoot } : world.ContentRoots();
 }
 
+// Records whose file `world` is, so it goes when that source does. One authored outside the content has no such name.
+bool StageWorldEntry(const std::filesystem::path& assetsRoot, const std::string& sourceRel,
+                     const std::filesystem::path& world, std::uint64_t contentHash, CookArtifactTransaction& publication)
+{
+    if (sourceRel.empty())
+        return true;
+    const std::filesystem::path cooked = ResolveContentRoot(assetsRoot).Cooked;
+    const std::filesystem::path file = cooked / kCookedCacheIndexFileName;
+    const std::string published = world.lexically_relative(cooked).generic_string();
+    CookedCacheIndex index;
+    (void)CookedCacheIndex::LoadFromFile(file.generic_string(), index); // cold cache is fine
+    index.Put({ .SourceRelPath = sourceRel,
+                .Target = std::filesystem::path(published).replace_extension().generic_string(),
+                .InputFingerprint = contentHash,
+                .Artifacts = { { .Path = AssetPathOf(published),
+                                 .FileRelPath = world.lexically_relative(assetsRoot).generic_string(),
+                                 .Type = AssetType::World,
+                                 .ContentHash = contentHash } } });
+    return StageCookedIndex(index, file, publication);
+}
+
 } // namespace
 
 struct WorldCookInput::Data
@@ -100,6 +125,7 @@ struct WorldCookInput::Data
 
     WorldPartitionManifest Manifest;
     std::string WorldStem;
+    std::string SourceRel;
     std::vector<Document> Documents;
     std::size_t LinkedHaloCount = 0;
 };
@@ -168,6 +194,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     data->WorldStem = fs::path(std::string(world.WorldPath())).stem().string();
 
     const std::vector<fs::path> contentRoots = ContentRootsOf(world, assetsRoot);
+    data->SourceRel = ContentRelativePath(MakeSceneSourcePath(contentRoots, fs::path(std::string(world.WorldPath()))));
     std::vector<fs::path> scenePaths;
     std::vector<std::unique_ptr<EditorDocument>> documents;
     std::vector<ProbeHaloZone> halos;
@@ -354,7 +381,9 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
     const fs::path manifestPath = CookedWorldPath(assetsRoot, input.Input->WorldStem);
     CookArtifactTransaction publication(assetsRoot,
         "worlds/" + input.Input->WorldStem);
-    if (!WriteFileBytes(publication.Stage(manifestPath), EncodeCookedWorld(cooked)))
+    const std::vector<std::byte> encoded = EncodeCookedWorld(cooked);
+    if (!StageWorldEntry(assetsRoot, input.Input->SourceRel, manifestPath, HashBytes64(encoded), publication)
+        || !WriteFileBytes(publication.Stage(manifestPath), encoded))
     {
         result.Error = "CookWorld: write failed for '" + manifestPath.generic_string() + "'";
         return result;
