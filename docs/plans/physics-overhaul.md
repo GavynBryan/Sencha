@@ -35,7 +35,7 @@ of channel sets a body or query carries. The **facade** is the backend-free API 
 | Channels are 32-bit masks in a Jolt group filter, not packed into object layers. | `ObjectLayerPairFilterMask` splits the object layer in half: 8 group bits and 8 mask bits at the default 16-bit width, 16 and 16 at 32-bit (`Jolt/Physics/Collision/ObjectLayerPairFilterMask.h:21`). That also tangles channels with the static and moving broadphase split. |
 | Channel names are defined by the game, with engine defaults. | Different games need different kinds of blocker. The engine ships World, Prop, Character, Shot, Sight. |
 | Whole-world rollback stays a non-goal. Rewinding a subset of bodies is also rejected. | `docs/plans/networking.md` already rejects whole-world rollback. Jolt steps the whole world, so rewinding a few bodies against an un-rewound world breaks contact caches, sleeping and portal twins. This is about the main world. Stage 8 rewinds a separate small one, reset whole each time, which touches none of those. |
-| Clients do not simulate replicated bodies. | Lag makes a client's simulation diverge whatever the determinism. Clients drive replicated bodies from interpolated server state. One exception, decided by the owner on 2026-12-17: a client predicts the vehicle it is driving, in a separate small physics world (Stage 8). |
+| Clients do not simulate replicated bodies. | Lag makes a client's simulation diverge whatever the determinism. Clients drive replicated bodies from interpolated server state. One exception, decided by the owner on 2026-12-17: a client predicts the vehicle it is driving, in a separate small physics world (Stage 8). Stage 4 proposes the same for what a player on foot pushes; the owner has not decided. |
 | No snapshot and restore of the physics world in the facade. | No consumer needs it. Add it when one does (kill cam, fuzzing). Stage 7 adds save and restore for one vehicle's state, which is not that. |
 | Vehicles are required, and are designed for multiplayer from the start. | The playground is single player, but Loss Function's multiplayer modes will have vehicles. Owner, 2026-12-17. |
 | Code that assumes one physics world or a walking pawn is rewritten first, not worked around. | Owner, 2026-12-17. Stage 8 lists the four places (8b to 8e). |
@@ -561,67 +561,228 @@ triangles come from bodies with different filters.
 Behaviour changes in this stage: levels re-cook collision and navigation once.
 Nothing else changes until a designer sets `Blocks`.
 
-## 8. Stage 4: replication and character-versus-body rules
+## 8. Stage 4: bodies and characters in multiplayer
 
-Goal: props look right for every player, and characters and props affect each other
-by stated rules.
+Status: design, 2026-12-22. Nothing here is built. It waits for the owner's agreement on "What the owner decides".
 
-Begin this stage by writing its decisions into this section and getting the owner's
-agreement, because it changes the tick order.
+Goal: every player sees the same crates in the same places, a player's own push answers at once, and what characters and
+bodies do to each other follows from their mass.
 
-### Replication
+### What happens today
 
-- `RigidBody` gains a field saying who simulates it: **Authority** (the server
-  simulates, clients follow) or **Local** (each machine simulates its own; for debris
-  and other cosmetic bodies that do not affect play).
-- For Authority bodies the server replicates pose (already through `LocalTransform`),
-  linear and angular velocity, and the sleep flag.
-- On a client, an Authority body is not simulated. It is created as a kinematic body
-  and moved to the interpolated pose with the kinematic move from Stage 1b, so a
-  character standing on it or pushed by it gets the right surface velocity.
-- `SyncFromPhysics` must not write `LocalTransform` for such a body. That closes the
-  unaddressed conflict between a client's own simulation and arriving transforms.
-- Bump the network protocol version.
+| Case | Today |
+|---|---|
+| A level's crate in a session | Each machine simulates its own copy, and nothing compares them. `RigidBody` is not replicated and a level cannot mark a crate as shared. Were its pose sent, `RigidBodyBinding::SyncFromPhysics` would overwrite it |
+| The server carries a crate | On a client it stays where it lay, still solid (`docs/gameplay/carrying.md`, "Multiplayer") |
+| A thrown crate hits a character | The character is ploughed along at the crate's speed, whatever either weighs |
+| Two characters meet | They walk through each other |
+
+### What was measured
+
+A throwaway simulation outside the engine's networking: one `PhysicsWorld` as the server, one as the player's machine,
+real `CharacterMover`s, one crate 0.8 m wide, a player who walks into it at 4 m/s for two seconds. Round trip 100 ms, and the
+engine's own delays: a snapshot every 2 ticks, 2 ticks of interpolation, 1 tick of command slack. No jitter, no loss, no
+acceleration. 4d repeats it over a real session.
+
+**Pushing a crate.** *Followed* plays the crate back from the server. *Predicted* resets a small world of the player and
+the crate to each snapshot and runs the unanswered ticks again. The small world is kept between snapshots.
+
+| Crate | Followed: the crate starts | Followed: worst jerk of the player's view | Predicted: starts | Predicted: worst jerk |
+|---|---|---|---|---|
+| 5 kg | 183 ms late | 12.9 cm, 54 jerks over 1 cm | at once | under 0.01 cm |
+| 20 kg | 183 ms late | 12.9 cm, 54 | at once | 0.4 cm |
+| 60 kg | 183 ms late | 6.7 cm, 52 | at once | under 0.01 cm |
+| 300 kg, which does not move | | none | | none |
+| 20 kg, with someone pushing back | not measured | | | 3.6 cm, 20 jerks |
+
+So following alone is right for what a player watches and wrong for what they push. Their machine stops them at where the
+crate was, the server lets them on, and each snapshot pulls them forward.
+
+**A crate thrown at 10 m/s** at a 70 kg character that stands still. *By mass* is the rule of 4a, tried on one machine
+with a knock that wears off at 8 m/s each second.
+
+| Crate | Today | By mass |
+|---|---|---|
+| 5 kg | moved 2.7 m | moved 0.2 m, and the crate stops |
+| 60 kg | moved 8 m | moved 1.8 m |
+
+About two thirds of the 0.2 m is not the blow. The crate can be up to 17 cm inside the character when the character first
+looks, and the character alone is moved out of it. 4a shares that by mass as well.
+
+With that rule in place 179 tests of characters, carrying, lifts, crouching, vehicles and seats still passed.
+
+### What the owner decides
+
+| Question | Recommended | The alternative |
+|---|---|---|
+| Does a player's own push answer at once? | Yes. The prediction world planned for driving (Stage 8) is built here, for a player on foot first | Follow only, with the jerks above; or as some of Valve's multiplayer modes do, where touching a prop does not hold the player up or move it as normal play does. That is smooth, and gives up pushing as a puzzle tool |
+| Do blows go by mass? | Yes, in single player too | Keep the plough |
+| Do characters block each other? | Yes. Neither can shove the other. A game lets a team through with a collision profile | Walk through each other, as today |
+| Is a dynamic body shared unless the level says otherwise? | Yes. An author marks debris as each machine's own | Mark each shared crate, and find out in a session which one was forgotten |
+
+The first answer changes a decision in section 1. There a client predicts only the vehicle it drives. Here it predicts
+what its player drives or touches.
+
+### Who simulates a body
+
+`RigidBody` gains one authored field, `simulated_by`:
+
+- **Server**, the default. The server simulates it. Everyone else follows.
+- **Each machine**. For debris that decides nothing. It meets the level and its own kind. It never stops a character or
+  moves a shared body, on the server either, or machines would disagree about something that counts.
+
+A machine follows a body when the body is the server's and the machine is not (`SimulationAuthority`). That follows from
+the field and the role, so it needs no component and no list. A game of one player simulates everything, as now.
+
+- The host marks shared dynamic bodies `NetReplicated` as they appear. The mark exists; nothing sets it for a level's bodies.
+- On a client a followed body is kinematic from its first tick and is moved to its interpolated pose, as a platform is.
+  Whoever stands on it or is pushed by it feels its real speed.
+- `SyncFromPhysics` writes back only bodies this machine simulates.
+- Pose is the only thing sent to follow a body. Its speed comes from its movement, and a body at rest sends nothing. The
+  first version of this plan sent velocity and sleep to everyone. 4f sends them for the few bodies a player can touch.
+- What moves a body runs on the server alone: buoyancy, joints, carrying, driving. A client makes no joint between bodies it
+  follows.
+- A followed body in a portal still needs its local collision set and its image on the far side.
+  `PhysicsWorld::CollectDynamicBodies`, which finds bodies near an opening, has to find followed ones too.
+- Being placed and being moved are different (8e). A crossing or a correction places a body and gives it no speed. Travel
+  moves it. `RelocationSerial` already says when a pose is a crossing.
+- A level's crate is one entity on each machine: the server's record carries its authored id, and the client binds it to the copy
+  its own level made (`docs/plans/networking.md`, section 6.1).
+
+**Bandwidth.** Position and rotation are 28 bytes, so a moving crate costs roughly 1 KB a second for each player at 30
+snapshots a second. The budget is about 140 KB a second for each player, so on the order of a hundred bodies can move at once
+before some wait a snapshot. Sleeping ones cost nothing. 4c measures it.
 
 ### Characters and bodies
 
-- Start one-way: a character pushes a prop by applying an impulse at the contact,
-  scaled by a push strength on `CharacterController`. Props block characters as they
-  do today.
-- Props striking characters (a thrown crate knocking a player) is reported through
-  the Stage 1d contact events as a gameplay event. The mover does not get shoved by
-  the solver. Two-way solver coupling with `CharacterVirtual` produces jitter and
-  exploits; do not build it without a concrete gameplay rule that needs it.
-- Characters block characters through Jolt's `CharacterVsCharacterCollision`,
-  resolving `docs/deferred.md:513-527`. Remote characters are interpolated, so the
-  local predicted character treats them as moving obstacles.
-- During prediction replay, bodies stay at their present state. Document it as a
-  known limit in `docs/plans/networking.md`.
+**A blow goes by mass.** When a body moves into a character:
+
+1. The two exchange momentum as two objects of their masses do, without bounce. The body slows, and the character gains the
+   rest as a knock.
+2. A character that cannot give way counts as immovable in that direction: down when it stands, and into a wall behind it. So a
+   crate that lands on a head stops there.
+3. Where they already overlap, the two move apart by mass too. A 5 kg crate is moved out of a player, not the reverse.
+4. Until they part, the body may still move the character, now at the speed they share. Without this a heavy crate ends
+   up inside the character, as the trial showed.
+5. The knock is part of `KinematicState::Velocity`, which is already predicted and replayed, so locomotion wears it off as
+   it does any speed. The existing one-tick channel for knocks (`MotionImpulse`) is cleared each tick and not sent, so a
+   blow between two snapshots would be lost on replay. The mover adds it to the velocity it reports instead.
+6. What the character walks into is a push, as today, within its strength.
+7. What is under its feet carries it, as today.
+
+Each pair of a character and a body exchanges once a tick, however many faces touch.
+
+`CharacterController` gains `mass` (70 kg) and `push_strength` (100 N), the values the mover uses now and nobody can author.
+
+It is built in the contact listener on the character. The one for a body that sticks out of a portal
+(`LinkImageContacts`, #363) already works out a push from masses and passes it through the link. The two become one, so a
+blow through a portal is the same blow.
+
+A game that wants damage reads the blow as an event: who, by what, and the impulse. The engine decides no damage.
+
+**Characters block each other** with the backend's `CharacterVsCharacterCollision`. They slide along each other and one can
+stand on another. They do not push. The body each carries for queries stays out of this, or they would meet twice. This settles
+the deferred entry "Dilated characters meeting characters, and bodies striking them", with its two tests.
+
+On a client the other characters are followed. What its own player meets of them is in "A player's own push".
 
 ### Tick order
 
-Today: logic, body step, character movers, link traversal, sensors. With pushes and
-portal twins, a character's push lands one tick late and a twin syncs one tick late.
+Keep today's order: logic, bodies, characters, link traversal, sensors.
 
-- Write down the candidate orders and what each delays by a tick.
-- The order must stay a single serial pass. No iterating to convergence.
-- Whatever order is chosen must keep these, agreed with the portal work:
-  1. Link traversal runs after every system that moves a body or character in the
-     tick, so a crossing is decided against the final pose of the tick that caused
-     it. Today's order meets this.
-  2. Portal Stage 10's twin or proxy resync runs after traversal and before the next
-     body step, so a twin is never a whole step behind its body.
-  3. When a body changes its static collision source (Stage 1f) because it entered
-     or left an aperture, the change takes effect before the body step that needs it.
-- Add a test per rule: platform carry, a push, and a crossing in the same tick. The
-  last means a character pushes a prop that crosses a link in that same tick:
-  traversal sees the pushed pose, and serial and parallel workers give the same
-  trace.
+| Order | A lift under a character | A character's push | A blow on a character |
+|---|---|---|---|
+| **Bodies, then characters (today)** | Same tick | The next tick | Same tick |
+| Characters, then bodies | A tick late, so they sink or hop | Same tick | The next tick |
+| Half the bodies' step on each side | Same tick | Half a tick | Two solves a tick, and contacts are reported twice |
 
-### Cross-platform check
+A push that lands a tick late is 17 ms, with no player able to see it. A lift that lags is what everyone sees. The three
+rules agreed with the portal work hold:
 
-Extend the Stage 1a trace hash to a scene with a character pushing a prop through an
-aperture, and run it on every platform.
+1. Traversal runs after everything that moves, so a crossing is judged on the final pose.
+2. There are no twins to bring up to date. Contacts through a link act on the real bodies, and images move at the end of the
+   step and again on a crossing.
+3. A body's static collision is chosen just before the step that needs it.
+
+### A player's own push
+
+The prediction world of section 12 is built here. A player and a crate are a smaller first user than a car, and prove
+the same parts.
+
+**When.** While something that can move is close enough for the player to touch within the replay: a free crate or another
+character, on this side or through a link. Otherwise the player is replayed in the main world as today, where the two
+would give the same answer. With `net.prediction 0`, or the predictor removed, crates are followed.
+
+**What is in it**
+
+- The level's static bodies and local collision sets, sharing their shapes.
+- Platforms and lifts, moved as in the main world.
+- The player's character.
+- A dynamic stand-in for each free crate in reach, and for each one those can knock into. It is made from the crate's
+  components as the server's own is, not copied from the followed body.
+- A crate that something else holds (a joint, water, another player's hands) is moved as the server says, not
+  simulated. The server sends a velocity only for a free body, so the client can tell.
+- Other characters start where the server last had them and keep the speed of their last two poses.
+
+**Each snapshot.** Everything in it is set to what the server said and the unanswered ticks run again, in the tick order above.
+Between snapshots it goes on by one tick at a time. A crate whose state did not fit the snapshot keeps what the
+prediction had.
+
+**What is drawn.** Whatever the player has set moving is drawn, and stands in the main world, where the prediction has it. All of
+a stack, not only the crate that was touched, or one would be drawn inside the next.
+
+**Letting go.** Playback is about 200 ms behind the prediction, so a crate handed back while it moves would jump back 70 cm at
+walking pace. So it stays predicted until playback agrees with it to a centimetre, which it does once the crate rests.
+
+**Smoothing.** Corrections are smoothed on the drawn pose only, for the view and for crates. This is 8g, moved here.
+
+This sends velocity, spin and whether it sleeps, at full precision, for the free bodies near a player.
+
+### Order of work
+
+Each is its own pull request, or two. The owner can play 4a and 4b alone, with no session.
+
+| Step | What | Seen in |
+|---|---|---|
+| 4a | Blows by mass | Both |
+| 4b | Characters block each other | Both |
+| 4c | One simulator for each body: the field, following with the split of placing and moving (8e), portals, carried crates that follow their carrier | Multiplayer |
+| 4d | The gate, with no engine wiring. The session's jerks as measured above, and a prediction world reset from only what would be sent | Test |
+| 4e | The rewrites 8b and 8d, and the smoothing 8g | Smoother corrections |
+| 4f | The prediction world for a player on foot | Multiplayer |
+| 4g | The same for the crate a player carries, and for a crate going through a portal | Multiplayer |
+
+8c, which is about drivers, and the car itself stay in Stage 8.
+
+**4d can stop the stage.** It runs at 100 ms round trip, 20 ms of jitter and 2% loss, with one crate, a stack of three, a crate on
+a slope and twenty at once. Stop and report if one player's push jerks the view by over 5 cm, or if replaying eight ticks with
+twenty stand-ins costs over 1 ms on the baseline machine. 4a to 4c stand without it.
+
+4g begins with its own short design. Taking and throwing have to answer at once too, and today only the server may do either.
+
+### Tests and done condition
+
+- On two machines, every shared crate of a scene is within 1 cm of the server's pose for the tick shown, and at rest it
+  is equal. A crate that each machine owns stops no character on either.
+- Blows: 5 kg and 60 kg at 10 m/s, from the front, the side and above, with a wall behind, between two crates, and
+  through a link at 0, 90 and 180 degrees. Momentum is kept within 5%, the character is never inside the crate once
+  the tick ends, and the knock is along the blow.
+- A character on a crate on a lift rises with both. One that pushes a crate moves it as far as before 4a.
+- Two characters who walk into each other stop. One stands on another's head. A profile that lets a team through does.
+- A platform ride, a push and a crossing in one tick, each against its row of the tick order. The trace is the same for
+  serial and parallel workers and on every platform, with a character that pushes a crate through an aperture.
+- 4f, over the session of 4d: a push starts within one tick, no jerk of the drawn view is over 1 cm with one player, nor
+  over 5 cm with two at one crate. A crate let go while it slides never moves backwards.
+- Alone, a game's crates and characters are the same as before but for 4a and 4b.
+
+### Known limits
+
+- Two players at one crate are both corrected a little. Neither machine knows the other's next step.
+- Until 4g, a crate the player carries, and one they push into a portal, is drawn about 200 ms behind them.
+- A body faster than about 40 m/s can pass a character between two ticks, because a character looks for what
+  touches it once a tick.
+- A body followed on a client makes no contact events there. A sound for a crate that lands comes from the server, as other
+  cosmetic events do.
 
 ## 9. Stage 5: collision for imported props
 
@@ -972,7 +1133,8 @@ vehicle scene. The cost of one vehicle is recorded.
 Goal: the driver feels their vehicle respond at once, the server still decides, and the
 code that does it can be deleted without touching anything else.
 
-Needs Stages 4 and 7. Nothing here is measured yet.
+Needs Stages 4 and 7. Nothing here is measured yet. If the owner agrees to Stage 4 as designed on 2026-12-22, it builds 8b,
+8d, 8e, 8g and the core of 8f for a player on foot, and this stage adds the vehicle to them.
 
 ### The design
 
