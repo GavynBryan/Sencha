@@ -33,6 +33,7 @@ struct AcousticCookSummary
     std::uint32_t CellCount = 0;
     float SmallestCell = 0.0f;
     std::uint32_t GapsLeftOut = 0;
+    std::uint32_t PartingsLeftOut = 0;
 
     bool operator==(const AcousticCookSummary&) const = default;
 };
@@ -83,6 +84,8 @@ struct DocumentCookOptions
     // so the manifest switches generations only after every zone succeeds.
     std::string OutputNamespace{};
 };
+
+[[nodiscard]] const CookProfile& SelectedCookProfile(const DocumentCookOptions& options);
 
 // What the rest of a world offers one zone's cook: the other zones' bake halos,
 // the light its links carry in, and the navigation links its same-zone world

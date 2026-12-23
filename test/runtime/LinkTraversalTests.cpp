@@ -1366,7 +1366,7 @@ namespace
             header.Name = name;
             header.Graph = kGraph;
             header.SceneRef = std::string("levels/") + name + ".sscene";
-            header.CookedSceneRef = std::string("levels/") + name + ".smap";
+            header.CookedSceneRef = { AssetType::Scene, std::string("asset://levels/") + name + ".smap" };
             header.Bounds = Aabb3d{ Vec3d{ x - 4, 0, -4 }, Vec3d{ x + 4, 4, 4 } };
             manifest.Zones.push_back(header);
         }

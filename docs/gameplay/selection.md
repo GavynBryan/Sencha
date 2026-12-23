@@ -91,7 +91,9 @@ The result names the option, its score, and why it won: `Chosen`,
 `Committed` or `WithinMargin`. A context with too few entities or inputs, or a
 current option the table lacks, is `ContextMissing`. A `SelectionTrace` records
 every option's qualification, the consideration that disqualified it, and each
-consideration's raw value, status and curve output.
+consideration's raw value, status and curve output; `DescribeSelectionTrace` puts
+it in words by the table's own names (`flank: disqualified by seconds_since_attack
+= 0.400`).
 
 Commitment and timing are in seconds the caller measures, so an actor whose
 time is dilated measures its own.

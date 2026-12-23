@@ -3,6 +3,7 @@
 #include "scene_source/SceneSourceUpgrade.h"
 
 #include <core/io/FileBytes.h>
+#include <core/text/JoinText.h>
 
 #include <algorithm>
 #include <optional>
@@ -36,14 +37,6 @@ namespace
         std::ranges::sort(scenes);
         return scenes;
     }
-
-    [[nodiscard]] std::string Joined(const std::vector<std::string>& lines)
-    {
-        std::string out;
-        for (const std::string& line : lines)
-            out += (out.empty() ? "" : "; ") + line;
-        return out;
-    }
 }
 
 ProjectSceneTally UpgradeProjectScenes(const std::filesystem::path& root, ProjectSceneUpgradeMode mode, std::ostream& out)
@@ -76,7 +69,7 @@ ProjectSceneTally UpgradeProjectScenes(const std::filesystem::path& root, Projec
         if (!upgrade.has_value())
             refuse(error);
         else if (!upgrade->Refused.empty())
-            refuse(Joined(upgrade->Refused));
+            refuse(JoinText(upgrade->Refused, "; "));
         else if (upgrade->Changed.empty())
         {
             ++tally.Current;
@@ -86,14 +79,14 @@ ProjectSceneTally UpgradeProjectScenes(const std::filesystem::path& root, Projec
         else if (mode == ProjectSceneUpgradeMode::Check)
         {
             ++tally.Old;
-            out << "old " << shown << ": " << Joined(upgrade->Changed) << "\n";
+            out << "old " << shown << ": " << JoinText(upgrade->Changed, "; ") << "\n";
         }
         else if (!WriteFileText(scene, upgrade->Text))
             refuse("could not write the file");
         else
         {
             ++tally.Upgraded;
-            out << "upgraded " << shown << ": " << Joined(upgrade->Changed) << "\n";
+            out << "upgraded " << shown << ": " << JoinText(upgrade->Changed, "; ") << "\n";
         }
     }
 

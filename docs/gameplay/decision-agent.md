@@ -11,7 +11,7 @@ It joins three pieces that already stand alone: perception memory
 evaluation (`docs/spatial/candidates.md`).
 
 Code: `engine/include/logic/decision/`, `engine/src/logic/decision/`.
-Tests: `test/runtime/DecisionAgentTests.cpp`.
+Tests: `test/runtime/DecisionAgentTests.cpp`, `test/runtime/DecisionContentTests.cpp`.
 
 ## What it owns and what it does not
 
@@ -24,7 +24,7 @@ The engine owns:
   last knew after memory lets go.
 - **Binding the table.** Inputs are bound by the names the game registers.
 - **Running an option.** This covers claims within the agent's group, ruling
-  out an option that has no ability or whose claim is full, and cancelling the
+  out an option that cannot run (below) or whose claim is full, and cancelling the
   old ability and activating the new one. A pass walks the World for each group's
   members once, when something first asks, so a crowd deciding on one tick
   walks it once per group, not once per agent and option. Only members in the
@@ -41,7 +41,8 @@ The engine owns:
   never see a target; the first decision of such an agent logs one warning
   per profile.
 - **The record.** The last decision is kept for `Describe`, debug drawing and
-  a cost figure. `Stats` counts ticks, decisions, waits for a place run and
+  a cost figure. `Describe` names each option, what disqualified it and the value
+  that had, and the last start that was refused. `Stats` counts ticks, decisions, waits for a place run and
   group counts, so a test bounds the work without a clock.
 
 The game owns:
@@ -112,7 +113,37 @@ A place is chosen again when one of these happens:
   the place was chosen;
 - with `replace_on_arrival`, the agent has reached it.
 
-An option whose evaluation finds nowhere is ruled out for `unavailable_seconds`.
+An option whose evaluation finds nowhere is ruled out for `unavailable_seconds`, and
+so is one whose ability the ability system refuses to start (a cost it cannot pay, an
+activation condition that fails). The agent hears of a refusal at its next pass,
+through `AbilityRequestRefusals`, and decides again at once. The conditions are not
+asked before choosing: the option already running is cancelled first, and may own the
+very tag the new ability is waiting to see gone.
+
+## When content does not fit
+
+Names in a profile, its table and its place evaluations are matched when they bind,
+and again when any of them reloads. What does not match is logged once a binding,
+with the name and the file or table it came from. An option it breaks is never
+chosen, and the agent's other options go on.
+
+| Fault | Logged as | The option |
+|---|---|---|
+| an option of the table with no plan in the profile | error | ruled out |
+| an option that reads an input the game does not register | error | ruled out |
+| a claim tag that is not a registered gameplay tag | error | ruled out |
+| an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
+| a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
+| a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |
+| a place evaluation that does not bind, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
+| a place evaluation's slot that nothing fills | error | runs if the slot is not required |
+| a place evaluation with more than 16 slots for the agent to fill | error | the slots past the sixteenth stay empty |
+| a plan for an option the table does not have | error | none to rule out |
+| a `hostile` tag that is not a registered gameplay tag | error | the agent never has a target |
+| a table entity other than `querier` and `target` | error | what reads it has no value |
+
+A place run holds 256 candidates, 16 criteria and 4096 reachable regions, one buffer
+shared by every agent.
 
 ## Slots
 
@@ -133,7 +164,8 @@ may also replace a built-in slot by registering the same name.
 
 ## Hooks
 
-`DecisionHooks`, all optional:
+`DecisionHooks`, all optional. A hook may write components but not add or remove one, nor destroy
+an entity: the pass holds pointers to the agents it is deciding for.
 
 | Hook | Called |
 |---|---|
@@ -142,7 +174,7 @@ may also replace a built-in slot by registering the same name.
 | `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run, no decision) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `Prepare` | once the target is known, before anything is measured |
-| `OptionEnded` | when the running option's ability has ended |
+| `OptionEnded` | when the running option's ability has ended; not for one refused its first start |
 | `OptionChosen` | when it chose an option, or a new place for the one it holds |
 | `Stopped` | when nothing qualified |
 

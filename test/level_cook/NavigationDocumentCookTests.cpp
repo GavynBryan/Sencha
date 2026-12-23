@@ -13,6 +13,7 @@
 #include <navigation/NavigationFile.h>
 #include <world/transform/TransformComponents.h>
 
+#include "../support/NavigationSettingsFixture.h"
 #include "../support/ReadBytes.h"
 
 #include <gtest/gtest.h>
@@ -27,14 +28,6 @@
 namespace
 {
 namespace fs = std::filesystem;
-
-constexpr std::string_view kSettings = R"({
-    "type": "navigation.settings", "version": 1,
-    "data": {
-        "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
-                        "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
-                        "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
-        "areas": [] } })";
 
 class NavigationDocumentCookTest : public ::testing::Test
 {
@@ -56,13 +49,6 @@ protected:
     {
         std::error_code ec;
         fs::remove_all(Root, ec);
-    }
-
-    void WriteSettings()
-    {
-        const fs::path path = Root / "data/navigation.sdata";
-        fs::create_directories(path.parent_path());
-        std::ofstream(path, std::ios::trunc) << kSettings;
     }
 
     // Two floor slabs 4 m apart; optionally one link across the gap.
@@ -131,7 +117,7 @@ protected:
 
 TEST_F(NavigationDocumentCookTest, CooksNavigationBesideTheScene)
 {
-    WriteSettings();
+    WriteTestNavigationSettings(Root);
     const DocumentCookResult result = Cook(AuthorLevel(Vec3d(15.0f, 0.0f, 5.0f)));
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_TRUE(result.Diagnostics.empty());
@@ -151,7 +137,7 @@ TEST_F(NavigationDocumentCookTest, CooksNavigationBesideTheScene)
 
 TEST_F(NavigationDocumentCookTest, ForcedRecookIsByteIdentical)
 {
-    WriteSettings();
+    WriteTestNavigationSettings(Root);
     const fs::path level = AuthorLevel(Vec3d(15.0f, 0.0f, 5.0f));
     ASSERT_TRUE(Cook(level, true).Success);
     const std::vector<std::byte> first = ReadBytes(NavigationPath());
@@ -161,7 +147,7 @@ TEST_F(NavigationDocumentCookTest, ForcedRecookIsByteIdentical)
 
 TEST_F(NavigationDocumentCookTest, UnreachableLinkFailsTheCookNamingTheLink)
 {
-    WriteSettings();
+    WriteTestNavigationSettings(Root);
     const DocumentCookResult result = Cook(AuthorLevel(Vec3d(60.0f, 0.0f, 60.0f)));
     EXPECT_FALSE(result.Success);
     const auto found = std::find_if(result.Diagnostics.begin(), result.Diagnostics.end(),
@@ -184,7 +170,7 @@ TEST_F(NavigationDocumentCookTest, NoSettingsCooksNoNavigation)
 // able to load it to repair it -- and the cook is where it becomes an error.
 TEST_F(NavigationDocumentCookTest, InvalidLinkIdentityRoundTripsAndFailsTheCook)
 {
-    WriteSettings();
+    WriteTestNavigationSettings(Root);
     const DocumentCookResult result =
         Cook(AuthorLevel(Vec3d(15.0f, 0.0f, 5.0f), NavLinkId{}));
     EXPECT_FALSE(result.Success);
@@ -195,7 +181,7 @@ TEST_F(NavigationDocumentCookTest, InvalidLinkIdentityRoundTripsAndFailsTheCook)
 // Navigation walks what collides, not what is drawn.
 TEST_F(NavigationDocumentCookTest, NavigationCoversWhatCollidesNotWhatIsDrawn)
 {
-    WriteSettings();
+    WriteTestNavigationSettings(Root);
     BrushCookSettings ghost;
     ghost.Collision = BrushCollision::None;
     const DocumentCookResult drawn = Cook(AuthorSlabs(ghost), true);

@@ -850,7 +850,7 @@ namespace
             header.Graph = GraphId{ 0x60 };
             header.Name = ZoneIdToString(zone);
             header.SceneRef = "levels/" + header.Name + ".sscene";
-            header.CookedSceneRef = "levels/" + header.Name + ".smap";
+            header.CookedSceneRef = { AssetType::Scene, "asset://levels/" + header.Name + ".smap" };
             header.CookedContentHash = zone.Value;
             header.Bounds = Aabb3d(Vec3d{ static_cast<float>(west), 0.0f, -6.0f },
                                    Vec3d{ static_cast<float>(west + 10.0), 4.0f, 6.0f });

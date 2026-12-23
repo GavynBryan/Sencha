@@ -4,6 +4,7 @@
 #include <abilities/AbilityCostProviders.h>
 #include <abilities/AbilityEffectGrants.h>
 #include <abilities/AbilityPredictionJournal.h>
+#include <abilities/AbilityRequestRefusals.h>
 
 #include <abilities/AbilityGrantsSerializer.h>
 #include <abilities/AbilityPresentationSystem.h>
@@ -65,6 +66,8 @@ void RegisterAbilityKit(World& world)
     InstallAbilityKitVocabulary(world);
     if (!world.HasResource<AbilityRequestQueue>())
         world.AddResource<AbilityRequestQueue>();
+    if (!world.HasResource<AbilityRequestRefusals>())
+        world.AddResource<AbilityRequestRefusals>();
     InstallAbilityGrantAdmission(world);
     if (!world.HasResource<AbilityTrace>())
         world.AddResource<AbilityTrace>();

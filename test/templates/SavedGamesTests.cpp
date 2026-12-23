@@ -231,6 +231,17 @@ namespace
 
     bool HasBody(const World& world) { return LocalControlSubjectOf(world).IsValid(); }
 
+    bool BodyRestsOnTheFloor(const World& world)
+    {
+        if (!HasBody(world))
+            return false;
+        const EntityId body = LocalControlSubjectOf(world);
+        const SupportState* support = world.TryGet<SupportState>(body);
+        const KinematicState* motion = world.TryGet<KinematicState>(body);
+        return support != nullptr && support->Kind == SupportKind::Stable && motion != nullptr
+            && motion->Velocity == Vec3d::Zero();
+    }
+
     bool Resolves(const World& world, PersistentEntityId id)
     {
         const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
@@ -899,8 +910,8 @@ TEST(SavedGames, AnUntouchedBodySavesAnEmptyPatch)
 {
     const std::filesystem::path root = RootFor("untouched_body");
     int stage = 0;
-    RunFps("levels/room_2", 300, root, [&](Engine& engine, World& world, int) {
-        if (stage == 0 && HasBody(world))
+    RunFps("levels/nav_corner", 600, root, [&](Engine& engine, World& world, int) {
+        if (stage == 0 && BodyRestsOnTheFloor(world))
         {
             EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
             stage = 1;
@@ -1394,10 +1405,12 @@ TEST(SavedGames, AFileWithAThumbnailRestores)
 
 namespace
 {
-    // A script then sees a body at most one tick after it appears, whatever the machine's load.
-    void StepOncePerFrame(EngineConfig& config)
+    // However slow the machine, a script then sees a body one tick after it appears at the latest, and in a tick this
+    // short the bumper has not moved it 5 cm.
+    void SeeBodiesWhereTheyAppear(EngineConfig& config)
     {
         config.Runtime.MaxFixedTicksPerFrame = 1;
+        config.Runtime.FixedTickRate = 240.0;
     }
 
     struct ArrivedBody
@@ -1423,7 +1436,7 @@ namespace
                 arrived.Moving = world.TryGet<KinematicState>(body)->Velocity;
                 stage = 2;
             }
-        }, 60.0, StepOncePerFrame);
+        }, 60.0, SeeBodiesWhereTheyAppear);
         EXPECT_EQ(stage, 2);
         return arrived;
     }
@@ -1491,7 +1504,7 @@ namespace
         RunFps(std::string(level), 60, root, [&](Engine&, World& world, int) {
             if (!spawned.has_value() && HasBody(world))
                 spawned = world.TryGet<LocalTransform>(LocalControlSubjectOf(world))->Value.Position;
-        }, 60.0, StepOncePerFrame);
+        }, 60.0, SeeBodiesWhereTheyAppear);
         EXPECT_TRUE(spawned.has_value());
         return spawned.value_or(Vec3d::Zero());
     }
