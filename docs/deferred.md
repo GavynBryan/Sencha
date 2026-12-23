@@ -3630,11 +3630,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a `sensor.exit` binding with a condition about its activator does nothing when
   the activator was destroyed, unloaded or not brought back by a load, since a dead entity
   has no tags. A plate that counts only characters up on Enter does not count a destroyed
-  one down.
-- **Where:** `ResponsesSystem::Observe` and `RunQueue` (`engine/src/logic/ResponsesSystem.cpp`);
-  the Exit itself is published by `SensorOverlaps`.
+  one down, and goes up by one each time such an occupant's own zone unloads and returns
+  while the plate's stays. A cooldown by instigator treats all that came back as nobody as
+  one instigator, so of several such exits in its time only one runs.
+- **Where:** `ResponsesSystem::Observe`, `RunQueue` and `Cooling`
+  (`engine/src/logic/ResponsesSystem.cpp`); the Exit itself is published by `SensorOverlaps`.
 - **Undecided:** whether an Exit answers with the conditions its Enter met, which has to be
   remembered per binding and saved, or a sensor filters what it senses at all.
 - **Trigger:** a level that counts or holds something open by who is inside, where they
-  can be destroyed inside.
+  can be destroyed inside or come from another zone.
 - **Consumer:** plates and doors that answer to the player or to one kind of enemy.

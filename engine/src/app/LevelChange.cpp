@@ -16,7 +16,6 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PendingReferences.h>
 #include <zone/GainedSpawnRequests.h>
-#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <utility>
@@ -146,8 +145,6 @@ void LevelChange::Commit()
 
 void LevelChange::Advance()
 {
-    if (!UnderWay())
-        return SeedOccupantsThatLeft(Host.World().Entities());
     if (Current == LevelChangeStatus::Loading)
     {
         switch (Host.Level().Residency())
@@ -223,8 +220,7 @@ void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request)
 bool LevelChange::BodiesArrived(const World& world) const
 {
     if (const RestoredBodies* restored = world.TryGetResource<RestoredBodies>();
-        restored != nullptr
-        && (restored->LocalSpawn.IsValid() || (restored->Local.has_value() && LocalParticipantOf(world).IsValid())))
+        restored != nullptr && restored->LocalSpawn.IsValid())
         return false;
     for (const EntityId participant : Released)
     {

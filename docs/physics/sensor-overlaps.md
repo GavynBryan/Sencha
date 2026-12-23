@@ -46,7 +46,7 @@ each sample is heard on the next tick, so that is the sample before the publishe
 | What happened | What the sensor publishes |
 |---|---|
 | The occupant was destroyed, or lost its body or mover | Exit |
-| The occupant's own zone unloaded | Exit, and Enter when it returns |
+| The occupant's own zone unloaded, and nothing is loading | Exit, and Enter when it returns |
 | The occupant was relocated, as through a portal | Exit where it left, Enter where it arrived; Stay if both moved together |
 | The sensor's or the occupant's zone sleeps | nothing until both are sampled again, then Stay or Exit |
 | The sensor lost its collider or body | nothing until it senses again, then Stay or Exit |
@@ -82,14 +82,18 @@ has no id is written as 0, since nothing would bring it back, and exits after th
 
 When the zone imports, its list is handed to `SensorOverlaps::Await` as `SensorSeed`s.
 One waits there until both ends are alive and then becomes an entity seed (`Seed`), which
-waits while its zone is not yet in the frame's physics. An occupant may still be coming
-while a level change is under way, since the body lands frames after the zone, and while
-the spawn of what the zone gained is under way (`GainedSpawnRequests`). At any other time
-one that is not there has left: `SeedOccupantsThatLeft` (`zone/ZoneStateMemory.h`) gives
-its sensor a seed with no activator, which the next sample exits. So a body that a save brings back on its
+waits while its zone is not yet in the frame's physics. An occupant whose zone unloads
+while the sensor's stays is awaited the same way, by the two ids.
+
+An awaited occupant may still be coming while a level change is under way (the body lands
+frames after the zone), while a zone is loading, or while what a zone gained is being
+spawned. Once none of these holds, one that is not there has left:
+`LoadedLevel::SettleMissingOccupants` has `SeedOccupantsThatLeft`
+(`zone/ZoneStateMemory.h`) give its sensor a seed with no activator, which the next sample
+exits. So a body that a save brings back on its
 plate publishes Stay, one that comes back at an arrival point away from it publishes Exit,
-and an occupant from a zone that streams in later publishes Exit and then Enter. Every
-awaited seed is dropped when a level unloads.
+and an occupant whose zone is not wanted yet publishes Exit, and Enter when it comes.
+Every awaited seed is dropped when a level unloads.
 
 Seeds share the sample's bound: past the capacity `Await` and `SuspendIf` refuse
 a seed and count it (`RefusedSeedCount`), and `ResponsesSystem` warns. A refused pair is

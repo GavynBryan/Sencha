@@ -65,9 +65,9 @@ namespace
     }
 
     void RecordOccupancy(World& world, ZoneStateStore& store, ZoneStateScope scope,
-                         std::span<const std::pair<EntityId, PersistentEntityId>> alive)
+                         std::span<const std::pair<EntityId, PersistentEntityId>> alive, ZoneCapture capture)
     {
-        const SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
+        SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
         std::vector<SensorSeed> pairs;
         if (overlaps != nullptr && (!overlaps->Heard().empty() || !overlaps->Seeds().empty() || !overlaps->Awaited().empty()))
         {
@@ -88,9 +88,12 @@ namespace
             };
             std::ranges::for_each(overlaps->Heard(), take);
             std::ranges::for_each(overlaps->Seeds(), take);
-            std::ranges::copy_if(overlaps->Awaited(), std::back_inserter(pairs), [&](const SensorSeed& seed) {
+            const auto awaitedHere = [&](const SensorSeed& seed) {
                 return std::ranges::any_of(sensors, [&](const auto& sensor) { return sensor.second == seed.Sensor; });
-            });
+            };
+            std::ranges::copy_if(overlaps->Awaited(), std::back_inserter(pairs), awaitedHere);
+            if (capture == ZoneCapture::Detach)
+                overlaps->ForgetAwaitedIf(awaitedHere);
         }
         store.RecordOccupied(scope, std::move(pairs));
     }
@@ -309,7 +312,7 @@ void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const Entity
         ZoneCaptureImager imager(world, *serialization->Serializers);
         RecordPatches(world, *store, *serialization, imager, scope, alive);
         RecordGained(world, *store, *serialization, imager, scope, alive);
-        RecordOccupancy(world, *store, scope, alive);
+        RecordOccupancy(world, *store, scope, alive, capture);
     }
     store->RecordCapture(scope, live, capture);
     if (GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
@@ -343,11 +346,12 @@ void SeedOccupantsThatLeft(World& world)
     const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
     if (overlaps == nullptr || overlaps->Awaited().empty() || identities == nullptr)
         return;
-    const GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
+    if (const GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
+        spawning != nullptr && !spawning->Entries().empty())
+        return;
     overlaps->ForgetAwaitedIf([&](const SensorSeed& seed) {
         const EntityId sensor = identities->TryResolve(seed.Sensor);
-        if (!world.IsAlive(sensor) || world.IsAlive(identities->TryResolve(seed.Occupant))
-            || (spawning != nullptr && spawning->AwaitsHolder(seed.Occupant)))
+        if (!world.IsAlive(sensor) || world.IsAlive(identities->TryResolve(seed.Occupant)))
             return false;
         overlaps->Seed(SensorPair{ sensor, EntityId{} });
         return true;

@@ -66,16 +66,6 @@ public:
         std::erase_if(Observed, [&](const Observation& observation) { return predicate(observation.Pair); });
     }
 
-    // Leaves the seeds, which wait for a sample that can see their pair.
-    template<class Predicate>
-    void ForgetPairsIf(Predicate&& predicate)
-    {
-        std::erase_if(Active, predicate);
-        std::erase_if(HeardInside, predicate);
-        DiscardObservationsIf(predicate);
-        std::erase_if(Published, [&](const SensorOccurrence& occurrence) { return predicate(occurrence.Pair); });
-    }
-
     // The pairs fixed logic takes to be inside. It hears the published sample on the next tick.
     [[nodiscard]] std::span<const SensorPair> Heard() const { return HeardInside; }
 
@@ -109,10 +99,13 @@ public:
     // activator that will not be back is none.
     void Seed(SensorPair pair);
     [[nodiscard]] std::span<const SensorPair> Seeds() const { return Seeded; }
-    // For seeds the sample being taken can tell of: it publishes Stay or Exit for each.
+    // For seeds the sample being taken can tell of: it publishes Stay or Exit for each. One that
+    // overflowed tells nothing.
     template<class Predicate>
     void ResumeIf(Predicate&& predicate)
     {
+        if (Overflow)
+            return;
         std::erase_if(Seeded, [&](const SensorPair& pair) {
             if (!predicate(pair))
                 return false;
@@ -133,6 +126,16 @@ private:
         SensorPair Pair;
         bool Occupied;
     };
+
+    // Leaves the seeds, which wait for a sample that can see their pair.
+    template<class Predicate>
+    void ForgetPairsIf(Predicate&& predicate)
+    {
+        std::erase_if(Active, predicate);
+        std::erase_if(HeardInside, predicate);
+        DiscardObservationsIf(predicate);
+        std::erase_if(Published, [&](const SensorOccurrence& occurrence) { return predicate(occurrence.Pair); });
+    }
 
     // Several occupants that will not be back are each a pair of their sensor with no activator.
     static void InsertSorted(std::vector<SensorPair>& pairs, SensorPair pair);
