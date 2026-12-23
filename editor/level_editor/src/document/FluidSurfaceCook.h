@@ -30,7 +30,7 @@ struct FluidSurface
     std::string Refusal{};
     Transform3f ToWorld = Transform3f::Identity();
     Vec3d Up = Vec3d::Up();
-    // Metres across the cells it is to be cut into, 0 to leave it whole.
+    // Metres across the cells it is to be cut into.
     float Cell = 0.0f;
 };
 

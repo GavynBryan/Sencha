@@ -83,8 +83,6 @@ namespace
 
 float CellFor(std::span<const CookFace> faces, const Transform3f& toWorld, float asked)
 {
-    if (asked <= 0.0f)
-        return 0.0f;
     const float least = std::sqrt(AreaOf(faces, toWorld) / static_cast<float>(kMaxFluidSurfaceCells));
     return std::max(std::clamp(asked, kMinFluidSurfaceCell, kMaxFluidSurfaceCell), least);
 }

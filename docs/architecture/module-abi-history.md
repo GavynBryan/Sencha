@@ -3921,3 +3921,9 @@ New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/Rend
 `graphics/UndrawnDecalLog.h`, through which `Renderer` logs lost decals and counts them into `RenderStats` in place of
 `MeshRenderFeature`. `DecalBox` compares equal. `Renderer`, `MeshForwardPass` and `MeshRenderFeature` change size. No
 save, wire, scene or cooked format changes.
+
+## v210
+
+**A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
+value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
+surface at the squares' corners. No type changes size, and no save, wire or cooked format changes.
