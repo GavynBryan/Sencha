@@ -90,7 +90,16 @@ TEST(AcousticSurroundings, ARoomHasNoEcho)
 {
     EXPECT_EQ(MeasureIn(Hollow({ 6.0f, 3.0f, 6.0f }), { 2.0f, kEars, 1.0f }).EchoMetres, 0.0f);
     EXPECT_EQ(MeasureIn(Hollow({ 16.0f, 8.0f, 20.0f }), { 5.0f, kEars, 4.0f }).EchoMetres, 0.0f)
-        << "its far wall is no farther than the rest";
+        << "its farthest place is a corner";
+    EXPECT_EQ(MeasureIn(Hollow({ 2.0f, 2.5f, 10.5f }), { 1.0f, kEars, 1.0f }).EchoMetres, 0.0f)
+        << "its end is too near to hear apart";
+}
+
+TEST(AcousticSurroundings, ALongYardEchoesThoughTheSkyIsOpen)
+{
+    std::vector<Triangle3d> yard = Hollow({ 10.0f, 6.0f, 45.0f });
+    std::erase_if(yard, [](const Triangle3d& surface) { return surface.V0.Y + surface.V1.Y + surface.V2.Y > 17.0f; });
+    EXPECT_NEAR(MeasureIn(std::move(yard), { 5.0f, kEars, 5.0f }).EchoMetres, 40.0f, 1.0f);
 }
 
 TEST(AcousticSurroundings, OpenGroundHandsNothingBack)
@@ -127,4 +136,16 @@ TEST(AcousticSurroundings, ARoomInTwoZonesIsOneRoom)
     const AcousticSurroundings inOne = MeasureIn(whole, ears);
     EXPECT_FLOAT_EQ(inHalves.MetresBetween, inOne.MetresBetween);
     EXPECT_EQ(inHalves.OpenShare, inOne.OpenShare);
+}
+
+TEST(AcousticSurroundings, TheNearestSurfaceCountsWhicheverZoneItIsIn)
+{
+    const Vec3d size(6.0f, 3.0f, 6.0f);
+    std::vector<Triangle3d> yardWall;
+    AppendBox(yardWall, { -20.0f, -5.0f, -20.0f }, { 40.0f, 30.0f, 40.0f }, false);
+    AcousticZones zones;
+    Put(zones, ZoneId{ 1 }, std::move(yardWall));
+    Put(zones, ZoneId{ 2 }, Hollow(size));
+    const Vec3d ears(2.0f, kEars, 4.0f);
+    EXPECT_FLOAT_EQ(SurveyAll(zones, ears).MetresBetween, MeasureIn(Hollow(size), ears).MetresBetween);
 }

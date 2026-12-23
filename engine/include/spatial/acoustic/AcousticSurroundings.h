@@ -12,7 +12,7 @@ struct AcousticSurroundings
 {
     float MetresBetween = 0.0f; // on average from one surface to the next; 0 where there are none
     float OpenShare = 1.0f;     // of the sound that leaves a surface, what meets no other
-    float EchoMetres = 0.0f;    // to a wall much farther off than the rest, that faces back; 0 without one
+    float EchoMetres = 0.0f;    // to the farthest wall, where that is far off and faces back; 0 without one
 };
 
 // Measures the surroundings of one position in steps, so that no frame has to do all of it. It takes no account of

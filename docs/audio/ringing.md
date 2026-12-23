@@ -36,8 +36,8 @@ next one 5 times, scattered as a rough wall scatters it. That gives:
 
 **Two steps look for an echo**, one along the longest look and one the other way. The end wall of a corridor is too
 small to be met by chance, so each looks a little to every side of the longest look so far, five times over and closer
-each time. The wall it ends at gives an echo when it faces back, is over 10 m off, and is three times as far as
-surfaces are from each other. Nearer than 10 m an echo is back within 60 ms, and the ear takes it for part of the sound.
+each time. The wall it ends at gives an echo when it is over 10 m off and faces back. In a room it ends in a corner,
+which does not. Nearer than 10 m an echo is back within 60 ms, and the ear takes it for part of the sound.
 A corridor with an open end has none from there.
 
 `RoomSoundOf` turns that into what the mixer takes ([mixer.md](mixer.md), "Ringing and echo"). Each time sound meets a

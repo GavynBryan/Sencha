@@ -20,7 +20,6 @@ constexpr float kOffSurface = 0.001f;
 
 // From nearer than this an echo is back within 60 ms, and is heard as part of the sound.
 constexpr float kLeastEchoMetres = 10.0f;
-constexpr float kTimesFartherThanRest = 3.0f;
 constexpr float kFacesBack = 0.9f; // the cosine of 26 degrees
 
 const std::vector<Vec3d>& Directions()
@@ -95,7 +94,7 @@ void AcousticSurvey::FollowFlights(const AcousticZones& zones, Surface surface, 
 }
 
 // The end wall of a corridor is too small to be met by chance. Looking a little to each side of the longest look
-// again and again finds the way along it. A way that is open has no echo.
+// again and again finds the way along it. In a room it finds a corner, which sends nothing straight back.
 void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& half)
 {
     const Look* start = LongestToward(half);
@@ -111,14 +110,11 @@ void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& half)
             const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / kLooksRound;
             const Vec3d toward = (longest.Direction + (across * std::cos(angle) + up * std::sin(angle)) * aside).Normalized();
             Surface met;
-            if (!FindSurface(zones, Position, toward, met))
-                return;
-            if (met.Metres > longest.Met.Metres)
+            if (FindSurface(zones, Position, toward, met) && met.Metres > longest.Met.Metres)
                 longest = { toward, met };
         }
     }
-    const float least = std::max(kLeastEchoMetres, Surroundings().MetresBetween * kTimesFartherThanRest);
-    if (longest.Met.Metres >= least && longest.Met.Normal.Dot(-longest.Direction) >= kFacesBack)
+    if (longest.Met.Metres >= kLeastEchoMetres && longest.Met.Normal.Dot(-longest.Direction) >= kFacesBack)
         EchoMetres = std::max(EchoMetres, longest.Met.Metres);
 }
 
