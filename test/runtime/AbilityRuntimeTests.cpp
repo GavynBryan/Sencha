@@ -1672,6 +1672,8 @@ TEST_F(AbilityRuntime, TheAbilityVerbsGrantRevokeActivateAndCancel)
     EXPECT_EQ(Traced(AbilityTraceEvent::Refused).front().Refusal, AbilityRefusal::NotGranted);
 
     EXPECT_EQ(invoke(AuthoredApiDefinition<AbilityOperations>::Name_Grant, true), VerbAdmission::Accepted);
+    EXPECT_EQ(invoke(AuthoredApiDefinition<AbilityOperations>::Name_Grant, true), VerbAdmission::Accepted);
+    EXPECT_EQ(Entities.TryGet<AbilityGrants>(actor)->Count, 1u) << "granting again under the same key added a grant";
     EXPECT_EQ(invoke(AuthoredApiDefinition<AbilityOperations>::Name_Activate, false), VerbAdmission::Accepted);
     Step();
     EXPECT_NE(LiveRecord(actor, charge), nullptr);

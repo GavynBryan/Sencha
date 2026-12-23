@@ -8,6 +8,23 @@
 
 #include <string>
 
+namespace
+{
+// The grant an ability.grant under `key` made, if the target still holds it.
+const AbilityGrant* FindRequestedGrant(const World& world, const AbilityGrantEntries& entries, EntityId target,
+                                       AbilityId ability, std::string_view key)
+{
+    for (const AbilityGrant& grant : AbilityGrantsOf(world, target))
+    {
+        const AbilityGrantEntry* entry = entries.Find(grant.Entry);
+        if (grant.Kind == AbilityGrantKind::Request && grant.Ability == ability && entry != nullptr
+            && entry->Key == key)
+            return &grant;
+    }
+    return nullptr;
+}
+} // namespace
+
 VerbAdmission AbilityOperations::Activate(const VerbInvocation& invocation, EntityId target, AbilityId ability,
                                           std::optional<EntityId> source)
 {
@@ -37,6 +54,8 @@ VerbAdmission AbilityOperations::Grant(EntityId target, AbilityId ability, std::
         return VerbAdmission::Unavailable;
     if (key.empty())
         return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 2).Status;
+    if (FindRequestedGrant(*Entities, *entries, target, ability, key) != nullptr)
+        return VerbAdmission::Accepted;
     const std::uint16_t entry = entries->Intern({ std::string(key), ability, {} });
     if (entry == kAbilityNoGrantEntry || AbilityGrantRoom(*Entities, target) == 0)
         return VerbAdmission::Refused;
@@ -54,12 +73,7 @@ VerbAdmission AbilityOperations::Revoke(EntityId target, AbilityId ability, std:
     const AbilityGrantEntries* entries = Entities->TryGetResource<AbilityGrantEntries>();
     if (entries == nullptr || !Entities->IsRegistered<AbilityGrants>())
         return VerbAdmission::Unavailable;
-    for (const AbilityGrant& grant : AbilityGrantsOf(*Entities, target))
-    {
-        const AbilityGrantEntry* entry = entries->Find(grant.Entry);
-        if (grant.Kind == AbilityGrantKind::Request && grant.Ability == ability && entry != nullptr
-            && entry->Key == key)
-            return RevokeAbilityGrant(*Entities, target, grant.Id) ? VerbAdmission::Accepted : VerbAdmission::Refused;
-    }
-    return VerbAdmission::Refused;
+    const AbilityGrant* grant = FindRequestedGrant(*Entities, *entries, target, ability, key);
+    return grant != nullptr && RevokeAbilityGrant(*Entities, target, grant->Id) ? VerbAdmission::Accepted
+                                                                               : VerbAdmission::Refused;
 }
