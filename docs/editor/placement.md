@@ -199,6 +199,9 @@ casts no shadow and lights nothing. A prefab that does not place draws
 nothing; its marks turn the warning colour. Meshes still loading appear as
 they become resident, since the queues are built each frame.
 
+A prefab's decals show in its ghost where they lie on the prefab itself. One meant for the wall the prefab will be placed on
+appears once it is placed (`docs/renderer/decals.md`, "In Kyusu's viewports").
+
 Dropping a stage releases its meshes through the Vulkan deletion queue, so a
 frame in flight keeps drawing them.
 

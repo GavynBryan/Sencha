@@ -131,6 +131,7 @@ void BrushDrawSet::RebuildPlacements(BrushDrawEntity& record, const BrushEvaluat
             mesh.SlotMaterials = baked.Meshes[i].SlotMaterials;
             mesh.LocalBounds = baked.Meshes[i].LocalBounds;
             mesh.ContentHash = baked.Meshes[i].ContentHash;
+            mesh.Triangles = baked.Meshes[i].Triangles;
         }
         else
         {
@@ -138,6 +139,7 @@ void BrushDrawSet::RebuildPlacements(BrushDrawEntity& record, const BrushEvaluat
             mesh.SlotMaterials.clear();
             mesh.LocalBounds = Aabb3d::Empty();
             mesh.ContentHash = 0;
+            mesh.Triangles.reset();
         }
     }
 
@@ -153,7 +155,8 @@ void BrushDrawSet::RebuildPlacements(BrushDrawEntity& record, const BrushEvaluat
         Placed p;
         p.MeshIndex = piece.MeshIndex;
         p.Source = piece.Origin == BrushPieceOrigin::Source;
-        p.Placement.World = pieceWorld[piece.Ordinal].ToMat4();
+        p.Placement.ToWorld = pieceWorld[piece.Ordinal];
+        p.Placement.World = p.Placement.ToWorld.ToMat4();
         p.Placement.WorldBounds = pieceBounds[piece.Ordinal];
         placed.push_back(p);
     }
