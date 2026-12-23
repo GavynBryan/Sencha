@@ -623,10 +623,11 @@ by resetting the component.
 - With no crossing in progress, every resident end in a Physics zone is a
   candidate: the earliest passed centre wins, then a centre behind a plane, then
   the lowest link id the capsule touches, side A first. A crossing in progress is
-  judged at its own aperture only (one link per character); a committed one at
-  the exit, except that a centre passing back through the exit, or through
-  another aperture, while the exit is still clearing ends the committed crossing
-  and is judged as a new one, in the same sweep.
+  judged at its own aperture, a committed one at the exit (one link per character).
+  While its centre has not reached that plane, a centre that reaches the plane of another
+  aperture ends it and is judged there, in the same sweep: one that still touches a
+  doorway as it walks through the next one goes through. Passing back through an exit
+  still clearing ends the committed crossing and is judged as a new one too.
 
 A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
 rule).
@@ -1061,7 +1062,7 @@ and Drive records nothing. With links resolved, every tick records one
 sweep per character Drive moves, and judges each against every resolved end:
 O(characters × resolved ends) cheap plane tests, the capsule and rectangle tests
 only where the capsule reaches a plane. A crossing in progress is judged at its
-own aperture, plus the other ends while it is clearing an exit and, for a
+own aperture, plus the other ends until its centre reaches that plane and, for a
 centre that passed, admitted or not, once more past the exit. Measured in
 `docs/plans/evidence/spatial-portals/link-traversal-cost/`.
 Choosing a character's static collision costs nothing with no set built, one

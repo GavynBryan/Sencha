@@ -60,6 +60,12 @@ void SitDown(World& world, EntityId character)
         (void)RequestLocomotionMode(world, character, seated->Id, ModeRequestClass::Forced);
 }
 
+// How often what carries the seat has been relocated.
+std::uint32_t SeatSerialOf(const World& world, EntityId seat, EntityId host)
+{
+    return RelocationSerialOf(world, host.IsValid() ? host : seat);
+}
+
 bool IsNearer(const Vec3d& from, const Vec3d& place, const Vec3d& other)
 {
     return (place - from).SqrMagnitude() < (other - from).SqrMagnitude();
@@ -126,7 +132,7 @@ std::optional<SeatSystem::Sitting> SeatSystem::Settle(const World& world, const 
                  .Seat = claim.Seat,
                  .Host = host,
                  .OccupantSerial = RelocationSerialOf(world, claim.Occupant),
-                 .SeatSerial = RelocationSerialOf(world, host.IsValid() ? host : claim.Seat),
+                 .SeatSerial = SeatSerialOf(world, claim.Seat, host),
                  .Last = ComposeWorldTransform(world, claim.Seat) };
     if (!hasSat || before->Seat != claim.Seat)
         return now;
@@ -220,6 +226,10 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
     const Transform3f seat = ComposeWorldTransform(reader, sitting.Seat);
     const std::optional<LocalCollisionKey> now = OpeningBefore(reader, sitting, seat.Position);
     const std::optional<LocalCollisionKey> hostCameOut = CameOutOf(sitting.Host);
+    const std::uint32_t seatSerial = SeatSerialOf(reader, sitting.Seat, sitting.Host);
+    const bool wasTeleported = seatSerial != sitting.SeatSerial + (hostCameOut ? 1u : 0u);
+    if (wasTeleported)
+        return false;
     if (!sitting.Through && !now && !hostCameOut)
         return true;
     const ResolvedLinks* links = reader.TryGetResource<ResolvedLinks>();
@@ -228,13 +238,13 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
         return false;
     const Transform3f beyond = now ? MappingFrom(*past, now->Side) : Transform3f::Identity();
     const Transform3f seen = beyond * seat;
-    if (now)
+    // A vehicle that came out this tick was still on their side when they sat down.
+    if (now && !hostCameOut)
         StartOnTheirSide(reader, sitting, *now, beyond, seat);
 
     if (!TakeToSeat(world, sitting, OtherEnd(hostCameOut), now, seen.Position))
         return false;
-    if (hostCameOut)
-        sitting.SeatSerial = RelocationSerialOf(reader, sitting.Host);
+    sitting.SeatSerial = seatSerial;
     sitting.Through = now;
     return true;
 }
@@ -286,11 +296,17 @@ bool SeatSystem::TakeThrough(World& world, Sitting& sitting, const LocalCollisio
 
 void SeatSystem::Physics(PhysicsContext& ctx)
 {
+    const World& world = ctx.Entities;
     const float dt = static_cast<float>(ctx.Time.DeltaSeconds);
+    if (!(dt > 0.0f))
+        return;
     for (Sitting& sitting : Sittings)
-        if (dt > 0.0f && std::as_const(ctx.Entities).TryGet<SeatOccupancy>(sitting.Occupant) != nullptr
-            && ctx.Entities.IsAlive(sitting.Seat))
+    {
+        const bool stillSits = world.HasComponent<SeatOccupancy>(sitting.Occupant) && world.IsAlive(sitting.Seat);
+        // One whose seat was teleported this tick stays behind, and is on foot from the next.
+        if (stillSits && SeatSerialOf(world, sitting.Seat, sitting.Host) == sitting.SeatSerial)
             Place(ctx.Entities, sitting, dt);
+    }
 }
 
 void SeatSystem::Place(World& world, Sitting& sitting, float dt)

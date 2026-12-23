@@ -44,15 +44,14 @@ namespace
                   .Fraction;
     }
 
-    // Whether the capsule CharacterHasRoomAt tests meets nothing on the straight way from `from` to `to`.
-    bool CharacterReaches(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                          const Vec3d& from, const Vec3d& to, StaticCollisionSource staticCollision)
+    // Whether `swept` meets nothing on the straight way from `from` to `to`.
+    bool HasFreeWayTo(const PhysicsWorld& physics, std::span<const EntityId> ignored, const CollisionShape& swept,
+                      const Vec3d& from, const Vec3d& to, StaticCollisionSource staticCollision)
     {
         const Vec3d path = to - from;
         const float length = path.Magnitude();
-        return FreeWay(physics, std::span(&entity, 1), ShrunkCapsule(shape), from, path * (1.0f / length), length,
-                       staticCollision)
-            >= length;
+        return length <= 0.0f
+            || FreeWay(physics, ignored, swept, from, path * (1.0f / length), length, staticCollision) >= length;
     }
 
     // Short of what it meets by the skin a mover keeps.
@@ -132,7 +131,8 @@ namespace
         {
             const Vec3d lowered = place - Up * (Shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom);
             const bool hasFloorUnder = !CharacterHasRoomAt(Physics, Entity, Shape, lowered, Around);
-            return hasFloorUnder && CharacterReaches(Physics, Entity, Shape, StartOverOpening, place, Around);
+            return hasFloorUnder
+                && HasFreeWayTo(Physics, std::span(&Entity, 1), ShrunkCapsule(Shape), StartOverOpening, place, Around);
         }
 
     private:
@@ -183,11 +183,7 @@ std::optional<Vec3d> RoomToStepOut(const PhysicsWorld& physics, EntityId entity,
     // Narrower than the capsule, which in a low seat is in the ground.
     const CollisionShape passing = CollisionShape::MakeSphere(0.5f * ShrunkRadius(shape));
     const std::array ignored{ entity, within };
-    const Vec3d path = stood - from;
-    const float length = path.Magnitude();
-    const bool isClear = length <= 0.0f
-        || FreeWay(physics, ignored, passing, from, path * (1.0f / length), length, around) >= length;
-    return isClear ? std::optional(stood) : std::nullopt;
+    return HasFreeWayTo(physics, ignored, passing, from, stood, around) ? std::optional(stood) : std::nullopt;
 }
 
 std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
@@ -227,8 +223,12 @@ std::optional<Vec3d> NearestRoomToStandUp(const PhysicsWorld& physics, EntityId 
     if (!CharacterHasRoomAt(physics, entity, shape, stood, around))
         return std::nullopt;
 
+    // Standing up under a slope has already moved it nearer the plane, or further.
+    const float backToCentre =
+        std::max(0.0f, ApertureSignedDistance(frame, stood) - ApertureSignedDistance(frame, centre));
     const Vec3d nearest = stood
-        - frame.Normal * ClearWay(physics, entity, shape, ShrunkCapsule(shape), stood, -frame.Normal, out, around);
+        - frame.Normal
+            * ClearWay(physics, entity, shape, ShrunkCapsule(shape), stood, -frame.Normal, backToCentre, around);
     const bool behindWhereItCameOut =
         ApertureSignedDistance(frame, nearest) < ApertureSignedDistance(frame, centre) - ApertureTolerance::PlaneSide;
     return !behindWhereItCameOut && (nearest - centre).Magnitude() <= halfHeight ? std::optional(nearest)
