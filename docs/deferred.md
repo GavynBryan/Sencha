@@ -3612,6 +3612,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   world names its scenes. Give it the links between zones then too (`LinksWithinFocus` finds those within one).
 - **Consumer:** designers of worlds split into zones.
 
+## Walking behind a world link with a doorway at its exit
+
+- **What:** a listener who crosses the middle behind a free-standing aperture hears a sound past a doorway 0.3 m from
+  the far aperture jump by up to 9 dB, and its highs by 17. From 2 m on it is 0.3 dB or less.
+- **Where:** `LeastRound` (`engine/src/spatial/acoustic/WayCrossing.cpp`). The shortest way round goes from one edge to
+  the other there, and the doorway's turn is counted from it.
+- **Fix:** keep a place on each side for the next opening to be turned from, in place of one.
+- **Trigger:** a level with a free-standing link and a doorway within a metre of its exit.
+- **Consumer:** sound through links.
+
 ## A door in front of a world link
 
 - **What:** a `SoundBlocker` right in front of a world link's aperture does not muffle what comes through the link. One in
