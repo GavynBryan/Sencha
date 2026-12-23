@@ -119,10 +119,11 @@ listener and a sound that are both behind their own ends it turns back twice, an
 
 `CrossWay` (`engine/src/spatial/acoustic/WayCrossing.h`) works that out as if whoever is behind were swung round one side
 of the rectangle, as a door swings on its hinge, until they stand beside it in its plane. They are as far from that side
-as before, and sound turns by as much as they swung. From there it goes as it does for anyone in front. Each of the
-four sides is tried, also between two in front whose straight line misses the rectangle. The loudest counts, and the
-loudest highs, so walking round a link never makes a sound jump. Walking into its back does: 0.1 m from it you are
-standing in it, and hear what is beyond in full.
+as before, and sound turns by as much as they swung. From there it goes as it does for anyone in front, by one of the
+four sides. Every side is tried, also between two in front whose straight line misses the rectangle. The shortest way
+counts, with the least loss of any of them, and the least loss of highs. That can be a little too kind, but whichever side
+takes over, walking round a link never makes a sound jump, whatever its falloff. Walking into its back does: 0.1 m from
+it you are standing in it, and hear what is beyond in full.
 
 It looks no farther than the aperture's own edge. Behind a screen much wider than the aperture a sound is heard a little
 too well.
