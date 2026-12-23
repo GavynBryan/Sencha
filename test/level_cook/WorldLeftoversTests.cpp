@@ -236,14 +236,15 @@ TEST_F(WorldLeftoversTest, AWorldInAFolderThatIsALinkOrCannotBeReadIsStillThere)
     const fs::path linked = Folder / "linked";
     fs::create_directories(linked);
     fs::create_directory_symlink(linked, Root / "maps");
-    ASSERT_TRUE(World.SaveWorldAs((Root / "maps/town.sworld").string()));
-    Cook();
-    fs::remove(Root / "town.sworld");
-    const std::set<std::string> cooked = ZoneCopies();
+    for (const char* moved : { "town.sworld", "levels" })
+        fs::rename(Root / moved, linked / moved);
+    WorldDocument moved(Logging);
+    ASSERT_TRUE(moved.LoadWorld((Root / "maps/town.sworld").string()));
+    Cook(moved);
 
     Open();
-    EXPECT_EQ(ZoneCopies(), cooked);
-    EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town"))) << "the world it was saved as took its place";
+    const std::set<std::string> cooked = ZoneCopies();
+    EXPECT_TRUE(fs::exists(SecondZonesScene())) << "it was cooked again where it is now";
 
     fs::permissions(linked, fs::perms::none);
     Open();
