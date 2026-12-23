@@ -64,6 +64,17 @@ float ResolveLightImageShadowVisibility(GpuLightImage image, vec3 worldPosition,
 }
 #endif
 
+float HighlightStrength(vec3 normal, vec3 towardLight, vec3 towardEye, float specularExponent)
+{
+    vec3 halfVectorSum = towardLight + towardEye;
+    vec3 halfVector = dot(halfVectorSum, halfVectorSum) > 1e-8
+        ? normalize(halfVectorSum)
+        : normal;
+    return ((specularExponent + 8.0) / 8.0)
+         * pow(max(dot(normal, halfVector), 0.0), specularExponent)
+         * max(pushData.SpecularIntensity, 0.0);
+}
+
 DirectLightTerms EvaluateDirectLight(
     GpuLight light,
     vec3 worldPosition,
@@ -73,25 +84,11 @@ DirectLightTerms EvaluateDirectLight(
     float specularExponent,
     float shadowVisibility)
 {
+    ArrivingLight arriving = LightArriving(light, worldPosition);
     DirectLightTerms result;
-    vec3 toLight = light.PositionRange.xyz - worldPosition;
-    float distanceToLight = length(toLight);
-    vec3 lightDirection = toLight / max(distanceToLight, 1e-4);
-
-    result.Attenuation = LightAttenuation(light, lightDirection, distanceToLight);
-    result.Radiance = light.ColorIntensity.rgb
-                    * (light.ColorIntensity.w * result.Attenuation)
-                    * shadowVisibility;
-
-    result.Diffuse = WrappedDiffuse(dot(normal, lightDirection), diffuseWrap);
-
-    vec3 halfVectorSum = lightDirection + viewDirection;
-    vec3 halfVector = dot(halfVectorSum, halfVectorSum) > 1e-8
-        ? normalize(halfVectorSum)
-        : normal;
-    float ndh = max(dot(normal, halfVector), 0.0);
-    result.Specular = ((specularExponent + 8.0) / 8.0)
-                    * pow(ndh, specularExponent)
-                    * max(pushData.SpecularIntensity, 0.0);
+    result.Attenuation = arriving.Attenuation;
+    result.Radiance = arriving.Radiance * shadowVisibility;
+    result.Diffuse = WrappedDiffuse(dot(normal, arriving.Toward), diffuseWrap);
+    result.Specular = HighlightStrength(normal, arriving.Toward, viewDirection, specularExponent);
     return result;
 }

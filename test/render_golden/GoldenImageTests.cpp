@@ -1154,6 +1154,15 @@ TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInAViewport)
     CheckEditorCapture({ .Name = "editor_decal", .Level = "golden_editor_decal.sscene" });
 }
 
+// Placed decals before any cook: on a wall, round a pier's corner and on two blocks. The sign at the lower left is
+// painted on a thin brush over a grimy block, which Kyusu draws from a later queue.
+TEST(GoldenImage, KyusuShowsPlacedDecalsAsTheyAreEdited)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the golden images need a GPU to render against";
+    CheckEditorCapture({ .Name = "editor_live_decals", .Level = "golden_editor_live_decals.sscene" });
+}
+
 TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInALevelsPicture)
 {
     if (!DisplayAvailable())
