@@ -250,8 +250,8 @@ right: straight down comes out looking straight out of the wall.
 
 So the opening **entered** decides, by whether it stands or lies: a wall stands, a floor lies.
 `AimRotationThrough(rotation, entryNormal, up)` (`AimAngles.h`) takes a share `t = 1 - (entryNormal . up)^2`
-of the link's tilt out: after `rotation` it turns `t` of the shortest way from where `rotation` took
-up, back to up.
+of the link's tilt out. With all of it out, someone who walked in level comes out looking level and away
+from the exit; `t` is how much of the shorter way there from `rotation` is turned.
 
 | Entered | `t` | The aim |
 |---|---|---|
@@ -266,12 +266,49 @@ Link traversal is the one caller that decides it, where the crossing is worked o
 Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
 particles and a camera's boom go through the mapping.
 
-A link that turns the world upside down (its exit rolled half round in a wall) has no shortest
-way back. Within a quarter of a degree of that, the tilt is taken out about the level line the
-traveller comes out along, so someone walking in still looks out of the exit. An exit that faces along
-up has no such line, and the whole rotation is kept.
+How an exit hangs in its surface, its roll, turns nobody to face it. The roll about the exit's
+front is taken out first and the lean after it, so someone who walks into a wall comes out looking
+away from the exit, whichever of its edges is up. The roll is counted against the entry's: two walls
+rolled alike keep world up. An exit that is not rolled comes to the shortest turn from
+where `rotation` took up, back to up, and is worked out as that.
 
-Three things follow, and are meant:
+### Where the rule has a seam
+
+An exit lying flat leans no way, so which way is out of it comes from its up instead: a walker comes
+out of a floor looking away from the exit's up, and out of a ceiling along it. A rule that read only the
+lean would turn a walker right round for a hair of tilt in a floor. So the two are added
+(`LevelWayOut`, `AimAngles.cpp`): with `m` the exit's front, `v` its up as the walker carried
+it there and `up` theirs, the way out is along
+
+`(m - (m . up) up) + 0.22 (m (v . up) - v (m . up))`
+
+For a wall, or any exit that is not rolled, both parts point the same way. They cancel at two exits only:
+turned exactly half round and leaning 12.7 degrees (sine 0.22) from a flat floor, or from a flat
+ceiling. Close to one of those, a small change of the exit turns the way out a long way. Steeper than that, a
+walker always looks away from the exit, at every roll. Flatter, one rolled past a quarter turn can bring
+them out looking up the slope the opening lies in, as a flat floor would.
+
+No rule avoids this. A walker's way out is a level direction for each way of hanging the exit, and
+no such choice is continuous over all of them (a sphere cannot be combed flat). Walls turned any way up
+look straight out and unrolled exits must not change, which leaves at least one break among the exits
+facing up and one among those facing down. A rule that treats left and right alike has them on exits
+hung half round. The lean is a choice: 12.7 degrees is between the slopes levels are built
+with (1 in 5 and 1 in 4). Smaller, and a floor a degree off flat turns people further (4.5 degrees
+now, at most); larger, and more slopes are walked out of facing uphill.
+
+Entered by a slope only part of the tilt comes out, and with an exit rolled half round that part can
+come out either way about its front. How far the two ways turn a walker's heading apart:
+
+| Entry facing up | Exit as the entry | Exit in a wall | Exit facing 60 degrees down |
+|---|---|---|---|
+| 10 degrees | 0 | 1 | 7 |
+| 30 degrees | 0 | 21 | 61 |
+| 45 degrees | 0 | 48 | 130 |
+
+The change from one to the other is kept 0.06 degrees past the half turn, so an exit hung exactly
+upside down stands clear of it.
+
+Two things follow, and are meant:
 
 - The drawn view starts where the link carried it and turns to the aim over 0.3 s
   (`docs/gameplay/camera.md`, "Righting"). A shot in that time goes along the aim, where the view is
@@ -280,9 +317,6 @@ Three things follow, and are meant:
   level and falls straight back in without looking down comes out of the wall looking as far
   up or down as their neck goes, as anyone does who walks over an opening in a floor looking level.
   They face the way they first went in, so the key they walked in with, still held, walks them in again.
-- Into a wall whose exit both leans and is hung upside down, the shortest way back is over the
-  traveller's own head, so one walking in comes out facing the exit (`docs/deferred.md`, "An exit
-  hung upside down on a slope").
 
 ### Yaw and pitch
 

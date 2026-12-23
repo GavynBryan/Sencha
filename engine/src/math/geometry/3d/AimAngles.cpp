@@ -2,6 +2,7 @@
 
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <math/geometry/3d/UnitOr.h>
 
 #include <algorithm>
 #include <cmath>
@@ -32,6 +33,52 @@ namespace
     {
         return forward.Y > 0.0f ? -top : top;
     }
+
+    // `Up` is where the link takes the part of the walker's up that lies in the entry's plane.
+    struct ExitWalkedOutOf
+    {
+        Vec3d Front;
+        Vec3d Up;
+    };
+
+    constexpr float kUnrolledSine = 1.0e-4f;
+
+    bool IsRolled(const ExitWalkedOutOf& exit, const Vec3d& up)
+    {
+        return std::abs(exit.Front.Cross(exit.Up).Dot(up)) > kUnrolledSine || exit.Up.Dot(up) < -kUnrolledSine;
+    }
+
+    // How far off flat the exits with no level way out lean (docs/gameplay/relocation.md, "Where the rule has a seam").
+    constexpr float kSeamLeanSine = 0.22f;
+
+    Vec3d LevelWayOut(const ExitWalkedOutOf& exit, const Vec3d& up)
+    {
+        const Vec3d lean = ProjectOntoPlane(exit.Front, up);
+        const Vec3d awayFromItsUp = exit.Front * exit.Up.Dot(up) - exit.Up * exit.Front.Dot(up);
+        return UnitOr(lean + awayFromItsUp * kSeamLeanSine, lean);
+    }
+
+    struct AxisTurn
+    {
+        Vec3d Axis;
+        float Angle = 0.0f;
+    };
+
+    // `from` and `to` are neither equal nor opposite.
+    AxisTurn ShortestTurn(const Vec3d& from, const Vec3d& to)
+    {
+        const Vec3d axis = from.Cross(to);
+        return { axis, std::atan2(axis.Magnitude(), from.Dot(to)) };
+    }
+
+    // An exact half turn is always the positive one about `along`.
+    AxisTurn ShorterTurn(const Quatf& from, const Quatf& to, const Vec3d& along)
+    {
+        const Quatf turn = to * from.Conjugate();
+        const Vec3d axis{ turn.X, turn.Y, turn.Z };
+        const float side = axis.Dot(along) < 0.0f ? -1.0f : 1.0f;
+        return { axis * side, ShorterWayRound(2.0f * std::atan2(axis.Magnitude(), turn.W * side)) };
+    }
 }
 
 TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits& limits)
@@ -55,25 +102,22 @@ TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits
 Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const Vec3d& up)
 {
     const float entryAlongUp = entryNormal.Dot(up);
-    const float tiltShare = 1.0f - entryAlongUp * entryAlongUp;
-    const bool entryFacesAlongUp = tiltShare <= kUprightCosineTolerance;
+    const bool entryFacesAlongUp = 1.0f - std::abs(entryAlongUp) <= kUprightCosineTolerance;
     if (entryFacesAlongUp || KeepsUp(rotation, up))
         return rotation;
 
-    const Vec3d carriedUp = rotation.RotateVector(up);
-    const float carriedAlongUp = carriedUp.Dot(up);
-    const Vec3d shortestAxis = carriedUp.Cross(up);
-    const float tilt = std::atan2(shortestAxis.Magnitude(), carriedAlongUp);
-    Vec3d axis = shortestAxis;
-    if (1.0f + carriedAlongUp <= kUprightCosineTolerance)
+    const ExitWalkedOutOf exit{ rotation.RotateVector(-entryNormal),
+                                rotation.RotateVector(ProjectOntoPlane(up, entryNormal).Normalized()) };
+    AxisTurn righting = ShortestTurn(rotation.RotateVector(up), up);
+    if (IsRolled(exit, up))
     {
-        // Upside down there is no shortest way back, so the tilt comes out about the line out of the exit.
-        axis = ProjectOntoPlane(rotation.RotateVector(entryNormal), up);
-        const bool exitFacesAlongUp = axis.Dot(axis) <= kUprightCosineTolerance;
-        if (exitFacesAlongUp)
-            return rotation;
+        const Vec3d levelWayIn = ProjectOntoPlane(-entryNormal, up);
+        const Vec3d levelWayOut = LevelWayOut(exit, up);
+        const float heading = std::atan2(levelWayIn.Cross(levelWayOut).Dot(up), levelWayIn.Dot(levelWayOut));
+        righting = ShorterTurn(rotation, Quatf::FromAxisAngle(up, heading), exit.Front);
     }
-    return (Quatf::FromAxisAngle(axis, tilt * tiltShare) * rotation).Normalized();
+    const float tiltShare = 1.0f - entryAlongUp * entryAlongUp;
+    return (Quatf::FromAxisAngle(righting.Axis, righting.Angle * tiltShare) * rotation).Normalized();
 }
 
 AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation)

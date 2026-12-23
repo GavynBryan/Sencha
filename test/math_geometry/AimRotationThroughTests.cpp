@@ -10,6 +10,7 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -188,18 +189,132 @@ TEST(AimRotationThrough, AnExitFacingAlongUpHasNoLineOutAndKeepsTheWholeRotation
         }
 }
 
-// docs/deferred.md, "An exit hung upside down on a slope". A lean of 0.2 degrees is inside the window, 0.3 outside.
-TEST(AimRotationThrough, TheUpsideDownWindowIsTwoSidedAndAWalkerPastItComesOutFacingTheExit)
+// Walking in level: the way the walker looks once out, in the plane it walks in.
+Vec3d WalkedOutLooking(const Passage& passage)
 {
-    const AimAngles walkingIn{ std::numbers::pi_v<float>, 0.0f };
+    const AimAngles walkingIn{ YawOfDirection(-passage.Entry.Normal), 0.0f };
+    return DirectionOf({ TurnAim(walkingIn, passage.AimRotation).Aim.Yaw, 0.0f });
+}
+
+// More than zero looking away from the exit, less looking at it.
+float AwayFromTheExit(const Passage& passage)
+{
+    return WalkedOutLooking(passage).Dot(passage.Exit.Normal);
+}
+
+// The lean from flat of an exit whose way out is not settled once it is also rolled half round
+// (docs/gameplay/relocation.md, "Where the rule has a seam").
+constexpr float kSeamLean = 12.71f;
+
+// Radians between the exit and the nearest of the two that have no way out, both turned the other way up.
+float ToTheSeam(const ApertureFrame& exit)
+{
+    const Vec3d upInTheExit{ exit.Right.Y, exit.Up.Y, exit.Normal.Y };
+    const float lean = ToRadians(kSeamLean);
+    const auto to = [&](float side) {
+        return std::acos(std::clamp(upInTheExit.Dot(Vec3d{ 0.0f, -std::sin(lean), side * std::cos(lean) }), -1.0f, 1.0f));
+    };
+    return std::min(to(1.0f), to(-1.0f));
+}
+
+TEST(AimRotationThrough, AWalkerIntoAWallLooksAwayFromAnExitThatLeansAndIsRolledFarOver)
+{
     for (const float yaw : kYaws)
-        for (const float lean : { 0.2f, -0.2f, 0.3f, -0.3f })
+        for (const Facing& exit : { Facing{ 10.0f, yaw, 170.0f }, Facing{ 10.0f, yaw, 175.0f }, Facing{ 10.0f, yaw, 180.0f },
+                                    Facing{ 45.0f, yaw, 135.0f }, Facing{ 45.0f, yaw, 160.0f }, Facing{ 45.0f, yaw, 180.0f },
+                                    Facing{ -45.0f, yaw, 200.0f }, Facing{ 60.0f, yaw, 180.0f } })
+        {
+            const Passage passage({}, exit);
+            EXPECT_GT(AwayFromTheExit(passage), 0.45f) << passage.Label;
+        }
+}
+
+TEST(AimRotationThrough, AnEntryALittleOffLevelAndAnExitUpsideDownIsWalkedOutOfLikeALevelOne)
+{
+    for (const float yaw : kYaws)
+        for (const float lean : { 0.2f, -0.2f, 0.3f, -0.3f, 2.0f, -2.0f })
         {
             const Passage passage({ .Elevation = lean }, { .Yaw = yaw, .Roll = 180.0f });
-            const float alongExit = DirectionOf(TurnAim(walkingIn, passage.AimRotation).Aim).Dot(passage.Exit.Normal);
-            if (std::abs(lean) < 0.25f)
-                EXPECT_GT(alongExit, 0.99f) << passage.Label << ": looking out of it";
+            EXPECT_GT(AwayFromTheExit(passage), 0.999f) << passage.Label;
+        }
+}
+
+TEST(AimRotationThrough, HoweverAnExitIsRolledAWalkerLooksAwayFromItUnlessItLiesNearlyFlat)
+{
+    for (float elevation = -89.0f; elevation <= 89.0f; elevation += 1.0f)
+        for (float roll = 0.0f; roll < 360.0f; roll += 3.0f)
+        {
+            const Passage passage({}, { elevation, 37.0f, roll });
+            const float leanFromFlat = 90.0f - std::abs(elevation);
+            const float away = AwayFromTheExit(passage);
+            if (leanFromFlat > kSeamLean)
+                ASSERT_GT(away, 0.0f) << passage.Label;
             else
-                EXPECT_LT(alongExit, -0.99f) << passage.Label << ": looking at it";
+                ASSERT_GT(away, -std::sin(ToRadians(kSeamLean))) << passage.Label;
+        }
+}
+
+TEST(AimRotationThrough, LeaningOrRollingAnExitALittleTurnsAWalkerALittle)
+{
+    constexpr float kStep = 1.0f;
+    const float clearOfTheSeam = ToRadians(10.0f);
+    // A step of the exit's angle moves it over a circle around the seam, so turns the way out by at most
+    // the step over the sine of how far off the seam is.
+    const float most = ToRadians(kStep) / std::sin(clearOfTheSeam) + 1e-3f;
+    int compared = 0;
+    for (float elevation = -90.0f; elevation < 90.0f; elevation += kStep)
+        for (float roll = 0.0f; roll < 360.0f; roll += kStep)
+        {
+            const Passage here({}, { elevation, 37.0f, roll });
+            if (ToTheSeam(here.Exit) < clearOfTheSeam)
+                continue;
+            for (const Passage& beside : { Passage({}, { elevation + kStep, 37.0f, roll }),
+                                           Passage({}, { elevation, 37.0f, roll + kStep }) })
+            {
+                ++compared;
+                ASSERT_LT(AngleBetween(here.AimRotation, beside.AimRotation), most) << here.Label << "\n" << beside.Label;
+            }
+        }
+    EXPECT_GT(compared, 100000);
+}
+
+// A level floor is where most rolled exits lie: a stray degree of lean, whichever way, must not turn anyone round.
+TEST(AimRotationThrough, AFloorOrCeilingExitALittleOffFlatIsWalkedOutOfLikeAFlatOne)
+{
+    for (const float flat : { 90.0f, -90.0f })
+        for (float roll = 0.0f; roll < 360.0f; roll += 15.0f)
+        {
+            const Vec3d level = WalkedOutLooking(Passage({}, { flat, 37.0f, roll }));
+            const Vec3d leaning = WalkedOutLooking(Passage({}, { flat - std::copysign(1.0f, flat), 37.0f, roll }));
+            EXPECT_GT(level.Dot(leaning), std::cos(ToRadians(6.0f))) << flat << " rolled " << roll;
+        }
+}
+
+// What is left of the tilt can come out either way round, so the exact half turn, which is what a level is
+// authored with, is kept clear of where the two meet.
+TEST(AimRotationThrough, OutOfASlopeAnExitRolledHalfRoundIsSettledOneWay)
+{
+    for (const float in : { -45.0f, -20.0f, 20.0f, 45.0f })
+        for (const float out : { -60.0f, -30.0f, 0.0f, 30.0f, 60.0f })
+            for (const float yaw : kYaws)
+            {
+                const Passage passage({ .Elevation = in }, { out, yaw, 180.0f });
+                EXPECT_GT(AwayFromTheExit(passage), 0.0f) << passage.Label;
+                for (const float off : { -0.02f, 0.02f })
+                    EXPECT_LT(AngleBetween(passage.AimRotation,
+                                           Passage({ .Elevation = in }, { out, yaw, 180.0f + off }).AimRotation),
+                              ToRadians(0.2f))
+                        << passage.Label << ", " << off << " further";
+            }
+}
+
+TEST(AimRotationThrough, AtTheSeamItIsStillATurnAboutUp)
+{
+    for (const float side : { 1.0f, -1.0f })
+        for (const float off : { -0.01f, 0.0f, 0.01f })
+        {
+            const Passage passage({}, { side * (90.0f - kSeamLean + off), 37.0f, 180.0f });
+            EXPECT_NEAR(passage.AimRotation.Length(), 1.0f, 1e-5f) << passage.Label;
+            EXPECT_TRUE(KeepsWorldUp(passage.AimRotation)) << passage.Label;
         }
 }
