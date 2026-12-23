@@ -375,6 +375,16 @@ TEST(AcousticBake, ADoorThatReachesIntoTheWallsOfItsPassagePartsIt)
     }
 }
 
+TEST(AcousticBake, AGateWithAPillarInItsMiddlePartsTheHall)
+{
+    Level hall;
+    AddShell(hall, { 14.0f, kHeight, 6.0f });
+    hall.AddSolid({ 6.8f, 0.0f, 2.8f }, { 7.2f, kHeight, 3.2f });
+    const std::array gate{ DoorAcrossX({ 7.0f, kHeight * 0.5f, 3.0f }, { 3.0f, kHeight * 0.5f }) };
+    const AcousticZone zone = BakeParted(hall, gate).Zone;
+    EXPECT_NE(FindAcousticNode(zone, { 2.0f, 1.0f, 3.0f }), FindAcousticNode(zone, { 12.0f, 1.0f, 3.0f }));
+}
+
 TEST(AcousticBake, AGatePartsTheVaultedHallItShuts)
 {
     constexpr float kHalfWide = 3.0f;

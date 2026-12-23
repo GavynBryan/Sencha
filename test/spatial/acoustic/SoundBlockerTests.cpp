@@ -456,16 +456,33 @@ TEST_F(SoundBlockerTest, NoLineSlipsPastADoorHungOffTheWallWhereTwoZonesMeet)
     EXPECT_NEAR(LeastLossBetween({ kRoom - 1.0f, 1.0f, 1.7f }, { kRoom + 1.2f, 1.0f, 4.35f }), 30.0f, 0.5f);
 }
 
-TEST_F(SoundBlockerTest, AShutDoorPartsTheDoorwayWhereItStandsAndNotAtTheCurtainBeforeIt)
+TEST_F(SoundBlockerTest, BetweenACurtainAndAShutDoorTheDoorStillMuffles)
 {
     using namespace WalledRooms;
-    constexpr float kThick = 1.0f;
-    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, kThick)).Zone);
-    Stand({ kRoom + kThick * 0.5f, 1.05f, 3.0f }, { 0.02f, 1.05f, 0.5f }, 3.0f);
-    Stand({ kRoom + kThick - 0.05f, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f }, 30.0f);
-    Tick();
-    const Vec3d between(kRoom + kThick * 0.75f, 1.6f, 3.0f);
-    EXPECT_NEAR(LeastLossBetween(between, { kRoom + kThick + 4.0f, 1.6f, 3.0f }), 30.0f, 0.5f);
+    constexpr float kLeft = 0.75f;
+    const auto expectMuffled = [&](float curtain, float door, float halfDoor, const char* where)
+    {
+        const EntityId hung = Stand({ curtain, 1.05f, 3.0f }, { 0.02f, 1.05f, 0.5f }, 3.0f);
+        const EntityId shut = Stand({ door, 1.05f, 3.0f }, { halfDoor, 1.05f, 0.5f }, 30.0f);
+        Tick();
+        const Vec3d between(std::lerp(curtain, door - halfDoor, kLeft), 1.6f, 3.0f);
+        EXPECT_NEAR(LeastLossBetween(between, { door + 4.0f, 1.6f, 3.0f }), 30.0f, 0.5f) << where;
+        TakeAway(hung);
+        TakeAway(shut);
+        Tick();
+    };
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, 1.0f)).Zone);
+    expectMuffled(kRoom + 0.5f, kRoom + 0.95f, 0.05f, "at the far face of a metre of wall");
+
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, 0.2f)).Zone);
+    expectMuffled(kRoom + 0.1f, kRoom + 0.55f, 0.05f, "hung off the wall");
+
+    const std::array placed{ DoorAcrossX({ kRoom + 1.5f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    Put(kHouse, BakeParted(TwoRooms(std::array{ kDoor }, 4.0f), placed).Zone);
+    expectMuffled(kRoom + 1.5f, kRoom + 1.9f, 0.05f, "slid from where it was placed in a passage");
+
+    PutEitherSideOf(kRoom + 0.5f, TwoRooms(std::array{ kDoor }, 1.0f), { 0.5f, 1.05f });
+    expectMuffled(kRoom + 0.5f, kRoom + 0.95f, 0.05f, "where two zones meet");
 }
 
 TEST_F(SoundBlockerTest, ADoorDeepInAThickWallMufflesWhatIsPastIt)

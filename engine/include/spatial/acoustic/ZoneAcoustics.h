@@ -43,6 +43,7 @@ struct BlockedRectangle
     // Whether `position` is in the doorway or within a metre of it, where the blocker's plane and not the
     // wall's says which side it is on.
     [[nodiscard]] bool IsBeside(const Vec3d& position) const;
+    // Whether it is on From's side of the blocker.
     [[nodiscard]] bool IsBefore(const Vec3d& position) const;
     // Whether a straight line from one to the other has to go through the blocker.
     [[nodiscard]] bool StandsBetween(const Vec3d& a, const Vec3d& b) const;

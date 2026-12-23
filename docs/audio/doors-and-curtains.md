@@ -43,6 +43,8 @@ same doorway, or in doorways less than about half a metre apart, the stronger co
   hatch cover in a long passage muffles only near an opening that is there anyway.
 - In a long passage, a door gets an opening of its own only when it shuts the passage where it is placed, with less than
   40 cm open at any edge.
+- Between a shut door and a second blocker of 10 dB or more in the same doorway, one of the two rooms can be heard as
+  if nothing were in the way. It takes a gap wide enough to stand in, and the opening lying nearer the second.
 - Level geometry needs no `SoundBlocker`. The cook already knows it ([acoustic-bake.md](acoustic-bake.md)).
 - A level that was not cooked with acoustics has no openings, so a `SoundBlocker` does nothing there.
 - A door only counts while its zone has physics. In a zone kept without it the doorway is open to sound.
@@ -67,8 +69,8 @@ same way from one and a half times the decibels.
 The nodes on both sides of an opening meet somewhere in the wall, which need not be where the door is. So an opening
 also keeps how far along it the blocker that covers most of it stands, and whoever is in the doorway counts as being on
 their own side of that (`AcousticWalk::OnItsSideOfBlockers`). With an ear against a shut door you hear through the door,
-also with a curtain in between. A blocker more than a quarter of a metre outside the wall can be the door of the next
-doorway along, so then the nearest that covers as much is taken instead (`WhereShut`).
+also with a curtain in between. The one that covers most can also be the door of the next doorway along, so where
+another that covers as much and stops at least 10 dB stands nearer the opening, that one is taken (`WhereShut`).
 
 A straight line meets the blocker when its ends are on different sides of it and it goes through the blocker's rectangle
 or the doorway's (`BlockedRectangle::StandsBetween`). The second is for a door hung off the wall, past whose edge a line
