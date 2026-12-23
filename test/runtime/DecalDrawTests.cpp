@@ -1,5 +1,5 @@
-// Decals draw after every opaque surface of a view, in their authored order; they are cut at openings
-// with the wall they lie on, and block no light.
+// Decals without a GPU: their order in a queue, what leaves them out, their pipeline state and the
+// frame scratch they may take.
 
 #include <graphics/FrameScratchRing.h>
 #include <graphics/GpuFrameScratch.h>
@@ -198,7 +198,7 @@ TEST(DecalPipeline, EachLayerMeetsWhatIsUnderItItsOwnWay)
 }
 
 // The blended items ask after the decals, for a uniform block and their instances.
-TEST(DecalRoom, DecalsStopWhereTheBlendedItemsRoomBegins)
+TEST(DecalsThatFit, StopWhereTheBlendedItemsRoomBegins)
 {
     constexpr std::uint64_t uniformAlignment = 256;
     constexpr std::uint64_t instance = sizeof(MeshInstanceData);
@@ -228,7 +228,7 @@ TEST(DecalRoom, DecalsStopWhereTheBlendedItemsRoomBegins)
     }
 }
 
-TEST(DecalRoom, AViewWithNothingBlendedLeavesNothingAside)
+TEST(DecalsThatFit, AViewWithNothingBlendedLeavesNothingAside)
 {
     EXPECT_EQ(BlendedScratchNeed(0, 256), ScratchNeed{});
     ScratchRoom room;
@@ -238,7 +238,7 @@ TEST(DecalRoom, AViewWithNothingBlendedLeavesNothingAside)
     EXPECT_EQ(DecalsThatFit(room, {}, 0), 0u);
 }
 
-TEST(DecalMaterials, ALostOneIsLostWorkAndNotASkippedPass)
+TEST(DecalFrameHealth, ADroppedDecalAloneIsLostWork)
 {
     RenderFrameHealth health;
     EXPECT_FALSE(health.LostWork());

@@ -68,7 +68,7 @@ DecalFigureLayout GlowFigure()
     return layout;
 }
 
-// golden_decals' corner room.
+// golden_decals' corner room: grime over a sign and round a corner, and dents, show order, clipping and normals.
 DecalFigureLayout RoomFigure()
 {
     DecalFigureLayout layout;
@@ -89,7 +89,7 @@ Transform3f LongWall()
     return WallBetween(Vec3d{ 39.7f, 0.0f, -62.0f }, Vec3d{ 40.0f, 6.0f, 6.0f });
 }
 
-// golden_decals' long wall: a sign every few metres, the last 50 m from the wall's near end.
+// golden_decals' long wall, signs out to 50 m: the depth bias holds at grazing angles.
 DecalFigureLayout LongWallFigure()
 {
     DecalFigureLayout layout;
@@ -101,18 +101,18 @@ DecalFigureLayout LongWallFigure()
     return layout;
 }
 
-// `count` pictures over one another, each wider than a view a metre and a half from the wall.
-DecalFigureLayout LayersFigure(int count)
+// `count` pictures stacked, each filling a view 1.5 m from the wall: what overlapping decals cost.
+DecalFigureLayout StackedDecalsFigure(int count)
 {
     DecalFigureLayout layout;
     layout.Walls = { LongWall() };
-    for (int layer = 0; layer < count; ++layer)
+    for (int order = 0; order < count; ++order)
         layout.Decals.push_back(
-            { kDent, UprightDecal(Vec3d{ 40.0f, 3.0f, -20.0f }, 90.0f, Vec3d{ 8.0f, 6.0f, 0.2f }), layer });
+            { kDent, UprightDecal(Vec3d{ 40.0f, 3.0f, -20.0f }, 90.0f, Vec3d{ 8.0f, 6.0f, 0.2f }), order });
     return layout;
 }
 
-// golden_linked_views: on the solid wall the flush link lies on, over the opening's side and its top.
+// golden_linked_views: over the side and top of the flush link's opening, which cuts them with its wall.
 DecalFigureLayout AcrossOpeningFigure()
 {
     DecalFigureLayout layout;
@@ -124,7 +124,7 @@ DecalFigureLayout AcrossOpeningFigure()
     return layout;
 }
 
-// golden_linked_views: on the far room's back wall, which the head_on link shows.
+// golden_linked_views: on the far room's back wall, so a view through the head_on link draws decals.
 DecalFigureLayout FarRoomFigure()
 {
     DecalFigureLayout layout;
@@ -133,7 +133,7 @@ DecalFigureLayout FarRoomFigure()
     return layout;
 }
 
-// The tilted wall of render_host.link's free_wall_far_out, 2 km out: over its opening's side.
+// Over the opening's side on render_host.link's free_wall_far_out: the bias holds, tilted and 2 km out.
 DecalFigureLayout FarOutFigure()
 {
     const Transform3f end{ Vec3d{ 1413.7f, 60.3f, -1414.9f },
@@ -164,11 +164,11 @@ std::optional<DecalFigureLayout> LayoutOfFigure(std::string_view name)
     if (name == "far_out")
         return FarOutFigure();
     if (name == "one_layer")
-        return LayersFigure(1);
+        return StackedDecalsFigure(1);
     if (name == "two_layers")
-        return LayersFigure(2);
+        return StackedDecalsFigure(2);
     if (name == "four_layers")
-        return LayersFigure(4);
+        return StackedDecalsFigure(4);
     return std::nullopt;
 }
 
@@ -235,8 +235,8 @@ void DecalFigureSystem::PlaceFigure(World& world, StoragePartitionId partition)
     for (const DecalPlacement& decal : layout->Decals)
         for (const Transform3f& wall : layout->Walls)
         {
-            DecalGeometry pressed = ClipToDecalBox({ cube.Vertices, cube.Indices, wall }, decal.Box);
-            if (!pressed.Indices.empty())
-                Figure.Entities.push_back(PlaceDecal(world, partition, assets, wall, AsMesh(std::move(pressed)), decal));
+            DecalGeometry clipped = ClipToDecalBox({ cube.Vertices, cube.Indices, wall }, decal.Box);
+            if (!clipped.Indices.empty())
+                Figure.Entities.push_back(PlaceDecal(world, partition, assets, wall, AsMesh(std::move(clipped)), decal));
         }
 }
