@@ -11,8 +11,9 @@
 
 class World;
 
-// Which way is down for an entity: docs/physics/rigid-bodies.md, "An entity's own gravity". CharacterMovement brings one and nothing else does. SetGravityFrame makes every value;
-// replication, a correction and loading put back what it made.
+// Which way is down for an entity: docs/physics/rigid-bodies.md, "An entity's own gravity". CharacterMovement
+// brings one and nothing else does. SetGravityFrame makes every value; replication, a correction and loading put
+// back what it made.
 struct SENCHA_COMPONENT("sencha.gravity_frame")
        SENCHA_SCHEMA("GravityFrame")
        SENCHA_SCENE_CHUNK("GRVF")

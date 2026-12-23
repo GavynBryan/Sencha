@@ -45,8 +45,8 @@ LocomotionOutput StepFreeLocomotion(const LocomotionStepInput& input)
             dt);
     }
 
-    movement::AccelerateToward(planarVelocity, ProjectOntoPlane(input.IntentInWorld.WishDir, output.UpAxis), tuning.MaxSpeed,
-                               tuning.WishSpeedCap, tuning.Acceleration, dt);
+    movement::AccelerateToward(planarVelocity, ProjectOntoPlane(input.IntentInWorld.WishDir, output.UpAxis),
+                               tuning.MaxSpeed, tuning.WishSpeedCap, tuning.Acceleration, dt);
 
     const float kept = movement::KeptThroughDrag(tuning.Drag, dt);
     planarVelocity *= kept;

@@ -25,4 +25,6 @@ once for the wish, once for gravity and once for the link they may cross, each s
 
 ## Measured
 
-Not yet: to be run on an idle machine, before and after, three times each.
+- **Where they end:** equal to the bit, 1000 characters after 600 ticks, against main at 78bbf9557 (`dev`).
+- **Time and instructions:** not yet. To be run on an idle machine from the `profile` preset, before and after,
+  three times each.

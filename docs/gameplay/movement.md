@@ -663,7 +663,9 @@ No engine edits required. In the game module:
    `movement.request.<name>`, or a direct `RequestLocomotionMode` call.
 4. **Step** — a `LocomotionStepFn` passed at registration: one character, one
    tick, no schedule. It reads what is the mode's own (its session) off the entity
-   and everything else from its input, because a replayed tick brings its own.
+   and everything else from its input, because a replayed tick brings its own. It answers
+   `UpAxis` with `Fall.Up` unless the mode stands the character some other way: left at its
+   default, someone on a wall is stood up along the World's.
 5. **Exit** — the mode's own system requests `Free` (`Automatic`) when its
    conditions fail. Sustain tag queries can be authored in the profile today,
    but see the open items below before relying on them.

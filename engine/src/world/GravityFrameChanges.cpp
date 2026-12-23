@@ -14,7 +14,8 @@ void RecordGravityFrameChange(World& world, EntityId entity, const GravityFrameC
     if (row == rows.end() || row->Entity != entity)
     {
         std::erase_if(rows, [&](const GravityFrameChange& held) { return !world.IsAlive(held.Entity); });
-        row = rows.insert(std::ranges::lower_bound(rows, entity, {}, &GravityFrameChange::Entity), GravityFrameChange{});
+        row = std::ranges::lower_bound(rows, entity, {}, &GravityFrameChange::Entity);
+        row = rows.insert(row, GravityFrameChange{});
     }
     *row = GravityFrameChange{ .Entity = entity,
                                .What = std::string(cause.What),

@@ -21,7 +21,9 @@ using namespace FpsApproachWalk;
 
 namespace
 {
-    // Ticks from the first with a pawn.
+    // A pawn is handed over some ticks into its fall, sooner or later as the level loads, so ticks are counted
+    // from when it has stood this many.
+    constexpr int kStands = 30;
     constexpr int kTurns = 60;
     constexpr int kWalks = 180;
     constexpr int kJumps = 220;
@@ -50,6 +52,7 @@ namespace
     {
         Engine* Host = nullptr;
         std::vector<Moment> Moments;
+        int Stood = 0;
         int Frames = 0;
 
         void Say(std::string_view line)
@@ -64,6 +67,11 @@ namespace
             const EntityId pawn = LocalControlSubjectOf(world);
             if (!pawn.IsValid() || !world.IsAlive(pawn) || world.TryGet<KinematicState>(pawn) == nullptr)
                 return;
+            if (Stood < kStands)
+            {
+                Stood += world.TryGet<SupportState>(pawn)->Kind == SupportKind::Stable ? 1 : 0;
+                return;
+            }
             Moments.push_back({ .Position = world.TryGet<LocalTransform>(pawn)->Value.Position,
                                 .Velocity = world.TryGet<KinematicState>(pawn)->Velocity,
                                 .Up = GravityOf(world, pawn).Up,
