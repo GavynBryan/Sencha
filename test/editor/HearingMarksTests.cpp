@@ -136,6 +136,10 @@ TEST_F(HearingMarksTest, ASoundWithNoWayRoundSaysWhy)
     const Vec3d deep(10.0f, 1.6f, 3.0f);
     EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, deep), "The sound is inside something solid"), nullptr);
     EXPECT_NE(LabelWith(Marks(deep, { 3.0f, 1.6f, 3.0f }), "The listener is inside something solid"), nullptr);
+    Query.StandAt(Zones, { 3.0f, 1.6f, 3.0f });
+    const HearingSensor ear;
+    EXPECT_NE(LabelWith(MarkHearing(Query, { .Position = deep, .Ear = &ear }, Surfaces, Materials),
+                        "The character is inside something solid"), nullptr);
 }
 
 TEST_F(HearingMarksTest, AnAcousticEdgeSaysWhatItTakes)

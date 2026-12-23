@@ -33,7 +33,7 @@ neither reviewer confirmed.
 14. A designer who disagrees with the engine can overrule it, and can ask "why can I not
     hear this?" and be shown the answer.
 
-## What exists
+## What existed before stage 1
 
 - `AudioService` plays clips on named buses with volume, mute and voice limits. `Pan` is
   stored and never applied. There is no position, distance, pitch, filter or effect.
@@ -328,7 +328,8 @@ One pull request each. Each is tested without a window or a sound device.
     is one more opening of the walk, whose far side is moved.
 19. Enemies hear through the same query ([perception.md](perception.md), "What is in the way"), and Kyusu says how far a
     sound has to carry for a given enemy to hear it. Built. It was to be 16 walks a tick. Asking for each ear turned out
-    to cost more than the walks, so that has a limit too, and 8 walks keep a tick with many loud sounds short.
+    to cost more than the walks, so that has a limit too, and there are 8 walks. They bound how many, not how
+    long: [perception.md](perception.md) has the times.
 
 Stages 9 to 11 do not wait for 8, and 12 does not wait for 9 except for surface tags,
 where it treats everything as one material until they exist.

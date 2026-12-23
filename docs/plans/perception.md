@@ -194,14 +194,20 @@ the open nothing is taken, and a radius means what it says.
 | Stimuli whose ways are looked for | 8 | straight-line distance, as if nothing were in the way |
 | Questions, one for each ear a stimulus could reach in the open | 128 | the same |
 
-Both go to the loudest stimuli first. An ear whose question was left out has a `Partial` hearing scan that tick, and every
+Both go to the loudest stimuli first, and of one stimulus's ears those of the lowest entities. An ear whose question was left out has a `Partial` hearing scan that tick, and every
 other a `Complete` one. The debug panel shows both counts and how many were left out (`Unasked`). A sound nobody could reach in the
 open takes nothing of either.
 
 Timed by hand, optimised, on one machine that was also building: a question takes about 0.02 ms, so 128 of them 2.5 ms.
 Looking for the ways goes only as far as the sound carries. In a grid of 6 m rooms with a doorway in every wall that is
 0.03 ms for a sound that carries 15 m, 0.5 ms for 40 m and 1.3 ms for 60 m; with rooms of 2 m it is 0.7 ms for 15 m and
-4 ms from 40 m on. A second sound within half a metre of the last with the same reach looks for nothing again.
+4 ms from 40 m on. So eight loud sounds in one tick take 4 ms at 40 m in rooms
+of 6 m, and 32 ms where every room for 40 m round is 2 m across.
+
+- A sound that reaches more than 1024 rooms, or carries more than 150 m, goes round corners only as far as that. Past it
+  an ear hears it through the walls alone, and its scan is `Complete`.
+- A second sound within half a metre of the last with the same reach looks for nothing again. Its ways are those found
+  from the first one's place, measured from its own.
 
 ## Memory
 
