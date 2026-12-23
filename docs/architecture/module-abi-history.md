@@ -3833,8 +3833,6 @@ its `Put` takes the zone's docks and so does `AttachZoneAcoustics`, and it gains
 gains `FindNearestAir`, and `ApertureFrame.h` gains `AperturePoint`, `NearestPointInAperture` and `ApertureFromBehind`. No
 save, wire, scene or cooked format changes.
 
-## v201
-
 **What is in the way of a sound muffles it.** `AudioService::SetGainPanAndPitch` becomes `Set`, which takes a
 `VoiceSettings`, now in `audio/AudioVoice.h`, and `PlayParams` gains `LowPassHz`. `SoundPlayer` changes size, and its
 `IsInReach` is also false for a sound too well shut off to hear. `spatial/acoustic/AcousticQuery.h` gains
