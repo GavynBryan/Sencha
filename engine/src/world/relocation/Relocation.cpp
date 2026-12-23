@@ -62,6 +62,7 @@ namespace
         return found != records.end() ? &*found : nullptr;
     }
 
+    // `group`'s root comes first.
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
                                            const RelocationFrame& frame)
     {
@@ -69,6 +70,7 @@ namespace
         records.reserve(group.size());
         for (const EntityId member : group)
             records.push_back(FrameRelocation{ .Entity = member,
+                                               .Root = group.front(),
                                                .Mapping = frame.Mapping,
                                                .PoseMapping = frame.PoseMapping,
                                                .AimRotation = frame.AimRotation,
@@ -77,24 +79,35 @@ namespace
         return records;
     }
 
+    BodyCrossing BodyCrossingOf(const FrameRelocation& relocation)
+    {
+        const Vec3d& position = relocation.Before.Position;
+        return { .BodyRotationBefore = relocation.Before.Rotation,
+                 .MappingRotation = relocation.Mapping.Rotation,
+                 .BodyTurn = relocation.PoseMapping.Rotation,
+                 .BodyShift = relocation.PoseMapping.TransformPoint(position)
+                     - relocation.Mapping.TransformPoint(position) };
+    }
+
     // What a machine told of the crossing leans the body by.
     Quatf LeanTurnOf(const FrameRelocation& relocation)
     {
-        if (!WasKeptStandingThroughTiltedLink(relocation))
-            return Quatf::Identity();
-        constexpr double anyTickLength = 1.0;
-        const BodyCrossing crossing = TimedCrossingOf(relocation, anyTickLength).Crossing;
-        return LeanAfterCrossing(crossing, Transform3f::Identity(), PoseLean{}).Turn;
+        return WasKeptStandingThroughTiltedLink(relocation)
+            ? LeanAfterCrossing(BodyCrossingOf(relocation), Transform3f::Identity(), PoseLean{}).Turn
+            : Quatf::Identity();
     }
 
     std::uint32_t AdvanceSerial(World& world, EntityId entity, const Quatf& leanTurn)
     {
-        const RelocationSerial advanced{ .Value = RelocationSerialOf(world, entity) + 1, .LeanTurn = leanTurn };
-        if (RelocationSerial* serial = world.TryGet<RelocationSerial>(entity))
-            *serial = advanced;
-        else
-            world.AddComponent<RelocationSerial>(entity, advanced);
-        return advanced.Value;
+        if (RelocationSerial* held = world.TryGet<RelocationSerial>(entity))
+        {
+            AdvanceRelocationSerial(*held, leanTurn);
+            return held->Value;
+        }
+        RelocationSerial first;
+        AdvanceRelocationSerial(first, leanTurn);
+        world.AddComponent<RelocationSerial>(entity, first);
+        return first.Value;
     }
 }
 
@@ -188,24 +201,21 @@ bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation)
 
 TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds)
 {
-    const Vec3d& position = relocation.Before.Position;
-    return { .Crossing = { .BodyRotationBefore = relocation.Before.Rotation,
-                           .MappingRotation = relocation.Mapping.Rotation,
-                           .BodyTurn = relocation.PoseMapping.Rotation,
-                           .BodyShift = relocation.PoseMapping.TransformPoint(position)
-                               - relocation.Mapping.TransformPoint(position) },
+    return { .Crossing = BodyCrossingOf(relocation),
              .Time = (static_cast<double>(relocation.Tick) + relocation.TickFraction) * tickSeconds,
              .Serial = relocation.Serial };
 }
 
-TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double now)
+TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSeconds)
 {
     const Quatf carried = crossing.RotationAfter * crossing.LeanTurn;
     const Quatf undoBefore = crossing.RotationBefore.Conjugate();
+    // MappingRotation takes the body from how it was last drawn to how the link carried it, and BodyTurn to how it
+    // stands, both with any turning it did since. BodyShift stays zero: how far standing up moved it is not sent.
     return { .Crossing = { .BodyRotationBefore = crossing.RotationBefore,
                            .MappingRotation = (carried * undoBefore).Normalized(),
                            .BodyTurn = (crossing.RotationAfter * undoBefore).Normalized() },
-             .Time = now,
+             .Time = static_cast<double>(crossing.Tick) * tickSeconds,
              .Serial = crossing.Serial };
 }
 

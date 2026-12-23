@@ -11,6 +11,7 @@
 #include <net/ReplicationCodec.h>
 #include <net/ReplicationInterpolation.h>
 #include <net/ReplicationLayout.h>
+#include <net/ReplicationSchemas.h>
 #include <net/ReplicationSnapshot.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/SimulationAuthority.h>
@@ -18,8 +19,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 using namespace tilted_link_traveller;
@@ -48,15 +52,6 @@ namespace
         return std::memcmp(&a, &b, sizeof(T)) == 0;
     }
 
-    EntityId HangOn(World& world, EntityId parent, const Transform3f& local)
-    {
-        const EntityId child = world.CreateEntity(world.GetEntityPartition(parent));
-        world.AddComponent(child, LocalTransform{ local });
-        world.AddComponent(child, WorldTransform{});
-        world.AddComponent(child, Parent{ parent });
-        return child;
-    }
-
     // The authority: the traveller, and the snapshots of it one peer is sent.
     struct Host : Traveller
     {
@@ -80,6 +75,12 @@ namespace
             EXPECT_TRUE(written.Ok);
             bytes.resize(written.BytesWritten);
             return bytes;
+        }
+
+        void TurnBy(float yaw) { Entities().TryGet<LookOrientation>(Pawn)->Yaw += yaw; }
+        [[nodiscard]] Quatf PawnRotation()
+        {
+            return std::as_const(Entities()).TryGet<LocalTransform>(Pawn)->Value.Rotation;
         }
 
         // A peer that is told of everything afresh, as one that joins is.
@@ -109,7 +110,7 @@ namespace
             Pawn = {};
             world.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
             Interpolation.SetDelayTicks(1);
-            Clock.Observe(100, 100, 0, kDt);
+            AuthorityClock.Observe(100, 100, 0, kDt);
         }
 
         void Receive(Host& host, std::span<const std::byte> bytes)
@@ -168,7 +169,7 @@ namespace
         void DrawFrame(double alpha)
         {
             RightBody(alpha);
-            Righting().Update(Entities(), Camera, Traveller::Clock(alpha));
+            Righting().Update(Entities(), Camera, Clock(alpha));
             ClearFrameRelocations(Entities());
         }
 
@@ -206,8 +207,8 @@ namespace
         ReplicationClientIdentity Identity;
         ReplicationInterpolation Interpolation;
         ClientPrediction Prediction;
-        NetTickEstimator Clock;
-        ReplicationInterpolationSystem Presenting{ Interpolation, Prediction, Clock };
+        NetTickEstimator AuthorityClock;
+        ReplicationInterpolationSystem Presenting{ Interpolation, Prediction, AuthorityClock };
         EngineConfig Config;
         RuntimeFrameLoop Frames;
         EntityId Hand;
@@ -240,7 +241,7 @@ namespace
             Tick([&] { Authority.Tick(); }, delivered);
         }
 
-        // Until the client draws the body under `serial`, the frame before that drawn too.
+        // Stops before the first frame the client draws the body in under `serial`; every tick before has had one.
         void TickUntilDrawn(std::uint32_t serial)
         {
             for (int tick = 0; tick < 80 && !DrawsUnder(serial); ++tick)
@@ -260,6 +261,35 @@ namespace
         Mirror Client;
         std::vector<std::vector<std::byte>> Bytes;
     };
+
+    // Drawn from here on, the body and the view of it turn upright once and end `kRightingSeconds` after `crossedAt`.
+    void ExpectTurnsUprightOnce(Machines& link, double crossedAt)
+    {
+        Mirror& client = link.Client;
+        float bodyLeft = 4.0f;
+        float viewLeft = 4.0f;
+        bool ended = false;
+        for (int tick = 0; tick < 24; ++tick, link.Tick())
+            for (const double alpha : kFrames)
+            {
+                client.DrawFrame(alpha);
+                const double since = client.Clock(alpha).Seconds() - crossedAt;
+                const float body = client.TurnedOff(alpha);
+                const float view = AngleBetween(client.Lean().Turn, Quatf::Identity());
+                EXPECT_LE(body, bodyLeft + 1.0e-3f) << since;
+                EXPECT_LE(view, viewLeft + 1.0e-3f) << since;
+                bodyLeft = body;
+                viewLeft = view;
+                ended = since >= kRightingSeconds;
+                EXPECT_EQ(client.StandsUpright(alpha), ended) << since;
+                EXPECT_EQ(SameBits(client.Drawn(client.Pack, alpha), PlacedPoseOf(client.Entities(), client.Pack, alpha)),
+                          ended)
+                    << since;
+                EXPECT_EQ(client.Lean().IsSettled(), ended) << since;
+            }
+        EXPECT_TRUE(ended);
+        EXPECT_EQ(client.Following(), 0u);
+    }
 
     Transform3f ASecondLink() { return Aperture(Vec3d(7.0f, 3.0f, -2.0f), 70.0f, 25.0f, 15.0f); }
 }
@@ -307,31 +337,7 @@ TEST(MirroredRighting, ItTurnsUprightWithoutTurningBackAndEndsOnTheUprightPoseEx
         SCOPED_TRACE(passage);
         Machines link(passage);
         link.TickUntilDrawn(1);
-        Mirror& client = link.Client;
-        const double startedAt = client.Traveller::Clock(kFrames[0]).Seconds();
-        float bodyLeft = 4.0f;
-        float viewLeft = 4.0f;
-        bool ended = false;
-        for (int tick = 0; tick < 24; ++tick, link.Tick())
-            for (const double alpha : kFrames)
-            {
-                client.DrawFrame(alpha);
-                const double since = client.Traveller::Clock(alpha).Seconds() - startedAt;
-                const float body = client.TurnedOff(alpha);
-                const float view = AngleBetween(client.Lean().Turn, Quatf::Identity());
-                EXPECT_LE(body, bodyLeft + 1.0e-3f) << since;
-                EXPECT_LE(view, viewLeft + 1.0e-3f) << since;
-                bodyLeft = body;
-                viewLeft = view;
-                ended = since >= kRightingSeconds;
-                EXPECT_EQ(client.StandsUpright(alpha), ended) << since;
-                EXPECT_EQ(SameBits(client.Drawn(client.Pack, alpha), PlacedPoseOf(client.Entities(), client.Pack, alpha)),
-                          ended)
-                    << since;
-                EXPECT_EQ(client.Lean().IsSettled(), ended) << since;
-            }
-        EXPECT_TRUE(ended);
-        EXPECT_EQ(client.Following(), 0u);
+        ExpectTurnsUprightOnce(link, link.Client.Clock(0.0).Seconds());
     }
 }
 
@@ -422,43 +428,214 @@ TEST(MirroredRighting, WhatIsNotOneTiltedCrossingFurtherStandsAtOnce)
 
 TEST(MirroredRighting, ASecondTiltedCrossingGoesOnFromWhatIsDrawn)
 {
-    // The two drawn past in frames of their own, and in one frame that ran both ticks.
-    for (const bool inOneFrame : { false, true })
+    Machines link(FloorToWall(), 5.0f);
+    link.TickUntilDrawn(0);
+    for (int tick = 0; tick < 4; ++tick)
+        link.Tick();
+    Mirror& client = link.Client;
+    link.Tick([&] { link.Authority.TickThrough(link.Authority.Door().AToB, 0.5f); });
+    for (int tick = 0; tick < 5; ++tick)
+        link.Tick();
+    link.Tick([&] { link.Authority.TickThrough(ASecondLink(), 0.5f); });
+    Quatf body;
+    Vec3d pack;
+    Transform3f view;
+    while (client.Serial() != 2)
     {
-        SCOPED_TRACE(inOneFrame);
+        client.DrawFrame(1.0);
+        body = client.Drawn(client.Pawn, 1.0).Rotation;
+        pack = client.DrawnOffBody(client.Pack, 1.0);
+        view = client.ViewOffBody(1.0);
+        link.Tick();
+    }
+    client.DrawFrame(0.0);
+    const Quatf through = ASecondLink().Rotation;
+    EXPECT_LT(AngleBetween(client.Drawn(client.Pawn, 0.0).Rotation, through * body), 2.0f * kWireRadians);
+    ExpectSameView(client.ViewOffBody(0.0),
+                   { through.RotateVector(view.Position), through * view.Rotation, Vec3d::One() }, 5.0e-3f,
+                   2.0f * kWireRadians);
+    EXPECT_LT((client.DrawnOffBody(client.Pack, 0.0) - through.RotateVector(pack)).Magnitude(), 5.0e-3f);
+    EXPECT_EQ(client.Following(), 2u);
+    EXPECT_EQ(RelocationSerialOf(client.Entities(), client.Pack), 0u) << "the pack is told of neither";
+}
+
+TEST(MirroredRighting, TwoCrossingsDrawnPastInOneFrameLeaveWhatFramesOfTheirOwnWould)
+{
+    Machines everyTick(FloorToWall(), 5.0f);
+    Machines oneFrame(FloorToWall(), 5.0f);
+    for (Machines* link : { &everyTick, &oneFrame })
+    {
+        link->TickUntilDrawn(0);
+        for (int tick = 0; tick < 4; ++tick)
+            link->Tick();
+        link->Client.DrawFrame(1.0);
+        link->Tick([&] { link->Authority.TickThrough(link->Authority.Door().AToB, 0.5f); });
+        link->Tick([&] { link->Authority.TickThrough(ASecondLink(), 0.5f); });
+        while (link->Client.Serial() != 2)
+        {
+            if (link == &everyTick || link->Client.Serial() == 0)
+                link->Client.DrawFrame(1.0);
+            link->Tick();
+        }
+        link->Client.DrawFrame(0.0);
+        EXPECT_EQ(link->Client.Following(), 2u);
+        EXPECT_GT(link->Client.TurnedOff(0.0), 0.5f);
+    }
+    Mirror& expected = everyTick.Client;
+    Mirror& client = oneFrame.Client;
+    ExpectSameView(client.Drawn(client.Pawn, 0.0), expected.Drawn(expected.Pawn, 0.0), 1.0e-4f, 1.0e-3f);
+    ExpectSameView(client.Drawn(client.Pack, 0.0), expected.Drawn(expected.Pack, 0.0), 1.0e-4f, 1.0e-3f);
+    ExpectSameView(client.ViewOffBody(0.0), expected.ViewOffBody(0.0), 1.0e-4f, 1.0e-3f);
+}
+
+TEST(MirroredRighting, OneThatTurnedBeforeItsCrossingArrivedLiesAcrossTheWayItTurnedTo)
+{
+    Machines link(FloorToWall(), 5.0f);
+    link.TickUntilDrawn(0);
+    for (int tick = 0; tick < 4; ++tick)
+        link.Tick();
+    Mirror& client = link.Client;
+    client.DrawFrame(1.0);
+    const Quatf before = client.Drawn(client.Pawn, 1.0).Rotation;
+    const Transform3f door = link.Authority.Door().AToB;
+    link.Tick([&] { link.Authority.TickThrough(door, 0.5f); }, false);
+    const Quatf stoodUp = link.Authority.PawnRotation();
+    link.Tick([&] {
+        link.Authority.TurnBy(0.8f);
+        link.Authority.Tick();
+    });
+    link.TickUntilDrawn(1);
+    client.DrawFrame(0.0);
+
+    const Quatf turnedSince = link.Authority.PawnRotation() * stoodUp.Conjugate();
+    const Transform3f body = client.Drawn(client.Pawn, 0.0);
+    EXPECT_LT(AngleBetween(body.Rotation, turnedSince * door.Rotation * before), kWireRadians);
+    EXPECT_GT(AngleBetween(body.Rotation, door.Rotation * before), 0.5f);
+    ExpectSameView(client.Drawn(client.Pack, 0.0), body * Mirror::kPack, 1.0e-3f, 1.0e-3f);
+    ExpectSameView(client.ViewOffBody(0.0),
+                   { body.Rotation.RotateVector(Vec3d(0.0f, kEyeHeight, 0.0f)), body.Rotation, Vec3d::One() },
+                   kWireRadians, kWireRadians);
+    ExpectTurnsUprightOnce(link, client.Clock(0.0).Seconds());
+}
+
+TEST(MirroredRighting, OneHungFromSomethingOnThisMachineLeansWithItsParts)
+{
+    Machines link(FloorToWall(), 5.0f);
+    link.TickUntilDrawn(0);
+    Mirror& client = link.Client;
+    World& world = client.Entities();
+    const Transform3f deck{ Vec3d(3.0f, 0.0f, -1.0f), Quatf::FromAxisAngle(Vec3d::Up(), 1.3f), Vec3d::One() };
+    const EntityId ship = world.CreateEntity();
+    world.AddComponent(ship, LocalTransform{ deck });
+    world.AddComponent(ship, WorldTransform{ deck });
+    world.AddComponent(client.Pawn, Parent{ ship });
+    for (int tick = 0; tick < 4; ++tick)
+        link.Tick();
+    client.DrawFrame(1.0);
+    const Transform3f door = link.Authority.Door().AToB;
+    link.Tick([&] { link.Authority.TickThrough(door, 0.5f); });
+    link.TickUntilDrawn(1);
+    client.DrawFrame(0.0);
+    const Transform3f body = client.Drawn(client.Pawn, 0.0);
+    EXPECT_GT(client.TurnedOff(0.0), 1.0f);
+    ExpectSameView(client.Drawn(client.Pack, 0.0), body * Mirror::kPack, 1.0e-3f, 1.0e-3f);
+
+    for (int tick = 0; tick < 5; ++tick)
+        link.Tick();
+    link.Tick([&] { link.Authority.TickThrough(ASecondLink(), 0.5f); });
+    link.TickUntilDrawn(2);
+    client.DrawFrame(0.0);
+    EXPECT_EQ(client.Following(), 2u) << "and both go on through the next";
+}
+
+TEST(MirroredRighting, ABodyAndItsPartsLeanTogetherOrNotAtAll)
+{
+    for (const std::size_t roomLeft : { 2u, 1u })
+    {
+        SCOPED_TRACE(roomLeft);
         Machines link(FloorToWall(), 5.0f);
         link.TickUntilDrawn(0);
-        for (int tick = 0; tick < 4; ++tick)
-            link.Tick();
         Mirror& client = link.Client;
-        client.DrawFrame(1.0);
-        Quatf body = client.Drawn(client.Pawn, 1.0).Rotation;
-        Vec3d pack = client.DrawnOffBody(client.Pack, 1.0);
-        Transform3f view = client.ViewOffBody(1.0);
+        const std::vector<EntityId> others =
+            AddDrawnBodies(client.Entities(), PresentationLeans::kMostBodies - roomLeft);
+        link.Tick();
         const Transform3f door = link.Authority.Door().AToB;
+        for (const EntityId body : others)
+            RelocateStandingUp(client.Entities(), body, door);
         link.Tick([&] { link.Authority.TickThrough(door, 0.5f); });
-        for (int tick = 0; tick < (inOneFrame ? 0 : 5); ++tick)
-            link.Tick();
-        link.Tick([&] { link.Authority.TickThrough(ASecondLink(), 0.5f); });
-        while (client.Serial() != 2)
-        {
-            if (!inOneFrame || client.Serial() == 0)
-            {
-                client.DrawFrame(1.0);
-                body = client.Drawn(client.Pawn, 1.0).Rotation;
-                pack = client.DrawnOffBody(client.Pack, 1.0);
-                view = client.ViewOffBody(1.0);
-            }
-            link.Tick();
-        }
-        client.DrawFrame(0.0);
-        const Quatf through = inOneFrame ? ASecondLink().Rotation * door.Rotation : ASecondLink().Rotation;
-        EXPECT_LT(AngleBetween(client.Drawn(client.Pawn, 0.0).Rotation, through * body), 2.0f * kWireRadians);
-        ExpectSameView(client.ViewOffBody(0.0),
-                       { through.RotateVector(view.Position), through * view.Rotation, Vec3d::One() }, 5.0e-3f,
-                       2.0f * kWireRadians);
-        EXPECT_LT((client.DrawnOffBody(client.Pack, 0.0) - through.RotateVector(pack)).Magnitude(), 5.0e-3f);
-        EXPECT_EQ(client.Following(), 2u);
+        link.TickUntilDrawn(1);
+        client.DrawFrame(0.5);
+
+        const bool bothFit = roomLeft == 2;
+        EXPECT_EQ(HasLean(client.Entities(), client.Pawn), bothFit);
+        EXPECT_EQ(HasLean(client.Entities(), client.Pack), bothFit);
+        EXPECT_EQ(client.Following(), bothFit ? PresentationLeans::kMostBodies : others.size());
+    }
+}
+
+TEST(MirroredRighting, OneTakenOverToPredictMidLeanGoesOnTurningUpright)
+{
+    Machines link(FloorToWall());
+    link.TickUntilDrawn(1);
+    Mirror& client = link.Client;
+    const double crossedAt = client.Clock(0.0).Seconds();
+    for (int tick = 0; tick < 4; ++tick)
+    {
+        client.DrawFrame(0.5);
+        link.Tick();
+    }
+    client.Prediction.SetPredicted(client.Pawn);
+    ExpectTurnsUprightOnce(link, crossedAt);
+    EXPECT_EQ(client.Interpolation.TrackedCount(), 0u) << "and it was handed over";
+}
+
+TEST(MirroredRighting, OneNoLongerPredictedMidLeanGoesOnTurningUpright)
+{
+    Machines link(FloorToWall(), 5.0f);
+    link.TickUntilDrawn(0);
+    Mirror& client = link.Client;
+    client.Prediction.SetPredicted(client.Pawn);
+    link.Tick();
+    client.DrawFrame(0.5);
+
+    const double crossedAt = client.Clock(1.5).Seconds();
+    const Transform3f door = link.Authority.Door().AToB;
+    client.RelocateThrough(door, 0.5f);
+    link.Tick([&] { link.Authority.TickThrough(door, 0.5f); });
+    for (int tick = 0; tick < 4; ++tick)
+    {
+        client.DrawFrame(0.75);
+        link.Tick();
+    }
+    EXPECT_GT(client.TurnedOff(0.75), 0.5f);
+    client.Prediction.SetPredicted(EntityId{});
+    ExpectTurnsUprightOnce(link, crossedAt);
+    EXPECT_EQ(client.Interpolation.TrackedCount(), 1u) << "and it is a mirror";
+    EXPECT_EQ(client.Serial(), 1u);
+}
+
+// A quantised turn is off unit length, and what a peer sends need not be near it.
+TEST(MirroredRighting, ATurnThatIsNotUnitLengthLeansTheBodyAsTheUnitOneDoes)
+{
+    const MirroredCrossing sent{ .Entity = {},
+                                 .Serial = 1,
+                                 .LeanTurn = Quatf::FromPitchYawRoll(1.2f, 0.4f, -0.3f),
+                                 .RotationBefore = Quatf::FromAxisAngle(Vec3d::Up(), 0.5f),
+                                 .RotationAfter = Quatf::FromAxisAngle(Vec3d::Up(), 2.0f),
+                                 .Tick = 3 };
+    const TimedCrossing unit = TimedCrossingOf(sent, kDt);
+    for (const float length : { 0.5f, 0.9995f, 1.0005f, 1.9f })
+    {
+        SCOPED_TRACE(length);
+        MirroredCrossing scaled = sent;
+        scaled.LeanTurn = sent.LeanTurn * length;
+        const BodyCrossing crossing = TimedCrossingOf(scaled, kDt).Crossing;
+        EXPECT_NEAR(crossing.MappingRotation.Length(), 1.0f, 1.0e-6f);
+        EXPECT_LT(AngleBetween(crossing.MappingRotation, unit.Crossing.MappingRotation), 1.0e-3f);
+        const PoseLean lean = LeanAfterCrossing(crossing, Transform3f::Identity(), PoseLean{});
+        EXPECT_NEAR(lean.Turn.Length(), 1.0f, 1.0e-6f);
+        EXPECT_LT(AngleBetween(lean.Turn, sent.LeanTurn), 1.0e-3f);
+        EXPECT_EQ(lean.Offset, Vec3d::Zero());
     }
 }
 
@@ -542,13 +719,14 @@ TEST(MirroredRighting, TheTurnIsSentOnceAndCostsSixBytes)
     const ReplicationLayout layout = EngineLayout();
     const ReplicatedComponent& serial = *layout.Find(ResolveComponentTypeId<RelocationSerial>());
     ASSERT_EQ(serial.Fields.size(), 2u);
-    constexpr std::size_t kMask = 2;
-    constexpr std::size_t kCount = 32;
-    constexpr std::size_t kTurn = 48;
+    const std::size_t mask = serial.Fields.size();
+    constexpr std::size_t kCount = 8 * sizeof(RelocationSerial::Value);
+    constexpr std::size_t kTurn = 4 * kNetRotationBits;
+    static_assert(kTurn == 6 * 8);
     const RelocationSerial value;
     const std::span<const std::byte> bytes(reinterpret_cast<const std::byte*>(&value), sizeof(value));
-    EXPECT_EQ(ReplicationEncodedComponentBits(serial, bytes, 0b01, {}), kMask + kCount) << "a jump after a jump";
-    EXPECT_EQ(ReplicationEncodedComponentBits(serial, bytes, 0b11, {}), kMask + kCount + kTurn) << "a tilted crossing";
+    EXPECT_EQ(ReplicationEncodedComponentBits(serial, bytes, 0b01, {}), mask + kCount) << "a jump after a jump";
+    EXPECT_EQ(ReplicationEncodedComponentBits(serial, bytes, 0b11, {}), mask + kCount + kTurn) << "a tilted crossing";
 
     // Once it is acknowledged, a snapshot of the body says no more of it.
     Machines link(FloorToWall());
@@ -556,10 +734,10 @@ TEST(MirroredRighting, TheTurnIsSentOnceAndCostsSixBytes)
     link.Tick();
     const auto moving = link.Bytes.back().size();
     EXPECT_LT(moving, link.Bytes.front().size());
-    std::size_t crossed = 0;
-    for (const std::vector<std::byte>& sent : link.Bytes)
-        crossed = &sent == &link.Bytes.front() ? 0 : std::max(crossed, sent.size());
-    EXPECT_GT(crossed, moving);
+    std::size_t largestSinceSeeded = 0;
+    for (const std::vector<std::byte>& sent : std::span(link.Bytes).subspan(1))
+        largestSinceSeeded = std::max(largestSinceSeeded, sent.size());
+    EXPECT_GT(largestSinceSeeded, moving) << "the one with the crossing";
 }
 
 TEST(MirroredRighting, TheTurnToldOfIsNeverOlderThanItsSerial)

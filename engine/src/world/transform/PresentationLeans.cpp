@@ -12,6 +12,7 @@
 #include <world/transform/TransformPropagation.h>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace
@@ -24,6 +25,15 @@ bool IsRighting(const World& world, EntityId entity)
     const WorldTransformHistory* history =
         world.IsAlive(entity) ? world.TryGetIfRegistered<WorldTransformHistory>(entity) : nullptr;
     return history != nullptr && history->Stance == DrawnStance::Righting;
+}
+
+// What the first relocation of `relocations` moved.
+std::span<const FrameRelocation> FirstGroupOf(std::span<const FrameRelocation> relocations)
+{
+    const auto next = std::ranges::find_if(relocations.subspan(1), [](const FrameRelocation& relocation) {
+        return relocation.Entity == relocation.Root;
+    });
+    return { relocations.begin(), next };
 }
 
 bool AnyKeptStandingThroughTiltedLink(const World& world)
@@ -56,16 +66,21 @@ bool IsDrawnPastAJumpNotFollowed(const World& world, EntityId body, const WorldT
 void PresentationLeans::Advance(World& world, const PresentationTime& now, double duration)
 {
     const FrameRelocations* relocations = std::as_const(world).TryGetResource<FrameRelocations>();
+    // First, since the snap that draws a mirrored body past a crossing ended the righting it goes on from.
     if (relocations != nullptr)
-        ResumeThoseCrossingAgain(world, relocations->Mirrored());
+        KeepLeansOfThoseCrossingAgain(world, relocations->Mirrored());
     // A snap, a rest and a history lost and added again all end the righting on the component.
     DropThoseNotRighting(world);
     if (duration > 0.0 && relocations != nullptr)
     {
-        for (const FrameRelocation& relocation : relocations->All())
-            FollowThrough(world, relocation, now, duration);
+        for (std::span<const FrameRelocation> left = relocations->All(); !left.empty();)
+        {
+            const std::span<const FrameRelocation> group = FirstGroupOf(left);
+            FollowRelocated(world, group, now, duration);
+            left = left.subspan(group.size());
+        }
         for (const MirroredCrossing& crossing : relocations->Mirrored())
-            FollowThrough(world, crossing, now, duration);
+            FollowMirrored(world, crossing, now, duration);
     }
 
     BodiesDrawnLeaning.clear();
@@ -95,26 +110,35 @@ void PresentationLeans::WriteLean(World& world, RightedBody& body, const Present
         EndRighting(history);
 }
 
-void PresentationLeans::FollowThrough(World& world, const FrameRelocation& relocation, const PresentationTime& now,
-                                      double duration)
+void PresentationLeans::FollowRelocated(World& world, std::span<const FrameRelocation> group,
+                                        const PresentationTime& now, double duration)
 {
-    RightedBody* body = WasKeptStandingThroughTiltedLink(relocation) ? FollowedOrStarted(world, relocation.Entity)
-                                                                     : Followed(relocation.Entity);
-    if (body != nullptr)
-        Queue(world, *body, TimedCrossingOf(relocation, now.DeltaSeconds), now, duration);
+    if (WasKeptStandingThroughTiltedLink(group.front()))
+    {
+        std::vector<EntityId> members(group.size());
+        std::ranges::transform(group, members.begin(), &FrameRelocation::Entity);
+        if (!FollowTogether(world, members))
+            return;
+    }
+    for (const FrameRelocation& relocation : group)
+        if (RightedBody* body = Followed(relocation.Entity))
+            Queue(world, *body, relocation.Root, TimedCrossingOf(relocation, now.DeltaSeconds), now, duration);
 }
 
-void PresentationLeans::FollowThrough(World& world, const MirroredCrossing& crossing, const PresentationTime& now,
-                                      double duration)
+void PresentationLeans::FollowMirrored(World& world, const MirroredCrossing& crossing, const PresentationTime& now,
+                                       double duration)
 {
     if (!world.IsAlive(crossing.Entity))
         return;
+    const std::vector<EntityId> members = RootAndDescendants(world, std::span(&crossing.Entity, 1));
+    if (!FollowTogether(world, members))
+        return;
     const Transform3f placed = PlacedPoseOf(world, crossing.Entity, now.Alpha);
     const Transform3f bodyFromWorld = InverseRigidMapping({ placed.Position, placed.Rotation, Vec3d::One() });
-    const TimedCrossing crossed = TimedCrossingOf(crossing, now.SimulationSeconds);
-    for (const EntityId member : RootAndDescendants(world, std::span(&crossing.Entity, 1)))
+    const TimedCrossing crossed = TimedCrossingOf(crossing, now.DeltaSeconds);
+    for (const EntityId member : members)
     {
-        RightedBody* body = FollowedOrStarted(world, member);
+        RightedBody* body = Followed(member);
         if (body == nullptr)
             continue;
         TimedCrossing carried = crossed;
@@ -125,33 +149,34 @@ void PresentationLeans::FollowThrough(World& world, const MirroredCrossing& cros
             // A part's own serial is not always told with its body's.
             carried.Serial = RelocationSerialOf(world, member);
         }
-        Queue(world, *body, carried, now, duration);
+        Queue(world, *body, crossing.Entity, carried, now, duration);
     }
 }
 
-void PresentationLeans::Queue(const World& world, RightedBody& body, const TimedCrossing& crossed,
+void PresentationLeans::Queue(const World& world, RightedBody& body, EntityId root, const TimedCrossing& crossed,
                               const PresentationTime& now, double duration)
 {
     const std::uint32_t drawnSerial = PlacedSampleOf(world, body.Entity, now.Alpha).Serial;
+    body.Root = root;
     body.Serial = crossed.Serial;
     if (!body.Follower.QueueCrossing(crossed, kBodysOwnPose, duration, drawnSerial))
         ++RefusedInAll;
 }
 
-void PresentationLeans::ResumeThoseCrossingAgain(World& world, std::span<const MirroredCrossing> crossings)
+void PresentationLeans::KeepLeansOfThoseCrossingAgain(World& world, std::span<const MirroredCrossing> crossings)
 {
     if (crossings.empty())
         return;
     for (const RightedBody& body : Bodies)
     {
-        const RightedBody* root = Followed(PresentationRootOf(world, body.Entity));
-        WorldTransformHistory* history =
-            world.IsAlive(body.Entity) ? world.TryGet<WorldTransformHistory>(body.Entity) : nullptr;
-        const bool crossesAgain = root != nullptr && std::ranges::any_of(crossings, [&](const MirroredCrossing& next) {
+        const RightedBody* root = Followed(body.Root);
+        if (root == nullptr || !world.HasComponent<WorldTransformHistory>(body.Entity))
+            continue;
+        const bool crossesAgain = std::ranges::any_of(crossings, [&](const MirroredCrossing& next) {
             return next.Entity == root->Entity && next.Serial == root->Serial + 1;
         });
-        if (history != nullptr && crossesAgain)
-            history->Stance = DrawnStance::Righting;
+        if (crossesAgain)
+            world.TryGet<WorldTransformHistory>(body.Entity)->Stance = DrawnStance::Righting;
     }
 }
 
@@ -161,19 +186,28 @@ PresentationLeans::RightedBody* PresentationLeans::Followed(EntityId entity)
     return followed != Bodies.end() ? &*followed : nullptr;
 }
 
-PresentationLeans::RightedBody* PresentationLeans::FollowedOrStarted(World& world, EntityId entity)
+bool PresentationLeans::FollowTogether(World& world, std::span<const EntityId> members)
 {
-    if (RightedBody* followed = Followed(entity))
-        return followed;
-    if (!world.IsAlive(entity) || !world.HasComponent<WorldTransformHistory>(entity))
-        return nullptr;
-    if (Bodies.size() == kMostBodies)
+    std::vector<EntityId> drawn;
+    std::ranges::copy_if(members, std::back_inserter(drawn),
+                         [&](EntityId member) { return world.HasComponent<WorldTransformHistory>(member); });
+    const auto toStart = std::ranges::count_if(drawn, [&](EntityId member) { return Followed(member) == nullptr; });
+    if (Bodies.size() + static_cast<std::size_t>(toStart) > kMostBodies)
     {
-        ++RefusedInAll;
-        return nullptr;
+        for (const EntityId member : drawn)
+            EndRighting(*world.TryGet<WorldTransformHistory>(member));
+        DropThoseNotRighting(world);
+        RefusedInAll += drawn.size();
+        return false;
     }
-    world.TryGet<WorldTransformHistory>(entity)->Stance = DrawnStance::Righting;
-    return &Bodies.emplace_back(RightedBody{ .Entity = entity, .Follower = {} });
+    for (const EntityId member : drawn)
+    {
+        if (Followed(member) != nullptr)
+            continue;
+        world.TryGet<WorldTransformHistory>(member)->Stance = DrawnStance::Righting;
+        Bodies.push_back(RightedBody{ .Entity = member, .Root = members.front(), .Follower = {} });
+    }
+    return true;
 }
 
 void PresentationLeans::ReportRefusals(Logger& log)

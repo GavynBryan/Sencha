@@ -71,6 +71,8 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
 struct FrameRelocation
 {
     EntityId Entity{};
+    // The root it moved with, itself for the root. A group is recorded together, its root first.
+    EntityId Root{};
     std::uint32_t Serial = 0;
     Transform3f Mapping = Transform3f::Identity();
     // What its pose went through: Mapping, unless it was kept standing.
@@ -91,9 +93,11 @@ struct MirroredCrossing
     std::uint32_t Serial = 0;
     // RelocationSerial::LeanTurn.
     Quatf LeanTurn = Quatf::Identity();
-    // The body's rotation as it is drawn last before the crossing and first past it.
+    // The body's rotation in the world as it is drawn last before the crossing and first past it.
     Quatf RotationBefore = Quatf::Identity();
     Quatf RotationAfter = Quatf::Identity();
+    // Written by RecordMirrored, as FrameRelocation's: the capture that first draws the body past it.
+    std::uint64_t Tick = 0;
 };
 
 class FrameRelocations
@@ -106,7 +110,11 @@ public:
         MostInAFrame = std::max(MostInAFrame, Entries.size());
     }
     // In the tick the body is first drawn past it.
-    void RecordMirrored(const MirroredCrossing& crossing) { MirroredEntries.push_back(crossing); }
+    void RecordMirrored(const MirroredCrossing& crossing)
+    {
+        MirroredEntries.push_back(crossing);
+        MirroredEntries.back().Tick = TicksRun + 1;
+    }
     void Clear()
     {
         Entries.clear();
@@ -135,8 +143,7 @@ private:
 
 // `relocation` as a pose drawn on the entity eases from it, on the simulation clock.
 [[nodiscard]] TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds);
-// The same of a mirrored one, which comes with no time and is taken to be made at `now`.
-[[nodiscard]] TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double now);
+[[nodiscard]] TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSeconds);
 
 // A body carried whole, as a crate is, has nothing to come upright from.
 [[nodiscard]] bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation);

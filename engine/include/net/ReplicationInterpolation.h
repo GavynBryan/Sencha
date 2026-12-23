@@ -163,12 +163,11 @@ public:
     struct PresentedPose
     {
         LocalTransform Pose;
-        std::uint32_t Serial = 0;
-        // RelocationSerial::LeanTurn at that serial.
-        Quatf LeanTurn = Quatf::Identity();
-        // Nothing before it was drawn from what the authority said.
-        bool FirstPresented = false;
+        RelocationSerial Serial;
+        // The first since the entity began to be tracked: what it is drawn at until then did not come from here.
+        bool FirstOfTrack = false;
     };
+    // Not const: it notes that the track has been presented.
     [[nodiscard]] std::optional<PresentedPose> Present(EntityId entity, std::uint64_t presentTick);
 
     // Everything currently tracked, into storage the caller keeps. Filling a
@@ -202,7 +201,7 @@ private:
     {
         std::uint64_t Tick = 0;
         LocalTransform Pose;
-        RelocationSerial Relocated;
+        RelocationSerial Serial;
         bool Filled = false;
     };
 
@@ -217,7 +216,7 @@ private:
         bool SeenAuthority = false;
         RelocationSerial AuthoritativeSerial{};
         bool SeenSerial = false;
-        bool Presented = false;
+        bool PresentedBefore = false;
     };
 
     std::unordered_map<EntityId, Track, EntityIdHash> Entities;
@@ -278,7 +277,6 @@ public:
 
 private:
     void HandToPrediction(World& world, EntityId entity);
-    static void Draw(World& world, EntityId entity, const ReplicationInterpolation::PresentedPose& presented);
 
     ReplicationInterpolation* Interpolation = nullptr;
     const ClientPrediction* Prediction = nullptr;

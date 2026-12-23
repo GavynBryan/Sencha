@@ -59,6 +59,21 @@ std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std:
                           .Time = now,
                           .Serial = serial };
 }
+
+// The crossing that made the rig's `serial`, from whatever this machine knows of it. `recorded` is its record, if any.
+std::optional<TimedCrossing> CrossingBehind(const World& world, const FrameRelocation* recorded, const PlacedView& view,
+                                            std::uint32_t serial, const Quatf& rigRotationBefore,
+                                            const Quatf& rigRotationDrawn, const CameraEffectClock& now)
+{
+    if (recorded != nullptr)
+        return TimedCrossingOf(*recorded, now.TickSeconds);
+    const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    if (const MirroredCrossing* mirrored =
+            relocations != nullptr ? relocations->FindMirrored(view.Rig, serial) : nullptr)
+        return TimedCrossingOf(*mirrored, now.TickSeconds);
+    return ToldCrossing(world, view.Rig, serial, rigRotationBefore,
+                        RigRotationAfterTilted(world, view.Rig, serial, view.Serial, rigRotationDrawn), now.Seconds());
+}
 } // namespace
 
 void ViewRighting::Clear()
@@ -163,11 +178,8 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         const bool drawnPast = !SerialBefore(view.Serial, next);
         if (record == nullptr && !drawnPast)
             return;
-        const MirroredCrossing* mirrored = relocations != nullptr ? relocations->FindMirrored(Rig, next) : nullptr;
-        const std::optional<TimedCrossing> crossed = record != nullptr ? TimedCrossingOf(*record, now.TickSeconds)
-            : mirrored != nullptr ? TimedCrossingOf(*mirrored, now.Seconds())
-            : ToldCrossing(world, Rig, next, rigRotation,
-                           RigRotationAfterTilted(world, Rig, next, view.Serial, place.RigRotation), now.Seconds());
+        const std::optional<TimedCrossing> crossed =
+            CrossingBehind(world, record, view, next, rigRotation, place.RigRotation, now);
         if (!crossed)
         {
             DropAndFollowFrom(serial);

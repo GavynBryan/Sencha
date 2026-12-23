@@ -1262,13 +1262,13 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
         const std::optional<ReplicationInterpolation::PresentedPose> presented = interpolation.Present(entity, tick);
         ASSERT_TRUE(presented.has_value());
         const Vec3d at = presented->Pose.Value.Position;
-        if (presented->Serial == 0)
+        if (presented->Serial.Value == 0)
             EXPECT_LT(at.X, 1.0f) << "tick " << tick << " drew the room's side past it";
         else
             EXPECT_GT(at.X, 39.0f) << "tick " << tick << " drew the hall's side before it";
-        EXPECT_EQ(presented->Serial, tick < 16 ? 0u : 1u) << tick;
+        EXPECT_EQ(presented->Serial.Value, tick < 16 ? 0u : 1u) << tick;
         const float yaw = YawAboutWorldUp(presented->Pose.Value.Rotation);
-        EXPECT_NEAR(yaw, presented->Serial == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
+        EXPECT_NEAR(yaw, presented->Serial.Value == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u);
 }

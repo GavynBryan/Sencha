@@ -147,7 +147,7 @@ void RequestTransformHistorySnap(World& world, EntityId entity)
         return;
     if (RelocationSerial* serial = world.TryGet<RelocationSerial>(entity))
     {
-        *serial = { .Value = serial->Value + 1 };
+        AdvanceRelocationSerial(*serial);
         history->State = HistoryState::SnappingCounted;
     }
 }

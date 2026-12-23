@@ -336,8 +336,9 @@ saved: a load is a discontinuity of its own.
 It is the one discontinuity signal: nothing else counts jumps.
 
 Beside the count it holds `LeanTurn`, the turn off standing that the crossing which made this value
-carried the body with ("Righting a mirrored body" below). Each thing that advances the count writes both,
-so a turn never stands beside a later serial.
+carried the body with ("Righting a mirrored body" below). `AdvanceRelocationSerial` is the one way the count
+moves on and writes both, and a client copies both from what it was sent, so a turn never stands beside a
+later serial.
 
 A move that places an entity rather than carrying it through a mapping (a
 spawn's placement, `CharacterMoverPool::SetPosition` for a debug or dock-clamp
@@ -403,7 +404,7 @@ is read.
 
 ## `FrameRelocations`
 
-A World resource listing the frame's relocations in order: entity, serial after, mapping,
+A World resource listing the frame's relocations in order: entity, the root it moved with, serial after, mapping,
 the pose's own mapping, the aim's rotation, the world pose before, tick fraction and tick. A consumer that wants
 to carry its own history across reads the mapping; one that only needs to reset compares
 serials and never reads it. The two mappings and the pose before say where a view carried
@@ -439,7 +440,7 @@ relocations the frame already reported, or the replay snaps the history
 instead.
 
 Beside them it keeps the frame's `MirroredCrossing`s ("Righting a mirrored body" below), at most one a
-tick for each mirrored body, emptied with the rest and in neither count. They say what a body is drawn
+tick for each mirrored body, with the same tick, emptied with the rest and in neither count. They say what a body is drawn
 as and nothing of a mapping, so what carries its own history across does not see them.
 
 ## Presenting
@@ -551,8 +552,10 @@ the next frame.
 (`LeanFollower::kMostCrossings`: the one eased and those waiting to be drawn past). Sixty-four is a
 chosen number, not a measured one: it fixes the storage, about 17 KB, and the work of a frame, and
 running out costs a body no more than its turn. A body with parts that keep their own history takes
-one for each. Past either the body stands upright at once, as with the setting at
-zero. It is counted (`Refused`) and logged once when a run of such frames starts and once when it
+one for each, and they have room together or not at all: a body that leaned while its pack hung upright beside it
+would look worse than neither leaning. That holds for one moved here and one mirrored, and for one already
+leaning that crosses again with a part there is no room for. Past either limit the body stands upright at
+once, as with the setting at zero. Each that does is counted (`Refused`) and logged once when a run of such frames starts and once when it
 ends. Nothing else is affected: what already leans goes on. A crossing the body is already drawn
 past takes no room, since only the last passed is eased from, so a frame that made any number of
 them, a camera's included, keeps the last.
@@ -587,14 +590,24 @@ What each machine knows of one crossing, and when:
 
 `ReplicationInterpolation` keeps the turn with each sample. When the serial it presents is the one after
 the serial drawn and its turn tilts, it records a `MirroredCrossing` in `FrameRelocations`, in the tick
-that snaps the history. That holds the turn and the body's rotation as drawn on either side, which give
+that snaps the history. That holds the turn and the body's rotation in the world as drawn on either side (a
+client may have hung the body from something of its own, whose space its pose is then in), which give
 back the mapping's rotation, so a view or a part still leaning from an earlier crossing is carried on.
 `PresentationLeans` reads it after the frame's ticks, so the snap is past and does not end the lean, and
 `ViewRighting` reads the same one for a camera on the body. From there both are what any other crossing
 is: `LeanFollower`, the same time, the same limits and the same report. The time is counted from the
-first frame the body is drawn past, which is all a client knows of it. Each part below the body with a
+tick whose capture first draws the body past, which is all a client knows of it. The body and the view read it from
+the one record, and it does not depend on the frame rate. Each part below the body with a
 history of its own is followed too, carried about the body's centre; finding them scans every `Parent`
 once for each crossing, as the relocation itself does.
+
+**Two sources for one turn.** An owner's view of a crossing it missed is righted from `RelocationTurns`, and
+everything else that is told of a crossing from `LeanTurn`. The two can differ by `LeanTurn`'s rounding, up to about
+0.06 degrees: the ring is sent whole and the turn beside the serial in 12 bits a component. Both stay.
+The ring carries commands and aims across a crossing, so it needs the mapping's own rotation and what turned the aim,
+for the last eight relocations, exactly; only the owner needs that, and at 256 bytes only the owner is sent it. The
+turn is one crossing's, about the body and not the world, and small enough for everyone. No view reads both for
+one crossing: a predicted pawn's crossing leaves no `MirroredCrossing`, and a mirror is not sent the ring.
 
 - **What gives none.** A serial more than one after the one drawn (two crossings between snapshots, or a
   teleport in the same one), and the first pose drawn from what the authority said: a client that joins,
@@ -607,6 +620,9 @@ once for each crossing, as the relocation itself does.
   That is with a tilted crossing and with the next move that is not one, and once in the first
   snapshot of anything drawn between ticks. A record that names the serial also has one more mask
   bit, which for a peer's own pawn is every snapshot that names the pawn. In memory it is 16 bytes beside the count.
+- **What it does to capacity.** Only seeding is dearer: one entity drawn between ticks with nothing else to send
+  is 35.6 bytes, 6 of them the turn, so a datagram seeds 32 where it would seed 38. One that sends its pose alone is
+  still 47 to a datagram, and one that moves costs the 12.4 bytes it did (`docs/plans/networking.md`, "Measured").
 
 ## The frame-wide discontinuity bus
 
