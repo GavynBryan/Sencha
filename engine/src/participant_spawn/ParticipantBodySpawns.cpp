@@ -56,7 +56,7 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
         restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities))
     {
-        root = RestoredRoot(*restored->Local, selected->Root);
+        root = RestoredRoot(*restored->Local, root);
         overlay = std::move(restored->Local->Overlay);
         restored->Local.reset();
         fromRestore = true;

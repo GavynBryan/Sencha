@@ -147,7 +147,8 @@ TEST(PlayerStart, ReturnToStartTurnsACharacterBackToTheStartsFacing)
                   Quatf::FromAxisAngle(Vec3d::Up(), kQuarter));
 
     // One whose rotation follows its aim, and one whose rotation is its own.
-    const EntityId aimer = w.Place(0x41, Vec3d(0.0f, -40.0f, 0.0f), false, false);
+    const EntityId aimer = w.Place(0x41, Vec3d(0.0f, -40.0f, 0.0f), false, false, StoragePartitionId::Default(),
+                                   Quatf::FromAxisAngle(Vec3d::Up(), 2.5f));
     world.AddComponent<LookOrientation>(aimer, LookOrientation{ .Yaw = 2.5f, .Pitch = 0.3f });
     world.AddComponent<AimFacing>(aimer);
     const EntityId walker = w.Place(0x42, Vec3d(0.0f, -40.0f, 0.0f), false, false, StoragePartitionId::Default(),
@@ -159,6 +160,8 @@ TEST(PlayerStart, ReturnToStartTurnsACharacterBackToTheStartsFacing)
     const LookOrientation& look = *world.TryGet<LookOrientation>(aimer);
     EXPECT_NEAR(look.Yaw, kQuarter, 1e-5f) << "the aim is what turns a body that faces it";
     EXPECT_FLOAT_EQ(look.Pitch, 0.3f) << "only the heading is the start's";
+    EXPECT_NEAR(YawAboutWorldUp(world.TryGet<LocalTransform>(aimer)->Value.Rotation), kQuarter, 1e-5f)
+        << "the body turns with its aim at once, not at the next tick";
     EXPECT_NEAR(YawAboutWorldUp(world.TryGet<LocalTransform>(walker)->Value.Rotation), kQuarter, 1e-5f);
 }
 
@@ -166,8 +169,8 @@ TEST(PlayerStart, AStartTiltedByItsDesignerStillStandsAPlayerUpright)
 {
     StartWorld w;
     constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
-    const Quatf tilted =
-        Quatf::FromAxisAngle(Vec3d::Up(), kQuarter) * Quatf::FromAxisAngle(Vec3d::Right(), std::numbers::pi_v<float> / 6.0f);
+    const Quatf tilted = Quatf::FromAxisAngle(Vec3d::Up(), kQuarter)
+        * Quatf::FromAxisAngle(Vec3d::Right(), std::numbers::pi_v<float> / 6.0f);
     (void)w.Place(0x01, Vec3d(2.0f, 1.0f, 3.0f), true, true, StoragePartitionId::Default(), tilted);
 
     const EntityId walker = w.Place(0x41, Vec3d(0.0f, -40.0f, 0.0f), false, false);
