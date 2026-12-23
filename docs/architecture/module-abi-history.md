@@ -3894,6 +3894,13 @@ format changes.
 
 ## v206
 
+**What is inside a sensor is remembered while its zone sleeps.** `SensorOverlaps` gains `SuspendIf` and
+`AnnouncedPairs` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
+is still inside when the zone wakes, or when the sensor's own zone comes back after it unloaded, publishes Stay and not a
+second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked format changes.
+
+## v207
+
 **The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
 `spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
 `GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes

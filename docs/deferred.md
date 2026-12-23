@@ -3636,3 +3636,20 @@ described in `docs/navigation/runtime.md`, "Agents".
   many sounds is undecided until somebody has listened to one.
 - **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
 - **Consumer:** Loss Function's open areas with halls beside them.
+
+## Crossings no sensor sees
+
+- **What:** a response that counts up on Enter and down on Exit ends one high in three
+  cases. An occupant leaves on the last tick before the sensor's zone sleeps or unloads. It
+  leaves while that zone sleeps. Or its own zone unloads and returns while the sensor's
+  stays, and it enters again.
+- **Where:** `SensorOverlaps::SuspendIf` and `SensorOverlapSystem` drop the first two
+  without an Exit, as a load does for a body that arrives away from its plate. The third
+  pair dies with its occupant's entity; `RecordOccupancy`
+  (`engine/src/zone/ZoneStateMemory.cpp`) drops a seed awaiting an occupant that is not there.
+- **Undecided:** whether something that was seen inside and is found gone publishes Exit,
+  also after a load, and how long a sensor waits for an occupant whose zone is unloaded.
+  Both change what a level hears, so the owner decides.
+- **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
+  another zone.
+- **Consumer:** counting plates and doors that a body holds open.

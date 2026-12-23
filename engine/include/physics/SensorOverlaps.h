@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <vector>
 
@@ -63,15 +64,31 @@ public:
     void ForgetPairsIf(Predicate&& predicate)
     {
         std::erase_if(Active, predicate);
-        ForgetOccurrencesIf(predicate);
-    }
-
-    // Leaves the pairs: what is inside stays known until its entities are gone.
-    template<class Predicate>
-    void ForgetOccurrencesIf(Predicate&& predicate)
-    {
         std::erase_if(Observed, [&](const Observation& observation) { return predicate(observation.Pair); });
         std::erase_if(Published, [&](const SensorOccurrence& occurrence) { return predicate(occurrence.Pair); });
+    }
+
+    // The pairs fixed logic has heard enter. It hears the published sample on the next tick.
+    [[nodiscard]] auto AnnouncedPairs() const
+    {
+        return Active | std::views::filter([this](SensorPair pair) { return !JustEntered(pair); });
+    }
+
+    // Forgets the pairs, but keeps each announced one as a seed, so that it does not enter again.
+    // A seed past the capacity is refused and counted.
+    template<class Predicate>
+    void SuspendIf(Predicate&& predicate)
+    {
+        for (const SensorPair& pair : AnnouncedPairs())
+        {
+            if (!predicate(pair))
+                continue;
+            if (HasRoomForASeed())
+                Seed(pair);
+            else
+                ++RefusedSeeds;
+        }
+        ForgetPairsIf(predicate);
     }
 
     // Seeds wait here until both ends are alive; past the capacity they are refused and counted.
@@ -104,6 +121,9 @@ private:
         SensorPair Pair;
         bool Occupied;
     };
+
+    [[nodiscard]] bool JustEntered(SensorPair pair) const;
+    [[nodiscard]] bool HasRoomForASeed() const { return AwaitedSeeds.size() + Seeded.size() < Limit; }
 
     SensorQueryCounts Queries;
     std::size_t Limit;
