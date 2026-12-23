@@ -1,5 +1,6 @@
 #pragma once
 
+#include <assets/cook/SourceRoots.h>
 #include <assets/material/MaterialFormat.h>
 #include <assets/static_mesh/MeshGeometry.h>
 #include <core/assets/AssetRef.h>
@@ -13,7 +14,7 @@
 
 class LoggingProvider;
 
-// The meshes and materials under one content root, each read from disk once. One table serves a
+// The meshes and materials of one content root and the engine's, each read from disk once. One table serves a
 // whole cook, every zone of a world included. Owner thread only.
 class CookSourceFiles
 {
@@ -31,7 +32,11 @@ public:
     [[nodiscard]] bool IsDecal(const AssetRef& material);
 
 private:
+    // The content root's own file, else the engine's; empty when neither has it.
+    [[nodiscard]] std::filesystem::path FileOf(std::string_view assetPath) const;
+
     std::filesystem::path AssetsRoot;
+    SourceRoots Sources;
     LoggingProvider& Logging;
     std::unordered_map<std::string, std::shared_ptr<const MeshGeometry>> Meshes;
     std::unordered_map<std::string, std::optional<MaterialDescription>> Materials;

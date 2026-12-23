@@ -1,7 +1,5 @@
 #include "CookSourceFiles.h"
 
-#include "DocumentCookPaths.h"
-
 #include <assets/material/MaterialLoader.h>
 #include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetPath.h>
@@ -10,8 +8,15 @@
 #include <utility>
 
 CookSourceFiles::CookSourceFiles(std::filesystem::path assetsRoot, LoggingProvider& logging)
-    : AssetsRoot(std::move(assetsRoot)), Logging(logging)
+    : AssetsRoot(std::move(assetsRoot)), Sources(AssetsRoot), Logging(logging)
 {
+}
+
+std::filesystem::path CookSourceFiles::FileOf(std::string_view assetPath) const
+{
+    const std::string relative(ContentRelativePath(assetPath));
+    const std::filesystem::path authored = Sources.Find(relative);
+    return authored.empty() ? Sources.Find(".cooked/" + relative) : authored;
 }
 
 std::shared_ptr<const MeshGeometry> CookSourceFiles::FindMesh(std::string_view assetPath)
@@ -21,7 +26,7 @@ std::shared_ptr<const MeshGeometry> CookSourceFiles::FindMesh(std::string_view a
         return at->second;
     auto geometry = std::make_shared<MeshGeometry>();
     std::string error;
-    if (LoadMeshFromFile(CookAssetFilePath(AssetsRoot, assetPath), *geometry, &error))
+    if (LoadMeshFromFile(FileOf(assetPath), *geometry, &error))
         at->second = std::move(geometry);
     else
         Logging.GetLogger<CookSourceFiles>().Error("could not read mesh '{}': {}", assetPath, error);
@@ -33,7 +38,7 @@ const MaterialDescription* CookSourceFiles::FindMaterial(const AssetRef& materia
     const auto [at, added] = Materials.try_emplace(material.Path);
     MaterialDescription description;
     if (added && !material.Path.empty()
-        && LoadMaterialFromFile((AssetsRoot / ContentRelativePath(material.Path)).generic_string(), description))
+        && LoadMaterialFromFile(FileOf(material.Path).generic_string(), description))
         at->second = std::move(description);
     return at->second.has_value() ? &*at->second : nullptr;
 }

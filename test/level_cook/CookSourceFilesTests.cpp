@@ -1,5 +1,7 @@
 #include "LevelWithMeshesFixture.h"
 
+#include "../support/ScopedEnv.h"
+
 #include "document/CookSourceFiles.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentCookSnapshot.h"
@@ -52,4 +54,22 @@ TEST_F(CookSourceFilesTest, EveryPlacedCopyAndEveryCollectionShareOneReading)
     const std::vector<LightmapPlacement>& placements = input->Snapshot().Placements;
     ASSERT_EQ(placements.size(), 2u);
     EXPECT_EQ(placements[0].Geometry, placements[1].Geometry);
+}
+
+TEST_F(CookSourceFilesTest, WhatTheProjectLacksIsReadFromTheEnginesContent)
+{
+    const std::filesystem::path project = Root;
+    const std::filesystem::path engine = project.string() + "_engine";
+    Root = engine;
+    WriteText("materials/shipped.smat", R"({ "version": 2, "alpha_mode": "decal" })");
+    WriteText("materials/plain.smat", R"({ "version": 2, "alpha_mode": "decal" })");
+    WriteMesh("meshes/shipped.smesh", TriangleDrawnBySections(1));
+    Root = project;
+    const ScopedEnv engineRoot("SENCHA_ENGINE_CONTENT", engine.string().c_str());
+
+    CookSourceFiles files(Root, Logging);
+    EXPECT_TRUE(files.IsDecal({ AssetType::Material, "asset://materials/shipped.smat" }));
+    EXPECT_NE(files.FindMesh("asset://meshes/shipped.smesh"), nullptr);
+    EXPECT_FALSE(files.IsDecal(kPlain)) << "the project's own file comes first";
+    std::filesystem::remove_all(engine);
 }
