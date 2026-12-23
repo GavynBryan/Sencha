@@ -528,20 +528,6 @@ do the work and delete the entry.
   share a name but not their rules, or the authored-UI hot reload work touching
   how blobs are named.
 
-## Upright placements snapped on a slope
-
-- **What:** with snapping on, an upright placement on a ramp, or on a fixed ball
-  or capsule, keeps the height the pointer met while it snaps to the side, so it
-  can float above the surface or sink into it. One that aligns to the surface is
-  moved back onto it.
-- **Where:** `SiteStandingOn`
-  (`editor/level_editor/src/document/placement/PlacementResolver.cpp`) calls
-  `MovedBackOntoSurface` only for the aligned stance.
-- **Why not now:** it changes where existing placements and chain ends land, which
-  is the owner's choice.
-- **Trigger:** the owner asking for it, or the next change to how upright
-  placements snap.
-
 ## A trigger pulled and released inside one frame
 
 - **What:** a gamepad trigger bound as a button is judged against its threshold

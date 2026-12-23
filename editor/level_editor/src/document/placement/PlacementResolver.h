@@ -29,7 +29,7 @@ struct PlacementLanding
                                                              const GridSettings& grid, PlacementStance stance);
 
 // As SiteOnBrushOrGrid, but a body nearer than the brush wins. The point snaps to the
-// grid there too, except on a dynamic body, or on a round one the placement aligns to.
+// grid there too, except on a dynamic body or a round one.
 [[nodiscard]] std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking,
                                                                  const EditorViewport& viewport, Vec2d pixel,
                                                                  const EditorScene& scene, const GridSettings& grid,

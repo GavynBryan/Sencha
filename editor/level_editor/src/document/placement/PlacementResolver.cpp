@@ -9,15 +9,11 @@
 
 namespace
 {
-Vec3d SnappedToGrid(const SurfaceHit& surface, const GridSettings& grid)
-{
-    return GridThrough(GridForAxis(surface.Normal), surface.Point, grid).Snap(surface.Point);
-}
-
-// Snapping can take a point off a slope. This moves it back, straight along the grid plane's normal.
-Vec3d MovedBackOntoSurface(const SurfaceHit& surface, Vec3d snapped)
+// Snapping can take a point off a slope, so it is moved back, straight along the grid plane's normal.
+Vec3d SnappedAcrossSurface(const SurfaceHit& surface, const GridSettings& grid)
 {
     const GridPlane plane = GridForAxis(surface.Normal);
+    const Vec3d snapped = GridThrough(plane, surface.Point, grid).Snap(surface.Point);
     const Vec3d planeNormal = plane.AxisU.Cross(plane.AxisV);
     const float distance = (surface.Point - snapped).Dot(surface.Normal) / planeNormal.Dot(surface.Normal);
     return snapped + planeNormal * distance;
@@ -25,9 +21,7 @@ Vec3d MovedBackOntoSurface(const SurfaceHit& surface, Vec3d snapped)
 
 PlacementSite SiteStandingOn(const SurfaceHit& surface, Vec3d point, PlacementStance stance)
 {
-    if (stance == PlacementStance::Upright)
-        return UprightSite(point);
-    return SiteOnSurface(MovedBackOntoSurface(surface, point), surface.Normal);
+    return stance == PlacementStance::Upright ? UprightSite(point) : SiteOnSurface(point, surface.Normal);
 }
 
 bool HasRoundCollider(const EditorScene& scene, EntityId entity)
@@ -36,11 +30,10 @@ bool HasRoundCollider(const EditorScene& scene, EntityId entity)
     return collider != nullptr && collider->Shape.Type != CollisionShapeType::Box;
 }
 
-// A round body's normal holds only at the point that was hit, so what aligns to it must stay there.
-bool SnapsToGrid(const EditorScene& scene, EntityId body, PlacementStance stance)
+// A step to the side would leave a round body, whose normal holds only at the point that was hit.
+bool SnapsToGrid(const EditorScene& scene, EntityId body)
 {
-    const bool alignsToRoundBody = stance == PlacementStance::OutFromSurface && HasRoundCollider(scene, body);
-    return !IsDynamicBody(scene, body) && !alignsToRoundBody;
+    return !IsDynamicBody(scene, body) && !HasRoundCollider(scene, body);
 }
 } // namespace
 
@@ -49,7 +42,7 @@ std::optional<PlacementSite> SiteOnBrushOrGrid(const std::optional<SurfaceHit>& 
                                                PlacementStance stance)
 {
     if (surface.has_value())
-        return SiteStandingOn(*surface, SnappedToGrid(*surface, grid), stance);
+        return SiteStandingOn(*surface, SnappedAcrossSurface(*surface, grid), stance);
     if (gridPoint.has_value())
         return UprightSite(*gridPoint);
     return std::nullopt;
@@ -65,8 +58,7 @@ std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking
     {
         const SurfaceHit struck{ .Point = body->Point, .Normal = body->Normal, .Entity = body->Entity,
                                  .Distance = body->Distance };
-        const Vec3d point =
-            SnapsToGrid(scene, body->Entity, stance) ? SnappedToGrid(struck, grid) : struck.Point;
+        const Vec3d point = SnapsToGrid(scene, body->Entity) ? SnappedAcrossSurface(struck, grid) : struck.Point;
         return PlacementLanding{ .Site = SiteStandingOn(struck, point, stance), .On = body->Entity };
     }
     const std::optional<PlacementSite> site =

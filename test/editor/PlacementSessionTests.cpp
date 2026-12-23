@@ -180,18 +180,21 @@ TEST(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight
     EXPECT_NEAR(free->Point.Z, -0.81f, 1e-5f);
 }
 
-TEST(PlacementResolver, StoodOutFromASlopeItSnapsAcrossTheSlopeAndStaysOnIt)
+TEST(PlacementResolver, OnASlopeItSnapsAcrossTheSlopeAndStaysOnIt)
 {
     GridSettings grid;
     grid.Spacing = 0.5f;
     const SurfaceHit slope{ .Point = Vec3d(1.13f, 2.37f, -0.81f), .Normal = Vec3d(0.6f, 0.8f, 0.0f) };
-    const std::optional<PlacementSite> site =
-        SiteOnBrushOrGrid(slope, std::nullopt, grid, PlacementStance::OutFromSurface);
-    ASSERT_TRUE(site.has_value());
-    EXPECT_NEAR(site->Point.X, 1.0f, 1e-5f);
-    EXPECT_NEAR(site->Point.Z, -1.0f, 1e-5f);
-    EXPECT_NEAR((site->Point - slope.Point).Dot(slope.Normal), 0.0f, 1e-5f) << "it left the slope";
-    EXPECT_NEAR(site->Up.Dot(slope.Normal), 1.0f, 1e-5f);
+    for (const auto& [stance, up] : { std::pair(PlacementStance::Upright, Vec3d::Up()),
+                                      std::pair(PlacementStance::OutFromSurface, slope.Normal) })
+    {
+        const std::optional<PlacementSite> site = SiteOnBrushOrGrid(slope, std::nullopt, grid, stance);
+        ASSERT_TRUE(site.has_value());
+        EXPECT_NEAR(site->Point.X, 1.0f, 1e-5f);
+        EXPECT_NEAR(site->Point.Z, -1.0f, 1e-5f);
+        EXPECT_NEAR((site->Point - slope.Point).Dot(slope.Normal), 0.0f, 1e-5f) << "it left the slope";
+        EXPECT_NEAR(site->Up.Dot(up), 1.0f, 1e-5f);
+    }
 
     const std::optional<PlacementSite> offIt =
         SiteOnBrushOrGrid(std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::OutFromSurface);

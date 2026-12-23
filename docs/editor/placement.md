@@ -150,7 +150,7 @@ such setting: a chain runs from point to point.
 - **What counts as a surface:** a brush, or an entity's collider by its real
   shape. The grid is none, so over the grid a placement stands upright.
 - **On a slope** it snaps across on the working lattice and is then laid back on
-  the slope. Upright, it stays at the height the pointer met.
+  the slope, aligned or upright, so it neither floats nor sinks.
 - **On a ball or a capsule** it does not snap: it stays where the pointer met it,
   since a step to the side would leave the surface.
 - **Which way it faces** at yaw zero (`SiteOnSurface`) depends on the normal
