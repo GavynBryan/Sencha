@@ -19,7 +19,7 @@ struct WorldViewSettings
     bool ShowZoneGraph = false;
     // The open level's acoustics as its last cook left them: nodes, and the openings between them.
     bool ShowAcoustics = false;
-    // Where the views show each selected object being heard from, until another level opens. Never persisted.
+    // Where the views show each selected object being heard from. Forgotten with the open level. Never persisted.
     std::optional<Vec3d> ListenFrom;
     // Cutters drawn violet. Hidden, they still cut: hiding the entity is what
     // stops a cut. A cutter not drawn is not clicked either.

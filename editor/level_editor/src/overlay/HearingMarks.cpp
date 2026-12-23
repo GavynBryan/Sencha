@@ -97,7 +97,7 @@ private:
             Line(from, Sound, EditorTheme::AcousticOpen);
         if (const float behind = (route.Loss - byTurns).Decibels; behind >= kWorthSaying)
             Label(Vec3d::Lerp(from, Sound, 0.75f), EditorTheme::AcousticOpen,
-                  std::format("goes round, being behind it: \xE2\x88\x92{:.0f} dB", behind));
+                  std::format("for being behind it: \xE2\x88\x92{:.0f} dB", behind));
     }
 
     [[nodiscard]] std::string Summary(std::span<const AcousticArrival> arrivals) const
@@ -160,7 +160,7 @@ HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const Gamepla
             return { .Lines = {},
                      .Labels = { { .World = sound,
                                    .Color = EditorTheme::ProblemWarning,
-                                   .Text = std::format("Cannot say: the {} is outside the open level's acoustics", name) } } };
+                                   .Text = std::format("Cannot say: the {} is outside the open level or zone", name) } } };
     const std::span<const AcousticArrival> arrivals = query.Ask(sound, {});
     HearingWriter writer(query, sound, surfaces);
     writer.Write(arrivals);

@@ -309,20 +309,24 @@ void LevelWorkspace::ShowHearing()
     // More than this at once cannot be read.
     constexpr std::size_t kMostMarked = 8;
     const std::optional<Vec3d>& ear = Workspace->WorldView.ListenFrom;
-    const ReadAcoustics* read = Acoustics->Asked();
+    if (!ear)
+    {
+        HearingNote.clear();
+        return;
+    }
     const EditorScene& scene = Workspace->World.FocusDocument().GetScene();
     std::vector<Vec3d> sounds;
     for (const SelectableRef& ref : Workspace->Selection.GetSelection())
         if (const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr)
             sounds.push_back(sound->Position);
 
-    std::string note;
-    if (ear && sounds.empty())
-        note = "Listening from here: select an object to see how it is heard";
-    else if (ear && sounds.size() > kMostMarked)
-        note = std::format("Showing how the first {} of the selected objects are heard", kMostMarked);
-    SayWhenNew(std::move(note), NoticeTone::Info, HearingNote);
-    if (!ear || read == nullptr)
+    if (sounds.empty())
+        SayWhenNew("Listening from here: select an object to see how it is heard", NoticeTone::Info, HearingNote);
+    else if (sounds.size() > kMostMarked)
+        SayWhenNew(std::format("Showing how the first {} of the selected objects are heard", kMostMarked),
+                   NoticeTone::Info, HearingNote);
+    const ReadAcoustics* read = Acoustics->Asked();
+    if (read == nullptr)
         return;
 
     EditorOverlayState& overlay = Workspace->Interaction.Overlay;

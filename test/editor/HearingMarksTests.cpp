@@ -79,7 +79,7 @@ TEST_F(HearingMarksTest, ABlockedSoundShowsTheWallAndTheDoorwayWithWhatEachTakes
     ASSERT_NE(whole, nullptr);
     EXPECT_EQ(whole->World, sound);
     // To the wall, through it and on; then to the doorway and on.
-EXPECT_EQ(marks.Lines.size(), 5u);
+    EXPECT_EQ(marks.Lines.size(), 5u);
 }
 
 TEST_F(HearingMarksTest, BehindSomethingInTheSameRoomSaysWhatThatTakes)
@@ -89,7 +89,7 @@ TEST_F(HearingMarksTest, BehindSomethingInTheSameRoomSaysWhatThatTakes)
     level.AddSolid({ 4.6f, 0.0f, 4.6f }, { 5.4f, kHeight, 5.4f });
     Put(level);
     const HearingMarks marks = Marks({ 2.0f, 1.6f, 5.0f }, { 8.0f, 1.6f, 5.0f });
-    EXPECT_NE(LabelWith(marks, "goes round, being behind it: \xE2\x88\x92" "4 dB"), nullptr);
+    EXPECT_NE(LabelWith(marks, "for being behind it: \xE2\x88\x92" "4 dB"), nullptr);
 }
 
 TEST_F(HearingMarksTest, OutsideWhatWasCookedItSaysSoAndDrawsNothing)

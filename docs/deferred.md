@@ -3522,8 +3522,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Listening across a world's zones in Kyusu
 
-- **What:** Listen From Here asks the open zone's acoustics only. For a sound in the
-  next zone it says that it cannot say.
+- **What:** Listen From Here asks the open zone's acoustics only. For a sound
+  outside that zone's bounds it says that it cannot say, and one in a zone that overlaps
+  them is shown without that zone's own walls.
 - **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`),
   which reads one scene. `AcousticZones::Put` joins zones when it is given their docks.
 - **Fix:** read the cooked world once, put every zone it names with the docks

@@ -408,7 +408,7 @@ void EditorWorkspace::ToggleListening()
         WorldView.ListenFrom.reset();
         return;
     }
-    // Only its camera is anywhere: the others look along an axis.
+    // Only the perspective camera has a real position; the others look along an axis.
     for (const ViewportLayout::ViewportStorage& view : Layout.All())
         if (view->Orientation == ViewportOrientation::Perspective)
             WorldView.ListenFrom = view->Camera.Position;
