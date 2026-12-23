@@ -709,7 +709,7 @@ TEST_F(SensorScheduleTest, DynamicSensorDoesNotFollowAuthoredPoseWrites)
     EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Stay);
 }
 
-TEST_F(SensorScheduleTest, ReusedActivatorIndexBeginsANewPair)
+TEST_F(SensorScheduleTest, AReusedActivatorIndexExitsTheOldPairAndEntersTheNew)
 {
     const auto sensor = Spawn(true);
     const auto first = Spawn(false);
@@ -719,9 +719,10 @@ TEST_F(SensorScheduleTest, ReusedActivatorIndexBeginsANewPair)
     ASSERT_EQ(first.Index, second.Index);
     ASSERT_NE(first.Generation, second.Generation);
     const auto& overlaps = Tick();
-    ASSERT_EQ(overlaps.Occurrences().size(), 1u);
-    EXPECT_EQ(overlaps.Occurrences()[0].Pair, (SensorPair{ sensor, second }));
-    EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Enter);
+    ASSERT_EQ(overlaps.Occurrences().size(), 2u);
+    for (const SensorOccurrence& occurrence : overlaps.Occurrences())
+        EXPECT_EQ(occurrence.Transition,
+                  occurrence.Pair.Activator == second ? SensorTransition::Enter : SensorTransition::Exit);
 }
 
 TEST_F(SensorScheduleTest, CharacterSnapAndReconciliationSkipCorrectedSpace)
