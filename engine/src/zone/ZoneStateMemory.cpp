@@ -86,7 +86,8 @@ namespace
                     pairs.push_back(seed);
             };
             for (const SensorPair& pair : overlaps->Pairs())
-                take(pair);
+                if (!overlaps->JustEntered(pair))
+                    take(pair);
             for (const SensorPair& pair : overlaps->Seeds())
                 take(pair);
             const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();

@@ -57,14 +57,10 @@ void SensorOverlapSystem::ZoneResidency(ZoneResidencyContext& context)
         if (change.Kind != ZoneResidencyChangeKind::Detaching
             && !(change.Previous.Physics && !change.Current.Physics))
             continue;
-        const auto departing = [&](SensorPair pair) {
+        overlaps->SuspendIf([&](SensorPair pair) {
             return !context.Entities.IsAlive(pair.Sensor) || !context.Entities.IsAlive(pair.Activator)
                 || context.Entities.GetEntityPartition(pair.Sensor) == change.Partition
                 || context.Entities.GetEntityPartition(pair.Activator) == change.Partition;
-        };
-        if (change.Kind == ZoneResidencyChangeKind::Detaching)
-            overlaps->ForgetOccurrencesIf(departing);
-        else
-            overlaps->ForgetIf(departing);
+        });
     }
 }

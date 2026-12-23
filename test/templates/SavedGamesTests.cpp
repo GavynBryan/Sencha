@@ -2496,6 +2496,12 @@ namespace
         config.Runtime.StreamingLingerSeconds = 0.0;
     }
 
+    // A zone nobody is near is loaded without physics until its linger runs out.
+    void SleepBeforeUnloading(EngineConfig& config)
+    {
+        config.Runtime.StreamingLingerSeconds = 0.2;
+    }
+
     bool Resident(const Engine& engine, ZoneId zone)
     {
         const RuntimeZoneRecord* record = engine.World().FindZone(zone);
@@ -3758,7 +3764,7 @@ TEST(SavedGames, ThreeCratesOnThreeCountingPlatesReadThreeAfterTheirStreamedZone
                 stage = 5;
             }
         },
-        60.0, StreamBriskly);
+        60.0, SleepBeforeUnloading);
     ASSERT_EQ(stage, 5) << "the plates did not count their crates, or the zone did not stream out and back";
     EXPECT_EQ(first, 3);
     EXPECT_EQ(back, 3) << "the plates counted the crates already on them again when their zone came back";
