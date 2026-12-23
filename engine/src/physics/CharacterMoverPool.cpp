@@ -11,6 +11,7 @@
 #include <time/ActorTimeSystem.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/CapsuleReach.h>
 #include <physics/CharacterMover.h>
 #include <physics/CollisionProfiles.h>
 #include <physics/LocalCollisionSets.h>
@@ -21,6 +22,7 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <physics/components/CharacterMoverSuspended.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
@@ -47,7 +49,11 @@ LocalCollisionMotion MotionOf(const CharacterController& shape, const Vec3d& cen
                               const Vec3d& up)
 {
     const float radius = shape.Radius + ApertureTolerance::ClearHysteresis;
-    const Vec3d half(radius, radius + CapsuleHalfSegment(shape), radius);
+    const auto extentAlong = [&](const Vec3d& axis) {
+        return CapsuleReachAlong(axis, radius, CapsuleHalfSegment(shape), up);
+    };
+    const Vec3d half(extentAlong(Vec3d(1.0f, 0.0f, 0.0f)), extentAlong(Vec3d(0.0f, 1.0f, 0.0f)),
+                     extentAlong(Vec3d(0.0f, 0.0f, 1.0f)));
     const Aabb3d swept = Aabb3d::FromCenterHalfExtent(centre, half)
                              .ExpandedToInclude(Aabb3d::FromCenterHalfExtent(centre + travel, half));
     const CharacterProbe probe = CharacterProbeOf(shape);
@@ -253,6 +259,7 @@ void CharacterMoverPool::Reconcile(
             config.StepHeight = controllers[index].StepHeight;
             config.GroundSnapDistance = controllers[index].GroundSnapDistance;
             config.SkinWidth = controllers[index].SkinWidth;
+            config.Up = GravityOf(readOnly, entity).Up;
             config.Owner = entity;
             config.Collision = profiles.FilterOr(controllers[index].Profile, kCharacterCollision);
             state.Slots[slot].Shape = controllers[index];
@@ -282,7 +289,8 @@ void CharacterMoverPool::Reconcile(
 }
 
 LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
-                                                               const MotionRequest& request, float dt)
+                                                               const MotionRequest& request, const Vec3d& up,
+                                                               float dt)
 {
     if (Sets == nullptr || Sets->BuiltLinks() == 0)
         return {};
@@ -301,7 +309,7 @@ LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& worl
         return ClosedTo != nullptr && at != leaving && ClosedTo(world, entity, at);
     };
     const LocalCollisionChoice choice =
-        Sets->Choose(crossing, MotionOf(held.Shape, held.Mover->GetPosition(), request.Velocity * dt, request.UpAxis),
+        Sets->Choose(crossing, MotionOf(held.Shape, held.Mover->GetPosition(), request.Velocity * dt, up),
                      std::cref(closed));
     if (choice.BeyondReach)
     {
@@ -328,17 +336,19 @@ CharacterSweep CharacterMoverPool::Sweep(
     uint32_t slot,
     const MotionRequest& request,
     float dt,
-    const Vec3d& gravity,
+    float gravityStrength,
     KinematicState& kinematics,
     SupportState& support,
     LocalTransform& transform)
 {
     CharacterMover& mover = *S->Slots[slot].Mover;
-    CharacterMoveRequest move(gravity, request.UpAxis);
+    const Vec3d up = request.UpAxis != Vec3d::Zero() ? request.UpAxis : GravityOf(world, entity).Up;
+    const Gravity gravity{ .Up = up, .Strength = gravityStrength };
+    CharacterMoveRequest move(gravity.Acceleration(), gravity.Up);
     move.Velocity = request.Velocity;
     move.GravityScale = request.GravityScale;
     move.DeltaSeconds = dt;
-    const LocalCollisionChoice met = ChooseStaticCollision(world, entity, slot, request, dt);
+    const LocalCollisionChoice met = ChooseStaticCollision(world, entity, slot, request, up, dt);
     move.StaticCollision = met.Source;
     // The far lip of an opening, or its rim, would catch what is falling into it.
     move.AllowGroundSnap = request.AllowGroundSnap && met.FloorOpening == nullptr;
@@ -366,11 +376,11 @@ CharacterSweep CharacterMoverPool::Sweep(
         support.ArrivalSpeed = ClosingSpeed(world, entity, request, support);
 
     transform.Value.Position = result.Position;
-    // The mover's shape is upright and turns with nothing, so a turn is the
+    // The mover's shape turns only with its up, so a turn about that is the
     // transform's alone.
     if (request.TurnRadians != 0.0f)
         transform.Value.Rotation =
-            (Quat<float>::FromAxisAngle(request.UpAxis, request.TurnRadians) * transform.Value.Rotation).Normalized();
+            (Quat<float>::FromAxisAngle(up, request.TurnRadians) * transform.Value.Rotation).Normalized();
     return CharacterSweep{ .From = from, .To = result.Position };
 }
 
@@ -385,7 +395,7 @@ void CharacterMoverPool::Drive(
     State& state = *S;
     if (!state.DriveQuery)
         state.DriveQuery.emplace(world);
-    const Vec3d gravity = GravityOf(world).Acceleration();
+    const float gravityStrength = WorldGravityOf(world).Strength;
 
     state.DriveQuery->ForEachChunkIn(partitions, [&](auto& view)
     {
@@ -398,7 +408,7 @@ void CharacterMoverPool::Drive(
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
             const EntityId entity = view.Entity(index);
-            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], dt, gravity,
+            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], dt, gravityStrength,
                                          kinematics[index], supports[index], transforms[index]);
             if (RecordingSweeps)
             {
@@ -435,8 +445,7 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
         return false;
 
     CharacterSweep result =
-        Sweep(world, entity, *slot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
-              *transform);
+        Sweep(world, entity, *slot, request, dt, WorldGravityOf(world).Strength, *kinematics, *support, *transform);
     if (swept != nullptr)
     {
         result.Entity = entity;
@@ -457,7 +466,9 @@ bool CharacterMoverPool::RestorePosition(World& world, EntityId entity,
 
     // No history snap: the pawn is being returned to where the authority says
     // it already was, and the replay that follows moves it on from there.
-    S->Slots[*slot].Mover->SetPosition(position);
+    CharacterMover& mover = *S->Slots[*slot].Mover;
+    mover.StandAlong(GravityOf(world, entity).Up);
+    mover.SetPosition(position);
     transform->Value.Position = position;
     return true;
 }
@@ -470,7 +481,7 @@ StaticCollisionSource CharacterMoverPool::StaticCollisionOf(const World& world, 
     MotionRequest request;
     request.Velocity = travel;
     request.SpeedLimit = travel.Magnitude();
-    return ChooseStaticCollision(world, entity, *slot, request, 1.0f).Source;
+    return ChooseStaticCollision(world, entity, *slot, request, GravityOf(world, entity).Up, 1.0f).Source;
 }
 
 void CharacterMoverPool::SetHeight(const World& world, EntityId entity, float height)

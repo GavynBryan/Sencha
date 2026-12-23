@@ -22,6 +22,7 @@
 #include <time/SimClock.h>
 #include <world/GravityFrame.h>
 #include <world/GravityQueries.h>
+#include <world/GravityVerbs.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
@@ -125,11 +126,40 @@ TEST_F(ConsoleVocabularyTest, AnEntitysGravityIsPrintedWithWhetherItIsTheWorlds)
     Entities().AddComponent<GravityFrame>(Hero, GravityFrame{});
     const ConsoleResult worlds = Query({ "entity.gravity", "target=@me" });
     ASSERT_TRUE(worlds.Succeeded()) << Said(worlds);
-    EXPECT_EQ(Said(worlds), "entity.gravity: {(0, -1, 0), 9.8100004196167, true}\n");
+    EXPECT_EQ(Said(worlds), "entity.gravity: {(0, -1, 0), 9.8100004196167, true, (none)}\n");
 
-    ASSERT_TRUE(SetGravityFrame(Entities(), Hero, Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 0.0f, 0.0f))));
+    ASSERT_TRUE(SetGravityFrame(Entities(), Hero, Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 0.0f, 0.0f)), { "test" }));
     EXPECT_EQ(Said(Query({ "entity.gravity", "target=@me" })),
-              "entity.gravity: {(0, 0, -1), 9.8100004196167, false}\n");
+              "entity.gravity: {(0, 0, -1), 9.8100004196167, false, {\"test\", (none), 0, (0, 1, 0)}}\n");
+}
+
+TEST_F(ConsoleVocabularyTest, AnEntitysGravityIsSetFromTheConsoleAndTheAnswerSaysWhoSetIt)
+{
+    GravityOperations turning(Entities(), Clock);
+    GravityQueries gravity(Entities());
+    const AuthoredApiBindings verbs = BindAuthoredApi(Verbs.get(), nullptr, turning);
+    const AuthoredApiBindings queries = BindAuthoredApi(nullptr, Queries.get(), gravity);
+    const auto asked = [&] { return Said(Query({ "entity.gravity", "target=@me" })); };
+    EXPECT_EQ(Verb({ "entity.gravity.set", "target=@me", "up=1,0,0" }).Status, ConsoleStatus::ExecutionFailed)
+        << "it has no gravity of its own";
+
+    Entities().AddComponent<GravityFrame>(Hero, GravityFrame{});
+    for (int tick = 0; tick < 7; ++tick)
+    {
+        (void)Clock.BeginFixedTick();
+        Clock.EndFixedTick();
+    }
+    const ConsoleResult set = Verb({ "entity.gravity.set", "target=@me", "up=3,0,0" });
+    ASSERT_TRUE(set.Succeeded()) << Said(set);
+    EXPECT_NE(asked().find("{(-1, 0, 0), 9.8100004196167, false, {\"entity.gravity.set\", "), std::string::npos) << asked();
+    EXPECT_NE(asked().find(", 7, (0, 1, 0)}}"), std::string::npos) << asked();
+
+    ASSERT_TRUE(Verb({ "entity.gravity.set", "target=@me", "up=0,1,0" }).Succeeded());
+    EXPECT_TRUE(FallsAsTheWorldDoes(Entities(), Hero));
+    EXPECT_NE(asked().find(", 7, (1, 0, 0)}}"), std::string::npos) << asked();
+
+    EXPECT_NE(Verb({ "entity.gravity.set", "target=@me", "up=0,0,0" }).Status, ConsoleStatus::Ok);
+    EXPECT_TRUE(FallsAsTheWorldDoes(Entities(), Hero));
 }
 
 TEST_F(ConsoleVocabularyTest, ARefusedGivePrintsItsReason)

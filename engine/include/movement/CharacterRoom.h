@@ -14,11 +14,10 @@ struct CharacterController;
 // Where a character's capsule has room, at a pose and around an aperture.
 
 // Whether the character's capsule, less ApertureTolerance::CapsuleRoom, meets no
-// solid body but its own standing at `centre`, with `staticCollision` for the
-// static geometry there. Other characters do not count, and the capsule stands
-// along world up.
+// solid body but its own standing along `up` at `centre`, with `staticCollision`
+// for the static geometry there. Other characters do not count.
 [[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
-                                      const Vec3d& centre, StaticCollisionSource staticCollision);
+                                      const Vec3d& up, const Vec3d& centre, StaticCollisionSource staticCollision);
 
 // Sorts places to try by how far they are from `centre`.
 void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre);

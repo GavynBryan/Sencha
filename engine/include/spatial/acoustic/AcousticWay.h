@@ -1,0 +1,52 @@
+#pragma once
+
+#include <math/geometry/3d/ApertureFrame.h>
+#include <spatial/acoustic/AcousticZone.h>
+#include <zone/ZoneId.h>
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+// An opening as sound meets it from one side: a way out of one node into another, of the same zone
+// or, at a dock, of the next.
+struct AcousticWay
+{
+    std::uint32_t From = kNoAcousticNode;
+    ZoneId ToZone;
+    std::uint32_t To = kNoAcousticNode;
+    // The same for every way through one opening, in either direction. Two zones use the same numbers for
+    // their own, so only ways that meet at one node can be compared.
+    std::uint32_t Opening = 0;
+    ApertureFrame Frame;  // its normal points the way this leads
+    float Area = 0.0f;    // square metres of the opening that are open
+};
+
+// In order of From, those through one opening together.
+using AcousticWays = std::vector<AcousticWay>;
+
+[[nodiscard]] std::span<const AcousticWay> WaysFrom(const AcousticWays& ways, std::uint32_t node);
+
+// Both ways through every opening of the zone.
+[[nodiscard]] AcousticWays WaysWithin(ZoneId id, const AcousticZone& zone);
+
+struct AcousticZoneSide
+{
+    ZoneId Id;
+    const AcousticZone& Zone;
+    AcousticWays& Joins;  // gains the ways out of this zone
+};
+
+// Openings of a zone count up from 0, and those that join two zones from here.
+inline constexpr std::uint32_t kFirstJoinedOpening = 1u << 31;
+
+// The most places of a dock tested for air on both sides. A larger dock is tested more sparsely.
+inline constexpr std::uint32_t kMaxDockSamples = 256;
+// Metres between them, where that many are enough.
+inline constexpr float kDockSampleSpacing = 0.5f;
+
+// Joins two zones wherever their air meets across a dock whose normal points out of `here` into `there`.
+// Each connected part between the same two nodes is one opening, with a way for each rectangle it is cut into.
+// Openings are numbered from `nextOpening`, which moves past them.
+void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, const AcousticZoneSide& there,
+                    std::uint32_t& nextOpening);

@@ -4,6 +4,9 @@
 #include <span>
 #include <vector>
 
+// The least gain anyone hears.
+inline constexpr float kQuietestHeard = 0.001f; // 60 dB down
+
 // How one playing sound asks to be heard.
 struct VoiceBid
 {

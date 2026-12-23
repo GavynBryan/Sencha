@@ -164,6 +164,7 @@ void ZoneTraversalTable::Advance(RuntimeWorld& runtime, const WorldPartitionInde
             const DockCrossingOptions options{
                 .CapsuleRadius = Rows[row].CapsuleRadius,
                 .CapsuleHalfHeight = Rows[row].CapsuleHalfHeight,
+                .CapsuleUp = Rows[row].CapsuleUp,
                 .Admit = &AdmitThroughDock,
                 .AdmitContext = &asked,
             };

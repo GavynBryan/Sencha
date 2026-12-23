@@ -114,20 +114,20 @@ Fall FallIn(std::optional<WorldGravity> gravity)
 TEST(WorldGravity, AWorldWithNoneOfItsOwnAnswersWithTheDefault)
 {
     World world;
-    EXPECT_EQ(GravityOf(world).Strength, WorldGravity{}.Strength);
-    EXPECT_EQ(GravityOf(world).Up, Vec3d::Up());
-    EXPECT_EQ(GravityOf(world).Acceleration(), Vec3d(0.0f, -WorldGravity{}.Strength, 0.0f));
+    EXPECT_EQ(WorldGravityOf(world).Strength, WorldGravity{}.Strength);
+    EXPECT_EQ(WorldGravityOf(world).Up, Vec3d::Up());
+    EXPECT_EQ(WorldGravityOf(world).Acceleration(), Vec3d(0.0f, -WorldGravity{}.Strength, 0.0f));
 
     world.SetResource(WorldGravity{ .Strength = 3.0f });
-    EXPECT_EQ(GravityOf(world).Acceleration(), Vec3d(0.0f, -3.0f, 0.0f));
+    EXPECT_EQ(WorldGravityOf(world).Acceleration(), Vec3d(0.0f, -3.0f, 0.0f));
 }
 
 TEST(WorldGravity, ZeroStrengthStillHasAnUp)
 {
     World world;
     world.SetResource(WorldGravity{ .Strength = 0.0f });
-    EXPECT_EQ(GravityOf(world).Up, Vec3d::Up());
-    EXPECT_EQ(GravityOf(world).Acceleration(), Vec3d::Zero());
+    EXPECT_EQ(WorldGravityOf(world).Up, Vec3d::Up());
+    EXPECT_EQ(WorldGravityOf(world).Acceleration(), Vec3d::Zero());
 
     const Fall still = FallIn(WorldGravity{ .Strength = 0.0f });
     EXPECT_EQ(still.UpAxis, Vec3d::Up()) << "a character floating still knows its up";

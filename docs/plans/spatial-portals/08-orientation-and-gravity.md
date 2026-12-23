@@ -32,9 +32,9 @@ falling along a wall with the player following; both behaviours in one level).
 | Tilted links | Everything crosses, characters under world gravity included (16E's first half). A navigating agent is refused (`CrossingRefusal::NotUpright`) | `docs/zone/links.md`, "Crossing upright" |
 | Floor to ceiling | Keeps world up and works (16A) | `docs/zone/links.md`, "Openings in a floor" |
 | Floor openings | Before 16A a default character standing on a floor aperture reached 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72) and the reach was 2.5 m, so `Choose` answered `BeyondReach` and the uncut floor stayed solid. The reach is now derived from the capsule and the speed limit, 3.2 m | `CharacterApertureReach`, `LocalCollisionSets::ReachMargin` |
-| Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
-| Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
-| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1), which nothing falls by yet | `world/WorldGravity.h`, `world/GravityFrame.h` |
+| Up axis | Locomotion, composition and the mover's request carry an up axis, the character's own (16B) | `movement/components/MotionChannels.h` |
+| Capsule | Stands along the request's up axis (16B). Before, `CharacterMover::Move` set up and never rotation, so it stayed world-vertical | `physics/CharacterMover.cpp` |
+| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1) and stands, falls and walks by it | `world/WorldGravity.h`, `world/GravityFrame.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |
@@ -49,7 +49,8 @@ is a gravity direction.
 
 ### 2.1 One component
 
-Built, on every character, and nothing reads it yet: `docs/physics/rigid-bodies.md`, "An entity's own gravity".
+Built, on every character. It stands, falls and walks by it: `docs/physics/rigid-bodies.md`, "An entity's own
+gravity". Looking, aiming and facing do not follow it yet.
 
 `GravityFrame { Quatf Rotation }`: applied to world up, it gives the entity's up.
 
@@ -81,8 +82,8 @@ caller; a volume or a moving platform would be another. It:
 - normalizes and fixes the sign of the quaternion by W, then X, Y and Z, so equal frames are
   equal bytes, half turns included. The first non-zero component was planned; it put
   the change of sign next to the identity, where a leftover of 2e-7 in Y chose it;
-- records the cause for inspection: kind, source (link id or entity), tick, previous up. Not built: it
-  comes with the first caller (`docs/deferred.md`, "Who set an entity's gravity").
+- records the cause for inspection: what did it, the entity behind it, tick, previous up. Built
+  (`world/GravityFrameChanges.h`); a link gives its own entity.
 
 "Falls as the world does" is asked of up, never of the whole rotation: a walker may come
 back to the floor with a frame turned about +Y.
@@ -105,10 +106,10 @@ could disagree.
 - **No resource is the default.** A World without one answers with `WorldGravity{}`. Some
   twenty tests, tools and previews build a World with no shared setup; an install step
   they could each forget would be the same fault again.
-- **One question.** `GravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
+- **One question.** `WorldGravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
   with `Acceleration()` derived, so up and gravity cannot disagree and a world at zero
-  strength still has an up. 16B adds the form that takes an entity and reads its
-  `GravityFrame`; callers that have an entity change then.
+  strength still has an up. `GravityOf(world, entity)` takes an entity and reads its
+  `GravityFrame`; what moves a character asks that.
 - **No passing it around.** Constructor arguments, members and getters on
   `FreeLocomotionSystem` and `CharacterControllerSystem` go, and so do the gravity and up
   arguments of `StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive`
@@ -300,8 +301,8 @@ a live cvar until tuned).
 | Template steering; Loss Function steering | frame-relative wish; facing composes with the frame | 16B |
 | `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame | 16B |
 | `ContactLineSystem` hand offsets and fallback normal | frame's up | 16B |
-| `MovementVerbs`, `HeldMotionStep` | read the frame, not last tick's output | 16B |
-| The repeated `SafeUpAxis` helpers | one, beside the frame | 16B |
+| `MovementVerbs` | reads the frame, not last tick's output. Done. `HeldMotionStep` keeps the up of this tick's locomotion, which is the frame's unless the mode declares its own, so live and replayed ticks agree | 16B |
+| The repeated fallbacks to world up | gone: the frame's up is unit by construction. Done | 16B |
 | Orbit camera, tank steering | frame's up; pivot and yaw in the frame | 16C |
 | Projectiles | gravity by frame; launched with the launcher's; changed by carried links | 16C |
 | Particles | gravity kept apart from authored acceleration, turned by the anchor's frame; `upright` and `flat` quads take the anchor's up, which is most of the open deferred entry | 16C |
@@ -380,8 +381,8 @@ sides at once: portal Stages 10 and 11.
 
 ### Seeing an entity's gravity
 
-- `entity.gravity [entity]` prints up, the frame, the cause, the source, the tick and the
-  previous up. `entity.gravity.set` turns it, for testing.
+- `entity.gravity` prints down, the strength, the cause, the source, the tick and the
+  previous up. `entity.gravity.set` turns it, for testing. Built, with `gravity.debug.draw`.
 - The debug entity panel shows the same; `gravity.debug.draw` draws each non-world up
   axis.
 

@@ -30,28 +30,34 @@
     return {};
 }
 
+// `file` named from `root`; empty when it is not under it.
+[[nodiscard]] inline std::string PathUnderRoot(const std::filesystem::path& file, const std::filesystem::path& root)
+{
+    const std::filesystem::path relative = file.lexically_relative(root);
+    return relative.empty() || *relative.begin() == ".." ? std::string() : relative.generic_string();
+}
+
 // The inverse of ResolveSceneSourceFile: the asset:// path a file is known
 // by, or empty when it lives under none of the roots (an unsaved document, a
-// file outside the project). Purely lexical -- the file need not exist yet.
+// file outside the project). The file need not exist yet. One reached through a
+// link inside a root goes by where the link is, which is where content looks.
 [[nodiscard]] inline std::string MakeSceneSourcePath(
     std::span<const std::filesystem::path> roots, const std::filesystem::path& file)
 {
-    std::error_code ec;
-    const std::filesystem::path absolute = std::filesystem::weakly_canonical(file, ec);
-    if (ec)
-        return {};
+    const auto spelled = [](const std::filesystem::path& path) {
+        std::error_code ec;
+        return std::filesystem::absolute(path, ec).lexically_normal();
+    };
+    const auto resolved = [](const std::filesystem::path& path) {
+        std::error_code ec;
+        return std::filesystem::weakly_canonical(path, ec);
+    };
     for (const std::filesystem::path& root : roots)
-    {
-        const std::filesystem::path canonicalRoot =
-            std::filesystem::weakly_canonical(root, ec);
-        if (ec)
-            continue;
-        const std::string relative =
-            absolute.lexically_relative(canonicalRoot).generic_string();
-        if (relative.empty() || relative.starts_with(".."))
-            continue;
-        return AssetPathOf(relative);
-    }
+        if (const std::string relative = PathUnderRoot(spelled(file), spelled(root)); !relative.empty())
+            return AssetPathOf(relative);
+    for (const std::filesystem::path& root : roots)
+        if (const std::string relative = PathUnderRoot(resolved(file), resolved(root)); !relative.empty())
+            return AssetPathOf(relative);
     return {};
 }
 

@@ -5,6 +5,7 @@
 #include <net/NetReplicationComponents.h>
 #include <net/NetStats.h>
 #include <physics/components/CharacterController.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldPartitionRuntime.h>
@@ -106,7 +107,7 @@ void NetZoneStreaming::FollowPeers(const World* world,
                             world->TryGet<CharacterController>(entity))
                     {
                         partition.SetFocusCapsule(source, shape->Radius,
-                                                  shape->Height);
+                                                  shape->Height, GravityOf(*world, entity).Up);
                     }
                 }
                 Live_.push_back(source);

@@ -7,20 +7,12 @@
 #include "StereoSample.h"
 #include "StreamReader.h"
 
-#include <audio/LowPass.h>
+#include <audio/AudioVoice.h>
 
 #include <cstdint>
 #include <span>
 #include <variant>
 #include <vector>
-
-struct VoiceSettings
-{
-    float Gain = 1.0f;
-    float Pan = 0.0f; // -1 left, 0 centre, 1 right
-    float Pitch = 1.0f; // 2 is an octave up and twice as fast
-    float LowPassHz = kUnfilteredHz;
-};
 
 // Turns the sounds in its voices into one stereo stream. Knows nothing of devices,
 // files, buses or entities, takes no lock, and allocates only when constructed.

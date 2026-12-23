@@ -241,7 +241,7 @@ namespace
                 world.AddComponent<NetReplicated>(body, NetReplicated{});
             OwnerBits = IntroductionBits(world, kOwner);
             ObserverBits = IntroductionBits(world, kOwner + 1);
-            ASSERT_TRUE(SetGravityFrame(world, body, Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 21.0f, 0.0f))));
+            ASSERT_TRUE(SetGravityFrame(world, body, Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 21.0f, 0.0f)), { "test" }));
             ObserverBitsOnAWall = IntroductionBits(world, kOwner + 1);
         }
 

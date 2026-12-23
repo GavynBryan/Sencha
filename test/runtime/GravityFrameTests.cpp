@@ -250,18 +250,18 @@ TEST(EntityGravity, WithoutAFrameOrWithOneThatKeepsWorldUpItIsTheWorldsBitForBit
 {
     World bare;
     const EntityId alone = bare.CreateEntity();
-    EXPECT_TRUE(BytesEqual(GravityOf(bare, alone), GravityOf(bare)));
+    EXPECT_TRUE(BytesEqual(GravityOf(bare, alone), WorldGravityOf(bare)));
 
     GameWorld world;
     world.Entities.SetResource(WorldGravity{ .Strength = 3.7f });
-    const Gravity worlds = GravityOf(world.Entities);
+    const Gravity worlds = WorldGravityOf(world.Entities);
     EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, world.Entities.CreateEntity()), worlds));
     const EntityId character = world.Character();
     EXPECT_TRUE(BytesEqual(world.FrameOf(character), Quatf::Identity())) << "every character owes a frame";
     EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, character), worlds));
     for (const float yaw : { 37.0f, -90.0f, 180.0f, 271.0f })
     {
-        ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(0.0f, yaw, 0.0f)));
+        ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(0.0f, yaw, 0.0f), { "test" }));
         EXPECT_NE(world.FrameOf(character), Quatf::Identity());
         EXPECT_TRUE(BytesEqual(GravityOf(world.Entities, character), worlds)) << "turned about up by " << yaw;
     }
@@ -274,7 +274,7 @@ TEST(EntityGravity, OnAWallOrACeilingItPullsAlongThatAxisAtTheWorldsStrength)
     const EntityId other = world.Character();
     for (const OntoAxis& axis : kOntoAxes)
     {
-        ASSERT_TRUE(SetGravityFrame(world.Entities, character, axis.Rotation));
+        ASSERT_TRUE(SetGravityFrame(world.Entities, character, axis.Rotation, { "test" }));
         const Gravity gravity = GravityOf(world.Entities, character);
         EXPECT_EQ(gravity.Up, axis.Up);
         EXPECT_EQ(gravity.Strength, WorldGravity{}.Strength);
@@ -286,14 +286,14 @@ TEST(EntityGravity, TheWriterRefusesWhatIsNoRotationAndWhatCarriesNoFrame)
 {
     GameWorld world;
     const EntityId character = world.Character();
-    ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(90.0f, 0.0f, 0.0f)));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(90.0f, 0.0f, 0.0f), { "test" }));
     const Quatf before = world.FrameOf(character);
-    EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(0, 0, 0, 0)));
-    EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(std::numeric_limits<float>::quiet_NaN(), 0, 0, 1)));
+    EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(0, 0, 0, 0), { "test" }));
+    EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(std::numeric_limits<float>::quiet_NaN(), 0, 0, 1), { "test" }));
     EXPECT_TRUE(BytesEqual(world.FrameOf(character), before));
 
     const EntityId without = world.Entities.CreateEntity();
-    EXPECT_FALSE(SetGravityFrame(world.Entities, without, PitchYawRoll(90.0f, 0.0f, 0.0f)));
+    EXPECT_FALSE(SetGravityFrame(world.Entities, without, PitchYawRoll(90.0f, 0.0f, 0.0f), { "test" }));
     EXPECT_FALSE(world.Entities.HasComponent<GravityFrame>(without));
 }
 
@@ -308,7 +308,7 @@ TEST(EntityGravity, TheQueryAnswersTheDirectionAndWhetherItIsTheWorlds)
     EXPECT_EQ(answer->Strength, WorldGravity{}.Strength);
     EXPECT_TRUE(answer->IsTheWorlds);
 
-    ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(90.0f, 0.0f, 0.0f)));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, character, PitchYawRoll(90.0f, 0.0f, 0.0f), { "test" }));
     answer = queries.OfEntity(character);
     ASSERT_TRUE(answer.has_value());
     EXPECT_EQ(answer->Down, Vec3d(0, 0, -1));
@@ -316,6 +316,33 @@ TEST(EntityGravity, TheQueryAnswersTheDirectionAndWhetherItIsTheWorlds)
 
     world.Entities.DestroyEntity(character);
     EXPECT_FALSE(queries.OfEntity(character).has_value());
+}
+
+TEST(GravityFrameChanges, TheLastCauseIsKeptForWhoeverWasTurnedAndDroppedWithThem)
+{
+    GameWorld world;
+    const EntityId first = world.Character();
+    const EntityId second = world.Character();
+    EXPECT_EQ(LastGravityFrameChange(world.Entities, first), nullptr);
+    ASSERT_TRUE(SetGravityFrame(world.Entities, first, Quatf::Identity(), { .Name = "nothing" }));
+    EXPECT_FALSE(world.Entities.HasResource<GravityFrameChanges>()) << "a turn that changes nothing has no cause";
+
+    ASSERT_TRUE(SetGravityFrame(world.Entities, second, PitchYawRoll(0, 0, -90), { .Name = "a link", .Source = first, .Tick = 40 }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, first, PitchYawRoll(90, 0, 0), { .Name = "a verb", .Tick = 41 }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, second, PitchYawRoll(180, 0, 0), { .Name = "another", .Tick = 42 }));
+    const GravityFrameChange* last = LastGravityFrameChange(world.Entities, second);
+    ASSERT_NE(last, nullptr);
+    EXPECT_EQ(last->Cause, "another");
+    EXPECT_FALSE(last->Source.IsValid());
+    EXPECT_EQ(last->Tick, 42u);
+    EXPECT_EQ(last->UpBefore, Vec3d(1.0f, 0.0f, 0.0f));
+    ASSERT_NE(LastGravityFrameChange(world.Entities, first), nullptr);
+    EXPECT_EQ(LastGravityFrameChange(world.Entities, first)->Cause, "a verb");
+
+    world.Entities.DestroyEntity(second);
+    const EntityId third = world.Character();
+    ASSERT_TRUE(SetGravityFrame(world.Entities, third, PitchYawRoll(90, 0, 0), { .Name = "a verb" }));
+    EXPECT_EQ(std::as_const(world.Entities).GetResource<GravityFrameChanges>().ByEntity.size(), 2u);
 }
 
 TEST(GravityFrameSaves, ACharacterStandingAsTheWorldDoesAddsNothingAndAFrameComesBackAsItsBytes)
@@ -328,7 +355,7 @@ TEST(GravityFrameSaves, ACharacterStandingAsTheWorldDoesAddsNothingAndAFrameCome
 
     for (const Quatf& turn : { PitchYawRoll(90.0f, 0.0f, 0.0f), PitchYawRoll(33.0f, 71.0f, -12.0f), PitchYawRoll(0.0f, 37.0f, 0.0f) })
     {
-        ASSERT_TRUE(SetGravityFrame(saved.Entities, character, turn));
+        ASSERT_TRUE(SetGravityFrame(saved.Entities, character, turn, { "test" }));
         const JsonValue patch =
             CaptureEntityPatch(saved.Entities, character, {}, kSaved, saved.Serializers, saved.Context);
         ASSERT_NE(patch.Find("GravityFrame"), nullptr) << JsonStringify(patch);
@@ -358,7 +385,7 @@ TEST(GravityFrameScenes, ACookedSceneWithoutTheFrameLoadsAsTheIdentityAndOneWith
         if (frame)
         {
             const EntityId author = world.Character();
-            EXPECT_TRUE(SetGravityFrame(world.Entities, author, *frame));
+            EXPECT_TRUE(SetGravityFrame(world.Entities, author, *frame, { "test" }));
             JsonWriteArchive written;
             EXPECT_TRUE(world.Serializers.FindByJsonKey("GravityFrame")
                             ->Save(written, author, world.Entities, world.Context));

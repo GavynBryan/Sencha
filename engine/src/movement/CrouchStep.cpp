@@ -14,6 +14,7 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverSuspended.h>
 #include <time/ActorTime.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationTimeline.h>
 #include <world/transform/TransformComponents.h>
 
@@ -72,11 +73,12 @@ bool HasRoomToRise(const World& world, CharacterMoverPool* movers, EntityId enti
     CharacterController risen = *world.TryGet<CharacterController>(entity);
     // The test leaves out that much of the capsule, and the mover keeps its skin clear of what it meets.
     const float clear = risen.SkinWidth + ApertureTolerance::CapsuleRoom;
-    const float up = (held == Held::Feet ? taller : 0.5f * taller) + clear;
-    risen.Height += held == Held::Feet ? up : 2.0f * up;
-    const Vec3d middle = held == Held::Feet ? centre + Vec3d::Up() * (0.5f * up) : centre;
-    return CharacterHasRoomAt(movers->Physics(), entity, risen, middle,
-                              movers->StaticCollisionOf(world, entity, Vec3d::Up() * up));
+    const float rise = (held == Held::Feet ? taller : 0.5f * taller) + clear;
+    risen.Height += held == Held::Feet ? rise : 2.0f * rise;
+    const Vec3d up = GravityOf(world, entity).Up;
+    const Vec3d middle = held == Held::Feet ? centre + up * (0.5f * rise) : centre;
+    return CharacterHasRoomAt(movers->Physics(), entity, risen, up, middle,
+                              movers->StaticCollisionOf(world, entity, up * rise));
 }
 
 bool HasCrouch(const World& world, EntityId entity)
@@ -118,7 +120,7 @@ void StepCrouch(World& world, CharacterMoverPool* movers, EntityId entity, bool 
         return;
     Fit(world, movers, entity);
     if (held == Held::Feet)
-        PlaceCharacterCentre(world, movers, entity, centre + Vec3d::Up() * (0.5f * (before - next)),
+        PlaceCharacterCentre(world, movers, entity, centre + GravityOf(reader, entity).Up * (0.5f * (before - next)),
                              CharacterPlacement::Continuous);
 }
 
