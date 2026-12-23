@@ -61,8 +61,7 @@ struct GpuPointShadow
 
 // One resident irradiance-probe volume: uvw = worldPos * Scale + Bias maps
 // into its three SH channel textures, whose binding-2 elements start at
-// ScaleChannelBase.w. UvwMin/Max bound the lattice's texel centers, so the
-// contains test and the sampler clamp agree.
+// ScaleChannelBase.w. UvwMin/Max bound what it covers (MakeGpuProbeVolume).
 struct GpuProbeVolume
 {
     vec4 ScaleChannelBase;  // xyz world->uvw scale, w first binding-2 element
