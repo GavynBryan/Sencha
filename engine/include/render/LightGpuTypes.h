@@ -118,9 +118,9 @@ static_assert(sizeof(GpuLightImage) == 112);
 struct GpuProbeVolume
 {
     Vec4 ScaleChannelBase;
-    Vec4 BiasPriority;
-    Vec4 UvwMinVolume;
-    Vec4 UvwMaxStableIndex;
+    Vec4 Bias;
+    Vec4 UvwMin;
+    Vec4 UvwMax;
 };
 
 static_assert(sizeof(GpuProbeVolume) == 64);
@@ -129,10 +129,7 @@ static_assert(sizeof(GpuProbeVolume) == 64);
 // surface lying on the edge is inside. docs/renderer/baked-lighting.md says how far out that holds.
 inline constexpr float kProbeVolumeEdgeMargin = 0.01f;
 
-inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid,
-                                         std::int32_t priority,
-                                         std::uint32_t stableIndex,
-                                         std::uint32_t slot)
+inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid, std::uint32_t slot)
 {
     const Vec<3> dims(static_cast<float>(grid.DimsX),
                       static_cast<float>(grid.DimsY),
@@ -143,20 +140,18 @@ inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid,
     const Vec<3> bias(0.5f / dims.X - grid.Origin.X * scale.X,
                       0.5f / dims.Y - grid.Origin.Y * scale.Y,
                       0.5f / dims.Z - grid.Origin.Z * scale.Z);
-    const Vec<3> extent = grid.Bounds().Size();
     const Vec<3> margin = scale * kProbeVolumeEdgeMargin;
 
     GpuProbeVolume volume;
     volume.ScaleChannelBase = Vec4(scale.X, scale.Y, scale.Z,
         static_cast<float>(slot * kProbeVolumeChannelCount));
-    volume.BiasPriority = Vec4(bias.X, bias.Y, bias.Z,
-        static_cast<float>(priority));
-    volume.UvwMinVolume = Vec4(
+    volume.Bias = Vec4(bias.X, bias.Y, bias.Z, 0.0f);
+    volume.UvwMin = Vec4(
         0.5f / dims.X - margin.X, 0.5f / dims.Y - margin.Y,
-        0.5f / dims.Z - margin.Z, extent.X * extent.Y * extent.Z);
-    volume.UvwMaxStableIndex = Vec4(
+        0.5f / dims.Z - margin.Z, 0.0f);
+    volume.UvwMax = Vec4(
         (dims.X - 0.5f) / dims.X + margin.X, (dims.Y - 0.5f) / dims.Y + margin.Y,
-        (dims.Z - 0.5f) / dims.Z + margin.Z, static_cast<float>(stableIndex));
+        (dims.Z - 0.5f) / dims.Z + margin.Z, 0.0f);
     return volume;
 }
 

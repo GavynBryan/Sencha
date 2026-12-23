@@ -166,7 +166,7 @@ namespace
             EXPECT_TRUE(h.Registry.Register(InMemory(Scene, std::move(bytes))));
             EXPECT_TRUE(h.Registry.Register(InMemory(Material, { materialBytes.begin(), materialBytes.end() })));
             EXPECT_TRUE(h.Registry.Register(InMemory(contents.Sidecars.Collision->Shape, CollisionFileOf(std::byte{ 1 }))));
-            EXPECT_TRUE(h.Registry.Register(InMemory(*contents.Sidecars.Probes, ProbeFileOf(5))));
+            EXPECT_TRUE(h.Registry.Register(InMemory(*contents.Sidecars.Probes, ProbeFileOf({ ProbeVolumeOf(5) }))));
             EXPECT_TRUE(h.Registry.Register(InMemory(*contents.Sidecars.Navigation, NavigationFileOf("humanoid"))));
             EXPECT_TRUE(h.Registry.Register(
                 InMemory(*contents.Sidecars.Acoustics, EncodeAcousticZoneFile(AcousticsOver("surface.stone")))));

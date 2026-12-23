@@ -1,7 +1,7 @@
 // Evidence generator: cooks a probe-volume validation scene for a live GPU
 // run (the render host, +map levels/probe_spike). Two sealed rooms share a wall;
 // a Direct light fills the left room, an Indirect light the right, and one
-// IrradianceVolume spans both, so a run shows probe ambient tracking each
+// IrradianceVolume spans both with a finer one inside it, so a run shows probe ambient tracking each
 // room's light while the runtime exercises the full residency path
 // (.sprobe read, 3D uploads, binding-2 slot writes, per-fragment selection).
 //
@@ -86,6 +86,14 @@ TEST(ProbeSpike, Generate)
         volume.CellSize = 1.0f;
         doc.GetScene().GetRegistry().Components.AddComponent(entity, volume);
     }
+    // A finer one inside it, round the doorway. The smaller wins, so the light changes where it begins.
+    {
+        const EntityId entity = doc.GetScene().CreateEntity(Vec3d{ -1.0f, 2.0f, 0.0f });
+        IrradianceVolumeComponent volume{};
+        volume.HalfExtents = Vec3d(3.0f, 1.0f, 3.0f);
+        volume.CellSize = 0.5f;
+        doc.GetScene().GetRegistry().Components.AddComponent(entity, volume);
+    }
 
     const fs::path materialPath = root / "materials/dev/gray.smat";
     fs::create_directories(materialPath.parent_path());
@@ -100,6 +108,6 @@ TEST(ProbeSpike, Generate)
         CookDocument(levelPath, root, /*cellSize*/ 64.0);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(result.DirectLightCount, 1u);
-    EXPECT_EQ(result.ProbeVolumeCount, 1u);
+    EXPECT_EQ(result.ProbeVolumeCount, 2u);
     EXPECT_GT(result.ProbeCount, 0u);
 }
