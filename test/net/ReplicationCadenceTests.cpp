@@ -12,7 +12,9 @@
 #include <controller/LookOrientation.h>
 #include <world/transform/TransformComponents.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 //=============================================================================
@@ -38,13 +40,43 @@ namespace
         };
     }
 
+    // Hands over what arrived between two reads newest first, once told to.
+    class ReorderingTransport final : public INetTransport
+    {
+    public:
+        explicit ReorderingTransport(LoopbackNetwork& network) : Wire(network) {}
+
+        [[nodiscard]] bool Open(std::uint16_t port) override { return Wire.Open(port); }
+        void Close() override { Wire.Close(); }
+        [[nodiscard]] bool IsOpen() const override { return Wire.IsOpen(); }
+        [[nodiscard]] NetAddress LocalAddress() const override { return Wire.LocalAddress(); }
+        [[nodiscard]] bool Send(const NetAddress& to, std::span<const std::byte> payload) override
+        {
+            return Wire.Send(to, payload);
+        }
+        [[nodiscard]] std::span<const NetDatagram> Receive() override
+        {
+            const std::span<const NetDatagram> arrived = Wire.Receive();
+            Arrived.assign(arrived.begin(), arrived.end());
+            if (NewestFirst)
+                std::ranges::reverse(Arrived);
+            return Arrived;
+        }
+
+        bool NewestFirst = false;
+
+    private:
+        LoopbackTransport Wire;
+        std::vector<NetDatagram> Arrived;
+    };
+
     // A host with one connected peer and one replicated entity: the smallest
     // world that produces a snapshot at all.
     struct PublishRig
     {
         LoopbackNetwork Network;
         LoopbackTransport HostTransport{ Network };
-        LoopbackTransport ClientTransport{ Network };
+        ReorderingTransport ClientTransport{ Network };
         NetSession Host{ HostTransport };
         NetSession Client{ ClientTransport };
 
@@ -127,6 +159,37 @@ TEST(ReplicationCadence, AFrameThatSimulatedNothingSendsNothing)
 // The pacing has to be a difference, not a remainder. A host running below its
 // tick rate advances the tick index by several per frame and lands on a stride
 // only by luck; a remainder test would silence it for the rest of the session.
+// Refused by the channel a snapshot is sent on (NetChannelSet::ReceiveUnreliable), so the applier is never
+// handed a record that starts an entity again from the defaults of an earlier tick.
+TEST(ReplicationDelivery, ASnapshotThatArrivesAfterANewerOneIsNeverApplied)
+{
+    PublishRig rig;
+    World client;
+    rig.Schema.Apply(client);
+    ReplicationRuntime applying;
+    EntityId entity;
+    rig.Entities.ForEachComponent<LocalTransform>([&](EntityId id, const LocalTransform&) { entity = id; });
+    for (const std::uint64_t tick : { std::uint64_t{ 10 }, std::uint64_t{ 20 } })
+    {
+        rig.Entities.TryGet<LocalTransform>(entity)->Value.Position.X = static_cast<float>(tick) - 10.0f;
+        ASSERT_EQ(rig.Replication.Publish(rig.Host, rig.Entities, rig.Layout, tick).SnapshotsSent, 1u);
+        rig.Host.Flush(rig.Now);
+    }
+
+    rig.ClientTransport.NewestFirst = true;
+    std::vector<std::uint64_t> ticks;
+    for (const NetSession::Delivery& delivery : rig.Client.Pump(rig.Now))
+    {
+        const SnapshotApplyResult applied = applying.Apply(delivery.Payload, client, rig.Schema, rig.Layout);
+        EXPECT_TRUE(applied.Ok());
+        ticks.push_back(applied.Tick);
+    }
+    EXPECT_EQ(ticks, std::vector<std::uint64_t>{ 20 });
+    EXPECT_EQ(rig.Client.AuthorityChannels()->StaleDropped(), 1u);
+    client.ForEachComponent<LocalTransform>(
+        [&](EntityId, const LocalTransform& held) { EXPECT_NEAR(held.Value.Position.X, 10.0f, 0.001f); });
+}
+
 TEST(ReplicationCadence, AHostRunningBelowTickRateStillPublishes)
 {
     PublishRig rig;

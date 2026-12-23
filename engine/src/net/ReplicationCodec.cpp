@@ -196,12 +196,12 @@ namespace
             return;
         case FieldScalar::Float:
             assert(field.Size == sizeof(float));
-            assert(std::isfinite(LoadAs<float>(at)) && "a peer refuses a snapshot holding this");
+            assert(std::isfinite(LoadAs<float>(at)) && "the change store publishes none that is not");
             writer.WriteFloat(LoadAs<float>(at));
             return;
         case FieldScalar::Double:
             assert(field.Size == sizeof(double));
-            assert(std::isfinite(LoadAs<double>(at)) && "a peer refuses a snapshot holding this");
+            assert(std::isfinite(LoadAs<double>(at)) && "the change store publishes none that is not");
             writer.WriteDouble(LoadAs<double>(at));
             return;
         case FieldScalar::Color3:
@@ -256,8 +256,6 @@ namespace
         }
         return visible;
     }
-
-    void SnapRuns(std::span<const ReplicatedField> fields, std::span<std::byte> bytes);
 
     std::uint64_t ChangedRuns(std::span<const ReplicatedField> fields, std::span<const std::byte> current,
                               std::span<const std::byte> previous);
@@ -355,20 +353,17 @@ namespace
         return static_cast<std::size_t>(ScalarBits(field)) * field.Count;
     }
 
-    void SnapRuns(std::span<const ReplicatedField> fields, std::span<std::byte> bytes)
+    // Answers whether the scalar was finite, asked before a range hides that it was not.
+    bool SnapScalar(const ReplicatedField& field, std::byte* at)
     {
-        for (const ReplicatedField& field : fields)
-        {
-            if (!IsQuantizedFloat(field))
-                continue;
-            for (std::uint8_t i = 0; i < field.Count; ++i)
-            {
-                std::byte* at = ScalarAt(bytes, field, i);
-                const float snapped = ReplicationDequantize(
-                    ReplicationQuantize(LoadAs<float>(at), field.Quantization), field.Quantization);
-                StoreAs(at, snapped);
-            }
-        }
+        if (field.Scalar == FieldScalar::Double)
+            return std::isfinite(LoadAs<double>(at));
+        if (field.Scalar != FieldScalar::Float)
+            return true;
+        const float value = LoadAs<float>(at);
+        if (IsQuantizedFloat(field))
+            StoreAs(at, ReplicationDequantize(ReplicationQuantize(value, field.Quantization), field.Quantization));
+        return std::isfinite(value);
     }
 
     std::uint64_t ChangedRuns(std::span<const ReplicatedField> fields, std::span<const std::byte> current,
@@ -677,29 +672,37 @@ float ReplicationDequantize(std::uint32_t quantized, const FieldQuantization& ra
     return static_cast<float>(value);
 }
 
-void ReplicationSnapHeadToWire(const ReplicatedComponent& component, std::span<std::byte> head)
+bool ReplicationSnapRunsToWire(std::span<const ReplicatedField> fields, std::span<std::byte> bytes)
 {
-    SnapRuns(component.Fields, head);
+    bool finite = true;
+    for (const ReplicatedField& field : fields)
+        for (std::uint8_t i = 0; i < field.Count; ++i)
+            finite = SnapScalar(field, ScalarAt(bytes, field, i)) && finite;
+    return finite;
 }
 
-void ReplicationSnapToWire(const ReplicatedComponent& component,
+bool ReplicationSnapToWire(const ReplicatedComponent& component,
                            std::span<std::byte> image)
 {
-    ReplicationSnapHeadToWire(component, image.subspan(0, component.Size));
+    bool finite = ReplicationSnapRunsToWire(component.Fields, image.subspan(0, component.Size));
     if (component.Lists.empty())
-        return;
+        return finite;
     ReplicationImageParts parts;
     if (!ReplicationSplitImage(component, image, parts))
     {
         assert(false && "snapping an image that is not well formed");
-        return;
+        return finite;
     }
     for (std::size_t list = 0; list < component.Lists.size(); ++list)
     {
         const ReplicatedList& declared = component.Lists[list];
         for (std::size_t element = 0; element < parts.Lists[list].Count; ++element)
-            SnapRuns(declared.Fields, image.subspan(parts.Lists[list].Offset + element * declared.Stride, declared.Stride));
+            finite = ReplicationSnapRunsToWire(
+                         declared.Fields,
+                         image.subspan(parts.Lists[list].Offset + element * declared.Stride, declared.Stride))
+                  && finite;
     }
+    return finite;
 }
 
 std::uint64_t ReplicationFoldVisible(std::uint64_t hash,

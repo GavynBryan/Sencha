@@ -24,6 +24,7 @@ void ReplicationChangeStore::Reset()
     Published.clear();
     LiveEntities.clear();
     DepartedEntities.clear();
+    NotFiniteComponents.clear();
     LastGeneration = 0;
     ClampedElements = 0;
 }
@@ -106,6 +107,40 @@ namespace
         held.ChangedAt.swap(stamps);
     }
 
+    // Everything about it is new, and that it had gone is no longer news.
+    void RecordFirstSight(const ReplicatedComponent& layout, std::uint8_t wireIndex, std::span<const std::byte> image,
+                          std::uint64_t generation, ReplicationChangeStore::EntityState& state)
+    {
+        std::erase_if(state.Removed, [&](const ReplicationChangeStore::RemovedComponent& gone) {
+            return gone.WireIndex == wireIndex;
+        });
+        ReplicationChangeStore::ComponentState added;
+        added.WireIndex = wireIndex;
+        added.Bytes.assign(image.begin(), image.end());
+        StampOnFirstSight(layout, image, generation, added);
+        added.SeenAt = generation;
+        added.AddedAt = generation;
+        state.Components.push_back(std::move(added));
+    }
+
+    void RecordMovement(const ReplicatedComponent& layout, std::span<const std::byte> image, std::uint64_t generation,
+                        std::vector<std::uint64_t>& stamps, ReplicationChangeStore::ComponentState& held)
+    {
+        // Most components do not move on most publishes, and one compare settles those.
+        if (held.Bytes.size() == image.size() && std::memcmp(held.Bytes.data(), image.data(), image.size()) == 0)
+            return;
+
+        const std::size_t runs = layout.Fields.size();
+        const std::uint64_t moved = ReplicationChangedFields(layout, image, held.Bytes);
+        if (!layout.Lists.empty())
+            RestampLists(layout, image, generation, stamps, held);
+        held.ChangedAt.resize(std::max(held.ChangedAt.size(), runs), generation);
+        for (std::size_t run = 0; run < runs; ++run)
+            if ((moved & (std::uint64_t{ 1 } << run)) != 0)
+                held.ChangedAt[run] = generation;
+        held.Bytes.assign(image.begin(), image.end());
+    }
+
     std::uint32_t AnchoredPeer(const World& world, EntityId anchor, bool hasOwners, bool& pastBound)
     {
         pastBound = false;
@@ -137,6 +172,7 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
 
     LiveEntities.clear();
     DepartedEntities.clear();
+    NotFiniteComponents.clear();
 
     // Nothing is marked for replication in a world that never registered the
     // marker, which is every single-player world.
@@ -274,9 +310,6 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
                 if (raw == nullptr)
                     continue;
 
-                const std::size_t size = column.Layout->Size;
-                const std::size_t runs = column.Layout->Fields.size();
-
                 // Snapped before it is compared or stored, so what is recorded
                 // is exactly what a peer will hold. Comparing raw values would
                 // call movement finer than the wire can express a change.
@@ -293,57 +326,20 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
                 }
                 else
                 {
-                    scratch.assign(rawBytes, rawBytes + size);
+                    scratch.assign(rawBytes, rawBytes + column.Layout->Size);
                 }
-                ReplicationSnapToWire(*column.Layout, scratch);
+                const bool finite = ReplicationSnapToWire(*column.Layout, scratch);
 
-                const auto existing = std::find_if(
-                    state.Components.begin(), state.Components.end(),
-                    [&](const ComponentState& held) {
-                        return held.WireIndex == column.WireIndex;
-                    });
-
-                if (existing == state.Components.end())
-                {
-                    // First sight: everything about it is new. If the entity
-                    // had this component before and lost it, the news that it
-                    // went is superseded by it being back.
-                    std::erase_if(state.Removed,
-                                  [&](const RemovedComponent& gone) {
-                                      return gone.WireIndex == column.WireIndex;
-                                  });
-                    ComponentState added;
-                    added.WireIndex = column.WireIndex;
-                    added.Bytes.assign(scratch.begin(), scratch.end());
-                    StampOnFirstSight(*column.Layout, scratch, generation, added);
-                    added.SeenAt = generation;
-                    added.AddedAt = generation;
-                    state.Components.push_back(std::move(added));
-                    continue;
-                }
-
-                existing->SeenAt = generation;
-
-                // A whole-component compare first, because most components do
-                // not move on most publishes and this settles them in one pass
-                // rather than one per run.
-                if (existing->Bytes.size() == scratch.size()
-                    && std::memcmp(existing->Bytes.data(), scratch.data(), scratch.size()) == 0)
-                {
-                    continue;
-                }
-
-                const std::uint64_t moved = ReplicationChangedFields(
-                    *column.Layout, scratch, existing->Bytes);
-                if (!column.Layout->Lists.empty())
-                    RestampLists(*column.Layout, scratch, generation, stamps, *existing);
-                existing->ChangedAt.resize(std::max(existing->ChangedAt.size(), runs), generation);
-                for (std::size_t run = 0; run < runs; ++run)
-                {
-                    if ((moved & (std::uint64_t{ 1 } << run)) != 0)
-                        existing->ChangedAt[run] = generation;
-                }
-                existing->Bytes.assign(scratch.begin(), scratch.end());
+                const auto held = std::ranges::find(state.Components, column.WireIndex, &ComponentState::WireIndex);
+                const bool known = held != state.Components.end();
+                if (known)
+                    held->SeenAt = generation;
+                if (!finite)
+                    NotFiniteComponents.push_back({ .Entity = id, .WireIndex = column.WireIndex });
+                else if (known)
+                    RecordMovement(*column.Layout, scratch, generation, stamps, *held);
+                else
+                    RecordFirstSight(*column.Layout, column.WireIndex, scratch, generation, state);
             }
 
             // A component the walk did not find is one the entity no longer

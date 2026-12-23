@@ -846,8 +846,9 @@ join.
 
 **An introduction leaves out what is at its default.** A record introduces a
 component to a peer when the component was added after the peer's floor, which
-on first contact is all of them, or when an ownership move shows the peer runs
-it was not shown before (`ReplicationIntroduces`, the one rule). It carries
+on first contact is all of them, or when an ownership move may show the peer
+runs it was not shown before (`ReplicationIntroduces`, the one rule; "Ownership
+epoch" below). It carries
 every run the peer may see that has ever left its default, and nothing for the
 rest. The receiver starts the component from those defaults
 (`ReplicationStageDefaults`), whatever its own copy holds, and decodes onto
@@ -871,8 +872,25 @@ record from before the authority forgot the entity did.
 - *What is at its default.* A run whose bytes, at wire precision, never left it
   since the authority first saw the component. Its stamp is zero, and it is never
   sent. One that left and came back is stamped, and is sent.
-- *What the two ends must agree on.* The defaults, so they are part of the
-  table hash the handshake compares.
+- *What the two ends must agree on.* The defaults, a list's elements' included,
+  as the wire carries them, so they are part of the table hash the handshake
+  compares. One that is not finite is refused when the layout is built.
+- *What an owner's prediction does with it.* The record lands in the prediction
+  shadow, started from the defaults whatever the shadow held. A component the
+  pawn has lost is made again with it, so a correction has somewhere to go.
+
+**A value that is not finite stops its component and nothing else.** A receiver
+refuses a snapshot holding one, so the authority never sends one
+(`ReplicationSnapToWire`, `ReplicationChangeStore::NotFinite`). While any
+replicated float of an entity's component is not finite, that whole component is
+not published: peers keep the last good one, a peer that joins is sent the last
+good one, and a component that never had a good value is not there yet, or stays
+as a prefab or level file made it. Every other component and entity goes on.
+When the value is finite again what differs is sent as any change is. It holds for
+a ranged float too, which the wire could carry only as an end of its range, and
+for one in a list, which keeps the whole list. The host's log names the component
+and the entity once when it starts and once when it ends
+(`ReplicationRuntime::ReportNotFinite`).
 
 A list keeps a change generation per element run and one for its count
 (`ComponentState::CountChangedAt`). An element that stood at the same position
@@ -901,9 +919,22 @@ by an acknowledgement.
 **Ownership epoch.** Owner-gated visibility is per peer while change generations
 are global, so a transfer makes gated runs newly visible to one peer and newly
 hidden from another without any of them changing value. A per-entity
-`OwnerChangedAt` covers it: a component with runs the move newly shows a peer
-is introduced to that peer again, so its gated runs travel whatever their own
-history says, and one still at its default costs nothing.
+`OwnerChangedAt` covers it. A component the move may show a peer more of is
+introduced to that peer again, *whole*: every run the peer may see that ever left
+its default travels, the ones it already held among them, and the rest go back to
+the default. Which components those are depends on what they gate:
+
+| A component with | New owner | Old owner | A third peer |
+|---|---|---|---|
+| owner-only runs | introduced again | not | not |
+| runs for all but the owner | not | introduced again | introduced again, though it learns nothing |
+| both | introduced again | introduced again | introduced again |
+| neither | not | not | not |
+
+The third peer pays because the store keeps when ownership moved and not from
+whom. Runs a peer may no longer see are not taken back: the old owner's copy
+keeps the last owner-only values it was sent, and the new owner's keeps its own of
+what only the others are sent.
 
 **Omission means unchanged.** An entity nothing has to say about does not appear
 in the snapshot at all. It used to cost about ten bytes of envelope to say
@@ -1895,8 +1926,8 @@ structural first, then the Section 10.2 hardening discipline pointed the other w
   v1 clients trust their authority.*
 
   *Status 2026-12-22: a replicated float or double that is not finite refuses the
-  snapshot it is in, in the codec, so no component has to ask. The authority asserts
-  the same as it writes. A rotation is checked for no more than that: one of length
+  snapshot it is in, in the codec, so no component has to ask, and the authority
+  never sends one (Section 6.3). A rotation is checked for no more than that: one of length
   zero can arrive, as a quantized one always could.*
 - **Bounded client resources.** Grant counts, per-zone entity caps, snapshot ring
   depth, reliable-window sizes, and event rates bound what a hostile authority can

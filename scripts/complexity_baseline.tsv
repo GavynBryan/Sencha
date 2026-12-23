@@ -470,9 +470,9 @@
 24	engine/src/net/NetSession.cpp	NetSession::HandleAuthorityMessage
 22	engine/src/net/NetSession.cpp	NetSession::HandleClientMessage
 17	engine/src/net/NetSession.cpp	NetSession::Pump
-28	engine/src/net/NetStatusReport.cpp	NetFormatEntity
+27	engine/src/net/NetStatusReport.cpp	NetFormatEntity
 16	engine/src/net/NetZoneStreaming.cpp	NetZoneStreaming::FollowPeers
-44	engine/src/net/ReplicationChangeStore.cpp	ReplicationChangeStore::Update
+41	engine/src/net/ReplicationChangeStore.cpp	ReplicationChangeStore::Update
 18	engine/src/net/ReplicationChangeStore.cpp	ReplicationOwedFields
 17	engine/src/net/ReplicationCodec.cpp	ReadScalar
 16	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::AcknowledgeResidentZones
@@ -480,7 +480,7 @@
 24	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::PublishZoneScope
 16	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::ReleaseRevokedZone
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
-130	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
+127	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
 49	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
 16	engine/src/participant_spawn/ParticipantBodySpawns.cpp	ParticipantBodySpawns::Settle
 18	engine/src/particles/ParticleEffect.cpp	Appearance

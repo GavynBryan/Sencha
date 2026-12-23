@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -401,6 +402,106 @@ TEST(ReplicationLayoutHash, ADefaultIsPartOfTheContract)
     ReplicationLayout one;
     ASSERT_TRUE(one.Add<StartsAtOne>());
     EXPECT_NE(zero.TableHash(), one.TableHash()) << "a run left out of an introduction is at the default";
+}
+
+namespace
+{
+    struct AtHalf
+    {
+        static constexpr float Value = 0.5f;
+    };
+    // The same as a half in the eight bits it is sent in.
+    struct NextToHalf
+    {
+        static constexpr float Value = 0.501f;
+    };
+    struct AtNineTenths
+    {
+        static constexpr float Value = 0.9f;
+    };
+    struct AtNoNumber
+    {
+        static constexpr float Value = std::numeric_limits<float>::quiet_NaN();
+    };
+
+    template <typename Start>
+    struct RangedFrom
+    {
+        float Value = Start::Value;
+    };
+
+    template <typename Start>
+    struct ListOfRangedFrom
+    {
+        std::uint32_t Count = 0;
+    };
+}
+
+template <typename Start>
+struct TypeSchema<RangedFrom<Start>>
+{
+    static constexpr std::string_view Name = "test.RangedFrom";
+    static auto Fields() { return std::tuple{ MakeField("value", &RangedFrom<Start>::Value).Quantize(-1.0f, 1.0f, 8) }; }
+};
+
+template <typename Start>
+struct TypeSchema<ListOfRangedFrom<Start>>
+{
+    static constexpr std::string_view Name = "test.ListOfRangedFrom";
+    static auto Fields() { return std::tuple{ MakeField("count", &ListOfRangedFrom<Start>::Count) }; }
+};
+
+template <typename Start>
+struct ReplicationCodec<ListOfRangedFrom<Start>>
+{
+    using Wire = ReplicationNoHead;
+    using Lists = std::tuple<ReplicatedListOf<RangedFrom<Start>, 4>>;
+    static constexpr std::string_view ListNames[] = { "elements" };
+    static void ToWire(const ReplicationWireContext&, const ListOfRangedFrom<Start>&, ReplicationImage&) {}
+    static void FromWire(const ReplicationWireContext&, const ReplicationImage&, ListOfRangedFrom<Start>&) {}
+};
+
+namespace
+{
+    template <typename Start>
+    std::uint64_t HashOfAListFrom()
+    {
+        ReplicationLayout layout;
+        EXPECT_TRUE(layout.AddCodec<ListOfRangedFrom<Start>>()) << layout.ErrorDetail();
+        return layout.TableHash();
+    }
+
+    template <typename Start>
+    std::uint64_t HashOfAHeadFrom()
+    {
+        ReplicationLayout layout;
+        EXPECT_TRUE(layout.Add<RangedFrom<Start>>()) << layout.ErrorDetail();
+        return layout.TableHash();
+    }
+}
+
+TEST(ReplicationLayoutHash, ADefaultCountsAsTheWireCarriesItInAHeadAndInAList)
+{
+    EXPECT_EQ(HashOfAHeadFrom<AtHalf>(), HashOfAHeadFrom<NextToHalf>());
+    EXPECT_NE(HashOfAHeadFrom<AtHalf>(), HashOfAHeadFrom<AtNineTenths>());
+    EXPECT_EQ(HashOfAListFrom<AtHalf>(), HashOfAListFrom<NextToHalf>());
+    EXPECT_NE(HashOfAListFrom<AtHalf>(), HashOfAListFrom<AtNineTenths>());
+}
+
+// The authority may never send one, so nothing could ever say a component is at it.
+TEST(ReplicationLayout, ADefaultThatIsNotFiniteIsRefusedByName)
+{
+    ReplicationLayout head;
+    EXPECT_FALSE(head.Add<RangedFrom<AtNoNumber>>());
+    EXPECT_EQ(head.Error(), ReplicationLayoutError::NotFiniteDefault);
+    EXPECT_EQ(head.ErrorDetail(), "test.RangedFrom.value");
+    EXPECT_EQ(head.Size(), 0u);
+
+    ReplicationLayout list;
+    EXPECT_FALSE(list.AddCodec<ListOfRangedFrom<AtNoNumber>>());
+    EXPECT_EQ(list.Error(), ReplicationLayoutError::NotFiniteDefault);
+    EXPECT_EQ(list.ErrorDetail(), "test.ListOfRangedFrom.elements.value");
+    EXPECT_EQ(list.Size(), 0u);
 }
 
 //=============================================================================

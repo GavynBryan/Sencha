@@ -451,6 +451,11 @@ namespace
         return names;
     }
 
+    std::string WhenLastMoved(std::uint64_t generation)
+    {
+        return generation == 0 ? std::string("at its default") : Line("moved at gen %" PRIu64, generation);
+    }
+
     // What a peer is still owed, by the writer's own rule. Empty beside a floor below the store's
     // generation is an entity nothing is left to say about; an answer that never empties is the one to chase.
     std::string OwedByWritersRule(const ReplicationLayout& layout, const ReplicationChangeStore::EntityState& held,
@@ -617,16 +622,13 @@ std::string NetFormatEntity(const NetEntityReportSources& sources, NetEntityId i
             for (std::size_t run = 0; run < component->Fields.size(); ++run)
             {
                 Continue(out);
-                out += Line("      %-24s moved at gen %" PRIu64,
-                            component->Fields[run].Name.c_str(),
-                            run < state.ChangedAt.size() ? state.ChangedAt[run]
-                                                         : std::uint64_t{ 0 });
+                out += Line("      %-24s ", component->Fields[run].Name.c_str()) + WhenLastMoved(state.ChangedAt[run]);
             }
             for (std::size_t list = 0; list < component->Lists.size(); ++list)
             {
                 Continue(out);
-                out += Line("      %-24s count moved at gen %" PRIu64,
-                            component->Lists[list].Name.c_str(), state.CountChangedAt[list]);
+                out += Line("      %-24s count ", component->Lists[list].Name.c_str())
+                     + WhenLastMoved(state.CountChangedAt[list]);
             }
         }
 

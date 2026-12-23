@@ -245,6 +245,18 @@ namespace
             mirrored.Commit(entity, tick, *pose);
     }
 
+    // A value held apart from the world is written into the entity later, which needs a column to write
+    // into. Made with the authority's own, so what is new appears where it belongs.
+    void AddIfAbsent(World& world, const WorldComponentSchema& schema, EntityId entity, ComponentTypeId type,
+                     std::span<const std::byte> value)
+    {
+        if (world.HasComponent(entity, world.GetComponentIdByType(type)))
+            return;
+        const bool added = schema.ImportComponent(world, entity, type, value);
+        assert(added && "a component the read half accepted would not add");
+        (void)added;
+    }
+
     // The invalid zone is the persistent partition, which every machine has.
     std::optional<StoragePartitionId> ResidentPartitionOf(const RuntimeWorld& zones, ZoneId zone)
     {
@@ -1522,27 +1534,12 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                     request.Prediction->AuthoritativeBytes(component.Type);
                 std::memcpy(shadow.data(), value.data(), component.Size);
                 request.Prediction->MarkSeen(component.Type);
+                AddIfAbsent(world, schema, entity, component.Type, value);
                 break;
             }
             case SnapshotSink::Interpolation:
             {
-                // The component still has to exist, because presenting a pose
-                // means writing into it every tick and nothing can be written
-                // into a column the entity never gained. Seeded from the
-                // authority's own value the first time, so a newly mirrored
-                // entity appears where it belongs rather than at the origin and
-                // then slides in from there.
-                const bool posePresent = update.Spawned
-                    ? world.HasComponent(
-                          entity, world.GetComponentIdByType(component.Type))
-                    : slot.PresentInWorld;
-                if (!posePresent)
-                {
-                    const bool added = schema.ImportComponent(world, entity,
-                                                              component.Type, value);
-                    assert(added && "a component the read half accepted would not add");
-                    (void)added;
-                }
+                AddIfAbsent(world, schema, entity, component.Type, value);
                 break;
             }
             case SnapshotSink::World:

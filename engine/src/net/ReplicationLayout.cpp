@@ -132,6 +132,8 @@ std::string_view ReplicationLayoutErrorToString(ReplicationLayoutError error)
         return "owner-only and everyone-but-owner on one field";
     case ReplicationLayoutError::ListTooLarge:
         return "a list at its most would not fit one snapshot";
+    case ReplicationLayoutError::NotFiniteDefault:
+        return "a default that is not finite";
     }
     return "unknown";
 }
@@ -220,7 +222,6 @@ bool ReplicationLayout::CompileListErased(std::string_view component, std::strin
     list.Name = std::string(name);
     list.Stride = stride;
     list.MaxCount = most;
-    list.ElementDefault.assign(elementDefault.begin(), elementDefault.end());
     if (!CompileFields(qualified, stride, fields, list.Fields))
         return false;
     if (list.Fields.empty())
@@ -233,6 +234,8 @@ bool ReplicationLayout::CompileListErased(std::string_view component, std::strin
         Fail(ReplicationLayoutError::TooManyFields, qualified);
         return false;
     }
+    if (!CompileDefault(qualified, list.Fields, elementDefault, list.ElementDefault))
+        return false;
     out.push_back(std::move(list));
     return true;
 }
@@ -283,10 +286,27 @@ bool ReplicationLayout::AddErased(ComponentTypeId type,
     return true;
 }
 
-void ReplicationLayout::SetWireDefault(ReplicatedComponent& component, std::span<const std::byte> head)
+bool ReplicationLayout::KeepWithDefault(std::span<const std::byte> head)
 {
-    component.WireDefault.assign(head.begin(), head.end());
-    ReplicationSnapHeadToWire(component, component.WireDefault);
+    ReplicatedComponent& added = Components_.back();
+    if (CompileDefault(added.Name, added.Fields, head, added.WireDefault))
+        return true;
+    Components_.pop_back();
+    return false;
+}
+
+bool ReplicationLayout::CompileDefault(std::string_view owner, std::span<const ReplicatedField> fields,
+                                       std::span<const std::byte> declared, std::vector<std::byte>& out)
+{
+    out.assign(declared.begin(), declared.end());
+    for (const ReplicatedField& field : fields)
+    {
+        if (ReplicationSnapRunsToWire(std::span(&field, 1), out))
+            continue;
+        Fail(ReplicationLayoutError::NotFiniteDefault, std::string(owner) + "." + field.Name);
+        return false;
+    }
+    return true;
 }
 
 void ReplicationLayout::Seal()

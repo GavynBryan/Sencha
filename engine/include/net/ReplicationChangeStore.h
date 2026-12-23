@@ -36,7 +36,9 @@ class World;
 // question that has no such hole.
 //
 // Values are stored already snapped to wire precision, so a field that jitters
-// below its own resolution is not a change and costs nothing.
+// below its own resolution is not a change and costs nothing. A component with
+// a float that is not finite is not published: peers keep what they were last
+// sent of it (docs/plans/networking.md, section 6.3).
 //=============================================================================
 class ReplicationChangeStore
 {
@@ -69,6 +71,12 @@ public:
         std::uint8_t WireIndex = 0;
         // When it went. A peer whose floor is below this has not been told.
         std::uint64_t RemovedAt = 0;
+    };
+
+    struct NotFiniteComponent
+    {
+        NetEntityId Entity;
+        std::uint8_t WireIndex = 0;
     };
 
     struct EntityState
@@ -150,6 +158,8 @@ public:
     [[nodiscard]] const EntityState* Find(NetEntityId id) const;
     [[nodiscard]] std::uint64_t Generation() const { return LastGeneration; }
     [[nodiscard]] std::size_t Size() const { return LiveEntities.size(); }
+    // The components the last Update did not publish for a value that is not finite.
+    [[nodiscard]] std::span<const NotFiniteComponent> NotFinite() const { return NotFiniteComponents; }
     // List elements a codec asked to send past its list's most, over every Update.
     [[nodiscard]] std::uint64_t Clamped() const { return ClampedElements; }
 
@@ -161,6 +171,7 @@ private:
     std::unordered_map<NetEntityId, EntityState> Published;
     std::vector<EntityState> LiveEntities;
     std::vector<NetEntityId> DepartedEntities;
+    std::vector<NotFiniteComponent> NotFiniteComponents;
     std::uint64_t LastGeneration = 0;
     std::uint64_t ClampedElements = 0;
 };

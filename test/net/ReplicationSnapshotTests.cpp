@@ -6,6 +6,7 @@
 
 #include <assets/data/DataAssetHandle.h>
 #include <controller/LookOrientation.h>
+#include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/CounterVocabulary.h>
 #include <movement/JumpState.h>
@@ -4060,40 +4061,57 @@ TEST(ReplicatedGravityFrame, AHandOverPutsNothingOlderBackOnAPawnAlreadyCorrecte
     EXPECT_NEAR(rig.pair.Client.TryGet<LocalTransform>(rig.mirror)->Value.Position.X, 20.0f, kWirePosition);
 }
 
-// Not the pose alone: any run the wire carries as a whole float.
-TEST(ReplicatedGravityFrame, ASnapshotHoldingOneThatIsNotFiniteIsRefusedWhole)
+namespace
 {
-    using Wire = ReplicationSnapshotWire;
-    for (const float notFinite : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
+    // One record of a forged snapshot: an entity's gravity frame as a delta.
+    void WriteFrameRecord(NetBitWriter& writer, NetEntityId id, std::uint8_t frameIndex, const Quatf& frame)
     {
-        Pair pair;
-        std::uint8_t frameIndex = 0;
-        while (pair.Layout.At(frameIndex)->Type != ResolveComponentTypeId<GravityFrame>())
-            ++frameIndex;
-        std::array<std::byte, 64> forged{};
-        NetBitWriter writer(forged);
-        writer.WriteU64(1);
-        writer.WriteBits(1, Wire::SequenceBits);
-        writer.WriteU64(0);
-        writer.WriteBits(0, Wire::CountBits);
-        writer.WriteBits(1, Wire::CountBits);
-        writer.WriteVarUInt(1);
+        using Wire = ReplicationSnapshotWire;
+        writer.WriteVarUInt(id.Value);
         writer.WriteBits(0, Wire::IntroducesBits);
         writer.WriteBits(0, Wire::ZonePresentBits);
         writer.WriteBits(1, Wire::ComponentCountBits);
         writer.WriteBits(frameIndex, Wire::ComponentIndexBits);
         writer.WriteBool(true);
-        for (const float component : { 0.0f, notFinite, 0.0f, 1.0f })
+        for (const float component : { frame.X, frame.Y, frame.Z, frame.W })
             writer.WriteFloat(component);
         writer.WriteBits(0, Wire::RemovalsPresentBits);
+    }
+}
+
+// Not the pose alone: any run the wire carries as a whole float, and however much before it was sound.
+TEST(ReplicatedGravityFrame, ASnapshotHoldingOneThatIsNotFiniteAppliesNothing)
+{
+    using Wire = ReplicationSnapshotWire;
+    for (const float notFinite : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
+    {
+        Pair pair;
+        const EntityId entity = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+        pair.Authority.AddComponent<GravityFrame>(entity, GravityFrame{ kOnAWall });
+        pair.Replicate();
+        const NetEntityId known = pair.Identity.TryFind(entity);
+        std::uint8_t frameIndex = 0;
+        while (pair.Layout.At(frameIndex)->Type != ResolveComponentTypeId<GravityFrame>())
+            ++frameIndex;
+
+        std::array<std::byte, 128> forged{};
+        NetBitWriter writer(forged);
+        writer.WriteU64(2);
+        writer.WriteBits(2, Wire::SequenceBits);
+        writer.WriteU64(0);
+        writer.WriteBits(0, Wire::CountBits);
+        writer.WriteBits(2, Wire::CountBits);
+        WriteFrameRecord(writer, known, frameIndex, Quatf::Identity());
+        WriteFrameRecord(writer, NetEntityId{ known.Value + 1 }, frameIndex, Quatf(0.0f, notFinite, 0.0f, 1.0f));
 
         SnapshotApplyRequest apply;
         apply.Target = &pair.Client;
         apply.Schema = &pair.Schema;
         apply.Layout = &pair.Layout;
         apply.Identity = &pair.ClientIdentity;
-        EXPECT_FALSE(ReplicationApplySnapshot(apply, writer.Written()).Ok());
-        EXPECT_EQ(pair.ClientIdentity.Size(), 0u);
+        EXPECT_EQ(ReplicationApplySnapshot(apply, writer.Written()).Error, SnapshotApplyError::Truncated);
+        EXPECT_EQ(pair.ClientIdentity.Size(), 1u);
+        EXPECT_EQ(FrameOf(pair.Client, pair.Mirror(entity)), kOnAWall) << "the sound record before it was applied";
     }
 }
 
@@ -4177,7 +4195,12 @@ namespace
                 return std::vector<EntityId>{ OffEveryDefault(world, world.CreateEntity(partition)) };
             });
             for (World* world : { &pair.Authority, &pair.Client })
+            {
                 world->AddResource<PersistentEntityIndex>();
+                GameplayTagRegistry& tags = world->AddResource<GameplayTagRegistry>();
+                (void)tags.RegisterTag("Owned.Wet");
+                tags.SetReplicatedToAll(*tags.RegisterTag("Shared.Lit"), true);
+            }
             Entity = pair.SpawnReplicated(Transform3f{});
             if (from == CopyFrom::Prefab)
                 pair.Authority.AddComponent<NetSpawnPrefab>(Entity, NetSpawnPrefab{ .Scene = kLeaningPrefab });
@@ -4197,7 +4220,22 @@ namespace
             world.AddComponent<Pointer>(entity, Pointer{ .Target = {}, .Count = 9, .Local = 3 });
             world.AddComponent<LookOrientation>(entity, LookOrientation{ .Yaw = 1.0f, .Pitch = 0.5f, .MaxPitch = 0.75f });
             world.AddComponent<JumpState>(entity, JumpState{ .CooldownRemaining = 2.0f });
+            world.AddComponent<GameplayTagContainer>(entity, BothTags(world));
             return entity;
+        }
+
+        static GameplayTagContainer BothTags(const World& world)
+        {
+            GameplayTagContainer tags;
+            for (const std::string_view name : { "Owned.Wet", "Shared.Lit" })
+                (void)tags.Grant(world.TryGetResource<GameplayTagRegistry>()->FindTag(name));
+            return tags;
+        }
+
+        [[nodiscard]] bool ClientHasTag(std::string_view name) const
+        {
+            const GameplayTagId tag = pair.Client.TryGetResource<GameplayTagRegistry>()->FindTag(name);
+            return pair.Client.TryGet<GameplayTagContainer>(pair.Mirror(Entity))->StackCount(tag) != 0;
         }
 
         void AddTheRest()
@@ -4206,6 +4244,7 @@ namespace
             pair.Authority.AddComponent<Pointer>(Entity, Pointer{});
             pair.Authority.AddComponent<LookOrientation>(Entity, LookOrientation{});
             pair.Authority.AddComponent<JumpState>(Entity, JumpState{});
+            pair.Authority.AddComponent<GameplayTagContainer>(Entity);
         }
 
         // What a zone's import does, the first time and whenever the zone comes back.
@@ -4232,6 +4271,7 @@ namespace
             EXPECT_EQ(FrameOf(pair.Client, mirror), Quatf::Identity());
             EXPECT_EQ(pair.Client.TryGet<Pointer>(mirror)->Count, 0u);
             EXPECT_EQ(pair.Client.TryGet<LookOrientation>(mirror)->Yaw, toldTheAim ? 0.0f : 1.0f);
+            EXPECT_FALSE(ClientHasTag("Shared.Lit"));
             // What no record carries stays as this machine's copy has it.
             EXPECT_EQ(pair.Client.TryGet<Pointer>(mirror)->Local, 3u);
             EXPECT_EQ(pair.Client.TryGet<LookOrientation>(mirror)->MaxPitch, 0.75f);
@@ -4243,6 +4283,7 @@ namespace
             ASSERT_TRUE(SetGravityFrame(pair.Authority, Entity, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))));
             pair.Authority.TryGet<Pointer>(Entity)->Count = 4;
             pair.Authority.TryGet<LookOrientation>(Entity)->Yaw = 2.0f;
+            *pair.Authority.TryGet<GameplayTagContainer>(Entity) = BothTags(pair.Authority);
         }
 
         void PutTheAuthoritysEntityBack()
@@ -4250,6 +4291,7 @@ namespace
             ASSERT_TRUE(SetGravityFrame(pair.Authority, Entity, Quatf::Identity()));
             *pair.Authority.TryGet<Pointer>(Entity) = Pointer{};
             *pair.Authority.TryGet<LookOrientation>(Entity) = LookOrientation{};
+            pair.Authority.TryGet<GameplayTagContainer>(Entity)->Clear();
         }
 
         CopyFrom From;
@@ -4347,6 +4389,7 @@ TEST_P(ReplicationIntroduction, SoDoesAComponentRemovedAndAddedAgain)
         rig.Replicate();
         rig.pair.Authority.RemoveComponent<GravityFrame>(rig.Entity);
         rig.pair.Authority.RemoveComponent<Pointer>(rig.Entity);
+        rig.pair.Authority.RemoveComponent<GameplayTagContainer>(rig.Entity);
         rig.pair.Deliver = heardItGo;
         rig.Replicate();
         rig.pair.Deliver = true;
@@ -4355,8 +4398,10 @@ TEST_P(ReplicationIntroduction, SoDoesAComponentRemovedAndAddedAgain)
 
         rig.pair.Authority.AddComponent<GravityFrame>(rig.Entity, GravityFrame{});
         rig.pair.Authority.AddComponent<Pointer>(rig.Entity, Pointer{});
+        rig.pair.Authority.AddComponent<GameplayTagContainer>(rig.Entity);
         rig.Replicate();
         EXPECT_EQ(FrameOf(rig.pair.Client, mirror), Quatf::Identity());
+        EXPECT_FALSE(rig.ClientHasTag("Shared.Lit"));
         EXPECT_EQ(rig.pair.Client.TryGet<Pointer>(mirror)->Count, 0u);
     }
 }
@@ -4382,10 +4427,13 @@ TEST_P(ReplicationIntroduction, AnOwnerOnlyRunStaysTheCopysUntilThePeerOwnsItAnd
     rig.Replicate(5);
     const EntityId mirror = rig.pair.Mirror(rig.Entity);
     EXPECT_EQ(rig.pair.Client.TryGet<JumpState>(mirror)->CooldownRemaining, 2.0f) << "what this peer may not see";
+    EXPECT_EQ(rig.ClientHasTag("Owned.Wet"), GetParam() == CopyFrom::LevelFile)
+        << "a translated component of a prefab arrives with its hidden lists empty";
 
     NetSetOwner(rig.pair.Authority, rig.Entity, PeerId{ 5 });
     rig.Replicate(5);
     EXPECT_EQ(rig.pair.Client.TryGet<JumpState>(mirror)->CooldownRemaining, 0.0f);
+    EXPECT_FALSE(rig.ClientHasTag("Owned.Wet"));
 
     // Its own aim is the owner's, and is another peer's to be told again once it is not.
     rig.pair.Client.TryGet<LookOrientation>(mirror)->Yaw = 1.5f;
@@ -4408,4 +4456,243 @@ TEST_P(ReplicationIntroduction, AMirrorIsDrawnAtTheDefaults)
     EXPECT_NEAR(drawn->Pose.Value.Position.X, 0.0f, kWirePosition);
     EXPECT_NEAR(drawn->Pose.Value.Scale.X, 1.0f, 1.0e-3f);
     EXPECT_EQ(drawn->With.Frame.Rotation, Quatf::Identity());
+}
+
+// The two ends' handles are numbered apart, and either end may use a dead entity's slot again.
+TEST(ReplicationIntroductions, AnEntityInASlotUsedAgainTakesNothingFromTheOneBefore)
+{
+    Pair pair;
+    ReplicationInterpolation interpolation;
+    const EntityId first = pair.SpawnReplicated(PoseAt(5.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<GravityFrame>(first, GravityFrame{ kOnAWall });
+    pair.Replicate(0, nullptr, nullptr, &interpolation);
+    const EntityId firstMirror = pair.Mirror(first);
+
+    pair.Authority.DestroyEntity(first);
+    const EntityId second = pair.SpawnReplicated(Transform3f{});
+    pair.Authority.AddComponent<GravityFrame>(second, GravityFrame{});
+    ASSERT_EQ(second.Index, first.Index);
+    pair.Replicate(0, nullptr, nullptr, &interpolation);
+    const EntityId secondMirror = pair.Mirror(second);
+    ASSERT_EQ(secondMirror.Index, firstMirror.Index);
+    ASSERT_NE(secondMirror, firstMirror);
+
+    EXPECT_EQ(FrameOf(pair.Client, secondMirror), Quatf::Identity());
+    const auto drawn = interpolation.Present(secondMirror, pair.Tick);
+    ASSERT_TRUE(drawn.has_value());
+    EXPECT_NEAR(drawn->Pose.Value.Position.X, 0.0f, kWirePosition);
+    EXPECT_EQ(drawn->With.Frame.Rotation, Quatf::Identity());
+}
+
+TEST(ReplicationIntroductions, APredictedPawnsShadowStartsAgainFromTheDefaults)
+{
+    for (const bool heardItGo : { true, false })
+    {
+        SCOPED_TRACE(heardItGo ? "the client heard it go" : "the removal was lost");
+        Pair pair;
+        ClientPrediction prediction;
+        prediction.Bind(pair.Layout);
+        const EntityId pawn = pair.SpawnReplicated(Transform3f{});
+        pair.Authority.AddComponent<NetOwner>(pawn, NetOwner{ .Peer = 5 });
+        pair.Authority.AddComponent<JumpState>(pawn, JumpState{ .CooldownRemaining = 2.0f });
+        pair.Authority.AddComponent<GravityFrame>(pawn, GravityFrame{ kOnAWall });
+        pair.Replicate(5, nullptr, &prediction);
+        const EntityId mirror = pair.Mirror(pawn);
+        prediction.SetPredicted(mirror);
+        MoveTo(pair, { pawn }, 1.0f);
+        pair.Replicate(5, nullptr, &prediction);
+        ASSERT_EQ(ShadowOf<JumpState>(prediction).CooldownRemaining, 2.0f);
+        ASSERT_EQ(ShadowOf<GravityFrame>(prediction).Rotation, kOnAWall);
+
+        pair.Authority.RemoveComponent<JumpState>(pawn);
+        pair.Authority.RemoveComponent<GravityFrame>(pawn);
+        pair.Deliver = heardItGo;
+        pair.Replicate(5, nullptr, &prediction);
+        pair.Deliver = true;
+        pair.Authority.AddComponent<JumpState>(pawn, JumpState{});
+        pair.Authority.AddComponent<GravityFrame>(pawn, GravityFrame{});
+        pair.Replicate(5, nullptr, &prediction);
+
+        EXPECT_EQ(ShadowOf<JumpState>(prediction).CooldownRemaining, 0.0f);
+        EXPECT_EQ(ShadowOf<GravityFrame>(prediction).Rotation, Quatf::Identity());
+        ASSERT_TRUE(prediction.RestoreTo(pair.Client, pair.Schema, mirror));
+        ASSERT_TRUE(pair.Client.HasComponent<JumpState>(mirror)) << "the shadow has nowhere to be restored to";
+        EXPECT_EQ(pair.Client.TryGet<JumpState>(mirror)->CooldownRemaining, 0.0f);
+        EXPECT_EQ(FrameOf(pair.Client, mirror), Quatf::Identity());
+    }
+}
+
+namespace
+{
+    // One run for each audience.
+    struct Audiences
+    {
+        std::uint32_t Everyone = 0;
+        std::uint32_t OwnerAlone = 0;
+        std::uint32_t AllButOwner = 0;
+    };
+
+    constexpr std::uint32_t kUntouched = 99;
+}
+
+template <>
+struct TypeSchema<Audiences>
+{
+    static constexpr std::string_view Name = "test.Audiences";
+    static constexpr bool Replicated = true;
+    static auto Fields()
+    {
+        return std::tuple{ MakeField("everyone", &Audiences::Everyone),
+                           MakeField("owner_alone", &Audiences::OwnerAlone).OwnerOnly(),
+                           MakeField("all_but_owner", &Audiences::AllButOwner).OwnerLocal() };
+    }
+};
+
+// The authority keeps only when ownership moved, not from whom, so a component with a run for all but the
+// owner is introduced again to a third peer too, which already held it.
+TEST(ReplicationIntroductions, AnOwnershipMoveIntroducesWholeComponentsAgainToWhomeverItMayShowMore)
+{
+    struct Viewer
+    {
+        std::uint32_t Peer;
+        std::uint32_t Everyone;
+        std::uint32_t OwnerAlone;
+        std::uint32_t AllButOwner;
+        std::uint32_t RosterLabel;
+    };
+    // Peer 5 hands it to peer 6. What was not sent again stays as the client overwrote it.
+    for (const Viewer& viewer : { Viewer{ 5, 1, kUntouched, 3, kUntouched },
+                                  Viewer{ 6, 1, 2, kUntouched, 4 },
+                                  Viewer{ 7, 1, kUntouched, 3, kUntouched } })
+    {
+        SCOPED_TRACE(viewer.Peer);
+        Pair pair([](ComponentRegistrar& components) {
+            RegisterLists(components);
+            components.Add<Audiences>();
+        });
+        const EntityId entity = pair.SpawnReplicated(Transform3f{});
+        pair.Authority.AddComponent<NetOwner>(entity, NetOwner{ .Peer = 5 });
+        pair.Authority.AddComponent<Audiences>(entity, Audiences{ .Everyone = 1, .OwnerAlone = 2, .AllButOwner = 3 });
+        pair.Authority.AddComponent<Roster>(entity, RosterOf(4, { 8 }));
+        pair.Replicate(viewer.Peer);
+        const EntityId mirror = pair.Mirror(entity);
+        *pair.Client.TryGet<Audiences>(mirror) = Audiences{ kUntouched, kUntouched, kUntouched };
+        *pair.Client.TryGet<Roster>(mirror) = RosterOf(kUntouched, { 1, 2, 3 });
+
+        pair.Authority.TryGet<NetOwner>(entity)->Peer = 6;
+        pair.Replicate(viewer.Peer);
+        const Audiences& held = *pair.Client.TryGet<Audiences>(mirror);
+        EXPECT_EQ(held.Everyone, viewer.Everyone);
+        EXPECT_EQ(held.OwnerAlone, viewer.OwnerAlone);
+        EXPECT_EQ(held.AllButOwner, viewer.AllButOwner);
+        const Roster& roster = *pair.Client.TryGet<Roster>(mirror);
+        EXPECT_EQ(roster.Label, viewer.RosterLabel) << "its only gated run is its owner's";
+        EXPECT_EQ(roster.Count, viewer.RosterLabel == kUntouched ? 3u : 1u);
+    }
+}
+
+//=============================================================================
+// A value that is not finite (docs/plans/networking.md, section 6.3)
+//=============================================================================
+
+namespace
+{
+    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInfinity = std::numeric_limits<float>::infinity();
+}
+
+TEST(ReplicationNotFinite, OnlyItsComponentStopsAndResumesWhenTheValueDoes)
+{
+    for (const float notFinite : { kNaN, kInfinity })
+    {
+        Pair pair;
+        const EntityId sick = pair.SpawnReplicated(PoseAt(1.0f, 0.0f, 0.0f));
+        pair.Authority.AddComponent<GravityFrame>(sick, GravityFrame{ kOnAWall });
+        const EntityId well = pair.SpawnReplicated(PoseAt(2.0f, 0.0f, 0.0f));
+        pair.Replicate();
+
+        pair.Authority.TryGet<GravityFrame>(sick)->Rotation.X = notFinite;
+        for (const float x : { 10.0f, 11.0f, 12.0f })
+        {
+            MoveTo(pair, { sick, well }, x);
+            pair.Replicate();
+            EXPECT_EQ(pair.Peer.Unacknowledged(), 0u) << "the client refused the snapshot";
+            EXPECT_NEAR(pair.Client.TryGet<LocalTransform>(pair.Mirror(well))->Value.Position.X, x, kWirePosition);
+            EXPECT_NEAR(pair.Client.TryGet<LocalTransform>(pair.Mirror(sick))->Value.Position.X, x, kWirePosition);
+            EXPECT_EQ(FrameOf(pair.Client, pair.Mirror(sick)), kOnAWall) << "the last good one";
+        }
+
+        // A peer that joins meanwhile.
+        pair.Peer = {};
+        pair.ClientIdentity = {};
+        pair.ClientAck = {};
+        pair.Replicate();
+        EXPECT_EQ(FrameOf(pair.Client, pair.Mirror(sick)), kOnAWall);
+
+        ASSERT_TRUE(SetGravityFrame(pair.Authority, sick, Quatf::Identity()));
+        pair.Replicate();
+        EXPECT_EQ(FrameOf(pair.Client, pair.Mirror(sick)), Quatf::Identity());
+    }
+}
+
+// A receiver could read a quantized one, as the end of its range: a body thrown to the corner of the world.
+TEST(ReplicationNotFinite, AQuantizedValueIsKeptAtItsLastGoodOneToo)
+{
+    Pair pair;
+    const EntityId entity = pair.SpawnReplicated(PoseAt(1.0f, 2.0f, 3.0f));
+    pair.Replicate();
+    MoveTo(pair, { entity }, kNaN);
+    pair.Replicate();
+    EXPECT_NEAR(pair.Client.TryGet<LocalTransform>(pair.Mirror(entity))->Value.Position.X, 1.0f, kWirePosition);
+    MoveTo(pair, { entity }, 4.0f);
+    pair.Replicate();
+    EXPECT_NEAR(pair.Client.TryGet<LocalTransform>(pair.Mirror(entity))->Value.Position.X, 4.0f, kWirePosition);
+}
+
+TEST(ReplicationNotFinite, AComponentWithNoGoodValueYetIsIntroducedWhenItHasOne)
+{
+    Pair pair;
+    const EntityId entity = pair.SpawnReplicated(PoseAt(1.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<GravityFrame>(entity, GravityFrame{ Quatf(kNaN, 0.0f, 0.0f, 1.0f) });
+    pair.Replicate();
+    pair.Replicate();
+    const EntityId mirror = pair.Mirror(entity);
+    ASSERT_TRUE(mirror.IsValid());
+    EXPECT_FALSE(pair.Client.HasComponent<GravityFrame>(mirror));
+
+    pair.Authority.TryGet<GravityFrame>(entity)->Rotation = Quatf::Identity();
+    pair.Replicate();
+    EXPECT_EQ(FrameOf(pair.Client, mirror), Quatf::Identity());
+}
+
+TEST(ReplicationNotFinite, OneInAListKeepsTheWholeListAsItWas)
+{
+    Pair pair;
+    AttributeId health;
+    AttributeId charges;
+    for (World* world : { &pair.Authority, &pair.Client })
+    {
+        AttributeRegistry& attributes = world->AddResource<AttributeRegistry>();
+        health = attributes.RegisterAttribute("Health", 0.0f, 100.0f, 0.0f);
+        charges = attributes.RegisterAttribute("Charges", 0.0f, 10.0f, 0.0f);
+    }
+    const EntityId entity = pair.SpawnReplicated(PoseAt(1.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<NetOwner>(entity, NetOwner{ .Peer = 5 });
+    pair.Authority.AddComponent<AttributeSet>(entity);
+    AttributeSet& set = *pair.Authority.TryGet<AttributeSet>(entity);
+    ASSERT_TRUE(set.Add(health, 80.0f));
+    ASSERT_TRUE(set.Add(charges, 6.0f));
+    pair.Replicate(5);
+
+    *set.CurrentPtr(health) = kNaN;
+    ASSERT_TRUE(set.SetBase(charges, 2.0f));
+    pair.Replicate(5);
+    const AttributeSet& seen = *pair.Client.TryGet<AttributeSet>(pair.Mirror(entity));
+    EXPECT_EQ(seen.GetCurrent(health), 80.0f);
+    EXPECT_EQ(seen.GetBase(charges), 6.0f);
+
+    *set.CurrentPtr(health) = 70.0f;
+    pair.Replicate(5);
+    EXPECT_EQ(seen.GetCurrent(health), 70.0f);
+    EXPECT_EQ(seen.GetBase(charges), 2.0f);
 }

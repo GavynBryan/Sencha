@@ -123,9 +123,11 @@ private:
 // The authority applies this before it stores a baseline or hashes state, so
 // that what it believes a client has is exactly what the client got, and a
 // desync comparison reports real divergence rather than rounding.
-void ReplicationSnapToWire(const ReplicatedComponent& component,
+//
+// False when a float or a double was not finite, which no receiver takes.
+bool ReplicationSnapToWire(const ReplicatedComponent& component,
                            std::span<std::byte> image);
-void ReplicationSnapHeadToWire(const ReplicatedComponent& component, std::span<std::byte> head);
+bool ReplicationSnapRunsToWire(std::span<const ReplicatedField> fields, std::span<std::byte> bytes);
 
 // Folds what one peer may receive of a component's image into a rolling hash,
 // so two machines can say whether they hold the same value without sending it:

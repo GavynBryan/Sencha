@@ -82,6 +82,7 @@ struct ReplicatedList
     std::size_t Stride = 0;
     std::uint16_t MaxCount = 0;
     std::vector<ReplicatedField> Fields;
+    // Snapped to what the wire can carry, like ReplicatedComponent::WireDefault.
     std::vector<std::byte> ElementDefault;
 };
 
@@ -198,6 +199,8 @@ enum class ReplicationLayoutError : std::uint8_t
     // The component's widest encoding, every list at its most, would not fit
     // the default snapshot budget. A list never spans snapshots.
     ListTooLarge,
+    // A float or a double whose default is not finite, which no snapshot may carry.
+    NotFiniteDefault,
 };
 
 // A component's per-field presence mask is one machine word, so this is how
@@ -253,8 +256,7 @@ public:
             };
         }
         const T defaults{};
-        SetWireDefault(added, std::span(reinterpret_cast<const std::byte*>(&defaults), sizeof(T)));
-        return true;
+        return KeepWithDefault(std::span(reinterpret_cast<const std::byte*>(&defaults), sizeof(T)));
     }
 
     template <ComponentHasReplicationCodec T>
@@ -300,14 +302,11 @@ public:
                 Codec::FromWire(context, wire.HeadAs<Wire>(), local);
             std::memcpy(component.data(), &local, sizeof(T));
         };
-        {
-            const T local{};
-            ReplicationImage image(added);
-            added.ToWire(ReplicationWireContext{}, std::span(reinterpret_cast<const std::byte*>(&local), sizeof(T)),
-                         image);
-            SetWireDefault(added, image.Bytes().subspan(0, sizeof(Wire)));
-        }
-        return true;
+        const T defaults{};
+        ReplicationImage image(added);
+        added.ToWire(ReplicationWireContext{}, std::span(reinterpret_cast<const std::byte*>(&defaults), sizeof(T)),
+                     image);
+        return KeepWithDefault(image.Bytes().subspan(0, sizeof(Wire)));
     }
 
     void Seal();
@@ -379,7 +378,10 @@ private:
                    const std::vector<RuntimeField>& fields,
                    std::vector<ReplicatedList> lists = {});
 
-    static void SetWireDefault(ReplicatedComponent& component, std::span<const std::byte> head);
+    // Gives the component just added its default, or takes it out again when that is not finite.
+    bool KeepWithDefault(std::span<const std::byte> head);
+    bool CompileDefault(std::string_view owner, std::span<const ReplicatedField> fields,
+                        std::span<const std::byte> declared, std::vector<std::byte>& out);
 
     void Fail(ReplicationLayoutError error, std::string detail);
 
