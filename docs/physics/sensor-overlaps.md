@@ -37,7 +37,8 @@ Relocation therefore produces the endpoint Enter/Exit transitions of
 the new pose. A moving sensor is not swept through stationary activators.
 
 Entity destruction and removal of the sensor collider or activator backend link
-forget a pair without a gameplay Exit. A zone that leaves physics participation
+forget a pair without a gameplay Exit; a seed is judged when a sample can next see
+both its ends. A zone that leaves physics participation
 or detaches suspends its pairs instead ("While a zone sleeps"), and its published
 occurrences are dropped. A consumer holding its own pending work must
 independently discard requests against departed or destroyed entities.
@@ -54,8 +55,11 @@ zone suspends its pairs the same way, for its capture to write.
 
 A sleeping zone and a capture remember only `AnnouncedPairs`, not a pair whose
 Enter is in the last published sample: fixed logic would have heard it on the
-next tick, and hears it when the zone is sampled again. An Exit in that last
-sample is dropped with the zone's other occurrences.
+next tick, and hears it when the zone is sampled again.
+
+An Exit in that last sample is dropped with the zone's other occurrences, and an
+occupant whose own zone unloads while the sensor's stays is forgotten. Both leave a
+counting sensor one high ("Crossings no sensor sees", `docs/deferred.md`).
 
 ## Across a load
 
@@ -84,8 +88,8 @@ whose occupant never arrives is dropped at its zone's next capture, and every
 awaited seed is dropped when a level unloads.
 
 Seeds share the sample's bound: past the capacity `Await` and `SuspendIf` refuse
-a seed and count it (`RefusedSeedCount`); a refused seed's pair reports Enter
-again, the behaviour without seeding.
+a seed and count it (`RefusedSeedCount`), and `ResponsesSystem` warns; a refused
+seed's pair reports Enter again, the behaviour without seeding.
 
 The sample is owner-thread only. Jolt's current simulation is single-threaded;
 this mechanism adds no workers or contact-listener threading. Sorting removes

@@ -309,12 +309,12 @@ protected:
         return Entities.GetResource<SensorOverlaps>();
     }
 
-    void LeavePhysics(StoragePartitionId partition)
+    void LeavePhysics(StoragePartitionId partition,
+                      ZoneResidencyChangeKind kind = ZoneResidencyChangeKind::ParticipationChanged)
     {
         ZoneParticipation active;
         active.Physics = true;
-        const ZoneResidencyChange change{ ZoneResidencyChangeKind::ParticipationChanged, ZoneId{ 1 }, partition, active,
-                                          ZoneParticipation{} };
+        const ZoneResidencyChange change{ kind, ZoneId{ 1 }, partition, active, ZoneParticipation{} };
         ZoneResidencyContext context{ Config, Entities, std::span(&change, 1) };
         Schedule.RunZoneResidency(context);
         Partitions.Remove(partition);
@@ -361,6 +361,34 @@ TEST_F(SensorScheduleTest, WhatStaysInsideWhileItsZoneSleepsDoesNotEnterAgain)
     EXPECT_EQ(overlaps.Occurrences()[0].Pair, (SensorPair{ sensor, actor }));
     EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Stay);
     EXPECT_TRUE(overlaps.Seeds().empty());
+}
+
+TEST_F(SensorScheduleTest, WhatIsInsideADetachingZoneIsKeptForItsCapture)
+{
+    const auto sensor = Spawn(true, StoragePartitionId{ 1 });
+    const auto actor = Spawn(false);
+    (void)Tick();
+    (void)Tick();
+    LeavePhysics(StoragePartitionId{ 1 }, ZoneResidencyChangeKind::Detaching);
+    const auto& overlaps = Entities.GetResource<SensorOverlaps>();
+    ASSERT_EQ(overlaps.Seeds().size(), 1u);
+    EXPECT_EQ(overlaps.Seeds()[0], (SensorPair{ sensor, actor }));
+    EXPECT_TRUE(overlaps.Occurrences().empty());
+}
+
+TEST_F(SensorScheduleTest, AnOccupantWhoseZoneSleptDoesNotEnterAnAwakeSensorAgain)
+{
+    const auto sensor = Spawn(true);
+    const auto actor = Spawn(false, StoragePartitionId{ 1 });
+    (void)Tick();
+    (void)Tick();
+    LeavePhysics(StoragePartitionId{ 1 });
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    Partitions.Add(StoragePartitionId{ 1 });
+    const auto& overlaps = Tick();
+    ASSERT_EQ(overlaps.Occurrences().size(), 1u);
+    EXPECT_EQ(overlaps.Occurrences()[0].Pair, (SensorPair{ sensor, actor }));
+    EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Stay);
 }
 
 TEST_F(SensorScheduleTest, ASeedOutlastsItsZoneFallingAsleepBeforeASampleSeesIt)
