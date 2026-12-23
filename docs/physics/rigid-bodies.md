@@ -287,7 +287,8 @@ A contact combines the two bodies' values with the backend's default rule,
 which Sencha does not change: friction is the square root of the product of
 the two, and restitution is the larger of the two. So a surface of friction 0
 makes every contact with it frictionless, and one bouncy body bounces off a
-dead floor. A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
+dead floor. A character's motor has no such contact: it reports the ground's own friction and its movement profile
+answers it (`docs/gameplay/movement.md`, "Slippery ground"). A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
 keeps resting contacts from jittering.
 
 A mesh built with `CollisionShapeCache::BuildMesh` can have a surface of its own for each triangle

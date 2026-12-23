@@ -60,6 +60,12 @@ namespace
                 FormatMovementCoefficient(*condition.ImmersionAtLeast * 100.0f)));
         }
 
+        if (condition.SurfaceFrictionAtMost)
+        {
+            AppendClause(sentence, std::format("on a surface of friction {} or less",
+                FormatMovementCoefficient(*condition.SurfaceFrictionAtMost)));
+        }
+
         if (!condition.AllTags.empty())
             AppendClause(sentence, std::format("while {}", JoinTags(condition.AllTags, "and")));
         if (!condition.AnyTags.empty())

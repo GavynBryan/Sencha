@@ -71,7 +71,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 
 | Component | Written by | Read by | Notes |
 |-----------|-----------|---------|-------|
-| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, what it is made of, surface velocity, and how fast the character came to it (`ArrivalSpeed`). Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
+| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, what it is made of, its friction, surface velocity, and how fast the character came to it (`ArrivalSpeed`). Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
 | `Immersion` | `SampleImmersion` only | tuning resolution, the swim mode, its two tags | How much of the capsule's height is under the surface of the fluid it is in, and which volume that is. A fact, not a "swimming mode". Opt-in: a character that meets fluid carries one because its content says so (`"Immersion": {}` in a prefab), and no other pays for it. Never replicated: it follows from where the character is and from volumes every machine loaded. |
 | `KinematicState` | `CharacterMoverPool::Drive` | locomotion | Full achieved world velocity, vertical channel included. A character that hit a wall does not keep the velocity it asked for. |
 | `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, the share of it that points up or down (`WishRise`, the look's pitch, which only a mode that climbs and dives reads), plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by calling `OrderBeforeMovement` in its `Order`. `SteerAlong` (`movement/SteerAlong.h`) is the part they share: a stick pushed along an aim. |
@@ -276,7 +276,8 @@ Resolution order (`ResolveMovementTuning`):
    haste are effects that modify the attribute, never branches in locomotion.
 2. Apply the top-level `layers` in authored order. A layer applies only when
    its whole `when` condition matches: optional `mode` (by name), `support`
-   (`any` / `none` / `stable` / `steep`), `immersion_at_least`, and a tag query
+   (`any` / `none` / `stable` / `steep`), `immersion_at_least`,
+   `surface_friction_at_most` ("Slippery ground"), and a tag query
    (`all` / `any` / `none` against the character's tags).
 3. Apply the active mode's `layers` from the matching `modes` entry, if any.
 
@@ -285,7 +286,7 @@ from the facts it stands in now. The tuning system asks it for every live charac
 and a replayed or dilated step asks it again before it moves, so a tick run after a
 correction has the tuning of where the correction put the character. The character's
 tags are not projected again inside a replay: a layer that must hold there conditions
-on `support`, `mode` or `immersion_at_least` rather than on the tag that mirrors it.
+on `support`, `mode`, `surface_friction_at_most` or `immersion_at_least` rather than on the tag that mirrors it.
 
 Within a layer each coefficient applies `set`, then `scale`, then `add`.
 Authored order is the conflict-resolution rule — later layers win. Neutral
@@ -310,6 +311,22 @@ ground one stride covers, which `StrideCycleSystem` counts footfalls by. Stride
 length grows with speed in a real gait, so a profile that walks and runs gives
 the slower layer (a crouch, a walk tag) a shorter stride rather than letting the
 cadence fall with speed.
+
+### Slippery ground
+
+A character is not pushed by the friction of what it stands on, as a crate is. It reads it, and its profile says what
+it means: a layer with `surface_friction_at_most` holds while the ground's friction is that or less, and never in the
+air. Scale `friction` down and it slides on; scale `acceleration` down too, or it can still turn and stop at once.
+
+```json
+{ "name": "Slippery ground",
+  "when": { "surface_friction_at_most": 0.03 },
+  "scale": { "friction": 0.06, "acceleration": 0.15 } }
+```
+
+The friction is the surface's own (`SupportState::SurfaceFriction`), from its collider or from the triangle underfoot,
+and not the combined value a contact of two bodies has. Ground that says nothing has 0.2. It is sent to the player who
+owns the character, so ticks replayed after a correction start with the right grip.
 
 ### Footfalls
 
