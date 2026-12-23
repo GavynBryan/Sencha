@@ -68,14 +68,14 @@ public:
         std::erase_if(Published, [&](const SensorOccurrence& occurrence) { return predicate(occurrence.Pair); });
     }
 
-    // Without those whose Enter is in the published sample, which fixed logic hears on the next tick.
+    // The pairs fixed logic has heard enter. It hears the published sample on the next tick.
     [[nodiscard]] auto AnnouncedPairs() const
     {
         return Active | std::views::filter([this](SensorPair pair) { return !JustEntered(pair); });
     }
 
-    // For pairs no sample will see for a while: each announced one becomes a seed. Past the capacity
-    // it is forgotten and counted as a refused seed.
+    // Forgets the pairs, but keeps each announced one as a seed, so that it does not enter again.
+    // A seed past the capacity is refused and counted.
     template<class Predicate>
     void SuspendIf(Predicate&& predicate)
     {

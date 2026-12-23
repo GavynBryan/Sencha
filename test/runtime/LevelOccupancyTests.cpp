@@ -174,7 +174,7 @@ TEST_F(LevelOccupancy, AnOccupiedPairIsWrittenWithItsZonesCaptureAndAwaitedWhenT
     EXPECT_EQ(overlaps.Awaited()[0], (SensorSeed{ kPlate, kCrate }));
 }
 
-TEST_F(LevelOccupancy, APairSuspendedWhileItsZoneSleepsIsWrittenWhenTheZoneDetaches)
+TEST_F(LevelOccupancy, ASuspendedPairIsWrittenWhenItsZoneDetaches)
 {
     Import(Yard());
     const EntityId plate = Entities().GetResource<PersistentEntityIndex>().TryResolve(kPlate);

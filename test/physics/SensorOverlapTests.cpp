@@ -363,7 +363,7 @@ TEST_F(SensorScheduleTest, WhatStaysInsideWhileItsZoneSleepsDoesNotEnterAgain)
     EXPECT_TRUE(overlaps.Seeds().empty());
 }
 
-TEST_F(SensorScheduleTest, WhatIsInsideADetachingZoneIsKeptForItsCapture)
+TEST_F(SensorScheduleTest, ADetachingZonesPairsBecomeSeeds)
 {
     const auto sensor = Spawn(true, StoragePartitionId{ 1 });
     const auto actor = Spawn(false);
@@ -374,6 +374,18 @@ TEST_F(SensorScheduleTest, WhatIsInsideADetachingZoneIsKeptForItsCapture)
     ASSERT_EQ(overlaps.Seeds().size(), 1u);
     EXPECT_EQ(overlaps.Seeds()[0], (SensorPair{ sensor, actor }));
     EXPECT_TRUE(overlaps.Occurrences().empty());
+}
+
+TEST_F(SensorScheduleTest, ADestroyedOccupantIsNotKeptWhenItsZoneSleeps)
+{
+    (void)Spawn(true, StoragePartitionId{ 1 });
+    const auto actor = Spawn(false, StoragePartitionId{ 1 });
+    (void)Tick();
+    ASSERT_EQ(Tick().Pairs().size(), 1u);
+    Entities.DestroyEntity(actor);
+    LeavePhysics(StoragePartitionId{ 1 });
+    EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Pairs().empty());
+    EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Seeds().empty());
 }
 
 TEST_F(SensorScheduleTest, AnOccupantWhoseZoneSleptDoesNotEnterAnAwakeSensorAgain)
@@ -420,7 +432,7 @@ TEST_F(SensorScheduleTest, WhatLeavesWhileItsZoneSleepsEntersWhenItComesBack)
     EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Enter);
 }
 
-TEST_F(SensorScheduleTest, AnEnterItsZoneSleptThroughIsPublishedAgain)
+TEST_F(SensorScheduleTest, AnEnterNotYetHeardWhenItsZoneSleepsIsPublishedAgain)
 {
     const auto sensor = Spawn(true, StoragePartitionId{ 1 });
     const auto actor = Spawn(false);
