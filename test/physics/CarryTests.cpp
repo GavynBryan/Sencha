@@ -898,6 +898,20 @@ TEST(Carry, ACarryThatCanNeverBeginEndsOnceAndIsCleared)
     }
 }
 
+TEST(Carry, ACarryGivenAnotherBodyItCanNeverHoldEnds)
+{
+    CarryScene scene;
+    scene.Carried(5.0f);
+    const EntityId other = scene.Box(Vec3d(1.5f, 0.26f, -1.5f), 5.0f);
+    scene.Tick(2);
+    BodyCarry carry = Asking(scene, other);
+    carry.Distance = std::numeric_limits<float>::quiet_NaN();
+    SetCarry(scene, scene.Carrier, carry);
+    scene.Tick(3);
+    EXPECT_FALSE(Asks(scene, scene.Carrier));
+    EXPECT_EQ(scene.Carry.HeldCount(), 0u);
+}
+
 TEST(Carry, ABodyNotHereYetIsWaitedFor)
 {
     CarryScene scene;

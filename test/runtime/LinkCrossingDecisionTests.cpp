@@ -261,3 +261,17 @@ TEST(LinkCrossingDecision, TheRimCatchesOneThatWouldHaveGoneThrough)
     for (const Case& row : rows)
         ExpectDecided(row);
 }
+
+TEST(LinkCrossingDecision, AnotherApertureReachedFirstEndsTheOneItOnlyTouches)
+{
+    const Case rows[] = {
+        { "goes through it", kAtDoor, Sight(kWindow, A, CentrePassed), None, Committed(kWindow, A),
+          CrossingAction::GoThrough,
+          { { Event::BackedOut, kAtDoor }, { Event::Committed, Committed(kWindow, A) } } },
+        { "touches it once clear", kAtDoor, Sight(kWindow, A, Touching), None, Overlapping(kWindow, A),
+          CrossingAction::None,
+          { { Event::BackedOut, kAtDoor }, { Event::OverlapBegan, Overlapping(kWindow, A) } } },
+    };
+    for (const Case& row : rows)
+        ExpectDecided(row);
+}
