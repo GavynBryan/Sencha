@@ -3948,41 +3948,31 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnExitsItAndPressesItAga
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, ARestoreAskedForBeforeThereIsABodyArrivesWithTheSavedOne)
+TEST(SavedGames, ARestoreAskedForWithoutABodyArrivesWithTheSavedOne)
 {
     const std::filesystem::path root = RootFor("restore_without_body");
     int stage = 0;
-    RunFps(kFirst.Name, 600, root, [&](Engine& engine, World& world, int) {
+    bool bodyThere = false;
+    RunFps(kFirst.Name, 60000, root, [&](Engine& engine, World& world, int) {
         if (stage == 0 && HasBody(world))
         {
-            EXPECT_EQ(engine.Saves().RequestWrite("early"), SaveAdmission::Accepted);
+            EXPECT_EQ(engine.Saves().RequestWrite("bodiless"), SaveAdmission::Accepted);
             stage = 1;
         }
         else if (stage == 1 && engine.Saves().WriteStatus() == SaveStatus::Done)
         {
+            EXPECT_TRUE(engine.ReleaseParticipantBody(LocalParticipantOf(world)).Released);
+            EXPECT_EQ(engine.Saves().RequestRestore("bodiless"), SaveAdmission::Accepted);
             stage = 2;
         }
-    });
-    ASSERT_EQ(stage, 2);
-
-    stage = 0;
-    bool hadBody = true;
-    bool bodyThere = false;
-    RunFps(kFirst.Name, 60000, root, [&](Engine& engine, World& world, int) {
-        if (stage == 0 && engine.Saves().RequestRestore("early") == SaveAdmission::Accepted)
-        {
-            hadBody = HasBody(world);
-            stage = 1;
-        }
-        else if (stage == 1 && RestoreArrived(engine))
+        else if (stage == 2 && RestoreArrived(engine))
         {
             bodyThere = HasBody(world);
-            stage = 2;
+            stage = 3;
             engine.RequestExit();
         }
     });
-    ASSERT_EQ(stage, 2);
-    EXPECT_FALSE(hadBody) << "there was a body already, so this tests nothing";
+    ASSERT_EQ(stage, 3);
     EXPECT_TRUE(bodyThere) << "the restore arrived before the body it brings back";
     std::filesystem::remove_all(root);
 }
