@@ -47,6 +47,7 @@ namespace
         output.Name = source.Name;
         output.When.Support = source.When.Support;
         output.When.ImmersionAtLeast = source.When.ImmersionAtLeast;
+        output.When.SurfaceFrictionAtMost = source.When.SurfaceFrictionAtMost;
         output.Set = source.Set;
         output.Scale = source.Scale;
         output.Add = source.Add;
@@ -150,6 +151,19 @@ namespace
                 *failure = std::format("immersion {} is below {}",
                                        context.Immersion,
                                        *layer.When.ImmersionAtLeast);
+            }
+            return false;
+        }
+
+        if (layer.When.SurfaceFrictionAtMost
+            && (context.Support == SupportKind::None || context.SurfaceFriction > *layer.When.SurfaceFrictionAtMost))
+        {
+            if (failure)
+            {
+                *failure = context.Support == SupportKind::None
+                    ? "nothing is underfoot"
+                    : std::format("surface friction {} is above {}", context.SurfaceFriction,
+                                  *layer.When.SurfaceFrictionAtMost);
             }
             return false;
         }

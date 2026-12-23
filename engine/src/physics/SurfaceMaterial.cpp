@@ -75,12 +75,15 @@ BodySurface SurfaceAt(const JPH::Body& body, const JPH::SubShapeID& part)
                      { .Friction = body.GetFriction(), .Restitution = body.GetRestitution() });
 }
 
-GameplayTagId SurfaceKindAt(const PhysicsWorldImpl& world, const JPH::Body& body, const JPH::SubShapeID& part)
+BodySurface SurfaceAt(const PhysicsWorldImpl& world, const JPH::Body& body, const JPH::SubShapeID& part)
 {
-    if (const GameplayTagId kind = SurfaceAt(body, part).Kind; kind.IsValid())
-        return kind;
-    const auto ofBody = world.SurfaceKinds.find(body.GetID().GetIndexAndSequenceNumber());
-    return ofBody != world.SurfaceKinds.end() ? ofBody->second : GameplayTagId{};
+    BodySurface surface = SurfaceAt(body, part);
+    if (surface.Kind.IsValid())
+        return surface;
+    if (const auto ofBody = world.SurfaceKinds.find(body.GetID().GetIndexAndSequenceNumber());
+        ofBody != world.SurfaceKinds.end())
+        surface.Kind = ofBody->second;
+    return surface;
 }
 
 void CombineBySurface(JPH::PhysicsSystem& system)

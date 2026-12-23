@@ -85,6 +85,8 @@ std::vector<PropertyNode> MovementResolveProperties::Nodes() const
             support = i;
     }
     pretend.Children.push_back(ChoiceProperty("support", "Support", supports, support));
+    pretend.Children.push_back(NumberProperty("surface_friction", "Surface friction", context.SurfaceFriction, 0.0, 100.0,
+                                              0.01, "Of what it stands on; the response below is on this surface too"));
     pretend.Children.push_back(NumberProperty("immersion", "Immersion (%)", context.Immersion * 100.0, 0.0, 100.0, 1.0));
     pretend.Children.push_back(NumberProperty("move_speed", "Move speed (m/s)", context.MoveSpeed, 0.0, 100.0, 0.05,
                                               "Seeds Maximum speed before any rule runs; in game the MoveSpeed "
@@ -148,6 +150,13 @@ PropertyEditResult MovementResolveProperties::Apply(std::string_view key, std::s
             return PropertyEditResult::Refused;
         (key == "immersion" ? context.Immersion : context.MoveSpeed) =
             static_cast<float>(key == "immersion" ? *number / 100.0 : *number);
+    }
+    else if (key == "surface_friction")
+    {
+        const std::optional<double> number = ParseNumber(value, 0.0, 100.0);
+        if (!number.has_value())
+            return PropertyEditResult::Refused;
+        context.SurfaceFriction = static_cast<float>(*number);
     }
     else if (key == "mode")
         context.Mode = value == kFreeMode ? std::string{} : std::string(value);

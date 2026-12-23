@@ -3810,3 +3810,11 @@ place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, an
 `MeshInstanceData` moves from `render/pass/MeshForwardPass.h` to `render/MeshInstanceData.h`, and `MeshViewUniforms` with
 its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUniforms.h` is
 `graphics/vulkan/MeshViewUpload.h`. No save, wire, scene or cooked format changes.
+
+## v198
+
+**A character knows the friction of what it stands on.** `SupportState` and `CharacterSupportResult` gain
+`SurfaceFriction`, `MovementLayerCondition` and `BoundMovementLayerCondition` gain `SurfaceFrictionAtMost`, and
+`MovementResolveContext` gains `SurfaceFriction`. It is replicated to the character's owner, so `kNetProtocolVersion` is
+22 and the replication table hash moves. A `movement.profile` layer may say `surface_friction_at_most`, which an older
+engine refuses to load. No save, scene or cooked format changes.

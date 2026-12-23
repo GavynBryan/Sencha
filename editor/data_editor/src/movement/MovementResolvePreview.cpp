@@ -159,6 +159,7 @@ MovementResolveContext MovementResolvePreview::MakeResolveContext(
 
     MovementResolveContext context;
     context.Support = support;
+    context.SurfaceFriction = Simulated.SurfaceFriction;
     context.Immersion = immersion;
     context.Mode = Simulated.Mode.empty() ? ResolveMode(kFreeMode) : ResolveMode(Simulated.Mode);
     context.Tags = &storage;

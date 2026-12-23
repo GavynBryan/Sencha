@@ -34,11 +34,10 @@ private:
 
 // `ofBody` where `material` does not say otherwise.
 [[nodiscard]] BodySurface SurfaceOf(const JPH::PhysicsMaterial* material, const BodySurface& ofBody);
-// Its Kind leaves out BodyDesc::SurfaceKind, which only the world knows: ask SurfaceKindAt for that.
+// Its Kind leaves out BodyDesc::SurfaceKind, which only the world knows. Contacts do not go by the kind.
 [[nodiscard]] BodySurface SurfaceAt(const JPH::Body& body, const JPH::SubShapeID& part);
-// What `part` is made of, or its body where the part does not say.
-[[nodiscard]] GameplayTagId SurfaceKindAt(const PhysicsWorldImpl& world, const JPH::Body& body,
-                                          const JPH::SubShapeID& part);
+// The same with its Kind whole.
+[[nodiscard]] BodySurface SurfaceAt(const PhysicsWorldImpl& world, const JPH::Body& body, const JPH::SubShapeID& part);
 
 // Contacts go by the surfaces that touch, combined as the backend combines two bodies'.
 void CombineBySurface(JPH::PhysicsSystem& system);
