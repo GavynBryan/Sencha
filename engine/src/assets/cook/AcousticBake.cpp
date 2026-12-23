@@ -21,6 +21,7 @@ namespace
         assert((!input.Zone.IsValid() || input.Zone.Size().Magnitude() < params.SmallestCell * kMostSteps)
                && "SmallestCell is too small for the zone");
         assert(params.MaxCells <= AcousticCell::kMaxValue && "MaxCells is more than a cell can index");
+        assert(params.MaxNodes <= kMaxAcousticNodes && "MaxNodes is more than a file may hold");
         assert(input.OwnTriangleCount <= input.Geometry.Triangles().size() && "OwnTriangleCount is more than there are");
         assert((input.Materials.empty() || input.Materials.size() == input.OwnTriangleCount)
                && "Materials must name each of the zone's own triangles, or none");

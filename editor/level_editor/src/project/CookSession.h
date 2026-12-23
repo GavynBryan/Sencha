@@ -123,8 +123,9 @@ public:
         std::filesystem::path Scene;
         std::filesystem::path ContentRoot;
         bool ThisSession = false;
-        // EditorDocument::Revision of the focus document as that cook read it, when it was open then.
-        std::optional<std::uint64_t> CookedRevision;
+        // EditorDocument::Revision of the focus document as the published acoustics were made from it.
+        // Nothing when that was another session, or the document was not open then.
+        std::optional<std::uint64_t> AcousticsRevision;
 
         friend bool operator==(const Publication&, const Publication&) = default;
     };

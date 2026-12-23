@@ -554,7 +554,7 @@ TEST_F(PlayLoopTest, ALevelIsNeverHeldToTheSpawnedPrefabRule)
     EXPECT_TRUE(SpawnedPrefabProblems(level).empty());
 }
 
-TEST_F(PlayLoopTest, WhatACookPublishedSaysWhichRevisionOfTheOpenLevelItRead)
+TEST_F(PlayLoopTest, PublishedAcousticsSayWhichRevisionOfTheOpenLevelTheyCameFrom)
 {
     AuthorScene("levels/hall.sscene", 7.0f);
     Open("levels/hall.sscene");
@@ -563,18 +563,35 @@ TEST_F(PlayLoopTest, WhatACookPublishedSaysWhichRevisionOfTheOpenLevelItRead)
     ASSERT_TRUE(Cook.StartById("full"));
     Pump();
     ASSERT_TRUE(Cook.FocusPublication().has_value());
-    EXPECT_EQ(Cook.FocusPublication()->CookedRevision, World.FocusDocument().Revision());
+    EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
 
     World.FocusDocument().MarkDirty();
     ASSERT_TRUE(World.FocusDocument().Save());
-    EXPECT_NE(Cook.FocusPublication()->CookedRevision, World.FocusDocument().Revision());
+    EXPECT_NE(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
 
     Open("levels/hall.sscene");
     EXPECT_TRUE(Cook.FocusPublication()->ThisSession);
-    EXPECT_FALSE(Cook.FocusPublication()->CookedRevision.has_value()) << "read again, so not what that cook read";
+    EXPECT_FALSE(Cook.FocusPublication()->AcousticsRevision.has_value()) << "read again, so not what that cook read";
 }
 
-TEST_F(PlayLoopTest, WhatAWorldsCookPublishedSaysWhichRevisionOfTheOpenZoneItRead)
+TEST_F(PlayLoopTest, ACookThatKeepsTheAcousticsDoesNotCallThemNew)
+{
+    AuthorScene("levels/hall.sscene", 7.0f);
+    Open("levels/hall.sscene");
+    ASSERT_TRUE(Cook.StartById("full"));
+    Pump();
+    const std::uint64_t baked = World.FocusDocument().Revision();
+    World.FocusDocument().MarkDirty();
+    ASSERT_TRUE(World.FocusDocument().Save());
+    ASSERT_NE(World.FocusDocument().Revision(), baked);
+
+    ASSERT_TRUE(Cook.StartById("lighting_only"));
+    Pump();
+    ASSERT_TRUE(Cook.FocusPublication().has_value());
+    EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, baked);
+}
+
+TEST_F(PlayLoopTest, AWorldsPublishedAcousticsSayWhichRevisionOfTheOpenZoneTheyCameFrom)
 {
     Write("materials/dev/gray.smat", "{}");
     World.NewWorld("Range");
@@ -586,7 +603,7 @@ TEST_F(PlayLoopTest, WhatAWorldsCookPublishedSaysWhichRevisionOfTheOpenZoneItRea
     ASSERT_TRUE(Cook.StartById("full"));
     Pump();
     ASSERT_TRUE(Cook.FocusPublication().has_value());
-    EXPECT_EQ(Cook.FocusPublication()->CookedRevision, World.FocusDocument().Revision());
+    EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
 }
 
 TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)

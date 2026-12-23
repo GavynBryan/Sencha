@@ -50,7 +50,7 @@ struct AcousticZone
 template <typename Visit>
 void VisitAirNear(const AcousticZone& zone, const Vec3d& position, const Visit& visit);
 
-// The node of the nearest air that `position` can see: its own. kNoAcousticNode inside something
+// The node `position` is in: that of the nearest air it can see. kNoAcousticNode inside something
 // solid or outside the zone.
 [[nodiscard]] std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position);
 

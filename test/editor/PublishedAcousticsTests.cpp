@@ -65,7 +65,7 @@ protected:
     // By a cook that read revision `cooked` of the level.
     [[nodiscard]] CookSession::Publication Published(std::optional<std::uint64_t> cooked = 0) const
     {
-        return { .Scene = ScenePath(), .ContentRoot = Root, .ThisSession = cooked.has_value(), .CookedRevision = cooked };
+        return { .Scene = ScenePath(), .ContentRoot = Root, .ThisSession = cooked.has_value(), .AcousticsRevision = cooked };
     }
 
     // The state once whatever `Show` asked for has been read.

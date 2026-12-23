@@ -30,11 +30,11 @@
 namespace
 {
     // By EditorDocument::Instance.
-    using CookedRevisions = std::unordered_map<std::uint64_t, std::uint64_t>;
+    using DocumentRevisions = std::unordered_map<std::uint64_t, std::uint64_t>;
 
-    CookedRevisions RevisionsOf(std::span<const EditorDocument* const> documents)
+    DocumentRevisions RevisionsOf(std::span<const EditorDocument* const> documents)
     {
-        CookedRevisions revisions;
+        DocumentRevisions revisions;
         for (const EditorDocument* document : documents)
             revisions.emplace(document->Instance(), document->Revision());
         return revisions;
@@ -55,9 +55,19 @@ struct CookSession::SharedState
     std::string LastError;
     std::shared_ptr<CookControl> Control;
     Record Last;
-    std::unordered_map<std::string, CookedRevisions> Published; // scenes and worlds cooked since the editor started
+    // Scenes and worlds cooked since the editor started, each with what its acoustics were made from.
+    std::unordered_map<std::string, DocumentRevisions> Published;
     bool Unannounced = false; // published since the serial last moved
     std::uint64_t PublicationSerial = 0;
+
+    void RecordPublished(const std::string& key, const DocumentRevisions& cooked)
+    {
+        // A profile without the step publishes the acoustics that were there already.
+        if (std::ranges::find(OrderedSteps, CookStepIds::Acoustics) != OrderedSteps.end())
+            Published.insert_or_assign(key, cooked);
+        else
+            Published.try_emplace(key);
+    }
 
     void Finish(CookOutcome outcome, std::string error = {})
     {
@@ -212,7 +222,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
             // What the cook wrote resolves in this editor from now on: the
             // compiled view reads the new cells, not the startup scan's.
             MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result->CookedScenePath);
-            state.Published.insert_or_assign(result->CookedScenePath.generic_string(), revisions);
+            state.RecordPublished(result->CookedScenePath.generic_string(), revisions);
             state.Last = Record{
                 .CookedScenePath = result->CookedScenePath,
                 .ContentRoot = assetsRoot,
@@ -248,7 +258,7 @@ CookSession::Work CookSession::CollectWorld(WorldDocument& world, const Document
             if (!result->Success)
                 return result->Error;
             MountWorldCook(assetsRoot, *assets, result->CookedManifestPath);
-            state.Published.insert_or_assign(stem, revisions);
+            state.RecordPublished(stem, revisions);
             return std::string{};
         };
     };
@@ -545,24 +555,24 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
     const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     Publication found;
     found.ContentRoot = assetsRoot;
-    std::string cookedAs;
+    std::string publishedKey;
     if (World_.IsWorld())
     {
-        cookedAs = std::filesystem::path(std::string(World_.WorldPath())).stem().string();
-        found.Scene = WorldCookScenePath(assetsRoot, cookedAs,
+        publishedKey = std::filesystem::path(std::string(World_.WorldPath())).stem().string();
+        found.Scene = WorldCookScenePath(assetsRoot, publishedKey,
                                          World_.IsWorldSceneFocused() ? std::nullopt
                                                                       : std::optional<ZoneId>(World_.FocusZone()));
     }
     else
     {
         found.Scene = StandaloneCookScenePath(assetsRoot, focus);
-        cookedAs = found.Scene.generic_string();
+        publishedKey = found.Scene.generic_string();
     }
-    if (const auto cooked = State->Published.find(cookedAs); cooked != State->Published.end())
+    if (const auto cooked = State->Published.find(publishedKey); cooked != State->Published.end())
     {
         found.ThisSession = true;
         if (const auto read = cooked->second.find(focus.Instance()); read != cooked->second.end())
-            found.CookedRevision = read->second;
+            found.AcousticsRevision = read->second;
     }
     std::error_code ec;
     if (!found.Scene.empty() && std::filesystem::is_regular_file(found.Scene, ec))

@@ -114,13 +114,21 @@ namespace
 
     bool IsSize(float value) { return std::isfinite(value) && value >= 0.0f; }
 
+    // Past this the arithmetic of a walk down the cells could overflow.
+    bool IsNearEnoughToWalk(const Aabb3d& zone)
+    {
+        constexpr float kFarthest = 1.0e9f;  // metres
+        const Aabb3d within = Aabb3d::FromMinMax(Vec3d(-kFarthest, -kFarthest, -kFarthest),
+                                                 Vec3d(kFarthest, kFarthest, kFarthest));
+        return within.Contains(zone.Min) && within.Contains(zone.Max);
+    }
+
     // Whether every position in the zone comes to a step of the lattice.
     bool LatticeCoversZone(const AcousticLattice& lattice)
     {
         constexpr double kRounding = 1.001;
-        constexpr float kFarthest = 1.0e9f;  // metres; past it the arithmetic of a walk down the cells could overflow
-        const Aabb3d within = Aabb3d::FromMinMax(Vec3d(-kFarthest, -kFarthest, -kFarthest), Vec3d(kFarthest, kFarthest, kFarthest));
-        if (!IsBox(lattice.Zone) || !within.Contains(lattice.Zone.Min) || !within.Contains(lattice.Zone.Max) || !std::isfinite(lattice.Step) || lattice.Step <= 0.0f || lattice.Levels > kMaxLevels)
+        if (!IsBox(lattice.Zone) || !IsNearEnoughToWalk(lattice.Zone) || !std::isfinite(lattice.Step)
+            || lattice.Step <= 0.0f || lattice.Levels > kMaxLevels)
             return false;
         const double steps = std::ldexp(kRounding, static_cast<int>(lattice.Levels));
         const Vec3dd size = lattice.Zone.Max.As<double>() - lattice.Zone.Min.As<double>();

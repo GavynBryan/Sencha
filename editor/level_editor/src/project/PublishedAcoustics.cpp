@@ -50,7 +50,7 @@ PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publicat
     for (const AcousticNode& node : file.Zone.Nodes)
         around.ExpandToInclude(node.Centre);
     const Vec3d middle = file.Zone.Nodes.empty() ? Vec3d::Zero() : around.Center();
-    return { .State = published.CookedRevision ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
+    return { .State = published.AcousticsRevision ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
              .Drawn = std::make_shared<const std::vector<EditorLineSegment>>(AcousticLines(file.Zone)),
              .Top = Vec3d(middle.X, file.Zone.Nodes.empty() ? 0.0f : around.Max.Y + 1.0f, middle.Z) };
 }
@@ -71,7 +71,8 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
                                                  *loaded = std::move(content);
                                          });
     }
-    EditedSince = level.IsDirty() || (published && published->CookedRevision.value_or(level.Revision()) != level.Revision());
+    const std::optional<std::uint64_t> madeFrom = published ? published->AcousticsRevision : std::nullopt;
+    EditedSince = level.IsDirty() || (madeFrom && *madeFrom != level.Revision());
 }
 
 PublishedAcousticsState PublishedAcoustics::State() const
