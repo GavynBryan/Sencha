@@ -7,6 +7,7 @@
 #include <graphics/GpuImages.h>
 #include <render/ProbeVolumeSlotTable.h>
 #include <render/RenderLight.h>
+#include <render/VolumePrecedence.h>
 
 #include <cstdint>
 #include <memory>
@@ -63,7 +64,7 @@ public:
     void ReleaseAll();
 
     // Appends the resident volume headers of every visible partition to the
-    // frame's light set (bounded by the light set's own cap).
+    // frame's light set, in order of precedence.
     void AppendActive(const StoragePartitionSet& partitions,
                       RenderLightSet& lights) const;
 
@@ -81,6 +82,7 @@ private:
         std::uint32_t Slot = 0;
         ImageHandle Channels[kProbeVolumeChannelCount];
         GpuProbeVolume Header;
+        VolumePrecedence Precedence;
     };
     struct PartitionRecord
     {

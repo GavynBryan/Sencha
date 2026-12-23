@@ -24,7 +24,7 @@ protected:
     void AddHall()
     {
         Add(Named.Collision->Shape, CollisionFileOf(std::byte{ 1 }));
-        Add(*Named.Probes, ProbeFileOf(5));
+        Add(*Named.Probes, ProbeFileOf({ ProbeVolumeOf(5) }));
         Add(*Named.Navigation, NavigationFileOf("navigation.profile.humanoid"));
         Add(*Named.Acoustics, EncodeAcousticZoneFile(AcousticsOver("surface.stone")));
     }
@@ -80,7 +80,7 @@ TEST_F(StagedSidecarsTest, OneTheSceneDoesNotNameIsNoFault)
 
 TEST_F(StagedSidecarsTest, OneThatIsMissingOrBrokenSaysWhichAndWhyAndTheRestStillLoad)
 {
-    std::vector<std::byte> cutShort = ProbeFileOf(5);
+    std::vector<std::byte> cutShort = ProbeFileOf({ ProbeVolumeOf(5) });
     cutShort.resize(cutShort.size() / 2);
     Add(*Named.Probes, std::move(cutShort));
     Add(*Named.Navigation, NavigationFileOf("navigation.profile.humanoid"));
@@ -107,7 +107,7 @@ TEST_F(StagedSidecarsTest, AnAssetOfAnotherKindIsRefusedByName)
 {
     AssetRef probes = *Named.Probes;
     probes.Type = AssetType::Texture;
-    Add(probes, ProbeFileOf(5));
+    Add(probes, ProbeFileOf({ ProbeVolumeOf(5) }));
 
     const StagedSidecars staged = Stage({ .Collision = {}, .Probes = Named.Probes, .Navigation = {}, .Acoustics = {} });
     EXPECT_FALSE(staged.Probes.has_value());

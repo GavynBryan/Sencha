@@ -108,22 +108,22 @@ active to `AcousticZones::JoinLinks` before each frame. Nothing is authored for 
 - A listener or a sound that moves over 3 m in a frame, as through most links, is heard as it is there at once
   (`SoundPlayer`), not a tenth of a second later. When it is the listener, every sound in reach is asked about in that
   one frame.
+- A `SoundBlocker` right against an aperture muffles nothing of what comes through the link. One in a doorway on the way
+  to it does (`docs/deferred.md`, "A door in front of a world link").
 
 ### Behind a world link
 
 An aperture can stand free, on a screen or a pillar, and then someone can be behind it. No sound comes through its back:
 it comes round the edge, at least 8 dB quieter and much duller. Between a listener and a sound that are both behind
-their own ends it turns back twice, and is all but gone.
+their own ends it turns back twice, and is hardly heard.
 
 `CrossWay` (`engine/src/spatial/acoustic/WayCrossing.h`) works that out as if whoever is behind were swung round one side
-of the rectangle, as a door swings on its hinge, until they stand beside it in its plane. They are as far from that side as
-before, and sound turns by as much as they swung. From there it goes as it does for anyone in front. Each of the four
-sides is tried and the loudest counts, so walking round a link never makes a sound jump.
+of the rectangle, as a door swings on its hinge, until they stand beside it in its plane. They are as far from that side
+as before, and sound turns by as much as they swung. From there it goes as it does for anyone in front. Each of the
+four sides is tried and the loudest counts, so walking round a link never makes a sound jump.
 
 It looks no farther than the aperture's own edge. Behind a screen much wider than the aperture a sound is heard a little
 too well.
-- A `SoundBlocker` right against an aperture muffles nothing of what comes through the link. One in a doorway on the way
-  to it does (`docs/deferred.md`, "A door in front of a world link").
 
 ## In Kyusu: why can I not hear this?
 
