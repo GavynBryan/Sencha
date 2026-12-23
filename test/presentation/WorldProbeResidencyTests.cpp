@@ -6,6 +6,7 @@
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
+#include <app/LevelChange.h>
 #include <app/LoadedLevel.h>
 #include <app/RuntimeContent.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -24,6 +25,7 @@
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <functional>
@@ -77,16 +79,29 @@ public:
         world.CookedWorldSceneRef = AddScene("world", kInWorldScene);
         for (const ZoneId id : { kNear, kFar })
         {
+            const std::string name = id == kNear ? "near" : "far";
             const double x = id == kNear ? 0.0 : 100.0;
             ZoneHeader zone;
             zone.Id = id;
             zone.Graph = kGraph;
+            zone.SceneRef = "levels/" + name + ".sscene";
             zone.Bounds = Aabb3d::FromMinMax(Vec3d(x, 0, 0), Vec3d(x + 10, 4, 10));
-            zone.CookedSceneRef = AddScene(id == kNear ? "near" : "far", 1);
+            zone.CookedSceneRef = AddScene(name, 1);
             world.Zones.push_back(zone);
         }
         world.StartZone = kNear;
         Add(RefByPath(AssetType::World, "asset://worlds/halls.swmap"), EncodeCookedWorld(world));
+    }
+
+    // Between two frames, so nothing the first level drew with has retired when the second comes.
+    void OnShutdown(GameShutdownContext&) override
+    {
+        Level().Unload();
+        EXPECT_EQ(Probes().ResidentVolumeCount(), 0u);
+        Load();
+        EXPECT_EQ(Probes().WaitingVolumeCount(), kInWorldScene);
+        Level().Unload();
+        EXPECT_EQ(Probes().WaitingVolumeCount(), 0u) << "a volume does not outlive its level";
     }
 
     using Game::GetEngine;
@@ -112,6 +127,7 @@ public:
 
     std::atomic<int> ValidationErrors{ 0 };
     std::size_t Finished = 0;
+    std::size_t MostWaiting = 0;
 
 private:
     struct FrameHook
@@ -128,6 +144,7 @@ private:
         const Stage& stage = Stages[Finished];
         if (!std::exchange(Began, true))
             stage.Begin(*this);
+        MostWaiting = std::max(MostWaiting, Probes().WaitingVolumeCount());
         const bool stuck = ++Frames > kFrameLimit;
         EXPECT_FALSE(stuck) << stage.Name << ": " << Probes().ResidentVolumeCount() << " resident, "
                             << Probes().WaitingVolumeCount() << " waiting, " << Probes().RetiringVolumeCount()
@@ -186,20 +203,14 @@ TEST(WorldProbeResidency, AVolumeThatFindsEverySlotTakenGetsTheNextOneFreed)
         { "stream", [](ProbeGame& game) { EXPECT_TRUE(game.Level().FocusZone(kFar).Succeeded()); }, settledAt(kFar) },
         { "reload",
           [](ProbeGame& game) {
-              game.Level().Unload();
-              EXPECT_EQ(game.Probes().ResidentVolumeCount(), 0u);
-              game.Load();
-              EXPECT_EQ(game.Probes().WaitingVolumeCount(), kInWorldScene) << "no frame has retired since";
+              EXPECT_EQ(game.GetEngine().LevelChanges().Request(
+                            LevelChangeRequest::Travel({ .Kind = LevelKind::World, .Name = "halls" }, LevelMemory::Authored)
+                                .Focused(kNear)),
+                        LevelChangeAdmission::Accepted);
           },
-          settledAt(kNear) },
-        { "unload while waiting",
-          [](ProbeGame& game) {
-              game.Level().Unload();
-              game.Load();
-              game.Level().Unload();
-              EXPECT_EQ(game.Probes().WaitingVolumeCount(), 0u) << "a volume does not outlive its level";
-          },
-          [](ProbeGame& game) { return game.Probes().RetiringVolumeCount() == 0 && game.Probes().ResidentVolumeCount() == 0; } },
+          [&](ProbeGame& game) {
+              return game.GetEngine().LevelChanges().Status() != LevelChangeStatus::Pending && settledAt(kNear)(game);
+          } },
     };
 
     ProbeGame game(stages);
@@ -210,5 +221,6 @@ TEST(WorldProbeResidency, AVolumeThatFindsEverySlotTakenGetsTheNextOneFreed)
     ASSERT_EQ(engine.Run(game), 0);
     engine.Shutdown();
     EXPECT_EQ(game.Finished, stages.size());
+    EXPECT_GE(game.MostWaiting, kInWorldScene) << "the reload never found the slots still held";
     EXPECT_EQ(game.ValidationErrors.load(), 0);
 }

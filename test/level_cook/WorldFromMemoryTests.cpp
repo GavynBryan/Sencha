@@ -12,6 +12,7 @@
 #include "../support/NavigationSettingsFixture.h"
 
 #include <app/Engine.h>
+#include <app/LevelChange.h>
 #include <app/LoadedLevel.h>
 #include <app/RuntimeContent.h>
 #include <assets/runtime/ContentMount.h>
@@ -377,7 +378,7 @@ TEST(WorldFromMemory, AWorldThatCannotBeReadLeavesNothingLoaded)
     EXPECT_NE(refusalOver(std::move(notAScene)).find(worldScene), std::string::npos);
 }
 
-TEST(WorldFromMemory, AWorldLoadsAfterOneThatWasRefusedAndAgainAfterItWasUnloaded)
+TEST(WorldFromMemory, AWorldLoadsAfterOneThatWasRefusedAndAgainInPlaceOfItself)
 {
     HeldContent content = Halls().Content;
     HeldAsset broken = Held(content, kWorldPath);
@@ -386,24 +387,25 @@ TEST(WorldFromMemory, AWorldLoadsAfterOneThatWasRefusedAndAgainAfterItWasUnloade
     broken.Bytes.pop_back();
     content.push_back(broken);
 
-    int loads = 0;
+    int arrivals = 0;
     const CollisionCount left = RunOver(Alone(std::move(content)), [&](ScriptedGame& game) {
-        LoadedLevel& level = game.Level();
-        if (!level.IsLoaded())
+        LevelChange& changes = game.GetEngine().LevelChanges();
+        if (arrivals == 0 && !game.Level().IsLoaded())
         {
-            EXPECT_FALSE(level.LoadWorld("broken", std::nullopt).Succeeded());
-            EXPECT_TRUE(level.LoadWorld("test", Halls().First).Succeeded());
+            EXPECT_FALSE(game.Level().LoadWorld("broken", std::nullopt).Succeeded());
+            EXPECT_TRUE(game.Level().LoadWorld("test", Halls().First).Succeeded());
         }
-        if (!HasSettledOn(game, Halls().First, Halls().Second))
+        if (changes.Status() == LevelChangeStatus::Pending || !HasSettledOn(game, Halls().First, Halls().Second))
             return ScriptedGame::Step::Again;
-        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 2, .Shapes = 2 })) << "load " << loads;
-        if (++loads == 2)
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 2, .Shapes = 2 })) << "arrival " << arrivals;
+        if (++arrivals == 2)
             return ScriptedGame::Step::Done;
-        level.Unload();
-        EXPECT_EQ(game.CountCollision(), CollisionCount{});
+        EXPECT_EQ(changes.Request(LevelChangeRequest::Travel({ .Kind = LevelKind::World, .Name = "test" },
+                                                             LevelMemory::Authored).Focused(Halls().First)),
+                  LevelChangeAdmission::Accepted);
         return ScriptedGame::Step::Again;
     });
-    EXPECT_EQ(loads, 2);
+    EXPECT_EQ(arrivals, 2);
     EXPECT_EQ(left, CollisionCount{});
 }
 
