@@ -2,6 +2,7 @@
 
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
+#include <math/spatial/TriangleBvh.h>
 
 #include <cstdint>
 #include <span>
@@ -26,14 +27,30 @@ struct SolidSpan
     GameplayTagId Surface;
 };
 
+// What a line passes through. Kept from one line to the next, it allocates only to grow.
+struct SolidLine
+{
+    std::vector<SolidCrossing> Crossings;
+    std::vector<SolidSpan> Spans;
+
+    void Clear()
+    {
+        Crossings.clear();
+        Spans.clear();
+    }
+
+    std::vector<TriangleBvhCrossing> OfOneZone;  // used while a zone's crossings are added
+    std::vector<SolidCrossing> Entered;          // used while they are paired
+};
+
 // Adds what the line crosses of the zone's own surfaces, `surfaceTags` being what its material
 // numbers mean. Zones a line passes through each add theirs before the crossings are paired.
 void AppendSolidCrossings(const AcousticZone& zone, std::span<const GameplayTagId> surfaceTags, const Vec3d& from,
-                          const Vec3d& to, std::vector<SolidCrossing>& crossings);
+                          const Vec3d& to, SolidLine& line);
 
-// Pairs each surface entered with the one left again, nearest first. Solids that
-// overlap count once, as the surface entered first. Sorts `crossings`.
-[[nodiscard]] std::vector<SolidSpan> PairSolidCrossings(std::vector<SolidCrossing>& crossings);
+// Fills Spans from Crossings, which it sorts: each surface entered with the one left again, nearest
+// first. Solids that overlap count once, as the surface entered first.
+void PairSolidCrossings(SolidLine& line);
 
 // How much a surface stops: some for each solid of it entered, and more for each metre.
 struct SolidLoss

@@ -84,7 +84,7 @@ struct AcousticCellPlace
 
 // Which node each part of a zone's air belongs to: large cells in open air, small ones where
 // surfaces are. A clear cell answers alone. A surface can part a touched cell between nodes, so it
-// answers with points in the air near it, and the one a position can see decides.
+// answers with points in its air, and the one a position can see decides.
 struct AcousticCells
 {
     AcousticLattice Lattice;
@@ -97,27 +97,4 @@ struct AcousticCells
 
     // The air points of a touched cell; none for any other.
     [[nodiscard]] std::span<const AcousticAirPoint> AirPointsOf(const AcousticCell& cell) const;
-
-    // Calls visit(air point) for the air of the cell at `position`, then for the nearest air in each
-    // of the cells around it: the nodes the position could be in. One point can come twice.
-    template <typename Visit>
-    void VisitAirNear(const Vec3d& position, const Visit& visit) const;
 };
-
-template <typename Visit>
-void AcousticCells::VisitAirNear(const Vec3d& position, const Visit& visit) const
-{
-    const Aabb3d past = Lattice.ReachPast(Find(position).Cube);
-    const float x[] = { position.X, past.Min.X, past.Max.X };
-    const float y[] = { position.Y, past.Min.Y, past.Max.Y };
-    const float z[] = { position.Z, past.Min.Z, past.Max.Z };
-    constexpr std::uint32_t kHereAndAround = 27;
-    for (std::uint32_t i = 0; i < kHereAndAround; ++i)
-    {
-        const AcousticCellPlace place = Find(Vec3d(x[i % 3], y[(i / 3) % 3], z[i / 9]));
-        if (place.Cell.Kind() == AcousticCellKind::Clear)
-            visit(AcousticAirPoint{ Lattice.NearestAirIn(place.Cube, position), place.Cell.Value() });
-        for (const AcousticAirPoint& point : AirPointsOf(place.Cell))
-            visit(point);
-    }
-}

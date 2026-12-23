@@ -6,12 +6,26 @@
 #include "AcousticOpeningMeasure.h"
 
 #include <algorithm>
+#include <cassert>
 #include <iterator>
 #include <limits>
 #include <utility>
 
 namespace
 {
+    void AssertCanBake([[maybe_unused]] const AcousticBakeInput& input, [[maybe_unused]] const AcousticBakeParams& params)
+    {
+        // Positions are counted in smallest cells, in 32 bits.
+        [[maybe_unused]] constexpr float kMostSteps = static_cast<float>(1u << 30u);
+        assert(params.SmallestCell > 0.0f && "SmallestCell must be above zero");
+        assert((!input.Zone.IsValid() || input.Zone.Size().Magnitude() < params.SmallestCell * kMostSteps)
+               && "SmallestCell is too small for the zone");
+        assert(params.MaxCells <= AcousticCell::kMaxValue && "MaxCells is more than a cell can index");
+        assert(input.OwnTriangleCount <= input.Geometry.Triangles().size() && "OwnTriangleCount is more than there are");
+        assert((input.Materials.empty() || input.Materials.size() == input.OwnTriangleCount)
+               && "Materials must name each of the zone's own triangles, or none");
+    }
+
     // The zone's own triangles, and those of its neighbours that lie in it.
     std::vector<Triangle3d> SurfacesToKeep(const AcousticBakeInput& input)
     {
@@ -42,8 +56,14 @@ namespace
             cell = AcousticCell(AcousticCellKind::Touched, static_cast<std::uint32_t>(cells.FirstAirPoint.size()));
             cells.FirstAirPoint.push_back(static_cast<std::uint32_t>(cells.AirPoints.size()));
             for (std::uint32_t point = first; point < last; ++point)
-                if (grouping.NodeOfPoint[point] != kNoAcousticNode)
-                    cells.AirPoints.push_back({ graph.Points[point].Position, grouping.NodeOfPoint[point] });
+            {
+                const std::uint32_t node = grouping.NodeOfPoint[point];
+                if (node == kNoAcousticNode)
+                    continue;
+                cells.AirPoints.push_back({ graph.Points[point].Position, node });
+                for (const Vec3d& place : graph.Points[point].Aside)
+                    cells.AirPoints.push_back({ place, node });
+            }
         }
         cells.FirstAirPoint.push_back(static_cast<std::uint32_t>(cells.AirPoints.size()));
         return cells;
@@ -86,6 +106,7 @@ namespace
 
 AcousticBakeResult BakeAcousticZone(const AcousticBakeInput& input, const AcousticBakeParams& params, JobSystem* jobs)
 {
+    AssertCanBake(input, params);
     AcousticBakeResult result;
     if (!input.Zone.IsValid())
         return result;

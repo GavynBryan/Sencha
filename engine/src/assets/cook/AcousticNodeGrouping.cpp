@@ -222,18 +222,23 @@ namespace
             }
         }
 
+        // Each place tried takes four spreads: one for which air point, three for where in its cell.
+        static constexpr std::uint32_t kSpreadsOfPlace = 4;
+        static constexpr std::uint32_t kPlaceInA = 0;
+        static constexpr std::uint32_t kPlaceInB = kPlaceInA + kSpreadsOfPlace;
+
         // The `draw`th of a spread of numbers in [0, 1), a different spread for each `stream`.
         static double Spread(std::uint32_t draw, std::uint32_t stream)
         {
             // Fractional parts of square roots of primes.
-            constexpr std::array<double, 8> kStrides = { 0.41421356237309515, 0.7320508075688772, 0.2360679774997898,
+            constexpr std::array<double, 2 * kSpreadsOfPlace> kStrides = { 0.41421356237309515, 0.7320508075688772, 0.2360679774997898,
                                                          0.6457513110645907,  0.3166247903553998, 0.6055512754639891,
                                                          0.12310562561766059, 0.358898943540674 };
             const double value = 0.5 + static_cast<double>(draw + 1) * kStrides[stream];
             return value - std::floor(value);
         }
 
-        // A place in the region's air, as likely in any part of it as its volume. Uses four streams.
+        // A place in the region's air, as likely in any part of it as its volume.
         [[nodiscard]] Vec3d PlaceIn(const Region& region, std::uint32_t draw, std::uint32_t firstStream) const
         {
             const double at = Spread(draw, firstStream) * region.Volume();
@@ -259,7 +264,7 @@ namespace
                 for (const Vec3d& aside : { across, -across, along, -along })
                 {
                     const Vec3d corner = middle + aside * (length * share);
-                    if (!Geometry.SegmentOccluded(from, corner) && !Geometry.SegmentOccluded(corner, to))
+                    if (!Geometry.AirSegmentOccluded(from, corner) && !Geometry.AirSegmentOccluded(corner, to))
                         return true;
                 }
             return false;
@@ -275,9 +280,9 @@ namespace
             std::uint32_t missed = 0;
             for (std::uint32_t draw = 0; draw < kPairs; ++draw)
             {
-                const Vec3d from = PlaceIn(a, draw, 0);
-                const Vec3d to = PlaceIn(b, draw, 4);
-                const bool seen = !Geometry.SegmentOccluded(from, to) || (wide && SeesPastObstacle(from, to));
+                const Vec3d from = PlaceIn(a, draw, kPlaceInA);
+                const Vec3d to = PlaceIn(b, draw, kPlaceInB);
+                const bool seen = !Geometry.AirSegmentOccluded(from, to) || (wide && SeesPastObstacle(from, to));
                 if (!seen && ++missed > kMayMiss)
                     return 0.0f;
             }
@@ -307,7 +312,7 @@ namespace
         const auto reaches = [&](const AirPoint& seed, const Vec3d& position)
         {
             return Vec3d::Distance(seed.Position, position) <= seed.Clearance * kPieceReach
-                && !geometry.SegmentOccluded(seed.Position, position);
+                && !geometry.AirSegmentOccluded(seed.Position, position);
         };
         for (const std::uint32_t point : widestFirst)
         {
@@ -340,23 +345,29 @@ namespace
         return pieceOf;
     }
 
+    struct RegionFace
+    {
+        std::uint32_t Region = 0;
+        float Area = 0.0f;  // square metres across which a point is open to it
+    };
+
     // The region that takes up most of the point's surroundings, by the area it is open to them.
     std::uint32_t RegionAround(const AirGraph& graph, std::uint32_t point, const std::vector<std::uint32_t>& regionOf)
     {
         // More than rounding, so that every move shortens a border and moves come to an end.
         constexpr float kWider = 1e-3f;
-        std::vector<AirNeighbour> openTo = { { regionOf[point], 0.0f } };
+        std::vector<RegionFace> openTo = { { regionOf[point], 0.0f } };
         for (const AirNeighbour& neighbour : graph.NeighboursOf(point))
         {
             const std::uint32_t region = regionOf[neighbour.Point];
-            const auto known = std::ranges::find(openTo, region, &AirNeighbour::Point);
+            const auto known = std::ranges::find(openTo, region, &RegionFace::Region);
             if (known == openTo.end())
                 openTo.push_back({ region, neighbour.Area });
             else
                 known->Area += neighbour.Area;
         }
-        const auto widest = std::ranges::max_element(openTo, {}, &AirNeighbour::Area);
-        return widest->Area > openTo.front().Area * (1.0f + kWider) ? widest->Point : regionOf[point];
+        const auto widest = std::ranges::max_element(openTo, {}, &RegionFace::Area);
+        return widest->Area > openTo.front().Area * (1.0f + kWider) ? widest->Region : regionOf[point];
     }
 
     // Moves points across borders wherever that makes the border smaller, until none does. What a

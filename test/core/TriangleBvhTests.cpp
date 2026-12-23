@@ -46,6 +46,21 @@ TEST(TriangleBvh, CrossingsCountEachOfTwoSolidsWithOneFace)
     EXPECT_EQ(crossings.size(), 4u);
 }
 
+TEST(TriangleBvh, AirSegmentsSeeWhatIsNearTheirEndsWhateverTheirLength)
+{
+    // A wall two millimetres from one end of half a kilometre.
+    const TriangleBvh bvh = BoxesFrom({ { { 1.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f } } });
+    const Vec3d near(0.998f, 1.2f, 0.7f), far(500.0f, 1.2f, 0.7f), beyond(2.002f, 1.2f, 0.7f);
+    EXPECT_TRUE(bvh.AirSegmentOccluded(near, far));
+    EXPECT_TRUE(bvh.AirSegmentOccluded(far, near));
+    EXPECT_FALSE(bvh.AirSegmentOccluded(beyond, far));
+    EXPECT_FALSE(bvh.AirSegmentOccluded(far, beyond));
+    // Off a surface, but not onto one.
+    const Vec3d on(2.0f, 1.2f, 0.7f);
+    EXPECT_FALSE(bvh.AirSegmentOccluded(on, far));
+    EXPECT_TRUE(bvh.AirSegmentOccluded(far, on));
+}
+
 TEST(TriangleBvh, DistanceToNearestReachesFacesEdgesAndCorners)
 {
     const TriangleBvh bvh = BoxesFrom({ { { 0.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f } },

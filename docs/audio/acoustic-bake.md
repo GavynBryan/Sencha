@@ -11,7 +11,7 @@ It serves anything that needs to know how sound moves, so it includes nothing fr
 
 | Part | What it is for |
 | --- | --- |
-| `Cells` | Finds the node at a position. A position within a cell of a wall may have several nodes near it: `AcousticCells::VisitAirNear` gives each point of air there with its node, and whoever asks takes the nearest it can see. `FindAcousticNode` does that. |
+| `Cells` | Finds the node at a position. A position within a cell of a wall may have several nodes near it: `VisitAirNear` gives each point of air there with its node, and whoever asks takes the nearest it can see. `FindAcousticAir` does that and `FindAcousticNode` gives its node alone. |
 | `Nodes` | A region whose parts can broadly see one another, such as a room. Its centre is always in the air. |
 | `Openings` | Where two nodes meet: a rectangle, how many of its square metres are open, and how deep the wall is. |
 | `Surfaces` | The zone's own triangles, then its neighbours' that reach into it, in a tree a line can be tested against. |
@@ -48,9 +48,11 @@ takes 5 ms, nearly all of it the tree, and a worker does it.
 1. **Cells.** The zone is halved until each cell holds no surface, or is 0.4 m across. A cell that
    one flat wall or floor crosses from side to side is not cut further. Open ground is large cells
    that way, and only edges and corners cost small ones.
-2. **Air.** Each cell with a surface in it is sampled in eight places, and those that see one another
-   become one point of air. A wall thinner than a cell leaves a point on each side. A place that sees
-   the backs of surfaces is inside something solid.
+2. **Air.** Each cell with a surface in it is sampled in eight places, and beside each surface where
+   those eight see nothing: a surface can cross a cell 100 m wide anywhere, and leave air a few
+   centimetres deep on one side. The places that see one another become one point of air. A place is
+   inside something solid when at least four of every five lines from it, of those that meet anything,
+   leave something they never went into.
 3. **Joins.** Two neighbouring points join only if nothing stands between them.
 4. **Regions.** Regions grow from the widest places down, so two meet where the air is narrowest. Two
    merge if at least 70% of 48 lines between them are clear. A border at least half as wide as the smaller
@@ -66,16 +68,19 @@ The same input gives the same bytes, with workers or without.
 
 | Limit | Value | What happens past it |
 | --- | --- | --- |
-| Cells in a zone | 1,048,576 | The smallest cell doubles until they fit. `SmallestCell` says what was used. Narrow doorways may then be missed. |
+| Cells in a zone | 1,048,576 | The smallest cell doubles until they fit. `SmallestCell` says what was used. Narrow doorways may then be missed, and a place in a corner that no sample sees may be answered as solid: 1 of 20,000 in nine furnished rooms held to 2,000 cells. |
 | Nodes in a zone | 8,192 | The bake fails with `TooManyNodes`, and `NodeCount` says how many it needs. |
-| Gaps too narrow to measure | none | They join nothing, and `GapsLeftOut` counts them. |
+| Gaps too narrow to measure | none | Under about 5 cm they may join nothing. `GapsLeftOut` counts those found and not measured. |
 
 The cells of 2 km of flat ground with three buildings come to 254,193, a quarter of the limit.
 
 ## What to know before relying on it
 
-- Give it solids that are closed. A wall with no back is a surface with no thickness, and space is
-  only known to be solid by the backs of what surrounds it.
+- A place in open air is never answered as solid, save in a sealed space too small to stand
+  in. What answers is that place itself or air less than two of the smallest cells away. Tests sweep
+  eleven levels for this against the solids they are made of.
+- Give it solids that are closed. A wall with one face has air on both sides and no thickness. Where
+  every surface around is seen from its back, as under ground that has no underside, it is solid.
 - Leave out bodies that open and close. A baked opening is what is there when they are open.
 - The outside of a building is air too, wherever the zone's bounds hold it, and has nodes of its own.
 - Something solid that never moves, within about half a metre of a doorway, can move the opening to the

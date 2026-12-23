@@ -1,6 +1,7 @@
 #include "AcousticCellDivision.h"
 
 #include <jobs/ForEachIndex.h>
+#include <math/PositionSpacing.h>
 #include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
 #include <math/geometry/3d/UnitOr.h>
@@ -15,9 +16,12 @@ namespace
     constexpr std::uint32_t kCellsPerJob = 32;
     constexpr std::uint32_t kChildren = 8;
 
-    // Metres past a cell's faces within which a surface counts as in it, so one
-    // lying along a shared face is in both.
-    constexpr float kOnFace = 1e-3f;
+    // Metres past a cell's faces within which a surface counts as in it, so one lying along a
+    // shared face is in both. Far from the origin rounding moves a face by more than a millimetre.
+    float ReachOfFaces(const Aabb3d& zone)
+    {
+        return std::max(1e-3f, std::max(PositionSpacing(zone.Min), PositionSpacing(zone.Max)) * 4.0f);
+    }
 
     // A surface bent or stepped by less than this share of the smallest cell is flat.
     constexpr float kFlatShare = 0.5f;
@@ -40,14 +44,6 @@ namespace
             if (TriangleMeetsBounds(surfaces[surface], bounds))
                 meeting.push_back(surface);
         return meeting;
-    }
-
-    Vec3d AreaNormalOf(std::span<const Vec3d> polygon)
-    {
-        Vec3d normal;
-        for (std::size_t i = 2; i < polygon.size(); ++i)
-            normal += (polygon[i - 1] - polygon[0]).Cross(polygon[i] - polygon[0]) * 0.5f;
-        return normal;
     }
 
     float SectionAreaOf(const Aabb3d& bounds, const Vec3d& on, const Vec3d& normal)
@@ -153,14 +149,16 @@ DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, const Aa
     AcousticLattice& lattice = divided.Cells.Lattice;
     std::vector<AcousticCell>& cells = divided.Cells.Cells;
     std::vector<AcousticCube>& cubes = divided.Cubes;
+    const float onFace = ReachOfFaces(zone);
     lattice = LatticeOver(zone, smallestCell);
     cells.emplace_back();
     cubes.push_back(lattice.Whole());
+    divided.SurfacesIn.emplace_back();
 
     std::vector<std::uint32_t> all(surfaces.size());
     std::iota(all.begin(), all.end(), 0u);
     std::vector<UndecidedCell> undecided(1);
-    undecided.front().Surfaces = SurfacesMeeting(surfaces, all, GrownBy(zone, kOnFace));
+    undecided.front().Surfaces = SurfacesMeeting(surfaces, all, GrownBy(zone, onFace));
 
     // Every undecided cell is the same size, and each round halves it.
     while (!undecided.empty())
@@ -183,10 +181,13 @@ DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, const Aa
             const std::uint32_t index = undecided[i].Index;
             const bool divides = kinds[i] == AcousticCellKind::Divided;
             cells[index] = AcousticCell(kinds[i], divides ? static_cast<std::uint32_t>(cells.size()) : 0u);
+            if (kinds[i] == AcousticCellKind::Touched)
+                divided.SurfacesIn[index] = std::move(undecided[i].Surfaces);
             if (!divides)
                 continue;
             parents.push_back(i);
             cells.resize(cells.size() + kChildren);
+            divided.SurfacesIn.resize(cells.size());
             for (std::uint32_t child = 0; child < kChildren; ++child)
                 cubes.push_back(cubes[index].Child(child));
         }
@@ -197,7 +198,7 @@ DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, const Aa
             const UndecidedCell& parent = undecided[parents[i / kChildren]];
             const std::uint32_t index = cells[parent.Index].Value() + i % kChildren;
             children[i] = { index, SurfacesMeeting(surfaces, parent.Surfaces,
-                                                   GrownBy(lattice.BoundsOf(cubes[index]), kOnFace)) };
+                                                   GrownBy(lattice.BoundsOf(cubes[index]), onFace)) };
         });
         undecided = std::move(children);
     }

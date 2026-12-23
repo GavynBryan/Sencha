@@ -1,4 +1,4 @@
-#include "../support/WalledRooms.h"
+#include "../support/AcousticBaking.h"
 
 #include <assets/cook/AcousticBake.h>
 #include <jobs/JobSystem.h>
@@ -21,25 +21,6 @@ using namespace WalledRooms;
 namespace
 {
     constexpr float kCell = 0.4f;
-    constexpr GameplayTagId kStone{ 1 };
-    constexpr GameplayTagId kWood{ 2 };
-
-    AcousticBakeResult Bake(const Level& level, const Aabb3d& zone, const AcousticBakeParams& params = {},
-                            JobSystem* jobs = nullptr)
-    {
-        TriangleBvh geometry;
-        geometry.Build(level.Triangles);
-        return BakeAcousticZone({ .Geometry = geometry,
-                                  .OwnTriangleCount = static_cast<std::uint32_t>(level.Triangles.size()),
-                                  .Materials = {},
-                                  .Zone = zone },
-                                params, jobs);
-    }
-
-    AcousticBakeResult Bake(const Level& level, const AcousticBakeParams& params = {}, JobSystem* jobs = nullptr)
-    {
-        return Bake(level, level.Bounds(), params, jobs);
-    }
 
     template <typename T>
     bool SameBytes(const std::vector<T>& a, const std::vector<T>& b)
@@ -50,6 +31,12 @@ namespace
 
     void ExpectSameZone(const AcousticZone& a, const AcousticZone& b)
     {
+        EXPECT_EQ(a.Cells.Lattice.Zone.Min, b.Cells.Lattice.Zone.Min);
+        EXPECT_EQ(a.Cells.Lattice.Zone.Max, b.Cells.Lattice.Zone.Max);
+        EXPECT_EQ(a.Cells.Lattice.Step, b.Cells.Lattice.Step);
+        EXPECT_EQ(a.Cells.Lattice.Levels, b.Cells.Lattice.Levels);
+        EXPECT_EQ(a.OwnSurfaceCount, b.OwnSurfaceCount);
+        EXPECT_EQ(a.SurfaceMaterials, b.SurfaceMaterials);
         EXPECT_TRUE(SameBytes(a.Cells.Cells, b.Cells.Cells));
         EXPECT_TRUE(SameBytes(a.Cells.FirstAirPoint, b.Cells.FirstAirPoint));
         EXPECT_TRUE(SameBytes(a.Cells.AirPoints, b.Cells.AirPoints));
@@ -61,9 +48,10 @@ namespace
     std::vector<SolidSpan> SolidsBetween(const AcousticZone& zone, const Vec3d& from, const Vec3d& to,
                                          std::span<const GameplayTagId> surfaceTags = {})
     {
-        std::vector<SolidCrossing> crossings;
-        AppendSolidCrossings(zone, surfaceTags, from, to, crossings);
-        return PairSolidCrossings(crossings);
+        SolidLine line;
+        AppendSolidCrossings(zone, surfaceTags, from, to, line);
+        PairSolidCrossings(line);
+        return line.Spans;
     }
 
     float FacingShare(const AcousticOpening& opening, const Vec3d& direction)
@@ -149,6 +137,95 @@ TEST(AcousticBake, WindowBesideADoorIsAnotherOpening)
     EXPECT_LT(Vec3d::Distance(openings[1].Frame.Origin, { 6.1f, 1.05f, 3.0f }), 0.1f);
 }
 
+TEST(AcousticBake, TwoWindowsCloseTogetherAreEachCountedOnce)
+{
+    // Turned, the cells along a wall reach past a window's edge towards the next.
+    constexpr float kWide = 0.8f, kLow = 1.0f, kHigh = 1.8f;
+    JobSystem jobs(JobSystem::DefaultWorkerCount());
+    for (const float turned : { 0.0f, 30.0f, 45.0f })
+        for (const float start : { 1.0f, 1.3f })
+            for (const float between : { 0.45f, 0.6f, 0.75f })
+            {
+                const float next = start + kWide + between;
+                const std::array windows = { Hole{ start, start + kWide, kLow, kHigh },
+                                             Hole{ next, next + kWide, kLow, kHigh } };
+                Level level = TwoRooms(windows);
+                level.TurnAboutUp(turned);
+                const AcousticBakeResult result = Bake(level, {}, &jobs);
+                float area = 0.0f;
+                for (const AcousticOpening& opening : result.Zone.Openings)
+                    area += opening.Area;
+                EXPECT_NEAR(area, 2.0f * kWide * (kHigh - kLow), 0.2f) << turned << ' ' << start << ' ' << between;
+            }
+}
+
+TEST(AcousticBake, FrameHoldsEveryPartThatIsOpen)
+{
+    for (const float turned : { 0.0f, 30.0f })
+        for (const Hole& hole : { kDoor, kWindow })
+        {
+            Level level = TwoRooms(std::array{ hole });
+            level.TurnAboutUp(turned);
+            const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(turned));
+            const AcousticBakeResult result = Bake(level);
+            ASSERT_EQ(result.Zone.Openings.size(), 1u);
+            const ApertureFrame& frame = result.Zone.Openings.front().Frame;
+            for (const float y : { hole.YMin, hole.YMax })
+                for (const float z : { hole.ZMin, hole.ZMax })
+                {
+                    const Vec3d out = turn.RotateVector({ kRoom + kWall * 0.5f, y, z }) - frame.Origin;
+                    // The lines that measure it are less than this far apart.
+                    constexpr float kBetweenLines = 0.13f;
+                    EXPECT_LE(std::abs(out.Dot(frame.Right)), frame.HalfExtents.X + kBetweenLines);
+                    EXPECT_LE(std::abs(out.Dot(frame.Up)), frame.HalfExtents.Y + kBetweenLines);
+                }
+        }
+}
+
+TEST(AcousticBake, WallWithOneFaceIsAnOpeningOfNoDepth)
+{
+    Level level;
+    AddShell(level, { kRoom * 2.0f, kHeight, kRoom });
+    const auto addSheet = [&](float zMin, float zMax, float yMin, float yMax)
+    {
+        const Vec3d low(kRoom, yMin, zMin), high(kRoom, yMax, zMax);
+        level.Triangles.push_back({ low, { kRoom, yMin, zMax }, high });
+        level.Triangles.push_back({ low, high, { kRoom, yMax, zMin } });
+    };
+    addSheet(0.0f, kDoor.ZMin, 0.0f, kHeight);
+    addSheet(kDoor.ZMin, kDoor.ZMax, kDoor.YMax, kHeight);
+    addSheet(kDoor.ZMax, kRoom, 0.0f, kHeight);
+    const AcousticBakeResult result = Bake(level);
+    ASSERT_EQ(result.Zone.Nodes.size(), 2u);
+    ASSERT_EQ(result.Zone.Openings.size(), 1u);
+    EXPECT_FLOAT_EQ(result.Zone.Openings.front().Depth, 0.0f);
+    EXPECT_NEAR(result.Zone.Openings.front().Area, 2.1f, 0.3f);
+    EXPECT_NEAR(result.Zone.Openings.front().Frame.Origin.X, kRoom, 0.02f);
+}
+
+TEST(AcousticBake, SlitTooNarrowToMeasureIsCountedAndJoinsNothing)
+{
+    constexpr Hole kSlit{ 2.68f, 2.70f, 0.0f, 2.9f };
+    const AcousticBakeResult result = Bake(TwoRooms(std::array{ kSlit }));
+    EXPECT_EQ(result.Zone.Nodes.size(), 2u);
+    EXPECT_TRUE(result.Zone.Openings.empty());
+    EXPECT_EQ(result.GapsLeftOut, 1u);
+}
+
+TEST(AcousticBake, CentreOfANodeIsInItsAir)
+{
+    // A room around a block, whose middle is inside the block.
+    Level level;
+    AddShell(level, { 12.0f, kHeight, 12.0f });
+    level.AddSolid({ 4.0f, 0.0f, 4.0f }, { 8.0f, kHeight, 8.0f });
+    JobSystem jobs(JobSystem::DefaultWorkerCount());
+    const AcousticBakeResult ring = Bake(level, {}, &jobs);
+    const AcousticBakeResult furnished = Bake(FurnishedRooms(), {}, &jobs);
+    for (const AcousticZone* zone : { &ring.Zone, &furnished.Zone })
+        for (std::uint32_t node = 0; node < zone->Nodes.size(); ++node)
+            EXPECT_EQ(FindAcousticNode(*zone, zone->Nodes[node].Centre), node);
+}
+
 TEST(AcousticBake, TurnedWallsMeetAsStraightOnesDo)
 {
     constexpr float kTurn = 30.0f;
@@ -175,6 +252,20 @@ TEST(AcousticBake, DoorwayInAThickWallIsStillOneOpening)
     EXPECT_NEAR(result.Zone.Openings.front().Area, 2.1f, 0.3f);
 }
 
+TEST(AcousticBake, TenKilometresFromTheOriginIsLikeAtIt)
+{
+    Level level = TwoRooms(std::array{ kDoor });
+    const Vec3d away(10000.0f, 0.0f, -10000.0f);
+    level.Move(away);
+    const AcousticBakeResult result = Bake(level);
+    ASSERT_EQ(result.Zone.Nodes.size(), 2u);
+    ASSERT_EQ(result.Zone.Openings.size(), 1u);
+    EXPECT_NEAR(result.Zone.Openings.front().Area, 2.1f, 0.3f);
+    // Along the shared edge of two triangles, where a surface met twice would count twice.
+    for (const float z : { 1.0f, 1.25f, 1.7f })
+        EXPECT_EQ(SolidsBetween(result.Zone, away + Vec3d(-3.0f, 1.2f * z, z), away + Vec3d(9.0f, 1.2f * z, z)).size(), 2u) << z;
+}
+
 TEST(AcousticBake, HatchJoinsTheRoomsAboveAndBelow)
 {
     constexpr float kStorey = 3.0f;
@@ -196,48 +287,7 @@ TEST(AcousticBake, HatchJoinsTheRoomsAboveAndBelow)
 
 TEST(AcousticBake, FurnitureLeavesRoomsWhole)
 {
-    // Three rooms by three, a doorway between each two that share a wall, and every room full of
-    // things to hide behind.
-    constexpr int kSide = 3;
-    constexpr float kPitch = kRoom + kWall;
-    constexpr float kAll = kPitch * kSide - kWall;
-    Level level;
-    AddShell(level, { kAll, kHeight, kAll });
-    for (int across = 1; across < kSide; ++across)
-    {
-        const float wall = static_cast<float>(across) * kPitch - kWall;
-        for (int along = 0; along < kSide; ++along)
-        {
-            const float at = static_cast<float>(along) * kPitch;
-            const float door = at + 1.5f + static_cast<float>(along);
-            const float end = along + 1 < kSide ? at + kPitch : kAll;
-            level.AddSolid({ wall, 0.0f, at }, { wall + kWall, kHeight, door });
-            level.AddSolid({ wall, 2.1f, door }, { wall + kWall, kHeight, door + 1.0f });
-            level.AddSolid({ wall, 0.0f, door + 1.0f }, { wall + kWall, kHeight, end });
-            level.AddSolid({ at, 0.0f, wall }, { door, kHeight, wall + kWall });
-            level.AddSolid({ door, 2.1f, wall }, { door + 1.0f, kHeight, wall + kWall });
-            level.AddSolid({ door + 1.0f, 0.0f, wall }, { end, kHeight, wall + kWall });
-        }
-    }
-    for (int x = 0; x < kSide; ++x)
-        for (int z = 0; z < kSide; ++z)
-        {
-            const Vec3d corner(static_cast<float>(x) * kPitch, 0.0f, static_cast<float>(z) * kPitch);
-            const auto add = [&](const Vec3d& min, const Vec3d& max) { level.AddSolid(corner + min, corner + max); };
-            add({ 3.6f, 0.72f, 3.9f }, { 5.2f, 0.77f, 4.8f });  // a table and its legs
-            for (const float legX : { 3.65f, 5.1f })
-                for (const float legZ : { 3.95f, 4.7f })
-                    add({ legX, 0.0f, legZ }, { legX + 0.05f, 0.72f, legZ + 0.05f });
-            for (int shelf = 0; shelf < 6; ++shelf)             // shelves with a back and sides
-                add({ 0.3f, 0.35f * static_cast<float>(shelf), 5.6f },
-                    { 1.2f, 0.35f * static_cast<float>(shelf) + 0.03f, 5.95f });
-            add({ 0.27f, 0.0f, 5.6f }, { 0.3f, 1.8f, 6.0f });
-            add({ 1.2f, 0.0f, 5.6f }, { 1.23f, 1.8f, 6.0f });
-            add({ 0.3f, 0.0f, 5.95f }, { 1.2f, 1.8f, 6.0f });
-            add({ 1.0f, 0.0f, 3.0f }, { 2.0f, 1.0f, 4.0f });    // crates a gap apart
-            add({ 2.1f, 0.0f, 3.1f }, { 3.0f, 0.9f, 4.0f });
-            add({ 1.3f, 1.0f, 3.2f }, { 2.1f, 1.8f, 3.9f });
-        }
+    Level level = FurnishedRooms();
     level.TurnAboutUp(12.0f);
 
     JobSystem jobs(JobSystem::DefaultWorkerCount());
@@ -396,6 +446,8 @@ TEST(AcousticBake, WorkersAndRepeatsChangeNothing)
     ASSERT_FALSE(serial.Zone.Openings.empty());
     ExpectSameZone(serial.Zone, again.Zone);
     ExpectSameZone(serial.Zone, parallel.Zone);
+    EXPECT_EQ(serial.GapsLeftOut, again.GapsLeftOut);
+    EXPECT_EQ(serial.GapsLeftOut, parallel.GapsLeftOut);
 }
 
 TEST(AcousticBake, ALineLosesWhatItsWallsStop)
@@ -443,28 +495,24 @@ TEST(AcousticBake, NeighbourZonesWallsPartNodesAndAreNotCountedAsItsOwn)
     EXPECT_EQ(outer[0].Surface, surfaceTags[1]);
 }
 
-TEST(SolidSpans, OverlappingAndTouchingSolidsCountOnce)
+TEST(AcousticBakeDeath, RefusesWhatNoZoneCanBeBakedFrom)
 {
-    std::vector<SolidCrossing> overlapping = { { 1.0f, kStone, true }, { 2.0f, kWood, true }, { 3.0f, kStone, false }, { 4.0f, kWood, false } };
-    const std::vector<SolidSpan> joined = PairSolidCrossings(overlapping);
-    ASSERT_EQ(joined.size(), 1u);
-    EXPECT_FLOAT_EQ(joined[0].Leave - joined[0].Enter, 3.0f);
+#ifdef NDEBUG
+    GTEST_SKIP() << "Assertion only fires in debug builds.";
+#endif
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const Level level = TwoRooms({});
+    TriangleBvh geometry;
+    geometry.Build(level.Triangles);
+    const auto count = static_cast<std::uint32_t>(level.Triangles.size());
+    const std::vector<std::uint8_t> tooFew(count - 1, 0);
+    const AcousticBakeInput input{ .Geometry = geometry, .OwnTriangleCount = count, .Materials = {}, .Zone = level.Bounds() };
+    const AcousticBakeInput moreThanAll{ .Geometry = geometry, .OwnTriangleCount = count + 1, .Materials = {}, .Zone = level.Bounds() };
+    const AcousticBakeInput unnamed{ .Geometry = geometry, .OwnTriangleCount = count, .Materials = tooFew, .Zone = level.Bounds() };
 
-    std::vector<SolidCrossing> touching = { { 1.0f, kStone, true }, { 2.0f, kStone, false }, { 2.0f, kStone, true }, { 3.0f, kStone, false } };
-    EXPECT_EQ(PairSolidCrossings(touching).size(), 1u);
-    std::vector<SolidCrossing> lined = { { 1.0f, kStone, true }, { 2.0f, kStone, false }, { 2.0f, kWood, true }, { 3.0f, kWood, false } };
-    const std::vector<SolidSpan> two = PairSolidCrossings(lined);
-    ASSERT_EQ(two.size(), 2u);
-
-    const std::array losses = { SolidLoss{ .Surface = kWood, .DecibelsPerSolid = 3.0f, .DecibelsPerMetre = 1.0f } };
-    EXPECT_FLOAT_EQ(SolidLossDecibels(two, losses), SolidLoss{}.DecibelsPerSolid + SolidLoss{}.DecibelsPerMetre + 4.0f);
-}
-
-TEST(SolidSpans, SurfaceWithNoFarSideIsASolidOfNoThickness)
-{
-    std::vector<SolidCrossing> sheetThenWall = { { 1.0f, kStone, true }, { 5.0f, kWood, true }, { 6.0f, kWood, false } };
-    const std::vector<SolidSpan> spans = PairSolidCrossings(sheetThenWall);
-    ASSERT_EQ(spans.size(), 2u);
-    EXPECT_FLOAT_EQ(spans[0].Leave - spans[0].Enter, 0.0f);
-    EXPECT_FLOAT_EQ(spans[1].Leave - spans[1].Enter, 1.0f);
+    EXPECT_DEATH((void)BakeAcousticZone(input, { .SmallestCell = 0.0f }), "SmallestCell");
+    EXPECT_DEATH((void)BakeAcousticZone(input, { .SmallestCell = 1e-9f }), "SmallestCell");
+    EXPECT_DEATH((void)BakeAcousticZone(input, { .MaxCells = AcousticCell::kMaxValue + 1 }), "MaxCells");
+    EXPECT_DEATH((void)BakeAcousticZone(moreThanAll, {}), "OwnTriangleCount");
+    EXPECT_DEATH((void)BakeAcousticZone(unnamed, {}), "Materials");
 }

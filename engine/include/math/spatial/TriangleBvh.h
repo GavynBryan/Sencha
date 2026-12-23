@@ -17,9 +17,6 @@ struct TriangleBvhHit
     Vec3d Position;
     Vec3d Normal;
     bool Backface = false;
-    // Whether a far side lies at this place at all, even under the front face of
-    // something flush against it: what the ray started inside ends here.
-    bool LeavesSolid = false;
 };
 
 // One surface a segment passes through, at T from 0 at its start to 1 at its end.
@@ -45,8 +42,12 @@ public:
     // reported as self-occluded, and the light itself is not a blocker.
     bool SegmentOccluded(const Vec3d& origin, const Vec3d& target) const;
 
-    // Every surface strictly between the endpoints, nearest first, added to
-    // `crossings`. A segment through the edge two triangles share meets one surface.
+    // The same whatever the length: only a surface within a tenth of a millimetre of
+    // `from` is passed over, and one at `to` is in the way.
+    bool AirSegmentOccluded(const Vec3d& from, const Vec3d& to) const;
+
+    // Every surface between the endpoints and not within a tenth of a millimetre
+    // of either, nearest first, added to `crossings`. A segment through the edge two triangles share meets one surface.
     void AppendCrossings(const Vec3d& origin, const Vec3d& target,
                          std::vector<TriangleBvhCrossing>& crossings) const;
 
@@ -78,6 +79,8 @@ public:
     std::span<const Triangle3d> Triangles() const { return Source; }
 
 private:
+    bool OccludedBetween(const Vec3d& origin, const Vec3d& direction, double minT, double maxT) const;
+
     struct Node
     {
         Aabb3d Bounds = Aabb3d::Empty();

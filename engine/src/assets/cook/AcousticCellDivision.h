@@ -14,6 +14,7 @@ struct DividedCells
 {
     AcousticCells Cells;
     std::vector<AcousticCube> Cubes;  // one for each of Cells.Cells
+    std::vector<std::vector<std::uint32_t>> SurfacesIn;  // the same, and none but a touched cell has any
     float SmallestCell = 0.0f;
 };
 

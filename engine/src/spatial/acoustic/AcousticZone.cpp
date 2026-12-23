@@ -2,23 +2,23 @@
 
 #include <limits>
 
-std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position)
+AcousticAirPoint FindAcousticAir(const AcousticZone& zone, const Vec3d& position)
 {
     const AcousticCell cell = zone.Cells.Find(position).Cell;
     if (cell.Kind() == AcousticCellKind::Clear)
-        return cell.Value();
+        return { position, cell.Value() };
+    AcousticAirPoint seen{ position, kNoAcousticNode };
     if (cell.Kind() == AcousticCellKind::Closed)
-        return kNoAcousticNode;
+        return seen;
 
-    std::uint32_t node = kNoAcousticNode;
     float nearest = std::numeric_limits<float>::max();
-    zone.Cells.VisitAirNear(position, [&](const AcousticAirPoint& point)
+    VisitAirNear(zone, position, [&](const AcousticAirPoint& point)
     {
         const float distance = Vec3d::SqrDistance(position, point.Position);
-        if (distance >= nearest || zone.Surfaces.SegmentOccluded(position, point.Position))
+        if (distance >= nearest || zone.Surfaces.AirSegmentOccluded(position, point.Position))
             return;
         nearest = distance;
-        node = point.Node;
+        seen = point;
     });
-    return node;
+    return seen;
 }

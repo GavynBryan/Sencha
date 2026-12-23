@@ -3,6 +3,8 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 
+#include <span>
+
 struct Triangle3d
 {
     Vec3d V0;
@@ -12,8 +14,10 @@ struct Triangle3d
 
 [[nodiscard]] Aabb3d BoundsOf(const Triangle3d& triangle);
 
-// Square to the triangle by its winding, twice its area long.
+// Square to the triangle by its winding, as long as its area.
 [[nodiscard]] Vec3d AreaNormalOf(const Triangle3d& triangle);
+// The same for a flat polygon of any number of corners.
+[[nodiscard]] Vec3d AreaNormalOf(std::span<const Vec3d> polygon);
 
 // The point itself when it lies in the triangle.
 [[nodiscard]] Vec3d NearestPointOnTriangle(const Vec3d& point, const Triangle3d& triangle);

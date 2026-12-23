@@ -8,10 +8,11 @@
 #include <span>
 #include <vector>
 
-// A place in a cell's air, standing for the part of the cell that can see it.
+// A place in a cell's air, standing for the part of the cell it is in.
 struct AirPoint
 {
     Vec3d Position;
+    std::vector<Vec3d> Aside;  // more places in the same part, for what Position cannot see of it
     std::uint32_t Cell = 0;
     float Volume = 0.0f;     // cubic metres it stands for
     float Share = 0.0f;      // of its cell, 0 to 1

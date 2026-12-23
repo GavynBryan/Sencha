@@ -1,5 +1,6 @@
 #include <math/spatial/TriangleBvh.h>
 
+#include <math/PositionSpacing.h>
 #include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/Segment.h>
 
@@ -87,6 +88,12 @@ namespace
     // A segment's own endpoints do not count as met: a parametric margin at each.
     constexpr double kEndpointEps = 1e-4;
 
+    // A tenth of a millimetre as a share of a segment, or that share of a metre of a shorter one.
+    double MarginInMetres(const Vec3d& segment)
+    {
+        return kEndpointEps / std::max(1.0, static_cast<double>(segment.Magnitude()));
+    }
+
     // Hits this close along a ray are at one place.
     double TieWindow(double t) { return 1e-6 * (1.0 + t); }
 
@@ -109,10 +116,11 @@ namespace
     // Whether a point in the triangle's plane is on its outline, within rounding.
     bool LiesOnEdge(const Vec3d& point, const Triangle3d& triangle)
     {
-        constexpr float kOnEdge = 1e-3f;
+        // Far from the origin rounding moves a point by more than the first of these.
+        const float onEdge = std::max(1e-3f, PositionSpacing(point) * 4.0f);
         const std::array<Vec3d, 3> corners = { triangle.V0, triangle.V1, triangle.V2 };
         for (std::size_t i = 0; i < corners.size(); ++i)
-            if (SqrDistanceToSegment(point, corners[i], corners[(i + 1) % 3]) <= kOnEdge * kOnEdge)
+            if (SqrDistanceToSegment(point, corners[i], corners[(i + 1) % 3]) <= onEdge * onEdge)
                 return true;
         return false;
     }
@@ -217,7 +225,6 @@ bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
     double nearestT = maxT;
     const Triangle3d* nearest = nullptr;
     bool nearestBackface = false;
-    bool leavesSolid = false;
 
     // Flush brush faces produce coincident triangle pairs with opposite
     // windings; a ray crossing that interface hits both at the same t and the
@@ -231,7 +238,6 @@ bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
             return true;
         const bool backface = StrikesBackface(Source[triangle], direction);
         const bool nearer = nearest == nullptr || t < nearestT - tie;
-        leavesSolid = backface || (leavesSolid && !nearer);
         if (!nearer && (!nearestBackface || backface))
             return true;
         nearestT = nearer ? t : std::min(t, nearestT);
@@ -251,7 +257,6 @@ bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
     hit.Position = origin + direction * static_cast<float>(nearestT);
     hit.Normal = length > 0.0f ? normal / length : Vec3d(0.0f, 1.0f, 0.0f);
     hit.Backface = nearestBackface;
-    hit.LeavesSolid = leavesSolid;
     return true;
 }
 
@@ -262,16 +267,27 @@ bool TriangleBvh::FirstHitIsBackface(const Vec3d& origin, const Vec3d& direction
     return FirstHit(origin, direction, maxT, hit, minT) && hit.Backface;
 }
 
-bool TriangleBvh::SegmentOccluded(const Vec3d& origin, const Vec3d& target) const
+bool TriangleBvh::OccludedBetween(const Vec3d& origin, const Vec3d& direction, double minT, double maxT) const
 {
     bool occluded = false;
-    VisitAlong(origin, target - origin, kEndpointEps, [] { return 1.0 - kEndpointEps; },
+    VisitAlong(origin, direction, minT, [&] { return maxT; },
                [&](std::uint32_t, double t)
                {
-                   occluded = t < 1.0 - kEndpointEps;
+                   occluded = t < maxT;
                    return !occluded;
                });
     return occluded;
+}
+
+bool TriangleBvh::SegmentOccluded(const Vec3d& origin, const Vec3d& target) const
+{
+    return OccludedBetween(origin, target - origin, kEndpointEps, 1.0 - kEndpointEps);
+}
+
+bool TriangleBvh::AirSegmentOccluded(const Vec3d& from, const Vec3d& to) const
+{
+    constexpr double kPastEnd = 1.0 + 1e-9;
+    return OccludedBetween(from, to - from, MarginInMetres(to - from), kPastEnd);
 }
 
 void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
@@ -279,10 +295,11 @@ void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
 {
     const Vec3d direction = target - origin;
     const std::size_t first = crossings.size();
-    VisitAlong(origin, direction, kEndpointEps, [] { return 1.0 - kEndpointEps; },
+    const double margin = MarginInMetres(direction);
+    VisitAlong(origin, direction, margin, [&] { return 1.0 - margin; },
                [&](std::uint32_t triangle, double t)
                {
-                   if (t < 1.0 - kEndpointEps)
+                   if (t < 1.0 - margin)
                        crossings.push_back({ t, triangle, StrikesBackface(Source[triangle], direction) });
                    return true;
                });

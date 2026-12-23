@@ -42,5 +42,43 @@ struct AcousticZone
     std::vector<std::uint8_t> SurfaceMaterials;
 };
 
-// The node whose air `position` is in, or kNoAcousticNode inside something solid or outside the zone.
-[[nodiscard]] std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position);
+// Calls visit(air point) for the nearest air in the cell at `position` and in each of the cells
+// around it: the nodes the position could be in. One point can come twice.
+template <typename Visit>
+void VisitAirNear(const AcousticZone& zone, const Vec3d& position, const Visit& visit);
+
+// The nearest air that `position` can see, and its node. Air answers with itself, or with a point
+// less than a cell away; the node is kNoAcousticNode inside something solid or outside the zone.
+[[nodiscard]] AcousticAirPoint FindAcousticAir(const AcousticZone& zone, const Vec3d& position);
+
+[[nodiscard]] inline std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position)
+{
+    return FindAcousticAir(zone, position).Node;
+}
+
+// The air of one cell nearest `position`. A cell larger than the smallest can reach far, so where its
+// air point can see the part of it nearest the position, that part answers.
+template <typename Visit>
+void VisitAirOfCell(const AcousticZone& zone, const AcousticCellPlace& place, const Vec3d& position, const Visit& visit)
+{
+    const Vec3d nearest = zone.Cells.Lattice.NearestAirIn(place.Cube, position);
+    if (place.Cell.Kind() == AcousticCellKind::Clear)
+        visit(AcousticAirPoint{ nearest, place.Cell.Value() });
+    for (const AcousticAirPoint& point : zone.Cells.AirPointsOf(place.Cell))
+    {
+        const bool reaches = place.Cube.Level > 0 && !zone.Surfaces.AirSegmentOccluded(point.Position, nearest);
+        visit(reaches ? AcousticAirPoint{ nearest, point.Node } : point);
+    }
+}
+
+template <typename Visit>
+void VisitAirNear(const AcousticZone& zone, const Vec3d& position, const Visit& visit)
+{
+    const Aabb3d past = zone.Cells.Lattice.ReachPast(zone.Cells.Find(position).Cube);
+    const float x[] = { position.X, past.Min.X, past.Max.X };
+    const float y[] = { position.Y, past.Min.Y, past.Max.Y };
+    const float z[] = { position.Z, past.Min.Z, past.Max.Z };
+    constexpr std::uint32_t kHereAndAround = 27;
+    for (std::uint32_t i = 0; i < kHereAndAround; ++i)
+        VisitAirOfCell(zone, zone.Cells.Find(Vec3d(x[i % 3], y[(i / 3) % 3], z[i / 9])), position, visit);
+}

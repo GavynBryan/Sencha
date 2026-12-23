@@ -35,7 +35,15 @@ Aabb3d BoundsOf(const Triangle3d& triangle)
 
 Vec3d AreaNormalOf(const Triangle3d& triangle)
 {
-    return (triangle.V1 - triangle.V0).Cross(triangle.V2 - triangle.V0);
+    return (triangle.V1 - triangle.V0).Cross(triangle.V2 - triangle.V0) * 0.5f;
+}
+
+Vec3d AreaNormalOf(std::span<const Vec3d> polygon)
+{
+    Vec3d normal;
+    for (std::size_t i = 2; i < polygon.size(); ++i)
+        normal += AreaNormalOf(Triangle3d{ polygon[0], polygon[i - 1], polygon[i] });
+    return normal;
 }
 
 Vec3d NearestPointOnTriangle(const Vec3d& point, const Triangle3d& triangle)
