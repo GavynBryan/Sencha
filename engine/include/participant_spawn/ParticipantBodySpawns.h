@@ -17,6 +17,8 @@ struct RestoredBody;
 struct ParticipantBodySpawnRequest
 {
     std::string ScenePath;
+    // Where the body stands and which way it faces. Its aim faces that way too,
+    // or a body whose rotation follows its aim would turn back at the first tick.
     Transform3f Root = Transform3f::Identity();
     StoragePartitionId Partition = StoragePartitionId::Default();
 };
@@ -61,6 +63,8 @@ private:
         SceneSpawnId Spawn;
         std::string Path;
         bool Restored = false;
+        // The request's yaw. A restored body keeps the aim it was saved with.
+        float Facing = 0.0f;
     };
     struct Attempt
     {

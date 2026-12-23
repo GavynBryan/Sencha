@@ -1,8 +1,10 @@
 #include <participant_spawn/ParticipantBodySpawns.h>
 
+#include <controller/Aim.h>
 #include <core/logging/Logger.h>
 #include <participant_spawn/RestoredBodies.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/ArrivalPoint.h>
 
 #include <algorithm>
@@ -60,7 +62,8 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     const SceneSpawnId spawn = Spawns.RequestSpawn(
         selected->ScenePath, root, selected->Partition,
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
-    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, fromRestore });
+    Pending.emplace(participant,
+                    PendingSpawn{ spawn, selected->ScenePath, fromRestore, YawAboutWorldUp(selected->Root.Rotation) });
 }
 
 void ParticipantBodySpawns::Update()
@@ -129,6 +132,8 @@ void ParticipantBodySpawns::Settle(const Attempt& attempt)
     }
 
     const EntityId root = Spawns.Root(spawn);
+    if (const PendingSpawn& landed = Pending.at(participant); root.IsValid() && !landed.Restored)
+        FaceYaw(Entities, root, landed.Facing);
     if (root.IsValid() && NeedsBody(participant) && Prepare)
     {
         Prepare(Entities, participant, root);

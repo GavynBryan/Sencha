@@ -271,10 +271,10 @@ std::optional<Vec3d> LocalPlayerPosition(const World& world)
 // Where a turret goes when somebody asks this machine for one: beside whoever
 // is playing here, or beside where the level says players begin, so a host
 // with nobody at it still puts the gun where people will arrive.
-Vec3d TurretPlacementNear(const World& world)
+Vec3d TurretPlacementNear(const World& world, Logger& log)
 {
-    const std::optional<ArrivalPointPlace> start = FindPlayerStarts(world).First;
-    Vec3d at = LocalPlayerPosition(world).value_or(start ? start->Place.Position : kDefaultPlayerStart);
+    const std::optional<Vec3d> player = LocalPlayerPosition(world);
+    Vec3d at = player.has_value() ? *player : PlayerStartPlace(world, log).Position;
     at.X += kTurretPlacementReach;
     return at;
 }
@@ -304,7 +304,7 @@ TurretPlacementOutcome PlaceTurretForRequest(
     if (settings != nullptr && !settings->TurretScenePath.empty())
     {
         Transform3f root = Transform3f::Identity();
-        root.Position = TurretPlacementNear(world);
+        root.Position = TurretPlacementNear(world, log);
         const SceneSpawnId id = engine.Spawns().RequestSpawn(
             settings->TurretScenePath, root, play->Partition);
         PendingTurretsOf(world).Turrets.push_back({ id, EntityId{} });
@@ -313,7 +313,7 @@ TurretPlacementOutcome PlaceTurretForRequest(
     }
 
     const EntityId turret =
-        PlaceTurret(world, TurretPlacementNear(world), play->Partition);
+        PlaceTurret(world, TurretPlacementNear(world, log), play->Partition);
     log.Info("placed a turret");
     return { turret, false };
 }

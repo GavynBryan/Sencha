@@ -3862,3 +3862,12 @@ chunk `SBLK`), `SoundBlockerSystem`, `MeasureBlockers` and `ecs/EntityOrderedMer
 its own. `AcousticWay` gains `Rectangle` and `BlockedLoss`, `WaysWithin` numbers rectangles from what it is given,
 `AcousticZones` gains `Block`, `BlockedRectangles` and `BlockingVersion`, and `AcousticTurn` gains `Rectangle`. `PhysicsQueries`
 gains `RaycastBody`. No save, wire or cooked format changes, and a scene without a `SoundBlocker` is written as before.
+
+## v203
+
+**A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
+`Transform3f`: the start's place turned only about world up, or the default facing the identity. `PlayerStarts::First`
+is turned the same way, so a tilted start still stands a player upright. `controller/Aim.h` gains `FaceYaw`.
+`ParticipantBodySpawns` changes size: a body it spawns fresh faces its request's `Root` about world up, aim and body
+both, and a restored one keeps the aim it was saved with. `pawn.return_to_start` turns the character to the start's
+facing. No save, wire, scene or cooked format changes.

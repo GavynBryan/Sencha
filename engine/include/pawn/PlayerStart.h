@@ -20,7 +20,9 @@ inline constexpr Vec3d kDefaultPlayerStart{ 0.0f, 2.0f, 0.0f };
 
 struct PlayerStarts
 {
-    // The start with the lowest persistent id, so every machine picks the same one.
+    // The start with the lowest persistent id, so every machine picks the same
+    // one. Its place is turned only about world up: a start its designer tilted
+    // still stands a player upright.
     std::optional<ArrivalPointPlace> First;
     std::size_t Count = 0;
 };
@@ -29,7 +31,8 @@ struct PlayerStarts
 [[nodiscard]] PlayerStarts FindPlayerStarts(const World& world,
                                             std::optional<StoragePartitionId> partition = std::nullopt);
 
-// Where a player's body goes: the start, or the default when the level names
-// none. Either way it is said out loud when the level is not clear: no start
-// and a start at the default look the same from outside.
-[[nodiscard]] Vec3d PlayerStartPosition(const World& world, Logger& log);
+// Where a player's body goes and which way it faces: the start, or the default
+// facing the identity when the level names none. Either way it is said out loud
+// when the level is not clear: no start and a start at the default look the
+// same from outside.
+[[nodiscard]] Transform3f PlayerStartPlace(const World& world, Logger& log);

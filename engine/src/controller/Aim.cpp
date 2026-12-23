@@ -34,3 +34,13 @@ LookOrientation LookOf(const World& world, EntityId entity)
     const LocalTransform* body = world.TryGetIfRegistered<LocalTransform>(entity);
     return LookOrientation{ .Yaw = body != nullptr ? YawAboutWorldUp(body->Value.Rotation) : 0.0f };
 }
+
+void FaceYaw(World& world, EntityId entity, float yaw)
+{
+    if (LookOrientation* look = world.IsRegistered<LookOrientation>() ? world.TryGet<LookOrientation>(entity) : nullptr)
+        ApplyLook(*look, yaw, look->Pitch);
+    if (world.HasComponent<AimFacing>(entity))
+        return;
+    if (LocalTransform* body = world.IsRegistered<LocalTransform>() ? world.TryGet<LocalTransform>(entity) : nullptr)
+        body->Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+}
