@@ -20,7 +20,7 @@ struct ParticipantBodySpawnRequest
     std::string ScenePath;
     // Already standing in Frame.
     Transform3f Root = Transform3f::Identity();
-    // Which way is down for the body from its first tick.
+    // Which way is down for the body from its first tick, whatever its prefab authors.
     GravityFrame Frame{};
     StoragePartitionId Partition = StoragePartitionId::Default();
 };
@@ -72,9 +72,16 @@ private:
         SceneSpawnId Spawn;
     };
 
+    struct StartingPlace
+    {
+        Transform3f Root = Transform3f::Identity();
+        // None for a body put back where it stood, which falls as it was saved.
+        std::optional<GravityFrame> Frame;
+    };
+
     bool NeedsBody(EntityId participant) const;
-    // Where the restored body stands. One put at an arrival point falls as that point says, not as it was saved.
-    [[nodiscard]] Transform3f PlaceRestored(RestoredBody& restored, const ParticipantBodySpawnRequest& selected) const;
+    // `gamesSpawn` when the save names no place this build finds.
+    [[nodiscard]] StartingPlace PlaceOf(const RestoredBody& restored, const StartingPlace& gamesSpawn) const;
     bool MatchesPending(EntityId participant, SceneSpawnId spawn) const;
     void Settle(const Attempt& attempt);
 

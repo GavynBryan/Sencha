@@ -60,7 +60,8 @@ id, also with a warning. Peers after the first stand 2 m apart along x. Of the
 start's place only the position is used, not the facing.
 
 A start that carries a `GravityFrame` gives it to the body, which is created standing along
-that up, and the 2 m is measured along the start's own x. One without gives the World's. `pawn.return_to_start`
+that up, and the 2 m is measured along the start's own x. One without gives the World's, and so does a level with no
+start. The start decides whatever the pawn's prefab authors, from the body's first tick. `pawn.return_to_start`
 does the same for a body that is already there.
 
 **When.** Not before the play zone has arrived. A player admitted earlier gets

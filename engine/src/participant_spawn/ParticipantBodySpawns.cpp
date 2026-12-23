@@ -1,6 +1,7 @@
 #include <participant_spawn/ParticipantBodySpawns.h>
 
 #include <core/logging/Logger.h>
+#include <core/serialization/Serialize.h>
 #include <participant_spawn/RestoredBodies.h>
 #include <ecs/World.h>
 #include <world/ArrivalPoint.h>
@@ -11,20 +12,14 @@
 
 namespace
 {
-    // `frame` over whatever the overlay had, as a scene would say it: the body is created with it.
-    void StartInFrame(SceneSpawnOverlay& overlay, const GravityFrame& frame)
+    // In the overlay and not once the spawn lands, since ticks run between the two.
+    void SetStartingFrame(SceneSpawnOverlay& overlay, const GravityFrame& frame)
     {
+        constexpr std::string_view kGravityFrame = TypeSchema<GravityFrame>::Name;
         JsonValue::Object& patch = overlay.RootPatch.AsObject();
-        std::erase_if(patch, [](const JsonValue::Object::value_type& component) {
-            return component.first == TypeSchema<GravityFrame>::Name;
-        });
-        if (SameFrameBytes(frame, GravityFrame{}))
-            return;
-        const Quatf& turn = frame.Rotation;
-        JsonValue rotation(JsonValue::Array{ JsonValue(static_cast<double>(turn.X)), JsonValue(static_cast<double>(turn.Y)),
-                                             JsonValue(static_cast<double>(turn.Z)), JsonValue(static_cast<double>(turn.W)) });
-        patch.emplace_back(std::string(TypeSchema<GravityFrame>::Name),
-                           JsonValue(JsonValue::Object{ { "rotation", std::move(rotation) } }));
+        std::erase_if(patch, [&](const JsonValue::Object::value_type& component) { return component.first == kGravityFrame; });
+        // Null takes away what the prefab authors, and leaves the World's to a body that falls.
+        patch.emplace_back(std::string(kGravityFrame), TurnsNothing(frame) ? JsonValue() : ToJson(frame));
     }
 }
 
@@ -65,20 +60,21 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     const auto selected = Select(std::as_const(Entities), participant);
     if (!selected)
         return;
-    Transform3f root = selected->Root;
+    StartingPlace place{ .Root = selected->Root, .Frame = selected->Frame };
     SceneSpawnOverlay overlay;
     bool fromRestore = false;
-    StartInFrame(overlay, selected->Frame);
     if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
         restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities))
     {
-        root = PlaceRestored(*restored->Local, *selected);
+        place = PlaceOf(*restored->Local, place);
         overlay = std::move(restored->Local->Overlay);
         restored->Local.reset();
         fromRestore = true;
     }
+    if (place.Frame)
+        SetStartingFrame(overlay, *place.Frame);
     const SceneSpawnId spawn = Spawns.RequestSpawn(
-        selected->ScenePath, root, selected->Partition,
+        selected->ScenePath, place.Root, selected->Partition,
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
     Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, fromRestore });
 }
@@ -105,26 +101,24 @@ void ParticipantBodySpawns::Update()
     Updating = false;
 }
 
-Transform3f ParticipantBodySpawns::PlaceRestored(RestoredBody& restored,
-                                                 const ParticipantBodySpawnRequest& selected) const
+ParticipantBodySpawns::StartingPlace ParticipantBodySpawns::PlaceOf(const RestoredBody& restored,
+                                                                    const StartingPlace& gamesSpawn) const
 {
     if (restored.Arrival.IsValid())
     {
         if (const std::optional<ArrivalPointPlace> point = FindArrivalPoint(Entities, restored.Arrival))
         {
-            StartInFrame(restored.Overlay, point->Frame);
-            return point->Place;
+            const Quatf standing = StandingRotation(point->Frame, StandingYaw(point->Frame, point->Place.Rotation));
+            return { .Root = Transform3f{ point->Place.Position, standing, Vec3d::One() }, .Frame = point->Frame };
         }
         Log.Warn("The saved arrival {} is no loaded arrival point; the body arrives at the game's spawn",
                  PersistentEntityIdToString(restored.Arrival));
-        StartInFrame(restored.Overlay, selected.Frame);
-        return selected.Root;
+        return gamesSpawn;
     }
     if (restored.Root.has_value())
-        return *restored.Root;
+        return { .Root = *restored.Root, .Frame = std::nullopt };
     Log.Warn("The saved body names no place this build can stand it at; it arrives at the game's spawn");
-    StartInFrame(restored.Overlay, selected.Frame);
-    return selected.Root;
+    return gamesSpawn;
 }
 
 void ParticipantBodySpawns::Settle(const Attempt& attempt)
