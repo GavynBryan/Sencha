@@ -484,7 +484,7 @@
 24	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::PublishZoneScope
 16	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::ReleaseRevokedZone
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
-169	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
+158	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
 50	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
 16	engine/src/participant_spawn/ParticipantBodySpawns.cpp	ParticipantBodySpawns::Settle
 18	engine/src/particles/ParticleEffect.cpp	Appearance

@@ -371,6 +371,24 @@ TEST(ReplicationInterpolation, ATickToldTwiceOrLateKeepsTheOrderOfTheTurns)
         ExpectPresentedUnder(interpolation, tick, tick < 13 ? RelocationSerial{} : kStood);
 }
 
+TEST(ReplicationInterpolation, AGravityFrameIsPresentedWithTheSampleItCameWithAndIsNeverBlended)
+{
+    constexpr GravityFrame kOnAWall{ Quatf(0.70710677f, 0.0f, 0.0f, 0.70710677f) };
+    ReplicationInterpolation interpolation;
+    Walk(interpolation, 10);
+    interpolation.CommitGravityFrame(kPawn, kOnAWall);
+    Walk(interpolation, 14);
+    Walk(interpolation, 18);
+
+    for (std::uint64_t tick = 8; tick <= 20; ++tick)
+    {
+        const auto presented = interpolation.Present(kPawn, tick);
+        ASSERT_TRUE(presented.has_value()) << tick;
+        EXPECT_EQ(presented->Frame.Rotation, tick < 14 ? Quatf::Identity() : kOnAWall.Rotation) << tick;
+    }
+    EXPECT_EQ(interpolation.HeldAcrossRelocation(), 0u) << "the poses of one serial blend, whatever their frames";
+}
+
 TEST(ReplicationInterpolation, OnlyTheFirstPoseOfATrackIsPresentedAsTheFirst)
 {
     ReplicationInterpolation interpolation;

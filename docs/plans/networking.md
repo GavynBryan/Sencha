@@ -646,6 +646,7 @@ no migration; this list is what each version changed.
 | 17 | `LinkCrossing` tells the owner whether it fell through (`FellThrough`). |
 | 18 | The sounds, shakes and effects the authority's content starts are relayed (`CosmeticVerb`). |
 | 19 | A relocation serial carries the turn its crossing leaned the body by (`RelocationSerial::LeanTurn`, section 7.5). |
+| 20 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). |
 
 ---
 
@@ -944,19 +945,20 @@ paced by difference rather than remainder — a host running below its tick rate
 advances the tick index by several per frame and would never land on a stride.
 
 **Measured**, against the real 1173-byte datagram. The first two columns are an entity that sends its pose
-alone, before this work and after it. The last is one drawn between ticks, as every character is, which also sends
-its relocation serial and, from protocol 19, the turn beside it. The last two were measured again at protocol 19
-and are held by `ReplicationBudget.WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDown`:
+alone, before this work and after it. The third is one drawn between ticks, which also sends
+its relocation serial and, from protocol 19, the turn beside it. The last is one with a gravity frame as well, as
+every character has from protocol 20. The last three were measured again at protocol 20 and are held by `ReplicationBudget.WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDown`:
 
-| | before | a pose alone | drawn between ticks |
-|---|---|---|---|
-| full state per entity | ~50 B | 24.4 B | 35.6 B |
-| entities seeded per datagram | 22 | 47 | 32 |
-| a moving entity | ~22 B | 12.4 B | 12.4 B |
-| a still world | 10 B/entity/peer/snapshot | 23 B total | 23 B total |
-| joining peer past ~19 entities | never seeded | ceil(n/47) datagrams | ceil(n/32) datagrams |
+| | before | a pose alone | drawn between ticks | with a gravity frame |
+|---|---|---|---|---|
+| full state per entity | ~50 B | 24.4 B | 35.6 B | 52.8 B |
+| entities seeded per datagram | 22 | 47 | 32 | 21 |
+| a moving entity | ~22 B | 12.4 B | 12.4 B | 12.4 B |
+| a still world | 10 B/entity/peer/snapshot | 23 B total | 23 B total | 23 B total |
+| joining peer past ~19 entities | never seeded | ceil(n/47) datagrams | ceil(n/32) datagrams | ceil(n/21) datagrams |
 
-The turn is 6 of the 35.6 bytes. Without it a datagram would seed 38. Every other component an entity replicates
+The turn is 6 of the 35.6 bytes. Without it a datagram would seed 38. The frame is 17 of the 52.8: four whole
+floats, so that every machine holds the same bytes. It is sent once, and again when it changes. Every other component an entity replicates
 comes on top.
 
 At the 16-peer envelope with 96 entities of a pose alone all moving every tick and no peer
@@ -1017,7 +1019,7 @@ lands ahead of the newest sample that can physically have arrived, and every
 resolve holds instead of blending. The flight term is what puts the presented
 tick at the newest arrival, and the cvar is the margin on top of it.
 
-Only `LocalTransform` is intercepted. The rest of a mirrored entity's state still
+Only `LocalTransform`, and the relocation serial and gravity frame sampled with it (Section 7.5), are intercepted. The rest of a mirrored entity's state still
 lands normally, and the applier still adds the component on the spawn snapshot --
 seeded from the authority's value -- because the buffer writes the presented pose
 into it every tick and cannot write into a column the entity never gained.
@@ -1401,6 +1403,15 @@ the same tick, so a mirror's drawn pose and its serial change together. The
 desync probe folds the authority's serial, as it folds the authority's pose.
 The serial carries the turn a tilted link's crossing leaned the body by, and a mirror starts to turn
 upright from it on the frame that serial is drawn (`docs/gameplay/relocation.md`, "Righting a mirrored body").
+
+**A mirror's gravity turns when its body is seen to.** An arriving `GravityFrame` is kept with the pose and the
+serial in the same way: each sample is stamped with the frame it was taken under, and the interpolation system
+writes the presented sample's frame on the tick it presents its pose and serial, never on arrival. A frame is
+never blended. Two samples of one serial with different frames blend their poses, and the earlier frame holds until
+the later sample is reached. A frame that arrives with no pose, because the body did not move, makes a sample
+of the last pose. A track handed to prediction gives the pawn the authority's frame, and a prediction
+shadow is seeded from it. The machine that predicts a pawn has the authority's frame put back at each correction,
+before it replays.
 
 The interpolation owns a mirror's authoritative serial in every case. A track
 that starts without one takes the world's value: a pawn that stops being

@@ -3704,3 +3704,14 @@ and gains `FirstOfTrack`.
 `IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
 `LeanFollower::QueueCrossing` takes a crossing with the serial of the last. `PresentationLeans` lets a body and its parts
 lean together or not at all. No save, scene or cooked format changes.
+
+## v191
+
+**Each character stores which way is down for it, and nothing falls by it yet.** `GravityFrame` (`world/GravityFrame.h`)
+is new, in `WorldComponents` and among what `CharacterMovement` owes, so every character grows by 16 bytes. With it come
+`GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`,
+`MakeGravityFrameSerializer`, and the query `entity.gravity` (`world/GravityQueries.h`, `EngineVocabularyBindings::BindGravity`).
+It is replicated and predicted, so `kNetProtocolVersion` is 20 and the replication table hash moves.
+`ReplicationInterpolation` stages it with the pose and the serial: `PresentedPose` gains `Frame`, and `Intercepts`,
+`InterceptsGravityFrame`, `CommitGravityFrame` and `TryAuthoritativeGravityFrame` are new. A save or a scene
+without it reads as the world's gravity.

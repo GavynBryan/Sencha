@@ -62,6 +62,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "persistent_id",                        0xBB21CC0122FC1DD8ull },
     { "scene_instance",                       0x17084CA474E1957Full },
     { "sencha.relocation_serial",             0x66FC12F5AE8C21B4ull },
+    { "sencha.gravity_frame",                 0x05A704BE9AC6CFC7ull },
     { "StaticMesh",                           0xC8A13ED72D0FBD7Eull },
     { "SkinnedMesh",                          0x1EE6CB7FBD7486D6ull },
     { "ZoneLightmap",                         0xC85ECD44D42C5D5Dull },
@@ -153,6 +154,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "DecisionAgent",       0xCCDF07E040670BB4ull, MakeFourCC('D','C','A','G'), 0x343C2E608FCE2010ull },
     { "Dock Gate Binding",   0x9D8D4FD13397EBFCull, MakeFourCC('D','G','A','T'), 0xEC2836867FE6523Full },
     { "GameplayTags",        0x8AD70174123D7D06ull, MakeFourCC('G','T','A','G'), 0x8CAB70CB062B6AF0ull },
+    { "GravityFrame",        0x05A704BE9AC6CFC7ull, MakeFourCC('G','R','V','F'), 0x23D5D49BC00D2CAEull },
     { "IrradianceVolume",    0xB477A83303BC3F19ull, MakeFourCC('I','R','V','L'), 0x6225092380EBD0DAull },
     { "KinematicState",      0x912794F991AC3D64ull, MakeFourCC('K','N','S','T'), 0xA1549DC738487EA1ull },
     { "LookOrientation",     0x457DFC612E50E277ull, MakeFourCC('L','O','O','K'), 0x42326AC66D25F127ull },
@@ -211,9 +213,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move gave
-// RelocationSerial the turn a mirrored body is drawn turning upright from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x2DB22E925CDE51BAULL;
+// it is a deliberate act with a reason, never a side effect: the last move added
+// GravityFrame, which way is down for an entity.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x754FB9B9541735B5ULL;
 
 struct EngineVocabulary
 {

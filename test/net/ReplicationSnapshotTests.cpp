@@ -20,6 +20,7 @@
 #include <net/PeerCommandRuntime.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/relocation/Relocation.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
 #include <movement/components/CharacterMovement.h>
@@ -2050,12 +2051,14 @@ TEST(ReplicationBudget, WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDow
     {
         const char* Of;
         bool DrawnBetweenTicks;
+        bool HasGravityFrame;
         std::size_t SeedingBits;
         std::uint32_t SeededInADatagram;
         std::size_t MovingBits;
     };
-    for (const Cost& cost : { Cost{ "a pose alone", false, 195, 47, 99 },
-                              Cost{ "a pose drawn between ticks", true, 285, 32, 99 } })
+    for (const Cost& cost : { Cost{ "a pose alone", false, false, 195, 47, 99 },
+                              Cost{ "a pose drawn between ticks", true, false, 285, 32, 99 },
+                              Cost{ "a pose drawn between ticks and a gravity frame", true, true, 422, 21, 99 } })
     {
         SCOPED_TRACE(cost.Of);
         Pair pair;
@@ -2065,6 +2068,8 @@ TEST(ReplicationBudget, WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDow
             world.push_back(pair.SpawnReplicated(PoseAt(static_cast<float>(i), 0.0f, 0.0f)));
             if (cost.DrawnBetweenTicks)
                 pair.Authority.AddComponent<WorldTransformHistory>(world.back(), WorldTransformHistory{});
+            if (cost.HasGravityFrame)
+                pair.Authority.AddComponent<GravityFrame>(world.back(), GravityFrame{});
         }
         pair.Budget = kNetMaxPayloadBytes - kNetPayloadKindBytes;
         pair.Replicate();
@@ -3874,6 +3879,78 @@ TEST(ReplicatedRelocation, ASnapshotJustAfterAdoptionSeedsTheShadowFromTheAuthor
     EXPECT_EQ(ShadowOf<RelocationSerial>(rig.prediction).Value, 2u);
     const Quatf seeded = ShadowOf<LocalTransform>(rig.prediction).Value.Rotation;
     EXPECT_NEAR(std::abs(seeded.Dot(turned)), 1.0f, 1e-3f) << "the shadow's rotation is the drawn one";
+}
+
+namespace
+{
+    const Quatf kOnAWall = Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 21.0f, 0.0f));
+
+    Quatf FrameOf(const World& world, EntityId entity)
+    {
+        const GravityFrame* frame = world.TryGet<GravityFrame>(entity);
+        EXPECT_NE(frame, nullptr);
+        return frame != nullptr ? frame->Rotation : Quatf{ 0.0f, 0.0f, 0.0f, 0.0f };
+    }
+}
+
+TEST(ReplicatedGravityFrame, ItArrivesAtFullPrecision)
+{
+    Pair pair;
+    const EntityId entity = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<GravityFrame>(entity, GravityFrame{});
+    pair.Replicate();
+    for (const Vec3d& turn : { Vec3d(90, 21, 0), Vec3d(33, -71, 12), Vec3d(0, 37, 0), Vec3d(180, 0, 0) })
+    {
+        ASSERT_TRUE(SetGravityFrame(pair.Authority, entity, Quatf::FromPitchYawRollDegrees(turn)));
+        pair.Replicate();
+        const Quatf sent = FrameOf(pair.Authority, entity);
+        const Quatf held = FrameOf(pair.Client, pair.Mirror(entity));
+        EXPECT_EQ(std::memcmp(&held, &sent, sizeof(Quatf)), 0) << held << " from " << sent;
+    }
+}
+
+// Set by a volume or a person, with no relocation and no step to go with it.
+TEST(ReplicatedGravityFrame, OneThatTurnsOnABodyAtRestIsDrawnAtTheTickItWasSentForAndNotBefore)
+{
+    AdoptionRig rig;
+    rig.pair.Authority.AddComponent<GravityFrame>(rig.pawn, GravityFrame{});
+    for (int step = 0; step < 10; ++step)
+        rig.Snapshot(1.0f);
+    ASSERT_EQ(FrameOf(rig.pair.Client, rig.mirror), Quatf::Identity());
+
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall));
+    const std::uint64_t turnedAt = rig.pair.Tick + 1;
+    bool drawn = false;
+    for (int step = 0; step < 12; ++step)
+    {
+        // The first datagram that says so is lost.
+        rig.pair.Deliver = step != 0;
+        rig.Snapshot(1.0f);
+        const std::uint64_t presented = rig.interpolation.PresentedAuthorityTick(rig.clock, rig.pair.Tick);
+        drawn = FrameOf(rig.pair.Client, rig.mirror) == FrameOf(rig.pair.Authority, rig.pawn);
+        EXPECT_EQ(drawn, presented > turnedAt) << "drawing " << presented << ", turned at " << turnedAt;
+    }
+    EXPECT_TRUE(drawn);
+}
+
+TEST(ReplicatedGravityFrame, AnAdoptedPawnIsHandedTheAuthoritysFrameAndSoIsItsShadow)
+{
+    AdoptionRig rig;
+    rig.pair.Authority.AddComponent<GravityFrame>(rig.pawn, GravityFrame{});
+    for (int step = 1; step < 6; ++step)
+        rig.Snapshot(static_cast<float>(step));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall));
+    const Quatf turned = FrameOf(rig.pair.Authority, rig.pawn);
+    rig.Snapshot(6.0f);
+    ASSERT_EQ(FrameOf(rig.pair.Client, rig.mirror), Quatf::Identity()) << "the drawn frame lags the authority's";
+
+    rig.prediction.SetPredicted(rig.mirror);
+    rig.Snapshot(7.0f);
+    EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), turned);
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, Quatf::Identity()));
+    rig.Snapshot(8.0f);
+    EXPECT_EQ(ShadowOf<GravityFrame>(rig.prediction).Rotation, Quatf::Identity());
+    EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), turned) << "the owner's own was overwritten between corrections";
 }
 
 TEST(ReplicatedRelocation, OwnershipGrantedAfterARelocationKeepsNoTurnFromBeforeIt)

@@ -42,8 +42,8 @@ namespace
         World,
         // Held for the predictor to argue with what this machine simulated.
         Prediction,
-        // Held with the tick it describes, to be presented later: the pose, and
-        // the relocation serial it is sampled under.
+        // Held with the tick it describes, to be presented later: the pose, and the relocation
+        // serial and the gravity frame it is sampled under.
         Interpolation,
     };
 
@@ -139,10 +139,51 @@ namespace
         return NetVarUIntBits(id.Value);
     }
 
-    RelocationSerial DrawnSerialOf(const World& world, EntityId entity)
+    // What an entity is drawn with now: the default when it carries none.
+    template <typename T>
+    T DrawnValueOf(const World& world, EntityId entity)
     {
-        const RelocationSerial* drawn = world.TryGetIfRegistered<RelocationSerial>(entity);
-        return drawn != nullptr ? *drawn : RelocationSerial{};
+        const T* drawn = world.TryGetIfRegistered<T>(entity);
+        return drawn != nullptr ? *drawn : T{};
+    }
+
+    template <typename T>
+    std::optional<T> MirroredValue(std::span<const PlannedComponent> planned, std::span<const std::byte> decoded)
+    {
+        std::optional<T> value;
+        for (const PlannedComponent& slot : planned)
+        {
+            if (slot.Sink != SnapshotSink::Interpolation || slot.Layout->Type != ResolveComponentTypeId<T>())
+                continue;
+            assert(slot.Size == sizeof(T));
+            std::memcpy(&value.emplace(), decoded.data() + slot.Offset, sizeof(T));
+        }
+        return value;
+    }
+
+    // The serial and the gravity frame first, whatever the table's order: the pose was sampled under them.
+    void CommitMirrored(ReplicationInterpolation& mirrored, const World& world, EntityId entity, std::uint64_t tick,
+                        std::span<const PlannedComponent> planned, std::span<const std::byte> decoded)
+    {
+        std::optional<LocalTransform> pose = MirroredValue<LocalTransform>(planned, decoded);
+        std::optional<RelocationSerial> serial = MirroredValue<RelocationSerial>(planned, decoded);
+        std::optional<GravityFrame> frame = MirroredValue<GravityFrame>(planned, decoded);
+        // A frame can turn on a body that stays where it is, and only a sample is ever drawn.
+        if (frame && !pose)
+        {
+            const LocalTransform* last = mirrored.TryAuthoritative(entity);
+            pose = last != nullptr ? *last : DrawnValueOf<LocalTransform>(world, entity);
+        }
+        if (pose && !serial && mirrored.TryAuthoritativeSerial(entity) == nullptr)
+            serial = DrawnValueOf<RelocationSerial>(world, entity);
+        if (pose && !frame && mirrored.TryAuthoritativeGravityFrame(entity) == nullptr)
+            frame = DrawnValueOf<GravityFrame>(world, entity);
+        if (serial)
+            mirrored.CommitSerial(entity, *serial);
+        if (frame)
+            mirrored.CommitGravityFrame(entity, *frame);
+        if (pose)
+            mirrored.Commit(entity, tick, *pose);
     }
 
     // The invalid zone is the persistent partition, which every machine has.
@@ -1239,14 +1280,9 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             // leave the authority's word with nowhere to land.
             const bool ownPawn = request.Prediction != nullptr && !spawned
                               && request.Prediction->Predicts(entity);
-            const bool interceptsPose = request.Interpolation != nullptr && !ownPawn
-                && request.Interpolation->InterceptsPose(component->Type);
-            const bool interceptsSerial = request.Interpolation != nullptr && !ownPawn
-                && request.Interpolation->InterceptsSerial(component->Type);
-            if (interceptsPose || interceptsSerial)
+            if (request.Interpolation != nullptr && !ownPawn && request.Interpolation->Intercepts(component->Type))
             {
                 slot.Sink = SnapshotSink::Interpolation;
-                assert(component->Size == (interceptsPose ? sizeof(LocalTransform) : sizeof(RelocationSerial)));
                 const void* shadow =
                     spawned ? nullptr : request.Interpolation->TryAuthoritativeBytes(entity, component->Type);
                 const ComponentId column = world.GetComponentIdByType(component->Type);
@@ -1520,23 +1556,9 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 zoneMoves.push_back(ZoneTransfer{ .Entity = entity, .Destination = update.Zone });
         }
 
-        // The serial first, whatever the table's order: the pose was sampled under it.
-        std::optional<RelocationSerial> mirroredSerial;
-        bool mirroredPose = false;
-        for (std::uint32_t c = 0; c < update.ComponentCount; ++c)
-        {
-            const PlannedComponent& slot = plannedComponents[update.FirstComponent + c];
-            if (slot.Sink != SnapshotSink::Interpolation)
-                continue;
-            if (request.Interpolation->InterceptsSerial(slot.Layout->Type))
-                std::memcpy(&mirroredSerial.emplace(), decoded.data() + slot.Offset, sizeof(RelocationSerial));
-            else
-                mirroredPose = true;
-        }
-        if (!mirroredSerial && mirroredPose && request.Interpolation->TryAuthoritativeSerial(entity) == nullptr)
-            mirroredSerial = DrawnSerialOf(world, entity);
-        if (mirroredSerial)
-            request.Interpolation->CommitSerial(entity, *mirroredSerial);
+        if (request.Interpolation != nullptr)
+            CommitMirrored(*request.Interpolation, world, entity, result.Tick,
+                           std::span(plannedComponents).subspan(update.FirstComponent, update.ComponentCount), decoded);
 
         for (std::uint32_t c = 0; c < update.ComponentCount; ++c)
         {
@@ -1557,13 +1579,6 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             }
             case SnapshotSink::Interpolation:
             {
-                if (request.Interpolation->InterceptsPose(component.Type))
-                {
-                    LocalTransform pose;
-                    std::memcpy(&pose, value.data(), sizeof(pose));
-                    request.Interpolation->Commit(entity, result.Tick, pose);
-                }
-
                 // The component still has to exist, because presenting a pose
                 // means writing into it every tick and nothing can be written
                 // into a column the entity never gained. Seeded from the

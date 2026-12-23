@@ -21,6 +21,7 @@
 #include <movement/MovementProfileBindingCache.h>
 #include <physics/CharacterMoverPool.h>
 #include <world/ComponentSet.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <time/ActorTime.h>
 #include <world/relocation/RelocationSerial.h>
@@ -57,7 +58,7 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
 // other state: it is read, and still resumed because the step follows from it.
 using CharacterTickResumedComponents = ComponentSet<
     KinematicState, SupportState, LocalTransform, JumpState, CharacterCrouch, MotionBursts, TetherSession, LinkCrossing,
-    RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning>;
+    RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning, GravityFrame>;
 
 bool CharacterTickResumes(ComponentTypeId type)
 {

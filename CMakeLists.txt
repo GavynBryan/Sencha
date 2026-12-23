@@ -60,6 +60,10 @@ add_test(NAME physics_isolation
 add_test(NAME gravity_single_owner
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckGravityOwner.cmake")
 
+# One writer for an entity's gravity: SetGravityFrame in world/GravityFrame.h.
+add_test(NAME gravity_frame_single_writer
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckGravityFrameWriter.cmake")
+
 # Transport firewall, on the same terms: platform sockets stay behind
 # engine/src/net/ so the protocol, channel, and session layers can be written
 # and tested without one.

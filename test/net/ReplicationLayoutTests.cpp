@@ -10,6 +10,7 @@
 #include <net/ReplicationLayout.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
@@ -410,7 +411,7 @@ TEST(EngineReplicationLayout, LookOrientationSendsAimAndNotItsLimits)
 
 // The set a client resumes simulating for its own character: where it is, how
 // fast, what it is standing on, which rules it moves under, how far down it is
-// crouched, and whether it may jump. Resuming from a subset of these puts the character in the right place
+// crouched, whether it may jump, and which way it falls. Resuming from a subset of these puts the character in the right place
 // still carrying the wrong everything else, so the membership is pinned here --
 // this is the whole set, stated once, where dropping a flag is caught.
 TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
@@ -436,6 +437,7 @@ TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
         ResolveComponentTypeId<LinkCrossing>(),
         ResolveComponentTypeId<RelocationSerial>(),
         ResolveComponentTypeId<RelocationTurns>(),
+        ResolveComponentTypeId<GravityFrame>(),
     };
 
     EXPECT_EQ(predicted.size(), expected.size());

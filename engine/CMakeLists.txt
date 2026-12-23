@@ -111,6 +111,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeLeases.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/held/Held.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/ArrivalPoint.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityFrame.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/identity/PersistentIdComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/relocation/RelocationSerial.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/relocation/RelocationTurns.h"
@@ -807,6 +808,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/PresentationSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/save/SavedGameVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"
 )
 sencha_generate_component_metadata(sencha_engine
     INCLUDE_ROOT "${SENCHA_ENGINE_INCLUDE_DIR}"

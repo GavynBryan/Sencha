@@ -87,6 +87,62 @@ for one used with no World.
 No level authors a strength yet (`docs/deferred.md`, "A level's own gravity
 strength").
 
+### An entity's own gravity
+
+`GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
+entity. It holds a rotation: applied to world up, it gives the entity's up. The entity
+falls away from its own up, as hard as the world pulls. Every character has one, owed
+by `CharacterMovement`; nothing else does unless it is given one. A direction alone would not do,
+since a turn about up needs a zero and a direction has none on the ceiling
+(`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
+
+- **One question.** `GravityOf(world, entity)`. An entity with no frame, or whose frame
+  keeps world up, is answered with `GravityOf(world)` bit for bit.
+  `FallsAsTheWorldDoes(frame)` asks only about up, since someone back on the floor may
+  carry a turn about it. A loop that already reads the column asks
+  `GravityIn(worldGravity, frame)`.
+- **One writer.** `SetGravityFrame(world, entity, rotation)`. It refuses a rotation that is
+  zero or not finite, and an entity with no frame. Replication and prediction put back the bytes it made
+  on another machine or another tick; a scene or a save is read through the same rule, and a rotation that
+  is none fails that load. `gravity_frame_single_writer`
+  (`cmake/CheckGravityFrameWriter.cmake`) fails when any other source takes a frame it
+  could change.
+- **Asking from the console.** `query entity.gravity target=@me` prints which way is down, how hard
+  it pulls, and whether that way is the world's: `{(0, -1, 0), 9.81, true}`.
+- **Nothing falls by it yet.** The movement systems, look, aim and links still ask the World.
+
+It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
+drives the character, and sent at full precision (`docs/plans/networking.md`, section 7.5).
+
+### A frame's rounding
+
+A frame is stored so that equal frames are equal bytes (`CanonicalGravityFrame`):
+
+- An up within about a quarter of a degree of a world axis (`kUprightCosineTolerance`) is
+  put on it by the shortest turn, and the turn about it is kept. `GravityOf` then answers
+  exactly that axis.
+- The quaternion has length one, and its sign makes W positive; where W is zero, the
+  first of X, Y and Z that is not. Asking W first keeps rounding next to the identity,
+  the frame nearly everyone has, from choosing the sign.
+- With up on an axis, a turn about it within `kGravityFrameRounding`, 1e-5 radians or
+  0.0006 degrees, of a multiple of 45 degrees is that multiple.
+
+The last is there because links are stored in floats, so the turns around a closed loop do
+not quite come to none: without it, all ten test loops came back with other bytes after one
+lap, up to 0.00003 degrees off, and were up to 0.03 degrees off after a thousand. With it a frame carried
+around a loop comes back as the same bytes, from any room of it. The tolerance has two
+sides. Below, it must clear the rounding gathered between two such multiples: 1e-6 radians failed on one
+of 500 random five-link loops, while 1e-5 held for all 800 random laps of 100 links at odd angles and failed on
+5 of 800 laps of 200 links. Above, it must stay under anything a level or a person put there: it is some 400
+times finer than the tilt's, and a turn 0.01 degrees off a multiple is kept. What it takes off someone's frame it also
+takes off which way they look in the world. That is far below what can be seen, and nothing makes up for it.
+
+**The limit.** A loop that never passes a multiple of 45 degrees has nothing to be put
+back to and keeps its rounding: at most 0.03 degrees over 1000 laps of the test loops. Up is still
+exact wherever it is on a world axis. A loop of slopes, or of walls that face
+no world axis, keeps its rounding in up as well: 0.013 degrees over 1000 laps between two slopes. `GravityFrameLoopTests` holds both to 0.05
+degrees over 1000 laps.
+
 ## The component is the round-trip state
 
 `RigidBodyBinding` creates a body from the component, so the velocities and

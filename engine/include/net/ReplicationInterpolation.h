@@ -5,6 +5,7 @@
 #include <ecs/EntityId.h>
 #include <net/ClientPrediction.h>
 #include <net/NetTickEstimator.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 
@@ -85,6 +86,11 @@ public:
 
     [[nodiscard]] bool InterceptsSerial(ComponentTypeId type) const;
 
+    [[nodiscard]] bool InterceptsGravityFrame(ComponentTypeId type) const;
+
+    // Any of the three.
+    [[nodiscard]] bool Intercepts(ComponentTypeId type) const;
+
     // Off writes arriving poses straight to the world, which is the stepping
     // behaviour this replaced. Kept so the difference can be seen rather than
     // argued about.
@@ -156,14 +162,20 @@ public:
     void CommitSerial(EntityId entity, const RelocationSerial& serial);
     [[nodiscard]] const RelocationSerial* TryAuthoritativeSerial(EntityId entity) const;
 
+    // Every pose committed after it is sampled under it, as under a serial.
+    void CommitGravityFrame(EntityId entity, const GravityFrame& frame);
+    [[nodiscard]] const GravityFrame* TryAuthoritativeGravityFrame(EntityId entity) const;
+
     [[nodiscard]] const void* TryAuthoritativeBytes(EntityId entity, ComponentTypeId type) const;
 
     // Never extrapolates, and never blends two samples with different serials:
-    // the earlier holds until the presented tick reaches the later.
+    // the earlier holds until the presented tick reaches the later. A gravity frame is never
+    // blended either: the earlier sample's holds until then, though the poses blend.
     struct PresentedPose
     {
         LocalTransform Pose;
         RelocationSerial Serial;
+        GravityFrame Frame;
         // The first since the entity began to be tracked: what it is drawn at until then did not come from here.
         bool FirstOfTrack = false;
     };
@@ -202,6 +214,7 @@ private:
         std::uint64_t Tick = 0;
         LocalTransform Pose;
         RelocationSerial Serial;
+        GravityFrame Frame;
         bool Filled = false;
     };
 
@@ -216,6 +229,8 @@ private:
         bool SeenAuthority = false;
         RelocationSerial AuthoritativeSerial{};
         bool SeenSerial = false;
+        GravityFrame AuthoritativeFrame{};
+        bool SeenFrame = false;
         bool PresentedBefore = false;
     };
 
@@ -277,6 +292,7 @@ public:
 
 private:
     void HandToPrediction(World& world, EntityId entity);
+    void HandSerialToPrediction(World& world, EntityId entity);
 
     ReplicationInterpolation* Interpolation = nullptr;
     const ClientPrediction* Prediction = nullptr;

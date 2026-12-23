@@ -34,7 +34,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Floor openings | Before 16A a default character standing on a floor aperture reached 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72) and the reach was 2.5 m, so `Choose` answered `BeyondReach` and the uncut floor stayed solid. The reach is now derived from the capsule and the speed limit, 3.2 m | `CharacterApertureReach`, `LocalCollisionSets::ReachMargin` |
 | Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
 | Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
-| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
+| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1), which nothing falls by yet | `world/WorldGravity.h`, `world/GravityFrame.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |
@@ -49,7 +49,9 @@ is a gravity direction.
 
 ### 2.1 One component
 
-`GravityFrame { Quatf Rotation }`: the rotation from the world's frame to the entity's.
+Built, on every character, and nothing reads it yet: `docs/physics/rigid-bodies.md`, "An entity's own gravity".
+
+`GravityFrame { Quatf Rotation }`: applied to world up, it gives the entity's up.
 
 - Gravity is `Rotation` applied to the world's gravity; up is `Rotation` applied to +Y.
 - `LookOrientation` yaw and pitch, and `MovementIntent::WishDir`, are measured in it.
@@ -68,12 +70,19 @@ this feature puts people.
 `SetGravityFrame(world, entity, rotation, cause)` is the only writer. A link is one
 caller; a volume or a moving platform would be another. It:
 
-- snaps tilt only: when up is within a named tolerance of a world axis it turns the frame
-  by the shortest arc onto that axis, algebraically, keeping the turn about it, so a loop
-  of doorways does not drift;
-- normalizes and fixes the sign of the quaternion by its first non-zero component, so
-  equal frames are equal bytes, half turns included;
-- records the cause for inspection: kind, source (link id or entity), tick, previous up.
+- snaps tilt: when up is within a named tolerance of a world axis it turns the frame
+  by the shortest arc onto that axis, algebraically, keeping the turn about it;
+- takes rounding off that turn: within 1e-5 radians (0.0006 degrees) of a multiple of 45 degrees it is
+  that multiple, so a loop of doorways does not drift. The tilt snap alone was planned, on the
+  ground that a snap of yaw is a turn nobody asked for. Measured, it did not hold: all ten test loops
+  came back with other bytes after one lap, off by up to 0.00003 degrees, and up to 0.03 after a thousand,
+  because the links' own turns are rounded. At this size it takes nothing a level or a player put
+  there. A loop that never passes such a multiple keeps its rounding;
+- normalizes and fixes the sign of the quaternion by W, then X, Y and Z, so equal frames are
+  equal bytes, half turns included. The first non-zero component was planned; it put
+  the change of sign next to the identity, where a leftover of 2e-7 in Y chose it;
+- records the cause for inspection: kind, source (link id or entity), tick, previous up. Not built: it
+  comes with the first caller (`docs/deferred.md`, "Who set an entity's gravity").
 
 "Falls as the world does" is asked of up, never of the whole rotation: a walker may come
 back to the floor with a frame turned about +Y.
@@ -415,7 +424,7 @@ both ways; floor to ceiling.
 
 ### Cost
 
-A character gains about 48 bytes and a world-gravity character one comparison. Bodies
+A character gains 16 bytes (about 48 was planned, with the cause beside the frame) and a world-gravity character one comparison. Bodies
 under world gravity gain nothing. Measured: the idle-link instruction count, the
 character bench, and local collision build time after the reach changes.
 

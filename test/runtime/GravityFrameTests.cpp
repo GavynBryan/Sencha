@@ -1,0 +1,339 @@
+// Which way is down for an entity: docs/physics/rigid-bodies.md, "An entity's own gravity".
+
+#include "../support/AngleBetween.h"
+#include "GravityFrameChecks.h"
+
+#include <core/json/JsonParser.h>
+#include <core/json/JsonStringify.h>
+#include <core/logging/LoggingProvider.h>
+#include <core/serialization/JsonArchive.h>
+#include <ecs/World.h>
+#include <ecs/WorldComponentSchema.h>
+#include <math/Angle.h>
+#include <movement/LocomotionMode.h>
+#include <movement/MovementRegistration.h>
+#include <movement/components/CharacterMovement.h>
+#include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
+#include <world/GravityQueries.h>
+#include <world/RuntimeComponentSchema.h>
+#include <world/scene/SmapFormat.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/EntityPatch.h>
+#include <world/serialization/SceneSerializationContext.h>
+#include <world/transform/TransformComponents.h>
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace
+{
+Quatf Turned(float pitch, float yaw, float roll)
+{
+    return Quatf::FromPitchYawRollDegrees(Vec3d(pitch, yaw, roll));
+}
+
+// One for each way up can lie along a world axis.
+struct OntoAxis
+{
+    Quatf Rotation;
+    Vec3d Up;
+};
+const std::vector<OntoAxis> kOntoAxes{
+    { Turned(0, 0, 0), Vec3d(0, 1, 0) },  { Turned(180, 0, 0), Vec3d(0, -1, 0) }, { Turned(90, 0, 0), Vec3d(0, 0, 1) },
+    { Turned(-90, 0, 0), Vec3d(0, 0, -1) }, { Turned(0, 0, 90), Vec3d(-1, 0, 0) }, { Turned(0, 0, -90), Vec3d(1, 0, 0) },
+};
+
+// Every engine component, its serializers and the World a level loads into.
+struct GameWorld
+{
+    GameWorld()
+        : Context(Logging)
+    {
+        ComponentRegistrar registrar(&Schema, &Serializers, nullptr);
+        RegisterEngineComponents(registrar);
+        Schema.Seal();
+        Schema.Apply(Entities);
+        RegisterMovement(Entities);
+    }
+
+    EntityId Character()
+    {
+        const EntityId entity = Entities.CreateEntity();
+        Entities.AddComponent<CharacterMovement>(
+            entity, CharacterMovement{ .Mode = Entities.GetResource<LocomotionModeRegistry>().FreeMode() });
+        return entity;
+    }
+
+    [[nodiscard]] Quatf FrameOf(EntityId entity) const { return Entities.TryGet<GravityFrame>(entity)->Rotation; }
+
+    LoggingProvider Logging;
+    SceneSerializationContext Context;
+    WorldComponentSchema Schema;
+    ComponentSerializerRegistry Serializers;
+    World Entities;
+};
+
+JsonValue Parsed(std::string_view text)
+{
+    std::optional<JsonValue> parsed = JsonParse(text);
+    EXPECT_TRUE(parsed.has_value()) << text;
+    return parsed.value_or(JsonValue());
+}
+}
+
+TEST(CanonicalGravityFrame, ATiltNearAWorldAxisIsPutOnItAndKeepsItsTurn)
+{
+    for (const OntoAxis& axis : kOntoAxes)
+        for (const float yaw : { 0.0f, 17.0f, 90.0f, 133.0f, -60.0f, 180.0f })
+            for (const float off : { 0.0f, 0.01f, 0.2f })
+            {
+                SCOPED_TRACE(testing::Message() << axis.Up << " yaw " << yaw << " off " << off);
+                const Quatf meant = axis.Rotation * Turned(0.0f, yaw, 0.0f);
+                const Quatf frame = Canonical(Turned(off, 0.0f, 0.0f) * meant);
+                EXPECT_EQ(UpIn(frame), axis.Up);
+                // Only the tilt goes: what is left differs from what was meant by no more than was put on.
+                EXPECT_LE(ToDegrees(AngleBetween(frame, meant)), off + 1.0e-3f);
+            }
+}
+
+TEST(CanonicalGravityFrame, ATiltAPersonCanSeeIsKept)
+{
+    for (const OntoAxis& axis : kOntoAxes)
+    {
+        const Quatf leaned = axis.Rotation * Turned(0.5f, 20.0f, 0.0f);
+        EXPECT_LT(ToDegrees(AngleBetween(Canonical(leaned), leaned)), 1.0e-3f);
+        EXPECT_NE(UpIn(Canonical(leaned)), axis.Up);
+        EXPECT_NEAR(UpIn(Canonical(leaned)).Magnitude(), 1.0f, 1.0e-6f);
+    }
+}
+
+TEST(CanonicalGravityFrame, ATurnAHundredthOfADegreeOffAMultipleOf45IsKept)
+{
+    for (const OntoAxis& axis : kOntoAxes)
+        for (int eighth = 0; eighth < 8; ++eighth)
+            for (const float off : { -0.01f, 0.01f })
+            {
+                SCOPED_TRACE(testing::Message() << axis.Up << " eighth " << eighth << " off " << off);
+                const Quatf multiple = axis.Rotation * Turned(0.0f, 45.0f * static_cast<float>(eighth), 0.0f);
+                const Quatf frame = Canonical(multiple * Turned(0.0f, off, 0.0f));
+                EXPECT_NEAR(ToDegrees(AngleBetween(frame, Canonical(multiple))), 0.01f, 1.0e-4f);
+                EXPECT_EQ(UpIn(frame), axis.Up);
+            }
+}
+
+TEST(CanonicalGravityFrame, HalfTurnsAreEqualBytesWhicheverWayRoundAndHoweverSmallTheirRounding)
+{
+    const float half = ToRadians(180.0f);
+    for (const Vec3d& axis : { Vec3d(1, 0, 0), Vec3d(0, 1, 0), Vec3d(0, 0, 1), Vec3d(1, 0, 1), Vec3d(1, 1, 0) })
+    {
+        SCOPED_TRACE(axis);
+        const Quatf there = Canonical(Quatf::FromAxisAngle(axis, half));
+        EXPECT_TRUE(SameBytes(there, Canonical(Quatf::FromAxisAngle(axis, -half)))) << there;
+        EXPECT_TRUE(SameBytes(there, Canonical(Quatf::FromAxisAngle(axis, half + 1.0e-6f)))) << there;
+        EXPECT_TRUE(SameBytes(there, Canonical(Quatf::FromAxisAngle(axis, half - 1.0e-6f)))) << there;
+    }
+}
+
+TEST(CanonicalGravityFrame, ARotationAndItsNegativeAreTheSameBytesAnyLengthIsReadAndACanonicalFrameStays)
+{
+    for (int pitch = -180; pitch <= 180; pitch += 15)
+        for (int yaw = -180; yaw <= 180; yaw += 20)
+            for (int roll = -180; roll <= 180; roll += 30)
+            {
+                const Quatf rotation = Turned(static_cast<float>(pitch), static_cast<float>(yaw), static_cast<float>(roll));
+                const Quatf frame = Canonical(rotation);
+                ASSERT_TRUE(SameBytes(frame, Canonical(-rotation))) << rotation;
+                ASSERT_TRUE(SameBytes(frame, Canonical(frame))) << rotation;
+                ASSERT_LT(AngleBetween(frame, Canonical(rotation * 4.0f)), 1.0e-6f) << rotation;
+                ASSERT_NEAR(frame.Length(), 1.0f, 1.0e-6f);
+                ASSERT_GE(frame.W, 0.0f);
+            }
+}
+
+TEST(CanonicalGravityFrame, RoundingNextToTheIdentityIsTheIdentityAndNeverItsNegative)
+{
+    for (const float y : { 1.8e-7f, -1.8e-7f })
+        for (const float w : { 1.0f, -1.0f })
+            EXPECT_TRUE(SameBytes(Canonical(Quatf{ -0.0f, y, -0.0f, w }), Quatf::Identity()));
+}
+
+TEST(CanonicalGravityFrame, AZeroOrNonFiniteRotationIsNone)
+{
+    constexpr float kInfinity = std::numeric_limits<float>::infinity();
+    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    for (const Quatf& none : { Quatf(0, 0, 0, 0), Quatf(kNaN, 0, 0, 1), Quatf(0, kInfinity, 0, 1),
+                               Quatf(0, 0, -kInfinity, 1), Quatf(0, 0, 0, kNaN) })
+        EXPECT_FALSE(CanonicalGravityFrame(none).has_value()) << none;
+}
+
+TEST(EntityGravity, WithoutAFrameOrWithOneThatKeepsWorldUpItIsTheWorldsBitForBit)
+{
+    World bare;
+    const EntityId alone = bare.CreateEntity();
+    EXPECT_TRUE(SameBytes(GravityOf(bare, alone), GravityOf(bare)));
+
+    GameWorld world;
+    world.Entities.SetResource(WorldGravity{ .Strength = 3.7f });
+    const Gravity worlds = GravityOf(world.Entities);
+    EXPECT_TRUE(SameBytes(GravityOf(world.Entities, world.Entities.CreateEntity()), worlds));
+    const EntityId character = world.Character();
+    EXPECT_TRUE(SameBytes(world.FrameOf(character), Quatf::Identity())) << "every character owes a frame";
+    EXPECT_TRUE(SameBytes(GravityOf(world.Entities, character), worlds));
+    for (const float yaw : { 37.0f, -90.0f, 180.0f, 271.0f })
+    {
+        ASSERT_TRUE(SetGravityFrame(world.Entities, character, Turned(0.0f, yaw, 0.0f)));
+        EXPECT_NE(world.FrameOf(character), Quatf::Identity());
+        EXPECT_TRUE(SameBytes(GravityOf(world.Entities, character), worlds)) << "turned about up by " << yaw;
+    }
+}
+
+TEST(EntityGravity, OnAWallOrACeilingItPullsAlongThatAxisAtTheWorldsStrength)
+{
+    GameWorld world;
+    const EntityId character = world.Character();
+    const EntityId other = world.Character();
+    for (const OntoAxis& axis : kOntoAxes)
+    {
+        ASSERT_TRUE(SetGravityFrame(world.Entities, character, axis.Rotation));
+        const Gravity gravity = GravityOf(world.Entities, character);
+        EXPECT_EQ(gravity.Up, axis.Up);
+        EXPECT_EQ(gravity.Strength, WorldGravity{}.Strength);
+    }
+    EXPECT_EQ(GravityOf(world.Entities, other).Up, Vec3d::Up()) << "only the entity asked about";
+}
+
+TEST(EntityGravity, TheWriterRefusesWhatIsNoRotationAndWhatCarriesNoFrame)
+{
+    GameWorld world;
+    const EntityId character = world.Character();
+    ASSERT_TRUE(SetGravityFrame(world.Entities, character, Turned(90.0f, 0.0f, 0.0f)));
+    const Quatf before = world.FrameOf(character);
+    EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(0, 0, 0, 0)));
+    EXPECT_FALSE(SetGravityFrame(world.Entities, character, Quatf(std::numeric_limits<float>::quiet_NaN(), 0, 0, 1)));
+    EXPECT_TRUE(SameBytes(world.FrameOf(character), before));
+
+    const EntityId without = world.Entities.CreateEntity();
+    EXPECT_FALSE(SetGravityFrame(world.Entities, without, Turned(90.0f, 0.0f, 0.0f)));
+    EXPECT_FALSE(world.Entities.HasComponent<GravityFrame>(without));
+}
+
+TEST(EntityGravity, TheQueryAnswersTheDirectionAndWhetherItIsTheWorlds)
+{
+    GameWorld world;
+    const EntityId character = world.Character();
+    const GravityQueries queries(world.Entities);
+    std::optional<EntityGravityAnswer> answer = queries.OfEntity(character);
+    ASSERT_TRUE(answer.has_value());
+    EXPECT_EQ(answer->Down, Vec3d(0, -1, 0));
+    EXPECT_EQ(answer->Strength, WorldGravity{}.Strength);
+    EXPECT_TRUE(answer->IsTheWorlds);
+
+    ASSERT_TRUE(SetGravityFrame(world.Entities, character, Turned(90.0f, 0.0f, 0.0f)));
+    answer = queries.OfEntity(character);
+    ASSERT_TRUE(answer.has_value());
+    EXPECT_EQ(answer->Down, Vec3d(0, 0, -1));
+    EXPECT_FALSE(answer->IsTheWorlds);
+
+    world.Entities.DestroyEntity(character);
+    EXPECT_FALSE(queries.OfEntity(character).has_value());
+}
+
+TEST(GravityFrameSaves, ACharacterStandingAsTheWorldDoesAddsNothingAndAFrameComesBackAsItsBytes)
+{
+    GameWorld saved;
+    const EntityId character = saved.Character();
+    constexpr ComponentPersistenceSet kSaved{ .Saved = true };
+    const JsonValue asItWas = CaptureEntityPatch(saved.Entities, character, {}, kSaved, saved.Serializers, saved.Context);
+    EXPECT_EQ(asItWas.Find("GravityFrame"), nullptr) << JsonStringify(asItWas);
+
+    for (const Quatf& turn : { Turned(90.0f, 0.0f, 0.0f), Turned(33.0f, 71.0f, -12.0f), Turned(0.0f, 37.0f, 0.0f) })
+    {
+        ASSERT_TRUE(SetGravityFrame(saved.Entities, character, turn));
+        const JsonValue patch =
+            CaptureEntityPatch(saved.Entities, character, {}, kSaved, saved.Serializers, saved.Context);
+        ASSERT_NE(patch.Find("GravityFrame"), nullptr) << JsonStringify(patch);
+        // Through the text a save file holds.
+        const JsonValue read = Parsed(JsonStringify(patch));
+        GameWorld restored;
+        const EntityId again = restored.Character();
+        ASSERT_TRUE(ReadEntityRecord(restored.Entities, again, read, restored.Serializers, restored.Context));
+        EXPECT_TRUE(SameBytes(restored.FrameOf(again), saved.FrameOf(character))) << JsonStringify(patch);
+    }
+
+    GameWorld old;
+    const EntityId again = old.Character();
+    ASSERT_TRUE(ReadEntityRecord(old.Entities, again, asItWas, old.Serializers, old.Context));
+    EXPECT_TRUE(SameBytes(old.FrameOf(again), Quatf::Identity())) << "a save from before the frame";
+}
+
+TEST(GravityFrameScenes, ACookedSceneWithoutTheFrameLoadsAsTheIdentityAndOneWithItRoundTrips)
+{
+    GameWorld world;
+    const Quatf onAWall = Canonical(Turned(90.0f, 20.0f, 0.0f));
+    const auto loadedFrom = [&](std::optional<Quatf> frame) {
+        SmapContents contents;
+        SmapEntityRecord& record = contents.Entities.emplace_back();
+        record.Components.emplace_back(ResolveComponentTypeId<CharacterMovement>(),
+                                       Parsed(R"({"mode":"movement.mode.free"})"));
+        if (frame)
+        {
+            const EntityId author = world.Character();
+            EXPECT_TRUE(SetGravityFrame(world.Entities, author, *frame));
+            JsonWriteArchive written;
+            EXPECT_TRUE(world.Serializers.FindByJsonKey("GravityFrame")
+                            ->Save(written, author, world.Entities, world.Context));
+            record.Components.emplace_back(ResolveComponentTypeId<GravityFrame>(), written.TakeValue());
+        }
+        std::vector<std::byte> bytes;
+        SmapError error;
+        EXPECT_TRUE(WriteSmap(contents, world.Serializers, bytes, &error)) << error.Message;
+        SmapContents read;
+        EXPECT_TRUE(ReadSmap(bytes, world.Serializers, read, &error)) << error.Message;
+        const EntityId entity = world.Entities.CreateEntity();
+        for (const auto& [type, value] : read.Entities.at(0).Components)
+        {
+            JsonReadArchive archive(value);
+            EXPECT_TRUE(world.Serializers.FindByType(type)->LoadIntoWorld(archive, entity, world.Entities, world.Context));
+        }
+        return world.FrameOf(entity);
+    };
+    EXPECT_TRUE(SameBytes(loadedFrom(std::nullopt), Quatf::Identity()));
+    EXPECT_TRUE(SameBytes(loadedFrom(onAWall), onAWall));
+}
+
+TEST(GravityFrameScenes, AnAuthoredFrameIsStoredAsTheWriterWouldAndOneThatIsNoRotationFailsTheLoad)
+{
+    GameWorld world;
+    IComponentSerializer& serializer = *world.Serializers.FindByJsonKey("GravityFrame");
+    const auto load = [&](std::string_view text, EntityId entity) {
+        const JsonValue value = Parsed(text);
+        JsonReadArchive archive(value);
+        return serializer.LoadIntoWorld(archive, entity, world.Entities, world.Context) && archive.Ok();
+    };
+    const EntityId wall = world.Character();
+    ASSERT_TRUE(load(R"({"rotation":[-2.0,0.0,0.0,-2.0001]})", wall));
+    EXPECT_TRUE(SameBytes(world.FrameOf(wall), Canonical(Turned(90.0f, 0.0f, 0.0f))));
+
+    const EntityId unsaid = world.Character();
+    ASSERT_TRUE(load("{}", unsaid));
+    EXPECT_TRUE(SameBytes(world.FrameOf(unsaid), Quatf::Identity()));
+
+    EXPECT_FALSE(load(R"({"rotation":[0.0,0.0,0.0,0.0]})", world.Character()));
+}
+
+TEST(GravityFrameCost, ACharacterGainsSixteenBytesAndNothingElseGainsAny)
+{
+    static_assert(sizeof(GravityFrame) == 16);
+    GameWorld world;
+    const EntityId prop = world.Entities.CreateEntity();
+    world.Entities.AddComponent<LocalTransform>(prop, LocalTransform{});
+    EXPECT_FALSE(world.Entities.HasComponent<GravityFrame>(prop));
+    EXPECT_TRUE(world.Entities.HasComponent<GravityFrame>(world.Character()));
+}

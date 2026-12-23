@@ -27,6 +27,7 @@
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -266,6 +267,32 @@ TEST(PawnStateReplay, ReachesExactlyWhereTheLiveTicksReached)
     EXPECT_EQ(after.X, lived.X) << "replay and the live tick disagree along X";
     EXPECT_EQ(after.Y, lived.Y) << "replay and the live tick disagree along Y";
     EXPECT_EQ(after.Z, lived.Z) << "replay and the live tick disagree along Z";
+}
+
+// The frame is one of the components a tick resumes, and every character has it from the start.
+TEST(PawnStateReplay, ACorrectionRestoresTheGravityFrameAndChangesNoArchetype)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    const auto frameOf = [](const Machine& machine) {
+        return machine.Entities.TryGet<GravityFrame>(machine.Pawn)->Rotation;
+    };
+    const Quatf authoritys = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 37.0f, 0.0f));
+    Machine machine;
+    ASSERT_TRUE(SetGravityFrame(machine.Entities, machine.Pawn, authoritys));
+    const Quatf sent = frameOf(machine);
+    ClientPrediction prediction = PredictingPawn(machine);
+    ShadowPawn(prediction, machine, machine.Pawn);
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, 40);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+
+    ASSERT_TRUE(SetGravityFrame(machine.Entities, machine.Pawn, Quatf::Identity()));
+    const std::uint64_t structure = machine.Entities.StructuralVersion();
+    const PawnReplayResult result = ReplayPawnState(RequestFor(machine, prediction, kFirstTick - 1));
+    ASSERT_TRUE(result.Ran);
+    EXPECT_EQ(result.TicksReplayed, 40u);
+    EXPECT_EQ(frameOf(machine), sent);
+    EXPECT_EQ(machine.Entities.StructuralVersion(), structure);
 }
 
 // Nothing tells the replay how hard the world pulls: it asks the World the live

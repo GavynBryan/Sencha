@@ -142,6 +142,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |
 | `CharacterMoverLink` | the mover moved to the relocated position without a snap (`Mirrors`) |
 | `LinkCrossing` | ended; a link crossing sets its own state after relocating |
+| `GravityFrame` | none: a relocation leaves which way is down for the traveller as it was (`docs/physics/rigid-bodies.md`, "An entity's own gravity") |
 
 A rigid body's pose and a dynamic body's velocities are pulled from the backend
 each step once the body exists, and a character's position is its mover's, so

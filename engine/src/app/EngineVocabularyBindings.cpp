@@ -31,6 +31,7 @@
 #include <save/SavedGames.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
+#include <world/GravityQueries.h>
 
 #include <utility>
 
@@ -114,6 +115,12 @@ void EngineVocabularyBindings::BindPerception(AuthoredQueryDispatcher& queries)
 void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)
 {
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Navigation));
+}
+
+void EngineVocabularyBindings::BindGravity(AuthoredQueryDispatcher& queries)
+{
+    EntityGravity = std::make_unique<GravityQueries>(Entities);
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *EntityGravity));
 }
 
 void EngineVocabularyBindings::BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs)

@@ -3202,6 +3202,26 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
+## Who set an entity's gravity
+
+- **What:** `SetGravityFrame` does not record who called it. The plan has it keep the kind of cause, the
+  link or entity behind it, the tick and the up before, in a World resource with an entry only for entities
+  ever set, and `entity.gravity` print it.
+- **Where:** `SetGravityFrame` (`engine/include/world/GravityFrame.h`) and `GravityQueries`;
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.2.
+- **Trigger:** the first caller of `SetGravityFrame` outside tests, which the plan makes `entity.gravity.set`.
+  It says what a cause must hold, and gives the argument every later caller fills in.
+- **Consumer:** `entity.gravity`, then `gravity.debug.draw` and links that carry gravity.
+
+## A saved body's gravity where it comes back
+
+- **What:** a save keeps a body's `GravityFrame`, and a restore puts the body at the arrival point the
+  save names. Someone who saved while standing on a wall would stand at that point still falling to the wall.
+- **Where:** the body patch in `docs/gameplay/saves.md`; `GravityFrame` is `SENCHA_SAVED`.
+- **Trigger:** when something in play sets a frame: decide it with the rule for spawning, which gives a body
+  its start's frame.
+- **Consumer:** saving in a level with links that carry gravity.
+
 ## A vehicle in the viewport
 
 - **What:** Kyusu shows a `Vehicle` as rows alone. Its wheels are not drawn where its definition puts them,

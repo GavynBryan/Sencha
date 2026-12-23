@@ -14,6 +14,7 @@
 #include <net/ReplicationSchemas.h>
 #include <net/ReplicationSnapshot.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformPropagation.h>
 
@@ -292,6 +293,44 @@ namespace
     }
 
     Transform3f ASecondLink() { return Aperture(Vec3d(7.0f, 3.0f, -2.0f), 70.0f, 25.0f, 15.0f); }
+}
+
+// Whatever is lost on the way, a mirror's gravity turns on the tick its body is first drawn past the link.
+TEST(MirroredGravityFrame, ItIsDrawnWithTheSerialAndThePoseItCameWithWhateverIsLost)
+{
+    const Quatf onAWall = *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 0.0f, 0.0f)));
+    const auto frameOf = [](Traveller& traveller) {
+        return std::as_const(traveller.Entities()).TryGet<GravityFrame>(traveller.Pawn)->Rotation;
+    };
+    // One in so many datagrams arrives, counted from the crossing.
+    for (const int everyOther : { 1, 2, 5, 9 })
+    {
+        SCOPED_TRACE(everyOther);
+        Machines link(Tilted().front());
+        link.TickUntilDrawn(0);
+        int sinceCrossing = -1;
+        int held = 0;
+        int turned = 0;
+        for (int tick = 0; tick < 80; ++tick)
+        {
+            link.Tick(
+                [&] {
+                    link.Authority.Tick();
+                    if (link.Authority.Serial() == 1)
+                    {
+                        ++sinceCrossing;
+                        EXPECT_TRUE(SetGravityFrame(link.Authority.Entities(), link.Authority.Pawn, onAWall));
+                    }
+                },
+                sinceCrossing < 0 ? everyOther < 9 || tick % 2 == 0 : sinceCrossing % everyOther == everyOther - 1);
+            const bool pastTheLink = link.Client.Serial() == 1;
+            EXPECT_EQ(frameOf(link.Client), pastTheLink ? onAWall : Quatf::Identity()) << "tick " << tick;
+            held += !pastTheLink && sinceCrossing >= 0 ? 1 : 0;
+            turned += pastTheLink ? 1 : 0;
+        }
+        EXPECT_GT(held, 0) << "the mirror never lagged the authority";
+        EXPECT_GT(turned, 0);
+    }
 }
 
 TEST(MirroredRighting, TheFirstPoseAMirrorIsDrawnPastATiltedLinkIsTheOneTheLinkCarried)
