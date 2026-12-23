@@ -3883,3 +3883,11 @@ describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `
 `IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. A data file that does not
 load is always named in its error. No save, wire or cooked
 format changes.
+
+## v205
+
+**A placed door parts the air where it stands.** `AcousticBakeInput` and `ProbeHaloZone` gain `Partings`, and
+`AcousticBakeResult` gains `PartingsLeftOut`. `BlockedRectangle` gains `From`, `To` and `Along`, how far past its
+`Frame` the blocker stands, and `AcousticZones::Block` takes that. `StandingBlocker` gains `Strongest`, `AlongSum` and
+`Along()`, and its `Covered` counts all it covers. No save, wire, scene or cooked format changes; a level with a
+`SoundBlocker` in it bakes its acoustics again.

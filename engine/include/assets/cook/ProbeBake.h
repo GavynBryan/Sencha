@@ -5,6 +5,7 @@
 #include <assets/cook/LinkedLightTransport.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/spatial/GridTransform3d.h>
 
 #include <cstdint>
@@ -106,6 +107,8 @@ struct ProbeHaloZone
     std::vector<Triangle3d> Triangles;
     // What the zone collides with, for the acoustic bake. Not in ContentHash.
     std::vector<Triangle3d> Solids;
+    // Its doors, for the same. Not in ContentHash either.
+    std::vector<ApertureFrame> Partings;
 };
 
 // The halo zones whose bounds reach within maxRayDistance of zoneBounds,

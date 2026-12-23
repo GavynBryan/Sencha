@@ -286,8 +286,8 @@ TEST(AcousticAir, EveryJoinIsBetweenTwoCells)
     geometry.Build(level.Triangles);
     // The zone ends in the middle of the second room, so its last cells hold air.
     const Aabb3d zone({ -kWall, -kWall, -kWall }, { 9.0f, 2.0f, 4.0f });
-    const DividedCells cells = DivideAroundSurfaces(level.Triangles, zone, 0.4f, 1u << 20u, nullptr);
-    const AirGraph graph = BuildAirGraph(cells, geometry, nullptr);
+    const DividedCells cells = DivideAroundSurfaces(level.Triangles, {}, zone, 0.4f, 1u << 20u, nullptr);
+    const AirGraph graph = BuildAirGraph(cells, geometry, {}, nullptr);
     ASSERT_FALSE(graph.Joins.empty());
     EXPECT_EQ(std::ranges::count_if(graph.Joins, [&](const AirJoin& join)
                                     { return graph.Points[join.A].Cell == graph.Points[join.B].Cell; }), 0);

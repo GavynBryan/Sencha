@@ -34,13 +34,27 @@ Aabb3d SpaceToBlock(const AcousticWay& way)
     side.Origin = way.Frame.Origin + way.Frame.Normal * ReachOf(way);
     return behind.ExpandedToInclude(ApertureBounds(side));
 }
-// Of two that cover about as much, such as the leaves of double doors, the first: two zones that each have the
-// doorway measure it a little differently and still have to name the same one.
-EntityId CoveringMost(std::span<const StandingBlocker> standing)
+
+// Of two that stop most of it about equally, such as the leaves of double doors, the first: two zones that each have
+// the doorway measure it a little differently and still have to name the same one.
+const StandingBlocker& StoppingMost(std::span<const StandingBlocker> standing)
 {
-    const std::size_t most = std::ranges::max_element(standing, {}, &StandingBlocker::Covered)->Covered;
-    return std::ranges::find_if(standing, [most](const StandingBlocker& blocker)
-                                { return blocker.Covered * 2 >= most; })->Entity;
+    const std::size_t most = std::ranges::max_element(standing, {}, &StandingBlocker::Strongest)->Strongest;
+    return *std::ranges::find_if(standing, [most](const StandingBlocker& blocker)
+                                { return blocker.Strongest * 2 >= most; });
+}
+
+// How far past the way's plane the doorway is shut: where `most` stands, or a door nearer the plane. `most` can be the
+// door of the next doorway along.
+float WhereShut(std::span<const StandingBlocker> standing, const StandingBlocker& most)
+{
+    constexpr float kLeastOfADoor = 10.0f; // decibels; what stops less is a curtain
+    float along = most.Along();
+    for (const StandingBlocker& blocker : standing)
+        if (blocker.Decibels >= kLeastOfADoor && blocker.Covered * 2 >= most.Covered
+            && std::abs(blocker.Along()) < std::abs(along))
+            along = blocker.Along();
+    return along;
 }
 } // namespace
 
@@ -174,7 +188,7 @@ void SoundBlockerSystem::Measure(AcousticZones& zones, OpenRectangle& rectangle)
 {
     Standing.clear();
     for (const Blocker& blocker : Blockers)
-        if (Touches(blocker, *rectangle.Way))
+        if (blocker.Decibels > 0.0f && Touches(blocker, *rectangle.Way))
             Standing.push_back({ .Entity = blocker.Entity, .Body = blocker.Body, .Decibels = blocker.Decibels });
     if (Standing.empty())
     {
@@ -186,5 +200,6 @@ void SoundBlockerSystem::Measure(AcousticZones& zones, OpenRectangle& rectangle)
         rectangle.OpenPlaces =
             FindOpenPlaces(*rectangle.Way, zones.Find(rectangle.Zone)->Zone, zones.Find(rectangle.Way->ToZone)->Zone);
     const AcousticLoss loss = MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
-    zones.Block(rectangle.Zone, *rectangle.Way, loss, CoveringMost(Standing));
+    const StandingBlocker& most = StoppingMost(Standing);
+    zones.Block(rectangle.Zone, *rectangle.Way, loss, most.Entity, WhereShut(Standing, most));
 }
