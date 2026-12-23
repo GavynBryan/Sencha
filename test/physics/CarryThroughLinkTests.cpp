@@ -349,6 +349,24 @@ TEST_P(CarryThroughLinkTurned, WhatIsPastTheWallBesideTheDoorwayIsOutOfReach)
     EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::OutOfReach));
 }
 
+// Its middle is past the doorway, and its carrier looks at the half that is not.
+TEST_P(CarryThroughLinkTurned, WhatSticksOutOfTheDoorwayIsTakenUpByThatHalf)
+{
+    CarryThroughLink scene(GetParam());
+    constexpr float kAhead = 1.0f;
+    const Vec3d middle(0.0f, kHalf + 0.01f, kEntry.Z - 0.1f);
+    scene.Carrier = scene.Walker(Vec3d(0.0f, 0.0f, kEntry.Z + kAhead), 0.0f);
+    scene.Body = scene.Crate(middle, true);
+    const float eye = CarryScene::kStand + CarryScene::kEye;
+    scene.Look(scene.Carrier, 0.0f, std::atan2(middle.Y - eye, kAhead - 0.15f));
+    scene.Tick(2);
+    ASSERT_EQ(scene.Simulation().LinkImageCount(), 1u);
+    ASSERT_TRUE(scene.Verbs.Take(scene.Carrier, scene.Body, 1.0f).Answer().Accepted());
+    scene.Tick(120);
+    EXPECT_TRUE(scene.IsHeld(scene.Carrier));
+    EXPECT_LT(scene.OffThroughDoor(), 0.05f);
+}
+
 TEST_P(CarryThroughLinkTurned, ALinkThatGoesPartsThemAndLeavesItWhereItIs)
 {
     CarryThroughLink scene(GetParam());
