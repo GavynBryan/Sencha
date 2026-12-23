@@ -11,7 +11,7 @@
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/RenderLight.h>
 #include <render/extract/Camera.h>
-#include <graphics/vulkan/MeshViewUniforms.h>
+#include <graphics/vulkan/MeshViewUpload.h>
 #include <shaders/kParticleBillboardFragSpv.h>
 #include <shaders/kParticleBillboardVertSpv.h>
 

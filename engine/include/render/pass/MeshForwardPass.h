@@ -11,10 +11,11 @@ struct RenderFrameHealth;
 #include <render/outline/OutlineFrame.h>
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
-#include <graphics/vulkan/MeshViewUniforms.h>
+#include <graphics/vulkan/MeshViewUpload.h>
 #include <graphics/vulkan/MeshClip.h>
 #include <render/FluidRippleMap.h>
 #include <render/MaterialCache.h>
+#include <render/MeshInstanceData.h>
 #include <render/MeshPushConstants.h>
 #include <render/OpeningCut.h>
 #include <render/RenderLight.h>
@@ -67,16 +68,6 @@ inline constexpr std::size_t kDebugPipelineCount = 4;
     return static_cast<std::size_t>((bits & kOpaquePipelineDoubleSidedBit) != 0 ? 1u : 0u)
          | static_cast<std::size_t>((bits & kOpaquePipelineMaskedBit) != 0 ? 2u : 0u);
 }
-
-// Binding 1 of the mesh vertex input: one entry per drawn instance, written
-// into per-frame scratch by BindInstanceStream.
-struct MeshInstanceData
-{
-    Mat4 World;
-    // Remaps the mesh's lightmap UVs into its atlas rect (uv * xy + zw);
-    // identity for cooked cells, whose UVs are absolute atlas coordinates.
-    Vec4 LightmapScaleBias;
-};
 
 // MATERIAL_COMPOSITE in mesh_material.glsli, and the values it takes.
 inline constexpr std::uint32_t kMaterialCompositeConstant = 2;

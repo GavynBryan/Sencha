@@ -34,6 +34,10 @@ struct DecalBox
     Rect2d Picture{ 0.0f, 0.0f, 1.0f, 1.0f };
 };
 
+// The box's bounds in the space of a surface that stands at `surfaceToWorld`. A triangle whose own bounds do
+// not meet them takes nothing from the box.
+[[nodiscard]] Aabb3d BoundsInSurfaceSpace(const DecalBox& box, const Transform3f& surfaceToWorld);
+
 struct DecalGeometry
 {
     std::vector<StaticMeshVertex> Vertices;
