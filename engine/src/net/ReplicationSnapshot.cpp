@@ -61,10 +61,9 @@ namespace
         // nothing that could make it wrong. A spawn decides at the write --
         // there was no entity to ask.
         bool PresentInWorld = false;
-        // Which fields the message actually carried. Only consulted where the
-        // staged baseline is not the receiver's own value: a prefab spawn,
-        // where the fields the wire left alone must keep what the prefab put
-        // there rather than the defaults staging started from.
+        // Which runs the record settled: those it carried, and those an
+        // introduction left at their default. The rest of a prefab spawn keeps
+        // what the prefab put there.
         std::uint64_t FieldMask = 0;
     };
 
@@ -113,8 +112,8 @@ namespace
         ReplicationSnapshotWire::ComponentCountBits;
     constexpr std::uint8_t kComponentIndexBits =
         ReplicationSnapshotWire::ComponentIndexBits;
-    constexpr std::uint8_t kAuthoredPresentBits =
-        ReplicationSnapshotWire::AuthoredPresentBits;
+    constexpr std::uint8_t kIntroductionBits = ReplicationSnapshotWire::SeesOwnerFieldsBits
+                                             + ReplicationSnapshotWire::AuthoredPresentBits;
     constexpr std::uint8_t kRemovalsPresentBits =
         ReplicationSnapshotWire::RemovalsPresentBits;
     constexpr std::uint8_t kZonePresentBits = ReplicationSnapshotWire::ZonePresentBits;
@@ -137,6 +136,64 @@ namespace
     std::size_t NetEntityIdBits(NetEntityId id)
     {
         return NetVarUIntBits(id.Value);
+    }
+
+    struct EntityRecordHeader
+    {
+        NetEntityId Id;
+        bool Introduces = false;
+        bool SeesOwnerFields = false;
+        bool HasAuthored = false;
+        std::uint64_t Authored = 0;
+        bool HasZone = false;
+        std::uint64_t Zone = 0;
+        std::uint32_t ComponentCount = 0;
+    };
+
+    // Field order is the wire contract: what the writer writes, in its order.
+    bool ReadEntityRecordHeader(NetBitReader& reader, EntityRecordHeader& out)
+    {
+        if (!ReadNetEntityId(reader, out.Id) || !reader.ReadBool(out.Introduces))
+            return false;
+        if (out.Introduces && (!reader.ReadBool(out.SeesOwnerFields) || !reader.ReadBool(out.HasAuthored)))
+            return false;
+        if (out.HasAuthored && !reader.ReadVarUInt(out.Authored))
+            return false;
+        if (!reader.ReadBool(out.HasZone) || (out.HasZone && !reader.ReadVarUInt(out.Zone)))
+            return false;
+        return reader.ReadBits(kComponentCountBits, out.ComponentCount);
+    }
+
+    // An invalid `entity` is one the write half has yet to create. The pawn this machine
+    // simulates is never mirrored, even with its corrections off: it would have nowhere to land.
+    SnapshotSink SinkFor(const SnapshotApplyRequest& request, EntityId entity, ComponentTypeId type)
+    {
+        if (request.Prediction != nullptr && entity.IsValid())
+        {
+            if (request.Prediction->Intercepts(entity, type))
+                return SnapshotSink::Prediction;
+            if (request.Prediction->Predicts(entity))
+                return SnapshotSink::World;
+        }
+        return request.Interpolation != nullptr && request.Interpolation->Intercepts(type)
+                   ? SnapshotSink::Interpolation
+                   : SnapshotSink::World;
+    }
+
+    // What a delta is against: the authority's last word where this machine keeps one apart from
+    // the world, else the world's copy, which is that word. Null where it holds neither.
+    const void* DeltaBaseline(const SnapshotApplyRequest& request, EntityId entity, SnapshotSink sink,
+                              ComponentTypeId type)
+    {
+        if (!entity.IsValid())
+            return nullptr;
+        if (sink == SnapshotSink::Prediction && request.Prediction->HasAuthoritativeState(type))
+            return request.Prediction->AuthoritativeBytes(type).data();
+        if (sink != SnapshotSink::World && request.Interpolation != nullptr)
+            if (const void* held = request.Interpolation->TryAuthoritativeBytes(entity, type))
+                return held;
+        const ComponentId column = request.Target->GetComponentIdByType(type);
+        return request.Target->HasComponent(entity, column) ? request.Target->GetComponentRaw(entity, column) : nullptr;
     }
 
     // What an entity is drawn with now: the default when it carries none.
@@ -525,6 +582,7 @@ namespace
     struct MentionedComponent
     {
         std::uint32_t Component = 0;
+        bool Introduced = false;
         std::uint64_t Fields = 0;
         std::size_t FirstElement = 0;
         std::size_t ElementCount = 0;
@@ -546,6 +604,9 @@ namespace
         // necessarily the bytes measured.
         std::size_t FirstMention = 0;
         std::uint32_t MentionCount = 0;
+        // Whether anything in this record is new to the peer.
+        bool Introduces = false;
+        bool SeesOwnerFields = false;
         // Whether this record carries the entity's authored identity.
         bool SendAuthored = false;
         bool SendZone = false;
@@ -596,11 +657,8 @@ namespace
         // Whether the authored identity rides with this record. Sent while the
         // peer has confirmed nothing about the entity, which is exactly while
         // it might still have to recognise its own copy rather than build one.
-        // The bit itself is unconditional: a reader cannot infer what a writer
-        // knew about its floor, and a bit the two disagree about is the rest of
-        // the snapshot read at the wrong offset.
         const bool sendAuthored = IsAuthoredPersistentEntityId(entity.Persistent) && !peer.Knows(entity.Id);
-        bits += kAuthoredPresentBits;
+        bits += ReplicationSnapshotWire::IntroducesBits;
         if (sendAuthored)
             bits += NetVarUIntBits(entity.Persistent.Value);
 
@@ -610,21 +668,16 @@ namespace
             bits += NetVarUIntBits(entity.Zone.Value);
 
         bool owedAnything = sendZone;
+        bool introduces = !peer.Knows(entity.Id);
 
         // A component this peer was shown and has not been told is gone. Owed
         // to a peer whose floor predates the removal, which is also every peer
         // that has never heard of the entity -- harmless, because a client
         // removing a component it does not have is already true.
-        std::uint32_t owedRemovals = 0;
-        for (const ReplicationChangeStore::RemovedComponent& gone : entity.Removed)
-        {
-            if (gone.RemovedAt <= floor)
-                continue;
-            ++owedRemovals;
-            bits += kComponentIndexBits;
-        }
+        const auto owedRemovals = static_cast<std::uint32_t>(std::ranges::count_if(
+            entity.Removed, [&](const ReplicationChangeStore::RemovedComponent& gone) { return gone.RemovedAt > floor; }));
         if (owedRemovals != 0)
-            bits += kComponentCountBits;
+            bits += kComponentCountBits + owedRemovals * kComponentIndexBits;
         owedAnything = owedAnything || owedRemovals != 0;
 
         for (std::size_t i = 0; i < entity.Components.size(); ++i)
@@ -639,17 +692,19 @@ namespace
             const std::size_t elementStart = elements.size();
             const std::uint64_t owed =
                 ReplicationOwedFields(*component, held, floor, ownershipMoved, seesOwnerFields, &elements);
-            const bool announced = held.AddedAt <= floor;
+            const bool introduced = ReplicationIntroduces(*component, held, floor, ownershipMoved, seesOwnerFields);
             const bool seedsOwnersPrediction = isOwner && component->Predicted;
-            if (owed == 0 && announced && !seedsOwnersPrediction)
+            if (owed == 0 && !introduced && !seedsOwnersPrediction)
                 continue;
             const std::span<const std::uint64_t> carried =
                 std::span<const std::uint64_t>(elements).subspan(elementStart);
             mentions.push_back(MentionedComponent{ .Component = static_cast<std::uint32_t>(i),
+                                                   .Introduced = introduced,
                                                    .Fields = owed,
                                                    .FirstElement = elementStart,
                                                    .ElementCount = carried.size() });
-            owedAnything = owedAnything || owed != 0 || !announced;
+            owedAnything = owedAnything || owed != 0 || introduced;
+            introduces = introduces || introduced;
             bits += kComponentIndexBits
                   + ReplicationEncodedComponentBits(*component, held.Bytes, owed, carried);
         }
@@ -665,12 +720,18 @@ namespace
             return false;
         }
 
+        const std::size_t mentioned = mentions.size() - first;
+        if (introduces)
+            bits += kIntroductionBits + mentioned * ReplicationSnapshotWire::ComponentIntroducedBits;
+
         out = PlannedEntity{
             .Entity = &entity,
             .LastSentAt = peer.LastSentAt(entity.Id),
             .Bits = bits,
             .FirstMention = first,
-            .MentionCount = static_cast<std::uint32_t>(mentions.size() - first),
+            .MentionCount = static_cast<std::uint32_t>(mentioned),
+            .Introduces = introduces,
+            .SeesOwnerFields = seesOwnerFields,
             .SendAuthored = sendAuthored,
             .SendZone = sendZone,
             .OwedRemovals = owedRemovals,
@@ -678,6 +739,24 @@ namespace
             .Owned = isOwner,
         };
         return true;
+    }
+
+    // The writer's half of ReadEntityRecordHeader.
+    void WriteEntityRecordHeader(NetBitWriter& writer, const PlannedEntity& plan)
+    {
+        WriteNetEntityId(writer, plan.Entity->Id);
+        writer.WriteBool(plan.Introduces);
+        if (plan.Introduces)
+        {
+            writer.WriteBool(plan.SeesOwnerFields);
+            writer.WriteBool(plan.SendAuthored);
+        }
+        if (plan.SendAuthored)
+            writer.WriteVarUInt(plan.Entity->Persistent.Value);
+        writer.WriteBool(plan.SendZone);
+        if (plan.SendZone)
+            writer.WriteVarUInt(plan.Entity->Zone.Value);
+        writer.WriteBits(plan.MentionCount, kComponentCountBits);
     }
 
     // Records a snapshot always has room for, however much the peer's own
@@ -933,14 +1012,7 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
     {
         const ReplicationChangeStore::EntityState& entity = *plan->Entity;
 
-        WriteNetEntityId(writer, entity.Id);
-        writer.WriteBool(plan->SendAuthored);
-        if (plan->SendAuthored)
-            writer.WriteVarUInt(entity.Persistent.Value);
-        writer.WriteBool(plan->SendZone);
-        if (plan->SendZone)
-            writer.WriteVarUInt(entity.Zone.Value);
-        writer.WriteBits(plan->MentionCount, kComponentCountBits);
+        WriteEntityRecordHeader(writer, *plan);
 
         for (std::uint32_t m = 0; m < plan->MentionCount; ++m)
         {
@@ -948,6 +1020,8 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
             const ReplicationChangeStore::ComponentState& held = entity.Components[mention.Component];
             const ReplicatedComponent* component = layout.At(held.WireIndex);
             writer.WriteBits(held.WireIndex, kComponentIndexBits);
+            if (plan->Introduces)
+                writer.WriteBool(mention.Introduced);
 
             if (!ReplicationEncodeComponent(
                     *component, held.Bytes, mention.Fields, writer,
@@ -1087,25 +1161,14 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
 
     for (std::uint32_t i = 0; i < updatedCount; ++i)
     {
-        // Field order is the wire contract: identity, then the authored key,
-        // then the zone, then the component count. Read in the order the
-        // writer writes them.
-        NetEntityId id;
-        bool hasAuthored = false;
-        std::uint64_t authored = 0;
-        bool hasZone = false;
-        std::uint64_t zone = 0;
-        std::uint32_t componentCount = 0;
-        if (!ReadNetEntityId(reader, id)
-            || !reader.ReadBool(hasAuthored)
-            || (hasAuthored && !reader.ReadVarUInt(authored))
-            || !reader.ReadBool(hasZone)
-            || (hasZone && !reader.ReadVarUInt(zone))
-            || !reader.ReadBits(kComponentCountBits, componentCount))
+        EntityRecordHeader header;
+        if (!ReadEntityRecordHeader(reader, header))
         {
             result.Error = SnapshotApplyError::Truncated;
             return result;
         }
+        const NetEntityId id = header.Id;
+        const std::uint32_t componentCount = header.ComponentCount;
         if (componentCount > caps.MaxComponentsPerEntity)
         {
             result.Error = SnapshotApplyError::CapExceeded;
@@ -1114,8 +1177,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
 
         PlannedEntityUpdate update;
         update.Id = id;
-        update.ZoneNamed = hasZone && request.Zones != nullptr;
-        update.Zone = ZoneId{ zone };
+        update.ZoneNamed = header.HasZone && request.Zones != nullptr;
+        update.Zone = ZoneId{ header.Zone };
         update.Local = identity.TryResolve(id);
         update.Spawned = isReleasing(id) || !update.Local.IsValid()
                       || !world.IsAlive(update.Local);
@@ -1125,14 +1188,15 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         // An authored entity is already here under its own identity, because
         // this machine loaded the same level. Recognising it is the difference
         // between a door and two doors.
-        if (update.Spawned && hasAuthored)
+        if (update.Spawned && header.HasAuthored)
         {
             const PersistentEntityIndex* index =
                 world.TryGetResource<PersistentEntityIndex>();
             const EntityId existing =
                 index == nullptr ? EntityId{}
-                                 : index->TryResolve(PersistentEntityId{ authored });
-            if (existing.IsValid() && world.IsAlive(existing))
+                                 : index->TryResolve(PersistentEntityId{ header.Authored });
+            // The copy this snapshot also destroys is no copy to bind to.
+            if (existing.IsValid() && world.IsAlive(existing) && !isReleasing(id))
             {
                 update.Local = existing;
                 update.Spawned = false;
@@ -1157,7 +1221,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
         for (std::uint32_t c = 0; c < componentCount; ++c)
         {
             std::uint32_t wireIndex = 0;
-            if (!reader.ReadBits(kComponentIndexBits, wireIndex))
+            bool introduced = false;
+            if (!reader.ReadBits(kComponentIndexBits, wireIndex) || (header.Introduces && !reader.ReadBool(introduced)))
             {
                 result.Error = SnapshotApplyError::Truncated;
                 return result;
@@ -1176,20 +1241,6 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 return result;
             }
 
-            // Decoded into staging first. A delta leaves unmasked fields
-            // alone, so staging has to start as whatever those fields should
-            // keep: what the entity already holds, or -- on an entity meeting
-            // this component for the first time -- the type's own defaults.
-            //
-            // Not zeroes. A field the wire never carries is a field the sender
-            // is saying nothing about, either because it is local to each
-            // machine or because it belongs to the owner; zeroing it substitutes
-            // a value the type never declared. A pitch limit of zero is a
-            // player who cannot look up, on a component that decoded perfectly.
-            // A predicted entity's position never reaches the world through
-            // here. It is decoded onto the authority's own view of it, which is
-            // what the delta is against, and handed to the predictor to argue
-            // with what this machine simulated.
             // Which of this entity's already-planned components this one
             // repeats, if any. The writer never names a component twice for one
             // entity; a peer that does gets what it would have got when applies
@@ -1206,124 +1257,17 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             slot.Layout = component;
             slot.Offset = decoded.size();
             slot.Size = component->Size;
+            slot.Sink = SinkFor(request, entity, component->Type);
+            const ComponentId column = world.GetComponentIdByType(component->Type);
+            slot.PresentInWorld = earlier != nullptr || (!spawned && world.HasComponent(entity, column));
             decoded.resize(slot.Offset + component->Size);
             // Taken after the resize, which is why nothing holds one across it.
             const std::span<std::byte> target(decoded.data() + slot.Offset,
                                               component->Size);
+            // A repeat inside one record is a delta on the first.
+            const bool startsAtDefaults = introduced && earlier == nullptr;
 
-            if (request.Prediction != nullptr && !spawned
-                && request.Prediction->Intercepts(entity, component->Type))
-            {
-                slot.Sink = SnapshotSink::Prediction;
-                if (request.Prediction->AuthoritativeBytes(component->Type).size()
-                    != component->Size)
-                {
-                    result.Error = SnapshotApplyError::UnknownComponentStorage;
-                    return result;
-                }
-                // Seeding the shadow the first time. A client adopts its pawn
-                // only after snapshots have already been arriving for it, so
-                // the authority's baseline already credits this machine with
-                // values it has no reason to send again. The world's copy is
-                // exactly those values, which makes it the only correct seed --
-                // starting from the type's defaults would silently discard
-                // everything said before the pawn became this machine's own.
-                if (earlier != nullptr)
-                {
-                    std::memcpy(target.data(), decoded.data() + earlier->Offset,
-                                component->Size);
-                }
-                else if (!request.Prediction->HasAuthoritativeState(component->Type))
-                {
-                    const ComponentId column =
-                        world.GetComponentIdByType(component->Type);
-                    const void* held = request.Interpolation != nullptr
-                        ? request.Interpolation->TryAuthoritativeBytes(entity, component->Type)
-                        : nullptr;
-                    if (held == nullptr && world.HasComponent(entity, column))
-                        held = world.GetComponentRaw(entity, column);
-                    if (held != nullptr)
-                    {
-                        std::memcpy(target.data(), held, component->Size);
-                    }
-                    else if (!schema.WriteDefaultBytes(component->Type, target))
-                    {
-                        result.Error = SnapshotApplyError::UnknownComponentStorage;
-                        return result;
-                    }
-                }
-                else
-                {
-                    // A delta against what the authority last said, which is
-                    // what the shadow already holds.
-                    const std::span<const std::byte> shadow =
-                        request.Prediction->AuthoritativeBytes(component->Type);
-                    std::memcpy(target.data(), shadow.data(), component->Size);
-                }
-                if (!ReplicationDecodeComponent(*component, reader, target))
-                {
-                    result.Error = SnapshotApplyError::Truncated;
-                    return result;
-                }
-                plannedComponents.push_back(slot);
-                continue;
-            }
-
-            // Everything this machine mirrors rather than simulates. The pose is
-            // held with the tick it describes instead of written, because the
-            // tick it describes is behind the one about to be drawn, and writing
-            // it now is what makes a mirrored entity step whenever its datagram
-            // was late.
-            // Never the pawn this machine simulates for itself, whether or not
-            // it is currently correcting it: with prediction off the local pawn
-            // still runs its own movement here, and holding its pose back would
-            // leave the authority's word with nowhere to land.
-            const bool ownPawn = request.Prediction != nullptr && !spawned
-                              && request.Prediction->Predicts(entity);
-            if (request.Interpolation != nullptr && !ownPawn && request.Interpolation->Intercepts(component->Type))
-            {
-                slot.Sink = SnapshotSink::Interpolation;
-                const void* shadow =
-                    spawned ? nullptr : request.Interpolation->TryAuthoritativeBytes(entity, component->Type);
-                const ComponentId column = world.GetComponentIdByType(component->Type);
-                if (shadow == nullptr && !spawned && world.HasComponent(entity, column))
-                    shadow = world.GetComponentRaw(entity, column);
-                if (earlier != nullptr)
-                {
-                    std::memcpy(target.data(), decoded.data() + earlier->Offset,
-                                component->Size);
-                }
-                else if (shadow != nullptr)
-                {
-                    std::memcpy(target.data(), shadow, component->Size);
-                }
-                else if (!schema.WriteDefaultBytes(component->Type, target))
-                {
-                    result.Error = SnapshotApplyError::UnknownComponentStorage;
-                    return result;
-                }
-                if (!ReplicationDecodeComponent(*component, reader, target))
-                {
-                    result.Error = SnapshotApplyError::Truncated;
-                    return result;
-                }
-                slot.PresentInWorld =
-                    earlier != nullptr
-                    || (!spawned
-                        && world.HasComponent(
-                               entity, world.GetComponentIdByType(component->Type)));
-                plannedComponents.push_back(slot);
-                continue;
-            }
-
-            slot.Sink = SnapshotSink::World;
-            const ComponentId column = world.GetComponentIdByType(component->Type);
-            const bool present =
-                earlier != nullptr
-                || (!spawned && world.HasComponent(entity, column));
-            slot.PresentInWorld = present;
-
-            if (component->ToWire != nullptr)
+            if (component->ToWire != nullptr && slot.Sink == SnapshotSink::World)
             {
                 if (staging.has_value())
                     staging->Reset(*component);
@@ -1356,6 +1300,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                                                           .Client = &identity };
                     component->ToWire(context, codecLocal, *staging);
                 }
+                if (startsAtDefaults)
+                    ReplicationStageDefaults(*component, header.SeesOwnerFields, *staging);
                 const ReplicationDecodeError decodeError =
                     ReplicationDecodeImage(*component, reader, *staging, &slot.FieldMask);
                 if (decodeError != ReplicationDecodeError::None)
@@ -1372,34 +1318,33 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 continue;
             }
 
-            if (earlier != nullptr)
+            if (slot.Sink == SnapshotSink::Prediction
+                && request.Prediction->AuthoritativeBytes(component->Type).size() != component->Size)
             {
-                std::memcpy(target.data(), decoded.data() + earlier->Offset,
-                            component->Size);
+                result.Error = SnapshotApplyError::UnknownComponentStorage;
+                return result;
             }
-            else if (!spawned && world.HasComponent(entity, column))
+            // Never zeroes: a pitch limit of zero is a player who cannot look up, on a
+            // component that decoded perfectly.
+            const void* baseline = earlier != nullptr ? decoded.data() + earlier->Offset
+                                                      : DeltaBaseline(request, entity, slot.Sink, component->Type);
+            if (baseline != nullptr)
             {
-                const void* current = world.GetComponentRaw(entity, column);
-                if (current != nullptr)
-                    std::memcpy(target.data(), current, component->Size);
-                else if (!schema.WriteDefaultBytes(component->Type, target))
-                {
-                    result.Error = SnapshotApplyError::UnknownComponentStorage;
-                    return result;
-                }
+                std::memcpy(target.data(), baseline, component->Size);
             }
             else if (!schema.WriteDefaultBytes(component->Type, target))
             {
                 result.Error = SnapshotApplyError::UnknownComponentStorage;
                 return result;
             }
-
-            if (!ReplicationDecodeComponent(*component, reader, target,
-                                            &slot.FieldMask))
+            const std::uint64_t atDefault =
+                startsAtDefaults ? ReplicationStageDefaults(*component, header.SeesOwnerFields, target) : 0;
+            if (!ReplicationDecodeComponent(*component, reader, target, &slot.FieldMask))
             {
                 result.Error = SnapshotApplyError::Truncated;
                 return result;
             }
+            slot.FieldMask |= atDefault;
             plannedComponents.push_back(slot);
         }
 
@@ -1622,12 +1567,9 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                     ++result.PrefabComponentsAdded;
                 }
 
-                // The staged image is only a whole answer when it was staged
-                // from the receiver's own value. On a prefab spawn it was
-                // staged from the type's defaults, so writing it whole would
-                // erase everything the prefab set that the wire does not carry
-                // -- an aim limit, a tuning handle, anything local-only. Merge
-                // instead: the prefab underneath, the wire's own fields on top.
+                // A prefab spawn was staged from the type's defaults, so writing
+                // it whole would erase what the prefab set that this record does
+                // not settle: an aim limit, a tuning handle, anything local-only.
                 if (component.FromWire != nullptr)
                 {
                     codecWrites.push_back(

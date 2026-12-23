@@ -394,7 +394,7 @@ TEST(ReplicationBudgetRuntime, LoweringTheBudgetLowersWhatGoesOut)
 
 namespace
 {
-    // A fixed scene: fifty entities carrying nothing but a transform.
+    // A fixed scene: entities carrying nothing but a transform, each placed and turned.
     struct SizedWorld
     {
         WorldComponentSchema Schema;
@@ -418,7 +418,10 @@ namespace
             for (std::size_t i = 0; i < count; ++i)
             {
                 const EntityId entity = Entities.CreateEntity();
-                Entities.AddComponent<LocalTransform>(entity, LocalTransform{});
+                Transform3f pose;
+                pose.Position = Vec3d{ static_cast<float>(i + 1), 0.0f, 0.0f };
+                pose.Rotation = Quatf::FromPitchYawRollDegrees(Vec3d{ 0.0f, 30.0f, 0.0f });
+                Entities.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
                 Entities.AddComponent<NetReplicated>(entity, NetReplicated{});
                 All.push_back(entity);
             }
@@ -454,10 +457,9 @@ TEST(ReplicationSize, OneDatagramSeedsFortyEntities)
     EXPECT_LE(bytes, kNetMaxPayloadBytes - kNetPayloadKindBytes)
         << "a datagram no longer seeds forty entities, so joining now takes "
            "more round trips than it did";
-    // Twenty-four bytes covers a transform at wire precision plus the envelope
-    // around it -- against about fifty before the transform was quantized and
-    // the identities and counts were narrowed.
-    EXPECT_LE(bytes / world.All.size(), 24u);
+    // Nineteen bytes covers a place and a turn at wire precision plus the
+    // envelope around them. The scale is one, its default, and is not sent.
+    EXPECT_LE(bytes / world.All.size(), 19u);
 }
 
 // Steady state, which is what the session actually spends: everything held,

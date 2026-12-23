@@ -671,10 +671,15 @@ float ReplicationDequantize(std::uint32_t quantized, const FieldQuantization& ra
     return static_cast<float>(value);
 }
 
+void ReplicationSnapHeadToWire(const ReplicatedComponent& component, std::span<std::byte> head)
+{
+    SnapRuns(component.Fields, head);
+}
+
 void ReplicationSnapToWire(const ReplicatedComponent& component,
                            std::span<std::byte> image)
 {
-    SnapRuns(component.Fields, image.subspan(0, component.Size));
+    ReplicationSnapHeadToWire(component, image.subspan(0, component.Size));
     if (component.Lists.empty())
         return;
     ReplicationImageParts parts;
@@ -788,6 +793,27 @@ std::uint64_t ReplicationVisibleFields(const ReplicatedComponent& component,
 std::uint64_t ReplicationVisibleElementRuns(const ReplicatedList& list, bool forOwner)
 {
     return VisibleRuns(list.Fields, forOwner);
+}
+
+std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, std::span<std::byte> head)
+{
+    const std::uint64_t visible = VisibleRuns(component.Fields, forOwner);
+    for (std::size_t run = 0; run < component.Fields.size(); ++run)
+    {
+        const ReplicatedField& field = component.Fields[run];
+        if ((visible & (std::uint64_t{ 1 } << run)) != 0)
+            std::memcpy(head.data() + field.Offset, component.WireDefault.data() + field.Offset,
+                        field.Size * field.Count);
+    }
+    return visible;
+}
+
+void ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, ReplicationImage& image)
+{
+    for (std::size_t list = 0; list < component.Lists.size(); ++list)
+        if (VisibleRuns(component.Lists[list].Fields, forOwner) != 0)
+            (void)image.ResizeElements(list, 0);
+    (void)ReplicationStageDefaults(component, forOwner, image.Head());
 }
 
 bool ReplicationEncodeComponent(const ReplicatedComponent& component,

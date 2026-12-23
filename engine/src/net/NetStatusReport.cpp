@@ -451,6 +451,29 @@ namespace
         return names;
     }
 
+    // What a peer is still owed, by the writer's own rule. Empty beside a floor below the store's
+    // generation is an entity nothing is left to say about; an answer that never empties is the one to chase.
+    std::string OwedByWritersRule(const ReplicationLayout& layout, const ReplicationChangeStore::EntityState& held,
+                                  std::uint64_t floor, bool isOwner)
+    {
+        const bool ownershipMoved = held.OwnerChangedAt > floor;
+        std::string owed;
+        for (const ReplicationChangeStore::ComponentState& state : held.Components)
+        {
+            const ReplicatedComponent* component = layout.At(state.WireIndex);
+            if (component == nullptr)
+                continue;
+            const std::uint64_t mask = ReplicationOwedFields(*component, state, floor, ownershipMoved, isOwner);
+            if (mask == 0 && !ReplicationIntroduces(*component, state, floor, ownershipMoved, isOwner))
+                continue;
+            if (!owed.empty())
+                owed += "; ";
+            owed += std::string(component->Name) + ":"
+                  + (mask == 0 ? std::string("at its defaults") : FieldNames(*component, mask));
+        }
+        return owed;
+    }
+
     void AppendEntityPeers(std::string& out, const NetSession& session,
                            const ReplicationRuntime& replication,
                            const ReplicationLayout& layout,
@@ -473,27 +496,7 @@ namespace
             const std::uint32_t sentAt =
                 baseline == nullptr ? 0 : baseline->LastSentAt(held.Id);
             const bool isOwner = held.Owner == peer.Value;
-            const bool ownershipMoved = held.OwnerChangedAt > floor;
-
-            // What this peer is still owed, by the writer's own rule. An empty
-            // answer beside a floor below the store's generation is the shape
-            // of an entity nothing is left to say about; an answer that never
-            // empties is the one worth chasing.
-            std::string owed;
-            for (const ReplicationChangeStore::ComponentState& state : held.Components)
-            {
-                const ReplicatedComponent* component = layout.At(state.WireIndex);
-                if (component == nullptr)
-                    continue;
-                const std::uint64_t mask = ReplicationOwedFields(
-                    *component, state, floor, ownershipMoved, isOwner);
-                if (mask == 0)
-                    continue;
-                if (!owed.empty())
-                    owed += "; ";
-                owed += std::string(component->Name) + ":"
-                      + FieldNames(*component, mask);
-            }
+            const std::string owed = OwedByWritersRule(layout, held, floor, isOwner);
 
             Continue(out);
             out += Line("%-5u %5s %10" PRIu64 " %10u  %s", peer.Value,

@@ -647,7 +647,7 @@ no migration; this list is what each version changed.
 | 18 | The sounds, shakes and effects the authority's content starts are relayed (`CosmeticVerb`). |
 | 19 | A relocation serial carries the turn its crossing leaned the body by (`RelocationSerial::LeanTurn`, section 7.5). |
 | 20 | An ability can end because something it invoked was refused (`AbilityEndReason::InvokeRefused`). |
-| 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). |
+| 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). A record says which components it introduces, and leaves out their runs at the default (section 6.3). |
 
 ---
 
@@ -844,16 +844,45 @@ A field run travels iff `ChangedAt > floor`. First contact has floor zero, so
 everything is owed and the first send is full state; nothing special-cases a
 join.
 
+**An introduction leaves out what is at its default.** A record introduces a
+component to a peer when the component was added after the peer's floor, which
+on first contact is all of them, or when an ownership move shows the peer runs
+it was not shown before (`ReplicationIntroduces`, the one rule). It carries
+every run the peer may see that has ever left its default, and nothing for the
+rest. The receiver starts the component from those defaults
+(`ReplicationStageDefaults`), whatever its own copy holds, and decodes onto
+them. Its copy can hold something else: a prefab or a level file set it, or a
+record from before the authority forgot the entity did.
+
+- *What tells the receiver.* The record itself, and not whether the receiver
+  knows the entity. A client can still be bound to an entity whose departure it
+  never heard of, or hold a component of its prefab's that the authority's
+  entity gained only later. The first bit of every entity record says whether it
+  introduces anything. When it does, two more follow (whether the peer sees
+  owner-only runs, and whether the authored identity follows) and each component
+  carries one. The first bit took the place of the authored-identity bit, so a
+  delta costs what it did, and an introduction costs two bits and one a component.
+- *What the receiver leaves alone.* A local field, and a run this peer may not
+  see: an owner-only one on another peer's machine, the owner's own aim on the
+  owner's. Those keep what the prefab or the level file gave them, until an
+  ownership move shows them. One exception: a translated component of a prefab
+  spawn is staged before the prefab's body exists, so its hidden runs arrive at
+  their defaults.
+- *What is at its default.* A run whose bytes, at wire precision, never left it
+  since the authority first saw the component. Its stamp is zero, and it is never
+  sent. One that left and came back is stamped, and is sent.
+- *What the two ends must agree on.* The defaults, so they are part of the
+  table hash the handshake compares.
+
 A list keeps a change generation per element run and one for its count
 (`ComponentState::CountChangedAt`). An element that stood at the same position
 before is compared run by run at wire precision; an appended element is stamped
 on every run, even where its bytes match what stood there before a shrink; a
 shrink drops the dropped elements' stamps. On first sight a list's count is
 stamped only when it holds something, and an element run still at the element
-default is not stamped, matching the head rule (not for a component coming
-back). A list is owed when its count moved after the floor, or any element run
-is owed by the run rule above; an owner-gated list a new owner may see is owed
-on an ownership move. A list no run of which a peer may see is never mentioned
+default is not stamped, matching the head rule; an introduction empties the
+receiver's list first. A list is owed when its count moved after the floor, or
+any element run is owed by the run rule above. A list no run of which a peer may see is never mentioned
 to it, so an all-owner-only list costs a non-owner one clear bit. Under loss a
 list converges because any element whose value or presence changed after a
 peer's floor is stamped after it. A removal from the middle resends the
@@ -872,10 +901,9 @@ by an acknowledgement.
 **Ownership epoch.** Owner-gated visibility is per peer while change generations
 are global, so a transfer makes gated runs newly visible to one peer and newly
 hidden from another without any of them changing value. A per-entity
-`OwnerChangedAt` covers it: a gated run travels if ownership moved after the
-peer's floor, whatever the run's own history says. A gated run still at the default
-it was added with is not owed by an ownership move: every peer already holds that
-default, so a first send to an owner costs no more than to anyone else.
+`OwnerChangedAt` covers it: a component with runs the move newly shows a peer
+is introduced to that peer again, so its gated runs travel whatever their own
+history says, and one still at its default costs nothing.
 
 **Omission means unchanged.** An entity nothing has to say about does not appear
 in the snapshot at all. It used to cost about ten bytes of envelope to say
@@ -887,7 +915,7 @@ The same holds one level down: a component nothing is owed on is left out of
 its entity's record, and the receiver leaves what it holds alone. The store
 stamps each component with the generation it was first seen at, or seen again
 after a removal (`ComponentState::AddedAt`), and a component is named while
-that generation is above the peer's floor even when no run is owed, because
+it is introduced even when no run is owed, because
 its first mention is how a client learns the entity carries it. A peer with
 floor zero (a join, or an entity returning to relevance after its destroy)
 is therefore sent every component, as before. One exception: a predicted
@@ -898,8 +926,7 @@ sent it. Naming every component cost a moving pawn 28 B of indices and masks
 in each 40 B delta to an observer
 (`docs/plans/evidence/replicated-lists/results.md`). A mirrored pose is not
 committed as a held sample when only another component of the entity moved,
-which is already true of an entity left out altogether. The grammar is
-unchanged, so this needed no protocol version.
+which is already true of an entity left out altogether.
 
 Destroys stay explicit and are owed until confirmed. A destroy said once and lost
 leaves a client holding an entity the authority has no further reason to mention.
@@ -945,27 +972,32 @@ Cadence is `net.snapshot_interval` (default 2: 30 Hz snapshots on a 60 Hz sim),
 paced by difference rather than remainder — a host running below its tick rate
 advances the tick index by several per frame and would never land on a stride.
 
-**Measured**, against the real 1173-byte datagram. The first two columns are an entity that sends its pose
-alone, before this work and after it. The third is one drawn between ticks, which also sends
-its relocation serial and, from protocol 19, the turn beside it. The last is one with a gravity frame as well, as
-every character has from protocol 20. The last three were measured again at protocol 20 and are held by `ReplicationBudget.WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDown`:
+**Measured**, against the real 1173-byte datagram, for an entity that is placed and turned, whose scale is
+one and which nothing else has happened to. The first column is from before any of this work. The rest are measured at
+protocol 21: an entity that sends its pose alone; one drawn between ticks, which also carries its relocation serial and
+the turn beside it; and one with a gravity frame as well, as every character has. They are held by
+`ReplicationBudget.WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDown`:
 
 | | before | a pose alone | drawn between ticks | with a gravity frame |
 |---|---|---|---|---|
-| full state per entity | ~50 B | 24.4 B | 35.6 B | 52.8 B |
-| entities seeded per datagram | 22 | 47 | 32 | 21 |
+| full state per entity | ~50 B | 18.8 B | 20.1 B | 21.4 B |
+| entities seeded per datagram | 22 | 61 | 57 | 53 |
 | a moving entity | ~22 B | 12.4 B | 12.4 B | 12.4 B |
 | a still world | 10 B/entity/peer/snapshot | 23 B total | 23 B total | 23 B total |
-| joining peer past ~19 entities | never seeded | ceil(n/47) datagrams | ceil(n/32) datagrams | ceil(n/21) datagrams |
+| joining peer past ~19 entities | never seeded | ceil(n/61) datagrams | ceil(n/57) datagrams | ceil(n/53) datagrams |
 
-The turn is 6 of the 35.6 bytes. Without it a datagram would seed 38. The frame is 17 of the 52.8: four whole
-floats, so that every machine holds the same bytes. It is sent once, and again when it changes. Every other component an entity replicates
+Before an introduction left out defaults, the last three were 24.4, 35.6 and 52.8 bytes, and 47, 32 and 21 to a
+datagram. A serial and a gravity frame still at their defaults now cost their names: 11 bits and 10. A frame that is not
+the identity adds its 16 bytes to the introduction, and again when it changes: four whole floats, so that every machine
+holds the same bytes. A relocated entity adds up to 10, of which the turn is 6. The FPS template's character, standing in its first room, is introduced to
+its owner in 123 bytes and to anyone else in 55, where it took 285 and 222. Every other component an entity replicates
 comes on top.
 
 At the 16-peer envelope with 96 entities of a pose alone all moving every tick and no peer
 acknowledging anything (so every entity rides as full state — see the open
 question below), the authority spends 543 KiB/s outbound in total, 34 KiB/s per
-peer, with the worst-waiting entity two snapshots behind.
+peer, with the worst-waiting entity two snapshots behind. That was measured when such an entity
+took 24.4 bytes, so it is now an upper bound.
 
 ### 6.4 Events map onto the existing event taxonomy
 
@@ -1521,17 +1553,8 @@ of its own. Protocol 13 added the serial: each record carries a presence bit, an
 32 bits of serial when the serial is nonzero.
 
 `RelocationTurns` is derived on every owned entity and travels as its bytes.
-The change store therefore no longer counts an owner-only run as owed when it
-is still at its default on first sight (`ReplicationChangeStore`). The owner
-stages that run from the same defaults. Before this change, only a translated
-component's runs were excused this way. Without it, an owner would be sent an
-empty ring, 296 bytes, with every entity it owns. The encoding does not change.
-This relies on both machines creating a component's owner-only fields at the
-type's defaults (`T{}`). The client stages an arriving component from the
-schema's defaults, which the generator takes from `T{}`, and owner-only fields
-are never authored. An ownership move sends a gated run only once it has
-changed (`ReplicationOwedFields`), so an excused run is never sent later
-either.
+An introduction leaves out what is at its default (section 6.3), without which
+an owner would be sent an empty ring, 296 bytes, with every entity it owns.
 
 ---
 

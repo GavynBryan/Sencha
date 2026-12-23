@@ -125,6 +125,7 @@ private:
 // desync comparison reports real divergence rather than rounding.
 void ReplicationSnapToWire(const ReplicatedComponent& component,
                            std::span<std::byte> image);
+void ReplicationSnapHeadToWire(const ReplicatedComponent& component, std::span<std::byte> head);
 
 // Folds what one peer may receive of a component's image into a rolling hash,
 // so two machines can say whether they hold the same value without sending it:
@@ -221,6 +222,12 @@ void ReplicationSnapToWire(const ReplicatedComponent& component,
                                               NetBitReader& reader,
                                               std::span<std::byte> target,
                                               std::uint64_t* fieldMask = nullptr);
+
+// Puts every run a peer may see at its default, which is where one that an
+// introduction leaves out is. Answers those runs as a field mask.
+std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, std::span<std::byte> head);
+// The same for an image, whose lists the peer may see are emptied.
+void ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, ReplicationImage& image);
 
 enum class ReplicationDecodeError : std::uint8_t
 {

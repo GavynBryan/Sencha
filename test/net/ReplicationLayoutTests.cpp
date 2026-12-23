@@ -367,6 +367,42 @@ TEST(ReplicationLayoutHash, AnEmptyTableStillHashes)
     EXPECT_NE(empty.TableHash(), 0u);
 }
 
+namespace
+{
+    // The same component as two builds that disagree about one default would declare it.
+    struct StartsAtZero
+    {
+        float Value = 0.0f;
+    };
+    struct StartsAtOne
+    {
+        float Value = 1.0f;
+    };
+}
+
+template <>
+struct TypeSchema<StartsAtZero>
+{
+    static constexpr std::string_view Name = "test.SameName";
+    static auto Fields() { return std::tuple{ MakeField("value", &StartsAtZero::Value) }; }
+};
+
+template <>
+struct TypeSchema<StartsAtOne>
+{
+    static constexpr std::string_view Name = "test.SameName";
+    static auto Fields() { return std::tuple{ MakeField("value", &StartsAtOne::Value) }; }
+};
+
+TEST(ReplicationLayoutHash, ADefaultIsPartOfTheContract)
+{
+    ReplicationLayout zero;
+    ASSERT_TRUE(zero.Add<StartsAtZero>());
+    ReplicationLayout one;
+    ASSERT_TRUE(one.Add<StartsAtOne>());
+    EXPECT_NE(zero.TableHash(), one.TableHash()) << "a run left out of an introduction is at the default";
+}
+
 //=============================================================================
 // The engine's own table
 //=============================================================================

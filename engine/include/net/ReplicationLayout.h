@@ -153,9 +153,8 @@ struct ReplicatedComponent
     // Set for a component that travels as a wire image rather than its bytes.
     ReplicationToWire ToWire = nullptr;
     ReplicationFromWire FromWire = nullptr;
-    // The image of the component's defaults. A receiver stages a translated
-    // component from it, so runs still at it when the component is first seen
-    // are not sent; for one that travels as its bytes, only owner-only runs.
+    // The head at its defaults, snapped to what the wire can carry. A run an
+    // introduction leaves out is at it, so it is mixed into TableHash.
     std::vector<std::byte> WireDefault;
     // The owner's machine simulates this one for itself, so an applier holds
     // what arrives apart from the world's copy instead of overwriting it.
@@ -254,8 +253,7 @@ public:
             };
         }
         const T defaults{};
-        added.WireDefault.resize(sizeof(T));
-        std::memcpy(added.WireDefault.data(), &defaults, sizeof(T));
+        SetWireDefault(added, std::span(reinterpret_cast<const std::byte*>(&defaults), sizeof(T)));
         return true;
     }
 
@@ -307,7 +305,7 @@ public:
             ReplicationImage image(added);
             added.ToWire(ReplicationWireContext{}, std::span(reinterpret_cast<const std::byte*>(&local), sizeof(T)),
                          image);
-            added.WireDefault.assign(image.Bytes().begin(), image.Bytes().begin() + sizeof(Wire));
+            SetWireDefault(added, image.Bytes().subspan(0, sizeof(Wire)));
         }
         return true;
     }
@@ -380,6 +378,8 @@ private:
                    bool predicted,
                    const std::vector<RuntimeField>& fields,
                    std::vector<ReplicatedList> lists = {});
+
+    static void SetWireDefault(ReplicatedComponent& component, std::span<const std::byte> head);
 
     void Fail(ReplicationLayoutError error, std::string detail);
 

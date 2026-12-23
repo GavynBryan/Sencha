@@ -3730,6 +3730,10 @@ is new, in `WorldComponents` and among what `CharacterMovement` owes, so every c
 `GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`,
 `MakeGravityFrameSerializer`, and the query `entity.gravity` (`world/GravityQueries.h`, `EngineVocabularyBindings::BindGravity`).
 It is replicated and predicted, so `kNetProtocolVersion` is 21 and the replication table hash moves.
+An entity record also says which components it introduces, and leaves out their runs at the default:
+`ReplicationIntroduces`, `ReplicationStageDefaults` and `ReplicationSnapHeadToWire` are new, `ReplicatedComponent::WireDefault`
+is snapped to the wire's precision and mixed into the table hash, and `ReplicationSnapshotWire` gains `IntroducesBits`,
+`SeesOwnerFieldsBits` and `ComponentIntroducedBits`.
 `ReplicationInterpolation` stages it with the pose and the serial: `PresentedPose` gains `Frame`, and `Intercepts`,
 `InterceptsGravityFrame`, `CommitGravityFrame` and `TryAuthoritativeGravityFrame` are new. A save or a scene
 without it reads as the world's gravity.

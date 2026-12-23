@@ -36,9 +36,16 @@ namespace
         return image.subspan(parts.Lists[index].Offset + element * list.Stride, list.Stride);
     }
 
-    void StampListsOnFirstSight(const ReplicatedComponent& layout, std::span<const std::byte> image, bool returning,
-                                std::uint64_t generation, ReplicationChangeStore::ComponentState& added)
+    void StampOnFirstSight(const ReplicatedComponent& layout, std::span<const std::byte> image,
+                           std::uint64_t generation, ReplicationChangeStore::ComponentState& added)
     {
+        for (const ReplicatedField& field : layout.Fields)
+        {
+            const bool atDefault = std::memcmp(image.data() + field.Offset, layout.WireDefault.data() + field.Offset,
+                                               field.Size * field.Count)
+                                == 0;
+            added.ChangedAt.push_back(atDefault ? 0 : generation);
+        }
         ReplicationImageParts parts;
         if (!ReplicationSplitImage(layout, image, parts))
             return;
@@ -46,7 +53,7 @@ namespace
         {
             const ReplicatedList& list = layout.Lists[index];
             const std::size_t count = parts.Lists[index].Count;
-            added.CountChangedAt[index] = returning || count > 0 ? generation : 0;
+            added.CountChangedAt[index] = count > 0 ? generation : 0;
             for (std::size_t element = 0; element < count; ++element)
             {
                 const std::span<const std::byte> bytes = ElementAt(image, parts, list, index, element);
@@ -56,7 +63,7 @@ namespace
                                                        list.ElementDefault.data() + field.Offset,
                                                        field.Size * field.Count)
                                         == 0;
-                    added.ChangedAt.push_back(atDefault && !returning ? 0 : generation);
+                    added.ChangedAt.push_back(atDefault ? 0 : generation);
                 }
             }
         }
@@ -301,35 +308,14 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
                     // First sight: everything about it is new. If the entity
                     // had this component before and lost it, the news that it
                     // went is superseded by it being back.
-                    const std::size_t removals = state.Removed.size();
                     std::erase_if(state.Removed,
                                   [&](const RemovedComponent& gone) {
                                       return gone.WireIndex == column.WireIndex;
                                   });
-                    const bool returning = state.Removed.size() != removals;
                     ComponentState added;
                     added.WireIndex = column.WireIndex;
                     added.Bytes.assign(scratch.begin(), scratch.end());
-                    added.ChangedAt.assign(runs, generation);
-                    // A translated component's runs still at their default are
-                    // what a receiver stages anyway, as are any component's
-                    // owner-only runs; not for one coming back, which a peer still holds.
-                    const std::vector<std::byte>& defaults = column.Layout->WireDefault;
-                    const bool translated = column.Layout->ToWire != nullptr;
-                    if (!returning && defaults.size() == size)
-                    {
-                        for (std::size_t run = 0; run < runs; ++run)
-                        {
-                            const ReplicatedField& field = column.Layout->Fields[run];
-                            if (!translated && !field.OwnerOnly)
-                                continue;
-                            const std::size_t width = field.Size * field.Count;
-                            if (std::memcmp(scratch.data() + field.Offset, defaults.data() + field.Offset, width) == 0)
-                                added.ChangedAt[run] = 0;
-                        }
-                    }
-                    if (!column.Layout->Lists.empty())
-                        StampListsOnFirstSight(*column.Layout, scratch, returning, generation, added);
+                    StampOnFirstSight(*column.Layout, scratch, generation, added);
                     added.SeenAt = generation;
                     added.AddedAt = generation;
                     state.Components.push_back(std::move(added));
@@ -419,22 +405,38 @@ void ReplicationChangeStore::Update(World& world, const ReplicationLayout& layou
     identity.ForgetDead(reading);
 }
 
+namespace
+{
+    // Whether an ownership move can show a peer runs it was not shown before.
+    bool HasRunsOnlyFor(const ReplicatedComponent& component, bool forOwner)
+    {
+        if ((ReplicationVisibleFields(component, forOwner) & ~ReplicationVisibleFields(component, !forOwner)) != 0)
+            return true;
+        return std::ranges::any_of(component.Lists, [&](const ReplicatedList& list) {
+            return (ReplicationVisibleElementRuns(list, forOwner) & ~ReplicationVisibleElementRuns(list, !forOwner)) != 0;
+        });
+    }
+}
+
+bool ReplicationIntroduces(const ReplicatedComponent& component, const ReplicationChangeStore::ComponentState& held,
+                           std::uint64_t floor, bool ownershipMoved, bool forOwner)
+{
+    return held.AddedAt > floor || (ownershipMoved && HasRunsOnlyFor(component, forOwner));
+}
+
 std::uint64_t ReplicationOwedFields(
     const ReplicatedComponent& component,
     const ReplicationChangeStore::ComponentState& held,
     std::uint64_t floor, bool ownershipMoved, bool forOwner,
     std::vector<std::uint64_t>* elements)
 {
-    // A run still at the default it was added with is what any peer holds
-    // already, so an ownership move newly showing it to one says nothing.
-    const auto owedRun = [&](const ReplicatedField& field, std::uint64_t changedAt) {
-        const bool gated = field.OwnerOnly || field.OwnerLocal;
-        return changedAt > floor || (gated && ownershipMoved && changedAt != 0);
-    };
+    const bool introduced = ReplicationIntroduces(component, held, floor, ownershipMoved, forOwner);
+    // Zero is a run that never left its default, where an introduction starts the receiver.
+    const auto owedSince = [&](std::uint64_t changedAt) { return introduced ? changedAt != 0 : changedAt > floor; };
 
     std::uint64_t owed = 0;
     for (std::size_t run = 0; run < component.Fields.size(); ++run)
-        if (run < held.ChangedAt.size() && owedRun(component.Fields[run], held.ChangedAt[run]))
+        if (run < held.ChangedAt.size() && owedSince(held.ChangedAt[run]))
             owed |= (std::uint64_t{ 1 } << run);
     owed &= ReplicationVisibleFields(component, forOwner);
     if (component.Lists.empty())
@@ -455,20 +457,14 @@ std::uint64_t ReplicationOwedFields(
         if (visible == 0 || first + count * runs > held.ChangedAt.size())
             continue;
 
-        std::uint64_t gatedVisible = 0;
-        for (std::size_t run = 0; run < runs; ++run)
-            if (list.Fields[run].OwnerOnly || list.Fields[run].OwnerLocal)
-                gatedVisible |= (std::uint64_t{ 1 } << run);
-        gatedVisible &= visible;
-        const std::uint64_t countAt = held.CountChangedAt[index];
-        bool mentioned = countAt > floor || (gatedVisible != 0 && ownershipMoved && countAt != 0);
+        bool mentioned = owedSince(held.CountChangedAt[index]);
 
         const std::size_t written = elements != nullptr ? elements->size() : 0;
         for (std::size_t element = 0; element < count; ++element)
         {
             std::uint64_t carried = 0;
             for (std::size_t run = 0; run < runs; ++run)
-                if (owedRun(list.Fields[run], held.ChangedAt[first + element * runs + run]))
+                if (owedSince(held.ChangedAt[first + element * runs + run]))
                     carried |= (std::uint64_t{ 1 } << run);
             carried &= visible;
             mentioned = mentioned || carried != 0;

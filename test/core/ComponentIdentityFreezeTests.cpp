@@ -214,8 +214,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move added
-// GravityFrame, which way is down for an entity.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x754FB9B9541735B5ULL;
+// GravityFrame and mixed in every default, which a run left out of an introduction is at.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xD979C24CC759005BULL;
 
 struct EngineVocabulary
 {

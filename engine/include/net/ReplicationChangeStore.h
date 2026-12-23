@@ -48,9 +48,10 @@ public:
         // Wire-snapped bytes, sized to the component.
         std::vector<std::byte> Bytes;
         // The generation each head run last moved at, then each list's
-        // elements' runs, element by element, in declared order.
+        // elements' runs, element by element, in declared order. Zero for one
+        // that never left the default it had when it was first seen.
         std::vector<std::uint64_t> ChangedAt;
-        // The generation each list's count last moved at.
+        // The generation each list's count last moved at; zero for a list always empty.
         std::array<std::uint64_t, kMaxReplicatedListsPerComponent> CountChangedAt{};
         // The last pass that found this component on the entity, for the same
         // reason EntityState carries one: what a pass did not see is gone.
@@ -164,9 +165,17 @@ private:
     std::uint64_t ClampedElements = 0;
 };
 
-// Which runs of a component a peer is owed: the ones that moved after its
-// floor, plus every gated one when ownership moved after its floor, and then
-// only those this peer may see at all.
+// Whether a record introduces the component to a peer (docs/plans/networking.md, section 6.3): it was added
+// after the peer's floor, or an ownership move shows the peer runs it was not shown before. What such a
+// record leaves out is at its default.
+[[nodiscard]] bool ReplicationIntroduces(
+    const ReplicatedComponent& component,
+    const ReplicationChangeStore::ComponentState& held,
+    std::uint64_t floor, bool ownershipMoved, bool forOwner);
+
+// Which runs of a component a peer is owed: the ones that moved after its floor,
+// or every one off its default when the component is introduced, and then only
+// those this peer may see at all.
 //
 // A free function beside the store rather than a private step of the writer,
 // because a diagnostic that answers "why has this field not reached that peer"

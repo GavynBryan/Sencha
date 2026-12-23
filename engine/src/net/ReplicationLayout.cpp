@@ -48,6 +48,13 @@ namespace
         MixU64(hash, field.OwnerLocal ? 1u : 0u);
     }
 
+    void MixDefault(std::uint64_t& hash, std::span<const ReplicatedField> fields, std::span<const std::byte> defaults)
+    {
+        // Run by run: the padding between them is nobody's value.
+        for (const ReplicatedField& field : fields)
+            MixBytes(hash, defaults.data() + field.Offset, field.Size * field.Count);
+    }
+
     bool IsWireScalar(FieldScalar scalar)
     {
         switch (scalar)
@@ -276,6 +283,12 @@ bool ReplicationLayout::AddErased(ComponentTypeId type,
     return true;
 }
 
+void ReplicationLayout::SetWireDefault(ReplicatedComponent& component, std::span<const std::byte> head)
+{
+    component.WireDefault.assign(head.begin(), head.end());
+    ReplicationSnapHeadToWire(component, component.WireDefault);
+}
+
 void ReplicationLayout::Seal()
 {
     assert(!Sealed_ && "ReplicationLayout already sealed");
@@ -313,6 +326,7 @@ std::uint64_t ReplicationLayout::TableHash() const
         MixU64(hash, component.Fields.size());
         for (const ReplicatedField& field : component.Fields)
             MixField(hash, field);
+        MixDefault(hash, component.Fields, component.WireDefault);
         if (component.Lists.empty())
             continue;
         MixU64(hash, component.Lists.size());
@@ -324,6 +338,7 @@ std::uint64_t ReplicationLayout::TableHash() const
             MixU64(hash, list.Fields.size());
             for (const ReplicatedField& field : list.Fields)
                 MixField(hash, field);
+            MixDefault(hash, list.Fields, list.ElementDefault);
         }
     }
     return hash;
