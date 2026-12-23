@@ -1215,6 +1215,31 @@ described in `docs/navigation/runtime.md`, "Agents".
   rig placed by its stride. Counting from the presented position's motion over
   the ground, rather than from velocity, serves both without sending anything.
 
+## A step taken again after a correction
+
+- **What:** a character put back to an earlier tick and run forward again, as a prediction correction does, can take
+  a step on another tick than it did the first time. A restore finds what the capsule touches afresh, at a finer
+  tolerance than the sweep that found it before. Measured on stairs with a small bevel on the nosing: 347 of 3,612
+  tries ended elsewhere, by at most 2.4 cm, and none on a plain riser. 321 of them did before stairs looked ahead the
+  way a character walks; the 26 it added are under 3 mm.
+- **Where:** `CharacterMoverPool::RestorePosition` and `CharacterMover::Move` (`engine/src/physics`).
+- **Trigger:** corrections seen at stairs in networked play, or a replay that has to end on the same bits there. What
+  a mover touched would then have to be saved and restored with its position.
+- **Consumer:** networked play in Loss Function.
+
+## Steps made of box colliders
+
+- **What:** a character walking straight at a step 0.29 to 0.32 m high that is a box collider stops at its
+  foot for good on a quarter to a half of tries: 36 of 144 at 0.29 m, 37 at 0.30, 73 at 0.31 and 70 at 0.32,
+  and none at 0.28 or 0.34. The same step in a level's mesh is always taken.
+- **Where:** `BoxShape::GetSurfaceNormal` in the backend. At an edge the box answers with whichever of its
+  two faces rounding picks. When that is the top, `CharacterVirtual` holds the character off by a contact
+  that is nearly a wall and counts it as a floor, so it never tries a step. Nothing the engine passes in
+  decides it.
+- **Trigger:** content with a step, a kerb or a low crate of that height as a box collider. Make the backend
+  answer for an edge by the contact's own normal, or give such a step a mesh.
+- **Consumer:** that content; levels' brushes are meshes.
+
 ## Leaving the ground, sliding, and striking a wall
 
 - **What:** `FootfallSystem` notes steps and landings. Nothing notes leaving the ground, the start or end of a slide
