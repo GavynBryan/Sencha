@@ -330,6 +330,7 @@ void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, c
     }
     LookOrientation& look = *world.TryGet<LookOrientation>(traveller.Pawn);
     const TurnedAim turned = TurnedLook(look, aimRotation);
+    const Quatf before = Quatf::FromAxisAngle(Vec3d::Up(), look.Yaw);
     LocalTransform& local = *world.TryGet<LocalTransform>(traveller.Pawn);
     local.Value.Position = mapping.TransformPoint(local.Value.Position);
     local.Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), turned.Aim.Yaw);
@@ -337,7 +338,9 @@ void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, c
     ApplyLook(look, turned.Aim.Yaw, turned.Aim.Pitch);
     if (!world.HasComponent<RelocationSerial>(traveller.Pawn))
         world.AddComponent(traveller.Pawn, RelocationSerial{});
-    const std::uint32_t serial = ++world.TryGet<RelocationSerial>(traveller.Pawn)->Value;
+    RelocationSerial& told = *world.TryGet<RelocationSerial>(traveller.Pawn);
+    const std::uint32_t serial = ++told.Value;
+    told.LeanTurn = local.Value.Rotation.Conjugate() * mapping.Rotation * before;
     RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
                          { .Rotation = mapping.Rotation, .AimRotation = aimRotation });
     RequestTransformHistorySnapForSerial(world, traveller.Pawn);
@@ -463,6 +466,24 @@ TEST(CameraRighting, ThroughAWallNotCrossedHereTheViewPitchesAQuarterTurnAndNeve
             ExpectSameView(after.Pose, door.AToB * before.Pose, 2e-3f, 2e-3f);
             ExpectAQuarterTurnToLevel(traveller, traveller.Ticks * kDt);
         }
+}
+
+// Between the correction and the next tick's capture the body is drawn where it was, with its look turned already.
+TEST(CameraRighting, UntilABodyIsDrawnPastACrossingNotMadeHereItsViewStaysAsItWas)
+{
+    Traveller traveller(FloorToWall(), { 0.5f, -0.2f }, 5.0f);
+    traveller.Tick();
+    const PresentedView before = traveller.Draw(1.0);
+    const float pitchBefore = traveller.Look().Pitch;
+    const Transform3f mapping = traveller.Door().AToB;
+    ReconcileThrough(traveller, mapping);
+    ASSERT_GT(std::abs(traveller.Look().Pitch - pitchBefore), 0.5f) << "the look goes through the floor's whole turn";
+
+    for (int frame = 0; frame < 3; ++frame)
+        ExpectSameView(traveller.Draw(1.0).Pose, before.Pose, 1.0e-5f, 1.0e-3f);
+    CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+    const PresentedView after = traveller.Draw(1.0);
+    ExpectSameView(traveller.BeyondTheLink(1.0, after), mapping * before.Pose, 2e-3f, 2e-3f);
 }
 
 TEST(CameraRighting, ATiltedCrossingNotMadeHereStartsItFromTheTurnTheOwnerIsSent)

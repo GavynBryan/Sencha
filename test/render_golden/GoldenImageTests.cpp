@@ -502,6 +502,13 @@ TEST(GoldenImage, ShadowProbeSceneIsUnchanged)
     CheckScene({ .Name = "shadow_probe", .Map = "levels/shadow_probe" });
 }
 
+// Baked probes as the level's own files bring them in: the bounce in each room is its probes'.
+TEST(GoldenImage, BakedProbesLightTheRoomsTheyStandIn)
+{
+    CheckScene({ .Name = "baked_probes", .Map = "levels/probe_spike",
+                 .ExtraArgs = "+set render_host.camera.pose -7,2.2,2.5,-70,-5" });
+}
+
 // Debug lines from a simulation-side channel through extraction to the line
 // pass: a square the scene's geometry may hide and a cross drawn over it.
 TEST(GoldenImage, DebugLinesDrawOverTheScene)

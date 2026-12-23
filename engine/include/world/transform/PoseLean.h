@@ -77,10 +77,10 @@ public:
     void Drop();
     [[nodiscard]] bool IsLeaning() const;
 
-    // In serial order. `poseOnBody` is where the pose was last drawn on the body before the crossing, and
-    // `drawnSerial` what the body is drawn after this frame. A caller that draws the lean its own way gives
-    // the turn it last drew, carried in place of the one eased here; it is ignored when a crossing already
-    // waits or the mapping keeps world up. False, with everything dropped, past kMostCrossings.
+    // Never with an older serial than the one before. `poseOnBody` is where the pose was last drawn on the body
+    // before the crossing, and `drawnSerial` what the body is drawn after this frame. A caller that draws the lean
+    // its own way gives the turn it last drew, carried in place of the one eased here; it is ignored when a crossing
+    // already waits or the mapping keeps world up. False, with everything dropped, past kMostCrossings.
     [[nodiscard]] bool QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
                                      std::uint32_t drawnSerial, const std::optional<Quatf>& turnDrawn = std::nullopt);
 
