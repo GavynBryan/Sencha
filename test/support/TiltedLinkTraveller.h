@@ -29,6 +29,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <ostream>
 #include <utility>
 #include <vector>
@@ -247,6 +248,43 @@ struct Traveller
     std::uint64_t Ticks = 0;
     bool RightsBodies = true;
 };
+
+inline EntityId HangOn(World& world, EntityId parent, const Transform3f& local)
+{
+    const EntityId child = world.CreateEntity(world.GetEntityPartition(parent));
+    world.AddComponent(child, LocalTransform{ local });
+    world.AddComponent(child, WorldTransform{});
+    world.AddComponent(child, Parent{ parent });
+    return child;
+}
+
+// `count` bodies drawn between ticks, a metre apart along X.
+inline std::vector<EntityId> AddDrawnBodies(World& world, std::size_t count)
+{
+    std::vector<EntityId> bodies;
+    for (std::size_t body = 0; body < count; ++body)
+    {
+        const Transform3f pose{ Vec3d(static_cast<float>(body), 0.0f, 0.0f), Quatf::Identity(), Vec3d::One() };
+        bodies.push_back(world.CreateEntity());
+        world.AddComponent(bodies.back(), LocalTransform{ pose });
+        world.AddComponent(bodies.back(), WorldTransform{ pose });
+        world.AddComponent(bodies.back(), WorldTransformHistory{});
+    }
+    return bodies;
+}
+
+inline void RelocateStandingUp(World& world, EntityId body, const Transform3f& mapping)
+{
+    const Vec3d at = std::as_const(world).TryGet<LocalTransform>(body)->Value.Position;
+    ASSERT_EQ(RelocateEntity(world, body, { .Mapping = mapping, .PoseMapping = PoseMappingAbout(mapping, at, 0.0f) })
+                  .Outcome,
+              RelocationOutcome::Relocated);
+}
+
+inline bool HasLean(const World& world, EntityId body)
+{
+    return !world.TryGet<WorldTransformHistory>(body)->Lean.IsSettled();
+}
 
 inline void ExpectSameView(const Transform3f& a, const Transform3f& b, float metres, float radians)
 {

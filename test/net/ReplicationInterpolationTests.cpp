@@ -44,7 +44,7 @@ namespace
         interpolation.Commit(kPawn, tick, PoseAt(static_cast<float>(tick)));
     }
 
-    [[nodiscard]] float XAt(const ReplicationInterpolation& interpolation,
+    [[nodiscard]] float XAt(ReplicationInterpolation& interpolation,
                             std::uint64_t tick)
     {
         const auto presented = interpolation.Present(kPawn, tick);
@@ -317,4 +317,76 @@ TEST(ReplicationInterpolation, AStillEntityIsPresentedWhereItStands)
         EXPECT_FLOAT_EQ(presented->Pose.Value.Position.Y, 8.0f) << "tick " << tick;
         EXPECT_FLOAT_EQ(presented->Pose.Value.Position.Z, 9.0f) << "tick " << tick;
     }
+}
+
+namespace
+{
+    // One as a tilted link gives, and another.
+    constexpr RelocationSerial kStood{ .Value = 1, .LeanTurn = Quatf(0.6f, 0.0f, 0.0f, 0.8f) };
+    constexpr RelocationSerial kStoodAgain{ .Value = 2, .LeanTurn = Quatf(0.0f, 0.0f, 0.6f, 0.8f) };
+
+    void ExpectPresentedUnder(ReplicationInterpolation& interpolation, std::uint64_t tick, const RelocationSerial& serial)
+    {
+        const auto presented = interpolation.Present(kPawn, tick);
+        ASSERT_TRUE(presented.has_value()) << tick;
+        EXPECT_EQ(presented->Serial.Value, serial.Value) << tick;
+        EXPECT_EQ(presented->Serial.LeanTurn, serial.LeanTurn) << tick;
+    }
+
+    [[nodiscard]] bool IsFirstOfTrack(ReplicationInterpolation& interpolation, std::uint64_t tick)
+    {
+        const auto presented = interpolation.Present(kPawn, tick);
+        EXPECT_TRUE(presented.has_value()) << tick;
+        return presented.has_value() && presented->FirstOfTrack;
+    }
+}
+
+TEST(ReplicationInterpolation, ATurnIsPresentedWithTheSampleItCameWith)
+{
+    ReplicationInterpolation interpolation;
+    Walk(interpolation, 10);
+    interpolation.CommitSerial(kPawn, kStood);
+    ExpectPresentedUnder(interpolation, 20, RelocationSerial{});
+    Walk(interpolation, 13);
+    Walk(interpolation, 16);
+    interpolation.CommitSerial(kPawn, kStoodAgain);
+    Walk(interpolation, 19);
+
+    for (std::uint64_t tick = 8; tick <= 21; ++tick)
+        ExpectPresentedUnder(interpolation, tick, tick < 13 ? RelocationSerial{} : tick < 19 ? kStood : kStoodAgain);
+}
+
+TEST(ReplicationInterpolation, ATickToldTwiceOrLateKeepsTheOrderOfTheTurns)
+{
+    ReplicationInterpolation interpolation;
+    Walk(interpolation, 10);
+    interpolation.CommitSerial(kPawn, kStood);
+    Walk(interpolation, 16);
+    Walk(interpolation, 13);
+    interpolation.CommitSerial(kPawn, kStoodAgain);
+    Walk(interpolation, 13);
+    Walk(interpolation, 16);
+
+    for (std::uint64_t tick = 10; tick <= 18; ++tick)
+        ExpectPresentedUnder(interpolation, tick, tick < 13 ? RelocationSerial{} : kStood);
+}
+
+TEST(ReplicationInterpolation, OnlyTheFirstPoseOfATrackIsPresentedAsTheFirst)
+{
+    ReplicationInterpolation interpolation;
+    interpolation.CommitSerial(kPawn, kStood);
+    EXPECT_FALSE(interpolation.Present(kPawn, 10).has_value()) << "a serial alone is nothing to draw";
+
+    Walk(interpolation, 10);
+    interpolation.Commit(kOther, 10, PoseAt(0.0f));
+    EXPECT_TRUE(IsFirstOfTrack(interpolation, 9));
+    EXPECT_FALSE(IsFirstOfTrack(interpolation, 9)) << "the same tick again";
+    Walk(interpolation, 12);
+    EXPECT_FALSE(IsFirstOfTrack(interpolation, 11));
+    EXPECT_TRUE(interpolation.Present(kOther, 11)->FirstOfTrack) << "each track has its own";
+
+    interpolation.Forget(kPawn);
+    Walk(interpolation, 14);
+    EXPECT_TRUE(IsFirstOfTrack(interpolation, 14)) << "a track begun again";
+    EXPECT_FALSE(IsFirstOfTrack(interpolation, 15));
 }

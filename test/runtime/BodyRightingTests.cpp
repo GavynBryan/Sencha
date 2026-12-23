@@ -68,15 +68,6 @@ struct LeaningTraveller : Traveller
     }
 };
 
-EntityId HangOn(World& world, EntityId parent, const Transform3f& local)
-{
-    const EntityId child = world.CreateEntity(world.GetEntityPartition(parent));
-    world.AddComponent(child, LocalTransform{ local });
-    world.AddComponent(child, WorldTransform{});
-    world.AddComponent(child, Parent{ parent });
-    return child;
-}
-
 const Transform3f& PlacedAt(const World& world, EntityId entity) { return world.TryGet<WorldTransform>(entity)->Value; }
 
 template <typename T>
@@ -437,30 +428,11 @@ TEST(BodyRighting, PastTheMostBodiesOneStandsUprightCountedAndLoggedOnceAtEachEn
     World& world = traveller.Entities();
     CapturedLog& logged = traveller.Logging.AddSink<CapturedLog>();
     const Transform3f mapping = traveller.Door().AToB;
-    std::vector<EntityId> bodies;
-    for (std::size_t body = 0; body <= PresentationLeans::kMostBodies; ++body)
-    {
-        const EntityId entity = world.CreateEntity();
-        const Transform3f pose = At(Vec3d(static_cast<float>(body), 0.0f, 0.0f));
-        world.AddComponent(entity, LocalTransform{ pose });
-        world.AddComponent(entity, WorldTransform{ pose });
-        world.AddComponent(entity, WorldTransformHistory{});
-        bodies.push_back(entity);
-    }
+    const std::vector<EntityId> bodies = AddDrawnBodies(world, PresentationLeans::kMostBodies + 1);
     traveller.Tick();
-    const auto cross = [&](EntityId body) {
-        const Vec3d at = std::as_const(world).TryGet<LocalTransform>(body)->Value.Position;
-        ASSERT_EQ(RelocateEntity(world, body,
-                                 { .Mapping = mapping, .PoseMapping = PoseMappingAbout(mapping, at, 0.0f) })
-                      .Outcome,
-                  RelocationOutcome::Relocated);
-    };
-    const auto leans = [&](EntityId body) {
-        return !std::as_const(world).TryGet<WorldTransformHistory>(body)->Lean.IsSettled();
-    };
     const EntityId last = bodies.back();
     for (const EntityId body : bodies)
-        cross(body);
+        RelocateStandingUp(world, body, mapping);
     traveller.Tick();
     traveller.RightBody(0.5);
     ClearFrameRelocations(world);
@@ -468,8 +440,8 @@ TEST(BodyRighting, PastTheMostBodiesOneStandsUprightCountedAndLoggedOnceAtEachEn
     const PresentationLeans& followed = std::as_const(world).GetResource<PresentationLeans>();
     EXPECT_EQ(followed.FollowerCount(), PresentationLeans::kMostBodies);
     EXPECT_EQ(followed.Refused(), 1u);
-    EXPECT_TRUE(leans(bodies[PresentationLeans::kMostBodies - 1])) << "the last there is room for";
-    EXPECT_FALSE(leans(last));
+    EXPECT_TRUE(HasLean(world, bodies[PresentationLeans::kMostBodies - 1])) << "the last there is room for";
+    EXPECT_FALSE(HasLean(world, last));
     EXPECT_TRUE(SameBits(PresentationPoseOf(world, last, 0.5), PlacedPoseOf(world, last, 0.5)));
     EXPECT_EQ(logged.Warnings().size(), 1u);
 
@@ -479,11 +451,60 @@ TEST(BodyRighting, PastTheMostBodiesOneStandsUprightCountedAndLoggedOnceAtEachEn
     EXPECT_EQ(logged.Warnings().size(), 2u);
 
     world.DestroyEntity(bodies.front());
-    cross(last);
+    RelocateStandingUp(world, last, mapping);
     traveller.Tick();
     traveller.RightBody(0.5);
-    EXPECT_TRUE(leans(last)) << "room again once another is gone";
+    EXPECT_TRUE(HasLean(world, last)) << "room again once another is gone";
     EXPECT_TRUE(std::ranges::equal(followed.DrawnLeaning(), std::span(bodies).subspan(1)))
         << "in the order they were followed";
     EXPECT_EQ(followed.Refused(), 1u);
+}
+
+TEST(BodyRighting, ABodyAndItsPartsLeanTogetherOrNotAtAll)
+{
+    for (const std::size_t roomLeft : { 2u, 1u })
+    {
+        SCOPED_TRACE(roomLeft);
+        Traveller traveller(FloorToWall(), kAim, 5.0f);
+        World& world = traveller.Entities();
+        const Transform3f mapping = traveller.Door().AToB;
+        const EntityId pack = HangOn(world, traveller.Pawn, At(Vec3d(0.0f, 0.4f, 0.3f)));
+        world.AddComponent(pack, WorldTransformHistory{});
+        const std::size_t others = PresentationLeans::kMostBodies - roomLeft;
+        const std::vector<EntityId> bodies = AddDrawnBodies(world, others);
+        traveller.Tick();
+        for (const EntityId body : bodies)
+            RelocateStandingUp(world, body, mapping);
+        traveller.TickThrough(mapping, 0.5f);
+        traveller.RightBody(0.75);
+
+        const bool bothFit = roomLeft == 2;
+        EXPECT_EQ(HasLean(world, traveller.Pawn), bothFit);
+        EXPECT_EQ(HasLean(world, pack), bothFit);
+        const PresentationLeans& followed = std::as_const(world).GetResource<PresentationLeans>();
+        EXPECT_EQ(followed.FollowerCount(), bothFit ? PresentationLeans::kMostBodies : others);
+        EXPECT_EQ(followed.Refused(), bothFit ? 0u : 2u) << "each that stood at once";
+    }
+}
+
+TEST(BodyRighting, ALeaningBodyThatCrossesAgainWithAPartThereIsNoRoomForStandsWithIt)
+{
+    LeaningTraveller traveller;
+    World& world = traveller.Entities();
+    const Transform3f mapping = Aperture(Vec3d(7.0f, 3.0f, -2.0f), 70.0f, 25.0f, 15.0f);
+    const std::vector<EntityId> bodies = AddDrawnBodies(world, PresentationLeans::kMostBodies - 1);
+    const EntityId pack = HangOn(world, traveller.Pawn, At(Vec3d(0.0f, 0.4f, 0.3f)));
+    world.AddComponent(pack, WorldTransformHistory{});
+    traveller.Tick();
+    (void)traveller.Draw(0.5);
+    for (const EntityId body : bodies)
+        RelocateStandingUp(world, body, mapping);
+    ASSERT_TRUE(HasLean(world, traveller.Pawn));
+    traveller.TickThrough(mapping, 0.0f);
+    traveller.RightBody(0.5);
+
+    EXPECT_FALSE(HasLean(world, traveller.Pawn));
+    EXPECT_TRUE(SameBits(Drawn(traveller, 0.5), Placed(traveller, 0.5)));
+    EXPECT_FALSE(HasLean(world, pack));
+    EXPECT_EQ(FollowerCount(traveller), bodies.size());
 }
