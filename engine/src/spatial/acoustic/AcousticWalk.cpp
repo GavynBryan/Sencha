@@ -1,0 +1,319 @@
+#include <spatial/acoustic/AcousticWalk.h>
+
+#include <spatial/acoustic/ZoneAcoustics.h>
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <utility>
+
+namespace
+{
+// What a turn costs, for each unit of 1 - cos(angle): one for a right angle, two for doubling back.
+// Estimates nobody has listened to.
+constexpr AcousticLoss kLossPerTurn{ .Decibels = 5.0f, .HighDecibels = 12.0f };
+// Square metres from which an opening lets everything round its edge.
+constexpr float kWideOpening = 4.0f;
+// How much farther a route seems for each decibel it loses, so a short way through a slit can be
+// worse than a long one through doorways.
+constexpr float kMetresPerDecibel = 1.0f;
+// A turn close to where the sound starts or ends takes less: this many metres each way takes all.
+constexpr float kFullTurn = 0.5f;
+// Metres past an opening's plane where something counted before it is standing in it.
+constexpr float kInOpening = 1.0f;
+constexpr float kNoDistance = 1.0e-4f;
+constexpr std::uint32_t kNoWay = UINT32_MAX;
+
+float CostOf(float metres, const AcousticLoss& loss)
+{
+    return metres + loss.Decibels * kMetresPerDecibel;
+}
+
+// A narrow opening only takes from what has to turn in it: what goes straight through is whole.
+AcousticLoss TurnLoss(float turn, float area)
+{
+    const float narrow = 10.0f * std::log10(kWideOpening / std::clamp(area, 0.01f, kWideOpening));
+    const float squeezed = narrow * std::min(turn, 1.0f);
+    return { kLossPerTurn.Decibels * turn + squeezed, kLossPerTurn.HighDecibels * turn + squeezed };
+}
+
+bool StandsPast(const ApertureFrame& frame, const Vec3d& position, float side)
+{
+    const float past = ApertureSignedDistance(frame, position) * side;
+    return past > 0.0f && past < kInOpening && InsideApertureRectangle(frame, ApertureCoordinates(frame, position));
+}
+
+// Where the shortest way from one position to the other touches the aperture's plane, held to its
+// rectangle. Both may be on one side of it. Who stands in it already is not sent back to the plane.
+Vec3d CrossingBetween(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to)
+{
+    if (StandsPast(frame, from, 1.0f))
+        return from;
+    if (StandsPast(frame, to, -1.0f))
+        return to;
+    const float before = std::abs(ApertureSignedDistance(frame, from));
+    const float after = std::abs(ApertureSignedDistance(frame, to));
+    const float along = before + after > kNoDistance ? before / (before + after) : 0.5f;
+    return NearestPointInAperture(frame, Vec3d::Lerp(from, to, along));
+}
+
+Vec3d HeadingOr(const Vec3d& from, const Vec3d& to, const Vec3d& otherwise)
+{
+    const Vec3d between = to - from;
+    const float metres = between.Magnitude();
+    return metres > kNoDistance ? between / metres : otherwise;
+}
+} // namespace
+
+void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
+{
+    const bool stale = IsStale(zones, position);
+    Standing = position;
+    if (!stale)
+        return;
+    Zones = &zones;
+    ZonesVersion = zones.Version();
+    WalkedFrom = position;
+    NumberPlaces();
+    FindPlaces(position, Roots);
+    WalkOut();
+}
+
+bool AcousticWalk::IsStale(const AcousticZones& zones, const Vec3d& position)
+{
+    if (Zones != &zones || ZonesVersion != zones.Version() || Vec3d::Distance(position, WalkedFrom) > kStride)
+        return true;
+    FindPlaces(position, PlacesNow);
+    return PlacesNow != Roots;
+}
+
+void AcousticWalk::NumberPlaces()
+{
+    Slots.clear();
+    AcousticPlace places = 0;
+    std::uint32_t ways = 0;
+    for (const auto& [id, loaded] : Zones->All())
+    {
+        Slots.push_back({ .Id = id, .Loaded = &loaded, .FirstPlace = places, .FirstWay = ways });
+        places += static_cast<AcousticPlace>(loaded.Zone.Nodes.size());
+        ways += static_cast<std::uint32_t>(loaded.Ways.size() + loaded.Joins.size());
+    }
+    LegsTo.assign(places, kNoAcousticLeg);
+    std::array<std::uint32_t, kMostRoutes> none;
+    none.fill(kNoWay);
+    FirstWaysBy.assign(ways, none);
+}
+
+void AcousticWalk::FindPlaces(const Vec3d& position, std::vector<AcousticPlace>& places) const
+{
+    places.clear();
+    for (const ZoneInWalk& zone : Slots)
+        if (const std::uint32_t node = FindAcousticNode(zone.Loaded->Zone, position); node != kNoAcousticNode)
+            places.push_back(zone.FirstPlace + node);
+    if (places.empty())
+        FindPlaceBeside(position, places);
+}
+
+void AcousticWalk::FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const
+{
+    float nearest = std::numeric_limits<float>::max();
+    for (const ZoneInWalk& zone : Slots)
+    {
+        const AcousticAirPoint air = FindNearestAir(zone.Loaded->Zone, position);
+        const float distance = Vec3d::SqrDistance(position, air.Position);
+        if (air.Node == kNoAcousticNode || distance >= nearest)
+            continue;
+        nearest = distance;
+        places.assign(1, zone.FirstPlace + air.Node);
+    }
+}
+
+template <typename Visit>
+void AcousticWalk::VisitWaysOut(AcousticPlace place, const Visit& visit) const
+{
+    const ZoneInWalk& zone = *std::prev(std::ranges::upper_bound(Slots, place, {}, &ZoneInWalk::FirstPlace));
+    const std::uint32_t node = place - zone.FirstPlace;
+    const AcousticWays& ways = zone.Loaded->Ways;
+    for (const AcousticWay& way : WaysFrom(ways, node))
+        visit(way, zone.FirstWay + static_cast<std::uint32_t>(&way - ways.data()), zone.FirstPlace + way.To);
+    const AcousticWays& joins = zone.Loaded->Joins;
+    const std::uint32_t firstJoin = zone.FirstWay + static_cast<std::uint32_t>(ways.size());
+    for (const AcousticWay& way : WaysFrom(joins, node))
+    {
+        const auto beyond = std::ranges::lower_bound(Slots, way.ToZone, {}, &ZoneInWalk::Id);
+        visit(way, firstJoin + static_cast<std::uint32_t>(&way - joins.data()), beyond->FirstPlace + way.To);
+    }
+}
+
+bool AcousticWalk::IsLater(const Candidate& a, const Candidate& b)
+{
+    return std::pair(a.Cost, a.Leg) > std::pair(b.Cost, b.Leg);
+}
+
+void AcousticWalk::WalkOut()
+{
+    Legs.clear();
+    Queue.clear();
+    PlacesReached = 0;
+    Stopped = Reach::Everywhere;
+    for (const AcousticPlace root : Roots)
+        SetOut(root);
+    while (!Queue.empty())
+    {
+        std::ranges::pop_heap(Queue, IsLater);
+        const std::uint32_t leg = Queue.back().Leg;
+        Queue.pop_back();
+        if (LegsTo[Legs[leg].To] == kNoAcousticLeg && PlacesReached == kMostNodes)
+        {
+            Stopped = Reach::MostNodes;
+            return;
+        }
+        if (Settle(leg))
+            GoOn(leg);
+    }
+}
+
+void AcousticWalk::SetOut(AcousticPlace root)
+{
+    VisitWaysOut(root, [&](const AcousticWay& way, std::uint32_t number, AcousticPlace to)
+    {
+        Leg leg;
+        leg.Way = &way;
+        leg.WayNumber = number;
+        leg.FirstWay = number;
+        leg.To = to;
+        leg.FirstPoint = WalkedFrom;
+        leg.Start = WalkedFrom;
+        Offer(leg);
+    });
+}
+
+void AcousticWalk::GoOn(std::uint32_t index)
+{
+    // Offer adds to Legs, so nothing may point into it.
+    const Leg through = Legs[index];
+    VisitWaysOut(through.To, [&](const AcousticWay& way, std::uint32_t number, AcousticPlace to)
+    {
+        if (way.Frame.Origin == through.Way->Frame.Origin && way.Area == through.Way->Area)
+            return;
+        const Passed passed = PassToward(through, NearestPointInAperture(way.Frame, through.Start));
+        Leg leg;
+        leg.Way = &way;
+        leg.WayNumber = number;
+        leg.Before = index;
+        leg.FirstWay = through.FirstWay;
+        leg.To = to;
+        leg.FirstPoint = through.Before == kNoAcousticLeg ? passed.Position : through.FirstPoint;
+        leg.Start = passed.Position;
+        leg.Heading = passed.Heading;
+        leg.Metres = passed.Metres;
+        leg.Loss = passed.Loss;
+        Offer(leg);
+    });
+}
+
+void AcousticWalk::Offer(const Leg& leg)
+{
+    const auto& firstWays = FirstWaysBy[leg.WayNumber];
+    if (firstWays.back() != kNoWay || std::ranges::find(firstWays, leg.FirstWay) != firstWays.end()
+        || std::ranges::find(Roots, leg.To) != Roots.end())
+        return;
+    const float metres = leg.Metres + Vec3d::Distance(leg.Start, NearestPointInAperture(leg.Way->Frame, leg.Start));
+    if (metres > kMostMetres)
+    {
+        Stopped = Reach::MostMetres;
+        return;
+    }
+    Queue.push_back({ .Cost = CostOf(metres, leg.Loss), .Leg = static_cast<std::uint32_t>(Legs.size()) });
+    std::ranges::push_heap(Queue, IsLater);
+    Legs.push_back(leg);
+}
+
+bool AcousticWalk::Settle(std::uint32_t index)
+{
+    Leg& leg = Legs[index];
+    for (std::uint32_t& firstWay : FirstWaysBy[leg.WayNumber])
+    {
+        if (firstWay == leg.FirstWay)
+            return false;
+        if (firstWay != kNoWay)
+            continue;
+        firstWay = leg.FirstWay;
+        PlacesReached += LegsTo[leg.To] == kNoAcousticLeg ? 1u : 0u;
+        leg.NextTo = LegsTo[leg.To];
+        LegsTo[leg.To] = index;
+        return true;
+    }
+    return false;
+}
+
+AcousticWalk::Passed AcousticWalk::PassToward(const Leg& leg, const Vec3d& next)
+{
+    Passed passed;
+    passed.Position = CrossingBetween(leg.Way->Frame, leg.Start, next);
+    passed.Heading = HeadingOr(leg.Start, passed.Position, leg.Heading);
+    const Vec3d onward = HeadingOr(passed.Position, next, passed.Heading);
+    const float before = Vec3d::Distance(leg.Start, passed.Position);
+    const float after = Vec3d::Distance(passed.Position, next);
+    const float whole = std::min(before / kFullTurn, 1.0f) * std::min(after / kFullTurn, 1.0f);
+    const float turn = whole * std::max(0.0f, 1.0f - passed.Heading.Dot(onward));
+    passed.Metres = leg.Metres + before;
+    passed.Loss = leg.Loss + TurnLoss(turn, leg.Way->Area);
+    return passed;
+}
+
+AcousticRoute AcousticWalk::RouteBy(std::uint32_t index, const Vec3d& position) const
+{
+    Leg leg = Legs[index];
+    const bool turnsOnce = leg.Before == kNoAcousticLeg;
+    if (turnsOnce)
+        leg.Start = Standing;
+    const Passed passed = PassToward(leg, position);
+    AcousticRoute route;
+    route.FirstPoint = turnsOnce ? passed.Position : leg.FirstPoint;
+    route.LastPoint = passed.Position;
+    route.LastLeg = index;
+    route.Loss = passed.Loss;
+    route.Metres = passed.Metres + Vec3d::Distance(passed.Position, position);
+    if (!turnsOnce)
+        route.Metres += Vec3d::Distance(Standing, leg.FirstPoint) - Vec3d::Distance(WalkedFrom, leg.FirstPoint);
+    return route;
+}
+
+std::span<const AcousticRoute> AcousticWalk::RoutesTo(const Vec3d& position, std::span<const AcousticPlace> places)
+{
+    Routes.clear();
+    const auto cost = [](const AcousticRoute& route) { return CostOf(route.Metres, route.Loss); };
+    for (const AcousticPlace place : places)
+        for (std::uint32_t leg = LegsTo[place]; leg != kNoAcousticLeg; leg = Legs[leg].NextTo)
+        {
+            const AcousticRoute route = RouteBy(leg, position);
+            const auto sameStart = std::ranges::find(Routes, Legs[leg].FirstWay,
+                                                     [this](const AcousticRoute& kept) { return Legs[kept.LastLeg].FirstWay; });
+            if (sameStart == Routes.end())
+                Routes.push_back(route);
+            else if (cost(route) < cost(*sameStart))
+                *sameStart = route;
+        }
+    std::ranges::stable_sort(Routes, {}, cost);
+    Routes.resize(std::min(Routes.size(), kMostRoutes));
+    return Routes;
+}
+
+void AcousticWalk::AppendTurns(const AcousticRoute& route, std::vector<AcousticTurn>& turns) const
+{
+    const std::size_t first = turns.size();
+    AcousticLoss after = route.Loss;
+    Vec3d at = route.LastPoint;
+    for (std::uint32_t index = route.LastLeg; index != kNoAcousticLeg; index = Legs[index].Before)
+    {
+        const Leg& leg = Legs[index];
+        turns.push_back({ .Position = at,
+                          .Loss = { after.Decibels - leg.Loss.Decibels, after.HighDecibels - leg.Loss.HighDecibels },
+                          .Area = leg.Way->Area });
+        after = leg.Loss;
+        at = leg.Start;
+    }
+    std::reverse(turns.begin() + static_cast<std::ptrdiff_t>(first), turns.end());
+}

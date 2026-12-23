@@ -1,0 +1,164 @@
+#pragma once
+
+#include <math/Vec.h>
+#include <spatial/acoustic/AcousticWay.h>
+#include <zone/ZoneId.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+class AcousticZones;
+struct LoadedAcousticZone;
+
+// How much quieter something becomes. The highs are what is left sounding dull.
+struct AcousticLoss
+{
+    float Decibels = 0.0f;
+    float HighDecibels = 0.0f;
+
+    friend AcousticLoss operator+(const AcousticLoss& a, const AcousticLoss& b)
+    {
+        return { a.Decibels + b.Decibels, a.HighDecibels + b.HighDecibels };
+    }
+};
+
+inline constexpr std::uint32_t kNoAcousticLeg = UINT32_MAX;
+
+// A way sound comes from one position to another, round corners.
+struct AcousticRoute
+{
+    float Metres = 0.0f;
+    AcousticLoss Loss;
+    Vec3d FirstPoint;  // where it first turns, seen from the walk's position
+    Vec3d LastPoint;   // where it last turns, seen from the other end
+    std::uint32_t LastLeg = kNoAcousticLeg;
+};
+
+// One turn of a route, at an opening.
+struct AcousticTurn
+{
+    Vec3d Position;
+    AcousticLoss Loss;
+    float Area = 0.0f;  // square metres open there
+};
+
+// A node, counted over every zone attached.
+using AcousticPlace = std::uint32_t;
+
+// Where the air within reach of one position leads, so that any number of other positions can be
+// asked about. It walks again only when the position has moved far enough to matter or a zone has
+// come or gone. One thread at a time.
+class AcousticWalk
+{
+public:
+    static constexpr float kMostMetres = 150.0f;
+    static constexpr std::uint32_t kMostNodes = 1024;
+    // Metres the position may move before the walk is made again.
+    static constexpr float kStride = 0.5f;
+    // Routes that leave the first node by different openings are heard apart, up to this many.
+    static constexpr std::size_t kMostRoutes = 3;
+
+    enum class Reach : std::uint8_t
+    {
+        Everywhere,
+        MostMetres,  // some nodes are farther than kMostMetres
+        MostNodes,   // and some were left when kMostNodes had been reached
+    };
+
+    // `zones` is only read, and must be the one given last until the next call.
+    void StandAt(const AcousticZones& zones, const Vec3d& position);
+
+    [[nodiscard]] const AcousticZones& WalkedZones() const { return *Zones; }
+    [[nodiscard]] const Vec3d& Position() const { return Standing; }
+    // The nodes the position is in: more than one where zones overlap. Just inside something solid it
+    // is the nearest one, and deeper in there is none.
+    [[nodiscard]] std::span<const AcousticPlace> Places() const { return Roots; }
+    [[nodiscard]] Reach Reached() const { return Stopped; }
+    [[nodiscard]] std::size_t LegCount() const { return Legs.size(); }
+
+    // As Places, for any position.
+    void FindPlaces(const Vec3d& position, std::vector<AcousticPlace>& places) const;
+
+    // The routes to `position` in `places`, the shortest first; none to a place of the walk's own.
+    // Good until the next StandAt.
+    [[nodiscard]] std::span<const AcousticRoute> RoutesTo(const Vec3d& position, std::span<const AcousticPlace> places);
+
+    // The turns of a route RoutesTo gave, from the walk's end to the other.
+    void AppendTurns(const AcousticRoute& route, std::vector<AcousticTurn>& turns) const;
+
+private:
+    struct ZoneInWalk
+    {
+        ZoneId Id;
+        const LoadedAcousticZone* Loaded = nullptr;
+        AcousticPlace FirstPlace = 0;
+        std::uint32_t FirstWay = 0;
+    };
+
+    // A stretch of the walk that ends by passing through Way. Where it passes is settled by what
+    // comes after, so it holds what is known before that.
+    struct Leg
+    {
+        const AcousticWay* Way = nullptr;
+        std::uint32_t WayNumber = 0;
+        std::uint32_t Before = kNoAcousticLeg;
+        std::uint32_t FirstWay = 0;  // the way number the route left the first node by
+        AcousticPlace To = 0;
+        std::uint32_t NextTo = kNoAcousticLeg;  // another leg that ends in the same place
+        Vec3d FirstPoint;  // where the route first turned; Start itself while it has not
+        Vec3d Start;
+        Vec3d Heading = Vec3d::Zero();  // of the sound at Start; zero where the walk begins
+        float Metres = 0.0f;            // to Start
+        AcousticLoss Loss;              // to Start
+    };
+
+    // A leg once it is known where the sound goes next.
+    struct Passed
+    {
+        Vec3d Position;
+        Vec3d Heading;
+        float Metres = 0.0f;
+        AcousticLoss Loss;
+    };
+
+    struct Candidate
+    {
+        float Cost = 0.0f;
+        std::uint32_t Leg = 0;
+    };
+
+    [[nodiscard]] static bool IsLater(const Candidate& a, const Candidate& b);
+    [[nodiscard]] static Passed PassToward(const Leg& leg, const Vec3d& next);
+    [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position);
+    void FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const;
+    void NumberPlaces();
+    void WalkOut();
+    void SetOut(AcousticPlace root);
+    void GoOn(std::uint32_t leg);
+    void Offer(const Leg& leg);
+    // Whether the leg is worth going on from: false when the way has as many as it keeps.
+    [[nodiscard]] bool Settle(std::uint32_t leg);
+    template <typename Visit>
+    void VisitWaysOut(AcousticPlace place, const Visit& visit) const;
+    [[nodiscard]] AcousticRoute RouteBy(std::uint32_t leg, const Vec3d& position) const;
+
+    const AcousticZones* Zones = nullptr;
+    std::uint64_t ZonesVersion = 0;
+    Vec3d Standing;
+    Vec3d WalkedFrom;
+    Reach Stopped = Reach::Everywhere;
+
+    std::vector<ZoneInWalk> Slots;  // in order of Id
+    std::vector<AcousticPlace> Roots;
+    std::vector<Leg> Legs;
+    std::vector<Candidate> Queue;
+    std::vector<std::uint32_t> LegsTo;  // for each place, the first leg that ends in it
+    std::vector<std::array<std::uint32_t, kMostRoutes>> FirstWaysBy;  // for each way, those of the legs through it
+    std::uint32_t PlacesReached = 0;
+
+    std::vector<AcousticPlace> PlacesNow;
+    std::vector<AcousticRoute> Routes;
+};
