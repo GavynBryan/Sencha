@@ -44,18 +44,19 @@ namespace
     {
         const auto [low, high] = std::ranges::minmax(polygon, {}, [axis](const Corner& corner) { return corner.At[axis]; });
         const auto last = static_cast<std::int64_t>(std::ceil((high.At[axis] - kOnLine) / cell));
-        Polygon part;
+        Polygon strip;
+        Polygon rest;
         for (auto line = static_cast<std::int64_t>(std::floor((low.At[axis] + kOnLine) / cell)) + 1;
              line < last && !polygon.empty(); ++line)
         {
             const float at = static_cast<float>(line) * cell;
             const auto below = [&](const Corner& corner) { return at - corner.At[axis]; };
             const auto above = [&](const Corner& corner) { return corner.At[axis] - at; };
-            const auto meet = [&](const Corner& a, const Corner& b, float, float) { return MeetLine(a, b, axis, at); };
-            ClipConvexPolygonWithoutSliversInto(polygon, below, kOnLine, meet, part);
-            visit(part);
-            ClipConvexPolygonWithoutSliversInto(polygon, above, kOnLine, meet, part);
-            polygon.swap(part);
+            const auto onLine = [&](const Corner& a, const Corner& b, float, float) { return MeetLine(a, b, axis, at); };
+            ClipConvexPolygonWithoutSliversInto(polygon, below, kOnLine, onLine, strip);
+            visit(strip);
+            ClipConvexPolygonWithoutSliversInto(polygon, above, kOnLine, onLine, rest);
+            polygon.swap(rest);
         }
         visit(polygon);
     }

@@ -164,6 +164,18 @@ TEST(DecalClip, ASurfaceTurnedPastTheAngleIsLeftOut)
     EXPECT_FALSE(takes(2.0f * kRightAngle, 2.0f * kRightAngle)) << "the far side of a wall";
 }
 
+TEST(DecalClip, TheAngleIsMeasuredOnTheSurfaceAsItIsPlaced)
+{
+    // Leans 45 degrees back as authored, and 76 once stretched four times along its depth.
+    Mesh slope;
+    slope.AddQuad({ Vec3d(-1, -1, 1), Vec3d(1, -1, 1), Vec3d(1, 1, -1), Vec3d(-1, 1, -1) });
+    const DecalBox box{ .Size = Vec3d(1, 1, 20) };
+    EXPECT_FALSE(ClipToDecalBox(slope.AtOrigin(), box).Indices.empty());
+
+    const Transform3f stretched(Vec3d::Zero(), Quatf::Identity(), Vec3d(1, 1, 4));
+    EXPECT_TRUE(ClipToDecalBox(slope.PlacedAt(stretched), box).Indices.empty());
+}
+
 TEST(DecalClip, ABoxThatTouchesNothingGivesNothing)
 {
     const Mesh wall = Wall(1.0f);

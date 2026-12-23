@@ -106,6 +106,8 @@ there was last drawn by the newest frame already begun, which is what the stamp 
   Opacity scales colour coverage and glow alike, or a fading scorch would keep glowing.
 - **Indices** in a slot are already offset to it; the draw submitter does not change.
 - **Too much for one slot:** a section spills into further slots, up to the mark's four.
+  The packer shares corners that are equal bit for bit, as neighbours' cut corners are, or a
+  slot's vertices run out at half its triangles.
 - **One over another** means the same receiver, with centres nearer than half the smaller
   mark's width. It counts marks, not pieces.
 - **`ClipToDecalBox`** takes the texture rectangle to map to, which is how a picture is chosen

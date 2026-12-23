@@ -43,5 +43,6 @@ struct DecalGeometry
 
 // The parts of the surface's triangles inside the box, in the surface's own space, where they lie
 // exactly on it. They keep its normals and lightmap coordinates, and take the picture's texture
-// coordinates and tangents. A face edge-on to the box or turned away from it is always left out.
+// coordinates and tangents. A face edge-on to the box or turned away from it is left out, whatever the
+// largest facing angle.
 [[nodiscard]] DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box);

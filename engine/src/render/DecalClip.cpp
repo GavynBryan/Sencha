@@ -14,6 +14,9 @@ namespace
     // Metres. A corner this near a side of the box is on it.
     constexpr float kOnBoxSide = 1.0e-4f;
 
+    // A triangle gains at most one corner from each of the box's six sides.
+    constexpr std::size_t kMostCorners = 3 + 6;
+
     struct DecalCorner
     {
         StaticMeshVertex Vertex;
@@ -29,7 +32,7 @@ namespace
         SurfaceInBox(const Transform3f& surfaceToWorld, const DecalBox& box)
             : Linear(box.Rotation.Conjugate().ToMat3() * surfaceToWorld.ToMat3())
             , Origin(box.Rotation.Conjugate().RotateVector(surfaceToWorld.Position - box.Center))
-            , PictureUp(Linear.Data[1][0], Linear.Data[1][1], Linear.Data[1][2])
+            , PictureUp(Linear.Data[1][0], Linear.Data[1][1], Linear.Data[1][2]) // Linear's second row
             , Handedness(Linear.Determinant() < 0.0f ? -1.0f : 1.0f)
         {
         }
@@ -54,12 +57,12 @@ namespace
     private:
         Mat<3, 3> Linear;
         Vec3d Origin;
-        // The way through the surface's space in which the picture's height grows fastest.
+        // The picture's up, as a direction in the surface's own space.
         Vec3d PictureUp;
         float Handedness;
     };
 
-    bool FacesOutOfBox(const Vec3d& areaNormalInBox, float leastCosine)
+    bool FacesThePicture(const Vec3d& areaNormalInBox, float leastCosine)
     {
         return areaNormalInBox.Z > 0.0f && areaNormalInBox.Z >= leastCosine * areaNormalInBox.Magnitude();
     }
@@ -94,8 +97,8 @@ namespace
         for (int axis = 0; axis < 3; ++axis)
             for (const float side : { -1.0f, 1.0f })
             {
-                const auto inside = [&](const DecalCorner& corner) { return halfSize[axis] - side * corner.InBox[axis]; };
-                ClipConvexPolygonWithoutSliversInto(polygon, inside, kOnBoxSide, MeetBoxSide, scratch);
+                const auto distanceInside = [&](const DecalCorner& corner) { return halfSize[axis] - side * corner.InBox[axis]; };
+                ClipConvexPolygonWithoutSliversInto(polygon, distanceInside, kOnBoxSide, MeetBoxSide, scratch);
                 polygon.swap(scratch);
             }
     }
@@ -132,6 +135,8 @@ DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box)
     DecalGeometry decal;
     DecalPolygon polygon;
     DecalPolygon scratch;
+    polygon.reserve(kMostCorners);
+    scratch.reserve(kMostCorners);
     for (std::size_t first = 0; first + 2 < surface.Indices.size(); first += 3)
     {
         polygon.clear();
@@ -140,7 +145,7 @@ DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box)
             const StaticMeshVertex& vertex = surface.Vertices[index];
             polygon.push_back({ .Vertex = vertex, .InBox = surfaceInBox.PointInBox(vertex.Position) });
         }
-        if (!FacesOutOfBox(surfaceInBox.AreaNormalInBox(polygon), leastCosine))
+        if (!FacesThePicture(surfaceInBox.AreaNormalInBox(polygon), leastCosine))
             continue;
         CutToBoxSides(polygon, box.Size * 0.5f, scratch);
         AppendPolygon(polygon, surfaceInBox, box, decal);
