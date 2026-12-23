@@ -24,14 +24,21 @@
     return EncodeCollisionFile(std::vector<std::byte>{ mark });
 }
 
-[[nodiscard]] inline std::vector<std::byte> ProbeFileOf(std::int32_t priority, std::size_t volumes = 1)
+[[nodiscard]] inline ProbeVolumeRecord ProbeVolumeOf(std::int32_t priority, float cellSize = 1.0f,
+                                                     std::uint32_t stableIndex = 0)
 {
     ProbeVolumeRecord volume;
-    volume.Grid.CellSize = 1.0f;
+    volume.Grid.CellSize = cellSize;
     volume.Grid.DimsX = volume.Grid.DimsY = volume.Grid.DimsZ = 2;
     volume.Priority = priority;
+    volume.StableIndex = stableIndex;
     volume.ShHalf.resize(volume.Grid.PointCount() * kProbeShChannels * kProbeShCoefficients);
-    return EncodeProbeVolumeFile(ProbeVolumeFile{ std::vector(volumes, volume) });
+    return volume;
+}
+
+[[nodiscard]] inline std::vector<std::byte> ProbeFileOf(std::vector<ProbeVolumeRecord> volumes)
+{
+    return EncodeProbeVolumeFile(ProbeVolumeFile{ std::move(volumes) });
 }
 
 [[nodiscard]] inline std::vector<std::byte> NavigationFileOf(std::string profile)

@@ -1,0 +1,155 @@
+# Reflections
+
+Date: 2026-12-23. Status: approved 2026-12-23.
+Scope: metal, polished floors and water that reflect the room they are in.
+
+Written with a second reviewer, whose findings and what became of each are at the end. Code was
+read at `de0d746f8`. Every number marked *est.* is an estimate nobody has measured.
+
+## What a player and a designer get
+
+1. A designer puts a **reflection volume** on a room: a box fitted to its walls.
+2. Everything lit inside it reflects that room. Smooth metal is a mirror of it, rough metal a blur,
+   and a painted or stone floor shows it only when looked along.
+3. The reflection lines up with the walls: the lamp over the pool is seen in the water under it.
+4. Water in the volume reflects the room instead of one flat colour.
+5. A surface in no volume looks exactly as it does today.
+
+**What it cannot do.** Players, enemies, doors and anything else that moves are not in it. A room that
+is not a box reflects slightly out of place, and what stands in the middle of a room worst of all. A
+point light shows only where a lamp mesh glows: its glint is still worked out from the light itself.
+
+## The decision: the running game takes the pictures
+
+When a zone arrives, the renderer draws its volumes' six directions, a few a frame, and blurs them
+into a cube map. Until a volume's cube is ready its surfaces look as they do with no volume.
+
+| Way | Why not |
+|---|---|
+| The cook traces them on the CPU | The bake's triangles carry no texture, material or glow (`TriangleBvh`), and every surface bounces 0.35. A mirror would show a grey room. Giving the cook materials writes the mesh shader a second time |
+| The cook draws them on a GPU | Cooks run without Vulkan, and what they write is hashed and must come out the same on every machine |
+| Reflections found in the finished picture (screen space) | A pool mostly reflects its ceiling, which is off the screen |
+| The room drawn again, mirrored | Costs the opaque pass once more for each flat surface, and serves no other |
+
+It needs no new file and no cook step, and shows the lightmaps, materials and sky the game shows.
+The cost is a few extra views after a zone loads, spread out by a cvar.
+
+## Who owns what
+
+| Thing | Owner |
+|---|---|
+| The box, its priority and where the picture is taken from | `ReflectionVolumeComponent`, beside `IrradianceVolumeComponent` |
+| Which volumes hold a cube, which face is next, what is out of date | `ReflectionCaptureSchedule`, in `render/`. Values in, decisions out, no device |
+| The view of one face | `RenderViewExtraction`, as for every other view, into a record of its own |
+| Leaving out what moves | the mesh extraction, which already walks still and moving meshes apart |
+| Drawing a face, and blurring a finished cube into its slot | `ReflectionCaptureFeature`, in the Offscreen phase after shadows |
+| The cube array and its binding | `LightBindings`, beside the shadow cube pool |
+| Which of two overlapping volumes wins | the CPU, by the order it uploads them in |
+| Reflecting a direction off the box, and how strongly | `reflection_sampling.glsli`, used by the mesh shader and the fluid |
+
+## Settled details
+
+- **Slots are layers of one image**, eight cubes of 128 x 128 with 7 mips. A slot is written between two
+  barriers on the graphics queue, as a point shadow's is, so earlier frames have finished reading it. No slot has
+  to wait for frames to retire, and no descriptor is swapped.
+- **Faces are drawn into one working cube** and blurred into the slot in one go when the sixth is done.
+  A slot therefore holds one whole picture, or the last whole picture, and never five sides of one.
+- **A new cube fades in** over a quarter of a second, by a weight in the volume's record, so metal does not snap
+  when a room's picture is ready.
+- **Faces are drawn the right way round.** The point shadow's face matrices mirror what they draw, which its pass
+  undoes by turning culling about. The mesh pass does not, and would draw a room with its walls missing. A
+  capture uses ordinary views, and the blur turns the picture over.
+- **What a capture draws:** the sky and opaque and decal meshes that stand still. Not particles, not
+  blended surfaces, not views through links, not outlines. Still means no `WorldTransformHistory`, not
+  skinned, and `affects_baked_lighting` on, which a designer already turns off for what moves.
+- **Lights in a capture** are those that stand still, chosen for the volume's place as for any view. A carried
+  torch is not baked into the wall's reflection.
+- **Their shadows** are asked for after every other view has what it wants, so a capture never costs the
+  player's view one. A light still without one is kept if it stands in the box and left out if it does not, since
+  it would shine in through the wall. The room is taken again when that light gets its shadow.
+- **A capture reflects nothing itself.** Metal seen in a mirror is lit but dull.
+- **Strength:** `F0 = mix(0.04, base colour, metallic)` with Schlick's rise towards grazing, times the
+  material's `specular_intensity` and occlusion. The mip is chosen by roughness. In a volume the metallic part
+  of a surface loses its diffuse light, by the same weight, or a mirror would be a mirror painted grey.
+- **The view block** gains 48 bytes a volume: box least and slot, box most and weight, capture place. The
+  count takes a pad. 7680 bytes become 8064 of the 8192 budgeted. It goes before the light images, whose unused tail
+  is not uploaded.
+- **Overlaps** follow the probe volumes' rule: priority, then the smaller, then the lower id. The CPU sorts the
+  records, so a shader takes the first box a point is in. Coverage ends at the box, so fit it to walls and let two
+  rooms' boxes meet in the doorway.
+- **Boxes are not turned.** As with irradiance volumes, the entity's rotation is ignored, and Kyusu draws the
+  box that counts.
+- **Out of date** means the hash of what the picture depends on has changed: the volume; the still lights that
+  reach it, with everything that shapes their light and whether each had its shadow; the lighting settings a view carries
+  (`RenderLightSet`); and which zones are resident within its reach. The hash is taken with the first face. A change
+  during a capture queues the volume again after it, so a flickering lamp cannot starve the later faces. Volumes are
+  retaken in turn. Reloaded materials and textures, and `render.reflections.invalidate`, put every volume out of date.
+- **Views through links** list the volumes of the zones they draw, as they list probe volumes.
+
+## Limits
+
+All go in `docs/renderer/constraints.md` with the ticket that adds them.
+
+| Limit | Default | Past it |
+|---|---|---|
+| Volumes with a cube | 8, fixed: it sizes the image and the view block | those nearest the eye hold them; a holder counts as a quarter nearer, so two do not trade. The rest look as without a volume. Counted, and logged once at each end |
+| Faces drawn a frame | 1, `render.reflections.faces_per_frame` | they wait; six frames and one blur a volume |
+| Memory | 8.4 MiB for the slots, 1 MiB for the working cube, its depth *est.* 0.13 MiB; made with the first volume seen | fixed |
+| Cost of a covered pixel | *est.* 0.1 to 0.2 ms at 1080p on the Intel GPU for a full view; limit 0.3 | the ticket does not merge |
+| Cost of a face | *est.* under 0.5 ms on the Intel GPU | measured; the working cube is smaller if not |
+
+## Tickets
+
+Each is one pull request, passes `docs/code-checks.md` with no complexity entry raised, and lists what it
+removes.
+
+### R1. The CPU says which probe volume wins
+
+- **Done.** `AppendActive` sorts a view's probe volumes by the overlap rule, and `SampleProbeAmbient` takes the first that
+  covers the point.
+- **Removes:** the tie-break loop every lit pixel runs, and the priority, size and id it carries. Every golden exact.
+- **Measured:** the opaque pass on the Intel GPU at 1080p, a full view inside every volume: 2.70 to 2.62 ms with two
+  overlapping volumes, 3.99 to 3.15 ms with eight.
+
+### R2. A volume, and what decides its captures
+
+- `ReflectionVolumeComponent`, its box in Kyusu, and `ReflectionCaptureSchedule` with its tests: nearest eight, the
+  quarter's grace, turn-taking, out of date by each cause, a zone that leaves in the middle, the same answers from
+  the same inputs.
+
+### R3. The picture, sharp
+
+- The cube array in `LightBindings`, `ReflectionCaptureFeature`, still things extracted alone, and a debug view of
+  a volume's cube with goldens.
+- **Removes:** the scene scope `LinkedViewRecorder` builds for itself, now shared, and the second way
+  `LightBindings` clears and parks an image (`CreateDummies` and `ParkDepthImage`).
+
+### R4. The picture, blurred by roughness
+
+- The compute pass from the working cube to a slot's mips, with goldens of the mips.
+
+### R5. Surfaces that reflect
+
+- `reflection_sampling.glsli` in the mesh shader and the fluid; goldens of rough and smooth metal, a floor
+  and water; old goldens exact. Measured on the Intel GPU.
+
+### R6. In Kyusu's viewports
+
+- The same feature over the editor's own scene, so the designer sees it without pressing Play. An edit to a brush
+  or a material in reach puts a volume out of date.
+
+## Review
+
+Two rounds with Gemini, 2026-12-23. The first chose between the ways before seeing this plan and also came to
+capturing in the game. The second read the plan.
+
+| Finding | What became of it |
+|---|---|
+| Slots need the probe volumes' retiring table | withdrawn in round two: one fixed image and a barrier are enough |
+| Point shadow face matrices would cull the walls | taken: ordinary views |
+| Leaving out lights with no shadow leaves a new room black for good | taken: ask last, keep those in the box, retake later |
+| The hash misses ranges, cones and settings; carried lights and restarts thrash it | taken |
+| The record cannot break ties by id | taken: sorted on the CPU, and the probe volumes with it |
+| Three of the first draft's removals removed nothing | taken: replaced or dropped |
+| Shared helpers before there is a second user; the picture ticket too big | taken: R1 is now one that stands alone, and R3 is split |
+| Metal snaps when a cube is ready | taken: it fades in |

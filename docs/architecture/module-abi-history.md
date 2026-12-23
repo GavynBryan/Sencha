@@ -3951,6 +3951,14 @@ it did.
 
 ## v213
 
+**The CPU puts probe volumes in order of precedence.** `VolumePrecedence` (`render/VolumePrecedence.h`) is new.
+`ProbeVolumeSet::AppendActive` appends a view's volumes in that order, and a shader takes the first that covers a point, so
+anything else that calls `RenderLightSet::AddProbeVolume` must add in that order too. `GpuProbeVolume` keeps its size and
+loses the priority, volume and index it carried: `BiasPriority`, `UvwMinVolume` and `UvwMaxStableIndex` are now `Bias`,
+`UvwMin` and `UvwMax`. `MakeGpuProbeVolume` takes only the grid and the slot. No save, wire, scene or cooked format changes.
+
+## v214
+
 **A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
 map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
 hashes each type once. Agents released from a hold together decide at once, as before, and then each at its own time

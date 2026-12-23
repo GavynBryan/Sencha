@@ -26,9 +26,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <functional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,6 +41,18 @@ constexpr ZoneId kNear{ 0xa1 };
 constexpr ZoneId kFar{ 0xa2 };
 constexpr GraphId kGraph{ 0xb1 };
 constexpr std::size_t kInWorldScene = kMaxActiveProbeVolumes - 1;
+constexpr std::size_t kZonesSlot = kInWorldScene;
+
+// In the order they load, so each one's place is its slot. A larger cell makes a larger volume.
+std::vector<ProbeVolumeRecord> VolumesOfTheWorldScene()
+{
+    return {
+        ProbeVolumeOf(0, 2.0f, 5), ProbeVolumeOf(0, 1.0f, 6),  ProbeVolumeOf(2, 2.0f, 0), ProbeVolumeOf(0, 2.0f, 3),
+        ProbeVolumeOf(0, 2.0f, 3), ProbeVolumeOf(-1, 1.0f, 0), ProbeVolumeOf(0, 1.0f, 2),
+    };
+}
+constexpr std::int32_t kPriorityInZones = 1;
+constexpr std::array<std::size_t, kMaxActiveProbeVolumes> kSlotsInPrecedence{ 2, kZonesSlot, 6, 1, 3, 4, 0, 5 };
 
 class ProbeGame final : public Game
 {
@@ -76,7 +90,7 @@ public:
         WorldPartitionManifest world;
         world.Name = "Halls";
         world.Graphs.push_back({ .Id = kGraph, .Name = "Halls" });
-        world.CookedWorldSceneRef = AddScene("world", kInWorldScene);
+        world.CookedWorldSceneRef = AddScene("world", VolumesOfTheWorldScene());
         for (const ZoneId id : { kNear, kFar })
         {
             const std::string name = id == kNear ? "near" : "far";
@@ -86,7 +100,7 @@ public:
             zone.Graph = kGraph;
             zone.SceneRef = "levels/" + name + ".sscene";
             zone.Bounds = Aabb3d::FromMinMax(Vec3d(x, 0, 0), Vec3d(x + 10, 4, 10));
-            zone.CookedSceneRef = AddScene(name, 1);
+            zone.CookedSceneRef = AddScene(name, { ProbeVolumeOf(kPriorityInZones) });
             world.Zones.push_back(zone);
         }
         world.StartZone = kNear;
@@ -125,6 +139,20 @@ public:
         return Probes().ResidentVolumeCount() == kMaxActiveProbeVolumes && Probes().WaitingVolumeCount() == 0;
     }
 
+    [[nodiscard]] std::vector<std::size_t> SlotsInOrderAt(ZoneId zone)
+    {
+        StoragePartitionSet partitions;
+        partitions.Add(PersistentStoragePartition);
+        partitions.Add(GetEngine().World().FindZone(zone)->Partition);
+        RenderLightSet lights;
+        Probes().AppendActive(partitions, lights);
+
+        std::vector<std::size_t> slots;
+        for (const GpuProbeVolume& volume : std::span(lights.ProbeVolumes, lights.ProbeVolumeCount))
+            slots.push_back(static_cast<std::size_t>(volume.ScaleChannelBase.W) / kProbeVolumeChannelCount);
+        return slots;
+    }
+
     std::atomic<int> ValidationErrors{ 0 };
     std::size_t Finished = 0;
     std::size_t MostWaiting = 0;
@@ -161,10 +189,10 @@ private:
         EXPECT_TRUE(GetEngine().Content().Assets().Registry.Register(InMemory(ref, std::move(bytes)))) << ref.Path;
     }
 
-    AssetRef AddScene(const std::string& name, std::size_t volumes)
+    AssetRef AddScene(const std::string& name, std::vector<ProbeVolumeRecord> volumes)
     {
         const AssetRef probes = RefByPath(AssetType::ProbeVolume, "asset://levels/" + name + ".sprobe");
-        Add(probes, ProbeFileOf(0, volumes));
+        Add(probes, ProbeFileOf(std::move(volumes)));
         SmapContents contents;
         contents.Sidecars.Probes = probes;
         std::vector<std::byte> bytes;
@@ -200,7 +228,13 @@ TEST(WorldProbeResidency, AVolumeThatFindsEverySlotTakenGetsTheNextOneFreed)
               EXPECT_EQ(game.Probes().ResidentVolumeCount(), kInWorldScene) << "the world scene's come with it";
           },
           settledAt(kNear) },
-        { "stream", [](ProbeGame& game) { EXPECT_TRUE(game.Level().FocusZone(kFar).Succeeded()); }, settledAt(kFar) },
+        { "stream",
+          [](ProbeGame& game) {
+              EXPECT_TRUE(std::ranges::equal(game.SlotsInOrderAt(kNear), kSlotsInPrecedence))
+                  << testing::PrintToString(game.SlotsInOrderAt(kNear));
+              EXPECT_TRUE(game.Level().FocusZone(kFar).Succeeded());
+          },
+          settledAt(kFar) },
         { "reload",
           [](ProbeGame& game) {
               EXPECT_EQ(game.GetEngine().LevelChanges().Request(
