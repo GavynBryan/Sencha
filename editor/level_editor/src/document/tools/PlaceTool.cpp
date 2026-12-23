@@ -178,7 +178,10 @@ std::vector<PropertyNode> PlaceTool::Parameters(const ToolContext&) const
     return { NumberProperty("yaw", "Yaw", std::round(ToDegrees(RestingYaw)), 0.0, 359.0, 1.0,
                             "Degrees the next placement turns about its up axis; dragging from the spot turns it"),
              ChoiceProperty("turn_step", "Turn step", kTurnSteps, TurnStep,
-                            "Degrees a drag turns by between stops while snapping is on") };
+                            "Degrees a drag turns by between stops while snapping is on"),
+             ToggleProperty("align_to_surface", "Align to surface", Stance == PlacementStance::OutFromSurface,
+                            "Stands it out from the wall, ceiling or slope under the pointer. Off, it stands upright "
+                            "on everything") };
 }
 
 PropertyEditResult PlaceTool::SetParameter(ToolContext& ctx, std::string_view key, std::string_view value)
@@ -198,6 +201,14 @@ PropertyEditResult PlaceTool::SetParameter(ToolContext& ctx, std::string_view ke
         if (!choice.has_value())
             return PropertyEditResult::Refused;
         TurnStep = *choice;
+        return PropertyEditResult::Applied;
+    }
+    if (key == "align_to_surface")
+    {
+        const std::optional<bool> on = ParseToggle(value);
+        if (!on.has_value())
+            return PropertyEditResult::Refused;
+        Stance = *on ? PlacementStance::OutFromSurface : PlacementStance::Upright;
         return PropertyEditResult::Applied;
     }
     return PropertyEditResult::Gone;

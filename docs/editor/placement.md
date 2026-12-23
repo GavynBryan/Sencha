@@ -13,6 +13,7 @@ views show before the placement is made is exactly what making it writes.
 | What is under the pointer | `PickingService` (brush surface, body, grid point) | `viewport/Picking.h` |
 | Where a placement belongs, and on what | `PlacementLandingAt`, `ResolvePlacementSite` | `document/placement/PlacementResolver.h` |
 | The frame it turns in | `PlacementSite`, `PlacementTransform` | `document/placement/PlacementSite.h` |
+| Aiming a subject where the pointer lands it | `AimPlacementAt` | `document/interactions/PlacementAiming.h` |
 | Facing the pointer | `PlacementTurn::FacingToward` | `document/placement/PlacementTurn.h` |
 | The one pending placement | `PlacementSession` | `document/placement/PlacementSession.h` |
 | Whether the document takes it | `PlacementRefusal` | `document/placement/PlacementCommand.h` |
@@ -22,11 +23,12 @@ views show before the placement is made is exactly what making it writes.
 | Its ghost | `PlacementGhost`, `SceneSourceStage` | `render/` |
 
 Picking only finds hits. Deciding where a placement belongs given those hits
-is the resolver's: today, the nearest surface and otherwise the grid,
-standing upright. On a surface it snaps across the surface at the surface's
-own height, on the same lattice as the working grid (`GridThrough`, which the
-brush tool's surface-rest creation uses too), so a placement on a raised
-floor lands on grid lines just as one on the ground does.
+is the resolver's: the nearest surface and otherwise the grid, standing upright
+unless the card says to [align to the surface](#aligning-to-the-surface). On a
+surface it snaps across the surface at the surface's own height, on the same
+lattice as the working grid (`GridThrough`, which the brush tool's surface-rest
+creation uses too), so a placement on a raised floor lands on grid lines just as
+one on the ground does.
 
 An entity's collider nearer than the surface is landed on instead, by its real
 shape and where the pointer meets it. A dynamic body moves, so it is met exactly
@@ -132,11 +134,37 @@ off, it is free. A committed turn's yaw becomes the tool's resting yaw, so the
 next placement starts facing the same way; a cancelled one turns back.
 
 `PlacementSite` carries its own up and yaw-zero facing, and the transform is
-the frame's rotation turned about up. Sites are upright today. Standing on a
-surface's normal (`SiteOnPlane`, the card's planned "align to surface") gives
-the turn a different plane and nothing else; the frame falls back from world
-forward to world right when forward runs along the normal, so it depends on
-the normal alone.
+the frame's rotation turned about up. A site standing out from a surface has
+the surface's normal as its up, so the turn is about that normal and in the
+surface's plane, by the same code.
+
+## Aligning to the surface
+
+The Entity card's **Align to surface** (`PlacementStance`) stands a placement
+out from the surface under the pointer: its local up runs along the normal, so
+a lamp hangs from a ceiling or a wall and a prop leans with a slope. It is off
+until asked for, and the tool remembers it as it does the yaw and the turn step.
+Clicks, turns and carries from the shelf all follow it. The Chain tool has no
+such setting: a chain runs from point to point.
+
+- **What counts as a surface:** a brush, or an entity's collider by its real
+  shape. The grid is none, so over the grid a placement stands upright.
+- **On a slope** it snaps across on the working lattice and is then laid back on
+  the slope. Upright, it stays at the height the pointer met.
+- **Which way it faces** at yaw zero (`SiteOnSurface`) depends on the normal
+  alone, never on the camera or on where the pointer came from:
+
+| Surface | Facing at yaw zero |
+| --- | --- |
+| Floor, ceiling, and slopes up to 45 degrees | world forward, laid onto it |
+| Wall, and slopes past 60 degrees | straight up it |
+| Between | from one to the other, smoothly |
+
+So a flat surface never turns a placement as the pointer crosses it, and a curved
+one turns it gradually. No rule can comb a ball flat, so on a ball two spots
+cannot be smooth, both at a slope between 45 and 60 degrees: above, on its side
+toward world forward, and below, on the side away from it. Around them a
+placement swings round quickly.
 
 ## The ghost is a placement
 
