@@ -114,13 +114,15 @@ active to `AcousticZones::JoinLinks` before each frame. Nothing is authored for 
 ### Behind a world link
 
 An aperture can stand free, on a screen or a pillar, and then someone can be behind it. No sound comes through its back:
-it comes round the edge, at least 8 dB quieter and much duller. Between a listener and a sound that are both behind
-their own ends it turns back twice, and is hardly heard.
+it comes round the edge. Well behind it that is at least 8 dB quieter and much duller, and near an edge less. Between a
+listener and a sound that are both behind their own ends it turns back twice, and is hardly heard.
 
 `CrossWay` (`engine/src/spatial/acoustic/WayCrossing.h`) works that out as if whoever is behind were swung round one side
 of the rectangle, as a door swings on its hinge, until they stand beside it in its plane. They are as far from that side
 as before, and sound turns by as much as they swung. From there it goes as it does for anyone in front. Each of the
-four sides is tried and the loudest counts, so walking round a link never makes a sound jump.
+four sides is tried, also between two in front whose straight line misses the rectangle. The loudest counts, and the
+loudest highs, so walking round a link never makes a sound jump. Walking into its back does: 0.1 m from it you are
+standing in it, and hear what is beyond in full.
 
 It looks no farther than the aperture's own edge. Behind a screen much wider than the aperture a sound is heard a little
 too well.

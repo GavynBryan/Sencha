@@ -13,8 +13,6 @@
 
 namespace
 {
-// A turn takes all it can from this many metres after the sound starts and before it ends.
-constexpr float kFullTurn = 0.5f;
 constexpr std::uint32_t kNoOpening = UINT32_MAX;
 
 std::optional<Vec3d> LinkExitNormalOf(const AcousticWay& way)
@@ -276,16 +274,17 @@ AcousticWalk::Passage AcousticWalk::PassThrough(const AcousticWay& way, const Pa
 {
     // All as seen from before the way, up to the last step.
     const Vec3d end = SeenFromBefore(way, toward);
-    const WayCrossing crossing = CrossWay(way, start.Position, end, start.Heading);
+    const WayCrossing crossing = CrossWay(way, { .From = start.Position,
+                                                 .To = end,
+                                                 .Heading = start.Heading,
+                                                 .MetresBefore = start.Metres,
+                                                 .IsLast = next == Next::End });
     // Metres are counted on from Position in a straight line, which between two who are behind a link is not all of it.
     const float straightOn = Vec3d::Distance(crossing.Position, end);
     Passage passed{ .Position = crossing.Position,
                     .Heading = crossing.Heading,
-                    .Metres = start.Metres + crossing.MetresTo + crossing.MetresFrom - straightOn };
-    float whole = std::min((start.Metres + crossing.MetresTo) / kFullTurn, 1.0f);
-    if (next == Next::End)
-        whole *= std::min(crossing.MetresFrom / kFullTurn, 1.0f);
-    passed.Loss = start.Loss + TurnLoss(whole * crossing.Turn, way.Area) + way.BlockedLoss;
+                    .Metres = crossing.MetresTo + (crossing.MetresFrom - straightOn),
+                    .Loss = start.Loss + crossing.Loss + way.BlockedLoss };
     if (way.Mapping)
     {
         passed.Position = way.Mapping->TransformPoint(passed.Position);

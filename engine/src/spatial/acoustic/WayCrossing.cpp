@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <span>
 
 namespace
 {
@@ -23,33 +22,26 @@ constexpr float kInOpening = 1.0f;
 constexpr float kInLink = 0.1f;
 constexpr float kNoDistance = 1.0e-4f;
 
-// One of the four sides of an aperture's rectangle: which axis it stands off along, and which way.
+// A turn takes all it can from this many metres after the sound starts and before it ends.
+constexpr float kFullTurn = 0.5f;
+
+// One of the four sides of an aperture's rectangle.
 struct Side
 {
-    float Vec2d::*Across;
-    float Vec2d::*Along;
-    float Sign;
+    Vec2d Outward;
+    Vec2d Along;
 };
-constexpr std::array<Side, 4> kSides{ { { &Vec2d::X, &Vec2d::Y, 1.0f },
-                                        { &Vec2d::X, &Vec2d::Y, -1.0f },
-                                        { &Vec2d::Y, &Vec2d::X, 1.0f },
-                                        { &Vec2d::Y, &Vec2d::X, -1.0f } } };
+constexpr std::array<Side, 4> kSides{ { { Vec2d(1.0f, 0.0f), Vec2d(0.0f, 1.0f) },
+                                        { Vec2d(-1.0f, 0.0f), Vec2d(0.0f, 1.0f) },
+                                        { Vec2d(0.0f, 1.0f), Vec2d(1.0f, 0.0f) },
+                                        { Vec2d(0.0f, -1.0f), Vec2d(1.0f, 0.0f) } } };
 
-// Where one end of the crossing stands. Who is behind a link is swung round a side of it into its plane, which keeps
-// how far they are from that side, and Turn is what sound turns by on the way.
-struct Stand
+// One end of the crossing, in the aperture's plane once it is swung there from behind, and what sound turns by on
+// the way there.
+struct CrossingEnd
 {
     Vec3d Position;
     float Turn = 0.0f;
-    const Side* Round = nullptr;
-};
-
-struct Stands
-{
-    std::array<Stand, 4> Each;
-    std::size_t Count = 0;
-
-    [[nodiscard]] std::span<const Stand> All() const { return std::span(Each).first(Count); }
 };
 
 bool StandsIn(const AcousticWay& way, const Vec3d& position, float metresPast)
@@ -58,40 +50,48 @@ bool StandsIn(const AcousticWay& way, const Vec3d& position, float metresPast)
         && InsideApertureRectangle(way.Frame, ApertureCoordinates(way.Frame, position));
 }
 
-Stand SwungRound(const ApertureFrame& frame, const Vec3d& position, float metresBehind, const Side& side)
+// A link is only open at its front, so who stands farther past it than in it has to be reached round a side.
+bool IsBehindLink(const AcousticWay& way, const Vec3d& position, float metresPast)
 {
-    Vec2d at = ApertureCoordinates(frame, position);
-    const float half = frame.HalfExtents.*side.Across;
-    const float beyond = side.Sign * (at.*side.Across) - half;
-    const float radius = std::hypot(beyond, metresBehind);
-    at.*side.Across = side.Sign * (half + radius);
-    return { .Position = AperturePoint(frame, at), .Turn = 1.0f - beyond / radius, .Round = &side };
+    return way.Mapping && metresPast > 0.0f && !StandsIn(way, position, metresPast);
 }
 
-// A link is only open at its front, so who is behind it is reached round any of its four sides.
-Stands StandsOf(const AcousticWay& way, const Vec3d& position, float metresPast)
+float HalfExtentAlong(const ApertureFrame& frame, const Vec2d& axis)
 {
-    if (!way.Mapping || metresPast <= 0.0f || StandsIn(way, position, metresPast))
-        return { .Each = { Stand{ .Position = position } }, .Count = 1 };
-    Stands swung{ .Each = {}, .Count = kSides.size() };
-    for (std::size_t side = 0; side < kSides.size(); ++side)
-        swung.Each[side] = SwungRound(way.Frame, position, metresPast, kSides[side]);
-    return swung;
+    return std::abs(frame.HalfExtents.Dot(axis));
 }
 
-// Where the shortest way from one position to the other touches the aperture's plane, held to its
-// rectangle. Both may be on one side of it. Who stands in it already is not sent back to the plane.
-Vec3d CrossingBetween(const AcousticWay& way, const Vec3d& from, const Vec3d& to)
+// Keeps how far the position is from that side.
+CrossingEnd SwungRound(const ApertureFrame& frame, const Vec3d& position, const Side& side)
+{
+    const Vec2d at = ApertureCoordinates(frame, position);
+    const float half = HalfExtentAlong(frame, side.Outward);
+    const float beyond = at.Dot(side.Outward) - half;
+    const float metres = std::hypot(beyond, ApertureSignedDistance(frame, position));
+    const Vec2d swung = side.Outward * (half + metres) + side.Along * at.Dot(side.Along);
+    return { .Position = AperturePoint(frame, swung), .Turn = 1.0f - beyond / metres };
+}
+
+struct LineCrossing
+{
+    Vec3d Position;
+    bool IsInside = true;  // false when the line misses the rectangle, and Position is the nearest in it
+};
+
+// Where the line from one position to the other meets the aperture's plane. Both may be on one side of it. Who stands
+// in it already is not sent back to the plane.
+LineCrossing CrossingBetween(const AcousticWay& way, const Vec3d& from, const Vec3d& to)
 {
     const float before = ApertureSignedDistance(way.Frame, from);
     const float after = ApertureSignedDistance(way.Frame, to);
     if (StandsIn(way, from, before))
-        return from;
+        return { from };
     if (StandsIn(way, to, -after))
-        return to;
+        return { to };
     const float both = std::abs(before) + std::abs(after);
-    const float along = both > kNoDistance ? std::abs(before) / both : 0.5f;
-    return NearestPointInAperture(way.Frame, Vec3d::Lerp(from, to, along));
+    const Vec3d met = Vec3d::Lerp(from, to, both > kNoDistance ? std::abs(before) / both : 0.5f);
+    return { .Position = NearestPointInAperture(way.Frame, met),
+             .IsInside = InsideApertureRectangle(way.Frame, ApertureCoordinates(way.Frame, met)) };
 }
 
 // Where the shortest way from one position to the other touches that side.
@@ -99,15 +99,13 @@ Vec3d CrossingOn(const ApertureFrame& frame, const Side& side, const Vec3d& from
 {
     const Vec2d start = ApertureCoordinates(frame, from);
     const Vec2d end = ApertureCoordinates(frame, to);
-    const float line = side.Sign * (frame.HalfExtents.*side.Across);
-    const float before = std::hypot(start.*side.Across - line, ApertureSignedDistance(frame, from));
-    const float after = std::hypot(end.*side.Across - line, ApertureSignedDistance(frame, to));
+    const float line = HalfExtentAlong(frame, side.Outward);
+    const float before = std::hypot(start.Dot(side.Outward) - line, ApertureSignedDistance(frame, from));
+    const float after = std::hypot(end.Dot(side.Outward) - line, ApertureSignedDistance(frame, to));
     const float share = before + after > kNoDistance ? before / (before + after) : 0.5f;
-    const float half = frame.HalfExtents.*side.Along;
-    Vec2d crossing;
-    crossing.*side.Across = line;
-    crossing.*side.Along = std::clamp(std::lerp(start.*side.Along, end.*side.Along, share), -half, half);
-    return AperturePoint(frame, crossing);
+    const float half = HalfExtentAlong(frame, side.Along);
+    const float along = std::clamp(std::lerp(start.Dot(side.Along), end.Dot(side.Along), share), -half, half);
+    return AperturePoint(frame, side.Outward * line + side.Along * along);
 }
 
 Vec3d HeadingOr(const Vec3d& from, const Vec3d& to, const Vec3d& otherwise)
@@ -115,33 +113,6 @@ Vec3d HeadingOr(const Vec3d& from, const Vec3d& to, const Vec3d& otherwise)
     const Vec3d between = to - from;
     const float metres = between.Magnitude();
     return metres > kNoDistance ? between / metres : otherwise;
-}
-
-// Which way round is loudest, so that none takes over from another with a step in how loud it is.
-float SeemsAsFarAs(const WayCrossing& crossing, float area)
-{
-    return (crossing.MetresTo + crossing.MetresFrom) * std::pow(10.0f, TurnLoss(crossing.Turn, area).Decibels / 20.0f);
-}
-
-WayCrossing CrossBetween(const AcousticWay& way, const Stand& from, const Stand& to, const Vec3d& heading)
-{
-    const Side* round = to.Round != nullptr ? to.Round : from.Round;
-    const Vec3d crossing = round != nullptr ? CrossingOn(way.Frame, *round, from.Position, to.Position)
-                                            : CrossingBetween(way, from.Position, to.Position);
-    const Vec3d in = HeadingOr(from.Position, crossing, heading);
-    const Vec3d out = HeadingOr(crossing, to.Position, in);
-    const bool isRoundTwo = from.Round != nullptr && to.Round != nullptr;
-    return { .Position = isRoundTwo ? NearestPointInAperture(way.Frame, from.Position) : crossing,
-             .Heading = in,
-             .MetresTo = Vec3d::Distance(from.Position, crossing),
-             .MetresFrom = Vec3d::Distance(crossing, to.Position),
-             .Turn = from.Turn + std::max(0.0f, 1.0f - in.Dot(out)) + to.Turn };
-}
-} // namespace
-
-float CostOf(float metres, const AcousticLoss& loss)
-{
-    return metres + loss.Decibels * kMetresPerDecibel;
 }
 
 // A narrow opening only takes from what has to turn in it: what goes straight through is whole.
@@ -152,21 +123,92 @@ AcousticLoss TurnLoss(float turn, float area)
     return { kLossPerTurn.Decibels * turn + squeezed, kLossPerTurn.HighDecibels * turn + squeezed };
 }
 
-WayCrossing CrossWay(const AcousticWay& way, const Vec3d& from, const Vec3d& to, const Vec3d& heading)
+WayCrossing CrossAt(const AcousticWay& way, const WayEnds& ends, const Vec3d& crossing, const CrossingEnd& from,
+                    const CrossingEnd& to)
 {
-    WayCrossing best;
-    float least = std::numeric_limits<float>::max();
-    const Stands fromStands = StandsOf(way, from, ApertureSignedDistance(way.Frame, from));
-    const Stands toStands = StandsOf(way, to, -ApertureSignedDistance(way.Frame, to));
-    for (const Stand& near : fromStands.All())
-        for (const Stand& far : toStands.All())
+    const Vec3d in = HeadingOr(from.Position, crossing, ends.Heading);
+    const Vec3d out = HeadingOr(crossing, to.Position, in);
+    WayCrossing crossed{ .Position = crossing,
+                         .Heading = in,
+                         .MetresTo = ends.MetresBefore + Vec3d::Distance(from.Position, crossing),
+                         .MetresFrom = Vec3d::Distance(crossing, to.Position) };
+    float whole = std::min(crossed.MetresTo / kFullTurn, 1.0f);
+    if (ends.IsLast)
+        whole *= std::min(crossed.MetresFrom / kFullTurn, 1.0f);
+    crossed.Loss = TurnLoss(whole * (from.Turn + std::max(0.0f, 1.0f - in.Dot(out)) + to.Turn), way.Area);
+    return crossed;
+}
+
+float SeemsAsFarAs(const WayCrossing& crossing, float decibels)
+{
+    return (crossing.MetresTo + crossing.MetresFrom) * std::pow(10.0f, decibels / 20.0f);
+}
+
+// The loudest crossing round the sides of a link, its highs those of whichever has the loudest highs. So neither steps
+// where one way round takes over from another.
+class LoudestRound
+{
+public:
+    void Offer(const WayCrossing& crossing)
+    {
+        LeastHighs = std::min(LeastHighs, SeemsAsFarAs(crossing, crossing.Loss.HighDecibels));
+        const float seems = SeemsAsFarAs(crossing, crossing.Loss.Decibels);
+        if (seems >= Least)
+            return;
+        Least = seems;
+        Loudest = crossing;
+    }
+
+    [[nodiscard]] WayCrossing Take() const
+    {
+        WayCrossing taken = Loudest;
+        const float metres = std::max(taken.MetresTo + taken.MetresFrom, kNoDistance);
+        taken.Loss.HighDecibels = 20.0f * std::log10(std::max(LeastHighs, kNoDistance) / metres);
+        return taken;
+    }
+
+private:
+    WayCrossing Loudest;
+    float Least = std::numeric_limits<float>::max();
+    float LeastHighs = std::numeric_limits<float>::max();
+};
+
+WayCrossing CrossRound(const AcousticWay& way, const WayEnds& ends, bool isFromBehind, bool isToBehind)
+{
+    const ApertureFrame& frame = way.Frame;
+    LoudestRound loudest;
+    for (const Side& in : kSides)
+        for (const Side& out : kSides)
         {
-            const WayCrossing crossing = CrossBetween(way, near, far, heading);
-            const float seems = SeemsAsFarAs(crossing, way.Area);
-            if (seems >= least)
+            const bool goesRoundTwo = &in != &out;
+            if (goesRoundTwo && !(isFromBehind && isToBehind))
                 continue;
-            least = seems;
-            best = crossing;
+            const CrossingEnd from = isFromBehind ? SwungRound(frame, ends.From, in) : CrossingEnd{ ends.From };
+            const CrossingEnd to = isToBehind ? SwungRound(frame, ends.To, out) : CrossingEnd{ ends.To };
+            WayCrossing crossing = CrossAt(way, ends, CrossingOn(frame, out, from.Position, to.Position), from, to);
+            // From behind it is the side it comes in by that is seen, and not the one it leaves by.
+            if (goesRoundTwo)
+                crossing.Position = NearestPointInAperture(frame, from.Position);
+            loudest.Offer(crossing);
         }
-    return best;
+    return loudest.Take();
+}
+} // namespace
+
+float CostOf(float metres, const AcousticLoss& loss)
+{
+    return metres + loss.Decibels * kMetresPerDecibel;
+}
+
+WayCrossing CrossWay(const AcousticWay& way, const WayEnds& ends)
+{
+    const bool isFromBehind = IsBehindLink(way, ends.From, ApertureSignedDistance(way.Frame, ends.From));
+    const bool isToBehind = IsBehindLink(way, ends.To, -ApertureSignedDistance(way.Frame, ends.To));
+    if (!isFromBehind && !isToBehind)
+    {
+        const LineCrossing line = CrossingBetween(way, ends.From, ends.To);
+        if (!way.Mapping || line.IsInside)
+            return CrossAt(way, ends, line.Position, { ends.From }, { ends.To });
+    }
+    return CrossRound(way, ends, isFromBehind, isToBehind);
 }

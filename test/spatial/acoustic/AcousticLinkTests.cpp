@@ -88,10 +88,13 @@ protected:
         return Query.Ask(there, {});
     }
 
-    float Loudness(const Vec3d& here, const Vec3d& there)
+    AcousticLoss Quieter(const Vec3d& here, const Vec3d& there)
     {
-        return 20.0f * std::log10(MixArrivals(Between(here, there), here, FallingOff).Gain);
+        const AcousticMix mix = MixArrivals(Between(here, there), here, FallingOff);
+        return { -20.0f * std::log10(mix.Gain), -20.0f * std::log10(mix.HighGain) };
     }
+
+    float Loudness(const Vec3d& here, const Vec3d& there) { return -Quieter(here, there).Decibels; }
 
     void AddEdge(const Vec3d& middle, const Vec3d& halfExtents)
     {
@@ -239,16 +242,23 @@ TEST_F(AcousticLinkTest, WalkingRoundBehindOneNeverJumps)
     std::vector<Vec3d> across;
     for (float along = -2.0f; along < 2.0f; along += 0.03f)
         across.push_back({ middle.X + 0.6f, kEar, middle.Z + along });
-    for (const std::vector<Vec3d>& walk : { round, across })
-        for (const Vec3d& sound : { InFrontThere, BehindThere, BehindThere + Vec3d(-0.8f, 0.0f, 1.0f),
-                                    BehindThere + Vec3d(0.4f, 0.0f, -1.5f) })
+    // In small steps, as right at an edge it rises steeply without a jump.
+    std::vector<Vec3d> acrossNearTheFloor;
+    for (float along = -0.6f; along < 0.6f; along += 0.005f)
+        acrossNearTheFloor.push_back({ middle.X + 0.3f, 0.05f, middle.Z + along });
+    for (const std::vector<Vec3d>& walk : { round, across, acrossNearTheFloor })
+        for (const Vec3d& sound : { InFrontThere, InFrontThere - Vec3d(0.0f, 1.4f, 0.0f), InFrontThere + Vec3d(0.0f, 1.2f, 0.0f),
+                                    BehindThere, BehindThere + Vec3d(-0.8f, 0.0f, 1.0f),
+                                    BehindThere + Vec3d(0.4f, 0.0f, -1.5f), BehindThere - Vec3d(0.0f, 1.4f, 0.0f) })
         {
-            float before = Loudness(walk.front(), sound);
+            AcousticLoss before = Quieter(walk.front(), sound);
             for (const Vec3d& here : walk)
             {
-                const float now = Loudness(here, sound);
-                EXPECT_NEAR(now, before, 0.7f) << "at " << here.X << ", " << here.Z << ", sound at "
-                                               << sound.X - kAway.X << ", " << sound.Z;
+                const AcousticLoss now = Quieter(here, sound);
+                const auto where = ::testing::Message() << "at " << here.X << ", " << here.Y << ", " << here.Z << ", sound at "
+                                                        << sound.X - kAway.X << ", " << sound.Y << ", " << sound.Z;
+                EXPECT_NEAR(now.Decibels, before.Decibels, 0.7f) << where;
+                EXPECT_NEAR(now.HighDecibels, before.HighDecibels, 1.5f) << where;
                 before = now;
             }
         }
