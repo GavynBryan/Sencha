@@ -38,6 +38,13 @@ public:
         Quad(Vec3d(x, bottom, -kReach), Vec3d(x, bottom, kReach), Vec3d(x, top, kReach), Vec3d(x, top, -kReach));
     }
 
+    // Faces -X and up.
+    void Slope(float fromX, float fromY, float toX, float toY)
+    {
+        Quad(Vec3d(fromX, fromY, -kReach), Vec3d(fromX, fromY, kReach), Vec3d(toX, toY, kReach),
+             Vec3d(toX, toY, -kReach));
+    }
+
     // Faces -Z.
     void Wall(float z)
     {
@@ -47,8 +54,14 @@ public:
     std::vector<Vec3d> Triangles;
 };
 
-// A floor to x = 1 and `count` steps up from there.
-LevelMesh Steps(int count, float rise)
+struct Nosing
+{
+    float Run = 0.0f;
+    float Drop = 0.0f;
+};
+
+// A floor to x = 1 and `count` steps up from there, each with a bevel of `nosing` between its riser and tread.
+LevelMesh Steps(int count, float rise, Nosing nosing = {})
 {
     constexpr float tread = 0.4f;
     LevelMesh mesh;
@@ -57,8 +70,11 @@ LevelMesh Steps(int count, float rise)
     {
         const float x = 1.0f + tread * static_cast<float>(step);
         const float bottom = rise * static_cast<float>(step);
-        mesh.Riser(x, bottom, bottom + rise);
-        mesh.Level(x, step + 1 < count ? x + tread : kReach, bottom + rise);
+        const float top = bottom + rise;
+        mesh.Riser(x, bottom, top - nosing.Drop);
+        if (nosing.Run > 0.0f)
+            mesh.Slope(x, top - nosing.Drop, x + nosing.Run, top);
+        mesh.Level(x + nosing.Run, step + 1 < count ? x + tread : kReach, top);
     }
     return mesh;
 }
@@ -70,40 +86,74 @@ struct Walk
     float Speed = 2.0f;
 };
 
+struct Pose
+{
+    Vec3d Position;
+    float Rising = 0.0f;
+    CharacterSupportKind Support = CharacterSupportKind::None;
+};
+
+// One character walking `walk` over `mesh`, which sits in the world as `placed`; positions are in the world's frame.
+class Walker
+{
+public:
+    Walker(const LevelMesh& mesh, const Quatf& placed, const Walk& walk)
+        : Placed(placed)
+        , Mover(World, CharacterMoverConfig{}, placed.RotateVector(walk.Start))
+    {
+        World.SetShapeCache(&Shapes);
+        BodyDesc level;
+        level.MeshShape = Shapes.BuildMesh(mesh.Triangles).Shape;
+        level.Rotation = placed;
+        level.Motion = BodyMotion::Static;
+        level.Layer = CollisionLayer::Static;
+        (void)World.AddBody(level);
+
+        const float angle = ToRadians(walk.DegreesOffTheRiser);
+        Along = placed.RotateVector(Vec3d(std::cos(angle), 0.0f, std::sin(angle)) * walk.Speed);
+        Along.Y = 0.0f;
+        Last.Position = Mover.GetPosition();
+    }
+
+    const Pose& Tick()
+    {
+        if (Last.Support == CharacterSupportKind::Stable)
+            Last.Rising = std::max(Last.Rising, 0.0f);
+        Last.Rising -= kGravity * kDt;
+        CharacterMoveRequest request(Vec3d(0.0f, -kGravity, 0.0f), Vec3d::Up());
+        request.Velocity = Along + Vec3d(0.0f, Last.Rising, 0.0f);
+        request.DeltaSeconds = kDt;
+        const CharacterMoveResult moved = Mover.Move(request);
+        Last = Pose{ moved.Position, moved.Velocity.Y, moved.Support.Kind };
+        return Last;
+    }
+
+    // As a prediction correction does: where the character was, and what locomotion carried with it.
+    void Restore(const Pose& pose)
+    {
+        Mover.SetPosition(pose.Position);
+        Last = pose;
+    }
+
+    [[nodiscard]] float HeightAboveFirstFloor() const { return Placed.Conjugate().RotateVector(Last.Position).Y; }
+
+private:
+    Quatf Placed;
+    CollisionShapeCache Shapes;
+    PhysicsWorld World;
+    CharacterMover Mover;
+    Vec3d Along;
+    Pose Last;
+};
+
 // Whether it stands `height` above the first floor at some tick of five seconds, all measured in the mesh's own frame.
 bool GetsUp(const LevelMesh& mesh, const Quatf& placed, const Walk& walk, float height)
 {
-    CollisionShapeCache shapes;
-    PhysicsWorld world;
-    world.SetShapeCache(&shapes);
-    BodyDesc level;
-    level.MeshShape = shapes.BuildMesh(mesh.Triangles).Shape;
-    level.Rotation = placed;
-    level.Motion = BodyMotion::Static;
-    level.Layer = CollisionLayer::Static;
-    (void)world.AddBody(level);
-
-    CharacterMover mover(world, CharacterMoverConfig{}, placed.RotateVector(walk.Start));
-    const float angle = ToRadians(walk.DegreesOffTheRiser);
-    Vec3d along = placed.RotateVector(Vec3d(std::cos(angle), 0.0f, std::sin(angle)) * walk.Speed);
-    along.Y = 0.0f;
-    float rising = 0.0f;
-    CharacterSupportKind support = CharacterSupportKind::None;
+    Walker walker(mesh, placed, walk);
     for (int tick = 0; tick < 300; ++tick)
-    {
-        if (support == CharacterSupportKind::Stable)
-            rising = std::max(rising, 0.0f);
-        rising -= kGravity * kDt;
-        CharacterMoveRequest request(Vec3d(0.0f, -kGravity, 0.0f), Vec3d::Up());
-        request.Velocity = along + Vec3d(0.0f, rising, 0.0f);
-        request.DeltaSeconds = kDt;
-        const CharacterMoveResult moved = mover.Move(request);
-        support = moved.Support.Kind;
-        rising = moved.Velocity.Y;
-        if (support == CharacterSupportKind::Stable
-            && placed.Conjugate().RotateVector(moved.Position).Y > kHalfHeight + height - 0.02f)
+        if (walker.Tick().Support == CharacterSupportKind::Stable
+            && walker.HeightAboveFirstFloor() > kHalfHeight + height - 0.02f)
             return true;
-    }
     return false;
 }
 } // namespace
@@ -141,5 +191,24 @@ TEST(CharacterStepUp, AStepBesideAWallIsTakenAlongTheWall)
                 ? 0
                 : 1;
         EXPECT_EQ(notUp, 0) << "of 24 headings, a step of " << rise << " m";
+    }
+}
+
+// A bevel's top edge can touch the capsule's side, above where the backend counts a contact into the ground's
+// normal; that edge says nothing of where the step is.
+TEST(CharacterStepUp, ABevelledNosingAgainstTheSideOfTheCapsuleKeepsNobodyAtTheFootOfAStair)
+{
+    constexpr float rise = 0.34f;
+    const LevelMesh stair = Steps(2, rise, Nosing{ .Run = 0.03f, .Drop = 0.04f });
+    for (const float heading : { 25.0f, 30.0f })
+    {
+        int notUp = 0;
+        for (int towards = 0; towards < 360; towards += 5)
+        {
+            const float at = ToRadians(static_cast<float>(towards));
+            const Quatf placed = Quatf::FromAxisAngle(Vec3d(std::cos(at), 0.0f, std::sin(at)), 1.0e-6f);
+            notUp += GetsUp(stair, placed, Walk{ .DegreesOffTheRiser = heading }, rise * 2) ? 0 : 1;
+        }
+        EXPECT_EQ(notUp, 0) << "of 72 ways to lean, walking " << heading << " degrees off the riser";
     }
 }
