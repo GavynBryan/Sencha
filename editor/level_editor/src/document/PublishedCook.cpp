@@ -3,6 +3,7 @@
 #include "DocumentCookPaths.h"
 #include "EditorDocument.h"
 
+#include <assets/cook/CookedCache.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetPath.h>
 #include <core/assets/AssetRegistry.h>
@@ -86,5 +87,12 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
 void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
 {
     MountCookedScene(root, assets, scene);
-    (void)RegisterCookedAssets(root.Authored.string(), assets.Registry);
+    CookedCacheIndex index;
+    if (!CookedCacheIndex::LoadFromFile((root.Cooked / kCookedCacheIndexFileName).generic_string(), index))
+        return;
+    const std::string path = AssetPathOf(scene.lexically_relative(root.Cooked).generic_string());
+    for (const auto& [key, entry] : index.Entries())
+        for (const CookedArtifact& artifact : entry.Artifacts)
+            if (artifact.Path == path)
+                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, assets.Registry.MountHolding(root.Authored));
 }
