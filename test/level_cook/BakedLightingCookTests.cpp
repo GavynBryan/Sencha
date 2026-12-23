@@ -459,6 +459,20 @@ TEST_F(BakedLightingCookTest, NoLightingProfileWithdrawsPublishedLighting)
     EXPECT_FALSE(CookedZoneLightmap().has_value());
 }
 
+TEST_F(BakedLightingCookTest, LightingIsWithdrawnWithoutARecordOfTheLastCook)
+{
+    const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
+    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
+    fs::remove(Root / ".cooked/index.json");
+
+    const DocumentCookResult unlit = CookDocument(level, Root, 16.0, nullptr, nullptr, {},
+                                                  DocumentCookOptions{ .Profile = &BuiltInCookProfiles()[2] });
+    ASSERT_TRUE(unlit.Success) << unlit.Error;
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test/ao.stex"));
+}
+
 // A structure-only recook that neither targets lighting nor withdraws it keeps
 // the default Preserve disposition: the prior lightmap stays on disk AND the
 // rebuilt cooked scene keeps referencing it through the ZoneLightmap component,

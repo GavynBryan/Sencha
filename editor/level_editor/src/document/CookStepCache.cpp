@@ -19,10 +19,9 @@
 
 namespace
 {
-    // Everything the cook keeps for itself about one source, relative to the assets root.
     std::string StateFolder(std::string_view sourceRel)
     {
-        return std::format(".cooked/.cook-state/{:016x}", HashBytes64(sourceRel));
+        return std::format("{}/{:016x}", kCookStateRoot, HashBytes64(sourceRel));
     }
 
     std::string KeptStepFolder(std::string_view sourceRel, std::string_view stepId, std::uint64_t fingerprint)
@@ -135,9 +134,10 @@ void MarkKeptStepUsed(const std::filesystem::path& assetsRoot, std::string_view 
                                      std::filesystem::file_time_type::clock::now(), ec);
 }
 
-void DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder)
+std::size_t DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder)
 {
     using LastUsed = std::pair<std::filesystem::file_time_type, std::filesystem::path>;
+    std::vector<std::filesystem::path> unused;
     std::error_code ec;
     for (const std::filesystem::path& step : FoldersIn(stateFolder))
     {
@@ -146,11 +146,16 @@ void DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder)
             if (ReadKeptStep(bake))
                 usable.emplace_back(std::filesystem::last_write_time(bake / kKeptStepFileName, ec), bake);
             else
-                std::filesystem::remove_all(bake, ec);
+                unused.push_back(bake);
         std::ranges::sort(usable, std::greater{});
         for (const LastUsed& bake : usable | std::views::drop(kMaxKeptBakes))
-            std::filesystem::remove_all(bake.second, ec);
+            unused.push_back(bake.second);
     }
+    std::size_t deleted = 0;
+    for (const std::filesystem::path& bake : unused)
+        if (const std::uintmax_t files = std::filesystem::remove_all(bake, ec); !ec)
+            deleted += files;
+    return deleted;
 }
 
 std::filesystem::path CookStateFolder(const std::filesystem::path& assetsRoot, std::string_view sourceRel)

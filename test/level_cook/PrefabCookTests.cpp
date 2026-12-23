@@ -227,6 +227,7 @@ TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
     fs::create_directories(Root / "prefabs/lamps");
     fs::rename(Root / "prefabs/bulb.sscene", Root / "prefabs/lamps/bulb.sscene");
     ASSERT_TRUE(CookDocument(Root / "prefabs/lamps/bulb.sscene", Root, 16.0).Success);
+    EXPECT_FALSE(fs::exists(Root / ".cooked/prefabs/bulb.smap"));
 
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     MountContentRoot(ResolveContentRoot(Root), assets);

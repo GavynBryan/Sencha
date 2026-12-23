@@ -44,6 +44,9 @@ inline constexpr std::string_view kUserStateSuffix = ".user.json";
 // hidden folders and the project's own bookkeeping (per-user state, sidecars)
 // are not content and are left out.
 [[nodiscard]] std::vector<ProjectFile> ScanProjectFiles(std::span<const std::filesystem::path> roots);
+// The files of one extension (as ProjectFile::Extension holds it) among them, unread and unsorted.
+[[nodiscard]] std::vector<std::filesystem::path> ListProjectFiles(std::span<const std::filesystem::path> roots,
+                                                                  std::string_view extension);
 // The data assets of one subtype under `roots`, sorted by asset path. Reads
 // only the .sdata files, so finding a project's single settings asset costs
 // what its data does, not what its scenes and models do.

@@ -292,7 +292,7 @@ namespace
     std::filesystem::path MakeStagingDir(const std::filesystem::path& root)
     {
         const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-        return root / kCookedCacheDirName / ".staging"
+        return root / kCookedCacheDirName / kCookStagingFolder
             / ("import_" + std::to_string(nonce));
     }
 } // namespace

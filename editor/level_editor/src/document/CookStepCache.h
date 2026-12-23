@@ -43,8 +43,11 @@ inline constexpr std::size_t kMaxKeptBakes = 4;
 void MarkKeptStepUsed(const std::filesystem::path& assetsRoot, std::string_view sourceRel, std::string_view stepId,
                       std::uint64_t fingerprint);
 // Deletes all but the kMaxKeptBakes last used of each step in `stateFolder`, and
-// every one this build cannot use. A file it cannot delete waits for the next time.
-void DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder);
+// every one this build cannot use, and says how many files that was. A file it cannot delete waits for the next time.
+std::size_t DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder);
+// Everything the cook keeps for itself about one source, in a folder of its own
+// under kCookStateRoot.
+inline constexpr std::string_view kCookStateRoot = ".cooked/.cook-state";
 [[nodiscard]] std::filesystem::path CookStateFolder(const std::filesystem::path& assetsRoot,
                                                     std::string_view sourceRel);
 // Stages what was kept as this cook's own, under its `stem`.

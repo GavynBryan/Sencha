@@ -10,11 +10,13 @@
 
 #include <app/GameModuleLoader.h>
 #include <assets/cook/ContentImporters.h>
+#include <core/io/FileLock.h>
 
 #include <memory>
 #include <span>
 #include <optional>
 #include <string>
+#include <vector>
 
 class Engine;
 class Game;
@@ -77,6 +79,7 @@ private:
 
     Engine& Host;
     std::optional<ProjectDescriptor> Descriptor;
+    std::vector<FileLock> CookedFoldersInUse;
     ContentImporterSet Importers;
     GameModuleLoader ModuleLoader;
     LoadedModule GameModule;

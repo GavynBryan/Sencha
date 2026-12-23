@@ -1,5 +1,6 @@
 #include "ProjectCook.h"
 
+#include "document/CookedLeftovers.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/LevelConventions.h"
@@ -166,6 +167,8 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
     if (game.IsValid())
         RegisterGameDataAssets(*game.Instance, assets);
+    const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
+    const std::vector<FileLock> cookedFoldersInUse = OpenCookedFolders(roots, logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
         out << "failed: a source asset did not import; the log names it\n";

@@ -9,6 +9,7 @@
 #include <string_view>
 
 class EditorDocument;
+struct DocumentCookResult;
 
 // How a standalone cook of a document is named, where a published cook is found
 // again on disk -- what the compiled view shows, including a cook from an
@@ -40,6 +41,7 @@ class EditorDocument;
 // mounted with the root.
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
 
-// MountCookedScene for a document cooked by itself, whose scene goes by the id
-// the document states, as it will once the root is mounted again.
-void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
+// MountCookedScene for a document cooked by itself: its scene goes by the id the
+// document states, as it will once the root is mounted again, and what the cook
+// withdrew is unregistered.
+void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook);

@@ -47,6 +47,7 @@ struct DocumentCookResult
     std::vector<std::string> ReusedSteps;
     std::vector<std::string> GeneratedMeshPaths; // asset:// per cell and fluid surface, in cook order
     std::filesystem::path    CookedScenePath;
+    std::vector<std::string> WithdrawnPaths; // asset://, published before and gone since this cook
     uint64_t                 ContentHash = 0; // the hash the cooked cache keyed this cook by
     std::size_t              CellCount = 0;
     std::size_t              DirectLightCount = 0;   // lights baked this cook

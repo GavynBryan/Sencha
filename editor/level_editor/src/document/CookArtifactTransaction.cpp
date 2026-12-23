@@ -1,5 +1,7 @@
 #include "CookArtifactTransaction.h"
 
+#include <assets/cook/CookedCache.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/hash/ContentHash.h>
 
 #include <chrono>
@@ -25,7 +27,7 @@ CookArtifactTransaction::CookArtifactTransaction(
     : Root(std::filesystem::absolute(assetsRoot).lexically_normal())
 {
     const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-    Staging = Root / ".cooked/.staging"
+    Staging = Root / kCookedCacheDirName / kCookStagingFolder
         / (SafeTarget(target) + "_" + std::to_string(nonce));
     std::error_code ec;
     std::filesystem::create_directories(Staging, ec);

@@ -221,7 +221,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
                 return result->Error;
             // What the cook wrote resolves in this editor from now on: the
             // compiled view reads the new cells, not the startup scan's.
-            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result->CookedScenePath);
+            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, *result);
             state.RecordPublished(result->CookedScenePath.generic_string(), revisions);
             state.Last = Record{
                 .CookedScenePath = result->CookedScenePath,
