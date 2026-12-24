@@ -3,13 +3,14 @@
 #include "EditorDocument.h"
 #include "PlacedComponents.h"
 
+#include <attributes/AttributeSet.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <physics/CollisionProfiles.h>
 #include <physics/CollisionShapeTriangles.h>
-#include <physics/LevelGeometry.h>
 #include <physics/PhysicsTypes.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
 #include <spatial/acoustic/SoundBlocker.h>
 #include <world/registry/Registry.h>
 
@@ -25,7 +26,9 @@ constexpr float kSmallestWall = 0.75f;
 
 bool MayGo(const World& world, EntityId entity)
 {
-    return !IsLevelGeometry(world, entity) || world.HasComponent<CharacterController>(entity);
+    const RigidBody* const body = world.TryGet<RigidBody>(entity);
+    return (body != nullptr && body->Motion != BodyMotion::Static) || world.HasComponent<AttributeSet>(entity)
+        || world.HasComponent<CharacterController>(entity);
 }
 
 bool MayGoOrHangsOnWhatMay(const EditorScene& scene, const World& world, EntityId entity)

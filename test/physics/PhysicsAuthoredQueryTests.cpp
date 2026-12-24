@@ -1,5 +1,7 @@
-// physics.trace and physics.overlap through the authored query dispatcher, so every
+// physics.trace, physics.overlap and physics.clear_path through the authored query dispatcher, so every
 // answer is checked against the declared result.
+
+#include "StruckFigure.h"
 
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -71,9 +73,9 @@ protected:
 
 TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
 {
-    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {} };
+    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
-    ASSERT_EQ(Result.Children().size(), 6u);
+    ASSERT_EQ(Result.Children().size(), 7u);
     bool hit = false;
     EntityId entity;
     AuthoredVectorValue point;
@@ -89,11 +91,14 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
     GameplayTagId surface;
     ASSERT_TRUE(Result.Children()[5].TryGetTag(surface));
     EXPECT_EQ(surface, kMetal);
+    GameplayTagId region{ 9 };
+    ASSERT_TRUE(Result.Children()[6].TryGetTag(region));
+    EXPECT_FALSE(region.IsValid()) << "a box has no regions";
 }
 
 TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)
 {
-    const AuthoredValue arguments[] = { Vector(20, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {} };
+    const AuthoredValue arguments[] = { Vector(20, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
     bool hit = true;
     ASSERT_TRUE(Result.Children()[0].TryGetBool(hit));
@@ -103,7 +108,7 @@ TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)
 TEST_F(PhysicsAuthoredQueryTest, ATracePassesThroughTheEntityItIgnores)
 {
     const AuthoredValue arguments[] = { Vector(0, 0, -5), Vector(0, 0, 1), AuthoredValue::Float(20.0),
-                                        AuthoredValue::Entity(kBox) };
+                                        AuthoredValue::Entity(kBox), {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
     EntityId entity;
     ASSERT_TRUE(Result.Children()[1].TryGetEntity(entity));
@@ -112,11 +117,11 @@ TEST_F(PhysicsAuthoredQueryTest, ATracePassesThroughTheEntityItIgnores)
 
 TEST_F(PhysicsAuthoredQueryTest, AnOverlapListsEveryEntityButTheIgnoredOne)
 {
-    const AuthoredValue everyone[] = { Vector(0, 0, 1.5), AuthoredValue::Float(2.0), {} };
+    const AuthoredValue everyone[] = { Vector(0, 0, 1.5), AuthoredValue::Float(2.0), {}, {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Overlap, everyone), AuthoredQueryStatus::Value);
     EXPECT_EQ(Result.Children().size(), 2u);
 
-    const AuthoredValue others[] = { Vector(0, 0, 1.5), AuthoredValue::Float(2.0), AuthoredValue::Entity(kBox) };
+    const AuthoredValue others[] = { Vector(0, 0, 1.5), AuthoredValue::Float(2.0), AuthoredValue::Entity(kBox), {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Overlap, others), AuthoredQueryStatus::Value);
     ASSERT_EQ(Result.Children().size(), 1u);
     EntityId entity;
@@ -126,6 +131,97 @@ TEST_F(PhysicsAuthoredQueryTest, AnOverlapListsEveryEntityButTheIgnoredOne)
 
 TEST_F(PhysicsAuthoredQueryTest, ANegativeRangeIsRefused)
 {
-    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(-1.0), {} };
+    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(-1.0), {}, {} };
     EXPECT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::InvalidArguments);
+}
+
+namespace
+{
+using namespace StruckFigure;
+
+// Past both boxes, someone made of parts behind a screen that sight passes and shots do not.
+class PhysicsAuthoredQueryChannelTest : public PhysicsAuthoredQueryTest
+{
+protected:
+    using Queried = AuthoredApiDefinition<PhysicsQueryOperations>;
+
+    PhysicsAuthoredQueryChannelTest()
+    {
+        (void)AddFigure(Physics, kWhere);
+        BodyDesc screen = ContactScene::Solid(kScreen, BodyMotion::Static, CollisionShape::MakeBox(Vec3d(1.0f, 3.0f, 0.1f)),
+                                              kWhere - kAhead * 2.0f);
+        screen.Collision = CollisionFilter{ .Is = CollisionChannels::World, .Meets = CollisionChannels::Shot };
+        (void)Physics.AddBody(screen);
+    }
+
+    static AuthoredValue Point(const Vec3d& at) { return Vector(at.X, at.Y, at.Z); }
+
+    AuthoredQueryStatus Trace(float from, AuthoredValue profile)
+    {
+        const AuthoredValue arguments[] = { Point(kWhere + kChest - kAhead * from), Point(kAhead),
+                                            AuthoredValue::Float(10.0), {}, std::move(profile) };
+        return Ask(Queried::Name_Trace, arguments);
+    }
+
+    EntityId TracedFrom(float from, AuthoredValue profile)
+    {
+        EXPECT_EQ(Trace(from, std::move(profile)), AuthoredQueryStatus::Value);
+        EntityId entity;
+        EXPECT_TRUE(Result.Children()[1].TryGetEntity(entity));
+        return entity;
+    }
+
+    std::size_t OverlappedOn(AuthoredValue profile)
+    {
+        const AuthoredValue arguments[] = { Point(kWhere + kChest), AuthoredValue::Float(0.5), {}, std::move(profile) };
+        EXPECT_EQ(Ask(Queried::Name_Overlap, arguments), AuthoredQueryStatus::Value);
+        return Result.Children().size();
+    }
+
+    bool ClearPastTheScreen(AuthoredValue profile)
+    {
+        const AuthoredValue arguments[] = { Point(kWhere + kChest - kAhead * 4.0f), Point(kWhere + kChest - kAhead),
+                                            AuthoredValue::Float(0.0), AuthoredValue::Float(0.0), {}, std::move(profile) };
+        EXPECT_EQ(Ask(Queried::Name_ClearPath, arguments), AuthoredQueryStatus::Value);
+        bool clear = false;
+        EXPECT_TRUE(Result.TryGetBool(clear));
+        return clear;
+    }
+
+    static constexpr EntityId kScreen{ 41, 1 };
+    const Vec3d kWhere{ 60.0f, 0.0f, 0.0f };
+};
+}
+
+TEST_F(PhysicsAuthoredQueryChannelTest, AProfileSaysWhatTheQueryMeets)
+{
+    const AuthoredValue shot = AuthoredValue::String("Shot");
+    const AuthoredValue sight = AuthoredValue::String("Sight");
+    EXPECT_EQ(TracedFrom(1.5f, {}), kStruck);
+    EXPECT_EQ(TracedFrom(1.5f, shot), kStruck);
+    EXPECT_FALSE(TracedFrom(1.5f, sight).IsValid()) << "the parts are there for shots alone";
+    EXPECT_EQ(TracedFrom(4.0f, {}), kScreen);
+    EXPECT_EQ(TracedFrom(4.0f, shot), kScreen);
+    EXPECT_FALSE(TracedFrom(4.0f, sight).IsValid());
+
+    EXPECT_EQ(OverlappedOn({}), 1u);
+    EXPECT_EQ(OverlappedOn(shot), 1u);
+    EXPECT_EQ(OverlappedOn(sight), 0u);
+
+    EXPECT_FALSE(ClearPastTheScreen({}));
+    EXPECT_FALSE(ClearPastTheScreen(shot));
+    EXPECT_TRUE(ClearPastTheScreen(sight));
+}
+
+TEST_F(PhysicsAuthoredQueryChannelTest, ATraceAnswersTheRegionStruck)
+{
+    ASSERT_EQ(Trace(1.5f, AuthoredValue::String("Shot")), AuthoredQueryStatus::Value);
+    GameplayTagId region;
+    ASSERT_TRUE(Result.Children()[6].TryGetTag(region));
+    EXPECT_EQ(region, kTorso);
+}
+
+TEST_F(PhysicsAuthoredQueryChannelTest, AProfileNobodyDeclaredIsRefused)
+{
+    EXPECT_EQ(Trace(1.5f, AuthoredValue::String("Bullet")), AuthoredQueryStatus::InvalidArguments);
 }

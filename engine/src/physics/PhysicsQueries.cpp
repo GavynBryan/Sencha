@@ -97,6 +97,18 @@ std::optional<JPH::RayCastResult> ClosestKeptRayHit(const PhysicsWorldImpl& impl
     return collector.Best;
 }
 
+// What a ray's hit and a sweep's both say of the body they struck.
+template <typename Hit>
+void NameStruck(const PhysicsWorldImpl& world, const JPH::Body& body, const JPH::SubShapeID& part, Hit& hit)
+{
+    const TriangleSource struck = SourceOfHit(world, body, part);
+    hit.Entity = struck.Entity;
+    hit.Carried = struck.Carried;
+    hit.SurfaceKind = struck.Surface.Kind;
+    hit.Region = RegionOf(*body.GetShape(), part);
+    hit.OnStaticBody = body.IsStatic();
+}
+
 RaycastHit CastRay(const PhysicsWorld& world,
                    const Vec3d& origin,
                    const Vec3d& direction,
@@ -128,10 +140,7 @@ RaycastHit CastRay(const PhysicsWorld& world,
     {
         const JPH::Body& body = lock.GetBody();
         hit.Normal = FromJph(body.GetWorldSpaceSurfaceNormal(result.mSubShapeID2, point));
-        const TriangleSource struck = SourceOfHit(impl, body, result.mSubShapeID2);
-        hit.Entity = struck.Entity;
-        hit.Carried = struck.Carried;
-        hit.SurfaceKind = struck.Surface.Kind;
+        NameStruck(impl, body, result.mSubShapeID2, hit);
     }
     return hit;
 }
@@ -241,10 +250,9 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
     // mPenetrationAxis points from the sweeping shape into the hit body; the
     // surface normal facing the sweeper is its negation.
     hit.Normal = FromJph(-result.mPenetrationAxis.Normalized());
-    const TriangleSource struck = SourceOfHit(impl, result.mBodyID2, result.mSubShapeID2);
-    hit.Entity = struck.Entity;
-    hit.Carried = struck.Carried;
-    hit.SurfaceKind = struck.Surface.Kind;
+    const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), result.mBodyID2);
+    if (lock.Succeeded())
+        NameStruck(impl, lock.GetBody(), result.mSubShapeID2, hit);
     return hit;
 }
 

@@ -4251,6 +4251,19 @@ did. No save, wire, scene or cooked format changes. The render capture's schema 
 
 ## v240
 
+**A body can be made of parts, and a shot names the one it struck.** `PhysicsWorld` gains `AddBodyOfParts` and
+`PlaceBodyOfParts` (`physics/BodyParts.h`), `SetCollisionFilter`, which changes what a living body meets, and
+`PairFilterCount`. A character moves and is sensed by its body's filter. `RaycastHit` and `ShapeSweepHit` gain `Region` and
+`OnStaticBody`. `IsLevelGeometry(world, entity)` is `StruckLevel(world, hit)`, asked of the body struck: one that moves is
+not the level whatever its entity carries.
+
+`physics.trace`, `physics.overlap` and `physics.clear_path` take an optional `profile`, `physics.trace` answers `region`, and
+the engine declares the profiles `Shot` and `Sight`, so content that declares either name with another filter is reported and
+keeps the engine's. `PhysicsQueryOperations::Trace`, `Overlap` and `ClearPath` take it last, with a default. An authored method
+may take any id whose vocabulary registers names. No save, wire, scene or cooked format changes.
+
+## v241
+
 **One evaluator reads every authored value and answers every condition.** `AuthoredEvaluator` (`authored/AuthoredEvaluator.h`)
 takes the place of what `VerbSequenceRunner` and `AbilityPass` each had. `CompiledSequenceValue`,
 `CompiledSequenceCondition`, `AbilityValue` and `AbilityCondition` are `CompiledAuthoredValue` and
