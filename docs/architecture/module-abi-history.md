@@ -4068,3 +4068,13 @@ No save, wire, scene or cooked format changes.
 `candidates.evaluation` does not know is now an error, where it was ignored; a query's or operation's own arguments are
 checked as before. A selection table's score of weight 0 is checked with the rest when the table binds, so it needs its
 curve. No save, wire or scene format changes.
+
+## v226
+
+**An enemy may have states.** `DecisionProfile` gains `States` (`DecisionState`, `DecisionExit`), `Start` and
+`FromAnyState`, and chooses from one of its states, its `Tactics` and its `Table`; `DecisionTacticUse` moves to
+`logic/decision/DecisionState.h`. `DecisionAgent` changes size: it gains `State` and `StateSeconds`, neither of them saved.
+New query `decision.state_seconds`. `SENCHA_UNITS` may stand on a query, for its answer (`AuthoredQueryDefinition::Result`).
+`logic/selection/SelectionEvaluator.h` is `SelectionRun.h`, and `SelectionEvaluator::Evaluate` is `SelectionRun`, which
+weighs an option when asked of it and chooses among a `SelectionGroup`; `WholeTable` is the group of every option.
+`SelectionMode` gains `First`, and `DescribeSelectionTrace` takes a group. No save, wire, scene or cooked format changes.

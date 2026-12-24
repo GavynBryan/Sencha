@@ -42,15 +42,73 @@ namespace
             lines.AddTested(row.Position, top, rejected ? kRejectedColor : kCandidateColor);
         }
     }
+
+    std::string_view EventText(const BoundDecisionExit& exit)
+    {
+        if (!exit.On)
+            return "";
+        return *exit.On == DecisionExitEvent::Done ? " on done" : " on nothing possible";
+    }
+
+    std::string DescribeOutcome(const DecisionRecord& record, const BoundDecisionExit& exit, DecisionExitOutcome outcome)
+    {
+        switch (outcome)
+        {
+        case DecisionExitOutcome::NotReached: return "not reached";
+        case DecisionExitOutcome::Taken: return "taken";
+        case DecisionExitOutcome::NotNow: return "that has not happened";
+        case DecisionExitOutcome::MustStay: return "may not leave yet, and it does not interrupt";
+        case DecisionExitOutcome::ConditionFailed:
+            return DescribeSelectionOption(record.Trace, *record.Profile->BoundTable(), *exit.Condition);
+        case DecisionExitOutcome::NothingToRun: return "nothing there could run";
+        }
+        return "";
+    }
+
+    std::string DescribeStates(const DecisionRecord& record)
+    {
+        const DecisionStateGraph& graph = record.Profile->States;
+        const BoundDecisionState& state = graph.States[record.State];
+        if (state.Name.empty())
+            return {};
+        std::string text = std::format("  in state '{}': {}\n", state.Name, record.Entered);
+        const BoundDecisionState& weighed = graph.States[record.WeighedIn];
+        for (std::size_t index = 0; index < record.Exits.size(); ++index)
+        {
+            const BoundDecisionExit& exit = weighed.Exits[index];
+            text += std::format("  exit from {} to {}{}: {}\n", weighed.Name, graph.States[exit.To].Name, EventText(exit),
+                                DescribeOutcome(record, exit, record.Exits[index]));
+        }
+        return text;
+    }
+
+    // The profile may have been bound again since, or not bind any more: then what was recorded is of another table.
+    std::string DescribeChoice(const DecisionRecord& record)
+    {
+        const SelectionTable* table = record.Profile != nullptr ? record.Profile->BoundTable() : nullptr;
+        if (table == nullptr)
+            return "what it decides with does not bind\n";
+        std::string text = std::format("{}: {}\n", DecisionProfileText(record.Profile->Profile), record.Note);
+        if (record.Revision != record.Profile->Revision)
+            return text + "  what it decides with has changed since\n";
+        return text + DescribeStates(record)
+            + DescribeSelectionTrace(record.Trace, *table, record.Profile->States.States[record.State].Tactics);
+    }
+}
+
+std::string DescribeExitTaken(const DecisionRecord& record, std::uint32_t exit)
+{
+    const BoundDecisionState& from = record.Profile->States.States[record.WeighedIn];
+    const BoundDecisionExit& taken = from.Exits[exit];
+    std::string text = std::format("from '{}'{}", from.Name, EventText(taken));
+    if (taken.Condition)
+        text += ": " + DescribeRequirements(record.Trace, *record.Profile->BoundTable(), *taken.Condition);
+    return text;
 }
 
 std::string DescribeDecision(const DecisionRecord& record)
 {
-    const SelectionTable* table = record.Profile != nullptr ? record.Profile->BoundTable() : nullptr;
-    std::string text = table != nullptr ? std::format("{}: {}\n", DecisionProfileText(record.Profile->Profile), record.Note)
-                                        : "what it decides with does not bind\n";
-    if (table != nullptr)
-        text += DescribeSelectionTrace(record.Trace, *table);
+    std::string text = DescribeChoice(record);
     if (!record.Refused.empty())
         text += std::format("  last refusal: {}\n", record.Refused);
     if (record.Places)

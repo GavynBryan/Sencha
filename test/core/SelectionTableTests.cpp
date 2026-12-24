@@ -7,7 +7,7 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <logic/selection/SelectionEvaluator.h>
+#include <logic/selection/SelectionRun.h>
 #include <logic/selection/SelectionTable.h>
 #include <logic/selection/SelectionTableDesc.h>
 
@@ -115,13 +115,13 @@ namespace
         {
             std::vector<EntityId> entities{ Querier, Threat };
             entities.insert(entities.end(), Others.begin(), Others.end());
-            const SelectionEvaluator evaluator(Entities, &*Dispatcher);
-            return evaluator.Evaluate(table,
-                                      SelectionContext{ .Entities = entities,
-                                                        .Current = current,
-                                                        .CurrentSeconds = currentSeconds,
-                                                        .Seed = seed },
-                                      Scratch, trace);
+            SelectionRun run(Entities, &*Dispatcher, table,
+                             SelectionContext{ .Entities = entities,
+                                               .Current = current,
+                                               .CurrentSeconds = currentSeconds,
+                                               .Seed = seed },
+                             Scratch, trace);
+            return run.Choose(WholeTable(table));
         }
 
         // The querier's own test.value, as a distance.
@@ -248,7 +248,7 @@ TEST(SelectionTable, ARequirementDisqualifiesAndTheTraceSaysWhich)
     EXPECT_FALSE(trace.Options[0].Qualified);
     EXPECT_EQ(trace.Options[0].RejectedBy, 0u);
     EXPECT_FLOAT_EQ(trace.Values[trace.Options[0].FirstValue].Value, 3.0f);
-    EXPECT_EQ(DescribeSelectionTrace(trace, *table),
+    EXPECT_EQ(DescribeSelectionTrace(trace, *table, WholeTable(*table)),
               "  needs_five: disqualified by test.value = 3.000\n  fallback: score 1.000\n");
 
     harness.Answers.Of[harness.Threat] = 7.0;
@@ -354,12 +354,11 @@ TEST(SelectionTable, AnOptionTheCallerRulesOutNeitherWinsNorHolds)
     ASSERT_TRUE(table);
     const EntityId entities[] = { harness.Querier, harness.Threat };
     harness.Distance(2.0);
-    const SelectionEvaluator evaluator(harness.Entities, &*harness.Dispatcher);
     SelectionTrace trace;
-    const SelectionResult result = evaluator.Evaluate(
-        *table, SelectionContext{ .Entities = entities, .Current = 0u, .CurrentSeconds = 0.0f,
-                                  .Unavailable = 1u },
-        harness.Scratch, &trace);
+    SelectionRun run(harness.Entities, &*harness.Dispatcher, *table,
+                     SelectionContext{ .Entities = entities, .Current = 0u, .CurrentSeconds = 0.0f, .Unavailable = 1u },
+                     harness.Scratch, &trace);
+    const SelectionResult result = run.Choose(WholeTable(*table));
     EXPECT_EQ(result.Option, 1u);
     EXPECT_EQ(result.Decision, SelectionDecision::Chosen);
     EXPECT_TRUE(trace.Options[0].Unavailable);
@@ -374,9 +373,9 @@ TEST(SelectionTable, TooSmallAContextIsMissingNotAChoice)
     harness.Distance(1.0);
     EXPECT_EQ(harness.Choose(*table, 7u).Status, SelectionStatus::ContextMissing);
     const EntityId onlyTheQuerier[] = { harness.Querier };
-    const SelectionEvaluator evaluator(harness.Entities, &*harness.Dispatcher);
-    EXPECT_EQ(evaluator.Evaluate(*table, SelectionContext{ .Entities = onlyTheQuerier, .Current = std::nullopt }, harness.Scratch).Status,
-              SelectionStatus::ContextMissing);
+    SelectionRun run(harness.Entities, &*harness.Dispatcher, *table,
+                     SelectionContext{ .Entities = onlyTheQuerier, .Current = std::nullopt }, harness.Scratch);
+    EXPECT_EQ(run.Choose(WholeTable(*table)).Status, SelectionStatus::ContextMissing);
 }
 
 TEST(SelectionTable, AQuestionSeveralRulesReadIsAskedOnceARun)
@@ -425,4 +424,59 @@ TEST(SelectionTable, ItsFormTitlesEachOptionByItsName)
     const auto options = std::ranges::find(schema.Root.Children, "options", &DataFieldSchema::Key);
     ASSERT_NE(options, schema.Root.Children.end());
     EXPECT_EQ(options->Editor.TitleKey, "name");
+}
+
+namespace
+{
+    // Three options that need the querier's value to be at least 1, 2 and 3; the later the better.
+    constexpr std::string_view kSteps = R"({ "options": [
+        { "name": "one", "considerations": [ { "query": "test.value", "require": { "min": 1 } },
+            { "query": "test.value", "score": { "curve": { "shape": "linear", "low": 0, "high": 100 } } } ] },
+        { "name": "two", "considerations": [ { "query": "test.value", "require": { "min": 2 } } ] },
+        { "name": "three", "considerations": [ { "query": "test.value", "require": { "min": 3 } } ] } ] })";
+}
+
+TEST(SelectionTable, AGroupIsChosenFromAloneAndHoldsNothingOutsideIt)
+{
+    SelectionHarness harness;
+    const std::optional<SelectionTable> table = harness.Bind(kSteps);
+    ASSERT_TRUE(table);
+    harness.Distance(2.0);
+    const EntityId entities[] = { harness.Querier };
+    SelectionTrace trace;
+    SelectionRun run(harness.Entities, &*harness.Dispatcher, *table, SelectionContext{ .Entities = entities, .Current = 1u },
+                     harness.Scratch, &trace);
+    EXPECT_EQ(run.Choose({ .First = 0, .Count = 1, .SwitchMargin = 10.0f }).Option, 0u) << "it held an option of another group";
+    EXPECT_FALSE(trace.Options[1].Weighed);
+    EXPECT_EQ(run.Choose({ .First = 2, .Count = 1 }).Status, SelectionStatus::NoneQualified);
+    EXPECT_TRUE(run.Qualifies(1));
+    EXPECT_EQ(harness.Answers.Asked, 1);
+}
+
+TEST(SelectionTable, TheFirstThatQualifiesIsChosenWhateverItScores)
+{
+    SelectionHarness harness;
+    const std::optional<SelectionTable> table = harness.Bind(kSteps);
+    ASSERT_TRUE(table);
+    harness.Distance(2.0);
+    const EntityId entities[] = { harness.Querier };
+    SelectionRun run(harness.Entities, &*harness.Dispatcher, *table, SelectionContext{ .Entities = entities, .Current = 1u },
+                     harness.Scratch);
+    EXPECT_EQ(run.Choose({ .First = 0, .Count = 3, .Mode = SelectionMode::First, .SwitchMargin = 10.0f }).Option, 0u);
+    EXPECT_EQ(run.Choose({ .First = 0, .Count = 3, .Mode = SelectionMode::Best }).Option, 1u);
+}
+
+TEST(SelectionTable, ToldToAskAgainARunHearsWhatHasChanged)
+{
+    SelectionHarness harness;
+    const std::optional<SelectionTable> table = harness.Bind(kSteps);
+    ASSERT_TRUE(table);
+    harness.Distance(1.0);
+    const EntityId entities[] = { harness.Querier };
+    SelectionRun run(harness.Entities, &*harness.Dispatcher, *table, SelectionContext{ .Entities = entities, .Current = std::nullopt }, harness.Scratch);
+    EXPECT_FALSE(run.Qualifies(2));
+    harness.Distance(3.0);
+    EXPECT_FALSE(run.Qualifies(2)) << "one run saw two answers to one question";
+    run.AskAgain();
+    EXPECT_TRUE(run.Qualifies(2));
 }

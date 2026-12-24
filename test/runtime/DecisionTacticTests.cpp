@@ -142,14 +142,14 @@ TEST(DecisionTactics, AProfileThatDoesNotFitSaysWhy)
         return std::format(R"({{ "name": "brute", "hostile": "test.hostile", "tactics": [ {} ] }})", tactics);
     };
     constexpr std::string_view rush = R"({ "name": "rush", "tactic": "asset://data/test/rush.sdata" })";
-    ExpectProfileRefused(R"({ "hostile": "test.hostile" })", "it chooses from 'tactics' or from a 'table'");
+    ExpectProfileRefused(R"({ "hostile": "test.hostile" })", "it chooses from one of 'states', 'tactics' and a 'table'");
     ExpectProfileRefused(R"({ "hostile": "test.hostile", "name": "brute", "table": "asset://data/test/choose.sdata",
                               "tactics": [ { "name": "rush", "tactic": "asset://data/test/rush.sdata" } ] })",
-                         "it chooses from 'tactics' or from a 'table'");
+                         "it chooses from one of 'states', 'tactics' and a 'table'");
     ExpectProfileRefused(R"({ "hostile": "test.hostile", "tactics": [ { "name": "rush", "tactic": "asset://data/test/rush.sdata" } ] })",
                          "needs a 'name'");
     ExpectProfileRefused(R"({ "hostile": "test.hostile", "table": "asset://data/test/choose.sdata", "switch_margin": 0.5 })",
-                         "a table has its own");
+                         "'switch_margin' is for its own tactics");
     ExpectProfileRefused(listing(std::format("{}, {}", rush, rush)), "$.tactics[1].name");
     ExpectProfileRefused(listing(R"({ "name": "rush", "tactic": "asset://data/test/rush.sdata",
                                       "prefers": [ { "query": "test.near", "require": { "min": 1 } } ] })"),

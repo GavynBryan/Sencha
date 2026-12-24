@@ -83,7 +83,7 @@ BoundDecisionProfile* DecisionBindings::Bind(const World& world, const DecisionP
     {
         BoundDecisionProfile& bound = *Profiles.emplace_back(std::make_unique<BoundDecisionProfile>());
         bound.Profile = *profile;
-        if (profile->Tactics.empty())
+        if (bound.NamesTable())
             bound.Table = { profile->Table, kSelectionTableTypeName };
         else
             bound.Tactics = TacticTable(*profile);
@@ -100,11 +100,12 @@ void DecisionBindings::Refresh(const World& world, BoundDecisionProfile& bound)
     Errors.clear();
     const AuthoredQueryRegistry* queries = Use.Queries != nullptr ? &Use.Queries->Registry() : nullptr;
     const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-    const LeasedBindingStep step = bound.Profile.Tactics.empty()
+    const LeasedBindingStep step = bound.NamesTable()
         ? bound.Table.Update(*Use.Assets, Errors, queries, tags)
         : bound.Tactics.Update(*Use.Assets, queries, tags, Errors);
     if (step != LeasedBindingStep::Rebound)
         return;
+    ++bound.Revision;
     if (const SelectionTable* table = bound.BoundTable())
         Resolve(world, bound, *table);
     else
@@ -117,19 +118,47 @@ void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, 
     ResolveEntities(bound, table);
     bound.Hostile = ResolveTag(world, profile, "is hostile to", profile.Hostile);
     bound.Options.clear();
-    for (const SelectionOption& option : table.Options())
-    {
-        const DecisionOptionPlan* plan = profile.PlanFor(option.Name);
-        const DecisionAction* action = !profile.Tactics.empty() ? &bound.Tactics.ActionOf(bound.Options.size())
-                                       : plan != nullptr        ? &plan->Action
-                                                                : nullptr;
-        bound.Options.push_back(ResolveOption(world, profile, option.Name, action));
-        if (action != nullptr)
-            AddPlace(*action);
-    }
-    ReportUnusedPlans(profile, table);
+    if (bound.NamesTable())
+        ResolvePlans(world, bound, table);
+    else
+        ResolveTactics(world, bound);
+    for (const BoundDecisionOption& option : bound.Options)
+        if (option.Action)
+            AddPlace(*option.Action);
+    ReportStateProblems(bound, table);
     if (Hooks.Bound)
         Hooks.Bound(profile);
+}
+
+void DecisionBindings::ResolveTactics(const World& world, BoundDecisionProfile& bound) const
+{
+    bound.States = bound.Tactics.States();
+    for (std::size_t index = 0; index < bound.States.Tactics.size(); ++index)
+    {
+        BoundDecisionOption& option = bound.Options.emplace_back(
+            ResolveOption(world, bound.Profile, bound.States.TacticNames[index], &bound.Tactics.ActionOf(index)));
+        option.Name = bound.States.Tactics[index].Name;
+    }
+}
+
+void DecisionBindings::ResolvePlans(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const
+{
+    bound.States = MakeDecisionStateGraph(table);
+    for (const SelectionOption& option : table.Options())
+    {
+        const DecisionOptionPlan* plan = bound.Profile.PlanFor(option.Name);
+        bound.Options.push_back(ResolveOption(world, bound.Profile, option.Name, plan != nullptr ? &plan->Action : nullptr));
+    }
+    ReportUnusedPlans(bound.Profile, table);
+}
+
+void DecisionBindings::ReportStateProblems(const BoundDecisionProfile& bound, const SelectionTable& table) const
+{
+    if (Use.Log == nullptr || bound.NamesTable())
+        return;
+    for (const std::string& problem :
+         FindDecisionStateProblems(bound.States, table, Use.Queries->Registry(), bound.Profile.DecisionSeconds))
+        Use.Log->Warn("{}: {}", DecisionProfileText(bound.Profile), problem);
 }
 
 void DecisionBindings::ReportUnusedPlans(const DecisionProfile& profile, const SelectionTable& table) const
@@ -198,7 +227,7 @@ bool DecisionBindings::IsGranted(const World& world, EntityId agent, BoundDecisi
         return true;
     if (!bound.WarnedNotGranted && Use.Log != nullptr)
         Use.Log->Warn("{} runs option '{}' by '{}', which {}; the option is not chosen until it is",
-                      DecisionProfileText(profile.Profile), bound.Name, bound.Action->Ability,
+                      DecisionProfileText(profile.Profile), profile.BoundTable()->Options()[option].Name, bound.Action->Ability,
                       bound.Ability.IsValid() ? "its agent is not granted" : "is not a defined ability");
     bound.WarnedNotGranted = true;
     return false;
