@@ -609,6 +609,12 @@ entity's origin, `PosedMeshReach`: how far the chain of joints could put a verte
 between the last two ticks. Only a character whose sphere meets the view is posed for its
 exact bound, and what is drawn from that pose is not built again.
 
+Extracting 256 characters of 62 joints costs the owner thread 0.07 ms with none in view,
+0.18 ms with 32 and 0.98 ms with all of them; bounding every one exactly would cost 0.77 ms
+with none in view. Finding the boxes of a 20,000-vertex mesh takes 0.27 ms, once, as it loads.
+Measured 2026-12-24 by `SkinnedExtractionBench` under the profile preset, on the performance
+cores of an i7-13620H.
+
 The mesh drawn can briefly differ from its pose: one waiting for its first dispatch draws at
 rest, and one past the dispatch budget holds the last pose it was given. Its bounds are the
 current pose's either way. Skinned meshes cast no dynamic shadow, so nothing culls them there,
