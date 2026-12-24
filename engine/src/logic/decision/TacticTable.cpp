@@ -16,6 +16,15 @@ namespace
         for (const DecisionRule& rule : rules)
             option.Considerations.push_back(rule.Consideration);
     }
+
+    bool AsksFewEnough(std::string_view what, const SelectionOptionDesc& option, std::vector<std::string>& errors)
+    {
+        if (option.Considerations.size() <= kMaxSelectionConsiderations)
+            return true;
+        errors.push_back(std::format("{} asks {} questions, and {} is the most", what, option.Considerations.size(),
+                                     kMaxSelectionConsiderations));
+        return false;
+    }
 }
 
 bool TacticBinding::BindFrom(const DataAssetCache& cache, DataAssetHandle asset, std::vector<std::string>& errors)
@@ -50,11 +59,10 @@ bool TacticBinding::Refresh(const DataAssetCache& cache, std::vector<std::string
 
 TacticTable::TacticTable(const DecisionProfile& profile)
     : Name(profile.Name)
-    , SwitchMargin(profile.SwitchMargin)
+    , Graph(MakeDecisionStateGraph(profile))
 {
-    for (const DecisionTacticUse& use : profile.Tactics)
-        Tactics.push_back({ .Use = use,
-                            .Leased = { use.Tactic, kTacticType, TacticBinding(use.Parameters) },
+    for (const DecisionTacticUse& use : Graph.Tactics)
+        Tactics.push_back({ .Leased = { use.Tactic, kTacticType, TacticBinding(use.Parameters) },
                             .Problems = { "it did not load" } });
 }
 
@@ -87,29 +95,29 @@ bool TacticTable::Compose(SelectionTableDesc& out, std::vector<std::string>& err
 {
     out.Name = Name;
     out.Entities.assign(kDecisionEntities.begin(), kDecisionEntities.end());
-    out.SwitchMargin = SwitchMargin;
     bool ok = true;
-    for (const ListedTactic& listed : Tactics)
+    for (std::size_t index = 0; index < Tactics.size(); ++index)
     {
-        const DecisionTacticUse& use = listed.Use;
-        const DecisionTactic* tactic = listed.Leased.Get().Tactic();
+        const DecisionTacticUse& use = Graph.Tactics[index];
+        const std::string& name = Graph.TacticNames[index];
+        const DecisionTactic* tactic = Tactics[index].Leased.Get().Tactic();
         if (tactic == nullptr)
         {
-            errors.push_back(std::format("tactic '{}' ('{}'): {}", use.Name, use.Tactic, JoinText(listed.Problems, "; ")));
+            errors.push_back(std::format("tactic '{}' ('{}'): {}", name, use.Tactic, JoinText(Tactics[index].Problems, "; ")));
             ok = false;
             continue;
         }
         SelectionOptionDesc& option = out.Options.emplace_back();
-        option.Name = use.Name;
+        option.Name = name;
         option.CommitSeconds = use.HoldFor;
         AddConsiderations(tactic->Needs, option);
         AddConsiderations(use.Prefers, option);
-        if (option.Considerations.size() > kMaxSelectionConsiderations)
-        {
-            errors.push_back(std::format("tactic '{}' asks {} questions, and {} is the most", use.Name,
-                                         option.Considerations.size(), kMaxSelectionConsiderations));
-            ok = false;
-        }
+        ok = AsksFewEnough(std::format("tactic '{}'", name), option, errors) && ok;
+    }
+    for (const SelectionOptionDesc& condition : Graph.Conditions)
+    {
+        out.Options.push_back(condition);
+        ok = AsksFewEnough(std::format("the {}", condition.Name), condition, errors) && ok;
     }
     return ok;
 }

@@ -127,6 +127,8 @@ expect_rejected BadAssetParameter.h asset_parameter "SENCHA_ASSET applies to an 
 expect_rejected BadDataAssetParameter.h data_asset_parameter "SENCHA_DATA_ASSET applies to an AuthoredDataRef parameter"
 expect_rejected BadRangeAndMin.h range_and_min "has both SENCHA_RANGE and SENCHA_MIN or SENCHA_MAX"
 expect_rejected BadCosmeticQuery.h cosmetic_query "describe a verb or a lease"
+expect_rejected BadUnitsOnVerb.h units_on_verb "are of a query's answer"
+expect_rejected BadUnitsWithoutQuery.h units_without_query "are its query's, and it has no SENCHA_QUERY"
 expect_rejected BadCosmeticPrediction.h cosmetic_prediction "a cosmetic verb is predicted as presentation"
 expect_rejected BadReleaseArguments.h release_arguments "takes only the invocation"
 expect_rejected BadCompletesOnVerb.h completes_on_verb "only a lease is held long enough to complete"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DecisionStateGraph.h"
 #include "LeasedBinding.h"
 #include "TacticTable.h"
 
@@ -29,6 +30,8 @@ enum class DecisionEntityRole : std::uint8_t
 struct BoundDecisionOption
 {
     std::string Name{};
+    // What the table calls it, which no other option of the profile shares.
+    std::string TableName{};
     // None for a table's option the profile has no plan for.
     std::optional<DecisionAction> Action{};
     AbilityId Ability{};
@@ -50,13 +53,18 @@ struct BoundDecisionProfile
     bool WarnedBlind = false;
     GameplayTagId Hostile;
     std::vector<DecisionEntityRole> Entities;
+    // The table's first options: those after them are exits' conditions.
     std::vector<BoundDecisionOption> Options;
+    DecisionStateGraph Graph;
+    // Counts binds, so that a trace is read only with the table it was made from.
+    std::uint32_t Revision = 0;
 
     // Null when the table last failed to bind.
     [[nodiscard]] const SelectionTable* BoundTable() const
     {
-        return Profile.Tactics.empty() ? Table.Get().Table() : Tactics.Table();
+        return NamesTable() ? Table.Get().Table() : Tactics.Table();
     }
+    [[nodiscard]] bool NamesTable() const { return !Profile.Table.empty(); }
     // Null for no option, or one the profile has no plan for.
     [[nodiscard]] const DecisionAction* ActionOf(std::uint32_t option) const
     {
@@ -117,6 +125,9 @@ private:
     [[nodiscard]] MatchedProfile* Match(const DecisionProfile& profile);
     void Refresh(const World& world, BoundDecisionProfile& bound);
     void Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table);
+    void ResolveTactics(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
+    void ResolvePlans(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
+    void ReportStateProblems(const BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;
     [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const DecisionProfile& profile,
                                                     std::string name, const DecisionAction* action) const;
