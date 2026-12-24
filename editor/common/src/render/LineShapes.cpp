@@ -8,23 +8,37 @@
 #include <numbers>
 #include <utility>
 
+namespace
+{
+// Each bit of a corner's number is the side of one axis it is on, so an edge changes one bit.
+template <typename CornerOn>
+void AppendEdgesBetween(std::vector<EditorLineSegment>& segments, const CornerOn& corner, const Vec4& color,
+                        float widthPx)
+{
+    for (int from = 0; from < 8; ++from)
+        for (const int axis : { 1, 2, 4 })
+            if ((from & axis) == 0)
+                segments.push_back({ corner(from), corner(from | axis), color, widthPx });
+}
+} // namespace
+
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx)
 {
-    AppendBoxEdges(segments, box.Center(), Quatf::Identity(), box.HalfExtent(), color, widthPx);
+    const auto corner = [&](int sides) {
+        return Vec3d((sides & 1) ? box.Max.X : box.Min.X, (sides & 2) ? box.Max.Y : box.Min.Y,
+                     (sides & 4) ? box.Max.Z : box.Min.Z);
+    };
+    AppendEdgesBetween(segments, corner, color, widthPx);
 }
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
                     const Vec4& color, float widthPx)
 {
-    // Each bit of a corner's number is the side of one axis it is on, so an edge changes one bit.
     const auto corner = [&](int sides) {
         return centre + turn.RotateVector(Vec3d((sides & 1) ? half.X : -half.X, (sides & 2) ? half.Y : -half.Y,
                                                 (sides & 4) ? half.Z : -half.Z));
     };
-    for (int from = 0; from < 8; ++from)
-        for (const int axis : { 1, 2, 4 })
-            if ((from & axis) == 0)
-                segments.push_back({ corner(from), corner(from | axis), color, widthPx });
+    AppendEdgesBetween(segments, corner, color, widthPx);
 }
 
 void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,
