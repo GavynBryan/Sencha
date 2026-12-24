@@ -319,14 +319,21 @@ Each enemy names in its exits what its gates only implied.
 
 - Four states: `hunt`, `charge`, `besiege` and `search`. That it cannot hide for good was a gate on
   three options; it is now `charge`, a state that takes the first attack it can and lists no hiding.
-- A limit is copied from the table, not worked out from the scores. Leaving the hunt at 4 s and the
-  siege at 10 s were both worked out: the first made it slower to strike, and the second left it
-  standing at a ledge. The table said 6 s and 20 s.
-- Side by side over 25 starts in each of seven arenas it fights as it did. One difference: it no longer
-  breaks off to search between 4 and 6 s without contact, so a watched one strikes about 0.8 s sooner.
+- A limit is copied from the table. Two were first worked out from the scores, and both were wrong:
+  leaving the hunt at 4 s made it slower to strike, and leaving the siege at 10 s left it standing at
+  a ledge. The table said 6 s and 20 s.
+- Side by side over 25 starts in each of seven arenas it fights as it did. Four differences:
+  - It no longer breaks off to search between 4 and 6 s without contact, so a watched one strikes
+    about 0.8 s sooner.
+  - It begins a siege only within 3 s of contact, and keeps it up to 20 s. The old one could begin at
+    any time up to 20 s, and could leave for a search from 4 s.
+  - A state with one tactic stands idle when that cannot run. A siege with nowhere to wait therefore
+    goes to `search` at 4 s, and still strikes a player within reach.
+  - The crowd arena's player never moves, and the crowd shoves it off a platform to where no route
+    reaches more often: in 12 of 50 fights, against 2 of 50. Why is not known. They then besiege it.
 - The `mixed` arena passed though nobody in it ever noticed the player. The player now drops among
   them, and must be noticed by all four and hurt. In that minute some Praying Men die by the
-  enemies' own attacks: a hit hurts whoever is in its way, and no tactic asks who that is.
+  enemies' own attacks: a Soldier's round hurts whoever is in its way, and no tactic asks who that is.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
