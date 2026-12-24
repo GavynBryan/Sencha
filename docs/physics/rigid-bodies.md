@@ -148,10 +148,13 @@ drives the character, and sent at full precision once it is not the identity (`d
 
 A frame is stored so that equal frames are equal bytes (`CanonicalGravityFrame`):
 
-- An up within 0.26 degrees of a world axis (`kFrameTiltSnapCosine`) is
+- An up within 0.25 degrees of a world axis (`kFrameTiltSnapCosine`) is
   put on it by the shortest turn, and the turn about it is kept. `GravityOf` then answers
-  exactly that axis. A link keeps world up within the same angle today, but by its own
-  constant (`kUprightCosineTolerance`), so retuning links does not change stored frames.
+  exactly that axis. A link keeps an up within 0.26 degrees, by its own constant
+  (`kUprightCosineTolerance`), which has to stay the larger by the rounding between two ways of measuring a tilt, 5e-7 in the
+  cosine (`GravityFrame.cpp` asserts it). A body that a link carries with its gravity turns with the snapped frame, so
+  with the snap as large as the tolerance some of them counted as tilted and were drawn coming upright by a quarter
+  of a degree. A larger tolerance for links changes no stored frame.
 - The quaternion has length one, and its sign makes W positive; where W is zero, the
   first of X, Y and Z that is not. Asking W first keeps rounding next to the identity,
   the frame nearly everyone has, from choosing the sign.

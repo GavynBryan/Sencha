@@ -11,6 +11,11 @@
 #include <numbers>
 #include <utility>
 
+// NeedsRighting measures the tilt a snap took off by other sums, which come out as much as this apart. Without the room
+// a body that a link carried whole would be righted.
+constexpr float kTiltRounding = 4.8e-7f;
+static_assert(kFrameTiltSnapCosine + kTiltRounding <= kUprightCosineTolerance);
+
 namespace
 {
     // Normalizing leaves a squared length this near to one. Normalizing that again would move its last bits,

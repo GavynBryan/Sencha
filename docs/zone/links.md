@@ -517,7 +517,7 @@ read. A rebuild is O(L log L) in authored links and allocates. There is no cap:
 the table holds exactly the authored links.
 
 Each `ResolvedLink` also carries its zones' storage partitions and the link's
-`CarriesLiveLight`, `MinimumExitRise` and `Gravity`, set when it resolves, and its zones' participation,
+`CarriesLiveLight`, `Gravity` and `ExitRise` (`ExitRiseOf`: its `MinimumExitRise`, or zero where it carries gravity), set when it resolves, and its zones' participation,
 refreshed every update without a rebuild, so a fixed tick reads the frame's participation from
 the record. A link awaiting one zone whose other end resolved lists that end in `Waiting()`
 (`WaitingLinkEnd`): what a traveller meets there is a door that does not open yet. `FrameOf`
@@ -929,10 +929,12 @@ The caller only names what did it (`RigidRelocation::GravityCarriedBy`); the rel
 `SetGravityFrame`, and with it the pose (`docs/gameplay/relocation.md`, "Gravity that goes along"). `query entity.gravity` then says
 `link`, and which.
 
-- **How exact.** A stored frame is put on a world axis from up to 0.26 degrees off it, and the body turns exactly as the
-  frame does. Velocity goes through the link's own rotation, so where a link is hung that hair off, its
-  direction differs by the hair in the walker's axes: 0.09 m/s at 20 m/s. Links between faces that lie along
-  the axes have none. There and back, or round a loop of links whose turns come to nothing, is the same gravity to the byte.
+- **How exact.** A stored frame is put on a world axis from up to 0.25 degrees off it, and the body turns exactly as the
+  frame does, and the view with the body. So where a link is hung that hair off an axis, the view steps by the hair as
+  it goes through: the far room is seen turned by up to 0.25 degrees from how it was seen through the opening. Velocity
+  goes through the link's own rotation, so its direction differs by the hair in the walker's axes: 0.09 m/s at 20 m/s.
+  Links between faces that lie along the axes have neither. There and back, or round a loop of links whose turns come to
+  nothing, is the same gravity to the byte.
 - **One gravity at a time.** It changes when the centre passes the plane. Before, the entry's side is down for the
   whole capsule, and after, the exit's; seen through the opening those are the same direction.
 - **Blocked.** What stands still past the opening is met by the capsule on its way in, as it would be with no

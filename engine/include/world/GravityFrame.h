@@ -33,10 +33,11 @@ GravityFrame
 
 static_assert(std::is_trivially_copyable_v<GravityFrame>);
 
-// What a stored frame takes for rounding (docs/physics/rigid-bodies.md, "A frame's rounding"). A link has its
-// own tolerance for keeping world up; these decide the bytes of saved frames, so retuning links leaves them.
-// One less the cosine between up and a world axis: 0.26 degrees.
-inline constexpr float kFrameTiltSnapCosine = 1.0e-5f;
+// What a stored frame takes for rounding (docs/physics/rigid-bodies.md, "A frame's rounding"). These decide the bytes
+// of saved frames.
+// One less the cosine between up and a world axis: 0.25 degrees. A little under what a link may tilt someone by and
+// still keep their up (kUprightCosineTolerance), as a body carried by a link turns with its snapped frame.
+inline constexpr float kFrameTiltSnapCosine = 9.5e-6f;
 // Off a multiple of 45 degrees about that axis: 0.0006 degrees.
 inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 
