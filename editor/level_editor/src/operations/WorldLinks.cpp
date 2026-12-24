@@ -5,6 +5,7 @@
 #include "LevelJson.h"
 #include "LevelTarget.h"
 #include "WorldZones.h"
+#include "authoring/RuntimeFieldText.h"
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -16,6 +17,7 @@
 #include <core/metadata/RuntimeSchema.h>
 #include <zone/WorldConnectionComponents.h>
 
+#include <cassert>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,6 +52,28 @@ namespace
                              .RuleId = "link.top_hint_ignored",
                              .Message = std::string(parameter)
                                       + " was ignored: only a floor or ceiling takes it, and not along its normal" });
+    }
+
+    DataFieldSchema GravityParameter()
+    {
+        const RuntimeField& field = WorldLinkField("gravity");
+        return DataField::Enum("gravity", {}, std::string(field.Tooltip), RuntimeFieldChoices(field), false);
+    }
+
+    WorldLink SettingsIn(const JsonValue& arguments)
+    {
+        WorldLink settings;
+        if (const JsonValue* directions = arguments.Find("directions"); directions != nullptr)
+            settings.Directions = DirectionsNamed(directions->AsString());
+        if (const JsonValue* rise = arguments.Find("minimum_exit_rise"); rise != nullptr)
+            settings.MinimumExitRise = static_cast<float>(rise->AsNumber());
+        if (const JsonValue* gravity = arguments.Find("gravity"); gravity != nullptr)
+        {
+            [[maybe_unused]] const bool isGravity =
+                ParseRuntimeField(WorldLinkField("gravity"), gravity->AsString(), &settings);
+            assert(isGravity && "the parameter's schema refuses any other name");
+        }
+        return settings;
     }
 
     EditorOperationEntry PlaceLink(LevelTarget& level)
@@ -87,6 +111,7 @@ namespace
                             false),
             DataField::OptionalNumber("minimum_exit_rise", {}, std::string(WorldLinkField("minimum_exit_rise").Tooltip),
                                       WorldLink{}.MinimumExitRise, 0.0),
+            GravityParameter(),
         });
         entry.Definition.Result = MutationResultSchema({
             EntityNameSchema("link", "the link, in the world scene or the level"),
@@ -113,11 +138,7 @@ namespace
             if (a->Document == b->Document && a->Entity == b->Entity && a->Face == b->Face)
                 return EditorOperationOutcome::Refused("link.same_face", "a link joins two different faces");
 
-            WorldLink settings;
-            if (const JsonValue* directions = arguments.Find("directions"); directions != nullptr)
-                settings.Directions = DirectionsNamed(directions->AsString());
-            if (const JsonValue* rise = arguments.Find("minimum_exit_rise"); rise != nullptr)
-                settings.MinimumExitRise = static_cast<float>(rise->AsNumber());
+            const WorldLink settings = SettingsIn(arguments);
             PersistentEntityId link, apertureA, apertureB;
             EditorDocument& host = world.LinkHostDocument();
             EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {

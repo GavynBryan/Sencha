@@ -9,6 +9,7 @@
 #include <math/geometry/3d/RigidMapping.h>
 #include <physics/BodiesAtApertures.h>
 #include <seat/SeatsThroughLinks.h>
+#include <world/GravityFrame.h>
 #include <zone/CrossesZones.h>
 #include <zone/CrossingPoints.h>
 #include <zone/ResolvedLinks.h>
@@ -38,11 +39,12 @@ constexpr Vec3d kBehind(0.4f, 0.5f, 1.2f);
 struct LinkedRoad : LinkedScene<SeatScene>
 {
     explicit LinkedRoad(const Quatf& exitFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(90.0f)),
-                        const Vec3d& exit = kExit, std::uint32_t directions = DockDirectionBoth)
+                        const Vec3d& exit = kExit, std::uint32_t directions = DockDirectionBoth,
+                        LinkGravity gravity = LinkGravity::Preserved)
     {
         const Quatf entryFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f));
         Link = Doorway(kDoor, { kRoom, kRoomAperture, kEntry, entryFacing }, { kHall, kHallAperture, exit, exitFacing },
-                       kHalfOpening, directions);
+                       kHalfOpening, directions, gravity);
         EXPECT_EQ(Runtime.FindZone(kRoom)->Partition, kHere);
     }
 
@@ -250,6 +252,25 @@ TEST(VehicleCrossing, AnExitThatTiltsTheCarTurnsItWholeAndLeavesThemUpright)
     const Vec3d up = road.PoseOf(road.Car).Rotation.RotateVector(Vec3d::Up());
     EXPECT_NEAR(up.Dot(road.Door().AToB.Rotation.RotateVector(Vec3d::Up())), 1.0f, 0.02f);
     road.TickUntil([] { return false; }, 10);
+    const Vec3d stands = road.Reader().TryGet<LocalTransform>(road.Driver)->Value.Rotation.RotateVector(Vec3d::Up());
+    EXPECT_NEAR(stands.Y, 1.0f, 1e-3f);
+}
+
+// The car falls to the World's floor past any link, so whoever sits in it has to as well.
+TEST(VehicleCrossing, ThroughALinkThatCarriesGravityWhoSitsInTheCarKeepsTheirOwn)
+{
+    LinkedRoad road(Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-60.0f)), Vec3d(100.0f, 12.0f, 0.0f),
+                    DockDirectionBoth, LinkGravity::Carried);
+    road.ParkBeforeTheDoor();
+    const GravityFrame before = GravityFrameOf(road.Reader(), road.Driver);
+    road.Stick = Vec2d(0.0f, 1.0f);
+    const std::uint32_t atRest = road.Relocated(road.Driver);
+    ASSERT_TRUE(road.TickUntil([&] { return road.Relocated(road.Driver) > atRest; }));
+    EXPECT_FALSE(KeepsWorldUp(road.Door().AToB.Rotation));
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(road.Reader(), road.Driver), before));
+    ASSERT_TRUE(road.TickUntil([&] { return road.Crossed() == 1; }));
+    road.TickUntil([] { return false; }, 10);
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(road.Reader(), road.Driver), before));
     const Vec3d stands = road.Reader().TryGet<LocalTransform>(road.Driver)->Value.Rotation.RotateVector(Vec3d::Up());
     EXPECT_NEAR(stands.Y, 1.0f, 1e-3f);
 }

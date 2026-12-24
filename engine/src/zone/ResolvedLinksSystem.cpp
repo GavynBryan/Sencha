@@ -51,8 +51,11 @@ namespace
                                            ZoneIdToString(state.ZoneB), LinkResolutionName(state.Resolution));
             if (state.Resolution == LinkResolution::Invalid)
                 line += std::format(" ({})", LinkFaultName(state.Fault));
-            if (const ResolvedLink* resolved = links->Find(state.Id); resolved != nullptr && !resolved->Upright)
+            const ResolvedLink* resolved = links->Find(state.Id);
+            if (resolved != nullptr && !resolved->Upright)
                 line += " (not upright)";
+            if (resolved != nullptr && resolved->Gravity == LinkGravity::Carried)
+                line += " (carries gravity)";
             line += " entity ";
             AppendEntityText(line, state.Link);
             result.Info(std::move(line));

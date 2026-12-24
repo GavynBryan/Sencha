@@ -65,11 +65,14 @@ namespace
 void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId body)
 {
     const std::uint32_t serial = RelocationSerialOf(world, body);
+    const GravityFrame frameBefore = orbit.FrameLastFollowed;
+    orbit.FrameLastFollowed = GravityFrameOf(world, body);
     if (body != orbit.Followed)
     {
         orbit.Followed = body;
         orbit.FollowedSerial = serial;
         orbit.LastTurn = {};
+        orbit.FrameBeforeLastRelocation = orbit.FrameLastFollowed;
         return;
     }
     if (serial == orbit.FollowedSerial)
@@ -82,6 +85,7 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
     orbit.Yaw = after.Yaw;
     orbit.Pitch = after.Pitch;
     orbit.LastTurn = { after.Yaw - before.Yaw, after.Pitch - before.Pitch };
+    orbit.FrameBeforeLastRelocation = frameBefore;
     orbit.FollowedSerial = serial;
 }
 
@@ -90,6 +94,12 @@ AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial
     if (drawnSerial == orbit.FollowedSerial)
         return { orbit.Yaw, orbit.Pitch };
     return { orbit.Yaw - orbit.LastTurn.Yaw, orbit.Pitch - orbit.LastTurn.Pitch };
+}
+
+GravityFrame DrawnOrbitFrame(const OrbitCameraState& orbit, const World& world, EntityId body,
+                             std::uint32_t drawnSerial)
+{
+    return drawnSerial == orbit.FollowedSerial ? GravityFrameOf(world, body) : orbit.FrameBeforeLastRelocation;
 }
 
 Transform3f OrbitBoom(const GravityFrame& frame, const Vec3d& pivot, const AimAngles& aim)
@@ -137,7 +147,7 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
     const PresentationSample drawn = PlacedSampleOf(world, body, now.Alpha);
-    const GravityFrame frame = GravityFrameOf(world, body);
+    const GravityFrame frame = DrawnOrbitFrame(orbit, world, body, drawn.Serial);
     const Vec3d uprightPivot = drawn.Pose.Position + FrameToWorld(frame, Vec3d{ 0.0f, orbit.PivotHeight, 0.0f });
     const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
     const Transform3f upright = OrbitBoom(frame, uprightPivot, aim);

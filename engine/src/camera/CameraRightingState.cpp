@@ -3,8 +3,6 @@
 #include <camera/CameraViewOffset.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
-#include <math/geometry/3d/RigidMapping.h>
-#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -16,29 +14,36 @@
 
 namespace
 {
-std::optional<Quatf> LinkRotationToldOf(const World& world, EntityId rig, std::uint32_t serial)
+std::optional<RelocationTurnRecord> TurnRecordToldOf(const World& world, EntityId rig, std::uint32_t serial)
 {
     const RelocationTurns* turns = world.TryGetIfRegistered<RelocationTurns>(rig);
-    return turns != nullptr ? TurnAt(*turns, serial) : std::nullopt;
+    return turns != nullptr ? TurnRecordAt(*turns, serial) : std::nullopt;
 }
 
-// Where a tilted crossing told of as `serial` left the rig turned: from there the upright links told of
-// next turn it to where the frame's next recorded crossing found it, or to where it is drawn.
-Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
-                             const Quatf& drawnRotation)
+// A rig that waits to snap is drawn where it was before every crossing it was told of since its last tick, though all
+// but the newest count as passed in the serial it is drawn after.
+bool WaitsToSnapPastWhatItWasTold(const World& world, EntityId rig)
+{
+    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(rig);
+    return history != nullptr && history->State == HistoryState::SnappingCounted;
+}
+
+// How the crossing told of as `serial`, which the view is righted after, stood the rig up: from there the links told
+// of next that need no righting turn it to where the frame's next recorded crossing found it, or to where it is drawn.
+Quatf RigRotationStoodUpBy(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
+                           const Quatf& drawnRotation)
 {
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
-    const Vec3d up = UpOf(world, rig);
     Quatf turnedSince = Quatf::Identity();
     for (std::uint32_t later = serial + 1; !SerialBefore(drawnSerial, later); ++later)
     {
         if (const FrameRelocation* record = relocations != nullptr ? relocations->Find(rig, later) : nullptr)
             return turnedSince.Conjugate() * record->Before.Rotation;
-        const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, later);
-        if (!linkRotation)
+        const std::optional<RelocationTurnRecord> told = TurnRecordToldOf(world, rig, later);
+        if (!told)
             break;
-        if (KeepsUp(*linkRotation, up))
-            turnedSince = *linkRotation * turnedSince;
+        if (!told->NeedsRighting)
+            turnedSince = told->Rotation * turnedSince;
     }
     return turnedSince.Conjugate() * drawnRotation;
 }
@@ -46,20 +51,16 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
 // A crossing told of comes with no time, so it starts at `now`, the first frame the rig is drawn past it. None
 // for a serial that was no crossing.
 std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std::uint32_t serial,
-                                          const Quatf& rigRotationBefore, const Quatf& rigRotationAfterTilted,
-                                          double now)
+                                          const Quatf& rigRotationBefore, const Quatf& rigRotationStoodUp, double now)
 {
-    const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, serial);
-    if (!linkRotation)
+    const std::optional<RelocationTurnRecord> told = TurnRecordToldOf(world, rig, serial);
+    if (!told)
         return std::nullopt;
-    const Vec3d up = UpOf(world, rig);
-    const Quatf rigTurn = KeepsUp(*linkRotation, up)
-        ? *linkRotation
-        : rigRotationAfterTilted * rigRotationBefore.Conjugate();
+    const Quatf rigTurn = told->NeedsRighting ? rigRotationStoodUp * rigRotationBefore.Conjugate() : told->Rotation;
     return TimedCrossing{ .Crossing = { .BodyRotationBefore = rigRotationBefore,
-                                        .MappingRotation = *linkRotation,
+                                        .MappingRotation = told->Rotation,
                                         .BodyTurn = rigTurn,
-                                        .Up = up },
+                                        .NeedsRighting = told->NeedsRighting },
                           .Time = now,
                           .Serial = serial };
 }
@@ -76,7 +77,7 @@ std::optional<TimedCrossing> CrossingBehind(const World& world, const FrameReloc
             relocations != nullptr ? relocations->FindMirrored(view.Rig, serial) : nullptr)
         return TimedCrossingOf(*mirrored, now.TickSeconds);
     return ToldCrossing(world, view.Rig, serial, rigRotationBefore,
-                        RigRotationAfterTilted(world, view.Rig, serial, view.Serial, rigRotationDrawn), now.Seconds());
+                        RigRotationStoodUpBy(world, view.Rig, serial, view.Serial, rigRotationDrawn), now.Seconds());
 }
 } // namespace
 
@@ -173,13 +174,14 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         return;
     }
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    const bool waitsToSnap = WaitsToSnapPastWhatItWasTold(world, Rig);
     // Each crossing takes the rig up from where the one before left it.
     Quatf rigRotation = LastPlace.RigRotation;
     while (FollowedSerial != serial)
     {
         const std::uint32_t next = FollowedSerial + 1;
         const FrameRelocation* record = relocations != nullptr ? relocations->Find(Rig, next) : nullptr;
-        const bool drawnPast = !SerialBefore(view.Serial, next);
+        const bool drawnPast = !waitsToSnap && !SerialBefore(view.Serial, next);
         if (record == nullptr && !drawnPast)
             return;
         const std::optional<TimedCrossing> crossed =

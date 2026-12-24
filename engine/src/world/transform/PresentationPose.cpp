@@ -23,6 +23,11 @@ bool DrawnBeforeCrossing(const WorldTransformHistory& history, float t)
     return history.State == HistoryState::Crossing && t < history.CrossedAt;
 }
 
+Vec3d UpBeforeCrossing(const WorldTransformHistory& history, const Vec3d& upNow)
+{
+    return history.CrossingTurn.Conjugate().RotateVector(upNow);
+}
+
 // A snap is drawn once the capture closing its tick takes the new pose.
 bool DrawnBeforeLatestJump(const WorldTransformHistory& history, float t)
 {
@@ -201,8 +206,10 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
         const RelocationSerial* serial = world.TryGetIfRegistered<RelocationSerial>(entity);
         return serial != nullptr && !KeepsOwnUp(serial->LeanTurn);
     }
-    return DrawnBeforeCrossing(*history, BlendFraction(alpha))
-        && !KeepsUp(history->CrossingRotation, UpOf(world, entity));
+    if (!DrawnBeforeCrossing(*history, BlendFraction(alpha)))
+        return false;
+    return NeedsRighting(history->CrossingRotation, history->CrossingTurn,
+                         UpBeforeCrossing(*history, UpOf(world, entity)));
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

@@ -24,6 +24,24 @@ struct EnumSchema<LinkKind>
     };
 };
 
+// What a link does to which way is down for who goes through it: docs/zone/links.md, "Crossing upright".
+enum class LinkGravity : std::uint32_t
+{
+    Preserved,
+    Carried,
+};
+
+template <>
+struct EnumSchema<LinkGravity>
+{
+    static constexpr std::array Values = {
+        EnumValue{ LinkGravity::Preserved, "preserved", "World stays down",
+                   "A character comes out falling the way it fell before" },
+        EnumValue{ LinkGravity::Carried, "carried", "Turns with the doorway",
+                   "A character's own down turns as the doorway turns it" },
+    };
+};
+
 enum DockDirection : std::uint32_t
 {
     DockDirectionAToB = 1u << 0,
@@ -99,7 +117,23 @@ WorldLink
                    "Under half the character's height and a few centimetres it may sink back in, and the link "
                    "warns; 0 gives no help.")
     float MinimumExitRise = 1.0f;
+
+    SENCHA_FIELD("gravity")
+    SENCHA_LABEL("Gravity on Arrival")
+    SENCHA_TOOLTIP("Which way is down for a character that comes out. World stays down: it comes out standing as it "
+                   "stood before, and its view rights itself where one end is tilted against the other. Turns with "
+                   "the doorway: its own down turns too, so it can walk out onto a wall or a ceiling and see nothing "
+                   "tilt. What it shoots, throws or drops still falls to the World's floor.")
+    LinkGravity Gravity = LinkGravity::Preserved;
 };
+
+// Whether MinimumExitRise has a use: to someone whose gravity is carried, an exit in a floor is no floor.
+[[nodiscard]] constexpr bool HelpsOutOfAFloor(const WorldLink& link) { return link.Gravity != LinkGravity::Carried; }
+// In metres, zero where the link gives no help.
+[[nodiscard]] constexpr float ExitRiseOf(const WorldLink& link)
+{
+    return HelpsOutOfAFloor(link) ? link.MinimumExitRise : 0.0f;
+}
 
 // One end of a link: the entity's transform is the frame, its forward the front.
 struct SENCHA_COMPONENT("sencha.link_aperture")
