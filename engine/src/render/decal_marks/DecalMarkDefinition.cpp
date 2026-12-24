@@ -1,5 +1,6 @@
 #include <render/decal_marks/DecalMarkDefinition.h>
 
+#include <assets/data/DataAssetCache.h>
 #include <core/hash/SplitMix64.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
 #include <math/geometry/3d/UnitOr.h>
@@ -49,17 +50,20 @@ DecalBox DecalBoxOfMark(const DecalMarkDefinition& mark, const DecalMarkPlace& p
              .Picture = PictureInGrid(mark, picture) };
 }
 
-DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, const DecalMarkDefinition& mark,
-                               const DecalMarkPlace& place)
+DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
+                               std::string_view path, const DecalMarkPlace& place)
 {
-    MaterialCacheHandle handle = materials.AcquireOwned(mark.Material);
+    const auto* mark = definitions.TryGet<DecalMarkDefinition>(definitions.Find(path), kDecalMarkType);
+    if (mark == nullptr)
+        return DecalMarkAnswer::NotAMark;
+    MaterialCacheHandle handle = materials.AcquireOwned(mark->Material);
     const Material* material = materials.Get(handle.GetToken());
     if (material == nullptr || material->AlphaMode != MaterialAlphaMode::Decal)
         return DecalMarkAnswer::NotADecalMaterial;
     const bool waits = marks.Leave({ .Material = std::move(handle),
-                                     .Box = DecalBoxOfMark(mark, place),
+                                     .Box = DecalBoxOfMark(*mark, place),
                                      .Target = place.Target,
-                                     .LifetimeSeconds = mark.LifetimeSeconds,
-                                     .FadeSeconds = mark.FadeSeconds });
+                                     .LifetimeSeconds = mark->LifetimeSeconds,
+                                     .FadeSeconds = mark->FadeSeconds });
     return waits ? DecalMarkAnswer::Queued : DecalMarkAnswer::TooManyWaiting;
 }
