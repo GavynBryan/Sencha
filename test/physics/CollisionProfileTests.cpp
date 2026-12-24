@@ -86,10 +86,12 @@ TEST(CollisionProfiles, AWorldWithoutAnyDeclaredHasTheEnginesOwn)
 {
     const World world;
     const CollisionProfiles& profiles = CollisionProfilesOf(world);
-    ASSERT_EQ(profiles.Profiles().size(), 3u);
+    ASSERT_EQ(profiles.Profiles().size(), 5u);
     EXPECT_EQ(profiles.Find(profiles.Find("World"))->Filter, kWorldCollision);
     EXPECT_EQ(profiles.Find(profiles.Find("Prop"))->Filter, kPropCollision);
     EXPECT_EQ(profiles.Find(profiles.Find("Character"))->Filter, kCharacterCollision);
+    EXPECT_EQ(profiles.Find(profiles.Find("Shot"))->Filter, kShotQuery);
+    EXPECT_EQ(profiles.Find(profiles.Find("Sight"))->Filter, kSightQuery);
     EXPECT_FALSE(profiles.Find("").IsValid());
     EXPECT_FALSE(profiles.Find("Glass").IsValid());
     EXPECT_EQ(profiles.FilterOr({}, kPropCollision), kPropCollision);
@@ -134,12 +136,12 @@ TEST(CollisionProfiles, ContentDeclaresThemAcrossFilesInPathOrder)
     ASSERT_TRUE(errors.empty()) << errors.front();
 
     const CollisionProfiles& profiles = CollisionProfilesOf(world);
-    ASSERT_EQ(profiles.Profiles().size(), 5u);
-    EXPECT_EQ(profiles.Profiles()[3].Name, "Pane");
-    EXPECT_EQ(profiles.Profiles()[3].Filter,
+    ASSERT_EQ(profiles.Profiles().size(), 7u);
+    EXPECT_EQ(profiles.Profiles()[5].Name, "Pane");
+    EXPECT_EQ(profiles.Profiles()[5].Filter,
               (CollisionFilter{ .Is = 1u << kFirstGameCollisionChannel,
                                 .Meets = CollisionChannels::Prop | CollisionChannels::Character }));
-    EXPECT_EQ(profiles.Profiles()[4].Name, "Player Clip");
+    EXPECT_EQ(profiles.Profiles()[6].Name, "Player Clip");
     EXPECT_TRUE(content.DeclareInto(world).empty()) << "declaring the same again is fine";
 }
 

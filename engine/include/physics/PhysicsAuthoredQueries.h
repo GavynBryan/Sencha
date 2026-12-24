@@ -4,6 +4,7 @@
 #include <authored/AuthoredApiDefinition.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/PhysicsQueries.h>
 
 #include <optional>
@@ -40,6 +41,10 @@ struct SENCHA_RECORD PhysicsTraceAnswer
     SENCHA_FIELD("surface")
     SENCHA_LABEL("Surface")
     GameplayTagId SurfaceKind{};
+
+    SENCHA_FIELD("region")
+    SENCHA_LABEL("Region")
+    GameplayTagId Region{};
 };
 
 // The physics queries, answered from a physics world. Triggers count for a trace and an
@@ -68,7 +73,11 @@ public:
         SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("How far the ray reaches, in meters.") SENCHA_MIN(0)
             float range,
         SENCHA_ARG("ignore") SENCHA_LABEL("Ignore") SENCHA_DESCRIPTION("An entity whose bodies the query passes through.")
-            std::optional<EntityId> ignore = std::nullopt) const;
+            std::optional<EntityId> ignore = std::nullopt,
+        SENCHA_ARG("profile") SENCHA_LABEL("Collision profile")
+            SENCHA_DESCRIPTION("What it asks as: Shot, Sight or a profile the content declares. It meets what that "
+                               "meets and what meets that; left out, it meets everything.")
+            std::optional<CollisionProfileId> profile = std::nullopt) const;
 
     SENCHA_QUERY("physics.overlap")
     SENCHA_LABEL("Overlap")
@@ -78,7 +87,11 @@ public:
         SENCHA_ARG("position") SENCHA_LABEL("Position") Vec3d position,
         SENCHA_ARG("radius") SENCHA_LABEL("Radius") SENCHA_DESCRIPTION("In meters.") SENCHA_MIN(0.001) float radius,
         SENCHA_ARG("ignore") SENCHA_LABEL("Ignore") SENCHA_DESCRIPTION("An entity whose bodies the query passes through.")
-            std::optional<EntityId> ignore = std::nullopt) const;
+            std::optional<EntityId> ignore = std::nullopt,
+        SENCHA_ARG("profile") SENCHA_LABEL("Collision profile")
+            SENCHA_DESCRIPTION("What it asks as: Shot, Sight or a profile the content declares. It meets what that "
+                               "meets and what meets that; left out, it meets everything.")
+            std::optional<CollisionProfileId> profile = std::nullopt) const;
 
     SENCHA_QUERY("physics.clear_path")
     SENCHA_LABEL("Clear path")
@@ -93,9 +106,17 @@ public:
         SENCHA_ARG("height") SENCHA_LABEL("Height") SENCHA_DESCRIPTION("The capsule's whole height, in meters.")
             SENCHA_MIN(0) float height,
         SENCHA_ARG("ignore") SENCHA_LABEL("Ignore") SENCHA_DESCRIPTION("An entity whose bodies the query passes through.")
-            std::optional<EntityId> ignore = std::nullopt) const;
+            std::optional<EntityId> ignore = std::nullopt,
+        SENCHA_ARG("profile") SENCHA_LABEL("Collision profile")
+            SENCHA_DESCRIPTION("What it asks as: Shot, Sight or a profile the content declares. It meets what that "
+                               "meets and what meets that; left out, it meets everything.")
+            std::optional<CollisionProfileId> profile = std::nullopt) const;
+
+    [[nodiscard]] const World& AuthoredWorld() const { return Entities; }
 
 private:
+    [[nodiscard]] CollisionFilter FilterOf(const std::optional<CollisionProfileId>& profile) const;
+
     PhysicsQueries Physics;
     const LocalCollisionSets* Sets = nullptr;
     const World& Entities;

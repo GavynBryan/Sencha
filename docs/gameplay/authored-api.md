@@ -172,6 +172,9 @@ Some types go one way only:
   the argument as invalid, and nothing is reserved. A search that should find
   nothing for an undeclared definition takes `AuthoredDataRef` instead
   (`inventory.count`, `.entry`, `.total`).
+- **A registered name.** An id whose vocabulary registers names in the World, such as
+  `CollisionProfileId`, is written as the name and found the same way (the physics
+  queries' `profile`).
 - **A tag query.** `GameplayTagQueryNames` is an argument written as a record of
   optional `all`, `any` and `none` lists of tag names, resolved where it runs
   (`effect.remove`'s `kinds`).
