@@ -16,14 +16,19 @@
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/LoggingProvider.h>
+#include <assets/cook/CookDiagnostic.h>
 #include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
+#include <physics/components/Collider.h>
+#include <physics/components/SensorFilter.h>
 #include <project/CookProfile.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -172,6 +177,39 @@ TEST_F(TriggerVolumeCookTest, ATriggerVolumeCooksToItsEntityWithAFittedSensorAnd
     EXPECT_NEAR(centre.X, 0.0f, 1e-4f);
     EXPECT_NEAR(centre.Y, 0.25f, 1e-4f);
     EXPECT_NEAR(centre.Z, 0.0f, 1e-4f);
+}
+
+TEST_F(TriggerVolumeCookTest, ASensorFilterReachesTheLevelByTagName)
+{
+    const EntityId pad = TriggerVolume(Transform3f::Identity(), BrushOps::MakeBox(Vec3d(1, 1, 1)), "foe plate");
+    GameplayTagRegistry& tags = Entities().GetResource<GameplayTagRegistry>();
+    Entities().AddComponent(pad, SensorFilter{ .Only = *tags.RegisterTag("Side.Foe"),
+                                               .Except = *tags.RegisterTag("State.Down") });
+    std::string error;
+    const std::optional<DocumentCookInput> input = Cook(&error);
+    ASSERT_TRUE(input.has_value()) << error;
+    const JsonValue* cooked = CookedEntity(*input, Entities(), pad);
+    ASSERT_NE(cooked, nullptr);
+    const JsonValue* filter = cooked->Find("components")->Find("SensorFilter");
+    ASSERT_NE(filter, nullptr);
+    EXPECT_EQ(JsonStringify(*filter), JsonStringify(*JsonParse(R"({"only": "Side.Foe", "except": "State.Down"})")));
+}
+
+TEST_F(TriggerVolumeCookTest, ASensorFilterOnSomethingSolidIsWarnedOfByName)
+{
+    const EntityId crate = Doc.GetScene().CreateEntity(Vec3d::Zero());
+    Entities().AddComponent(crate, Collider{});
+    Entities().AddComponent(crate, SensorFilter{});
+    const auto warnings = [&] {
+        const std::optional<DocumentCookInput> input = Cook();
+        EXPECT_TRUE(input.has_value());
+        return std::ranges::count_if(input->Snapshot().AuthoringDiagnostics, [](const CookDiagnostic& diagnostic) {
+            return diagnostic.Rule == "sensor.missing" && diagnostic.Message.contains("sensor filter");
+        });
+    };
+    EXPECT_EQ(warnings(), 1);
+    Entities().TryGet<Collider>(crate)->IsTrigger = true;
+    EXPECT_EQ(warnings(), 0);
 }
 
 TEST_F(TriggerVolumeCookTest, AVolumeThatIsNotABoxRefusesTheCookByName)

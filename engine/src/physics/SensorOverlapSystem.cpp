@@ -1,11 +1,14 @@
 #include <physics/SensorOverlapSystem.h>
 
 #include <app/GameContexts.h>
+#include <gameplay_tags/EntityMatch.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/SensorOverlaps.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <physics/components/SensorFilter.h>
 #include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentEntityIndex.h>
 
@@ -14,6 +17,33 @@
 
 namespace
 {
+    bool IsLetIn(const World& world, SensorPair pair)
+    {
+        const SensorFilter* filter = world.TryGetIfRegistered<SensorFilter>(pair.Sensor);
+        if (filter == nullptr)
+            return true;
+        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+        const auto holds = [&](GameplayTagId tag) {
+            return tags != nullptr && EntityHoldsTag(world, pair.Activator, tag, *tags);
+        };
+        return (!filter->Only.IsValid() || holds(filter->Only)) && !(filter->Except.IsValid() && holds(filter->Except));
+    }
+
+    void SeedAwaitedPairsThatReturned(const World& world, SensorOverlaps& overlaps)
+    {
+        const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+        if (identities == nullptr || overlaps.Awaited().empty())
+            return;
+        overlaps.ForgetAwaitedIf([&](const SensorSeed& seed) {
+            const EntityId sensor = identities->TryResolve(seed.Sensor);
+            const EntityId occupant = identities->TryResolve(seed.Occupant);
+            if (!world.IsAlive(sensor) || !world.IsAlive(occupant))
+                return false;
+            overlaps.Seed(SensorPair{ sensor, occupant });
+            return true;
+        });
+    }
+
     // Zones that unload in one frame are captured one at a time. The capture of a sensor's zone can still
     // write an occupant destroyed before it by its id.
     template<class IsUnloading>
@@ -42,16 +72,7 @@ void SensorOverlapSystem::Physics(PhysicsContext& context)
     auto* overlaps = world.TryGetResource<SensorOverlaps>();
     if (overlaps == nullptr)
         overlaps = &world.AddResource<SensorOverlaps>();
-    if (const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
-        identities != nullptr && !overlaps->Awaited().empty())
-        overlaps->ForgetAwaitedIf([&](const SensorSeed& seed) {
-            const EntityId sensor = identities->TryResolve(seed.Sensor);
-            const EntityId occupant = identities->TryResolve(seed.Occupant);
-            if (!world.IsAlive(sensor) || !world.IsAlive(occupant))
-                return false;
-            overlaps->Seed(SensorPair{ sensor, occupant });
-            return true;
-        });
+    SeedAwaitedPairsThatReturned(world, *overlaps);
     overlaps->Begin();
     PhysicsScene.GetSimulation().ObserveSensors(*overlaps);
     PhysicsScene.GetCharacterMovers().ObserveSensors(*overlaps);
@@ -69,7 +90,9 @@ void SensorOverlapSystem::Physics(PhysicsContext& context)
         const bool character = world.IsRegistered<CharacterMoverLink>() && world.HasComponent<CharacterMoverLink>(occupant);
         return simulated(occupant) && (body || character);
     };
-    overlaps->DiscardObservationsIf([&](SensorPair pair) { return !senses(pair.Sensor) || !touches(pair.Activator); });
+    overlaps->DiscardObservationsIf([&](SensorPair pair) {
+        return !senses(pair.Sensor) || !touches(pair.Activator) || !IsLetIn(reader, pair);
+    });
     overlaps->ForgetIf([&](SensorPair pair) { return !world.IsAlive(pair.Sensor); });
     overlaps->SuspendIf([&](SensorPair pair) {
         return !senses(pair.Sensor) || (world.IsAlive(pair.Activator) && !simulated(pair.Activator));

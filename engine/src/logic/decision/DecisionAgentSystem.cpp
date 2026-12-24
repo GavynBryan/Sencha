@@ -11,7 +11,7 @@
 #include <app/GameContexts.h>
 #include <ecs/CachedQuery.h>
 #include <ecs/World.h>
-#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/EntityMatch.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/Claims.h>
 #include <navigation/NavAgent.h>
@@ -275,8 +275,7 @@ struct DecisionAgents::State
             const ObservationMemoryEntry& entry = memory.Entries[index];
             if (!entry.Subject.IsValid() || !world.IsAlive(entry.Subject))
                 continue;
-            const GameplayTagContainer* held = world.TryGet<GameplayTagContainer>(entry.Subject);
-            if (held == nullptr || !held->HasDescendantOf(*tags, runtime.Hostile))
+            if (!EntityHoldsTag(world, entry.Subject, runtime.Hostile, *tags))
                 continue;
             const float distance = (entry.Position - position).SqrMagnitude();
             if (chosen == nullptr || distance < nearest)

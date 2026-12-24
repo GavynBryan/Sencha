@@ -2,6 +2,8 @@
 
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <physics/CharacterMover.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
@@ -12,6 +14,7 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
+#include <physics/components/SensorFilter.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
 
@@ -286,6 +289,7 @@ protected:
     {
         Entities.RegisterComponent<LocalTransform>();
         Entities.RegisterComponent<PersistentIdComponent>();
+        Entities.RegisterComponent<GameplayTagContainer>();
         RegisterPhysicsComponents(Entities);
         RegisterPhysics(Schedule);
         Partitions.Add(StoragePartitionId::Default());
@@ -485,6 +489,110 @@ TEST_F(SensorScheduleTest, ASensorThatIsDestroyedReportsNothing)
     Entities.DestroyEntity(sensor);
     EXPECT_TRUE(Tick().Occurrences().empty());
     EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Seeds().empty());
+}
+
+class FilteredSensorTest : public SensorScheduleTest
+{
+protected:
+    EntityId SpawnFiltered(SensorFilter filter, StoragePartitionId partition = StoragePartitionId::Default())
+    {
+        const EntityId sensor = Spawn(true, partition);
+        Entities.AddComponent<SensorFilter>(sensor, filter);
+        return sensor;
+    }
+
+    EntityId SpawnTagged(std::initializer_list<GameplayTagId> tags)
+    {
+        const EntityId entity = Spawn(false);
+        GameplayTagContainer held;
+        for (const GameplayTagId tag : tags)
+            held.Grant(tag);
+        Entities.AddComponent<GameplayTagContainer>(entity, held);
+        return entity;
+    }
+
+    GameplayTagRegistry& Tags = Entities.AddResource<GameplayTagRegistry>();
+    GameplayTagId Friend = *Tags.RegisterTag("Side.Friend");
+    GameplayTagId Foe = *Tags.RegisterTag("Side.Foe");
+    GameplayTagId FoeFlying = *Tags.RegisterTag("Side.Foe.Flying");
+    GameplayTagId Side = Tags.FindTag("Side");
+    GameplayTagId Down = *Tags.RegisterTag("State.Down");
+};
+
+TEST_F(FilteredSensorTest, OnlyWhatCarriesTheTagOrOneBeneathItEnters)
+{
+    const EntityId sensor = SpawnFiltered({ .Only = Foe });
+    const EntityId foe = SpawnTagged({ Foe });
+    const EntityId flying = SpawnTagged({ FoeFlying });
+    (void)SpawnTagged({ Friend });
+    (void)Spawn(false);
+    const SensorOverlaps& overlaps = Tick();
+    ASSERT_EQ(overlaps.Pairs().size(), 2u);
+    EXPECT_EQ(overlaps.Pairs()[0], (SensorPair{ sensor, foe }));
+    EXPECT_EQ(overlaps.Pairs()[1], (SensorPair{ sensor, flying }));
+    EXPECT_EQ(overlaps.Occurrences().size(), 2u);
+}
+
+TEST_F(FilteredSensorTest, WhatCarriesTheExceptedTagDoesNotEnterThoughOnlyNamesIt)
+{
+    const EntityId sensor = SpawnFiltered({ .Only = Side, .Except = Friend });
+    const EntityId foe = SpawnTagged({ Foe });
+    (void)SpawnTagged({ Friend });
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Enter);
+}
+
+TEST_F(FilteredSensorTest, AnExceptedTagAloneLetsInTheUntagged)
+{
+    const EntityId sensor = SpawnFiltered({ .Except = Friend });
+    const EntityId bare = Spawn(false);
+    (void)SpawnTagged({ Friend });
+    ExpectOne(Tick(), { sensor, bare }, SensorTransition::Enter);
+}
+
+TEST_F(FilteredSensorTest, AnEmptyFilterLetsInEverything)
+{
+    const EntityId sensor = SpawnFiltered({});
+    const EntityId bare = Spawn(false);
+    ExpectOne(Tick(), { sensor, bare }, SensorTransition::Enter);
+}
+
+TEST_F(FilteredSensorTest, AnOccupantExitsWhenItsTagsStopMatchingAndEntersWhenTheyMatchAgain)
+{
+    const EntityId sensor = SpawnFiltered({ .Only = Foe, .Except = Down });
+    const EntityId foe = SpawnTagged({ Foe });
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Enter);
+    Entities.TryGet<GameplayTagContainer>(foe)->Grant(Down);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Exit);
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    Entities.TryGet<GameplayTagContainer>(foe)->Revoke(Down);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Enter);
+    Entities.TryGet<GameplayTagContainer>(foe)->Revoke(Foe);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Exit);
+}
+
+TEST_F(FilteredSensorTest, ADestroyedOccupantExitsAndOneNeverLetInDoesNot)
+{
+    const EntityId sensor = SpawnFiltered({ .Only = Foe });
+    const EntityId foe = SpawnTagged({ Foe });
+    const EntityId bystander = SpawnTagged({ Friend });
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Enter);
+    Entities.DestroyEntity(foe);
+    Entities.DestroyEntity(bystander);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Exit);
+}
+
+TEST_F(FilteredSensorTest, WhatStopsMatchingWhileTheSensorSleepsExitsWhenItWakes)
+{
+    const StoragePartitionId zone{ 1 };
+    const EntityId sensor = SpawnFiltered({ .Only = Foe }, zone);
+    const EntityId foe = SpawnTagged({ Foe });
+    (void)Tick();
+    (void)Tick();
+    LeavePhysics(zone);
+    (void)Tick();
+    Entities.TryGet<GameplayTagContainer>(foe)->Revoke(Foe);
+    Partitions.Add(zone);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Exit);
 }
 
 TEST_F(SensorScheduleTest, EachOccupantThatWillNotBeBackExitsWithNoActivator)

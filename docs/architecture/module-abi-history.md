@@ -4004,3 +4004,9 @@ load did not bring it back. Such an Exit's activator is a dead entity, or none. 
 participant had none before. `LevelChange` gains `UnderWay`, `AsyncZoneLoader` gains `IsLoadingAny` and `LoadedLevel`
 gains `SettleMissingOccupants`. The saved `occupied` list keeps its layout and version, and now also names a sensor
 whose occupant will not be back, with an occupant id of 0. No other save, wire, scene or cooked format changes.
+
+## v219
+
+**A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
+`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. A response cooldown by
+instigator no longer holds an occurrence that names no instigator.

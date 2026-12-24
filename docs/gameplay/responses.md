@@ -69,6 +69,12 @@ One component, two presentations, chosen by what the entity is:
   viewport marks. **Add Behavior** offers every declared event except the
   sensor events.
 
+A trigger that is only for some, such as a plate that counts enemies, also gets
+**Add Component → SensorFilter**: *Only* and *Except* each take a gameplay tag,
+and what they keep out neither enters nor exits. Use it rather than a condition
+when an On Exit has to undo an On Enter, since an occupant destroyed inside no
+longer meets any condition (`docs/physics/sensor-overlaps.md`).
+
 Each binding is a card: what it **Answers**, **Starts enabled**, **Once**,
 **Cooldown** and what the cooldown applies to (the binding, or each
 instigator), then **Only when** -- conditions, all of which must hold -- and
@@ -194,7 +200,7 @@ entity.
 |---|---|
 | eligible | admits occurrences |
 | disabled | admits nothing until `responses.enable`; authored or set by `responses.disable` |
-| cooling | admits nothing from the binding's cooldown, or from that instigator's |
+| cooling | admits nothing from the binding's cooldown, or from that instigator's; one that names no instigator is not held by the latter |
 | consumed | a once-binding whose conditions held; admits nothing again |
 
 A response is gated twice: at admission, and again when it runs, against the

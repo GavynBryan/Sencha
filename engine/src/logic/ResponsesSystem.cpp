@@ -136,7 +136,9 @@ bool ResponsesSystem::Encode(EntityId subject, AuthoredEventId event, const void
 bool ResponsesSystem::Cooling(EntityId recipient, std::uint64_t keyHash, ResponseCooldownScope scope,
                               EntityId instigator, std::uint64_t tick) const
 {
-    if (Cooldowns.empty())
+    // Two occurrences that name nobody are not known to be of the same one.
+    const bool isOfNobody = scope == ResponseCooldownScope::Instigator && !instigator.IsValid();
+    if (Cooldowns.empty() || isOfNobody)
         return false;
     const CooldownKey key{ recipient, keyHash,
                            scope == ResponseCooldownScope::Instigator ? instigator : EntityId{} };
