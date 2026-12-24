@@ -7,6 +7,7 @@
 #include <attach/AttachmentVerbs.h>
 #include <attributes/AttributeQueries.h>
 #include <audio/AudioVerbs.h>
+#include <beam/BeamVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
 #include <carry/CarryEndedEvent.h>
@@ -74,6 +75,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<CameraShakeOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraFovScaleOperations>(&scope, nullptr);
     DeclareAuthoredApi<ParticleOperations>(&scope, nullptr);
+    DeclareAuthoredApi<BeamOperations>(&scope, nullptr);
     DeclareAuthoredApi<NavigationOperations>(&scope, nullptr);
     DeclareResponseVocabulary(scope, eventScope);
     DeclareProjectileVocabulary(scope, eventScope);

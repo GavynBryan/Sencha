@@ -14,6 +14,7 @@ class ActorTimeOperations;
 class AnimRequestOperations;
 class AttachedLightOperations;
 class AttachmentOperations;
+class BeamOperations;
 class AuthoredEventDispatcher;
 class AttributeQueries;
 class AudioOperations;
@@ -155,6 +156,7 @@ private:
     std::unique_ptr<CameraFovScaleOperations> FovScale;
     std::unique_ptr<CameraShakeOperations> Shake;
     std::unique_ptr<ParticleOperations> Particles;
+    std::unique_ptr<BeamOperations> Beams;
     std::unique_ptr<ResponseOperations> Responses;
     std::unique_ptr<PerceptionOperations> Perception;
     std::unique_ptr<ClaimOperations> Claims;

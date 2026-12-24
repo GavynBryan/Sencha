@@ -1040,6 +1040,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a second game that wants the same region-to-scale table. Then the table moves into
   the engine as data, and the query reads it.
 
+## A span through a world link
+
+- **What:** a `Span` runs straight between its two ends. A beam or line that passes through a
+  world link is drawn as one straight mesh, not as one on each side.
+- **Where:** `span/Span.h`, `PlaceSpans`; the ends a beam's owner gives it.
+- **Impact:** a beam aimed through a portal is drawn to the aperture, where its owner ends it,
+  rather than on through.
+- **Trigger:** the ice ray (ticket 8), whose beam must show on the far side. Then a span takes a
+  list of points, as a link passage gives them, and draws one mesh per leg.
+
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
 - **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is

@@ -4284,4 +4284,8 @@ cooked again.
 contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `AbilityPresentationSystem` updates a held lease that
 declares it whenever the arguments it reads change. `AbilityPresentationState::Shown` keeps what it last gave.
 
+**Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
+runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`
+(`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams.
+
 No save or wire format changes.

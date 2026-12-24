@@ -2,14 +2,13 @@
 
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
+#include <attach/LeasedMesh.h>
 #include <camera/CameraEffectArguments.h>
 #include <core/assets/AssetRef.h>
-#include <core/assets/AssetStoreTable.h>
 #include <ecs/World.h>
 #include <time/SimClock.h>
 
 #include <algorithm>
-#include <array>
 
 AttachmentOperations::AttachmentOperations(World& world)
     : Entities(&world)
@@ -45,27 +44,17 @@ VerbAdmission AttachmentOperations::Acquire(const VerbInvocation& invocation, En
     if (!AttachmentsInstalled(*Entities))
         return VerbAdmission::Unavailable;
 
-    const AssetStoreTable* stores = Entities->TryGetResource<AssetStoreTable>();
-    IAssetStore* meshes = stores != nullptr ? stores->Find(AssetType::StaticMesh, AssetArity::Single) : nullptr;
-    IAssetStore* materials = stores != nullptr ? stores->Find(AssetType::Material, AssetArity::Single) : nullptr;
-    IAssetListStore* sets = stores != nullptr ? stores->FindList(AssetType::Material) : nullptr;
-    if (meshes == nullptr || materials == nullptr || sets == nullptr)
-        return VerbAdmission::Unavailable;
-    // Leases for the length of this call: the attachment's mesh component
-    // takes its own references when it is added.
-    const AssetLease mesh = meshes->TryAcquireLease(meshRef.Path);
-    const AssetLease material = materials->TryAcquireLease(materialRef.Path);
-    if (!mesh.IsValid() || !material.IsValid())
-        return VerbAdmission::Refused;
-    const std::array<std::uint64_t, 1> members{ material.OpaqueToken() };
-    const AssetLease set = sets->InternList(members);
+    LeasedMesh drawn;
+    const LeasedMeshResult leased = LeaseMesh(*Entities, meshRef, materialRef, drawn);
+    if (leased != LeasedMeshResult::Leased)
+        return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
 
     const MeshAttachmentSpec spec{ .Root = target,
                                    .Socket = socket,
                                    .Mount = {},
                                    .Placement = { .Offset = offset, .Owner = { WriterId, invocation.Owner } },
-                                   .Mesh = StaticMeshHandle::FromToken(mesh.OpaqueToken()),
-                                   .Materials = MaterialSetHandle::FromToken(set.OpaqueToken()),
+                                   .Mesh = drawn.MeshHandle(),
+                                   .Materials = drawn.MaterialsHandle(),
                                    .Visible = true,
                                    .CastShadows = castShadows };
 

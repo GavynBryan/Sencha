@@ -1,6 +1,7 @@
 #include <world/RuntimeWorld.h>
 
 #include <attach/AttachedLight.h>
+#include <beam/Beams.h>
 #include <camera/CameraBobState.h>
 #include <camera/CameraFovScale.h>
 #include <camera/CameraRightingState.h>
@@ -87,6 +88,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     Entities_.AddResource<CameraTiltState>();
     Entities_.AddResource<CameraRightingState>();
     Entities_.AddResource<AttachedLightState>();
+    Entities_.AddResource<BeamState>(Entities_);
 
     // Every driven world can resolve persistent identities; the identity
     // component's hooks maintain the index as zones import and detach.

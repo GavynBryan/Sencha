@@ -7,6 +7,7 @@
 #include <anim/AnimRequestJournal.h>
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
+#include <beam/Beams.h>
 #include <camera/CameraRightingState.h>
 #include <span/Span.h>
 #include <logic/AttributeCrossed.h>
@@ -1306,6 +1307,7 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         // Before propagation, so what is attached is composed onto the pose its
         // body is drawn at in this same pass.
         PlaceAttachments(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
+        PlaceBeams(entities, ctx.Runtime->GetSimulationClock(), ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
         PlaceSpans(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
         PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
                               ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
