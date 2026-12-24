@@ -37,14 +37,6 @@ struct Assignment
     std::string_view Value;
 };
 
-ConsoleResult Failure(ConsoleStatus status, std::string text)
-{
-    ConsoleResult result;
-    result.Status = status;
-    result.Error(std::move(text));
-    return result;
-}
-
 std::string KeysOf(const DataFieldSchema& arguments)
 {
     std::string keys;
@@ -62,17 +54,16 @@ std::optional<std::vector<Assignment>> AssignmentsOf(std::string_view name, cons
         const std::size_t equals = arg.find('=');
         if (equals == std::string::npos || equals == 0)
         {
-            refusal = Failure(ConsoleStatus::InvalidArguments,
-                              std::format("'{}' is not key=value; '{}' takes {}", arg, name, KeysOf(arguments)));
+            refusal = ConsoleResult::WrongArguments(
+                std::format("'{}' is not key=value; '{}' takes {}", arg, name, KeysOf(arguments)));
             return std::nullopt;
         }
         const Assignment assignment{ std::string_view(arg).substr(0, equals), std::string_view(arg).substr(equals + 1) };
         if (std::ranges::none_of(arguments.Children,
                                  [&](const DataFieldSchema& field) { return field.Key == assignment.Key; }))
         {
-            refusal = Failure(ConsoleStatus::InvalidArguments,
-                              std::format("'{}' takes no argument '{}'; it takes {}", name, assignment.Key,
-                                          KeysOf(arguments)));
+            refusal = ConsoleResult::WrongArguments(std::format("'{}' takes no argument '{}'; it takes {}", name, assignment.Key,
+                                                                KeysOf(arguments)));
             return std::nullopt;
         }
         assignments.push_back(assignment);
@@ -132,18 +123,18 @@ const GameplayTagRegistry* TagsOf(const World& world)
 ConsoleResult RunVerbCommand(const VocabularyConsoleTarget& target, std::span<const std::string> args)
 {
     if (args.empty())
-        return Failure(ConsoleStatus::InvalidArguments, "verb <name> [key=value ...]");
+        return ConsoleResult::WrongArguments("verb <name> [key=value ...]");
     const VerbRegistry* verbs = FindVerbRegistry(std::as_const(target.Entities));
     const VerbId id = verbs != nullptr ? verbs->Find(args[0]) : VerbId{};
     const VerbDefinition* definition = verbs != nullptr ? verbs->Get(id) : nullptr;
     if (definition == nullptr || target.Verbs == nullptr)
-        return Failure(ConsoleStatus::InvalidArguments, std::format("no verb '{}'", args[0]));
+        return ConsoleResult::WrongArguments(std::format("no verb '{}'", args[0]));
     if (definition->Kind == VerbKind::Lease)
-        return Failure(ConsoleStatus::ValidationFailed,
-                       std::format("'{}' is a lease, and a console line has no owner to hold it", args[0]));
+        return ConsoleResult::Refused(ConsoleStatus::ValidationFailed,
+                                      std::format("'{}' is a lease, and a console line has no owner to hold it", args[0]));
     if (definition->Prediction == AuthoredPrediction::AuthorityOnly && !IsSimulationAuthority(target.Entities))
-        return Failure(ConsoleStatus::ValidationFailed,
-                       std::format("'{}' runs only on the authority; run it at the server's console", args[0]));
+        return ConsoleResult::Refused(ConsoleStatus::ValidationFailed,
+                                      std::format("'{}' runs only on the authority; run it at the server's console", args[0]));
 
     ConsoleResult refusal;
     const std::optional<std::vector<Assignment>> assignments =
@@ -164,7 +155,7 @@ ConsoleResult RunVerbCommand(const VocabularyConsoleTarget& target, std::span<co
         std::optional<EntityId> entity;
         std::string error;
         if (!BindingArgumentOf(target.Entities, field, assignment, argument, entity, error))
-            return Failure(ConsoleStatus::InvalidArguments, std::move(error));
+            return ConsoleResult::WrongArguments(std::move(error));
         if (entity.has_value())
         {
             desc.Inputs.push_back(argument.Text);
@@ -206,12 +197,12 @@ ConsoleResult RunVerbCommand(const VocabularyConsoleTarget& target, std::span<co
 ConsoleResult RunQueryCommand(const VocabularyConsoleTarget& target, std::span<const std::string> args)
 {
     if (args.empty())
-        return Failure(ConsoleStatus::InvalidArguments, "query <name> [key=value ...]");
+        return ConsoleResult::WrongArguments("query <name> [key=value ...]");
     const AuthoredQueryRegistry* queries = FindAuthoredQueryRegistry(std::as_const(target.Entities));
     const AuthoredQueryHandle handle = queries != nullptr ? queries->Resolve(args[0]) : AuthoredQueryHandle{};
     const AuthoredQueryDefinition* definition = handle.Slot.IsValid() ? queries->Get(handle.Slot) : nullptr;
     if (definition == nullptr || target.Queries == nullptr)
-        return Failure(ConsoleStatus::InvalidArguments, std::format("no query '{}'", args[0]));
+        return ConsoleResult::WrongArguments(std::format("no query '{}'", args[0]));
 
     ConsoleResult refusal;
     const std::optional<std::vector<Assignment>> assignments =
@@ -240,7 +231,7 @@ ConsoleResult RunQueryCommand(const VocabularyConsoleTarget& target, std::span<c
         std::optional<EntityId> entity;
         std::string error;
         if (!BindingArgumentOf(target.Entities, field, (*assignments)[*slots[i].Given], argument, entity, error))
-            return Failure(ConsoleStatus::InvalidArguments, std::move(error));
+            return ConsoleResult::WrongArguments(std::move(error));
         if (entity.has_value())
             arguments[i] = AuthoredValue::Entity(*entity);
         else if (argument.Source == VerbArgumentSource::Entity)
@@ -248,8 +239,7 @@ ConsoleResult RunQueryCommand(const VocabularyConsoleTarget& target, std::span<c
             const std::optional<PersistentEntityId> persistent = PersistentEntityIdFromString(argument.Text);
             const EntityId resolved = index != nullptr ? index->TryResolve(*persistent) : EntityId{};
             if (!resolved.IsValid())
-                return Failure(ConsoleStatus::InvalidArguments,
-                               std::format("'{}' is not in this World now", argument.Text));
+                return ConsoleResult::WrongArguments(std::format("'{}' is not in this World now", argument.Text));
             arguments[i] = AuthoredValue::Entity(resolved);
         }
         else

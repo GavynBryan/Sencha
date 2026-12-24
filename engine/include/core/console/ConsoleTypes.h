@@ -158,6 +158,10 @@ struct ConsoleResult
     ConsoleStatus Status = ConsoleStatus::Ok;
     std::vector<ConsoleOutputEntry> Output;
 
+    [[nodiscard]] static ConsoleResult Refused(ConsoleStatus status, std::string why);
+    [[nodiscard]] static ConsoleResult WrongArguments(std::string why);
+    [[nodiscard]] static ConsoleResult Failed(std::string why);
+
     [[nodiscard]] bool Succeeded() const { return Status == ConsoleStatus::Ok; }
 
     void Info(std::string text, std::string channel = "console");

@@ -2,6 +2,24 @@
 
 #include <sstream>
 
+ConsoleResult ConsoleResult::Refused(ConsoleStatus status, std::string why)
+{
+    ConsoleResult result;
+    result.Status = status;
+    result.Error(std::move(why));
+    return result;
+}
+
+ConsoleResult ConsoleResult::WrongArguments(std::string why)
+{
+    return Refused(ConsoleStatus::InvalidArguments, std::move(why));
+}
+
+ConsoleResult ConsoleResult::Failed(std::string why)
+{
+    return Refused(ConsoleStatus::ExecutionFailed, std::move(why));
+}
+
 void ConsoleResult::Info(std::string text, std::string channel)
 {
     Output.push_back({ ConsoleOutputSeverity::Info, std::move(channel), std::move(text) });
