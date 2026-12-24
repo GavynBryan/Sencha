@@ -1324,7 +1324,7 @@ Steering goes parallel only if the follow pass measures over ~1 ms.
 | --- | --- |
 | Ability- or lease-backed traversal executor; needs an activation payload or query of the step, request→record correlation, and a success/failure answer from a lease | the first traversal that needs animation or an ability (ladder, mantle, door) |
 | Data binding of traversal kinds to executors (no module code) | first content that binds a kind without a game module, likely the roadmap's data-authored enemy |
-| `navigation.arrived` / `navigation.failed` authored events | the first push consumer (script runtime or LevelFlow) |
+| `navigation.arrived` / `navigation.failed` authored events | the first push consumer: logic graphs (`docs/plans/kairo.md`, ticket 7) |
 | Facing the direction of travel | first NPC content whose body must face its motion, or a third-person template |
 | Validation that says which dependency changed and where it lies along the route, so a change behind the agent neither stops it nor costs a replan | a measured stop or repath rate from changes behind agents in real content |
 | Parallel follow pass (steering) | the follow pass measured over ~1 ms in a real encounter (estimated 0.1–0.25 ms for 256 agents) |

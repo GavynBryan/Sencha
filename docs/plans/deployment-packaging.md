@@ -555,7 +555,7 @@ Each is added by the ticket that creates the gap.
 | Patch overlays and tombstones | P09 | a distribution channel with no binary delta, or a mod that must delete a non-data base asset |
 | Map overlays (entity-level changes to a base map) | P13 | the first mod that needs to change a base map without replacing it |
 | Module-free schema export for Kyusu | P16 | a moddable game with custom C++ types that will not ship a mod kit |
-| Native-code or scripted mods | P14 | the scripting language reaching `main` |
+| Native-code mods | P14 | a game that wants them and accepts running unreviewed native code. Logic graphs are data and need nothing here |
 | Chunked zstd for streamed blobs | P08 | streamed audio or mip streaming |
 | Locale and optional-content groups | P09 | the first localised or optional content |
 | Cross-compiling Linux to Windows | P12 | a studio with no Windows build machine |
