@@ -15,6 +15,14 @@ uint32_t IdOf(const BodyPairFilter::Exclusion& held)
 {
     return held.Other.Value;
 }
+
+// Nothing asks for the pairs of a body that moving bodies pass through.
+bool HasChannelsToSay(const JPH::Body& body)
+{
+    const BodyMotion kind = body.IsStatic() ? BodyMotion::Static : BodyMotion::Dynamic;
+    return !IsPassedByMovingBodies(body.GetObjectLayer())
+        && CollisionOf(body.GetCollisionGroup()) != DefaultCollisionFilter(kind);
+}
 } // namespace
 
 bool IsBehindOpening(const Plane& opening, const Vec3d& point)
@@ -168,10 +176,36 @@ StaticCollisionSource BodyPairFilters::StaticCollisionOf(PhysicsBodyId body) con
     return filter != nullptr ? filter->StaticCollision : StaticCollisionSource{};
 }
 
-void BodyPairFilters::NoteChannels(PhysicsBodyId body, CollisionFilter channels, CollisionFilter kindDefault)
+bool BodyPairFilters::SetChannels(PhysicsBodyId body, CollisionFilter channels)
 {
-    if (body.IsValid() && channels != kindDefault)
+    {
+        const JPH::BodyLockWrite lock(System.GetBodyLockInterface(), ToJph(body));
+        if (!lock.Succeeded() || CollisionOf(lock.GetBody().GetCollisionGroup()) == channels)
+            return false;
+        lock.GetBody().GetCollisionGroup().SetGroupID(channels.Is);
+        lock.GetBody().GetCollisionGroup().SetSubGroupID(channels.Meets);
+    }
+    NoteChannels(body);
+    return true;
+}
+
+void BodyPairFilters::NoteChannels(PhysicsBodyId body)
+{
+    if (HasChannelsToSay(*System.GetBodyLockInterfaceNoLock().TryGetBody(ToJph(body))))
+    {
         FilterFor(body).HasOwnChannels = true;
+    }
+    else if (BodyPairFilter* const filter = FilterOf(body))
+    {
+        filter->HasOwnChannels = false;
+        DropIfSilent(body);
+    }
+}
+
+std::size_t BodyPairFilters::Count() const
+{
+    return static_cast<std::size_t>(
+        std::ranges::count_if(Filters, [](const JPH::Ref<BodyPairFilter>& filter) { return filter != nullptr; }));
 }
 
 void BodyPairFilters::AddLocalSet(PhysicsBodyId body, const std::optional<Plane>& opening)

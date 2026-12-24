@@ -98,6 +98,7 @@ void LinkImages::Place(const Image& image)
     JPH::BodyInterface& bodies = World.System.GetBodyInterface();
     if (bodies.GetShape(id) != real.GetShape())
         bodies.SetShape(id, real.GetShape(), false, JPH::EActivation::DontActivate);
+    bodies.SetCollisionGroup(id, GroupOf(CollisionOf(real.GetCollisionGroup())));
     const Pose pose = PoseThroughLink(real, image.Source.Exit.Mapping);
     bodies.SetPositionAndRotationWhenChanged(id, pose.Position, pose.Rotation, JPH::EActivation::DontActivate);
 }
@@ -111,14 +112,8 @@ std::optional<LinkImages::Image> LinkImages::Make(const BodyInOpening& source)
                                        PhysicsObjectLayers::LinkImage);
     settings.mUserData = real.GetUserData();
     settings.mCollisionGroup = GroupOf(CollisionOf(real.GetCollisionGroup()));
-    const JPH::BodyID id =
-        World.System.GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
-    if (id.IsInvalid())
-    {
-        ++World.CapacityFailures.BodiesRefused;
-        return std::nullopt;
-    }
-    return Image{ .Source = source, .Body = FromJph(id) };
+    const PhysicsBodyId id = World.CreateBody(settings, JPH::EActivation::DontActivate);
+    return id.IsValid() ? std::optional(Image{ .Source = source, .Body = id }) : std::nullopt;
 }
 
 void LinkImages::Destroy(const Image& image)

@@ -13,6 +13,7 @@
 #include <math/geometry/3d/Plane.h>
 #include <physics/PhysicsTypes.h>
 
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -91,7 +92,11 @@ public:
     // True when the source changed. False too for a body that does not move or is not in the world.
     bool SetStaticCollision(PhysicsBodyId body, StaticCollisionSource source);
     [[nodiscard]] StaticCollisionSource StaticCollisionOf(PhysicsBodyId body) const;
-    void NoteChannels(PhysicsBodyId body, CollisionFilter channels, CollisionFilter kindDefault);
+    // True when the channels changed. False too for a body that is not in the world.
+    bool SetChannels(PhysicsBodyId body, CollisionFilter channels);
+    // Whether the body has channels of its own to say, once it is made or they change.
+    void NoteChannels(PhysicsBodyId body);
+    [[nodiscard]] std::size_t Count() const;
     // `body` is a local collision set, met by the bodies that name it and no other.
     void AddLocalSet(PhysicsBodyId body, const std::optional<Plane>& opening);
     // The plane of the opening of the set `body` names, which it reaches behind only through that opening. None for
