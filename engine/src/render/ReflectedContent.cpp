@@ -27,6 +27,12 @@ namespace
     return hash;
 }
 
+void HashProbeVolumes(std::uint64_t& hash, const RenderLightSet& settings)
+{
+    for (const GpuProbeVolume& volume : std::span(settings.ProbeVolumes).first(settings.ProbeVolumeCount))
+        HashFnv1aValue(hash, volume);
+}
+
 void HashLightingSettings(std::uint64_t& hash, const RenderLightSet& settings)
 {
     HashFnv1aValue(hash, settings.AmbientSky);
@@ -62,6 +68,7 @@ std::uint64_t HashReflectedContent(const Aabb3d& box, const Vec3d& capturePoint,
     HashFnv1aValue(hash, box);
     HashFnv1aValue(hash, capturePoint);
     HashLightingSettings(hash, surroundings.Settings);
+    HashProbeVolumes(hash, surroundings.Settings);
     HashFnv1aValue(hash, lights);
     HashFnv1aValue(hash, zones);
     return hash;

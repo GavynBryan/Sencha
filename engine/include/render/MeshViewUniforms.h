@@ -51,7 +51,7 @@ struct MeshViewUniforms
     std::uint32_t PointShadowPad2 = 0;
     GpuPointShadow PointShadows[kMaxPointShadows];
     std::uint32_t ProbeVolumeCount = 0;
-    std::uint32_t ProbePad0 = 0;
+    std::uint32_t ReflectionVolumeCount = 0;
     std::uint32_t ProbePad1 = 0;
     std::uint32_t ProbePad2 = 0;
     GpuProbeVolume ProbeVolumes[kMaxActiveProbeVolumes];
@@ -63,6 +63,7 @@ struct MeshViewUniforms
     std::uint32_t FluidRippleIndex = UINT32_MAX;
     Vec4 FluidRippleU;
     Vec4 FluidRippleV;
+    GpuReflectionVolume ReflectionVolumes[kMaxReflectionCubes];
     // These two last, so a view with none uploads nothing for them.
     GpuLightImage LightImages[kMaxLightImages];
     OpeningCut OpeningCuts[kMaxOpeningCuts];

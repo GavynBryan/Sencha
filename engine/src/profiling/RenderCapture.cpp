@@ -157,6 +157,9 @@ namespace
 			{ "light_images_dropped_count", static_cast<double>(stats.LightImagesDropped) },
 			{ "light_image_shadows_count", static_cast<double>(stats.LightImageShadows) },
 			{ "light_image_shadows_denied_count", static_cast<double>(stats.LightImageShadowsDenied) },
+			{ "reflection_volumes_without_cube_count", static_cast<double>(stats.ReflectionVolumesWithoutCube) },
+			{ "reflection_faces_drawn_count", static_cast<double>(stats.ReflectionFacesDrawn) },
+			{ "reflection_faces_put_off_count", static_cast<double>(stats.ReflectionFacesPutOff) },
 		};
 		// Per-consumer slice columns, appended so the fixed set above keeps its
 		// order: a capture that shows the budget exhausted can then say which

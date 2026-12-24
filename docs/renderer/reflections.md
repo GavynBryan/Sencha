@@ -1,8 +1,8 @@
 # Reflections
 
 A **reflection volume** is a box a designer fits to a room. Its surfaces are to reflect a picture of
-that room, taken by the running game. The volume and the schedule of its pictures are in the tree;
-nothing takes the pictures or shows them yet.
+that room, taken by the running game. The pictures are taken; so far only the debug view
+`render.debug.view reflections` shows them.
 
 ## The volume
 
@@ -33,15 +33,64 @@ same calls give the same answers, whatever order the volumes are listed in.
 - **Drawn or not.** The faces come again next frame unless `ConfirmFacesDrawn` is called, so a frame with
   no room for them loses nothing.
 - **Fading in.** A volume's first picture fades in over a quarter of a second. A later one replaces it.
+  The weight is in the view's block; the debug view leaves it out and shows the picture whole.
 - **Leaving.** A volume that is no longer listed gives up its slot, and the picture under way if it is
   its own.
+
+## What a picture shows
+
+`ReflectionCaptureExtraction` lists the volumes standing in the frame's visible partitions and extracts the faces the
+schedule asks for, each into a view record like any other view's. A world without volumes walks nothing.
+
+- **Meshes** that stand still (`RenderExtractionSystem::ExtractStill`): static, with no history of poses on them or on
+  anything they hang from (`StandsStill`), with `affects_baked_lighting` on, and not drawn as part of a viewer. Opaque ones and
+  decals only.
+- **The sky**, the lighting settings and the probe volumes of the main view.
+- **Lights** that stand still (`StillLights`), chosen for the place the picture is taken from. A capture asks for no
+  shadow of its own: a light is drawn with the shadow it holds for the view. One that wants a shadow and holds none is kept if it
+  stands in the box, and left out if not, since it would shine in through the wall. The room is
+  pictured again when it gets one. A shadow is shown as it is at the time, that of something moving included.
+- **Not in it:** anything that moves, skinned meshes, blended surfaces such as glass and fluid, particles, outlines, what is
+  seen through a link and lights carried through one. A wall is whole where a link's opening is cut out of it. Materials that move
+  with time are drawn as at time zero, so that the six faces agree.
+
+A picture reflects nothing itself: metal seen in it is lit but dull.
+
+## The images
+
+`ReflectionCaptureFeature` draws a face with an ordinary camera (`ReflectionFaceCamera`) into a target in the scene's own
+formats, so the scene's pipelines serve it. A cube's faces are seen from outside, so `ReflectionCaptureRecorder` copies the
+image into the working cube mirrored left to right. When the sixth is in, the whole cube is copied into the slot's
+layers of the cube array of the lighting set ([features-and-passes.md](features-and-passes.md#the-lighting-set)). One queue
+orders these copies after the frames that still read the slot, so nothing waits for a frame to retire.
+
+The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
+shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
+`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures.
+
+A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
+whose box a point is in (`ReflectionVolumeAt`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
+walls fitted to it are inside.
+
+## Counters
+
+| Counter | Counts |
+|---|---|
+| `reflection_volumes_without_cube_count` | volumes past the eight nearest the eye. Logged at each end |
+| `reflection_faces_drawn_count` | faces drawn this frame |
+| `reflection_faces_put_off_count` | faces that waited for want of scratch, or for a dropped shadow |
 
 ## Out of date
 
 A picture is out of date once `HashReflectedContent` gives another number than when its first face was
 drawn. One that changes while it is being taken is finished and taken again, even if the change is undone
-meanwhile, since some of its faces show it. The number covers the box and the capture point, the still lights whose range reaches the box, whether each has
-had its shadow yet, the lighting settings a view carries (`RenderLightSet`), and the zones resident within 200 m
-(`kReflectionReach`). Which shadow slot a light holds does not count, nor the order anything is listed in.
+meanwhile, since some of its faces show it. The number covers the box and the capture point, the still lights whose range
+reaches the box, whether each has had its shadow yet, the lighting settings and probe volumes of the main view
+(`RenderLightSet`), and the visible zones within 200 m (`kReflectionReach`, `ZonePlacement::ZoneHeldIn`). A light that loses its
+shadow slot changes nothing until a picture is taken in which it has none; from then on it counts as never having had
+one. Which shadow slot a light holds does not count, nor the order anything is listed in.
 
-It does not cover meshes, materials or textures. `InvalidateAll` puts every picture out of date.
+It does not cover a light that shines only on what is seen past the room, through a doorway say: the
+picture shows that as it was. If it counted, one blinking lamp within 200 m would keep every room being pictured for good.
+Nor does it cover meshes, materials or textures. A reload of any asset puts every picture out of date
+(`AssetSystem::ReloadCount`), and so does the command `render.reflections.invalidate`.

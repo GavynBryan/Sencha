@@ -49,8 +49,12 @@ static_assert(offsetof(MeshViewUniforms, LightImageCount)
               == offsetof(MeshViewUniforms, LightCount) + sizeof(std::uint32_t));
 static_assert(offsetof(MeshViewUniforms, FluidRippleU)
               == offsetof(MeshViewUniforms, DebugView) + 4 * sizeof(std::uint32_t));
-static_assert(offsetof(MeshViewUniforms, LightImages)
+static_assert(offsetof(MeshViewUniforms, ReflectionVolumeCount)
+              == offsetof(MeshViewUniforms, ProbeVolumeCount) + sizeof(std::uint32_t));
+static_assert(offsetof(MeshViewUniforms, ReflectionVolumes)
               == offsetof(MeshViewUniforms, FluidRippleU) + 2 * sizeof(Vec4));
+static_assert(offsetof(MeshViewUniforms, LightImages)
+              == offsetof(MeshViewUniforms, ReflectionVolumes) + sizeof(GpuReflectionVolume) * kMaxReflectionCubes);
 static_assert(offsetof(MeshViewUniforms, OpeningCuts)
               == offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * kMaxLightImages);
 static_assert(sizeof(MeshViewUniforms)
@@ -63,6 +67,9 @@ static_assert(offsetof(GpuLightImage, Light) == 0);
 static_assert(offsetof(GpuLightImage, NormalDepth) == 64);
 static_assert(offsetof(GpuLightImage, Across) == 80);
 static_assert(offsetof(GpuLightImage, Up) == 96);
+static_assert(offsetof(GpuReflectionVolume, BoxMinSlot) == 0);
+static_assert(offsetof(GpuReflectionVolume, BoxMaxWeight) == 16);
+static_assert(offsetof(GpuReflectionVolume, CapturePoint) == 32);
 static_assert(sizeof(GpuSpotShadow) == 96);
 static_assert(offsetof(GpuSpotShadow, ViewProjection) == 0);
 static_assert(offsetof(GpuSpotShadow, AtlasScaleBias) == 64);
@@ -70,7 +77,7 @@ static_assert(offsetof(GpuSpotShadow, SamplingParams) == 80);
 static_assert(sizeof(GpuPointShadow) == 32);
 static_assert(offsetof(GpuPointShadow, PositionFar) == 0);
 static_assert(offsetof(GpuPointShadow, Params) == 16);
-static_assert(sizeof(MeshViewUniforms) == 7680);
+static_assert(sizeof(MeshViewUniforms) == 8064);
 static_assert(offsetof(GpuLight, PositionRange) == 0);
 static_assert(offsetof(GpuLight, DirectionCone) == 16);
 static_assert(offsetof(GpuLight, ColorIntensity) == 32);
@@ -138,6 +145,10 @@ MeshViewUniforms MeshViewUniformsOf(const FrameContext& frame, const CameraRende
     uniforms.ProbeVolumeCount = probeVolumeCount;
     std::memcpy(uniforms.ProbeVolumes, lights.ProbeVolumes,
                 sizeof(GpuProbeVolume) * probeVolumeCount);
+
+    uniforms.ReflectionVolumeCount = lights.ReflectionVolumeCount;
+    std::memcpy(uniforms.ReflectionVolumes, lights.ReflectionVolumes,
+                sizeof(GpuReflectionVolume) * lights.ReflectionVolumeCount);
 
     const std::uint32_t imageCount = std::min(lights.LightImageCount, kMaxLightImages);
     uniforms.LightImageCount = imageCount;

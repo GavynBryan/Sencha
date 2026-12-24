@@ -30,6 +30,7 @@ class Logger;
 class StraddlingMeshTable;
 class TextureCache;
 struct MeshOverrides;
+struct PresentedWith;
 
 // One resident zone's baked-lighting atlas and the AO plane sharing its layout,
 // keyed by the storage partition whose meshes it applies to. A zone that baked
@@ -151,6 +152,10 @@ public:
         const TextureCache* textures = nullptr,
         double interpolationAlpha = 1.0);
 
+    // Only what baked lighting also counts on: still meshes that neither follow a viewer nor cross a link.
+    void ExtractStill(const World& world, const StoragePartitionSet& partitions, const RenderExtractCaches& caches,
+                      const CameraRenderData& camera, RenderQueue& queue);
+
 private:
     struct ViewTarget
     {
@@ -178,6 +183,19 @@ private:
         }
     };
 
+    // What a chunk holds of its rows' meshes.
+    template <typename Renderer>
+    struct MeshColumns
+    {
+        std::span<const Renderer> Meshes;
+        std::span<const MeshOverrides> Overrides;
+        std::span<const PresentedWith> Roots;
+
+        template <typename ChunkView>
+        [[nodiscard]] static MeshColumns Of(ChunkView& view);
+        [[nodiscard]] MeshRow<Renderer> Row(EntityId entity, std::uint32_t row) const;
+    };
+
     // An entity's pose slot, registered by the first of its draws in a view that
     // survives the cull and shared by the rest.
     struct PoseRegistration
@@ -193,6 +211,7 @@ private:
     void EnsureQueries(const World& world, bool skinnedRegistered);
     void EmitStaticMeshes(const StoragePartitionSet& partitions, const ViewTarget& target,
                           double interpolationAlpha);
+    void EmitStillMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target);
     void EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
                            double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
     void EmitDisplacedMeshes(const World& world, const ViewTarget& target, double interpolationAlpha,

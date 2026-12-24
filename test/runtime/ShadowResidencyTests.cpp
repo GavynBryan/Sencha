@@ -1216,3 +1216,24 @@ TEST(ShadowResidency, ClearFrameScheduleEmptiesGrantsAndScheduledWork)
     // The slot itself is still held: only the frame's output was cleared.
     EXPECT_EQ(residency.LiveSpotSlotCount(), 1u);
 }
+
+TEST(ShadowResidency, ARenderedSlotIsFoundByItsLightWhileTheLightIsNotAskedFor)
+{
+    ShadowResidency residency;
+    const std::vector<SpotShadowRequest> spot{ MakeRequest(1, 0, 1.0f, ShadowUpdatePolicy::OnChange) };
+    const std::vector<PointShadowRequest> point{ MakePointRequest(2, 1, 1.0f) };
+    residency.Update(spot, point, {}, kUnlimited);
+    residency.Update({}, {}, {}, kUnlimited);
+
+    EXPECT_EQ(residency.RenderedSpotSlotOf(MakeKey(1)), std::optional<std::uint32_t>(0u));
+    EXPECT_EQ(residency.RenderedPointSlotOf(MakeKey(2)), std::optional<std::uint32_t>(0u));
+    EXPECT_FALSE(residency.RenderedSpotSlotOf(MakeKey(2)).has_value()) << "it holds a point slot";
+}
+
+TEST(ShadowResidency, ACubeWithFacesStillToDrawIsNotFound)
+{
+    ShadowResidency residency;
+    const std::vector<PointShadowRequest> point{ MakePointRequest(2, 1, 1.0f) };
+    residency.Update({}, point, {}, ShadowResidencyBudgets{ .MaxViewsPerFrame = 2 });
+    EXPECT_FALSE(residency.RenderedPointSlotOf(MakeKey(2)).has_value());
+}

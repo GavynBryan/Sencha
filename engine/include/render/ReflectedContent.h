@@ -28,10 +28,11 @@ struct ReflectedSurroundings
 {
     std::span<const ReflectedLight> Lights;
     std::span<const ReflectedZone> Zones;
+    // The main view's. Only its settings and its probe volumes are read.
     const RenderLightSet& Settings;
 };
 
-// Changes when a picture of the room in `box` taken from `capturePoint` would. The order of the lights and
-// the zones does not count. Meshes, materials and textures are not in it.
+// Changes when a picture of the room in `box` taken from `capturePoint` would, apart from what
+// docs/renderer/reflections.md, "Out of date", leaves out. The order of the lights and the zones does not count.
 [[nodiscard]] std::uint64_t HashReflectedContent(const Aabb3d& box, const Vec3d& capturePoint,
                                                  const ReflectedSurroundings& surroundings);
