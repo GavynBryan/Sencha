@@ -25,9 +25,18 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return Transform3f{ back.RotateVector(-mapping.Position), back, Vec3d::One() };
 }
 
+[[nodiscard]] inline bool SameUp(const Vec3d& a, const Vec3d& b) { return 1.0f - a.Dot(b) <= kUprightCosineTolerance; }
+
 [[nodiscard]] inline bool KeepsUp(const Quatf& rotation, const Vec3d& up)
 {
-    return 1.0f - rotation.RotateVector(up).Dot(up) <= kUprightCosineTolerance;
+    return SameUp(rotation.RotateVector(up), up);
+}
+
+// Whether a body that stood along `up` and turned by `bodyTurn` stands otherwise than `mapping` carried it. Not so for
+// one carried whole, or one whose up the mapping keeps or took along.
+[[nodiscard]] inline bool KeptStanding(const Quatf& mapping, const Quatf& bodyTurn, const Vec3d& up)
+{
+    return !SameUp(mapping.RotateVector(up), bodyTurn.RotateVector(up));
 }
 
 // For a turn of the world itself. Whether it keeps a character standing is KeepsUp, asked with that character's up.
@@ -45,6 +54,12 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return YawOfDirection(rotation.RotateVector(Vec3d::Forward()));
 }
 
+// Takes `centre` where `mapping` takes it and turns by `turn` in place of the mapping's own rotation.
+[[nodiscard]] inline Transform3f MappingTurnedBy(const Transform3f& mapping, const Vec3d& centre, const Quatf& turn)
+{
+    return Transform3f{ mapping.TransformPoint(centre) - turn.RotateVector(centre), turn, Vec3d::One() };
+}
+
 // Takes `centre` where `mapping` takes it and turns only about `up`, a unit vector, by `yaw`, so what stood along
 // `up` still does. A mapping that keeps `up` is returned as it is.
 [[nodiscard]] inline Transform3f PoseMappingAbout(const Transform3f& mapping, const Vec3d& centre, float yaw,
@@ -52,6 +67,5 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
 {
     if (KeepsUp(mapping.Rotation, up))
         return mapping;
-    const Quatf turn = Quatf::FromAxisAngle(up, yaw);
-    return Transform3f{ mapping.TransformPoint(centre) - turn.RotateVector(centre), turn, Vec3d::One() };
+    return MappingTurnedBy(mapping, centre, Quatf::FromAxisAngle(up, yaw));
 }

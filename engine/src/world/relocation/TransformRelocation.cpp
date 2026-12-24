@@ -1,5 +1,6 @@
 #include <world/WorldComponentRegistration.h>
 
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/transform/DerivedTransform.h>
 
@@ -41,6 +42,14 @@ namespace
         }
         CarryWorldTransformHistory(*history, carry, frame.TickFraction);
     }
+
+    void CarryGravity(void*, World& world, EntityId entity, const RelocationFrame& frame)
+    {
+        if (!frame.GravityCarriedBy)
+            return;
+        const GravityFrame carried = CarriedGravityFrame(GravityFrameOf(world, entity), frame.Mapping.Rotation);
+        (void)SetGravityFrame(world, entity, UnitRotationOf(carried), *frame.GravityCarriedBy);
+    }
 }
 
 void RegisterWorldRelocation(World& world)
@@ -48,4 +57,5 @@ void RegisterWorldRelocation(World& world)
     SetRelocationRule<LocalTransform>(world, RelocationRuleKind::Maps, &MapRootPose);
     SetRelocationRule<WorldTransform>(world, RelocationRuleKind::Maps, &FollowLocalPose);
     SetRelocationRule<WorldTransformHistory>(world, RelocationRuleKind::Maps, &CarryHistory);
+    SetRelocationRule<GravityFrame>(world, RelocationRuleKind::Maps, &CarryGravity);
 }

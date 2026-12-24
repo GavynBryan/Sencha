@@ -3,8 +3,6 @@
 #include <camera/CameraViewOffset.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
-#include <math/geometry/3d/RigidMapping.h>
-#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -16,29 +14,28 @@
 
 namespace
 {
-std::optional<Quatf> LinkRotationToldOf(const World& world, EntityId rig, std::uint32_t serial)
+std::optional<RelocationTurnRecord> CrossingToldOf(const World& world, EntityId rig, std::uint32_t serial)
 {
     const RelocationTurns* turns = world.TryGetIfRegistered<RelocationTurns>(rig);
     return turns != nullptr ? TurnAt(*turns, serial) : std::nullopt;
 }
 
-// Where a tilted crossing told of as `serial` left the rig turned: from there the upright links told of
-// next turn it to where the frame's next recorded crossing found it, or to where it is drawn.
+// Where a crossing told of as `serial` that kept the rig standing left it turned: from there the links told of
+// next that carried it whole turn it to where the frame's next recorded crossing found it, or to where it is drawn.
 Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
                              const Quatf& drawnRotation)
 {
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
-    const Vec3d up = UpOf(world, rig);
     Quatf turnedSince = Quatf::Identity();
     for (std::uint32_t later = serial + 1; !SerialBefore(drawnSerial, later); ++later)
     {
         if (const FrameRelocation* record = relocations != nullptr ? relocations->Find(rig, later) : nullptr)
             return turnedSince.Conjugate() * record->Before.Rotation;
-        const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, later);
-        if (!linkRotation)
+        const std::optional<RelocationTurnRecord> told = CrossingToldOf(world, rig, later);
+        if (!told)
             break;
-        if (KeepsUp(*linkRotation, up))
-            turnedSince = *linkRotation * turnedSince;
+        if (!told->KeptStanding)
+            turnedSince = told->Rotation * turnedSince;
     }
     return turnedSince.Conjugate() * drawnRotation;
 }
@@ -49,17 +46,15 @@ std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std:
                                           const Quatf& rigRotationBefore, const Quatf& rigRotationAfterTilted,
                                           double now)
 {
-    const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, serial);
-    if (!linkRotation)
+    const std::optional<RelocationTurnRecord> told = CrossingToldOf(world, rig, serial);
+    if (!told)
         return std::nullopt;
-    const Vec3d up = UpOf(world, rig);
-    const Quatf rigTurn = KeepsUp(*linkRotation, up)
-        ? *linkRotation
-        : rigRotationAfterTilted * rigRotationBefore.Conjugate();
+    const Quatf rigTurn =
+        told->KeptStanding ? rigRotationAfterTilted * rigRotationBefore.Conjugate() : told->Rotation;
     return TimedCrossing{ .Crossing = { .BodyRotationBefore = rigRotationBefore,
-                                        .MappingRotation = *linkRotation,
+                                        .MappingRotation = told->Rotation,
                                         .BodyTurn = rigTurn,
-                                        .Up = up },
+                                        .KeptStanding = told->KeptStanding },
                           .Time = now,
                           .Serial = serial };
 }

@@ -92,6 +92,9 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // `worldTurn`, which turns things in the world, as a turn of what is measured in the frame.
 [[nodiscard]] Quatf TurnInFrame(const GravityFrame& frame, const Quatf& worldTurn);
 
+// The frame of one whose gravity went through `worldTurn` with it, as SetGravityFrame stores it.
+[[nodiscard]] GravityFrame CarriedGravityFrame(const GravityFrame& frame, const Quatf& worldTurn);
+
 // The rotation in the world of a body that stands along its own up and faces `yaw`, and the yaw a body faces.
 [[nodiscard]] Quatf StandingRotation(const GravityFrame& frame, float yaw);
 [[nodiscard]] float StandingYaw(const GravityFrame& frame, const Quatf& rotation);

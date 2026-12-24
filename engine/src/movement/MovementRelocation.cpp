@@ -2,7 +2,6 @@
 
 #include <movement/LocomotionMode.h>
 #include <movement/components/HeldMotion.h>
-#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 
 #include <algorithm>
@@ -15,12 +14,10 @@ namespace
         state.Velocity = frame.MapVector(state.Velocity);
     }
 
-    // Turned with the body, in the frame the wish is measured in.
     void TurnWishDir(void*, World& world, EntityId entity, const RelocationFrame& frame)
     {
         MovementIntent& intent = *world.TryGet<MovementIntent>(entity);
-        const Quatf bodyTurn = TurnInFrame(GravityFrameOf(world, entity), frame.PoseMapping.Rotation);
-        intent.WishDir = bodyTurn.RotateVector(intent.WishDir);
+        intent.WishDir = frame.TurnsOf(entity).Pose.RotateVector(intent.WishDir);
     }
 
     void TurnBursts(MotionBursts& bursts, const RelocationFrame& frame)

@@ -2,6 +2,7 @@
 
 #include "../support/AngleBetween.h"
 
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/transform/PoseLean.h>
 
 #include <gtest/gtest.h>
@@ -35,10 +36,11 @@ const Transform3f kEyeOnBody = EyeOnBody(kEyePitch);
 // A body through `mapping` and kept standing.
 BodyCrossing StandingThrough(const Quatf& mapping)
 {
+    const Quatf bodyTurn = Quatf::FromAxisAngle(Vec3d::Up(), kYawTurnedInCrossing);
     return { .BodyRotationBefore = Quatf::FromAxisAngle(Vec3d::Up(), kYawBefore),
              .MappingRotation = mapping,
-             .BodyTurn = Quatf::FromAxisAngle(Vec3d::Up(), kYawTurnedInCrossing),
-             .Up = Vec3d::Up() };
+             .BodyTurn = bodyTurn,
+             .KeptStanding = KeptStanding(mapping, bodyTurn, Vec3d::Up()) };
 }
 
 TimedCrossing At(const Quatf& mapping, double time, std::uint32_t serial)

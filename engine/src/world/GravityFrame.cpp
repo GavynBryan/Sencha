@@ -186,6 +186,11 @@ Quatf TurnInFrame(const GravityFrame& frame, const Quatf& worldTurn)
     return TurnsNothing(frame) ? worldTurn : WorldToFrame(frame, worldTurn * UnitRotationOf(frame));
 }
 
+GravityFrame CarriedGravityFrame(const GravityFrame& frame, const Quatf& worldTurn)
+{
+    return { CanonicalGravityFrame(worldTurn * UnitRotationOf(frame)).value_or(frame.Rotation) };
+}
+
 Quatf StandingRotation(const GravityFrame& frame, float yaw)
 {
     return FrameToWorld(frame, Quatf::FromAxisAngle(Vec3d::Up(), yaw));

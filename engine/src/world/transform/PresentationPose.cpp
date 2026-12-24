@@ -190,8 +190,10 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
         const RelocationSerial* serial = world.TryGetIfRegistered<RelocationSerial>(entity);
         return serial != nullptr && !KeepsOwnUp(serial->LeanTurn);
     }
-    return DrawnBeforeCrossing(*history, BlendFraction(alpha))
-        && !KeepsUp(history->CrossingRotation, UpOf(world, entity));
+    if (!DrawnBeforeCrossing(*history, BlendFraction(alpha)))
+        return false;
+    const Vec3d upBefore = history->CrossingTurn.Conjugate().RotateVector(UpOf(world, entity));
+    return KeptStanding(history->CrossingRotation, history->CrossingTurn, upBefore);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

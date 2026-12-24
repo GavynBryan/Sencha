@@ -30,11 +30,14 @@ void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Re
         DropOldest(turns.Serials);
         DropOldest(turns.Rotations);
         DropOldest(turns.AimTurnsInFrame);
+        turns.KeptStanding >>= 1;
         --turns.Count;
     }
     turns.Serials.Values[turns.Count] = serial;
     turns.Rotations.Values[turns.Count] = turn.Rotation;
     turns.AimTurnsInFrame.Values[turns.Count] = turn.AimTurnInFrame;
+    if (turn.KeptStanding)
+        turns.KeptStanding |= 1u << turns.Count;
     ++turns.Count;
 }
 
@@ -52,10 +55,12 @@ std::optional<Quatf> AimTurnBetween(const RelocationTurns& turns, std::uint32_t 
     return turn;
 }
 
-std::optional<Quatf> TurnAt(const RelocationTurns& turns, std::uint32_t serial)
+std::optional<RelocationTurnRecord> TurnAt(const RelocationTurns& turns, std::uint32_t serial)
 {
     for (std::uint32_t index = 0; index < std::min<std::uint32_t>(turns.Count, kRelocationTurnDepth); ++index)
         if (turns.Serials.Values[index] == serial)
-            return turns.Rotations.Values[index];
+            return RelocationTurnRecord{ .Rotation = turns.Rotations.Values[index],
+                                         .AimTurnInFrame = turns.AimTurnsInFrame.Values[index],
+                                         .KeptStanding = (turns.KeptStanding >> index & 1u) != 0 };
     return std::nullopt;
 }

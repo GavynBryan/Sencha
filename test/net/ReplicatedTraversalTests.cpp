@@ -1246,11 +1246,23 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
         expected += 0.1f * static_cast<float>(serial);
     EXPECT_NEAR(std::remainder(YawOfRotation(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
     EXPECT_FALSE(AimTurnBetween(turns, 0, newest).has_value());
-    EXPECT_EQ(*TurnAt(turns, 2), Quatf::FromAxisAngle(Vec3d::Right(), 0.2f)) << "the link's own, kept beside it";
+    EXPECT_EQ(TurnAt(turns, 2)->Rotation, Quatf::FromAxisAngle(Vec3d::Right(), 0.2f)) << "the link's own, kept beside it";
     EXPECT_FALSE(TurnAt(turns, 1).has_value());
 
     EXPECT_EQ(*AimTurnBetween(turns, newest, newest), Quatf::Identity());
     EXPECT_FALSE(AimTurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
+}
+
+TEST(RelocationTurns, WhetherEachKeptTheBodyStandingStaysWithItAsTheOldestDropOut)
+{
+    RelocationTurns turns;
+    const auto keptAt = [](std::uint32_t serial) { return serial % 3 == 0; };
+    for (std::uint32_t serial = 1; serial <= 3 * kRelocationTurnDepth; ++serial)
+    {
+        RecordRelocationTurn(turns, serial, { .KeptStanding = keptAt(serial) });
+        for (std::uint32_t held = turns.Serials.Values[0]; held <= serial; ++held)
+            ASSERT_EQ(TurnAt(turns, held)->KeptStanding, keptAt(held)) << held << " of " << serial;
+    }
 }
 
 TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
