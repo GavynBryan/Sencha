@@ -1,5 +1,7 @@
 #include <render/ScreenBounds.h>
 
+#include <math/geometry/3d/AabbCorners.h>
+
 #include <algorithm>
 
 void NdcBounds::Include(const NdcBounds& other)
@@ -22,11 +24,9 @@ NdcBounds ProjectToNdc(const Aabb3d& box, const Mat4& viewProjection)
 {
     NdcBounds bounds;
     int behind = 0;
-    for (int corner = 0; corner < 8; ++corner)
+    for (const Vec3d& corner : CornersOf(box))
     {
-        const Vec4 clip = viewProjection
-            * Vec4((corner & 1) != 0 ? box.Max.X : box.Min.X, (corner & 2) != 0 ? box.Max.Y : box.Min.Y,
-                   (corner & 4) != 0 ? box.Max.Z : box.Min.Z, 1.0f);
+        const Vec4 clip = viewProjection * Vec4(corner.X, corner.Y, corner.Z, 1.0f);
         if (clip.W <= 1e-5f)
         {
             ++behind;

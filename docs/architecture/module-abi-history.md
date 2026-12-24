@@ -4125,6 +4125,17 @@ No save, wire, scene or cooked format changes. Render captures are schema 19.
 
 ## v230
 
+**Play can leave marks on surfaces.** `DecalMarks` is a World resource on a machine that presents, with `DecalMarkDefinition`
+(the data type `decal.mark`) and `LeaveDecalMark` beside it in `render/decal_marks/`. `RenderQueueItem::Mark`,
+`RenderExtractCaches::Marks`, `EmitMarkPieces`, `CpuScope::DecalMarks` and three counts in `RenderStats` draw and measure them, and
+the constructor of `MeshRenderFeature` takes the marks' buffers last. `RenderExtractionSystem` lost the `Extract` that took each cache on its own;
+the one that takes `RenderExtractCaches` is left. `CachedQuery::In` takes a const World where the query only reads.
+`SectionsByMaterial.h`, `SectionsThatTakeDecals`, `ClipMeshToDecalBox` and `MovedByPhysics` came to the engine from Kyusu.
+`RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. `CornersOf` in `AabbCorners.h` lists a box's corners. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
+data asset. Render captures are schema 20.
+
+## v231
+
 **A link may carry gravity.** `WorldLink` and `ResolvedLink` gain `Gravity`, a `LinkGravity`: `Preserved`, which is the
 default and what a file without it means, leaves which way is down for a character as it was; `Carried` takes it through the
 link's mapping. A character that goes through one keeps its look, its wish and its velocity in its own axes, and nothing it sees

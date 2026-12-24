@@ -1,7 +1,6 @@
 #include "DecalReceiver.h"
 
 #include <assets/cook/MeshCook.h>
-#include <assets/static_mesh/MeshTriangles.h>
 #include <assets/static_mesh/MeshValidation.h>
 
 #include <algorithm>
@@ -48,14 +47,6 @@ bool MayLieOn(const DecalPlacement& decal, const DecalReceiver& receiver)
     const bool isForReceiver =
         decal.OnlyOnMesh.IsValid() ? receiver.PlacedMesh == decal.OnlyOnMesh : !receiver.MovedByPhysics;
     return isForReceiver && receiver.LocalBounds.Intersects(BoundsInSurfaceSpace(decal.Box, receiver.ToWorld));
-}
-
-DecalGeometry CutOutOf(const DecalReceiver& receiver, const MeshTriangles& triangles, const DecalPlacement& decal)
-{
-    CopiedTriangles nearby;
-    triangles.AppendMeeting(BoundsInSurfaceSpace(decal.Box, receiver.ToWorld), receiver.Sections, nearby);
-    return ClipToDecalBox({ .Vertices = nearby.Vertices, .Indices = nearby.Indices, .ToWorld = receiver.ToWorld },
-                          decal.Box);
 }
 
 std::vector<DecalMeshPart> MeshesOfDecals(std::span<const DecalCut> cuts)

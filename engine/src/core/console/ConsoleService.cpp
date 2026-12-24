@@ -3,17 +3,6 @@
 #include <fstream>
 #include <sstream>
 
-namespace
-{
-    ConsoleResult Usage(std::string text)
-    {
-        ConsoleResult result;
-        result.Status = ConsoleStatus::InvalidArguments;
-        result.Error(std::move(text));
-        return result;
-    }
-}
-
 ConsoleService::ConsoleService()
 {
     RegisterBuiltIns();
@@ -148,7 +137,7 @@ ConsoleResult ConsoleService::ExecuteScriptFile(std::string_view path,
                                                 int execDepth)
 {
     if (path.empty())
-        return Usage("usage: exec <path>");
+        return ConsoleResult::WrongArguments("usage: exec <path>");
     if (execDepth >= ExecRecursionLimit)
     {
         ConsoleResult result;
@@ -234,7 +223,7 @@ void ConsoleService::RegisterBuiltIns()
         .Help = "Assign a cvar.",
         .Callback = [](ConsoleExecutionContext& ctx, std::span<const std::string> args) {
             if (args.size() < 2)
-                return Usage("usage: set <cvar> <value>");
+                return ConsoleResult::WrongArguments("usage: set <cvar> <value>");
             return ctx.Registry.SetCVarFromString(args[0], args[1], { "console" }, ctx.Phase);
         },
     });
@@ -246,7 +235,7 @@ void ConsoleService::RegisterBuiltIns()
         .Help = "Show a cvar value and metadata.",
         .Callback = [](ConsoleExecutionContext& ctx, std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: get <cvar>");
+                return ConsoleResult::WrongArguments("usage: get <cvar>");
             const CVarMetadata* cvar = ctx.Registry.FindCVar(args[0]);
             if (cvar == nullptr)
             {
@@ -271,10 +260,10 @@ void ConsoleService::RegisterBuiltIns()
         .Help = "Flip a boolean cvar.",
         .Callback = [](ConsoleExecutionContext& ctx, std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: toggle <bool-cvar>");
+                return ConsoleResult::WrongArguments("usage: toggle <bool-cvar>");
             const CVarMetadata* cvar = ctx.Registry.FindCVar(args[0]);
             if (cvar == nullptr || cvar->Type != CVarType::Bool)
-                return Usage("toggle requires a boolean cvar");
+                return ConsoleResult::WrongArguments("toggle requires a boolean cvar");
             return ctx.Registry.SetCVar(cvar->Name, !std::get<bool>(cvar->CurrentValue),
                                         { "toggle" }, ctx.Phase);
         },
@@ -287,7 +276,7 @@ void ConsoleService::RegisterBuiltIns()
         .Help = "Reset one cvar to its default.",
         .Callback = [](ConsoleExecutionContext& ctx, std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: reset <cvar>");
+                return ConsoleResult::WrongArguments("usage: reset <cvar>");
             return ctx.Registry.ResetCVar(args[0], ctx.Phase);
         },
     });
@@ -299,7 +288,7 @@ void ConsoleService::RegisterBuiltIns()
         .Help = "Reset every cvar under a dotted namespace prefix.",
         .Callback = [](ConsoleExecutionContext& ctx, std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: reset_tree <prefix>");
+                return ConsoleResult::WrongArguments("usage: reset_tree <prefix>");
             return ctx.Registry.ResetTree(args[0], ctx.Phase);
         },
     });
@@ -327,7 +316,7 @@ void ConsoleService::RegisterBuiltIns()
         .Help = "Autocomplete names by prefix.",
         .Callback = [](ConsoleExecutionContext& ctx, std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: find <prefix>");
+                return ConsoleResult::WrongArguments("usage: find <prefix>");
             ConsoleResult result;
             for (const std::string& match : ctx.Registry.Complete(args[0]))
                 result.Info(match);
