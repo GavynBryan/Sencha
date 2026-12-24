@@ -15,11 +15,10 @@ class DecalMarkBuffers
 {
 public:
     DecalMarkBuffers() = default;
-    // Holds nothing when either buffer cannot be made.
-    DecalMarkBuffers(GpuBuffers buffers, std::uint32_t slots);
+    explicit DecalMarkBuffers(GpuBuffers buffers);
 
-    // As asked for, whether or not the buffers could be made.
-    [[nodiscard]] std::uint32_t SlotCount() const { return Slots; }
+    // Makes both buffers the first time, and again only for another count. Not valid when either cannot be made.
+    void HoldSlots(std::uint32_t count);
     void Write(std::span<const DecalSlotWrite> pieces);
 
     [[nodiscard]] bool IsValid() const { return VertexBuffer.IsValid() && IndexBuffer.IsValid(); }
@@ -30,7 +29,7 @@ public:
 
 private:
     GpuBuffers Buffers;
-    std::uint32_t Slots = 0;
+    std::uint32_t SlotsAskedFor = 0;
     BufferHandle VertexBuffer;
     BufferHandle IndexBuffer;
 };

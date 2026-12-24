@@ -4,15 +4,21 @@
 
 #include <vector>
 
-DecalMarkBuffers::DecalMarkBuffers(GpuBuffers buffers, std::uint32_t slots)
+DecalMarkBuffers::DecalMarkBuffers(GpuBuffers buffers)
     : Buffers(buffers)
-    , Slots(slots)
 {
-    VertexBuffer = Buffers.Create({ .Size = std::uint64_t{ slots } * kDecalSlotVertices * sizeof(StaticMeshVertex),
+}
+
+void DecalMarkBuffers::HoldSlots(std::uint32_t count)
+{
+    if (count == SlotsAskedFor)
+        return;
+    SlotsAskedFor = count;
+    VertexBuffer = Buffers.Create({ .Size = std::uint64_t{ count } * kDecalSlotVertices * sizeof(StaticMeshVertex),
                                     .Usage = GpuBufferUsage::Vertex,
                                     .Memory = BufferMemory::HostVisible,
                                     .DebugName = "DecalMarkVertices" });
-    IndexBuffer = Buffers.Create({ .Size = std::uint64_t{ slots } * kDecalSlotIndices * sizeof(std::uint32_t),
+    IndexBuffer = Buffers.Create({ .Size = std::uint64_t{ count } * kDecalSlotIndices * sizeof(std::uint32_t),
                                    .Usage = GpuBufferUsage::Index,
                                    .Memory = BufferMemory::HostVisible,
                                    .DebugName = "DecalMarkIndices" });

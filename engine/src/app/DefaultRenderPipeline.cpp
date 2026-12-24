@@ -133,7 +133,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         return false;
 
     Frames = &graphics.Frames;
-    Buffers = GpuBuffers(&graphics.Buffers);
+    MarkBuffers = DecalMarkBuffers(GpuBuffers(&graphics.Buffers));
 
     // Declared edges, not call order. Each one is a real constraint that used
     // to live in a comment above the call that happened to satisfy it:
@@ -386,8 +386,7 @@ void DefaultRenderPipeline::UpdateDecalMarks(World& world, double seconds, CpuSc
                         .SkinnedMeshes = SkinnedMeshes,
                         .Straddling = Straddling.Entries() },
                       seconds, Frames->GetRetirement());
-        if (MarkBuffers.SlotCount() != marks->SlotCount())
-            MarkBuffers = DecalMarkBuffers(Buffers, marks->SlotCount());
+        MarkBuffers.HoldSlots(marks->SlotCount());
         MarkBuffers.Write(marks->NewPieces());
     }
     const DecalMarkStats& update = marks->LastUpdate();

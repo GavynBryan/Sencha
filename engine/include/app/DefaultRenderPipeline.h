@@ -4,7 +4,6 @@
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/logging/RepeatedFailureLog.h>
-#include <graphics/GpuBuffers.h>
 #include <profiling/RenderInstrumentation.h>
 #include <render/decal_marks/DecalMarkBuffers.h>
 #include <render/decal_marks/DecalMarkReport.h>
@@ -167,7 +166,6 @@ private:
     DecalMarkReport MarkReport;
     DecalMarkBuffers MarkBuffers;
     VulkanFrameService* Frames = nullptr;
-    GpuBuffers Buffers;
 
     // Built before any view extracts; every view's meshes and the casters read it.
     StraddlingMeshTable Straddling;
