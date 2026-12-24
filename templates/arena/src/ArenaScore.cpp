@@ -74,7 +74,7 @@ void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
     for (const ArenaScoreOperation::Award& award : Batch)
     {
         // Validated again now, against the world as it is at the tick, not as
-        // it was when the menu or the relay asked.
+        // it was when the menu or the level asked.
         const bool sourced = award.Source.IsValid();
         const bool eligible = authoritative && match.IsValid()
             && (!sourced

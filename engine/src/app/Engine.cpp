@@ -10,7 +10,6 @@
 #include <effects/EffectLifetimeSystem.h>
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
-#include <logic/VerbRelaySystem.h>
 #include <movement/FootfallSystem.h>
 #include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
@@ -1527,14 +1526,7 @@ int Engine::Run(Game& game)
     // something to point at.
     RegisterInputSystems(EngineSystems, ContentState->Assets().DataAssets, LoggingState,
                          &RuntimeLoop.GetDiscontinuityBus());
-    // Placed relays are the engine's too: a scene that carries one fires it
-    // through the same dispatcher the shell uses, in a process whose game
-    // registered nothing at all. Zero relays cost an empty-queue check per tick.
-    (void)RegisterVerbRelaySystem(EngineSystems, RuntimeWorldState->Entities(),
-                                  *VerbDispatcherState, ContentState->Assets().Registry,
-                                  ContentState->Assets().DataAssets, console.Registry(),
-                                  LoggingState);
-    // Responses likewise: a scene whose entities carry them runs them in a
+    // Responses are the engine's too: a scene whose entities carry them runs them in a
     // process whose game registered nothing, and a game's own systems deliver
     // to them through Schedule().Get<ResponsesSystem>(). With nothing waiting
     // and no sensor sample to read, a tick costs a resource lookup.
@@ -1888,13 +1880,11 @@ int Engine::Run(Game& game)
     ShellSurface = {};
 #endif
     ShellBindingSet.Clear();
-    // Before the content stack: these leases reference a cache inside it, and
-    // the World that holds the relay store outlives that stack.
+    // Before the content stack: these leases reference a cache inside it.
     ShellBindingLease.Reset();
 #ifdef SENCHA_ENABLE_UI
     OptionsCatalogLease.Reset();
 #endif
-    DisconnectVerbRelays(RuntimeWorldState->Entities());
     VerbDispatcherState->SetDataAssets(nullptr);
 
 #ifdef SENCHA_ENABLE_UI

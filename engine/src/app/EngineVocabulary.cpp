@@ -36,6 +36,7 @@
 #include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <physics/VehicleVerbs.h>
+#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
@@ -75,20 +76,23 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<ParticleOperations>(&scope, nullptr);
     DeclareAuthoredApi<NavigationOperations>(&scope, nullptr);
     DeclareResponseVocabulary(scope, eventScope);
-    DeclareProjectileVocabulary(scope, eventScope);
+    DeclareAuthoredApi<ProjectileOperations>(&scope, nullptr);
+    DeclareAuthoredEvent<ProjectileHit>(eventScope);
     DeclareAuthoredApi<ContactLineSystem>(&scope, &queryScope);
-    DeclareInteractUseVocabulary(scope, eventScope);
+    DeclareAuthoredApi<InteractUseOperations>(&scope, nullptr);
+    DeclareAuthoredEvent<InteractUse>(eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
-    DeclareLinkCrossedEvent(eventScope);
+    DeclareAuthoredEvent<LinkCrossed>(eventScope);
     DeclareAuthoredApi<JointOperations>(&scope, &queryScope);
-    DeclareJointBrokenEvent(eventScope);
+    DeclareAuthoredEvent<JointBroken>(eventScope);
     DeclareAuthoredApi<CarryOperations>(&scope, &queryScope);
-    DeclareCarryEndedEvent(eventScope);
+    DeclareAuthoredEvent<CarryEnded>(eventScope);
     DeclareAuthoredApi<SeatOperations>(&scope, &queryScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
-    DeclareCounterVocabulary(scope, queryScope, eventScope);
-    DeclareAttributeCrossedEvent(eventScope);
+    DeclareAuthoredApi<CounterOperations>(&scope, &queryScope);
+    DeclareAuthoredEvent<CounterChanged>(eventScope);
+    DeclareAuthoredEvent<AttributeCrossed>(eventScope);
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);

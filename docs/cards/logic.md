@@ -6,8 +6,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 
 - `Simulate` (FixedLogic lane): `ResponsesSystem::FixedLogic` (`engine/include/logic/ResponsesSystem.h:129`) runs queued responses each tick.
 - `ZoneResidency`: `ResponsesSystem::ZoneResidency` (`engine/include/logic/ResponsesSystem.h:130`) keeps and restores response state as zones change.
-- `Simulate` (FixedLogic lane): `VerbRelaySystem::FixedLogic` (`engine/include/logic/VerbRelaySystem.h:75`) drains relay activations.
-- `RegisterVerbRelaySystem` (`engine/src/app/Engine.cpp:1392`) and `RegisterResponsesSystem` (`engine/src/app/Engine.cpp:1400`) are the engine's call sites.
+- `RegisterResponsesSystem` (`engine/src/app/Engine.cpp`) is the engine's call site.
 
 ## 2. Inputs
 
@@ -20,7 +19,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 
 - Verb invocations, through `VerbSequenceRunner` (`engine/include/logic/VerbSequenceRunner.h:39`): consumed by every module that declares verbs.
 - Use targets, `FindUseCandidate` (`engine/include/logic/InteractUse.h:48`): consumed by the interact verb, `InteractUseOperations` (`engine/include/logic/InteractUse.h:53`).
-- Compiled sequences, `CompileVerbSequence` (`engine/include/logic/VerbSequenceCompiler.h:26`): consumed by responses and relays.
+- Compiled sequences, `CompileVerbSequence` (`engine/include/logic/VerbSequenceCompiler.h:26`): consumed by responses.
 
 ## 4. Central decisions
 
@@ -34,7 +33,6 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 - A fast crossing still enters and exits: `ResponsesFixture.AFastCrossingStillEntersAndExits` (`test/runtime/ResponsesTests.cpp`).
 - A client runs nothing: `ResponsesFixture.AClientRunsNothing` (`test/runtime/ResponsesTests.cpp`).
 - Activations past the budget wait for the next pass in order: `ResponsesFixture.ActivationsPastTheBudgetWaitForTheNextPassInOrder` (`test/runtime/ResponsesTests.cpp`).
-- A relay queue is bounded and overflow is refused visibly: `VerbRelayFixture.TheQueueIsBoundedAndOverflowIsRefusedVisibly` (`test/runtime/VerbRelayTests.cpp`).
 - Only the authority uses: `InteractUse.OnlyTheAuthorityUses` (`test/runtime/InteractUseTests.cpp`).
 
 ### Unchecked

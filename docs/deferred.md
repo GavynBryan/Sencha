@@ -91,35 +91,14 @@ do the work and delete the entry.
 - **Trigger:** a wall within a link's reach whose collision profile is not World's, such as a barrier for characters
   alone, or one that `SetCollisionFilter` switches while the game runs.
 
-## Runtime collider configuration reconciliation
+## Live edits of a character's capsule
 
-- **What:** `RigidBodyBinding` captures `Collider.Shape`, `Mesh`, `IsTrigger`,
-  `Profile`, derived collision layer, and most `RigidBody` configuration when creating a
-  body, and `CharacterMoverPool` captures `CharacterController.Profile` with the
-  mover. Value edits do not recreate or update either, even if a structural
-  change causes another reconciliation pass. Only kinematic pose and dynamic
-  gravity scale have live push contracts today. For the profile the
-  physics half is done: `PhysicsWorld::SetCollisionFilter` changes a body's, a
-  character's included, and wakes what must move. What is left is a binding that
-  notices an edited `Profile` and calls it. The entity's scale is read
-  into the shape (`ScaledCollisionShape`) at the same moment, so a resident
-  entity rescaled at runtime keeps the body it was built with, and a
-  `RigidBody` added to an entity whose static body already exists leaves it
-  static.
-- **Where:** `engine/src/physics/RigidBodyBinding.cpp` (`Reconcile`,
-  `SyncToPhysics`), `engine/include/physics/components/Collider.h`.
-- **Impact:** changing `IsTrigger` on a resident entity is unsupported; the ECS
-  value and Jolt sensor/layer can disagree. Configuration supplied before binding
-  a fresh simulation is honored. This observation PR does not promise live collider
-  editing and must not add a sensor-specific body recreation path.
-- **Trigger:** the first runtime collider configuration edit or live Kyusu
-  physics hot reload. Implement generic configuration reconciliation in
-  `RigidBodyBinding`: retain the applied configuration per owned body, detect
-  changed collider/body configuration with cached changed queries, update or
-  recreate through the existing binding owner, preserve supported dynamic state,
-  refresh dependent constraints and invalidate observation pairs without synthetic
-  teardown exits. Cover shape,
-  sensor/layer, motion, mass, mesh ownership, scale, and residency together.
+- **What:** `CharacterMoverPool` reads `CharacterController`'s radius, slope limit, step height, ground snap,
+  skin, mass and push strength when it makes the mover. An edited `Profile` is followed, and a crouch changes the
+  height through `CharacterMoverPool::SetHeight`; an edit of anything else does nothing until the mover is made again.
+- **Where:** `CharacterMoverPool::ApplyChangedProfiles` in `engine/src/physics/CharacterMoverPool.cpp`.
+- **Trigger:** the first effect or tool that writes one of those on a character in play. A wider capsule may not
+  fit where it stands, so whether it waits, as a rise from a crouch does, or is pushed out has to be chosen then.
 
 ## Animation decision log depth
 
@@ -849,12 +828,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a few engine-scope objects keep pointers into run-scope owners
   between the end of `Engine::Run` and `Engine::Shutdown`. The default render
   pipeline's features hold the content stack's mesh and material caches, and
-  scheduled systems (input mapping, verb relays, responses, navigation agents)
+  scheduled systems (input mapping, responses, navigation agents)
   hold its `DataAssetCache`; responses hold its `AssetRegistry` too. None dereferences them after the run; ASan runs of every exit
   path are clean. The shell and the authored UI feature were the cases that did,
   and are now released by `Run` (`docs/architecture/engine-lifetime.md`).
 - **Where:** `DefaultRenderPipeline` (`engine/src/app/DefaultRenderPipeline.cpp`),
-  `RegisterInputSystems`, `RegisterVerbRelaySystem`, `RegisterResponsesSystem`, and the systems
+  `RegisterInputSystems`, `RegisterResponsesSystem`, and the systems
   `EngineSchedule::Shutdown` tears down in `Engine::Shutdown`.
 - **Trigger:** the first teardown hook in any of them that touches what it
   borrows. That makes the borrow a real use-after-free, so the borrower is
@@ -925,18 +904,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the owner's walkthrough of trigger authoring, or a designer
   asking to aim a bumper in the view.
 
-## Retiring verb relays
-
-- **What:** a relay -- native code activating one binding a placed entity names
-  in a shared `authored.bindings` asset -- is what a response does when native
-  code delivers a game-declared event at the entity, plus conditions and
-  policy. Its only producer is the arena template's `award` console command.
-- **Where:** `engine/include/logic/VerbRelay*.h`, `engine/src/logic/VerbRelay*.cpp`,
-  `templates/arena/src/ArenaGame.cpp` and `templates/arena/assets/levels/arena_room.sscene`.
-- **Trigger:** the arena's award migrated to an `arena.award_requested` event
-  and a response on its score entity; then remove relays, their serializer and
-  `logic.relay.*`.
-
 ## Skipping the encode of an unheard publish, and source-indexed subscribers
 
 - **What:** `AuthoredEventDispatcher::Publish` encodes, validates and queues
@@ -958,16 +925,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a downloaded level can delete a player's saves.
 - **Trigger:** the first build that mounts a mod from outside the game (P14 of that plan). Mark the
   verb in its contract and refuse the binding when it loads, not when it runs.
-
-## Marking an event's instigator by annotation
-
-- **What:** `AuthoredEventDefinition::Instigator` names the payload field a
-  response's commands carry as their instigator. Events declared by hand set
-  it; `SENCHA_EVENT` has no annotation for it, so a generated event names none.
-- **Where:** the annotations in `engine/include/authored/AuthoredAnnotations.h`
-  and `sencha-component-codegen`.
-- **Trigger:** the first event declared through the generated API that a
-  response's cooldown or a verb's provenance needs to attribute.
 
 ## Naming and bounding a query's answer by annotation
 
