@@ -11,7 +11,7 @@ class LoggingProvider;
 struct RuntimeAssets;
 
 // A content root is an authored directory with a `.cooked` folder in it holding
-// what the cook made, the root's manifest among it.
+// what the cook made, the root's manifest included.
 struct ContentRootPaths
 {
     // The authored directory, as given.

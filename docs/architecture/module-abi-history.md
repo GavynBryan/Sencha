@@ -4169,7 +4169,8 @@ a `ContentMountResult`, and mounts nothing from a root that has no manifest: a t
 `ScanContentRoot`, `RegisterCookedContent`, `MountCookedFile`, `ScanAssetsDirectory`, `RegisterCookedAssets` and
 `RegisterImportedAssets` are gone, and `ImportAssetsOnDemand` takes no registry. `AssetRegistry::RegisterOrVerify` is
 `RegisterOrUpdate`, which brings a held record up to date where it refused one. `RegisterAssetFile` moved to
-`assets/cook/AssetFiles.h`, and `IsHiddenContentFolder` and `kCookedCacheDirName` to `core/assets/ContentFolder.h`.
+`assets/cook/AssetFiles.h`, `kCookedCacheDirName` to `core/assets/ContentFolder.h`,
+and `IsHiddenContentFolder` is inside `VisitContentFiles`, the one walk over a root's files.
 
 `AssetRecord` lost `Version` and gains `Data`, a data asset's type and whether it is abstract. `PeekDataAssetSubtype` and
 `PeekDataAssetEnvelope` are gone: ask the record, or `ReadDataAssetHeader` of a text. `AssetKindRegistration` gains `Reads`, the

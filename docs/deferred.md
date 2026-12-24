@@ -459,7 +459,7 @@ do the work and delete the entry.
   Ctrl+Z can bring it back, and nothing ever empties that folder. Leaving the
   journal (closing Kyusu) leaves the files there for good.
 - **Where:** `editor/common/src/project/ProjectFileSteps.cpp` (`Trash`);
-  `.trash` is a hidden folder (`IsHiddenContentFolder`), so no scan, import or
+  `.trash` is a hidden folder (`VisitContentFiles`), so no cook, import or
   watcher sees it.
 - **Trigger:** a project whose trash is a felt size, or a person asking where
   trashed files went. Then the trash empties what no journal step can reach

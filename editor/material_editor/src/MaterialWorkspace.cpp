@@ -545,13 +545,15 @@ void MaterialWorkspace::RescanMaterials()
     if (Project == nullptr)
         return;
     Materials.Rescan(Project->ContentRoots);
-    // Files made since startup, this workspace's New, Duplicate and Rename included.
+    // What this workspace's New, Duplicate and Rename made has no record yet.
+    AssetRegistry& registry = Assets.Registry;
     std::error_code ec;
     for (const std::filesystem::path& root : Project->ContentRootPaths())
         for (const MaterialAsset& material : Materials.Materials())
             if (const std::filesystem::path file = root / ContentRelativePath(material.Path);
-                std::filesystem::exists(file, ec))
-                (void)RegisterAssetFile(material.Path, file, Assets.Registry, Assets.Assets.Kinds());
+                registry.FindInMount(material.Path, registry.MountHolding(file)) == nullptr
+                && std::filesystem::exists(file, ec))
+                (void)RegisterAssetFile(material.Path, file, registry, Assets.Assets.Kinds());
 }
 
 void MaterialWorkspace::PushToResident(MaterialEditTab& tab, const MaterialDescription& description)

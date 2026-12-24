@@ -1,10 +1,5 @@
 #include <core/assets/ContentFolder.h>
 
-bool IsHiddenContentFolder(const std::filesystem::path& folder)
-{
-    return folder.filename().string().starts_with('.');
-}
-
 std::error_code VisitContentFiles(const std::filesystem::path& root,
                                   const std::function<void(const std::filesystem::path&)>& visit)
 {
@@ -15,7 +10,7 @@ std::error_code VisitContentFiles(const std::filesystem::path& root,
         std::error_code ec;
         if (it->is_regular_file(ec))
             visit(it->path());
-        else if (IsHiddenContentFolder(it->path()))
+        else if (it->path().filename().string().starts_with('.'))
             it.disable_recursion_pending();
     }
     return walk;

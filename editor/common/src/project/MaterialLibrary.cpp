@@ -12,8 +12,9 @@
 std::string MaterialDisplayName(std::string_view virtualPath)
 {
     std::string_view name = ContentRelativePath(virtualPath);
-    if (name.size() >= 5 && name.substr(name.size() - 5) == ".smat")
-        name.remove_suffix(5);
+    constexpr std::string_view kExtension = ".smat";
+    if (name.ends_with(kExtension))
+        name.remove_suffix(kExtension.size());
     return std::string(name);
 }
 

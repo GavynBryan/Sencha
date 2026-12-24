@@ -10,8 +10,8 @@ class Logger;
 
 // Every asset a content root holds: the authored files a runtime reads as they
 // are, what the cooked index names, and what lies in the cook cache that no
-// source accounts for. An authored file is listed before a cooked one of its
-// path. Nothing, once logged, when the root cannot be listed.
+// source accounts for. Where an authored file and a cooked one share a path, the
+// authored one is listed. Nothing, once logged, when the root cannot be listed.
 [[nodiscard]] std::optional<std::vector<ContentManifestEntry>> ListContent(const std::filesystem::path& contentRoot,
                                                                            Logger& log);
 

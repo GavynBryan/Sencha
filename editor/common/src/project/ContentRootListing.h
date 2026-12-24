@@ -7,13 +7,13 @@
 class AssetRegistry;
 class LoggingProvider;
 
-// Keeps the content manifests of a project's roots at what the registry holds, so
-// that a game finds what Kyusu saved, made or renamed since the last cook.
-// Costs one listing of each root after a change to the registry, else a comparison.
+// Lists a project's roots again whenever the asset registry has changed, so that a
+// game finds what Kyusu saved, made or renamed since the last cook.
+// A listing reads every authored file of the root; with no change it costs a comparison.
 class ContentRootListing
 {
 public:
-    // The registry has just mounted the roots.
+    // Made after the roots are mounted, which leaves them listed.
     ContentRootListing(const AssetRegistry& registry, std::vector<std::filesystem::path> roots, LoggingProvider& logging);
 
     void Update();

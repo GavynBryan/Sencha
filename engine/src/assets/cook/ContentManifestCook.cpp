@@ -28,12 +28,12 @@ namespace
         {
         }
 
-        // The files below `folder` that `except` does not name, each at its path in the folder.
-        bool AddFolder(const fs::path& folder, const std::set<std::string>& except)
+        // Each file is the asset at its path in `folder`. `skipped` names files by their path in the root.
+        bool AddFolder(const fs::path& folder, const std::set<std::string>& skipped)
         {
             const std::error_code stopped = VisitContentFiles(folder, [&](const fs::path& file) {
                 std::string blob = file.lexically_relative(Root).generic_string();
-                if (!except.contains(blob))
+                if (!skipped.contains(blob))
                     AddFile(AssetPathOf(file.lexically_relative(folder).generic_string()), file, std::move(blob));
             });
             if (stopped)
@@ -70,21 +70,20 @@ namespace
     private:
         void AddFile(std::string assetPath, const fs::path& file, std::string blob)
         {
-            std::optional<AssetRecord> record =
+            std::optional<DescribedAssetFile> described =
                 DescribeAssetFile(std::move(assetPath), file, BuiltinAssetKindRegistry());
-            if (!record)
+            if (!described)
                 return;
-            if (record->ContentHash == 0)
+            AssetRecord& record = described->Record;
+            if (record.ContentHash == 0)
                 Log.Warn("could not read '{}'", file.generic_string());
-            ByPath.try_emplace(record->Path,
-                               ContentManifestEntry{ .Path = record->Path,
-                                                     .Type = record->Type,
-                                                     .Id = record->Id,
-                                                     .Overrides = record->Overrides,
-                                                     .Format = ReadFormatVersion(record->Type, file),
-                                                     .ContentHash = record->ContentHash,
-                                                     .Blob = std::move(blob),
-                                                     .Data = std::move(record->Data) });
+            ByPath.try_emplace(record.Path, ContentManifestEntry{ .Path = record.Path,
+                                                                  .Type = record.Type,
+                                                                  .Id = record.Id,
+                                                                  .Format = described->Format,
+                                                                  .ContentHash = record.ContentHash,
+                                                                  .Blob = std::move(blob),
+                                                                  .Data = std::move(record.Data) });
         }
 
         const fs::path& Root;
@@ -112,14 +111,14 @@ std::optional<std::vector<ContentManifestEntry>> ListContent(const fs::path& con
         log.Error("cannot list '{}': {}: {}", contentRoot.generic_string(), indexFile.generic_string(), error);
         return std::nullopt;
     }
-    std::set<std::string> ofASource;
+    std::set<std::string> indexed;
     for (const auto& [key, source] : index.Entries())
         for (const CookedArtifact& artifact : source.Artifacts)
         {
-            ofASource.insert(artifact.FileRelPath);
+            indexed.insert(artifact.FileRelPath);
             listing.AddArtifact(artifact);
         }
-    if (!listing.AddFolder(cooked, ofASource))
+    if (!listing.AddFolder(cooked, indexed))
         return std::nullopt;
     return listing.Take();
 }

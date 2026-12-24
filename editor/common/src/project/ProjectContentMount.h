@@ -18,7 +18,7 @@ bool MountProjectContent(const ProjectDescriptor& project,
                          JobSystem* jobs = nullptr);
 
 // For a tool with no Engine to mount the engine's own content: that first, then the
-// project's over it, the order the runtime reads in. False as MountProjectContent is.
+// project's over it, the order the runtime reads in. False when MountProjectContent is.
 bool MountEngineAndProjectContent(const ProjectDescriptor& project, RuntimeAssets& assets, LoggingProvider& logging);
 
 // Mounts the editor's own authored UI as a content root: its documents,

@@ -27,7 +27,7 @@ struct ContentManifestEntry
     AssetId Overrides{};
     AssetFormatVersion Format{};
     std::uint64_t ContentHash = 0;
-    // Where the bytes are: a file's path in the content root.
+    // Where the bytes are: a file's path relative to the content root, `.cooked/` and all.
     std::string Blob;
     DataAssetHeader Data{};
 
@@ -37,6 +37,7 @@ struct ContentManifestEntry
 // The same bytes for the same entries, in whatever order they are given.
 [[nodiscard]] std::vector<std::byte> EncodeContentManifest(std::vector<ContentManifestEntry> entries);
 
-// By path. False, with why in `error`, when the bytes are not a whole manifest this build reads.
+// The entries, in the order of their paths. False, with why in `error`, when the bytes
+// are not a whole manifest this build reads.
 [[nodiscard]] bool DecodeContentManifest(std::span<const std::byte> bytes, std::vector<ContentManifestEntry>& entries,
                                          std::string* error);

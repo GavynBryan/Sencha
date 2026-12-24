@@ -13,7 +13,7 @@ struct AssetFormatVersion
     bool operator==(const AssetFormatVersion&) const = default;
 };
 
-// The formats a build reads of one kind. By default every one: some kinds' bytes state no version.
+// The formats a build reads of one kind. By default every version, for the kinds whose bytes state none.
 struct AssetFormatRange
 {
     std::uint32_t Oldest = 0;
@@ -26,7 +26,7 @@ struct AssetFormatRange
         return { .Oldest = version, .Newest = version, .Library = library };
     }
 
-    // One that states no version is left for its loader to judge.
+    // Bytes that state no version are left for their loader to judge.
     [[nodiscard]] constexpr bool Reads(AssetFormatVersion format) const
     {
         return format.Version == 0

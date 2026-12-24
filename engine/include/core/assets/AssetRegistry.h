@@ -34,8 +34,9 @@ public:
     // False when the record is malformed, its mount already holds its path, an
     // asset of another kind stands there, or its id is another mount's asset's.
     bool Register(const AssetRecord& record);
-    // For a path the record's mount may hold already: its content, hash and data
-    // header are then as `record` says, and its id when `record` states one.
+    // Register, or bring the record its mount already has at the path up to date with
+    // `record`: content, hash, data header, and the id when `record` states one. False
+    // too when only that id was refused.
     bool RegisterOrUpdate(const AssetRecord& record);
 
     // Drops a record and reads what it replaced again; the holders left go by the

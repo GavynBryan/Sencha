@@ -39,8 +39,8 @@ struct AssetRecord
     std::shared_ptr<const IAssetContent> Content{};
 
     // Stable identity (docs/assets/pipeline.md, Decision A). Whoever registers the
-    // record sets the id the asset states; the registry replaces it with an earlier
-    // mount's at the same path. Ids never participate in equivalence checks.
+    // record sets the id the asset states; where an earlier mount holds the path, that
+    // mount's id is used instead.
     AssetId Id{};
     // Set by the registry: what Id was before it replaced it.
     AssetId StatedId{};
