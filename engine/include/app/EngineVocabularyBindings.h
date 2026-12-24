@@ -15,6 +15,7 @@ class AnimRequestOperations;
 class AttachedLightOperations;
 class AttachmentOperations;
 class AuthoredEventDispatcher;
+class AttributeQueries;
 class AudioOperations;
 class CameraFovScaleOperations;
 class CameraShakeOperations;
@@ -77,6 +78,9 @@ public:
     // agents' decisions and what they see and remember.
     void BindPerception(AuthoredQueryDispatcher& queries);
 
+    // The attribute.* queries, answered from this World's attribute sets.
+    void BindAttributes(AuthoredQueryDispatcher& queries);
+
     // The navigation.* queries, answered from this World's agents' progress.
     void BindNavigation(AuthoredQueryDispatcher& queries);
 
@@ -84,7 +88,7 @@ public:
     void BindGravity(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // physics.trace and physics.overlap answered from `physics` and its local collision
-    // `sets`, which must outlive this.
+    // `sets`, which must outlive this. decision.predicted_position then stops at its walls.
     void BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
                      const LocalCollisionSets* sets = nullptr);
 
@@ -144,6 +148,7 @@ private:
     std::unique_ptr<PerceptionOperations> Perception;
     std::unique_ptr<ClaimOperations> Claims;
     std::unique_ptr<DecisionQueries> Decisions;
+    std::unique_ptr<AttributeQueries> Attributes;
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<GravityQueries> EntityGravity;
     std::unique_ptr<GravityOperations> EntityGravityVerbs;

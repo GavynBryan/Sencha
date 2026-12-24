@@ -6,6 +6,12 @@
 
 #include <algorithm>
 
+bool EntityHoldsTag(const World& world, EntityId entity, GameplayTagId tag, const GameplayTagRegistry& registry)
+{
+    const GameplayTagContainer* held = world.TryGetIfRegistered<GameplayTagContainer>(entity);
+    return held != nullptr && held->HasDescendantOf(registry, tag);
+}
+
 bool EntityMatches(const World& world,
                    EntityId entity,
                    std::span<const ComponentId> components,
@@ -19,7 +25,6 @@ bool EntityMatches(const World& world,
     if (tags == nullptr)
         return true;
     static const GameplayTagContainer kNoTags{};
-    const GameplayTagContainer* held =
-        world.IsRegistered<GameplayTagContainer>() ? world.TryGet<GameplayTagContainer>(entity) : nullptr;
+    const GameplayTagContainer* held = world.TryGetIfRegistered<GameplayTagContainer>(entity);
     return registry != nullptr && tags->Matches(held != nullptr ? *held : kNoTags, *registry);
 }

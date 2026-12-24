@@ -5,6 +5,7 @@
 #include <abilities/AbilityVerbs.h>
 #include <anim/AnimRequestVerbs.h>
 #include <attach/AttachmentVerbs.h>
+#include <attributes/AttributeQueries.h>
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
@@ -94,6 +95,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<PawnOperations>(&scope, nullptr);
     DeclareAuthoredApi<GravityOperations>(&scope, nullptr);
     DeclareAuthoredApi<GravityQueries>(nullptr, &queryScope);
+    DeclareAuthoredApi<AttributeQueries>(nullptr, &queryScope);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
     const bool perceptionDeclared = InstallPerceptionVocabulary(world);

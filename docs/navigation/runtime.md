@@ -244,7 +244,9 @@ order: `Superseded` once another replaced it, so an old order's outcome is never
 read as a new one's. Content does the same through the `navigation.move_to`,
 `navigation.approach` and `navigation.stop` verbs and the `navigation.phase`,
 `navigation.failure`, `navigation.remaining` and `navigation.order_over` queries;
-the last is true while no order is under way: arrived, failed, cancelled or never given.
+the last is true while no order is under way: arrived, failed, cancelled or never given. An
+order counts from the moment it is given, before navigation has taken it up, so an ability
+may give one and ask `order_over` on the same tick.
 
 `Phase` is `Planning`, `Moving`, `Traversing` or `Holding` (following an entity
 it has reached) while the order is live, and `Arrived`, `Failed` or `Cancelled`

@@ -49,7 +49,7 @@
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
 #include "document/FluidSurfaceGrid.h"
-#include "document/PlacedAcousticVolumes.h"
+#include "document/PlacedSensors.h"
 #include "document/UnmovingColliders.h"
 #include "document/VolumeSensorCook.h"
 
@@ -709,7 +709,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
     snapshot.BrushFaceDecalMaterialPaths = DecalMaterialsOnBrushFaces(snapshot.Brushes.Render, files);
     WarnOfBrushesPaintedWithDecals(document, files, snapshot.AuthoringDiagnostics);
-    WarnOfVolumesWithoutSensor(document, snapshot.AuthoringDiagnostics);
+    WarnOfMisplacedSensorComponents(document, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())

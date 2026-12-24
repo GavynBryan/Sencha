@@ -36,7 +36,9 @@ private:
     friend class CandidateRun;
 
     [[nodiscard]] bool IsCurrent(const CandidateEvaluation& evaluation) const;
-    [[nodiscard]] static bool SlotsBound(const CandidateEvaluation& evaluation, const CandidateContext& context);
+    // False when a required slot holds no points.
+    [[nodiscard]] bool FillSlots(const CandidateEvaluation& evaluation, const CandidateContext& context,
+                                 CandidateScratch& scratch) const;
 
     void RunCriterion(CandidateRun& run, std::uint32_t criterion);
     void Score(CandidateRun& run);

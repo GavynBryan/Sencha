@@ -11,6 +11,15 @@ namespace
         return world.IsRegistered<NavAgentProgress>() ? world.TryGet<NavAgentProgress>(agent) : nullptr;
     }
 
+    // Where the agent's latest order stands, one navigation has yet to hear of included.
+    std::optional<NavRequestState> LatestOrder(const World& world, EntityId agent)
+    {
+        const NavAgentRequest* order = world.TryGetIfRegistered<NavAgentRequest>(agent);
+        return order != nullptr && ProgressOf(world, agent) != nullptr
+            ? std::optional(ReadNavigation(world, agent, order->Id))
+            : std::nullopt;
+    }
+
     template <Vec3d NavAbilityCrossing::*Point, bool NeedsAnchor>
     std::optional<Vec3d> CrossingPoint(const World& world, EntityId agent)
     {
@@ -55,30 +64,31 @@ VerbAdmission NavigationOperations::Stop(EntityId target)
 
 std::optional<NavAgentPhase> NavigationOperations::Phase(EntityId agent) const
 {
-    const NavAgentProgress* progress = ProgressOf(*Entities, agent);
-    return progress != nullptr ? std::optional<NavAgentPhase>(progress->Phase) : std::nullopt;
+    const std::optional<NavRequestState> order = LatestOrder(*Entities, agent);
+    return order ? std::optional(order->Phase) : std::nullopt;
 }
 
 std::optional<bool> NavigationOperations::OrderOver(EntityId agent) const
 {
-    const NavAgentProgress* progress = ProgressOf(*Entities, agent);
-    if (progress == nullptr)
+    const std::optional<NavAgentPhase> phase = Phase(agent);
+    if (!phase)
         return std::nullopt;
-    const NavAgentPhase phase = progress->Phase;
-    return phase == NavAgentPhase::Arrived || phase == NavAgentPhase::Failed || phase == NavAgentPhase::Cancelled
-        || phase == NavAgentPhase::Idle;
+    return *phase == NavAgentPhase::Arrived || *phase == NavAgentPhase::Failed || *phase == NavAgentPhase::Cancelled
+        || *phase == NavAgentPhase::Idle;
 }
 
 std::optional<NavAgentFailure> NavigationOperations::Failure(EntityId agent) const
 {
-    const NavAgentProgress* progress = ProgressOf(*Entities, agent);
-    return progress != nullptr ? std::optional<NavAgentFailure>(progress->Failure) : std::nullopt;
+    const std::optional<NavRequestState> order = LatestOrder(*Entities, agent);
+    return order ? std::optional(order->Failure) : std::nullopt;
 }
 
 std::optional<float> NavigationOperations::Remaining(EntityId agent) const
 {
     const NavAgentProgress* progress = ProgressOf(*Entities, agent);
-    return progress != nullptr ? std::optional<float>(progress->Remaining) : std::nullopt;
+    const NavAgentRequest* order = Entities->TryGetIfRegistered<NavAgentRequest>(agent);
+    const bool planned = progress != nullptr && order != nullptr && progress->Request == order->Id;
+    return planned ? std::optional(progress->Remaining) : std::nullopt;
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingStart(EntityId agent) const

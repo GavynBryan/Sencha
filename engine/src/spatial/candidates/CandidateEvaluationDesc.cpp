@@ -59,7 +59,7 @@ namespace
 
     bool CompileSlots(const JsonValue& data, CandidateEvaluationDesc& out, std::vector<std::string>& errors)
     {
-        out.Slots.push_back(CandidateSlotDesc{ "querier", true });
+        out.Slots.push_back(CandidateSlotDesc{ .Name = "querier" });
         const JsonValue* slots = data.Find("slots");
         if (slots == nullptr)
             return true;
@@ -77,11 +77,17 @@ namespace
                 continue;
             }
             const JsonValue* required = slot.Find("required");
-            out.Slots.push_back(CandidateSlotDesc{ name, required == nullptr || required->AsBool() });
+            const JsonValue* query = slot.Find("query");
+            const JsonValue* constants = slot.Find("arguments");
+            out.Slots.push_back(CandidateSlotDesc{
+                .Name = name,
+                .Required = required == nullptr || required->AsBool(),
+                .Query = query != nullptr ? query->AsString() : std::string{},
+                .Constants = constants != nullptr ? *constants : JsonValue(JsonValue::Object{}) });
         }
-        if (out.Slots.size() > 255)
+        if (out.Slots.size() > kMaxCandidateSlots)
         {
-            errors.push_back("an evaluation declares at most 254 slots");
+            errors.push_back(std::format("an evaluation declares at most {} slots", kMaxCandidateSlots - 1));
             ok = false;
         }
         return ok;
@@ -291,6 +297,9 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema required = MakeOptionalDataField(DataFieldKind::Bool, "required", "Required");
     required.Default = true;
     slot.Children.push_back(std::move(required));
+    slot.Children.push_back(MakeOptionalDataField(DataFieldKind::String, "query", "Query",
+                                                  "The authored query whose places fill it."));
+    slot.Children.push_back(OpenRecord("arguments", "Arguments"));
 
     DataFieldSchema generator = MakeDataField(DataFieldKind::Record, "generator", "Generator");
     generator.Children.push_back(MakeDataField(DataFieldKind::String, "generator", "Generator",

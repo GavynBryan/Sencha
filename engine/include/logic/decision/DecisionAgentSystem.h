@@ -26,41 +26,11 @@
 
 class AuthoredQueryDispatcher;
 class CandidateEvaluator;
-class PhysicsWorld;
 class RuntimeWorld;
 class Logger;
 class World;
 struct FixedLogicContext;
 struct RuntimeAssets;
-
-// What an input reads when the agent decides.
-struct DecisionMoment
-{
-    EntityId Self;
-    const DecisionAgent& Agent;
-    Vec3d Position = Vec3d::Zero();
-    // The target as memory has it; null once memory has let go.
-    const ObservationMemoryEntry* Target = nullptr;
-};
-
-using DecisionInput = std::function<float(const DecisionMoment&)>;
-
-// What a place evaluation's slot reads when the agent chooses a place.
-struct DecisionSlotQuery
-{
-    const World& Entities;
-    EntityId Self;
-    const DecisionAgent& Agent;
-    const ObservationMemoryEntry* Target = nullptr;
-    // Where the target is known to be and the way it faced: from memory, or from
-    // the last contact once memory has let go.
-    Vec3d Known = Vec3d::Zero();
-    Vec3d Facing = Vec3d::Zero();
-};
-
-// The points a slot of this name holds; none leaves the slot unbound. The span
-// must stay valid until the evaluation that asked for it has run.
-using DecisionSlot = std::function<std::optional<std::span<const CandidatePoint>>(const DecisionSlotQuery&)>;
 
 enum class DecisionTurn : std::uint8_t
 {
@@ -129,7 +99,7 @@ struct DecisionRunSettings
 // Decides for every DecisionAgent on its own clock, on the authority: a target
 // from memory, an option from the profile's selection table, a place for it, and
 // its ability requested by name. The game owns the system that calls Run, and
-// supplies inputs by name and hooks for what it adds. docs/gameplay/decision-agent.md.
+// supplies hooks for what it adds; its tables and places read authored queries. docs/gameplay/decision-agent.md.
 class DecisionAgents
 {
 public:
@@ -139,8 +109,6 @@ public:
         const AuthoredQueryDispatcher* Queries = nullptr;
         // Where an agent stands on navigation, for its place evaluations.
         const RuntimeWorld* Runtime = nullptr;
-        // Stops a predicted target at walls and ledges; straight without one.
-        const PhysicsWorld* Physics = nullptr;
         // Runs place evaluations; without one every option that needs a place is unavailable.
         std::function<CandidateEvaluator*()> Candidates{};
         Logger* Log = nullptr;
@@ -150,13 +118,6 @@ public:
     ~DecisionAgents();
     DecisionAgents(const DecisionAgents&) = delete;
     DecisionAgents& operator=(const DecisionAgents&) = delete;
-
-    // What a table's input of this name reads. Register every one before the first Run.
-    void RegisterInput(std::string name, DecisionInput input);
-    // What a place evaluation's slot of this name holds. The agent's own slots
-    // are built in: target, target_position, current, contact, self, predicted,
-    // and visited, the places its group has reached lately; a game may replace them.
-    void RegisterSlot(std::string name, DecisionSlot slot);
 
     void Run(FixedLogicContext& ctx, const DecisionRunSettings& settings);
     // Releases every asset lease; decisions resume once the next tick binds again.

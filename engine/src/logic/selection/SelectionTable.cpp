@@ -24,35 +24,100 @@ namespace
         return kind == DataFieldKind::Bool || kind == DataFieldKind::Int || kind == DataFieldKind::Float;
     }
 
-    bool BindQuery(const SelectionConsiderationDesc& desc, const AuthoredQueryRegistry* queries,
-                   SelectionConsideration& out, std::string_view subject, std::vector<std::string>& errors)
+    // The query `desc` asks, bound; the querier asks for itself unless `desc` says who asks.
+    bool BindQuestion(const SelectionConsiderationDesc& desc, const AuthoredQueryRegistry* queries,
+                      SelectionQuestion& out, std::string_view subject, std::vector<std::string>& errors)
     {
         if (queries == nullptr)
         {
             errors.push_back(std::format("{}: no authored query catalog to resolve '{}' against", subject, desc.Query));
             return false;
         }
+        out.Query = desc.Query;
         std::vector<std::string_view> arguments;
         for (const SelectionEntityArgument& argument : desc.EntityArguments)
         {
             arguments.push_back(argument.Argument);
             out.Entities.push_back(argument.Entity);
         }
+        const AuthoredQueryDefinition* definition = queries->Get(queries->Find(desc.Query));
+        const std::optional<std::string_view> asker = definition != nullptr ? AskerArgumentOf(*definition) : std::nullopt;
+        if (asker && desc.Constants.Find(*asker) == nullptr && std::ranges::find(arguments, *asker) == arguments.end())
+        {
+            arguments.push_back(*asker);
+            out.Entities.push_back(0);
+        }
         out.EntitySlots.resize(arguments.size());
-        bool ok = CompileAuthoredQueryCall(*queries, desc.Query, desc.Constants, arguments, out.EntitySlots, subject,
-                                           out.Call, errors);
-        if (!out.Call.Query.IsValid())
-            return false;
-        const DataFieldKind result = queries->Get(out.Call.Query.Slot)->Result.Kind;
-        if (!IsNumeric(result))
+        return CompileAuthoredQueryCall(*queries, desc.Query, desc.Constants, arguments, out.EntitySlots, subject,
+                                        out.Call, errors);
+    }
+
+    // What the rule needs of the answer: a number, and a curve unless it is already 0 or 1.
+    bool RuleFitsAnswer(const SelectionConsiderationDesc& desc, DataFieldKind answer, std::string_view subject,
+                        std::vector<std::string>& errors)
+    {
+        if (!IsNumeric(answer))
         {
             errors.push_back(std::format("{}: '{}' answers with a value no curve can score", subject, desc.Query));
-            ok = false;
+            return false;
         }
-        else if (desc.Rule.Mode == ConsiderationMode::Score && !desc.Rule.Curve && result != DataFieldKind::Bool)
+        if (desc.Rule.Mode == ConsiderationMode::Score && !desc.Rule.Curve && answer != DataFieldKind::Bool)
         {
             errors.push_back(std::format("{}: scoring '{}' needs a curve", subject, desc.Query));
-            ok = false;
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool AsksTheSame(const SelectionQuestion& a, const SelectionQuestion& b)
+    {
+        return a.Call.Query.Slot == b.Call.Query.Slot && a.EntitySlots == b.EntitySlots && a.Entities == b.Entities
+            && std::ranges::equal(a.Call.Arguments.Values(), b.Call.Arguments.Values());
+    }
+
+    std::uint32_t FindOrAddQuestion(std::vector<SelectionQuestion>& questions, SelectionQuestion question)
+    {
+        const auto found = std::ranges::find_if(
+            questions, [&](const SelectionQuestion& asked) { return AsksTheSame(asked, question); });
+        const auto index = static_cast<std::uint32_t>(found - questions.begin());
+        if (found == questions.end())
+            questions.push_back(std::move(question));
+        return index;
+    }
+
+    bool BindInterrupt(const GameplayTagQueryNames& names, const GameplayTagRegistry* tags, GameplayTagQuery& out,
+                       std::vector<std::string>& errors)
+    {
+        if (tags == nullptr)
+        {
+            errors.push_back("interrupt: no tag registry to resolve tags against");
+            return false;
+        }
+        std::vector<std::string> missing;
+        out = ResolveTagQuery(names, *tags, missing);
+        for (const std::string& name : missing)
+            errors.push_back(std::format("interrupt: '{}' is not a registered gameplay tag", name));
+        return missing.empty();
+    }
+
+    bool BindOption(const SelectionOptionDesc& desc, std::string_view subject, const AuthoredQueryRegistry* queries,
+                    std::vector<SelectionQuestion>& questions, SelectionOption& out, std::vector<std::string>& errors)
+    {
+        out.Name = desc.Name;
+        out.CommitSeconds = desc.CommitSeconds;
+        bool ok = true;
+        for (std::size_t index = 0; index < desc.Considerations.size(); ++index)
+        {
+            const SelectionConsiderationDesc& consideration = desc.Considerations[index];
+            const std::string where = std::format("{} consideration {}", subject, index);
+            SelectionQuestion question;
+            if (!BindQuestion(consideration, queries, question, where, errors)
+                || !RuleFitsAnswer(consideration, queries->Get(question.Call.Query.Slot)->Result.Kind, where, errors))
+            {
+                ok = false;
+                continue;
+            }
+            out.Considerations.push_back({ FindOrAddQuestion(questions, std::move(question)), consideration.Rule });
         }
         return ok;
     }
@@ -61,11 +126,6 @@ namespace
 std::optional<std::uint8_t> SelectionTable::FindEntity(std::string_view name) const
 {
     return IndexIn(Entities_, name);
-}
-
-std::optional<std::uint8_t> SelectionTable::FindInput(std::string_view name) const
-{
-    return IndexIn(Inputs_, name);
 }
 
 std::optional<std::uint32_t> SelectionTable::FindOption(std::string_view name) const
@@ -82,53 +142,16 @@ bool BindSelectionTable(const SelectionTableDesc& desc, const AuthoredQueryRegis
     SelectionTable bound;
     bound.Name_ = desc.Name;
     bound.Entities_ = desc.Entities;
-    bound.Inputs_ = desc.Inputs;
     bound.SwitchMargin_ = desc.SwitchMargin;
     bound.Mode_ = desc.Mode;
     bound.BandWidth_ = desc.BandWidth;
 
-    bool ok = true;
-    if (!desc.Interrupt.Empty())
+    bound.HasInterrupt = !desc.Interrupt.Empty();
+    bool ok = !bound.HasInterrupt || BindInterrupt(desc.Interrupt, tags, bound.Interrupt_, errors);
+    for (std::size_t index = 0; index < desc.Options.size(); ++index)
     {
-        if (tags == nullptr)
-        {
-            errors.push_back("interrupt: no tag registry to resolve tags against");
-            ok = false;
-        }
-        else
-        {
-            std::vector<std::string> missing;
-            bound.Interrupt_ = ResolveTagQuery(desc.Interrupt, *tags, missing);
-            bound.HasInterrupt = true;
-            for (const std::string& name : missing)
-            {
-                errors.push_back(std::format("interrupt: '{}' is not a registered gameplay tag", name));
-                ok = false;
-            }
-        }
-    }
-
-    for (std::size_t optionIndex = 0; optionIndex < desc.Options.size(); ++optionIndex)
-    {
-        const SelectionOptionDesc& option = desc.Options[optionIndex];
-        SelectionOption boundOption{ option.Name, option.CommitSeconds, {} };
-        for (std::size_t index = 0; index < option.Considerations.size(); ++index)
-        {
-            const SelectionConsiderationDesc& consideration = option.Considerations[index];
-            SelectionConsideration boundConsideration;
-            boundConsideration.Source = consideration.Source;
-            boundConsideration.Reads = consideration.Source == SelectionSource::Input ? desc.Inputs[consideration.Input]
-                                                                                      : consideration.Query;
-            boundConsideration.Input = consideration.Input;
-            boundConsideration.Rule = consideration.Rule;
-            if (consideration.Source == SelectionSource::Query)
-            {
-                const std::string subject = std::format("option {} '{}' consideration {}", optionIndex, option.Name, index);
-                ok = BindQuery(consideration, queries, boundConsideration, subject, errors) && ok;
-            }
-            boundOption.Considerations.push_back(std::move(boundConsideration));
-        }
-        bound.Options_.push_back(std::move(boundOption));
+        const std::string subject = std::format("option {} '{}'", index, desc.Options[index].Name);
+        ok = BindOption(desc.Options[index], subject, queries, bound.Questions_, bound.Options_.emplace_back(), errors) && ok;
     }
 
     if (!ok)

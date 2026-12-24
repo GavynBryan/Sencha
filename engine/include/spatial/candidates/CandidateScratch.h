@@ -26,6 +26,11 @@ private:
 
     CandidateLimits Limits_;
 
+    // What each slot holds this run: the caller's bindings, then what its queries answered.
+    std::vector<CandidateSlotBinding> Slots;
+    // One per slot query, in the evaluation's order.
+    std::vector<std::vector<CandidatePoint>> SlotAnswers;
+
     // One row per candidate.
     std::vector<Vec3d> Positions;
     std::vector<EntityId> Entities;
