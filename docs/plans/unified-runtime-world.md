@@ -270,7 +270,7 @@ Possible examples:
 - imported zone metadata,
 - zone environment configuration,
 - zone-local immutable acceleration data,
-- zone-local script state that is explicitly not represented as entities.
+- zone-local logic state that is explicitly not represented as entities.
 
 A zone resource must not be used merely because the old registry had a resource table.
 

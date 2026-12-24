@@ -576,24 +576,13 @@ do the work and delete the entry.
   the character's, which is in its own. A blow is settled in the world's time
   (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
   moves it at 5 m/s of its own time: 10 m/s at twice the speed.
-- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Where:** `CharacterMover::Move`, `CharacterContacts::Push` and `EndMove`.
 - **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
   one too slowly. Standing on what moves is right: locomotion scales that itself.
 - **Trigger:** the first content that hastens a character near loose bodies. The listener
   every character already may have can give the backend each body's velocity in the
   character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
   turned back.
-
-## Dilated characters meeting characters
-
-- **What:** the AbilityKit plan's actor-time interactions include two characters at
-  different scales colliding (`CharactersAtDifferentScalesCollideConsistently`). It does
-  not happen at any scale today: the character mover sets up no
-  character-versus-character collision, so characters pass through each other.
-- **Where:** `engine/src/physics/CharacterMover.cpp` (`CharacterMover::Move`, the
-  `CharacterVirtual` settings) and `test/runtime/ActorTimeInteractionTests.cpp`.
-- **Trigger:** character-versus-character collision (physics overhaul, step 4b); the
-  test is written with that change, against dilated characters as well as undilated ones.
 
 ## Ending an ability on an authored event
 
@@ -610,7 +599,7 @@ do the work and delete the entry.
   no planned content (the normative charge, CTX modes, Vector abilities, Overclock)
   ends on an event.
 - **Trigger:** the first ability content that must end when an event is published
-  (a stagger announced by a hit, an interrupt published by a script), which also
+  (a stagger announced by a hit, an interrupt published by a logic graph), which also
   decides the timing and prediction rule above.
 
 ## Showing a predicted commit's costs as pending
@@ -623,12 +612,32 @@ do the work and delete the entry.
 - **Trigger:** the first HUD that shows a predicted pawn's ammo or energy, which is
   what reads the overlay.
 
+## Shots at the half of a character past a link
+
+- **What:** the half of a character that sticks out of the far end of a link is met by other characters and by nothing
+  else: a shot, a sight line or a beam aimed at it there passes through. Aimed through the link, it strikes.
+- **Where:** `QueriedLayers` (`engine/src/physics/PhysicsQueries.cpp`) leaves out the images of characters. One that is
+  struck has its hit regions at the near end, so `HitRegionResolver` needs the point carried back through the link
+  (`RaycastHit::SticksOutOf` names it), and a filter with `IncludeCharacters` off has to know such an image.
+- **Why not now:** a character is half way for a few ticks, and nothing has asked for it.
+- **Trigger:** a game where one can hide half way through an opening.
+
+## Agents that steer around each other
+
+- **What:** a navigation agent steers for its route alone. Two that walk at each other stop, and a crowd on crossing
+  routes jams: of 64 agents in the determinism scenario 9 arrived, where over 48 do when they pass through each other.
+  Content gives them a collision profile that does (`docs/physics/collision-channels.md`, "Profiles").
+- **Where:** `NavAgentSystem`'s steering (`engine/src/navigation/`).
+- **Why not now:** no content needs a crowd that keeps its distance.
+- **Trigger:** enemies or companions that must not overlap each other.
+
 ## Locomotion facts for a pawn this machine only receives
 
 - **What:** a remote pawn's locomotion animation reads facts its machine is not
   sent: velocity and support state are owner-only fields of `KinematicState` and
   `SupportState`, and only tags declared `replicate_to_all` reach it. Its
-  locomotion selection therefore runs on stale facts (plan D18). Ability cues,
+  locomotion selection therefore runs on stale facts (plan D18), and on no ground, as no
+  mover of this machine moves it. Ability cues,
   presentation animation and authoritative animation requests do reach it, and are
   what AbilityKit's remote acceptance covers; remote locomotion quality is not
   claimed.
@@ -784,7 +793,7 @@ described in `docs/navigation/runtime.md`, "Agents".
     the roadmap's data-authored enemy.
 - **`navigation.arrived` / `navigation.failed` authored events.**
   - *What:* push delivery of an order's end; the queries answer it by polling.
-  - *Trigger:* the first push consumer (the script runtime or LevelFlow).
+  - *Trigger:* the first push consumer. Logic graphs are it: `docs/plans/kairo.md`, ticket 7.
 - **Facing the direction of travel.**
   - *What:* the follower writes no facing; `LookOrientation` with `AimFacing`
     owns rotation.
@@ -934,8 +943,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/src/authored/AuthoredEventDispatcher.cpp`, `Enqueue` and
   `MatchingSubscribers`; `test/runtime/ResponsesDeliveryBench.cpp` measures
   publish and drain beside delivery.
-- **Trigger:** LevelFlow, the first consumer with many source-filtered
+- **Trigger:** logic graphs (`docs/plans/kairo.md`, ticket 3), the first consumer with many source-filtered
   subscriptions, or a producer that publishes a per-contact event globally.
+
+## Verbs a mod's content may not run
+
+- **What:** any response, and later any logic graph, may name any verb, `save.delete` and
+  `application.quit` among them. Nothing marks a verb as one that only the game's own content runs.
+- **Where:** `VerbDefinition` in `engine/include/authored/VerbRegistry.h`, checked where a binding
+  compiles; which content is a mod's is known to the mounts of `docs/plans/deployment-packaging.md`.
+- **Impact:** a downloaded level can delete a player's saves.
+- **Trigger:** the first build that mounts a mod from outside the game (P14 of that plan). Mark the
+  verb in its contract and refuse the binding when it loads, not when it runs.
 
 ## Marking an event's instigator by annotation
 
@@ -2548,31 +2567,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** an effect authored for a surface normal other than up (a wall
   impact, a ceiling drip) that a designer needs to see as it will play.
 
-## Decals left by particle contacts
-
-- **What:** a particle contact leaves no mark. `LeaveDecalMark` leaves one
-  (`docs/renderer/decals.md`, "Marks"), and nothing calls it for a contact. No
-  contact record is kept for that either: nothing would read it.
-- **Where:** the contact is known in `EmitterStep::Sweep`
-  (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
-  request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands.
-- **Trigger:** met. It is the last ticket of `docs/plans/decals.md`: an authored
-  `contact_mark` per emitter (as `contact_effect` is), with a per-update limit
-  of its own and the same refusal counting as contact effects.
-
 ## Contact effects in Hoshi's preview
 
 - **What:** the preview plays the effect it shows but not its contact effects:
   its runtime resolves them in its own cache, which holds only the shown effect,
   so each contact counts unresolved and the readout says contact effects are not
-  played there. The game plays them.
+  played there. Nor does it show contact marks, which need a surface with
+  triangles to be cut from; the readout says that too. The game does both.
 - **Where:** `ParticlePreviewSession` (`Stage`, its `DataAssetCache`), and
-  `ParticleRuntime::ResolveContactEffects`.
+  `ParticleRuntime::ResolveContactAssets`.
 - **Trigger:** a designer tuning a contact effect against its parent, such as a
   spray's splash. Stage the contact effects named by the working document into
   the preview's cache beside it, following edits to them as the shown effect's
-  reload does.
+  reload does. For marks, give the preview's ground slab a mesh whose triangles are
+  kept, and a `DecalMarks` drawn by the preview's queue.
 
 ## Particles with a size when they collide: grazing contacts, edges and size changes
 

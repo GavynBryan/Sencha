@@ -14,19 +14,21 @@
 
 class ConsoleRegistry;
 class DataAssetCache;
+class DecalMarks;
 class EngineSchedule;
 class JobSystem;
 class LocalCollisionSets;
 class Logger;
 class LoggingProvider;
+class MaterialCache;
 class PhysicsWorld;
 class World;
 struct ParticleUpdateStats;
 struct PresentationSettings;
 struct PresentationUpdateContext;
 
-// What the particles' surroundings are read from, each optional: a game without
-// physics has no collision, a host without presentation settings no wind.
+// What surrounds the particles, each optional: a game without physics has no
+// collision, a host without presentation settings no wind.
 struct ParticleSources
 {
     // Queried after the frame's fixed ticks, never during a physics step.
@@ -35,6 +37,9 @@ struct ParticleSources
     // The frame lane wandering particles may be moved across.
     JobSystem* Jobs = nullptr;
     const LocalCollisionSets* LocalCollision = nullptr;
+    // Where contacts leave their marks, and the marks' materials: with either missing, none is left.
+    DecalMarks* Marks = nullptr;
+    MaterialCache* Materials = nullptr;
 };
 
 // Steps the World's ParticleRuntime once per rendered frame by the simulation's
@@ -54,6 +59,7 @@ public:
 
 private:
     void ReportRefusals(const ParticleUpdateStats& stats);
+    void LeaveContactMarks(std::span<const ParticleContactMark> contacts);
     // The presented camera and the camera carried through each aperture the
     // renderer's selection asks a view for, at every depth, whether or not its cap
     // lets that view draw.
@@ -66,9 +72,13 @@ private:
     const PresentationSettings* Presentation = nullptr;
     JobSystem* Jobs = nullptr;
     const LocalCollisionSets* LocalCollision = nullptr;
+    DecalMarks* Marks = nullptr;
+    MaterialCache* Materials = nullptr;
     ParticleAnchoring Anchoring;
     std::optional<double> LastSeconds;
-    std::array<RepeatedFailureLog, 7> Refusals;
+    std::array<RepeatedFailureLog, 8> Refusals;
+    static constexpr std::uint32_t kFramesUntilUnusableMarksAreOver = 600; // emitters strike only now and then
+    RepeatedFailureLog UnusableMarks{ kFramesUntilUnusableMarksAreOver };
     std::vector<ParticleViewer> Viewers;
     LinkedViewSelection LinkedViews;
 };

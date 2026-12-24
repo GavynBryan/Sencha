@@ -4230,6 +4230,27 @@ boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPo
 
 ## v238
 
+**Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
+through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool
+sets for one that is seated. `CharacterMoverPool::Drive` moves only what `IsSimulatedHere`, so on a
+client another player is where the authority says and no longer held where they appeared. They meet through a link too:
+`CharacterMoverPool` gains `Watch`, which `LinkTraversalSystem` gives the apertures (`WatchApertures`, before
+`WatchBodies`), `CharacterMover` gains `StandAtOpening`, and `KeyedAperture` is in `physics/BodyInOpening.h`. A
+game that wants characters to pass through each other gives them a profile that does not meet `Character`. No save, scene,
+wire or cooked format changes.
+
+## v239
+
+**Particles leave marks.** `ParticleCollisionDefinition` gains `ContactMark`, `ParticleSettings` `MaxContactMarks`,
+`ParticleUpdateStats` and `RenderStats` a count of them and of those refused, and `ParticleRuntime` `ContactMarks`.
+`ParticleSources` gains `Marks` and `Materials`. `ParticleDraw::ContactEffect` is now `Contact`, for it draws for both.
+
+**Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
+`LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
+did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
+
+## v240
+
 **What a link does to who goes through it is asked in one place.** `StancePast` (`movement/StancePastLink.h`) says which way is
 down for somebody past a link and where they look, and `RelocationThrough` (`zone/CrossingAdmission.h`) what the link does to
 whatever goes through it turning whole. The rule of a link that tilts who arrives is `LinkRule::ArrivesTilted`, with the others.

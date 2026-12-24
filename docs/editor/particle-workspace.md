@@ -69,29 +69,29 @@ workspace actions in the palette, never a row of buttons under the card.
 document is shown: grouped as a designer looks for them (Emission, which starts
 open, then Spawn, Motion, Collision, Over life and Look, closed), a sphere's
 radius only on a sphere, a cone's angle only on a cone, sorting only on an
-emitter that is not wholly additive, and the blend labelled as alpha to additive.
-Motion holds wind and turbulence, the turbulence's frequency only once it has
-turbulence. Collision starts with Collides; what it does on contact, whether it
-hits characters, its rays per frame, what it does out of rays and its contact
-effect show only once it collides, bounciness, friction and bounces per frame
-only while it bounces, and the contact chance only with a contact effect. Look
-starts with what the emitter is drawn as (quads, a ribbon or meshes); the mesh
-and its orientation show only for meshes; the facing, the flipbook and sorting
-only for quads; the stretch and longest stretch only when a quad faces its
-velocity; the blend and the opacity over life for anything but meshes, which
-are solid; and rotation and
-spin only for something that turns (a quad facing the camera or lying flat, or a
-mesh; never a ribbon). The mesh is an asset field filtered to static meshes,
-picked from the Shelf like the texture. The
-contact effect is a data asset field, picked from the Shelf like any other
-reference to a `particle.effect`. Every label is the schema's designer term with
-its summary as the tooltip. Which fields apply is not Hoshi's to decide: it
+emitter that is not wholly additive, and the blend labelled as alpha to
+additive. Motion holds wind and turbulence, the turbulence's frequency only once
+it has turbulence. Collision starts with Collides; what it does on contact,
+whether it hits characters, its rays per frame, what it does out of rays, its
+contact effect and its contact mark show only once it collides, bounciness,
+friction and bounces per frame only while it bounces, and the contact chance
+only with a contact effect or mark. Look starts with what the emitter is drawn
+as (quads, a ribbon or meshes); the mesh and its orientation show only for
+meshes; the facing, the flipbook and sorting only for quads; the stretch and
+longest stretch only when a quad faces its velocity; the blend and the opacity
+over life for anything but meshes, which are solid; and rotation and spin only
+for something that turns (a quad facing the camera or lying flat, or a mesh;
+never a ribbon). The mesh is an asset field filtered to static meshes, picked
+from the Shelf like the texture. The contact effect and the contact mark are
+data asset fields, picked from the Shelf like any other reference to a
+`particle.effect` or a `decal.mark`. Every label is the schema's designer term
+with its summary as the tooltip. Which fields apply is not Hoshi's to decide: it
 asks `ParticleEmitterFieldUse` and `ParticleEffectFieldUse`, the table the
 compiler's refusals read (`docs/gameplay/particles.md`, "Authoring an effect").
 Nor is whether a value that does not apply matters: a field that does not apply
 shows only while the compiler refuses what it holds
-(`IsParticleEmitterValueRefused`, the compiler's own check), so the refusal has a
-row to stand beside and to be fixed from. Anything else stays hidden: an inert
+(`IsParticleEmitterValueRefused`, the compiler's own check), so the refusal has
+a row to stand beside and to be fixed from. Anything else stays hidden: an inert
 value (a mesh's opacity over life that stays solid, a ribbon's rotation of
 nothing) changes nothing, and an idle one (a collision setting while the emitter
 does not collide) is kept for when it applies again. A curve key's colour is a
@@ -185,8 +185,8 @@ with the next curves authored as keys (`docs/editor/curve-editing.md`).
   effect that collides plays only in world space: in local space the readout
   says so and plays nothing. Contact effects are not played in the preview
   (`docs/deferred.md`, "Contact effects in Hoshi's preview"); the readout says
-  so when a contact asks for one. Wind is still in the preview: it has no
-  presentation settings.
+  so when a contact asks for one, and likewise for contact marks. Wind is still
+  in the preview: it has no presentation settings.
 - **Capacity.** The preview's runtime holds every particle a valid effect can
   hold (eight emitters of 16384, 4.5 MiB while the workspace is open), so it
   never refuses one the game would draw; a refusal would still be counted and
@@ -234,7 +234,7 @@ not load) is a warning of its own; the preview keeps playing what it last could.
 - The preview starts its emitter at the origin facing up; the ground is the one
   surface colliding particles strike, and nothing collides with particles that
   do not ask to.
-- The preview has no wind and plays no contact effects.
+- The preview has no wind, plays no contact effects and shows no contact marks.
 - The preview cannot show an effect's level of detail: it always plays as seen,
   close up.
 - The preview lights meshes by its own fixed hemisphere, not the ambient of the

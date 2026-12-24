@@ -1,7 +1,7 @@
 # Exposing gameplay to authored content
 
 A game exposes three kinds of contract to authored content — level logic, UI
-bindings, relays, and the LevelFlow graphs that come next:
+bindings, relays, and the logic graphs that come next (`docs/plans/kairo.md`):
 
 - a **verb** is an operation content may request: `door.open`;
 - a **query** is a question content may ask about the simulation now:

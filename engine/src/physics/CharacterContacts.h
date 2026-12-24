@@ -1,7 +1,9 @@
 #pragma once
 
-// Internal Jolt-side header: passes on what a character does to the image of a body to the body itself
-// (docs/physics/rigid-bodies.md, "Images through a link"). The backend pushes nothing but a dynamic body.
+// Internal Jolt-side header: answers for the bodies a character meets that stand for something else
+// (docs/physics/rigid-bodies.md). An image has the speed of its body, and what is done to it reaches that body
+// ("Images through a link"). The body another character carries has the speed of that one under the feet, and none
+// beside them ("Characters and characters").
 
 #include <Jolt/Jolt.h>
 
@@ -9,12 +11,12 @@
 
 struct PhysicsWorldImpl;
 
-class LinkImageContacts final : public JPH::CharacterContactListener
+class CharacterContacts final : public JPH::CharacterContactListener
 {
 public:
-    explicit LinkImageContacts(PhysicsWorldImpl& world);
+    explicit CharacterContacts(PhysicsWorldImpl& world);
 
-    // Before the character looks for what it touches. With no image in the world it has no listener.
+    // Before the character looks for what it touches. With nothing to tell it has no listener.
     void ListenTo(JPH::CharacterVirtual& character);
     // The character pushes from here to EndMove, which puts its weight on what it stands on.
     void BeginMove(float dt) { StepSeconds = dt; }

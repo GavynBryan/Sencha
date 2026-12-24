@@ -1,4 +1,4 @@
-#include "LinkImageContacts.h"
+#include "CharacterContacts.h"
 
 #include "BodyAsMet.h"
 #include "PhysicsWorldImpl.h"
@@ -17,17 +17,17 @@ JPH::Vec3 WithoutDownwardPart(JPH::Vec3Arg impulse, JPH::Vec3Arg up)
 }
 } // namespace
 
-LinkImageContacts::LinkImageContacts(PhysicsWorldImpl& world)
+CharacterContacts::CharacterContacts(PhysicsWorldImpl& world)
     : World(world)
 {
 }
 
-void LinkImageContacts::ListenTo(JPH::CharacterVirtual& character)
+void CharacterContacts::ListenTo(JPH::CharacterVirtual& character)
 {
-    character.SetListener(World.Images.Count() > 0 ? this : nullptr);
+    character.SetListener(World.Images.Count() > 0 || World.Characters.Count() > 1 ? this : nullptr);
 }
 
-void LinkImageContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec3Arg gravity)
+void CharacterContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec3Arg gravity)
 {
     const float dt = std::exchange(StepSeconds, 0.0f);
     const JPH::BodyID ground = character.GetGroundBodyID();
@@ -39,31 +39,37 @@ void LinkImageContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec
                                               character.GetGroundPosition());
 }
 
-void LinkImageContacts::OnAdjustBodyVelocity(const JPH::CharacterVirtual*, const JPH::Body& body, JPH::Vec3& linear,
-                                             JPH::Vec3& angular)
+void CharacterContacts::OnAdjustBodyVelocity(const JPH::CharacterVirtual* character, const JPH::Body& body,
+                                             JPH::Vec3& linear, JPH::Vec3& angular)
 {
-    if (World.Images.SourceOf(FromJph(body.GetID())) == nullptr)
-        return;
-    const BodyAsMet met(World, body.GetID());
-    linear = met.LinearVelocity();
-    angular = met.AngularVelocity();
+    const PhysicsBodyId id = FromJph(body.GetID());
+    if (World.Images.SourceOf(id) != nullptr)
+    {
+        const BodyAsMet met(World, body.GetID());
+        linear = met.LinearVelocity();
+        angular = met.AngularVelocity();
+    }
+    else if (World.Characters.HasUnderFeet(*character, id))
+    {
+        linear = ToJph(World.Characters.VelocityOf(id));
+    }
 }
 
-void LinkImageContacts::OnContactAdded(const JPH::CharacterVirtual* character, const JPH::BodyID& body,
+void CharacterContacts::OnContactAdded(const JPH::CharacterVirtual* character, const JPH::BodyID& body,
                                        const JPH::SubShapeID&, JPH::RVec3Arg point, JPH::Vec3Arg normal,
                                        JPH::CharacterContactSettings&)
 {
     Push(*character, body, point, normal);
 }
 
-void LinkImageContacts::OnContactPersisted(const JPH::CharacterVirtual* character, const JPH::BodyID& body,
+void CharacterContacts::OnContactPersisted(const JPH::CharacterVirtual* character, const JPH::BodyID& body,
                                            const JPH::SubShapeID&, JPH::RVec3Arg point, JPH::Vec3Arg normal,
                                            JPH::CharacterContactSettings&)
 {
     Push(*character, body, point, normal);
 }
 
-void LinkImageContacts::Push(const JPH::CharacterVirtual& character, const JPH::BodyID& body, JPH::RVec3Arg point,
+void CharacterContacts::Push(const JPH::CharacterVirtual& character, const JPH::BodyID& body, JPH::RVec3Arg point,
                              JPH::Vec3Arg normal)
 {
     if (World.Images.SourceOf(FromJph(body)) == nullptr || StepSeconds <= 0.0f)

@@ -34,7 +34,7 @@ void DilatedCharacterStepSystem::FixedLogic(FixedLogicContext& ctx)
     for (const auto& [entity, intent] : Pending)
     {
         const ActorTime* time = world.TryGet<ActorTime>(entity);
-        if (time == nullptr)
+        if (time == nullptr || !IsSimulatedHere(world, entity))
             continue;
         // This step is the one composition left this character to, so it takes
         // the mailboxes' contents and empties them, as composition would have.

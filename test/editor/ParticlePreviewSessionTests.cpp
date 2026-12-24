@@ -5,6 +5,7 @@
 #include "ParticleAuthoringFixture.h"
 
 #include "authoring/ParticleEmitterEdits.h"
+#include "authoring/ParticlePreviewControls.h"
 #include "authoring/ParticlePreviewMarks.h"
 #include "authoring/ParticlePreviewSession.h"
 #include "data/JsonObjectEdit.h"
@@ -14,6 +15,7 @@
 #include <render/extract/Camera.h>
 #include <render/extract/ParticleExtraction.h>
 
+#include <algorithm>
 #include <vector>
 
 namespace
@@ -265,6 +267,36 @@ TEST_F(ParticlePreviewSessionTest, CollidingParticlesStrikeThePreviewsGroundWhil
     preview.Step();
     EXPECT_TRUE(preview.History().back().LocalCollisionRefused) << "a colliding effect plays only in world space";
     EXPECT_EQ(preview.Runtime().LiveParticles(), 0u);
+}
+
+TEST_F(ParticlePreviewSessionTest, TheReadoutSaysThatMarksAreNotShown)
+{
+    const auto write = [&](const char* relative, const char* text) {
+        std::filesystem::create_directories((Root / relative).parent_path());
+        std::ofstream(Root / relative) << text;
+    };
+    write("materials/burn.smat", R"({ "version": 2, "alpha_mode": "decal" })");
+    write("marks/burn.sdata",
+          R"({ "type": "decal.mark", "version": 1, "data": { "material": "asset://materials/burn.smat" } })");
+    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    const std::optional<JsonValue> root = JsonParse(R"({ "type": "particle.effect", "version": 1, "data": { "emitters": [
+        { "bursts": [ { "count": 6 } ], "lifetime": [3, 3], "gravity": 1, "collides": true, "on_contact": "stop",
+          "shape": "cone", "angle": 0, "speed": [2, 2], "contact_mark": "asset://marks/burn.sdata" } ] } })");
+    ASSERT_TRUE(root.has_value());
+    ParticlePreviewSession preview(Assets, Logging);
+    ASSERT_TRUE(preview.Show("asset://effects/drop.sdata", *root)) << preview.Error();
+
+    const ParticlePreviewReadout readout(preview);
+    const auto saysSo = [&] {
+        const std::vector<PropertyNode> nodes = readout.Nodes();
+        return std::ranges::any_of(nodes, [](const PropertyNode& node) { return node.Key == "readout.mark"; });
+    };
+    preview.Step();
+    EXPECT_FALSE(saysSo()) << "they are still in the air";
+    for (int step = 0; step < 90 && preview.History().back().Contacts == 0; ++step)
+        preview.Step();
+    EXPECT_EQ(preview.History().back().ContactMarksNotShown, 6u);
+    EXPECT_TRUE(saysSo());
 }
 
 TEST_F(ParticlePreviewSessionTest, ClosingLeavesNothingPlayingAndTheResidentAssetUntouched)

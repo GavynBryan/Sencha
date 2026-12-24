@@ -230,6 +230,7 @@ ParticlePreviewTick ParticlePreviewSession::Run(Tick tick)
              .Contacts = stats.Collisions,
              .LocalCollisionRefused = stats.RefusedLocalCollision > 0,
              .ContactEffectsUnplayed = stats.UnresolvedEffects,
+             .ContactMarksNotShown = stats.ContactMarks,
              .SimulateMicroseconds =
                  std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count() };
 }

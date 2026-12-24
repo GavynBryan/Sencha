@@ -91,7 +91,7 @@ struct LinkedScene : Scene
     {
         this->Entities().template GetResource<ResolvedLinks>().Update(this->Runtime);
         Traversal->ReconcileLocalCollision();
-        Traversal->WatchBodies();
+        Traversal->WatchApertures();
     }
     void SetParticipation(ZoneId zone, ZoneParticipation participation)
     {

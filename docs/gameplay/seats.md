@@ -69,7 +69,7 @@ Put the branch that uses before the one that leaves, or the press that leaves ge
 - The character is in the `movement.mode.seated` locomotion mode. Its tag is how abilities, animation
   and movement profiles know (`docs/gameplay/movement.md`, "Modes").
 - `CharacterMoverSuspended` keeps its mover from walking, falling or pushing. Its body still goes with
-  it, so shots and triggers find it there.
+  it, so shots and triggers find it there, and other characters pass through it.
 - After the physics step its middle is put at the seat, and its velocity is the seat's. A body without
   `AimFacing` faces the way the seat does.
 - Its look turns as the seat turns about world up. Pitch and roll are the camera's to add.

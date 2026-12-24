@@ -114,6 +114,9 @@ struct ParticleCollisionDefinition
     ParticleRayShortfall OutOfRays = ParticleRayShortfall::Skip;
     // A particle.effect played where a particle strikes, facing the surface.
     std::string ContactEffect;
+    // A decal.mark left on the surface where a particle strikes.
+    std::string ContactMark;
+    // The share of particles whose contacts play the effect and leave the mark.
     float ContactChance = 1.0f;
 };
 

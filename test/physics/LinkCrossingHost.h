@@ -157,7 +157,7 @@ namespace LinkCrossingTest
         {
             Runtime.Entities().GetResource<ResolvedLinks>().Update(Runtime);
             Traversal.ReconcileLocalCollision();
-            Traversal.WatchBodies();
+            Traversal.WatchApertures();
         }
 
         // A frame before its ticks as the engine runs it: both link systems' PreSimulate, in the engine's order.

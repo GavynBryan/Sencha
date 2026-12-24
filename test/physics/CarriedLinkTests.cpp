@@ -229,3 +229,35 @@ TEST(CarriedLink, TurningRoundAndWalkingBackItStandsOnTheFloorAgain)
         EXPECT_NEAR(halls.Centre(halls.Walker).Y, kHalfHeight, 0.03f);
     }
 }
+
+// They are drawn standing along two different ups, one in each half of the opening, and block each other as they are drawn.
+TEST(CarriedLink, OneWhoStandsPastItStopsWhoComesThrough)
+{
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        SCOPED_TRACE(turn.Name);
+        TurnedHall halls(turn.Rotation, LinkGravity::Carried, Vec3d::Zero(), Vec3d(60.0f, 0.0f, 0.0f));
+        for (int tick = 0; tick < 240 && !halls.Crossed(); ++tick)
+            halls.Step({ .WishDir = Vec3d(0.0f, 0.0f, -0.6f) });
+        ASSERT_TRUE(halls.Crossed());
+        for (int tick = 0; tick < 30; ++tick)
+            halls.Step({});
+        const EntityId stands = halls.Walker;
+        const Vec3d stood = halls.Centre(stands);
+
+        halls.Walker = halls.Character(halls.RoomFoot + Vec3d(0.0f, kHalfHeight + 0.02f, 2.5f), PersistentStoragePartition);
+        const Transform3f& door = halls.Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor)->AToB;
+        for (int tick = 0; tick < 240; ++tick)
+        {
+            halls.Step({ .WishDir = Vec3d(0.0f, 0.0f, -0.6f) });
+            const Vec3d walks = halls.Centre(halls.Walker);
+            const Vec3d asDrawn = halls.Crossed() ? walks : door.TransformPoint(walks);
+            ASSERT_GT((asDrawn - stood).Magnitude(), 2.0f * CharacterController{}.Radius) << "tick " << tick;
+        }
+        const Vec3d walks = halls.Centre(halls.Walker);
+        const Vec3d asDrawn = halls.Crossed() ? walks : door.TransformPoint(walks);
+        EXPECT_LT((asDrawn - stood).Magnitude(), 2.0f * CharacterController{}.Radius + 0.05f) << "it came up against them";
+        EXPECT_LT((halls.Centre(stands) - stood).Magnitude(), 0.001f) << "nobody is shoved";
+        EXPECT_EQ(halls.Of<SupportState>().Kind, SupportKind::Stable);
+    }
+}

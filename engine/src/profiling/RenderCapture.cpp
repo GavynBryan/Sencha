@@ -112,6 +112,8 @@ namespace
 			{ "particle_collisions_count", static_cast<double>(stats.ParticleCollisions) },
 			{ "particle_contact_effects_count", static_cast<double>(stats.ParticleContactEffects) },
 			{ "particle_contact_effects_refused_count", static_cast<double>(stats.ParticleContactEffectsRefused) },
+			{ "particle_contact_marks_count", static_cast<double>(stats.ParticleContactMarks) },
+			{ "particle_contact_marks_refused_count", static_cast<double>(stats.ParticleContactMarksRefused) },
 			{ "particle_effects_paused_count", static_cast<double>(stats.ParticleEffectsPaused) },
 			{ "particle_effects_far_count", static_cast<double>(stats.ParticleEffectsFar) },
 			{ "particle_emitters_culled_count", static_cast<double>(stats.ParticleEmittersCulled) },

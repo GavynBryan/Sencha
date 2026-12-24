@@ -5,15 +5,10 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 
 #include <algorithm>
+#include <span>
 
 namespace
 {
-bool StraddlesOpening(const PhysicsWorldImpl& world, const BodyInOpening& opening)
-{
-    const JPH::Body* const body = BodyOf(world, opening.Body);
-    return body != nullptr && BoxStraddlesAperture(opening.Entry, FromJph(body->GetWorldSpaceBounds()));
-}
-
 struct Pose
 {
     JPH::RVec3 Position;
@@ -44,17 +39,36 @@ PhysicsBodyId LinkImages::RealBody(PhysicsBodyId body) const
     return source != nullptr ? source->Body : body;
 }
 
-const BodyInOpening* LinkImages::OpeningStraddledBy(PhysicsBodyId body) const
+const BodyInOpening* LinkImages::OpeningOf(PhysicsBodyId body) const
 {
-    const auto found = std::ranges::find(World.InOpenings, body, &BodyInOpening::Body);
-    return found != World.InOpenings.end() && StraddlesOpening(World, *found) ? &*found : nullptr;
+    const std::span<const BodyInOpening> listed[] = { World.InOpenings, Characters };
+    for (const std::span<const BodyInOpening> openings : listed)
+        if (const auto found = std::ranges::find(openings, body, &BodyInOpening::Body); found != openings.end())
+            return &*found;
+    return nullptr;
+}
+
+bool LinkImages::MayBeMetFar(const BodyInOpening& opening) const
+{
+    const JPH::Body* const body = BodyOf(World, opening.Body);
+    return body != nullptr && MayBeMetThrough(opening.Entry, FromJph(body->GetWorldSpaceBounds()));
+}
+
+void LinkImages::SetOpeningOfCharacter(PhysicsBodyId body, const KeyedAperture* aperture)
+{
+    const bool stoodAtOne = std::erase_if(Characters, [&](const BodyInOpening& at) { return at.Body == body; }) > 0;
+    if (aperture != nullptr && aperture->Exit && body.IsValid())
+        Characters.push_back(
+            { .Body = body, .At = aperture->Key, .Entry = aperture->Frame, .Exit = *aperture->Exit });
+    else if (!stoodAtOne)
+        return;
+    UpdateOf(body);
 }
 
 void LinkImages::Update()
 {
     std::erase_if(Images, [this](const Image& image) {
-        const bool isGone = std::ranges::find(World.InOpenings, image.Source.Body, &BodyInOpening::Body)
-            == World.InOpenings.end();
+        const bool isGone = OpeningOf(image.Source.Body) == nullptr;
         if (isGone)
             Destroy(image);
         return isGone;
@@ -66,7 +80,8 @@ void LinkImages::Update()
 // One that comes out of the other end is a new image: whoever stood on the last must not take its velocity for theirs.
 void LinkImages::UpdateOf(PhysicsBodyId body)
 {
-    const BodyInOpening* const opening = OpeningStraddledBy(body);
+    const BodyInOpening* const listed = OpeningOf(body);
+    const BodyInOpening* const opening = listed != nullptr && MayBeMetFar(*listed) ? listed : nullptr;
     const auto held = std::ranges::find(Images, body, [](const Image& image) { return image.Source.Body; });
     if (held != Images.end() && opening != nullptr && held->Source.At == opening->At)
     {
@@ -102,13 +117,14 @@ void LinkImages::Place(const Image& image)
     bodies.SetPositionAndRotationWhenChanged(id, pose.Position, pose.Rotation, JPH::EActivation::DontActivate);
 }
 
-// It never wakes, so the step does not move it, and it has no velocity of its own (LinkImageContacts.h).
+// It never wakes, so the step does not move it, and it has no velocity of its own (CharacterContacts.h).
 std::optional<LinkImages::Image> LinkImages::Make(const BodyInOpening& source)
 {
     const JPH::Body& real = *BodyOf(World, source.Body);
     const Pose pose = PoseThroughLink(real, source.Exit.Mapping);
     JPH::BodyCreationSettings settings(real.GetShape(), pose.Position, pose.Rotation, JPH::EMotionType::Kinematic,
-                                       PhysicsObjectLayers::LinkImage);
+                                       IsOfCharacter(real.GetObjectLayer()) ? PhysicsObjectLayers::CharacterImage
+                                                                            : PhysicsObjectLayers::LinkImage);
     settings.mUserData = real.GetUserData();
     settings.mCollisionGroup = GroupOf(CollisionOf(real.GetCollisionGroup()));
     const JPH::BodyID id =
