@@ -4030,6 +4030,14 @@ changes, and a scene without the component is as it was.
 
 ## v222
 
+**A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
+`Transform3f`: the start's place, or the default facing the identity. `controller/Aim.h` gains `FaceYaw`.
+`ParticipantBodySpawns` changes size: a body it spawns fresh stands upright, turned as its request's `Root` is about
+world up, aim and body both, so a tilted start still stands a player upright; a restored one keeps the aim it was saved
+with. `pawn.return_to_start` turns the character to the start's facing. No save, wire, scene or cooked format changes.
+
+## v223
+
 **Places take parameters, the way abilities do.** A `candidates.evaluation` may declare `parameters`, and
 `DecisionOptionPlan::PositionParameters` (`position_parameters`) gives them values. `AbilityParameterDecl`,
 `AbilityParameterType` and `AbilityGrantParameter` become `AuthoredParameter`, `AuthoredParameterType` and
