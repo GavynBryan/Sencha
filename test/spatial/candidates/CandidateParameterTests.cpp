@@ -77,9 +77,9 @@ TEST(CandidateParameters, ACriterionThatWeighsNothingIsStillChecked)
                                                            "arguments": {{ "outer_radius": 3 }} }} ],
                                          "criteria": [ {{ "measure": "candidates.measure.distance", {} }} ] }})", rule));
     };
-    ExpectRefused(weighingNothing(R"("require": { "max": 5 }, "score": { "weight": 0 })"),
+    ExpectRefused(weighingNothing(R"("arguments": { "slot": "querier" }, "require": { "max": 5 }, "score": { "weight": 0 })"),
                   "exactly one of 'require' and 'score'");
-    ExpectRefused(weighingNothing(R"("score": { "weight": 0 })"), "scoring this measure needs a curve");
+    ExpectRefused(weighingNothing(R"("arguments": { "slot": "querier" }, "score": { "weight": 0 })"), "scoring this measure needs a curve");
     ExpectRefused(weighingNothing(R"("arguments": { "slot": "nobody" },
                                      "score": { "weight": 0, "curve": { "shape": "linear", "low": 0, "high": 9 } })"),
                   "'nobody' names no slot");
