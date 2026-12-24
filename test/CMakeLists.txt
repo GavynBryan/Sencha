@@ -504,6 +504,14 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
             RESOURCE_LOCK FpsTemplateCook
             ENVIRONMENT
                 "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/momentum.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
+        # A doorway onto a wall and one back to the floor (docs/zone/links.md, "Carrying gravity").
+        add_test(NAME CookFpsCarriedDoorwayWorld
+            COMMAND level_cook_tests --gtest_filter=CookWorld.Generate)
+        set_tests_properties(CookFpsCarriedDoorwayWorld PROPERTIES
+            FIXTURES_SETUP TemplateContent
+            RESOURCE_LOCK FpsTemplateCook
+            ENVIRONMENT
+                "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/carried_doorway.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
     endif()
     foreach(_template platformer horror)
         if(TARGET ${_template}_game)

@@ -1,0 +1,49 @@
+{
+  id: "7d3b1f64a90c25e2",
+  format_version: 3,
+  settings: {
+    default_material: "asset://materials/dev/gray.smat",
+  },
+  entities: [
+    {
+      id: "7281847b9826d394",
+      components: {
+        "World Link": {
+          id: "782e32d5b2212240",
+          zone_a: "f51110c6377ba19d",
+          zone_b: "f51110c6377ba19d",
+          kind: "teleport",
+          directions: 1,
+          endpoint_a: "4c68306f5286751d",
+          endpoint_b: "525e876e9dbf0346",
+          carries_live_light: false,
+          minimum_exit_rise: 1,
+          gravity: "carried",
+        },
+        name: {
+          value: "onto the wall",
+        },
+      },
+    },
+    {
+      id: "4ef607e5e5857722",
+      components: {
+        "World Link": {
+          id: "dd988ff4f9a940ad",
+          zone_a: "f51110c6377ba19d",
+          zone_b: "f51110c6377ba19d",
+          kind: "teleport",
+          directions: 1,
+          endpoint_a: "54ca2d39dfc9e402",
+          endpoint_b: "595dacc443e258aa",
+          carries_live_light: false,
+          minimum_exit_rise: 1,
+          gravity: "carried",
+        },
+        name: {
+          value: "back to the floor",
+        },
+      },
+    },
+  ],
+}
