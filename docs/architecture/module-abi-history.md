@@ -4271,4 +4271,7 @@ region struck. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or
 resource a trace shares. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are
 authority-only.
 
+`movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
+`MovementOperations::Impulse` takes `alongGround` last.
+
 No save or wire format changes.

@@ -4,6 +4,7 @@
 #include <ecs/World.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MotionComposition.h>
+#include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/HeldMotion.h>
 #include <movement/components/MotionChannels.h>
@@ -188,11 +189,16 @@ VerbAdmission MovementOperations::Launch(EntityId target, Vec3d direction, float
     return planar && vertical ? VerbAdmission::Accepted : VerbAdmission::Refused;
 }
 
-VerbAdmission MovementOperations::Impulse(EntityId target, Vec3d direction, float speed, float rise)
+VerbAdmission MovementOperations::Impulse(EntityId target, Vec3d direction, float speed, float rise, bool alongGround)
 {
     Vec3d velocity;
     Vec3d up;
     if (const VerbAdmission read = Velocity(target, direction, speed, rise, velocity, up); read != VerbAdmission::Accepted)
         return read;
+    const World& reader = *Entities;
+    const SupportState* support =
+        alongGround && reader.IsRegistered<SupportState>() ? reader.TryGet<SupportState>(target) : nullptr;
+    if (support != nullptr && support->Kind == SupportKind::Stable)
+        velocity -= support->Normal * velocity.Dot(support->Normal);
     return AddMotionImpulse(*Entities, target, velocity) ? VerbAdmission::Accepted : VerbAdmission::Refused;
 }
