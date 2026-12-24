@@ -1,12 +1,12 @@
 # anatomy
 
-Snapshot SNAPSHOT (2026-12-24). Layer: gameplay simulation, above anim and physics, which know neither it nor each other.
+Snapshot `55662c18c` (2026-12-24). Layer: gameplay simulation, above anim and physics, which know neither it nor each other.
 
 ## 1. Frame phases
 
 - `Simulate`, all in `PosedHitBodySystem` (`engine/include/anatomy/PosedHitBodySystem.h`): the FixedLogic lane decides who has parts, before rigs are composed; the Physics lane settles capsules after movers are made; the PostFixed lane places the parts after `AnimPoseSystem`.
 - `ZoneResidency`: parts go with a zone that leaves physics.
-- `Engine::RegisterSystems` (`engine/src/app/Engine.cpp`) is the call site, on every host with physics.
+- `Engine::Run` (`engine/src/app/Engine.cpp`) is the call site, on every host with physics.
 
 ## 2. Inputs
 
@@ -43,7 +43,8 @@ Snapshot SNAPSHOT (2026-12-24). Layer: gameplay simulation, above anim and physi
 
 ## 6. Size
 
-- SIZE
+- 1,032 lines in 9 files.
+- CCN 11 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PartsOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
 
 ## 7. Docs that contradict the code
 

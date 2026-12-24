@@ -127,6 +127,7 @@ parts are orange and move with it. Its capsule is dark orange while shots pass i
 
 ## Cost
 
-256 characters of 18 parts take COST_HERE ms a tick on one thread, everything but their poses
-(`docs/physics/benchmarks/posed-hit-bodies.json`). It grows with the parts of the characters whose zones have physics,
-seen or not. The bodies count against the physics world's 10,240, one for each character.
+256 characters of 18 parts, on a skeleton of 62 joints and all moving, take 0.74 ms a tick on one thread in a release build,
+everything but evaluating their poses (`docs/physics/benchmarks/posed-hit-bodies.json`, made by `PosedHitBodyBench`). About
+0.18 ms of that is moving the bodies. It grows with the parts and joints of the characters whose zones have physics, seen or
+not. The bodies count against the physics world's 10,240, one for each character.
