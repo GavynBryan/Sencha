@@ -98,6 +98,19 @@ Transform3f InheritedPresentationOffset(const World& world, EntityId child, Enti
     return offset != nullptr ? offset->Value : Transform3f::Identity();
 }
 
+// The history that decides `entity`'s pose: its own, or that of the nearest thing it hangs from.
+const WorldTransformHistory* NearestHistory(const World& world, EntityId entity)
+{
+    for (int depth = 0; depth <= kMaxPresentationDepth && entity.IsValid() && world.IsAlive(entity); ++depth)
+    {
+        if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity))
+            return history;
+        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
+        entity = parent != nullptr ? parent->Entity : EntityId{};
+    }
+    return nullptr;
+}
+
 PresentationSample SampleAt(const World& world, EntityId entity, double alpha, PoseResolver resolve, int depth)
 {
     if (!entity.IsValid() || !world.IsAlive(entity))
@@ -157,15 +170,13 @@ PresentationSample PlacedSampleOf(const World& world, EntityId entity, double al
 
 bool IsDrawnLeaning(const World& world, EntityId entity)
 {
-    for (int depth = 0; depth <= kMaxPresentationDepth && entity.IsValid() && world.IsAlive(entity); ++depth)
-    {
-        // The nearest history decides the pose of everything below it.
-        if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity))
-            return history->Stance == DrawnStance::Righting && !history->Lean.IsSettled();
-        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
-        entity = parent != nullptr ? parent->Entity : EntityId{};
-    }
-    return false;
+    const WorldTransformHistory* history = NearestHistory(world, entity);
+    return history != nullptr && history->Stance == DrawnStance::Righting && !history->Lean.IsSettled();
+}
+
+bool StandsStill(const World& world, EntityId entity)
+{
+    return NearestHistory(world, entity) == nullptr;
 }
 
 EntityId PresentationRootOf(const World& world, EntityId entity)

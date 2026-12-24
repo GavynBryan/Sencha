@@ -5,10 +5,31 @@
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
+#include <graphics/vulkan/VulkanSamplerCache.h>
 #include <graphics/vulkan/VulkanUploadContextService.h>
 
 namespace
 {
+    // Mirrored by shadow_sampling.glsli, probe_sampling.glsli and reflection_sampling.glsli.
+    constexpr std::uint32_t kSpotShadowAtlasBinding = 0;
+    constexpr std::uint32_t kPointShadowCubesBinding = 1;
+    constexpr std::uint32_t kProbeVolumesBinding = 2;
+    constexpr std::uint32_t kReflectionCubesBinding = 3;
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    // The shadow maps again without the comparison, for the debug views alone.
+    constexpr std::uint32_t kRawSpotShadowAtlasBinding = 4;
+    constexpr std::uint32_t kRawPointShadowCubesBinding = 5;
+#endif
+
+    VkDescriptorSetLayoutBinding SampledImages(std::uint32_t binding, std::uint32_t count)
+    {
+        return { .binding = binding,
+                 .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                 .descriptorCount = count,
+                 .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
+                 .pImmutableSamplers = nullptr };
+    }
+
     VkSamplerCreateInfo MakeClampedLinearSampler()
     {
         VkSamplerCreateInfo info{};
@@ -27,8 +48,9 @@ bool LightBindings::Setup(const RendererServices& services)
     Images = services.Images;
     Upload = services.Upload;
     Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
-    if (Images == nullptr || Device == VK_NULL_HANDLE || Upload == nullptr)
+    if (Images == nullptr || Device == VK_NULL_HANDLE || Upload == nullptr || services.Samplers == nullptr)
         return false;
+    ReflectionSampler = services.Samplers->GetLinearClamp();
 
     if (!CreateSamplers() || !CreateDummies() || !CreateSetObjects())
     {
@@ -36,22 +58,11 @@ bool LightBindings::Setup(const RendererServices& services)
         return false;
     }
 
-    WriteBinding(0, 0, ShadowSampler, Images->GetView(DummyShadowMap),
-                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    WriteBinding(1, 0, PointShadowSampler, Images->GetView(DummyShadowCube),
-                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    WriteBinding(3, 0, RawShadowSampler, Images->GetView(DummyShadowMap),
-                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    WriteBinding(4, 0, RawPointShadowSampler, Images->GetView(DummyShadowCube),
-                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-#endif
-    for (std::uint32_t element = 0;
-         element < kMaxActiveProbeVolumes * kProbeVolumeChannelCount; ++element)
-    {
-        WriteBinding(2, element, ProbeSampler, Images->GetView(DummyProbeVolume),
-                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    }
+    WriteSpotShadowMap(DummyShadowMap);
+    WritePointShadowCubes(DummyShadowCube);
+    WriteBinding(kReflectionCubesBinding, 0, ReflectionSampler, DummyReflectionCube);
+    for (std::uint32_t slot = 0; slot < kMaxActiveProbeVolumes; ++slot)
+        ResetProbeVolume(slot);
     return true;
 }
 
@@ -61,13 +72,9 @@ void LightBindings::SetProbeVolume(std::uint32_t slot, ImageHandle r,
     if (slot >= kMaxActiveProbeVolumes || !IsValid())
         return;
     const std::uint32_t base = slot * kProbeVolumeChannelCount;
-    const VkImageView views[kProbeVolumeChannelCount] = {
-        Images->GetView(r), Images->GetView(g), Images->GetView(b) };
-    for (std::uint32_t channel = 0; channel < kProbeVolumeChannelCount; ++channel)
-    {
-        WriteBinding(2, base + channel, ProbeSampler, views[channel],
-                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    }
+    WriteBinding(kProbeVolumesBinding, base + 0, ProbeSampler, r);
+    WriteBinding(kProbeVolumesBinding, base + 1, ProbeSampler, g);
+    WriteBinding(kProbeVolumesBinding, base + 2, ProbeSampler, b);
 }
 
 void LightBindings::ResetProbeVolume(std::uint32_t slot)
@@ -132,144 +139,104 @@ bool LightBindings::CreateSamplers()
 
 bool LightBindings::CreateDummies()
 {
-    DummyShadowMap = Images->Create(ImageCreateInfo{
+    constexpr VkImageUsageFlags kSampledDepth =
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    DummyShadowMap = CreateCleared(ImageCreateInfo{
         .Format = VK_FORMAT_D16_UNORM,
         .Extent = { 1, 1 },
-        .Usage = VK_IMAGE_USAGE_SAMPLED_BIT,
+        .Usage = kSampledDepth,
         .AspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
         .DebugName = "Dummy shadow map",
     });
-    DummyShadowCube = Images->Create(ImageCreateInfo{
+    DummyShadowCube = CreateCleared(ImageCreateInfo{
         .Format = VK_FORMAT_D16_UNORM,
         .Extent = { 1, 1 },
-        .Usage = VK_IMAGE_USAGE_SAMPLED_BIT,
+        .Usage = kSampledDepth,
         .AspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
         .ViewType = VK_IMAGE_VIEW_TYPE_CUBE_ARRAY,
         .ArrayLayers = 6,
         .DebugName = "Dummy shadow cube array",
     });
-    DummyProbeVolume = Images->Create(ImageCreateInfo{
+    DummyProbeVolume = CreateCleared(ImageCreateInfo{
         .Format = VK_FORMAT_R16G16B16A16_SFLOAT,
         .Extent = { 1, 1 },
-        .Usage = VK_IMAGE_USAGE_SAMPLED_BIT,
-        .AspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
         .ViewType = VK_IMAGE_VIEW_TYPE_3D,
-        .Depth = 1,
         .DebugName = "Dummy probe volume",
     });
-    if (!DummyShadowMap.IsValid() || !DummyShadowCube.IsValid()
-        || !DummyProbeVolume.IsValid())
-    {
-        return false;
-    }
+    DummyReflectionCube = CreateCleared(ImageCreateInfo{
+        .Format = kReflectionCubeFormat,
+        .Extent = { 1, 1 },
+        .ViewType = VK_IMAGE_VIEW_TYPE_CUBE_ARRAY,
+        .ArrayLayers = kReflectionCubeFaces,
+        .DebugName = "Dummy reflection cube array",
+    });
+    return DummyShadowMap.IsValid() && DummyShadowCube.IsValid() && DummyProbeVolume.IsValid()
+        && DummyReflectionCube.IsValid();
+}
 
-    VkCommandBuffer cmd = Upload->Begin();
+ImageHandle LightBindings::CreateCleared(const ImageCreateInfo& info)
+{
+    const ImageHandle image = Images->Create(info);
+    if (!image.IsValid() || ClearForSampling(image, info))
+        return image;
+    Images->Destroy(image);
+    return {};
+}
+
+bool LightBindings::ClearForSampling(ImageHandle image, const ImageCreateInfo& info)
+{
+    const VkCommandBuffer cmd = Upload->Begin();
     if (cmd == VK_NULL_HANDLE)
         return false;
 
-    const auto transition = [&](ImageHandle image, VkImageAspectFlags aspect,
-                                std::uint32_t layers, VkImageLayout oldLayout,
-                                VkImageLayout newLayout, bool toClear)
-    {
-        VulkanBarriers::ImageTransition t{};
-        t.Image = Images->GetImage(image);
-        t.OldLayout = oldLayout;
-        t.NewLayout = newLayout;
-        t.SrcStage = toClear ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT
-                             : VK_PIPELINE_STAGE_2_CLEAR_BIT;
-        t.DstStage = toClear ? VK_PIPELINE_STAGE_2_CLEAR_BIT
-                             : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-        t.SrcAccess = toClear ? 0 : VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        t.DstAccess = toClear ? VK_ACCESS_2_TRANSFER_WRITE_BIT
-                              : VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-        t.AspectMask = aspect;
-        t.LayerCount = layers;
-        VulkanBarriers::TransitionImage(cmd, t);
-    };
+    VulkanBarriers::ImageTransition transition{};
+    transition.Image = Images->GetImage(image);
+    transition.AspectMask = info.AspectMask;
+    transition.LayerCount = info.ArrayLayers;
+    transition.OldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    transition.NewLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    transition.SrcStage = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+    transition.DstStage = VK_PIPELINE_STAGE_2_CLEAR_BIT;
+    transition.SrcAccess = 0;
+    transition.DstAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    VulkanBarriers::TransitionImage(cmd, transition);
 
-    VkImageSubresourceRange depthRange{};
-    depthRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-    depthRange.levelCount = 1;
-    depthRange.layerCount = 1;
+    const VkImageSubresourceRange whole{ info.AspectMask, 0, 1, 0, info.ArrayLayers };
+    const VkClearColorValue black{};
+    if (info.AspectMask == VK_IMAGE_ASPECT_DEPTH_BIT)
+        vkCmdClearDepthStencilImage(cmd, transition.Image, transition.NewLayout, &kClearToFarPlane, 1, &whole);
+    else
+        vkCmdClearColorImage(cmd, transition.Image, transition.NewLayout, &black, 1, &whole);
 
-    transition(DummyShadowMap, VK_IMAGE_ASPECT_DEPTH_BIT, 1,
-               VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true);
-    vkCmdClearDepthStencilImage(cmd, Images->GetImage(DummyShadowMap),
-                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                &kClearToFarPlane, 1, &depthRange);
-    transition(DummyShadowMap, VK_IMAGE_ASPECT_DEPTH_BIT, 1,
-               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
-
-    depthRange.layerCount = 6;
-    transition(DummyShadowCube, VK_IMAGE_ASPECT_DEPTH_BIT, 6,
-               VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true);
-    vkCmdClearDepthStencilImage(cmd, Images->GetImage(DummyShadowCube),
-                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                &kClearToFarPlane, 1, &depthRange);
-    transition(DummyShadowCube, VK_IMAGE_ASPECT_DEPTH_BIT, 6,
-               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
-
-    VkImageSubresourceRange colorRange{};
-    colorRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    colorRange.levelCount = 1;
-    colorRange.layerCount = 1;
-    VkClearColorValue colorClear{};
-
-    transition(DummyProbeVolume, VK_IMAGE_ASPECT_COLOR_BIT, 1,
-               VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true);
-    vkCmdClearColorImage(cmd, Images->GetImage(DummyProbeVolume),
-                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                         &colorClear, 1, &colorRange);
-    transition(DummyProbeVolume, VK_IMAGE_ASPECT_COLOR_BIT, 1,
-               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
-
+    transition.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    transition.NewLayout = Images->GetSampledLayout(image);
+    transition.SrcStage = VK_PIPELINE_STAGE_2_CLEAR_BIT;
+    transition.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    transition.SrcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    transition.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    VulkanBarriers::TransitionImage(cmd, transition);
     return Upload->Submit(cmd);
 }
 
 bool LightBindings::CreateSetObjects()
 {
     const VkDescriptorSetLayoutBinding bindings[] = {
-        { .binding = 0,
-          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-          .descriptorCount = 1,
-          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-          .pImmutableSamplers = nullptr },
-        { .binding = 1,
-          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-          .descriptorCount = 1,
-          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-          .pImmutableSamplers = nullptr },
-        { .binding = 2,
-          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-          .descriptorCount = kMaxActiveProbeVolumes * kProbeVolumeChannelCount,
-          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-          .pImmutableSamplers = nullptr },
+        SampledImages(kSpotShadowAtlasBinding, 1),
+        SampledImages(kPointShadowCubesBinding, 1),
+        SampledImages(kProbeVolumesBinding, kMaxActiveProbeVolumes * kProbeVolumeChannelCount),
+        SampledImages(kReflectionCubesBinding, 1),
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-        { .binding = 3,
-          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-          .descriptorCount = 1,
-          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-          .pImmutableSamplers = nullptr },
-        { .binding = 4,
-          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-          .descriptorCount = 1,
-          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-          .pImmutableSamplers = nullptr },
+        SampledImages(kRawSpotShadowAtlasBinding, 1),
+        SampledImages(kRawPointShadowCubesBinding, 1),
 #endif
     };
 
-    // Binding 2 swaps probe volumes in and out while frames holding this set
-    // are still in flight, so it is update-after-bind, the same contract the
-    // bindless material set relies on. It is not partially bound: every
-    // element must name a live view, which is why a vacated slot points at the
-    // dummy rather than at nothing. The shadow bindings stay
-    // write-once-at-setup.
+    // Probe volumes come and go, and the reflection cubes are made, while frames holding this set are
+    // in flight. No binding is partially bound, so each element names a live view at all times.
     constexpr std::uint32_t bindingCount = sizeof(bindings) / sizeof(bindings[0]);
     VkDescriptorBindingFlags bindingFlags[bindingCount] = {};
-    bindingFlags[2] = VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+    bindingFlags[kProbeVolumesBinding] = VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+    bindingFlags[kReflectionCubesBinding] = VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
 
     VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
     flagsInfo.sType =
@@ -288,10 +255,8 @@ bool LightBindings::CreateSetObjects()
 
     VkDescriptorPoolSize poolSize{};
     poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSize.descriptorCount = 2 + kMaxActiveProbeVolumes * kProbeVolumeChannelCount;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    poolSize.descriptorCount += 2;
-#endif
+    for (const VkDescriptorSetLayoutBinding& binding : bindings)
+        poolSize.descriptorCount += binding.descriptorCount;
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -310,14 +275,13 @@ bool LightBindings::CreateSetObjects()
     return vkAllocateDescriptorSets(Device, &allocateInfo, &Set) == VK_SUCCESS;
 }
 
-void LightBindings::WriteBinding(std::uint32_t binding, std::uint32_t arrayElement,
-                                 VkSampler sampler, VkImageView view,
-                                 VkImageLayout layout)
+void LightBindings::WriteBinding(std::uint32_t binding, std::uint32_t arrayElement, VkSampler sampler,
+                                 ImageHandle image)
 {
     VkDescriptorImageInfo imageInfo{};
     imageInfo.sampler = sampler;
-    imageInfo.imageView = view;
-    imageInfo.imageLayout = layout;
+    imageInfo.imageView = Images->GetSampledView(image);
+    imageInfo.imageLayout = Images->GetSampledLayout(image);
 
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -330,46 +294,20 @@ void LightBindings::WriteBinding(std::uint32_t binding, std::uint32_t arrayEleme
     vkUpdateDescriptorSets(Device, 1, &write, 0, nullptr);
 }
 
-// Parks a fresh depth target in the sampled layout so its descriptor stays
-// valid to bind even on frames that render no shadow views (zero shadowed
-// lights, or viewports with no shadow pass at all). Cleared to the far plane
-// on the way, matching the dummy images: a tile that no view has rendered
-// into yet is sampled on those frames, and undefined image memory reads
-// differently on different drivers.
-bool LightBindings::ParkDepthImage(VkImage image, std::uint32_t layerCount)
+void LightBindings::WriteSpotShadowMap(ImageHandle image)
 {
-    VkCommandBuffer cmd = Upload->Begin();
-    if (cmd == VK_NULL_HANDLE)
-        return false;
+    WriteBinding(kSpotShadowAtlasBinding, 0, ShadowSampler, image);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    WriteBinding(kRawSpotShadowAtlasBinding, 0, RawShadowSampler, image);
+#endif
+}
 
-    VulkanBarriers::ImageTransition transition{};
-    transition.Image = image;
-    transition.OldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    transition.NewLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    transition.SrcStage = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
-    transition.DstStage = VK_PIPELINE_STAGE_2_CLEAR_BIT;
-    transition.SrcAccess = 0;
-    transition.DstAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    transition.AspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-    transition.LayerCount = layerCount;
-    VulkanBarriers::TransitionImage(cmd, transition);
-
-    VkImageSubresourceRange depthRange{};
-    depthRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-    depthRange.levelCount = 1;
-    depthRange.layerCount = layerCount;
-    vkCmdClearDepthStencilImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                &kClearToFarPlane, 1, &depthRange);
-
-    transition.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    transition.NewLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-    transition.SrcStage = VK_PIPELINE_STAGE_2_CLEAR_BIT;
-    transition.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    transition.SrcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    transition.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    VulkanBarriers::TransitionImage(cmd, transition);
-
-    return Upload->Submit(cmd);
+void LightBindings::WritePointShadowCubes(ImageHandle image)
+{
+    WriteBinding(kPointShadowCubesBinding, 0, PointShadowSampler, image);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    WriteBinding(kRawPointShadowCubesBinding, 0, RawPointShadowSampler, image);
+#endif
 }
 
 bool LightBindings::CreateAtlas()
@@ -379,7 +317,7 @@ bool LightBindings::CreateAtlas()
     if (Atlas.IsValid())
         return true;
 
-    Atlas = Images->Create(ImageCreateInfo{
+    Atlas = CreateCleared(ImageCreateInfo{
         .Format = VK_FORMAT_D16_UNORM,
         .Extent = { kSpotShadowAtlasExtent, kSpotShadowAtlasExtent },
         .Usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -389,20 +327,8 @@ bool LightBindings::CreateAtlas()
     if (!Atlas.IsValid())
         return false;
 
-    if (!ParkDepthImage(GetAtlasImage(), 1))
-    {
-        Images->Destroy(Atlas);
-        Atlas = {};
-        return false;
-    }
-    AtlasLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-
-    WriteBinding(0, 0, ShadowSampler, Images->GetView(Atlas),
-                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    WriteBinding(3, 0, RawShadowSampler, Images->GetView(Atlas),
-                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
-#endif
+    AtlasLayout = Images->GetSampledLayout(Atlas);
+    WriteSpotShadowMap(Atlas);
     return true;
 }
 
@@ -414,7 +340,7 @@ bool LightBindings::CreateCubePool()
         return true;
 
     constexpr std::uint32_t layerCount = kMaxPointShadows * kPointShadowFaceCount;
-    CubePool = Images->Create(ImageCreateInfo{
+    CubePool = CreateCleared(ImageCreateInfo{
         .Format = VK_FORMAT_D16_UNORM,
         .Extent = { kPointShadowFaceExtent, kPointShadowFaceExtent },
         .Usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -425,13 +351,6 @@ bool LightBindings::CreateCubePool()
     });
     if (!CubePool.IsValid())
         return false;
-
-    const auto destroyPool = [this]
-    {
-        DestroyCubeFaceViews();
-        Images->Destroy(CubePool);
-        CubePool = {};
-    };
 
     for (std::uint32_t layer = 0; layer < layerCount; ++layer)
     {
@@ -447,24 +366,36 @@ bool LightBindings::CreateCubePool()
         if (vkCreateImageView(Device, &viewInfo, nullptr, &CubeFaceViews[layer])
             != VK_SUCCESS)
         {
-            destroyPool();
+            DestroyCubeFaceViews();
+            Images->Destroy(CubePool);
+            CubePool = {};
             return false;
         }
     }
 
-    if (!ParkDepthImage(GetCubePoolImage(), layerCount))
-    {
-        destroyPool();
-        return false;
-    }
-    CubeLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+    CubeLayout = Images->GetSampledLayout(CubePool);
+    WritePointShadowCubes(CubePool);
+    return true;
+}
 
-    WriteBinding(1, 0, PointShadowSampler, Images->GetView(CubePool),
-                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    WriteBinding(4, 0, RawPointShadowSampler, Images->GetView(CubePool),
-                 VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
-#endif
+bool LightBindings::CreateReflectionCubes()
+{
+    if (!IsValid())
+        return false;
+    if (ReflectionCubes.IsValid())
+        return true;
+
+    ReflectionCubes = CreateCleared(ImageCreateInfo{
+        .Format = kReflectionCubeFormat,
+        .Extent = { kReflectionCubeExtent, kReflectionCubeExtent },
+        .Usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .ViewType = VK_IMAGE_VIEW_TYPE_CUBE_ARRAY,
+        .ArrayLayers = kMaxReflectionCubes * kReflectionCubeFaces,
+        .DebugName = "Reflection cubes",
+    });
+    if (!ReflectionCubes.IsValid())
+        return false;
+    WriteBinding(kReflectionCubesBinding, 0, ReflectionSampler, ReflectionCubes);
     return true;
 }
 
@@ -505,24 +436,14 @@ void LightBindings::Teardown()
     RawPointShadowSampler = VK_NULL_HANDLE;
 #endif
     DestroyCubeFaceViews();
-    if (Images != nullptr)
+    for (ImageHandle* image : { &Atlas, &CubePool, &ReflectionCubes, &DummyShadowMap, &DummyShadowCube,
+                                &DummyProbeVolume, &DummyReflectionCube })
     {
-        if (Atlas.IsValid())
-            Images->Destroy(Atlas);
-        if (CubePool.IsValid())
-            Images->Destroy(CubePool);
-        if (DummyShadowMap.IsValid())
-            Images->Destroy(DummyShadowMap);
-        if (DummyShadowCube.IsValid())
-            Images->Destroy(DummyShadowCube);
-        if (DummyProbeVolume.IsValid())
-            Images->Destroy(DummyProbeVolume);
+        if (Images != nullptr && image->IsValid())
+            Images->Destroy(*image);
+        *image = {};
     }
-    Atlas = {};
-    CubePool = {};
-    DummyShadowMap = {};
-    DummyShadowCube = {};
-    DummyProbeVolume = {};
+    ReflectionSampler = VK_NULL_HANDLE;
     AtlasLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     CubeLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     Images = nullptr;
@@ -556,6 +477,11 @@ VkImageView LightBindings::GetAtlasView() const
 VkImage LightBindings::GetCubePoolImage() const
 {
     return Images != nullptr ? Images->GetImage(CubePool) : VK_NULL_HANDLE;
+}
+
+VkImage LightBindings::GetReflectionCubesImage() const
+{
+    return Images != nullptr ? Images->GetImage(ReflectionCubes) : VK_NULL_HANDLE;
 }
 
 VkImageView LightBindings::GetCubeFaceView(std::uint32_t slot,

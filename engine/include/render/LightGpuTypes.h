@@ -3,6 +3,7 @@
 #include <math/Angle.h>
 #include <math/Mat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Sphere.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -53,6 +54,9 @@ inline constexpr std::uint32_t kPointShadowFaceExtent = 512;
 inline constexpr std::uint32_t kSpotShadowMinTileExtent = 256;
 inline constexpr std::uint32_t kMaxActiveProbeVolumes = 8;
 inline constexpr std::uint32_t kProbeVolumeChannelCount = 3;
+inline constexpr std::uint32_t kMaxReflectionCubes = 8;
+inline constexpr std::uint32_t kReflectionCubeFaces = 6;
+inline constexpr std::uint32_t kReflectionCubeExtent = 128;
 
 // A light carried through a link, with the far aperture measured from where the light then
 // stands: docs/renderer/linked-lights.md, "The record".
@@ -125,9 +129,9 @@ struct GpuProbeVolume
 
 static_assert(sizeof(GpuProbeVolume) == 64);
 
-// Metres a volume covers past its lattice: more than a pixel's position is rounded by, so a
+// Metres a volume covers past its lattice or its box: more than a pixel's position is rounded by, so a
 // surface lying on the edge is inside. docs/renderer/baked-lighting.md says how far out that holds.
-inline constexpr float kProbeVolumeEdgeMargin = 0.01f;
+inline constexpr float kVolumeEdgeMargin = 0.01f;
 
 inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid, std::uint32_t slot)
 {
@@ -140,7 +144,7 @@ inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid, std::uint3
     const Vec<3> bias(0.5f / dims.X - grid.Origin.X * scale.X,
                       0.5f / dims.Y - grid.Origin.Y * scale.Y,
                       0.5f / dims.Z - grid.Origin.Z * scale.Z);
-    const Vec<3> margin = scale * kProbeVolumeEdgeMargin;
+    const Vec<3> margin = scale * kVolumeEdgeMargin;
 
     GpuProbeVolume volume;
     volume.ScaleChannelBase = Vec4(scale.X, scale.Y, scale.Z,
@@ -153,6 +157,29 @@ inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid, std::uint3
         (dims.X - 0.5f) / dims.X + margin.X, (dims.Y - 0.5f) / dims.Y + margin.Y,
         (dims.Z - 0.5f) / dims.Z + margin.Z, 0.0f);
     return volume;
+}
+
+// A box of a room and the cube that pictures it. Of several that hold a point the first counts.
+struct GpuReflectionVolume
+{
+    Vec4 BoxMinSlot;
+    Vec4 BoxMaxWeight;
+    Vec4 CapturePoint;
+};
+
+static_assert(sizeof(GpuReflectionVolume) == 48);
+
+[[nodiscard]] inline GpuReflectionVolume MakeGpuReflectionVolume(const Aabb3d& box, const Vec3d& capturePoint,
+                                                                 std::uint32_t slot, float weight)
+{
+    const Vec3d margin(kVolumeEdgeMargin, kVolumeEdgeMargin, kVolumeEdgeMargin);
+    const Vec3d least = box.Min - margin;
+    const Vec3d most = box.Max + margin;
+    return GpuReflectionVolume{
+        .BoxMinSlot = Vec4(least.X, least.Y, least.Z, static_cast<float>(slot)),
+        .BoxMaxWeight = Vec4(most.X, most.Y, most.Z, weight),
+        .CapturePoint = Vec4(capturePoint.X, capturePoint.Y, capturePoint.Z, 0.0f),
+    };
 }
 
 inline constexpr std::uint32_t kSpotShadowAtlasExtent = 2048;

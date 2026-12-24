@@ -4110,6 +4110,21 @@ picture's proportions with it. No save, wire, scene or cooked format changes.
 
 ## v229
 
+**A room's picture is taken.** The view block grows to 8064 bytes: `RenderLightSet` and `MeshViewUniforms` gain
+`ReflectionVolumes`, and `EngineGraphicsConfig::ScratchViewFloorBytes` is 72 KiB. The reflection cubes are binding 3 of the
+lighting set, and the uncompared shadow maps of profiling builds move to 4 and 5.
+
+`DefaultRenderPipeline` gains `ExtractReflections` and `InvalidateReflections` and changes size, as do `RenderStats` and
+`AssetSystem`, which gains `ReloadCount`. `ZonePlacement` gains `ZoneHeldIn`, `RenderExtractionSystem` `ExtractStill`,
+`ShadowResidency` `RenderedSpotSlotOf` and `RenderedPointSlotOf` (`RenderedShadowSlot`), and `PresentationPose.h` `StandsStill`.
+`ReflectionCaptureFeature`, `ReflectionCaptureExtraction` and `FitsBesideMainView` are new. `MakeLinkedViewScopeDesc` and
+`MakeLinkedViewPassContext` are `MakeSceneViewScopeDesc` and `MakeSceneViewPassContext` in `SceneViewScope.h`, and
+`kProbeVolumeEdgeMargin` is `kVolumeEdgeMargin`. New: the cvar `render.reflections.faces_per_frame`, the command
+`render.reflections.invalidate`, the debug view `reflections`, a GPU scope, a CPU scope and three counters.
+No save, wire, scene or cooked format changes. Render captures are schema 19.
+
+## v230
+
 **A link may carry gravity.** `WorldLink` and `ResolvedLink` gain `Gravity`, a `LinkGravity`: `Preserved`, which is the
 default and what a file without it means, leaves which way is down for a character as it was; `Carried` takes it through the
 link's mapping. A character that goes through one keeps its look, its wish and its velocity in its own axes, and nothing it sees

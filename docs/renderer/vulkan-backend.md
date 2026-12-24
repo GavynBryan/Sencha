@@ -271,8 +271,9 @@ shadow pipeline layout binds only the first two.
 | 2 | 0 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | spot shadow atlas, comparison sampled (`sampler2DShadow`) |
 | 2 | 1 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | point shadow cube array, comparison sampled (`samplerCubeArrayShadow`) |
 | 2 | 2 | `COMBINED_IMAGE_SAMPLER` | 24 | `LightBindings` | probe volumes, `sampler3D[8 * 3]`, update-after-bind |
-| 2 | 3 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | atlas again through a nearest, non-comparison sampler. Profiling builds only |
-| 2 | 4 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | cube pool again, nearest, non-comparison. Profiling builds only |
+| 2 | 3 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | reflection cubes, `samplerCubeArray`, update-after-bind |
+| 2 | 4 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | atlas again through a nearest, non-comparison sampler. Profiling builds only |
+| 2 | 5 | `COMBINED_IMAGE_SAMPLER` | 1 | `LightBindings` | cube pool again, nearest, non-comparison. Profiling builds only |
 
 Set 0 lives in its own layout because a dynamic UBO binding may not coexist with
 `UPDATE_AFTER_BIND` bindings in the same layout (VUID-03001).
@@ -292,10 +293,10 @@ directly because set 2 belongs to `LightBindings`.
 
 There is one set 0, and both mesh passes bind it: `ShadowDepthPass` reads
 `sizeof(Mat4)` (64 bytes), `MeshForwardPass` reads `sizeof(MeshViewUniforms)`
-(7680 bytes). Each calls `VulkanDescriptorCache::RequireFrameUniformRange` in
+(8064 bytes). Each calls `VulkanDescriptorCache::RequireFrameUniformRange` in
 its `Setup` to declare what its own shader block covers, and the cache keeps the
 largest anyone has declared. The shadow pass then reads the first 64 bytes of a
-7680-byte range, which is legal.
+8064-byte range, which is legal.
 
 It used to be a trap. The call assigned the range rather than declaring a
 minimum, so the last writer won and correctness rested on feature registration

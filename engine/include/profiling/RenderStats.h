@@ -149,6 +149,11 @@ struct RenderStats
     // Particles in a linked view past what the main view left of the budget.
     std::uint32_t ParticlesDroppedFromLinkedViews = 0;
 
+    // Pictures of rooms: docs/renderer/reflections.md, "Counters".
+    std::uint32_t ReflectionVolumesWithoutCube = 0;
+    std::uint32_t ReflectionFacesDrawn = 0;
+    std::uint32_t ReflectionFacesPutOff = 0;
+
     // Lights carried through links, over every view: docs/renderer/linked-lights.md, "Counters".
     std::uint32_t LightImageCandidates = 0;
     std::uint32_t LightImagesPacked = 0;

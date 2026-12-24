@@ -409,7 +409,7 @@ is no frame-scoped uniform block to put it in.
 5. **Source**: usually `RenderLightSet`, filled from a cvar in
    `DefaultRenderPipeline::ApplyRendererCVars`.
 6. Check the size against the 8 KiB soft budget in
-   [constraints.md](constraints.md#performance-budgets). The block is 7680 bytes
+   [constraints.md](constraints.md#performance-budgets). The block is 8064 bytes
    today. Nothing enforces it at runtime beyond a warning, because clamping the
    descriptor range would hand the shader less than the block it declares --
    `FrameUniformRangeTests` is what fails when the block crosses the line.
@@ -457,7 +457,7 @@ declaration, so growing the block cannot leave another pass short.
 5. If the channel needs a new resource (a raw, non-comparison sampler, for
    instance), add it to `LightBindings` behind
    `#ifdef SENCHA_ENABLE_RENDER_PROFILING` at a binding index above the shipping
-   ones, the way bindings 3 and 4 are done.
+   ones, the way bindings 4 and 5 are done.
 
 ---
 

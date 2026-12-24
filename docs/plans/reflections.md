@@ -119,14 +119,17 @@ removes.
 
 ### R3. The picture, sharp
 
-- The cube array in `LightBindings`, `ReflectionCaptureFeature`, still things extracted alone, and a debug view of
-  a volume's cube with goldens.
-- **Removes:** the scene scope `LinkedViewRecorder` builds for itself, now shared, and the second way
-  `LightBindings` clears and parks an image (`CreateDummies` and `ParkDepthImage`).
-
-- **From the review of R2.** Gather the still lights without the view's frustum. A light counts as having had its
-  shadow from then on. Fold in the probe volumes and carried lights if a capture draws them. Reset the schedule, not
-  `InvalidateAll`, when the cubes are made again. Measure the hash of every listed volume.
+- **Done.** The cube array in `LightBindings`, `ReflectionCaptureFeature`, still things extracted alone
+  (`RenderExtractionSystem::ExtractStill`), and the debug view `reflections` with two goldens that see all six faces.
+- **Removes:** the scene scope `LinkedViewRecorder` built for itself, now `SceneViewScope.h`, and the second way
+  `LightBindings` cleared and parked an image, now `CreateCleared`.
+- **Differs from the plan: a capture asks for no shadows at all.** It draws each light with the slot it already holds.
+  Asking last would still have moved slots about, and what a light outside the view would get is a slot the view may want
+  the next frame. The room is pictured again when a light gets its shadow, as planned.
+- **Measured** on the integrated Intel GPU (RPL-P, 1280 x 720, `golden_reflections`, a room of one lamp and thirteen meshes): a face
+  takes 0.06 to 0.17 ms of the frame that draws it, and nothing afterwards.
+  Hashing the volumes is work of every frame: 8 us of processor time for 8 visible volumes each reached by 4 lights, 16 us by
+  16, and 170 us for 64 volumes and 16 lights (optimised build). Should a level come near the last, hash each light once a frame.
 
 ### R4. The picture, blurred by roughness
 
@@ -137,6 +140,8 @@ removes.
 - `reflection_sampling.glsli` in the mesh shader and the fluid; goldens of rough and smooth metal, a floor
   and water; old goldens exact. Measured on the Intel GPU. The volume joins Kyusu's create list, now that it does
   something.
+- **From the review of R3.** In the frame that fills a slot, the views were given the capture point of the picture
+  before. They have to agree by the time a surface shows it, or a volume that moved is drawn out of place for a frame.
 
 ### R6. In Kyusu's viewports
 

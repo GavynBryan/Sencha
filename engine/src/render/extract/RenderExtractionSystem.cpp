@@ -155,6 +155,18 @@ void RenderExtractionSystem::Extract(
         EmitStraddlingMeshes(world, partitions, *straddling, target, interpolationAlpha, skinnedPoses);
 }
 
+void RenderExtractionSystem::ExtractStill(const World& world, const StoragePartitionSet& partitions,
+                                          const RenderExtractCaches& caches, const CameraRenderData& camera,
+                                          RenderQueue& queue)
+{
+    if (!world.IsRegistered<WorldTransform>() || !world.IsRegistered<StaticMeshComponent>())
+        return;
+    ResolveLightmaps(world, partitions, caches.Textures);
+    EnsureQueries(world, world.IsRegistered<SkinnedMeshComponent>());
+    queue.SetLinksActive(false);
+    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = caches, .Camera = camera, .Queue = queue });
+}
+
 void RenderExtractionSystem::ResolveLightmaps(
     const World& world, const StoragePartitionSet& partitions,
     const TextureCache* textures)
@@ -186,6 +198,25 @@ void RenderExtractionSystem::EnsureQueries(const World& world,
         CachedSkinnedInterpolatedQuery.emplace(world);
     }
     LastWorld = &world;
+}
+
+template <typename Renderer>
+template <typename ChunkView>
+RenderExtractionSystem::MeshColumns<Renderer> RenderExtractionSystem::MeshColumns<Renderer>::Of(ChunkView& view)
+{
+    return MeshColumns{ .Meshes = view.template Read<Renderer>(),
+                        .Overrides = view.template TryRead<MeshOverrides>(),
+                        .Roots = view.template TryRead<PresentedWith>() };
+}
+
+template <typename Renderer>
+RenderExtractionSystem::MeshRow<Renderer> RenderExtractionSystem::MeshColumns<Renderer>::Row(EntityId entity,
+                                                                                             std::uint32_t row) const
+{
+    return MeshRow<Renderer>{ .Entity = entity,
+                              .Mesh = Meshes[row],
+                              .Overrides = Overrides.empty() ? nullptr : &Overrides[row],
+                              .PresentedWith = Roots.empty() ? EntityId{} : Roots[row].Root };
 }
 
 template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
@@ -295,17 +326,10 @@ void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partiti
     // two paths are separate chunk walks rather than a per-entity branch.
     const auto emitChunk = [&](auto& view, auto&& poseAt)
     {
-        const auto renderers = view.template Read<StaticMeshComponent>();
-        const auto overrides = view.template TryRead<MeshOverrides>();
-        const auto presentedWith = view.template TryRead<PresentedWith>();
+        const auto columns = MeshColumns<StaticMeshComponent>::Of(view);
         const ZoneLightmapIndices lightmap = LookupZoneLightmap(LightmapTable, view.Partition());
         Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
-            EmitStaticMesh(MeshRow<StaticMeshComponent>{
-                               .Entity = view.Entity(i),
-                               .Mesh = renderers[i],
-                               .Overrides = overrides.empty() ? nullptr : &overrides[i],
-                               .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root },
-                           [&] { return poseAt(i); }, lightmap, target);
+            EmitStaticMesh(columns.Row(view.Entity(i), i), [&] { return poseAt(i); }, lightmap, target);
         });
     };
 
@@ -324,24 +348,36 @@ void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partiti
     });
 }
 
+void RenderExtractionSystem::EmitStillMeshes(const World& world, const StoragePartitionSet& partitions,
+                                             const ViewTarget& target)
+{
+    CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    {
+        const auto columns = MeshColumns<StaticMeshComponent>::Of(view);
+        if (!columns.Roots.empty())
+            return;
+        const auto transforms = view.template Read<WorldTransform>();
+        const ZoneLightmapIndices lightmap = LookupZoneLightmap(LightmapTable, view.Partition());
+        for (std::uint32_t i = 0; i < view.Count(); ++i)
+        {
+            if (columns.Meshes[i].AffectsBakedLighting && StandsStill(world, view.Entity(i)))
+                EmitStaticMesh(columns.Row(view.Entity(i), i), [&]() -> const Transform3f& { return transforms[i].Value; },
+                               lightmap, target);
+        }
+    });
+}
+
 void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions,
                                                const ViewTarget& target, double interpolationAlpha,
                                                SkinnedPoseFrameData* skinnedPoses)
 {
     const auto emitSkinnedChunk = [&](auto& view, auto&& poseAt)
     {
-        const auto renderers = view.template Read<SkinnedMeshComponent>();
-        const auto overrides = view.template TryRead<MeshOverrides>();
-        const auto presentedWith = view.template TryRead<PresentedWith>();
+        const auto columns = MeshColumns<SkinnedMeshComponent>::Of(view);
         Displaced.ForEachRowDrawn(view, [&](uint32_t i) {
             PoseRegistration registration;
-            EmitSkinnedMesh(world,
-                            MeshRow<SkinnedMeshComponent>{
-                                .Entity = view.Entity(i),
-                                .Mesh = renderers[i],
-                                .Overrides = overrides.empty() ? nullptr : &overrides[i],
-                                .PresentedWith = presentedWith.empty() ? EntityId{} : presentedWith[i].Root },
-                            [&] { return poseAt(i); }, interpolationAlpha, skinnedPoses, target, registration);
+            EmitSkinnedMesh(world, columns.Row(view.Entity(i), i), [&] { return poseAt(i); }, interpolationAlpha,
+                            skinnedPoses, target, registration);
         });
     };
 
