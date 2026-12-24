@@ -61,6 +61,8 @@
 // SENCHA_OPTIONAL, SENCHA_MIN, SENCHA_MAX, SENCHA_RANGE, SENCHA_UNITS,
 // SENCHA_WIDGET, SENCHA_ASSET and SENCHA_DATA_ASSET apply here too.
 #define SENCHA_GAMEPLAY_TAG          SENCHA_ANNOTATE("sencha.gameplay_tag")
+// The key a list tells this record's elements apart by: no two may share one.
+#define SENCHA_STABLE_KEY            SENCHA_ANNOTATE("sencha.stable_key")
 // How far one nudge of a number moves it in an editor.
 #define SENCHA_STEP(value)           SENCHA_ANNOTATE("sencha.step=" #value)
 // Instead of SENCHA_FIELD: a record member whose fields sit at this level.

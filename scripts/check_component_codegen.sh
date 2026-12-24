@@ -132,10 +132,10 @@ expect_rejected BadReleaseArguments.h release_arguments "takes only the invocati
 expect_rejected BadCompletesOnVerb.h completes_on_verb "only a lease is held long enough to complete"
 expect_rejected BadEmptyRecord.h empty_record "has no SENCHA_FIELD"
 expect_rejected BadInlineWithField.h inline_with_field "is both SENCHA_FIELD and SENCHA_INLINE"
-expect_rejected BadReferenceNotText.h reference_not_text "a reference is held as std::string"
+expect_rejected BadReferenceNotText.h reference_not_text "a name is held as std::string"
 expect_rejected BadDataTypeVersion.h data_type_version "is not a whole number above 0"
 expect_rejected BadDataTypeRecord.h data_type_record "a data type is already a record"
-expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET and SENCHA_GAMEPLAY_TAG"
+expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, SENCHA_GAMEPLAY_TAG and SENCHA_STABLE_KEY"
 expect_rejected BadUnkeyedBound.h unkeyed_bound "is annotated but has no SENCHA_FIELD"
 expect_rejected BadComponentBound.h component_bound "describes a data type's or record's member"
 

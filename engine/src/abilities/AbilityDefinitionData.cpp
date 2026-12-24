@@ -3,6 +3,7 @@
 #include <abilities/AbilityBindingNames.h>
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityValueNames.h>
+#include <authored/AuthoredDataRead.h>
 #include <authored/VerbBindingData.h>
 #include <core/assets/AssetPath.h>
 #include <core/metadata/DataSchema.h>
@@ -750,59 +751,14 @@ namespace
             return data->AsString();
         }
 
-        std::vector<AbilityGrantParameter> GrantParameters(const JsonValue& list, std::string_view key,
-                                                           const std::string& path)
+        std::vector<AuthoredParameterValue> GrantParameters(const JsonValue& list, std::string_view key,
+                                                            const std::string& path)
         {
-            std::vector<AbilityGrantParameter> parameters;
-            if (!list.IsArray())
-            {
-                Error("schema", key, path, "parameters are [ { key, value } ]");
-                return parameters;
-            }
-            std::unordered_set<std::string> keys;
-            for (std::size_t i = 0; i < list.AsArray().size(); ++i)
-            {
-                const JsonValue& entry = list.AsArray()[i];
-                const std::string entryPath = std::format("{}[{}]", path, i);
-                AbilityGrantParameter parameter;
-                parameter.Key = Key(entry, entryPath);
-                CheckFields(entry, { "key", "value", "text" }, key, entryPath);
-                const JsonValue* value = entry.Find("value");
-                const JsonValue* text = entry.Find("text");
-                if ((value == nullptr) == (text == nullptr) || (value != nullptr && !value->IsNumber())
-                    || (text != nullptr && !text->IsString()))
-                    Error("schema", key, entryPath, "a parameter sets a number ('value') or text ('text')");
-                else if (!parameter.Key.empty() && !keys.insert(parameter.Key).second)
-                    Error("key_duplicate", key, entryPath, std::format("two parameters share the key '{}'", parameter.Key));
-                else
-                {
-                    if (value != nullptr)
-                        parameter.Value = value->AsNumber();
-                    else
-                        parameter.Text = text->AsString();
-                    parameters.push_back(std::move(parameter));
-                }
-            }
+            std::vector<AuthoredParameterValue> parameters;
+            std::string problem;
+            if (!CheckAndReadAuthoredData(list, parameters, problem, path))
+                Error("schema", key, path, std::move(problem));
             return parameters;
-        }
-
-        // A number's default is 'default'; a string's or tag's is 'default_text'.
-        void ParameterDefault(const JsonValue& entry, AbilityParameterDecl& parameter)
-        {
-            const bool number = parameter.Type == AbilityParameterType::Number;
-            const JsonValue* fallback = entry.Find("default");
-            const JsonValue* text = entry.Find("default_text");
-            if ((number && text != nullptr) || (!number && fallback != nullptr))
-                Error("schema", parameter.Key, parameter.Path,
-                      number ? "a number's default is 'default'" : "a string's or tag's default is 'default_text'");
-            else if (fallback != nullptr && !fallback->IsNumber())
-                Error("schema", parameter.Key, parameter.Path + ".default", "a number");
-            else if (text != nullptr && !text->IsString())
-                Error("schema", parameter.Key, parameter.Path + ".default_text", "text");
-            else if (fallback != nullptr)
-                parameter.Default = fallback->AsNumber();
-            else if (text != nullptr)
-                parameter.DefaultText = text->AsString();
         }
 
         void GrantEntries(const JsonValue& list, const std::string& path, std::vector<AbilityGrantDeclaration>& out)
@@ -887,13 +843,14 @@ namespace
                 for (std::size_t i = 0; i < parameters->AsArray().size(); ++i)
                 {
                     const JsonValue& entry = parameters->AsArray()[i];
-                    AbilityParameterDecl parameter;
-                    parameter.Path = std::format("{}.parameters[{}]", root, i);
-                    parameter.Key = Key(entry, parameter.Path);
-                    CheckFields(entry, { "key", "type", "default", "default_text" }, parameter.Key, parameter.Path);
-                    parameter.Type = Choice(entry, "type", kAbilityParameterTypeNames, parameter.Key, parameter.Path,
-                                            AbilityParameterType::Number);
-                    ParameterDefault(entry, parameter);
+                    AuthoredParameter parameter;
+                    std::string problem;
+                    if (!CheckAndReadAuthoredData(entry, parameter, problem, AbilityParameterPath(i)))
+                    {
+                        const JsonValue* key = entry.Find("key");
+                        parameter.Key = key != nullptr && key->IsString() ? key->AsString() : std::string{};
+                        Error("schema", parameter.Key, AbilityParameterPath(i), std::move(problem));
+                    }
                     out.Parameters.push_back(std::move(parameter));
                 }
                 if (out.Parameters.size() > kAbilityParameterCapacity)
@@ -1035,8 +992,8 @@ namespace
             for (const AbilityLocalDecl& local : Declared.Locals)
                 Unique(locals, local.Key, local.Path, "locals");
             std::unordered_set<std::string> parameters;
-            for (const AbilityParameterDecl& parameter : Declared.Parameters)
-                Unique(parameters, parameter.Key, parameter.Path, "parameters");
+            for (std::size_t i = 0; i < Declared.Parameters.size(); ++i)
+                Unique(parameters, Declared.Parameters[i].Key, AbilityParameterPath(i), "parameters");
             for (const AbilityCostGroupDecl& group : Declared.Costs)
                 Unique(groups, group.Key, group.Path, "cost groups");
             for (const AbilityPhaseDecl& phase : Declared.Phases)
@@ -1150,7 +1107,7 @@ namespace
                 && (op == nullptr || op->Targets.empty()))
                 Report.Error("port_unknown", key, path, "'target' is only a port of an op with 'targets'");
             if (value.Source == AbilityValueSource::Parameter
-                && std::ranges::find(Declared.Parameters, value.Parameter, &AbilityParameterDecl::Key)
+                && std::ranges::find(Declared.Parameters, value.Parameter, &AuthoredParameter::Key)
                        == Declared.Parameters.end())
                 Report.Error("param_unknown", key, path, std::format("no parameter '{}'", value.Parameter));
             if (value.Source != AbilityValueSource::Local)
@@ -1198,11 +1155,11 @@ namespace
             for (const auto* names : { &condition.ParameterAll, &condition.ParameterNone })
                 for (const std::string& name : *names)
                 {
-                    const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
+                    const auto found = std::ranges::find(Declared.Parameters, name, &AuthoredParameter::Key);
                     if (found == Declared.Parameters.end())
                         Report.Error("param_unknown", condition.Key, condition.Path,
                                      std::format("no parameter '{}'", name));
-                    else if (found->Type != AbilityParameterType::Tag)
+                    else if (found->Type != AuthoredParameterType::Tag)
                         Report.Error("param_type", condition.Key, condition.Path,
                                      std::format("'{}' is not a tag parameter", name));
                 }
@@ -1618,13 +1575,6 @@ namespace
         local.Children.push_back(Field(DataFieldKind::String, "name", "Name"));
         local.Children.push_back(Choices("type", "Type", kAbilityLocalTypeNames));
 
-        DataFieldSchema parameter = KeyedRecord("parameter", "Parameter");
-        parameter.Children.push_back(Choices("type", "Type", kAbilityParameterTypeNames));
-        parameter.Children.push_back(
-            Field(DataFieldKind::Float, "default", "Default", "What a grant that does not set a number reads."));
-        parameter.Children.push_back(Field(DataFieldKind::String, "default_text", "Default text",
-                                           "What a grant that does not set a string or tag reads."));
-
         DataFieldSchema effect = Field(DataFieldKind::Record, "effect", "Effect");
         DataFieldSchema effectRef = MakeDataField(DataFieldKind::DataAssetRef, "data", "Effect");
         effectRef.Reference.DataSubtype = "effect.definition";
@@ -1682,7 +1632,7 @@ namespace
             std::move(cancelTags),
             std::move(instances),
             List("locals", "Locals", local, "name"),
-            List("parameters", "Parameters", parameter),
+            AuthoredParametersField("parameters", "Parameters"),
             List("costs", "Costs", cost, "name"),
             std::move(cooldown),
             List("phases", "Phases", phase, "name"),
@@ -1727,30 +1677,13 @@ DataFieldSchema AbilityGrantEntriesSchema(std::string key, std::string label)
     ability.Children.push_back(std::move(reference));
     entry.Children.push_back(std::move(ability));
     entry.Children.push_back(BindingSchema("binding", "Binding"));
-    entry.Children.push_back(AbilityGrantParametersSchema("parameters", "Parameters"));
+    entry.Children.push_back(AuthoredParameterValuesField("parameters", "Parameters"));
     return List(std::move(key), std::move(label), std::move(entry));
 }
 
-bool ParseAbilityGrantParameters(const JsonValue& list, const std::string& path,
-                                 std::vector<AbilityGrantParameter>& out, std::vector<AbilityDiagnostic>& diagnostics)
+std::string AbilityParameterPath(std::size_t index)
 {
-    const std::size_t before = diagnostics.size();
-    std::vector<AssetRef> dependencies;
-    out = Reader(diagnostics, dependencies).GrantParameters(list, {}, path);
-    return diagnostics.size() == before;
-}
-
-DataFieldSchema AbilityGrantParametersSchema(std::string key, std::string label)
-{
-    DataFieldSchema parameter = KeyedRecord("parameter", "Parameter");
-    DataFieldSchema value = MakeDataField(DataFieldKind::Float, "value", "Value");
-    value.Required = false;
-    parameter.Children.push_back(std::move(value));
-    DataFieldSchema text =
-        MakeDataField(DataFieldKind::String, "text", "Text", "A string or tag parameter's value, in place of a number.");
-    text.Required = false;
-    parameter.Children.push_back(std::move(text));
-    return List(std::move(key), std::move(label), std::move(parameter));
+    return std::format("$.data.parameters[{}]", index);
 }
 
 bool CompileAbilityDeclaration(const JsonValue& data,

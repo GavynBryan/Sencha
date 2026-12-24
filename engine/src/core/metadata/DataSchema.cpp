@@ -139,6 +139,14 @@ namespace
     }
 }
 
+const std::string* DataParameterName(const JsonValue& value)
+{
+    if (!value.IsObject() || value.Size() != 1)
+        return nullptr;
+    const JsonValue* key = value.Find("param");
+    return key != nullptr && key->IsString() ? &key->AsString() : nullptr;
+}
+
 bool NormalizeDataValue(const JsonValue* value,
                         const DataFieldSchema& field,
                         std::string_view path,
@@ -174,6 +182,8 @@ bool NormalizeDataValue(const JsonValue* value,
         break;
 
     case DataFieldKind::Int:
+        if (rules.NumbersNameParameters && DataParameterName(*value) != nullptr)
+            break;
         if (!value->IsNumber() || !IsExactInteger(value->AsNumber()))
         {
             AddError(errors, path, "expected an integer a 64-bit value can hold exactly");
@@ -184,6 +194,8 @@ bool NormalizeDataValue(const JsonValue* value,
         break;
 
     case DataFieldKind::Float:
+        if (rules.NumbersNameParameters && DataParameterName(*value) != nullptr)
+            break;
         if (!value->IsNumber())
         {
             AddError(errors, path, "expected number");
@@ -436,6 +448,7 @@ bool ValidateDataAgainstSchema(const JsonValue& value,
     const size_t errorCount = errors.size();
     DataValueRules rules;
     rules.AllowUnknownFields = schema.AllowUnknownFields;
+    rules.NumbersNameParameters = schema.NumbersNameParameters;
     rules.RequireMembers = mode == DataValidationMode::Complete;
     const bool valid = NormalizeDataValue(&value, schema.Root, "$", rules, nullptr, errors);
     return valid && errors.size() == errorCount;

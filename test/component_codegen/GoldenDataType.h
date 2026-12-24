@@ -46,6 +46,10 @@ struct SENCHA_RECORD GoldenTiming
 
 struct SENCHA_RECORD GoldenRegion
 {
+    SENCHA_FIELD("key")
+    SENCHA_STABLE_KEY
+    std::string Key;
+
     SENCHA_FIELD("region")
     SENCHA_GAMEPLAY_TAG
     std::string Region;

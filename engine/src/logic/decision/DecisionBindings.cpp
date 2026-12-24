@@ -180,18 +180,28 @@ void DecisionBindings::WarnIfBlindToHostile(const World& world, EntityId agent, 
                       profile.Profile.Table, tags->GetName(profile.Hostile), tags->GetName(sight->LooksFor));
 }
 
+DecisionBindings::BoundPlace* DecisionBindings::FindPlace(const DecisionOptionPlan& plan)
+{
+    const auto place = std::ranges::find_if(Places, [&](const BoundPlace& bound) {
+        return bound.Path == plan.Position
+            && std::ranges::equal(bound.Evaluation.Get().GivenParameters(), plan.PositionParameters);
+    });
+    return place != Places.end() ? &*place : nullptr;
+}
+
 void DecisionBindings::AddPlaces(const DecisionProfile& profile)
 {
     for (const DecisionOptionPlan& plan : profile.Options)
-        if (!plan.Position.empty() && std::ranges::find(Places, plan.Position, &BoundPlace::Path) == Places.end())
-            Places.push_back(
-                BoundPlace{ .Path = plan.Position, .Evaluation = { plan.Position, kCandidateEvaluationTypeName } });
+        if (!plan.Position.empty() && FindPlace(plan) == nullptr)
+            Places.push_back(BoundPlace{ .Path = plan.Position,
+                                         .Evaluation = { plan.Position, kCandidateEvaluationTypeName,
+                                                         CandidateEvaluationBinding(plan.PositionParameters) } });
 }
 
-const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, std::string_view path)
+const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, const DecisionOptionPlan& plan)
 {
-    const auto place = std::ranges::find(Places, path, &BoundPlace::Path);
-    if (place == Places.end())
+    BoundPlace* place = FindPlace(plan);
+    if (place == nullptr)
         return nullptr;
     Errors.clear();
     const CandidateBindEnvironment environment{ world.TryGetResource<GameplayTagRegistry>(),

@@ -266,6 +266,42 @@ TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
     EXPECT_LE(longest, 9.5f / 60.0f) << "eight in line and one run a tick: a turn comes round within nine ticks";
 }
 
+TEST(DecisionAgents, OptionsSharingAPlaceEachGiveItsParametersTheirOwnValues)
+{
+    DecisionAgentWorld world;
+    world.ActWherePlaced(R"({
+        "parameters": [ { "key": "away", "default": 3 } ],
+        "generators": [ { "generator": "candidates.generator.ring",
+                          "arguments": { "points_per_ring": 1, "outer_radius": { "param": "away" }, "project": false } } ],
+        "selection": { "mode": "best" } })");
+    world.Profile.DecisionSeconds = 0.0f;
+    DecisionOptionPlan& act = world.Profile.Options[0];
+    DecisionOptionPlan& idle = world.Profile.Options[1];
+    idle.Position = act.Position;
+    act.PositionParameters = { { .Key = "away", .Value = 6.0 } };
+    const EntityId agent = world.Agent();
+    const auto away = [&] {
+        world.Step(3);
+        EXPECT_TRUE(world.StateOf(agent).HasDestination) << world.Agents->Describe(agent);
+        return world.StateOf(agent).Destination.Magnitude();
+    };
+    EXPECT_NEAR(away(), 6.0f, 1e-3f);
+    world.Mood.Eager = 0.0f;
+    EXPECT_NEAR(away(), 3.0f, 1e-3f) << "the option that gives none has the default";
+}
+
+TEST(DecisionAgents, AParameterThePlaceDoesNotDeclareIsReportedWithThePlace)
+{
+    DecisionAgentWorld world;
+    world.ActWherePlaced();
+    world.Profile.Options[0].PositionParameters = { { .Key = "away", .Value = 6.0 } };
+    const EntityId agent = world.Agent();
+    world.Step(3);
+    EXPECT_FALSE(world.StateOf(agent).HasDestination);
+    EXPECT_EQ(world.Log.Count("Decision place 'asset://data/test/here.sdata' did not bind: parameter 'away' is not declared"),
+              1u);
+}
+
 TEST(DecisionAgents, ATickStartsFewerPlaceRunsTheMoreEachOneWeighs)
 {
     const auto runsInOneTick = [](std::string_view evaluation, std::uint32_t allowed) {

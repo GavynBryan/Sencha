@@ -145,6 +145,27 @@ against each operation's own schema when the asset loads.
 - A Scalar measure needs a scoring curve; UnitInterval measures score their value directly unless a curve is given.
 - `"unmeasured": { "score": s }` keeps candidates whose value could not be measured. They score `s`, or pass a Require. Without it they are rejected.
 
+### Parameters
+
+One evaluation can serve several users that differ only in numbers. It declares
+`parameters`, and `{ "param": key }` stands for one in any number of the form or in
+any operation argument (`docs/gameplay/authored-api.md`, "Parameters"):
+
+```json
+"parameters": [{ "key": "least_turn", "default": 0 }, { "key": "hidden_route_weight", "default": 0 }],
+"criteria": [{ "measure": "candidates.measure.facing", "arguments": { "slot": "bearing" },
+               "require": { "min": { "param": "least_turn" } } }]
+```
+
+A `CandidateEvaluationBinding` is built with the values its user gives; an
+enemy's option gives them as `position_parameters`. They are filled in when the
+evaluation is compiled, never during a run, and a binding that gives values
+compiles its own copy when it binds. An error about a step ends with the parameters
+that set it: `criterion 4 'candidates.measure.facing' (set by 'least_turn')`.
+
+- A score whose `weight` is 0 is left out, so a parameter that defaults to 0 turns a criterion off at no cost.
+- An evaluation declares at most 16 parameters (`kMaxCandidateParameters`). One with more does not load.
+
 ### Slots
 
 A slot's `query` is an authored query that answers with an entity, a point, a
@@ -249,7 +270,7 @@ other callers need the same geometry.
 - **No hidden order.** Nothing keys on addresses or unordered iteration. Entity candidates sort by id. The reachable set is a sorted array.
 - **Reachable set per limits.** A run builds the reachable set for the radius and cost limit its consumer asks with, and rebuilds it when a later consumer asks with others, so a generator's limits never stand in for a criterion's.
 - **Sizes.** An evaluation holds at most 255 generators and 255 criteria; a generator or rejection index is a byte and 0xFF means not rejected. Compilation refuses more.
-- **Authored numbers.** Radii, spacings and angles must be finite floats. A grid's `radius / spacing`, a ring's `rings` and its `points_per_ring` are each at most 65536. Compilation refuses anything else with the argument named, rather than clamping it.
+- **Authored numbers.** Radii, spacings and angles must be finite floats. A grid's `radius / spacing`, a ring's `rings` and its `points_per_ring` are each at most 65536. Compilation refuses anything else with the argument named, rather than clamping it. A `grid`, or a `reachable` in its grid mode, of more points than `generation_attempts` is refused too, since a run would stop part of the way across it.
 - **No replication.** Results are never replicated. A run belongs wherever its caller has authority. A client may evaluate for presentation, but must not feed the result into authoritative state.
 
 ## Status and trace

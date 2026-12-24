@@ -782,6 +782,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/MixState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/MusicTrack.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/SoundDefinition.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/authored/AuthoredParameters.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraEffectTiming.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraFovScaleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraShakeProfile.h"

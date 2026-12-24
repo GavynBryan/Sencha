@@ -147,6 +147,8 @@ struct DataSchema
     std::string Description;
     DataFieldSchema Root;
     bool AllowUnknownFields = false;
+    // A number may be { "param": "<key>" }, filled in before the value is compiled.
+    bool NumbersNameParameters = false;
 };
 
 struct DataValidationError
@@ -167,9 +169,13 @@ struct DataValidationError
 [[nodiscard]] const DataFieldSchema* FindChild(const DataFieldSchema& parent,
                                                std::string_view key);
 
+// The key `value` names when it is { "param": "<key>" }, otherwise null.
+[[nodiscard]] const std::string* DataParameterName(const JsonValue& value);
+
 struct DataValueRules
 {
     bool AllowUnknownFields = false;
+    bool NumbersNameParameters = false;
     bool RequireMembers = true;
     // An absent member takes its declared default before it is checked.
     bool FillDefaults = false;

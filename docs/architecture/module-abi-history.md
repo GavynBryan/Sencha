@@ -4021,3 +4021,15 @@ the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY`
 (`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
 query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
 authored forms change with no conversion, and both are cooked again; no save or wire format changes.
+
+## v221
+
+**Places take parameters, the way abilities do.** A `candidates.evaluation` may declare `parameters`, and
+`DecisionOptionPlan::PositionParameters` (`position_parameters`) gives them values. `AbilityParameterDecl`,
+`AbilityParameterType` and `AbilityGrantParameter` become `AuthoredParameter`, `AuthoredParameterType` and
+`AuthoredParameterValue` (`authored/AuthoredParameters.h`); a given number is now a `std::optional<double>`, and `Path` is
+`AbilityParameterPath`. `ParseAbilityGrantParameters` and `AbilityGrantParametersSchema` become `CheckAndReadAuthoredData`
+and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAuthoredData`. New: `SENCHA_STABLE_KEY`,
+`DataSchema::NumbersNameParameters` and `DataParameterName`. `CandidatePrepareContext` gains `GenerationAttempts`: a grid of
+more points than that no longer compiles, and a score of weight 0 is left out where it was refused. No save, wire, scene or
+cooked format changes.

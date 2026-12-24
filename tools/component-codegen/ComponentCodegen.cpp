@@ -235,12 +235,13 @@ struct EventFieldFacts
     std::string AssetKind;   // SENCHA_ASSET's AssetType enumerator
     std::string DataSubtype; // SENCHA_DATA_ASSET's expression
     bool GameplayTag = false;
+    bool StableKey = false;
     bool Optional = false;
     bool Inline = false;
     bool HasDefault = false;
     unsigned Line = 0;
 
-    bool References() const { return !AssetKind.empty() || !DataSubtype.empty() || GameplayTag; }
+    bool References() const { return !AssetKind.empty() || !DataSubtype.empty() || GameplayTag || StableKey; }
 };
 
 struct EventFacts
@@ -657,7 +658,7 @@ private:
     {
         return text.starts_with("sencha.min=") || text.starts_with("sencha.max=") || text.starts_with("sencha.range=")
             || text.starts_with("sencha.units=") || text.starts_with("sencha.step=") || text == "sencha.gameplay_tag"
-            || text == "sencha.inline";
+            || text == "sencha.stable_key" || text == "sencha.inline";
     }
 
     // A member refers to one asset in one way; a second binding is a mistake,
@@ -746,6 +747,7 @@ private:
         else if (Split(text, "sencha.asset=", value))        { out.AssetKind = value; ++marks.References; }
         else if (Split(text, "sencha.data_asset=", value))   { out.DataSubtype = value; ++marks.References; }
         else if (text == "sencha.gameplay_tag")              { out.GameplayTag = true; ++marks.References; }
+        else if (text == "sencha.stable_key")                { out.StableKey = true; ++marks.References; }
         else if (text == "sencha.optional")                  out.Optional = true;
         else if (text == "sencha.inline")                    { out.Inline = true; marks.Tagged = true; }
         else if (Split(text, "sencha.range=", value))
@@ -773,8 +775,8 @@ private:
                   member + " is SENCHA_INLINE and carries a field's annotations; its own fields carry them");
         }
         if (marks.References > 1)
-            Error(field->getLocation(), member + " names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET and "
-                                                 "SENCHA_GAMEPLAY_TAG");
+            Error(field->getLocation(), member + " names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, "
+                                                 "SENCHA_GAMEPLAY_TAG and SENCHA_STABLE_KEY");
         if (marks.Range && out.Max.empty())
             Error(field->getLocation(), member + " has a SENCHA_RANGE without a maximum");
         if (marks.Range && marks.Bounds != 0)
@@ -783,8 +785,8 @@ private:
         if (marks.References != 0 && !IsTextLeaf(field->getType()))
         {
             Error(field->getLocation(),
-                  member + " names an asset, a data asset or a gameplay tag but has type "
-                      + TypeName(field->getType()) + "; a reference is held as std::string, or a list or "
+                  member + " names an asset, a data asset, a gameplay tag or a stable key but has type "
+                      + TypeName(field->getType()) + "; a name is held as std::string, or a list or "
                       "optional of it");
         }
     }
@@ -2057,7 +2059,7 @@ void EmitRecordMemberAsserts(std::ostream& out, const RecordFacts& record, const
     if (field.References())
     {
         EmitBoundAssert(out, "IsAuthoredDataText<" + field.Type + ">()", where,
-                        what + " names an asset, a data asset or a tag, so it is held as std::string");
+                        what + " names an asset, a data asset, a tag or a key, so it is held as std::string");
     }
     if (!field.Min.empty() && !field.Max.empty())
     {
@@ -2094,6 +2096,11 @@ void EmitRecordMemberReference(std::ostream& out, const EventFieldFacts& field)
     if (field.GameplayTag)
     {
         out << "            leaf.Kind = DataFieldKind::GameplayTag;\n";
+        return;
+    }
+    if (field.StableKey)
+    {
+        out << "            leaf.Kind = DataFieldKind::StableKey;\n";
         return;
     }
     if (!field.AssetKind.empty())

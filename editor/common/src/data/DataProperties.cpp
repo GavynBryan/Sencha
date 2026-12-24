@@ -290,6 +290,14 @@ public:
         }
         else if (field.Kind == DataFieldKind::Array)
             Elements(node, value, field, path);
+        else if (const std::string* parameter = field.Kind == DataFieldKind::Int || field.Kind == DataFieldKind::Float
+                                                    ? DataParameterName(value)
+                                                    : nullptr)
+        {
+            node.Descriptor.Kind = PropertyKind::Text;
+            node.Descriptor.ReadOnly = true;
+            node.Value = std::format("parameter '{}'", *parameter);
+        }
         else
         {
             node.Value = Text(value, field);

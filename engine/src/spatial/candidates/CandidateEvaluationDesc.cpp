@@ -1,5 +1,7 @@
 #include <spatial/candidates/CandidateEvaluationDesc.h>
 
+#include <authored/AuthoredDataRead.h>
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -51,6 +53,21 @@ namespace
         return false;
     }
 
+    // "criterion 3 'candidates.measure.facing' (set by 'min_angle')": what an error about a step starts with.
+    [[nodiscard]] std::string StepSubject(std::string_view kind, std::string_view list, std::size_t index,
+                                          std::string_view operation, std::span<const AuthoredParameterUse> uses)
+    {
+        return std::format("{} {} '{}'{}", kind, index, operation,
+                           AuthoredParametersSettingText(uses, std::format("$.{}[{}]", list, index)));
+    }
+
+    // A score that weighs nothing is how a parameter leaves a criterion out.
+    [[nodiscard]] bool WeighsNothing(const JsonValue& criterion)
+    {
+        const JsonValue* score = criterion.Find("score");
+        return score != nullptr && score->NumberOr("weight", 1.0) == 0.0;
+    }
+
     [[nodiscard]] std::uint32_t CriterionRank(const CandidateCriterion& criterion)
     {
         return static_cast<std::uint32_t>(criterion.Cost) * 2u
@@ -96,6 +113,7 @@ namespace
     bool CompileGenerators(const JsonValue& data,
                            const CandidateCatalogs& catalogs,
                            const CandidatePrepareContext& context,
+                           std::span<const AuthoredParameterUse> uses,
                            CandidateEvaluationDesc& out,
                            std::vector<std::string>& errors)
     {
@@ -115,7 +133,7 @@ namespace
         {
             const JsonValue& step = generators->AsArray()[index];
             const std::string& name = step.Find("generator")->AsString();
-            const std::string subject = std::format("generator {} '{}'", index, name);
+            const std::string subject = StepSubject("generator", "generators", index, name, uses);
             const CandidateGeneratorHandle handle = catalogs.Generators().Resolve(name);
             if (!handle.IsValid())
             {
@@ -145,6 +163,7 @@ namespace
     bool CompileCriteria(const JsonValue& data,
                          const CandidateCatalogs& catalogs,
                          const CandidatePrepareContext& context,
+                         std::span<const AuthoredParameterUse> uses,
                          CandidateEvaluationDesc& out,
                          std::vector<std::string>& errors)
     {
@@ -161,7 +180,7 @@ namespace
         {
             const JsonValue& step = criteria->AsArray()[index];
             const std::string& name = step.Find("measure")->AsString();
-            const std::string subject = std::format("criterion {} '{}'", index, name);
+            const std::string subject = StepSubject("criterion", "criteria", index, name, uses);
             const CandidateMeasureHandle handle = catalogs.Measures().Resolve(name);
             if (!handle.IsValid())
             {
@@ -176,6 +195,8 @@ namespace
                 ok = false;
                 continue;
             }
+            if (WeighsNothing(step))
+                continue;
 
             CandidateCriterion criterion;
             criterion.Operation = name;
@@ -242,6 +263,38 @@ namespace
         budgets.GenerationAttempts = CountOr(*limits, "generation_attempts", budgets.GenerationAttempts);
     }
 
+    // Checks `data` as authored, then again with its parameters filled in, where a number must be a number.
+    bool FillParameters(const JsonValue& data, std::span<const AuthoredParameterValue> given,
+                        std::vector<AuthoredParameter>& declared, AuthoredParameterFill& filled,
+                        std::vector<std::string>& errors)
+    {
+        DataSchema schema = MakeCandidateEvaluationSchema();
+        std::vector<DataValidationError> problems;
+        if (!ValidateDataAgainstSchema(data, schema, problems))
+        {
+            errors.push_back(FormatDataValidationErrors(problems));
+            return false;
+        }
+        if (const JsonValue* parameters = data.Find("parameters"))
+        {
+            std::string problem;
+            if (!CheckAndReadAuthoredData(*parameters, declared, problem, "$.parameters"))
+            {
+                errors.push_back(std::move(problem));
+                return false;
+            }
+        }
+        if (!FillAuthoredParameters(data, declared, given, filled, errors))
+            return false;
+        schema.NumbersNameParameters = false;
+        if (ValidateDataAgainstSchema(filled.Document, schema, problems))
+            return true;
+        for (DataValidationError& problem : problems)
+            problem.Message += AuthoredParametersSettingText(filled.Uses, problem.Path);
+        errors.push_back(FormatDataValidationErrors(problems));
+        return false;
+    }
+
     [[nodiscard]] DataFieldSchema OpenRecord(std::string key, std::string displayName)
     {
         DataFieldSchema field = MakeDataField(DataFieldKind::Record, std::move(key), std::move(displayName));
@@ -262,31 +315,28 @@ namespace
 bool CompileCandidateEvaluationDesc(const JsonValue& data,
                                     const CandidateCatalogs& catalogs,
                                     CandidateEvaluationDesc& out,
-                                    std::vector<std::string>& errors)
+                                    std::vector<std::string>& errors,
+                                    std::span<const AuthoredParameterValue> given)
 {
-    std::vector<DataValidationError> problems;
-    if (!ValidateDataAgainstSchema(data, MakeCandidateEvaluationSchema(), problems))
-    {
-        errors.push_back(FormatDataValidationErrors(problems));
-        return false;
-    }
-
     out = CandidateEvaluationDesc{};
-    const JsonValue* name = data.Find("name");
-    out.Name = name != nullptr ? name->AsString() : std::string{};
+    AuthoredParameterFill filled;
+    if (!FillParameters(data, given, out.Parameters, filled, errors))
+        return false;
+    out.Authored = std::make_shared<const JsonValue>(data);
+    const JsonValue& document = filled.Document;
+    out.Name = document.Find("name") != nullptr ? document.Find("name")->AsString() : std::string{};
 
-    bool ok = CompileSlots(data, out, errors);
+    bool ok = CompileSlots(document, out, errors);
     std::vector<std::string> slotNames;
     slotNames.reserve(out.Slots.size());
     for (const CandidateSlotDesc& slot : out.Slots)
         slotNames.push_back(slot.Name);
-    const CandidatePrepareContext context{ slotNames };
+    CompileBudgets(document, out);
+    const CandidatePrepareContext context{ slotNames, out.Budgets.GenerationAttempts };
 
-    ok = CompileGenerators(data, catalogs, context, out, errors) && ok;
-    ok = CompileCriteria(data, catalogs, context, out, errors) && ok;
-    ok = CompileSelection(data, out, errors) && ok;
-    CompileBudgets(data, out);
-    return ok;
+    ok = CompileGenerators(document, catalogs, context, filled.Uses, out, errors) && ok;
+    ok = CompileCriteria(document, catalogs, context, filled.Uses, out, errors) && ok;
+    return CompileSelection(document, out, errors) && ok;
 }
 
 DataSchema MakeCandidateEvaluationSchema()
@@ -338,6 +388,9 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema root;
     root.Kind = DataFieldKind::Record;
     root.Children.push_back(MakeOptionalDataField(DataFieldKind::String, "name", "Name"));
+    DataFieldSchema parameters = AuthoredParametersField("parameters", "Parameters");
+    parameters.MaxElements = kMaxCandidateParameters;
+    root.Children.push_back(std::move(parameters));
     root.Children.push_back(ArrayOf("slots", "Slots", std::move(slot)));
     DataFieldSchema generators = ArrayOf("generators", "Generators", std::move(generator));
     generators.Required = true;
@@ -352,5 +405,6 @@ DataSchema MakeCandidateEvaluationSchema()
     schema.Description = "Which places or entities qualify for a question, and how they rank.";
     schema.Root = std::move(root);
     schema.AllowUnknownFields = true;
+    schema.NumbersNameParameters = true;
     return schema;
 }

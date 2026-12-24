@@ -443,3 +443,28 @@ TEST_F(DataPropertiesTest, AnOptionalMemberIsTakenBackToItsDefaultByTheCrossOnIt
     Sources.Undo();
     EXPECT_NE(Find("$.data.derived"), nullptr);
 }
+
+TEST_F(DataPropertiesTest, ANumberTakenFromAParameterIsShownByTheParametersNameAndNotTyped)
+{
+    std::filesystem::create_directories(Root / "data");
+    std::ofstream(Root / "data" / "ring.sdata")
+        << R"({ "type": "candidates.evaluation", "version": 1, "data": {)"
+        << R"( "parameters": [ { "key": "nearest", "default": 3 } ],)"
+        << R"( "generators": [ { "generator": "candidates.generator.ring", "arguments": { "outer_radius": 5 } } ],)"
+        << R"( "criteria": [ { "measure": "candidates.measure.distance", "require": { "min": { "param": "nearest" }, "max": 9 } } ] } })";
+    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    DataDocumentSet places(Store, DataDocumentSetConfig{ .ContentRoot = Root, .Subtypes = { "candidates.evaluation" } });
+    std::string error;
+    ASSERT_NE(places.OpenOrFocus("asset://data/ring.sdata", error), nullptr) << error;
+    DataProperties properties(places, [&places] { return places.Active(); });
+
+    const std::vector<PropertyNode> nodes = properties.Nodes();
+    const PropertyNode* least = Within(nodes, "$.data.criteria[0].require.min");
+    ASSERT_NE(least, nullptr);
+    EXPECT_EQ(least->Value, "parameter 'nearest'");
+    EXPECT_TRUE(least->Descriptor.ReadOnly);
+    EXPECT_EQ(Within(nodes, "$.data.criteria[0].require.min!"), nullptr);
+    const PropertyNode* most = Within(nodes, "$.data.criteria[0].require.max");
+    ASSERT_NE(most, nullptr);
+    EXPECT_EQ(most->Value, "9");
+}
