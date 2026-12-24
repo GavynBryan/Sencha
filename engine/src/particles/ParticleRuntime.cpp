@@ -137,6 +137,8 @@ void ParticleRuntime::Advance(DataAssetCache& effects, double seconds, const Par
     FindApertures(environment, step, elapsed);
     PlanCollisionRays(environment);
     ContactEffectsLeft = ContactEffectRoom();
+    ContactMarksLeft = Settings.MaxContactMarks;
+    MarksToLeave.clear();
     MoveAhead(step, elapsed, environment);
     StepInstances(step, elapsed, environment);
 
@@ -365,6 +367,7 @@ void ParticleRuntime::Clear()
         (void)Destroy(handle);
     Retiring.clear();
     Requests.clear();
+    MarksToLeave.clear();
 }
 
 std::size_t ParticleRuntime::ActiveEmitters() const
@@ -394,7 +397,7 @@ void ParticleRuntime::Refresh(DataAssetCache& effects)
         {
             slot.Effect = std::move(reloaded);
             slot.Serial = NextEffectSerial++;
-            ResolveContactEffects(effects, slot);
+            ResolveContactAssets(effects, slot);
         }
         Retiring.clear();
         Instances.ForEach([&](ParticleEffectHandle handle, ParticleEffectInstance& instance) {
@@ -530,21 +533,21 @@ std::uint32_t ParticleRuntime::BindEffect(DataAssetCache& effects, DataAssetHand
     slot.Version = effects.GetReloadVersion(asset);
     slot.Users = 0;
     slot.Serial = NextEffectSerial++;
-    ResolveContactEffects(effects, slot);
+    ResolveContactAssets(effects, slot);
     EffectsByAsset.emplace(asset.ToToken(), index);
     return index;
 }
 
-void ParticleRuntime::ResolveContactEffects(DataAssetCache& effects, EffectSlot& slot) const
+void ParticleRuntime::ResolveContactAssets(DataAssetCache& effects, EffectSlot& slot) const
 {
     slot.ContactEffects.fill({});
+    slot.ContactMarks.fill({});
     const std::size_t emitters = std::min(slot.Effect->Emitters.size(), kMaxParticleEmitters);
     for (std::size_t emitter = 0; emitter < emitters; ++emitter)
     {
-        const std::string& path = slot.Effect->Emitters[emitter].Collision.ContactEffect;
-        if (path.empty())
-            continue;
-        const DataAssetHandle handle = effects.Find(path);
+        const ParticleCollisionDefinition& collision = slot.Effect->Emitters[emitter].Collision;
+        slot.ContactMarks[emitter] = effects.Find(collision.ContactMark);
+        const DataAssetHandle handle = effects.Find(collision.ContactEffect);
         const ParticleEffect* played = effects.TryGet<ParticleEffect>(handle, kParticleEffectType);
         // A contact effect ends by itself, as anything vfx.emit plays must.
         if (played != nullptr && !played->Endless)
@@ -579,7 +582,8 @@ std::uint32_t ParticleRuntime::ContactEffectRoom() const
     const std::size_t used = Instances.Size() + Requests.size();
     if (Pool.FreeBlocks() < Pool.BlockCount() / 4 || used + reserved >= Bounds.Effects)
         return 0;
-    return static_cast<std::uint32_t>(std::min<std::size_t>(Settings.MaxContactEffects, Bounds.Effects - reserved - used));
+    return static_cast<std::uint32_t>(std::min<std::size_t>(
+        { Settings.MaxContactEffects, Bounds.Effects - reserved - used, Bounds.SpawnRequests - Requests.size() }));
 }
 
 std::uint32_t ParticleRuntime::RaysHeldFor(const ParticleEffectInstance& instance,

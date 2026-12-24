@@ -14,6 +14,7 @@
 #include <particles/ParticleAnchorPolicy.h>
 #include <particles/ParticleBlockPool.h>
 #include <particles/ParticleEffect.h>
+#include <render/decal_marks/DecalMarkDefinition.h>
 #include <world/WorldGravity.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionIds.h>
@@ -32,6 +33,7 @@ class DataAssetCache;
 class JobSystem;
 class LocalCollisionSets;
 class PhysicsQueries;
+struct ParticleStepContacts;
 
 using ParticleEffectHandle = Handle<struct ParticleEffectInstanceTag>;
 
@@ -61,6 +63,8 @@ struct ParticleSettings
     std::uint32_t MaxCollisionRays = 1024;
     // Contact effects one update may request.
     std::uint32_t MaxContactEffects = 32;
+    // Contact marks one update may leave: half of what may land in a frame (kMostNewDecalPieces).
+    std::uint32_t MaxContactMarks = 32;
     // Lets an anchored instance whose policy says so pause while it cannot be seen.
     bool PauseUnseen = true;
     // Multiplies every effect's far distance; zero turns far emission off.
@@ -161,6 +165,13 @@ struct ParticleSpawnRequest
     std::uint8_t Depth = 0;
 };
 
+// A mark to leave where a particle struck.
+struct ParticleContactMark
+{
+    DataAssetHandle Mark;
+    DecalMarkPlace Place;
+};
+
 // What one update did. Refusals are overload, never authored behaviour; an
 // emitter reaching its own most particles is Capped, which is.
 struct ParticleUpdateStats
@@ -188,6 +199,9 @@ struct ParticleUpdateStats
     // Past MaxContactEffects, kMaxParticleEffectDepth, the spawn request limit, or
     // into the last quarter of the effect instances or particle blocks.
     std::uint32_t RefusedContactEffects = 0;
+    std::uint32_t ContactMarks = 0;
+    // Past MaxContactMarks.
+    std::uint32_t RefusedContactMarks = 0;
     // Anchored instances not stepped this update because they could not be seen.
     std::uint32_t EffectsPaused = 0;
     // Anchored instances emitting their far rate this update.
@@ -472,6 +486,8 @@ public:
     [[nodiscard]] const ParticleBlockPool& Blocks() const { return Pool; }
     [[nodiscard]] const ParticleLimits& Limits() const { return Bounds; }
     [[nodiscard]] const ParticleUpdateStats& LastUpdate() const { return Stats; }
+    // Where the last Advance's particles leave marks, in the order they were stepped.
+    [[nodiscard]] std::span<const ParticleContactMark> ContactMarks() const { return MarksToLeave; }
     void NoteUpdateMilliseconds(double milliseconds) { Stats.UpdateMilliseconds = milliseconds; }
 
     [[nodiscard]] std::uint32_t LiveParticles() const { return Live; }
@@ -493,6 +509,7 @@ private:
         std::uint32_t Serial = 0;
         // Each emitter's contact effect, resolved when the slot takes its definition.
         std::array<DataAssetHandle, kMaxParticleEmitters> ContactEffects{};
+        std::array<DataAssetHandle, kMaxParticleEmitters> ContactMarks{};
     };
 
     // A relocation noted this frame, which Advance consumes.
@@ -526,9 +543,13 @@ private:
     void Attend(const ParticleEnvironment& environment);
     [[nodiscard]] bool MayBeSeen(const ParticleEffectInstance& instance, const ParticleViewer& viewer,
                                  const ParticleEnvironment& environment, bool linkedLive) const;
-    void ResolveContactEffects(DataAssetCache& effects, EffectSlot& slot) const;
+    void ResolveContactAssets(DataAssetCache& effects, EffectSlot& slot) const;
     void PlanCollisionRays(const ParticleEnvironment& environment);
     [[nodiscard]] std::uint32_t ContactEffectRoom() const;
+    // What a colliding emitter's contacts may ask for of what this update has left, and then what they took of it.
+    [[nodiscard]] ParticleStepContacts ContactsOf(const ParticleEffectInstance& instance, std::uint32_t emitter,
+                                                  const ParticleEnvironment& environment);
+    void TakeWhatContactsUsed(const ParticleStepContacts& contacts);
     // The rays a state holding `holding` particles when the rays were planned is
     // promised before any state stepped ahead of it may take them.
     [[nodiscard]] std::uint32_t RaysHeldFor(const ParticleEffectInstance& instance,
@@ -578,6 +599,7 @@ private:
     std::unordered_map<std::uint64_t, std::uint32_t> EffectsByAsset;
     std::unordered_map<EntityId, ParticleEffectHandle, EntityIdHash> Placed;
     std::vector<ParticleSpawnRequest> Requests;
+    std::vector<ParticleContactMark> MarksToLeave;
     std::vector<ParticleEffectHandle> StartedThisFrame;
     std::vector<ParticleEffectHandle> Retiring;
     // Placed this frame after a relocation noted for them; at most one entry an instance.
@@ -608,6 +630,7 @@ private:
     std::uint32_t RaysHeld = 0;
     std::uint32_t RayShare = 0;
     std::uint32_t ContactEffectsLeft = 0;
+    std::uint32_t ContactMarksLeft = 0;
     ParticleUpdateStats Stats;
 
     // An emitter MoveAhead moved this update, which its step then does not move.

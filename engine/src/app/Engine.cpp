@@ -1746,7 +1746,9 @@ int Engine::Run(Game& game)
                                  .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
                                  .Jobs = &Jobs(),
                                  .LocalCollision =
-                                     physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr });
+                                     physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr,
+                                 .Marks = &marks,
+                                 .Materials = &ContentState->Assets().Materials });
         }
     }
     // Every place a game binds has run.

@@ -373,6 +373,8 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleCollisions = update.Collisions;
     stats.ParticleContactEffects = update.ContactEffects;
     stats.ParticleContactEffectsRefused = update.RefusedContactEffects;
+    stats.ParticleContactMarks = update.ContactMarks;
+    stats.ParticleContactMarksRefused = update.RefusedContactMarks;
     stats.ParticleEffectsPaused = update.EffectsPaused;
     stats.ParticleEffectsFar = update.EffectsFar;
     const ParticleRenderFrame& particles = MainView().Particles;

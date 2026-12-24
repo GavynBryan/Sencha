@@ -4185,3 +4185,13 @@ A relayed verb no longer waits for an entity no other machine will ever be told 
 `NetEncodeCosmeticVerb` takes the `VerbDefinition` rather than its name, and `IsReplicated` in `ReplicationSnapshot.h` is the
 one rule for it. `SENCHA_OMIT_UNREPLICATED` (`DataReferenceConstraints::OmitUnreplicated`) marks an argument that is
 left out for such an entity; a verb that names one in any other argument is not sent. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.
+
+## v235
+
+**Particles leave marks.** `ParticleCollisionDefinition` gains `ContactMark`, `ParticleSettings` `MaxContactMarks`,
+`ParticleUpdateStats` and `RenderStats` a count of them and of those refused, and `ParticleRuntime` `ContactMarks`.
+`ParticleSources` gains `Marks` and `Materials`. `ParticleDraw::ContactEffect` is now `Contact`, for it draws for both.
+
+**Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
+`LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
+did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
