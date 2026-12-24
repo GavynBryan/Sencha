@@ -9,7 +9,6 @@
 
 #include <cstddef>
 #include <optional>
-#include <span>
 #include <vector>
 
 struct PhysicsWorldImpl;
@@ -19,8 +18,6 @@ class LinkContactFinder
 public:
     explicit LinkContactFinder(PhysicsWorldImpl& world);
 
-    // For the next step alone.
-    void SetBodiesInOpenings(std::span<const BodyInOpening> bodies);
     // Before the body is destroyed. Wakes what it touched through a link.
     void Forget(PhysicsBodyId body);
 
@@ -66,7 +63,6 @@ private:
     void Report(const Contact& contact) const;
 
     PhysicsWorldImpl& World;
-    std::vector<BodyInOpening> InOpenings;
     std::vector<BodyInOpening> LastInOpenings;
     std::vector<Contact> Contacts;
     std::vector<PhysicsBodyId> GivenMorePasses;

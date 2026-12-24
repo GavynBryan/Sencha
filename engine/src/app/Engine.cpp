@@ -1734,7 +1734,10 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
             RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
-            RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(), Graphics().Frames.GetFramesInFlight());
+            DecalMarks& marks = RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(),
+                                                   Graphics().Frames.GetFramesInFlight());
+            VocabularyBindings->BindDecalMarks(marks, ContentState->Assets().Materials,
+                                               ContentState->Assets().DataAssets, *VerbDispatcherState);
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),

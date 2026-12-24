@@ -1,6 +1,8 @@
 #include <physics/CharacterMover.h>
 
+#include "CharacterBlows.h"
 #include "HitSource.h"
+#include "LinkImageContacts.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
 #include "StaticCollisionFilter.h"
@@ -53,6 +55,18 @@ float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMove
     return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
 }
 
+// The character's velocity is in its own time, and that of what strikes it in the world's.
+JPH::Vec3 TakeBlowsInWorldTime(PhysicsWorldImpl& world, const JPH::CharacterVirtual& character, JPH::Vec3Arg velocity,
+                               const CharacterMoveRequest& request, const JPH::ObjectLayerFilter& layers,
+                               const JPH::BodyFilter& bodies)
+{
+    if (request.TimeScale <= 0.0f)
+        return velocity;
+    return TakeBlows(world, character, velocity * request.TimeScale, request.DeltaSeconds / request.TimeScale, layers,
+                     bodies)
+        / request.TimeScale;
+}
+
 // The least a contact's normal rises to enter the ground's normal: JPH::CharacterVirtual::UpdateSupportingContact.
 // engine/CMakeLists.txt checks the backend still has it.
 constexpr float kLeastRiseAveragedIntoGroundNormal = 0.08f;
@@ -94,23 +108,24 @@ JPH::Plane RoundedBottom(float halfSegment)
 
 struct CharacterMoverImpl
 {
-    CharacterMoverImpl() = default;
+    explicit CharacterMoverImpl(PhysicsWorldImpl& scene)
+        : Scene(&scene)
+        , ImageContacts(scene)
+    {
+    }
     CharacterMoverImpl(const CharacterMoverImpl&) = delete;
     CharacterMoverImpl& operator=(const CharacterMoverImpl&) = delete;
     // The backend removes the character's body with it and tells nobody.
-    ~CharacterMoverImpl()
-    {
-        if (Scene != nullptr)
-            (void)Scene->PairFilters.Forget(Body());
-    }
+    ~CharacterMoverImpl() { (void)Scene->PairFilters.Forget(Body()); }
 
     [[nodiscard]] PhysicsBodyId Body() const
     {
         return Character != nullptr ? FromJph(Character->GetInnerBodyID()) : PhysicsBodyId{};
     }
 
-    PhysicsWorldImpl* Scene = nullptr;
+    PhysicsWorldImpl* Scene;
     JPH::Ref<CapsuleCharacter> Character;
+    LinkImageContacts ImageContacts;
     float StepHeight = 0.35f;
     float GroundSnapDistance = 0.25f;
     Vec3d SensorPosition{};
@@ -120,9 +135,8 @@ struct CharacterMoverImpl
 };
 
 CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& config, const Vec3d& position)
-    : Impl(std::make_unique<CharacterMoverImpl>())
+    : Impl(std::make_unique<CharacterMoverImpl>(world.Internal()))
 {
-    Impl->Scene = &world.Internal();
     Impl->StepHeight = std::max(0.0f, config.StepHeight);
     Impl->GroundSnapDistance = std::max(0.0f, config.GroundSnapDistance);
     Impl->SensorPosition = position;
@@ -137,6 +151,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mInnerBodyLayer = PhysicsObjectLayers::CharacterBody;
     settings->mMaxSlopeAngle = ToRadians(config.SlopeLimitDegrees);
     settings->mMass = config.Mass;
+    settings->mMaxStrength = config.PushStrength;
     settings->mUp = ToJph(config.Up);
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
@@ -173,13 +188,14 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     const JPH::DefaultBroadPhaseLayerFilter broadPhase =
         system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character);
     const StaticCollisionLayerFilter layers(characterLayers, request.StaticCollision);
-    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, Impl->Scene->PairFilters, Impl->Body(),
+    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, *Impl->Scene, Impl->Body(),
                                  FromJphR(character.GetPosition()));
 
-    character.SetUp(ToJph(up));
+    Impl->ImageContacts.ListenTo(character);
     if (std::exchange(Impl->Placed, false))
         character.RefreshContacts(broadPhase, layers, bodies, {}, Impl->Scene->Temp);
-    character.SetLinearVelocity(ToJph(request.Velocity - up * FallOntoSlowedGround(character, request, up, gravity)));
+    const Vec3d wanted = request.Velocity - up * FallOntoSlowedGround(character, request, up, gravity);
+    character.SetLinearVelocity(TakeBlowsInWorldTime(*Impl->Scene, character, ToJph(wanted), request, layers, bodies));
 
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();
@@ -197,6 +213,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
+    Impl->ImageContacts.BeginMove(request.DeltaSeconds);
     character.ExtendedUpdate(
         request.DeltaSeconds,
         ToJph(gravity),
@@ -206,6 +223,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         bodies,
         {},
         Impl->Scene->Temp);
+    Impl->ImageContacts.EndMove(character, ToJph(gravity));
 
     CharacterMoveResult result;
     result.Position = FromJphR(character.GetPosition());

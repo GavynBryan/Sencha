@@ -38,19 +38,17 @@ do the work and delete the entry.
   consumer needs bounded motion-segment observation at the backend movement
   boundary, retaining the same Jolt world and overlap lifecycle.
 
-## Rays that strike the part of a body through an opening
+## What a hit on the far half of a body does to it
 
-- **What:** a body halfway through an aperture has its far half behind the aperture's plane.
-  Moving bodies and characters in the room behind that wall pass through it. Rays, sweeps and
-  overlaps made there strike it, and those made on the far side do not.
-- **Where:** `PhysicsQueries`, through `MetBodyFilter` in
-  `engine/src/physics/StaticCollisionFilter.h`; the rule for bodies is
-  `BodyPairFilters::ReachesThroughItsOpening`.
-- **Impact:** a shot fired behind a thin wall can hit a crate that is halfway through a portal
-  on its other side.
-- **Trigger:** the image of a body on the far side that characters and queries meet
-  (`docs/plans/physics-overhaul.md`, section 6g, "Characters and queries"). The contacts between bodies are built and
-  have no image to strike.
+- **What:** a ray, a sweep or an overlap that strikes the half of a body past a link names the body, with the place
+  and the direction as they are where it was struck. What is done with them takes the body to be there too: a hit
+  region is looked for at the body's own pose and not found, an effect that pushes along `EffectSource::Direction`
+  pushes a body the wrong way when the link turns, and a splash that needs sight looks toward where the body is.
+- **Where:** `ProjectileSystem::Strike` and `ProjectileSystem::Splash` (`engine/src/projectile/ProjectileSystem.cpp`),
+  `HitRegionResolver::Resolve`. `RaycastHit::SticksOutOf` names the end of the link it was struck through, as
+  `CarryReachOf` uses it; sweeps and overlaps do not say it yet.
+- **Impact:** a crate halfway through a portal takes the plain damage of a shot from the far side, and may miss a blast.
+- **Trigger:** the first effect that pushes a dynamic body by its source's direction, or a dynamic body with hit regions.
 
 ## Contacts a link does not make
 
@@ -572,22 +570,30 @@ do the work and delete the entry.
   running it. An actor's own holds die with it, so CTX Charge and every Stage 10
   ability are covered; the first ability that poses another entity is not.
 
-## Dilated characters meeting characters, and bodies striking them
+## Bodies that go on pushing a dilated character
+
+- **What:** the backend compares a body's velocity, which is in the world's time, with
+  the character's, which is in its own. A blow is settled in the world's time
+  (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
+  moves it at 5 m/s of its own time: 10 m/s at twice the speed.
+- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
+  one too slowly. Standing on what moves is right: locomotion scales that itself.
+- **Trigger:** the first content that hastens a character near loose bodies. The listener
+  every character already may have can give the backend each body's velocity in the
+  character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
+  turned back.
+
+## Dilated characters meeting characters
 
 - **What:** the AbilityKit plan's actor-time interactions include two characters at
-  different scales colliding and an undilated body striking a dilated character
-  (`CharactersAtDifferentScalesCollideConsistently`,
-  `BodyStrikingADilatedCharacterUsesSimulationRate`). Neither happens at any scale
-  today: the character mover sets up no character-versus-character collision, and
-  a character's inner body is on `CharacterBody`, a layer queries strike and that
-  pairs with nothing, so characters pass through each other and rigid bodies pass
-  through characters.
+  different scales colliding (`CharactersAtDifferentScalesCollideConsistently`). It does
+  not happen at any scale today: the character mover sets up no
+  character-versus-character collision, so characters pass through each other.
 - **Where:** `engine/src/physics/CharacterMover.cpp` (`CharacterMover::Move`, the
   `CharacterVirtual` settings) and `test/runtime/ActorTimeInteractionTests.cpp`.
-- **Trigger:** a character's body taking part in contacts (pairing
-  `CharacterBody` with `Moving`) or character-versus-character collision; the two
-  tests are written with that change, against dilated characters as well as
-  undilated ones.
+- **Trigger:** character-versus-character collision (physics overhaul, step 4b); the
+  test is written with that change, against dilated characters as well as undilated ones.
 
 ## Ending an ability on an authored event
 
@@ -3491,6 +3497,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `FindMeshesOfTarget` and `IsInsideSkinnedMesh` (`engine/src/render/decal_marks/MarkReceivers.cpp`). `MeshTriangles` keeps no joints.
 - **Consumer:** blood or damage on a body.
 - **Trigger:** the first game that wants it.
+
+## Exact marks, on other machines, on spinning or very fast things
+
+- **What:** a mark crosses the network as the point struck in the world, and another machine puts it on the nearest point of its own
+  copy of the target that faces the same way. That copy stands where the last snapshots put it, so on something that spins, or
+  moves metres between two of them, the mark may be on another face than the shooter's, or be left out when it is more
+  than a metre off. Sending the hit relative to the target would make it exact.
+- **Where:** `DecalMarkOperations::Place` (`engine/src/render/decal_marks/DecalMarkVerbs.cpp`), and `Point` and `Normal` of the
+  cue's occurrence; the nearest point is found in `MarkReceivers.cpp`.
+- **Consumer:** a multiplayer game where players shoot at such things.
+- **Trigger:** the first such game.
 
 ## Marks that survive their zone unloading, or a save
 

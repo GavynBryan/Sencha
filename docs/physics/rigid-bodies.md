@@ -537,7 +537,7 @@ the same `StaticCollisionSource` a character's move and a query name.
 - **At a set** a body meets that set, and neither the level's static bodies nor any other
   set. A source that names no set, or a body that is not one, meets no static geometry at
   all. Moving bodies, characters, queries and sensors meet the body as before, but for the
-  part of it behind the set's `BodyDesc::Opening`.
+  part of it behind the set's `BodyDesc::Opening`, which only a sensor meets.
 - **At once.** A change acts in the next step, whether the body is moving, at rest or
   asleep, because it wakes the body. Asking for what already holds wakes nothing. The
   contact with what it stood on ends and one with what it now stands on begins.
@@ -567,7 +567,8 @@ A body halfway through an opening is in one room, and what sticks out is in the 
 is in its local collision set. What moves on the far side it meets through a `LinkContact`
 (`engine/src/physics/LinkContact.h`): one constraint between the two real bodies, solved with everything else that
 touches either, so a stack across a link settles, sleeps and wakes as one in a room does. There is no copy of the body
-on the far side. A copy would pass its impulses on a step late, and a stack gains energy from that.
+on the far side for the solver. A copy would pass its impulses on a step late, and a stack gains energy from that.
+Characters and queries, which the solver does not move, meet an image ("Images through a link").
 
 **The constraint.** The first body is carried through the link's mapping to where the second is, and the two are held
 apart there. An impulse along the normal on the second is the opposite one, turned back through the link, on the
@@ -638,6 +639,95 @@ So a contact through a link costs about 2.5 microseconds a step. Each figure is 
 pinned core, on a machine busy with builds; the slowest were 1.8 times as long.
 `docs/physics/benchmarks/link-contacts.json` is one run of `BodyCrossingBench.Generate` (`docs/zone/links.md`,
 "Bodies").
+
+## Blows on a character
+
+A body that moves into a character and the character exchange momentum as two objects of their masses do, without bounce
+(`engine/src/physics/CharacterBlows.h`). A thrown can hardly moves anyone and stops; a car takes them along.
+
+`CharacterMover::Move` looks before it moves for each body near the capsule that reaches it within the tick, and settles
+the blow there and then. The body is slowed, and the character sets off with the rest as part of its own velocity. So
+the move that follows meets a body that already has the speed the two share, and locomotion wears the knock off as it
+does any speed.
+
+- **Only what the body brings.** What a character walks into is a push, as before, within
+  `CharacterController::PushStrength`. Both are measured from what the character stands on, so a lift or a cart drives
+  it into a crate with more than its own strength.
+- **What the character stands on** carries it and strikes no blow. Anything else that meets its feet does.
+- **One that cannot give way** takes the part of the blow that it can. The ground under it and a wall behind it hold it,
+  by the contacts of its last move, and `SlideAlongPlanes` gives what they leave. So a crate that lands on a head stops
+  there. The blow takes in what gravity adds in the next step, so a crate that rests on a head does not sink in, and a
+  lift can take both up.
+- **Overlap.** A body can be some way inside the capsule when the character looks, as a step does not stop bodies at
+  characters. The two are moved apart by mass as well, or the body alone where another is on the character's far side.
+  It goes back the way it came in the last step, so it is not put into anything. Its entity's transform shows that after
+  the next step.
+- **Through a link** it is the same blow. `BodyAsMet` turns what is asked of an image, and what is done to it, to the
+  body.
+- **A character with a time of its own** is struck in the world's time (`CharacterMoveRequest::TimeScale`). What goes on
+  pushing it after the blow does so at the wrong speed (`docs/deferred.md`, "Bodies that go on pushing a dilated
+  character").
+
+`PhysicsWorld::CharacterBlows` lists who was struck, by what, where and with what impulse, until the next step. One that
+rests or leans on a character gives a small one each tick. The engine makes no damage of it.
+
+**Cost.** A character looks for moving bodies once more in a move, which adds 0.03 microseconds with none near and about
+0.55 with one against it; a move costs 0.5 to 0.9 without. With every body asleep it does not look. Medians of 200
+characters, optimized, on one pinned core.
+
+**Limits.** A blow is settled in the tick in which the two would meet, so a fast body stops up to 10 cm short of one who
+cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
+looked for once a tick.
+
+## Images through a link
+
+A character and a query look for bodies in one place, so a body that reaches behind its opening has an image where the
+link puts it (`engine/src/physics/LinkImages.h`): a kinematic body with the same shape, channels and entity. It is in an
+object layer of its own, `LinkImage`, that nothing but characters and queries meets. The solver, sensors and the wheels
+of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out.
+
+**When there is one.** At the end of each step, for each body of `SetBodiesInOpenings` whose bounds reach behind its
+opening. It is moved whenever its body is, and removed when the body no longer reaches through or goes. A body that
+crosses gets a new image on the side it left (`PhysicsWorld::BodyCameThrough`), before anything moves or looks again.
+
+**What is there.** The half of a body behind its own opening is on the other side of the link, and so is the half of an
+image behind the far end. `OpeningThatCuts` (`StaticCollisionFilter.h`) gives the plane, and each asks in its own way:
+
+- **A character** meets a body or an image unless its own centre is behind that plane. So it never meets both halves
+  from one side, and one behind a wall walks where the half would be.
+- **A ray** passes over a hit behind the plane, before it can hide what is farther on. One that comes from behind the
+  plane is cast on from where it passes the plane, and may strike the half in front there.
+- **A sweep** that first touches a body behind the plane is cast again at a box around the part in front, so a wide one
+  still meets that part. The box is square to the opening, so a tilted body may be met a little early.
+- **An overlap** that touches a body behind the plane also counts when the two overlap in front of it. That is judged
+  by the same kind of box around the part of each in front.
+- A query that stands in the same opening, because its source names the same set, meets the body on both sides.
+
+A hit on an image names the body's entity and surface. The place and the normal are where it was struck.
+`RaycastHit::SticksOutOf` names the end of the link it sticks out of, for whoever then has to find the body.
+
+**Pushing it.** An image has no velocity and never wakes. `LinkImageContacts`, a listener on the character, answers for
+it: the character feels the body's velocity turned through the link, so it rides the body, and its push and its weight
+go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
+within the character's strength, once for each part it touches in a move.
+
+**Capacity.** An image is one of the backend's `MaxBodies`. With none left the body has no image, so characters and
+queries pass its far half, and each step that lacks one counts in `GetCapacityFailures`.
+
+**Cost.** With nothing behind an opening there is no image, no search and no listener. Otherwise a step moves each image,
+which adds about a quarter of a microsecond for each. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
+table above, with images and with them taken out:
+
+| Pairs | Clear, without | Clear, with | Touching, without | Touching, with |
+|---|---|---|---|---|
+| none | 0.0010 | 0.0010 | 0.0010 | 0.0010 |
+| 1 | 0.0028 | 0.0030 | 0.0060 | 0.0062 |
+| 20 | 0.013 | 0.018 | 0.075 | 0.080 |
+
+Each figure is in ms, the fastest median of five runs on one pinned core; the slowest were within 3%. They were taken in
+one sitting, so they compare with each other and not with the table above. `docs/physics/benchmarks/link-images.json` is
+one of the runs with images. A query pays more while any body has an image: a ray then takes the backend's collector and
+not its single-hit cast, which was not measured.
 
 ## Collision channels
 

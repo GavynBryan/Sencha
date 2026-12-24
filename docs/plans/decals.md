@@ -349,7 +349,7 @@ a decal on one does too. **Removes:** the collider's and the world dock's own co
 **Measured:** 0.15 ms of CPU and 0.08 ms of GPU for 768 pieces in the main view, so pieces are not gathered into shared draws and
 opacity stays with the instance. The table, and the cost through portals, is in `docs/renderer/constraints.md`, "Marks".
 
-### D8. Marks from play
+### D8. Marks from play (built)
 
 - `decal.place(mark, point, normal, target, seed, scale)`, a cosmetic verb beside `vfx.emit`,
   with `target` optional as `audio.play` has it. A surface row of a cue names it, which is how
@@ -363,6 +363,19 @@ opacity stays with the instance. The table, and the cost through portals, is in 
 - **Tests:** a crate moving at 5 m/s, on the shooter's machine and on another; a wall behind a
   crate stays clean; a hit on the level, relayed; a sound on an entity that is never
   replicated is heard on both machines; a machine that presents nothing.
+
+**As built, these things differ from the text above, or were left open by it:**
+
+1. **The relay's encoder takes the verb's definition,** not its name, as only the definition says which arguments may be left out.
+   The bytes sent are the same: "none" already had a code. An argument is left out only where it is declared
+   `SENCHA_OMIT_UNREPLICATED`, because for the camera's verbs no entity means every view.
+2. **A full queue of marks is a refusal with a reason,** `too_many_waiting`, beside `not_a_mark` and `not_a_decal_material`, and the
+   console command says the same words. So `LeaveDecalMark` takes the asset's path and finds the definition itself.
+3. **A seed of 0 picks by the point struck,** so a response, which has no seed to give, does not leave the same picture every time.
+4. **A mark on another machine starts its life when it lands there,** not when the shot struck. The relay presents nothing older than a
+   second, and a verb is not told its age.
+5. **Finite checks:** the copies for a `Vec2d`, `Vec3d` and `Quatf` went to `math/IsFinite.h`. Those for a `Vec4`, a matrix and
+   a box each have one user and stay with it.
 
 ### D9. Marks from particles
 

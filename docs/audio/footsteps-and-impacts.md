@@ -89,6 +89,9 @@ A projectile's `impact_cue` and an ability's `cue` at a hit need only their
 `by_surface` rows: the machine presenting one looks for the surface where it happened. A surface that has gone by then, and a character's body, which is made of nothing in particular, are
 answered by the row with no `surface`.
 
+A row can leave a mark as well, a hole in stone and a dent in metal, with `decal.place`
+([decals.md](../renderer/decals.md#marks-from-play)).
+
 ## What is not there yet
 
 A player hears their own steps, and those of every character their machine simulates. A client does not hear other players,

@@ -13,7 +13,8 @@
 
 // Object layers: one per CollisionLayer, same ordinal so conversion is a cast, then
 // CharacterBody, which a character carries for queries to strike and pairs with nothing,
-// and MovingAtLocalCollision, a Moving body that meets sets in place of Static.
+// MovingAtLocalCollision, a Moving body that meets sets in place of Static, and LinkImage,
+// which characters and queries alone meet (LinkImages.h).
 namespace PhysicsObjectLayers
 {
     static constexpr JPH::ObjectLayer Static = 0;
@@ -23,12 +24,19 @@ namespace PhysicsObjectLayers
     static constexpr JPH::ObjectLayer LocalCollision = 4;
     static constexpr JPH::ObjectLayer CharacterBody = 5;
     static constexpr JPH::ObjectLayer MovingAtLocalCollision = 6;
-    static constexpr JPH::ObjectLayer Count = 7;
+    static constexpr JPH::ObjectLayer LinkImage = 7;
+    static constexpr JPH::ObjectLayer Count = 8;
 }
 
 constexpr bool IsMovingLayer(JPH::ObjectLayer layer)
 {
     return layer == PhysicsObjectLayers::Moving || layer == PhysicsObjectLayers::MovingAtLocalCollision;
+}
+
+// Of a body that moving bodies pass through, there for characters or queries alone.
+constexpr bool IsPassedByMovingBodies(JPH::ObjectLayer layer)
+{
+    return layer == PhysicsObjectLayers::CharacterBody || layer == PhysicsObjectLayers::LinkImage;
 }
 
 class MovingLayersOnly final : public JPH::ObjectLayerFilter
@@ -59,19 +67,32 @@ constexpr bool LayersPair(JPH::ObjectLayer a, JPH::ObjectLayer b)
     case PhysicsObjectLayers::Static:
         return b == PhysicsObjectLayers::Moving || b == PhysicsObjectLayers::Character;
     case PhysicsObjectLayers::Moving:
-        return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::LocalCollision;
+        return !IsPassedByMovingBodies(b) && b != PhysicsObjectLayers::LocalCollision;
     case PhysicsObjectLayers::Character:
-        return b == PhysicsObjectLayers::Static || IsMovingLayer(b) || b == PhysicsObjectLayers::Trigger;
+        return b == PhysicsObjectLayers::Static || IsMovingLayer(b) || b == PhysicsObjectLayers::Trigger
+            || b == PhysicsObjectLayers::LinkImage;
     case PhysicsObjectLayers::Trigger:
         return IsMovingLayer(b) || b == PhysicsObjectLayers::Character;
     case PhysicsObjectLayers::LocalCollision:
         return b == PhysicsObjectLayers::MovingAtLocalCollision;
     case PhysicsObjectLayers::MovingAtLocalCollision:
-        return b != PhysicsObjectLayers::CharacterBody && b != PhysicsObjectLayers::Static;
+        return !IsPassedByMovingBodies(b) && b != PhysicsObjectLayers::Static;
+    case PhysicsObjectLayers::LinkImage:
+        return b == PhysicsObjectLayers::Character;
     default:
         return false;
     }
 }
+
+consteval bool OnlyCharactersMeetLinkImages()
+{
+    for (JPH::ObjectLayer layer = 0; layer < PhysicsObjectLayers::Count; ++layer)
+        if (LayersPair(layer, PhysicsObjectLayers::LinkImage) != (layer == PhysicsObjectLayers::Character)
+            || LayersPair(PhysicsObjectLayers::LinkImage, layer) != (layer == PhysicsObjectLayers::Character))
+            return false;
+    return true;
+}
+static_assert(OnlyCharactersMeetLinkImages(), "the solver, the sensors and the wheels of vehicles must not meet one");
 
 class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter
 {
@@ -95,6 +116,7 @@ inline constexpr LayerDefault kLayerDefaults[] = {
     { PhysicsObjectLayers::LocalCollision, kWorldCollision },
     { PhysicsObjectLayers::CharacterBody, kCharacterCollision },
     { PhysicsObjectLayers::MovingAtLocalCollision, kPropCollision },
+    { PhysicsObjectLayers::LinkImage, kPropCollision },
 };
 
 consteval bool DefaultsCoverEveryLayer()
@@ -136,6 +158,7 @@ public:
         case PhysicsObjectLayers::MovingAtLocalCollision:
         case PhysicsObjectLayers::Character:
         case PhysicsObjectLayers::CharacterBody:
+        case PhysicsObjectLayers::LinkImage:
             return PhysicsBroadPhaseLayers::Moving;
         default:
             return PhysicsBroadPhaseLayers::NonMoving;

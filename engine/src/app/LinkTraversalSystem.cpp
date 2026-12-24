@@ -98,7 +98,8 @@ namespace
         if (bodies == nullptr)
             return;
         if (physics != nullptr)
-            result.Info(std::format("{} contacts through a link", physics->LinkContactCount()));
+            result.Info(std::format("{} contacts through a link, {} bodies reach through one",
+                                    physics->LinkContactCount(), physics->LinkImageCount()));
         const auto standing =
             std::ranges::count_if(bodies->Sweeps(), [](const BodySweep& sweep) { return sweep.At.has_value(); });
         result.Info(std::format("bodies: {} in an opening, {} crossed, {} stopped at a second aperture, {} put in front "
