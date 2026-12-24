@@ -4289,8 +4289,9 @@ its number, 7, is not given out again; `AssetTypeFromNumber` reads a stored one.
 and `DeclareAuthoredEvent<E>` declares one in a scope already held. The functions that declared the engine's events by hand
 are gone, `DeclareCounterVocabulary` and `DeclareInteractUseVocabulary` among them. `AttributeCrossed::Fell` is `Direction`,
 a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. `kAuthoredEventName<E>` is an event's name,
-in place of a constant for each, such as `kAttributeCrossedEvent`. The names, fields and choices content uses are as they were.
+in place of a constant for each, such as `kAttributeCrossedEvent`. The names, fields and choices content uses
+are as they were; `counter.changed` states the range its value always had.
 
 A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
-templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or cooked
-format changes.
+templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or
+cooked format changes.
