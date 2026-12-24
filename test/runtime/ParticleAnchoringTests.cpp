@@ -298,7 +298,7 @@ TEST(ParticleAnchoring, NoneOneOrManyPlacedEmittersEachPlayOnce)
     EXPECT_EQ(world.Runtime().LastUpdate().Spawned, 0u);
 }
 
-TEST(ParticleAnchoring, AHeldEffectFollowsItsTargetAndEndsWithItsHolder)
+TEST(ParticleAnchoring, AHeldEffectFollowsItsTargetUntilLetGo)
 {
     AnchoredWorld world;
     const StoragePartitionId partition = world.Attach(ZoneId{ 1 });
@@ -311,9 +311,9 @@ TEST(ParticleAnchoring, AHeldEffectFollowsItsTargetAndEndsWithItsHolder)
     EXPECT_FLOAT_EQ(world.Runtime().Find(held)->Frame.Origin.X, 4.0f) << "placed at the target's drawn pose";
     EXPECT_GT(world.Spawned(), 0u);
 
-    world.Entities().DestroyEntity(holder);
+    EXPECT_EQ(world.Runtime().Release({ .Entity = holder, .Key = 1 }), 1u);
     world.Frame(0.1);
-    EXPECT_EQ(world.Spawned(), 0u) << "a holder that dies lets go";
+    EXPECT_EQ(world.Spawned(), 0u);
     ASSERT_TRUE(world.Runtime().Contains(held));
     EXPECT_EQ(world.Runtime().Find(held)->Kind, ParticleInstanceKind::Transient);
     world.Frames(6);

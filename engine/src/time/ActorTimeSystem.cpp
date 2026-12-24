@@ -25,7 +25,7 @@ namespace
                 ActorTimeLeases& held = leases[i];
                 for (std::uint8_t l = 0; l < held.ActiveCount;)
                 {
-                    if (world.IsAlive(held.Active[l].Owner.Entity))
+                    if (held.Active[l].Owner.IsSet())
                         ++l;
                     else
                         ReleaseActorTimeLeases(held, held.Active[l].Owner, tick > 0 ? tick - 1 : 0);

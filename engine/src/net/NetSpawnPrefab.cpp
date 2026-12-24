@@ -1,6 +1,7 @@
 #include <net/NetSpawnPrefab.h>
 
 #include <ecs/World.h>
+#include <net/NetReplicationComponents.h>
 #include <world/scene/SceneInstance.h>
 
 void NameNetSpawnPrefab(World& world, EntityId root, AssetId scene)
@@ -16,4 +17,11 @@ bool NameNetSpawnPrefabOf(World& world, EntityId root)
         return false;
     NameNetSpawnPrefab(world, root, group->Source);
     return true;
+}
+
+void ReplicateAsPrefab(World& world, EntityId root, AssetId scene)
+{
+    MarkReplicated(world, root);
+    if (IsReplicated(world, root))
+        NameNetSpawnPrefab(world, root, scene);
 }

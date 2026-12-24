@@ -524,7 +524,7 @@ struct DecisionAgents::State
         ClaimBoard* claims = world.TryGetResource<ClaimBoard>();
         if (!claim.IsValid() || !Group.IsValid() || claims == nullptr)
             return true;
-        if (!claims->Take(world, Group, claim, LeaseOwner{ self, kClaimKey }, ClaimCapacityFor(world, option.Action->Claim)))
+        if (!claims->Take(Group, claim, LeaseOwner{ self, kClaimKey }, ClaimCapacityFor(world, option.Action->Claim)))
             return false;
         agent.ClaimOption = index;
         return true;
@@ -965,6 +965,12 @@ std::string DecisionAgents::DescribeCost() const
                        spent.Seconds / ticks * 1000.0, spent.WorstSeconds * 1000.0, spent.Ticks,
                        static_cast<double>(spent.Decisions) / ticks, static_cast<double>(spent.PlaceWaits) / ticks,
                        static_cast<double>(spent.GroupCounts) / ticks);
+}
+
+void ComponentTraits<DecisionAgent>::OnRemove(const DecisionAgent&, World& world, EntityId entity)
+{
+    if (ClaimBoard* board = world.TryGetResource<ClaimBoard>())
+        board->ReleaseAll(LeaseOwner{ entity, kClaimKey });
 }
 
 void ForgetDecisionPlace(World& world, EntityId agent)

@@ -1,4 +1,4 @@
-// joint.set_motor, joint.position and joint.broken, through the catalog a level binds.
+// joint.set_motor, joint.motor_hold, joint.position and joint.broken, through the catalog a level binds.
 
 #include "AuthoredJointScene.h"
 
@@ -10,6 +10,13 @@
 namespace
 {
 using Scene = AuthoredJointScene;
+
+VerbInvocation HeldBy(EntityId holder, std::uint64_t key = 1)
+{
+    VerbInvocation invocation;
+    invocation.Owner = { holder, key };
+    return invocation;
+}
 } // namespace
 
 TEST(JointVerbs, AMotorDrivesADoorByDegrees)
@@ -77,4 +84,86 @@ TEST(JointVerbs, ReadingAJointWhoseComponentWasTakenAwayBeforeTheSyncAnswersNoth
     EXPECT_FALSE(joints.SetMotor(door.Joint, JointMotorMode::Off, 0.0f).Answer().Accepted());
     scene.Tick();
     EXPECT_FALSE(joints.Position(door.Joint).has_value());
+}
+
+TEST(JointVerbs, AHeldMotorDrivesOverTheJointsOwnAndGivesItBack)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(ToRadians(20.0f)));
+    scene.Tick(120);
+    JointOperations joints(scene.Entities(), scene.Joints());
+    const PhysicsJoint before = scene.Kept(door.Joint);
+    const VerbInvocation holder = HeldBy(door.Frame);
+    EXPECT_TRUE(joints.HoldMotor(holder, door.Joint, JointMotorMode::Position, 70.0f).Answer().Accepted());
+    scene.Tick(180);
+    EXPECT_NEAR(*joints.Position(door.Joint), 70.0f, 1.5f);
+    EXPECT_EQ(scene.Kept(door.Joint), before) << "a save made now keeps the joint's own motor";
+
+    EXPECT_TRUE(joints.LetMotorGo(holder) == VerbAdmission::Accepted);
+    scene.Tick(180);
+    EXPECT_NEAR(*joints.Position(door.Joint), 20.0f, 1.5f);
+}
+
+TEST(JointVerbs, TheLatestHolderDrivesAndTheOneBeforeItDrivesAgain)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(0.0f));
+    scene.Tick();
+    JointOperations joints(scene.Entities(), scene.Joints());
+    const auto hold = [&](std::uint64_t key, float degrees) {
+        EXPECT_TRUE(joints.HoldMotor(HeldBy(door.Frame, key), door.Joint, JointMotorMode::Position, degrees)
+                        .Answer().Accepted());
+    };
+    const auto settlesAt = [&](float degrees, const char* why) {
+        scene.Tick(180);
+        EXPECT_NEAR(*joints.Position(door.Joint), degrees, 1.5f) << why;
+    };
+    hold(1, 30.0f);
+    hold(2, 60.0f);
+    settlesAt(60.0f, "the latest drives");
+    (void)joints.LetMotorGo(HeldBy(door.Frame, 2));
+    settlesAt(30.0f, "the one before drives again");
+    hold(2, 60.0f);
+    (void)joints.LetMotorGo(HeldBy(door.Frame, 1));
+    settlesAt(60.0f, "one that does not drive lets go unnoticed");
+    hold(2, 45.0f);
+    (void)joints.LetMotorGo(HeldBy(door.Frame, 2));
+    settlesAt(0.0f, "taken twice by one holder is one hold");
+}
+
+TEST(JointVerbs, AHeldMotorOutlastsTheJointBeingMadeAgainAndItsOwnMotorBeingSet)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(0.0f));
+    scene.Tick();
+    JointOperations joints(scene.Entities(), scene.Joints());
+    EXPECT_TRUE(joints.HoldMotor(HeldBy(door.Frame), door.Joint, JointMotorMode::Position, 50.0f)
+                    .Answer().Accepted());
+    EXPECT_TRUE(joints.SetMotor(door.Joint, JointMotorMode::Position, 10.0f).Answer().Accepted());
+    scene.Tick(180);
+    EXPECT_NEAR(*joints.Position(door.Joint), 50.0f, 1.5f) << "its own motor waits";
+
+    scene.Sleep(Scene::kHere);
+    scene.Tick();
+    scene.Wake(Scene::kHere);
+    scene.Tick(180);
+    EXPECT_NEAR(*joints.Position(door.Joint), 50.0f, 1.5f) << "it was made again";
+    (void)joints.LetMotorGo(HeldBy(door.Frame));
+    scene.Tick(180);
+    EXPECT_NEAR(*joints.Position(door.Joint), 10.0f, 1.5f);
+}
+
+TEST(JointVerbs, AMotorAJointCannotHaveIsNotHeld)
+{
+    Scene scene;
+    const HungDoor door(scene, DrivenTo(0.0f));
+    scene.Tick();
+    JointOperations joints(scene.Entities(), scene.Joints());
+    const auto refused = [&](EntityId joint, float strength) {
+        return joints.HoldMotor(HeldBy(door.Frame), joint, JointMotorMode::Position, 40.0f, strength).Answer().Detail;
+    };
+    EXPECT_EQ(refused(door.Door, 0.0f), static_cast<std::uint16_t>(JointMotorRefusal::NoMotor));
+    EXPECT_EQ(refused(door.Joint, -5.0f), static_cast<std::uint16_t>(JointMotorRefusal::OutOfRange));
+    scene.Tick(120);
+    EXPECT_NEAR(*joints.Position(door.Joint), 0.0f, 1.5f);
 }

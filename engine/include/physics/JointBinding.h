@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <ecs/LeaseOwner.h>
 #include <physics/JointFaults.h>
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/components/PhysicsJoint.h>
@@ -35,6 +36,11 @@ public:
     // After the step: the joints it broke say so in their component.
     void SyncFromPhysics(World& world);
 
+    // Drives `joint` over its authored motor until `owner` lets go. The latest to take it drives it, and an earlier
+    // one drives again once that lets go. Never written to the component, which a save keeps.
+    void HoldMotor(EntityId joint, const LeaseOwner& owner, const JointMotor& motor);
+    void LetMotorGo(const LeaseOwner& owner);
+
     // The joints that broke since the last sync, by the step or by another hand. Valid until
     // the next sync.
     [[nodiscard]] std::span<const EntityId> Broken() const { return BrokenLast; }
@@ -51,6 +57,12 @@ private:
     struct Ends;
     struct Record;
     struct SceneState;
+    struct MotorHold
+    {
+        EntityId Joint;
+        LeaseOwner Owner;
+        JointMotor Motor;
+    };
 
     void RefreshPresent(const StoragePartitionSet& partitions);
     void CollectChanged(const StoragePartitionSet& partitions);
@@ -60,6 +72,8 @@ private:
     void NameEnds(World& world, EntityId joint);
     void Make(const World& world, Record& record);
     void Release(Record& record);
+    void DriveMotor(EntityId joint);
+    void DriveMotor(const Record& record);
     void Refuse(const World& world, Record& record, JointFault fault);
     void HoldApart(Record& record);
     // Records.size() when there is none.
@@ -69,6 +83,7 @@ private:
     Logger* Log = nullptr;
     std::unique_ptr<SceneState> State;
     std::vector<Record> Records; // sorted by entity
+    std::vector<MotorHold> MotorHolds; // in the order taken
     std::vector<EntityId> Present;
     std::vector<EntityId> Touched;
     std::vector<EntityId> BrokenLast;

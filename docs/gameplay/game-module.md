@@ -86,8 +86,8 @@ and the arena count as one consumer: the arena is the FPS with a session).
    installs its participant policies.
 6. The startup script runs (`+map`, `+world`, `+host`, ...). `map` and `world`
    request a level change (see "Changing level"), carried out at the first
-   frame's zone-residency phase; `zone`, `zones`, `scene.spawn`, and
-   `scene.despawn` are engine commands over `LoadedLevel`.
+   frame's zone-residency phase; `zone`, `zones`, `spawn`, and
+   `despawn` are engine commands over `LoadedLevel`.
 7. `OnRegisterSystems` -- the composition root. A game that installed a kit's
    vocabulary registers its systems here (`RegisterInventorySystems`,
    `RegisterEquipmentSystems`). After the hook the engine binds each kit's verbs
@@ -174,7 +174,7 @@ A command that changes the world declares the session's rules in its flags
 rather than checking them in its callback. `ConsoleCommandFlags::Cheat` refuses
 it in a session while `net.cheats` is off, the host included;
 `ConsoleCommandFlags::AuthorityOnly` refuses it on a client. A command that
-mutates gameplay state carries both, as `scene.spawn` and `nav.agent.goto` do;
+mutates gameplay state carries both, as `spawn` and `nav.agent.goto` do;
 a read-only verb such as a status report carries neither. Outside a session
 neither rule applies. `ConsoleRegistry::CheckSessionRules` applies them before
 the callback runs, with the same wording a refused `Cheat` or `Replicated` cvar

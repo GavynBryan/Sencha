@@ -18,7 +18,6 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
 #include <math/geometry/3d/FacingRotation.h>
-#include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/NetTickEstimator.h>
 #include <net/ReplicationInterpolation.h>
@@ -318,9 +317,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
-    if (!world.HasComponent<NetReplicated>(root))
-        world.AddComponent<NetReplicated>(root, NetReplicated{});
-    NameNetSpawnPrefab(world, root, launch.Prefab);
+    ReplicateAsPrefab(world, root, launch.Prefab);
 
     ++LaunchCount;
     outcome = ProjectileLaunchResult::Launched;
@@ -402,9 +399,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
         return false;
     motion->Definition = *index;
     flight->LaunchTick = tick;
-    if (!world.HasComponent<NetReplicated>(projectile))
-        world.AddComponent<NetReplicated>(projectile, NetReplicated{});
-    NameNetSpawnPrefab(world, projectile, prefab);
+    ReplicateAsPrefab(world, projectile, prefab);
     return true;
 }
 

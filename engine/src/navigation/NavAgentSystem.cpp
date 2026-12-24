@@ -3,6 +3,7 @@
 #include "NavPolicyBindings.h"
 #include "NavRouteSlots.h"
 
+#include <authored/AuthoredEventDispatcher.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <debug/DebugLineDrawing.h>
@@ -25,6 +26,7 @@
 #include <navigation/NavRoutePlanning.h>
 #include <navigation/NavTileMesh.h>
 #include <navigation/NavTraversal.h>
+#include <navigation/NavigationEvents.h>
 #include <navigation/NavigationQuery.h>
 #include <navigation/ZoneNavigation.h>
 #include <physics/components/CharacterController.h>
@@ -231,6 +233,7 @@ struct NavAgentSystem::State
     RuntimeWorld& Runtime;
     JobSystem* Jobs = nullptr;
     ConsoleRegistry* Console = nullptr;
+    AuthoredEventDispatcher* Events = nullptr;
     NavPolicyBindings Policies;
     NavRoutePlanner Planner;
     NavRouteSlots Slots;
@@ -303,6 +306,18 @@ struct NavAgentSystem::State
         const bool inputWritesTheIntent = failure == NavAgentFailure::TakenOverByInput;
         if (!inputWritesTheIntent)
             ZeroIntent(world, agent);
+        AnnounceEnd(world, agent, progress);
+    }
+
+    void AnnounceEnd(const World& world, EntityId agent, const NavAgentProgress& progress)
+    {
+        const NavAgentRequest* order = world.TryGet<NavAgentRequest>(agent);
+        if (Events == nullptr || order == nullptr)
+            return;
+        if (progress.Phase == NavAgentPhase::Arrived)
+            (void)Events->Announce(agent, NavigationArrived{ .Subject = order->Target });
+        else
+            (void)Events->Announce(agent, NavigationFailed{ .Reason = progress.Failure, .Subject = order->Target });
     }
 
     void Replan(World& world, EntityId agent, NavAgentProgress& progress, NavRouteSlot& slot,
@@ -1103,6 +1118,7 @@ void NavAgentSystem::FixedLogic(FixedLogicContext& ctx)
     state.Draw(world);
 }
 
+void NavAgentSystem::SetEvents(AuthoredEventDispatcher* events) { Impl->Events = events; }
 const NavAgentSystem::Stats& NavAgentSystem::LastStats() const { return Impl->LastStats; }
 std::span<const EntityId> NavAgentSystem::LastAgents() const { return Impl->Active; }
 void NavAgentSystem::SelectAgent(EntityId agent) { Impl->Selected = agent; }

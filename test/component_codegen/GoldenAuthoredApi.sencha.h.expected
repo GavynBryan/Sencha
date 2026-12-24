@@ -469,6 +469,7 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
         definition.Kind = VerbKind::Lease;
         definition.Prediction = AuthoredPrediction::Simulation;
         definition.Completes = true;
+        definition.HeldOn = 0;
         {
             DataFieldSchema field;
             field.Key = "torch";
@@ -495,7 +496,7 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
         if (invocation.Step == LeaseStep::Release)
             return AnswerAuthoredVerb(self.EndHold(invocation), invocation.Result);
         if (invocation.Step == LeaseStep::Probe)
-            return self.HoldGoesOn(invocation.Owner) ? VerbAnswer{} : VerbAnswer(VerbAdmission::Refused);
+            return VerbAnswerOf(self.HoldStanding(invocation.Owner));
         EntityId torch{};
         if (!DecodeAuthoredArgument<EntityId>(self, invocation.Arguments->At(0), torch))
             return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 0);

@@ -272,8 +272,8 @@ void JointBinding::Examine(World& world, Record& record)
     if (sameEnds && record.Constraint.IsValid() && OnlyTheMotorDiffers(record.Seen, joint)
         && ::FaultOf(MotorOf(joint)) == JointFault::None)
     {
-        Simulation->SetJointMotor(record.Constraint, MotorOf(joint));
         record.Seen = joint;
+        DriveMotor(record);
         return;
     }
 
@@ -312,6 +312,7 @@ void JointBinding::Make(const World& world, Record& record)
         },
         desc);
     MadeSome = true;
+    DriveMotor(record);
     if (!record.Seen.EndsCollide)
         HoldApart(record);
 }
@@ -348,6 +349,38 @@ void JointBinding::Release(Record& record)
         return;
     HeldApart.erase(held);
     Simulation->IncludePair(a, b, PairExclusion::Joined);
+}
+
+void JointBinding::HoldMotor(EntityId joint, const LeaseOwner& owner, const JointMotor& motor)
+{
+    LetMotorGo(owner);
+    MotorHolds.push_back({ joint, owner, motor });
+    DriveMotor(joint);
+}
+
+void JointBinding::LetMotorGo(const LeaseOwner& owner)
+{
+    const auto held = std::ranges::find(MotorHolds, owner, &MotorHold::Owner);
+    if (held == MotorHolds.end())
+        return;
+    const EntityId joint = held->Joint;
+    MotorHolds.erase(held);
+    DriveMotor(joint);
+}
+
+void JointBinding::DriveMotor(EntityId joint)
+{
+    if (const std::size_t index = IndexOf(joint); index < Records.size())
+        DriveMotor(Records[index]);
+}
+
+void JointBinding::DriveMotor(const Record& record)
+{
+    if (!record.Constraint.IsValid())
+        return;
+    const auto driving = std::ranges::find_last(MotorHolds, record.Entity, &MotorHold::Joint).begin();
+    Simulation->SetJointMotor(record.Constraint,
+                              driving != MotorHolds.end() ? driving->Motor : MotorOf(record.Seen));
 }
 
 void JointBinding::SyncFromPhysics(World& world)

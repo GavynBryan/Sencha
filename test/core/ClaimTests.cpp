@@ -52,18 +52,18 @@ TEST(Claims, AClaimAdmitsAsManyHoldersAsItHasPlaces)
     const EntityId a = world.Member();
     const EntityId b = world.Member();
     const EntityId c = world.Member();
-    EXPECT_TRUE(board.Take(world.Entities, world.Squad, world.Flank, { a, 1 }, 2));
-    EXPECT_TRUE(board.Take(world.Entities, world.Squad, world.Flank, { a, 1 }, 2)) << "a holder keeps its place";
-    EXPECT_TRUE(board.Take(world.Entities, world.Squad, world.Flank, { b, 1 }, 2));
-    EXPECT_FALSE(board.Take(world.Entities, world.Squad, world.Flank, { c, 1 }, 2));
-    EXPECT_EQ(board.Count(world.Entities, world.Squad, world.Flank), 2u);
-    EXPECT_TRUE(board.Holds(world.Entities, world.Squad, world.Flank, b));
+    EXPECT_TRUE(board.Take(world.Squad, world.Flank, { a, 1 }, 2));
+    EXPECT_TRUE(board.Take(world.Squad, world.Flank, { a, 1 }, 2)) << "a holder keeps its place";
+    EXPECT_TRUE(board.Take(world.Squad, world.Flank, { b, 1 }, 2));
+    EXPECT_FALSE(board.Take(world.Squad, world.Flank, { c, 1 }, 2));
+    EXPECT_EQ(board.Count(world.Squad, world.Flank), 2u);
+    EXPECT_TRUE(board.Holds(world.Squad, world.Flank, b));
 
     board.Release(world.Squad, world.Flank, { b, 1 });
-    EXPECT_TRUE(board.Take(world.Entities, world.Squad, world.Flank, { c, 1 }, 2));
-    world.Entities.DestroyEntity(a);
-    EXPECT_EQ(board.Count(world.Entities, world.Squad, world.Flank), 1u) << "a removed holder holds nothing";
-    EXPECT_TRUE(board.Take(world.Entities, world.Squad, world.Flank, { b, 1 }, 2));
+    EXPECT_TRUE(board.Take(world.Squad, world.Flank, { c, 1 }, 2));
+    board.ReleaseAll({ a, 1 });
+    EXPECT_EQ(board.Count(world.Squad, world.Flank), 1u);
+    EXPECT_TRUE(board.Take(world.Squad, world.Flank, { b, 1 }, 2));
 }
 
 TEST(Claims, AShareOfTheGroupScalesWithItsMembers)

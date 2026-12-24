@@ -613,10 +613,13 @@ TEST(DecisionAgents, AnEditOfWhatAnOptionClaimsMovesTheAgentsPlaceToTheNewClaim)
     const EntityId agent = SquadAgents(world, 1).front();
     world.StepWithAbilities(30);
     const GameplayTagId squad = tags.FindTag(kSquad);
-    ASSERT_TRUE(board.Holds(world.Entities, squad, before, agent)) << world.Agents->Describe(agent);
+    ASSERT_TRUE(board.Holds(squad, before, agent)) << world.Agents->Describe(agent);
 
     world.Profile.Options[0].Action.Claim.Tag = "test.claim.after";
     world.StepWithAbilities(30);
-    EXPECT_FALSE(board.Holds(world.Entities, squad, before, agent));
-    EXPECT_TRUE(board.Holds(world.Entities, squad, after, agent)) << world.Agents->Describe(agent);
+    EXPECT_FALSE(board.Holds(squad, before, agent));
+    EXPECT_TRUE(board.Holds(squad, after, agent)) << world.Agents->Describe(agent);
+
+    world.Entities.DestroyEntity(agent);
+    EXPECT_EQ(board.Count(squad, after), 0u) << "an agent that ends leaves its place";
 }

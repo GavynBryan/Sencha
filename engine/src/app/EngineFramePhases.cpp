@@ -44,6 +44,7 @@
 #include <physics/components/CharacterMoverLink.h>
 #include <net/NetMessageRouter.h>
 #include <net/NetOwnership.h>
+#include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/ReplicationSnapshot.h>
 #include <participant/LocalControl.h>
@@ -116,6 +117,12 @@ namespace
 
 namespace
 {
+    void ReleaseAbandonedLeases(Engine& engine, const World& entities, std::uint64_t starting)
+    {
+        if (VerbDispatcher* verbs = engine.TryVerbs())
+            verbs->ReleaseAbandoned(entities, starting);
+    }
+
     void DrainAndSettle(Engine& engine, World& entities, const StoragePartitionSet& logic, std::uint64_t tick)
     {
         // Chains announced during fixed logic complete this tick.
@@ -964,6 +971,7 @@ void Engine::RegisterSimulationFramePhases()
             .Partitions = zones.Logic,
             .TicksLeftInFrame = ticksLeft,
         };
+        ReleaseAbandonedLeases(engine, entities, ctx.CurrentTick.TickIndex);
         engine.Schedule().RunFixedLogic(logic);
 
         DrainAndSettle(engine, entities, zones.Logic, ctx.CurrentTick.TickIndex);

@@ -11,6 +11,7 @@
 #include <physics/RigidBodyBinding.h>
 #include <physics/SensorOverlapSystem.h>
 #include <physics/SensorOverlaps.h>
+#include <physics/SensorQueries.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
@@ -609,6 +610,58 @@ TEST_F(FilteredSensorTest, WhoAnOlderSaveHadInsideExitsIfTheFilterKeepsThemOut)
     for (const SensorOccurrence& occurrence : overlaps.Occurrences())
         EXPECT_EQ(occurrence.Transition,
                   occurrence.Pair.Activator == kept ? SensorTransition::Stay : SensorTransition::Exit);
+}
+
+TEST_F(FilteredSensorTest, OccupantsAreCountedByTagOrAllTogether)
+{
+    const EntityId sensor = Spawn(true);
+    (void)SpawnTagged({ FoeFlying });
+    (void)SpawnTagged({ Foe });
+    const EntityId friendly = SpawnTagged({ Friend });
+    (void)Spawn(false);
+    const SensorQueries queries(Entities);
+    EXPECT_EQ(queries.Occupants(sensor).Status(), AuthoredQueryStatus::NotYetKnown) << "nothing has sampled";
+    (void)Tick();
+    EXPECT_EQ(queries.Occupants(sensor).Value(), 4);
+    EXPECT_EQ(queries.Occupants(sensor, Foe).Value(), 2) << "one carries a tag beneath it";
+    EXPECT_EQ(queries.Occupants(sensor, Down).Value(), 0);
+    Entities.DestroyEntity(friendly);
+    EXPECT_EQ(queries.Occupants(sensor).Value(), 3) << "the dead count nowhere, sampled again or not";
+    EXPECT_EQ(queries.Occupants(friendly).Status(), AuthoredQueryStatus::Unavailable);
+    EXPECT_EQ(queries.Occupants(Spawn(false)).Status(), AuthoredQueryStatus::Unavailable) << "it is no sensor";
+}
+
+TEST_F(FilteredSensorTest, OccupantsAreNotKnownWhileTheSensorSleepsOrSomeoneInsideDoes)
+{
+    constexpr StoragePartitionId kZone{ 1 };
+    const EntityId sensor = Spawn(true, kZone);
+    const EntityId awake = Spawn(true);
+    (void)SpawnTagged({ Foe }, kZone);
+    (void)Tick();
+    LeavePhysics(kZone);
+    (void)Tick();
+    const SensorQueries queries(Entities);
+    EXPECT_EQ(queries.Occupants(sensor).Status(), AuthoredQueryStatus::NotYetKnown);
+    EXPECT_EQ(queries.Occupants(awake).Status(), AuthoredQueryStatus::NotYetKnown) << "one inside it sleeps";
+    EXPECT_EQ(queries.Occupants(awake, Friend).Value(), 0) << "and it carries no such tag";
+    Partitions.Add(kZone);
+    (void)Tick();
+    EXPECT_EQ(queries.Occupants(sensor).Value(), 1);
+    EXPECT_EQ(queries.Occupants(awake).Value(), 1);
+}
+
+TEST_F(SensorScheduleTest, OccupantsAreNotKnownWhileALoadedOneIsAwaited)
+{
+    const EntityId sensor = Spawn(true);
+    Entities.AddComponent<PersistentIdComponent>(sensor, { PersistentEntityId{ 5 } });
+    (void)Tick();
+    const SensorSeed awaited{ PersistentEntityId{ 5 }, PersistentEntityId{ 6 } };
+    SensorOverlaps& overlaps = Entities.GetResource<SensorOverlaps>();
+    overlaps.Await(std::span(&awaited, 1));
+    const SensorQueries queries(Entities);
+    EXPECT_EQ(queries.Occupants(sensor).Status(), AuthoredQueryStatus::NotYetKnown);
+    overlaps.ForgetAwaitedIf([](const SensorSeed&) { return true; });
+    EXPECT_EQ(queries.Occupants(sensor).Value(), 0);
 }
 
 TEST_F(FilteredSensorTest, AnOccupantWhoseOwnZoneUnloadsExits)

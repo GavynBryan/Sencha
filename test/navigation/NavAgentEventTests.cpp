@@ -1,0 +1,133 @@
+// navigation.arrived and navigation.failed, as whoever listens at the agent hears them.
+
+#include "NavAgentHarness.h"
+
+#include <authored/AuthoredEventDispatcher.h>
+#include <authored/WorldVocabulary.h>
+#include <core/logging/LoggingProvider.h>
+#include <navigation/NavigationEvents.h>
+
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+struct EndOfAnOrder
+{
+    std::string_view Event;
+    EntityId Agent;
+    EntityId Subject;
+    std::string Reason;
+    friend bool operator==(const EndOfAnOrder&, const EndOfAnOrder&) = default;
+};
+
+struct EndsHeard
+{
+    void Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt&)
+    {
+        const HeldOccurrence held = announcement.Hold();
+        const bool arrived = held->At.Event == Arrived;
+        EndOfAnOrder end{ .Event = arrived ? "arrived" : "failed", .Agent = held->At.Source };
+        std::string_view reason;
+        if (!arrived && held->Payload.TryGetEnum(0, reason))
+            end.Reason = reason;
+        EXPECT_TRUE(held->Payload.TryGetEntity(arrived ? 0 : 1, end.Subject));
+        Ends.push_back(end);
+    }
+
+    AuthoredEventId Arrived;
+    std::vector<EndOfAnOrder> Ends;
+};
+
+class NavAgentEvents : public ::testing::Test
+{
+protected:
+    NavAgentHarness& Walk(const NavTestGeometry& geometry)
+    {
+        Harness = std::make_unique<NavAgentHarness>(geometry);
+        World& world = Harness->Entities();
+        InstallAuthoredVocabulary(world);
+        AuthoredEventRegistry& registry = *FindAuthoredEventRegistry(world);
+        AuthoredEventRegistrationScope declared(registry, "engine");
+        DeclareAuthoredEvent<NavigationArrived>(declared);
+        DeclareAuthoredEvent<NavigationFailed>(declared);
+        EXPECT_TRUE(declared.Commit());
+        Events = std::make_unique<AuthoredEventDispatcher>(registry, Logging.GetLogger<NavAgentEvents>());
+        Heard.Arrived = registry.Find(kAuthoredEventName<NavigationArrived>);
+        Hearing = Events->Receive<&EndsHeard::Take>(Heard);
+        Harness->Agents().SetEvents(Events.get());
+        return *Harness;
+    }
+
+    void Settle(EntityId agent)
+    {
+        EXPECT_TRUE(Harness->StepUntil([&] { return Harness->HasEnded(agent); }, 60 * 30));
+        for (int tick = 0; tick < 30; ++tick)
+            Harness->Step();
+    }
+
+    LoggingProvider Logging;
+    std::unique_ptr<NavAgentHarness> Harness;
+    std::unique_ptr<AuthoredEventDispatcher> Events;
+    EndsHeard Heard;
+    AuthoredEventReceiverToken Hearing;
+};
+} // namespace
+
+TEST_F(NavAgentEvents, ReachingAPointIsAnnouncedOnce)
+{
+    NavAgentHarness& harness = Walk(LongHall());
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
+    (void)harness.GoTo(agent, Vec3d(8.0f, 0.0f, 5.0f));
+    Settle(agent);
+    EXPECT_EQ(Heard.Ends, (std::vector{ EndOfAnOrder{ .Event = "arrived", .Agent = agent } }));
+}
+
+TEST_F(NavAgentEvents, ReachingAnEntityNamesItAndFollowingItIsNotTheEnd)
+{
+    NavAgentHarness& harness = Walk(LongHall());
+    const EntityId marker = harness.SpawnMarker(Vec3d(8.0f, 0.0f, 5.0f));
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
+    (void)RequestNavigation(harness.Entities(), agent, NavDestination::AtEntity(marker));
+    Settle(agent);
+    const EndOfAnOrder reached{ .Event = "arrived", .Agent = agent, .Subject = marker };
+    EXPECT_EQ(Heard.Ends, (std::vector{ reached }));
+
+    (void)RequestNavigation(harness.Entities(), agent, NavDestination::AtEntity(marker, true));
+    ASSERT_TRUE(harness.StepUntil([&] { return harness.Progress(agent).Phase == NavAgentPhase::Holding; }, 60));
+    EXPECT_EQ(Heard.Ends.size(), 1u) << "it keeps up, so its order is not over";
+
+    harness.Entities().DestroyEntity(marker);
+    harness.Step();
+    ASSERT_EQ(Heard.Ends.size(), 2u);
+    EXPECT_EQ(Heard.Ends[1],
+              (EndOfAnOrder{ .Event = "failed", .Agent = agent, .Subject = marker, .Reason = "target_lost" }));
+}
+
+TEST_F(NavAgentEvents, WhatCannotBeReachedSaysWhy)
+{
+    NavAgentHarness& harness = Walk(TwoIslands());
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
+    (void)harness.GoTo(agent, Vec3d(18.0f, 0.0f, 5.0f));
+    Settle(agent);
+    EXPECT_EQ(Heard.Ends, (std::vector{ EndOfAnOrder{ .Event = "failed", .Agent = agent, .Reason = "no_path" } }));
+}
+
+TEST_F(NavAgentEvents, AnOrderReplacedOrStoppedAnnouncesNothing)
+{
+    NavAgentHarness& harness = Walk(LongHall());
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
+    (void)harness.GoTo(agent, Vec3d(38.0f, 0.0f, 5.0f));
+    for (int tick = 0; tick < 30; ++tick)
+        harness.Step();
+    (void)harness.GoTo(agent, Vec3d(36.0f, 0.0f, 5.0f));
+    for (int tick = 0; tick < 30; ++tick)
+        harness.Step();
+    (void)CancelNavigation(harness.Entities(), agent);
+    Settle(agent);
+    EXPECT_TRUE(Heard.Ends.empty());
+}

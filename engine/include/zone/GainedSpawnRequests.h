@@ -5,21 +5,29 @@
 #include <core/json/JsonValue.h>
 #include <ecs/StoragePartitionId.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <world/identity/PersistableRef.h>
 #include <zone/ZoneStateScope.h>
 
 #include <span>
 #include <vector>
 
+class World;
+
 // A gained member written from its source, made by the spawn service once its zone is attached:
 // docs/gameplay/saves.md, "What a zone gained".
 struct GainedSpawnRequest
 {
-    ZoneStateScope Scope;
-    StoragePartitionId Partition;
-    PersistentEntityId Id;
-    AssetId Source;
+    ZoneStateScope Scope{};
+    StoragePartitionId Partition{};
+    PersistentEntityId Id{};
+    AssetId Source{};
     Transform3f Root = Transform3f::Identity();
-    JsonValue Patch;
+    JsonValue Patch{};
+    // Never made yet: `Root` is where its scene is placed, not where its root stood, and `AskedAt`, if any, is
+    // told how it ends.
+    bool New = false;
+    PersistableRef AskedAt{};
+    bool Replicated = false;
 };
 
 // World resource a zone's import fills and the engine's GainedMemberSpawns empties, so a capture
@@ -40,3 +48,5 @@ public:
 private:
     std::vector<GainedSpawnRequest> Waiting;
 };
+
+void RequestGainedSpawn(World& world, GainedSpawnRequest request);

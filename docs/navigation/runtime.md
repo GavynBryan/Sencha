@@ -255,6 +255,11 @@ an order failed, and `LastQuery` keeps the last search's own status apart from
 it: a crossing that fails with no way round is `TraversalFailed` with
 `LastQuery = NoPath`.
 
+An order that ends by itself is announced at its agent: `navigation.arrived`, or
+`navigation.failed` with the reason (`navigation/NavigationEvents.h`). Both name the entity it
+was sent to, if one. One that is stopped or replaced announces nothing, since whoever did it
+knows. A following order goes on after it reaches its subject, so it announces only its failure.
+
 A save keeps the order (`docs/gameplay/saves.md`, "Characters and actors"):
 its kind, point, target, whether it follows, its arrive radius and speed
 scale, all run-time fields, and not its id. A loaded order with a destination

@@ -322,11 +322,23 @@ namespace
     constexpr std::string_view kPlaceKey = "place";
     constexpr std::string_view kRecordKey = "record";
     constexpr std::string_view kReplicatedKey = "replicated";
+    constexpr std::string_view kNewKey = "new";
+    constexpr std::string_view kAskedAtKey = "asked_at";
 
     std::optional<Transform3f> ReadTransform(const JsonValue* value)
     {
         Transform3f transform = Transform3f::Identity();
         return value != nullptr && FromJson(*value, transform) ? std::optional(transform) : std::nullopt;
+    }
+
+    // Written only when set. False when it is there and not a flag.
+    bool ReadFlag(const JsonValue& saved, std::string_view key, bool& flag)
+    {
+        const JsonValue* value = saved.Find(key);
+        if (value != nullptr && !value->IsBool())
+            return false;
+        flag = value != nullptr && value->AsBool();
+        return true;
     }
 
     // Where a form keeps its place in its JSON object; null for a form with none.
@@ -346,6 +358,12 @@ GainedZoneMember EncodeSourceGainedMember(const SourceGainedMember& member)
     value.emplace_back(kSourceKey, JsonValue(AssetIdToString(member.Source)));
     value.emplace_back(kRootKey, ToJson(member.Root));
     value.emplace_back(kPatchKey, member.Patch);
+    if (member.New)
+        value.emplace_back(kNewKey, JsonValue(true));
+    if (member.AskedAt.IsValid())
+        value.emplace_back(kAskedAtKey, JsonValue(PersistentEntityIdToString(member.AskedAt)));
+    if (member.Replicated)
+        value.emplace_back(kReplicatedKey, JsonValue(true));
     return GainedZoneMember{ std::string(kSourceGainedForm),
                              EncodeGainedMember(ZoneListEntity{ member.Id, JsonValue(std::move(value)) }) };
 }
@@ -362,7 +380,18 @@ std::optional<SourceGainedMember> DecodeSourceGainedMember(std::span<const std::
     JsonValue* patch = saved->Value.Find(kPatchKey);
     if (!asset.has_value() || !root.has_value() || patch == nullptr || !patch->IsObject())
         return std::nullopt;
-    return SourceGainedMember{ saved->Id, *asset, *root, std::move(*patch) };
+    SourceGainedMember member{ .Id = saved->Id, .Source = *asset, .Root = *root, .Patch = std::move(*patch) };
+    if (!ReadFlag(saved->Value, kNewKey, member.New) || !ReadFlag(saved->Value, kReplicatedKey, member.Replicated))
+        return std::nullopt;
+    if (const JsonValue* asked = saved->Value.Find(kAskedAtKey))
+    {
+        const std::optional<PersistentEntityId> at =
+            asked->IsString() ? PersistentEntityIdFromString(asked->AsString()) : std::nullopt;
+        if (!at.has_value())
+            return std::nullopt;
+        member.AskedAt = *at;
+    }
+    return member;
 }
 
 GainedZoneMember EncodeMovedGainedMember(const MovedGainedMember& member)
@@ -403,12 +432,8 @@ std::optional<MovedGainedMember> DecodeMovedGainedMember(std::span<const std::by
     JsonValue* record = saved->Value.Find(kRecordKey);
     if (!place.has_value() || record == nullptr || !record->IsObject())
         return std::nullopt;
-    if (const JsonValue* replicated = saved->Value.Find(kReplicatedKey))
-    {
-        if (!replicated->IsBool())
-            return std::nullopt;
-        member.Replicated = replicated->AsBool();
-    }
+    if (!ReadFlag(saved->Value, kReplicatedKey, member.Replicated))
+        return std::nullopt;
     member.Place = *place;
     member.Record = std::move(*record);
     return member;

@@ -563,13 +563,23 @@ it in its holder's zone (`docs/gameplay/inventory.md`, "Where a drop lands").
   into the zone's partition with the patch composed over its root and the
   member's id given to the root at publication. The pump that publishes it is
   followed at once by marking the root kept and standing it at its saved
-  transform, so no capture sees it unmarked. Until then a capture keeps the
+  transform, so no capture sees it unmarked. A member that was replicated says
+  so (`"replicated": true`) and goes on replicating as its source's prefab. Until then a capture keeps the
   member as it was read, and a record it holds waits for it in the zone's
   partition instead of being dropped (`docs/gameplay/held-records.md`,
   "Import"); a detach before it lands keeps both, and withdraws the spawn. A
   member whose spawn fails, or that publishes without a root it can keep, is
   dropped from the store and logged, and so are the records it held. Every
   level change forgets the requests, as it forgets `PendingReferences`.
+- **A scene asked for while the game runs** (`scene.spawn`,
+  `docs/gameplay/authored-api.md`, "Spawning a scene") waits in the same
+  requests. A capture before it lands writes it as a `from_source` member with
+  two more keys: `"new": true`, since it has never been made and its transform
+  is therefore where its scene is placed rather than where its root stood, and
+  `asked_at`, the persistent id of the entity it was asked for at. So a save or
+  an unload in between loses neither the scene nor the news of it. An older
+  build ignores both: it makes the scene with its root standing at the place
+  itself, and tells nobody.
 
 A kept projectile is a member saved from its source; only a prefab that says
 `kept` makes one (`docs/gameplay/projectiles.md`, "Kept in a save").
@@ -622,9 +632,9 @@ entity.
 - **Replication.** `NetReplicated` is not a saved component, and no record,
   patch or held record names it: code marks an entity replicated at run time.
   A `moved` member says so beside its record instead (`"replicated": true`,
-  present only when set, read from the live entity at capture), and so does a
-  hunting entry, so a remade member or hunter goes on replicating. An older
-  build reads neither form. A kept run-time entity written `whole` does not
+  present only when set, read from the live entity at capture), and so do a
+  `from_source` member and a hunting entry, so a remade member or hunter goes
+  on replicating. An older build reads none of the three. A kept run-time entity written `whole` does not
   say it (`docs/deferred.md`, "Replication of a whole member"), nor does an
   authored entity at home, whose patch holds only saved components.
 - **Without level state.** The pointer holds for the session and is not saved,

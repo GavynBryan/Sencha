@@ -55,6 +55,8 @@ void NameNetSpawnPrefab(World& world, EntityId root, AssetId scene);
 // Names the prefab a spawned group came from, read off its SceneInstance.
 // False when the group has none: a body built in code has no asset to name.
 bool NameNetSpawnPrefabOf(World& world, EntityId root);
+// Has every other machine build `scene` for `root`, which was made while the game runs.
+void ReplicateAsPrefab(World& world, EntityId root, AssetId scene);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <net/NetSpawnPrefab.sencha.h>
