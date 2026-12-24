@@ -50,7 +50,6 @@ struct Crates : LinkedRooms
             StepBodies();
     }
 
-    std::uint64_t Crossed() const { return Traversal.BodyStats().Crossed; }
     float InFrontOfTheRoomDoor(EntityId crate) { return ApertureSignedDistance(Door().FrameA, Centre(crate)); }
     float InFrontOfTheHallDoor(EntityId crate) { return ApertureSignedDistance(Door().FrameB, Centre(crate)); }
 };
