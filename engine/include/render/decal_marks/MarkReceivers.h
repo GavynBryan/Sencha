@@ -16,6 +16,7 @@
 
 class MaterialCache;
 class MaterialSetCache;
+class SkeletonCache;
 class SkinnedMeshCache;
 class StaticMeshCache;
 class World;
@@ -30,6 +31,8 @@ struct MarkSurroundings
     const MaterialSetCache& MaterialSets;
     // Optional: without it, no character is known to be in the way of a mark.
     const SkinnedMeshCache* SkinnedMeshes = nullptr;
+    // Optional: without it, a character is taken to stand at rest.
+    const SkeletonCache* Skeletons = nullptr;
     // The meshes half way through a link this frame.
     std::span<const StraddlingMesh> Straddling{};
 };

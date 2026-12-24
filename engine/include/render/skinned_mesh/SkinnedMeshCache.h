@@ -7,11 +7,14 @@
 #include <assets/skinned_mesh/SkinnedMeshData.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 #include <graphics/BufferHandle.h>
+#include <render/skinned_mesh/SkinnedMeshBounds.h>
 #include <render/static_mesh/GpuStaticMesh.h>
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 
 //=============================================================================
@@ -33,6 +36,7 @@ struct SkinnedMeshEntry
     // chosen between vertex-shader skinning and compute pre-skin -- the flags
     // are free, and either consumer binds this buffer as it is.
     BufferHandle Influences;
+    std::vector<SkinnedJointBox> JointBoxes; // what each joint moves, for posed bounds
     SkeletonCacheHandle OwnedSkeleton; // releasing the mesh releases the skeleton
 
     uint32_t Generation = 0;
@@ -54,18 +58,20 @@ public:
     SkinnedMeshCache& operator=(SkinnedMeshCache&&) = delete;
 
     // Uploads the rest geometry and registers the skinned mesh, taking
-    // ownership of the skeleton reference its influences index. If `name`
+    // ownership of the reference to `skeleton`, whose joints its influences index. If `name`
     // already exists, the existing handle is returned and `ownedSkeleton`
     // releases immediately.
     [[nodiscard]] SkinnedMeshHandle CreateFromData(std::string_view name,
                                                    const SkinnedMeshData& data,
+                                                   const SkeletonData& skeleton,
                                                    SkeletonCacheHandle ownedSkeleton);
 
     // Registers a mesh whose buffers already exist and takes them over, with the
     // skeleton reference its influences index. With a `name` already resident,
-    // frees them and returns that handle.
+    // frees them and returns that handle. Without joint boxes it is culled by its rest bounds.
     [[nodiscard]] SkinnedMeshHandle Adopt(std::string_view name, GpuStaticMesh mesh, BufferHandle influences,
-                                          MeshSkinning skinning, SkeletonCacheHandle ownedSkeleton);
+                                          MeshSkinning skinning, SkeletonCacheHandle ownedSkeleton,
+                                          std::vector<SkinnedJointBox> jointBoxes = {});
 
     [[nodiscard]] SkinnedMeshHandle Acquire(std::string_view name);
     [[nodiscard]] SkinnedMeshCacheHandle AcquireOwned(std::string_view name);
@@ -74,6 +80,7 @@ public:
 
     [[nodiscard]] const GpuStaticMesh* Get(SkinnedMeshHandle handle) const;
     [[nodiscard]] const MeshSkinning* GetSkinning(SkinnedMeshHandle handle) const;
+    [[nodiscard]] std::span<const SkinnedJointBox> GetJointBoxes(SkinnedMeshHandle handle) const;
     // The GPU-resident influence stream (joints u16x4 + weights u8x4 per
     // vertex), the pre-skin dispatch's second input. Null handle when the
     // mesh is not resident.

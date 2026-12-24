@@ -3,6 +3,7 @@
 #include <math/geometry/3d/ConvexPolygonClip.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <ostream>
 
@@ -20,6 +21,14 @@ Vec3d Aabb3d::Center() const { return (Min + Max) / 2.0f; }
 Vec3d Aabb3d::Size() const { return Max - Min; }
 Vec3d Aabb3d::HalfExtent() const { return Size() / 2.0f; }
 Vec3d Aabb3d::Extent() const { return HalfExtent(); }
+
+float Aabb3d::ReachFromOrigin() const
+{
+	const Vec3d corner(std::max(std::abs(Min.X), std::abs(Max.X)),
+		std::max(std::abs(Min.Y), std::abs(Max.Y)),
+		std::max(std::abs(Min.Z), std::abs(Max.Z)));
+	return corner.Magnitude();
+}
 
 bool Aabb3d::Contains(const Vec3d& point) const
 {

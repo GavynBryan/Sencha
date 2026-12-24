@@ -167,7 +167,7 @@ namespace
             EXPECT_NE(slot, nullptr);
             return *slot;
         }
-        float X(EntityId entity) { return Pose(entity).Current[0].Position.X; }
+        float X(EntityId entity) { return Pose(entity).Simulated.Current[0].Position.X; }
         float X() { return X(Entity); }
     };
 }
@@ -179,10 +179,10 @@ TEST(AnimPose, ARiggedEntityIsPosedIntoItsSlotAndReleasesItOnDestroy)
     EXPECT_EQ(fx.Poser->Posed(), 1u);
     EXPECT_EQ(fx.Pose(fx.Entity).Joints, 2u);
     EXPECT_EQ(fx.Pose(fx.Entity).Layers, 2u);
-    EXPECT_TRUE(fx.Pose(fx.Entity).HasCurrent);
-    EXPECT_FALSE(fx.Pose(fx.Entity).HasPrevious);
+    EXPECT_TRUE(fx.Pose(fx.Entity).Simulated.HasCurrent);
+    EXPECT_FALSE(fx.Pose(fx.Entity).Simulated.HasPrevious);
     fx.Step();
-    EXPECT_TRUE(fx.Pose(fx.Entity).HasPrevious);
+    EXPECT_TRUE(fx.Pose(fx.Entity).Simulated.HasPrevious);
     EXPECT_EQ(fx.Entities.GetResource<AnimPosePool>().LiveCount(), 1u);
 
     fx.Entities.DestroyEntity(fx.Entity);
@@ -216,7 +216,7 @@ TEST(AnimPose, APoseSlotIsOnlyTheEntitysItWasAssignedTo)
     fx.Entities.DestroyEntity(duplicate);
     fx.Step();
     EXPECT_EQ(fx.Entities.GetResource<AnimPosePool>().LiveCount(), 1u);
-    EXPECT_TRUE(fx.Pose(fx.Entity).HasCurrent);
+    EXPECT_TRUE(fx.Pose(fx.Entity).Simulated.HasCurrent);
 }
 
 TEST(AnimPose, ASnapTakesTheNewPoseAtOnce)
@@ -318,13 +318,13 @@ TEST(AnimPose, EachLayerBlendsInsideItself)
     PoseFixture fx(R"({ "in": "inertialize", "in_ms": 100 })");
     ASSERT_TRUE(fx.Issue(fx.Entity, "anim.intent.wave").Accepted());
     fx.Step(5);
-    EXPECT_FLOAT_EQ(fx.Pose(fx.Entity).Current[1].Position.Z, 3.0f);
+    EXPECT_FLOAT_EQ(fx.Pose(fx.Entity).Simulated.Current[1].Position.Z, 3.0f);
     fx.Motion(fx.Entity).Speed = 1.0f;
     for (int tick = 0; tick < 8; ++tick)
     {
         fx.Step();
-        EXPECT_FLOAT_EQ(fx.Pose(fx.Entity).Current[1].Position.Z, 3.0f) << tick;
-        EXPECT_FLOAT_EQ(fx.Pose(fx.Entity).Current[1].Position.X, 0.0f) << tick;
+        EXPECT_FLOAT_EQ(fx.Pose(fx.Entity).Simulated.Current[1].Position.Z, 3.0f) << tick;
+        EXPECT_FLOAT_EQ(fx.Pose(fx.Entity).Simulated.Current[1].Position.X, 0.0f) << tick;
     }
 }
 
@@ -348,7 +348,7 @@ TEST(AnimPose, TheParallelPassMatchesTheSerialOne)
                     (void)fx.Issue(crowd[i], "anim.intent.wave");
             fx.Step();
             for (const EntityId entity : crowd)
-                poses.push_back(fx.Pose(entity).Current);
+                poses.push_back(fx.Pose(entity).Simulated.Current);
         }
         return poses;
     };
@@ -429,7 +429,7 @@ namespace
             Poser->Pose(Entities, Last(), kTick);
             const World& reader = Entities;
             const AnimPoseState* state = reader.TryGet<AnimPoseState>(Entity);
-            return Entities.GetResource<AnimPosePool>().Find(state->Slot, Entity)->Current[0].Position.X;
+            return Entities.GetResource<AnimPosePool>().Find(state->Slot, Entity)->Simulated.Current[0].Position.X;
         }
     };
 }

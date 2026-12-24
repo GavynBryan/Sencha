@@ -8,7 +8,6 @@
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/CommandBuffer.h>
-#include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 
 #include <algorithm>
@@ -18,9 +17,15 @@ namespace
     constexpr AnimRigParts Part(AnimRigPart part) { return static_cast<AnimRigParts>(part); }
 
     template <typename Component>
+    bool Carries(const World& world, EntityId entity)
+    {
+        return world.IsRegistered<Component>() && world.HasComponent<Component>(entity);
+    }
+
+    template <typename Component>
     AnimRigParts PartIfCarried(const World& world, EntityId entity, AnimRigPart part)
     {
-        return world.IsRegistered<Component>() && world.HasComponent<Component>(entity) ? Part(part) : 0;
+        return Carries<Component>(world, entity) ? Part(part) : 0;
     }
 
     // What an entity carries before it was ever composed, from whatever put it there.
@@ -47,11 +52,14 @@ namespace
     }
 }
 
-AnimRigParts AnimRigRequiredParts(const AnimBoundRig& rig, bool presentsPose, bool consumesPose)
+AnimRigComposition ComposedFor(const AnimBoundRig& rig, const AnimRigDemand& demand)
 {
-    AnimRigParts parts = 0;
-    if (!ShouldRunAnimationLogic(presentsPose, rig))
-        return parts;
+    AnimRigComposition composition{ .Composed = true };
+    composition.Plays = demand.MachineDraws || demand.PoseSimulated || rig.DrivesGameplay;
+    if (!composition.Plays)
+        return composition;
+
+    AnimRigParts& parts = composition.Parts;
     if (rig.HasFacts)
         parts |= Part(rig.Capacity == AnimFactCapacity::Large ? AnimRigPart::FactsLarge : AnimRigPart::Facts);
     if (rig.DerivationsKeepMemory)
@@ -60,11 +68,12 @@ AnimRigParts AnimRigRequiredParts(const AnimBoundRig& rig, bool presentsPose, bo
         parts |= Part(AnimRigPart::Selection);
     if (!rig.Flows.empty())
         parts |= Part(AnimRigPart::Flows);
-    if (presentsPose && consumesPose && rig.Skeleton.IsValid())
+    const bool posed = demand.PoseSimulated || (demand.MachineDraws && demand.PoseDrawn);
+    if (posed && rig.Skeleton.IsValid())
         parts |= Part(AnimRigPart::Pose);
-    if (presentsPose && std::ranges::any_of(rig.Layers, [](const AnimBoundLayer& layer) { return layer.Presentation; }))
+    if (demand.MachineDraws && std::ranges::any_of(rig.Layers, &AnimBoundLayer::Presentation))
         parts |= Part(AnimRigPart::Presentation);
-    return parts;
+    return composition;
 }
 
 void ComposeAnimRigParts(EntityId entity, AnimRigParts from, AnimRigParts to, CommandBuffer& commands)
@@ -78,8 +87,8 @@ void ComposeAnimRigParts(EntityId entity, AnimRigParts from, AnimRigParts to, Co
     Compose<AnimPresentationRequests>(entity, from, to, AnimRigPart::Presentation, commands);
 }
 
-AnimRigCompositionSystem::AnimRigCompositionSystem(bool presentsPose, LoggingProvider* logging)
-    : PresentsPose(presentsPose)
+AnimRigCompositionSystem::AnimRigCompositionSystem(bool machineDraws, LoggingProvider* logging)
+    : MachineDraws(machineDraws)
     , Logging(logging)
 {
 }
@@ -115,28 +124,23 @@ void AnimRigCompositionSystem::ComposeImpl(World& world, const StoragePartitionS
         return;
     if (LastWorld != &world)
     {
-        Consumed.reset();
-        Unconsumed.reset();
-        Orphans.reset();
+        Rigged.emplace(world);
+        Orphans.emplace(world);
         LastWorld = &world;
     }
-    if (!Consumed)
-        Consumed.emplace(world);
-    if (!Unconsumed)
-        Unconsumed.emplace(world);
-    if (!Orphans)
-        Orphans.emplace(world);
-
-    const auto each = [&](auto& query, auto&& fn) {
-        if (partitions != nullptr)
-            query.ForEachChunkIn(*partitions, fn);
-        else
-            query.ForEachChunk(fn);
-    };
 
     CommandBuffer commands(world);
     AnimRigRunCache rigs(*bindings, world);
-    const auto compose = [&](auto& view, bool consumesPose) {
+    Rigged->ForEachChunkIn(partitions, [&](auto& view) {
+        if (view.Count() == 0)
+            return;
+        // Every row of a chunk carries the same components.
+        const EntityId first = view.Entity(0);
+        const AnimRigDemand demand{
+            .MachineDraws = MachineDraws,
+            .PoseDrawn = Carries<AnimDrawnPoseConsumer>(world, first),
+            .PoseSimulated = Carries<AnimSimulatedPoseConsumer>(world, first),
+        };
         const auto handles = view.template Read<AnimRig>();
         auto compositions = view.template Write<AnimRigComposition>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
@@ -149,18 +153,15 @@ void AnimRigCompositionSystem::ComposeImpl(World& world, const StoragePartitionS
             if (rig == nullptr || !rig->Valid)
                 continue;
             AnimRigComposition& composition = compositions[i];
-            const AnimRigParts parts = AnimRigRequiredParts(*rig, PresentsPose, consumesPose);
-            if (composition.Composed && composition.Parts == parts)
+            const AnimRigComposition needed = ComposedFor(*rig, demand);
+            if (composition == needed)
                 continue;
             const AnimRigParts from = composition.Composed ? composition.Parts : CarriedParts(world, view.Entity(i));
-            ComposeAnimRigParts(view.Entity(i), from, parts, commands);
-            composition.Parts = parts;
-            composition.Composed = true;
+            ComposeAnimRigParts(view.Entity(i), from, needed.Parts, commands);
+            composition = needed;
         }
-    };
-    each(*Consumed, [&](auto& view) { compose(view, true); });
-    each(*Unconsumed, [&](auto& view) { compose(view, false); });
-    each(*Orphans, [&](auto& view) {
+    });
+    Orphans->ForEachChunkIn(partitions, [&](auto& view) {
         const auto compositions = view.template Read<AnimRigComposition>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {

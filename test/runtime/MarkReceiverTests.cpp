@@ -2,6 +2,7 @@
 // or without one, everything at the point that physics does not move.
 
 #include "DecalMarkScene.h"
+#include "PosedCharacterScene.h"
 
 #include <gtest/gtest.h>
 
@@ -135,6 +136,36 @@ TEST(MarkTarget, ACharacterStruckInTheBodyTakesNothingAndItsShieldStillDoes)
     EXPECT_TRUE(chest.OnlyThese) << "so the mark does not fall on the wall behind instead";
     EXPECT_TRUE(chest.Receivers.empty());
     EXPECT_EQ(ReceiversOf(FindMeshesOfTarget(scene.Around(), body, Vec3d(0.0f, 0.0f, 0.65f))), std::vector{ shield });
+}
+
+TEST(MarkTarget, AHandReachedOutOfTheRestBoxIsTheCharacter)
+{
+    SkinnedBody body;
+    body.AddJoint(-1, Vec3d(0.0f, 1.0f, 0.0f));
+    for (const float side : { -0.2f, 0.2f })
+        body.AddVertex(Vec3d(side, side + 1.0f, side), { .Joints = { 0 }, .Weights = { 255 } });
+    const std::vector<Transform3f> atRest = body.BindPose();
+    std::vector<Transform3f> reaching = atRest;
+    reaching[0].Position.X = 2.0f;
+
+    PosedCharacterScene scene(body);
+    const EntityId character = scene.Character(Vec3d::Zero(), atRest, reaching);
+    const MeshGeometry slab = DecalMarkScene::Slab(Vec3d::One());
+    StaticMeshComponent carried;
+    carried.Mesh = scene.Meshes.Adopt("asset://carried.smesh", DecalMarkScene::Resident(slab), MeshTriangles(slab));
+    carried.Materials = scene.Mesh.Materials;
+    scene.Entities.AddComponent(character, carried);
+    const auto struckAt = [&](float x) {
+        const MarkSurroundings around{ .Entities = scene.Entities,
+                                       .Meshes = scene.Meshes,
+                                       .Materials = scene.Materials,
+                                       .MaterialSets = scene.MaterialSets,
+                                       .SkinnedMeshes = &scene.SkinnedMeshes,
+                                       .Skeletons = &scene.Skeletons };
+        return ReceiversOf(FindMeshesOfTarget(around, character, Vec3d(x, 1.0f, 0.0f)));
+    };
+    EXPECT_TRUE(struckAt(2.0f).empty()) << "where its pose is";
+    EXPECT_EQ(struckAt(0.0f), std::vector{ character }) << "where it was at rest";
 }
 
 TEST(MarkTarget, TheBoxMovesToWhereTheTargetHasGone)

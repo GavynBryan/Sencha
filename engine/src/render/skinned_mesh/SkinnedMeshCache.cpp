@@ -18,6 +18,7 @@ SkinnedMeshCache::~SkinnedMeshCache()
 
 SkinnedMeshHandle SkinnedMeshCache::CreateFromData(std::string_view name,
                                                    const SkinnedMeshData& data,
+                                                   const SkeletonData& skeleton,
                                                    SkeletonCacheHandle ownedSkeleton)
 {
     // Existing entry already owns its own skeleton reference; ownedSkeleton
@@ -45,11 +46,13 @@ SkinnedMeshHandle SkinnedMeshCache::CreateFromData(std::string_view name,
             return {};
         }
     }
-    return Adopt(name, std::move(mesh), influences, data.Skinning, std::move(ownedSkeleton));
+    return Adopt(name, std::move(mesh), influences, data.Skinning, std::move(ownedSkeleton),
+                 BuildSkinnedJointBoxes(data.Geometry.Vertices, data.Skinning.Influences, skeleton));
 }
 
 SkinnedMeshHandle SkinnedMeshCache::Adopt(std::string_view name, GpuStaticMesh mesh, BufferHandle influences,
-                                          MeshSkinning skinning, SkeletonCacheHandle ownedSkeleton)
+                                          MeshSkinning skinning, SkeletonCacheHandle ownedSkeleton,
+                                          std::vector<SkinnedJointBox> jointBoxes)
 {
     if (!name.empty())
         if (SkinnedMeshHandle existing = FindRegisteredHandle(name, /*addRef*/ true); existing.IsValid())
@@ -63,6 +66,7 @@ SkinnedMeshHandle SkinnedMeshCache::Adopt(std::string_view name, GpuStaticMesh m
     entry.Mesh = std::move(mesh);
     entry.Influences = influences;
     entry.Skinning = std::move(skinning);
+    entry.JointBoxes = std::move(jointBoxes);
     entry.OwnedSkeleton = std::move(ownedSkeleton);
     entry.Alive = true;
     return AllocNamedHandle(name, std::move(entry));
@@ -103,6 +107,12 @@ const MeshSkinning* SkinnedMeshCache::GetSkinning(SkinnedMeshHandle handle) cons
     return entry ? &entry->Skinning : nullptr;
 }
 
+std::span<const SkinnedJointBox> SkinnedMeshCache::GetJointBoxes(SkinnedMeshHandle handle) const
+{
+    const SkinnedMeshEntry* entry = Resolve(handle);
+    return entry != nullptr ? std::span<const SkinnedJointBox>(entry->JointBoxes) : std::span<const SkinnedJointBox>();
+}
+
 BufferHandle SkinnedMeshCache::GetInfluences(SkinnedMeshHandle handle) const
 {
     const SkinnedMeshEntry* entry = Resolve(handle);
@@ -132,6 +142,7 @@ void SkinnedMeshCache::OnFree(SkinnedMeshEntry& entry)
     Buffers.Destroy(entry.Influences);
     entry.Influences = {};
     entry.Skinning = {};
+    entry.JointBoxes = {};
     entry.OwnedSkeleton.Reset(); // releases the skeleton reference
     entry.Alive = false;
 }

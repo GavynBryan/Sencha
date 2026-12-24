@@ -4216,6 +4216,20 @@ format versions this build reads, which `RegisterAssetKind` takes from the loade
 
 ## v237
 
+**A pose can be asked for by the simulation, with or without a window.** `AnimPoseConsumer` is
+`AnimDrawnPoseConsumer`, posed where the machine draws, beside the new `AnimSimulatedPoseConsumer`, posed on every machine.
+`AnimPosePool::Slot` holds two `AnimTickPoses`, `Simulated` and `WithPresentation`, in place of `Current`, `Previous`,
+`Tick` and their flags, and `Drawn()` is the one to show. `EvaluateAnimPose` is `EvaluateSimulatedPose` and
+`EvaluatePresentationPose`; a rig's presentation layers compose after every other, wherever it lists them, in the new
+`AnimPresentationPoseSystem`. `AnimRigRequiredParts` is `ComposedFor`, `AnimRigComposition` gains `Plays`, and
+`ShouldRunAnimationLogic` is gone, with the `presentsPose` that the gather, select and content systems were given, and
+`AnimationHost::PresentsPose` is `MachineDraws`.
+A skinned mesh is culled by its pose: `SkinnedMeshCache::CreateFromData` takes the skeleton's data, `Adopt` takes joint
+boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPose` is in
+`render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. `MarkSurroundings` gains `Skeletons`. No save, wire, scene or cooked format changes.
+
+## v238
+
 **Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
 through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool
 sets for one that is seated. `CharacterMoverPool::Drive` moves only what `IsSimulatedHere`, so on a

@@ -96,8 +96,7 @@ void AnimFactGatherSystem::GatherImpl(World& world, const StoragePartitionSet* p
             const AnimBoundRig* rig = rigs.Resolve(handles[i].Rig);
             std::span<std::uint32_t> values(facts[i].Values);
             // Storage the rig outgrew is recomposed before the next tick.
-            if (rig == nullptr || !rig->Valid || !rig->HasFacts || !ShouldRunAnimationLogic(PresentsPose, *rig)
-                || rig->Slots.size() > values.size())
+            if (rig == nullptr || !rig->Valid || !rig->HasFacts || rig->Slots.size() > values.size())
                 continue;
             AnimFactHistory* history = nullptr;
             if constexpr (Kept)
@@ -106,20 +105,13 @@ void AnimFactGatherSystem::GatherImpl(World& world, const StoragePartitionSet* p
         }
     };
 
-    const auto run = [&](auto& query, auto&& fn)
-    {
-        if (partitions != nullptr)
-            query.ForEachChunkIn(*partitions, fn);
-        else
-            query.ForEachChunk(fn);
-    };
     const auto each = [&]<typename Storage, bool Kept>(auto& slot)
     {
         if (!world.IsRegistered<Storage>() || (Kept && !world.IsRegistered<AnimFactHistory>()))
             return;
         if (!slot.has_value())
             slot.emplace(world);
-        run(*slot, [&](auto& view) { visit.template operator()<Storage, Kept>(view); });
+        slot->ForEachChunkIn(partitions, [&](auto& view) { visit.template operator()<Storage, Kept>(view); });
     };
     each.template operator()<AnimFacts, true>(SmallKept);
     each.template operator()<AnimFacts, false>(Small);

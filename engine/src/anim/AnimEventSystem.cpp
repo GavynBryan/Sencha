@@ -460,12 +460,13 @@ void AnimEventSystem::RunImpl(World& world, const StoragePartitionSet* partition
     AnimRigRunCache resolver(*bindings, world);
     const auto visit = [&](auto& view) {
         const auto rigs = view.template Read<AnimRig>();
+        const auto compositions = view.template Read<AnimRigComposition>();
         const auto contents = view.template Read<AnimContentState>();
         auto cursors = view.template Write<AnimEventCursor>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const AnimBoundRig* rig = resolver.Resolve(rigs[i].Rig);
-            if (rig == nullptr || !rig->Valid || !ShouldRunAnimationLogic(Presents, *rig))
+            const AnimBoundRig* rig = compositions[i].Plays ? resolver.Resolve(rigs[i].Rig) : nullptr;
+            if (rig == nullptr || !rig->Valid)
                 continue;
             const EntityId entity = view.Entity(i);
             const World& reader = world;
@@ -479,10 +480,7 @@ void AnimEventSystem::RunImpl(World& world, const StoragePartitionSet* partition
                               hasLog ? world.TryGet<AnimDecisionLog>(entity) : nullptr);
         }
     };
-    if (partitions != nullptr)
-        EventQuery->ForEachChunkIn(*partitions, visit);
-    else
-        EventQuery->ForEachChunk(visit);
+    EventQuery->ForEachChunkIn(partitions, visit);
 
     // After the query has finished: an operation the drain reaches may change
     // what the World holds.

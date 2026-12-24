@@ -28,7 +28,12 @@ void ComposeAnimPose(const SkeletonData& skeleton, std::span<const AnimPoseLayer
                      std::vector<Transform3f>& out)
 {
     AnimBindPose(skeleton, out);
-    const std::size_t joints = skeleton.Joints.size();
+    AddAnimPoseLayers(layers, out);
+}
+
+void AddAnimPoseLayers(std::span<const AnimPoseLayer> layers, std::span<Transform3f> out)
+{
+    const std::size_t joints = out.size();
     for (const AnimPoseLayer& layer : layers)
     {
         const float weight = std::clamp(layer.Weight, 0.0f, 1.0f);

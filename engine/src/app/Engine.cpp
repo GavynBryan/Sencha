@@ -1603,12 +1603,12 @@ int Engine::Run(Game& game)
 
     // Every host animates: an entity that names a rig plays it, in a process whose
     // game registered nothing for it. Before the game's hook, so a game orders its
-    // request producers against these; poses only where a window presents them.
+    // request producers against these.
     RegisterAnimationSystems(EngineSystems, &LoggingState,
                              AnimationHost{
                                  .Verbs = VerbDispatcherState.get(),
                                  .Console = &console.Registry(),
-                                 .PresentsPose = PresentsAWindow(Configuration),
+                                 .MachineDraws = PresentsAWindow(Configuration),
                                  .Jobs = &Jobs(),
                              });
 

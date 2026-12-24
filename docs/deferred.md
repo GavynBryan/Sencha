@@ -147,11 +147,11 @@ do the work and delete the entry.
 - **What:** the animation runtime plan places its server participation tiers
   beside "the existing participation LOD tiers", which are proposed but not
   built. Animation's server skip is its own rule today: a machine that does not
-  present poses skips a rig whose binding proves it drives no gameplay
-  (`AnimBoundRig::DrivesGameplay`, `ShouldRunAnimationLogic`).
+  draw skips a rig whose binding proves it drives no gameplay and whose pose no
+  simulation reads (`ComposedFor`).
 - **Where:** the proposal is `docs/action-adventure-core-runtime.md` §C and
   `docs/plans/engine-roadmap.md`; the animation rule is in
-  `engine/include/anim/AnimRigBinding.h` and `engine/src/anim/AnimRigBinding.cpp`.
+  `engine/src/anim/AnimRigCompositionSystem.cpp`.
 - **Trigger:** the first engine participation tier landing. Animation's skip
   then becomes a consumer of that tier rather than its own predicate.
 
@@ -997,15 +997,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Hit regions that follow animation
 
 - **What:** a `HitRegion` sits where its entity stands, so a character's parts
-  follow its capsule and turn but not its pose. A region anchored to a joint
-  needs the pose on the authority, and `AnimPoseSystem` runs only where a pose
-  is presented (`AnimationHost::PresentsPose`).
+  follow its capsule and turn but not its pose. An authority without a window
+  poses a character that carries `AnimSimulatedPoseConsumer`; nothing brings it yet.
 - **Where:** `physics/components/HitRegion.h`, `HitRegionResolver`; poses in
   `anim/AnimPosePool.h`.
 - **Trigger:** the first animated character whose parts must move with its
   pose, such as a crouch or a reaching arm a shot should miss. That consumer
-  decides whether a headless authority poses characters, and adds a socket to
-  `HitRegion` resolved through a simulation-side joint readback.
+  derives `AnimSimulatedPoseConsumer` and reads the slot's `Simulated` pose.
 
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
@@ -1156,18 +1154,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   simulation time) and add a cosmetic verb, sharing the camera effects' timing where the
   clocks agree.
 
-## Culling skinned meshes by their posed bounds
-
-- **What:** extraction culls a skinned mesh by its rest bounds moved to the entity
-  (`RenderExtractionSystem.cpp`), while outlines take `PosedWorldBounds`, because a posed
-  limb reaches outside the rest bounds. One entity has two bounds in one extraction.
-- **Where:** `engine/src/render/extract/RenderExtractionSystem.cpp`,
-  `engine/include/render/SkinnedPoseFrameData.h`.
-- **Impact:** a mesh posed far from its rest shape, such as an arm thrown out, can be culled
-  while part of it is on screen.
-- **Trigger:** a skinned mesh seen popping at a screen edge. Culling by posed bounds means
-  posing before culling, which costs pose work for meshes that would have been culled.
-
 ## A scale on a lasting effect's duration
 
 - **What:** a lasting effect's length is its definition's `seconds`, with nothing
@@ -1195,12 +1181,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/src/assets/cook/NavigationCook.cpp`, `navigation/tooling/NavMeshSnapshot.h`.
 - **Trigger:** the first level needing more anchored links than is reasonable to
   place by hand. Nothing at runtime changes: routes already read the records.
-
-## Culling a posed mesh by its pose
-
-- **What:** skinned meshes frustum-cull against their rest bounds, so a limb posed outside those bounds can pop out at the edge of the view.
-- **Where:** `RenderExtractionSystem::EmitSkinnedMeshes`; `PosedWorldBounds` already computes the tighter bound per pose.
-- **Trigger:** a report of popping on an animated enemy. A cooked per-skeleton reach would change the mesh format, so it needs format treatment.
 
 ## Smoothing the view over a step
 
@@ -3164,16 +3144,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   through an opening. Then grow the reach per root by its group's bounds radius,
   carried on a component the spawn writes, rather than widening the reach for all.
 
-## Posed bounds for straddling skinned meshes
-
-- **What:** a skinned mesh is tested for straddling with its rest-pose bounds, since
-  the posed bounds are computed on the GPU after extraction. A limb posed outside
-  the rest box can reach through an opening untested and be drawn whole.
-- **Where:** `LocalBoundsOf` in `engine/src/render/extract/StraddlingMeshes.cpp`;
-  the same gap as "Culling a posed mesh by its pose".
-- **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
-  through the wall behind a link while its body does not straddle.
-
 ## A character stranded beside an aperture
 
 - **What:** a root is tested only while its origin is in front of the plane. A
@@ -3530,8 +3500,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a mark that strikes a character is dropped. Its geometry would have to be posed with the skin: clipped out of the
   mesh at rest, at the place on it that the pose brought under the point, with the joints of the vertices it was cut between.
-  "Struck the character" is judged by the skinned mesh's bounds at rest, so a mark on a shield held against the chest is
-  dropped with them, and a hand reached far out of them is not known to be the character.
+  "Struck the character" is judged by the box around the posed mesh, so a mark on a shield held against the chest is
+  dropped with it.
 - **Where:** `FindMeshesOfTarget` and `IsInsideSkinnedMesh` (`engine/src/render/decal_marks/MarkReceivers.cpp`). `MeshTriangles` keeps no joints.
 - **Consumer:** blood or damage on a body.
 - **Trigger:** the first game that wants it.
@@ -3695,3 +3665,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   command under their own preview has to be found first.
 - **Trigger:** the next change to the pending-edit contract, or anybody meeting it.
 - **Consumer:** every handle and tool that previews.
+
+## Layer changes that can still jump
+
+- **What:** found by reading, not reproduced. A layer that inertializes to nothing stops at once; one that crossfades
+  to nothing fades to the bind pose and then drops out. An additive layer changing content takes the new content's
+  first frame as its reference at once. A crossfade begun during a crossfade starts from the later content alone, not
+  from the mix that was showing. Inertializing carries no difference in joint scale.
+- **Where:** `StartLayerBlend`, `PoseLayer`, `SampleLayerReference` and `AnimInertializeJoint`
+  (`engine/src/anim/AnimPoseEvaluation.cpp`).
+- **Fix:** a test for each that fails first. Going to nothing should fade the layer's weight; the mix showing when a
+  crossfade is interrupted is what `StartInertialization` already samples.
+- **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
+- **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.
