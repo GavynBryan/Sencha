@@ -1,13 +1,16 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
+#include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
 
+class DataAssetCache;
 class DecalMarks;
 class MaterialCache;
 struct DecalBox;
@@ -83,10 +86,27 @@ enum class DecalMarkAnswer : std::uint8_t
 {
     Queued, // it lands at the next frame that has room for it
     TooManyWaiting,
-    NotADecalMaterial, // or one that is not loaded
+    NotAMark,
+    NotADecalMaterial,
 };
+
+template <>
+struct EnumSchema<DecalMarkAnswer>
+{
+    static constexpr std::array Values = {
+        EnumValue{ DecalMarkAnswer::Queued, "queued", "Queued" },
+        EnumValue{ DecalMarkAnswer::TooManyWaiting, "too_many_waiting", "Too many waiting",
+                   "too many marks wait to land already" },
+        EnumValue{ DecalMarkAnswer::NotAMark, "not_a_mark", "Not a mark", "it is not a decal.mark that is loaded" },
+        EnumValue{ DecalMarkAnswer::NotADecalMaterial, "not_a_decal_material", "Not a decal material",
+                   "its material is not a decal's, or is not loaded" },
+    };
+};
+
+// Leaves one of the decal.mark at `path`, which has to be loaded.
 [[nodiscard]] DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials,
-                                             const DecalMarkDefinition& mark, const DecalMarkPlace& place);
+                                             const DataAssetCache& definitions, std::string_view path,
+                                             const DecalMarkPlace& place);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <render/decal_marks/DecalMarkDefinition.sencha.h>

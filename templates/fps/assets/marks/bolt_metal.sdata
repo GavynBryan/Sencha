@@ -1,0 +1,15 @@
+{
+  "id": "ae8c90994deeaf20",
+  "type": "decal.mark",
+  "version": 1,
+  "data": {
+    "material": "asset://materials/decals/bullet_hole_metal.smat",
+    "columns": 2,
+    "rows": 2,
+    "smallest": 0.18,
+    "largest": 0.22,
+    "depth": 0.1,
+    "lifetime": 60,
+    "fade": 5
+  }
+}

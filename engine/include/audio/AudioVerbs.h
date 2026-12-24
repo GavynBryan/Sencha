@@ -39,7 +39,7 @@ public:
     VerbAdmission Play(SENCHA_ARG("sound") SENCHA_LABEL("Sound") SENCHA_DESCRIPTION("The sound to play.")
                            SENCHA_DATA_ASSET(kSoundDefinitionType) AuthoredDataRef sound,
                        SENCHA_ARG("target") SENCHA_LABEL("Target")
-                           SENCHA_DESCRIPTION("The entity it comes from, and follows.")
+                           SENCHA_DESCRIPTION("The entity it comes from, and follows.") SENCHA_OMIT_UNREPLICATED
                                std::optional<EntityId> target = std::nullopt,
                        SENCHA_ARG("point") SENCHA_LABEL("Point")
                            SENCHA_DESCRIPTION("Where it comes from, in world space, when it follows nothing.")

@@ -10,6 +10,7 @@
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <math/IsFinite.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <zone/WorldPartitionValidation.h>
 #include <zone/WorldConnectionComponents.h>
@@ -1394,8 +1395,7 @@ std::vector<DockId> WorldDocument::ValidateDocks()
                 addDockError("partition.dock.same_zone",
                     std::format("world dock {} connects a zone to itself",
                                 DockIdToString(dock->Id)));
-            const bool planeValid = std::isfinite(dock->HalfExtents.X)
-                && std::isfinite(dock->HalfExtents.Y)
+            const bool planeValid = IsFinite(dock->HalfExtents)
                 && dock->HalfExtents.X > 0.0f && dock->HalfExtents.Y > 0.0f;
             if (!planeValid)
                 addDockError("partition.dock.plane_degenerate",
@@ -1411,14 +1411,11 @@ std::vector<DockId> WorldDocument::ValidateDocks()
             if (transform != nullptr)
             {
                 const Transform3f& value = transform->Value;
-                const auto finite = [](Vec3d vector)
-                { return std::isfinite(vector.X) && std::isfinite(vector.Y)
-                    && std::isfinite(vector.Z); };
                 const Vec3d right = value.Right();
                 const Vec3d up = value.Up();
                 const Vec3d normal = -value.Forward();
-                transformValid = finite(value.Position) && finite(right)
-                    && finite(up) && finite(normal)
+                transformValid = IsFinite(value.Position) && IsFinite(right)
+                    && IsFinite(up) && IsFinite(normal)
                     && std::abs(right.SqrMagnitude() - 1.0f) <= 1e-3f
                     && std::abs(up.SqrMagnitude() - 1.0f) <= 1e-3f
                     && std::abs(normal.SqrMagnitude() - 1.0f) <= 1e-3f

@@ -25,6 +25,9 @@ class CharacterMoverPool;
 class SeatOperations;
 class ContactLineSystem;
 class CounterOperations;
+class DataAssetCache;
+class DecalMarkOperations;
+class DecalMarks;
 class DecisionQueries;
 class EffectOperations;
 class EntityDestroyOperations;
@@ -38,6 +41,7 @@ class JointBinding;
 class JointOperations;
 class LocalCollisionSets;
 class Logger;
+class MaterialCache;
 class MovementOperations;
 class NavigationOperations;
 class ParticleOperations;
@@ -112,6 +116,10 @@ public:
     // line.extend, line.cut and the line.* queries, answered by `lines`, which must outlive this.
     void BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
+    // decal.place, on a machine that presents. All three must outlive this.
+    void BindDecalMarks(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
+                        VerbDispatcher& verbs);
+
     // The save verbs, answered by `saves`, which must outlive this.
     void BindSavedGames(SavedGames& saves, VerbDispatcher& verbs);
 
@@ -158,6 +166,7 @@ private:
     std::unique_ptr<CarryOperations> Carrying;
     std::unique_ptr<SeatOperations> Seats;
     std::unique_ptr<InteractUseOperations> Interaction;
+    std::unique_ptr<DecalMarkOperations> Marks;
     std::unique_ptr<CounterOperations> Counters;
     std::unique_ptr<InventoryOperations> Items;
     std::unique_ptr<EquipmentOperations> Worn;

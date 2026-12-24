@@ -3536,6 +3536,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Consumer:** blood or damage on a body.
 - **Trigger:** the first game that wants it.
 
+## Exact marks, on other machines, on spinning or very fast things
+
+- **What:** a mark crosses the network as the point struck in the world, and another machine puts it on the nearest point of its own
+  copy of the target that faces the same way. That copy stands where the last snapshots put it, so on something that spins, or
+  moves metres between two of them, the mark may be on another face than the shooter's, or be left out when it is more
+  than a metre off. Sending the hit relative to the target would make it exact.
+- **Where:** `DecalMarkOperations::Place` (`engine/src/render/decal_marks/DecalMarkVerbs.cpp`), and `Point` and `Normal` of the
+  cue's occurrence; the nearest point is found in `MarkReceivers.cpp`.
+- **Consumer:** a multiplayer game where players shoot at such things.
+- **Trigger:** the first such game.
+
 ## Marks that survive their zone unloading, or a save
 
 - **What:** a mark goes when what it lies on is destroyed, so a room that streams out and in again is clean, and so is a loaded save.

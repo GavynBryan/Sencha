@@ -1,5 +1,6 @@
 // A decal.mark asset is read with what it leaves out filled in, and the same seed makes the same mark of it anywhere.
 
+#include <assets/data/DataAssetCache.h>
 #include <assets/data/DataType.h>
 #include <core/json/JsonParser.h>
 #include <render/MaterialCache.h>
@@ -9,6 +10,8 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -116,16 +119,22 @@ TEST(DecalMarkDefinition, OnlyADecalMaterialIsLeft)
     decal.AlphaMode = MaterialAlphaMode::Decal;
     (void)materials.Register("asset://hole.smat", decal);
     (void)materials.Register("asset://brick.smat", Material{});
-    DecalMarks marks(2);
-    DecalMarkDefinition mark;
-    const DecalMarkPlace place{ .Point = {}, .Normal = Vec3d::Up(), .Target = {}, .Seed = 1 };
-    for (const char* path : { "asset://brick.smat", "asset://not_loaded.smat" })
+    DataAssetCache definitions;
+    for (const char* name : { "hole", "brick", "not_loaded" })
     {
-        mark.Material = path;
-        EXPECT_EQ(LeaveDecalMark(marks, materials, mark, place), DecalMarkAnswer::NotADecalMaterial);
+        DecalMarkDefinition mark;
+        mark.Material = std::format("asset://{}.smat", name);
+        (void)definitions.Register(std::format("asset://{}.sdata", name), std::string(kDecalMarkType),
+                                   std::make_shared<const DecalMarkDefinition>(mark));
     }
-    mark.Material = "asset://hole.smat";
+    DecalMarks marks(2);
+    const auto leave = [&](const char* path) {
+        return LeaveDecalMark(marks, materials, definitions, path, { .Point = {}, .Normal = Vec3d::Up(), .Target = {} });
+    };
+    EXPECT_EQ(leave("asset://brick.sdata"), DecalMarkAnswer::NotADecalMaterial);
+    EXPECT_EQ(leave("asset://not_loaded.sdata"), DecalMarkAnswer::NotADecalMaterial);
+    EXPECT_EQ(leave("asset://no_such_mark.sdata"), DecalMarkAnswer::NotAMark);
     for (std::size_t left = 0; left < kMostWaitingMarks; ++left)
-        ASSERT_EQ(LeaveDecalMark(marks, materials, mark, place), DecalMarkAnswer::Queued);
-    EXPECT_EQ(LeaveDecalMark(marks, materials, mark, place), DecalMarkAnswer::TooManyWaiting);
+        ASSERT_EQ(leave("asset://hole.sdata"), DecalMarkAnswer::Queued);
+    EXPECT_EQ(leave("asset://hole.sdata"), DecalMarkAnswer::TooManyWaiting);
 }

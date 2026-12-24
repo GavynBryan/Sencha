@@ -447,6 +447,11 @@ void ReplicationPeerState::Clear()
 // Identity
 //=============================================================================
 
+bool IsReplicated(const World& world, EntityId entity)
+{
+    return world.HasComponent<NetReplicated>(entity);
+}
+
 NetEntityId ReplicationAuthorityIdentity::IdFor(EntityId entity)
 {
     const auto it = Forward.find(entity);
@@ -500,10 +505,7 @@ std::uint64_t ReplicationWireContext::WireEntity(EntityId entity) const
         return 0;
     if (const NetEntityId known = Authority->TryFind(entity); known.IsValid())
         return known.Value;
-    // Minted only for what replication would mint anyway: a live entity
-    // marked for it. Anything else means nothing on another machine.
-    if (Entities == nullptr || !Entities->IsAlive(entity) || !Entities->IsRegistered<NetReplicated>()
-        || !Entities->HasComponent<NetReplicated>(entity))
+    if (Entities == nullptr || !IsReplicated(*Entities, entity))
         return 0;
     return Authority->IdFor(entity).Value;
 }

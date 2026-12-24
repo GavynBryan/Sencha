@@ -44,6 +44,7 @@ VerbDefinition Verb(std::string name, AuthoredScope scope, VerbKind kind = VerbK
                                                        : AuthoredPrediction::AuthorityOnly;
     verb.Arguments.Children.push_back(MakeDataField(DataFieldKind::String, "sound", "Sound"));
     verb.Arguments.Children.push_back(Optional(MakeDataField(DataFieldKind::Entity, "target", "Target")));
+    verb.Arguments.Children.back().Reference.OmitUnreplicated = true;
     return verb;
 }
 
@@ -64,6 +65,10 @@ struct Machine
         (void)scope.Declare(Verb("test.sound", AuthoredScope::Cosmetic));
         (void)scope.Declare(Verb("test.loop", AuthoredScope::Cosmetic, VerbKind::Lease));
         (void)scope.Declare(Verb("test.damage", AuthoredScope::Gameplay));
+        // As camera.shake: with no target it is for every view.
+        VerbDefinition viewOf = Verb("test.view_of", AuthoredScope::Cosmetic);
+        viewOf.Arguments.Children[1].Reference.OmitUnreplicated = false;
+        (void)scope.Declare(std::move(viewOf));
         EXPECT_TRUE(scope.Commit());
         Dispatcher.SetEntityIndex(Index);
         Dispatcher.SetAuthority(&WorldState);
@@ -71,7 +76,7 @@ struct Machine
 
     void Present()
     {
-        for (const char* name : { "test.sound", "test.loop", "test.damage" })
+        for (const char* name : { "test.sound", "test.loop", "test.damage", "test.view_of" })
             Tokens.push_back(Dispatcher.Bind(Verbs.Find(name), *this));
     }
 
@@ -175,11 +180,15 @@ struct JoinedMachines
     std::vector<std::vector<std::byte>> Received;
 };
 
+// As a verb that leaves out none of its arguments.
 std::vector<std::byte> Encoded(const NetCosmeticVerb& verb, const NetVerbNames& names, NetVerbEncode& status)
 {
+    VerbDefinition definition;
+    definition.Name = verb.Verb;
+    definition.Arguments.Children.resize(verb.Arguments.Size());
     std::vector<std::byte> bytes(8192);
     NetWriter writer(bytes);
-    status = NetEncodeCosmeticVerb(verb.Verb, verb.Arguments, names, writer);
+    status = NetEncodeCosmeticVerb(definition, verb.Arguments, names, writer);
     bytes.resize(writer.Size());
     return bytes;
 }
@@ -257,7 +266,7 @@ TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
     EXPECT_EQ(statusOf(AuthoredValue::Record({})), NetVerbEncode::Unsendable);
     EXPECT_EQ(statusOf(AuthoredValue::Array({})), NetVerbEncode::Unsendable);
     EXPECT_EQ(statusOf(AuthoredValue::Tag(GameplayTagId{ 1 })), NetVerbEncode::Unsendable);
-    EXPECT_EQ(statusOf(AuthoredValue::Entity(EntityId{ 1, 1 })), NetVerbEncode::Unnamed);
+    EXPECT_EQ(statusOf(AuthoredValue::Entity(EntityId{ 1, 1 })), NetVerbEncode::Unsendable);
     EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxVerbTextBytes, 'a'))), NetVerbEncode::Ok);
     EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxVerbTextBytes + 1, 'a'))), NetVerbEncode::Unsendable);
 
@@ -335,6 +344,7 @@ TEST(NetCosmeticRelay, ASpawnedEntityIsWaitedForUntilItIsPublishedAndNoLonger)
     const EntityId mirrored = joined.Client.WorldState.CreateEntity();
     NetEntityId id;
     joined.HostNames.IdOf = [&](EntityId) { return id; };
+    joined.HostNames.WillBeNamed = [&](EntityId entity) { return entity == spawned; };
     joined.ClientNames.EntityOf = [&](NetEntityId named) { return named.Value == 5 ? mirrored : EntityId{}; };
 
     (void)joined.Host.Run("roar", AuthoredValue::Entity(spawned), 10);
@@ -352,6 +362,30 @@ TEST(NetCosmeticRelay, ASpawnedEntityIsWaitedForUntilItIsPublishedAndNoLonger)
     EXPECT_EQ(joined.HostRelay.Sent().Expired, 0u);
     EXPECT_EQ(joined.Publish(51).Messages, 0u);
     EXPECT_EQ(joined.HostRelay.Sent().Expired, 1u);
+    EXPECT_TRUE(joined.HostRelay.Log().Records().empty());
+}
+
+TEST(NetCosmeticRelay, ASoundOnAnEntityNoOtherMachineIsToldOfIsSentAtOnceWithoutIt)
+{
+    JoinedMachines joined;
+    joined.HostNames.WillBeNamed = [](EntityId) { return false; };
+    (void)joined.Host.Run("clang", AuthoredValue::Entity(joined.Host.WorldState.CreateEntity()));
+    EXPECT_EQ(joined.Publish(1).Messages, 1u);
+    joined.Exchange(2);
+    joined.RunReceived();
+    ASSERT_EQ(joined.Client.Heard.size(), 1u);
+    EXPECT_EQ(joined.Client.Heard[0].Sound, "clang");
+    EXPECT_FALSE(joined.Client.Heard[0].Target.IsValid());
+    EXPECT_EQ(joined.HostRelay.Sent().Lost(), 0u);
+}
+
+TEST(NetCosmeticRelay, AVerbThatMeansSomethingElseWithoutAnEntityNoOtherMachineIsToldOfIsNotSent)
+{
+    JoinedMachines joined;
+    joined.HostNames.WillBeNamed = [](EntityId) { return false; };
+    (void)joined.Host.Run("flinch", AuthoredValue::Entity(joined.Host.WorldState.CreateEntity()), 1, "test.view_of");
+    EXPECT_EQ(joined.Publish(1).Messages, 0u);
+    EXPECT_EQ(joined.HostRelay.Sent().Unsendable, 1u);
     EXPECT_TRUE(joined.HostRelay.Log().Records().empty());
 }
 
