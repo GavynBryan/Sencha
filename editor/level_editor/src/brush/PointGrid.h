@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/hash/Fnv1a.h>
+#include <math/LargestAxis.h>
 #include <math/Vec.h>
 
 #include <algorithm>
@@ -48,7 +49,7 @@ public:
     void ForAlong(const Vec3d& a, const Vec3d& b, float radius, Visit&& visit) const
     {
         const Vec3d d = b - a;
-        const float longest = std::max({ std::abs(d.X), std::abs(d.Y), std::abs(d.Z) });
+        const float longest = LargestAxis(d);
         const int steps = std::max(1, static_cast<int>(std::ceil(longest / Cell)));
         Vec3d from = a;
         for (int s = 1; s <= steps; ++s)

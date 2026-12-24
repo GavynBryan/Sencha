@@ -7,20 +7,18 @@ struct ProjectDescriptor;
 struct ProjectFileChange;
 struct RuntimeAssets;
 
-// Mounts every content root of the project into the asset system: authored
-// scan, on-demand import (.png to .stex), then the .cooked overlay. This is the
-// same resolution the runtime uses, so a ref an editor resolves is the one the
-// cook stamps and the runtime loads.
+// Mounts every content root of the project into the asset system: its sources are
+// cooked on demand (.png to .stex), then the root is mounted as a game mounts it, so
+// a ref an editor resolves is the one the cook stamps and the runtime loads.
 // `jobs` accelerates any texture cooks the mount performs; null cooks serial.
-// False when a source did not import; the log says which.
+// False when a source did not import or a root did not mount; the log says which.
 bool MountProjectContent(const ProjectDescriptor& project,
                          RuntimeAssets& assets,
                          LoggingProvider& logging,
                          JobSystem* jobs = nullptr);
 
 // For a tool with no Engine to mount the engine's own content: that first, then the
-// project's over it, the order the runtime reads in. False when one of the project's
-// sources did not import.
+// project's over it, the order the runtime reads in. False when MountProjectContent is.
 bool MountEngineAndProjectContent(const ProjectDescriptor& project, RuntimeAssets& assets, LoggingProvider& logging);
 
 // Mounts the editor's own authored UI as a content root: its documents,

@@ -29,6 +29,7 @@
 #include <world/serialization/ComponentSerializer.h>
 
 #include "../support/ReadBytes.h"
+#include "../support/CookedContent.h"
 
 #include <gtest/gtest.h>
 
@@ -237,7 +238,7 @@ TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
     EXPECT_FALSE(fs::exists(Root / ".cooked/prefabs/bulb.smap"));
 
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    MountContentRoot(ResolveContentRoot(Root), assets);
+    ListAndMount(Root, assets, Logging);
     const AssetRecord* named = assets.Registry.FindById(AssetId{ 0xa11ce });
     ASSERT_NE(named, nullptr);
     EXPECT_EQ(named->Path, "asset://prefabs/lamps/bulb.smap");
@@ -492,13 +493,13 @@ TEST_F(PrefabCookTest, ALevelAndThePrefabItUsesBothStaleCookInOneRun)
     ASSERT_TRUE(CookDocument(prefab, Root, 16.0).Success);
     {
         RuntimeAssets earlier(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-        MountContentRoot(ResolveContentRoot(Root), earlier);
+        ListAndMount(Root, earlier, Logging);
         ASSERT_TRUE(CookDocument(Root / "levels/range.sscene", Root, 16.0, &Logging, &earlier).Success);
     }
 
     const ReshapedPointLightSchema reshaped;
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    MountContentRoot(ResolveContentRoot(Root), assets);
+    ListAndMount(Root, assets, Logging);
 
     const DocumentCookResult prefabCook = CookDocument(prefab, Root, 16.0, &Logging, &assets);
     ASSERT_TRUE(prefabCook.Success) << prefabCook.Error;
@@ -519,7 +520,7 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
 {
     const fs::path prefab = AuthorPrefab("prefabs/bolt.sscene", Vec3d{ 0, 1, 0 });
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    MountContentRoot(ResolveContentRoot(Root), assets);
+    ListAndMount(Root, assets, Logging);
 
     CookedCacheIndex index;
     index.Put({ .SourceRelPath = "textures/new.png", .InputFingerprint = 1,
@@ -527,7 +528,7 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
     ASSERT_TRUE(index.SaveToFile((Root / ".cooked/index.json").generic_string()));
 
     ASSERT_TRUE(CookDocument(prefab, Root, 16.0, &Logging, &assets).Success);
-    EXPECT_EQ(assets.Registry.FindByPath("asset://textures/new.png"), nullptr) << "an import registers its own";
+    EXPECT_EQ(assets.Registry.FindByPath("asset://textures/new.png"), nullptr) << "a document's cook registers only what it published";
     const AssetLease held = assets.Assets.LoadLease("asset://prefabs/bolt.smap", AssetType::Scene);
     ASSERT_TRUE(held.IsValid()) << "a prefab cooked in this run is registered for it";
     EXPECT_EQ(ResidentIntensity(assets, "asset://prefabs/bolt.smap"), 7.0);

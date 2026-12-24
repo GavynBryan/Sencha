@@ -9,6 +9,7 @@
 #include "document/DocumentCook.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
+#include "../support/LooseContent.h"
 
 #include <app/GeneratedRegistration.h>
 

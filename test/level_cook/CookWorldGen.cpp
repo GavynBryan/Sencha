@@ -4,6 +4,8 @@
 
 #include <app/GeneratedRegistration.h>
 
+#include <assets/cook/ContentManifestCook.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/ConsoleLogSink.h>
@@ -30,7 +32,8 @@ TEST(CookWorld, Generate)
     LoggingProvider logging;
     logging.AddSink<ConsoleLogSink>();
     RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    (void)ScanAssetsDirectory(root, assets.Registry, assets.Assets.Kinds());
+    ASSERT_TRUE(RefreshContentManifest(root, logging.GetLogger<RuntimeAssets>()));
+    (void)MountContentRoot(ResolveContentRoot(root), assets);
 
     WorldDocument world(logging);
     ASSERT_TRUE(world.LoadWorld(worldPath)) << worldPath;

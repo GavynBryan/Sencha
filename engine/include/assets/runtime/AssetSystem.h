@@ -144,7 +144,7 @@ public:
     // preloader stages through StageAsync and commits at the drain point.
     [[nodiscard]] IAssetStager* LoaderFor(AssetType type);
 
-    // The registered kinds. Scanning, preload, and hot reload read this
+    // The registered kinds. Mounting, preload, and hot reload read this
     // instead of carrying their own switch over AssetType.
     [[nodiscard]] AssetKindRegistry& Kinds() { return KindRegistry; }
     [[nodiscard]] const AssetKindRegistry& Kinds() const { return KindRegistry; }

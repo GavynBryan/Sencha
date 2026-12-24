@@ -1414,9 +1414,7 @@ int Engine::Run(Game& game)
 
     // The content stack, before the game exists as far as content is concerned:
     // OnStart sees a mounted, published stack rather than assembling one. The
-    // game's data-asset subtypes register first, because the scan classifies
-    // .sdata by the subtypes that exist when it runs.
-    // First, so every root mounted after it may replace what it holds.
+    // engine's root is first, so every root mounted after it may replace what it holds.
     if (const std::filesystem::path engineContent = EngineContentRoot(); !engineContent.empty())
         Configuration.Runtime.ContentRoots.insert(Configuration.Runtime.ContentRoots.begin(), engineContent.string());
 
@@ -1605,12 +1603,12 @@ int Engine::Run(Game& game)
 
     // Every host animates: an entity that names a rig plays it, in a process whose
     // game registered nothing for it. Before the game's hook, so a game orders its
-    // request producers against these; poses only where a window presents them.
+    // request producers against these.
     RegisterAnimationSystems(EngineSystems, &LoggingState,
                              AnimationHost{
                                  .Verbs = VerbDispatcherState.get(),
                                  .Console = &console.Registry(),
-                                 .PresentsPose = PresentsAWindow(Configuration),
+                                 .MachineDraws = PresentsAWindow(Configuration),
                                  .Jobs = &Jobs(),
                              });
 

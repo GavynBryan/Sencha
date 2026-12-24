@@ -65,10 +65,9 @@ one in, the traveller's back half is still in the link as it steps out.
 
 ### Bounds
 
-The test uses the mesh's local bounds. A static mesh's are exact. A skinned mesh
-answers with its rest-pose bounds, since the posed bounds are computed on the GPU;
-a limb posed far outside the rest box is not seen to reach through
-(`docs/deferred.md`, "Posed bounds for straddling skinned meshes").
+The test uses the mesh's local bounds. A static mesh's are exact. A skinned mesh's
+are those of its pose as drawn this frame ([features-and-passes.md](features-and-passes.md),
+"Posed bounds"), so an arm reaching through an opening is drawn beyond it.
 
 ## Where each half draws
 

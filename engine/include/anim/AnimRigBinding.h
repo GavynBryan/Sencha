@@ -382,12 +382,6 @@ struct AnimBoundRig
                                                const AnimBoundBlendOverride** overridden = nullptr) const;
 };
 
-// A machine that presents no pose runs a rig only when its animation can reach gameplay.
-[[nodiscard]] inline bool ShouldRunAnimationLogic(bool presentsPose, const AnimBoundRig& rig)
-{
-    return presentsPose || rig.DrivesGameplay;
-}
-
 // Binds one rig without caching, for tools validating content against a World.
 [[nodiscard]] AnimBoundRig BindAnimRig(const DataAssetCache& data,
                                        const AnimationClipCache* clips,

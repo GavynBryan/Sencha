@@ -12,6 +12,7 @@
 #include "authoring/AnimationRuleProperties.h"
 #include "authoring/AnimationSelectorEdits.h"
 #include "data/DataProperties.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimSelectorData.h>
 #include <anim/AnimSlotMapData.h>
@@ -144,7 +145,7 @@ namespace
             Assets = std::make_unique<RuntimeAssets>(Logging, Serializers);
             for (const char* clip : { "asset://anim/idle.sanim", "asset://anim/walk.sanim" })
             {
-                EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+                EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                     .Type = AssetType::AnimationClip, .SourceKind = AssetSourceKind::Procedural, .Path = clip }));
                 AnimationClipData data;
                 data.DurationSeconds = 1.0f;

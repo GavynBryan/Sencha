@@ -12,6 +12,7 @@
 #include <assets/skeleton/SkeletonSerializer.h>
 #include <assets/static_mesh/MeshSerializer.h>
 #include <core/hash/ContentHash.h>
+#include <math/LargestAxis.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <assets/static_mesh/MeshValidation.h>
@@ -424,7 +425,7 @@ namespace
 
     bool IsUniformScale(const Vec3d& scale)
     {
-        const float largest = std::max({ std::abs(scale.X), std::abs(scale.Y), std::abs(scale.Z) });
+        const float largest = LargestAxis(scale);
         const float smallest = std::min({ scale.X, scale.Y, scale.Z });
         return smallest > 0.0f && largest - smallest <= 1e-4f * largest;
     }

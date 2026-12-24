@@ -57,7 +57,7 @@ namespace
         // the caller holds one reference to.
         MaterialHandle Register(const char* path)
         {
-            Registry.RegisterOrVerify(AssetRecord{
+            Registry.RegisterOrUpdate(AssetRecord{
                 .Type = AssetType::Material,
                 .SourceKind = AssetSourceKind::Procedural,
                 .Path = path,

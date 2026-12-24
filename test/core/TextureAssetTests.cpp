@@ -9,6 +9,7 @@
 #include <jobs/JobSystem.h>
 #include <assets/texture/Image.h>
 #include <assets/texture/TextureData.h>
+#include "../support/CookedContent.h"
 
 #ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/ImportOnDemand.h>
@@ -503,8 +504,7 @@ TEST(PngTextureImport, EndToEndThroughImportOnDemand)
     ASSERT_TRUE(importers.Register(importer));
 
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry,
-                                     logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging, &stats));
     EXPECT_EQ(stats.SourcesSeen, 1u);
     EXPECT_EQ(stats.Imported, 1u);
     EXPECT_EQ(stats.Failed, 0u);
@@ -532,8 +532,7 @@ TEST(PngTextureImport, EndToEndThroughImportOnDemand)
     // Warm cache: the importer is not invoked again.
     AssetRegistry registry2(logging);
     ImportOnDemandStats stats2;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry2,
-                                     logging, &stats2));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry2, logging, &stats2));
     EXPECT_EQ(stats2.CookedFresh, 1u);
     EXPECT_EQ(stats2.Imported, 0u);
     EXPECT_TRUE(registry2.Contains("asset://textures/dev/checker.png"));
@@ -552,7 +551,7 @@ TEST(PngTextureImport, SuffixedSourcesCookToTaggedFormats)
     PngTextureImporter importer;
     AssetImporterRegistry importers;
     ASSERT_TRUE(importers.Register(importer));
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging));
 
     const AssetRecord* record = registry.FindByPath("asset://textures/dev/wall_n.png");
     ASSERT_NE(record, nullptr);
@@ -736,7 +735,7 @@ TEST(SvgTextureImport, VectorArtCooksToAnUncompressedMippedTexture)
     SvgTextureImporter importer;
     AssetImporterRegistry importers;
     ASSERT_TRUE(importers.Register(importer));
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging));
 
     const AssetRecord* record = registry.FindByPath("asset://textures/dev/half.svg");
     ASSERT_NE(record, nullptr);

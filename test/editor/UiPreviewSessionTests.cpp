@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
 #include "authoring/BindingMissProperties.h"
 #include "authoring/ElementOutline.h"

@@ -55,6 +55,7 @@ void AnimApplyJointOffset(const AnimJointOffset& offset, float elapsed, Transfor
 
 struct AnimPoseInput
 {
+    EntityId Entity;
     AnimPoseSources Sources;
     const AnimContentState* Content = nullptr;
     const AnimSelectorState* Selection = nullptr;
@@ -65,6 +66,9 @@ struct AnimPoseInput
     double TickSeconds = 0.0;
 };
 
-// Writes each layer's pose and the composed pose into the slot, keeping the
-// previous composed pose for interpolation.
-void EvaluateAnimPose(const AnimPoseInput& input, AnimPoseScratch& scratch);
+// Poses the layers the simulation plays into the slot's Simulated pose.
+void EvaluateSimulatedPose(const AnimPoseInput& input, AnimPoseScratch& scratch);
+
+// Adds the rig's presentation layers over a copy of this tick's Simulated pose, into
+// the slot's WithPresentation. Never writes what the simulation reads.
+void EvaluatePresentationPose(const AnimPoseInput& input, AnimPoseScratch& scratch);

@@ -60,8 +60,8 @@ holder's death, or the entity's.
   (`VK_ATTACHMENT_STORE_OP_NONE`), so the two scopes reading them in one phase need no barrier
   between them.
 - **The bounds.** They must hold what the mask drew or the outline is cut off. A skinned item
-  uses `PosedWorldBounds`, since a posed limb reaches outside its rest bounds, and an item
-  straddling the eye plane takes the whole view, since its projection means nothing, and one
+  takes the posed bounds it is culled by ([features-and-passes.md](features-and-passes.md),
+  "Posed bounds"), and an item straddling the eye plane takes the whole view, since its projection means nothing, and one
   wholly behind it covers nothing. That rule is `ProjectToNdc` in `render/ScreenBounds.h`.
 - **The style table** is a small bindless image uploaded when styles change, so a frame with
   nothing highlighted carries no extra descriptor or push data.

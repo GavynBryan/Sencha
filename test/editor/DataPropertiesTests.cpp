@@ -5,6 +5,7 @@
 #include "data/DataEnvelopeProperties.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/PropertySheet.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <authored/AuthoredParameters.h>

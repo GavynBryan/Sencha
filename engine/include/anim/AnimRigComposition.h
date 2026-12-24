@@ -28,12 +28,22 @@ using AnimRigParts = std::uint8_t;
 struct SENCHA_COMPONENT("sencha.anim_rig_composition") AnimRigComposition
 {
     AnimRigParts Parts = 0;
+    // Whether this machine plays the rig for this entity at all.
+    bool Plays = false;
     bool Composed = false;
+
+    friend bool operator==(const AnimRigComposition&, const AnimRigComposition&) = default;
 };
 
-// Carried by whatever consumes an entity's pose, such as a skinned mesh, so posing
-// happens only where something draws the result.
-struct SENCHA_COMPONENT("sencha.anim_pose_consumer") AnimPoseConsumer
+// Carried by whatever draws an entity's pose, such as a skinned mesh. Posed only on
+// a machine that draws.
+struct SENCHA_COMPONENT("sencha.anim_drawn_pose_consumer") AnimDrawnPoseConsumer
+{
+};
+
+// Carried by whatever the simulation does with an entity's pose. Posed on every
+// machine that simulates it.
+struct SENCHA_COMPONENT("sencha.anim_simulated_pose_consumer") AnimSimulatedPoseConsumer
 {
 };
 

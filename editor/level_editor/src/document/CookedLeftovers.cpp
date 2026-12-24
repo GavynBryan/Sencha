@@ -4,9 +4,10 @@
 #include "FolderEntries.h"
 #include "WorldLeftovers.h"
 
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/CookPrune.h>
 #include <assets/cook/CookedCache.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <core/logging/Logger.h>
 
 #include <cstddef>
@@ -78,7 +79,10 @@ std::vector<FileLock> ClearAndHoldCookedFolders(std::span<const fs::path> conten
             deleted += ClearKeptBakes(root, contentRoots);
             deleted += ClearUnfinishedCooks(root);
             if (deleted > 0)
+            {
                 log.Info("Cleared {} files earlier cooks left in '{}'", deleted, cooked.generic_string());
+                (void)RefreshContentManifest(root, log);
+            }
         }
         if (std::optional<FileLock> shared = FileLock::Share(cooked / kLockFileName))
             held.push_back(std::move(*shared));

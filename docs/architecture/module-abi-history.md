@@ -4195,3 +4195,35 @@ along at the body's speed before. `CharacterController` gains `Mass` and `PushSt
 `CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
 values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
 are cooked again. No save, scene or wire format changes.
+
+## v236
+
+**A game mounts a content root by reading one file.** `.cooked/manifest.sidx` lists every asset of the root, and the cook
+writes it (`docs/assets/architecture.md`, "The content manifest"). `MountContentRoot(root, assets)` is called as before, returns
+a `ContentMountResult`, and mounts nothing from a root that has no manifest: a test that mounts files nobody cooked calls
+`RefreshContentManifest` first. Opening a project in Kyusu, or cooking it, writes the file; nothing is baked again.
+
+`ScanContentRoot`, `RegisterCookedContent`, `MountCookedFile`, `ScanAssetsDirectory`, `RegisterCookedAssets` and
+`RegisterImportedAssets` are gone, and `ImportAssetsOnDemand` takes no registry. `AssetRegistry::RegisterOrVerify` is
+`RegisterOrUpdate`, which brings a held record up to date where it refused one. `RegisterAssetFile` moved to
+`assets/cook/AssetFiles.h`, `kCookedCacheDirName` to `core/assets/ContentFolder.h`,
+and `IsHiddenContentFolder` is inside `VisitContentFiles`, the one walk over a root's files.
+
+`AssetRecord` lost `Version` and gains `Data`, a data asset's type and whether it is abstract. `PeekDataAssetSubtype` and
+`PeekDataAssetEnvelope` are gone: ask the record, or `ReadDataAssetHeader` of a text. `AssetKindRegistration` gains `Reads`, the
+format versions this build reads, which `RegisterAssetKind` takes from the loader's `kReads`. `RegisterScanOnlyAssetKind` is
+`RegisterListedAssetKind` and takes them too. `RuntimeAssets` gains `Logging`. No save, wire, scene or cooked asset format changes.
+
+## v237
+
+**A pose can be asked for by the simulation, with or without a window.** `AnimPoseConsumer` is
+`AnimDrawnPoseConsumer`, posed where the machine draws, beside the new `AnimSimulatedPoseConsumer`, posed on every machine.
+`AnimPosePool::Slot` holds two `AnimTickPoses`, `Simulated` and `WithPresentation`, in place of `Current`, `Previous`,
+`Tick` and their flags, and `Drawn()` is the one to show. `EvaluateAnimPose` is `EvaluateSimulatedPose` and
+`EvaluatePresentationPose`; a rig's presentation layers compose after every other, wherever it lists them, in the new
+`AnimPresentationPoseSystem`. `AnimRigRequiredParts` is `ComposedFor`, `AnimRigComposition` gains `Plays`, and
+`ShouldRunAnimationLogic` is gone, with the `presentsPose` that the gather, select and content systems were given, and
+`AnimationHost::PresentsPose` is `MachineDraws`.
+A skinned mesh is culled by its pose: `SkinnedMeshCache::CreateFromData` takes the skeleton's data, `Adopt` takes joint
+boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPose` is in
+`render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. `MarkSurroundings` gains `Skeletons`. No save, wire, scene or cooked format changes.

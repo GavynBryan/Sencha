@@ -19,11 +19,6 @@ struct FixedLogicContext;
 class AnimFactGatherSystem
 {
 public:
-    explicit AnimFactGatherSystem(bool presentsPose = true)
-        : PresentsPose(presentsPose)
-    {
-    }
-
     void FixedLogic(FixedLogicContext& ctx);
 
     // Whole-world pass for tests and the preview; the schedule visits participating partitions.
@@ -32,8 +27,6 @@ public:
 private:
     void GatherImpl(World& world, const StoragePartitionSet* partitions, const AnimClock& clock,
                     double tickSeconds);
-
-    bool PresentsPose = true;
 
     const World* LastWorld = nullptr;
     std::optional<Query<Read<AnimRig>, Write<AnimFacts>, Write<AnimFactHistory>>> SmallKept;

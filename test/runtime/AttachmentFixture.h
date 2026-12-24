@@ -118,13 +118,13 @@ namespace attach_test
             slot.Skeleton = Skeleton;
             for (std::size_t j = 0; j < 3; ++j)
             {
-                slot.Previous[j].Position = j == 0 ? Vec3d::Zero() : Vec3d(0.0f, 1.0f, 0.0f);
-                slot.Current[j].Position = slot.Previous[j].Position;
+                slot.Simulated.Previous[j].Position = j == 0 ? Vec3d::Zero() : Vec3d(0.0f, 1.0f, 0.0f);
+                slot.Simulated.Current[j].Position = slot.Simulated.Previous[j].Position;
             }
-            slot.Previous[2].Position = previousReach;
-            slot.Current[2].Position = reach;
-            slot.HasCurrent = true;
-            slot.HasPrevious = true;
+            slot.Simulated.Previous[2].Position = previousReach;
+            slot.Simulated.Current[2].Position = reach;
+            slot.Simulated.HasCurrent = true;
+            slot.Simulated.HasPrevious = true;
             ++slot.Revision;
             if (AnimPoseState* existing = Entities.TryGet<AnimPoseState>(body))
                 *existing = state;

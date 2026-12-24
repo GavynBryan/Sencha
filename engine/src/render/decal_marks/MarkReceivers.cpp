@@ -8,6 +8,7 @@
 #include <render/MaterialSetCache.h>
 #include <render/MeshOverrides.h>
 #include <render/TakesDecals.h>
+#include <render/extract/SkinnedMeshPose.h>
 #include <render/extract/StraddlingMeshes.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
@@ -66,12 +67,16 @@ std::vector<EntityId> TargetAndWhatIsAttachedToIt(const World& world, EntityId t
     return group;
 }
 
-bool IsInsideSkinnedMesh(const MarkSurroundings& around, const SkinnedMeshComponent& skinned,
+bool IsInsideSkinnedMesh(const MarkSurroundings& around, EntityId entity, const SkinnedMeshComponent& skinned,
                          const Transform3f& toWorld, const Vec3d& point)
 {
-    const GpuStaticMesh* mesh =
-        around.SkinnedMeshes != nullptr && skinned.Visible ? around.SkinnedMeshes->Get(skinned.Mesh) : nullptr;
-    return mesh != nullptr && TransformAabb(mesh->LocalBounds, toWorld.ToMat4()).Contains(point);
+    if (around.SkinnedMeshes == nullptr || !skinned.Visible || around.SkinnedMeshes->Get(skinned.Mesh) == nullptr)
+        return false;
+    constexpr float kLastTick = 1.0f; // as `toWorld` is
+    const SkinnedMeshPose pose =
+        SkinnedMeshPoseOf(around.Entities, entity, skinned.Mesh, *around.SkinnedMeshes, around.Skeletons);
+    const Aabb3d bounds = SkinnedMeshLocalBounds(pose, skinned.Mesh, *around.SkinnedMeshes, kLastTick);
+    return TransformAabb(bounds, toWorld.ToMat4()).Contains(point);
 }
 
 void AppendReceiverAndItsHalfBeyondLink(const MarkSurroundings& around, const MarkReceiver& receiver,
@@ -140,7 +145,7 @@ MeshesOfTarget FindMeshesOfTarget(const MarkSurroundings& around, EntityId targe
         if (const auto* skinned = around.Entities.TryGetIfRegistered<SkinnedMeshComponent>(entity))
         {
             meshes.OnlyThese = true;
-            struckSkin = struckSkin || IsInsideSkinnedMesh(around, *skinned, transform->Value, point);
+            struckSkin = struckSkin || IsInsideSkinnedMesh(around, entity, *skinned, transform->Value, point);
         }
         if (const auto* drawn = around.Entities.TryGetIfRegistered<StaticMeshComponent>(entity))
         {

@@ -149,7 +149,7 @@ const std::vector<Mat4>& AnimationViewportExtraction::Palette(AnimationAuditionS
     const SkeletonData& skeleton = audition.Session.Skeleton();
     const AnimBoundRig* rig = simulation.Rig();
     const AnimPosePool::Slot* slot = simulation.SubjectPose();
-    if (rig == nullptr || slot == nullptr || !slot->HasCurrent)
+    if (rig == nullptr || slot == nullptr || !slot->Simulated.HasCurrent)
     {
         Note = rig != nullptr && rig->SkeletonPath.empty() ? "The rig names no skeleton, so nothing poses it."
                                                            : "Nothing posed yet.";
@@ -168,7 +168,7 @@ const std::vector<Mat4>& AnimationViewportExtraction::Palette(AnimationAuditionS
         && history[*navigation.InspectRecord].Pose.size() == skeleton.Joints.size())
         SimulationLocal = history[*navigation.InspectRecord].Pose;
     else
-        AnimationPreviewDisplayPose(sources, *slot, simulation.Selection(), LayerDisplay, slot->Tick,
+        AnimationPreviewDisplayPose(sources, *slot, simulation.Selection(), LayerDisplay, slot->Drawn().Tick,
                                     simulation.TickSeconds(), DisplayScratch, SimulationLocal);
     for (std::size_t l = 0; l < rig->Layers.size() && l < slot->LayerStates.size(); ++l)
     {
@@ -194,10 +194,12 @@ void AnimationPreviewDisplayPose(const AnimPoseSources& sources, const AnimPoseP
         everyLayer = everyLayer && display.Shows(l);
     if (everyLayer)
     {
-        out = slot.Current;
+        out = slot.Drawn().Current;
         return;
     }
-    std::array<AnimPoseLayer, kAnimMaxLayers> compose{};
+    // Composed as the passes do it: presentation layers over everything else.
+    std::array<AnimPoseLayer, kAnimMaxLayers> simulated{};
+    std::array<AnimPoseLayer, kAnimMaxLayers> presented{};
     for (std::size_t l = 0; l < layers; ++l)
     {
         const AnimLayerPose& layer = slot.LayerStates[l];
@@ -205,15 +207,17 @@ void AnimationPreviewDisplayPose(const AnimPoseSources& sources, const AnimPoseP
         if (!display.Shows(l) || !plays)
             continue;
         const AnimBoundLayer& bound = rig.Layers[l];
-        compose[l].Pose = slot.LayerPose(l);
-        compose[l].Weight = AnimLayerWeight(rig, l, selection);
-        compose[l].Mode = bound.Mode;
-        compose[l].Mask = bound.Mask;
+        AnimPoseLayer& shown = bound.Presentation ? presented[l] : simulated[l];
+        shown.Pose = slot.LayerPose(l);
+        shown.Weight = AnimLayerWeight(rig, l, selection);
+        shown.Mode = bound.Mode;
+        shown.Mask = bound.Mask;
         if (bound.Mode == AnimLayerMode::Additive)
         {
             SampleAnimPlayback(sources, layer.Playing, tick, tickSeconds, true, scratch, scratch.References[l]);
-            compose[l].Reference = scratch.References[l];
+            shown.Reference = scratch.References[l];
         }
     }
-    ComposeAnimPose(*sources.Skeleton, std::span(compose.data(), layers), out);
+    ComposeAnimPose(*sources.Skeleton, std::span(simulated.data(), layers), out);
+    AddAnimPoseLayers(std::span(presented.data(), layers), out);
 }

@@ -13,7 +13,7 @@
 // shared by editor UIs and headless tests.
 //
 // Resolves a texture's SOURCE file from its virtual path (never from a
-// registry record: the cooked overlay repoints record FilePaths at .cooked/,
+// registry record: a texture's record reads its cooked file in .cooked/,
 // and import settings live beside the source, outside the pruned cache),
 // loads/saves the "<source>.meta" sidecar, and reads the cooked artifact's
 // header so a UI can show ground truth (what the cook actually produced)

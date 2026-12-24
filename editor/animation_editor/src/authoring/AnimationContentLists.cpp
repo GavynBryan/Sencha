@@ -1,6 +1,5 @@
 #include "authoring/AnimationContentLists.h"
 
-#include <assets/data/DataAssetSubtype.h>
 #include <core/assets/AssetRegistry.h>
 
 #include <algorithm>
@@ -13,7 +12,7 @@ void AnimationContentLists::Refresh(const AssetRegistry& registry)
     {
         ByType[record.Type].push_back(path);
         if (record.Type == AssetType::Data)
-            BySubtype[PeekDataAssetSubtype(record)].push_back(path);
+            BySubtype[record.Data.Subtype].push_back(path);
     }
     for (auto& [type, paths] : ByType)
         std::ranges::sort(paths);

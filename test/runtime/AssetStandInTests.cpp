@@ -371,7 +371,7 @@ TEST(AssetRegistryRevision, MovesOnlyWhenARecordIsAddedDroppedOrRebound)
 
     revision = registry.Revision();
     EXPECT_FALSE(registry.Register(record));
-    EXPECT_TRUE(registry.RegisterOrVerify(record));
+    EXPECT_TRUE(registry.RegisterOrUpdate(record));
     EXPECT_EQ(registry.Revision(), revision) << "a registration that changed nothing moved the revision";
 
     ASSERT_TRUE(registry.AssignId(record.Path, AssetId{ 0x1234 }));
