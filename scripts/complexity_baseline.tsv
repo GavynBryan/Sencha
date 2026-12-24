@@ -171,7 +171,7 @@
 29	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ApplyUserSidecar
 19	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::MigrateLegacyTransitions
 27	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::SaveWorld
-37	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ValidateDocks
+34	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ValidateDocks
 18	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ValidateWorld
 16	editor/level_editor/src/document/commands/ApplySubtractCommand.cpp	MakeApplySubtractCommand
 16	editor/level_editor/src/document/commands/ReparentEntitiesCommand.cpp	ReparentEntitiesCommand::Execute

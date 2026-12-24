@@ -125,6 +125,7 @@ expect_rejected BadResultWithoutKey.h result_without_key "so it names its result
 expect_rejected BadResultKeyWithoutResult.h result_key_without_result "names a result with SENCHA_RESULT but returns no VerbResult"
 expect_rejected BadAssetParameter.h asset_parameter "SENCHA_ASSET applies to an AssetRef parameter"
 expect_rejected BadDataAssetParameter.h data_asset_parameter "SENCHA_DATA_ASSET applies to an AuthoredDataRef parameter"
+expect_rejected BadOmitUnreplicated.h omit_unreplicated "only a std::optional<EntityId> can be left out"
 expect_rejected BadRangeAndMin.h range_and_min "has both SENCHA_RANGE and SENCHA_MIN or SENCHA_MAX"
 expect_rejected BadCosmeticQuery.h cosmetic_query "describe a verb or a lease"
 expect_rejected BadUnitsOnVerb.h units_on_verb "are of a query's answer"

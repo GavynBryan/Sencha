@@ -2,6 +2,7 @@
 
 #include <core/serialization/HashedChunkFile.h>
 #include <core/serialization/Serialize.h>
+#include <math/IsFinite.h>
 #include <math/MathSchemas.h>
 
 #include <algorithm>
@@ -19,8 +20,7 @@ namespace
     {
         const std::uint64_t layer = std::uint64_t{ grid.DimsX } * grid.DimsY;
         return layer > 0 && grid.DimsZ > 0 && layer <= kMaxPoints && layer * grid.DimsZ <= kMaxPoints
-            && std::isfinite(grid.CellSize) && grid.CellSize > 0.0f && std::isfinite(grid.Origin.X)
-            && std::isfinite(grid.Origin.Y) && std::isfinite(grid.Origin.Z);
+            && std::isfinite(grid.CellSize) && grid.CellSize > 0.0f && IsFinite(grid.Origin);
     }
 
     std::size_t HalvesFor(const ProbeVolumeRecord& volume)

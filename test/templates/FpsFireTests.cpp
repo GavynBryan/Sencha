@@ -263,6 +263,8 @@ namespace
         // Metres per second, asked before anything has launched one.
         float BoltSpeed = 0.0f;
         std::size_t ImpactPresentations = 0;
+        // How many marks each surface row of the impact leaves.
+        std::vector<std::size_t> MarksBySurface;
         std::size_t PawnGrants = 0;
         int FramesWithPawn = 0;
         int Frames = 0;
@@ -285,6 +287,10 @@ namespace
             const CuePresentationLibrary::Presentation* presented =
                 world.GetResource<CuePresentationLibrary>().Find(impact);
             ImpactPresentations = presented != nullptr ? presented->Once.size() : 0;
+            MarksBySurface.clear();
+            if (presented != nullptr && presented->BySurface.size() == 1)
+                for (const CuePresentationLibrary::SurfaceRow& row : presented->BySurface.front())
+                    MarksBySurface.push_back(row.Once.size());
             PawnGrants = AbilityGrantsOf(world, pawn).size();
             if (++FramesWithPawn == 10)
                 Host->RequestExit();
@@ -301,6 +307,7 @@ TEST(FpsTemplateFire, TheBoltAndEverythingItNamesIsDeclaredWithTheContent)
     EXPECT_TRUE(seen.AbilityDefined) << "the bolt ability did not resolve; its prefab or effect is missing";
     EXPECT_FLOAT_EQ(seen.BoltSpeed, 8.0f) << "the bolt prefab is not a projectile this build has";
     EXPECT_EQ(seen.ImpactPresentations, 1u) << "nothing presents the bolt's impact";
+    EXPECT_EQ(seen.MarksBySurface, (std::vector<std::size_t>{ 1, 1 })) << "metal and everything else each take a mark";
     EXPECT_EQ(seen.PawnGrants, 1u) << "the pawn is not granted the bolt";
 }
 #endif

@@ -28,6 +28,7 @@
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
+#include <render/decal_marks/DecalMarkVerbs.h>
 #include <save/SavedGameVocabulary.h>
 #include <save/SavedGames.h>
 #include <seat/SeatVerbs.h>
@@ -84,6 +85,13 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
 EngineVocabularyBindings::~EngineVocabularyBindings()
 {
     Generated.clear();
+}
+
+void EngineVocabularyBindings::BindDecalMarks(DecalMarks& marks, MaterialCache& materials,
+                                              const DataAssetCache& definitions, VerbDispatcher& verbs)
+{
+    Marks = std::make_unique<DecalMarkOperations>(marks, materials, definitions);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Marks));
 }
 
 void EngineVocabularyBindings::BindSavedGames(SavedGames& saves, VerbDispatcher& verbs)
