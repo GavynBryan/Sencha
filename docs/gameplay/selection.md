@@ -24,7 +24,6 @@ A `selection.table` `.sdata` asset.
 {
   "name": "ranged",
   "entities": ["threat"],
-  "inputs": ["threat_distance", "position_quality"],
   "switch_margin": 0.15,
   "selection": { "mode": "pick_from_band", "band_width": 0.05 },
   "interrupt": { "any": ["state.hit"] },
@@ -33,27 +32,30 @@ A `selection.table` `.sdata` asset.
       "considerations": [
         { "query": "perception.sees", "entities": { "observer": "querier", "subject": "threat" },
           "require": { "expect": true } },
-        { "input": "threat_distance",
+        { "query": "decision.target_distance",
           "score": { "curve": { "shape": "band", "low": 6, "preferred_low": 10, "preferred_high": 22, "high": 30 },
                      "weight": 2 } } ] },
     { "name": "reposition",
       "considerations": [
-        { "input": "position_quality",
+        { "query": "decision.position_quality",
           "score": { "curve": { "shape": "linear", "direction": "falling", "low": 0.2, "high": 0.8 } } } ] }
   ]
 }
 ```
 
 - `entities` names the entities the caller binds after the querier, which is
-  always entity 0 and named `querier`. `inputs` names numbers the caller
-  supplies, for values it already computed.
-- A consideration reads exactly one of an `input` or a `query`. A query's
-  `entities` map its Entity arguments to table entities, and `arguments` holds
-  its constants, compiled against the query's declaration when the table binds.
-  The query must answer Bool, Int or Float.
+  always entity 0 and named `querier`.
+- A consideration asks one authored query (`docs/gameplay/authored-api.md`);
+  there is no other way to feed a table. `entities` map the query's Entity
+  arguments to table entities, and its first required one is the querier when
+  none is named. `arguments` holds its constants, compiled against the query's
+  declaration when the table binds. The query must answer Bool, Int or Float.
+- Considerations that ask the same query of the same entities with the same
+  constants share one question, asked at most once a run and only when a rule
+  is reached that needs it.
 - A consideration has exactly one of `require` (`min`/`max`, or `expect` for
-  0/1) and `score` (`curve` and `weight`). An input or a non-Bool query needs a
-  curve to score. Curves are `math/ResponseCurve.h`, normalized against
+  0/1) and `score` (`curve` and `weight`). A non-Bool query needs a curve to
+  score. Curves are `math/ResponseCurve.h`, normalized against
   authored bounds, never against the other options.
 - A value that cannot be measured (an Unavailable query, an invalid entity)
   disqualifies its option unless `unmeasured.score` is given; that value then
@@ -69,8 +71,8 @@ moves.
 ## Running
 
 `SelectionEvaluator(world, queries).Evaluate(table, context, scratch, trace)`
-is a pure read on the owner thread. The context carries the entities and
-inputs in table order, the current option and how long it has held, a mask of
+is a pure read on the owner thread. The context carries the entities
+in table order, the current option and how long it has held, a mask of
 options the caller rules out (one whose execution has nowhere to go, say), and
 a seed.
 
@@ -88,12 +90,12 @@ a seed.
    option)`, the same draw candidate evaluation uses.
 
 The result names the option, its score, and why it won: `Chosen`,
-`Committed` or `WithinMargin`. A context with too few entities or inputs, or a
+`Committed` or `WithinMargin`. A context with too few entities, or a
 current option the table lacks, is `ContextMissing`. A `SelectionTrace` records
 every option's qualification, the consideration that disqualified it, and each
 consideration's raw value, status and curve output; `DescribeSelectionTrace` puts
-it in words by the table's own names (`flank: disqualified by seconds_since_attack
-= 0.400`).
+it in words by the table's own names (`flank: disqualified by
+decision.option_seconds = 0.400`).
 
 Commitment and timing are in seconds the caller measures, so an actor whose
 time is dilated measures its own.

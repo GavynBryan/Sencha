@@ -4007,6 +4007,23 @@ whose occupant will not be back, with an occupant id of 0. No other save, wire, 
 
 ## v219
 
+**A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
+registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
+picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
+
+## v220
+
+**Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
+`query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
+inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and
+the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY` and names them in its content.
+`DecisionAgents::Services` loses `Physics`. New queries: fifteen `decision.*`, and `attribute.fraction`
+(`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
+query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
+authored forms change with no conversion, and both are cooked again; no save or wire format changes.
+
+## v221
+
 **A character looks, aims, faces and crosses a doorway along its own up.** A link still leaves which way that is as it
 was. `LookOrientation`'s yaw and pitch are measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a
 system that turns either into a direction of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,

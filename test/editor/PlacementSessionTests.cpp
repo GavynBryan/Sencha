@@ -22,6 +22,7 @@ protected:
 
     LoggingProvider Logging;
     EditorDocument Document{ Logging };
+    const EditorScene& Scene = Document.GetScene();
     PlacementSession Session;
     const PlacementSubject Light{ .What = PlacementSubject::Kind::Entity, .Key = "PointLight" };
     const PlacementSubject Empty{ .What = PlacementSubject::Kind::Entity, .Key = {} };
@@ -31,6 +32,7 @@ protected:
 {
     return std::memcmp(&a, &b, sizeof(Transform3f)) == 0;
 }
+using PlacementResolver = PlacementSessionTest;
 } // namespace
 
 TEST_F(PlacementSessionTest, ItIsIdleUntilAimed)
@@ -134,31 +136,31 @@ TEST_F(PlacementSessionTest, TheDocumentJudgesASubjectWhenItArrives)
     EXPECT_TRUE(Session.Pending()->Refusal.empty());
 }
 
-TEST(PlacementResolver, ASurfaceUnderThePointerWinsOverTheGrid)
+TEST_F(PlacementResolver, ASurfaceUnderThePointerWinsOverTheGrid)
 {
     const GridSettings grid;
     const std::optional<PlacementSite> onSurface =
-        SiteOnBrushOrGrid(SurfaceHit{ .Point = Vec3d(1.0f, 2.0f, 3.0f), .Normal = Vec3d(0.0f, 1.0f, 0.0f) },
+        SiteOnBrushOrGrid(Scene, SurfaceHit{ .Point = Vec3d(1.0f, 2.0f, 3.0f), .Normal = Vec3d(0.0f, 1.0f, 0.0f) },
                              Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::Upright);
     ASSERT_TRUE(onSurface.has_value());
     EXPECT_EQ(onSurface->Point, Vec3d(1.0f, 2.0f, 3.0f));
     EXPECT_EQ(onSurface->Up, Vec3d::Up()) << "placements stand upright on any surface";
 
     const std::optional<PlacementSite> onGrid =
-        SiteOnBrushOrGrid(std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::Upright);
+        SiteOnBrushOrGrid(Scene, std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::Upright);
     ASSERT_TRUE(onGrid.has_value());
     EXPECT_EQ(onGrid->Point, Vec3d(5.0f, 0.0f, 5.0f));
 
-    EXPECT_FALSE(SiteOnBrushOrGrid(std::nullopt, std::nullopt, grid, PlacementStance::Upright).has_value());
+    EXPECT_FALSE(SiteOnBrushOrGrid(Scene, std::nullopt, std::nullopt, grid, PlacementStance::Upright).has_value());
 }
 
-TEST(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight)
+TEST_F(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight)
 {
     GridSettings grid;
     grid.Spacing = 0.5f;
     const SurfaceHit top{ .Point = Vec3d(1.13f, 2.37f, -0.81f), .Normal = Vec3d(0.0f, 1.0f, 0.0f) };
     const std::optional<PlacementSite> snapped =
-        SiteOnBrushOrGrid(top, std::nullopt, grid, PlacementStance::Upright);
+        SiteOnBrushOrGrid(Scene, top, std::nullopt, grid, PlacementStance::Upright);
     ASSERT_TRUE(snapped.has_value());
     EXPECT_NEAR(snapped->Point.X, 1.0f, 1e-5f);
     EXPECT_NEAR(snapped->Point.Y, 2.37f, 1e-5f) << "it stays on the surface";
@@ -167,34 +169,25 @@ TEST(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight
     // On a wall, across the wall at its depth; with snapping off, where it was hit.
     const SurfaceHit wall{ .Point = Vec3d(4.2f, 1.13f, 0.62f), .Normal = Vec3d(-1.0f, 0.0f, 0.0f) };
     const std::optional<PlacementSite> onWall =
-        SiteOnBrushOrGrid(wall, std::nullopt, grid, PlacementStance::Upright);
+        SiteOnBrushOrGrid(Scene, wall, std::nullopt, grid, PlacementStance::Upright);
     ASSERT_TRUE(onWall.has_value());
     EXPECT_NEAR(onWall->Point.X, 4.2f, 1e-5f);
     EXPECT_NEAR(onWall->Point.Y, 1.0f, 1e-5f);
     EXPECT_NEAR(onWall->Point.Z, 0.5f, 1e-5f);
 
     grid.SnapEnabled = false;
-    const std::optional<PlacementSite> free = SiteOnBrushOrGrid(top, std::nullopt, grid, PlacementStance::Upright);
+    const std::optional<PlacementSite> free =
+        SiteOnBrushOrGrid(Scene, top, std::nullopt, grid, PlacementStance::Upright);
     ASSERT_TRUE(free.has_value());
     EXPECT_NEAR(free->Point.X, 1.13f, 1e-5f);
     EXPECT_NEAR(free->Point.Z, -0.81f, 1e-5f);
 }
 
-TEST(PlacementResolver, StoodOutFromASlopeItSnapsAcrossTheSlopeAndStaysOnIt)
+TEST_F(PlacementResolver, TheGridIsNoSurfaceToStandOutFrom)
 {
-    GridSettings grid;
-    grid.Spacing = 0.5f;
-    const SurfaceHit slope{ .Point = Vec3d(1.13f, 2.37f, -0.81f), .Normal = Vec3d(0.6f, 0.8f, 0.0f) };
-    const std::optional<PlacementSite> site =
-        SiteOnBrushOrGrid(slope, std::nullopt, grid, PlacementStance::OutFromSurface);
-    ASSERT_TRUE(site.has_value());
-    EXPECT_NEAR(site->Point.X, 1.0f, 1e-5f);
-    EXPECT_NEAR(site->Point.Z, -1.0f, 1e-5f);
-    EXPECT_NEAR((site->Point - slope.Point).Dot(slope.Normal), 0.0f, 1e-5f) << "it left the slope";
-    EXPECT_NEAR(site->Up.Dot(slope.Normal), 1.0f, 1e-5f);
-
+    const GridSettings grid;
     const std::optional<PlacementSite> offIt =
-        SiteOnBrushOrGrid(std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::OutFromSurface);
+        SiteOnBrushOrGrid(Scene, std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::OutFromSurface);
     ASSERT_TRUE(offIt.has_value());
-    EXPECT_EQ(*offIt, UprightSite(Vec3d(5.0f, 0.0f, 5.0f))) << "the grid is no surface to stand out from";
+    EXPECT_EQ(*offIt, UprightSite(Vec3d(5.0f, 0.0f, 5.0f)));
 }

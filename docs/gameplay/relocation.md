@@ -186,7 +186,8 @@ holds no world-space state at all:
 - offsets in the entity's own frame: `PresentationOffset`, `Attachment` offsets,
   `AimOrigin`, `HearingSensor.EarOffset`, `SightSensor.EyeOffset`,
   `SightTarget.SampleOffset`, `NavLink` offsets (authoring only);
-- extents: `IrradianceVolume`, `WorldDock`, `LinkAperture`;
+- extents: `IrradianceVolume`, `ReflectionVolume` (and its capture offset), `WorldDock`,
+  `LinkAperture`;
 - records of something that happened where it happened, which stays there:
   `AbilityCueLog` entries and `ActiveAbilities.LastPoint`;
 - `NavAgentProgress`: it describes the order the reissue supersedes, and the

@@ -4,11 +4,13 @@
 
 #include "interaction/InteractionHost.h"
 
+#include <math/Angle.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <numbers>
 #include <string_view>
 #include <vector>
@@ -469,7 +471,7 @@ TEST_F(PlacementOnSurfacesTest, AlignedItStandsOutFromEachAndHoldsStillAcrossIt)
     ExpectNear(UpOf(Session().Pending()->Placement), Vec3d::Up());
 }
 
-TEST_F(PlacementOnSurfacesTest, AlignedItLeansWithASlopeAndStaysOnIt)
+TEST_F(PlacementOnSurfacesTest, APlacementStaysOnASlopeAndLeansWithItOnlyWhenAligned)
 {
     const float tilt = std::numbers::pi_v<float> / 6.0f;
     const Quatf lean = Quatf::FromAxisAngle(Vec3d::Forward(), tilt);
@@ -479,31 +481,74 @@ TEST_F(PlacementOnSurfacesTest, AlignedItLeansWithASlopeAndStaysOnIt)
     pose.Rotation = lean;
     Scene().SetTransform(ramp, pose);
     Scene().RefreshDerivedTransforms();
-    AlignToSurface("true");
 
     const Vec3d middle = pose.Position + normal * 0.5f;
-    Move(middle + lean.RotateVector(Vec3d::Right()) * 0.3f);
-    ASSERT_NE(Session().Pending(), nullptr);
-    ExpectNear(UpOf(Session().Pending()->Placement), normal);
-    ExpectNear(FacingOf(Session().Pending()->Placement), Vec3d::Forward(), "it leans without turning");
-    EXPECT_NEAR((Session().Pending()->Site.Point - middle).Dot(normal), 0.0f, 1e-4f)
-        << "snapping took it off the slope";
+    for (const auto& [on, up] : { std::pair("false", Vec3d::Up()), std::pair("true", normal) })
+    {
+        AlignToSurface(on);
+        Move(middle + lean.RotateVector(Vec3d::Right()) * 0.6f);
+        ASSERT_NE(Session().Pending(), nullptr);
+        const float x = Session().Pending()->Site.Point.X;
+        EXPECT_NEAR(x, std::round(x), 1e-4f) << "it is on no grid line, aligned: " << on;
+        ExpectNear(UpOf(Session().Pending()->Placement), up, on);
+        ExpectNear(FacingOf(Session().Pending()->Placement), Vec3d::Forward(), "it leans without turning");
+        EXPECT_NEAR((Session().Pending()->Site.Point - middle).Dot(normal), 0.0f, 1e-4f)
+            << "snapping took it off the slope, aligned: " << on;
+    }
 }
 
-TEST_F(PlacementOnSurfacesTest, AlignedItStandsOnABallWhereThePointerMeetsItWhetherOrNotTheBallMoves)
+// The grid line nearest to a ramp's foot or top may lie beyond it, where its plane goes on into the floor or the air.
+TEST_F(PlacementOnSurfacesTest, SnappingNeverCarriesAPlacementPastTheEdgeOfASlope)
+{
+    const Quatf lean = Quatf::FromAxisAngle(Vec3d::Forward(), ToRadians(30.0f));
+    const Vec3d along = lean.RotateVector(Vec3d::Right());
+    const Vec3d normal = lean.RotateVector(Vec3d::Up());
+    Transform3f pose = Transform3f::Translation(Vec3d(0.0f, 1.0f, 0.0f));
+    pose.Rotation = lean;
+    Workspace.Layout.Find(View)->Camera.Position = Vec3d(0.0f, 3.5f, 6.0f);
+    const auto expectOnTheSlope = [&](std::string_view what) {
+        for (const char* aligned : { "false", "true" })
+            for (float place = -1.95f; place < 2.0f; place += 0.3f)
+            {
+                AlignToSurface(aligned);
+                Move(pose.Position + normal * 0.5f + along * place);
+                ASSERT_NE(Session().Pending(), nullptr) << what;
+                const Vec3d fromMiddle = Session().Pending()->Site.Point - pose.Position;
+                SCOPED_TRACE(std::format("{} at {}, aligned: {}", what, place, aligned));
+                EXPECT_NEAR(fromMiddle.Dot(normal), 0.5f, 1e-3f);
+                EXPECT_LE(std::abs(fromMiddle.Dot(along)), 2.001f);
+            }
+    };
+
+    const EntityId ramp = AddBrush(Vec3d{}, Vec3d(2.0f, 0.5f, 2.0f));
+    Scene().SetTransform(ramp, pose);
+    Scene().RefreshDerivedTransforms();
+    expectOnTheSlope("a brush");
+
+    Scene().DestroyEntity(ramp);
+    (void)LinkPrefabs::AddBody(Workspace.ActiveDocument(), CollisionShape::MakeBox(Vec3d(2.0f, 0.5f, 2.0f)),
+                               std::nullopt, pose);
+    Scene().RefreshDerivedTransforms();
+    expectOnTheSlope("a box body");
+}
+
+TEST_F(PlacementOnSurfacesTest, APlacementStandsWhereThePointerMeetsABallWhetherOrNotTheBallMoves)
 {
     const Vec3d middle(0.0f, 2.0f, 0.0f);
-    AlignToSurface("true");
     for (const BodyMotion motion : { BodyMotion::Static, BodyMotion::Dynamic })
     {
         const EntityId ball = LinkPrefabs::AddBody(Workspace.ActiveDocument(), CollisionShape::MakeSphere(1.0f),
                                                    RigidBody{ .Motion = motion }, Transform3f::Translation(middle));
         Scene().RefreshDerivedTransforms();
         const Vec3d met(0.4f, 0.3f, std::sqrt(0.75f));
-        Move(middle + met);
-        ASSERT_NE(Session().Pending(), nullptr);
-        ExpectNear(Session().Pending()->Site.Point - middle, met);
-        ExpectNear(UpOf(Session().Pending()->Placement), met);
+        for (const auto& [on, up] : { std::pair("false", Vec3d::Up()), std::pair("true", met) })
+        {
+            AlignToSurface(on);
+            Move(middle + met);
+            ASSERT_NE(Session().Pending(), nullptr);
+            ExpectNear(Session().Pending()->Site.Point - middle, met, on);
+            ExpectNear(UpOf(Session().Pending()->Placement), up, on);
+        }
         Scene().DestroyEntity(ball);
     }
 }

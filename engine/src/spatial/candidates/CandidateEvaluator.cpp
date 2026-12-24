@@ -1,5 +1,7 @@
 #include <spatial/candidates/CandidateEvaluator.h>
 
+#include "CandidateSlotQueries.h"
+
 #include <math/SeededPick.h>
 #include <world/RuntimeWorld.h>
 
@@ -55,19 +57,28 @@ bool CandidateEvaluator::Fits(const CandidateEvaluation& evaluation, const Candi
         && budgets.ReachableRegions <= limits.MaxReachableRegions && evaluation.Generators().size() <= kMaxCandidateGenerators;
 }
 
-bool CandidateEvaluator::SlotsBound(const CandidateEvaluation& evaluation, const CandidateContext& context)
+bool CandidateEvaluator::FillSlots(const CandidateEvaluation& evaluation, const CandidateContext& context,
+                                   CandidateScratch& scratch) const
 {
-    const std::span<const CandidateSlotDesc> slots = evaluation.Slots();
-    for (std::size_t index = 1; index < slots.size(); ++index)
+    // The caller's come first, and a slot is read from the first binding that names it.
+    scratch.Slots.assign(context.Slots.begin(), context.Slots.end());
+    const std::span<const CandidateEvaluation::SlotQuery> queries = evaluation.SlotQueries();
+    scratch.SlotAnswers.resize(std::max(scratch.SlotAnswers.size(), queries.size()));
+    for (std::size_t index = 0; Queries != nullptr && index < queries.size(); ++index)
     {
-        if (!slots[index].Required)
-            continue;
-        const bool bound = std::ranges::any_of(context.Slots, [index](const CandidateSlotBinding& binding) {
-            return binding.Slot == index && !binding.Points.empty();
-        });
-        if (!bound)
-            return false;
+        std::vector<CandidatePoint>& points = scratch.SlotAnswers[index];
+        points.clear();
+        AppendSlotAnswer(queries[index], *Queries, context.Querier, scratch.QueryArguments, scratch.QueryAnswer, points);
+        if (!points.empty())
+            scratch.Slots.push_back({ queries[index].Slot, points });
     }
+
+    const std::span<const CandidateSlotDesc> slots = evaluation.Slots();
+    for (std::size_t slot = 1; slot < slots.size(); ++slot)
+        if (slots[slot].Required && std::ranges::none_of(scratch.Slots, [slot](const CandidateSlotBinding& binding) {
+                return binding.Slot == slot && !binding.Points.empty();
+            }))
+            return false;
     return true;
 }
 
@@ -93,7 +104,7 @@ CandidateRunResult CandidateEvaluator::Evaluate(const CandidateEvaluation& evalu
         return refuse(CandidateRunStatus::DefinitionStale);
     if (!Fits(evaluation, scratch) || (trace != nullptr && trace->Criteria_.size() < evaluation.Criteria().size()))
         return refuse(CandidateRunStatus::ScratchTooSmall);
-    if (!SlotsBound(evaluation, context))
+    if (!FillSlots(evaluation, context, scratch))
         return refuse(CandidateRunStatus::ContextMissing);
     const ZoneId zone = context.Navigation.Zone;
     if (zone.IsValid() && !Runtime.IsZoneResident(zone))
