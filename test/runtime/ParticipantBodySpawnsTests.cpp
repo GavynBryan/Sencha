@@ -748,6 +748,8 @@ TEST(ParticipantBodySpawns, ARestoredBodyFallsAsItsArrivalPointSaysOrAsItWasWher
         World& world = h.World.Entities();
         TempSmapScene scene(h.Registry, h.Serializers, FallingPawn(), "restored");
         h.Prefab(scene.Path);
+        // The game's own start leans, and nobody who ends up there does.
+        h.Answer->Root.Rotation = Quatf::FromPitchYawRollDegrees(Vec3d(30.0f, 40.0f, 0.0f));
         const EntityId participant = h.Admit();
         world.AddComponent<LocalParticipant>(participant, LocalParticipant{});
         ASSERT_EQ(LocalParticipantOf(world), participant);
@@ -810,6 +812,28 @@ TEST(ParticipantBodySpawns, ABodyAndItsAimFaceTheWayTheStartIsTurned)
     EXPECT_NEAR(YawOfRotation(world.TryGet<LocalTransform>(body)->Value.Rotation), kQuarter, 1e-5f);
     // AimFacing turns the body to this from the first tick.
     EXPECT_NEAR(world.TryGet<LookOrientation>(body)->Yaw, kQuarter, 1e-5f);
+}
+
+TEST(ParticipantBodySpawns, ABodyAndItsAimFaceTheWayAStartOnAWallIsTurned)
+{
+    Harness h;
+    TempSmapScene scene(h.Registry, h.Serializers, AimingPawnContents(), "turned_on_a_wall");
+    h.Prefab(scene.Path);
+    constexpr float kFaces = 0.7f;
+    h.Answer->Frame = GravityFrame{ kOntoAnother };
+    h.Answer->Root.Rotation = StandingRotation(h.Answer->Frame, kFaces);
+    const EntityId participant = h.Admit();
+
+    (void)h.Request(participant);
+    h.Frame();
+
+    const EntityId body = h.BodyOf(participant);
+    ASSERT_TRUE(body.IsValid());
+    const ::World& world = h.World.Entities();
+    const Quatf stands = world.TryGet<LocalTransform>(body)->Value.Rotation;
+    EXPECT_NEAR(world.TryGet<LookOrientation>(body)->Yaw, kFaces, 1e-5f);
+    EXPECT_NEAR(StandingYaw(h.Answer->Frame, stands), kFaces, 1e-5f);
+    EXPECT_LT((stands.RotateVector(Vec3d::Up()) - UpOf(h.Answer->Frame)).Magnitude(), 1.0e-5f);
 }
 
 TEST(ParticipantBodySpawns, ABodyAtATiltedStartStandsUpright)

@@ -206,6 +206,23 @@ TEST(PlayerStart, AStartOnAWallFacesAPlayerItsOwnWayAboutItsOwnUp)
     EXPECT_LT((stands.RotateVector(Vec3d::Up()) - UpOf(onAWall)).Magnitude(), 1.0e-5f);
 }
 
+TEST(PlayerStart, AStartOnAWallFacesABodyWithoutGravityAlongTheSameHeadingInTheWorld)
+{
+    StartWorld w;
+    World& world = w.Entities();
+    const GravityFrame onAWall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f))) };
+    const Quatf turned = StandingRotation(onAWall, 0.7f);
+    const EntityId start = w.Place(0x20, Vec3d(1.0f, 1.0f, 6.0f), true, true, StoragePartitionId::Default(), turned);
+    world.AddComponent<GravityFrame>(start, onAWall);
+    const EntityId floats = w.Place(0x41, Vec3d(2.0f, -40.0f, 3.0f), false, false);
+
+    PawnOperations pawns(world, w.Clock);
+    ASSERT_EQ(pawns.ReturnToStart({}, floats), VerbAdmission::Accepted);
+    const Quatf stands = world.TryGet<LocalTransform>(floats)->Value.Rotation;
+    EXPECT_TRUE(KeepsWorldUp(stands));
+    EXPECT_NEAR(YawOfRotation(stands), YawOfRotation(turned), 1e-5f);
+}
+
 TEST(PlayerStart, ReturnToStartIsRefusedWithNoStart)
 {
     StartWorld w;

@@ -281,7 +281,7 @@ namespace
     };
 }
 
-TEST(FpsGravity, AStartOnAWallStandsANewPlayerOnIt)
+TEST(FpsGravity, AStartOnAWallGivesANewPlayerItsPlaceItsTurnAndItsGravity)
 {
     RunFpsLevel<StartProbe>(
         LevelReference{ .Kind = LevelKind::World, .Name = "momentum" }, kFramesPerSecond, [](StartProbe&) {},
@@ -290,7 +290,7 @@ TEST(FpsGravity, AStartOnAWallStandsANewPlayerOnIt)
             EXPECT_TRUE(TurnsNothing(probe.OnTheFloor->Frame));
             EXPECT_EQ(probe.OnTheFloor->Root.Rotation, Quatf::Identity());
             EXPECT_EQ(UpOf(probe.OnTheWall->Frame), Vec3d(1.0f, 0.0f, 0.0f));
-            EXPECT_LT((probe.OnTheWall->Root.Rotation.RotateVector(Vec3d::Up()) - Vec3d(1.0f, 0.0f, 0.0f)).Magnitude(), 1.0e-5f);
+            EXPECT_EQ(probe.OnTheWall->Root.Rotation, Quatf::Identity()) << "as the start is turned; the spawn stands the body";
             EXPECT_EQ(probe.OnTheWall->Root.Position, probe.OnTheFloor->Root.Position);
         });
 }
