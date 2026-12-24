@@ -78,6 +78,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.particle_emitter",
     "World Link",
     "Dock Gate Binding",
+    "sencha.entity_slots",
     "sencha.navigation.link_state",
     "sencha.navigation.geometry",
     "sencha.navigation.agent",

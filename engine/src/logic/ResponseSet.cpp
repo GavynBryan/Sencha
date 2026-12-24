@@ -37,8 +37,18 @@ bool ReadOn(const JsonValue& value, ResponseBindingDesc& out)
     return !out.On.empty();
 }
 
+bool ReadFromSlot(const JsonValue& slot, ResponseBindingDesc& out)
+{
+    out.From = ResponseHearing::Slot;
+    if (slot.IsString())
+        out.FromSlot = slot.AsString();
+    return IsValidStableKey(out.FromSlot);
+}
+
 bool ReadFrom(const JsonValue& value, ResponseBindingDesc& out)
 {
+    if (const JsonValue* slot = value.IsObject() && value.AsObject().size() == 1 ? value.Find("slot") : nullptr)
+        return ReadFromSlot(*slot, out);
     const JsonValue* entity = value.IsObject() && value.AsObject().size() == 1 ? value.Find("entity") : nullptr;
     const std::optional<PersistentEntityId> identity =
         entity != nullptr && entity->IsString() ? PersistentEntityIdFromString(entity->AsString()) : std::nullopt;
@@ -77,7 +87,7 @@ struct BindingMember
 
 constexpr BindingMember kBindingMembers[] = {
     { "on", ReadOn, "names a declared event" },
-    { "from", ReadFrom, "is \"self\", \"anywhere\" or {\"entity\": \"<id>\"}" },
+    { "from", ReadFrom, "is \"self\", \"anywhere\", {\"entity\": \"<id>\"} or {\"slot\": \"<key>\"}" },
     { "enabled", [](const JsonValue& value, ResponseBindingDesc& out) { return ReadFlag(value, out.StartsEnabled); },
       "is true or false" },
     { "once", [](const JsonValue& value, ResponseBindingDesc& out) { return ReadFlag(value, out.Once); },

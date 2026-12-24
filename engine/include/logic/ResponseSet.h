@@ -38,6 +38,8 @@ enum class ResponseHearing : std::uint8_t
     Self,
     // At the one placed entity the binding names.
     Entity,
+    // At any entity in one of the slots of the entity the binding belongs to.
+    Slot,
     Anywhere,
 };
 
@@ -53,6 +55,7 @@ struct ResponseBindingDesc
     std::string On;
     ResponseHearing From = ResponseHearing::Self;
     PersistentEntityId FromEntity;
+    std::string FromSlot;
     bool StartsEnabled = true;
     bool Once = false;
     float CooldownSeconds = 0.0f;

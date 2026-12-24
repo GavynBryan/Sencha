@@ -8,6 +8,7 @@
 #include <ecs/StoragePartitionId.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <logic/EntitySlots.h>
 #include <logic/ResponseSet.h>
 #include <logic/VerbSequenceRunner.h>
 #include <time/SimClock.h>
@@ -119,6 +120,7 @@ private:
         std::uint64_t KeyHash = 0;
         std::uint64_t Tick = 0;
         HeldOccurrence Occurrence;
+        HeldList<EntitySlotLists> Slots;
         std::uint8_t Binding = 0;
         bool Once = false;
         ResponseCooldownScope Scope = ResponseCooldownScope::Binding;
@@ -161,8 +163,9 @@ private:
                AuthoredEventReceipt& receipt);
     [[nodiscard]] Place PlaceOf(const AuthoredEventAddress& at, const ResponseListeners& listeners) const;
     void CollectListeners(ResponseDefinitions& definitions, const Place& place, std::vector<EntityId>& out);
-    [[nodiscard]] static bool ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place);
+    [[nodiscard]] bool ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place) const;
     [[nodiscard]] const Responses* ResponsesOf(EntityId entity) const;
+    [[nodiscard]] HeldList<EntitySlotLists> SlotsHeldFor(EntityId recipient) const;
 
     ResponseAvailability Judge(AuthoredAnnouncement& announcement);
     void JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,

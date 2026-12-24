@@ -1328,26 +1328,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** Kyusu authoring for prefab extends: the first designer who
   builds a prefab chain in Kyusu rather than by hand.
 
-## A response binding naming another member of its prefab
-
-- **What:** a response binding names an entity by persistent id: as an `entity`
-  argument, resolved through `PersistentEntityIndex` when it runs, and as the
-  one it listens to (`from`). Neither follows a copy:
-  - A spawn strips authored identity (`SmapPackageOptions::StripAuthoredIdentity`),
-    so a spawned member carries no id and a binding naming it finds nothing.
-    `PersistableRef` fields resolve between a spawn's members at import
-    (`SceneSerializationContext::PackageMembers`); a binding's argument does
-    not, because `ResponsesSerializer` keeps it as authored text.
-  - A placement renames the `DataFieldKind::Entity` fields a component's
-    `CompositionSchema` declares. A binding's argument is not one: bindings are
-    keyed by authored keys, which a record schema cannot describe, so a placed
-    prefab's binding still names the source's id.
-- **Where:** `engine/src/logic/ResponsesSerializer.cpp`,
-  `RenameMemberReferences` in
-  `editor/common/src/scene_source/SceneComposition.cpp`.
-- **Trigger:** `docs/plans/kairo.md`, ticket 5: a graph's slots do follow
-  copies, and responses use the same ones.
-
 ## Prefab harvest pins
 
 - **What:** Kyusu rebuilds a derived prefab's patches from a diff of live state

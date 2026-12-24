@@ -2,22 +2,25 @@
 
 namespace
 {
-// The producer's ports, then what earlier commands answered.
+// The producer's ports, then its slots, then what earlier commands answered.
 class SequenceMemory final : public LogicStepMemory
 {
 public:
-    SequenceMemory(std::span<const AuthoredValue> ports, std::uint16_t portCount, std::span<AuthoredValue> results)
-        : Ports(ports)
-        , PortCount(portCount)
+    SequenceMemory(const CompiledVerbSequence& sequence, const SequenceRun& run, std::span<AuthoredValue> results)
+        : Sequence(sequence)
+        , Run(run)
+        , FirstResult(sequence.Ports + sequence.Slots.size())
         , Results(results)
     {
     }
 
-    AuthoredReading Find(std::uint16_t input, AuthoredValue&) const override
+    AuthoredReading Find(std::uint16_t input, AuthoredValue& scratch) const override
     {
-        if (input < PortCount)
-            return input < Ports.size() ? AuthoredReading{ .Value = &Ports[input] } : AuthoredReading::Nothing();
-        const std::size_t result = input - PortCount;
+        if (input < Sequence.Ports)
+            return input < Run.Ports.size() ? AuthoredReading{ .Value = &Run.Ports[input] } : AuthoredReading::Nothing();
+        if (input < FirstResult)
+            return ReadSlotEntity(Run.Entities, Run.Slots, Sequence.Slots[input - Sequence.Ports], scratch);
+        const std::size_t result = input - FirstResult;
         if (result >= Results.size() || Results[result].IsNone())
             return AuthoredReading::Nothing();
         return { .Value = &Results[result] };
@@ -25,13 +28,14 @@ public:
 
     AuthoredValue* Writable(std::uint16_t input) override
     {
-        const bool result = input >= PortCount && static_cast<std::size_t>(input - PortCount) < Results.size();
-        return result ? &Results[input - PortCount] : nullptr;
+        const bool result = input >= FirstResult && input - FirstResult < Results.size();
+        return result ? &Results[input - FirstResult] : nullptr;
     }
 
 private:
-    std::span<const AuthoredValue> Ports;
-    std::uint16_t PortCount;
+    const CompiledVerbSequence& Sequence;
+    const SequenceRun& Run;
+    std::size_t FirstResult;
     std::span<AuthoredValue> Results;
 };
 
@@ -43,7 +47,7 @@ AuthoredReadContext ContextOf(const SequenceRun& run, const SequenceMemory& memo
 
 bool VerbSequenceRunner::Holds(const CompiledVerbSequence& sequence, const SequenceRun& run)
 {
-    const SequenceMemory memory(run.Ports, sequence.Ports, {});
+    const SequenceMemory memory(sequence, run, {});
     return !Evaluator.FirstUnmet(sequence.Table.Conditions, sequence.Required, ContextOf(run, memory));
 }
 
@@ -52,8 +56,8 @@ SequenceOutcome VerbSequenceRunner::Run(const CompiledVerbSequence& sequence, co
     SequenceOutcome outcome{ .Held = Holds(sequence, run), .Commands = {} };
     if (!outcome.Held || sequence.Table.Steps.empty())
         return outcome;
-    Results.assign(sequence.Table.Values - sequence.Ports, AuthoredValue{});
-    SequenceMemory memory(run.Ports, sequence.Ports, Results);
+    Results.assign(sequence.Table.Values - sequence.Ports - sequence.Slots.size(), AuthoredValue{});
+    SequenceMemory memory(sequence, run, Results);
     LogicStepRun steps{ .Table = sequence.Table,
                         .Evaluator = Evaluator,
                         .Read = ContextOf(run, memory),

@@ -6,8 +6,8 @@ World resource. The row holds a handle and whatever it needs without the list
 (a count, the next id to mint). An entity pays for what its list holds, not for
 the longest list any entity may have.
 
-Two components use it: `AbilityGrants` (`AbilityGrantLists`) and
-`EquipmentState` (`EquipmentRecordLists`).
+Three components use it: `AbilityGrants` (`AbilityGrantLists`),
+`EquipmentState` (`EquipmentRecordLists`) and `EntitySlots` (`EntitySlotLists`).
 
 ## Why not a fixed array on the row
 
@@ -34,6 +34,10 @@ at all. Raising the number raises what every row pays.
 - **Freed lists are kept for reuse** up to `SpareRetention`'s limit (the larger
   of 64 and a quarter of those live), with the storage they grew; the rest go
   back to the allocator. A warm pool allocates nothing.
+
+- **What reads a list after its row may be gone holds it.** `HeldList` is a
+  reference of its own, let go when it is destroyed. A queued response keeps its
+  entity's slots so.
 
 ## What may not be done with such a component
 

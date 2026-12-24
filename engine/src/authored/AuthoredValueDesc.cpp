@@ -33,6 +33,18 @@ const NameForm* NameFormOf(const JsonValue& authored)
     return found != kNameForms.end() ? &*found : nullptr;
 }
 
+// Notes the slot, for whoever has to find what is in it.
+bool ReadNameOf(const JsonValue& authored, const NameForm& form, std::string_view where, AuthoredNameDesc& out,
+                const AuthoredDescReading& reading)
+{
+    out.Kind = form.Kind;
+    if (!reading.Name(authored, form.Member, form.Noun, where, out.Name))
+        return false;
+    if (form.Kind == AuthoredNameKind::Slot && reading.Slots != nullptr && !std::ranges::contains(*reading.Slots, out.Name))
+        reading.Slots->push_back(out.Name);
+    return true;
+}
+
 // The port of that name, or {port}, {slot}, {variable} or {result}.
 bool ReadFrame(const JsonValue& authored, std::string_view where, AuthoredNameDesc& out,
                const AuthoredDescReading& reading)
@@ -45,9 +57,8 @@ bool ReadFrame(const JsonValue& authored, std::string_view where, AuthoredNameDe
     const NameForm* form = authored.IsObject() ? NameFormOf(authored) : nullptr;
     if (form == nullptr)
         return reading.Refuse(where, "'frame' names an entity port");
-    out.Kind = form->Kind;
     return reading.OnlyMembers(authored, { &form->Member, 1 }, where)
-        && reading.Name(authored, form->Member, form->Noun, where, out.Name);
+        && ReadNameOf(authored, *form, where, out, reading);
 }
 
 bool ReadModifiers(const JsonValue& authored, std::string_view where, AuthoredValueDesc& out,
@@ -69,9 +80,8 @@ bool ReadNamed(const JsonValue& authored, const NameForm& form, std::string_view
                const AuthoredDescReading& reading)
 {
     out.Form = AuthoredValueForm::Named;
-    out.Named.Kind = form.Kind;
     return reading.OnlyMembers(authored, std::array{ form.Member, std::string_view("member") }, kModifiers, where)
-        && reading.Name(authored, form.Member, form.Noun, where, out.Named.Name)
+        && ReadNameOf(authored, form, where, out.Named, reading)
         && reading.OptionalName(authored, "member", "a member of the answer", where, out.Member);
 }
 

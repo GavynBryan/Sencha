@@ -279,6 +279,15 @@ TEST_F(ResponsesAuthoringTest, ABehaviorIsSetToListenToAnotherEntityOrToAnyInUnd
     EXPECT_EQ(Find(Inspector->Nodes(), "responses:problems"), nullptr);
     EXPECT_EQ(Set("responses:b.use.on", "sensor.enter"), PropertyEditResult::Applied) << "what it names may sense";
 
+    ASSERT_EQ(Set("responses:b.use.from", "An entity in a slot"), PropertyEditResult::Applied);
+    EXPECT_EQ(Set("responses:b.use.from_entity", PersistentEntityIdToString(identity)), PropertyEditResult::Refused);
+    EXPECT_EQ(Set("responses:b.use.from_slot", "two words"), PropertyEditResult::Refused);
+    ASSERT_EQ(Set("responses:b.use.from_slot", "lever"), PropertyEditResult::Applied);
+    EXPECT_EQ(listens().From, ResponseHearing::Slot);
+    EXPECT_EQ(listens().FromSlot, "lever");
+    Workspace.Commands.Undo();
+    Workspace.Commands.Undo();
+
     ASSERT_EQ(Set("responses:b.use.from", "Any entity"), PropertyEditResult::Applied);
     EXPECT_EQ(listens().From, ResponseHearing::Anywhere);
     Workspace.Commands.Undo();

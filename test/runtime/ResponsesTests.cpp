@@ -31,6 +31,7 @@
 #include <logic/Counter.h>
 #include <authored/AuthoredApi.h>
 #include <logic/CounterVocabulary.h>
+#include <logic/EntitySlots.h>
 #include <logic/ResponseSet.h>
 #include <logic/ResponseVerbs.h>
 #include <logic/Responses.h>
@@ -373,6 +374,7 @@ protected:
         Lines = &Logging.AddSink<CapturedLog>();
         ComponentRegistrar registrar(WorldState);
         registrar.Add<Responses>();
+        registrar.Add<EntitySlots>();
         registrar.Add<GameplayTagContainer>();
         registrar.Add<LocalTransform>();
         registrar.Add<WorldTransform>();
@@ -2035,6 +2037,81 @@ TEST_F(ResponsesFixture, ABindingFromAnEntityAnswersOnlyWhatHappensAtIt)
     EXPECT_EQ(Calls[1].Verb, "test.second") << "at itself, only its own binding answers";
 }
 
+namespace
+{
+EntitySlot Slot(std::string key, std::vector<PersistableRef> entities)
+{
+    return { .Key = std::move(key), .Entities = std::move(entities) };
+}
+constexpr std::string_view kFromLevers = R"("from": {"slot": "levers"})";
+constexpr std::string_view kRecordGate = R"({"commands": [
+    {"verb": "test.record", "arguments": {"target": {"slot": "gate"}}}]})";
+} // namespace
+
+TEST_F(ResponsesFixture, ABindingFromASlotAnswersForWhateverIsInItAndNothingElse)
+{
+    const PersistentEntityId awayName{ 0x53 };
+    const EntityId here = WorldState.CreateEntity();
+    const EntityId other = WorldState.CreateEntity();
+    const EntityId user = WorldState.CreateEntity();
+    const EntityId door = Place(Bindings({ Binding("open", "test.used", kRecordSource, kFromLevers) }));
+    SetEntitySlots(WorldState, door, std::array{ Slot("levers", { { .Entity = here, .Target = {} },
+                                                                 { .Entity = {}, .Target = awayName } }),
+                                                 Slot("others", { { .Entity = other, .Target = {} } }) });
+
+    EXPECT_EQ(Announce(other, TestUsed{ user }), 0u) << "it is in another of its slots";
+    EXPECT_EQ(Announce(here, TestUsed{ user }), 1u);
+    EXPECT_EQ(System->Availability(here, TestUsed{ user }).Readiness, ResponseReadiness::Available);
+    EXPECT_EQ(Announce(PlaceNamed(awayName), TestUsed{ user }), 1u) << "it came with its zone";
+    Tick();
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[0].Target, here);
+
+    SetEntitySlots(WorldState, door, std::array{ Slot("levers", { { .Entity = other, .Target = {} } }) });
+    EXPECT_EQ(Announce(here, TestUsed{ user }), 0u);
+    EXPECT_EQ(Announce(other, TestUsed{ user }), 1u);
+    WorldState.DestroyEntity(door);
+    EXPECT_EQ(Announce(other, TestUsed{ user }), 0u);
+}
+
+TEST_F(ResponsesFixture, ACommandActsOnTheEntityInASlotEvenOnceItsOwnEntityHasEnded)
+{
+    const EntityId gate = WorldState.CreateEntity();
+    const EntityId barrel = Place(Bindings({ Binding("open", "test.struck", kRecordGate) }));
+    SetEntitySlots(WorldState, barrel, std::array{ Slot("gate", { { .Entity = gate, .Target = {} } }) });
+
+    ASSERT_EQ(Announce(barrel, TestStruck{ gate, Charge, {} }), 1u);
+    WorldState.DestroyEntity(barrel);
+    Tick();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, gate);
+    EXPECT_EQ(EntitySlotStoreOf(WorldState).Lists().Stats().Live, 0u) << "nothing reads its slots any more";
+}
+
+TEST_F(ResponsesFixture, ASlotWithNoOneEntityToGiveFailsTheCommandAndSaysWhichArgument)
+{
+    const EntityId gate = WorldState.CreateEntity();
+    const EntityId other = WorldState.CreateEntity();
+    const EntityId ended = WorldState.CreateEntity();
+    WorldState.DestroyEntity(ended);
+    const std::pair<std::vector<EntitySlot>, const char*> slots[] = {
+        { {}, "it has no slots" },
+        { { Slot("gate", {}) }, "nothing is in it" },
+        { { Slot("gate", { { .Entity = ended, .Target = {} } }) }, "it ended" },
+        { { Slot("gate", { { .Entity = gate, .Target = {} }, { .Entity = other, .Target = {} } }) }, "there are two" },
+    };
+    for (const auto& [given, why] : slots)
+    {
+        const EntityId lever = Place(Bindings({ Binding("open", "test.used", kRecordGate) }));
+        SetEntitySlots(WorldState, lever, given);
+        const std::uint64_t failed = System->Stats().Failed;
+        ASSERT_EQ(Announce(lever, TestUsed{ gate }), 1u) << why;
+        Tick();
+        EXPECT_EQ(System->Stats().Failed, failed + 1) << why;
+    }
+    EXPECT_TRUE(Calls.empty());
+}
+
 TEST_F(ResponsesFixture, SeveralListenersAnswerInEntityOrderWhateverOrderTheyBeganIn)
 {
     const std::string listening = Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) });
@@ -2115,7 +2192,8 @@ TEST_F(ResponsesFixture, AListenerInAZoneThatRunsNoLogicHearsNothingUntilItDoes)
 
 TEST_F(ResponsesFixture, AFromThatIsNotUnderstoodIsReportedAndItsBindingAnswersNothing)
 {
-    for (const char* from : { R"("from": "everywhere")", R"("from": {"entity": "the lever"})", R"("from": {})" })
+    for (const char* from : { R"("from": "everywhere")", R"("from": {"entity": "the lever"})", R"("from": {})",
+                              R"("from": {"slot": "two words"})" })
     {
         const EntityId target = Place(Bindings({ Binding("b", "test.used", kRecordSelf, from) }));
         const std::span<const std::string> diagnostics =

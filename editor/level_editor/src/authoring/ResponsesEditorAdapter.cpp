@@ -37,7 +37,8 @@ constexpr std::string_view kBindingPrefix = "b.";
 constexpr std::string_view kSequencePrefix = "s.";
 constexpr std::array<std::string_view, 2> kScopes = { "Binding", "Instigator" };
 // In the order of ResponseHearing.
-constexpr std::array<std::string_view, 3> kPlaces = { "This entity", "Another entity", "Any entity" };
+constexpr std::array<std::string_view, 4> kPlaces = { "This entity", "Another entity", "An entity in a slot",
+                                                      "Any entity" };
 
 template <typename T>
 bool Carries(const World& world, EntityId entity)
@@ -86,19 +87,20 @@ ResponseHearing HearingOf(const JsonValue& binding)
 {
     const JsonValue* from = FindMember(binding, "from");
     if (from != nullptr && from->IsObject())
-        return ResponseHearing::Entity;
+        return from->Find("slot") != nullptr ? ResponseHearing::Slot : ResponseHearing::Entity;
     return ReadMemberString(binding, "from") == "anywhere" ? ResponseHearing::Anywhere : ResponseHearing::Self;
 }
 
 // Listening to this entity is the default and is not written.
-void SetHearing(JsonValue& binding, ResponseHearing hearing, std::string_view entity = {})
+void SetHearing(JsonValue& binding, ResponseHearing hearing, std::string_view named = {})
 {
     if (hearing == ResponseHearing::Self)
         EraseMember(binding, "from");
     else if (hearing == ResponseHearing::Anywhere)
         SetMember(binding, "from", JsonValue(std::string("anywhere")));
     else
-        SetMember(binding, "from", JsonValue(JsonValue::Object{ { "entity", JsonValue(std::string(entity)) } }));
+        SetMember(binding, "from", JsonValue(JsonValue::Object{ { hearing == ResponseHearing::Slot ? "slot" : "entity",
+                                                                  JsonValue(std::string(named)) } }));
 }
 
 // The events a binding may answer, sensor events first, and those only when
@@ -248,6 +250,14 @@ bool SetFromEntity(const BindingEdit& edit)
     return true;
 }
 
+bool SetFromSlot(const BindingEdit& edit)
+{
+    if (HearingOf(edit.Binding) != ResponseHearing::Slot || (!edit.Value.empty() && !IsValidStableKey(edit.Value)))
+        return false;
+    SetHearing(edit.Binding, ResponseHearing::Slot, edit.Value);
+    return true;
+}
+
 // Each policy is written only where it differs from the default, so the text says what was meant.
 bool SetFlag(const BindingEdit& edit, std::string_view member, bool normally)
 {
@@ -295,6 +305,7 @@ constexpr BindingRow kBindingRows[] = {
     { "on", SetOn },
     { "from", SetFrom },
     { "from_entity", SetFromEntity },
+    { "from_slot", SetFromSlot },
     { "enabled", [](const BindingEdit& edit) { return SetFlag(edit, "enabled", true); } },
     { "once", [](const BindingEdit& edit) { return SetFlag(edit, "once", false); } },
     { "cooldown", SetCooldown },
@@ -498,12 +509,13 @@ private:
                                                static_cast<std::size_t>(hearing),
                                                "Where the event has to happen. The source port says which entity it was."));
         if (hearing == ResponseHearing::Entity)
-        {
-            const JsonValue& from = *FindMember(binding, "from");
             card.Children.push_back(EntityReferenceProperty(prefix + "from_entity", "Entity",
-                                                            ReadMemberString(from, "entity"), "None",
-                                                            "A placed entity, wherever in the world it is."));
-        }
+                                                            ReadMemberString(*FindMember(binding, "from"), "entity"),
+                                                            "None", "A placed entity, wherever in the world it is."));
+        if (hearing == ResponseHearing::Slot)
+            card.Children.push_back(TextProperty(prefix + "from_slot", "Slot",
+                                                 ReadMemberString(*FindMember(binding, "from"), "slot"),
+                                                 "One of this entity's slots, by name: any entity in it."));
         const JsonValue* enabled = FindMember(binding, "enabled");
         card.Children.push_back(ToggleProperty(prefix + "enabled", "Starts enabled",
                                                enabled == nullptr || !enabled->IsBool() || enabled->AsBool(),

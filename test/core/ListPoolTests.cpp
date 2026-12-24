@@ -52,6 +52,23 @@ TEST(ListPool, AListTwoRowsNameIsCopiedBeforeOneOfThemWritesIt)
     EXPECT_EQ(lists.Stats().Live, 0u);
 }
 
+TEST(ListPool, AHeldListOutlivesItsRowAndIsLetGoOnce)
+{
+    Lists lists;
+    const List list = MadeAndRetained(lists, { 5 });
+    {
+        HeldList<Lists> held(lists, list);
+        lists.Release(list);
+        HeldList<Lists> moved = std::move(held);
+        EXPECT_TRUE(held.Read().empty());
+        ASSERT_EQ(moved.Read().size(), 1u);
+        moved = HeldList<Lists>{};
+        EXPECT_EQ(lists.Stats().Live, 0u);
+    }
+    EXPECT_EQ(lists.Stats().Live, 0u);
+    EXPECT_TRUE(HeldList<Lists>{}.Read().empty());
+}
+
 TEST(ListPool, AListIsKeptUntilItsLastReferenceGoes)
 {
     Lists lists;

@@ -109,6 +109,13 @@ const Responses* ResponsesSystem::ResponsesOf(EntityId entity) const
     return static_cast<const Responses*>(std::as_const(Entities).GetComponentRaw(entity, ResponsesComponent));
 }
 
+HeldList<EntitySlotLists> ResponsesSystem::SlotsHeldFor(EntityId recipient) const
+{
+    const EntitySlots* slots = std::as_const(Entities).TryGetIfRegistered<EntitySlots>(recipient);
+    return slots != nullptr ? HeldList<EntitySlotLists>(EntitySlotStoreOf(Entities).Lists(), slots->List)
+                            : HeldList<EntitySlotLists>();
+}
+
 ResponsesSystem::Place ResponsesSystem::PlaceOf(const AuthoredEventAddress& at,
                                                 const ResponseListeners& listeners) const
 {
@@ -129,6 +136,8 @@ void ResponsesSystem::CollectListeners(ResponseDefinitions& definitions, const P
         out.push_back(place.At.Source);
     if (place.Identity.IsValid())
         definitions.Listeners.CollectAt(place.At.Event, place.Identity, out);
+    if (definitions.Listeners.HearsInSlots(place.At.Event))
+        EntitySlotStoreOf(Entities).CollectHolders(place.At.Source, place.Identity, out);
     if (place.At.HeardAnywhere)
         definitions.Listeners.CollectAnywhere(place.At.Event, out);
     if (out.size() < 2)
@@ -137,7 +146,7 @@ void ResponsesSystem::CollectListeners(ResponseDefinitions& definitions, const P
     out.erase(std::ranges::unique(out).begin(), out.end());
 }
 
-bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place)
+bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place) const
 {
     switch (binding.From)
     {
@@ -145,6 +154,11 @@ bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId rec
         return recipient == place.At.Source;
     case ResponseHearing::Entity:
         return place.Identity.IsValid() && binding.FromEntity == place.Identity;
+    case ResponseHearing::Slot:
+    {
+        const EntitySlot* slot = FindEntitySlot(EntitySlotsOf(Entities, recipient), binding.FromSlot);
+        return slot != nullptr && SlotHolds(*slot, place.At.Source, place.Identity);
+    }
     case ResponseHearing::Anywhere:
         return place.At.HeardAnywhere;
     }
@@ -202,6 +216,7 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
             .Queries = Host.Queries,
             .Tags = Entities.TryGetResource<GameplayTagRegistry>(),
             .Ports = JudgePorts,
+            .Slots = EntitySlotsOf(Entities, recipient),
             .Source = VerbInvocationSource{ .Producer = recipient, .Instigator = instigator, .Tick = now },
         };
         if (JudgeRunner.Holds(sequence != nullptr ? *sequence : kEmptySequence, run))
@@ -276,6 +291,7 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
             .KeyHash = binding.KeyHash,
             .Tick = announcement.HappenedAt().value_or(now),
             .Occurrence = std::move(occurrence),
+            .Slots = SlotsHeldFor(recipient),
             .Binding = static_cast<std::uint8_t>(i),
             .Once = binding.Once,
             .Scope = binding.CooldownScope,
@@ -358,6 +374,7 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
         .Queries = Host.Queries,
         .Tags = world.TryGetResource<GameplayTagRegistry>(),
         .Ports = RunPorts,
+        .Slots = activation.Slots.Read(),
         .Source = VerbInvocationSource{ .Producer = activation.Recipient,
                                         .Instigator = activation.Instigator,
                                         .Tick = ctx.Time.TickIndex,
@@ -460,6 +477,7 @@ void ResponsesSystem::FixedLogic(FixedLogicContext& ctx)
     if (ResponsesComponent == InvalidComponentId)
         return;
 
+    EntitySlotStoreOf(world).Lists().DropUnreferenced();
     // Compile stamps are read once here; every resolve this pass compares against them.
     if (ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>())
     {
