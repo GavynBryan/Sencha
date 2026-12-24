@@ -288,34 +288,47 @@ private:
             HoldWhatIsNew(part);
     }
 
-    void ReturnHold(const LogicGraphSnapshot::Hold& was, std::vector<std::uint16_t>& kept)
+    // The hold `was` is of now, with whose it is; none when it is not what it was, or nobody's.
+    [[nodiscard]] LogicHold* FindHold(const LogicGraphSnapshot::Hold& was)
     {
         const std::uint16_t part = PartAt[was.Part];
         const std::uint16_t flow = was.Flow != kNoLogicFlow ? FlowAt[was.Flow] : kNoLogicFlow;
         const std::uint16_t step = FindLogicStepAt(Table, was.Step.Key);
-        if (part == kNoPart || Run.Parts[part].State == kNoLogicState || (was.Flow != kNoLogicFlow) != (flow != kNoLogicFlow)
-            || !IsIn(Run.StateOf(Run.Parts[part]), step, Run.StateOf(Run.Parts[part]).EndStep)
-            || Run.StepOf(step).Kind->Part != LogicStepPart::Hold)
-            return;
+        if (part == kNoPart || Run.Parts[part].State == kNoLogicState || (was.Flow == kNoLogicFlow) != (flow == kNoLogicFlow))
+            return nullptr;
+        const CompiledLogicState& state = Run.StateOf(Run.Parts[part]);
+        if (!IsIn(state, step, state.EndStep) || Run.StepOf(step).Kind->Part != LogicStepPart::Hold)
+            return nullptr;
         const CompiledLogicHold& body = LogicBodyOf<CompiledLogicHold>(Run.StepOf(step));
         const std::optional<std::uint16_t> instance = LogicInstanceAt(Table, Run.StepOf(step).Frame, was.Step.At);
         const VerbDefinition* verb = Host.Verbs.Registry().Get(body.Call.Binding.Verb);
         if (!instance || verb == nullptr || verb->Name != was.Verb)
-            return;
+            return nullptr;
         LogicHold& hold = Run.Holds[body.First + *instance];
         hold.Step = step;
         hold.Instance = *instance;
         hold.Part = part;
         hold.Flow = flow;
-        hold.Instigator = was.Instigator;
-        hold.Given.clear();
+        return &hold;
+    }
+
+    void ReturnHold(const LogicGraphSnapshot::Hold& was, std::vector<std::uint16_t>& kept)
+    {
+        LogicHold* hold = FindHold(was);
+        if (hold == nullptr)
+            return;
+        hold->Instigator = was.Instigator;
+        hold->Number = was.Lease;
+        hold->Given.clear();
         for (const AuthoredValue& given : was.Given)
-            hold.Given.emplace_back().Constant = given;
-        const bool same = AsksForWhatItDid(was, body, hold.Given);
-        const bool over = was.Is == LogicHold::Status::Completed || was.Is == LogicHold::Status::Failed;
-        const bool leased = From.Holding != nullptr && same;
-        hold.Is = (over && same) || leased ? was.Is : LogicHold::Status::Waiting;
-        hold.Number = was.Lease;
+            hold->Given.emplace_back().Constant = given;
+        hold->Is = LogicHold::Status::Waiting;
+        if (!AsksForWhatItDid(was, LogicBodyOf<CompiledLogicHold>(Run.StepOf(hold->Step)), hold->Given))
+            return;
+        // After a load only what is over stays as it was; the rest is taken again.
+        const bool leased = From.Holding != nullptr;
+        if (leased || was.Is == LogicHold::Status::Completed || was.Is == LogicHold::Status::Failed)
+            hold->Is = was.Is;
         if (leased)
             kept.push_back(was.Lease);
     }

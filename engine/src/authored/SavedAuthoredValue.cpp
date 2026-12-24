@@ -73,6 +73,21 @@ JsonValue EntityForm(PersistentEntityId identity)
     return OneMember("entity", identity.IsValid() ? PersistentEntityIdToString(identity) : std::string());
 }
 
+// What a World knows under a name.
+JsonValue NamedForm(const AuthoredValue& value, const World& world)
+{
+    EntityId entity;
+    PersistentEntityId identity;
+    GameplayTagId tag;
+    if (value.TryGetEntity(entity))
+        return EntityForm(PersistableRefOf(world, entity).Target);
+    if (value.TryGetPersistentEntity(identity))
+        return EntityForm(identity);
+    (void)value.TryGetTag(tag);
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    return OneMember("tag", tags != nullptr ? std::string(tags->GetName(tag)) : std::string());
+}
+
 JsonValue VectorForm(const AuthoredVectorValue& vector)
 {
     JsonValue::Array components;
@@ -94,6 +109,25 @@ std::optional<AuthoredValue> ReadVector(const JsonValue& saved)
         vector.Components[i] = saved.AsArray()[i].AsNumber();
     }
     return AuthoredValue::Vector(vector);
+}
+
+JsonValue PlainForm(const AuthoredValue& value)
+{
+    bool truth = false;
+    std::int64_t whole = 0;
+    double number = 0.0;
+    std::string_view text;
+    AuthoredVectorValue vector;
+    switch (value.Kind())
+    {
+    case AuthoredValueKind::Bool: (void)value.TryGetBool(truth); return OneMember("bool", truth);
+    case AuthoredValueKind::Int: (void)value.TryGetInt(whole); return OneMember("int", WholeNumber(whole));
+    case AuthoredValueKind::Float: (void)value.TryGetFloat(number); return OneMember("float", number);
+    case AuthoredValueKind::String: (void)value.TryGetString(text); return OneMember("text", std::string(text));
+    case AuthoredValueKind::Enum: (void)value.TryGetEnum(text); return OneMember("choice", std::string(text));
+    case AuthoredValueKind::Vector: (void)value.TryGetVector(vector); return VectorForm(vector);
+    default: return JsonValue::Object{};
+    }
 }
 
 JsonValue MembersForm(std::string_view kind, const AuthoredValue& value, const World& world)
@@ -158,39 +192,18 @@ std::optional<AuthoredValue> ReadPlain(std::string_view kind, const JsonValue& v
 
 JsonValue SavedFormOfValue(const AuthoredValue& value, const World& world)
 {
-    bool truth = false;
-    std::int64_t whole = 0;
-    double number = 0.0;
-    std::string_view text;
-    AuthoredVectorValue vector;
     const AssetRef* asset = nullptr;
-    EntityId entity;
-    PersistentEntityId identity;
-    GameplayTagId tag;
     switch (value.Kind())
     {
-    case AuthoredValueKind::None: break;
-    case AuthoredValueKind::Bool: (void)value.TryGetBool(truth); return OneMember("bool", truth);
-    case AuthoredValueKind::Int: (void)value.TryGetInt(whole); return OneMember("int", WholeNumber(whole));
-    case AuthoredValueKind::Float: (void)value.TryGetFloat(number); return OneMember("float", number);
-    case AuthoredValueKind::String: (void)value.TryGetString(text); return OneMember("text", std::string(text));
-    case AuthoredValueKind::Enum: (void)value.TryGetEnum(text); return OneMember("choice", std::string(text));
-    case AuthoredValueKind::Vector: (void)value.TryGetVector(vector); return VectorForm(vector);
     case AuthoredValueKind::Record: return MembersForm("record", value, world);
     case AuthoredValueKind::Array: return MembersForm("list", value, world);
     case AuthoredValueKind::AssetRef: (void)value.TryGetAsset(asset); return AssetForm("asset", *asset);
     case AuthoredValueKind::DataAssetRef: (void)value.TryGetDataAsset(asset); return AssetForm("data", *asset);
     case AuthoredValueKind::GameplayTag:
-        (void)value.TryGetTag(tag);
-        if (const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
-            text = tags->GetName(tag);
-        return OneMember("tag", std::string(text));
     case AuthoredValueKind::Entity:
-        (void)value.TryGetEntity(entity);
-        return EntityForm(PersistableRefOf(world, entity).Target);
-    case AuthoredValueKind::PersistentEntity: (void)value.TryGetPersistentEntity(identity); return EntityForm(identity);
+    case AuthoredValueKind::PersistentEntity: return NamedForm(value, world);
+    default: return PlainForm(value);
     }
-    return JsonValue::Object{};
 }
 
 std::optional<AuthoredValue> ValueFromSavedForm(const JsonValue& saved, const World& world)
