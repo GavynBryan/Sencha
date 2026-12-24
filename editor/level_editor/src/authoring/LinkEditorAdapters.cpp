@@ -239,7 +239,6 @@ public:
         if (!context.Selected)
             return;
         output.Rectangles.push_back(RectEditTarget{
-            .Key = (id.Value << 2) | 2u,
             .LocalToWorld = context.Transform,
             .HalfExtents = aperture->HalfExtents,
             .BeginEdit =

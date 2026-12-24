@@ -2,6 +2,7 @@
 
 #include "handles/ValueHandles.h"
 
+#include <ecs/EntityId.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -9,6 +10,7 @@
 
 #include <vector>
 
+class EditorScene;
 struct Collider;
 struct EditorComponentContext;
 
@@ -29,6 +31,8 @@ struct PlacedCollisionShape
 [[nodiscard]] CollisionShape WithRadiusInLevel(CollisionShape authored, const Vec3d& scale, float radius);
 // A capsule `height` tall whose end at `end` (1 its upper, -1 its lower) moved and whose other end did not.
 [[nodiscard]] CollisionShape WithCapsuleEndMoved(CollisionShape authored, const Vec3d& scale, float end, float height);
+
+void WriteColliderShape(EditorScene& scene, EntityId entity, const CollisionShape& shape);
 
 // A sphere's radius, a capsule's two ends and radius. A box has its faces instead.
 [[nodiscard]] std::vector<ValueHandle> ColliderHandles(const EditorComponentContext& context, const Collider& collider);

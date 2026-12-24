@@ -1,8 +1,8 @@
 # Decision agents
 
 A decision agent is an entity that chooses its own options. On its own clock it
-picks a target from what it remembers, scores the options its profile gives it,
-chooses a place for the best one if it needs one, and requests that option's
+picks a target from what it remembers, takes an exit from the state it is in if one is
+open, scores what its profile lets it do there, chooses a place for the best one if it needs one, and requests that option's
 ability. It moves, aims and attacks through those abilities, never
 by itself.
 
@@ -11,7 +11,8 @@ It joins three pieces that already stand alone: perception memory
 evaluation (`docs/spatial/candidates.md`).
 
 Code: `engine/include/logic/decision/`, `engine/src/logic/decision/`.
-Tests: `test/runtime/DecisionAgentTests.cpp`, `DecisionTacticTests.cpp` and `DecisionContentTests.cpp` beside it.
+Tests: `test/runtime/DecisionAgentTests.cpp`, and `DecisionStateTests.cpp`, `DecisionTacticTests.cpp` and
+`DecisionContentTests.cpp` beside it.
 
 ## What it owns and what it does not
 
@@ -53,21 +54,22 @@ The game owns:
 - what it adds through hooks: its own clocks, and what an option means to it beyond its ability;
 - death, aim and presentation.
 
-There is no behaviour tree. Every option is weighed again each decision, and
-`commits` holds one until its ability ends.
+There is no behaviour tree. What an agent is in the middle of is its state, and every
+tactic of that state is weighed again each decision; `commits` holds one until its
+ability ends.
 
 ## The component
 
-`DecisionAgent` holds what the loop tracks: its clock, target, chosen option,
+`DecisionAgent` holds what the loop tracks: its clock, state, target, chosen option,
 running ability, destination, ruled-out options, last contact and claim. It is
 the authority's and rebuilt each run but for its engagement: `engaged`,
 `contact_position`, `contact_velocity`, `contact_facing` and
 `seconds_since_contact` are run-time fields a save keeps
 (`docs/gameplay/saves.md`, "Characters and actors"), so a loaded agent starts
-its clock again and chooses from what it last knew; its target is found again
+its clock and its first state again and chooses from what it last knew; its target is found again
 by perception. Nothing else of it is saved. A relocated agent forgets the
 place it left (`ForgetDecisionPlace`, its relocation rule): its claim is let go
-and it starts again with no target, destination or contact, its running option
+and it starts again in its first state with no target, destination or contact, its running option
 left to end on its own (`docs/gameplay/relocation.md`). A game usually provisions it
 from its own component with `DerivedComponents`, so it arrives with the entity
 at spawn.
@@ -85,7 +87,7 @@ from where its target is now, and each is unavailable on an entity with no
 | `has_target`, `sees_target`, `engaged` | it remembers a target; sees it this tick, not only hears it; has ever had one |
 | `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
 | `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
-| `position_quality`, `option_seconds` | the score of the place it holds, 0 once stale; how long its option has run |
+| `position_quality`, `option_seconds`, `state_seconds` | the score of the place it holds, 0 once stale; how long its option has run; how long it has been in its state |
 
 `attribute.fraction` answers how much of an attribute is left (its `max_attribute`
 says what bounds it), and `perception.seconds_tracked` how long it has kept a subject.
@@ -99,8 +101,9 @@ fact one enemy uses costs the others nothing.
 
 `DecisionProfile` is a `SENCHA_RECORD` (`docs/gameplay/authored-api.md`, "Data
 types") that a game puts in its own data type with `SENCHA_INLINE`, so its keys
-sit at the top of the game's file. It chooses among **tactics** or among the options
-of a selection **table**, never both.
+sit at the top of the game's file. It chooses among the tactics of the **state** it is
+in, among one list of **tactics**, or among the options of a selection **table**: one of
+the three, never two.
 
 ### Tactics
 
@@ -155,8 +158,78 @@ The agent's file lists the tactics it may choose, and says for each when it want
 
 The tactics become the selection table of `selection.md` when the profile binds: an option
 for each, in the order listed, asking its needs and then its preferences. So a listed tactic is the
-*option* the rest of this page speaks of, at most 64 of them, with 32 rules each. They
-are made again when a tactic's file, the queries or the registered tags change.
+*option* the rest of this page speaks of, at most 64 of them over all its states, with 32 rules
+each. They are made again when a tactic's file, the queries or the registered tags change.
+
+### States
+
+A state is a situation the agent is in: what it may do there, what takes it out, and
+where to.
+
+```json
+{
+  "name": "soldier",
+  "hostile": "faction.player",
+  "start": "idle",
+  "from_any_state": [
+    { "to": "combat", "when": [ { "query": "decision.sees_target", "require": { "expect": true } } ] }
+  ],
+  "states": [
+    { "name": "idle", "tactics": [ { "name": "wait", "tactic": "asset://data/tactics/wait.sdata" } ] },
+    { "name": "combat", "switch_margin": 0.1, "stay_at_least": 2,
+      "tactics": [
+        { "name": "flank", "tactic": "asset://data/tactics/flank.sdata" },
+        { "name": "throw", "tactic": "asset://data/tactics/throw.sdata" }
+      ],
+      "exits": [
+        { "to": "search", "when": [ { "query": "decision.seconds_since_contact", "require": { "min": 4 } } ] },
+        { "to": "search", "on": "nothing_possible" }
+      ] },
+    { "name": "search", "choose": "first",
+      "tactics": [ { "name": "near", "tactic": "asset://data/tactics/search_near.sdata" },
+                   { "name": "wait", "tactic": "asset://data/tactics/wait.sdata" } ],
+      "exits": [ { "to": "idle", "on": "done", "tactic": "wait" } ] }
+  ]
+}
+```
+
+- **`choose`** is `best`, the highest score, or `first`, the first in the list whose needs
+  hold. With `first` there is nothing to score, so `prefers` and `switch_margin` are refused.
+- **`exits`** are looked at in order, after those in `from_any_state`, and the first that can be
+  taken is. All the conditions under `when` must hold; two exits to one state are an "or".
+- **`on`** waits for something to happen: `done`, a tactic's ability has just ended (the one
+  named by `tactic`, or any in the state); or `nothing_possible`, no tactic in the state can run.
+- **`stay_at_least`** is how long the state is kept, in seconds. Neither it nor a running ability
+  that `commits` is cut short, unless the exit says **`interrupts`**. An exit on `done` need
+  not wait: the tactic is over.
+
+An exit is also passed over when it leads to the state the agent is in, and when nothing in
+the state it leads to could run now: needs, claims and recent failures count. So an agent
+does not enter an attack others have already filled. That is judged as if it were there already, so
+`decision.state_seconds` in a tactic's needs reads 0; every other answer is the one the decision
+already has.
+
+At most one exit is taken a decision, so exits that lead round in a ring cannot spin. The new state
+chooses at once, and a `hold_for` of the one before ends. If it chooses what already runs, that carries
+on without starting again, and its time with it. It is the same when all it does is: the ability, place,
+claim, tags and settings such as `commits`. Its needs and preferences may differ.
+
+`done` is an ability that has ended by itself or been ended by something else, such as a stagger: not
+one the agent left for another. It brings the next decision forward to the next tick; whether the exit
+is taken is settled then, and not asked again. An agent with nothing to run and no exit to take
+stops, and decides again on its clock.
+
+An agent given another profile, or an edit of the one it has, moves to it at its next decision, even
+from an ability that commits. It keeps its state where the new one has a state of that name, or else
+begins in the start state. It goes on with what it runs where the new one has that by the same name,
+with the same ability and claim.
+
+A profile has at most 16 states, and at most 16 exits from each and from any state; one with more is
+refused when it loads.
+
+Time in a state runs on while the game holds the agent. `Describe` prints the state, what took the
+agent to it with the values that did, and what became of each exit. A variant of the agent changes a
+state or its tactics by name; `exits` have no names, so a list of them is replaced whole.
 
 ### A table
 
@@ -209,13 +282,17 @@ very tag the new ability is waiting to see gone.
 Names in a profile, its tactics or table, and its place evaluations are matched when they bind,
 and again when any of them reloads. What does not match is logged once a binding,
 with the name, and the profile or file it came from. An option it breaks is never
-chosen, and the agent's other options go on.
+chosen, and the agent's other options go on. An exit to a state the profile does not have, or
+one that names a tactic its state does not list, is an error when the file loads.
 
 | Fault | Logged as | The option |
 |---|---|---|
 | an option of the table with no plan in the profile | error | ruled out |
 | a rule that asks a query nothing declares, or with arguments it does not take | error, naming the option | the agent does not decide |
 | a tactic that is missing, does not load, or is given a parameter it does not declare | error, naming the tactic and its file | the agent does not decide |
+| a state nothing leads to | warning | never reached |
+| a state that can be stuck with nothing to do: all its tactics have needs, and no exit leads out of it | warning | the agent stops there until one can run |
+| a need or an exit's condition on a time (a query whose answer is in seconds, `"s"`) that holds for less than `decision_seconds` | warning | runs, but the moment can fall between two decisions |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
 | one of its `tags` that is not a registered gameplay tag | error | runs without the tag |
 | an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |

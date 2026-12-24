@@ -112,6 +112,11 @@ namespace
         return std::string(DataFieldKindName(field.Kind));
     }
 
+    std::string UnitsText(const DataFieldSchema& field)
+    {
+        return field.Units.empty() ? std::string{} : std::format(" ({})", field.Units);
+    }
+
     std::string FieldText(const DataFieldSchema& field)
     {
         const bool hasDefault = !std::holds_alternative<std::monostate>(field.Default);
@@ -121,10 +126,7 @@ namespace
         std::string text = std::format("{}{}: {}", field.Key, optional ? "?" : "", TypeText(field));
         if (hasDefault)
             text += " = " + DefaultText(field.Default);
-        text += RangeText(value.Numeric);
-        if (!value.Units.empty())
-            text += std::format(" ({})", value.Units);
-        return text;
+        return text + RangeText(value.Numeric) + UnitsText(value);
     }
 
     std::string ArgumentsCell(const DataFieldSchema& record)
@@ -196,7 +198,7 @@ namespace
         for (const AuthoredQueryDefinition* query : Declared(queries, provider))
         {
             std::format_to(std::back_inserter(out), "| `{}` | {} | `{}` | {} |\n", query->Name,
-                           ArgumentsCell(query->Arguments), Cell(TypeText(query->Result)), Cell(query->Description));
+                           ArgumentsCell(query->Arguments), Cell(TypeText(query->Result) + UnitsText(query->Result)), Cell(query->Description));
         }
     }
 

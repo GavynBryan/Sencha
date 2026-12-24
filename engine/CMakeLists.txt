@@ -800,6 +800,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/CounterVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAction.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionProfile.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionTactic.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/InteractUse.h"

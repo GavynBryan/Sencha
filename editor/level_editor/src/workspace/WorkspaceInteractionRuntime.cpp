@@ -43,10 +43,7 @@ void WorkspaceInteractionRuntime::Rebuild(const WorkspaceInteractionInputs& inpu
     // registry, and session still referenced it.
     // A gesture in flight ends here: its interaction takes the context per
     // call, so one left running would commit into the incoming document.
-    if (Context != nullptr)
-        Interactions.Cancel(*Context);
-    if (Tools != nullptr)
-        Tools->Cancel();
+    CancelGestures();
     Placement.Clear();
     Dispatcher.reset();
     Context.reset();
@@ -158,8 +155,10 @@ void WorkspaceInteractionRuntime::ClearTransient()
     Placement.Clear();
 }
 
-void WorkspaceInteractionRuntime::CancelActiveTool()
+void WorkspaceInteractionRuntime::CancelGestures()
 {
+    if (Context != nullptr)
+        Interactions.Cancel(*Context);
     if (Tools != nullptr)
         Tools->Cancel();
 }

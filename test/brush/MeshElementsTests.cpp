@@ -26,6 +26,18 @@ TEST(MeshElements, ProjectsBoxFaces)
     EXPECT_EQ(plusX->Corners.size(), 4u);
 }
 
+TEST(MeshElements, AFaceLooksOutOfABrushThatItsScaleMirrors)
+{
+    const BrushMesh box = BrushOps::MakeBox({ 1.0f, 1.0f, 1.0f });
+    for (const Vec3d& scale : { Vec3d(-1, 1, 1), Vec3d(1, -2, -1), Vec3d(-1, -1, -1) })
+    {
+        Transform3f transform = Transform3f::Identity();
+        transform.Scale = scale;
+        for (const FaceElement& face : MeshElements::Faces(box, transform))
+            EXPECT_NEAR(face.Normal.Dot(face.Center.Normalized()), 1.0f, 1e-5f);
+    }
+}
+
 TEST(MeshElements, ProjectsBoxVertices)
 {
     const BrushMesh box = BrushOps::MakeBox({ 1.0f, 1.0f, 1.0f });

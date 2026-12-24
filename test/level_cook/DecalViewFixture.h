@@ -1,43 +1,28 @@
 #pragma once
 
-// A level with decals as Kyusu's solid view draws it, without a GPU: each mesh it bakes is kept to be looked at.
+// A level with decals as Kyusu's solid view draws it.
 
+#include "../support/SolidViewWithoutGpu.h"
 #include "DecalLevelFixture.h"
-
-#include "render/SceneRenderQueueBuilder.h"
 
 #include <assets/static_mesh/MeshTriangles.h>
 #include <render/static_mesh/StaticMeshCache.h>
 
 #include <cstddef>
-#include <cstdint>
-#include <format>
 #include <map>
 #include <utility>
 #include <vector>
 
-class DecalViewTest : public DecalLevelTest
+class DecalViewTest : public DecalLevelTest, protected SolidViewWithoutGpu
 {
 protected:
+    DecalViewTest() : SolidViewWithoutGpu(DecalLevelTest::Assets, DecalLevelTest::Logging) {}
+
     void SetUp() override
     {
         DecalLevelTest::SetUp();
         WriteMesh("meshes/panel.smesh", TriangleDrawnBySections(1));
-    }
-
-    static GpuStaticMesh ResidentOf(const MeshGeometry& geometry)
-    {
-        GpuStaticMesh mesh;
-        mesh.LocalBounds = geometry.LocalBounds;
-        mesh.Sections = geometry.Sections;
-        return mesh;
-    }
-
-    StaticMeshHandle Bake(const MeshGeometry& geometry)
-    {
-        const StaticMeshHandle mesh = Meshes.Adopt(std::format("baked/{}", Baked.size()), ResidentOf(geometry));
-        Baked.emplace(mesh.ToToken(), geometry);
-        return mesh;
+        ScanContent();
     }
 
     // A panel the view draws too, from a mesh cache a headless level does not have.
@@ -50,7 +35,7 @@ protected:
         return panel;
     }
 
-    void BuildView()
+    void BuildView(const PendingPlacement* pending = nullptr)
     {
         World& world = Document.GetScene().GetRegistry().Components;
         Document.GetScene().RefreshDerivedTransforms();
@@ -58,7 +43,7 @@ protected:
         for (const EntityId panel : Panels)
             if (StaticMeshComponent* component = world.TryGet<StaticMeshComponent>(panel))
                 cooked[panel] = std::exchange(component->Mesh, PanelMesh);
-        View.Build(Document);
+        View.Build(Document, nullptr, pending);
         for (const auto& [panel, mesh] : cooked)
             world.TryGet<StaticMeshComponent>(panel)->Mesh = mesh;
     }
@@ -76,15 +61,6 @@ protected:
         return *Document.GetScene().GetRegistry().Components.TryGet<Decal>(entity);
     }
 
-    StaticMeshCache Meshes{ Logging, GpuBuffers{} };
-    std::map<std::uint64_t, MeshGeometry> Baked;
     std::vector<EntityId> Panels;
     StaticMeshHandle PanelMesh;
-    BrushBakeCache Bakes{ BrushBakeCache::Gpu{
-        .Bake = [this](const MeshGeometry& geometry) { return Bake(geometry); },
-        .Destroy = [this](StaticMeshHandle mesh) { Meshes.Destroy(mesh); },
-        .Lease = [this](const AssetRef& material) { return Material(material); },
-        .Release = [](MaterialHandle) {},
-    } };
-    SceneRenderQueueBuilder View{ Assets.Assets, Bakes, Meshes, Assets.Materials, Assets.MaterialSets, Logging };
 };

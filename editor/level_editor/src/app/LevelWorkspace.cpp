@@ -19,7 +19,6 @@
 #include "workspace/LevelBreadcrumb.h"
 #include "workspace/BrushCutProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
-#include "workspace/BrushManipulationSink.h"
 #include "tools/ToolRegistry.h"
 #include "input/ViewportToolDispatcher.h"
 #include "input/OriginViewportStamp.h"
@@ -39,7 +38,7 @@
 #include <ui/UiService.h>
 #include <world/identity/PersistentIdComponent.h>
 #include "ui/EditorUiStyle.h"
-#include "meshedit/FaceMaterialEdits.h"
+#include "workspace/MaterialDrop.h"
 #include "render/RenderFeatureDetach.h"
 #include "documents/DocumentSourceSet.h"
 #include "render/SceneThumbnailCache.h"
@@ -896,24 +895,9 @@ bool LevelWorkspace::DropAsset(const ProjectFile& file, Vec2d point)
     const EditorViewport* viewport = Workspace->Layout.Find(Workspace->Layout.ResolveAt(point));
     if (viewport == nullptr || MapMode->Content() != LevelContent::Views)
         return false;
-    EditorDocument& document = Workspace->ActiveDocument();
-    const AssetRef ref{ file.Extension == ".smat" ? AssetType::Material : AssetType::Scene, file.AssetPath,
-                        AssetIdOf(file) };
     if (file.Extension == ".smat")
-    {
-        // On the face under it -- on every selected face, when that is one of them.
-        const SelectableRef face = Workspace->Picking.Pick(*viewport, point, document.GetScene(),
-                                                           BrushPickRequest{ .Mode = BrushPickMode::FaceOnly });
-        if (!face.IsFace() || Workspace->Interaction.Sink == nullptr)
-            return false;
-        const std::span<const SelectableRef> selected = Workspace->Selection.GetSelection();
-        if (std::ranges::find(selected, face) != selected.end())
-            ApplyMaterialToSelectedFaces(*Workspace->Interaction.Sink, Workspace->Selection, Workspace->Commands, ref);
-        else
-            ApplyMaterialToFaces(*Workspace->Interaction.Sink, { &face, 1 }, Workspace->Commands, ref);
-        Workspace->Resources.SetActive(ref);
-        return true;
-    }
+        return DropMaterial(*Workspace, *viewport, point,
+                            AssetRef{ AssetType::Material, file.AssetPath, AssetIdOf(file) });
     if (!TakesCarry(file))
         return false;
     // Let go before the views took the carry: the same carry, handed over and

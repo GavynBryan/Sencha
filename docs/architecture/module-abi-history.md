@@ -4095,6 +4095,21 @@ character's yaw, pitch and turns are the same numbers read in its own axes.
 
 ## v227
 
+**An enemy may have states.** `DecisionProfile` gains `States` (`DecisionState`, `DecisionExit`), `Start` and
+`FromAnyState`, and chooses from one of its states, its `Tactics` and its `Table`; `DecisionTacticUse` moves to
+`logic/decision/DecisionState.h`. `DecisionAgent` changes size: it gains `State` and `StateSeconds`, neither of them saved.
+New query `decision.state_seconds`. `SENCHA_UNITS` may stand on a query, for its answer (`AuthoredQueryDefinition::Result`).
+`logic/selection/SelectionEvaluator.h` is `SelectionRun.h`, and `SelectionEvaluator::Evaluate` is `SelectionRun`, which
+weighs an option when asked of it and chooses among a `SelectionGroup`; `WholeTable` is the group of every option.
+`SelectionMode` gains `First`, and `DescribeSelectionTrace` takes a group. No save, wire, scene or cooked format changes.
+
+## v228
+
+**A material's textures can be asked for.** `MaterialCache::TexturesHeldBy` is new, and Kyusu starts a decal in its
+picture's proportions with it. No save, wire, scene or cooked format changes.
+
+## v229
+
 **A pose can be asked for by the simulation, with or without a window.** `AnimPoseConsumer` is
 `AnimDrawnPoseConsumer`, posed where the machine draws, beside the new `AnimSimulatedPoseConsumer`, posed on every machine.
 `AnimPosePool::Slot` holds two `AnimTickPoses`, `Simulated` and `WithPresentation`, in place of `Current`, `Previous`,

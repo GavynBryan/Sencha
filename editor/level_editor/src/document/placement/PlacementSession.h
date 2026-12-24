@@ -28,9 +28,10 @@ public:
     // Where a turn is facing, while it has a point to face.
     [[nodiscard]] const std::optional<Vec3d>& TurnToward() const { return Toward; }
 
-    // Idle or Aiming: the placement now pending. The document judges the
-    // subject when it changes and when aiming starts, never per move.
-    void Aim(const PlacementSubject& subject, const PlacementSite& site, float yaw, EditorDocument& document);
+    // Idle or Aiming: the placement now pending. The document judges it when the
+    // subject or what it lands on changes and when aiming starts, never per move.
+    void Aim(const PlacementSubject& subject, const PlacementSite& site, float yaw, EditorDocument& document,
+             EntityId landedOn = {});
     // Idle or Aiming: a placement already judged and posed by whoever aims it.
     void Aim(PendingPlacement judged);
     // Aiming: nothing pending.

@@ -98,7 +98,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
-| `SENCHA_UNITS(text)` | parameter, data member | `DataFieldSchema::Units`. |
+| `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
 | `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |
 | `SENCHA_ASSET(Kind)` | `AssetRef` parameter, `std::string` data member | The `AssetType` the value names (`Reference.AssetTypeFilter`). |
 | `SENCHA_DATA_ASSET(subtype)` | `AuthoredDataRef` parameter, `std::string` data member | A structured-data asset of that subtype, written as the literal or the constant naming it. |

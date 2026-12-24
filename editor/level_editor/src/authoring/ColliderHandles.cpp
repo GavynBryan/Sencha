@@ -1,6 +1,6 @@
 #include "authoring/ColliderHandles.h"
 
-#include "authoring/ColliderShapeTransaction.h"
+#include "authoring/EntityValueTransaction.h"
 
 #include <physics/components/Collider.h>
 
@@ -30,14 +30,16 @@ struct ShapeStretch
     }
 };
 
+using ShapeTransaction = EntityValueTransaction<float, CollisionShape>;
+
 ValueHandle ShapeHandle(const EditorComponentContext& context, const Collider& collider, std::string key,
-                        std::string label, HandleShape shape, ColliderShapeTransaction<float>::Reshape reshape)
+                        std::string label, HandleShape shape, ShapeTransaction::StateFromFn reshape)
 {
     return { .Key = std::move(key),
              .Label = std::move(label),
              .Shape = std::move(shape),
-             .BeginEdit = [context, collider, reshape = std::move(reshape)] {
-                 return std::make_unique<ColliderShapeTransaction<float>>(context, collider, reshape);
+             .BeginEdit = [context, before = collider.Shape, reshape = std::move(reshape)] {
+                 return std::make_unique<ShapeTransaction>(context, before, reshape, WriteColliderShape);
              } };
 }
 
@@ -86,6 +88,12 @@ CollisionShape WithCapsuleEndMoved(CollisionShape authored, const Vec3d& scale, 
     authored.Center += Vec3d(moved.X / scale.X, moved.Y / scale.Y, moved.Z / scale.Z);
     authored.HalfHeight = after / stretch.HalfHeight;
     return authored;
+}
+
+void WriteColliderShape(EditorScene& scene, EntityId entity, const CollisionShape& shape)
+{
+    if (Collider* collider = scene.GetRegistry().Components.TryGet<Collider>(entity))
+        collider->Shape = shape;
 }
 
 std::vector<ValueHandle> ColliderHandles(const EditorComponentContext& context, const Collider& collider)

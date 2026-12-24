@@ -48,8 +48,8 @@ public:
     LiveDecals(const LiveDecals&) = delete;
     LiveDecals& operator=(const LiveDecals&) = delete;
 
-    // Once a frame, after `brushes` is refreshed. `decals` is VisibleDecalsOf(document) and `placed` lives until
-    // this returns. Returns whether what to draw on the brushes changed.
+    // Once a frame, after `brushes` is refreshed. `decals` is VisibleDecalsOf(document) and any not placed yet, and
+    // `placed` lives until this returns. Returns whether what to draw on the brushes changed.
     bool Refresh(const EditorDocument& document, std::span<const DecalPlacement> decals, const BrushDrawSet& brushes,
                  std::span<const ShownMesh> placed);
 

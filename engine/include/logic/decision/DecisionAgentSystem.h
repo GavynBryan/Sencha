@@ -6,7 +6,7 @@
 #include <gameplay_tags/GameplayTagId.h>
 #include <logic/decision/DecisionAgent.h>
 #include <logic/decision/DecisionProfile.h>
-#include <logic/selection/SelectionEvaluator.h>
+#include <logic/selection/SelectionRun.h>
 #include <logic/selection/SelectionTable.h>
 #include <math/Vec.h>
 #include <perception/ObservationMemory.h>

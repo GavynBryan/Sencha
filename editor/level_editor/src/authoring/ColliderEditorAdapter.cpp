@@ -2,7 +2,7 @@
 
 #include "EditorTheme.h"
 #include "authoring/ColliderHandles.h"
-#include "authoring/ColliderShapeTransaction.h"
+#include "authoring/EntityValueTransaction.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
@@ -192,7 +192,7 @@ void AppendColliderOutline(const PlacedCollisionShape& placed, Vec4 colour, std:
 }
 
 // `bounds` is in the box's own frame, so a drag of one face keeps the opposite one where it was.
-CollisionShape BoxFilling(CollisionShape before, const Aabb3d& bounds)
+CollisionShape ShapeFromBox(CollisionShape before, const Aabb3d& bounds)
 {
     const Vec3d half = bounds.HalfExtent();
     before.HalfExtents = Vec3d(std::max(half.X, kSmallest), std::max(half.Y, kSmallest), std::max(half.Z, kSmallest));
@@ -226,11 +226,11 @@ public:
         const Transform3f frame(context.Transform.TransformPoint(shape.Center),
                                 context.Transform.Rotation * shape.Orientation, context.Transform.Scale);
         output.Aabbs.push_back(AabbEditTarget{
-            .Key = PackEntity(context.Entity),
             .LocalToWorld = frame,
             .Value = Aabb3d::FromCenterHalfExtent(Vec3d::Zero(), shape.HalfExtents),
-            .BeginEdit = [context, before = *collider] {
-                return std::make_unique<ColliderShapeTransaction<Aabb3d>>(context, before, BoxFilling);
+            .BeginEdit = [context, shape] {
+                return std::make_unique<EntityValueTransaction<Aabb3d, CollisionShape>>(context, shape, ShapeFromBox,
+                                                                                       WriteColliderShape);
             },
         });
     }

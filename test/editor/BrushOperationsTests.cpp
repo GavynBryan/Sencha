@@ -179,3 +179,15 @@ TEST_F(BrushOperationsTest, TheBrushToolsCommitIsOneLevelEditUndoneAndRedone)
     Commands.Redo();
     EXPECT_TRUE(Find("Brush").IsValid());
 }
+
+TEST_F(BrushOperationsTest, AMirroredWallIsCarvedAsAnyOther)
+{
+    Ok("brush.box", R"({"min": [-2, 0, 0], "max": [2, 3, 0.25], "name": "Wall"})");
+    Transform3f mirrored = *Scene().TryGetLocalTransform(Find("Wall"));
+    mirrored.Scale.X = -1.0f;
+    Scene().SetTransform(Find("Wall"), mirrored);
+    Scene().RefreshDerivedTransforms();
+    const std::size_t before = Faces("Wall");
+    Ok("brush.carve", R"({"subject": "@Wall", "at": [0, 1.5, 0.25], "width": 1, "height": 1})");
+    EXPECT_GT(Faces("Wall"), before);
+}

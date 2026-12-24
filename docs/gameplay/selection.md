@@ -70,17 +70,23 @@ which resolves queries and interrupt tags. `SelectionTableBinding` holds the
 asset and rebinds when it reloads or the query catalog or tag vocabulary
 moves.
 
-A decision agent's tactics (`decision-agent.md`) make a table of their own through the
-same pieces: `CompileSelectionConsideration` reads one rule, and `BindSelectionTable`
-binds what they add up to.
+A decision agent's states and tactics (`decision-agent.md`) make a table of their own
+through the same pieces: `CompileSelectionConsideration` reads one rule, and
+`BindSelectionTable` binds what they add up to.
 
 ## Running
 
-`SelectionEvaluator(world, queries).Evaluate(table, context, scratch, trace)`
-is a pure read on the owner thread. The context carries the entities
+`SelectionRun(world, queries, table, context, scratch, trace)` is one run of a table, a
+pure read on the owner thread. The context carries the entities
 in table order, the current option and how long it has held, a mask of
 options the caller rules out (one whose execution has nowhere to go, say), and
-a seed.
+a seed. An option is weighed the first time something needs to know of it, and a question
+is asked once a run, however many options read it. `AskAgain` forgets the answers to the
+questions it is given, for a caller that has changed what they depend on.
+
+`Choose(group)` picks from a `SelectionGroup`: consecutive options with a mode and a
+margin of their own. `WholeTable(table)` is every option, as the table says to choose.
+`Qualifies(option)` asks about one alone, as an agent does of an exit. Choosing goes:
 
 1. An option the caller ruled out is disqualified before anything is asked.
    Each other option's requirements run first; the first failure disqualifies it and
@@ -95,10 +101,13 @@ a seed.
    at least best minus `band_width`, by the smallest `SeededPickKey(seed,
    option)`, the same draw candidate evaluation uses.
 
+6. In `First` mode, which only a caller's group has, the first that qualifies wins whatever
+   the scores, once rule 3 has let the current option go.
+
 The result names the option, its score, and why it won: `Chosen`,
 `Committed` or `WithinMargin`. A context with too few entities, or a
 current option the table lacks, is `ContextMissing`. A `SelectionTrace` records
-every option's qualification, the consideration that disqualified it, and each
+the qualification of each option it weighed, the consideration that disqualified it, and each
 consideration's raw value, status and curve output; `DescribeSelectionTrace` puts
 it in words by the table's own names (`flank: disqualified by
 decision.option_seconds = 0.400`).
