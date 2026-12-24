@@ -36,6 +36,7 @@
 #include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <physics/VehicleVerbs.h>
+#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>

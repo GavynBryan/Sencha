@@ -42,6 +42,7 @@
 #include <physics/components/HitRegion.h>
 #include <physics/components/CharacterController.h>
 #include <projectile/Projectile.h>
+#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>

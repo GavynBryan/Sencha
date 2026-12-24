@@ -4,7 +4,6 @@
 #include <controller/Aim.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
-#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileSystem.h>
 
 #include <string>
