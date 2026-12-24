@@ -25,6 +25,11 @@ namespace
         AttackingAgent()
         {
             Attack = Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.attack").value_or(GameplayTagId{});
+            // Lasts until something cancels it.
+            AbilityDefinition lasting;
+            lasting.Phases.emplace_back();
+            for (const std::string_view ability : { kActAbility, kIdleAbility })
+                (void)Entities.GetResource<AbilityRegistry>().Define(ability, lasting);
             Profile.Options[0].Action.Tags = { "test.attack" };
             Self = Agent();
         }
