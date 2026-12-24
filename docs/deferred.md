@@ -733,9 +733,9 @@ do the work and delete the entry.
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
-  `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
-- **Impact:** the same few lines in five places.
+- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`,
+  `LightWalk` and `JumpExecutionSystem`.
+- **Impact:** the same few lines in six places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -2527,20 +2527,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Decals left by particle contacts
 
-- **What:** a particle contact leaves no mark. Decal materials draw
-  (`docs/renderer/decals.md`), but nothing makes a mark while the game runs yet
-  (`docs/plans/decals.md`), and particles must not grow a way of their own. No
-  contact record is kept for a future consumer either: nothing would read it.
+- **What:** a particle contact leaves no mark. `LeaveDecalMark` leaves one
+  (`docs/renderer/decals.md`, "Marks"), and nothing calls it for a contact. No
+  contact record is kept for that either: nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
   (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands, once marks
-  exist.
-- **Trigger:** marks landing. The
-  particle side is then an authored `contact_decal` per emitter (as
-  `contact_effect` is), turned into a bounded per-frame request on whatever queue
-  that decal system reads, with the same per-update limit and refusal counting
-  as contact effects.
+- **Consumer:** a blood, scorch or wet mark where a spray lands.
+- **Trigger:** met. It is the last ticket of `docs/plans/decals.md`: an authored
+  `contact_mark` per emitter (as `contact_effect` is), with a per-update limit
+  of its own and the same refusal counting as contact effects.
 
 ## Contact effects in Hoshi's preview
 
@@ -3499,6 +3495,24 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first cook profile, built in or a project's own, that targets render meshes without
   the lightmap.
 - **Consumer:** that profile's user: a designer who recooks geometry and keeps the light.
+
+## Marks on skinned characters
+
+- **What:** a mark that strikes a character is dropped. Its geometry would have to be posed with the skin: clipped out of the
+  mesh at rest, at the place on it that the pose brought under the point, with the joints of the vertices it was cut between.
+  "Struck the character" is judged by the skinned mesh's bounds at rest, so a mark on a shield held against the chest is
+  dropped with them, and a hand reached far out of them is not known to be the character.
+- **Where:** `FindMeshesOfTarget` and `IsInsideSkinnedMesh` (`engine/src/render/decal_marks/MarkReceivers.cpp`). `MeshTriangles` keeps no joints.
+- **Consumer:** blood or damage on a body.
+- **Trigger:** the first game that wants it.
+
+## Marks that survive their zone unloading, or a save
+
+- **What:** a mark goes when what it lies on is destroyed, so a room that streams out and in again is clean, and so is a loaded save.
+- **Where:** `DecalMarks::RemoveMarksPastTheirTime` (`engine/src/render/decal_marks/DecalMarks.cpp`). What would be kept is
+  `DecalMarkPlace` and the asset, with the target's persistent id: the geometry is cut again from those.
+- **Consumer:** a game where returning to a room should show what happened there.
+- **Trigger:** the first such game.
 
 ## Placed decals of a prop hidden while the game runs
 

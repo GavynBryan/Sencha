@@ -26,7 +26,8 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      const SkinnedMeshCache* skinnedMeshes,
                                      std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses,
                                      ProbeVolumeSet* probes,
-                                     const FluidRippleMap* ripples)
+                                     const FluidRippleMap* ripples,
+                                     const DecalMarkBuffers* marks)
     : View(view)
     , Meshes(&meshes)
     , SkinnedMeshes(skinnedMeshes)
@@ -35,6 +36,7 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
     , SkinnedPoses(std::move(skinnedPoses))
     , Probes(probes)
     , Ripples(ripples)
+    , Marks(marks)
 {
 }
 
@@ -44,6 +46,7 @@ bool MeshRenderFeature::Setup(const RenderFeatureServices& services)
     Pass.Setup(*services.Backend, *Bindings);
     Pass.SetSkinnedPoses(SkinnedPoses.get());
     Pass.SetFluidRipples(Ripples);
+    Pass.SetDecalMarks(Marks);
     // The pass degrades to inert when the lighting bindings are unusable,
     // which is a deliberate policy: the frame still presents. That is not a
     // setup failure.

@@ -5,9 +5,11 @@
 #include <components/ActiveCameraService.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/ClearResources.h>
 #include <ecs/World.h>
 #include <net/NetSession.h>
 #include <particles/ParticleRuntime.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <participant/ParticipantControl.h>
 #include <participant/ParticipantLifecycle.h>
 #include <participant_spawn/RestoredBodies.h>
@@ -117,12 +119,7 @@ void LevelChange::Commit()
     ForgetFor(world, request);
     if (RestoredBodies* restored = world.TryGetResource<RestoredBodies>())
         *restored = RestoredBodies{};
-    if (PendingReferences* pending = world.TryGetResource<PendingReferences>())
-        pending->Clear();
-    if (GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>())
-        spawning->Clear();
-    if (ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>())
-        particles->Clear();
+    ClearResources<PendingReferences, GainedSpawnRequests, ParticleRuntime, DecalMarks>(world);
     if (ActiveCameraService* cameras = world.TryGetResource<ActiveCameraService>();
         cameras != nullptr && !world.IsAlive(cameras->GetActive()))
     {

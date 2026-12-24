@@ -19,17 +19,9 @@ namespace
             && text.substr(0, prefix.size()) == prefix);
     }
 
-    ConsoleResult Failure(ConsoleStatus status, std::string message)
-    {
-        ConsoleResult result;
-        result.Status = status;
-        result.Error(std::move(message));
-        return result;
-    }
-
     ConsoleResult CheatRefusal(const std::string& name)
     {
-        return Failure(ConsoleStatus::ValidationFailed, name + " is a cheat and net.cheats is off");
+        return ConsoleResult::Refused(ConsoleStatus::ValidationFailed, name + " is a cheat and net.cheats is off");
     }
 
     CVarValidationResult ValidateRangeAndEnum(const CVarMetadata& metadata,
@@ -160,24 +152,21 @@ bool ConsoleRegistry::RegisterCVar(CVarMetadata metadata, ConsoleResult* result)
     if (!IsValidConsoleName(metadata.Name))
     {
         if (result)
-            *result = Failure(ConsoleStatus::InvalidArguments,
-                              "invalid cvar name '" + metadata.Name + "'");
+            *result = ConsoleResult::WrongArguments("invalid cvar name '" + metadata.Name + "'");
         return false;
     }
     if (CVars.find(metadata.Name) != CVars.end()
         || Commands.find(metadata.Name) != Commands.end())
     {
         if (result)
-            *result = Failure(ConsoleStatus::InvalidArguments,
-                              "console name already registered: " + metadata.Name);
+            *result = ConsoleResult::WrongArguments("console name already registered: " + metadata.Name);
         return false;
     }
     if (TypeOf(metadata.DefaultValue) != metadata.Type
         || TypeOf(metadata.CurrentValue) != metadata.Type)
     {
         if (result)
-            *result = Failure(ConsoleStatus::InvalidArguments,
-                              "cvar default/current type mismatch for " + metadata.Name);
+            *result = ConsoleResult::WrongArguments("cvar default/current type mismatch for " + metadata.Name);
         return false;
     }
 
@@ -200,23 +189,20 @@ bool ConsoleRegistry::RegisterCommand(ConsoleCommandMetadata metadata, ConsoleRe
     if (!IsValidConsoleName(metadata.Name))
     {
         if (result)
-            *result = Failure(ConsoleStatus::InvalidArguments,
-                              "invalid command name '" + metadata.Name + "'");
+            *result = ConsoleResult::WrongArguments("invalid command name '" + metadata.Name + "'");
         return false;
     }
     if (!metadata.Callback)
     {
         if (result)
-            *result = Failure(ConsoleStatus::InvalidArguments,
-                              "command has no callback: " + metadata.Name);
+            *result = ConsoleResult::WrongArguments("command has no callback: " + metadata.Name);
         return false;
     }
     if (Commands.find(metadata.Name) != Commands.end()
         || CVars.find(metadata.Name) != CVars.end())
     {
         if (result)
-            *result = Failure(ConsoleStatus::InvalidArguments,
-                              "console name already registered: " + metadata.Name);
+            *result = ConsoleResult::WrongArguments("console name already registered: " + metadata.Name);
         return false;
     }
 
@@ -320,7 +306,7 @@ ConsoleResult ConsoleRegistry::SetCVarFromString(std::string_view name,
 
     std::optional<CVarValue> parsed = ParseCVarValue(it->second.Metadata.Type, value);
     if (!parsed)
-        return Failure(ConsoleStatus::InvalidArguments, "invalid value for cvar '" + key + "'");
+        return ConsoleResult::WrongArguments("invalid value for cvar '" + key + "'");
     return SetRecord(it->second, *parsed, std::move(source), phase, force);
 }
 
@@ -328,8 +314,7 @@ ConsoleResult ConsoleRegistry::ResetCVar(std::string_view name, ConsolePhase pha
 {
     CVarMetadata* metadata = FindCVar(name);
     if (metadata == nullptr)
-        return Failure(ConsoleStatus::InvalidArguments,
-                       "unknown cvar '" + CanonicalConsoleName(name) + "'");
+        return ConsoleResult::WrongArguments("unknown cvar '" + CanonicalConsoleName(name) + "'");
     return SetCVar(metadata->Name, metadata->DefaultValue, { "reset" }, phase, true);
 }
 
@@ -493,7 +478,7 @@ ConsoleResult ConsoleRegistry::CheckSessionRules(const ConsoleCommandMetadata& c
     if (!Authority.InSession)
         return {};
     if (HasFlag(command.Flags, ConsoleCommandFlags::AuthorityOnly) && !Authority.HasAuthority)
-        return Failure(ConsoleStatus::ValidationFailed, command.Name + " runs only on the server");
+        return ConsoleResult::Refused(ConsoleStatus::ValidationFailed, command.Name + " runs only on the server");
     if (HasFlag(command.Flags, ConsoleCommandFlags::Cheat) && !Authority.CheatsEnabled)
         return CheatRefusal(command.Name);
     return {};
@@ -507,13 +492,13 @@ ConsoleResult ConsoleRegistry::SetRecord(CVarRecord& record,
 {
     CVarMetadata& metadata = record.Metadata;
     if (TypeOf(value) != metadata.Type)
-        return Failure(ConsoleStatus::InvalidArguments, "cvar type mismatch: " + metadata.Name);
+        return ConsoleResult::WrongArguments("cvar type mismatch: " + metadata.Name);
     if (!force && HasFlag(metadata.Flags, CVarFlags::ReadOnly))
-        return Failure(ConsoleStatus::ValidationFailed, "cvar is read-only: " + metadata.Name);
+        return ConsoleResult::Refused(ConsoleStatus::ValidationFailed, "cvar is read-only: " + metadata.Name);
     if (!force && HasFlag(metadata.Flags, CVarFlags::InitOnly)
         && IsPhaseReady(phase, ConsolePhase::SystemsRegistered))
     {
-        return Failure(ConsoleStatus::PhaseNotReady, "cvar is init-only: " + metadata.Name);
+        return ConsoleResult::Refused(ConsoleStatus::PhaseNotReady, "cvar is init-only: " + metadata.Name);
     }
 
     // Session rules. All of this is inert outside a session, so a single-player
@@ -527,9 +512,9 @@ ConsoleResult ConsoleRegistry::SetRecord(CVarRecord& record,
         // the rules of the server they are on.
         if (HasFlag(metadata.Flags, CVarFlags::Replicated) && !Authority.HasAuthority)
         {
-            return Failure(ConsoleStatus::ValidationFailed,
-                           metadata.Name + " is set by the server (currently "
-                               + ToString(metadata.CurrentValue) + ")");
+            return ConsoleResult::Refused(ConsoleStatus::ValidationFailed,
+                                          metadata.Name + " is set by the server (currently "
+                                              + ToString(metadata.CurrentValue) + ")");
         }
         // Checked regardless of authority: a listen-server host must not be
         // able to grant themselves what the other players cannot have.
@@ -539,8 +524,8 @@ ConsoleResult ConsoleRegistry::SetRecord(CVarRecord& record,
 
     CVarValidationResult validation = ValidateRangeAndEnum(metadata, value);
     if (!validation.Accepted)
-        return Failure(ConsoleStatus::ValidationFailed,
-                       metadata.Name + ": " + validation.Message);
+        return ConsoleResult::Refused(ConsoleStatus::ValidationFailed,
+                                      metadata.Name + ": " + validation.Message);
 
     if (!force && HasFlag(metadata.Flags, CVarFlags::Latched)
         && IsPhaseReady(phase, ConsolePhase::SystemsRegistered))
@@ -619,12 +604,11 @@ ConsoleResult ConsoleOverrideScope::Set(std::string_view name,
                                         ConsoleValueSource source)
 {
     if (Registry == nullptr)
-        return Failure(ConsoleStatus::ExecutionFailed, "override scope is inactive");
+        return ConsoleResult::Failed("override scope is inactive");
 
     CVarMetadata* metadata = Registry->FindCVar(name);
     if (metadata == nullptr)
-        return Failure(ConsoleStatus::InvalidArguments,
-                       "unknown cvar '" + CanonicalConsoleName(name) + "'");
+        return ConsoleResult::WrongArguments("unknown cvar '" + CanonicalConsoleName(name) + "'");
 
     const std::string key = metadata->Name;
     if (std::none_of(Snapshots.begin(), Snapshots.end(), [&key](const Snapshot& s) {
@@ -650,11 +634,10 @@ ConsoleResult ConsoleOverrideScope::SetFromString(std::string_view name,
 {
     CVarMetadata* metadata = Registry ? Registry->FindCVar(name) : nullptr;
     if (metadata == nullptr)
-        return Failure(ConsoleStatus::InvalidArguments,
-                       "unknown cvar '" + CanonicalConsoleName(name) + "'");
+        return ConsoleResult::WrongArguments("unknown cvar '" + CanonicalConsoleName(name) + "'");
     std::optional<CVarValue> parsed = ParseCVarValue(metadata->Type, value);
     if (!parsed)
-        return Failure(ConsoleStatus::InvalidArguments, "invalid override value");
+        return ConsoleResult::WrongArguments("invalid override value");
     return Set(name, *parsed, std::move(source));
 }
 

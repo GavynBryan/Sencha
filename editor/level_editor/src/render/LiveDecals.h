@@ -148,8 +148,8 @@ private:
     [[nodiscard]] Receiver ReceiverOf(const BrushPieceAt& piece, const EditorDocument& document,
                                       const BrushDrawSet& brushes) const;
     [[nodiscard]] Receiver ReceiverOf(const ShownMesh& mesh, const EditorDocument& document) const;
-    [[nodiscard]] std::uint32_t SectionsThatTakeDecals(StaticMeshHandle mesh,
-                                                       std::span<const MaterialHandle> slotMaterials) const;
+    [[nodiscard]] std::uint32_t DecalSectionsOf(StaticMeshHandle mesh,
+                                                std::span<const MaterialHandle> slotMaterials) const;
     [[nodiscard]] LaidDecal Lay(const DecalPlacement& decal, DecalFault fault, std::span<const Receiver> receivers);
 
     // Makes the meshes of each receiver whose cuts changed. Returns whether a brush was among them.

@@ -4,8 +4,7 @@
 #include "EditorDocument.h"
 #include "PlacedComponents.h"
 
-#include <physics/components/CharacterController.h>
-#include <physics/components/RigidBody.h>
+#include <physics/MovedByPhysics.h>
 #include <render/MaterialCache.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>
@@ -27,7 +26,7 @@ DecalPlacement DecalPlacementOf(const EditorDocument& document, EntityId entity,
 {
     DecalPlacement placed = DecalPlacementUnder(document, document.GetScene().GetParent(entity), decal, toWorld);
     placed.Entity = entity;
-    placed.MovedByPhysics = IsMovedByPhysics(document, entity);
+    placed.MovedByPhysics = IsMovedByPhysics(document.GetRegistry().Components, entity);
     return placed;
 }
 
@@ -39,13 +38,14 @@ DecalPlacement DecalPlacementUnder(const EditorDocument& document, EntityId pare
              .Box = DecalBoxOf(decal, toWorld),
              .Order = decal.Order,
              .OnlyOnMesh = NearestWithMesh(document, parent),
-             .MovedByPhysics = IsMovedByPhysics(document, parent) };
+             .MovedByPhysics = IsMovedByPhysics(document.GetRegistry().Components, parent) };
 }
 
 EntityId DecalParentOn(const EditorDocument& document, EntityId landedOn)
 {
     // A brush is part of the level whatever its components say.
-    const bool standsStill = document.GetScene().HasBrushBody(landedOn) || !IsMovedByPhysics(document, landedOn);
+    const bool standsStill = document.GetScene().HasBrushBody(landedOn)
+        || !IsMovedByPhysics(document.GetRegistry().Components, landedOn);
     return standsStill ? EntityId{} : landedOn;
 }
 
@@ -78,17 +78,4 @@ DecalFault FaultInView(const DecalPlacement& decal, const MaterialCache& materia
 {
     const Material* material = materials.Get(decal.Material);
     return FaultOf(decal, material != nullptr ? std::optional(material->AlphaMode) : std::nullopt);
-}
-
-bool IsMovedByPhysics(const EditorDocument& document, EntityId entity)
-{
-    const World& world = document.GetRegistry().Components;
-    for (; entity.IsValid(); entity = document.GetScene().GetParent(entity))
-    {
-        const RigidBody* body = world.TryGetIfRegistered<RigidBody>(entity);
-        if ((body != nullptr && body->Motion != BodyMotion::Static)
-            || world.TryGetIfRegistered<CharacterController>(entity) != nullptr)
-            return true;
-    }
-    return false;
 }

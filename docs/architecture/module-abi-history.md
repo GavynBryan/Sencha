@@ -4122,3 +4122,14 @@ lighting set, and the uncompared shadow maps of profiling builds move to 4 and 5
 `kProbeVolumeEdgeMargin` is `kVolumeEdgeMargin`. New: the cvar `render.reflections.faces_per_frame`, the command
 `render.reflections.invalidate`, the debug view `reflections`, a GPU scope, a CPU scope and three counters.
 No save, wire, scene or cooked format changes. Render captures are schema 19.
+
+## v230
+
+**Play can leave marks on surfaces.** `DecalMarks` is a World resource on a machine that presents, with `DecalMarkDefinition`
+(the data type `decal.mark`) and `LeaveDecalMark` beside it in `render/decal_marks/`. `RenderQueueItem::Mark`,
+`RenderExtractCaches::Marks`, `EmitMarkPieces`, `CpuScope::DecalMarks` and three counts in `RenderStats` draw and measure them, and
+the constructor of `MeshRenderFeature` takes the marks' buffers last. `RenderExtractionSystem` lost the `Extract` that took each cache on its own;
+the one that takes `RenderExtractCaches` is left. `CachedQuery::In` takes a const World where the query only reads.
+`SectionsByMaterial.h`, `SectionsThatTakeDecals`, `ClipMeshToDecalBox` and `MovedByPhysics` came to the engine from Kyusu.
+`RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. `CornersOf` in `AabbCorners.h` lists a box's corners. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
+data asset. Render captures are schema 20.

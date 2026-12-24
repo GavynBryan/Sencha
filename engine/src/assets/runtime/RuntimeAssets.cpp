@@ -38,6 +38,7 @@
 #include <pawn/PawnSettings.h>
 #include <particles/ParticleEffect.h>
 #include <render/PresentationSettings.h>
+#include <render/decal_marks/DecalMarkDefinition.h>
 
 #include <string_view>
 #include <utility>
@@ -140,6 +141,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
     (void)RegisterDataType<AcousticMaterialsDeclaration>(DataTypes, DataSchemas);
     (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
+    (void)RegisterDataType<DecalMarkDefinition>(DataTypes, DataSchemas);
     (void)RegisterDataType<MixState>(DataTypes, DataSchemas);
     (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);
     (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);

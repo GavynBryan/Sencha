@@ -5,9 +5,9 @@
 #include "DocumentCookContext.h"
 #include "DocumentCookSnapshot.h"
 #include "RenderMeshArtifact.h"
-#include "SectionsByMaterial.h"
 
 #include <assets/static_mesh/MeshTriangles.h>
+#include <render/SectionsByMaterial.h>
 #include <render/StaticMeshComponent.h>
 
 #include <algorithm>
@@ -59,7 +59,7 @@ namespace
                 continue;
             if (!triangles.has_value())
                 triangles.emplace(from.Geometry);
-            DecalGeometry cut = CutOutOf(from.Receiver, *triangles, decal);
+            DecalGeometry cut = ClipMeshToDecalBox(*triangles, from.Receiver.Sections, from.Receiver.ToWorld, decal.Box);
             if (cut.Indices.empty())
                 continue;
             laid[i] = true;

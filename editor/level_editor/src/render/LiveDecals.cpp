@@ -6,11 +6,11 @@
 #include "document/BrushCookInput.h"
 #include "document/EditorDocument.h"
 #include "document/SceneBrushWalk.h"
-#include "document/SectionsByMaterial.h"
 
 #include <assets/static_mesh/MeshTriangles.h>
 #include <math/geometry/3d/AabbTransform.h>
 #include <math/spatial/BoundsTree.h>
+#include <physics/MovedByPhysics.h>
 #include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
 #include <render/RenderQueue.h>
@@ -20,14 +20,6 @@
 
 #include <algorithm>
 #include <utility>
-
-namespace
-{
-    std::optional<MaterialAlphaMode> AlphaModeOf(const Material* material)
-    {
-        return material != nullptr ? std::optional(material->AlphaMode) : std::nullopt;
-    }
-}
 
 LiveDecals::LiveDecals(BrushBakeCache& bakes, const StaticMeshCache& meshes, const MaterialCache& materials)
     : Bakes(bakes)
@@ -144,7 +136,7 @@ LiveDecals::Receiver LiveDecals::ReceiverOf(const BrushPieceAt& piece, const Edi
                         .Surface = { .LocalBounds = mesh.LocalBounds,
                                       .ToWorld = brush.Placements[piece.Placement].ToWorld,
                                       .Sections =
-                                          isDrawnInGame ? SectionsThatTakeDecals(mesh.Handle, mesh.SlotMaterials) : 0,
+                                          isDrawnInGame ? DecalSectionsOf(mesh.Handle, mesh.SlotMaterials) : 0,
                                       .PlacedMesh = {},
                                       .MovedByPhysics = false },
                         .TrianglesKey = mesh.ContentHash,
@@ -159,25 +151,18 @@ LiveDecals::Receiver LiveDecals::ReceiverOf(const ShownMesh& mesh, const EditorD
                         .Surface = { .LocalBounds = resident != nullptr ? resident->LocalBounds : Aabb3d::Empty(),
                                       .ToWorld = mesh.ToWorld,
                                       .Sections =
-                                          mesh.SectionMask & SectionsThatTakeDecals(mesh.Mesh, mesh.SlotMaterials),
+                                          mesh.SectionMask & DecalSectionsOf(mesh.Mesh, mesh.SlotMaterials),
                                       .PlacedMesh = mesh.Entity,
-                                      .MovedByPhysics = IsMovedByPhysics(document, mesh.Entity) },
+                                      .MovedByPhysics = IsMovedByPhysics(document.GetRegistry().Components, mesh.Entity) },
                         .TrianglesKey = mesh.Mesh.ToToken(),
                         .Reloads = Meshes.ReloadCount(mesh.Mesh) },
              .Triangles = Meshes.Triangles(mesh.Mesh) };
 }
 
-std::uint32_t LiveDecals::SectionsThatTakeDecals(StaticMeshHandle mesh,
-                                                 std::span<const MaterialHandle> slotMaterials) const
+std::uint32_t LiveDecals::DecalSectionsOf(StaticMeshHandle mesh, std::span<const MaterialHandle> slotMaterials) const
 {
     const GpuStaticMesh* resident = Meshes.Get(mesh);
-    if (resident == nullptr)
-        return 0;
-    return SectionsWithout(*resident, slotMaterials, [&](MaterialHandle handle) {
-        const Material* material = Materials.Get(handle);
-        return !TakesDecals(AlphaModeOf(material),
-                            material != nullptr ? Materials.Shaders().Get(material->Shader) : nullptr);
-    });
+    return resident != nullptr ? SectionsThatTakeDecals(*resident, slotMaterials, Materials) : 0;
 }
 
 LiveDecals::LaidDecal LiveDecals::Lay(const DecalPlacement& decal, DecalFault fault,
@@ -190,7 +175,9 @@ LiveDecals::LaidDecal LiveDecals::Lay(const DecalPlacement& decal, DecalFault fa
     for (std::size_t i = 0; i < receivers.size(); ++i)
     {
         laid.Surfaces.push_back(receivers[i].State);
-        DecalGeometry geometry = CutOutOf(receivers[i].State.Surface, *receivers[i].Triangles, decal);
+        const DecalReceiver& surface = receivers[i].State.Surface;
+        DecalGeometry geometry =
+            ClipMeshToDecalBox(*receivers[i].Triangles, surface.Sections, surface.ToWorld, decal.Box);
         if (!geometry.Indices.empty())
             laid.Pieces.push_back({ .On = i, .Geometry = std::move(geometry) });
     }

@@ -31,6 +31,7 @@
 #include <ui/UiService.h>
 #endif
 #include <app/ContentCommands.h>
+#include <app/DecalMarkCommands.h>
 #include <app/Engine.h>
 #include <attach/Attachment.h>
 #include <render/MeshOverrideSystem.h>
@@ -38,6 +39,7 @@
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/EngineMaterialShaders.h>
+#include <render/decal_marks/DecalMarkCVars.h>
 #include <render/post/EnginePostEffects.h>
 
 #include <app/EngineBuildIdentity.h>
@@ -1462,6 +1464,7 @@ int Engine::Run(Game& game)
     RegisterLevelCommands(console, *this);
     RegisterSavedGameCommands(console, *this);
     RegisterContentCommands(console, *this);
+    RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
 
@@ -1731,6 +1734,7 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
             RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
+            RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(), Graphics().Frames.GetFramesInFlight());
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),

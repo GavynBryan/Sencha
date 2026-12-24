@@ -1,5 +1,6 @@
 #include <render/DecalClip.h>
 
+#include <assets/static_mesh/MeshTriangles.h>
 #include <math/Mat.h>
 #include <math/geometry/3d/ConvexPolygonClip.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
@@ -174,4 +175,12 @@ DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box)
         AppendPolygon(polygon, surfaceInBox, box, decal);
     }
     return decal;
+}
+
+DecalGeometry ClipMeshToDecalBox(const MeshTriangles& mesh, std::uint32_t sections, const Transform3f& toWorld,
+                                 const DecalBox& box)
+{
+    CopiedTriangles nearby;
+    mesh.AppendMeeting(BoundsInSurfaceSpace(box, toWorld), sections, nearby);
+    return ClipToDecalBox({ .Vertices = nearby.Vertices, .Indices = nearby.Indices, .ToWorld = toWorld }, box);
 }

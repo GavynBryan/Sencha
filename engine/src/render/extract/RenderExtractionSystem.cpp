@@ -14,7 +14,7 @@
 #include <world/transform/TransformHistory.h>
 
 #include <assets/texture/TextureCache.h>
-#include <render/MeshDrawInstance.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <render/ZoneLightmapComponent.h>
 #include <zone/DisplacedEntities.h>
 
@@ -106,22 +106,6 @@ ZoneLightmapIndices LookupZoneLightmap(
 void RenderExtractionSystem::Extract(
     const World& world,
     const StoragePartitionSet& partitions,
-    const StaticMeshCache& meshes,
-    const MaterialCache& materials,
-    const MaterialSetCache& materialSets,
-    const CameraRenderData& camera,
-    RenderQueue& queue,
-    const TextureCache* textures,
-    double interpolationAlpha)
-{
-    Extract(world, partitions,
-            RenderExtractCaches{ meshes, materials, materialSets, textures },
-            camera, queue, interpolationAlpha);
-}
-
-void RenderExtractionSystem::Extract(
-    const World& world,
-    const StoragePartitionSet& partitions,
     const RenderExtractCaches& caches,
     const CameraRenderData& camera,
     RenderQueue& queue,
@@ -138,17 +122,14 @@ void RenderExtractionSystem::Extract(
 
     ResolveLightmaps(world, partitions, caches.Textures);
 
-    const bool skinnedRegistered = world.IsRegistered<SkinnedMeshComponent>();
-    EnsureQueries(world, skinnedRegistered);
-
     CollectDisplacedInto(world, partitions, Displaced);
     queue.SetLinksActive(straddling != nullptr && straddling->LinksActive());
     const bool straddlers = straddling != nullptr && !straddling->Empty();
     if (straddlers)
         straddling->WithholdFrom(Displaced);
     const ViewTarget target{ .Caches = caches, .Camera = camera, .Queue = queue, .Outlines = outlines };
-    EmitStaticMeshes(partitions, target, interpolationAlpha);
-    if (caches.SkinnedMeshes != nullptr && skinnedRegistered)
+    EmitStaticMeshes(world, partitions, target, interpolationAlpha);
+    if (caches.SkinnedMeshes != nullptr && world.IsRegistered<SkinnedMeshComponent>())
         EmitSkinnedMeshes(world, partitions, target, interpolationAlpha, skinnedPoses);
     EmitDisplacedMeshes(world, target, interpolationAlpha, skinnedPoses);
     if (straddlers)
@@ -162,9 +143,10 @@ void RenderExtractionSystem::ExtractStill(const World& world, const StorageParti
     if (!world.IsRegistered<WorldTransform>() || !world.IsRegistered<StaticMeshComponent>())
         return;
     ResolveLightmaps(world, partitions, caches.Textures);
-    EnsureQueries(world, world.IsRegistered<SkinnedMeshComponent>());
     queue.SetLinksActive(false);
-    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = caches, .Camera = camera, .Queue = queue });
+    RenderExtractCaches withoutMarks = caches;
+    withoutMarks.Marks = nullptr;
+    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = withoutMarks, .Camera = camera, .Queue = queue });
 }
 
 void RenderExtractionSystem::ResolveLightmaps(
@@ -181,23 +163,6 @@ void RenderExtractionSystem::ResolveLightmaps(
     CollectZoneLightmaps(world, partitions, LightmapBindings);
     ResolveZoneLightmapIndices(LightmapBindings, *textures, ResolvedLightmaps);
     BuildZoneLightmapTable(ResolvedLightmaps, LightmapTable);
-}
-
-void RenderExtractionSystem::EnsureQueries(const World& world,
-                                           bool skinnedRegistered)
-{
-    if (LastWorld == &world && CachedQuery.has_value())
-        return;
-    CachedQuery.emplace(world);
-    CachedInterpolatedQuery.emplace(world);
-    CachedSkinnedQuery.reset();
-    CachedSkinnedInterpolatedQuery.reset();
-    if (skinnedRegistered)
-    {
-        CachedSkinnedQuery.emplace(world);
-        CachedSkinnedInterpolatedQuery.emplace(world);
-    }
-    LastWorld = &world;
 }
 
 template <typename Renderer>
@@ -220,30 +185,31 @@ RenderExtractionSystem::MeshRow<Renderer> RenderExtractionSystem::MeshColumns<Re
 }
 
 template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
-void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt,
-                                      const ViewTarget& target, const std::optional<Plane>& clipPlane,
-                                      Configure&& configure, Outline&& outline)
+std::optional<MeshDrawInstance> RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache& cache,
+                                                                 PoseAt&& poseAt, const ViewTarget& target,
+                                                                 const std::optional<Plane>& clipPlane,
+                                                                 Configure&& configure, Outline&& outline)
 {
     const Renderer& renderer = row.Mesh;
     if (!renderer.Visible || target.Camera.Excludes(row.Entity, row.PresentedWith, row.Image))
-        return;
+        return std::nullopt;
 
     const RenderExtractCaches& caches = target.Caches;
     const GpuStaticMesh* mesh = cache.Get(renderer.Mesh);
     const std::vector<MaterialHandle>* authored = caches.MaterialSets.Get(renderer.Materials);
     if (mesh == nullptr || authored == nullptr || authored->empty())
-        return;
+        return std::nullopt;
     const EffectiveMeshDraw drawn = ApplyMeshOverrides(row.Overrides, renderer.Materials, renderer.SectionMask,
                                                        *mesh, authored->size());
     const std::vector<MaterialHandle>* sectionMaterials =
         drawn.Materials == renderer.Materials ? authored : caches.MaterialSets.Get(drawn.Materials);
     if (sectionMaterials == nullptr || sectionMaterials->empty())
-        return;
+        return std::nullopt;
 
     const Mat4 worldMatrix = poseAt().ToMat4();
     const Aabb3d worldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
     if (!target.Camera.ViewFrustum.IntersectsAabb(worldBounds))
-        return;
+        return std::nullopt;
 
     const Vec4 cameraSpaceCenter =
         target.Camera.View * Vec4(worldBounds.Center().X, worldBounds.Center().Y, worldBounds.Center().Z, 1.0f);
@@ -259,6 +225,7 @@ void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache&
     if (target.Outlines != nullptr)
         if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
             EmitMeshSections(outline(instance, *mesh), *mesh, *sectionMaterials, caches.Materials, *mask);
+    return instance;
 }
 
 template <typename PoseAt>
@@ -266,15 +233,22 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
                                             ZoneLightmapIndices lightmap, const ViewTarget& target,
                                             const std::optional<Plane>& clipPlane)
 {
-    EmitMesh(row, target.Caches.Meshes, poseAt, target, clipPlane,
-             [&](MeshDrawInstance& instance) {
-                 instance.Mesh = row.Mesh.Mesh;
-                 instance.LightmapTextureIndex = lightmap.Lightmap;
-                 instance.AoTextureIndex = lightmap.Ao;
-                 instance.LightmapScaleBias = row.Mesh.LightmapScaleBias;
-                 instance.DecalOrder = row.Mesh.DecalOrder;
-             },
-             DrawnAsPlaced{});
+    const RenderExtractCaches& caches = target.Caches;
+    const std::optional<MeshDrawInstance> drawn =
+        EmitMesh(row, caches.Meshes, poseAt, target, clipPlane,
+                 [&](MeshDrawInstance& instance) {
+                     instance.Mesh = row.Mesh.Mesh;
+                     instance.LightmapTextureIndex = lightmap.Lightmap;
+                     instance.AoTextureIndex = lightmap.Ao;
+                     instance.LightmapScaleBias = row.Mesh.LightmapScaleBias;
+                     instance.DecalOrder = row.Mesh.DecalOrder;
+                 },
+                 DrawnAsPlaced{});
+    if (!drawn.has_value() || caches.Marks == nullptr)
+        return;
+    if (const std::span<const DecalMarkDraw> marks = caches.Marks->On(row.Entity); !marks.empty())
+        EmitMarkPieces(*drawn, *caches.Meshes.Get(row.Mesh.Mesh), marks, caches.Materials, target.Camera.ViewFrustum,
+                       target.Queue);
 }
 
 // Skinned instances, drawn at rest until a pose source exists: the entry's
@@ -319,11 +293,9 @@ void RenderExtractionSystem::EmitSkinnedMesh(const World& world, const MeshRow<S
              });
 }
 
-void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partitions, const ViewTarget& target,
-                                              double interpolationAlpha)
+void RenderExtractionSystem::EmitStaticMeshes(const World& world, const StoragePartitionSet& partitions,
+                                              const ViewTarget& target, double interpolationAlpha)
 {
-    // Whether an entity carries pose history is an archetype property, so the
-    // two paths are separate chunk walks rather than a per-entity branch.
     const auto emitChunk = [&](auto& view, auto&& poseAt)
     {
         const auto columns = MeshColumns<StaticMeshComponent>::Of(view);
@@ -333,13 +305,13 @@ void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partiti
         });
     };
 
-    CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    StaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto transforms = view.template Read<WorldTransform>();
         emitChunk(view, [&](uint32_t i) -> const Transform3f& { return transforms[i].Value; });
     });
 
-    CachedInterpolatedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    InterpolatedStaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto histories = view.template Read<WorldTransformHistory>();
         emitChunk(view, [&](uint32_t i) {
@@ -351,7 +323,7 @@ void RenderExtractionSystem::EmitStaticMeshes(const StoragePartitionSet& partiti
 void RenderExtractionSystem::EmitStillMeshes(const World& world, const StoragePartitionSet& partitions,
                                              const ViewTarget& target)
 {
-    CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    StaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto columns = MeshColumns<StaticMeshComponent>::Of(view);
         if (!columns.Roots.empty())
@@ -381,7 +353,7 @@ void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const Storage
         });
     };
 
-    CachedSkinnedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    SkinnedMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto transforms = view.template Read<WorldTransform>();
         // Placed where the last tick or presentation propagation left it. Its
@@ -390,7 +362,7 @@ void RenderExtractionSystem::EmitSkinnedMeshes(const World& world, const Storage
         emitSkinnedChunk(view, [&](uint32_t i) -> const Transform3f& { return transforms[i].Value; });
     });
 
-    CachedSkinnedInterpolatedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    InterpolatedSkinnedMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto histories = view.template Read<WorldTransformHistory>();
         emitSkinnedChunk(view, [&](uint32_t i) {

@@ -500,7 +500,7 @@
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews
 19	engine/src/render/extract/RenderViewExtraction.cpp	RenderViewExtraction::ExtractLinkedViews
-26	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
+24	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
 17	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::PublishOutcome
 16	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::RecordPoses
 16	engine/src/runtime/FrameDriver.cpp	FrameDriver::StepOnce
