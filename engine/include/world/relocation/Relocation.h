@@ -25,8 +25,9 @@ struct RigidRelocation
     std::optional<Transform3f> PoseMapping{};
     // What turns an aim, in the world; Mapping's rotation unless given (docs/gameplay/relocation.md, "Aim").
     std::optional<Quatf> AimRotation{};
-    // Given, each member's gravity goes through Mapping with it, and this is what is said to have done it. Nothing then
-    // changes in its own axes, so neither PoseMapping nor AimRotation is given.
+    // Given, each member's gravity goes through Mapping with it, and this is what is said to have done it. A root without
+    // a frame of its own is given one where it needs it. Nothing then changes in their own axes, so neither PoseMapping
+    // nor AimRotation is given.
     std::optional<GravityFrameCause> GravityCarriedBy{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;

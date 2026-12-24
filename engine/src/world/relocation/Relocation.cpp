@@ -178,6 +178,8 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
 
     assert(!(relocation.GravityCarriedBy && (relocation.PoseMapping || relocation.AimRotation))
            && "where gravity goes along, it says how the body and the aim turn");
+    if (relocation.GravityCarriedBy)
+        GiveGravityFrameToTurn(world, root, relocation.Mapping.Rotation);
     const Transform3f rootBefore = ComposeWorldTransform(world, root);
     const Transform3f poseMapping = PoseMappingOf(world, root, rootBefore.Position, relocation);
     std::vector<TurnsInFrame> turns(group.size());

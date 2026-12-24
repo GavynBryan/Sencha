@@ -2220,6 +2220,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
+## A muzzle on the other side of an opening from its owner
+
+- **What:** a character goes through a link when the middle of their body does, and their eye or the end of what they hold
+  may be up to about a metre ahead of it or behind. A shot fired in those ticks starts behind the plane of the opening, on
+  its owner's side of the link. Its gravity is right there, but it meets what is behind the opening: where the
+  opening is set flat on a wall it strikes that wall at the muzzle.
+- **What a player sees:** rising through an opening in a ceiling, or coming feet first out of a wall, a shot in the tick or
+  two between marks the wall round the opening and goes nowhere. A slow walk with a long weapon into a wall does it for longer.
+- **Where:** `ProjectileSystem::Launch` (`engine/src/projectile/ProjectileSystem.cpp`), which takes the origin as given.
+  `ContinueThroughLinks` from the middle of the owner to the muzzle would find the opening, for a shot and for a trace alike.
+- **Trigger:** a weapon whose muzzle stands well ahead of its owner's middle, or a player who sees a shot lost so.
+- **Consumer:** weapons fired while going through a link.
+
 ## A thin shelf just in front of a tilted exit
 
 - **What:** a character with no room where it comes out is moved out along the exit's
@@ -3220,12 +3233,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
+- **What:** what a character on a wall drops, throws, carries or gives off falls to the World's
   floor, and a seat it leaves puts it out upright. What it carries is held upright to
   the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
+- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's

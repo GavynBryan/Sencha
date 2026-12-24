@@ -23,7 +23,7 @@ still to come (replicated traversal, bodies, dynamic light) is
 | `WorldLink::Directions` | same | `DockDirectionAToB` lets a traveller enter A and leave B; `BToA` the reverse. |
 | `WorldLink::CarriesLiveLight` | same | Live point and spot lights shine through the link ([Seen through](#seen-through)). Off by default and in a scene written before it existed. Baked light ignores it. |
 | `WorldLink::MinimumExitRise` | same | How high, in metres, a character rises at least out of an end that lies in a floor ([Crossing upright](#crossing-upright)). 1 by default and in a scene written before it existed; below half the character's height plus 5 cm it warns, and 0 gives no help. |
-| `WorldLink::Gravity` | same | Whether a character's own gravity goes through the link with it: `preserved` leaves which way is down for it as it was, `carried` turns that with the doorway ([Carrying gravity](#carrying-gravity)). Preserved by default and in a scene written before it existed. |
+| `WorldLink::Gravity` | same | Whether the gravity of a character or a projectile goes through the link with it: `preserved` leaves which way is down for it as it was, `carried` turns that with the doorway ([Carrying gravity](#carrying-gravity)). Preserved by default and in a scene written before it existed. |
 
 An aperture holds nothing else: no partner, link id, matrix, zone, target, body
 or state. Endpoint references are persistent entity ids, which are unique across
@@ -756,6 +756,7 @@ its crossing row, from `ZoneRules`:
 |---|---|---|
 | link not upright | carried; a navigating agent is refused, `NotUpright` | carried |
 | `Directions` refuse the side | refused, `Direction` | refused |
+| the link carries gravity | falls the turned way past it | the same |
 | zone-owned, exit in another zone | moves with `CrossesZones`; refused `BoundToZone` without it | stays stored where it was launched |
 | exit zone not in Physics | refused | refused |
 | moving into a zone not in Logic | refused, `DestinationNoLogic` | — |
@@ -955,8 +956,8 @@ Which way is down past a link, and where the character then looks, is one functi
 | Minimum rise | out of a floor | none |
 | The drawn view and body | come upright over 0.3 s where the link tilts them | nothing to come upright from |
 
-`RelocationThrough` (`zone/CrossingAdmission.h`) names the link as what did it (`RigidRelocation::GravityCarriedBy`); the relocation turns the frame, by
-`SetGravityFrame`, and with it the pose (`docs/gameplay/relocation.md`, "Gravity that goes along"). `query entity.gravity` then says
+`RelocationThrough` (`zone/CrossingAdmission.h`) names the link as what did it (`RigidRelocation::GravityCarriedBy`); the
+relocation turns the frame, by `SetGravityFrame`, and with it the pose (`docs/gameplay/relocation.md`, "Gravity that goes along"). `query entity.gravity` then says
 `link`, and which.
 
 - **How exact.** A stored frame is put on a world axis from up to 0.25 degrees off it, and the body turns exactly as the
@@ -976,8 +977,10 @@ Which way is down past a link, and where the character then looks, is one functi
   across the room to the wall facing it. Give such a link one direction where that is not wanted; one left both
   ways warns (`partition.link.arrives_tilted`).
 
-What else goes through such a link does as it does through any other, and falls to the World's floor after it:
-projectiles, particles, rigid bodies and vehicles. Whoever sits in a vehicle keeps their gravity too
+A projectile goes the same way: its velocity and which way it falls turn together, so its arc goes on past the opening as it
+was before it (`docs/gameplay/projectiles.md`, "Through a world link"). What else goes through such a link does as it does
+through any other, and falls to the World's floor after it: particles, rigid bodies and vehicles. Whoever sits in a
+vehicle keeps their gravity too
 (`CarryCharacterThroughLink`), or they would fall another way than their seat. A prop in someone's hands follows them as
 through any link and is still held upright to the World. `docs/deferred.md`, "Things that fall the World's way beside someone who
 does not", is what is left of that. An agent is refused one that tilts it, `NotUpright`, as any tilted link, and the cook gives its zone no navigation link through it.

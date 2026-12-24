@@ -220,6 +220,23 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
     return true;
 }
 
+void InheritGravityFrame(World& world, EntityId entity, EntityId maker)
+{
+    const GravityFrame makers = GravityFrameOf(world, maker);
+    if (std::as_const(world).TryGetIfRegistered<GravityFrame>(entity) != nullptr)
+        *world.TryGet<GravityFrame>(entity) = makers;
+    else if (!FallsAsTheWorldDoes(makers))
+        world.AddComponent<GravityFrame>(entity, makers);
+}
+
+void GiveGravityFrameToTurn(World& world, EntityId entity, const Quatf& worldTurn)
+{
+    if (!world.IsRegistered<GravityFrame>() || world.HasComponent<GravityFrame>(entity))
+        return;
+    if (!FallsAsTheWorldDoes(CarriedGravityFrame(GravityFrame{}, worldTurn)))
+        world.AddComponent<GravityFrame>(entity, GravityFrame{});
+}
+
 bool SetGravityAndTurnBody(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
 {
     const GravityFrame before = GravityFrameOf(world, entity);
