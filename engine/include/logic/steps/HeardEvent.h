@@ -36,6 +36,7 @@ struct CompiledHeardEvent
     // Asked once its payload is where `Payload` says, as one record.
     std::vector<std::uint16_t> When;
     std::uint16_t Payload = kNoAuthoredInput;
+    std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
 
 // `member` names the event.

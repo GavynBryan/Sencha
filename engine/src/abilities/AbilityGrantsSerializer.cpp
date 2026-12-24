@@ -5,6 +5,7 @@
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityRegistry.h>
 #include <assets/runtime/AssetSystem.h>
+#include <authored/AuthoredParameterArchive.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/Archive.h>
 #include <core/serialization/FourCC.h>
@@ -25,8 +26,6 @@ namespace
     constexpr std::string_view kAbility = "ability";
     constexpr std::string_view kBinding = "binding";
     constexpr std::string_view kParameters = "parameters";
-    constexpr std::string_view kValue = "value";
-    constexpr std::string_view kText = "text";
     constexpr std::string_view kKind = "kind";
     constexpr std::string_view kRequested = "request";
     constexpr std::string_view kSource = "source";
@@ -119,43 +118,6 @@ namespace
         return AbilityGrantKind::Authored;
     }
 
-    void ReadParameters(IReadArchive& archive, std::vector<AuthoredParameterValue>& parameters)
-    {
-        std::size_t count = 0;
-        archive.BeginArray(kParameters, count);
-        for (std::size_t i = 0; i < count && archive.Ok(); ++i)
-        {
-            AuthoredParameterValue parameter;
-            archive.BeginObject(std::string_view{});
-            archive.Field(kKey, parameter.Key);
-            if (archive.HasField(kText))
-                archive.Field(kText, parameter.Text.emplace());
-            else
-                archive.Field(kValue, parameter.Value.emplace());
-            archive.End();
-            parameters.push_back(std::move(parameter));
-        }
-        archive.End();
-    }
-
-    void WriteParameters(IWriteArchive& archive, const std::vector<AuthoredParameterValue>& parameters)
-    {
-        if (parameters.empty())
-            return;
-        archive.BeginArray(kParameters, parameters.size());
-        for (const AuthoredParameterValue& parameter : parameters)
-        {
-            archive.BeginObject(std::string_view{});
-            archive.Field(kKey, std::string_view(parameter.Key));
-            if (parameter.Text)
-                archive.Field(kText, std::string_view(*parameter.Text));
-            else
-                archive.Field(kValue, parameter.Value.value_or(0.0));
-            archive.End();
-        }
-        archive.End();
-    }
-
     void WriteBinding(IWriteArchive& archive, const AbilityBindingDecl& binding)
     {
         if (binding == AbilityBindingDecl{})
@@ -198,8 +160,7 @@ public:
         static const DataFieldSchema schema = [] {
             DataFieldSchema grants = MakeKeyedListRecordSchema(std::string(kGrants), std::string(kKey));
             std::vector<DataFieldSchema>& record = grants.Children.front().Children.front().Children;
-            record.push_back(
-                std::move(MakeKeyedListRecordSchema(std::string(kParameters), std::string(kKey)).Children.front()));
+            record.push_back(AuthoredParameterValuesComposition(kParameters));
             record.push_back(MakeDataField(DataFieldKind::Entity, std::string(kSource), {}));
             return grants;
         }();
@@ -242,7 +203,7 @@ public:
             if (!grant.Ability.IsValid() || !SceneFieldCodec<AbilityId>::Save(archive, kAbility, grant.Ability, &world, context))
                 return false;
             WriteBinding(archive, entry->Override);
-            WriteParameters(archive, entry->Parameters);
+            WriteAuthoredParameterValues(archive, kParameters, entry->Parameters);
             if (grant.Kind == AbilityGrantKind::Request)
                 archive.Field(kKind, kRequested);
             if (grant.Source.Target.IsValid()
@@ -299,8 +260,7 @@ public:
             }
             if (archive.HasField(kBinding))
                 ReadBinding(archive, entry.Override);
-            if (archive.HasField(kParameters))
-                ReadParameters(archive, entry.Parameters);
+            ReadAuthoredParameterValues(archive, kParameters, entry.Parameters);
             const AbilityGrantKind kind = ReadKind(archive);
             PersistableRef source;
             if (archive.HasField(kSource) && !SceneFieldCodec<PersistableRef>::Load(archive, kSource, source, context))

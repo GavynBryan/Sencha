@@ -56,6 +56,7 @@ bool CompileHeardEvent(const HeardEventDesc& desc, const std::string& where, std
     if (event == nullptr)
         return values.Report(where, std::format("no event '{}'", desc.Event));
     out.Payload = payload;
+    out.InstigatorMember = InstigatorMemberOf(*event);
     out.Anywhere = desc.Anywhere;
     bool ok = desc.Anywhere
         || values.ValueOfKind(desc.At.value_or(NamedValueDesc(AuthoredNameKind::Port, "self")), DataFieldKind::Entity,

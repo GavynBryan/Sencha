@@ -25,15 +25,6 @@ bool SwitchedOff(const Responses& responses, std::uint32_t bit)
     return ((responses.Disabled | responses.Consumed) & bit) != 0;
 }
 
-// Whoever the event's declaration says is responsible, or no one.
-EntityId InstigatorOf(const CompiledResponseBinding& binding, const AuthoredOccurrence& occurrence)
-{
-    EntityId instigator;
-    if (binding.InstigatorMember < occurrence.Payload.Size())
-        (void)occurrence.Payload.TryGetEntity(binding.InstigatorMember, instigator);
-    return instigator;
-}
-
 // In the order of kResponsePorts, then the payload.
 void FillPorts(EntityId self, const AuthoredOccurrence& occurrence, std::vector<AuthoredValue>& ports)
 {
@@ -45,24 +36,12 @@ void FillPorts(EntityId self, const AuthoredOccurrence& occurrence, std::vector<
 }
 
 const CompiledVerbSequence kEmptySequence{};
-
-#ifdef NDEBUG
-constexpr bool kLogRefusalsByDefault = false;
-#else
-constexpr bool kLogRefusalsByDefault = true;
-#endif
-
-std::uint64_t Mix(std::uint64_t hash, std::uint64_t value)
-{
-    return (hash ^ value) * 0x100000001b3ull;
-}
 } // namespace
 
 ResponsesSystem::ResponsesSystem(World& world, const Services& services, Logger& log)
     : Entities(world)
     , Host(services)
     , Log(log)
-    , LogRefusals(kLogRefusalsByDefault)
 {
     if (world.IsRegistered<Responses>())
         ResponsesComponent = world.GetComponentId<Responses>();
@@ -204,7 +183,7 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
         const HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)
             return;
-        const EntityId instigator = InstigatorOf(set.Compiled[i], *occurrence);
+        const EntityId instigator = occurrence->Instigator(set.Compiled[i].InstigatorMember);
         if (answer.RuntimeStateKnown && Cooling(recipient, binding.KeyHash, binding.CooldownScope, instigator, now))
             continue;
         const CompiledVerbSequence* sequence = ResolveSequence(definitions, binding.Sequence);
@@ -263,7 +242,7 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
         HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)
             return;
-        const EntityId instigator = InstigatorOf(set.Compiled[i], *occurrence);
+        const EntityId instigator = occurrence->Instigator(set.Compiled[i].InstigatorMember);
         // Cooling is judged now, whenever the event happened.
         if (Cooling(recipient, binding.KeyHash, binding.CooldownScope, instigator, now))
         {
@@ -386,7 +365,7 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
         ++Counts.Activations;
         Counts.Invoked += outcome.Commands.Done;
         Counts.Failed += outcome.Commands.Failed;
-        if (outcome.Commands.Failed > 0 && LogRefusals)
+        if (outcome.Commands.Failed > 0)
             ReportRefusal(world, definitions, activation, sequence, outcome.Commands);
         RecordRun(ctx, activation);
     }
@@ -432,25 +411,18 @@ void ResponsesSystem::DropAnswered()
 void ResponsesSystem::ReportRefusal(World& world, ResponseDefinitions& definitions, const Activation& activation,
                                     const CompiledVerbSequence& sequence, const LogicFlowOutcome& outcome)
 {
-    if (RefusalLogStopped)
-        return;
-    std::uint64_t hash = 0xcbf29ce484222325ull;
-    hash = Mix(hash, (static_cast<std::uint64_t>(activation.Recipient.Index) << 32) | activation.Recipient.Generation);
-    hash = Mix(hash, activation.KeyHash);
-    hash = Mix(hash, outcome.FirstFailedStep);
-    hash = Mix(hash, (static_cast<std::uint64_t>(outcome.FirstFailure.Status) << 16) | outcome.FirstFailure.Detail);
-    const auto logged = LoggedRefusals.begin() + static_cast<std::ptrdiff_t>(LoggedRefusalCount);
-    if (std::find(LoggedRefusals.begin(), logged, hash) != logged)
-        return;
-    if (LoggedRefusalCount == LoggedRefusals.size())
+    switch (Refusals.Ask({ activation.Recipient.Index, activation.Recipient.Generation, activation.KeyHash,
+                           outcome.FirstFailedStep, static_cast<std::uint64_t>(outcome.FirstFailure.Status),
+                           outcome.FirstFailure.Detail }))
     {
-        RefusalLogStopped = true;
+    case RefusalLog::Verdict::Known: return;
+    case RefusalLog::Verdict::Full:
         Log.Warn("responses: {} distinct failed commands were logged; further ones are counted, not logged, until "
                  "a zone detaches",
-                 LoggedRefusals.size());
+                 RefusalLog::kKept);
         return;
+    case RefusalLog::Verdict::New: break;
     }
-    LoggedRefusals[LoggedRefusalCount++] = hash;
 
     const ResponseSetView set = definitions.Sets.Resolve(activation.Set, world);
     const std::string_view key =
@@ -496,18 +468,11 @@ void ResponsesSystem::ZoneResidency(ZoneResidencyContext& ctx)
     if (std::ranges::any_of(ctx.Changes, [](const ZoneResidencyChange& change) {
             return change.Kind == ZoneResidencyChangeKind::Detaching;
         }))
-    {
-        LoggedRefusalCount = 0;
-        RefusalLogStopped = false;
-    }
+        Refusals.Clear();
+    Dormant.Apply(ctx.Changes);
     for (const ZoneResidencyChange& change : ctx.Changes)
     {
-        const bool detaching = change.Kind == ZoneResidencyChangeKind::Detaching;
-        if (detaching || change.Current.Logic)
-            (void)Dormant.Remove(change.Partition);
-        else
-            (void)Dormant.Add(change.Partition);
-        if (!detaching && !(change.Previous.Logic && !change.Current.Logic))
+        if (!change.EndsLogic())
             continue;
         std::erase_if(Queue, [&](const Activation& activation) { return activation.Partition == change.Partition; });
         std::erase_if(Cooldowns, [&](const auto& entry) {
@@ -567,8 +532,8 @@ ResponsesSystem& RegisterResponsesSystem(EngineSchedule& schedule, World& world,
         .Name = "logic.responses.log_refusals",
         .Owner = "engine",
         .Type = CVarType::Bool,
-        .DefaultValue = kLogRefusalsByDefault,
-        .CurrentValue = kLogRefusalsByDefault,
+        .DefaultValue = RefusalLog::kOnByDefault,
+        .CurrentValue = RefusalLog::kOnByDefault,
         .Flags = CVarFlags::None,
         .Help = "Log a response command the verb did not accept, with its reason: once per entity, binding, command "
                 "and answer, for the first 256, until a zone detaches. On in development builds.",

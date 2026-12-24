@@ -60,6 +60,7 @@ public:
             out.Runs = static_cast<std::uint16_t>(out.Runs + Steps.InstancesOf(part.Frame));
         }
         out.Table = Steps.Take();
+        out.Data = std::move(Data);
         return Errors.size() == before;
     }
 
@@ -93,6 +94,9 @@ private:
 
     CompiledLogicGraphPart Part(const GraphToUnfold& unfold)
     {
+        for (const AssetRef& named : unfold.Graph.Dependencies)
+            if (named.Type == AssetType::Data)
+                Data.push_back(named.Path);
         CompiledLogicGraphPart part;
         part.Start = static_cast<std::uint16_t>(unfold.Graph.Start);
         part.Frame = unfold.Frame;
@@ -181,6 +185,7 @@ private:
     const LogicStepEnvironment& Env;
     std::vector<std::string>& Errors;
     LogicStepCompiler Steps;
+    std::vector<std::string> Data;
 };
 } // namespace
 
@@ -211,6 +216,7 @@ bool CompileLogicGraph(std::string_view path, std::span<const AuthoredParameterV
     const std::shared_ptr<const LogicGraphDesc> graph =
         FindLogicGraph(environment.Values.Bindings.DataAssets, path, given, problems);
     const bool ok = graph != nullptr && GraphUnfolder(path, environment, problems).Unfold(*graph, out);
+    out.Data.emplace_back(path);
     errors.insert(errors.end(), problems.begin(), problems.end());
     return ok;
 }

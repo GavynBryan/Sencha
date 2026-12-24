@@ -75,4 +75,6 @@ struct CompiledLogicGraph
     // How many of its parts can run at once, over every instance.
     std::uint16_t Runs = 0;
     LogicGraphMeasure Measure;
+    // The data assets it was made from, its own and those its steps name, there or not.
+    std::vector<std::string> Data;
 };

@@ -255,10 +255,7 @@ void ResponseSetStore::Compile(Entry& entry, const World& world)
         }
         CompiledResponseBinding& compiled = entry.Compiled[i];
         compiled.Event = event;
-        const std::vector<DataFieldSchema>& payload = definition->Payload.Children;
-        const auto instigator = std::ranges::find(payload, definition->Instigator, &DataFieldSchema::Key);
-        if (!definition->Instigator.empty() && instigator != payload.end())
-            compiled.InstigatorMember = static_cast<std::uint8_t>(instigator - payload.begin());
+        compiled.InstigatorMember = InstigatorMemberOf(*definition);
         if (binding.CooldownScope == ResponseCooldownScope::Instigator && definition->Instigator.empty())
             entry.Diagnostics.push_back(std::format("binding '{}': '{}' names no instigator, so its cooldown is "
                                                     "the whole binding's",

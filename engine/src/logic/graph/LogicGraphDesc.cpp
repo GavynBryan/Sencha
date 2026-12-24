@@ -165,12 +165,12 @@ DataAssetCompileResult CompileLogicGraphAsset(const JsonValue& data)
     DataAssetCompileResult result;
     LogicGraphDesc graph;
     std::vector<std::string> errors;
-    if (!ReadLogicGraph(data, {}, graph, errors, &result.Dependencies))
+    if (!ReadLogicGraph(data, {}, graph, errors))
     {
         result.Error = JoinText(errors, "; ");
-        result.Dependencies.clear();
         return result;
     }
+    result.Dependencies = graph.Dependencies;
     result.Value = std::make_shared<const LogicGraphAsset>(
         LogicGraphAsset{ .Graph = std::make_shared<const LogicGraphDesc>(std::move(graph)),
                          .Authored = std::make_shared<const JsonValue>(data) });
@@ -191,14 +191,13 @@ DataFieldSchema LogicSlotField(const LogicSlot& slot)
 }
 
 bool ReadLogicGraph(const JsonValue& data, std::span<const AuthoredParameterValue> given, LogicGraphDesc& out,
-                    std::vector<std::string>& errors, std::vector<AssetRef>* dependencies)
+                    std::vector<std::string>& errors)
 {
     out = LogicGraphDesc{};
     AuthoredParameterFill filled;
     if (!CheckAndFillAuthoredParameters(data, LogicGraphSchema(), given, out.Parameters, filled, errors))
         return false;
-    std::vector<AssetRef> named;
-    const AuthoredDescReading reading{ named, errors };
+    const AuthoredDescReading reading{ out.Dependencies, errors };
     bool ok = ReadSlots(filled.Document, out.Slots, reading);
     if (const JsonValue* variables = filled.Document.Find("variables"))
         for (const JsonValue& variable : variables->AsArray())
@@ -206,11 +205,7 @@ bool ReadLogicGraph(const JsonValue& data, std::span<const AuthoredParameterValu
     for (const JsonValue& state : filled.Document.Find("states")->AsArray())
         ok = ReadState(state, out.States.emplace_back(), reading) && ok;
     ok = FindStart(filled.Document, out, errors) && ok;
-    if (ok)
-        ok = MeasureLogicGraph(out, {}, errors).has_value();
-    if (ok && dependencies != nullptr)
-        *dependencies = std::move(named);
-    return ok;
+    return ok && MeasureLogicGraph(out, {}, errors).has_value();
 }
 
 void RegisterLogicGraphData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas)

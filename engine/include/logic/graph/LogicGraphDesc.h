@@ -96,6 +96,8 @@ struct LogicGraphDesc
     std::vector<LogicStateDesc> States;
     // Which state it starts in.
     std::size_t Start = 0;
+    // Every asset it names.
+    std::vector<AssetRef> Dependencies;
 };
 
 // The asset: whoever gives it other values reads it again from what was authored.
@@ -110,8 +112,7 @@ struct LogicGraphAsset
 // that takes time; the compiler checks again with those graphs at hand. Collects
 // every problem before returning false.
 [[nodiscard]] bool ReadLogicGraph(const JsonValue& data, std::span<const AuthoredParameterValue> given,
-                                  LogicGraphDesc& out, std::vector<std::string>& errors,
-                                  std::vector<AssetRef>* dependencies = nullptr);
+                                  LogicGraphDesc& out, std::vector<std::string>& errors);
 
 void RegisterLogicGraphData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);
 

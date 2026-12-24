@@ -1,0 +1,40 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+
+// Which failures of authored content are new enough to log: each distinct one once,
+// and no more than kKept of them until it is cleared.
+class RefusalLog
+{
+public:
+    static constexpr std::size_t kKept = 256;
+#ifdef NDEBUG
+    static constexpr bool kOnByDefault = false;
+#else
+    static constexpr bool kOnByDefault = true;
+#endif
+
+    enum class Verdict : std::uint8_t
+    {
+        Known,
+        New,
+        // The one past the last kept: say that the rest are only counted.
+        Full,
+    };
+
+    // `what` identifies the failure among all this log is asked about.
+    [[nodiscard]] Verdict Ask(std::initializer_list<std::uint64_t> what);
+    void Clear();
+
+    void SetOn(bool on) { On = on; }
+    [[nodiscard]] bool IsOn() const { return On; }
+
+private:
+    std::array<std::uint64_t, kKept> Seen{};
+    std::size_t Count = 0;
+    bool SaidFull = false;
+    bool On = kOnByDefault;
+};

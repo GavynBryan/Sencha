@@ -46,6 +46,11 @@ struct ZoneResidencyChange
     StoragePartitionId Partition = PersistentStoragePartition;
     ZoneParticipation Previous;
     ZoneParticipation Current;
+
+    [[nodiscard]] bool EndsLogic() const
+    {
+        return Kind == ZoneResidencyChangeKind::Detaching || (Previous.Logic && !Current.Logic);
+    }
 };
 
 // One frame's stable participation view over a single entity World. The

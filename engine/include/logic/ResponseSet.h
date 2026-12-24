@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredEventId.h>
+#include <authored/AuthoredEventRegistry.h>
 #include <authored/BindingDependencyStamp.h>
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
@@ -67,10 +68,7 @@ struct CompiledResponseBinding
 {
     // Invalid when `On` names no declared event: the binding never matches.
     AuthoredEventId Event{};
-    // Which member of the payload is the event's instigator, or kNoInstigator.
-    std::uint8_t InstigatorMember = kNoInstigator;
-
-    static constexpr std::uint8_t kNoInstigator = 0xFF;
+    std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
 
 // A set's bindings in key order, and what the World made of each.
