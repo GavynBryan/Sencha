@@ -334,8 +334,8 @@ drag, a changed setting and an undo at once, and it is never picked: a click goe
 says the same in words under **Gravity on Arrival**: "Whoever comes out stands on a wall.", with one sentence for
 each end where the two differ. A link with an error, or with an end in a zone that is not open, shows neither.
 
-`ExpectedArrivalAt` (`document/LinkArrival.h`) works both out with the functions a crossing uses:
-`ApertureMapping`, `CarriedGravityFrame`, `AimRotationThrough` and `TurnedLook`. `LinkArrival.*` (editor
+`ExpectedArrivalAt` (`document/LinkArrival.h`) works both out with what a crossing asks, `StancePast`
+(`movement/StancePastLink.h`): which way is down for somebody past a link and where they look. `LinkArrival.*` (editor
 tests) sends a real character through the same links and compares its up and its facing. The figure's
 place is a drawing and not where a crossing puts a centre: its feet are on the lowest edge of the opening, or over the
 middle of one that lies in their floor.
@@ -942,8 +942,8 @@ heading keep the same numbers in their own axes. Someone who walks in at an upri
 at the foot of a wall is standing on that wall, still walking, with the key they hold still meaning onwards. The view does not turn,
 ease or jump, since nothing they measure changed: the room did.
 
-It is one difference at the crossing (`ArrivalThrough`, `movement/LinkTraversal.cpp`), and everything
-else about a crossing is as above:
+Which way is down past a link, and where the character then looks, is one function: `StancePast`
+(`movement/StancePastLink.h`). Everything else about a crossing is as above:
 
 | | Preserved | Carried |
 |---|---|---|
@@ -955,7 +955,7 @@ else about a crossing is as above:
 | Minimum rise | out of a floor | none |
 | The drawn view and body | come upright over 0.3 s where the link tilts them | nothing to come upright from |
 
-The caller only names what did it (`RigidRelocation::GravityCarriedBy`); the relocation turns the frame, by
+`RelocationThrough` (`zone/CrossingAdmission.h`) names the link as what did it (`RigidRelocation::GravityCarriedBy`); the relocation turns the frame, by
 `SetGravityFrame`, and with it the pose (`docs/gameplay/relocation.md`, "Gravity that goes along"). `query entity.gravity` then says
 `link`, and which.
 

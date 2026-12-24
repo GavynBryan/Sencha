@@ -4227,3 +4227,9 @@ format versions this build reads, which `RegisterAssetKind` takes from the loade
 A skinned mesh is culled by its pose: `SkinnedMeshCache::CreateFromData` takes the skeleton's data, `Adopt` takes joint
 boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPose` is in
 `render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. `MarkSurroundings` gains `Skeletons`. No save, wire, scene or cooked format changes.
+
+## v238
+
+**What a link does to who goes through it is asked in one place.** `StancePast` (`movement/StancePastLink.h`) says which way is
+down for somebody past a link and where they look, and `RelocationThrough` (`zone/CrossingAdmission.h`) what the link does to
+whatever goes through it turning whole. The rule of a link that tilts who arrives is `LinkRule::ArrivesTilted`, with the others.

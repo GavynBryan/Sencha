@@ -2220,20 +2220,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
-## What a crossing makes of a stance, chosen twice
-
-- **What:** which way somebody stands and faces past a link is chosen by the link's `Gravity` in the engine, inside a
-  relocation of a live entity, and again in Kyusu, which has no entity. Both call the same functions for each choice,
-  and `LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough` fails when they part.
-- **Where:** `UpPast`, `ArrivalThrough` and `RelocationKeepingUp` (`engine/src/movement/LinkTraversal.cpp`);
-  `PastTheLink` (`editor/level_editor/src/document/LinkArrival.cpp`). One public function over a frame and a yaw would
-  serve both, and a new public header changes the module fingerprint. The name of the rule that warns of a link that
-  tilts, `kArrivesTilted` (`document/LinkCook.h`), sits in the editor and not with the others in `LinkRule`
-  (`zone/WorldLinkValidation.h`) for the same reason, and moves with it.
-- **Trigger:** the next change to the module ABI that touches link traversal, or a third behaviour in `LinkGravity`.
-  The next stage, 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), meets it: do this there.
-- **Consumer:** Kyusu's figure of who arrives.
-
 ## A thin shelf just in front of a tilted exit
 
 - **What:** a character with no room where it comes out is moved out along the exit's

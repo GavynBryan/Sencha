@@ -297,8 +297,8 @@ from the exit; `t` is how much of the shorter way there from `rotation` is turne
 | a slope | between | At 45 degrees, half the tilt is taken out. |
 | any opening of a link that keeps the walker's up | any | The link has no tilt to take out: the whole rotation, the same bits. |
 
-Link traversal is the one caller that decides it, where the crossing is worked out
-(`ArrivalThrough`), by the up the character stands along, and hands it on as
+`StancePast` (`movement/StancePastLink.h`) is the one caller that decides it, by the up the character
+stands along. Link traversal hands it on as
 `RigidRelocation::AimRotation`. A relocation that gives none turns aims by its mapping.
 Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
 particles and a camera's boom go through the mapping.
