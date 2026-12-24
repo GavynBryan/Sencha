@@ -450,7 +450,9 @@ namespace
         { id: '00000000000000b1', components: {
             Transform: { local: { position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } },
             PointLight: { intensity: 5, range: 3 },
-            verb_relay: { bindings: 'asset://data/launch.sdata', binding: 'fire' } } } ] })";
+            responses: { bindings: { fire: { on: 'sensor.enter', sequence: { commands: [
+                { verb: 'effect.apply', arguments: { target: { port: 'self' },
+                    effect: { data: 'asset://data/launch.sdata' } } } ] } } } } } } ] })";
 
     bool WasCookedWithTodaysSchema(const fs::path& smap)
     {

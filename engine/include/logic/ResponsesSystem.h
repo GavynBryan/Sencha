@@ -33,13 +33,6 @@ struct FixedLogicContext;
 struct ZoneResidencyChange;
 struct ZoneResidencyContext;
 
-// The occurrences a sensor volume publishes at itself, each carrying the entity
-// that crossed it as its activator and instigator.
-inline constexpr std::string_view kSensorEnterEvent = "sensor.enter";
-inline constexpr std::string_view kSensorStayEvent = "sensor.stay";
-inline constexpr std::string_view kSensorExitEvent = "sensor.exit";
-inline constexpr std::string_view kSensorInteractEvent = "sensor.interact";
-
 // Activators asking to interact with the volumes they stand in, admitted by
 // trigger.interact and answered at the first pass after the tick they asked in.
 // A World resource so the verb's provider needs nothing but the World.
@@ -105,10 +98,7 @@ public:
     {
         if (!HoldsResponses(subject))
             return 0;
-        return Admit(subject, EventOf<E>(), Clock.GetTickIndex(), &occurrence,
-                     [](const void* published, AuthoredArguments& payload) {
-                         AuthoredApiDefinition<E>::Encode(*static_cast<const E*>(published), payload);
-                     });
+        return AdmitAt(subject, Clock.GetTickIndex(), occurrence);
     }
 
     // Docs: gameplay/responses.md, "Availability".
@@ -226,9 +216,18 @@ private:
         if (cache.Catalog != events->Catalog() || !cache.Id.IsValid())
         {
             cache.Catalog = events->Catalog();
-            cache.Id = events->Find(AuthoredApiDefinition<E>::EventName);
+            cache.Id = events->Find(kAuthoredEventName<E>);
         }
         return cache.Id;
+    }
+
+    // `occurrence` happened at `tick`; `subject` holds responses.
+    template<HasAuthoredEvent E>
+    std::uint32_t AdmitAt(EntityId subject, std::uint64_t tick, const E& occurrence)
+    {
+        return Admit(subject, EventOf<E>(), tick, &occurrence, [](const void* published, AuthoredArguments& payload) {
+            AuthoredApiDefinition<E>::Encode(*static_cast<const E*>(published), payload);
+        });
     }
 
     [[nodiscard]] const AuthoredEventRegistry* EventCatalog();
@@ -240,7 +239,6 @@ private:
     const CompiledVerbSequence* ResolveSequence(ResponseDefinitions& definitions, VerbSequenceKey sequence);
     [[nodiscard]] bool Cooling(EntityId recipient, std::uint64_t keyHash, ResponseCooldownScope scope,
                                EntityId instigator, std::uint64_t tick) const;
-    void ResolveSensorEvents();
     void Observe(const SensorOverlaps& overlaps);
     void AnswerInteractions(World& world, const SensorOverlaps* overlaps, std::uint64_t now);
     void RunQueue(FixedLogicContext& ctx);
@@ -258,10 +256,6 @@ private:
     VerbSequenceRunner Runner;
     ComponentId ResponsesComponent = InvalidComponentId;
     const AuthoredEventRegistry* Events = nullptr;
-
-    // Enter, stay, exit, interact.
-    std::array<AuthoredEventId, 4> SensorEvents{};
-    CatalogStamp SensorEventsResolved;
 
     std::vector<Activation> Queue;
     // Captured ports: the recipient, then the payload, per activation.

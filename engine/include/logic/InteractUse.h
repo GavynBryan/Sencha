@@ -2,8 +2,6 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
-#include <authored/AuthoredEventRegistry.h>
-#include <authored/AuthoredValue.h>
 #include <authored/VerbInvocation.h>
 #include <authored/VerbRegistry.h>
 #include <controller/Aim.h>
@@ -20,23 +18,17 @@ class LocalCollisionSets;
 class PhysicsWorld;
 class World;
 
-inline constexpr std::string_view kInteractUseEvent = "interact.use";
-
-struct InteractUse
+struct SENCHA_EVENT("interact.use")
+       SENCHA_EVENT_INSTIGATOR("activator")
+       SENCHA_LABEL("Used")
+       SENCHA_CATEGORY("Interaction")
+       SENCHA_DESCRIPTION("Someone used this: it was the first thing their aim struck, within their reach.")
+InteractUse
 {
+    SENCHA_FIELD("activator")
+    SENCHA_LABEL("Activator")
+    SENCHA_TOOLTIP("Who used it.")
     EntityId Activator{};
-};
-
-template <>
-struct AuthoredApiDefinition<InteractUse>
-{
-    static constexpr std::string_view EventName = kInteractUseEvent;
-
-    static void Encode(const InteractUse& event, AuthoredArguments& payload)
-    {
-        payload.Resize(1);
-        payload.Set(0, AuthoredValue::Entity(event.Activator));
-    }
 };
 
 struct UseCandidate
@@ -53,8 +45,6 @@ struct UseCandidate
 [[nodiscard]] UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world,
                                             const PhysicsQueries& physics, const LocalCollisionSets* sets,
                                             EntityId activator, const Aim& ray, float range);
-
-void DeclareInteractUseVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegistrationScope& events);
 
 class InteractUseOperations
 {

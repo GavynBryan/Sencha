@@ -19,9 +19,8 @@ class DataAssetCache;
 // One binding library, instantiated into one World and addressed by key.
 //
 // The instantiation step is the same for every consumer -- the shell, a screen
-// controller, a relay -- so it lives here once instead of being written three
-// times with three slightly different answers to "what happens to the binding
-// that did not compile".
+// controller -- so it lives here once, with one answer to "what happens to the
+// binding that did not compile".
 //
 // The answer is: it is left out, and it is reported. A file with one bad
 // binding still gives the author the other nine, and the one that is missing
@@ -34,7 +33,7 @@ class DataAssetCache;
 //
 // A consumer never keeps a pointer into this. Every rebuild moves the
 // revision, and a consumer that compiled anything against the set -- an action
-// mapping, a relay's resolved record -- compares revisions and looks its
+// mapping -- compares revisions and looks its
 // binding up again by key. A record the new file no longer holds then fails
 // the lookup, which is the answer a reload that removed it should get.
 //

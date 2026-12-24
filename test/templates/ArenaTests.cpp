@@ -5,7 +5,7 @@
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbBindingSet.h>
 #include <authored/VerbDispatcher.h>
-#include <logic/VerbRelay.h>
+#include <logic/Responses.h>
 #include <core/console/ConsoleService.h>
 #include <ecs/World.h>
 #include <net/NetParticipantIdentity.h>
@@ -176,10 +176,9 @@ TEST(ArenaTemplate, RetirementAfterRootDestructionStillCleansPrefabChildren)
 
 namespace
 {
-    // One game verb reached two ways: the level's placed relay, activated by a
-    // native console path, and the binding the shell's menu entry addresses,
-    // invoked through the same dispatcher a click would reach. Both carry the
-    // same schema; only the relay names an entity, and it names itself.
+    // One game verb reached two ways: a response the level gives an entity,
+    // answering the console's request, and the binding the shell's menu entry
+    // addresses, invoked through the same dispatcher a click would reach.
     struct ScoreProbe
     {
         Engine* Host = nullptr;
@@ -188,8 +187,8 @@ namespace
         static constexpr int kMenuAtFrame = 90;
         static constexpr int kReadAtFrame = 150;
 
-        bool RelayPlaced = false;
-        bool RelayActivated = false;
+        bool AwardPlaced = false;
+        bool AwardRequested = false;
         bool ShellBindingResolved = false;
         VerbAdmission MenuAdmission = VerbAdmission::Unavailable;
         std::string Scoreboard;
@@ -246,16 +245,10 @@ namespace
             }
             if (Frames == kAwardAtFrame)
             {
-                if (world.IsRegistered<VerbRelay>())
-                {
-                    world.ForEachComponent<VerbRelay>(
-                        [this](EntityId, const VerbRelay& relay) {
-                            RelayPlaced = relay.Bindings.IsValid() && relay.Binding.IsValid();
-                        });
-                }
+                world.ForEachComponent<Responses>([this](EntityId, const Responses&) { AwardPlaced = true; });
                 const ConsoleResult awarded = Host->Console().ExecuteTokens(
                     { "award" }, ConsoleValueSource{ .Description = "arena test" });
-                RelayActivated = awarded.Status == ConsoleStatus::Ok;
+                AwardRequested = awarded.Status == ConsoleStatus::Ok;
                 return;
             }
             if (Frames == kMenuAtFrame)
@@ -281,7 +274,7 @@ namespace
     };
 }
 
-TEST(ArenaTemplate, OneAuthoredVerbIsReachedFromTheRelayAndFromTheShellsBinding)
+TEST(ArenaTemplate, OneAuthoredVerbIsReachedFromTheLevelsResponseAndFromTheShellsBinding)
 {
     TemplateModuleRun<ScoreProbe> run(
         TEST_ARENA_MODULE_PATH, SENCHA_REPO_ROOT "/templates/arena/assets",
@@ -290,13 +283,13 @@ TEST(ArenaTemplate, OneAuthoredVerbIsReachedFromTheRelayAndFromTheShellsBinding)
     ASSERT_EQ(run.Exit(), 0);
 
     const ScoreProbe& seen = run.Seen();
-    EXPECT_TRUE(seen.RelayPlaced) << "the cooked level carries no verb_relay";
-    EXPECT_TRUE(seen.RelayActivated) << "`award` was refused";
+    EXPECT_TRUE(seen.AwardPlaced) << "the cooked level carries no responses";
+    EXPECT_TRUE(seen.AwardRequested) << "`award` was refused";
     EXPECT_TRUE(seen.ShellBindingResolved)
         << "the game's binding asset did not land in the shell's set";
     EXPECT_EQ(seen.MenuAdmission, VerbAdmission::Accepted);
-    // The relay's binding awards blue five, with the relay as its source; the
-    // menu's awards red one, with none. Both landed on the replicated match
+    // The level's response awards blue five, with its own entity as the source;
+    // the menu's awards red one, with none. Both landed on the replicated match
     // entity, which is where a late joiner would read them from.
     EXPECT_EQ(seen.Scoreboard, "red 1, blue 5");
 }
@@ -309,7 +302,7 @@ TEST(ArenaTemplate, EachAppliedAwardIsAnnouncedAndTheQueriesSeeItsEffect)
     ASSERT_TRUE(run.Loaded());
     ASSERT_EQ(run.Exit(), 0);
 
-    // Relay first, then the menu.
+    // The level's first, then the menu's.
     const std::vector<ScoreProbe::Change>& changes = run.Seen().Changes;
     ASSERT_EQ(changes.size(), 2u);
     EXPECT_EQ(changes[0].Side, "blue");

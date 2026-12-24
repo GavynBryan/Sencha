@@ -126,7 +126,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.net_spawn_prefab",
     "sencha.net_participant_identity",
     "sencha.net_relevance_anchor",
-    "sencha.verb_relay",
     "sencha.responses",
     "sencha.effect_reactions",
     "sencha.counter",

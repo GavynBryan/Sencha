@@ -167,9 +167,8 @@ NetVerbDecode ReadAsset(NetReader& reader, WireValue kind, AuthoredValue& out)
     AssetRef asset;
     std::uint16_t type = 0;
     if (!reader.ReadString(asset.Path, kNetMaxVerbTextBytes) || !reader.ReadU16(type)
-        || type >= static_cast<std::uint16_t>(AssetType::Count))
+        || (type != 0 && !AssetTypeFromNumber(type, asset.Type)))
         return NetVerbDecode::Malformed;
-    asset.Type = static_cast<AssetType>(type);
     out = kind == WireValue::DataAsset ? AuthoredValue::DataAsset(std::move(asset)) : AuthoredValue::Asset(std::move(asset));
     return NetVerbDecode::Ok;
 }
