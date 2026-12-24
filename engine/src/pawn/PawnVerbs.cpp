@@ -1,5 +1,6 @@
 #include <pawn/PawnVerbs.h>
 
+#include <controller/Aim.h>
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
 #include <pawn/PlayerStart.h>
@@ -23,6 +24,7 @@ VerbAdmission PawnOperations::ReturnToStart(const VerbInvocation& invocation, En
                                 { .Name = "pawn.return_to_start",
                                   .Source = start->Entity,
                                   .Tick = Clock->TimeOfTick(invocation.Tick).TickIndex });
+    FaceYaw(world, target, StandingYaw(start->Frame, start->Place.Rotation));
     if (KinematicState* motion = world.IsRegistered<KinematicState>() ? world.TryGet<KinematicState>(target) : nullptr)
         motion->Velocity = Vec3d::Zero();
     return VerbAdmission::Accepted;

@@ -41,3 +41,14 @@ LookOrientation LookOf(const World& world, EntityId entity)
     return LookOrientation{
         .Yaw = body != nullptr ? StandingYaw(GravityFrameOf(world, entity), body->Value.Rotation) : 0.0f };
 }
+
+void FaceYaw(World& world, EntityId entity, float yaw)
+{
+    if (LookOrientation* look = world.IsRegistered<LookOrientation>() ? world.TryGet<LookOrientation>(entity) : nullptr)
+    {
+        ApplyLook(*look, yaw, look->Pitch);
+        yaw = look->Yaw;
+    }
+    if (LocalTransform* body = world.IsRegistered<LocalTransform>() ? world.TryGet<LocalTransform>(entity) : nullptr)
+        body->Value.Rotation = StandingRotation(GravityFrameOf(world, entity), yaw);
+}

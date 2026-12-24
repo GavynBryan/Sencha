@@ -29,7 +29,7 @@ struct PlayerStarts
 [[nodiscard]] PlayerStarts FindPlayerStarts(const World& world,
                                             std::optional<StoragePartitionId> partition = std::nullopt);
 
-// Where a player's body goes: the start, or kDefaultPlayerStart with no Entity when
-// the level names none. Either way it is said out loud when the level is not clear:
-// no start and a start at the default look the same from outside.
+// Where a player's body goes, which way it faces and which way is down there: the start,
+// or kDefaultPlayerStart with no Entity when the level names none. Either way it is said out
+// loud when the level is not clear: no start and a start at the default look the same from outside.
 [[nodiscard]] ArrivalPointPlace PlayerStartPlace(const World& world, Logger& log);

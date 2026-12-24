@@ -19,3 +19,6 @@ struct Aim
 
 // `entity`'s LookOrientation, or for a body with none, level along the way it faces. In its gravity frame.
 [[nodiscard]] LookOrientation LookOf(const World& world, EntityId entity);
+
+// Turns `entity`'s aim and body to face `yaw` about its own up, its pitch kept.
+void FaceYaw(World& world, EntityId entity, float yaw);

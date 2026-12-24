@@ -4030,6 +4030,14 @@ changes, and a scene without the component is as it was.
 
 ## v222
 
+**A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
+`Transform3f`: the start's place, or the default facing the identity. `controller/Aim.h` gains `FaceYaw`.
+`ParticipantBodySpawns` changes size: a body it spawns fresh stands upright, turned as its request's `Root` is about
+world up, aim and body both, so a tilted start still stands a player upright; a restored one keeps the aim it was saved
+with. `pawn.return_to_start` turns the character to the start's facing. No save, wire, scene or cooked format changes.
+
+## v223
+
 **A character looks, aims, faces and crosses a doorway along its own up.** A link still leaves which way that is as it
 was. `LookOrientation`'s yaw and pitch are measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a
 system that turns either into a direction of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,
@@ -4043,8 +4051,9 @@ through `WorldToFrame`. A navigation executor still steers in the World.
 `RelocationTurnRecord::AimRotation` are `AimTurnInFrame` and `RelocationTurns::AimRotations` is `AimTurnsInFrame`, all in
 the entity's own frame; `RigidRelocation` and `RelocationFrame` hold the World's. `OrbitBoom` and `LeanedBoom` take the
 frame. `PawnOperations` takes the simulation clock, and `ReturnToStart` its invocation. `NavAgentFailure` gains
-`NotAlongWorldUp`. `ArrivalPointPlace` and `ParticipantBodySpawnRequest` gain `Frame`, and `PlayerStartPosition` is
-`PlayerStartPlace`, which returns the whole place. `AimFacingSystem` keeps its query and changes size.
+`NotAlongWorldUp`. `ArrivalPointPlace` and `ParticipantBodySpawnRequest` gain `Frame`, and `PlayerStartPlace` returns
+the whole `ArrivalPointPlace`. `FaceYaw` and a fresh body's turn are about the entity's own up. `AimFacingSystem` keeps
+its query and changes size.
 
 A player's body starts in its start's frame whatever its prefab authors. For anyone whose frame is the identity every
 value is what it was. No save, scene or cooked format changes. The wire's bytes and their layout do not either: a turned

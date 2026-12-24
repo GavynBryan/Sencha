@@ -19,7 +19,8 @@ struct RestoredBody;
 struct ParticipantBodySpawnRequest
 {
     std::string ScenePath;
-    // Already standing in Frame.
+    // Where the body stands and its turn about Frame's up. A fresh body stands along
+    // that up, its aim facing the same way.
     Transform3f Root = Transform3f::Identity();
     // Which way is down for the body from its first tick, whatever its prefab authors.
     GravityFrame Frame{};
@@ -65,6 +66,8 @@ private:
     {
         SceneSpawnId Spawn;
         std::string Path;
+        // The request's yaw. A restored body keeps the aim it was saved with.
+        float Facing = 0.0f;
     };
     struct Attempt
     {

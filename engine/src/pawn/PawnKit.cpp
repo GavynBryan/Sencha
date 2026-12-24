@@ -86,8 +86,8 @@ std::optional<ParticipantBodySpawnRequest> PawnKit::ChooseSpawn(const World& wor
 
     ParticipantBodySpawnRequest request;
     request.ScenePath = settings->PlayerPawn;
-    request.Root.Position = start.Place.Position + FrameToWorld(start.Frame, besideTheStart);
-    request.Root.Rotation = StandingRotation(start.Frame, 0.0f);
+    request.Root = start.Place;
+    request.Root.Position += FrameToWorld(start.Frame, besideTheStart);
     request.Frame = start.Frame;
     request.Partition = PersistentStoragePartition;
     return request;

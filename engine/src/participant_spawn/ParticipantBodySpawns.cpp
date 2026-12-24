@@ -1,5 +1,6 @@
 #include <participant_spawn/ParticipantBodySpawns.h>
 
+#include <controller/Aim.h>
 #include <core/logging/Logger.h>
 #include <core/serialization/Serialize.h>
 #include <participant_spawn/RestoredBodies.h>
@@ -60,7 +61,9 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     const auto selected = Select(std::as_const(Entities), participant);
     if (!selected)
         return;
+    const float facing = StandingYaw(selected->Frame, selected->Root.Rotation);
     StartingPlace place{ .Root = selected->Root, .Frame = selected->Frame };
+    place.Root.Rotation = StandingRotation(selected->Frame, facing);
     SceneSpawnOverlay overlay;
     RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
     const bool restores =
@@ -78,7 +81,7 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
     if (restores)
         restored->LocalSpawn = spawn;
-    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath });
+    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, facing });
 }
 
 RestoredBodies* ParticipantBodySpawns::RestoredBy(SceneSpawnId spawn) const
@@ -167,6 +170,8 @@ void ParticipantBodySpawns::Settle(const Attempt& attempt)
     }
 
     const EntityId root = Spawns.Root(spawn);
+    if (root.IsValid() && RestoredBy(spawn) == nullptr)
+        FaceYaw(Entities, root, Pending.at(participant).Facing);
     if (root.IsValid() && NeedsBody(participant) && Prepare)
     {
         Prepare(Entities, participant, root);
