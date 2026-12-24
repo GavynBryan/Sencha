@@ -335,6 +335,46 @@ TEST(MirroredGravityFrame, ItIsDrawnWithTheSerialAndThePoseItCameWithWhateverIsL
     }
 }
 
+// Through a link that carries gravity, sampled at every time a frame may be drawn and whatever is lost: on whichever
+// side the body is drawn it stands and falls as it does on that side, and it leans from nothing.
+TEST(MirroredGravityFrame, ABodyCarriedWithItsGravityIsNeverSeenTurnedEarlyOrLate)
+{
+    std::vector<Passage> passages = Tilted();
+    passages.push_back(WallToWall());
+    for (Passage& passage : passages)
+    {
+        passage.Gravity = LinkGravity::Carried;
+        for (const int everyOther : { 1, 3, 7 })
+        {
+            SCOPED_TRACE(::testing::Message() << passage << ", one in " << everyOther << " arrives");
+            Machines link(passage);
+            Mirror& client = link.Client;
+            link.TickUntilDrawn(0);
+            int seenPast = 0;
+            for (int tick = 0; tick < 60; ++tick)
+            {
+                link.Tick(tick % everyOther == 0);
+                const bool isPast = client.Serial() == 1;
+                seenPast += isPast ? 1 : 0;
+                const GravityFrame expected = isPast ? CarriedGravityFrame({}, client.Door().AToB.Rotation) : GravityFrame{};
+                ASSERT_TRUE(SameFrameBytes(client.Frame(), expected)) << "tick " << tick;
+                for (const double alpha : kFrames)
+                {
+                    client.DrawFrame(alpha);
+                    ASSERT_EQ(client.Drawn(client.Pawn, alpha).Position.X > 20.0f, isPast) << "tick " << tick;
+                    ASSERT_LT(AngleBetween(client.Drawn(client.Pawn, alpha).Rotation, StandingRotation(expected, kAim.Yaw)),
+                              kWireRadians)
+                        << "tick " << tick;
+                    ASSERT_TRUE(client.StandsUpright(alpha));
+                    ASSERT_TRUE(client.Lean().IsSettled());
+                }
+                ASSERT_EQ(client.Following(), 0u);
+            }
+            EXPECT_GT(seenPast, 5);
+        }
+    }
+}
+
 TEST(MirroredRighting, TheFirstPoseAMirrorIsDrawnPastATiltedLinkIsTheOneTheLinkCarried)
 {
     for (const Passage& passage : Tilted())

@@ -135,6 +135,7 @@ namespace
         Quatf HallFacing = kHallFacing;
         Quatf Stands = Quatf::Identity();
         std::int64_t ScaleQ16 = kActorTimeOne;
+        LinkGravity Gravity = LinkGravity::Preserved;
     };
 
     // One machine with the room and the hall joined by the door, and one pawn
@@ -160,6 +161,7 @@ namespace
             door.ZoneB = kHall;
             door.EndpointA.Target = kRoomAperture;
             door.EndpointB.Target = kHallAperture;
+            door.Gravity = setting.Gravity;
             EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), door));
             ZoneImportError error;
             EXPECT_TRUE(ImportPackageIntoPartition(world, Schema, links, PersistentStoragePartition, ZoneStateScope{},
@@ -1022,6 +1024,166 @@ TEST(ReplicatedTraversal, OnAWallAReplayAcrossACrossingReproducesTheLiveTicks)
                 EXPECT_EQ(owner.Aim().Yaw, aimed.Yaw) << what;
                 EXPECT_EQ(owner.Aim().Pitch, aimed.Pitch) << what;
             }
+}
+
+//=============================================================================
+// A link that carries gravity
+//=============================================================================
+
+namespace
+{
+    // The link turns this pawn's gravity as the exit is turned to the door it walks in by.
+    Setting CarryingTo(const TiltedExit& exit, const Quatf& stands = Quatf::Identity(), std::int64_t scale = kActorTimeOne)
+    {
+        return { .HallFacing = exit.Facing, .Stands = stands, .ScaleQ16 = scale, .Gravity = LinkGravity::Carried };
+    }
+
+    std::vector<TiltedExit> ExitsCarriedTo()
+    {
+        const std::array<TiltedExit, 3> tilted = TiltedExits();
+        std::vector<TiltedExit> exits(tilted.begin(), tilted.end());
+        exits.push_back({ "a doorway on its side", kHallFacing * Quatf::FromAxisAngle(Vec3d::Forward(), ToRadians(90.0f)) });
+        return exits;
+    }
+
+    GravityFrame FrameOf(Machine& machine) { return GravityFrameOf(machine.Reader(), machine.Pawn); }
+    GravityFrame FramePastTheDoor(Machine& machine)
+    {
+        const ResolvedLink& door = *machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor);
+        return CarriedGravityFrame(machine.Frame, door.AToB.Rotation);
+    }
+}
+
+// Nothing they measure turns, so a command needs no turning however far apart the two machines cross.
+TEST(ReplicatedTraversal, ACrossingThatCarriesGravityIsAgreedOnWhicheverMachineCrossesFirst)
+{
+    for (const AimAngles& aim : kAimsIntoTheDoor)
+    {
+        const Undisturbed walk = UndisturbedWalk(aim);
+        ASSERT_GE(walk.Crossing, 2);
+        for (const TiltedExit& exit : ExitsCarriedTo())
+            for (const Quatf& stands : { Quatf::Identity(), FramesCrossedIn().back().Rotation })
+                for (const std::int64_t scale : { kActorTimeOne, kActorTimeOne / 2, 2 * kActorTimeOne })
+                    for (const float ahead : { 0.0f, 1.0f, -1.0f })
+                    {
+                        const std::string what = std::format("{}, looking {}, {}, time at {}, the authority {} ticks ahead",
+                                                             exit.Name, aim.Yaw, aim.Pitch, scale, ahead);
+                        Session session(kPlayed, CarryingTo(exit, stands, scale));
+                        session.LookAlong(aim);
+                        session.Run(220, 4, walk.NudgeTick, ahead * walk.Nudge);
+
+                        ASSERT_GE(session.HostCrossed, 0) << what;
+                        EXPECT_EQ(session.Client.Serial(), 1u) << what;
+                        const GravityFrame past = FramePastTheDoor(session.Host);
+                        EXPECT_TRUE(SameFrameBytes(FrameOf(session.Host), past)) << what;
+                        EXPECT_TRUE(SameFrameBytes(FrameOf(session.Client), past)) << what;
+                        EXPECT_LT(session.WorstCorrection, ahead == 0.0f ? 1e-3f : 1.5f * walk.Nudge) << what;
+                        EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
+                        EXPECT_EQ(session.Host.Commands.CommandsRunAsSampled(), 0u) << what;
+                        EXPECT_EQ(session.Client.Prediction.UncarriedRelocations(), 0u) << what;
+                        ExpectSameAim(session.Client.Aim(), aim, what);
+                        for (const AimAngles& aimed : session.HostAims)
+                            ExpectSameAim(aimed, aim, what + ": the authority");
+                        // It walks on the way it wishes, along whatever is now its floor.
+                        const Vec3d onwards = WorldToFrame(past, session.HostSteps.back()).Normalized();
+                        EXPECT_LT((onwards - WishFromYaw(aim.Yaw)).Magnitude(), 0.02f) << what;
+                        if (HasFailure())
+                            return;
+                    }
+    }
+}
+
+TEST(ReplicatedTraversal, ARefusedCrossingThatWouldCarryGravityGivesItBack)
+{
+    for (const TiltedExit& exit : ExitsCarriedTo())
+    {
+        Session session(kSeenOnly, CarryingTo(exit));
+        session.Run(200, 3);
+        EXPECT_GE(session.OwnerCrossed, 0) << exit.Name << ": the owner was meant to predict the crossing";
+        EXPECT_EQ(session.Client.Serial(), 0u) << exit.Name;
+        EXPECT_TRUE(SameFrameBytes(FrameOf(session.Client), GravityFrame{})) << exit.Name;
+        EXPECT_LE(session.SideChanges, 1) << exit.Name;
+        EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << exit.Name;
+        ExpectSameAim(session.Client.Aim(), {}, exit.Name);
+    }
+}
+
+TEST(ReplicatedTraversal, ThereAndStraightBackThroughOneThatCarriesGravityIsAgreedOn)
+{
+    for (const TiltedExit& exit : ExitsCarriedTo())
+    {
+        Session session(kPlayed, CarryingTo(exit));
+        session.TurnBack = true;
+        session.Run(160, 3);
+        EXPECT_EQ(session.Client.Serial(), 2u) << exit.Name;
+        EXPECT_EQ(session.Host.Serial(), 2u) << exit.Name;
+        EXPECT_TRUE(SameFrameBytes(FrameOf(session.Client), GravityFrame{})) << exit.Name;
+        EXPECT_TRUE(SameFrameBytes(FrameOf(session.Host), GravityFrame{})) << exit.Name;
+        EXPECT_LT(session.WorstCorrection, 1e-3f) << exit.Name;
+        ExpectSameAim(session.Client.Aim(), session.Host.Aim(), exit.Name);
+    }
+}
+
+TEST(ReplicatedTraversal, AReplayAcrossACrossingThatCarriesGravityReproducesTheLiveTicks)
+{
+    for (const TiltedExit& exit : ExitsCarriedTo())
+        for (const std::int64_t scale : { kActorTimeOne, 2 * kActorTimeOne })
+        {
+            Owner owner(kPlayed, CarryingTo(exit, Quatf::Identity(), scale));
+            owner.SeedShadowFrom(owner);
+            std::uint64_t first = 0;
+            for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+            {
+                const PawnCommandTick sampled = owner.Tick(tick);
+                first = first == 0 ? sampled.Tick : first;
+            }
+            ASSERT_EQ(owner.Serial(), 1u) << exit.Name;
+            const Vec3d lived = owner.Centre();
+            const AimAngles aimed = owner.Aim();
+            const GravityFrame frame = FrameOf(owner);
+
+            const PawnReplayResult result = owner.Replay(first - 1);
+
+            ASSERT_FALSE(result.Snapped) << exit.Name;
+            EXPECT_EQ(result.TicksReplayed, 60u) << exit.Name;
+            EXPECT_EQ(owner.Serial(), 1u) << exit.Name;
+            EXPECT_EQ(owner.Centre(), lived) << exit.Name;
+            EXPECT_TRUE(SameFrameBytes(FrameOf(owner), frame)) << exit.Name;
+            EXPECT_EQ(owner.Aim().Yaw, aimed.Yaw) << exit.Name;
+            EXPECT_EQ(owner.Aim().Pitch, aimed.Pitch) << exit.Name;
+        }
+}
+
+// A correction leaves nothing coming upright either: neither machine's crossing tilted anyone against themselves.
+TEST(ReplicatedTraversal, ThePredictedPawnNeverLeansFromACrossingThatCarriesGravity)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
+    for (const TiltedExit& exit : ExitsCarriedTo())
+        for (const float ahead : { 0.0f, 1.0f, -1.0f })
+        {
+            const std::string what = std::format("{}, the authority {} ticks ahead", exit.Name, ahead);
+            Session session(kPlayed, CarryingTo(exit));
+            Owner& owner = session.Client;
+            LoggingProvider logging;
+            owner.DrawFrame = [&](std::uint64_t tick) {
+                World& world = owner.Entities();
+                CaptureWorldTransformHistory(world, owner.Partitions, false);
+                SetFrameRelocationsTicksRun(world, tick + 1);
+                for (const double alpha : { 0.0, 0.3, 0.6, 1.0 })
+                {
+                    AdvancePresentationLeans(world,
+                                             { .DeltaSeconds = kDt,
+                                               .Alpha = alpha,
+                                               .SimulationSeconds = (static_cast<double>(tick) + alpha) * kDt },
+                                             0.3, logging.GetLogger<PresentationLeans>());
+                    EXPECT_FALSE(IsDrawnLeaning(world, owner.Pawn)) << what << ", tick " << tick;
+                    EXPECT_FALSE(IsDrawnBeforeTiltingCrossing(world, owner.Pawn, alpha)) << what << ", tick " << tick;
+                }
+            };
+            session.Run(160, 4, walk.NudgeTick, ahead * walk.Nudge);
+            ASSERT_EQ(owner.Serial(), 1u) << what;
+        }
 }
 
 namespace
