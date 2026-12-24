@@ -661,6 +661,8 @@ void Engine::RegisterNetFramePhases()
                 if (PhysicsStepSystem* physics =
                         engine.Schedule().Get<PhysicsStepSystem>())
                 {
+                    // The snapshot may have changed what the replayed ticks collide with.
+                    physics->SyncBodiesBetweenTicks(world);
                     replay.Movers = &physics->GetCharacterMovers();
                 }
                 replay.AckTick = applied.CommandAck;

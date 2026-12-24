@@ -74,6 +74,19 @@ TEST(FollowedBody, GoesOnAsItWasGoingWhenThisMachineTakesOver)
     EXPECT_LT((scene.PoseOf(crate).Position - now).Magnitude(), 1.0e-5f) << "and is followed again";
 }
 
+TEST(FollowedBody, IsFollowedStillWhenItsColliderChanges)
+{
+    ClientScene scene;
+    const EntityId crate = scene.Box(kInTheAir, 20.0f, kHalf);
+    scene.Tick(2);
+
+    scene.Entities().TryGet<Collider>(crate)->Shape = CollisionShape::MakeBox(Vec3d(1.0f, 1.0f, 1.0f));
+    scene.Tick(5);
+    EXPECT_TRUE(scene.Simulation().IsFollowed(scene.BodyOf(crate)));
+    EXPECT_NEAR(scene.Simulation().GetWorldBounds(scene.BodyOf(crate)).HalfExtent().X, 1.0f, 0.05f);
+    EXPECT_EQ(scene.PoseOf(crate).Position, kInTheAir) << "and nothing here moves it";
+}
+
 TEST(FollowedBody, ACharacterStandsOnItAndRidesIt)
 {
     ClientScene scene;
