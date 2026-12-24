@@ -2,6 +2,7 @@
 
 #include <ecs/Query.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistableRef.h>
 #include <world/transform/DerivedTransform.h>
@@ -387,7 +388,7 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.AToB = ApertureMapping(a.Frame, b.Frame);
                 resolved.BToA = InverseRigidMapping(resolved.AToB);
                 resolved.Directions = value.Directions;
-                resolved.Upright = ApertureMappingKeepsWorldUp(a.Frame, b.Frame);
+                resolved.Upright = KeepsWorldUp(resolved.AToB.Rotation);
                 resolved.CarriesLiveLight = value.CarriesLiveLight;
                 resolved.ExitRise = ExitRiseOf(value);
                 resolved.Gravity = value.Gravity;

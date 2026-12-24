@@ -20,8 +20,8 @@ std::optional<RelocationTurnRecord> TurnRecordToldOf(const World& world, EntityI
     return turns != nullptr ? TurnRecordAt(*turns, serial) : std::nullopt;
 }
 
-// Such a rig is drawn where it was before every crossing it was told of since its last tick, though all but the newest
-// count as passed in the serial it is drawn after.
+// A rig that waits to snap is drawn where it was before every crossing it was told of since its last tick, though all
+// but the newest count as passed in the serial it is drawn after.
 bool WaitsToSnapPastWhatItWasTold(const World& world, EntityId rig)
 {
     const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(rig);
