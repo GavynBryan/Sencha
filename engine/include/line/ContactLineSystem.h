@@ -10,6 +10,7 @@
 #include <ecs/Query.h>
 #include <line/ContactLine.h>
 #include <math/Vec.h>
+#include <strike/StrikeDelivery.h>
 
 #include <optional>
 #include <span>
@@ -145,6 +146,7 @@ private:
 
     World* Entities;
     Services Host;
+    StrikeDelivery Delivery;
     std::optional<Query<Read<ContactLineState>>> Lines;
     std::vector<EntityId> Scratch;
     std::vector<EntityId> Overlaps;

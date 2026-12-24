@@ -13,7 +13,6 @@
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
@@ -145,6 +144,7 @@ void ComponentTraits<ProjectileMotion>::OnRemove(const ProjectileMotion&, World&
 ProjectileSystem::ProjectileSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
+    , Delivery(services.Responses, services.Queries)
 {
     if (world.TryGetResource<ProjectileCount>() == nullptr)
         world.AddResource<ProjectileCount>();
@@ -615,6 +615,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                              .Point = hit.Point,
                              .Normal = hit.Normal,
                              .SurfaceKind = hit.SurfaceKind,
+                             .Region = hit.Region,
                              .Level = StruckLevel(*Entities, hit),
                              .From = resumed,
                              .Direction = heading };
@@ -657,47 +658,30 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
     ++StrikeCount;
 
     const EntityId target = contact.Entity;
-    // Past the surface by a body's depth, so a part behind the one struck first is still crossed.
-    constexpr float kRegionDepth = 2.0f;
-    const std::optional<HitRegionHit> region =
-        Regions.Resolve(world, target, contact.From, contact.Direction, contact.Distance + kRegionDepth);
-    const GameplayTagId part = region ? region->Region : GameplayTagId{};
-    ApplyEffects(motion.Magnitude, definition, target, EffectId{}, now,
-                 EffectSource{ .Instigator = instigator,
-                               .Point = contact.Point,
-                               .Direction = contact.Direction,
-                               .HasPoint = true,
-                               .HasDirection = true },
-                 HitScale(definition, target, part));
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = instigator,
-                                                            .Projectile = projectile,
-                                                            .Kind = definition.Definition.HitKind,
-                                                            .Point = contact.Point,
-                                                            .Normal = contact.Normal,
-                                                            .Region = part,
-                                                            .SurfaceKind = contact.SurfaceKind });
+    const GameplayTagId kind = definition.Definition.HitKind;
+    const GameplayTagId region =
+        Delivery.Region(world, target, contact.Region, contact.From, contact.Direction, contact.Distance);
+    const float scale = Delivery.Scale(definition.HitScale, target, region, kind);
+    const std::array<StrikeEffect, 2> effects{
+        StrikeEffect{ .Effect = definition.HitEffect, .Scale = scale },
+        StrikeEffect{ .Effect = motion.Magnitude > 0.0f ? definition.ScaledEffect : EffectId{},
+                      .Scale = motion.Magnitude * scale },
+    };
+    const ::Strike strike{ .Target = target,
+                           .Hit = ProjectileHit{ .Instigator = instigator,
+                                                 .Projectile = projectile,
+                                                 .Kind = kind,
+                                                 .Point = contact.Point,
+                                                 .Normal = contact.Normal,
+                                                 .Region = region,
+                                                 .SurfaceKind = contact.SurfaceKind },
+                           .Direction = contact.Direction };
+    Delivery.Deliver(world, strike, effects, now);
     return true;
 }
 
-float ProjectileSystem::HitScale(const ResolvedProjectile& definition, EntityId target, GameplayTagId region)
-{
-    if (!definition.HitScale.IsValid() || Host.Queries == nullptr)
-        return 1.0f;
-    ScaleArguments.Resize(3);
-    ScaleArguments.Set(0, AuthoredValue::Entity(target));
-    ScaleArguments.Set(1, AuthoredValue::Tag(region));
-    ScaleArguments.Set(2, AuthoredValue::Tag(definition.Definition.HitKind));
-    double scale = 1.0;
-    if (Host.Queries->Evaluate(definition.HitScale, ScaleArguments.Values(), ScaleAnswer) != AuthoredQueryStatus::Value
-        || !ScaleAnswer.TryGetFloat(scale) || !std::isfinite(scale) || scale < 0.0)
-        return 1.0f;
-    return static_cast<float>(scale);
-}
-
 void ProjectileSystem::ApplyEffects(float magnitude, const ResolvedProjectile& definition, EntityId target,
-                                    EffectId override, const FixedSimTime& now, const EffectSource& source,
-                                    float scale)
+                                    EffectId override, const FixedSimTime& now, const EffectSource& source)
 {
     World& world = *Entities;
     if (!world.IsAlive(target) || !world.HasComponent<AttributeSet>(target))
@@ -708,9 +692,9 @@ void ProjectileSystem::ApplyEffects(float magnitude, const ResolvedProjectile& d
         return;
     }
     if (definition.HitEffect.IsValid())
-        (void)ApplyEffect(world, target, definition.HitEffect, now, LeaseOwner{}, scale, source);
+        (void)ApplyEffect(world, target, definition.HitEffect, now, LeaseOwner{}, 1.0f, source);
     if (definition.ScaledEffect.IsValid() && magnitude > 0.0f && world.IsAlive(target))
-        (void)ApplyEffect(world, target, definition.ScaledEffect, now, LeaseOwner{}, magnitude * scale, source);
+        (void)ApplyEffect(world, target, definition.ScaledEffect, now, LeaseOwner{}, magnitude, source);
 }
 
 void ProjectileSystem::Splash(ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,

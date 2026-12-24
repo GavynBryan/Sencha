@@ -3,7 +3,6 @@
 #include <abilities/AbilityCueLog.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
-#include <attributes/AttributeSet.h>
 #include <authored/AuthoredNameResolver.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredSchema.h>
@@ -11,9 +10,7 @@
 #include <controller/Aim.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
-#include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <math/geometry/3d/ShortestTurnFromUp.h>
@@ -70,6 +67,7 @@ void BeginRetract(ContactLineState& state)
 ContactLineSystem::ContactLineSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
+    , Delivery(services.Responses, nullptr)
 {
     Scratch.reserve(32);
     Overlaps.reserve(16);
@@ -483,17 +481,15 @@ bool ContactLineSystem::CrossesSolid(const ContactLineState& state, const Vec3d&
 void ContactLineSystem::Strike(EntityId line, const ContactLineState& state, GameplayTagId kind, EntityId target,
                                const Vec3d& point, const Vec3d& away, const FixedSimTime& now)
 {
-    World& world = *Entities;
-    const EffectSource source{ .Instigator = state.Instigator, .Point = point, .Direction = away,
-                               .HasPoint = true, .HasDirection = true };
-    if (state.Effect.IsValid() && world.HasComponent<AttributeSet>(target))
-        (void)ApplyEffect(world, target, state.Effect, now, LeaseOwner{}, 1.0f, source);
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = state.Instigator,
-                                                             .Projectile = line,
-                                                             .Kind = kind,
-                                                             .Point = point,
-                                                             .Normal = away });
+    const ::Strike strike{ .Target = target,
+                           .Hit = ProjectileHit{ .Instigator = state.Instigator,
+                                                 .Projectile = line,
+                                                 .Kind = kind,
+                                                 .Point = point,
+                                                 .Normal = away },
+                           .Direction = away };
+    const std::array<StrikeEffect, 1> effects{ StrikeEffect{ .Effect = state.Effect } };
+    Delivery.Deliver(*Entities, strike, effects, now);
 }
 
 void ContactLineSystem::CueAt(const ContactLineState& state, EntityId line, GameplayTagId cue, const Vec3d& point,
