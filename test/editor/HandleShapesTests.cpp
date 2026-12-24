@@ -97,10 +97,11 @@ TEST(HandleShapes, AConeLookedDownIntoComesBackFromFlatTheWayItWent)
     top.RegionMin = Vec2d(0.0f, 0.0f);
     top.RegionMax = Vec2d(800.0f, 600.0f);
     const PixelProjection view = top.Projection();
+    // Which side of flat the arithmetic lands on changes with the height.
     for (int place = 0; place < 40; ++place)
     {
         SCOPED_TRACE(place);
-        const Vec3d apex(0.137f * static_cast<float>(place), 0.71f, -0.093f * static_cast<float>(place));
+        const Vec3d apex(0.4f, 0.137f * static_cast<float>(place), -0.3f);
         AngleFan lean{ .Apex = apex, .Axis = Vec3d::Up(), .Across = std::nullopt, .EdgeLength = 1.0f, .Value = 60.0f,
                        .Largest = 180.0f };
         const auto dragTo = [&](float fromApex) {
