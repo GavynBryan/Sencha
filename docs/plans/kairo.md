@@ -131,7 +131,14 @@ The rules, so that nobody has to guess:
 | Finish | go to a state; end the graph |
 
 A verb step has an exit for each refusal reason it cares about; Pulse's entity inputs have none. A refusal
-with no exit is recorded and the flow goes on, as a response does today. A hold works the same way.
+with no exit is recorded and the flow goes on, as a response does today; a step can also be set to end its
+flow, as a response's `on_failure: stop` does.
+
+A hold ends in one of three ways: **let go, completed or failed**. It fails when it is refused or cannot start,
+and a hold step has exits for that as a verb does. Failing is not completing. A wait for a hold to complete goes
+on if the hold failed, and the console and the history say so, so a wave whose scene is broken never pays its
+reward. A hold refused because its entity is not loaded is taken when the entity is there again. So is one whose
+entity's zone unloads while it is held.
 
 Conditions combine with "all", "any" and "not", and compare any two values: a query with a setting, a
 counter with a variable. That is not a formula. It is where the line sits.
@@ -140,16 +147,20 @@ A variable has a type, belongs to one running graph, lasts across its states and
 number that anything else reads is a counter, which already exists.
 
 "For each" takes a list slot, which states the most it will hold, and gives its steps a name for the entity
-each is working on. A graph used as a step is unfolded into the one that uses it. So the number of flows is
-still known at load: the most the list holds, times the flows inside. A graph that contains itself is a load
-error.
+each is working on.
+
+A graph used as a step runs whole inside the flow that reached it. It has its own states, slots and variables,
+its slots and settings are filled by the step, and "go to a state" names only its own. When it ends, the flow
+goes on from the step. Leaving the outer state ends it, and what it holds is let go. Its table is unfolded into
+the one that uses it, and it counts as many flows as its busiest state. So the number of flows is still known at
+load: the most a list holds, times the flows inside. A graph that contains itself is a load error.
 
 ### 3. No bytecode and no expression language
 
 About 80 of Pulse's 130 instruction codes are typed arithmetic and comparison, because its value nodes
 form a language. T's compiler, VM and tools were estimated at 10,000 to 15,000 lines. Kairo compiles to a
 flat table of steps. Values are constants, slots, settings, variables, event fields, query answers
-and results. A calculation a graph needs becomes a query, in C++, with a name.
+and results, and may be scaled or turned into an entity's frame as a response's are. A calculation a graph needs becomes a query, in C++, with a name.
 
 The cost is real: a designer cannot invent a formula. The gain is that a graph stays readable and
 there is no second language to maintain.
@@ -180,6 +191,12 @@ by slot or by variable, can be missing in three ways, and there is one rule for 
 | destroyed | has no answer | refused | yes |
 | never given (an optional slot) | has no answer | refused | yes |
 
+Telling the first row from the second needs a record nothing keeps today: `PersistentEntityIndex` knows only
+live entities, and `ZoneStateStore::IsRecordedDestroyed` needs the zone. So a slot, and a variable given an
+entity with a persistent identity, keep that entity's zone beside its identity. An entity is destroyed when its
+zone is loaded and has no such entity, or when the zone's record says so. A run-time entity with no persistent
+identity is destroyed once its handle is dead.
+
 Slots are entity references in the component's schema, so prefab copies follow them. Response
 bindings do not manage that today (`docs/deferred.md`, "A response binding naming another member of
 its prefab").
@@ -195,6 +212,10 @@ Conditions suit facts ("no enemies left"); events suit moments ("the lever was p
 fires before a flow reaches its wait is missed, so the editor should warn where a fact would do. A
 sensor is the case that will catch people: after a load it does not report someone already standing in
 it (`docs/physics/sensor-overlaps.md`, "Across a load"). "The player is in the arena" must be a fact.
+
+A fact can also be unknown for a moment. After a load a sensor waits for the bodies it held, which land some
+frames after its zone. Until then "how many are in it" has **no answer**, not zero, or loading would leave the
+fight by its "nobody is here" exit. No answer is never yes, and "not" does not make it yes.
 
 ### 7. One kind of cancel
 
@@ -213,21 +234,28 @@ an instant verb stays locked if the fight is cancelled; one held shut opens.
   graph runs. Nothing can be missed because a graph ran late.
 - Only the authority runs graphs. Clients see results through replication, and one-shot sounds and
   effects through the existing cosmetic relay. Graphs are never predicted.
-- Graphs run in entity order, flows in the order they started. Random choices are seeded from the
+- Graphs run in order of their persistent identity, which a load does not change as it changes entity
+  handles, and flows in the order they started. Random choices are seeded from the
   graph's persistent identity and a count kept with it.
 
 ### 9. Saving, streaming and edits
 
 - Every state and step has a stable key. A step inside a graph used as a step is named by the whole path to
   it, and one inside "for each" by its entity too, so using a graph twice does not mix them up.
-- A save holds the state's key, each waiting flow's step key and time left, an event handed over but not yet
-  acted on, the variables, and what is still held; or that the graph has ended, so a cleared room stays
-  cleared. Holds are taken again on load; one that had completed is not.
+- A save holds, for a running graph and for each graph running inside it:
+  - the state's key, or that the graph has ended, so a cleared room stays cleared;
+  - each waiting flow's step key and time left, and an event handed over but not yet acted on;
+  - which branches of "all of", "first of" and "for each" have finished, and the list a "for each" is working
+    through with its place in it;
+  - the place of each "in order" and "shuffled" choice, and the count random choices are seeded from;
+  - the variables;
+  - each hold, and whether it is held, completed or failed.
+- Holds are taken again on load. One that had completed is not, and stays completed for a later wait.
 - **What a graph spawns is held.** Run-time enemies are not saved unless marked
   (`docs/gameplay/saves.md`, "What a zone gained"). A wave spawned by an ordinary verb would be gone
   after a load, "none left" would be true at once, and loading would skip the fight. What is held is
-  spawned again as it was placed. What had been beaten is not, so how much comes back is how it was held:
-  one hold for the wave brings back the wave, one for each spawn point brings back the survivors, at full
+  spawned again as it was placed. A save does not say which of a wave were beaten, so how much comes back is
+  how it was held: one hold for the wave brings back the wave, one for each spawn point brings back the survivors, at full
   health.
 - A hold is for what may start again. A key, a crate or an ally that must stay as the player left it is
   spawned to stay, and its zone saves it.
@@ -300,7 +328,9 @@ music ends and the wave goes, with no step written for any of them.
 | Steps run in a tick, all graphs | 4,096 | graphs not reached run next tick, first, with their events kept. An error at each end, counted, and it fails the bench: it means something is wrong |
 | History | 4,096 entries for the world | the oldest is overwritten |
 
-A graph runs whole or not at all in a tick, never half.
+A graph runs whole or not at all in a tick, never half. So the most steps one graph can run without waiting is
+counted at load, with each list at its fullest, and more than 4,096 is a load error. A graph that loads can
+always run.
 
 ## Naming
 
@@ -312,7 +342,8 @@ its documentation; the code says `LogicGraph`, and the asset type is `logic.grap
 
 Kairo is a general system. A feature is in because logic graphs need it, not because a level has asked.
 
-One ticket at a time, each merged before the next. **Every ticket leaves less debt than it found, and names
+One ticket at a time, each merged before the next, in the order 0, 1, 2, 3, **7**, 4, 5, 6, 8 and on. The missing
+words come before the graphs, so the fixtures of 4 and the save test of 6 use the real ones. **Every ticket leaves less debt than it found, and names
 it.** One that cannot is not ready to start. Each passes the gates in `docs/code-checks.md`: layering, no
 function made more complex, every special case and duplicate answered, a cold reader, then review. The pull
 request lists the debt removed, with the lines and complexity counts before and after.
@@ -331,15 +362,17 @@ trades one requirement for another. Documents only.
 both move onto it, and graphs start there. Today `VerbSequenceRunner` and `AbilityPass` each do all three.
 Abilities have "any", "not" and nesting; responses have none of them, and compare only with
 fixed numbers. Everyone gets the full set, and a comparison of any two values.
-`SelectionRun` also asks queries, for enemies, but answers with a score; reading a query's arguments is the part
-it shares.
+What only an ability knows (an attribute, a local, its phase's ticks, its trigger) becomes a value the ability
+supplies, and the condition on it an ordinary comparison. `SelectionRun` also asks queries, for enemies, but
+answers with a score; it is not a condition and stays.
 *Debt removed:* the second evaluator, and with it the reason for `AbilityPass::Holds` (complexity 35) and
 `AbilityPass::Number` (19) in the baseline. Settles "Testing a choice in a response's condition".
 
 **2. No more verb relays.** A relay is native code activating one binding that a placed entity names. A
 response does the same. The Arena template is the only user; it moves to a response.
 *Debt removed:* a whole second mechanism: component, serializer, store and system, about 750 lines; and
-`AssetType::Script`, an asset kind for a cancelled language. Settles "Retiring verb relays".
+`AssetType::Script`, an asset kind for a cancelled language. `AssetKindExtensibilityTests` proves with it that a
+kind can be added from outside, and keeps proving that with another; the number 7 stays reserved. Settles "Retiring verb relays".
 
 **3. Delivery reaches whoever is listening.** Encoding an occurrence and queueing it leaves
 `ResponsesSystem`. Responses and graphs both listen, to one entity or to an event from anywhere. What nobody
@@ -349,10 +382,11 @@ listens to is not encoded, and listeners are found by source, not by scanning.
 *Test:* `test/runtime/ResponsesDeliveryBench.cpp` shows no loss.
 
 **4. The asset, and one form for a list of steps.** `logic.graph`: schema, reader, and a compiler to a flat
-table. It opens no file and needs no World. All the steps in section 2 are here. Each kind is an entry in its
+table, with the runner for steps that do not wait. It opens no file, and is given the catalogs it checks names
+against, as the sequence compiler is. All the steps in section 2 are here. Each kind is an entry in its
 own file, so a new one is added and not threaded through a switch. A response's command list becomes the
-simplest graph, a straight line that may not wait: same JSON, same compiler, same table. Responses gain
-branches and refusal exits from that.
+simplest graph, a straight line that may not wait: same compiler, same table, and every response written today
+reads as it is. A command may then also name its exits, which is how a response branches on a refusal.
 *Debt removed:* the separate sequence compiler and runner. "Can every state be reached" is written by hand in
 `AbilityDefinitionData.cpp` and again in `DecisionStateGraph.cpp`, and "can this loop in one tick" in the first.
 One shared walk answers both, and Kairo does not write another. Settles "A sequence branching on a command's
@@ -362,8 +396,8 @@ refusal reason".
 **5. Running it.** A `LogicGraph` component (asset, slots, settings), a store in the World for what is running,
 and one system after responses and before movement. History is here and not in an editor ticket: what ran,
 what each condition answered, why a flow stopped. The console says **what each graph is waiting for**.
-*Debt removed:* taking, probing and letting go of a list of leases is written in `AbilityLeases.cpp` and
-again in `AbilityPresentationSystem.cpp`; one list of holds serves both and graphs. Responses use the same
+*Debt removed:* a list of leases is taken and probed in `AbilityPass.cpp`, let go in `AbilityLeases.cpp`, and
+taken and let go again in `AbilityPresentationSystem.cpp`; one list of holds serves both and graphs. Responses use the same
 slots, which settles "A response binding naming another member of its prefab". The event dispatcher's
 hand-made ring becomes the `BoundedRing` that ability history uses.
 *Tests:* serial and parallel runs agree; two graphs that signal each other end the same whichever entity comes
@@ -381,10 +415,10 @@ clears them. Time left is written one way, for both. Settles that part of "Syste
 
 | Name (settled in the ticket) | Kind | What it does |
 |---|---|---|
-| `scene.spawn_hold` | lease, completes | Spawns a scene at an entity. Over when nobody it spawned is left, counting those still loading. Letting go removes them. If it cannot load it is over at once, with an error |
-| `scene.spawn` | instant | Spawns a scene that stays, marked `KeptWithZone` so its zone saves it. `scene.spawned` tells whoever asked which entity it is |
+| `scene.spawn_hold` | lease, completes | Spawns a scene at an entity. Over when nobody it spawned is left, counting those still loading. Letting go removes them. If it cannot load it has failed, which is not completing. Uses `SceneSpawnService` |
+| `scene.spawn` | instant | Spawns a scene that stays, marked `KeptWithZone` so its zone saves it. `scene.spawned` tells whoever asked which entity it is. The console command `scene.spawn` already has this name; one of them changes |
 | `joint.motor_hold` | lease | Drives a joint while held, over its authored motor and never written into it, since `PhysicsJoint` is saved |
-| `sensor.occupants` | query | How many things carrying a tag are in a sensor now |
+| `sensor.occupants` | query | How many things carrying a tag are in a sensor now. No answer until its first sample, and while it waits for bodies after a load |
 | `navigation.arrived`, `navigation.failed` | events | An order ended |
 
 *Debt removed:* each provider's own way of ending a dead holder's holds becomes one. Settles "One holder-death
@@ -395,7 +429,8 @@ rule for lease providers" and the navigation events entry.
 **8. Proof in a game.** In Loss Function, with its own pull request: the lock-in, used in two places with
 different slots and settings; the timed puzzle; the storm. No C++ for any of them. If one needs it, the
 engine is wrong and is fixed before the editor starts.
-*Debt removed:* the switch in `use_playground` opens its gate by destroying it. It moves a gate instead.
+*Debt removed:* the switch in `use_playground` opens its gate by destroying it. It moves a gate instead. Clients see a destroyed gate today, and a moved one only after Stage 4 of
+`docs/plans/physics-overhaul.md`; if that has not landed, this part waits for it in `docs/deferred.md`.
 *Tests:* played through headless; dying, leaving by a portal, and loading in every state.
 
 ### The engine again
@@ -517,7 +552,7 @@ lock-in fight in Loss Function; Kairo is the name people see and `LogicGraph` th
 general system, so no approved feature waits for content to ask for it; every ticket reduces debt.
 
 v1.0 waits for tickets 0 to 8 and 10 to 12: it ships with the visual editor. Presenting holds on every machine
-(9) and replay and rehearse (13) follow. Building runs to ticket 12.
+(9) and replay and rehearse (13) are not needed for it. Building runs to ticket 12, with 9 in its turn.
 
 ## Sources
 

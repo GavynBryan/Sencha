@@ -708,7 +708,7 @@ persistent facts and transient state. In Sencha:
 | Kind | Owner | Status | What spatial analysis does with it |
 |---|---|---|---|
 | Structure | spatial model (volumes, openings), navigation (`NavLink`), zones (`WorldDock`, `WorldLink`), logic graphs | spatial [new]; navigation and zones [exists]; logic graphs [planned] | reads it as authored fact |
-| Conditions | logic graphs, responses and game logic | [planned]; nothing authorable as data today (6.5) | reads declared conditions once they exist; until then, scenario inputs |
+| Conditions | responses, abilities, logic graphs and game logic | responses and abilities [exists]; logic graphs [planned] (6.5) | reads declared conditions once they exist; until then, scenario inputs |
 | Persistent facts | `ZoneStateStore` for per-zone changes; no save system | [exists] `engine/include/zone/ZoneStateStore.h` | scenario inputs only |
 | Transient runtime state | ECS state at runtime: tags on entities, `NavLinkState` | [exists] | scenario inputs only |
 
@@ -756,15 +756,15 @@ heuristic, and they stay out of scope.
 
 ### 6.5 Gameplay conditions: verified state and integration point
 
-- **No gameplay condition can be authored as data today.**
-  - "Door opens with tag X", "lever enables bridge" and "ledge needs ability Y"
-    have no representation.
+- **A condition can be authored on a response or an ability, and read by neither
+  analysis nor anything else.**
+  - A response's `conditions` and an ability's `activation` test tags, components
+    and query answers as data (`docs/gameplay/responses.md`,
+    `docs/gameplay/abilitykit.md`).
+  - "Door opens with tag X" can be said that way, but nothing declares that this
+    opening depends on it, so a reachability query cannot find the door from it.
   - **Logic graphs are [planned]** (`docs/plans/kairo.md`) with no code. They
     replace LevelFlow and the T language, both cancelled.
-  - **Abilities and effects are registered in C++**, not as data
-    (`AbilityRegistry`).
-  - **`GameplayTagQuery`** has no accessors and no serializer
-    (`GameplayTagQuery.h:42-45`).
 - **The spatial model will not fill this gap.** Entity-local conditions (a door
   that needs a tag), expressed without building a graph, are a requirement on
   logic graphs and gameplay authoring.

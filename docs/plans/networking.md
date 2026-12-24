@@ -133,7 +133,7 @@ against Jolt-backed character movement (Section 7.4).
 
 **7. The real reason "now is the time": five cheap constraints on other tracks.**
 Most of the cost of retrofitting multiplayer into a shipped engine is not writing
-netcode; it is that input, animation, AI, scripting, and saves baked in
+netcode; it is that input, animation, AI, level logic, and saves baked in
 single-player assumptions. Section 3 pins the assumptions to forbid now: a paced
 fixed-tick scheduler; authoritative gameplay state lives in components, never in
 system-local members (the character mover's vertical velocity is today's concrete

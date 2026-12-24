@@ -599,7 +599,7 @@ do the work and delete the entry.
   no planned content (the normative charge, CTX modes, Vector abilities, Overclock)
   ends on an event.
 - **Trigger:** the first ability content that must end when an event is published
-  (a stagger announced by a hit, an interrupt published by a script), which also
+  (a stagger announced by a hit, an interrupt published by a logic graph), which also
   decides the timing and prediction rule above.
 
 ## Showing a predicted commit's costs as pending
