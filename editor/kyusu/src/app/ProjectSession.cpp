@@ -28,7 +28,6 @@
 ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projectPath)
     : Host(engine)
     , Importers(&engine.Jobs())
-    , MaterialList(engine.Logging())
     , DataDocumentFiles(engine.Content().Assets(), Journal)
 {
     Logger& log = engine.Logging().GetLogger<ProjectSession>();
@@ -149,7 +148,7 @@ void ProjectSession::MountContent()
     RuntimeAssets& assets = Assets();
     if (Descriptor)
     {
-        // Before the scan, so the registry reads the ids the files now state.
+        // Before the mount, which lists each file under the id it states.
         const std::vector<std::filesystem::path> roots = Descriptor->ContentRootPaths();
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
         CookedFoldersInUse = ClearAndHoldCookedFolders(roots, Host.Logging().GetLogger<ProjectSession>());

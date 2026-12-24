@@ -3,9 +3,9 @@
 #include "scene_source/Json5Convert.h"
 #include "scene_source/Json5Parser.h"
 
-#include <assets/data/DataAssetSubtype.h>
+#include <assets/data/DataAssetHeader.h>
 #include <core/assets/AssetIdentity.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonValue.h>
 
@@ -30,7 +30,7 @@ std::string SubtypeOf(const std::filesystem::path& file)
 {
     std::ifstream stream(file, std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-    return PeekDataAssetSubtype(text);
+    return ReadDataAssetHeader(text).Subtype;
 }
 
 ProjectFile Describe(const std::filesystem::path& root, const std::filesystem::path& file)
@@ -77,20 +77,10 @@ void ForEachFile(std::span<const std::filesystem::path> roots, Visit&& visit)
 {
     for (const std::filesystem::path& root : roots)
     {
-        std::error_code ec;
-        if (!std::filesystem::is_directory(root, ec))
-            continue;
-        for (std::filesystem::recursive_directory_iterator it(root, ec), end; it != end && !ec; it.increment(ec))
-        {
-            if (IsHiddenContentFolder(it->path()))
-            {
-                if (it->is_directory(ec))
-                    it.disable_recursion_pending();
-                continue;
-            }
-            if (it->is_regular_file(ec))
-                visit(root, it->path());
-        }
+        (void)VisitContentFiles(root, [&](const std::filesystem::path& file) {
+            if (!file.filename().string().starts_with('.'))
+                visit(root, file);
+        });
     }
 }
 } // namespace

@@ -2,6 +2,8 @@
 
 #include <assets/static_mesh/MeshGeometry.h>
 #include <assets/static_mesh/MeshTriangles.h>
+#include <assets/static_mesh/StaticMeshFormat.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 #include <render/static_mesh/StaticMeshHandle.h>
@@ -27,6 +29,8 @@ struct StagedStaticMesh
 class StaticMeshAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kSmeshFormatVersion);
+
     StaticMeshAssetLoader(LoggingProvider& logging, StaticMeshCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,

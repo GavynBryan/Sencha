@@ -190,8 +190,8 @@ std::unique_ptr<ICommand> MakeBakeBrushToMeshCommand(EditorScene& scene,
         return nullptr;
     }
 
-    // Register immediately so this session resolves the path; the next session
-    // picks the file up from the content scan.
+    // Register immediately so this session resolves the path; the next cook lists
+    // the file.
     if (catalog.FindByPath(assetPath) == nullptr)
     {
         AssetRecord record;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -33,9 +34,7 @@ public:
 private:
     void Mount(const std::string& root)
     {
-        ScanAssetsDirectory(root, Mounted.Registry, Mounted.Assets.Kinds());
-        ScanAssetsDirectory(root + "/.cooked", Mounted.Registry, Mounted.Assets.Kinds());
-        RegisterCookedAssets(root, Mounted.Registry);
+        (void)MountContentRoot(ResolveContentRoot(root), Mounted);
     }
 
     LoggingProvider Logging;

@@ -2,9 +2,11 @@
 
 #include <algorithm>
 
+#include <assets/cook/AssetFiles.h>
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
@@ -79,8 +81,7 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
     if (Importers.FindByExtension(relPath.extension().generic_string()) == nullptr)
     {
         const std::string virtualPath = AssetPathOf(sourceRelPath);
-        const AssetRecord* record = Registry.FindByPath(virtualPath);
-        if (record == nullptr)
+        if (!Registry.Contains(virtualPath))
         {
             // Not an asset itself, but possibly an input to one: a stylesheet a
             // UI document imports, an include a future shader pulls in. The cook
@@ -94,6 +95,8 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
                       sourceRelPath);
             return;
         }
+        (void)RegisterAssetFile(virtualPath, std::filesystem::path(AssetsRoot) / relPath, Registry, Assets.Kinds());
+        const AssetRecord* record = Registry.FindByPath(virtualPath);
         Registry.NoteContentChanged(record->Path);
         if (Assets.IsResident(record->Path, record->Type))
             StageReload(*record);

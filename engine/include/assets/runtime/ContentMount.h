@@ -1,49 +1,41 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
-#include <string_view>
+#include <string>
+#include <vector>
 
-class Logger;
+class AssetKindRegistry;
+class AssetRegistry;
+class LoggingProvider;
 struct RuntimeAssets;
 
-// Mounting a content root into an asset stack: what a runtime host, the scene
-// viewer, and the editor each did by hand with the same four calls in the same
-// order.
-//
-// A content root is an authored directory with a `.cooked` sibling holding the
-// cook cache. Mounting it is two steps because the editor needs to work between
-// them: it imports source assets on demand after the scan has classified them
-// and before the cooked overlay is registered, so a dropped .png or .blend is
-// cooked and then resolves through the cooked index like any other artifact.
-//
-// These functions fill an AssetRegistry, and MountCookedFile also replaces what
-// the stack holds of a file a cook rewrote. They do not compose the stack,
-// publish a world resource, or decide which roots exist -- the caller owns all
-// three.
+// A content root is an authored directory with a `.cooked` folder in it holding
+// what the cook made, the root's manifest among it.
 struct ContentRootPaths
 {
     // The authored directory, as given.
     std::filesystem::path Authored;
-    // Its cook cache, `Authored/.cooked`. Scanned for the artifacts whose
-    // location keys them; the index inside it is read by RegisterCookedContent.
+    // Its cook cache, `Authored/.cooked`.
     std::filesystem::path Cooked;
 };
 
 [[nodiscard]] ContentRootPaths ResolveContentRoot(const std::filesystem::path& root);
 
-// Mounts the root over those already mounted, and registers every file under it
-// and its cook cache whose extension a registered kind claims.
-void ScanContentRoot(const ContentRootPaths& root, RuntimeAssets& assets);
+struct ContentMountResult
+{
+    // Why nothing was mounted, which is logged. Empty when the root was mounted.
+    std::string Error;
+    std::size_t Assets = 0;
+    // The assets among them in a format this build does not read. Each is registered,
+    // so that loading it says what is wrong with it.
+    std::vector<std::string> Unreadable;
+};
 
-// Registers the cooked index: artifacts the physical scan cannot key, notably a
-// cooked texture still serving its source virtual path, and the id every
-// artifact goes by.
-void RegisterCookedContent(const ContentRootPaths& root, RuntimeAssets& assets);
-
-// Both steps in order, for a caller with nothing to do between them.
-void MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets);
-
-// A file a cook wrote into the root's cook cache, as the stack reads it from now
-// on: registered by its location when it is new, and replaced in place where the
-// stack holds it already.
-void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file);
+// Mounts the root over those already mounted: registers what its manifest lists, of
+// the kinds the stack knows, and reads no other file. Mounting a root again brings its
+// records up to date with the manifest and drops none.
+ContentMountResult MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets);
+// The same, for a host that composes no RuntimeAssets.
+ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry& registry,
+                                    const AssetKindRegistry& kinds, LoggingProvider& logging);

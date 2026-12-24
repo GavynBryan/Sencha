@@ -35,8 +35,8 @@ refs must release too).
 The class count comes from solving this problem honestly across every kind.
 There are 4 layers, and each layer fans out by kind where the logic is genuinely
 kind-specific. Above them sits one registry describing the kinds themselves, so
-the drivers that are *not* kind-specific — the scanner, the preloader, the hot
-reloader, the front door — read a record instead of branching on a type tag.
+the drivers that are *not* kind-specific — the content mount, the cook's listing, the
+preloader, the hot reloader, the front door — read a record instead of branching on a type tag.
 
 ---
 
@@ -74,7 +74,8 @@ holds them in order and is the one place that says which of two assets is read.
 - **`AssetRecord::Overrides`** names the replaced asset by id. The replacement
   then stands at the path that asset has when the replacement registers, so a
   rename between one start and the next does not lose it. When no earlier mount
-  has the id by then, it stands at its own path. No asset format states one yet.
+  has the id by then, it stands at its own path. The content manifest carries it; no
+  authored file can state one yet.
 - **Two paths in different mounts may not state one id.** The later registered is
   refused with an error, because ids travel in saves and over the network. Within
   one mount the second is given another id, with a warning.
@@ -85,10 +86,57 @@ holds them in order and is the one place that says which of two assets is read.
   start would reach.
 
 A file belongs to the innermost mount whose root holds it (`MountHolding`), so a
-file the scan, an editor or a cook adds joins the right mount. A file outside every
+file an editor or a cook adds joins the right mount. A file outside every
 root is in no mount (`kNoMount`), and every mount is read over it.
 
 `content.mounts` and `content.which <path>` print this in the console.
+
+---
+
+## The content manifest
+
+**Files:** `core/assets/ContentManifest.h`, `assets/cook/ContentManifestCook.h`,
+`assets/runtime/ContentMount.h`
+
+A content root's manifest, `.cooked/manifest.sidx`, lists every asset in the root. It is
+the only file `MountContentRoot` reads: no folder is walked, no file is hashed and no
+asset is opened to find out what it is.
+
+| An entry says | From |
+|---|---|
+| Path, kind, the id it states, content hash | the file, or the cook index for one that was imported |
+| Which file of the root holds the bytes | |
+| The format version, and for a `.scol` the version of Jolt that wrote it | the file's own header |
+| A data asset's type, and whether it is abstract | its envelope |
+| The id of an earlier mount's asset it replaces | nothing yet; mods will |
+
+**The cook writes it.** `RefreshContentManifest` lists the root and writes the file when it
+would differ. Whatever changes a root's cooked files calls it last: a level or world cook,
+the import that runs when a project opens, a hot reimport, and the clearing of leftovers. A
+cook that cannot write it fails. It lists, in this order, and the first at a path is kept:
+
+1. every authored file of a kind the game reads as it is (`.sdata`, `.smat`, `.ogg`);
+2. what the cook index says each source became, where the file is still there;
+3. what else is in `.cooked`, such as a `.swmap`, which has no source in the index.
+
+So a cooked file is listed under the name of the asset it was cooked from, and not a second
+time under its own.
+
+**A file added by hand is listed by the next cook.** A game does not look for files. Opening
+the project in Kyusu, saving in Kyusu, pressing Play and `kyusu_batch --cook` all list it. A
+root with no manifest mounts nothing, and the error says to cook it.
+
+**It says what this build cannot read.** Each kind registers the versions its reader takes
+(`AssetKindRegistration::Reads`, which a loader states as `kReads`). A mount compares each
+entry with that and logs one error with the number of assets it cannot read and the first of
+them. They are registered all the same, so loading one gives its own reason. A kind whose
+files state no version, such as `.ogg`, is always taken as readable. A data asset's version
+belongs to its own type and is checked when it loads.
+
+The file is a hashed chunk file like the other cooked formats, sorted by path, and the same
+content gives the same bytes on every machine. `engine/assets` and `editor/ui` keep theirs
+in the repository with the rest of their cooked files; `ShippedContentManifest` fails when
+one is out of date.
 
 ---
 
@@ -172,8 +220,8 @@ hit warm caches (wave 2). This dependency drives the two-wave design in the
 preloader.
 
 A cooked world, and a zone's collision, probes and navigation, are kinds with a name and
-an extension and no loader: `RegisterScanOnlyAssetKind` registers them so the content
-scan finds them. Each has one reader at a time and is never shared, so there is nothing
+an extension and no loader: `RegisterListedAssetKind` registers them so the content
+manifest lists them and a mount registers them. Each has one reader at a time and is never shared, so there is nothing
 to cache. `StageSidecars` reads the last three beside the scene that names them, and
 `LoadedLevel` reads the world (`docs/assets/pipeline.md`, "The cooked scene" and "The
 cooked world").
@@ -299,8 +347,8 @@ once, by which `RuntimeAssets` constructor ran.
 
 **File:** `core/assets/AssetKindRegistry.h`
 
-One record per kind: its name, the file extensions of its runtime form, its
-stager, its store (and list store, where it has one), and its commit and reload
+One record per kind: its name, the file extensions of its runtime form, the format
+versions this build reads, its stager, its store (and list store, where it has one), and its commit and reload
 operations. Registration-ordered and linear — a handful of entries, walked
 rarely, iterated deterministically.
 
@@ -354,7 +402,7 @@ reference. Callers that hold an asset for the length of a block hold a lease;
 callers that store it in a component store the token and release it explicitly.
 
 `LoaderFor(type)` and `Kinds()` serve the async path and the
-content scanner.
+content mount.
 
 ### `RuntimeAssets` — the owner
 
@@ -406,9 +454,9 @@ requests so two zones that share an asset don't double-load it.
 | `AssetRefCodec` | The one text form of a reference: a bare path, or `{"id", "path"}`. Archive and JSON front ends. |
 | `AssetId` | 64-bit stable identity, carried by the asset (document header or `.meta` sidecar) and minted once from the path it first appeared at (`AssetIdOfPath`; parts by `AssetIdOfPart`). |
 | `AssetIdentity` | Where an asset states its id: a document at its root, any other file in its `.meta` sidecar beside its import settings. |
-| `AssetRecord` | Registry entry: type, path, content, id (stated, else its path's, bound when it registers), content hash, version, mount. |
+| `AssetRecord` | Registry entry: type, path, content, id (stated, else its path's, bound when it registers), content hash, mount, and a data asset's type. |
 | `AssetCatalog` | Every record, and how one is found: by path, by id, by a path it had before it moved, and what each mount holds. |
-| `AssetRegistry` | Owns the one catalog that changes. Populated by scanning the assets directory. |
+| `AssetRegistry` | Owns the one catalog that changes. Populated by mounting content roots. |
 
 Resolution order (id-first with path fallback): if the ref has an id and the
 registry knows it, use the registry record's current path (survives renames).
@@ -445,7 +493,8 @@ parsed when the definition commits. An `abstract` definition never loads as a va
 | `ISourceFileReader` | How an importer reads sources its root file references (a document's stylesheets). Supplied by the driver, mirroring `ICookOutputWriter`. An importer that reads through it **must** list what it read in `ImportResult::AdditionalSources`, because that is what the freshness hash covers — reading a sibling behind the driver's back silently breaks the build cache. |
 | `ContentImporterSet` | Every source importer the engine ships, owned and registered together. For call sites that mean "everything"; a site that deliberately handles one kind keeps naming that one. |
 | `AssetImporterRegistry` | Maps file extensions to importers. |
-| `CookedCacheIndex` | Tracks source-hash -> cooked artifacts at `.cooked/index.json` for incremental re-cook. |
+| `CookedCacheIndex` | Tracks source-hash -> cooked artifacts at `.cooked/index.json` for incremental re-cook. A game never reads it. |
+| `ContentManifestCook` | Lists a content root for a game to mount ("The content manifest"). |
 
 Importers exist for PNG textures, glTF meshes, Blender files (headless export
 to glTF), audio (WAV/OGG), fonts (TTF/OTF → `.sfont`), and authored UI

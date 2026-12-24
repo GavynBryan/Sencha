@@ -1,39 +1,11 @@
 #include <core/assets/AssetRegistry.h>
 
-#include <core/assets/AssetKindRegistry.h>
-
-#include <core/assets/AssetIdentity.h>
-#include <core/assets/LooseFile.h>
-#include <core/hash/ContentHash.h>
-#include <core/json/JsonParser.h>
-#include <core/json/JsonValue.h>
-
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <optional>
-#include <sstream>
 #include <utility>
 
 namespace
 {
-    std::string MakeVirtualAssetPath(const std::filesystem::path& root,
-                                     const std::filesystem::path& file)
-    {
-        std::filesystem::path relative = std::filesystem::relative(file, root);
-        return AssetPathOf(relative.generic_string());
-    }
-
-    bool AreEquivalentRecords(const AssetRecord& a, const AssetRecord& b)
-    {
-        return a.Type == b.Type
-            && a.SourceKind == b.SourceKind
-            && a.Path == b.Path
-            && LooseFileOf(a) == LooseFileOf(b)
-            && a.ContentHash == b.ContentHash
-            && a.Version == b.Version;
-    }
-
     std::filesystem::path AsAbsolute(const std::filesystem::path& root)
     {
         std::error_code ec;
@@ -106,30 +78,35 @@ bool AssetRegistry::Register(const AssetRecord& record)
 
     AssetRecord placed = record;
     MoveToOverriddenPath(placed);
-    if (const AssetRecord* held = FindInMount(placed.Path, placed.Mount); held != nullptr)
+    if (FindInMount(placed.Path, placed.Mount) != nullptr)
     {
-        Log.Warn("{} asset path '{}' rejected",
-            AreEquivalentRecords(*held, placed) ? "duplicate" : "conflicting", placed.Path);
+        Log.Warn("asset path '{}' is already registered; rejected", placed.Path);
         return false;
     }
     return Place(std::move(placed));
 }
 
-bool AssetRegistry::RegisterOrVerify(const AssetRecord& record)
+bool AssetRegistry::RegisterOrUpdate(const AssetRecord& record)
 {
     if (!IsRegistrable(record))
         return false;
 
     AssetRecord placed = record;
     MoveToOverriddenPath(placed);
-    const AssetRecord* held = FindInMount(placed.Path, placed.Mount);
+    AssetRecord* held = HeldBy(placed.Path, placed.Mount);
     if (held == nullptr)
         return Place(std::move(placed));
-    if (!AreEquivalentRecords(*held, placed))
+    if (held->Type != placed.Type)
     {
-        Log.Warn("conflicting asset path '{}' rejected", placed.Path);
+        Log.Warn("'{}' is registered as a {}; rejected as a {}", placed.Path, AssetTypeToString(held->Type),
+            AssetTypeToString(placed.Type));
         return false;
     }
+    held->SourceKind = placed.SourceKind;
+    held->Content = std::move(placed.Content);
+    held->ContentHash = placed.ContentHash;
+    held->Data = std::move(placed.Data);
+    Changed();
     return !placed.Id.IsValid() || AssignIdFromMount(placed.Path, placed.Id, placed.Mount);
 }
 
@@ -332,6 +309,11 @@ const AssetRecord* AssetRegistry::FindInMount(std::string_view path, ContentMoun
     return nullptr;
 }
 
+AssetRecord* AssetRegistry::HeldBy(std::string_view path, ContentMountId mount)
+{
+    return const_cast<AssetRecord*>(FindInMount(path, mount));
+}
+
 void AssetRegistry::Changed()
 {
     Snapshot.reset();
@@ -369,181 +351,4 @@ AssetRef AssetRegistry::Current(AssetRef ref) const
 bool AssetRegistry::Contains(std::string_view path) const
 {
     return FindByPath(path) != nullptr;
-}
-
-bool IsHiddenContentFolder(const std::filesystem::path& folder)
-{
-    return folder.filename().string().starts_with('.');
-}
-
-namespace
-{
-    // A file as the registry records it: its kind's type by extension, the id it
-    // states, its bytes' hash (zero when they cannot be read).
-    std::optional<AssetRecord> DescribeAssetFile(std::string assetPath,
-                                                 const std::filesystem::path& file,
-                                                 const AssetKindRegistry& kinds)
-    {
-        const AssetType type = kinds.FindTypeByExtension(file.extension().generic_string());
-        if (type == AssetType::Unknown)
-            return std::nullopt;
-        AssetRecord record;
-        record.Type = type;
-        record.SourceKind = AssetSourceKind::File;
-        record.Path = std::move(assetPath);
-        record.Content = LooseFile(file);
-        record.Id = ReadStatedAssetId(file).value_or(AssetId{});
-        if (!HashFileContents(file.generic_string(), record.ContentHash))
-            record.ContentHash = 0;
-        return record;
-    }
-}
-
-bool RegisterAssetFile(std::string_view assetPath,
-                       const std::filesystem::path& file,
-                       AssetRegistry& registry,
-                       const AssetKindRegistry& kinds)
-{
-    std::optional<AssetRecord> record = DescribeAssetFile(std::string(assetPath), file, kinds);
-    if (!record.has_value())
-        return false;
-    record->Mount = registry.MountHolding(file);
-    return registry.RegisterOrVerify(*record);
-}
-
-bool ScanAssetsDirectory(std::string_view rootDirectory,
-                         AssetRegistry& registry,
-                         const AssetKindRegistry& kinds)
-{
-    if (rootDirectory.empty())
-    {
-        registry.Log.Warn("cannot scan empty asset root");
-        return false;
-    }
-
-    const std::filesystem::path root{std::string(rootDirectory)};
-    std::error_code ec;
-    if (!std::filesystem::is_directory(root, ec))
-    {
-        registry.Log.Warn("asset root '{}' is not a directory", root.generic_string());
-        return false;
-    }
-
-    bool ok = true;
-    std::size_t registered = 0;
-    for (std::filesystem::recursive_directory_iterator it(root, ec), end; it != end; it.increment(ec))
-    {
-        if (ec)
-        {
-            registry.Log.Warn("asset scan skipped entry under '{}': {}",
-                root.generic_string(), ec.message());
-            ok = false;
-            ec.clear();
-            continue;
-        }
-
-        if (!it->is_regular_file(ec))
-        {
-            // Never descend into the cooked cache: its artifacts carry
-            // virtual paths assigned at cook time, not derived from their
-            // physical location (docs/assets/pipeline.md, Decision B).
-            if (IsHiddenContentFolder(it->path()))
-                it.disable_recursion_pending();
-            continue;
-        }
-
-        // Source formats (.png, .gltf, ...) match no registered kind: they reach
-        // the registry through import-on-demand, registered under their virtual
-        // path against the cooked artifact (Decision B).
-        std::optional<AssetRecord> record =
-            DescribeAssetFile(MakeVirtualAssetPath(root, it->path()), it->path(), kinds);
-        if (!record.has_value())
-            continue;
-        record->Mount = registry.MountHolding(it->path());
-        if (record->ContentHash == 0)
-        {
-            registry.Log.Warn("could not hash '{}'; registered with no content hash",
-                it->path().generic_string());
-            ok = false;
-        }
-        const bool inserted = registry.Register(*record);
-        if (inserted)
-            ++registered;
-        ok = inserted && ok;
-    }
-
-    registry.Log.Info("scanned '{}' ({} asset records{})",
-        root.generic_string(),
-        registered,
-        ok ? "" : ", with errors");
-    return ok;
-}
-
-int RegisterCookedAssets(std::string_view assetsRoot, AssetRegistry& registry)
-{
-    const std::filesystem::path indexPath =
-        std::filesystem::path(std::string(assetsRoot)) / kCookedCacheDirName / "index.json";
-
-    std::ifstream file(indexPath);
-    if (!file.is_open())
-        return 0; // no cooked index: physical scan still covers loose runtime files
-
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    const std::optional<JsonValue> json = JsonParse(buffer.str());
-    if (!json || !json->IsObject())
-        return 0;
-
-    const JsonValue* sources = json->Find("sources");
-    if (sources == nullptr || !sources->IsArray())
-        return 0;
-
-    const std::filesystem::path root{ std::string(assetsRoot) };
-    const ContentMountId mount = registry.MountHolding(root);
-    int registered = 0;
-    for (const JsonValue& source : sources->AsArray())
-    {
-        const JsonValue* artifacts = source.IsObject() ? source.Find("artifacts") : nullptr;
-        if (artifacts == nullptr || !artifacts->IsArray())
-            continue;
-
-        for (const JsonValue& artifact : artifacts->AsArray())
-        {
-            if (!artifact.IsObject())
-                continue;
-            const JsonValue* path = artifact.Find("path");
-            const JsonValue* fileRel = artifact.Find("file");
-            const JsonValue* typeName = artifact.Find("type");
-            if (path == nullptr || !path->IsString() || fileRel == nullptr || !fileRel->IsString()
-                || typeName == nullptr || !typeName->IsString())
-                continue;
-
-            // The physical scan already keyed cooked runtime files (.smesh, ...)
-            // by location; this only needs to add the ones it cannot key, and
-            // give every one the id its source states.
-            const AssetId id = StatedAssetId(artifact).value_or(AssetId{});
-            if (registry.FindInMount(path->AsString(), mount) != nullptr)
-            {
-                if (id.IsValid())
-                    (void)registry.AssignIdFromMount(path->AsString(), id, mount);
-                continue;
-            }
-
-            AssetType type = AssetType::Unknown;
-            if (!AssetTypeFromString(typeName->AsString(), type))
-                continue;
-
-            AssetRecord record;
-            record.Type = type;
-            record.SourceKind = AssetSourceKind::File;
-            record.Path = path->AsString();
-            record.Id = id;
-            record.Mount = mount;
-            record.Content = LooseFile(root / fileRel->AsString());
-            if (registry.Register(record))
-                ++registered;
-        }
-    }
-
-    return registered;
 }

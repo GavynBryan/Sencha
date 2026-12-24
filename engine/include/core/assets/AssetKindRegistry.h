@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/assets/AssetCommitResult.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/assets/AssetStore.h>
 
@@ -14,7 +15,7 @@
 // AssetKindRegistration
 //
 // Everything the orchestration layers need to know about one outer asset kind.
-// The front door, the preloader, the hot reloader and the project scanner all
+// The front door, the preloader, the hot reloader and the content mount all
 // read this record, so a kind registers once.
 //
 // Commit and Reload are registered operations, not virtuals on IAssetStager:
@@ -26,8 +27,8 @@
 // no cache for a kind registers neither. Stager is independent of both because
 // staging is a pure decode that touches no cache, which is what lets a headless
 // host stage an asset it cannot commit. Reload additionally requires Commit.
-// A kind with none of the three is scan-only: its extensions still register so
-// the scanner can classify files it must not try to load.
+// A kind with none of the three is listed only: its files are assets, each read
+// by the one consumer that names it.
 //=============================================================================
 struct AssetKindRegistration
 {
@@ -35,8 +36,11 @@ struct AssetKindRegistration
     std::string Name;
 
     // Extensions of the runtime-loadable form, leading dot included. Used to
-    // classify files during a content scan.
+    // classify the files a cook lists.
     std::vector<std::string> RuntimeExtensions;
+
+    // The versions of its format this build reads. A mount reports the rest.
+    AssetFormatRange Reads{};
 
     IAssetStager* Stager = nullptr;
     IAssetStore* Store = nullptr;
@@ -71,7 +75,7 @@ struct AssetKindRegistration
 //
 // Registration-ordered table of the outer asset kinds. Small and linear on
 // purpose: a handful of entries, walked rarely, and iteration order is
-// registration order so scans and diagnostics stay deterministic without a
+// registration order so listings and diagnostics stay deterministic without a
 // second identity map.
 //=============================================================================
 class AssetKindRegistry
@@ -99,7 +103,7 @@ private:
 // record.
 [[nodiscard]] AssetKindRegistration MakeBuiltinAssetKind(AssetType type);
 
-// Every built-in kind registered identity-only. For scans that run without an
+// Every built-in kind registered identity-only. For whoever lists files without an
 // AssetSystem (cook tools, tests). A host that can reach its AssetSystem uses
 // Kinds() instead, so kinds a game module registered are visible too.
 [[nodiscard]] const AssetKindRegistry& BuiltinAssetKindRegistry();

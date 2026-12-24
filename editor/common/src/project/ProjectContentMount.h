@@ -7,9 +7,8 @@ struct ProjectDescriptor;
 struct ProjectFileChange;
 struct RuntimeAssets;
 
-// Mounts every content root of the project into the asset system: authored
-// scan, on-demand import (.png to .stex), then the .cooked overlay. This is the
-// same resolution the runtime uses, so a ref an editor resolves is the one the
+// Mounts every content root of the project into the asset system: its sources are
+// cooked on demand (.png to .stex), then the root is mounted as a game mounts it, so a ref an editor resolves is the one the
 // cook stamps and the runtime loads.
 // `jobs` accelerates any texture cooks the mount performs; null cooks serial.
 // False when a source did not import; the log says which.

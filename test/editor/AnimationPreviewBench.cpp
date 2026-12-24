@@ -4,6 +4,7 @@
 
 #include "authoring/AnimationPreviewSession.h"
 #include "authoring/AnimationScenarioBatch.h"
+#include "../support/LooseContent.h"
 
 #include "BenchRecorder.h"
 

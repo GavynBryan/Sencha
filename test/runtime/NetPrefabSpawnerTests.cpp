@@ -11,6 +11,7 @@
 
 #include <runtime/spawn/NetPrefabSpawner.h>
 
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -54,14 +55,7 @@ namespace
 
             RegisterEngineSceneSerializers(Serializers);
             Assets.emplace(Logging, Serializers);
-            // Two roots, as a shipping player composes them: the authored
-            // tree, then the cooked one whose artifacts keep the virtual paths
-            // the cook gave them.
-            (void)ScanAssetsDirectory(root.generic_string(), Assets->Registry,
-                                      Assets->Assets.Kinds());
-            (void)ScanAssetsDirectory((root / ".cooked").generic_string(),
-                                      Assets->Registry, Assets->Assets.Kinds());
-            (void)RegisterCookedAssets(root.generic_string(), Assets->Registry);
+            (void)MountContentRoot(ResolveContentRoot(root), *Assets);
 
             // The ids both machines share, which is the whole reason an id can
             // be what a spawn carries: the cooked index names every artifact's.

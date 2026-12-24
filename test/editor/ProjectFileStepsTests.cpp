@@ -1,6 +1,7 @@
 #include "documents/DocumentSourceSet.h"
 #include "project/ProjectContentMount.h"
 #include "project/ProjectFileSteps.h"
+#include "../support/CookedContent.h"
 
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/CookedCache.h>
@@ -306,9 +307,7 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
     RuntimeAssets assets(logging, serializers);
     const ContentImporterSet importers;
     const ContentRootPaths paths = ResolveContentRoot(project.Root);
-    ScanContentRoot(paths, assets);
-    ASSERT_TRUE(ImportAssetsOnDemand(project.Root.string(), importers.Registry(), assets.Registry, logging));
-    RegisterCookedContent(paths, assets);
+    ASSERT_TRUE(ImportAndMount(project.Root.string(), importers.Registry(), assets.Registry, logging));
     ASSERT_TRUE(assets.Registry.Contains("asset://t/checker.png"));
 
     DocumentSourceSet journal;

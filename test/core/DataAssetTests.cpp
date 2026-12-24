@@ -1,7 +1,7 @@
 #include <core/assets/LooseFile.h>
 #include <assets/data/DataAssetCache.h>
 #include <assets/data/DataAssetLease.h>
-#include <assets/data/DataAssetSubtype.h>
+#include <assets/data/DataAssetHeader.h>
 #include <assets/data/DataAssetLoader.h>
 #include <assets/data/DataAssetTypeRegistry.h>
 #include <assets/cook/AssetImporter.h>
@@ -289,8 +289,10 @@ TEST(DataAssetHotReload, AReferenceByIdAloneResolvesToItsAssetsCurrentPath)
 
     TempDataFile file;
     file.Write(R"({"type":"test.pointer","version":1,"data":{"target":"asset://materials/new.smat"}})");
-    ASSERT_TRUE(registry.Register(file.Record()));
-    const AssetLease lease = assets.LoadLease(file.Record().Path, AssetType::Data);
+    AssetRecord record = file.Record();
+    record.Path = AssetPathOf(file.File.filename().string());
+    ASSERT_TRUE(registry.Register(record));
+    const AssetLease lease = assets.LoadLease(record.Path, AssetType::Data);
     ASSERT_TRUE(lease.IsValid());
 
     file.Write(R"({"type":"test.pointer","version":1,"data":{"target":{"id":"00000000000000d1"}}})");
@@ -298,11 +300,11 @@ TEST(DataAssetHotReload, AReferenceByIdAloneResolvesToItsAssetsCurrentPath)
     AsyncTaskQueue tasks{ 0 };
     AssetHotReloader reloader(logging, assets, registry, importers, tasks,
                               std::filesystem::temp_directory_path().generic_string());
-    reloader.ReloadSource("data/test/definition.sdata");
+    reloader.ReloadSource(file.File.filename().string());
     (void)tasks.PumpWork();
     (void)tasks.DrainCompletions();
 
-    const DataAssetHandle handle = cache.Find(file.Record().Path);
+    const DataAssetHandle handle = cache.Find(record.Path);
     ASSERT_EQ(cache.GetReloadVersion(handle), 2u) << "the edit was not reloaded";
     const std::string* resolved = cache.TryGet<std::string>(handle, "test.pointer");
     ASSERT_NE(resolved, nullptr);
@@ -537,7 +539,7 @@ TEST(DataAssetKind, AFailedLoadKeepsItsReasonUntilTheAssetLoads)
 
 // The envelope peek: what a picker asks before an asset has been chosen, and
 // so before it can be loaded, validated, or made resident.
-TEST(DataAssetSubtype, ReadsTheDeclaredTypeAndNothingElse)
+TEST(DataAssetHeader, ReadsTheDeclaredTypeAndNothingElse)
 {
     struct Case
     {
@@ -557,20 +559,7 @@ TEST(DataAssetSubtype, ReadsTheDeclaredTypeAndNothingElse)
     };
 
     for (const Case& c : cases)
-        EXPECT_EQ(PeekDataAssetSubtype(c.Json), c.Expected) << c.Name;
-}
-
-// The same answer read through the asset source, which is how an authoring
-// surface asks it about a registered but unloaded asset.
-TEST(DataAssetSubtype, ReadsThroughTheAssetSource)
-{
-    TempDataFile file;
-    file.Write(R"({"type":"test.definition","version":1,"data":{}})");
-    EXPECT_EQ(PeekDataAssetSubtype(file.Record()), "test.definition");
-
-    AssetRecord missing = file.Record();
-    missing.Content = LooseFile("/nonexistent/sencha/peek.sdata");
-    EXPECT_EQ(PeekDataAssetSubtype(missing), "");
+        EXPECT_EQ(ReadDataAssetHeader(c.Json).Subtype, c.Expected) << c.Name;
 }
 
 TEST(DataSchema, ASchemaWhoseRecordRepeatsAKeyIsRefused)

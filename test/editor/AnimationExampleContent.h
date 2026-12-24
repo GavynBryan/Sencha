@@ -3,6 +3,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include "../support/LooseContent.h"
 
 #include <filesystem>
 

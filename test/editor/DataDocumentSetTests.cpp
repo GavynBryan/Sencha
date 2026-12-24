@@ -6,6 +6,8 @@
 #include "data/DataDocumentSheet.h"
 #include "documents/DocumentSourceSet.h"
 #include "prompts/DocumentPrompts.h"
+#include "../support/CapturedLog.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <anim/AnimRequestSchema.h>
@@ -162,6 +164,21 @@ TEST_F(FactDocuments, CreateWritesRegistersAndOpens)
     EXPECT_EQ(Set->Active(), created);
     EXPECT_EQ(Set->Create(kAnimFactSchemaType, "animation/new.facts.sdata", error), nullptr);
     EXPECT_NE(error.find("already exists"), std::string::npos) << error;
+}
+
+TEST_F(FactDocuments, ASavedDocumentIsListedAsWhatItNowSays)
+{
+    CapturedLog& log = Logging.AddSink<CapturedLog>();
+    DataDocument& document = OpenFacts(kGame);
+    JsonValue root = document.CopyRoot();
+    root.AsObject().emplace_back("abstract", JsonValue(true));
+    document.ReplaceRoot(root);
+    Set->Store().Changed(document);
+    std::string error;
+    ASSERT_TRUE(Sources.SaveChanged(error)) << error;
+
+    EXPECT_TRUE(Assets.Registry.FindByPath(kGame)->Data.Abstract);
+    EXPECT_EQ(log.Count("rejected"), 0u);
 }
 
 TEST_F(FactDocuments, CloseRefusesAChangedDocumentUnlessTold)

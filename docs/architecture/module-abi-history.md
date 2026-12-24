@@ -4158,3 +4158,20 @@ the same as `NeedsRightingBits`, which takes the ring to 300 bytes. `TurnAt` is 
 A gravity frame stored from here on is put on a world axis from 0.25 degrees off it (`kFrameTiltSnapCosine`), where it was
 0.256. A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told after which of its
 relocations what is drawn of its body needs righting.
+
+## v232
+
+**A game mounts a content root by reading one file.** `.cooked/manifest.sidx` lists every asset of the root, and the cook
+writes it (`docs/assets/architecture.md`, "The content manifest"). `MountContentRoot(root, assets)` is called as before, returns
+a `ContentMountResult`, and mounts nothing from a root that has no manifest: a test that mounts files nobody cooked calls
+`RefreshContentManifest` first. Opening a project in Kyusu, or cooking it, writes the file; nothing is baked again.
+
+`ScanContentRoot`, `RegisterCookedContent`, `MountCookedFile`, `ScanAssetsDirectory`, `RegisterCookedAssets` and
+`RegisterImportedAssets` are gone, and `ImportAssetsOnDemand` takes no registry. `AssetRegistry::RegisterOrVerify` is
+`RegisterOrUpdate`, which brings a held record up to date where it refused one. `RegisterAssetFile` moved to
+`assets/cook/AssetFiles.h`, and `IsHiddenContentFolder` and `kCookedCacheDirName` to `core/assets/ContentFolder.h`.
+
+`AssetRecord` lost `Version` and gains `Data`, a data asset's type and whether it is abstract. `PeekDataAssetSubtype` and
+`PeekDataAssetEnvelope` are gone: ask the record, or `ReadDataAssetHeader` of a text. `AssetKindRegistration` gains `Reads`, the
+format versions this build reads, which `RegisterAssetKind` takes from the loader's `kReads`. `RegisterScanOnlyAssetKind` is
+`RegisterListedAssetKind` and takes them too. `RuntimeAssets` gains `Logging`. No save, wire, scene or cooked asset format changes.

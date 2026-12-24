@@ -3,6 +3,7 @@
 #include <audio/ListenerRoom.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
 #include <assets/runtime/AssetSystem.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
@@ -98,11 +99,11 @@ int main()
         AudioClipImporter audioImporter;
         AssetImporterRegistry importers;
         importers.Register(audioImporter);
-        (void)ImportAssetsOnDemand("assets", importers, registry, logging);
+        (void)ImportAssetsOnDemand("assets", importers, logging);
     }
 #endif
 
-    ScanAssetsDirectory("assets", registry, assets.Kinds());
+    (void)MountContentRoot(ResolveContentRoot("assets"), registry, assets.Kinds(), logging);
 
     // -- Load clip -----------------------------------------------------
     const AssetLease clipLease = assets.LoadLease(kSoundPath, AssetType::Audio);

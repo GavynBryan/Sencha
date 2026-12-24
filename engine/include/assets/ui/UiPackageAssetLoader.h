@@ -1,6 +1,8 @@
 #pragma once
 
 #include <assets/ui/UiPackageCache.h>
+#include <assets/ui/UiPackageFormat.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 
@@ -23,6 +25,8 @@ class LoggingProvider;
 class UiPackageAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kSuiVersion);
+
     UiPackageAssetLoader(LoggingProvider& logging, UiPackageCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,

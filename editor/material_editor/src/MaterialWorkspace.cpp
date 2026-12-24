@@ -22,12 +22,14 @@
 
 #include <app/Engine.h>
 #include <app/RuntimeContent.h>
+#include <assets/cook/AssetFiles.h>
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/TextureImportSettings.h>
 #include <assets/hotreload/SourceReloadRoots.h>
 #include <assets/material/MaterialAssetLoader.h>
 #include <assets/material/MaterialWriter.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <core/assets/AssetPath.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
 #include <core/console/ConsoleRegistry.h>
@@ -542,11 +544,14 @@ void MaterialWorkspace::RescanMaterials()
 {
     if (Project == nullptr)
         return;
-    // Registry re-scan picks up files created since startup (this workspace's
-    // New/Duplicate/Rename included), then the pickable list follows.
-    for (const std::string& root : Project->ContentRoots)
-        ScanAssetsDirectory(root, Assets.Registry, Assets.Assets.Kinds());
     Materials.Rescan(Project->ContentRoots);
+    // Files made since startup, this workspace's New, Duplicate and Rename included.
+    std::error_code ec;
+    for (const std::filesystem::path& root : Project->ContentRootPaths())
+        for (const MaterialAsset& material : Materials.Materials())
+            if (const std::filesystem::path file = root / ContentRelativePath(material.Path);
+                std::filesystem::exists(file, ec))
+                (void)RegisterAssetFile(material.Path, file, Assets.Registry, Assets.Assets.Kinds());
 }
 
 void MaterialWorkspace::PushToResident(MaterialEditTab& tab, const MaterialDescription& description)

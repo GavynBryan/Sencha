@@ -6,6 +6,7 @@
 
 #include <assets/runtime/EngineContentRoot.h>
 #include <assets/cook/ContentImporters.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -17,20 +18,13 @@
 
 namespace
 {
-// The runtime's resolution of one root: authored scan, sources cooked on demand
-// (hash-gated, so an unchanged source costs a lookup), then what the cook left.
-// The cook is what makes the Solid viewport WYSIWYG.
+// Cooks the root's sources (hash-gated, so an unchanged source costs a lookup),
+// which is what makes the Solid viewport WYSIWYG, then mounts it as a game does.
 bool MountSourceRoot(const std::string& root, RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
 {
-    const ContentRootPaths paths = ResolveContentRoot(root);
-    ScanContentRoot(paths, assets);
-    bool imported = false;
-    {
-        ContentImporterSet importers(jobs);
-        imported = ImportAssetsOnDemand(root, importers.Registry(), assets.Registry, logging);
-    }
-    RegisterCookedContent(paths, assets);
-    return imported;
+    ContentImporterSet importers(jobs);
+    const bool imported = ImportAssetsOnDemand(root, importers.Registry(), logging);
+    return MountContentRoot(ResolveContentRoot(root), assets).Error.empty() && imported;
 }
 } // namespace
 
@@ -81,9 +75,12 @@ void MountProjectFileChange(const ProjectFileChange& change,
         (void)ForgetImportedSource(root, change.File.lexically_relative(change.Root).generic_string(),
                                    assets.Registry);
         (void)assets.Registry.Unregister(change.AssetPath, assets.Registry.MountHolding(change.File));
+        (void)RefreshContentManifest(change.Root, logging.GetLogger<ProjectDescriptor>());
         return;
     }
-    (void)RegisterAssetFile(change.AssetPath, change.File, assets.Registry, assets.Assets.Kinds());
     if (importers.FindByExtension(change.File.extension().generic_string()) != nullptr)
-        (void)ImportAssetsOnDemand(root, importers, assets.Registry, logging);
+        (void)ImportAssetsOnDemand(root, importers, logging);
+    else
+        (void)RefreshContentManifest(change.Root, logging.GetLogger<ProjectDescriptor>());
+    (void)MountContentRoot(ResolveContentRoot(change.Root), assets);
 }

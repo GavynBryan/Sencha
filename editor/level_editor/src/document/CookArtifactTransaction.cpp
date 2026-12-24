@@ -1,7 +1,7 @@
 #include "CookArtifactTransaction.h"
 
 #include <assets/cook/CookedCache.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <core/hash/ContentHash.h>
 
 #include <algorithm>
