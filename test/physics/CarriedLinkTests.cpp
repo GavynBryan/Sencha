@@ -5,6 +5,7 @@
 #include "../support/TurnedUps.h"
 #include "LinkCrossingHost.h"
 
+#include <math/PositionSpacing.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/components/CharacterFacts.h>
 #include <world/GravityFrame.h>
@@ -108,6 +109,12 @@ constexpr int kJumpsAt = 120;
 constexpr int kStopsAt = 200;
 constexpr int kStoppedBy = 260;
 constexpr int kEnd = 320;
+// A mover stands off what it touches by up to a millimetre more or less.
+constexpr float kContactTolerance = 0.002f;
+// In spacings of a stored position: each tick that moves the walker rounds it by up to half of one.
+constexpr float kMostRounded = 0.5f * static_cast<float>(kStoppedBy - kWalksFrom);
+// Far out, rounding lifts a walker off a floor that lies along no axis for a tick at a time: 3 times as this is built.
+constexpr int kMostTicksApartFarOut = 4;
 
 std::vector<Moment> WalkThrough(TurnedHall& halls)
 {
@@ -166,9 +173,8 @@ TEST(CarriedLink, ACharacterWalksOntoAWallAndWalksJumpsLandsAndStopsThere)
             const std::vector<Moment> walked = WalkThrough(carrying);
             ExpectWalkedJumpedLandedAndStopped(walked);
             const Vec3d up = turn.Rotation.RotateVector(Vec3d::Up());
-            EXPECT_LT((UpOf(carrying.Frame()) - up).Magnitude(), 4.6e-3f);
-            // What a millimetre of collision tolerance, and rounding that grows with the distance, may differ by.
-            const float allowed = metres == 0.0f ? 0.004f : 0.08f;
+            EXPECT_LT((UpOf(carrying.Frame()) - up).Magnitude(), 4.5e-3f);
+            const float allowed = kContactTolerance + kMostRounded * PositionSpacing(room);
             int apart = 0;
             for (std::size_t tick = 0; tick < walked.size(); ++tick)
             {
@@ -181,7 +187,7 @@ TEST(CarriedLink, ACharacterWalksOntoAWallAndWalksJumpsLandsAndStopsThere)
                 // Landing on a slope between the axes may take the tolerance a tick longer to be rid of a tick's fall.
                 ASSERT_LT((walked[tick].Velocity - expected[tick].Velocity).Magnitude(), WorldGravity{}.Strength * kDt + 0.01f);
             }
-            EXPECT_LE(apart, metres == 0.0f ? 0 : 4) << "ticks: far out, rounding picks the one it crosses or lands in";
+            EXPECT_LE(apart, metres == 0.0f ? 0 : kMostTicksApartFarOut);
         }
     }
 }

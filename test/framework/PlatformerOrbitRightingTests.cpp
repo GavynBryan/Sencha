@@ -837,7 +837,7 @@ TEST(PlatformerOrbitRighting, ThroughALinkThatCarriesGravityThePictureTurnsNothi
                         const Transform3f through = traveller.Door().AToB;
                         const Vec3d camera =
                             boom.Position + boom.Rotation.RotateVector(Vec3d::Backward()) * traveller.Orbit.Distance;
-                        ASSERT_LT(AngleBetween(seen.Rotation, through.Rotation * boom.Rotation), 4.6e-3f) << tick << ", " << alpha;
+                        ASSERT_LT(AngleBetween(seen.Rotation, through.Rotation * boom.Rotation), 4.5e-3f) << tick << ", " << alpha;
                         ASSERT_LT((seen.Position - through.TransformPoint(camera)).Magnitude(), 0.06f) << tick << ", " << alpha;
                     }
                 }

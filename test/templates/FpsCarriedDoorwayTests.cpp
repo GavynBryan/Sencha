@@ -153,7 +153,9 @@ namespace
             // It is handed over some ticks into its fall, sooner or later as the level loads.
             if (Moments.empty() && support != SupportKind::Stable)
                 return;
-            const std::uint32_t serial = RelocationSerialOf(world, pawn) - FirstSerial(world, pawn);
+            if (Moments.empty())
+                SerialAtFirst = RelocationSerialOf(world, pawn);
+            const std::uint32_t serial = RelocationSerialOf(world, pawn) - SerialAtFirst;
             const LookOrientation& look = *world.TryGet<LookOrientation>(pawn);
             const Transform3f& body = world.TryGet<LocalTransform>(pawn)->Value;
             Moments.push_back({ .During = Now,
@@ -168,13 +170,6 @@ namespace
             if (serial == FrameAtSerial.size())
                 FrameAtSerial.push_back(GravityFrameOf(world, pawn));
             Play(serial);
-        }
-
-        std::uint32_t FirstSerial(const World& world, EntityId pawn)
-        {
-            if (Moments.empty())
-                SerialAtFirst = RelocationSerialOf(world, pawn);
-            return SerialAtFirst;
         }
 
         void FrameUpdate(FrameUpdateContext& ctx)
@@ -216,6 +211,7 @@ namespace
             return Transform3f::Identity();
         }
 
+        // At the first of Moments.
         std::uint32_t SerialAtFirst = 0;
     };
 
@@ -239,7 +235,7 @@ namespace
     float HeightOffTheWall(const Moment& moment) { return kEastWall - moment.Position.X; }
 }
 
-TEST(FpsCarriedDoorway, ItWalksInAtTheDoorwayStandsWalksAndJumpsOnTheWallAndWalksBackToTheFloor)
+TEST(FpsCarriedDoorway, ItWalksOntoTheWallJumpsAndLandsThereAndWalksBackToTheFloor)
 {
     const std::vector<Moment> moments = WalkedWith(0).Moments;
     ASSERT_FALSE(moments.empty());
