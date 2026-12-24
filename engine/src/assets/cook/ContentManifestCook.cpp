@@ -104,8 +104,14 @@ std::optional<std::vector<ContentManifestEntry>> ListContent(const fs::path& con
     if (!fs::is_directory(cooked, ec))
         return listing.Take();
 
+    const fs::path indexFile = cooked / kCookedCacheIndexFileName;
     CookedCacheIndex index;
-    (void)CookedCacheIndex::LoadFromFile((cooked / kCookedCacheIndexFileName).generic_string(), index); // cold cache is fine
+    std::string error;
+    if (fs::exists(indexFile, ec) && !CookedCacheIndex::LoadFromFile(indexFile.generic_string(), index, &error))
+    {
+        log.Error("cannot list '{}': {}: {}", contentRoot.generic_string(), indexFile.generic_string(), error);
+        return std::nullopt;
+    }
     std::set<std::string> ofASource;
     for (const auto& [key, source] : index.Entries())
         for (const CookedArtifact& artifact : source.Artifacts)

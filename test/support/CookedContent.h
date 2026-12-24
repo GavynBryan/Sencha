@@ -18,6 +18,14 @@ inline void ListAndMount(const std::filesystem::path& root, RuntimeAssets& asset
     (void)MountContentRoot(ResolveContentRoot(root), assets);
 }
 
+// What a game started now would find in a root, which is what its manifest lists.
+[[nodiscard]] inline AssetRegistry MountedByAGame(const std::filesystem::path& root, LoggingProvider& logging)
+{
+    AssetRegistry game(logging);
+    (void)MountContentRoot(ResolveContentRoot(root), game, BuiltinAssetKindRegistry(), logging);
+    return game;
+}
+
 // Cooks a root's sources and mounts it, as Kyusu does. False when a source did not import.
 inline bool ImportAndMount(const std::string& root, const AssetImporterRegistry& importers, AssetRegistry& registry,
                            LoggingProvider& logging, ImportOnDemandStats* stats = nullptr)

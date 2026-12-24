@@ -1,2 +1,6 @@
 # Generated with LF and compared byte for byte by VocabularyReferenceTests.
 docs/reference/vocabulary.md text eol=lf
+
+# Their bytes are hashed into the committed content manifests.
+*.sdata text eol=lf
+*.smat text eol=lf

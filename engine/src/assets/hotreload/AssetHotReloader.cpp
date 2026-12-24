@@ -4,6 +4,7 @@
 
 #include <assets/cook/AssetFiles.h>
 #include <assets/cook/AssetImporter.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/ContentFolder.h>
@@ -96,6 +97,7 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
             return;
         }
         (void)RegisterAssetFile(virtualPath, std::filesystem::path(AssetsRoot) / relPath, Registry, Assets.Kinds());
+        (void)RefreshContentManifest(AssetsRoot, Log);
         const AssetRecord* record = Registry.FindByPath(virtualPath);
         Registry.NoteContentChanged(record->Path);
         if (Assets.IsResident(record->Path, record->Type))

@@ -317,6 +317,7 @@ What later tickets should know:
 - **P08:** `ContentManifestEntry::Blob` is a path in the root. A package gives it another
   meaning; nothing above the mount reads it.
 - **P13:** `Overrides` is carried and obeyed, and no authored file can state one yet.
+  A mod's manifest comes from a stranger: check that each `Blob` stays inside its root.
 
 ### P06. Cook leaves the engine library
 

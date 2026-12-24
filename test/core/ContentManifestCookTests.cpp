@@ -98,6 +98,26 @@ TEST_F(ContentManifestCook, WritesTheFileOnlyWhenTheContentChanged)
     EXPECT_GT(fs::last_write_time(Manifest()), old);
 }
 
+// Read as an empty index, it would list each cooked file under the cook's own name for it.
+TEST_F(ContentManifestCook, AnIndexItCannotReadKeepsTheLastManifest)
+{
+    Write(".cooked/tone.wav.sclip", "");
+    CookedCacheIndex index;
+    index.Put({ .SourceRelPath = "tone.wav", .InputFingerprint = 1,
+                .Artifacts = { { "asset://tone.wav", ".cooked/tone.wav.sclip", AssetType::Audio, 1 } } });
+    ASSERT_TRUE(index.SaveToFile((Root / ".cooked/index.json").generic_string()));
+    ASSERT_TRUE(Refresh());
+    std::vector<std::byte> before;
+    ASSERT_TRUE(ReadFileBytes(Manifest(), before));
+
+    Write(".cooked/index.json", R"({"version": 1, "sources": []})");
+    EXPECT_FALSE(Refresh());
+    std::vector<std::byte> after;
+    ASSERT_TRUE(ReadFileBytes(Manifest(), after));
+    EXPECT_EQ(after, before);
+    EXPECT_EQ(Log.Errors().size(), 1u);
+}
+
 // A folder that cannot be read would otherwise be a game with assets missing.
 TEST_F(ContentManifestCook, AFolderItCannotListKeepsTheLastManifest)
 {

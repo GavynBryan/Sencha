@@ -112,10 +112,15 @@ asset is opened to find out what it is.
 
 **The cook writes it.** `RefreshContentManifest` lists the root and writes the file when it
 would differ. Whatever changes a root's cooked files calls it last: a level or world cook,
-the import that runs when a project opens, a hot reimport, and the clearing of leftovers. A
-cook that cannot write it fails. It lists, in this order, and the first at a path is kept:
+the import that runs when a project opens, a hot reload, and the clearing of leftovers. A
+cook that cannot write it fails. In Kyusu `ContentRootListing` lists the project's roots again
+after any frame that changed the asset registry, which is every save, new file, rename and
+trashing. Two processes may list one root at once: each write replaces the whole file, the last
+one stays, and Play lists after its cook and before the game starts.
 
-1. every authored file of a kind the game reads as it is (`.sdata`, `.smat`, `.ogg`);
+A listing holds, in this order, and the first at a path is kept:
+
+1. every authored file of a kind the game reads as it is (`.sdata`, `.smat`);
 2. what the cook index says each source became, where the file is still there;
 3. what else is in `.cooked`, such as a `.swmap`, which has no source in the index.
 
@@ -130,7 +135,7 @@ root with no manifest mounts nothing, and the error says to cook it.
 (`AssetKindRegistration::Reads`, which a loader states as `kReads`). A mount compares each
 entry with that and logs one error with the number of assets it cannot read and the first of
 them. They are registered all the same, so loading one gives its own reason. A kind whose
-files state no version, such as `.ogg`, is always taken as readable. A data asset's version
+files state no version, such as `.sogg`, is always taken as readable. A data asset's version
 belongs to its own type and is checked when it loads.
 
 The file is a hashed chunk file like the other cooked formats, sorted by path, and the same

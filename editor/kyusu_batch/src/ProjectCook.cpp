@@ -178,7 +178,7 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
         ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
-        out << "failed: a source asset did not import; the log names it\n";
+        out << "failed: the project's content did not all import and mount; the log says what\n";
 
     ConsoleRegistry console;
     AsyncTaskQueue tasks(0);

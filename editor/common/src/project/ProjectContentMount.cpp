@@ -6,7 +6,7 @@
 
 #include <assets/runtime/EngineContentRoot.h>
 #include <assets/cook/ContentImporters.h>
-#include <assets/cook/ContentManifestCook.h>
+#include <assets/cook/AssetFiles.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -75,12 +75,13 @@ void MountProjectFileChange(const ProjectFileChange& change,
         (void)ForgetImportedSource(root, change.File.lexically_relative(change.Root).generic_string(),
                                    assets.Registry);
         (void)assets.Registry.Unregister(change.AssetPath, assets.Registry.MountHolding(change.File));
-        (void)RefreshContentManifest(change.Root, logging.GetLogger<ProjectDescriptor>());
         return;
     }
-    if (importers.FindByExtension(change.File.extension().generic_string()) != nullptr)
-        (void)ImportAssetsOnDemand(root, importers, logging);
-    else
-        (void)RefreshContentManifest(change.Root, logging.GetLogger<ProjectDescriptor>());
+    if (importers.FindByExtension(change.File.extension().generic_string()) == nullptr)
+    {
+        (void)RegisterAssetFile(change.AssetPath, change.File, assets.Registry, assets.Assets.Kinds());
+        return;
+    }
+    (void)ImportAssetsOnDemand(root, importers, logging);
     (void)MountContentRoot(ResolveContentRoot(change.Root), assets);
 }

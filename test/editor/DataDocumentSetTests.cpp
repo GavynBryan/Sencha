@@ -5,8 +5,10 @@
 #include "data/DataDocumentSet.h"
 #include "data/DataDocumentSheet.h"
 #include "documents/DocumentSourceSet.h"
+#include "project/ContentRootListing.h"
 #include "prompts/DocumentPrompts.h"
 #include "../support/CapturedLog.h"
+#include "../support/CookedContent.h"
 #include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
@@ -166,8 +168,9 @@ TEST_F(FactDocuments, CreateWritesRegistersAndOpens)
     EXPECT_NE(error.find("already exists"), std::string::npos) << error;
 }
 
-TEST_F(FactDocuments, ASavedDocumentIsListedAsWhatItNowSays)
+TEST_F(FactDocuments, AGameFindsWhatWasSavedAndMadeSinceTheLastCook)
 {
+    ContentRootListing listing(Assets.Registry, { Root }, Logging);
     CapturedLog& log = Logging.AddSink<CapturedLog>();
     DataDocument& document = OpenFacts(kGame);
     JsonValue root = document.CopyRoot();
@@ -177,7 +180,14 @@ TEST_F(FactDocuments, ASavedDocumentIsListedAsWhatItNowSays)
     std::string error;
     ASSERT_TRUE(Sources.SaveChanged(error)) << error;
 
-    EXPECT_TRUE(Assets.Registry.FindByPath(kGame)->Data.Abstract);
+    ASSERT_TRUE(Assets.Registry.FindByPath(kGame)->Data.Abstract);
+    ASSERT_NE(Set->Create(kAnimFactSchemaType, "animation/made.facts", error), nullptr) << error;
+    listing.Update();
+
+    const AssetRegistry game = MountedByAGame(Root, Logging);
+    ASSERT_NE(game.FindByPath(kGame), nullptr);
+    EXPECT_TRUE(game.FindByPath(kGame)->Data.Abstract);
+    EXPECT_TRUE(game.Contains("asset://animation/made.facts.sdata"));
     EXPECT_EQ(log.Count("rejected"), 0u);
 }
 

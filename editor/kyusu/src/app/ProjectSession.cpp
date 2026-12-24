@@ -72,12 +72,21 @@ ProjectSession::~ProjectSession()
 {
     if (SourceReloadRoots* sources = Host.Content().SourceReload())
         sources->SetReloadFilter({});
+    if (ListedContent)
+        ListedContent->Update();
     if (!GameModule.IsValid())
         return;
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
     ModuleLoader.Unload(GameModule);
+}
+
+void ProjectSession::Update()
+{
+    if (ListedContent)
+        ListedContent->Update();
+    UpdatePictures();
 }
 
 void ProjectSession::UpdatePictures()
@@ -157,6 +166,8 @@ void ProjectSession::MountContent()
 #ifdef SENCHA_ENABLE_UI
     MountEditorContent(assets, Host.Logging(), &Host.Jobs());
 #endif
+    if (Descriptor)
+        ListedContent.emplace(assets.Registry, Descriptor->ContentRootPaths(), Host.Logging());
     WatchSources();
 }
 

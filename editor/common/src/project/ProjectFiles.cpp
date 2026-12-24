@@ -5,6 +5,7 @@
 
 #include <assets/data/DataAssetHeader.h>
 #include <core/assets/AssetIdentity.h>
+#include <core/assets/AssetPath.h>
 #include <core/assets/ContentFolder.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonValue.h>
