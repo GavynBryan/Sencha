@@ -779,8 +779,9 @@ TEST_F(LinkEditorCommandTest, GravityOnArrivalIsAChoiceAndOneUndoableStep)
 TEST_F(LinkEditorCommandTest, AGravityNoOptionHasIsShownAsNoChoiceMade)
 {
     const PlacedLink placed = PlacePair();
-    const EntityId link = WorldScene().GetScene().EntityWithPersistentId(placed.Link);
-    WorldScene().GetRegistry().Components.TryGet<WorldLink>(link)->Gravity = static_cast<LinkGravity>(7);
+    EditorScene& scene = WorldScene().GetScene();
+    scene.GetRegistry().Components.TryGet<WorldLink>(scene.EntityWithPersistentId(placed.Link))->Gravity =
+        static_cast<LinkGravity>(7);
     const EditorComponentInspectorContext context = InspectLink(placed.Link);
     const std::vector<PropertyNode> rows = MakeWorldLinkEditorAdapter()->InspectorNodes(context);
     const PropertyNode* row = FindProperty(rows, "gravity");

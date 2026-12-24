@@ -270,7 +270,7 @@ TEST_F(StandaloneLevelLinkTest, PlaceAtRefusesAGravityItDoesNotKnow)
     const JsonValue answer =
         operations.Invoke("link.place_at", *JsonParse(R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")"
                                                       + far + R"(", "face_b": "west", "gravity": "sideways"})"));
-    EXPECT_EQ(answer.Find("status")->AsString(), "error") << JsonStringify(answer);
+    ASSERT_EQ(answer.Find("status")->AsString(), "error") << JsonStringify(answer);
     EXPECT_EQ(answer.Find("code")->AsString(), "operation.invalid_arguments") << JsonStringify(answer);
     EXPECT_TRUE(Links().empty());
 }

@@ -4114,5 +4114,6 @@ the same as `NeedsRightingBits`, which takes the ring to 300 bytes. `TurnAt` is 
 `WasKeptStandingThroughTiltedLink` is `NeedsRighting`. `FrameRelocations` gains `CurrentTick`. `OrbitCameraState` gains
 `FrameLastFollowed` and `FrameBeforeLastRelocation`, and `DrawnOrbitFrame` says which its angles are measured in.
 
-A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told after which of its
+A gravity frame stored from here on is put on a world axis from 0.25 degrees off it (`kFrameTiltSnapCosine`), where it was
+0.256. A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told after which of its
 relocations what is drawn of its body needs righting.
