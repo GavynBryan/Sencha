@@ -761,6 +761,32 @@ namespace
             return parameters;
         }
 
+        // Read one at a time, so an error is reported against its own parameter.
+        std::vector<AuthoredParameter> Parameters(const JsonValue& data)
+        {
+            std::vector<AuthoredParameter> parameters;
+            const JsonValue* list = data.Find("parameters");
+            if (list == nullptr || !list->IsArray())
+                return parameters;
+            for (const JsonValue& entry : list->AsArray())
+            {
+                const std::string path = AbilityParameterPath(parameters.size());
+                AuthoredParameter parameter;
+                std::string problem;
+                if (!CheckAndReadAuthoredData(entry, parameter, problem, path))
+                {
+                    const JsonValue* key = entry.Find("key");
+                    parameter.Key = key != nullptr && key->IsString() ? key->AsString() : std::string{};
+                    Error("schema", parameter.Key, path, std::move(problem));
+                }
+                parameters.push_back(std::move(parameter));
+            }
+            if (parameters.size() > kAbilityParameterCapacity)
+                Error("capacity", {}, "$.data.parameters",
+                      std::format("an ability declares at most {} parameters", kAbilityParameterCapacity));
+            return parameters;
+        }
+
         void GrantEntries(const JsonValue& list, const std::string& path, std::vector<AbilityGrantDeclaration>& out)
         {
             if (!list.IsArray())
@@ -838,25 +864,7 @@ namespace
                 }
             }
 
-            if (const JsonValue* parameters = data.Find("parameters"); parameters != nullptr && parameters->IsArray())
-            {
-                for (std::size_t i = 0; i < parameters->AsArray().size(); ++i)
-                {
-                    const JsonValue& entry = parameters->AsArray()[i];
-                    AuthoredParameter parameter;
-                    std::string problem;
-                    if (!CheckAndReadAuthoredData(entry, parameter, problem, AbilityParameterPath(i)))
-                    {
-                        const JsonValue* key = entry.Find("key");
-                        parameter.Key = key != nullptr && key->IsString() ? key->AsString() : std::string{};
-                        Error("schema", parameter.Key, AbilityParameterPath(i), std::move(problem));
-                    }
-                    out.Parameters.push_back(std::move(parameter));
-                }
-                if (out.Parameters.size() > kAbilityParameterCapacity)
-                    Error("capacity", {}, root + ".parameters",
-                          std::format("an ability declares at most {} parameters", kAbilityParameterCapacity));
-            }
+            out.Parameters = Parameters(data);
 
             if (const JsonValue* costs = data.Find("costs"); costs != nullptr && costs->IsArray())
             {

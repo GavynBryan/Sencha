@@ -63,6 +63,21 @@ namespace
         return valid;
     }
 
+    bool CheckNumberField(const JsonValue& value,
+                          const DataFieldSchema& field,
+                          std::string_view path,
+                          const DataValueRules& rules,
+                          std::vector<DataValidationError>& errors)
+    {
+        if (rules.NumbersNameParameters && DataParameterName(value) != nullptr)
+            return true;
+        const bool whole = field.Kind == DataFieldKind::Int;
+        if (value.IsNumber() && (!whole || IsExactInteger(value.AsNumber())))
+            return CheckNumber(value.AsNumber(), field, path, errors);
+        AddError(errors, path, whole ? "expected an integer a 64-bit value can hold exactly" : "expected number");
+        return false;
+    }
+
     // An array of records whose elements carry a StableKey: no two may share one.
     bool KeysUnique(const JsonValue& array,
                     const DataFieldSchema& element,
@@ -182,26 +197,8 @@ bool NormalizeDataValue(const JsonValue* value,
         break;
 
     case DataFieldKind::Int:
-        if (rules.NumbersNameParameters && DataParameterName(*value) != nullptr)
-            break;
-        if (!value->IsNumber() || !IsExactInteger(value->AsNumber()))
-        {
-            AddError(errors, path, "expected an integer a 64-bit value can hold exactly");
-            return false;
-        }
-        if (!CheckNumber(value->AsNumber(), field, path, errors))
-            return false;
-        break;
-
     case DataFieldKind::Float:
-        if (rules.NumbersNameParameters && DataParameterName(*value) != nullptr)
-            break;
-        if (!value->IsNumber())
-        {
-            AddError(errors, path, "expected number");
-            return false;
-        }
-        if (!CheckNumber(value->AsNumber(), field, path, errors))
+        if (!CheckNumberField(*value, field, path, rules, errors))
             return false;
         break;
 
