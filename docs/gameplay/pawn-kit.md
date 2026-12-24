@@ -103,5 +103,5 @@ Frame order, where the systems share a frame step:
 
 `pawn.return_to_start target=<character>` puts a character on the start of its
 own zone (any start, if its zone has none), turns it to the start's facing and
-stops it. Refused when there is no start, or the character is dead or not
+stops it. A remote peer's view does not turn with it, as at spawn. Refused when there is no start, or the character is dead or not
 placed.
