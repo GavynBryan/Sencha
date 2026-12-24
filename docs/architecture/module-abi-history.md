@@ -4161,6 +4161,21 @@ relocations what is drawn of its body needs righting.
 
 ## v232
 
+**Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
+fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
+`BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
+link is the impulse the solver applied. No save, scene, wire or cooked format changes.
+
+## v233
+
+**Characters and queries meet the half of a body that is through a link.** `PhysicsWorld` gains `BodyCameThrough`,
+which `BodiesAtApertures::CameOutOf` calls, and `LinkImageCount`; what `SetBodiesInOpenings` is told now stands until it
+is told again. `RaycastHit` gains `SticksOutOf`, which `CarryReachOf` reads, and changes size. A character is stopped
+by that half, stands on it and pushes it, a query strikes it, and a query passes the half behind the near wall, which
+it struck before. No save, scene, wire or cooked format changes.
+
+## v234
+
 **A cue can leave a mark.** The cosmetic verb `decal.place` (`DecalMarkOperations`, `render/decal_marks/DecalMarkVerbs.h`) is
 new, bound by `EngineVocabularyBindings::BindDecalMarks` on a machine that presents. `LeaveDecalMark` takes the path of a
 `decal.mark` rather than its definition, `DecalMarkAnswer` gains `NotAMark` and an `EnumSchema`, and `RegisterDecalMarks`

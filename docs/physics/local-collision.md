@@ -127,8 +127,9 @@ What names a set reaches behind the aperture's plane only through the opening, s
 part of it there is on the far side of the link and not in the room behind the wall.
 The set's body carries its plane (`BodyDesc::Opening`), and a contact behind it between
 such a body and another that names a different source is refused
-(`BodyContactListener::OnContactValidate`). Two bodies in one opening still meet. A
-character whose centre is behind the plane passes through the body altogether.
+(`BodyContactListener::OnContactValidate`). Two bodies in one opening still meet. What
+moves on the far side meets that part through the link (`docs/physics/rigid-bodies.md`,
+"Contacts through a link"). A character whose centre is behind the plane passes through the body altogether.
 Rays and sweeps in the room behind still strike it there (`docs/deferred.md`).
 
 ## Hits on a set

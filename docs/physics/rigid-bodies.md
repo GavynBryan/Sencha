@@ -442,6 +442,8 @@ change in velocity gravity does not explain (`ContactImpulseEstimate` in
 | The ground under a resting stack of four such boxes | 0.33 | 1.31 |
 | Between the boxes of that stack | 0 | the weight above each |
 
+A contact through a link has no estimate and reports what the solver applied ("Contacts through a link").
+
 So one body striking another is right, and anything carrying a load is not: the ground
 is estimated to hold the lowest box alone, and boxes that fall together are not seen to
 press on each other. A body swept along its step is estimated as struck through its
@@ -535,7 +537,7 @@ the same `StaticCollisionSource` a character's move and a query name.
 - **At a set** a body meets that set, and neither the level's static bodies nor any other
   set. A source that names no set, or a body that is not one, meets no static geometry at
   all. Moving bodies, characters, queries and sensors meet the body as before, but for the
-  part of it behind the set's `BodyDesc::Opening`.
+  part of it behind the set's `BodyDesc::Opening`, which only a sensor meets.
 - **At once.** A change acts in the next step, whether the body is moving, at rest or
   asleep, because it wakes the body. Asking for what already holds wakes nothing. The
   contact with what it stood on ends and one with what it now stands on begins.
@@ -558,6 +560,135 @@ alone.
 name lying in it, and that set. The fastest of six runs' medians, on a machine busy with
 other work: 0.815, 0.827 and 0.876 ms still, and 1.555, 1.551 and 1.551 ms sliding. Runs
 differed by more than any of these do, so they show no large cost and no more than that.
+
+## Contacts through a link
+
+A body halfway through an opening is in one room, and what sticks out is in the other. Static geometry on both sides
+is in its local collision set. What moves on the far side it meets through a `LinkContact`
+(`engine/src/physics/LinkContact.h`): one constraint between the two real bodies, solved with everything else that
+touches either, so a stack across a link settles, sleeps and wakes as one in a room does. There is no copy of the body
+on the far side for the solver. A copy would pass its impulses on a step late, and a stack gains energy from that.
+Characters and queries, which the solver does not move, meet an image ("Images through a link").
+
+**The constraint.** The first body is carried through the link's mapping to where the second is, and the two are held
+apart there. An impulse along the normal on the second is the opposite one, turned back through the link, on the
+first. So momentum is kept as it is between two bodies in one space.
+
+- It has up to four points, each kept in both bodies' own spaces, and one normal. Bodies that touch with several faces
+  have a `LinkContact` for each.
+- Friction acts at each point, held within the friction times the load on that point, as the backend's own contacts have
+  it (Jolt 5.5.0). So a crate that spins flat on another through a link slows as it does in a room.
+- Overlap past the backend's 2 cm is taken out by the position solve, from where the bodies are then.
+- A point starts with the impulse of the last step's point within 1 cm of it on the first body.
+- It is solved after every joint and driven pose (`kFirstLinkContactPriority`), and before the backend's own contacts.
+
+**Finding them.** `LinkContactFinder` runs at the head of `PhysicsWorld::Step` and keeps the contacts from step to step;
+`DetectLinkContacts` (`LinkContactDetection.h`) says where two bodies touch. It works on the bodies
+`BodiesAtApertures::BeforeStep` gave to `SetBodiesInOpenings`. Those hold for one step.
+
+1. A body whose bounds over the step come within 2 cm of its opening's plane has those bounds carried through the
+   link. That includes one still in front that will be through by the end of the step.
+2. Everything moving whose own bounds over the step meet them is a candidate, so a still crate is met by what flies at
+   it. The search is as wide as the fastest thing awake goes in the step.
+3. The backend's own shape test finds the faces that touch, from where the bodies stand.
+4. Where it finds nothing and they close by more than those 2 cm, the first is cast at the second, which gives one
+   point where they will meet, the middle of the faces when they meet flat. They may come together by the gap in that
+   step and no further. What they would have bounced by waits for the next step, when they touch.
+
+A cast goes straight, so the tip of a long body that spins fast may be inside another before it is found, as in a
+room.
+
+| The two | Contacts through the link |
+|---|---|
+| One in an opening, the other in none | Where the other is in front of the far end |
+| Both in one end | None: the backend's own hold them apart behind the plane as in front |
+| One in each end | One set, from side A to side B, on both sides of the plane |
+| In openings of two links | Each through its own link, against the part of the other in front |
+
+What touches at the far plane has to be inside the opening. Two crates that rest against the wall beside an opening,
+one at each end, are in one place as the link sees it, and the wall is between them. A resting body may sink 2 cm into
+a wall, so "at the plane" is within 2 cm of it.
+
+**The step after a crossing.** When a body crosses, its contacts change from one kind to the other, and the backend's
+cannot be told what the last ones carried. Whatever is solved with a body that has just crossed gets 30 passes over
+the velocities in that step, not 10, and 4 over the positions, not 2.
+
+**The rest is as for any contact.** Channels, excluded pairs and the contact predicate decide what meets. A pair
+begins, persists and ends once, also while it changes kind. `EstimatedImpulse` is here the impulse the solver applied,
+since the backend's estimate takes both bodies to be in one space. The place and the normal are where they touch: past
+the far end, or for two in the two ends that touch before the near one, there. `PhysicsWorld::LinkContactCount` counts
+the patches, and `world.links.traversal` prints it.
+
+**Capacity.** There is no limit but memory on contacts through links. They are not among the backend's
+`MaxContactConstraints`.
+
+What it leaves out is in `docs/deferred.md`, "Contacts a link does not make".
+
+**Cost.** With nothing in an opening it is two empty checks: no search and no allocation. Otherwise it is one box
+query for each body that reaches a plane, one pass over the awake bodies for the fastest, and a shape test for each
+candidate. The whole of `PhysicsWorld::Step`, optimized, for crates that reach through one door, each pressed against
+a crate of its own at the far end or with that one 0.8 m clear:
+
+| Pairs | Clear, ms | Touching, ms |
+|---|---|---|
+| none | 0.0011 | 0.0011 |
+| 1 | 0.0031 | 0.0056 |
+| 20 | 0.015 | 0.065 |
+
+So a contact through a link costs about 2.5 microseconds a step. Each figure is the fastest median of five runs on one
+pinned core, on a machine busy with builds; the slowest were 1.8 times as long.
+`docs/physics/benchmarks/link-contacts.json` is one run of `BodyCrossingBench.Generate` (`docs/zone/links.md`,
+"Bodies").
+
+## Images through a link
+
+A character and a query look for bodies in one place, so a body that reaches behind its opening has an image where the
+link puts it (`engine/src/physics/LinkImages.h`): a kinematic body with the same shape, channels and entity. It is in an
+object layer of its own, `LinkImage`, that nothing but characters and queries meets. The solver, sensors and the wheels
+of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out.
+
+**When there is one.** At the end of each step, for each body of `SetBodiesInOpenings` whose bounds reach behind its
+opening. It is moved whenever its body is, and removed when the body no longer reaches through or goes. A body that
+crosses gets a new image on the side it left (`PhysicsWorld::BodyCameThrough`), before anything moves or looks again.
+
+**What is there.** The half of a body behind its own opening is on the other side of the link, and so is the half of an
+image behind the far end. `OpeningThatCuts` (`StaticCollisionFilter.h`) gives the plane, and each asks in its own way:
+
+- **A character** meets a body or an image unless its own centre is behind that plane. So it never meets both halves
+  from one side, and one behind a wall walks where the half would be.
+- **A ray** passes over a hit behind the plane, before it can hide what is farther on. One that comes from behind the
+  plane is cast on from where it passes the plane, and may strike the half in front there.
+- **A sweep** that first touches a body behind the plane is cast again at a box around the part in front, so a wide one
+  still meets that part. The box is square to the opening, so a tilted body may be met a little early.
+- **An overlap** that touches a body behind the plane also counts when the two overlap in front of it. That is judged
+  by the same kind of box around the part of each in front.
+- A query that stands in the same opening, because its source names the same set, meets the body on both sides.
+
+A hit on an image names the body's entity and surface. The place and the normal are where it was struck.
+`RaycastHit::SticksOutOf` names the end of the link it sticks out of, for whoever then has to find the body.
+
+**Pushing it.** An image has no velocity and never wakes. `LinkImageContacts`, a listener on the character, answers for
+it: the character feels the body's velocity turned through the link, so it rides the body and is pushed by it, and its
+push and its weight go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
+within the character's strength, once for each part it touches in a move.
+
+**Capacity.** An image is one of the backend's `MaxBodies`. With none left the body has no image, so characters and
+queries pass its far half, and each step that lacks one counts in `GetCapacityFailures`.
+
+**Cost.** With nothing behind an opening there is no image, no search and no listener. Otherwise a step moves each image,
+which adds about a quarter of a microsecond for each. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
+table above, with images and with them taken out:
+
+| Pairs | Clear, without | Clear, with | Touching, without | Touching, with |
+|---|---|---|---|---|
+| none | 0.0010 | 0.0010 | 0.0010 | 0.0010 |
+| 1 | 0.0028 | 0.0030 | 0.0060 | 0.0062 |
+| 20 | 0.013 | 0.018 | 0.075 | 0.080 |
+
+Each figure is in ms, the fastest median of five runs on one pinned core; the slowest were within 3%. They were taken in
+one sitting, so they compare with each other and not with the table above. `docs/physics/benchmarks/link-images.json` is
+one of the runs with images. A query pays more while any body has an image: a ray then takes the backend's collector and
+not its single-hit cast, which was not measured.
 
 ## Collision channels
 
