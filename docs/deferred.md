@@ -2190,16 +2190,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Two crossings missed in one correction
 
 - **What:** a client that missed two crossings is corrected through both between two ticks. Its body is drawn at the
-  old place until the next one, one serial behind the newest, so `ViewRighting` takes it to be past the first.
-  `IsDrawnBeforeTiltingCrossing` asks only about the newest.
-- **What a player sees:** nothing when no frame is drawn between the correction and the next tick. When one is:
-  - a link that tilts them, then any: that frame shows the old place turned by what the first link tilted them by,
-    and the view comes upright from a little further off than it should;
-  - any link that turns them, one that carries gravity among them, then one that tilts them: the view comes upright from an angle
-    out by the first link's turn. With one onto a wall first, measured, it began 132 degrees off where the second alone leaves
-    18. It ends right, 0.3 s later.
-
-  Which of them carried gravity is told (`RelocationTurns::KeptStanding`), so that is never what goes wrong.
+  old place until the next one, and `IsDrawnBeforeTiltingCrossing` asks only about the newest. After a link that tilts
+  them and then one that does not, a first-person camera does not hold its pitch.
+- **What a player sees:** nothing when no frame is drawn between the correction and the next tick, and nothing wrong from
+  that tick on. A frame drawn between them shows the old place pitched by what the first link turned the look's pitch
+  by: much from an opening in a floor, nothing from one in a wall.
+  `CameraRighting.WaitingAfterATiltAndThenAnOrdinaryLinkTheOldPlaceIsSeenPitchedByTheTilt` holds it to that.
 - **Where:** `SampleAt` (`engine/src/world/transform/PresentationPose.cpp`), which knows a drawn pose is
   before the latest jump and not how many jumps it is before. `WorldTransformHistory` would have to
   keep the serial it was last captured under, which `PutBackLive` (`PawnStateReplay.cpp`) knows where it asks for the snap.

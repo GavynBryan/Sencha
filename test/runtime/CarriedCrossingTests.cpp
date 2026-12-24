@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <numbers>
 #include <vector>
 
 using namespace tilted_link_traveller;
@@ -22,12 +23,13 @@ namespace
 {
 constexpr double kAlphas[] = { 0.0, 0.1, 0.25, 0.4, 0.5, 0.65, 0.8, 0.95 };
 constexpr float kStartsInFront = 0.63f;
-// A stored frame is put on a world axis from up to 0.26 degrees off it, and nothing more may show.
-constexpr float kSnapRadians = 4.6e-3f;
+// A stored frame is put on a world axis from up to 0.25 degrees off it, and nothing more may show.
+constexpr float kSnapRadians = 4.5e-3f;
 constexpr float kRoundingRadians = 1.0e-3f;
 // How far past the exit's plane a centre is put at least, which every link moves it on by.
 constexpr float kPutPastThePlane = ApertureTolerance::ExitSeparation + 2.0e-3f;
 const Vec2d kStick(0.3, 0.8);
+// Yaw and pitch: a little up and far up, and down to nearly the ground, none past where a look stops.
 constexpr AimAngles kAimsCarried[] = { { 0.1f, 0.05f }, { 2.1f, 0.5f }, { -1.0f, -0.9f }, { 0.8f, -1.3f } };
 
 Passage Carrying(Passage passage)
@@ -45,7 +47,8 @@ std::vector<TurnedUp> FramesStoodIn()
     return frames;
 }
 
-// The last leans by a hair that storing a frame takes off.
+// The tilted ones, a doorway, a doorway lying on its side, and one that lies so but for a hair that storing a frame
+// takes off.
 std::vector<Passage> EveryPassage()
 {
     std::vector<Passage> passages = Tilted();
@@ -55,11 +58,27 @@ std::vector<Passage> EveryPassage()
     return passages;
 }
 
-GravityFrame FrameDrawnIn(Traveller& traveller, const GravityFrame& before, double alpha)
+// A traveller's gravity and serial before a tick, which they are drawn in until the moment in it they crossed.
+struct BeforeATick
 {
-    const bool past = PresentationSampleOf(traveller.Entities(), traveller.Pawn, alpha).Serial != 0;
-    return past ? traveller.Frame() : before;
-}
+    explicit BeforeATick(Traveller& traveller)
+        : Frame(traveller.Frame())
+        , Serial(traveller.Serial())
+    {
+    }
+
+    [[nodiscard]] GravityFrame FrameDrawnIn(Traveller& traveller, double alpha) const
+    {
+        const bool past = PresentationSampleOf(traveller.Entities(), traveller.Pawn, alpha).Serial != Serial;
+        return past ? traveller.Frame() : Frame;
+    }
+
+    GravityFrame Frame;
+    std::uint32_t Serial;
+};
+
+// A view is righted from the last frame drawn before a crossing, so there has to be one.
+void DrawAFrameBeforeTheCrossing(Traveller& traveller) { (void)traveller.Draw(1.0); }
 } // namespace
 
 TEST(CarriedCrossing, NothingTheTravellerMeasuresInTheirOwnAxesChanges)
@@ -115,6 +134,7 @@ TEST(CarriedCrossing, NoFrameDrawnShowsAStepATurnOrALean)
                     + UpOf(before) * kEyeHeight;
                 for (int tick = 0; tick < 40; ++tick)
                 {
+                    const BeforeATick beforeTick(traveller);
                     traveller.Tick();
                     for (const double alpha : kAlphas)
                     {
@@ -125,7 +145,7 @@ TEST(CarriedCrossing, NoFrameDrawnShowsAStepATurnOrALean)
                         ASSERT_TRUE(traveller.Lean().IsSettled());
                         ASSERT_FALSE(HasLean(traveller.Entities(), traveller.Pawn));
 
-                        const GravityFrame drawnIn = FrameDrawnIn(traveller, before, alpha);
+                        const GravityFrame drawnIn = beforeTick.FrameDrawnIn(traveller, alpha);
                         const Transform3f body = PresentationPoseOf(traveller.Entities(), traveller.Pawn, alpha);
                         ASSERT_LT(AngleBetween(body.Rotation, StandingRotation(drawnIn, aim.Yaw)), kRoundingRadians);
 
@@ -242,8 +262,7 @@ std::vector<Seen> RightedAnd(Then then, const Passage& first, const AimAngles& a
     std::vector<Seen> seen;
     for (int tick = 0; tick < 24; ++tick)
     {
-        const GravityFrame before = traveller.Frame();
-        const std::uint32_t serialBefore = traveller.Serial();
+        const BeforeATick beforeTick(traveller);
         if (tick == 5 && then == Then::ToldItWasCarriedOn)
             ReconcileThroughWithAim(traveller, kOntoAWall, kOntoAWall.Rotation, LinkGravity::Carried);
         if (tick == 5 && then == Then::CarriedOn)
@@ -251,17 +270,13 @@ std::vector<Seen> RightedAnd(Then then, const Passage& first, const AimAngles& a
         else
             traveller.Tick([](const Vec3d&, const Vec3d&) {});
         for (const double alpha : kAlphas)
-        {
-            const bool drawnBefore =
-                PresentationSampleOf(traveller.Entities(), traveller.Pawn, alpha).Serial == serialBefore;
-            seen.push_back(SeenNow(traveller, drawnBefore ? before : traveller.Frame(), alpha));
-        }
+            seen.push_back(SeenNow(traveller, beforeTick.FrameDrawnIn(traveller, alpha), alpha));
     }
     return seen;
 }
 } // namespace
 
-TEST(CarriedCrossing, CarriedOnBeforeTheyAreUprightTheyGoOnComingUprightAsIfNothingHappened)
+TEST(CarriedCrossing, CarriedOnWhileRightingTheyGoOnAsIfNothingHappened)
 {
     for (const Passage& first : TiltedShortOfAHalfTurn())
         for (const AimAngles& aim : kAimsCarried)
@@ -280,7 +295,7 @@ TEST(CarriedCrossing, CarriedOnBeforeTheyAreUprightTheyGoOnComingUprightAsIfNoth
 }
 
 // The body stands at once after a correction, as it does after any; the view goes on.
-TEST(CarriedCrossing, ToldTheyWereCarriedOnBeforeTheyAreUprightTheirViewGoesOnComingUprightAsBefore)
+TEST(CarriedCrossing, ToldTheyWereCarriedOnWhileRightingTheirViewGoesOnAsBefore)
 {
     for (const Passage& first : TiltedShortOfAHalfTurn())
         for (const AimAngles& aim : kAimsCarried)
@@ -313,7 +328,7 @@ TEST(CarriedCrossing, AnOrdinaryLinkJustAfterOneThatCarriedRightsThemAlongTheirN
             else
                 traveller.Tick();
             const GravityFrame frame = traveller.Frame();
-            (void)SeenNow(traveller, frame, 1.0);
+            DrawAFrameBeforeTheCrossing(traveller);
             traveller.TickThrough({ tilts.Position, carriedFirst ? tiltsOnTheWall : tilts.Rotation, Vec3d::One() }, 0.0f);
             std::vector<Seen> seen;
             for (int tick = 0; tick < 24; ++tick)
@@ -345,13 +360,16 @@ struct ToldOf
     LinkGravity Gravity = LinkGravity::Preserved;
 };
 
-std::vector<Seen> SeenAfterBeingTold(const std::vector<ToldOf>& crossings, const AimAngles& aim)
+// `drawnWaiting` frames are drawn after the correction and before the tick that draws the body past it.
+std::vector<Seen> SeenAfterBeingTold(const std::vector<ToldOf>& crossings, const AimAngles& aim, int drawnWaiting = 0)
 {
     Traveller traveller(WallToWall(), aim, 30.0f);
     traveller.Tick();
-    (void)traveller.Draw(1.0);
+    DrawAFrameBeforeTheCrossing(traveller);
     for (const ToldOf& told : crossings)
         ReconcileThroughWithAim(traveller, told.Mapping, told.Mapping.Rotation, told.Gravity);
+    for (int frame = 0; frame < drawnWaiting; ++frame)
+        (void)traveller.Draw(1.0);
     std::vector<Seen> seen;
     for (int tick = 0; tick < 24; ++tick)
     {
@@ -378,7 +396,7 @@ TEST(CarriedCrossing, OnlyToldOfItTheViewStillTurnsNothing)
 }
 
 // Told of both at once: the second must not hide how the first left them.
-TEST(CarriedCrossing, ToldOfAnOrdinaryLinkAndOneThatCarriesTheViewRightsAsFromTheFirstAlone)
+TEST(CarriedCrossing, ToldOfATiltAndThenACarryTheViewRightsAsFromTheTilt)
 {
     const Transform3f tilts{ Vec3d(5.0f, 0.0f, 0.0f), Quatf::FromPitchYawRollDegrees({ 70.0f, 30.0f, 0.0f }), Vec3d::One() };
     const Transform3f onwards{ Vec3d(0.0f, 0.0f, 3.0f), Quatf::Identity(), Vec3d::One() };
@@ -395,6 +413,76 @@ TEST(CarriedCrossing, ToldOfAnOrdinaryLinkAndOneThatCarriesTheViewRightsAsFromTh
             ASSERT_FALSE(HasFailure());
         }
     }
+}
+
+// Between the correction and the next tick the body is drawn where it was, one serial behind the newest of the two.
+TEST(CarriedCrossing, AFrameDrawnBetweenBeingToldAndTheNextTickChangesNothingAfterIt)
+{
+    const Transform3f tilts{ Vec3d(5.0f, 0.0f, 0.0f), Quatf::FromPitchYawRollDegrees({ 70.0f, 30.0f, 0.0f }), Vec3d::One() };
+    const ToldOf carries{ kOntoAWall, LinkGravity::Carried };
+    for (const std::vector<ToldOf>& crossings : { std::vector<ToldOf>{ carries, { tilts } }, { { tilts }, carries } })
+        for (const AimAngles& aim : kAimsCarried)
+            for (const int drawnWaiting : { 1, 3 })
+            {
+                SCOPED_TRACE(::testing::Message() << "yaw " << aim.Yaw << ", pitch " << aim.Pitch << ", " << drawnWaiting
+                                                  << (crossings.front().Gravity == LinkGravity::Carried ? " carried first" : " tilted first"));
+                const std::vector<Seen> none = SeenAfterBeingTold(crossings, aim);
+                const std::vector<Seen> some = SeenAfterBeingTold(crossings, aim, drawnWaiting);
+                ASSERT_GT(AngleBetween(none.front().View, none.back().View), 0.3f);
+                for (std::size_t frame = 0; frame < none.size(); ++frame)
+                {
+                    SCOPED_TRACE(frame);
+                    ExpectSeenAlike(some[frame], none[frame]);
+                    ASSERT_FALSE(HasFailure());
+                }
+            }
+}
+
+namespace
+{
+// A frame turned `yaw` about the up of `onto` and leaned `leanDegrees` off it, `towards` being which way round.
+Quatf LeaningOff(const Quatf& onto, float yaw, float towards, double leanDegrees)
+{
+    const Vec3d axis = Quatf::FromAxisAngle(Vec3d::Up(), towards).RotateVector(Vec3d::Right());
+    const Quatf lean = Quatf::FromAxisAngle(axis, static_cast<float>(leanDegrees * std::numbers::pi / 180.0));
+    return onto * lean * Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+}
+} // namespace
+
+// A stored frame snaps to a world axis and the body turns with it, by as much as a link may tilt someone and still
+// need no righting. The two are measured apart, so at the edge rounding must not come between them.
+TEST(CarriedCrossing, NoLinkHungWhereTheSnapStopsLeavesABodyToRight)
+{
+    Traveller traveller(WallToWall(), {}, 30.0f);
+    World& world = traveller.Entities();
+    world.AddComponent(traveller.Pawn, RelocationTurns{});
+    int snapped = 0;
+    int kept = 0;
+    int needRighting = 0;
+    for (const TurnedUp& stands : FramesStoodIn())
+        for (const TurnedUp& onto : FramesStoodIn())
+            for (const float yaw : { 0.0f, 0.7f, 2.3f, -1.571f })
+                for (const float towards : { 0.0f, 0.4f, 1.571f, 2.9f, 4.4f })
+                    for (int step = 0; step <= 60; ++step)
+                    {
+                        ASSERT_TRUE(SetGravityFrame(world, traveller.Pawn, stands.Rotation, { "test" }));
+                        const GravityFrame before = traveller.Frame();
+                        const Quatf after = LeaningOff(onto.Rotation, yaw, towards, 0.2400 + step * 0.0005);
+                        const Quatf mapping = (after * before.Rotation.Conjugate()).Normalized();
+                        ASSERT_EQ(RelocateEntity(world, traveller.Pawn,
+                                                 { .Mapping = { Vec3d::Zero(), mapping, Vec3d::One() },
+                                                   .GravityCarriedBy = GravityFrameCause{ .Name = "test" } })
+                                      .Outcome,
+                                  RelocationOutcome::Relocated);
+                        const RelocationTurns& turns = *std::as_const(world).TryGet<RelocationTurns>(traveller.Pawn);
+                        needRighting += TurnRecordAt(turns, traveller.Serial())->NeedsRighting ? 1 : 0;
+                        const bool isSnapped = AngleBetween(traveller.Frame().Rotation, after) > 2.0e-3f;
+                        (isSnapped ? snapped : kept) += 1;
+                        ClearFrameRelocations(world);
+                    }
+    EXPECT_EQ(needRighting, 0) << "of " << snapped + kept;
+    EXPECT_GT(snapped, 1000) << "the sweep begins where a frame is snapped";
+    EXPECT_GT(kept, 1000) << "and ends where it is not";
 }
 
 // Whatever order a World's rules were registered in, each member's own axes turn once.

@@ -265,8 +265,10 @@ camera logged once when a run of such frames starts and once when it ends
   with the last it followed. A crossing recorded in
   `FrameRelocations` is read from its record, and counted from the moment in the tick it
   happened, so the curve is the same at any frame rate. One a client had not predicted has
-  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`), and the count starts
-  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial. For a rig another
+  no record: the turn comes from the owner's `RelocationTurns` (`TurnRecordAt`), and the count starts
+  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial. Until the tick after the
+  correction the rig is drawn where it was, however many crossings it was told of, so none of them starts before then.
+  For a rig another
   machine moves both come from the frame's `MirroredCrossing`, counted from the tick that first draws it past.
   Of several crossings in one frame, each starts from the rotation the one before left the rig at.
   A crossing told of does not say what that was: an upright link turned the rig as it turned the

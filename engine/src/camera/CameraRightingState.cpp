@@ -20,6 +20,14 @@ std::optional<RelocationTurnRecord> TurnRecordToldOf(const World& world, EntityI
     return turns != nullptr ? TurnRecordAt(*turns, serial) : std::nullopt;
 }
 
+// Such a rig is drawn where it was before every crossing it was told of since its last tick, though all but the newest
+// count as passed in the serial it is drawn after.
+bool WaitsToSnapPastWhatItWasTold(const World& world, EntityId rig)
+{
+    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(rig);
+    return history != nullptr && history->State == HistoryState::SnappingCounted;
+}
+
 // How the crossing told of as `serial`, which the view is righted after, stood the rig up: from there the links told
 // of next that need no righting turn it to where the frame's next recorded crossing found it, or to where it is drawn.
 Quatf RigRotationStoodUpBy(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
@@ -166,13 +174,14 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         return;
     }
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    const bool waitsToSnap = WaitsToSnapPastWhatItWasTold(world, Rig);
     // Each crossing takes the rig up from where the one before left it.
     Quatf rigRotation = LastPlace.RigRotation;
     while (FollowedSerial != serial)
     {
         const std::uint32_t next = FollowedSerial + 1;
         const FrameRelocation* record = relocations != nullptr ? relocations->Find(Rig, next) : nullptr;
-        const bool drawnPast = !SerialBefore(view.Serial, next);
+        const bool drawnPast = !waitsToSnap && !SerialBefore(view.Serial, next);
         if (record == nullptr && !drawnPast)
             return;
         const std::optional<TimedCrossing> crossed =
