@@ -156,21 +156,24 @@ struct DecalMarkScene
         return all;
     }
 
-    // Extracts one frame, and begins it when the window gives it an image to draw to.
-    void Frame(bool hasImage = true)
+    // Extracts one frame while the window has no image to draw to, so none begins.
+    void FrameWithoutImage()
     {
-        const std::uint64_t retiredThrough =
-            Begun + 2 > FramesInFlight ? std::max(Retired, Begun + 2 - FramesInFlight) : Retired;
-        Retired = hasImage ? retiredThrough : Retired;
-        while (!UnderWay.empty() && UnderWay.front().Number < Retired)
-            UnderWay.pop_front();
         Marks.Update(Around(), Seconds, { .Current = Begun, .RetiredThrough = Retired });
         for (const DecalSlotWrite& write : Marks.NewPieces())
             for (const FrameUnderWay& frame : UnderWay)
                 EXPECT_FALSE(std::ranges::count(frame.Slots, write.Slot) > 0)
                     << "slot " << write.Slot << " is written while frame " << frame.Number << " draws from it";
-        if (!hasImage)
-            return;
+    }
+
+    // Waits for the oldest frame when all are under way, as the renderer does, then extracts one and begins it.
+    void Frame()
+    {
+        if (Begun + 2 > FramesInFlight)
+            Retired = std::max(Retired, Begun + 2 - FramesInFlight);
+        while (!UnderWay.empty() && UnderWay.front().Number < Retired)
+            UnderWay.pop_front();
+        FrameWithoutImage();
         FrameUnderWay frame{ .Number = ++Begun, .Slots = {} };
         for (const DecalMarkDraw& draw : Drawn())
             frame.Slots.push_back(draw.Slot);

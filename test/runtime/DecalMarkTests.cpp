@@ -404,7 +404,7 @@ TEST_P(DecalMarkLimits, FramesWithNoImageMakeNewOnesWaitAndLoseNone)
     {
         for (int mark = 0; mark < 20; ++mark)
             left += scene.Marks.Leave(scene.HoleAt(DecalMarkScene::Apart(left % 700))) ? 1u : 0u;
-        scene.Frame(false);
+        scene.FrameWithoutImage();
         landed += scene.Marks.LastUpdate().Landed;
     }
     EXPECT_EQ(scene.Marks.LastUpdate().Landed, 0u) << "no slot is left";
