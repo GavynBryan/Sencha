@@ -5,6 +5,7 @@
 #include "input/InputActionSetAuthoring.h"
 #include "input/InputProfileAuthoring.h"
 #include "properties/PropertyTree.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>

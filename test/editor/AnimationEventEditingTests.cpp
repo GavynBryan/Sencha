@@ -9,6 +9,7 @@
 #include "EditorDocumentsFixture.h"
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "authoring/AnimationRigDocumentEdits.h"
+#include "../support/LooseContent.h"
 
 #include "AnimationAuthoringSteps.h"
 
@@ -92,7 +93,7 @@ namespace
                 "recorders": [ "test.footstep" ] })");
 
             Assets = std::make_unique<RuntimeAssets>(Logging, Serializers);
-            EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+            EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                 .Type = AssetType::AnimationClip,
                 .SourceKind = AssetSourceKind::Procedural,
                 .Path = std::string(kClip),

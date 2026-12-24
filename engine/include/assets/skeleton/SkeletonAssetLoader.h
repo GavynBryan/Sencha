@@ -1,6 +1,8 @@
 #pragma once
 
 #include <anim/SkeletonHandle.h>
+#include <assets/skeleton/SkeletonSerializer.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 
@@ -18,6 +20,8 @@ class SkeletonCache;
 class SkeletonAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kSskelFormatVersion);
+
     SkeletonAssetLoader(LoggingProvider& logging, SkeletonCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,

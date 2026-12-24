@@ -1,5 +1,6 @@
 #include <assets/cook/UiPackageCook.h>
 
+#include <core/io/FileBytes.h>
 #include <core/assets/AssetPath.h>
 #include <assets/cook/CookFingerprint.h>
 #include <assets/cook/UiSourceScan.h>
@@ -50,11 +51,6 @@ std::string ResolveAgainst(std::string_view referrerRelPath, std::string_view re
         ? std::filesystem::path(reference)
         : std::filesystem::path(directory) / std::filesystem::path(reference);
     return combined.lexically_normal().generic_string();
-}
-
-std::string TextOf(std::span<const std::byte> bytes)
-{
-    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
 } // namespace
@@ -121,7 +117,7 @@ std::optional<std::string> ExpandIncludes(std::string_view text, const std::stri
         }
         if (std::ranges::find(read, resolved) == read.end())
             read.push_back(resolved);
-        std::string part = TextOf(bytes);
+        std::string part(BytesAsText(bytes));
         for (const auto& [name, value] : *attributes)
             for (std::size_t named = part.find("${" + name + "}"); named != std::string::npos;
                  named = part.find("${" + name + "}", named + value.size()))
@@ -162,7 +158,7 @@ ImportResult UiPackageImporter::Import(const ImportInput& input, ICookOutputWrit
     std::vector<std::string> additionalSources;
     std::string includeError;
     const std::optional<std::string> expanded =
-        ExpandIncludes(TextOf(input.Bytes), rootRelPath, input.Sources, additionalSources, 0, includeError);
+        ExpandIncludes(BytesAsText(input.Bytes), rootRelPath, input.Sources, additionalSources, 0, includeError);
     if (!expanded.has_value())
         return ImportResult{ .Error = "ui package import: " + includeError };
     const std::string& rootText = *expanded;
@@ -254,7 +250,7 @@ ImportResult UiPackageImporter::Import(const ImportInput& input, ICookOutputWrit
         // recook this document.
         additionalSources.push_back(resolved);
 
-        const std::string sheetText = TextOf(sheetBytes);
+        const std::string sheetText(BytesAsText(sheetBytes));
 
         UiSourceReferences nested;
         ScanUiSource(sheetText, UiBlobKind::StyleSheet, resolved, nested);

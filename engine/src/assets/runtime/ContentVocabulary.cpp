@@ -6,7 +6,6 @@
 #include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityRegistry.h>
 #include <abilities/CuePresentationLibrary.h>
-#include <assets/data/DataAssetSubtype.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <attributes/AttributeDeclarations.h>
 #include <attributes/AttributeRegistry.h>
@@ -48,20 +47,18 @@ struct ContentDefinitionLeases
     std::vector<std::vector<Entry>> Held;
 };
 
-// Every concrete data asset by the subtype it declares, each sorted. One read of
-// every data asset serves every kind a declaration asks for.
+// Every concrete data asset by the subtype it declares, each sorted.
 class ConcreteDataPaths
 {
 public:
-    explicit ConcreteDataPaths(RuntimeAssets& assets)
+    explicit ConcreteDataPaths(const RuntimeAssets& assets)
     {
         for (const auto& [path, record] : assets.Registry.Records())
         {
             if (record.Type != AssetType::Data)
                 continue;
-            const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(record);
-            if (!peek.Abstract && !peek.Subtype.empty())
-                BySubtype[peek.Subtype].push_back(path);
+            if (!record.Data.Abstract && !record.Data.Subtype.empty())
+                BySubtype[record.Data.Subtype].push_back(path);
         }
         for (auto& [subtype, paths] : BySubtype)
             std::ranges::sort(paths);

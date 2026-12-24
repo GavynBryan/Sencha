@@ -2,6 +2,7 @@
 
 #include "data/DataAssetFiles.h"
 
+#include <assets/cook/AssetFiles.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonFormat.h>

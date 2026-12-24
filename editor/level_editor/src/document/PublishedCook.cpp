@@ -4,6 +4,7 @@
 #include "DocumentCookPaths.h"
 #include "EditorDocument.h"
 
+#include <assets/cook/AssetFiles.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetPath.h>
@@ -86,6 +87,24 @@ void AssignRecordedId(const ContentRootPaths& root, RuntimeAssets& assets, const
         for (const CookedArtifact& artifact : entry.Artifacts)
             if (artifact.Path == path)
                 (void)assets.Registry.AssignIdFromMount(path, artifact.Id, assets.Registry.MountHolding(root.Authored));
+}
+
+// A file a cook wrote, as the stack reads it from now on: registered by its
+// location when it is new, and replaced in place where the stack holds it already.
+void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file)
+{
+    std::error_code ec;
+    const std::filesystem::path relative = std::filesystem::relative(file, root.Cooked, ec);
+    if (ec || relative.empty())
+        return; // the cache went away under the cook: nothing to resolve
+    const std::string path = AssetPathOf(relative.generic_string());
+    (void)RegisterAssetFile(path, file, assets.Registry, assets.Assets.Kinds());
+    const AssetRecord* record = assets.Registry.FindByPath(path);
+    if (record == nullptr || record->Mount != assets.Registry.MountHolding(root.Authored)
+        || !assets.Assets.IsResident(path, record->Type))
+        return; // nothing holds what this file says
+    if (IAssetStager* stager = assets.Assets.LoaderFor(record->Type); stager != nullptr)
+        (void)assets.Assets.Reload(stager->LoadStaged(*record, *assets.Assets.CatalogSnapshot()));
 }
 } // namespace
 

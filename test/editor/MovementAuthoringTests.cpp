@@ -4,6 +4,7 @@
 #include "documents/DocumentSourceSet.h"
 #include "movement/MovementProfileAuthoring.h"
 #include "properties/PropertyTree.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>

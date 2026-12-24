@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "../support/CookedContent.h"
 
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
@@ -66,12 +67,8 @@ namespace
                       "<body><div id=\"box\"/></body></rml>");
             WriteText(Root / "ui" / "a.rcss", "#box { display: block; width: 10px; height: 10px; }");
 
-            // Cooked into this stack, the way a content root is mounted.
-            const ContentRootPaths paths = ResolveContentRoot(Root.generic_string());
-            ScanContentRoot(paths, Assets);
             ContentImporterSet importers;
-            (void)ImportAssetsOnDemand(Root.generic_string(), importers.Registry(), Assets.Registry, Logging);
-            RegisterCookedContent(paths, Assets);
+            (void)ImportAndMount(Root.generic_string(), importers.Registry(), Assets.Registry, Logging);
             Package = Assets.Assets.LoadLease("asset://ui/a.rml", AssetType::UiPackage);
         }
         ~Fixture()

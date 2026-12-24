@@ -2,7 +2,7 @@
 
 #include <core/assets/AssetCatalog.h>
 #include <core/assets/AssetId.h>
-#include <core/assets/AssetPath.h> // re-exports IsValidAssetPath for registry callers
+#include <core/assets/AssetPath.h> // IsValidAssetPath, for registry callers
 #include <core/assets/AssetRecord.h>
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
@@ -16,8 +16,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-
-class AssetKindRegistry;
 
 class AssetRegistry
 {
@@ -36,7 +34,10 @@ public:
     // False when the record is malformed, its mount already holds its path, an
     // asset of another kind stands there, or its id is another mount's asset's.
     bool Register(const AssetRecord& record);
-    bool RegisterOrVerify(const AssetRecord& record);
+    // Register, or bring the record its mount already has at the path up to date with
+    // `record`: content, hash, data header, and the id when `record` states one. False
+    // too when only that id was refused.
+    bool RegisterOrUpdate(const AssetRecord& record);
 
     // Drops a record and reads what it replaced again; the holders left go by the
     // earliest of them. A path no mount holds keeps answering by the id it had
@@ -73,7 +74,7 @@ public:
     [[nodiscard]] AssetRef Current(AssetRef ref) const;
     [[nodiscard]] bool Contains(std::string_view path) const;
 
-    // Changes whenever a record is added, dropped or rebound to another id.
+    // Changes whenever a record is added, dropped, updated or rebound to another id.
     [[nodiscard]] std::uint64_t Revision() const { return Revision_; }
 
     // Read-only enumeration of every registered record (keyed by virtual path).
@@ -82,10 +83,6 @@ public:
     [[nodiscard]] const std::unordered_map<std::string, AssetRecord>& Records() const { return Catalog.Records(); }
 
 private:
-    friend bool ScanAssetsDirectory(std::string_view rootDirectory,
-                                    AssetRegistry& registry,
-                                    const AssetKindRegistry& kinds);
-
     [[nodiscard]] bool IsRegistrable(const AssetRecord& record) const;
     void MoveToOverriddenPath(AssetRecord& record) const;
     bool Place(AssetRecord record);
@@ -96,6 +93,7 @@ private:
     // Makes `read` and all it replaced go by `id`.
     bool BindId(AssetRecord& read, AssetId id);
     [[nodiscard]] const AssetRecord& EarliestHolder(const AssetRecord& read) const;
+    [[nodiscard]] AssetRecord* HeldBy(std::string_view path, ContentMountId mount);
     void Changed();
 
     Logger& Log;
@@ -104,37 +102,3 @@ private:
     mutable std::shared_ptr<const AssetCatalog> Snapshot;
     std::uint64_t Revision_ = 0;
 };
-
-// IsValidAssetPath lives in <core/assets/AssetPath.h> (included above) so
-// low-level data validators can use it without depending on this header.
-
-// Registers one file as the scan would: by its extension's kind, under the id it
-// states, in the mount that holds it. False when no kind claims it or the
-// registry refuses it.
-bool RegisterAssetFile(std::string_view assetPath,
-                       const std::filesystem::path& file,
-                       AssetRegistry& registry,
-                       const AssetKindRegistry& kinds);
-
-// Registers every file under `rootDirectory` whose extension a registered kind
-// claims. `kinds` is the only extension table: a kind that is scanned but not
-// loadable (Scene) still registers its extension, so classification and
-// loadability stay separate questions.
-bool ScanAssetsDirectory(std::string_view rootDirectory,
-                         AssetRegistry& registry,
-                         const AssetKindRegistry& kinds);
-
-// Registers the artifacts <assetsRoot>/.cooked/index.json lists under their
-// virtual paths and ids, which physical layout cannot express (asset://x.png
-// serves .stex bytes). Skips paths the root's mount has; returns how many it added.
-int RegisterCookedAssets(std::string_view assetsRoot, AssetRegistry& registry);
-
-// Name of the cooked-asset cache directory under an assets root
-// (docs/assets/pipeline.md, Decision B). The directory scanner skips it —
-// cooked artifacts are registered by the import-on-demand driver under
-// their intended virtual paths, never discovered by extension.
-inline constexpr std::string_view kCookedCacheDirName = ".cooked";
-
-// A folder whose name begins with a dot holds no content -- the cook's cache,
-// the project's trash, version control -- and no walk over content enters it.
-[[nodiscard]] bool IsHiddenContentFolder(const std::filesystem::path& folder);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <assets/texture/TextureFormat.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 #include <render/TextureHandle.h>
@@ -13,6 +15,8 @@ class TextureCache;
 class TextureAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kStexVersion);
+
     TextureAssetLoader(LoggingProvider& logging, TextureCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,

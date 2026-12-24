@@ -4,6 +4,7 @@
 #include "RoomOfSurfaces.h"
 #include "ShownDecals.h"
 #include "ViewGestureFixture.h"
+#include "../support/LooseContent.h"
 
 #include "authoring/ComponentPropertySource.h"
 #include "document/DecalAuthoring.h"

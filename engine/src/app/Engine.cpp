@@ -1414,9 +1414,7 @@ int Engine::Run(Game& game)
 
     // The content stack, before the game exists as far as content is concerned:
     // OnStart sees a mounted, published stack rather than assembling one. The
-    // game's data-asset subtypes register first, because the scan classifies
-    // .sdata by the subtypes that exist when it runs.
-    // First, so every root mounted after it may replace what it holds.
+    // engine's root is first, so every root mounted after it may replace what it holds.
     if (const std::filesystem::path engineContent = EngineContentRoot(); !engineContent.empty())
         Configuration.Runtime.ContentRoots.insert(Configuration.Runtime.ContentRoots.begin(), engineContent.string());
 

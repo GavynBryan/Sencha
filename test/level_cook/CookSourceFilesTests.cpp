@@ -1,4 +1,6 @@
 #include "LevelWithMeshesFixture.h"
+#include "../support/LooseContent.h"
+#include "../support/CookedContent.h"
 
 #include "../support/QuadGltf.h"
 #include "../support/ScopedEnv.h"
@@ -51,7 +53,7 @@ TEST_F(CookSourceFilesTest, AnImportedMeshIsReadFromTheFileItWasCookedTo)
     WriteText("meshes/pair.gltf",
               QuadGltf(kQuadMeshNoTangents, R"([{"name":"Left","mesh":0},{"name":"Right","mesh":0}])"));
     ContentImporterSet importers;
-    ASSERT_TRUE(ImportAssetsOnDemand(Root.generic_string(), importers.Registry(), Assets.Registry, Logging));
+    ASSERT_TRUE(ImportAndMount(Root.generic_string(), importers.Registry(), Assets.Registry, Logging));
     for (const char* mesh : { "asset://meshes/panel.gltf", "asset://meshes/pair.gltf#Left",
                               "asset://meshes/pair.gltf#Right" })
         PlaceMesh(Transform3f::Identity(), mesh, { kPlain });

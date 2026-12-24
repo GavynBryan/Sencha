@@ -62,8 +62,8 @@ done
 
 CONTENT_DIR="$(cd -- "$CONTENT_DIR" && pwd)"
 [[ -d "$CONTENT_DIR/assets" ]] || { echo "no assets/ under '$CONTENT_DIR'" >&2; exit 1; }
-[[ -d "$CONTENT_DIR/assets/.cooked" ]] || {
-    echo "no assets/.cooked under '$CONTENT_DIR' -- cook the project first" >&2
+[[ -f "$CONTENT_DIR/assets/.cooked/manifest.sidx" ]] || {
+    echo "no assets/.cooked/manifest.sidx under '$CONTENT_DIR' -- cook the project first" >&2
     exit 1
 }
 

@@ -3,6 +3,7 @@
 #include "document/LinkCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
+#include "../support/CookedContent.h"
 
 #include <assets/cook/CookPrune.h>
 #include <assets/cook/CookedCache.h>
@@ -247,8 +248,7 @@ TEST_F(LevelCookTest, ACookedSceneGoesByTheIdItsSourceStates)
     ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    ScanAssetsDirectory((Root / ".cooked").generic_string(), registry, BuiltinAssetKindRegistry());
-    RegisterCookedAssets(Root.generic_string(), registry);
+    (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
 
     const AssetRecord* scene = registry.FindByPath("asset://levels/test.smap");
     ASSERT_NE(scene, nullptr);
@@ -259,21 +259,14 @@ TEST_F(LevelCookTest, ACookedSceneGoesByTheIdItsSourceStates)
     EXPECT_EQ(scene->Id, entries.front()->SourceId);
 }
 
-TEST_F(LevelCookTest, CookedSceneFullyResolvesAgainstScannedRegistry)
+TEST_F(LevelCookTest, EverythingACookedSceneNamesIsMounted)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
     ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
 
-    // The runtime's resolution inputs: scan the authored assets and the cooked
-    // overlay, then bind ids. Scanning .cooked/ as its own root maps each
-    // generated mesh to the exact asset:// path the cook stamped, because
-    // MakeVirtualAssetPath is relative to the scanned root. The authored scan
-    // skips .cooked/ on its own, so the two roots don't collide.
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    ScanAssetsDirectory(Root.generic_string(), registry, BuiltinAssetKindRegistry());
-    ScanAssetsDirectory((Root / ".cooked").generic_string(), registry,
-                        BuiltinAssetKindRegistry());
+    (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
 
     // Every asset the cooked scene depends on must resolve to a registered record
     // going by the id the scene names it by. This is the headless proof that a
@@ -317,7 +310,7 @@ TEST_F(LevelCookTest, ACellALevelNoLongerHasTakesItsMeshWithIt)
 {
     const fs::path level = AuthorTwoBrushLevel();
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    MountContentRoot(ResolveContentRoot(Root), assets);
+    ListAndMount(Root, assets, Logging);
     const DocumentCookResult before = CookDocument(level, Root, 16.0, &Logging, &assets);
     ASSERT_TRUE(before.Success) << before.Error;
     ASSERT_EQ(before.GeneratedMeshPaths.size(), 2u);

@@ -32,6 +32,7 @@
 
 #include <math/spatial/TriangleBvh.h>
 #include <assets/cook/BrushClustering.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/ImportOnDemand.h>
@@ -348,6 +349,11 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         return result;
     }
     DocumentCookResult result = ExecuteDocumentCook(*input.Input, levelName, sourceRel, assetsRoot, logging);
+    if (result.Success && !RefreshContentManifest(assetsRoot, logging.GetLogger<EditorDocument>()))
+    {
+        result.Success = false;
+        result.Error = "CookDocument: the content manifest could not be written";
+    }
     LogCookDiagnostics(logging.GetLogger<EditorDocument>(), levelName, result.Diagnostics);
     return result;
 }

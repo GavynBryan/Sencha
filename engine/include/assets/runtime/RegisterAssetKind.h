@@ -47,6 +47,8 @@ namespace AssetKindDetail
     {
         AssetKindRegistration kind = MakeBuiltinAssetKind(type);
         kind.Stager = &loader;
+        if constexpr (requires { TLoader::kReads; })
+            kind.Reads = TLoader::kReads;
         if (cache == nullptr)
             return kind;
         kind.Store = cache;
@@ -91,7 +93,8 @@ namespace AssetKindDetail
 
 // Attaches a typed loader-and-cache pair as the kind for `type`: the cache is its
 // store, CommitTyped / CommitReload its commit and reload. The stager is wired
-// even without a cache, so a headless host stages what it cannot commit.
+// even without a cache, so a headless host stages what it cannot commit. A loader
+// of a versioned format states which versions it reads as kReads.
 template<typename TLoader, typename TCache>
 void RegisterAssetKind(AssetSystem& assets,
                        AssetType type,
@@ -120,7 +123,9 @@ void RegisterAssetKind(AssetSystem& assets,
 }
 
 // A kind that is found and named as an asset but read by its one consumer, so it has no loader here.
-inline void RegisterScanOnlyAssetKind(AssetSystem& assets, AssetType type)
+inline void RegisterListedAssetKind(AssetSystem& assets, AssetType type, AssetFormatRange reads)
 {
-    AssetKindDetail::Register(assets, MakeBuiltinAssetKind(type));
+    AssetKindRegistration kind = MakeBuiltinAssetKind(type);
+    kind.Reads = reads;
+    AssetKindDetail::Register(assets, std::move(kind));
 }
