@@ -1,0 +1,157 @@
+#pragma once
+
+#include <assets/data/DataAssetHandle.h>
+#include <authored/AuthoredEventDispatcher.h>
+#include <authored/RefusalLog.h>
+#include <ecs/EntityId.h>
+#include <ecs/World.h>
+#include <logic/DormantZones.h>
+#include <logic/graph/LogicGraph.h>
+#include <logic/graph/LogicGraphHistory.h>
+#include <logic/graph/LogicGraphRunner.h>
+#include <logic/graph/LogicGraphStore.h>
+#include <time/SimClock.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+class ConsoleRegistry;
+class EngineSchedule;
+class Logger;
+class LoggingProvider;
+class SystemOrder;
+struct FixedLogicContext;
+struct ZoneResidencyContext;
+
+struct LogicGraphCounters
+{
+    std::uint64_t Steps = 0;
+    // Graphs whose turn came after the tick's steps ran out, and events there was no room to keep.
+    std::uint64_t PutOff = 0;
+    std::uint64_t EventsRefused = 0;
+};
+
+// Runs every LogicGraph in the World, on the authority only, once each tick after the
+// responses and before anything moves. docs/gameplay/logic-graphs.md, "Running".
+class LogicGraphSystem
+{
+public:
+    struct Services
+    {
+        const FixedSimulationLoop& Clock;
+        VerbDispatcher& Verbs;
+        AuthoredEventDispatcher& Events;
+        const AuthoredQueryDispatcher* Queries = nullptr;
+        const AssetRegistry* Assets = nullptr;
+        const DataAssetCache* DataAssets = nullptr;
+    };
+
+    static constexpr std::uint32_t kStepBudget = 4096;
+    static constexpr std::uint32_t kEventCapacity = 256;
+
+    LogicGraphSystem(World& world, const Services& services, Logger& log);
+
+    static void Order(SystemOrder& order);
+    void FixedLogic(FixedLogicContext& ctx);
+    void ZoneResidency(ZoneResidencyContext& ctx);
+    void Shutdown();
+
+    // Steps that run in one tick, over every graph. A graph is never stopped half way: once they
+    // have run, those whose turn has not come run first in the next tick, with their events kept.
+    void SetStepBudget(std::uint32_t steps) { StepBudget = std::max(steps, 1u); }
+    // Events one graph keeps until it runs. Past them a new one is refused, and its announcer told.
+    void SetEventCapacity(std::uint32_t events) { EventCapacity = std::max(events, 1u); }
+    void SetLogRefusals(bool on) { Refusals.SetOn(on); }
+    void RegisterCVars(ConsoleRegistry& console);
+
+    [[nodiscard]] const LogicGraphCounters& Counters() const { return Counts; }
+    [[nodiscard]] const LogicGraphHistory& History() const { return Did; }
+    // Null for an entity that runs none.
+    [[nodiscard]] const LogicGraphRun* RunOf(EntityId entity) const;
+    // What each graph is in the middle of and what it waits for, of `entity` or of all.
+    [[nodiscard]] std::vector<std::string> DescribeWaiting(EntityId entity = {});
+
+private:
+    // One LogicGraph and what runs for it.
+    struct Placed
+    {
+        Placed(EntityId entity, PersistentEntityId identity)
+            : Run(entity, identity)
+        {
+        }
+
+        DataAssetHandle Asset;
+        LogicGraphSettingLists::HandleType Settings;
+        std::shared_ptr<const StoredLogicGraph> Stored;
+        // The compile it was last given.
+        std::uint64_t Revision = 0;
+        std::uint64_t Seed = 0;
+        bool PutOff = false;
+        bool Still = false;
+        LogicGraphRun Run;
+    };
+
+    void Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt);
+    void Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
+               AuthoredEventReceipt& receipt);
+    void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
+    [[nodiscard]] AuthoredEventReadiness ReadinessOf(Placed& placed, const LogicHeardEvent& asked);
+    void CollectListeners(const AuthoredEventAddress& at, PersistentEntityId source, std::vector<Placed*>& out);
+
+    [[nodiscard]] LogicGraphHost HostAt(std::uint64_t tick, double seconds);
+    [[nodiscard]] LogicGraphStore::Host StoreHost() const;
+    // Starts keeping graphs that were placed, and stops those whose component went.
+    void MatchPlacements(const LogicGraphHost& host);
+    void Place(EntityId entity, const LogicGraph& graph);
+    void TakeCompiles(const LogicGraphHost& host);
+    void IndexListeners();
+    void CollectTurns(const StoragePartitionSet& awake);
+    void RunAll(const FixedLogicContext& ctx, const LogicGraphHost& host);
+    void PutOff(Placed& placed, std::uint64_t tick);
+    void StopAll(const LogicGraphHost& host);
+    void KeepRecords();
+    void ReportFailure(const LogicGraphRecord& record);
+    void ReportLosses(std::uint64_t putOffBefore, std::uint64_t refusedBefore);
+
+    World& Entities;
+    Services Host;
+    Logger& Log;
+    LogicGraphStore Store;
+    // In the order they run: by identity, then those with none in entity order.
+    std::vector<std::unique_ptr<Placed>> Graphs;
+    std::unordered_map<EntityId, Placed*, EntityIdHash> ByEntity;
+    // Those that listen for an event elsewhere than at their own entity or slots, by its id.
+    std::unordered_map<AuthoredEventId, std::vector<Placed*>> Elsewhere;
+    std::uint64_t PlacementsSeen = 0;
+    std::uint64_t Unnamed = 0;
+    DormantZones Dormant;
+
+    LogicGraphScratch Scratch;
+    // Its own, since it is asked while a graph is running.
+    LogicGraphScratch Judging;
+    std::vector<EntityId> Holders;
+    std::vector<Placed*> Listening;
+    std::vector<Placed*> Asked;
+    std::vector<Placed*> Turns;
+    LogicGraphHistory Did{ kLogicGraphHistory };
+
+    std::uint32_t StepBudget = kStepBudget;
+    std::uint32_t EventCapacity = kEventCapacity;
+    LogicGraphCounters Counts;
+    // The counts when graphs began to be put off, or events refused; none while neither is.
+    std::optional<std::uint64_t> PutOffSince;
+    std::optional<std::uint64_t> RefusedSince;
+    std::uint64_t RefusedAtLastTick = 0;
+    RefusalLog Refusals;
+    AuthoredEventReceiverToken Receiving;
+};
+
+LogicGraphSystem& RegisterLogicGraphSystem(EngineSchedule& schedule, World& world,
+                                           const LogicGraphSystem::Services& services, ConsoleRegistry& console,
+                                           LoggingProvider& logging);

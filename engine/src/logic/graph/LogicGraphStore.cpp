@@ -4,6 +4,7 @@
 #include <logic/steps/LogicStepCompiler.h>
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 std::shared_ptr<const StoredLogicGraph> LogicGraphStore::Use(std::string_view path,
@@ -36,10 +37,12 @@ void LogicGraphStore::Refresh(const Host& host)
 void LogicGraphStore::Compile(StoredLogicGraph& stored, const Host& host, const VocabularyStamp& vocabulary)
 {
     CompiledLogicGraph graph;
-    stored.Problems.clear();
+    std::vector<std::string> found;
     const bool compiled =
         CompileLogicGraph(stored.Path, stored.Settings, LogicStepEnvironmentOf(host.Entities, host.Assets, host.DataAssets),
-                          graph, stored.Problems);
+                          graph, found);
+    for (const std::string& problem : found)
+        Problems.push_back(std::format("'{}': {}", stored.Path, problem));
     stored.Data.Take(host.DataAssets, graph.Data);
     stored.Graph = compiled ? std::make_shared<const CompiledLogicGraph>(std::move(graph)) : nullptr;
     stored.Vocabulary = vocabulary;

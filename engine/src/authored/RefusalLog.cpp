@@ -1,8 +1,10 @@
 #include <authored/RefusalLog.h>
 
+#include <core/console/ConsoleRegistry.h>
 #include <core/hash/Fnv1a.h>
 
 #include <algorithm>
+#include <variant>
 
 RefusalLog::Verdict RefusalLog::Ask(std::initializer_list<std::uint64_t> what)
 {
@@ -27,4 +29,19 @@ void RefusalLog::Clear()
 {
     Count = 0;
     SaidFull = false;
+}
+
+void RefusalLog::RegisterSwitch(ConsoleRegistry& console, const char* name, const char* help)
+{
+    (void)console.RegisterCVar({
+        .Name = name,
+        .Owner = "engine",
+        .Type = CVarType::Bool,
+        .DefaultValue = kOnByDefault,
+        .CurrentValue = On,
+        .Flags = CVarFlags::None,
+        .Help = help,
+        .Source = { "engine" },
+        .OnChange = [this](const CVarChangeContext& ctx) { On = std::get<bool>(ctx.NewValue); },
+    });
 }

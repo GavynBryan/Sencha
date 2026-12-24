@@ -1,6 +1,10 @@
 #include <logic/graph/LogicGraphCompiler.h>
 
+#include "HeardInGraph.h"
+
 #include <assets/data/DataAssetCache.h>
+#include <logic/steps/KeptLogicSteps.h>
+#include <logic/steps/LogicStepKind.h>
 
 #include <algorithm>
 #include <format>
@@ -32,6 +36,29 @@ std::vector<AuthoredName> NamesOfSlots(const GraphToUnfold& unfold)
     return names;
 }
 
+// What is announced at the graph's own entity, or at one in its slots, reaches it by that entity.
+bool IsElsewhere(const CompiledHeardEvent& heard, std::span<const CompiledLogicSlot> slots)
+{
+    if (heard.Anywhere || heard.At.Source != AuthoredValueSource::Input || heard.At.Member >= 0)
+        return true;
+    return heard.At.Input != kLogicSelfInput
+        && std::ranges::find(slots, heard.At.Input, &CompiledLogicSlot::Input) == slots.end();
+}
+
+std::vector<LogicGraphHears> EverythingHeard(const CompiledLogicGraph& graph)
+{
+    std::vector<LogicGraphHears> hears;
+    ForEachEventHeardInGraph(graph, [&](const CompiledHeardEvent& heard, std::uint16_t) {
+        hears.push_back({ .Event = heard.Event.Slot, .Elsewhere = IsElsewhere(heard, graph.Parts.front().Slots) });
+    });
+    // Elsewhere first, which is the one kept: it takes in the other.
+    std::ranges::sort(hears, [](const LogicGraphHears& left, const LogicGraphHears& right) {
+        return left.Event != right.Event ? left.Event < right.Event : left.Elsewhere > right.Elsewhere;
+    });
+    hears.erase(std::ranges::unique(hears, {}, &LogicGraphHears::Event).begin(), hears.end());
+    return hears;
+}
+
 class GraphUnfolder
 {
 public:
@@ -61,6 +88,7 @@ public:
         }
         out.Table = Steps.Take();
         out.Data = std::move(Data);
+        out.Hears = EverythingHeard(out);
         return Errors.size() == before;
     }
 
@@ -102,7 +130,8 @@ private:
         part.Frame = unfold.Frame;
         std::vector<AuthoredName> names = NamesOfSlots(unfold);
         for (std::size_t i = 1; i < names.size(); ++i)
-            part.Slots.push_back({ .Key = names[i].Name, .Field = names[i].Field, .Input = names[i].Input });
+            part.Slots.push_back({ .Key = names[i].Name, .Field = names[i].Field, .Input = names[i].Input,
+                                   .Optional = unfold.Graph.Slots[i - 1].Optional });
         AddVariables(unfold, names, part);
         std::vector<std::string> states;
         for (const LogicStateDesc& state : unfold.Graph.States)

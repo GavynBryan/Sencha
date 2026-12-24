@@ -1,0 +1,410 @@
+#include <logic/graph/LogicGraphSystem.h>
+
+#include <app/EngineSchedule.h>
+#include <app/GameContexts.h>
+#include <assets/data/DataAssetCache.h>
+#include <authored/AuthoredQueryDispatcher.h>
+#include <authored/VerbDispatcher.h>
+#include <core/console/LimitCVars.h>
+#include <core/logging/Logger.h>
+#include <core/logging/LoggingProvider.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <logic/EntitySlots.h>
+#include <logic/ResponsesSystem.h>
+#include <logic/graph/LogicGraphWaiting.h>
+#include <world/SimulationAuthority.h>
+#include <world/identity/PersistableRef.h>
+
+#include <algorithm>
+#include <format>
+#include <tuple>
+#include <utility>
+
+LogicGraphSystem::LogicGraphSystem(World& world, const Services& services, Logger& log)
+    : Entities(world)
+    , Host(services)
+    , Log(log)
+{
+    Receiving = Host.Events.Receive<&LogicGraphSystem::Take, &LogicGraphSystem::Judge>(*this);
+}
+
+void LogicGraphSystem::Order(SystemOrder& order)
+{
+    order.AfterIfPresent<ResponsesSystem>();
+}
+
+const LogicGraphRun* LogicGraphSystem::RunOf(EntityId entity) const
+{
+    const auto found = ByEntity.find(entity);
+    return found != ByEntity.end() ? &found->second->Run : nullptr;
+}
+
+LogicGraphHost LogicGraphSystem::HostAt(std::uint64_t tick, double seconds)
+{
+    return { .Entities = Entities,
+             .Verbs = Host.Verbs,
+             .Events = Host.Events,
+             .Queries = Host.Queries,
+             .Tags = Entities.TryGetResource<GameplayTagRegistry>(),
+             .Tick = tick,
+             .TickSeconds = seconds };
+}
+
+LogicGraphStore::Host LogicGraphSystem::StoreHost() const
+{
+    return { .Entities = Entities, .Assets = Host.Assets, .DataAssets = Host.DataAssets };
+}
+
+void LogicGraphSystem::CollectListeners(const AuthoredEventAddress& at, PersistentEntityId source,
+                                        std::vector<Placed*>& out)
+{
+    Holders.clear();
+    Holders.push_back(at.Source);
+    EntitySlotStoreOf(Entities).CollectHolders(at.Source, source, Holders);
+    out.clear();
+    for (const EntityId holder : Holders)
+        if (const auto found = ByEntity.find(holder); found != ByEntity.end())
+            out.push_back(found->second);
+    if (const auto found = Elsewhere.find(at.Event); found != Elsewhere.end())
+        out.insert(out.end(), found->second.begin(), found->second.end());
+    std::ranges::sort(out, {}, [](const Placed* placed) { return placed->Run.Self; });
+    out.erase(std::ranges::unique(out).begin(), out.end());
+}
+
+void LogicGraphSystem::Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt)
+{
+    if (Graphs.empty() || !IsSimulationAuthority(Entities))
+        return;
+    const PersistentEntityId source = PersistableRefOf(Entities, announcement.At().Source).Target;
+    CollectListeners(announcement.At(), source, Listening);
+    for (Placed* placed : Listening)
+        Offer(*placed, announcement, source, receipt);
+}
+
+void LogicGraphSystem::Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
+                             AuthoredEventReceipt& receipt)
+{
+    LogicGraphRun& run = placed.Run;
+    if (run.Graph == nullptr || run.HasEnded() || run.Graph->FindHears(announcement.At().Event) == nullptr
+        || !Entities.IsAlive(run.Self) || Dormant.Contains(Entities.GetEntityPartition(run.Self)))
+        return;
+    if (run.Inbox.size() >= EventCapacity)
+    {
+        ++Counts.EventsRefused;
+        ++receipt.NoRoom;
+        return;
+    }
+    HeldOccurrence occurrence = announcement.Hold();
+    if (!occurrence)
+        return;
+    const std::uint64_t now = Host.Clock.GetTickIndex();
+    const LogicHeardEvent& heard = run.Inbox.emplace_back(LogicHeardEvent{
+        .Occurrence = std::move(occurrence),
+        .SourceIdentity = source,
+        .Tick = announcement.HappenedAt().value_or(now),
+        .Serial = ++run.NextSerial,
+    });
+    if (LogicGraphWouldAct(run, heard, HostAt(now, 0.0), Judging))
+        ++receipt.Admitted;
+}
+
+void LogicGraphSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
+{
+    if (Graphs.empty() || !IsSimulationAuthority(Entities))
+        return;
+    const PersistentEntityId source = PersistableRefOf(Entities, announcement.At().Source).Target;
+    CollectListeners(announcement.At(), source, Asked);
+    for (Placed* placed : Asked)
+    {
+        if (placed->Run.Graph == nullptr || placed->Run.Graph->FindHears(announcement.At().Event) == nullptr)
+            continue;
+        const HeldOccurrence occurrence = announcement.Hold();
+        if (!occurrence)
+            return;
+        const LogicHeardEvent asked{ .Occurrence = occurrence,
+                                     .SourceIdentity = source,
+                                     .Tick = Host.Clock.GetTickIndex(),
+                                     .Serial = placed->Run.NextSerial + 1 };
+        answer.Readiness = std::max(answer.Readiness, ReadinessOf(*placed, asked));
+    }
+}
+
+AuthoredEventReadiness LogicGraphSystem::ReadinessOf(Placed& placed, const LogicHeardEvent& asked)
+{
+    const LogicGraphHost host = HostAt(asked.Tick, 0.0);
+    if (LogicGraphWouldAct(placed.Run, asked, host, Judging))
+        return AuthoredEventReadiness::Available;
+    return LogicGraphListensFor(placed.Run, asked, host, Judging) ? AuthoredEventReadiness::Blocked
+                                                                  : AuthoredEventReadiness::Unanswered;
+}
+
+void LogicGraphSystem::Place(EntityId entity, const LogicGraph& graph)
+{
+    const PersistentEntityId identity = PersistableRefOf(Entities, entity).Target;
+    Placed& placed = *Graphs.emplace_back(std::make_unique<Placed>(entity, identity));
+    placed.Asset = graph.Graph;
+    placed.Settings = graph.Settings;
+    placed.Seed = identity.IsValid() ? identity.Value : ++Unnamed;
+    if (Host.DataAssets != nullptr && graph.Graph.IsValid())
+        placed.Stored =
+            Store.Use(Host.DataAssets->GetName(graph.Graph), LogicGraphSettingsOf(Entities, graph), StoreHost());
+    ByEntity[entity] = &placed;
+}
+
+void LogicGraphSystem::MatchPlacements(const LogicGraphHost& host)
+{
+    LogicGraphPlacements& placements = LogicGraphPlacementsOf(Entities);
+    placements.Settings.DropUnreferenced();
+    if (placements.Changes == PlacementsSeen)
+        return;
+    PlacementsSeen = placements.Changes;
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        placed->Still = false;
+    std::vector<std::pair<EntityId, LogicGraph>> added;
+    std::as_const(Entities).ForEachComponent<LogicGraph>([&](EntityId entity, const LogicGraph& graph) {
+        const auto found = ByEntity.find(entity);
+        if (found != ByEntity.end() && found->second->Asset == graph.Graph && found->second->Settings == graph.Settings)
+            found->second->Still = true;
+        else
+            added.emplace_back(entity, graph);
+    });
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        if (!placed->Still)
+        {
+            StopLogicGraph(placed->Run, host, Scratch);
+            ByEntity.erase(placed->Run.Self);
+        }
+    std::erase_if(Graphs, [](const std::unique_ptr<Placed>& placed) { return !placed->Still; });
+    std::ranges::sort(added, {}, &std::pair<EntityId, LogicGraph>::first);
+    for (const auto& [entity, graph] : added)
+        Place(entity, graph);
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        placed->Run.Identity = PersistableRefOf(Entities, placed->Run.Self).Target;
+    std::ranges::sort(Graphs, {}, [](const std::unique_ptr<Placed>& placed) {
+        return std::tuple(!placed->Run.Identity.IsValid(), placed->Run.Identity, placed->Run.Self);
+    });
+    IndexListeners();
+}
+
+void LogicGraphSystem::IndexListeners()
+{
+    Elsewhere.clear();
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+    {
+        if (placed->Run.Graph == nullptr)
+            continue;
+        for (const LogicGraphHears& hears : placed->Run.Graph->Hears)
+            if (hears.Elsewhere)
+                Elsewhere[hears.Event].push_back(placed.get());
+    }
+}
+
+void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host)
+{
+    Store.Refresh(StoreHost());
+    for (const std::string& problem : Store.TakeProblems())
+        Log.Error("logic graph {}", problem);
+    bool changed = false;
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+    {
+        if (placed->Stored == nullptr || placed->Revision == placed->Stored->Revision)
+            continue;
+        placed->Revision = placed->Stored->Revision;
+        // One that no longer compiles goes on as it was.
+        if (placed->Stored->Graph == nullptr)
+            continue;
+        changed = true;
+        LogicGraphRun& run = placed->Run;
+        if (run.Graph != nullptr && SwapLogicGraph(run, placed->Stored->Graph))
+            continue;
+        if (run.Graph != nullptr)
+            Log.Info("logic graph '{}' starts again on {}: its states or steps changed", placed->Stored->Path,
+                     EntityNameForLog(Entities, run.Self));
+        StopLogicGraph(run, host, Scratch);
+        ResetLogicGraphRun(run, placed->Stored->Graph, placed->Seed);
+    }
+    if (changed)
+        IndexListeners();
+}
+
+void LogicGraphSystem::PutOff(Placed& placed, std::uint64_t tick)
+{
+    placed.PutOff = true;
+    ++Counts.PutOff;
+    Did.Push({ .Tick = tick, .Self = placed.Run.Self, .Graph = placed.Run.Graph, .Did = LogicGraphDid::PutOff });
+}
+
+// Those put off in the last tick keep their order among themselves, ahead of the rest.
+void LogicGraphSystem::CollectTurns(const StoragePartitionSet& awake)
+{
+    Turns.clear();
+    for (const bool putOff : { true, false })
+        for (const std::unique_ptr<Placed>& placed : Graphs)
+            if (placed->PutOff == putOff && placed->Run.Graph != nullptr && Entities.IsAlive(placed->Run.Self)
+                && awake.Contains(Entities.GetEntityPartition(placed->Run.Self)))
+                Turns.push_back(placed.get());
+}
+
+void LogicGraphSystem::RunAll(const FixedLogicContext& ctx, const LogicGraphHost& host)
+{
+    CollectTurns(ctx.Partitions);
+    for (Placed* placed : Turns)
+        placed->Run.Arrived = placed->Run.Inbox.size();
+    std::size_t spent = 0;
+    for (Placed* placed : Turns)
+    {
+        if (spent >= StepBudget)
+        {
+            PutOff(*placed, host.Tick);
+            continue;
+        }
+        placed->PutOff = false;
+        spent += TickLogicGraph(placed->Run, host, Scratch);
+        KeepRecords();
+    }
+    Counts.Steps += spent;
+}
+
+void LogicGraphSystem::ReportFailure(const LogicGraphRecord& record)
+{
+    switch (Refusals.Ask({ record.Self.Index, record.Self.Generation, static_cast<std::uint64_t>(record.Did),
+                           record.Step, record.Exit, static_cast<std::uint64_t>(record.Answer.Status),
+                           record.Answer.Detail }))
+    {
+    case RefusalLog::Verdict::Known: return;
+    case RefusalLog::Verdict::Full:
+        Log.Warn("logic graphs: {} distinct failures were logged; further ones are kept in the history, not logged, "
+                 "until a zone detaches",
+                 RefusalLog::kKept);
+        return;
+    case RefusalLog::Verdict::New: break;
+    }
+    Log.Warn("logic graph on {}: {}", EntityNameForLog(Entities, record.Self),
+             DescribeLogicGraphRecord(record, Host.Verbs.Registry()));
+}
+
+void LogicGraphSystem::KeepRecords()
+{
+    for (const LogicGraphRecord& record : Scratch.Records)
+    {
+        if (record.Failed || record.Did == LogicGraphDid::SlotEmpty || record.Did == LogicGraphDid::SlotOverfull)
+            ReportFailure(record);
+        Did.Push(record);
+    }
+    Scratch.Records.clear();
+}
+
+void LogicGraphSystem::ReportLosses(std::uint64_t putOffBefore, std::uint64_t refusedBefore)
+{
+    if (Counts.PutOff != putOffBefore && !PutOffSince)
+    {
+        PutOffSince = putOffBefore;
+        Log.Warn("logic graphs: more than {} steps in one tick; the graphs whose turn did not come run first in the "
+                 "next (logic.graphs.step_budget)",
+                 StepBudget);
+    }
+    else if (Counts.PutOff == putOffBefore && PutOffSince)
+        Log.Info("logic graphs: every graph has its turn again; {} turns were put off",
+                 Counts.PutOff - *std::exchange(PutOffSince, std::nullopt));
+    if (Counts.EventsRefused != refusedBefore && !RefusedSince)
+    {
+        RefusedSince = refusedBefore;
+        Log.Warn("logic graphs: a graph was told of more than {} events before it ran, and the rest were refused "
+                 "(logic.graphs.event_capacity)",
+                 EventCapacity);
+    }
+    else if (Counts.EventsRefused == refusedBefore && RefusedSince)
+        Log.Info("logic graphs: there is room for events again; {} were refused",
+                 Counts.EventsRefused - *std::exchange(RefusedSince, std::nullopt));
+}
+
+void LogicGraphSystem::StopAll(const LogicGraphHost& host)
+{
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        StopLogicGraph(placed->Run, host, Scratch);
+    Scratch.Records.clear();
+    ByEntity.clear();
+    Elsewhere.clear();
+    Graphs.clear();
+}
+
+void LogicGraphSystem::FixedLogic(FixedLogicContext& ctx)
+{
+    const LogicGraphHost host = HostAt(ctx.Time.TickIndex, ctx.Time.DeltaSeconds);
+    if (!IsSimulationAuthority(Entities))
+    {
+        StopAll(host);
+        // Whoever becomes the authority finds every graph again.
+        PlacementsSeen = 0;
+        return;
+    }
+    const std::uint64_t putOffBefore = Counts.PutOff;
+    MatchPlacements(host);
+    if (Graphs.empty())
+        return;
+    TakeCompiles(host);
+    RunAll(ctx, host);
+    ReportLosses(putOffBefore, std::exchange(RefusedAtLastTick, Counts.EventsRefused));
+}
+
+void LogicGraphSystem::ZoneResidency(ZoneResidencyContext& ctx)
+{
+    if (std::ranges::any_of(ctx.Changes, [](const ZoneResidencyChange& change) {
+            return change.Kind == ZoneResidencyChangeKind::Detaching;
+        }))
+        Refusals.Clear();
+    Dormant.Apply(ctx.Changes);
+}
+
+void LogicGraphSystem::Shutdown()
+{
+    Receiving.Reset();
+    ByEntity.clear();
+    Elsewhere.clear();
+    Graphs.clear();
+}
+
+void LogicGraphSystem::RegisterCVars(ConsoleRegistry& console)
+{
+    RegisterLiveLimit(console, "logic.graphs.step_budget", StepBudget, 1048576.0,
+                      "How many logic graph steps run in one tick. A graph is never stopped half way: those whose turn "
+                      "does not come run first in the next tick, with their events kept.",
+                      1.0);
+    RegisterLiveLimit(console, "logic.graphs.event_capacity", EventCapacity, 65536.0,
+                      "How many events one logic graph keeps until it runs. One more is refused, and whoever announced "
+                      "it is told.",
+                      1.0);
+    Refusals.RegisterSwitch(console, "logic.graphs.log_refusals",
+                            "Log a logic graph's step or hold that failed, with its reason: once per entity, step and "
+                            "answer, for the first 256, until a zone detaches. On in development builds.");
+}
+
+LogicGraphSystem& RegisterLogicGraphSystem(EngineSchedule& schedule, World& world,
+                                           const LogicGraphSystem::Services& services, ConsoleRegistry& console,
+                                           LoggingProvider& logging)
+{
+    (void)LogicGraphPlacementsOf(world);
+    (void)EntitySlotStoreOf(world);
+    LogicGraphSystem& system =
+        schedule.Register<LogicGraphSystem>(world, services, logging.GetLogger<LogicGraphSystem>());
+    system.RegisterCVars(console);
+    return system;
+}
+
+std::vector<std::string> LogicGraphSystem::DescribeWaiting(EntityId entity)
+{
+    std::vector<std::string> lines;
+    const LogicGraphHost host = HostAt(Host.Clock.GetTickIndex(), Host.Clock.GetFixedDt());
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+    {
+        if (entity.IsValid() && placed->Run.Self != entity)
+            continue;
+        lines.push_back(std::format("{} runs '{}'", EntityNameForLog(Entities, placed->Run.Self),
+                                    placed->Stored != nullptr ? std::string_view(placed->Stored->Path) : "nothing"));
+        if (placed->Run.Graph == nullptr)
+            lines.emplace_back("  it does not compile");
+        else
+            DescribeWhatLogicGraphWaitsFor(placed->Run, host, Judging, lines);
+    }
+    return lines;
+}

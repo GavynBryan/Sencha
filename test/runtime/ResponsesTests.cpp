@@ -2061,7 +2061,7 @@ TEST_F(ResponsesFixture, ABindingFromASlotAnswersForWhateverIsInItAndNothingElse
 
     EXPECT_EQ(Announce(other, TestUsed{ user }), 0u) << "it is in another of its slots";
     EXPECT_EQ(Announce(here, TestUsed{ user }), 1u);
-    EXPECT_EQ(System->Availability(here, TestUsed{ user }).Readiness, ResponseReadiness::Available);
+    EXPECT_EQ(Events->Availability(here, TestUsed{ user }).Readiness, AuthoredEventReadiness::Available);
     EXPECT_EQ(Announce(PlaceNamed(awayName), TestUsed{ user }), 1u) << "it came with its zone";
     Tick();
     ASSERT_EQ(Calls.size(), 2u);
@@ -2228,12 +2228,12 @@ TEST_F(ResponsesFixture, AvailabilityCountsWhoListensAtTheEntityByNameAndNotWhoL
     const EntityId lever = PlaceNamed(leverName);
     const EntityId user = WorldState.CreateEntity();
     (void)Place(Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) }));
-    EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Unanswered);
+    EXPECT_EQ(Events->Availability(lever, TestUsed{ user }).Readiness, AuthoredEventReadiness::Unanswered);
 
     const EntityId door = Place(Bindings({ Binding("open", "test.used", kRecordSelf, FromEntity(leverName)) }));
-    EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Available);
+    EXPECT_EQ(Events->Availability(lever, TestUsed{ user }).Readiness, AuthoredEventReadiness::Available);
     ASSERT_EQ(SetEnabled(door, "open", false), VerbAdmission::Accepted);
-    EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(Events->Availability(lever, TestUsed{ user }).Readiness, AuthoredEventReadiness::Blocked);
     EXPECT_EQ(System->Pending(), 0u);
     EXPECT_EQ(Events->OccurrencesHeld(), 0u);
 }

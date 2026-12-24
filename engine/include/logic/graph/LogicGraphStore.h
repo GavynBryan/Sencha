@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class AssetRegistry;
@@ -20,9 +21,8 @@ struct StoredLogicGraph
 {
     std::string Path;
     std::vector<AuthoredParameterValue> Settings;
-    // Null when it does not compile; `Problems` says why.
+    // Null when it does not compile.
     std::shared_ptr<const CompiledLogicGraph> Graph;
-    std::vector<std::string> Problems;
     // Counts compiles; zero before the first.
     std::uint64_t Revision = 0;
 
@@ -52,10 +52,14 @@ public:
     // against, and forgets what nobody uses.
     void Refresh(const Host& host);
 
+    // What was wrong with each graph compiled since this was last asked.
+    [[nodiscard]] std::vector<std::string> TakeProblems() { return std::exchange(Problems, {}); }
+
     [[nodiscard]] std::size_t Size() const { return Stored.size(); }
 
 private:
-    static void Compile(StoredLogicGraph& stored, const Host& host, const VocabularyStamp& vocabulary);
+    void Compile(StoredLogicGraph& stored, const Host& host, const VocabularyStamp& vocabulary);
 
     std::vector<std::shared_ptr<StoredLogicGraph>> Stored;
+    std::vector<std::string> Problems;
 };

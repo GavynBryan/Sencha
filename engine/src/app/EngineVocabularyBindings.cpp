@@ -158,11 +158,11 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
     Generated.push_back(BindAuthoredApi(&verbs, &queries, lines));
 }
 
-void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
-                                               AuthoredEventDispatcher& events, VerbDispatcher& verbs,
+void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, AuthoredEventDispatcher& events,
+                                               VerbDispatcher& verbs,
                                                const LocalCollisionSets* sets)
 {
-    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, events, sets);
+    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, events, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 

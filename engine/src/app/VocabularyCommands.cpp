@@ -281,6 +281,22 @@ EntityId ConsoleEntity(const World& world, std::string_view text)
     return entity.has_value() && world.IsAlive(*entity) ? *entity : EntityId{};
 }
 
+EntityId ConsoleEntityArgument(const World& world, std::span<const std::string> args, std::string_view usage,
+                               ConsoleResult& refusal)
+{
+    if (args.size() > 1)
+    {
+        refusal = ConsoleResult::WrongArguments(std::format("usage: {}", usage));
+        return {};
+    }
+    const std::string_view text = args.empty() ? kConsoleSelf : std::string_view(args[0]);
+    const EntityId entity = ConsoleEntity(world, text);
+    if (!entity.IsValid())
+        refusal = ConsoleResult::WrongArguments(
+            std::format("'{}' names no living entity: write @me, index:generation or a persistent id", text));
+    return entity;
+}
+
 void RegisterVocabularyCommands(ConsoleService& console, Engine& engine)
 {
     const auto targetOf = [&engine] {

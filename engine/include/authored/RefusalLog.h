@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <initializer_list>
 
+class ConsoleRegistry;
+
 // Which failures of authored content are new enough to log: each distinct one once,
 // and no more than kKept of them until it is cleared.
 class RefusalLog
@@ -31,6 +33,8 @@ public:
 
     void SetOn(bool on) { On = on; }
     [[nodiscard]] bool IsOn() const { return On; }
+    // A cvar that turns it on and off. This lives as long as the console does.
+    void RegisterSwitch(ConsoleRegistry& console, const char* name, const char* help);
 
 private:
     std::array<std::uint64_t, kKept> Seen{};

@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -850,6 +852,21 @@ struct Keeper
         ++receipt.Admitted;
     }
 };
+
+struct SaysHowReady
+{
+    AuthoredEventReadiness Says = AuthoredEventReadiness::Unanswered;
+    int Asked = 0;
+    bool HeardAnywhere = true;
+
+    void Take(AuthoredAnnouncement&, AuthoredEventReceipt&) {}
+    void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
+    {
+        ++Asked;
+        HeardAnywhere = announcement.At().HeardAnywhere;
+        answer.Readiness = std::max(answer.Readiness, Says);
+    }
+};
 } // namespace
 
 TEST_F(AuthoredEventDispatchTest, AReceiverIsOfferedEachAnnouncementAtOnceAndSharesOneEncoding)
@@ -899,14 +916,25 @@ TEST_F(AuthoredEventDispatchTest, WhatTheQueueHasNoRoomForIsOfferedToNoReceiver)
     keeper.Kept.clear();
 }
 
-TEST_F(AuthoredEventDispatchTest, ComposingAnAnnouncementTellsNobody)
+TEST_F(AuthoredEventDispatchTest, AskingWhoWouldAnswerTellsNobodyAndStopsAtOneThatWould)
 {
     Keeper keeper;
     AuthoredEventReceiverToken receiving = Events->Receive<&Keeper::Take>(keeper);
-    {
-        AuthoredAnnouncement announcement = Events->Compose(EntityId{}, TestPing{ .Count = 3 });
-        EXPECT_TRUE(static_cast<bool>(announcement.Hold()));
-    }
+    EXPECT_EQ(Events->Availability(EntityId{}, TestPing{ .Count = 3 }).Readiness, AuthoredEventReadiness::Unanswered)
+        << "it says nothing of what it would answer";
+
+    SaysHowReady shut{ .Says = AuthoredEventReadiness::Blocked };
+    SaysHowReady open{ .Says = AuthoredEventReadiness::Available };
+    SaysHowReady last{ .Says = AuthoredEventReadiness::Blocked };
+    const std::array judging{ Events->Receive<&SaysHowReady::Take, &SaysHowReady::Judge>(shut),
+                              Events->Receive<&SaysHowReady::Take, &SaysHowReady::Judge>(open),
+                              Events->Receive<&SaysHowReady::Take, &SaysHowReady::Judge>(last) };
+    const AuthoredEventAvailability answer = Events->Availability(EntityId{}, TestPing{ .Count = 3 });
+    EXPECT_EQ(answer.Readiness, AuthoredEventReadiness::Available);
+    EXPECT_TRUE(answer.RuntimeStateKnown);
+    EXPECT_EQ(shut.Asked + open.Asked, 2);
+    EXPECT_EQ(last.Asked, 0);
+    EXPECT_FALSE(open.HeardAnywhere) << "whoever listens anywhere says nothing of this place";
     EXPECT_EQ(keeper.Offered, 0);
     EXPECT_EQ(Events->Queued(), 0u);
     EXPECT_EQ(Events->OccurrencesHeld(), 0u);

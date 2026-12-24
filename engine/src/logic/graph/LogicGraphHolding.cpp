@@ -1,0 +1,307 @@
+#include "LogicGraphHolding.h"
+
+#include <authored/VerbDispatcher.h>
+#include <ecs/World.h>
+#include <logic/steps/KeptLogicSteps.h>
+#include <logic/steps/LogicStepKind.h>
+#include <world/identity/PersistableRef.h>
+
+#include <algorithm>
+#include <utility>
+
+namespace
+{
+const CompiledLogicHold& HoldBody(const LogicGraphRun& run, std::uint16_t step)
+{
+    return LogicBodyOf<CompiledLogicHold>(run.StepOf(step));
+}
+
+// What one argument of a call is, once its inputs are `given`.
+const AuthoredValue& ArgumentOf(const CompiledVerbBinding& binding, const std::vector<CompiledAuthoredValue>& given,
+                                std::size_t slot)
+{
+    for (std::size_t input = 0; input < binding.Inputs.size(); ++input)
+        for (const VerbInputDestination& filled : binding.Inputs[input].Destinations)
+            if (filled.ArgumentSlot == slot)
+                return given[input].Constant;
+    return binding.Constants.At(slot);
+}
+
+struct GivenCall
+{
+    const CompiledVerbBinding& Binding;
+    const std::vector<CompiledAuthoredValue>& Given;
+};
+
+bool AsksTheSame(const GivenCall& left, const GivenCall& right)
+{
+    if (left.Binding.Verb != right.Binding.Verb || left.Given.size() != left.Binding.Inputs.size()
+        || right.Given.size() != right.Binding.Inputs.size())
+        return false;
+    for (std::size_t slot = 0; slot < left.Binding.Constants.Size(); ++slot)
+        if (!(ArgumentOf(left.Binding, left.Given, slot) == ArgumentOf(right.Binding, right.Given, slot)))
+            return false;
+    return true;
+}
+
+bool MayComeBack(AuthoredAbsence absence)
+{
+    return absence == AuthoredAbsence::NotKnown || absence == AuthoredAbsence::Away;
+}
+} // namespace
+
+LogicGraphHolding::LogicGraphHolding(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphScratch& scratch)
+    : Run(run)
+    , Host(host)
+    , Scratch(scratch)
+    , Keys(run.Self, "logic graph", 0)
+{
+}
+
+VerbInvocationSource LogicGraphHolding::SourceFor(EntityId instigator) const
+{
+    return { .Producer = Run.Self, .Instigator = instigator, .Tick = Host.Tick, .RelayToPeers = true };
+}
+
+LogicHold& LogicGraphHolding::HoldAt(std::uint16_t step, std::uint16_t instance)
+{
+    return Run.Holds[HoldBody(Run, step).First + instance];
+}
+
+const LogicHold& LogicGraphHolding::HoldOf(std::uint16_t step, LogicPlace place) const
+{
+    const std::uint16_t instance = Run.Graph->Table.InstanceOf(Run.StepOf(step).Frame, place.Frame, place.Instance);
+    return Run.Holds[HoldBody(Run, step).First + instance];
+}
+
+std::optional<AuthoredAbsence> LogicGraphHolding::ReadGiven(std::uint16_t step, LogicPlace place,
+                                                            std::vector<CompiledAuthoredValue>& out)
+{
+    const LogicGraphMemory memory(Run, Host.Entities, place);
+    const std::vector<CompiledAuthoredValue>& inputs = HoldBody(Run, step).Call.Inputs;
+    out.resize(inputs.size());
+    for (std::size_t i = 0; i < inputs.size(); ++i)
+    {
+        AuthoredValue& value = out[i].Constant;
+        const AuthoredReading read =
+            Scratch.Evaluator.ReadToKeep(inputs[i], LogicReadContext(Host, memory), value);
+        if (read.Value == nullptr)
+        {
+            out.clear();
+            return read.Absence;
+        }
+        NameEntitiesByIdentity(Host.Entities, value);
+    }
+    return std::nullopt;
+}
+
+void LogicGraphHolding::Settle(LogicHold& hold, LogicHold::Status status, const VerbAnswer& answer)
+{
+    const bool failed = status == LogicHold::Status::Failed;
+    if (hold.Is != status && (failed || status == LogicHold::Status::Completed))
+        Scratch.Records.push_back({ .Tick = Host.Tick,
+                                    .Self = Run.Self,
+                                    .Graph = Run.Graph,
+                                    .Did = failed ? LogicGraphDid::HoldFailed : LogicGraphDid::HoldCompleted,
+                                    .Part = Run.Parts[hold.Part].Part,
+                                    .Step = hold.Step,
+                                    .Failed = failed,
+                                    .Answer = answer,
+                                    .Verb = HoldBody(Run, hold.Step).Call.Binding.Verb });
+    hold.Is = status;
+}
+
+bool LogicGraphHolding::NamesAnEnded(const LogicHold& hold) const
+{
+    const CompiledVerbBinding& binding = HoldBody(Run, hold.Step).Call.Binding;
+    for (std::size_t slot = 0; slot < binding.Constants.Size(); ++slot)
+    {
+        PersistentEntityId identity;
+        if (ArgumentOf(binding, hold.Given, slot).TryGetPersistentEntity(identity)
+            && FindEntity(Host.Entities, identity).Presence == EntityPresence::Ended)
+            return true;
+    }
+    return false;
+}
+
+void LogicGraphHolding::Acquire(LogicHold& hold)
+{
+    const CompiledVerbBinding& binding = HoldBody(Run, hold.Step).Call.Binding;
+    const LogicGraphMemory memory(Run, Host.Entities, {});
+    const VerbAnswer answer =
+        Scratch.Evaluator.AcquireLease(Host.Verbs, binding, hold.Given, LogicReadContext(Host, memory),
+                                       Keys.Owner(hold.Number), SourceFor(hold.Instigator));
+    if (answer.Accepted())
+        Settle(hold, LogicHold::Status::Held);
+    else if (answer.Status == VerbAdmission::UnresolvedReference && !NamesAnEnded(hold))
+        Settle(hold, LogicHold::Status::Waiting);
+    else
+        Settle(hold, LogicHold::Status::Failed, answer);
+}
+
+void LogicGraphHolding::AcquireUnless(LogicHold& hold, std::optional<AuthoredAbsence> missing)
+{
+    if (!missing)
+        Acquire(hold);
+    else if (MayComeBack(*missing))
+        Settle(hold, LogicHold::Status::Waiting);
+    else
+        Settle(hold, LogicHold::Status::Failed,
+               *missing == AuthoredAbsence::Gone ? VerbAdmission::UnresolvedReference
+                                                     : VerbAdmission::InvalidArguments);
+}
+
+LogicHold::Status LogicGraphHolding::TakeForFlow(std::uint16_t step, std::uint16_t flow)
+{
+    const LogicFlow& holder = Run.Flows[flow];
+    LogicHold& hold = HoldAt(step, holder.Instance);
+    hold.Going = hold.Is != LogicHold::Status::Free;
+    LetGo();
+    hold.Step = step;
+    hold.Instance = holder.Instance;
+    hold.Part = holder.Part;
+    hold.Flow = flow;
+    hold.Instigator = holder.Instigator;
+    AcquireUnless(hold, ReadGiven(step, { Run.StepOf(step).Frame, holder.Instance }, hold.Given));
+    return hold.Is;
+}
+
+void LogicGraphHolding::ReadWanted(std::uint16_t part, const CompiledLogicState& state)
+{
+    const std::size_t count = state.EndStep - state.FirstHold;
+    if (Scratch.Wanted.size() < count)
+        Scratch.Wanted.resize(count);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const std::uint16_t step = static_cast<std::uint16_t>(state.FirstHold + i);
+        LogicGraphScratch::WantedHold& wanted = Scratch.Wanted[i];
+        wanted.Missing = ReadGiven(step, { Run.StepOf(step).Frame, Run.Parts[part].Instance }, wanted.Given);
+    }
+}
+
+LogicHold* LogicGraphHolding::AlreadyHeld(std::uint16_t part, std::uint16_t step,
+                                          const LogicGraphScratch::WantedHold& wanted)
+{
+    if (wanted.Missing)
+        return nullptr;
+    const GivenCall asked{ .Binding = HoldBody(Run, step).Call.Binding, .Given = wanted.Given };
+    const auto held = std::ranges::find_if(Run.Holds, [&](const LogicHold& hold) {
+        return hold.Is != LogicHold::Status::Free && hold.Is != LogicHold::Status::Failed && hold.Part == part
+            && hold.Flow == kNoLogicFlow && !hold.Kept
+            && AsksTheSame({ .Binding = HoldBody(Run, hold.Step).Call.Binding, .Given = hold.Given }, asked);
+    });
+    return held != Run.Holds.end() ? &*held : nullptr;
+}
+
+void LogicGraphHolding::HoldForState(std::uint16_t part, const CompiledLogicState& state)
+{
+    ReadWanted(part, state);
+    const std::uint16_t instance = Run.Parts[part].Instance;
+    for (std::uint16_t step = state.FirstHold; step < state.EndStep; ++step)
+        if (LogicHold* held = AlreadyHeld(part, step, Scratch.Wanted[step - state.FirstHold]))
+        {
+            LogicHold& hold = HoldAt(step, instance);
+            std::swap(hold, *held);
+            hold.Step = step;
+            hold.Kept = true;
+        }
+    for (LogicHold& hold : Run.Holds)
+    {
+        hold.Going = hold.Is != LogicHold::Status::Free && hold.Part == part && !hold.Kept;
+        hold.Kept = false;
+    }
+    LetGo();
+    for (std::uint16_t step = state.FirstHold; step < state.EndStep; ++step)
+    {
+        LogicHold& hold = HoldAt(step, instance);
+        if (hold.Is != LogicHold::Status::Free)
+            continue;
+        LogicGraphScratch::WantedHold& wanted = Scratch.Wanted[step - state.FirstHold];
+        hold.Step = step;
+        hold.Instance = instance;
+        hold.Part = part;
+        hold.Flow = kNoLogicFlow;
+        hold.Instigator = Run.Parts[part].Instigator;
+        std::swap(hold.Given, wanted.Given);
+        AcquireUnless(hold, wanted.Missing);
+    }
+}
+
+bool LogicGraphHolding::LostItsTarget(const LogicHold& hold) const
+{
+    const std::span<const HeldLease> leases = Host.Verbs.LeasesUnder(Keys);
+    const auto held = std::ranges::find(leases, Keys.Owner(hold.Number), &HeldLease::Owner);
+    return held == leases.end() || (held->Target.IsValid() && !Host.Entities.IsAlive(held->Target));
+}
+
+// What it is given stays as it was when it was first read.
+void LogicGraphHolding::TryAgain(LogicHold& hold)
+{
+    const bool read = hold.Given.size() == HoldBody(Run, hold.Step).Call.Inputs.size();
+    AcquireUnless(hold, read ? std::nullopt
+                             : ReadGiven(hold.Step, { Run.StepOf(hold.Step).Frame, hold.Instance }, hold.Given));
+}
+
+void LogicGraphHolding::Look()
+{
+    for (LogicHold& hold : Run.Holds)
+    {
+        if (hold.Is == LogicHold::Status::Waiting)
+            TryAgain(hold);
+        if (hold.Is != LogicHold::Status::Held)
+            continue;
+        const LeaseOwner owner = Keys.Owner(hold.Number);
+        const VerbId verb = HoldBody(Run, hold.Step).Call.Binding.Verb;
+        if (LostItsTarget(hold))
+        {
+            (void)Host.Verbs.ReleaseLease(verb, owner, SourceFor(hold.Instigator));
+            Acquire(hold);
+            continue;
+        }
+        switch (Host.Verbs.StandingOf(Host.Entities, verb, owner))
+        {
+        case LeaseStanding::Held: break;
+        case LeaseStanding::Completed: Settle(hold, LogicHold::Status::Completed); break;
+        case LeaseStanding::Failed: Settle(hold, LogicHold::Status::Failed); break;
+        }
+    }
+}
+
+void LogicGraphHolding::MarkFlow(std::uint16_t flow)
+{
+    for (LogicHold& hold : Run.Holds)
+        hold.Going |= hold.Is != LogicHold::Status::Free && hold.Flow == flow;
+}
+
+void LogicGraphHolding::MarkPart(std::uint16_t part)
+{
+    for (LogicHold& hold : Run.Holds)
+        hold.Going |= hold.Is != LogicHold::Status::Free && hold.Part == part;
+}
+
+void LogicGraphHolding::MarkUntil(std::uint16_t step, LogicPlace place)
+{
+    for (LogicHold& hold : Run.Holds)
+        hold.Going |= hold.Is != LogicHold::Status::Free && HoldBody(Run, hold.Step).Until == step
+            && Run.Graph->Table.OnOneLine(Run.StepOf(hold.Step).Frame, hold.Instance, place.Frame, place.Instance);
+}
+
+void LogicGraphHolding::LetGo()
+{
+    if (std::ranges::none_of(Run.Holds, &LogicHold::Going))
+        return;
+    Host.Verbs.ReleaseLeases(Keys, SourceFor({}), [&](const HeldLease& lease) {
+        const auto hold = std::ranges::find(Run.Holds, Keys.NumberOf(lease.Owner), &LogicHold::Number);
+        return hold != Run.Holds.end() && hold->Going;
+    });
+    for (LogicHold& hold : Run.Holds)
+        if (std::exchange(hold.Going, false))
+            hold.Is = LogicHold::Status::Free;
+}
+
+void LogicGraphHolding::PassOn(std::uint16_t flow, std::uint16_t to)
+{
+    for (LogicHold& hold : Run.Holds)
+        if (hold.Is != LogicHold::Status::Free && hold.Flow == flow)
+            hold.Flow = to;
+}

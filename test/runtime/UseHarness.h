@@ -219,7 +219,7 @@ struct UseHarness
         Schedule.Init();
         Bindings->BindCarrying(Physics(), *Carry, *Verbs, *Queries);
         Bindings->BindPhysics(Physics(), *Queries);
-        Bindings->BindInteraction(Physics(), *Pass, *Events, *Verbs);
+        Bindings->BindInteraction(Physics(), *Events, *Verbs);
 
         Pawn = MakePawn(setup);
     }
@@ -358,7 +358,7 @@ struct UseHarness
     [[nodiscard]] UseCandidate Candidate(float range = 2.5f)
     {
         const PhysicsQueries queries(Physics());
-        return FindUseCandidate(*Pass, Entities(), queries, nullptr, Pawn, AimOf(Entities(), Pawn), range);
+        return FindUseCandidate(*Events, Entities(), queries, nullptr, Pawn, AimOf(Entities(), Pawn), range);
     }
 
     [[nodiscard]] std::vector<double> Values() const

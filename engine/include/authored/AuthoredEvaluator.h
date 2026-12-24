@@ -75,8 +75,9 @@ public:
     // False, and `out` holds nothing, when there is no value to give.
     [[nodiscard]] bool Read(const CompiledAuthoredValue& value, const AuthoredReadContext& context, AuthoredValue& out);
     // The value to keep rather than to use: an entity named by its identity stays named so, here or not.
-    [[nodiscard]] bool ReadToKeep(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
-                                  AuthoredValue& out);
+    // Always in `out`, or an absence.
+    [[nodiscard]] AuthoredReading ReadToKeep(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
+                                             AuthoredValue& out);
 
     [[nodiscard]] ConditionAnswer Answer(std::span<const CompiledAuthoredCondition> table, std::uint16_t condition,
                                          const AuthoredReadContext& context);

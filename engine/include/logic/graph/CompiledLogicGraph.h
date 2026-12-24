@@ -6,6 +6,7 @@
 #include <logic/steps/CompiledLogicSteps.h>
 #include <logic/steps/HeardEvent.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ struct CompiledLogicSlot
     std::string Key;
     DataFieldSchema Field;
     std::uint16_t Input = kNoAuthoredInput;
+    bool Optional = false;
 };
 
 struct CompiledLogicVariable
@@ -67,6 +69,16 @@ struct CompiledLogicGraphPart
     std::uint16_t FirstRun = 0;
 };
 
+// An event something in the graph listens for.
+struct LogicGraphHears
+{
+    AuthoredEventId Event;
+    // Somewhere other than at its own entity or one its slots are given.
+    bool Elsewhere = false;
+
+    friend bool operator==(const LogicGraphHears&, const LogicGraphHears&) = default;
+};
+
 struct CompiledLogicGraph
 {
     CompiledLogicSteps Table;
@@ -77,4 +89,12 @@ struct CompiledLogicGraph
     LogicGraphMeasure Measure;
     // The data assets it was made from, its own and those its steps name, there or not.
     std::vector<std::string> Data;
+    // By event, each once.
+    std::vector<LogicGraphHears> Hears;
+
+    [[nodiscard]] const LogicGraphHears* FindHears(AuthoredEventId event) const
+    {
+        const auto found = std::ranges::lower_bound(Hears, event, {}, &LogicGraphHears::Event);
+        return found != Hears.end() && found->Event == event ? &*found : nullptr;
+    }
 };

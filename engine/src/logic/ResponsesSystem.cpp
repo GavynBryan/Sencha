@@ -2,7 +2,7 @@
 
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
-#include <core/console/ConsoleRegistry.h>
+#include <core/console/LimitCVars.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/EntityText.h>
@@ -14,7 +14,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <string>
 #include <utility>
 
@@ -45,17 +44,17 @@ ResponsesSystem::ResponsesSystem(World& world, const Services& services, Logger&
 {
     if (world.IsRegistered<Responses>())
         ResponsesComponent = world.GetComponentId<Responses>();
-    Receiving = Host.Events.Receive<&ResponsesSystem::Take>(*this);
+    Receiving = Host.Events.Receive<&ResponsesSystem::Take, &ResponsesSystem::Judge>(*this);
 }
 
 void ResponsesSystem::SetCapacity(std::size_t activations)
 {
-    QueueCapacity = std::max<std::size_t>(activations, 1);
+    QueueCapacity = static_cast<std::uint32_t>(std::max<std::size_t>(activations, 1));
 }
 
 void ResponsesSystem::SetCommandBudget(std::size_t commands)
 {
-    Budget = std::max<std::size_t>(commands, 1);
+    Budget = static_cast<std::uint32_t>(std::max<std::size_t>(commands, 1));
 }
 
 bool ResponsesSystem::Cooling(EntityId recipient, std::uint64_t keyHash, ResponseCooldownScope scope,
@@ -144,28 +143,26 @@ bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId rec
     return false;
 }
 
-ResponseAvailability ResponsesSystem::Judge(AuthoredAnnouncement& announcement)
+void ResponsesSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
 {
-    ResponseAvailability answer{ .RuntimeStateKnown = IsSimulationAuthority(Entities) };
+    if (!IsSimulationAuthority(Entities))
+        answer.RuntimeStateKnown = false;
     ResponseDefinitions* definitions = Entities.TryGetResource<ResponseDefinitions>();
-    if (!announcement.At().Event.IsValid() || definitions == nullptr)
-        return answer;
+    if (definitions == nullptr)
+        return;
     definitions->Listeners.Refresh(definitions->Sets, Entities);
-    // Who listens anywhere hears of every entity, which says nothing about this one.
-    Place place = PlaceOf(announcement.At(), definitions->Listeners);
-    place.At.HeardAnywhere = false;
+    const Place place = PlaceOf(announcement.At(), definitions->Listeners);
     CollectListeners(*definitions, place, JudgeListening);
     for (const EntityId recipient : JudgeListening)
     {
         JudgeBindings(*definitions, recipient, place, announcement, answer);
-        if (answer.Readiness == ResponseReadiness::Available)
-            break;
+        if (answer.Readiness == AuthoredEventReadiness::Available)
+            return;
     }
-    return answer;
 }
 
 void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
-                                    AuthoredAnnouncement& announcement, ResponseAvailability& answer)
+                                    AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
 {
     const Responses* responses = ResponsesOf(recipient);
     if (responses == nullptr)
@@ -177,7 +174,7 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
         const ResponseBindingDesc& binding = set.Bindings[i];
         if (set.Compiled[i].Event != place.At.Event || !ListensAt(binding, recipient, place))
             continue;
-        answer.Readiness = ResponseReadiness::Blocked;
+        answer.Readiness = AuthoredEventReadiness::Blocked;
         if (answer.RuntimeStateKnown && SwitchedOff(*responses, 1u << i))
             continue;
         const HeldOccurrence occurrence = announcement.Hold();
@@ -200,7 +197,7 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
         };
         if (JudgeRunner.Holds(sequence != nullptr ? *sequence : kEmptySequence, run))
         {
-            answer.Readiness = ResponseReadiness::Available;
+            answer.Readiness = AuthoredEventReadiness::Available;
             return;
         }
     }
@@ -489,6 +486,20 @@ void ResponsesSystem::Shutdown()
     Cooldowns.clear();
 }
 
+void ResponsesSystem::RegisterCVars(ConsoleRegistry& console)
+{
+    RegisterLiveLimit(console, "logic.responses.queue_capacity", QueueCapacity, 65536.0,
+                      "How many admitted responses may wait to run. Overflow refuses the occurrence "
+                      "rather than dropping one already admitted.",
+                      1.0);
+    RegisterLiveLimit(console, "logic.responses.command_budget", Budget, 65536.0,
+                      "How many response commands run in one tick. Responses past it wait for the next tick, in order.",
+                      1.0);
+    Refusals.RegisterSwitch(console, "logic.responses.log_refusals",
+                            "Log a response command the verb did not accept, with its reason: once per entity, binding, "
+                            "command and answer, for the first 256, until a zone detaches. On in development builds.");
+}
+
 ResponsesSystem& RegisterResponsesSystem(EngineSchedule& schedule, World& world,
                                          const ResponsesSystem::Services& services, ConsoleRegistry& console,
                                          LoggingProvider& logging)
@@ -497,48 +508,6 @@ ResponsesSystem& RegisterResponsesSystem(EngineSchedule& schedule, World& world,
     ResponsesSystem& system =
         schedule.Register<ResponsesSystem>(world, services, logging.GetLogger<ResponsesSystem>());
 
-    (void)console.RegisterCVar({
-        .Name = "logic.responses.queue_capacity",
-        .Owner = "engine",
-        .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(system.Capacity()),
-        .CurrentValue = static_cast<std::int64_t>(system.Capacity()),
-        .Flags = CVarFlags::None,
-        .Help = "How many admitted responses may wait to run. Overflow refuses the occurrence "
-                "rather than dropping one already admitted.",
-        .Source = { "engine" },
-        .Min = 1.0,
-        .Max = 65536.0,
-        .OnChange = [&system](const CVarChangeContext& ctx) {
-            system.SetCapacity(static_cast<std::size_t>(std::get<std::int64_t>(ctx.NewValue)));
-        },
-    });
-    (void)console.RegisterCVar({
-        .Name = "logic.responses.command_budget",
-        .Owner = "engine",
-        .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(system.CommandBudget()),
-        .CurrentValue = static_cast<std::int64_t>(system.CommandBudget()),
-        .Flags = CVarFlags::None,
-        .Help = "How many response commands run in one tick. Responses past it wait for the next tick, in order.",
-        .Source = { "engine" },
-        .Min = 1.0,
-        .Max = 65536.0,
-        .OnChange = [&system](const CVarChangeContext& ctx) {
-            system.SetCommandBudget(static_cast<std::size_t>(std::get<std::int64_t>(ctx.NewValue)));
-        },
-    });
-    (void)console.RegisterCVar({
-        .Name = "logic.responses.log_refusals",
-        .Owner = "engine",
-        .Type = CVarType::Bool,
-        .DefaultValue = RefusalLog::kOnByDefault,
-        .CurrentValue = RefusalLog::kOnByDefault,
-        .Flags = CVarFlags::None,
-        .Help = "Log a response command the verb did not accept, with its reason: once per entity, binding, command "
-                "and answer, for the first 256, until a zone detaches. On in development builds.",
-        .Source = { "engine" },
-        .OnChange = [&system](const CVarChangeContext& ctx) { system.SetLogRefusals(std::get<bool>(ctx.NewValue)); },
-    });
+    system.RegisterCVars(console);
     return system;
 }

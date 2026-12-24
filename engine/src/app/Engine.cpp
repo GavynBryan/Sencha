@@ -11,6 +11,7 @@
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/SensorEventSystem.h>
+#include <logic/graph/LogicGraphSystem.h>
 #include <movement/FootfallSystem.h>
 #include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
@@ -71,6 +72,7 @@
 #include <app/Game.h>
 #include <app/GameDataAssets.h>
 #include <app/LevelCommands.h>
+#include <app/LogicGraphCommands.h>
 #include <app/ActorReadoutCommands.h>
 #include <app/VocabularyCommands.h>
 #include <audio/AudioService.h>
@@ -1473,6 +1475,7 @@ int Engine::Run(Game& game)
     RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
+    RegisterLogicGraphCommands(console, *this);
 
     console.AdvancePhase(ConsolePhase::EngineReady);
 
@@ -1543,6 +1546,14 @@ int Engine::Run(Game& game)
                                                              .Assets = &ContentState->Assets().Registry,
                                                              .DataAssets = &ContentState->Assets().DataAssets },
                                   console.Registry(), LoggingState);
+    (void)RegisterLogicGraphSystem(EngineSystems, RuntimeWorldState->Entities(),
+                                   LogicGraphSystem::Services{ .Clock = RuntimeLoop.GetSimulationClock(),
+                                                               .Verbs = *VerbDispatcherState,
+                                                               .Events = *EventDispatcherState,
+                                                               .Queries = QueryDispatcherState.get(),
+                                                               .Assets = &ContentState->Assets().Registry,
+                                                               .DataAssets = &ContentState->Assets().DataAssets },
+                                   console.Registry(), LoggingState);
     (void)RegisterSensorEventSystem(EngineSystems, RuntimeWorldState->Entities(), *EventDispatcherState, LoggingState);
     if (ReadsBackAction(Configuration))
     {
@@ -1590,7 +1601,7 @@ int Engine::Run(Game& game)
                                         .Verbs = VerbDispatcherState.get(),
                                         .Log = &LoggingState.GetLogger<EffectReactionSystem>() });
     EngineSystems.After<EffectReactionSystem, EffectLifetimeSystem>();
-    EngineSystems.After<EffectReactionSystem, ResponsesSystem>();
+    EngineSystems.After<EffectReactionSystem, LogicGraphSystem>();
 
     // Answered whether or not the game registers perception: a World nobody
     // scans has an empty frame, which answers Unavailable.
@@ -1628,12 +1639,12 @@ int Engine::Run(Game& game)
         VocabularyBindings->BindInventory(*VerbDispatcherState, *QueryDispatcherState);
     if (EngineSystems.Has<EquipmentSystem>())
         VocabularyBindings->BindEquipment(*VerbDispatcherState, *QueryDispatcherState);
-    // A response's movement operations write the channels the movement producers
+    // A response's or a graph's movement operations write the channels the movement producers
     // and composition read, so a launch lands on the step after the sample that
     // saw the activator, and a jump, root motion or held burst that tick acts on
     // it as on any earlier write.
     if (EngineSystems.Has<LocomotionSystem>())
-        EngineSystems.After<LocomotionSystem, ResponsesSystem>();
+        EngineSystems.After<LocomotionSystem, LogicGraphSystem>();
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
@@ -1658,10 +1669,8 @@ int Engine::Run(Game& game)
                                              *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
-            if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *EventDispatcherState,
-                                                    *VerbDispatcherState,
-                                                    physics->GetCharacterMovers().LocalCollision());
+            VocabularyBindings->BindInteraction(physics->GetSimulation(), *EventDispatcherState, *VerbDispatcherState,
+                                                physics->GetCharacterMovers().LocalCollision());
             EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *EventDispatcherState);
             EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             // Projectiles fly through the physics the game registered, so a game
@@ -1685,6 +1694,7 @@ int Engine::Run(Game& game)
                 EngineSystems.After<ProjectileSystem, AbilitySystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ProjectileSystem>();
+            EngineSystems.After<ProjectileSystem, LogicGraphSystem>();
             EngineSystems.After<EffectReactionSystem, ProjectileSystem>();
             VocabularyBindings->BindProjectiles(projectiles, *VerbDispatcherState);
 

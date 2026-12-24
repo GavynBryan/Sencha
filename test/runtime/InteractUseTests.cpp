@@ -123,7 +123,7 @@ TEST(InteractUse, ADisabledBindingIsBlockedAndDoesNotRun)
 
     const UseCandidate candidate = harness.Candidate();
     EXPECT_EQ(candidate.Target, terminal) << "blocked is still a candidate: a prompt can say so";
-    EXPECT_EQ(candidate.Availability.Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(candidate.Availability.Readiness, AuthoredEventReadiness::Blocked);
     EXPECT_TRUE(candidate.Availability.RuntimeStateKnown);
     harness.Use();
     EXPECT_TRUE(harness.Marks.empty());
@@ -135,9 +135,9 @@ TEST(InteractUse, AOnceBindingAnswersOnceAndIsBlockedAfter)
     (void)harness.Usable(harness.Ahead(0.0f, 2.0f), UseBinding(1, R"("once": true)"));
     harness.Step();
 
-    EXPECT_EQ(harness.Candidate().Availability.Readiness, ResponseReadiness::Available);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Available);
     harness.Use();
-    EXPECT_EQ(harness.Candidate().Availability.Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Blocked);
     harness.Use();
     EXPECT_EQ(harness.Values(), (std::vector<double>{ 1 }));
 }
@@ -149,12 +149,12 @@ TEST(InteractUse, ACoolingBindingIsBlockedUntilItCools)
     harness.Step();
 
     harness.Use();
-    EXPECT_EQ(harness.Candidate().Availability.Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Blocked);
     harness.Use();
     EXPECT_EQ(harness.Values(), (std::vector<double>{ 1 }));
 
     harness.Steps(60);
-    EXPECT_EQ(harness.Candidate().Availability.Readiness, ResponseReadiness::Available);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Available);
     harness.Use();
     EXPECT_EQ(harness.Values(), (std::vector<double>{ 1, 1 }));
 }
@@ -169,12 +169,12 @@ TEST(InteractUse, AFailedConditionIsBlockedAndDoesNotRun)
     harness.Ready.Unready.insert(harness.Pawn);
 
     EXPECT_EQ(harness.Candidate().Target, terminal);
-    EXPECT_EQ(harness.Candidate().Availability.Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Blocked);
     harness.Use();
     EXPECT_TRUE(harness.Marks.empty());
 
     harness.Ready.Unready.clear();
-    EXPECT_EQ(harness.Candidate().Availability.Readiness, ResponseReadiness::Available);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Available);
     harness.Use();
     EXPECT_EQ(harness.Values(), (std::vector<double>{ 1 }));
 }
@@ -255,7 +255,7 @@ TEST(InteractUse, AClientDiscoversButNeverConfirms)
     const UseCandidate candidate = harness.Candidate();
     EXPECT_EQ(candidate.Target, terminal) << "the authored binding is on the client's copy";
     EXPECT_FALSE(candidate.Availability.RuntimeStateKnown);
-    EXPECT_EQ(candidate.Availability.Readiness, ResponseReadiness::Available)
+    EXPECT_EQ(candidate.Availability.Readiness, AuthoredEventReadiness::Available)
         << "the client cannot see consumption, and must not pretend to: Available here is provisional";
 }
 
@@ -270,7 +270,7 @@ TEST(InteractUse, AClientConditionThatFailsIsProvisionalToo)
     harness.BecomeClient();
 
     const UseCandidate candidate = harness.Candidate();
-    EXPECT_EQ(candidate.Availability.Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(candidate.Availability.Readiness, AuthoredEventReadiness::Blocked);
     EXPECT_FALSE(candidate.Availability.RuntimeStateKnown) << "a client's false is its own reading, not a verdict";
 }
 

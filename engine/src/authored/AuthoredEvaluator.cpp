@@ -216,17 +216,20 @@ bool AuthoredEvaluator::Read(const CompiledAuthoredValue& value, const AuthoredR
     return false;
 }
 
-bool AuthoredEvaluator::ReadToKeep(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
-                                   AuthoredValue& out)
+AuthoredReading AuthoredEvaluator::ReadToKeep(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
+                                              AuthoredValue& out)
 {
     AuthoredValue scratch;
     if (const AuthoredReading found = FindUnresolved(value, context, 0, scratch);
         found.Value != nullptr && NamesByIdentity(*found.Value))
     {
         out = *found.Value;
-        return true;
+        return { .Value = &out };
     }
-    return Read(value, context, out);
+    const AuthoredReading read = ReadInto(value, context, 0, out);
+    if (read.Value == nullptr)
+        out = AuthoredValue{};
+    return read;
 }
 
 ConditionAnswer AuthoredEvaluator::Compared(const CompiledAuthoredCondition& condition,

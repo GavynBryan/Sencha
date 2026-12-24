@@ -176,6 +176,9 @@ public:
             From->Release(List);
     }
 
+    // Whether it holds `list`; one that holds nothing holds no list, not even an invalid one.
+    [[nodiscard]] bool IsOf(typename Pool::HandleType list) const { return From != nullptr && List == list; }
+
     [[nodiscard]] auto Read() const
     {
         return From != nullptr ? std::as_const(*From).Read(List) : decltype(std::as_const(*From).Read(List)){};

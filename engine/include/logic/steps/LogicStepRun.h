@@ -47,6 +47,7 @@ struct LogicStepRan
     std::uint16_t Exit = 0;
     bool Failed = false;
     VerbAnswer Answer{};
+    VerbId Verb{};
 };
 
 // What the steps of one flow run with.

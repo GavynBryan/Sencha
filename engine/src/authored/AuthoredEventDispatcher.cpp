@@ -119,6 +119,20 @@ AuthoredAnnouncement AuthoredEventDispatcher::ComposeErased(EntityId source, Aut
         published, encode, options);
 }
 
+AuthoredEventAvailability AuthoredEventDispatcher::JudgeErased(EntityId source, AuthoredEventId event,
+                                                               const void* published, EncodeFn encode)
+{
+    AuthoredEventAvailability answer;
+    if (Events.Get(event) == nullptr)
+        return answer;
+    AuthoredAnnouncement announcement = ComposeErased(source, event, published, encode, {});
+    announcement.Address.HeardAnywhere = false;
+    for (const Receiver& receiver : Receivers)
+        if (receiver.Judge != nullptr && answer.Readiness != AuthoredEventReadiness::Available)
+            receiver.Judge(receiver.Target, announcement, answer);
+    return answer;
+}
+
 AuthoredEventReceipt AuthoredEventDispatcher::AnnounceErased(std::span<const EntityId> places, AuthoredEventId event,
                                                              const void* published, EncodeFn encode,
                                                              const AuthoredAnnounceOptions& options)
@@ -255,12 +269,13 @@ void AuthoredEventDispatcher::Release(AuthoredEventSubscriptionKey key,
     Subscribers.Remove(key, generation);
 }
 
-AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, TakeFn take)
+AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, TakeFn take, JudgeFn judge)
 {
     const Receiver receiver{ .Key = AuthoredEventReceiverKey{ ++NextReceiver },
                              .Generation = AuthoredEventSubscriptionGeneration{ ++NextGeneration },
                              .Target = target,
-                             .Take = take };
+                             .Take = take,
+                             .Judge = judge };
     Receivers.push_back(receiver);
     return AuthoredEventReceiverToken(ReceiverLink, receiver.Key, receiver.Generation);
 }

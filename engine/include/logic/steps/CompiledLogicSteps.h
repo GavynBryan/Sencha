@@ -68,6 +68,19 @@ struct CompiledLogicSteps
             instance = static_cast<std::uint16_t>(instance / Frames[frame].Copies);
         return instance;
     }
+    // Whether one of the two is, or is inside, the other.
+    [[nodiscard]] bool OnOneLine(std::uint16_t frame, std::uint16_t instance, std::uint16_t otherFrame,
+                                 std::uint16_t otherInstance) const
+    {
+        return Contains(frame, instance, otherFrame, otherInstance) || Contains(otherFrame, otherInstance, frame, instance);
+    }
+    [[nodiscard]] bool Contains(std::uint16_t outer, std::uint16_t outerInstance, std::uint16_t frame,
+                                std::uint16_t instance) const
+    {
+        for (; frame != outer && frame != 0; frame = Frames[frame].Outer)
+            instance = static_cast<std::uint16_t>(instance / Frames[frame].Copies);
+        return frame == outer && instance == outerInstance;
+    }
     // Where `input` is kept for whoever runs in instance `instance` of `frame`.
     [[nodiscard]] std::uint32_t PlaceOf(std::uint16_t input, std::uint16_t frame, std::uint16_t instance) const
     {

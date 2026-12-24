@@ -344,11 +344,11 @@ TEST_F(Evaluating, WhatIsReadToKeepStillNamesAnEntityThatIsNotHere)
     EXPECT_EQ(read, AuthoredValue::Array({ AuthoredValue::Entity(Here) })) << "a list holds those that are here";
     EXPECT_FALSE(Evaluator.Read(one, Context(), read));
 
-    ASSERT_TRUE(Evaluator.ReadToKeep(both, Context(), read));
+    ASSERT_NE(Evaluator.ReadToKeep(both, Context(), read).Value, nullptr);
     EXPECT_EQ(read.Children().size(), 2u);
-    ASSERT_TRUE(Evaluator.ReadToKeep(one, Context(), read));
+    ASSERT_NE(Evaluator.ReadToKeep(one, Context(), read).Value, nullptr);
     EXPECT_EQ(read, AuthoredValue::PersistentEntity(away));
-    ASSERT_TRUE(Evaluator.ReadToKeep(Constant(AuthoredValue::Int(3)), Context(), read));
+    ASSERT_NE(Evaluator.ReadToKeep(Constant(AuthoredValue::Int(3)), Context(), read).Value, nullptr);
     EXPECT_EQ(read, AuthoredValue::Int(3));
 }
 

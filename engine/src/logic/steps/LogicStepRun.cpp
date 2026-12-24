@@ -55,7 +55,8 @@ LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
         const LogicStepResult result = RunStep(step, run);
         if (run.Ran != nullptr)
             run.Ran->push_back({ .Step = at, .Exit = result.Exit,
-                                 .Failed = result.What == LogicStepResult::Kind::Failed, .Answer = result.Answer });
+                                 .Failed = result.What == LogicStepResult::Kind::Failed, .Answer = result.Answer,
+                                 .Verb = result.Verb });
         if (result.What == LogicStepResult::Kind::GoToState || result.What == LogicStepResult::Kind::EndGraph)
         {
             ++outcome.Done;

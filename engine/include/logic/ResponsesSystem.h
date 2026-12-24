@@ -31,19 +31,6 @@ struct FixedLogicContext;
 struct Responses;
 struct ZoneResidencyContext;
 
-enum class ResponseReadiness : std::uint8_t
-{
-    Unanswered,
-    Blocked,
-    Available,
-};
-
-struct ResponseAvailability
-{
-    ResponseReadiness Readiness = ResponseReadiness::Unanswered;
-    bool RuntimeStateKnown = false;
-};
-
 // Runs entities' authored responses: an announcement is captured by the bindings
 // that answer it and run at the first pass of a later tick, on the authority only.
 // docs/gameplay/responses.md, "Runtime semantics".
@@ -62,14 +49,6 @@ public:
 
     ResponsesSystem(World& world, const Services& services, Logger& log);
 
-    // Docs: gameplay/responses.md, "Availability".
-    template<HasAuthoredEvent E>
-    [[nodiscard]] ResponseAvailability Availability(EntityId subject, const E& occurrence)
-    {
-        AuthoredAnnouncement announcement = Host.Events.Compose(subject, occurrence);
-        return Judge(announcement);
-    }
-
     void FixedLogic(FixedLogicContext& ctx);
     void ZoneResidency(ZoneResidencyContext& ctx);
     void Shutdown();
@@ -78,6 +57,7 @@ public:
     void SetCommandBudget(std::size_t commands);
     // Whether a failed command is logged, once per entity, binding, command and answer.
     void SetLogRefusals(bool log) { Refusals.SetOn(log); }
+    void RegisterCVars(ConsoleRegistry& console);
     [[nodiscard]] std::size_t Capacity() const { return QueueCapacity; }
     [[nodiscard]] std::size_t CommandBudget() const { return Budget; }
     [[nodiscard]] std::size_t Pending() const { return Queue.size(); }
@@ -164,9 +144,9 @@ private:
     [[nodiscard]] const Responses* ResponsesOf(EntityId entity) const;
     [[nodiscard]] HeldList<EntitySlotLists> SlotsHeldFor(EntityId recipient) const;
 
-    ResponseAvailability Judge(AuthoredAnnouncement& announcement);
+    void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
     void JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
-                       AuthoredAnnouncement& announcement, ResponseAvailability& answer);
+                       AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
 
     const CompiledVerbSequence* ResolveSequence(ResponseDefinitions& definitions, VerbSequenceKey sequence);
     [[nodiscard]] bool Cooling(EntityId recipient, std::uint64_t keyHash, ResponseCooldownScope scope,
@@ -194,8 +174,8 @@ private:
     std::vector<EntityId> Listening;
     DormantZones Dormant;
     std::unordered_map<CooldownKey, std::uint64_t, CooldownHash> Cooldowns;
-    std::size_t QueueCapacity = 256;
-    std::size_t Budget = 1024;
+    std::uint32_t QueueCapacity = 256;
+    std::uint32_t Budget = 1024;
     std::uint64_t ReportedCompiles = 0;
     bool QueueFullReported = false;
     RefusalLog Refusals;

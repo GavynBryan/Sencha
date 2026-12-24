@@ -65,6 +65,22 @@ struct AuthoredEventReceipt
     std::uint32_t NoRoom = 0;
 };
 
+enum class AuthoredEventReadiness : std::uint8_t
+{
+    Unanswered,
+    // Something here listens for it, and would not act on it now.
+    Blocked,
+    Available,
+};
+
+// What an event would bring about if it were announced now.
+struct AuthoredEventAvailability
+{
+    AuthoredEventReadiness Readiness = AuthoredEventReadiness::Unanswered;
+    // False on a machine that is not told everything the answer rests on.
+    bool RuntimeStateKnown = true;
+};
+
 struct AuthoredAnnounceOptions
 {
     InvocationId Cause{};
@@ -169,22 +185,32 @@ public:
         return AnnounceErased(places, IdOf<E>(), &event, &EncodeAs<E>, options);
     }
 
-    // The announcement alone, for asking who would answer. Nobody hears it.
+    // Asks the receivers who would answer it at `source`. Nobody hears it, and whoever
+    // listens anywhere does not count. docs/gameplay/responses.md, "Availability".
     template<HasAuthoredEvent E>
-    [[nodiscard]] AuthoredAnnouncement Compose(EntityId source, const E& event)
+    [[nodiscard]] AuthoredEventAvailability Availability(EntityId source, const E& event)
     {
-        return ComposeErased(source, IdOf<E>(), &event, &EncodeAs<E>, {});
+        return JudgeErased(source, IdOf<E>(), &event, &EncodeAs<E>);
     }
 
     // Offers every announcement to `target` as it is made, in the order received.
-    // It adds what it admitted to the receipt.
-    template<auto Take, typename T>
+    // It adds what it admitted to the receipt. `Judge` raises the readiness of one
+    // that is only asked about, and never lowers it.
+    template<auto Take, auto Judge = nullptr, typename T>
         requires std::is_invocable_v<decltype(Take), T&, AuthoredAnnouncement&, AuthoredEventReceipt&>
     [[nodiscard]] AuthoredEventReceiverToken Receive(T& target)
     {
-        return ReceiveErased(&target, [](void* self, AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt) {
-            std::invoke(Take, *static_cast<T*>(self), announcement, receipt);
-        });
+        JudgeFn judge = nullptr;
+        if constexpr (std::is_invocable_v<decltype(Judge), T&, AuthoredAnnouncement&, AuthoredEventAvailability&>)
+            judge = [](void* self, AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer) {
+                std::invoke(Judge, *static_cast<T*>(self), announcement, answer);
+            };
+        return ReceiveErased(
+            &target,
+            [](void* self, AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt) {
+                std::invoke(Take, *static_cast<T*>(self), announcement, receipt);
+            },
+            judge);
     }
 
     // An invalid source hears every entity. A stale handle subscribes nothing,
@@ -248,6 +274,7 @@ private:
     using EncodeFn = AuthoredAnnouncement::EncodeFn;
     using DeliverFn = AuthoredEventSubscribers::DeliverFn;
     using TakeFn = void (*)(void*, AuthoredAnnouncement&, AuthoredEventReceipt&);
+    using JudgeFn = void (*)(void*, AuthoredAnnouncement&, AuthoredEventAvailability&);
 
     struct Waiting
     {
@@ -262,6 +289,8 @@ private:
         AuthoredEventSubscriptionGeneration Generation;
         void* Target = nullptr;
         TakeFn Take = nullptr;
+        // Null for one that never answers.
+        JudgeFn Judge = nullptr;
     };
 
     struct InFlight
@@ -304,6 +333,8 @@ private:
                                         const AuthoredAnnounceOptions& options);
     [[nodiscard]] AuthoredAnnouncement ComposeErased(EntityId source, AuthoredEventId event, const void* published,
                                                      EncodeFn encode, const AuthoredAnnounceOptions& options);
+    [[nodiscard]] AuthoredEventAvailability JudgeErased(EntityId source, AuthoredEventId event, const void* published,
+                                                        EncodeFn encode);
     void Offer(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt);
     [[nodiscard]] bool QueueFor(AuthoredAnnouncement& announcement);
     [[nodiscard]] HeldOccurrence EncodeOccurrence(const AuthoredAnnouncement& announcement);
@@ -313,7 +344,7 @@ private:
                                                             EntityId source, void* target,
                                                             DeliverFn deliver);
     void Release(AuthoredEventSubscriptionKey key, AuthoredEventSubscriptionGeneration generation);
-    [[nodiscard]] AuthoredEventReceiverToken ReceiveErased(void* target, TakeFn take);
+    [[nodiscard]] AuthoredEventReceiverToken ReceiveErased(void* target, TakeFn take, JudgeFn judge);
     void Release(AuthoredEventReceiverKey key, AuthoredEventSubscriptionGeneration generation);
 
     void Deliver(const Waiting& waiting, std::uint64_t tick);
