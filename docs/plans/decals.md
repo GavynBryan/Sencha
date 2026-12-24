@@ -307,9 +307,14 @@ follows whatever becomes of its surface; only those that changed are clipped aga
    is not the cook's `decal.crowded_order`, which is about sections and not cost.
 6. **Changing a decal marks the compiled view out of date.** Moving a placed mesh still does not, as before.
 
-#### D6b. The placing tool (next)
+#### D6b. The placing tool (built)
 
 Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and focus loss while dragging.
+
+**As built:** there is no decal tool. Decal is a kind of the Entity tool, and what is special about placing one is a row of data
+([placement.md](../editor/placement.md#what-a-component-asks-for)). The decal about to be placed is one more in the live view's
+list. A decal material dropped on a surface places a decal. A brush that a negative scale mirrors now reports its faces as looking out, so
+a decal on one does too. **Removes:** the collider's and the world dock's own copies of a handle drag's preview, commit and cancel.
 
 ### D7. Marks
 

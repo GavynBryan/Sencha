@@ -267,9 +267,9 @@ The Entity tool's fan on the tool wheel holds **Prefab**, **Empty** (a bare
 entity named Entity: a transform, an identity and a name), and every component that
 declares itself placeable (`SENCHA_PLACEABLE`, pictured by `SENCHA_PLACE_ICON`):
 the engine's **Camera**, **Point Light** and **Spot Light**, and whatever a game adds, such
-as the template's **Player Start**. Those place a new entity carrying just that
+as the template's **Player Start**, and the editor's own **Decal**. Those place a new entity carrying just that
 component at its defaults, named after it and selected, as one step; no prefab
-is in hand for them.
+is in hand for them. A Decal is placed with the decal material in hand.
 Placement is tooling metadata the runtime ignores. `ComponentPlacement<T>`
 carries it from the generated component definition through
 `IComponentSerializer::Placement`, so the editor names no component type and a
@@ -341,9 +341,14 @@ cook could not work out, since nobody sees it.
 A decal material (`docs/renderer/decals.md`) is for a decal, or a mesh, that lies on a wall. A brush face painted with
 one has no wall behind it and is seen through, and the cook warns `brush.material.decal`.
 
-A picture pressed onto surfaces is an entity with a Decal component (Add Component in the inspector). It shows at once, in
-every view that draws brushes solid, on the brushes and placed meshes inside its box, and follows when it or they are
-moved, reshaped, hidden or deleted. Turn it so that its Z points out of the wall. What it lies on, and when it lies on
+A picture pressed onto surfaces is an entity with a Decal component. Choose **Decal** among the Entity tool's kinds with a
+decal material in hand and point at a wall: the picture is on it as it will be. A click places it, a drag turns it, and it
+lies over those it overlaps. A decal material dropped from the shelf on a surface places one there too. On a selected decal,
+a handle on an edge moves that edge and leaves the opposite one; the two along its depth reach further both into and out of the wall.
+
+It shows in every view that draws brushes solid, on the brushes and placed meshes inside its box, and follows when it or
+they are moved, reshaped, hidden or deleted. One put on something that physics moves has to be made its child in the Hierarchy to
+lie on it. What it lies on, and when it lies on
 nothing, is in `docs/renderer/decals.md`, "Placed decals". A decal that lies over more than three others at one place is a warning in
 the problem list: each layer is drawn again.
 
@@ -445,6 +450,7 @@ for any joint.
 | Collide as something simpler than the brush (stairs as a ramp, a detailed prop as a box) | select it → Collision → Box or Hull. Collision → None makes it walk-through. Both leave the brushes around it colliding whole | — |
 | Make an invisible wall or clip brush | select it → turn off Visible in game. It still collides and steers navigation | — |
 | Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its handles. Sizes are in the entity's frame and scale with it, as the mesh does | — |
+| Put a sign, stain or poster on a wall | hold a decal material → Entity tool → Decal → point at the wall and click, or drop the material from the shelf on it. Drag the handles of the selected decal to size it | — |
 | Make a collider slippery, grippy or bouncy (not a brush) | select it → the collider's Friction and Bounce rows (`docs/physics/rigid-bodies.md`, "Surfaces") | — |
 | Say what something is made of, for footsteps and impacts | brushes: Material workspace → the material's Surface row, a gameplay tag such as `surface.metal`, then cook the level. A collider: its own Surface row (`docs/physics/rigid-bodies.md`, "What it is made of") | — |
 | Turn a placement | press on the spot, drag away, release | Esc cancels |

@@ -13,6 +13,7 @@ views show before the placement is made is exactly what making it writes.
 | What is under the pointer | `PickingService` (brush surface, body, grid point) | `viewport/Picking.h` |
 | Where a placement belongs, and on what | `PlacementLandingAt`, `SiteOnBrushOrGrid` | `document/placement/PlacementResolver.h` |
 | The frame it turns in | `PlacementSite`, `PlacementTransform` | `document/placement/PlacementSite.h` |
+| What the component placed asks for | `PlacingOf` | `document/placement/ComponentPlacing.h` |
 | Aiming a subject where the pointer lands it | `AimPlacementAt` | `document/interactions/PlacementAiming.h` |
 | Facing the pointer | `PlacementTurn::FacingToward` | `document/placement/PlacementTurn.h` |
 | The one pending placement | `PlacementSession` | `document/placement/PlacementSession.h` |
@@ -21,6 +22,7 @@ views show before the placement is made is exactly what making it writes.
 | A chain: its link, its layout, its entities | `ReadChainLink`, `PlanChain`, `BuildChain` | `document/placement/ChainPlan.h`, `ChainBuild.h` |
 | Its marks | `AppendPlacementMarks` | `overlay/PlacementMarks.h` |
 | Its ghost | `PlacementGhost`, `SceneSourceStage` | `render/` |
+| Its picture on the wall, for a decal | `PendingDecal`, through `LiveDecals` | `render/` |
 
 Picking only finds hits. Deciding where a placement belongs given those hits
 is the resolver's: the nearest surface and otherwise the grid, standing upright
@@ -67,6 +69,20 @@ the command is built. `EditorDocument::CanPlaceSceneSource` is the owner of
 the scene rules -- it resolves, and it is not the document's own source -- so
 the Entity tool, a carry and a drop are refused alike. A refused placement is
 marked in the warning colour and the tool's hint says why.
+
+## What a component asks for
+
+Most components ask only for a spot: they stand there at their defaults. One that asks for more has a row in the
+table of `ComponentPlacing.cpp`, and the tool, the session and the command read it there, so none of them names a
+component:
+
+- **How it stands** (`PlacementPose`): its up along the surface's, or lying with its back against the surface.
+- **What it is placed with:** an asset held as the tool's own, as a prefab is. Its path goes with the subject.
+- **Why that asset will not do,** in words for the hint.
+- **What it starts as,** worked out where it is placed.
+
+A **decal** is the one row today. It lies on the surface, is placed with the material in hand, refuses one that is no
+decal's, and starts with an order over every decal it overlaps (`document/DecalAuthoring.h`).
 
 ## A chain
 
@@ -170,6 +186,17 @@ cannot be smooth, both at a slope between 45 and 60 degrees: above, on its side
 toward world forward, and below, on the side away from it. Around them a
 placement swings round quickly.
 
+A decal always lies on the surface, so the card does not offer the setting for it, and over the bare grid nothing is
+pending: the hint asks for a surface. The table above gives where the top of its picture points.
+
+## A decal shows on the wall itself
+
+A pending decal has no ghost, since a scratch document holds no wall. It is shown as one more of the decals that
+`LiveDecals` cuts out of the open level, so the picture is on the wall before the click exactly as it will be after,
+over those it overlaps. `PendingDecal` makes it from the session's pending placement by the functions that make the
+placed one. It is in no document, so it is never picked, saved or cooked, does not mark the compiled view out of date,
+and goes when nothing is pending. The compiled view shows the last cook, so there only its marks show.
+
 ## The ghost is a placement
 
 The ghost of a prefab is not an approximation of a placement: it is one.
@@ -232,4 +259,6 @@ capture and asks the tool for `ITool::TakeHandedGesture`, which is
 
 A file let go above the shelf before the content could take it (a flick
 within one frame) arrives as `DropAsset`; for a prefab that is the same carry,
-handed over and released at the drop point. Materials do not carry; they drop.
+handed over and released at the drop point. Materials do not carry; they drop (`DropMaterial`). A decal
+material is placed as a decal on the surface under it, aimed and committed through the same session with no change of
+tool; any other covers the brush face there. Either is then the material in hand.

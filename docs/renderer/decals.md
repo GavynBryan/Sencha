@@ -4,8 +4,7 @@ A decal is geometry: the surface's own triangles, clipped to the decal's box. Th
 the surface and keep its normals and lightmap coordinates, so they are lit as the surface under them is.
 
 **Today** a level can hold placed decals, which its cook cuts out of what they lie on, and a decal can be
-modelled into a mesh. Kyusu edits a placed decal as it does any component and shows it at once on what it lies on; it has no
-tool for placing one yet. Loaded meshes already keep the triangles that marks will be cut from, and nothing makes a mark while the
+modelled into a mesh. Kyusu's Entity tool places them, and shows each at once on what it lies on. Loaded meshes already keep the triangles that marks will be cut from, and nothing makes a mark while the
 game runs yet. The approved design of both is [docs/plans/decals.md](../plans/decals.md).
 
 ## Decal materials
@@ -53,6 +52,9 @@ with a mesh lies on that mesh only, moving or not, which is how a crate gets its
 entities; the nearest mesh above it counts. Only opaque sections take one: not grates, glass or other decals, not a
 surface its material's shader moves, not a hidden section and not a skinned mesh. A decal hidden in Kyusu is not cooked.
 
+**A new one** placed or added in Kyusu gets the order one above the highest it overlaps, 0 where it overlaps none
+(`OrderAbove`, `document/DecalCrowding.h`, judged by the boxes that the warning on crowded decals uses).
+
 These rules are in one place, for the cook and for Kyusu: `VisibleDecalsOf`, `FaultOf` and `IsMovedByPhysics`
 (`document/DecalPlacement.h`), `MayLieOn`, `CutOutOf` and `MeshesOfDecals` (`document/DecalReceiver.h`), and `TakesDecals`
 (`render/TakesDecals.h`) for a material.
@@ -87,6 +89,8 @@ the functions the cook uses, so what is seen is what will be cooked (`LiveDecalT
 |---|---|---|
 | A brush | kept by `BrushBakeCache` when it bakes the brush | the brushes, so only where a view shows them solid |
 | A placed mesh | those the mesh cache keeps (below) | the placed meshes, in every view |
+
+A decal about to be placed is shown among them, in no document ([placement.md](../editor/placement.md#a-decal-shows-on-the-wall-itself)).
 
 **What is searched.** A tree over the decals' world bounds is built and every brush piece and placed mesh is asked of it
 once, which gives each decal the surfaces near it. This is done only in a frame where the brushes, a decal's box or a placed
