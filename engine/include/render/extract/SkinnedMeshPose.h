@@ -41,7 +41,7 @@ struct SkinnedMeshPose
 [[nodiscard]] SkinnedMeshPose SkinnedMeshPoseOf(const World& world, EntityId entity, SkinnedMeshHandle mesh,
                                                 const SkinnedMeshCache& meshes, const SkeletonCache* skeletons);
 
-// The bounds a skinned mesh is culled, outlined and cut by, in its own space: the boxes
+// The bounds a skinned mesh is culled, outlined, cut and marked by, in its own space: the boxes
 // of its joints as drawn at `poseAlpha`, or its rest bounds while unposed. `mesh` is resident.
 [[nodiscard]] Aabb3d SkinnedMeshLocalBounds(const SkinnedMeshPose& pose, SkinnedMeshHandle mesh,
                                             const SkinnedMeshCache& meshes, float poseAlpha);

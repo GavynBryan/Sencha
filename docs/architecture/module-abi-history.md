@@ -4146,4 +4146,4 @@ data asset. Render captures are schema 20.
 `AnimationHost::PresentsPose` is `MachineDraws`.
 A skinned mesh is culled by its pose: `SkinnedMeshCache::CreateFromData` takes the skeleton's data, `Adopt` takes joint
 boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPose` is in
-`render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. No save, wire, scene or cooked format changes.
+`render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. `MarkSurroundings` gains `Skeletons`. No save, wire, scene or cooked format changes.

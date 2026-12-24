@@ -623,7 +623,7 @@ pixels the clip player it replaced drew.
 
 ### Posed bounds
 
-A skinned mesh is culled, outlined, cut at openings and tested for straddling by one
+A skinned mesh is culled, outlined, cut at openings, tested for straddling and kept clear of marks by one
 bound: `SkinnedMeshLocalBounds` (`render/extract/SkinnedMeshPose.h`). As a mesh loads,
 `BuildSkinnedJointBoxes` finds the box, in each joint's own space, of the vertices that
 joint moves. The bound is the union of those boxes under the posed joints. Skinning blends
