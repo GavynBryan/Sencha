@@ -11,6 +11,7 @@
 #include <physics/PhysicsTypes.h>
 
 class CharacterMover;
+struct CharacterController;
 class LocalCollisionSets;
 class PhysicsWorld;
 struct LocalCollisionChoice;
@@ -42,6 +43,9 @@ struct CharacterTime
 // Whether the aperture refuses the character for a reason every machine works out alike,
 // so the level's floor there stays closed to it (docs/zone/links.md, "Openings in a floor").
 using ApertureClosedToFn = bool (*)(const World& world, EntityId character, LocalCollisionKey aperture);
+
+// What its profile has a character's capsule be and meet.
+[[nodiscard]] CollisionFilter CharacterCollision(const World& world, const CharacterController& controller);
 
 // Simulation-wide pool for CharacterMover backend objects. One pool serves the
 // unified runtime World; storage partitions only control which movers are

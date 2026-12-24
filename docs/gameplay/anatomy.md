@@ -82,7 +82,8 @@ pose last drawn, as it meets the capsule.
 **The parts or the capsule, never both and never neither.** The capsule meets `Shot` until the parts exist, and again when
 they go. An enemy whose rig is still loading is struck on its capsule. What else the capsule meets is untouched. The parts
 are what the capsule is (`docs/physics/collision-channels.md`), and a character whose own profile lets shots through is
-passed by them on its parts too. A character with no `CharacterController` is struck on its parts from the first pose.
+passed by them on its parts too, on the tick after it takes that profile. A character with no `CharacterController` is
+struck on its parts from the first pose.
 
 | The character | What shots strike |
 |---|---|

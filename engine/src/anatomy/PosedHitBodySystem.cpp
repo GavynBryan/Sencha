@@ -250,21 +250,23 @@ void PosedHitBodySystem::SettleCapsule(const World& world, PosedHitBody& hit)
 {
     PhysicsWorld& simulation = *Uses.Physics;
     const PhysicsBodyId capsule = Uses.Movers != nullptr ? Uses.Movers->BodyOf(world, hit.Struck) : PhysicsBodyId{};
-    if (!capsule.IsValid())
+    const CharacterController* controller = world.TryGetIfRegistered<CharacterController>(hit.Struck);
+    if (!capsule.IsValid() || controller == nullptr)
     {
         hit.Capsule = {};
         simulation.SetCollisionFilter(hit.Body, kShotTargetCollision);
         return;
     }
 
-    const CollisionFilter collision = simulation.GetCollisionFilter(capsule);
-    const bool isStruck = (collision.Meets & CollisionChannels::Shot) != 0;
-    const bool wasStruck = capsule == hit.Capsule;
-    hit.Capsule = isStruck || wasStruck ? capsule : PhysicsBodyId{};
-    simulation.SetCollisionFilter(hit.Body, { .Is = collision.Is,
-                                              .Meets = hit.Capsule.IsValid() ? CollisionChannels::Shot : 0u });
-    if (isStruck)
-        simulation.SetCollisionFilter(capsule, { .Is = collision.Is, .Meets = collision.Meets & ~CollisionChannels::Shot });
+    const std::uint32_t shots = CharacterCollision(world, *controller).Meets & CollisionChannels::Shot;
+    CollisionFilter collision = simulation.GetCollisionFilter(capsule);
+    simulation.SetCollisionFilter(hit.Body, { .Is = collision.Is, .Meets = shots });
+    hit.Capsule = shots != 0 ? capsule : PhysicsBodyId{};
+    if (shots != 0)
+    {
+        collision.Meets &= ~CollisionChannels::Shot;
+        simulation.SetCollisionFilter(capsule, collision);
+    }
 }
 
 void PosedHitBodySystem::Relocate(World& world, EntityId entity)

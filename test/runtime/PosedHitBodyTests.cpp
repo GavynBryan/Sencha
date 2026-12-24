@@ -326,10 +326,19 @@ TEST(PosedHitBody, WhoShotsPassIsPassedByShotsInEveryPart)
     ASSERT_TRUE(profiles.AddProfile("Unseen", std::array<std::string, 1>{ "Character" },
                                     std::array<std::string, 1>{ "World" }, refusal)) << refusal;
     const EntityId someone = scene.Figure();
-    scene.Entities.TryGet<CharacterController>(someone)->Profile = profiles.Find("Unseen");
-    scene.RunTicks(3);
+    const auto take = [&](CollisionProfileId profile) {
+        scene.Entities.TryGet<CharacterController>(someone)->Profile = profile;
+        scene.RunTicks(3);
+    };
+    take(profiles.Find("Unseen"));
     EXPECT_EQ(scene.Simulation().BodyCount(), kBodiesOfOne);
     EXPECT_FALSE(scene.ShotAlongZ(kChest).Hit);
+
+    take({});
+    scene.ExpectOneAnswer();
+    EXPECT_TRUE(scene.PartsAreStruck(Vec3d::Zero())) << "changed while the parts are there";
+    take(profiles.Find("Unseen"));
+    EXPECT_FALSE(scene.ShotAlongZ(kChest).Hit) << "and changed back";
 }
 
 TEST(PosedHitBody, AScaledCharacterHasScaledParts)
