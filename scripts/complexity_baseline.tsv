@@ -201,7 +201,6 @@
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
 22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
-16	editor/level_editor/src/render/IrradianceVolumeRenderer.cpp	IrradianceVolumeRenderer::DrawViewport
 20	editor/level_editor/src/render/SceneWireframeRenderer.cpp	SceneWireframeRenderer::DrawWireframe
 26	editor/level_editor/src/render/SelectionRenderer.cpp	SelectionRenderer::DrawViewport
 16	editor/level_editor/src/render/VolumeRenderer.cpp	VolumeRenderer::DrawViewport

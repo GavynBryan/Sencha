@@ -4007,6 +4007,12 @@ whose occupant will not be back, with an occupant id of 0. No other save, wire, 
 
 ## v219
 
+**A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
+registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
+picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
+
+## v220
+
 **A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
 `PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
 changes, and a scene without the component is as it was.

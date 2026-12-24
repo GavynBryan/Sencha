@@ -41,6 +41,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.arrival_point",
     "sencha.link_aperture",
     "IrradianceVolume",
+    "ReflectionVolume",
     "World Dock",
     "sencha.aim_origin",
     "HearingSensor",

@@ -4,6 +4,7 @@
 #include <render/MeshOverrides.h>
 #include <render/PointLightComponent.h>
 #include <render/PresentedWith.h>
+#include <render/ReflectionVolumeComponent.h>
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <render/ZoneLightmapComponent.h>
@@ -18,6 +19,7 @@ using RenderComponents = ComponentSet<
     SkinnedMeshComponent,
     ZoneLightmapComponent,
     IrradianceVolumeComponent,
+    ReflectionVolumeComponent,
     PointLightComponent,
     SpotLightComponent,
     MeshOverrides,

@@ -240,7 +240,7 @@ EditorRenderFeature::EditorRenderFeature(ViewportLayout& viewportLayout,
     , Volumes(InstancedFill, InstancedLines)
     , ZoneBounds(WideLines)
     , ZoneGraph(WideLines)
-    , IrradianceVolumes(selection, WideLines, Lines)
+    , LightingVolumes(selection, WideLines, Lines)
     , Affordances(affordances, WideLines, Fills)
     , Annotations(overlay, WideLines)
     , Preview(preview, Lines)
@@ -911,7 +911,7 @@ void EditorRenderFeature::DrawViewportChrome(const FrameContext& local, EditorVi
     Visuals.DrawViewport(local, viewport, camera, scene, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
     if (QueueBuilder)
         Volumes.DrawViewport(local, viewport, camera, QueueBuilder->BrushDraws(), &scene, WorldView.ShowCutters);
-    IrradianceVolumes.DrawViewport(local, viewport, camera, scene);
+    LightingVolumes.DrawViewport(local, viewport, camera, scene);
     Highlight.DrawViewport(local, viewport, camera, scene, *Session());
     if (WorldView.ShowZoneBounds || WorldView.StreamingPreview)
         ZoneBounds.DrawViewport(local, viewport, camera, World, WorldView);
