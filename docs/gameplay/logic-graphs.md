@@ -140,10 +140,8 @@ logged, and the graph runs all the same.
 - **Entities are kept by identity**, so that a graph can tell one whose zone is
   not loaded from one that has ended, and find it again when it comes back.
 
-A graph whose asset is edited while it runs goes on where it was, with its new
-values and times, as long as its states, steps and wires are the same. When they
-are not it lets go of everything and starts again, and the log says so. An edit
-that does not compile is reported, and the last one that did goes on.
+A graph whose asset is edited while it runs goes on where it was ("Remembering").
+An edit that does not compile is reported, and the last one that did goes on.
 
 ## One tick
 
@@ -190,6 +188,47 @@ anything new is taken, so a claim with one place passes from one state to the ne
 A flow's hold lasts until the step it is `until` has ended, or its state has. When
 the flow ends first, the hold passes to the flow that started it, or to the state.
 A cancelled flow lets go of its own.
+
+## Remembering
+
+A running graph can be written down by the names of its states and steps
+(`LogicGraphSnapshot`, `logic/graph/LogicGraphSnapshot.h`) and gone on from: in
+another process, under another handle, or in the graph as it is after an edit. A
+save, a zone that unloads and an edit in play all go through that one form and
+follow one rule.
+
+- **A flow goes on at its step** when a step of that key and kind is still in its
+  state. When one is gone, its state starts again from its entry. When the state is
+  gone, its graph starts from its beginning; for a graph inside another, that graph
+  alone. The log names the state and the step.
+- **Time left is time left.** A wait has as many ticks to go as it had. Neither a
+  sleeping zone nor an unloaded one runs it down.
+- **Events that were kept are kept,** in their order, with their payloads. One whose
+  event is no longer declared, or no longer takes that payload, is left out.
+- **Holds are taken again** after a load, with what they were given when they were
+  first reached. One that had completed or failed is not, and stays so for a later
+  `wait_hold`. After an edit the leases never lapse: one that still asks for the
+  same is kept, one that does not is let go, and what the state holds that it did
+  not is taken.
+- **Variables and answers** keep their values. A variable that an edit adds, or
+  whose type it changes, starts as it would have.
+- **Choices** go on in their order, and drawn times from the same seed.
+- **`for_each` keeps the list** it was given as it was reached, so changing the slot
+  meanwhile neither skips an entity nor visits one twice.
+- **A graph that has ended stays ended.**
+
+Entities are written by identity. One that has none cannot be found again, and is
+nobody after a load.
+
+`LogicGraph` is a `Saved` component (`docs/gameplay/saves.md`): its saved form gains
+`"running"` beside the asset and settings, so a save made before the graph had one
+starts it from its beginning. `LogicGraphProgress`, a World resource, is where the
+serializer finds what `LogicGraphSystem` runs and leaves what it read. The system
+takes that up when it first gives the graph its compiled form, in the first tick
+its zone is awake. Until then a new save writes what was loaded.
+
+What a graph did before it was brought back is not in its history, which starts
+with *goes on from where it was*.
 
 ## What a graph is waiting for
 

@@ -1808,15 +1808,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## System memory with no saved form
 
 - **What:** what a system keeps in memory rather than on an entity has no
-  saved form unless it registers a section. The responses system's rate limits
-  (`ResponsesSystem::Cooldowns`, an absolute tick per entity) last within one
-  run, since the process tick is monotonic, and are gone after quitting, so a
-  rate-limited trigger can be fired again by quitting and loading. A game
-  system's own memory is the same.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`; `SavedGames::RegisterSection`.
-- **Trigger:** the first rate-limited trigger a player can farm by quitting and
-  reloading. Then give that memory a section of its own, writing time left
-  rather than an absolute tick (`docs/gameplay/saves.md`, "Ticks").
+  saved form unless it registers a section, so it is gone after quitting. The
+  engine's own that a player could notice are saved with the entities they are
+  about (cooldowns, waiting responses, running graphs); a game system's is up to it.
+- **Where:** `SavedGames::RegisterSection`.
+- **Trigger:** a game system whose memory a player can reset by quitting and
+  reloading. Then give it a section, writing time left rather than an absolute tick
+  (`docs/gameplay/saves.md`, "Ticks").
 
 ## The frames before a restored body lands
 
