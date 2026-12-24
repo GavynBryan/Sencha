@@ -92,6 +92,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_INLINE` | data member | Instead of `SENCHA_FIELD`: a record whose fields sit at this level. |
 | `SENCHA_GAMEPLAY_TAG` | data member | A `std::string` naming a gameplay tag. |
 | `SENCHA_STABLE_KEY` | data member | A `std::string` that tells a list's elements apart; no two may share one. |
+| `SENCHA_DECLARED_KEY` | data member | The same, for a key declared elsewhere that this record names: a copy of the record keeps it. |
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |

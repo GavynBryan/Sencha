@@ -154,6 +154,16 @@ namespace
     }
 }
 
+bool DataPathIsUnder(std::string_view path, std::string_view ancestor)
+{
+    if (!path.starts_with(ancestor))
+        return false;
+    if (path.size() == ancestor.size())
+        return true;
+    const char next = path[ancestor.size()];
+    return next == '.' || next == '[' || next == '{';
+}
+
 const std::string* DataParameterName(const JsonValue& value)
 {
     if (!value.IsObject() || value.Size() != 1)

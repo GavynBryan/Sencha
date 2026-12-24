@@ -298,7 +298,7 @@ TEST(DecisionAgents, AParameterThePlaceDoesNotDeclareIsReportedWithThePlace)
     const EntityId agent = world.Agent();
     world.Step(3);
     EXPECT_FALSE(world.StateOf(agent).HasDestination);
-    EXPECT_EQ(world.Log.Count("Decision place 'asset://data/test/here.sdata' did not bind: parameter 'away' is not declared"),
+    EXPECT_EQ(world.Log.Count("Decision place 'asset://data/test/here.sdata' (away 6) did not bind: parameter 'away' is not declared"),
               1u);
 }
 

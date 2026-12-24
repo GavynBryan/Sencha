@@ -1,3 +1,4 @@
+#include "data/DataArrayEdit.h"
 #include "data/DataDocumentSet.h"
 #include "DataSourceText.h"
 #include "data/DataProperties.h"
@@ -6,6 +7,7 @@
 #include "presenters/PropertySheet.h"
 
 #include <anim/AnimFactSchema.h>
+#include <authored/AuthoredParameters.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonEquals.h>
@@ -467,4 +469,23 @@ TEST_F(DataPropertiesTest, ANumberTakenFromAParameterIsShownByTheParametersNameA
     const PropertyNode* most = Within(nodes, "$.data.criteria[0].require.max");
     ASSERT_NE(most, nullptr);
     EXPECT_EQ(most->Value, "9");
+}
+
+TEST(DataArrayEdit, ACopyIsKeyedAfreshAndStillNamesTheParametersItSets)
+{
+    DataFieldSchema key;
+    key.Key = "key";
+    key.Kind = DataFieldKind::StableKey;
+    DataFieldSchema user;
+    user.Kind = DataFieldKind::Record;
+    user.Children = { key, AuthoredParameterValuesField("parameters", "Parameters") };
+    DataFieldSchema users;
+    users.Kind = DataFieldKind::Array;
+    users.Children = { user };
+
+    JsonValue list = *JsonParse(R"([ { "key": "near", "parameters": [ { "key": "reach", "value": 3 } ] } ])");
+    ASSERT_EQ(DuplicateDataArrayElement(list, users, 0), DataArrayEditResult::Applied);
+    const JsonValue& copy = list.AsArray()[1];
+    EXPECT_NE(copy.Find("key")->AsString(), "near");
+    EXPECT_EQ(copy.Find("parameters")->AsArray()[0].Find("key")->AsString(), "reach");
 }

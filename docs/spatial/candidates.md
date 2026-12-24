@@ -163,7 +163,7 @@ evaluation is compiled, never during a run, and a binding that gives values
 compiles its own copy when it binds. An error about a step ends with the parameters
 that set it: `criterion 4 'candidates.measure.facing' (set by 'least_turn')`.
 
-- A score whose `weight` is 0 is left out, so a parameter that defaults to 0 turns a criterion off at no cost.
+- A score whose `weight` is 0 is checked and then left out, so a parameter that defaults to 0 turns a criterion off at no cost.
 - An evaluation declares at most 16 parameters (`kMaxCandidateParameters`). One with more does not load.
 
 ### Slots
@@ -270,7 +270,7 @@ other callers need the same geometry.
 - **No hidden order.** Nothing keys on addresses or unordered iteration. Entity candidates sort by id. The reachable set is a sorted array.
 - **Reachable set per limits.** A run builds the reachable set for the radius and cost limit its consumer asks with, and rebuilds it when a later consumer asks with others, so a generator's limits never stand in for a criterion's.
 - **Sizes.** An evaluation holds at most 255 generators and 255 criteria; a generator or rejection index is a byte and 0xFF means not rejected. Compilation refuses more.
-- **Authored numbers.** Radii, spacings and angles must be finite floats. A grid's `radius / spacing`, a ring's `rings` and its `points_per_ring` are each at most 65536. Compilation refuses anything else with the argument named, rather than clamping it. A `grid`, or a `reachable` in its grid mode, of more points than `generation_attempts` is refused too, since a run would stop part of the way across it.
+- **Authored numbers.** Radii, spacings and angles must be finite floats. A grid's `radius / spacing`, a ring's `rings` and its `points_per_ring` are each at most 65536. Compilation refuses anything else with the argument named, rather than clamping it. Each `grid`, or `reachable` in its grid mode, of more points than `generation_attempts` is refused too, since a run would stop part of the way across it. Generators share that budget: several that each fit can still spend it together, and the run then sets `GenerationTruncated`.
 - **No replication.** Results are never replicated. A run belongs wherever its caller has authority. A client may evaluate for presentation, but must not feed the result into authoritative state.
 
 ## Status and trace

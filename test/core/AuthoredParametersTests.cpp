@@ -97,6 +97,17 @@ TEST(AuthoredParameters, WhatCannotBeFilledIsAllReported)
                       "$.at[0]: no parameter 'raduis' is declared\n");
 }
 
+// A user in C++ is not read from a file, which would have refused these.
+TEST(AuthoredParameters, AValueGivenAsBothOrNeitherCannotSetAParameter)
+{
+    constexpr std::string_view kWhy = "is given both a number and text, or neither";
+    for (const char* key : { "radius", "school" })
+    {
+        EXPECT_EQ(AuthoredParameterProblem(kDeclared, { .Key = key }), kWhy) << key;
+        EXPECT_EQ(AuthoredParameterProblem(kDeclared, { .Key = key, .Value = 1.0, .Text = "x" }), kWhy) << key;
+    }
+}
+
 TEST(AuthoredParameters, AnErrorAboutAPlaceNamesTheParametersSetAtItOrBelow)
 {
     const std::vector<AuthoredParameterUse> uses{ { "$.a[1].min", "low" }, { "$.a[1].max", "high" }, { "$.a[1].x", "low" },

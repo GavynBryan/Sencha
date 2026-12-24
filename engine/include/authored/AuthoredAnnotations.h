@@ -63,6 +63,8 @@
 #define SENCHA_GAMEPLAY_TAG          SENCHA_ANNOTATE("sencha.gameplay_tag")
 // The key a list tells this record's elements apart by: no two may share one.
 #define SENCHA_STABLE_KEY            SENCHA_ANNOTATE("sencha.stable_key")
+// SENCHA_STABLE_KEY, for a key another list declares: a copy of the record keeps it.
+#define SENCHA_DECLARED_KEY          SENCHA_ANNOTATE("sencha.declared_key")
 // How far one nudge of a number moves it in an editor.
 #define SENCHA_STEP(value)           SENCHA_ANNOTATE("sencha.step=" #value)
 // Instead of SENCHA_FIELD: a record member whose fields sit at this level.

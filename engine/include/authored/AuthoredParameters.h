@@ -58,7 +58,7 @@ struct SENCHA_RECORD AuthoredParameter
 // What a user gives one parameter: a number, or the text of a string or tag.
 struct SENCHA_RECORD AuthoredParameterValue
 {
-    SENCHA_FIELD("key") SENCHA_LABEL("Key") SENCHA_TOOLTIP("The parameter it sets.") SENCHA_STABLE_KEY
+    SENCHA_FIELD("key") SENCHA_LABEL("Key") SENCHA_TOOLTIP("The parameter it sets.") SENCHA_DECLARED_KEY
     std::string Key{};
 
     SENCHA_FIELD("value") SENCHA_LABEL("Value") SENCHA_TOOLTIP("The number.")

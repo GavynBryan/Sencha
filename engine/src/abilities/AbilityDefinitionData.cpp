@@ -756,7 +756,7 @@ namespace
         {
             std::vector<AuthoredParameterValue> parameters;
             std::string problem;
-            if (!CheckAndReadAuthoredData(list, parameters, problem, path))
+            if (!CheckAndReadAuthoredData(list, parameters, problem, "parameters"))
                 Error("schema", key, path, std::move(problem));
             return parameters;
         }
@@ -773,7 +773,7 @@ namespace
                 const std::string path = AbilityParameterPath(parameters.size());
                 AuthoredParameter parameter;
                 std::string problem;
-                if (!CheckAndReadAuthoredData(entry, parameter, problem, path))
+                if (!CheckAndReadAuthoredData(entry, parameter, problem, "parameter"))
                 {
                     const JsonValue* key = entry.Find("key");
                     parameter.Key = key != nullptr && key->IsString() ? key->AsString() : std::string{};

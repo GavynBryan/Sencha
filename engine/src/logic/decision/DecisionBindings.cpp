@@ -15,7 +15,21 @@
 
 #include <algorithm>
 #include <format>
+#include <span>
 #include <utility>
+
+namespace
+{
+    // "'asset://place.sdata' (least_turn 90)": two options may use one place with different values.
+    std::string PlaceName(std::string_view path, std::span<const AuthoredParameterValue> given)
+    {
+        std::vector<std::string> values;
+        for (const AuthoredParameterValue& value : given)
+            values.push_back(value.Value ? std::format("{} {}", value.Key, *value.Value)
+                                         : std::format("{} '{}'", value.Key, value.Text.value_or("")));
+        return values.empty() ? std::format("'{}'", path) : std::format("'{}' ({})", path, JoinText(values, ", "));
+    }
+}
 
 DecisionBindings::DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
                                    const CandidateScratch& places)
@@ -215,20 +229,21 @@ const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, const
 
 void DecisionBindings::ReportPlace(const BoundPlace& place) const
 {
+    const std::string name = PlaceName(place.Path, place.Evaluation.Get().GivenParameters());
     const CandidateEvaluation* evaluation = place.Evaluation.Get().Evaluation();
     if (evaluation == nullptr)
     {
-        Report(std::format("Decision place '{}' did not bind: {}", place.Path, JoinText(Errors, "; ")));
+        Report(std::format("Decision place {} did not bind: {}", name, JoinText(Errors, "; ")));
         return;
     }
     // Slot 0 is the querier, which the evaluator fills.
     for (const CandidateSlotDesc& slot : evaluation->Slots().subspan(1))
         if (slot.Query.empty())
-            Report(std::format("Decision place '{}' has slot '{}', which names no query to fill it", place.Path, slot.Name));
+            Report(std::format("Decision place {} has slot '{}', which names no query to fill it", name, slot.Name));
     if (!CandidateEvaluator::Fits(*evaluation, PlaceScratch))
-        Report(std::format("Decision place '{}' never runs: it asks for more than the {} candidates, {} criteria and {} "
+        Report(std::format("Decision place {} never runs: it asks for more than the {} candidates, {} criteria and {} "
                            "reachable regions a place run holds",
-                           place.Path, PlaceScratch.Limits().MaxCandidates, PlaceScratch.Limits().MaxCriteria,
+                           name, PlaceScratch.Limits().MaxCandidates, PlaceScratch.Limits().MaxCriteria,
                            PlaceScratch.Limits().MaxReachableRegions));
 }
 

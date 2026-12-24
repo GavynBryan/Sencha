@@ -118,7 +118,8 @@ namespace
                     ok = CompileConsideration(considerations->AsArray()[step], out, consideration,
                                               std::format("{} consideration {}", subject, step), errors)
                         && ok;
-                    option.Considerations.push_back(std::move(consideration));
+                    if (!consideration.Rule.WeighsNothing())
+                        option.Considerations.push_back(std::move(consideration));
                 }
             }
             out.Options.push_back(std::move(option));

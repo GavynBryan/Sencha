@@ -135,7 +135,7 @@ expect_rejected BadInlineWithField.h inline_with_field "is both SENCHA_FIELD and
 expect_rejected BadReferenceNotText.h reference_not_text "a name is held as std::string"
 expect_rejected BadDataTypeVersion.h data_type_version "is not a whole number above 0"
 expect_rejected BadDataTypeRecord.h data_type_record "a data type is already a record"
-expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, SENCHA_GAMEPLAY_TAG and SENCHA_STABLE_KEY"
+expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, SENCHA_GAMEPLAY_TAG, SENCHA_STABLE_KEY and SENCHA_DECLARED_KEY"
 expect_rejected BadUnkeyedBound.h unkeyed_bound "is annotated but has no SENCHA_FIELD"
 expect_rejected BadComponentBound.h component_bound "describes a data type's or record's member"
 

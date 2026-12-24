@@ -236,6 +236,7 @@ struct EventFieldFacts
     std::string DataSubtype; // SENCHA_DATA_ASSET's expression
     bool GameplayTag = false;
     bool StableKey = false;
+    bool KeyDeclaredElsewhere = false;
     bool Optional = false;
     bool Inline = false;
     bool HasDefault = false;
@@ -748,6 +749,7 @@ private:
         else if (Split(text, "sencha.data_asset=", value))   { out.DataSubtype = value; ++marks.References; }
         else if (text == "sencha.gameplay_tag")              { out.GameplayTag = true; ++marks.References; }
         else if (text == "sencha.stable_key")                { out.StableKey = true; ++marks.References; }
+        else if (text == "sencha.declared_key")              { out.StableKey = out.KeyDeclaredElsewhere = true; ++marks.References; }
         else if (text == "sencha.optional")                  out.Optional = true;
         else if (text == "sencha.inline")                    { out.Inline = true; marks.Tagged = true; }
         else if (Split(text, "sencha.range=", value))
@@ -776,7 +778,7 @@ private:
         }
         if (marks.References > 1)
             Error(field->getLocation(), member + " names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, "
-                                                 "SENCHA_GAMEPLAY_TAG and SENCHA_STABLE_KEY");
+                                                 "SENCHA_GAMEPLAY_TAG, SENCHA_STABLE_KEY and SENCHA_DECLARED_KEY");
         if (marks.Range && out.Max.empty())
             Error(field->getLocation(), member + " has a SENCHA_RANGE without a maximum");
         if (marks.Range && marks.Bounds != 0)
@@ -2101,6 +2103,8 @@ void EmitRecordMemberReference(std::ostream& out, const EventFieldFacts& field)
     if (field.StableKey)
     {
         out << "            leaf.Kind = DataFieldKind::StableKey;\n";
+        if (field.KeyDeclaredElsewhere)
+            out << "            leaf.Reference.KeyDeclaredElsewhere = true;\n";
         return;
     }
     if (!field.AssetKind.empty())

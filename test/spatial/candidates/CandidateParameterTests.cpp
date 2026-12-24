@@ -67,7 +67,22 @@ TEST(CandidateParameters, AScoreThatWeighsNothingIsLeftOut)
     EXPECT_EQ(with.Desc.Criteria.back().Rule.Weight, 2.0f);
 
     ExpectRefused(Compile(kRing, { { .Key = "hidden", .Value = -1.0 } }),
-                  "criterion 1 'candidates.measure.distance' (set by 'hidden'): a score weight is positive");
+                  "criterion 1 'candidates.measure.distance' (set by 'hidden'): a score weight is finite and at least 0");
+}
+
+TEST(CandidateParameters, ACriterionThatWeighsNothingIsStillChecked)
+{
+    const auto weighingNothing = [](std::string_view rule) {
+        return Compile(std::format(R"({{ "generators": [ {{ "generator": "candidates.generator.ring",
+                                                           "arguments": {{ "outer_radius": 3 }} }} ],
+                                         "criteria": [ {{ "measure": "candidates.measure.distance", {} }} ] }})", rule));
+    };
+    ExpectRefused(weighingNothing(R"("require": { "max": 5 }, "score": { "weight": 0 })"),
+                  "exactly one of 'require' and 'score'");
+    ExpectRefused(weighingNothing(R"("score": { "weight": 0 })"), "scoring this measure needs a curve");
+    ExpectRefused(weighingNothing(R"("arguments": { "slot": "nobody" },
+                                     "score": { "weight": 0, "curve": { "shape": "linear", "low": 0, "high": 9 } })"),
+                  "'nobody' names no slot");
 }
 
 TEST(CandidateParameters, AnErrorNamesTheParametersThatSetTheStep)

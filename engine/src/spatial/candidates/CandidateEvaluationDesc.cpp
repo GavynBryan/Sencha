@@ -61,13 +61,6 @@ namespace
                            AuthoredParametersSettingText(uses, std::format("$.{}[{}]", list, index)));
     }
 
-    // A score that weighs nothing is how a parameter leaves a criterion out.
-    [[nodiscard]] bool WeighsNothing(const JsonValue& criterion)
-    {
-        const JsonValue* score = criterion.Find("score");
-        return score != nullptr && score->NumberOr("weight", 1.0) == 0.0;
-    }
-
     [[nodiscard]] std::uint32_t CriterionRank(const CandidateCriterion& criterion)
     {
         return static_cast<std::uint32_t>(criterion.Cost) * 2u
@@ -195,8 +188,6 @@ namespace
                 ok = false;
                 continue;
             }
-            if (WeighsNothing(step))
-                continue;
 
             CandidateCriterion criterion;
             criterion.Operation = name;
@@ -221,6 +212,8 @@ namespace
                 ok = false;
                 continue;
             }
+            if (criterion.Rule.WeighsNothing())
+                continue;
             criterion.Prepared = std::move(prepared.State);
             if (prepared.Cost)
                 criterion.Cost = *prepared.Cost;

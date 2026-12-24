@@ -160,6 +160,17 @@ TEST(SelectionTable, CompileRejectsWhatItCannotResolve)
     EXPECT_NE(errors.front().find("'nobody' is not an entity"), std::string::npos);
 }
 
+TEST(SelectionTable, AScoreThatWeighsNothingIsLeftOut)
+{
+    SelectionTableDesc desc;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(CompileSelectionTableDesc(SelectionHarness::Json(R"({ "options": [ { "name": "a", "considerations": [
+        { "query": "test.value", "score": { "weight": 0 } }, { "query": "test.value", "score": { "weight": 2 } } ] } ] })"),
+                                          desc, errors));
+    ASSERT_EQ(desc.Options.front().Considerations.size(), 1u);
+    EXPECT_EQ(desc.Options.front().Considerations.front().Rule.Weight, 2.0f);
+}
+
 TEST(SelectionTable, BindRejectsUnknownAndUnscorableQueries)
 {
     SelectionHarness harness;

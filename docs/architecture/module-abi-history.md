@@ -4036,6 +4036,7 @@ changes, and a scene without the component is as it was.
 `AuthoredParameterValue` (`authored/AuthoredParameters.h`); a given number is now a `std::optional<double>`, and `Path` is
 `AbilityParameterPath`. `ParseAbilityGrantParameters` and `AbilityGrantParametersSchema` become `CheckAndReadAuthoredData`
 and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAuthoredData`. New: `SENCHA_STABLE_KEY`,
-`DataSchema::NumbersNameParameters` and `DataParameterName`. `CandidatePrepareContext` gains `GenerationAttempts`: a grid of
-more points than that no longer compiles, and a score of weight 0 is left out where it was refused. No save, wire, scene or
-cooked format changes.
+`SENCHA_DECLARED_KEY` (`DataReferenceConstraints::KeyDeclaredElsewhere`), `DataSchema::NumbersNameParameters` and
+`DataParameterName`. `CompositionDetail::IsUnder` becomes `DataPathIsUnder`. `CandidatePrepareContext` gains
+`GenerationAttempts`: a grid of more points than that no longer compiles. A score of weight 0, here or in a selection
+table, is left out where it was refused. No save, wire, scene or cooked format changes.

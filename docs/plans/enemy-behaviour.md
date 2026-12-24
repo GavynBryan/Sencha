@@ -331,7 +331,7 @@ damage or death does, or making a new kind of projectile, still happens outside 
 |---|---|---|
 | States in an enemy | 16 | the file does not load, and says so |
 | Exits from a state, and from any state | 16 each | the same |
-| Settings on a place | 16 | the same |
+| Parameters on a place | 16 | the same |
 | Tactics in an enemy | 64, as options today | the same |
 | Place runs a tick | 1800 places looked at, as decision-agent.md counts them | agents wait in line, as today, and the wait is counted |
 

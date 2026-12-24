@@ -73,6 +73,10 @@ struct DataReferenceConstraints
 
     // Entity fields only. Authoring metadata, not part of the contract.
     std::string ComponentIdentity;
+
+    // StableKey fields only. The key was declared elsewhere and this names it,
+    // so a copy of the record keeps it.
+    bool KeyDeclaredElsewhere = false;
 };
 
 // How an authoring surface should present a field, when the default layout
@@ -150,6 +154,9 @@ struct DataSchema
     // A number may be { "param": "<key>" }, filled in before the value is compiled.
     bool NumbersNameParameters = false;
 };
+
+// Whether `path` is `ancestor` or a value inside it.
+[[nodiscard]] bool DataPathIsUnder(std::string_view path, std::string_view ancestor);
 
 struct DataValidationError
 {

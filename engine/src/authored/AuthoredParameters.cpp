@@ -78,12 +78,6 @@ namespace
         AuthoredParameterFill& Out;
         std::vector<std::string>& Errors;
     };
-
-    bool LiesAtOrBelow(std::string_view path, std::string_view parent)
-    {
-        return path.starts_with(parent)
-            && (path.size() == parent.size() || path[parent.size()] == '.' || path[parent.size()] == '[');
-    }
 }
 
 std::string AuthoredParameter::Finish(AuthoredParameter& parameter)
@@ -117,6 +111,8 @@ std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared
     const auto found = std::ranges::find(declared, given.Key, &AuthoredParameter::Key);
     if (found == declared.end())
         return "is not declared";
+    if (given.Value.has_value() == given.Text.has_value())
+        return "is given both a number and text, or neither";
     const bool number = found->Type == AuthoredParameterType::Number;
     if (number == given.Value.has_value())
         return {};
@@ -140,7 +136,7 @@ std::string AuthoredParametersSettingText(std::span<const AuthoredParameterUse> 
 {
     std::vector<std::string_view> keys;
     for (const AuthoredParameterUse& use : uses)
-        if (LiesAtOrBelow(use.Path, path) && std::ranges::find(keys, use.Key) == keys.end())
+        if (DataPathIsUnder(use.Path, path) && std::ranges::find(keys, use.Key) == keys.end())
             keys.push_back(use.Key);
     if (keys.empty())
         return {};
