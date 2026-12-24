@@ -84,10 +84,21 @@ namespace
                                         refusals[reason]));
     }
 
-    void DescribeBodies(ConsoleResult& result, const BodiesAtApertures* bodies, const BodyCrossingStats& stats)
+    std::optional<ApertureExit> ExitOf(const ResolvedLinkEnd& entered)
+    {
+        if (entered.Link == nullptr)
+            return std::nullopt;
+        return ApertureExit{ *EndOf(*entered.Link, OtherSide(entered.Side)).Frame,
+                             MappingFrom(*entered.Link, entered.Side) };
+    }
+
+    void DescribeBodies(ConsoleResult& result, const BodiesAtApertures* bodies, const PhysicsWorld* physics,
+                        const BodyCrossingStats& stats)
     {
         if (bodies == nullptr)
             return;
+        if (physics != nullptr)
+            result.Info(std::format("{} contacts through a link", physics->LinkContactCount()));
         const auto standing =
             std::ranges::count_if(bodies->Sweeps(), [](const BodySweep& sweep) { return sweep.At.has_value(); });
         result.Info(std::format("bodies: {} in an opening, {} crossed, {} stopped at a second aperture, {} put in front "
@@ -155,7 +166,7 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         .Callback = [this](ConsoleExecutionContext&, std::span<const std::string>) {
             ConsoleResult result = DescribeTraversal(
                 Entities, Straddlers_, Host.Movers != nullptr ? Host.Movers->LocalCollision() : nullptr);
-            DescribeBodies(result, Host.AtApertures, BodyStats_);
+            DescribeBodies(result, Host.AtApertures, Host.Physics, BodyStats_);
             return result;
         },
     });
@@ -183,7 +194,7 @@ void LinkTraversalSystem::WatchBodies()
     if (const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>())
         ForEachLinkEnd(links->Active(), links->Waiting(), [&](const ResolvedLinkEnd& end) {
             if (end.Participation.Physics)
-                apertures.push_back({ { end.Id, end.Side }, *end.Frame });
+                apertures.push_back({ { end.Id, end.Side }, *end.Frame, ExitOf(end) });
         });
     Host.AtApertures->Watch(std::move(apertures));
 }

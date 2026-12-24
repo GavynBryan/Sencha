@@ -184,7 +184,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "VehicleState",        0x72F72F12F4FB89B2ull, MakeFourCC('V','S','T','A'), 0x1C41C21D1B202840ull },
     { "VehicleWheelVisual",  0x318F23F452E47C81ull, MakeFourCC('V','W','H','L'), 0x12C7EC934F47185Aull },
     { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xF9881A248F4095E0ull },
-    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xED11AEB429063365ull },
+    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0x0A2818974F236429ull },
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
@@ -222,8 +222,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move added
-// SupportState's surface friction, which a replay on slippery ground starts from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xBCDA92D3E3076AFAULL;
+// RelocationTurns' bits, by which an owner's view knows which links to come upright from.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x4F2DC4A518DC8FA6ULL;
 
 struct EngineVocabulary
 {

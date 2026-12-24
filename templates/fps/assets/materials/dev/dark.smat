@@ -1,0 +1,11 @@
+{
+  "id": "2e97b41fd06a583c",
+  "version": 2,
+  "base_color_factor": [
+    0.16,
+    0.17,
+    0.2,
+    1
+  ],
+  "base_color_texture": "asset://textures/dev/checker.png"
+}

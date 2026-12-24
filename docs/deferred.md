@@ -48,8 +48,27 @@ do the work and delete the entry.
   `BodyPairFilters::ReachesThroughItsOpening`.
 - **Impact:** a shot fired behind a thin wall can hit a crate that is halfway through a portal
   on its other side.
-- **Trigger:** contacts through an opening, which need the far half to be found on the far
-  side (`docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, Stage 11).
+- **Trigger:** the image of a body on the far side that characters and queries meet
+  (`docs/plans/physics-overhaul.md`, section 6g, "Characters and queries"). The contacts between bodies are built and
+  have no image to strike.
+
+## Contacts a link does not make
+
+- **What:** three meetings are not solved. A body that reaches through a link and meets itself.
+  Two bodies that stick out of the far ends of two different links and meet there. A vehicle's
+  wheels on a body that sticks out of an opening.
+- **Where:** the pairs are in `LinkContactFinder::CollectPairs` and `AddPair`
+  (`engine/src/physics/LinkContactFinder.cpp`). Wheels are cast by the backend's own tester in
+  `engine/src/physics/DrivenVehicle.cpp`.
+- **Impact:** a long beam passes through its own end where a link lets out close to where it goes
+  in. Two crates pushed out of two portals in one corner pass through each other until one has
+  crossed. A car drives through a crate that pokes up out of a floor with its wheels, and is
+  stopped or lifted by its chassis alone.
+- **Trigger:** a level with the two ends of a link within a body's length of each other, or two
+  openings that close together, and a road over a floor opening. A body with itself needs a
+  constraint of its own, between it and the world: the backend has none between a body and itself.
+  Two far ends need both bodies carried to the place they meet. Wheels can use the image of the
+  entry above, if what presses on it goes to the real body.
 
 ## A character's collision profile at a link's exit
 
@@ -2169,13 +2188,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Two crossings missed in one correction
 
-- **What:** a client that missed two crossings of links that tilt world up is corrected through both
-  between two ticks. Its body is drawn at the old place until the next one, one serial behind the
-  newest, so `ViewRighting` takes it to be past the first, and the lean from that starts a frame or
-  two early. `IsDrawnBeforeTiltingCrossing` asks only about the newest.
+- **What:** a client that missed two crossings is corrected through both between two ticks. Its body is drawn at the
+  old place until the next one, and `IsDrawnBeforeTiltingCrossing` asks only about the newest. After a link that tilts
+  them and then one that does not, a first-person camera does not hold its pitch.
+- **What a player sees:** nothing when no frame is drawn between the correction and the next tick, and nothing wrong from
+  that tick on. A frame drawn between them shows the old place pitched by what the first link turned the look's pitch
+  by: much from an opening in a floor, nothing from one in a wall.
+  `CameraRighting.WaitingAfterATiltAndThenAnOrdinaryLinkTheOldPlaceIsSeenPitchedByTheTilt` holds it to that.
 - **Where:** `SampleAt` (`engine/src/world/transform/PresentationPose.cpp`), which knows a drawn pose is
   before the latest jump and not how many jumps it is before. `WorldTransformHistory` would have to
-  keep the serial it was last captured under.
+  keep the serial it was last captured under, which `PutBackLive` (`PawnStateReplay.cpp`) knows where it asks for the snap.
 - **Trigger:** links near enough together to cross two within a round trip, seen to jump.
 
 ## Links judged against the default character
@@ -3188,14 +3210,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Links that carry gravity
-
-- **What:** no link changes which way is down for who goes through it. Only the console sets a frame.
-- **Where:** `WorldLink` (`zone/WorldConnectionComponents.h`), `LinkTraversal.cpp`.
-- **Trigger:** the next step of 16B (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). The look, the
-  body and an ordinary doorway already follow the frame.
-- **Consumer:** the doorway from floor to wall.
-
 ## Things that fall the World's way beside someone who does not
 
 - **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
@@ -3206,14 +3220,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a level lets a player
-  onto a wall.
+  Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
+  floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
+- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
+  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
 - **Consumer:** links that carry gravity, in a game.
 
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
-  link both ease over `camera.righting.seconds`.
+  link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
 - **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
   `ViewRighting` ease what a crossing leaves and would ease this.
 - **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the

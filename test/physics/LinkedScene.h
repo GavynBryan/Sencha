@@ -51,7 +51,7 @@ struct LinkedScene : Scene
 
     // A doorway `halfOpening` metres each way from its middle, with a wall behind each end.
     WorldLink Doorway(LinkId id, const LinkedDoorEnd& a, const LinkedDoorEnd& b, float halfOpening,
-                      std::uint32_t directions = DockDirectionBoth)
+                      std::uint32_t directions = DockDirectionBoth, LinkGravity gravity = LinkGravity::Preserved)
     {
         const Vec2d mouth{ halfOpening, halfOpening };
         Import(a.Zone, LinkCrossingTest::ApertureFacing(a.Aperture, a.Position, a.Facing, mouth));
@@ -60,6 +60,7 @@ struct LinkedScene : Scene
         WallBehind(b.Position, b.Facing);
         WorldLink link = LinkCrossingTest::LinkBetween(id, a.Zone, a.Aperture, b.Zone, b.Aperture);
         link.Directions = directions;
+        link.Gravity = gravity;
         EntityBuildPackage links;
         EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
         ZoneImportError error;

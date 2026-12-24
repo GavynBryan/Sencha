@@ -4136,6 +4136,38 @@ data asset. Render captures are schema 20.
 
 ## v231
 
+**A link may carry gravity.** `WorldLink` and `ResolvedLink` gain `Gravity`, a `LinkGravity`: `Preserved`, which is the
+default and what a file without it means, leaves which way is down for a character as it was; `Carried` takes it through the
+link's mapping. A character that goes through one keeps its look, its wish and its velocity in its own axes, and nothing it sees
+turns.
+
+`RigidRelocation` gains `GravityCarriedBy`, a `GravityFrameCause`: a relocation given it turns each member's gravity frame and
+the body with it, and is given neither `PoseMapping` nor `AimRotation`. `RelocationFrame::AimRotation` is gone. A rule that turns
+something measured in its owner's own gravity frame asks `RelocationFrame::TurnsOf(member)`, which answers a `TurnsInFrame` worked
+out before any rule ran. `world/GravityFrame.h` gains `CarriedGravityFrame`, and `RigidMapping.h` `SameUp`, `NeedsRighting` and
+`MappingTurnedBy`. `ApertureFrame.h` gains `ApertureMappingKeepsWorldUp`.
+
+`ResolvedLink::MinimumExitRise` is `ExitRise`, zero for a link that carries gravity: `ExitRiseOf(link)`, beside `WorldLink`
+with `HelpsOutOfAFloor(link)`.
+
+`BodyCrossing::Up` is `NeedsRighting`, a bool with no default. `RelocationTurnRecord` gains `NeedsRighting` and `RelocationTurns`
+the same as `NeedsRightingBits`, which takes the ring to 300 bytes. `TurnAt` is `TurnRecordAt` and returns the whole record, and
+`WasKeptStandingThroughTiltedLink` is `NeedsRighting`. `FrameRelocations` gains `CurrentTick`. `OrbitCameraState` gains
+`FrameLastFollowed` and `FrameBeforeLastRelocation`, and `DrawnOrbitFrame` says which its angles are measured in.
+
+A gravity frame stored from here on is put on a world axis from 0.25 degrees off it (`kFrameTiltSnapCosine`), where it was
+0.256. A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told after which of its
+relocations what is drawn of its body needs righting.
+
+## v232
+
+**Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
+fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
+`BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
+link is the impulse the solver applied. No save, scene, wire or cooked format changes.
+
+## v233
+
 **A pose can be asked for by the simulation, with or without a window.** `AnimPoseConsumer` is
 `AnimDrawnPoseConsumer`, posed where the machine draws, beside the new `AnimSimulatedPoseConsumer`, posed on every machine.
 `AnimPosePool::Slot` holds two `AnimTickPoses`, `Simulated` and `WithPresentation`, in place of `Current`, `Previous`,

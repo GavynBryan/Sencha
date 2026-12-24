@@ -30,8 +30,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.kept_with_zone",
     "sencha.relocation_serial",
     "sencha.relocation_turns",
-    // Every mapping leaves the traveller falling as it did.
-    "sencha.gravity_frame",
     // Tags and rates with no place in them.
     "sencha.crosses_zones",
     "sencha.zone_hunt",

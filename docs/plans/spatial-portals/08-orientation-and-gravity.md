@@ -1,6 +1,7 @@
 # Orientation and Gravity
 
-Status: execution specification, revision 2 (2026-12-16), approved by the owner. Read at `9d3d9eed5`.
+Status: execution specification, revision 2 (2026-12-16), approved by the owner. Carried links are built (data, crossing,
+prediction, map); Kyusu's preview of them is not. Read at `9d3d9eed5`.
 Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini, before
 section 2.3 took its present form; section 10 records what changed.
 
@@ -170,7 +171,7 @@ frame. They are world-vertical today. So is the plane below which a contact hold
 the character up (`mSupportingVolume`, `physics/CharacterMover.cpp`): Jolt measures it in
 the mover's own frame, so without the rotation nobody could stand on a wall.
 
-- **Carried.** The room check uses the new frame. Seen from the traveller, nothing turned.
+- **Carried.** Built. The room check uses the new frame. Seen from the traveller, nothing turned.
 - **Preserved and tilted.** Relative to the carried pose the capsule turns about its
   centre at commit. The exit's local collision set has the opening cut and the near side
   carried behind it, so legs or a shoulder may stay in the opening. Only a rim closer
@@ -264,7 +265,8 @@ moved them to 16 and 144.
 
 ## 5. View righting
 
-Carried: none. The camera hangs from the body, the body from the frame.
+Carried: none, built so. The camera hangs from the body, the body from the frame. An orbit camera goes by the frame of the
+side its body is drawn on.
 
 Preserved and tilted: built for a first-person camera and an orbit camera on a boom
 (`docs/gameplay/camera.md`, "Righting" and "On a boom"). Presentation only, from commit. The drawn view keeps its carried

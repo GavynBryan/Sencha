@@ -31,6 +31,12 @@ constexpr bool IsMovingLayer(JPH::ObjectLayer layer)
     return layer == PhysicsObjectLayers::Moving || layer == PhysicsObjectLayers::MovingAtLocalCollision;
 }
 
+class MovingLayersOnly final : public JPH::ObjectLayerFilter
+{
+public:
+    bool ShouldCollide(JPH::ObjectLayer layer) const override { return IsMovingLayer(layer); }
+};
+
 // Broadphase layers: the two coarse buckets the trees are split into.
 namespace PhysicsBroadPhaseLayers
 {
