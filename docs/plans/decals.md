@@ -1,6 +1,6 @@
 # Decals
 
-Date: 2026-12-22. Status: approved. Tickets are marked below as they merge.
+Date: 2026-12-22. Status: complete, 2026-12-24. Every ticket below is merged.
 Scope: marks on surfaces, placed by a designer or left by play.
 
 Written with a second reviewer, whose findings and what became of each are at the end. Code
@@ -379,7 +379,7 @@ opacity stays with the instance. The table, and the cost through portals, is in 
 5. **Finite checks:** the copies for a `Vec2d`, `Vec3d` and `Quatf` went to `math/IsFinite.h`. Those for a `Vec4`, a matrix and
    a box each have one user and stay with it.
 
-### D9. Marks from particles (built)
+### D9. Marks from particles (merged, #425)
 
 - An emitter names a `contact_mark`, as it names a `contact_effect`.
 - **Removes:** the deferred entry "Decals left by particle contacts". Contact effects and
