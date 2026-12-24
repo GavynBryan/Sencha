@@ -1,8 +1,17 @@
 #include "RunningLogicGraphs.h"
 
+#include "../support/MemoryContent.h"
+
+#include <assets/data/DataAssetLoader.h>
+#include <assets/runtime/AssetSystem.h>
+#include <assets/runtime/RegisterAssetKind.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/json/JsonStringify.h>
+#include <core/serialization/JsonArchive.h>
 #include <logic/graph/LogicGraphProgress.h>
+#include <logic/graph/LogicGraphSerializer.h>
 #include <world/SimulationAuthority.h>
+#include <world/serialization/SceneSerializationContext.h>
 
 #include <functional>
 
@@ -270,6 +279,89 @@ TEST(LogicGraphRemembering, WhatIsSavedReadsBackAsItWasUntilTheGraphRuns)
         second.World.Tick(3);
         EXPECT_EQ(second.Save(), saved) << play.Name;
     }
+}
+
+namespace
+{
+// Reads and writes the component as a scene and a save do.
+class SavedGraphs
+{
+public:
+    static constexpr std::string_view kPath = "asset://graphs/saved.sdata";
+
+    SavedGraphs()
+    {
+        AssetRecord record;
+        record.Type = AssetType::Data;
+        record.SourceKind = AssetSourceKind::File;
+        record.Path = std::string(kPath);
+        record.Content = MemoryContent(R"({"type": "logic.graph", "version": 1, "data": {"states": [
+            {"key": "one", "steps": [{"key": "enter", "on_enter": true, "next": "rest"}, {"key": "rest", "wait": 0.5, "next": "go"},
+                {"key": "go", "go_to": "two"}]},
+            {"key": "two"}]}})");
+        EXPECT_TRUE(Known.Register(record));
+        RegisterAssetKind(Assets, AssetType::Data, Loader, &World.Data);
+        World.Entities.SetResource(Assets.Stores());
+        Gate = World.Named(kGate);
+    }
+
+    ~SavedGraphs() { World.Entities.DestroyEntity(Gate); }
+
+    bool Read(const JsonValue& json)
+    {
+        JsonReadArchive archive(json);
+        return Serializer->LoadIntoWorld(archive, Gate, World.Entities, Context);
+    }
+
+    JsonValue Written(SceneRecordPurpose purpose)
+    {
+        Context.Purpose = purpose;
+        JsonWriteArchive archive;
+        EXPECT_TRUE(Serializer->Save(archive, Gate, World.Entities, Context));
+        return archive.TakeValue();
+    }
+
+    RunningLogicGraphs World;
+    AssetRegistry Known{ World.Logging };
+    DataAssetLoader Loader{ World.Logging, &World.Types, &World.Schemas, &World.Data };
+    AssetSystem Assets{ World.Logging, Known };
+    SceneSerializationContext Context{ World.Logging, &Assets };
+    std::unique_ptr<IComponentSerializer> Serializer = MakeLogicGraphSerializer();
+    EntityId Gate;
+};
+} // namespace
+
+TEST(LogicGraphRemembering, ASaveOfTheComponentCarriesHowFarItGotAndASceneDoesNot)
+{
+    const JsonValue authored = *JsonParse(std::format(R"({{"graph": "{}"}})", SavedGraphs::kPath));
+    SavedGraphs first;
+    ASSERT_TRUE(first.Read(authored));
+    EXPECT_EQ(first.Written(SceneRecordPurpose::Save).Find("running"), nullptr) << "it has not begun";
+    first.World.Tick(3);
+    ASSERT_EQ(first.World.StateOf(first.Gate), "one");
+    EXPECT_EQ(first.Written(SceneRecordPurpose::Authoring).Find("running"), nullptr);
+    const JsonValue saved = first.Written(SceneRecordPurpose::Save);
+    ASSERT_NE(saved.Find("running"), nullptr);
+
+    SavedGraphs second;
+    ASSERT_TRUE(second.Read(saved));
+    int ticks = 0;
+    for (; second.World.StateOf(second.Gate) != "two" && ticks < 10; ++ticks)
+        second.World.Tick();
+    int left = 0;
+    for (; first.World.StateOf(first.Gate) != "two" && left < 10; ++left)
+        first.World.Tick();
+    EXPECT_EQ(ticks, left);
+    EXPECT_LT(ticks, 5) << "it did not wait the whole time again";
+}
+
+TEST(LogicGraphRemembering, AComponentWhoseSaveOfItsRunIsBrokenStartsFromItsBeginning)
+{
+    SavedGraphs graphs;
+    ASSERT_TRUE(graphs.Read(*JsonParse(std::format(R"({{"graph": "{}", "running": {{"parts": 3}}}})", SavedGraphs::kPath))));
+    EXPECT_GT(graphs.World.Log.Count("it starts from its beginning"), 0u);
+    graphs.World.Tick();
+    EXPECT_EQ(graphs.World.StateOf(graphs.Gate), "one");
 }
 
 TEST(LogicGraphRemembering, OneThatHasEndedStaysEnded)
