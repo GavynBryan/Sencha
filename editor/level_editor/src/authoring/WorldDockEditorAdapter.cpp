@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
+#include "authoring/EntityValueTransaction.h"
 #include "authoring/WorldConnectionRows.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
@@ -9,6 +10,7 @@
 #include "document/WorldDockAuthoring.h"
 #include "document/WorldDocument.h"
 #include "document/commands/ValueCommand.h"
+#include "editmodes/AffordanceHandleMath.h"
 #include "properties/SettingProperties.h"
 #include "selection/SelectionService.h"
 
@@ -30,105 +32,28 @@ struct DockEntityState
     Transform3f Transform;
 };
 
-template <typename Value>
-class DockValueTransaction final : public IValueEditTransaction<Value>
+// What a drag of the dock's edges changes.
+struct DockPlane
 {
-public:
-    using ApplyFn = std::function<void(WorldDock&, const Value&)>;
+    Vec2d HalfExtents;
+    Transform3f Frame;
 
-    DockValueTransaction(EditorComponentContext context, WorldDock before,
-                         ApplyFn apply)
-        : Context(context), Before(std::move(before)), Apply(std::move(apply)) {}
-
-    void Preview(const Value& value) override
-    {
-        WorldDock next = Before;
-        Apply(next, value);
-        Context.Scene.SetComponent(Context.Entity, next);
-    }
-
-    void Commit(const Value& value) override
-    {
-        WorldDock after = Before;
-        Apply(after, value);
-        Context.Scene.SetComponent(Context.Entity, Before);
-        Context.World.Revalidate();
-        auto apply = [&scene = Context.Scene, &world = Context.World,
-                      entity = Context.Entity](const WorldDock& dock)
-        {
-            scene.SetComponent(entity, dock);
-            world.Revalidate();
-        };
-        Context.Commands.Execute(std::make_unique<ValueCommand<WorldDock>>(
-            Before, after, std::move(apply), Context.Document));
-    }
-
-    void Cancel() override
-    {
-        Context.Scene.SetComponent(Context.Entity, Before);
-        Context.World.Revalidate();
-    }
-
-private:
-    EditorComponentContext Context;
-    WorldDock Before;
-    ApplyFn Apply;
+    bool operator==(const DockPlane&) const = default;
 };
 
-class DockRectangleTransaction final
-    : public IValueEditTransaction<RectangleEditValue>
+DockPlane PlaneFilling(const DockPlane& before, const RectangleEditValue& rectangle)
 {
-public:
-    DockRectangleTransaction(EditorComponentContext context,
-                             DockEntityState before)
-        : Context(context), Before(std::move(before)) {}
+    DockPlane after{ rectangle.HalfExtents, before.Frame };
+    AffordanceHandleMath::ShiftRectangleCentre(after.Frame, rectangle.CenterOffset);
+    return after;
+}
 
-    void Preview(const RectangleEditValue& value) override
-    {
-        Apply(MakeAfter(value), false);
-    }
-
-    void Commit(const RectangleEditValue& value) override
-    {
-        const DockEntityState after = MakeAfter(value);
-        Apply(Before, true);
-        auto apply = [&scene = Context.Scene, &world = Context.World,
-                      entity = Context.Entity](const DockEntityState& state)
-        {
-            scene.SetComponent(entity, state.Dock);
-            scene.SetTransform(entity, state.Transform);
-            world.Revalidate();
-        };
-        Context.Commands.Execute(std::make_unique<ValueCommand<DockEntityState>>(
-            Before, after, std::move(apply), Context.Document));
-    }
-
-    void Cancel() override
-    {
-        Apply(Before, true);
-    }
-
-private:
-    [[nodiscard]] DockEntityState MakeAfter(
-        const RectangleEditValue& value) const
-    {
-        DockEntityState after = Before;
-        ApplyWorldDockPlaneResize(after.Dock, after.Transform,
-                                  value.CenterOffset, value.HalfExtents);
-        return after;
-    }
-
-    void Apply(const DockEntityState& state, bool revalidate)
-    {
-        Context.Scene.SetComponent(Context.Entity, state.Dock);
-        Context.Scene.SetTransform(Context.Entity, state.Transform);
-        if (revalidate)
-            Context.World.Revalidate();
-    }
-
-    EditorComponentContext Context;
-    DockEntityState Before;
-};
+void WritePlane(EditorScene& scene, EntityId entity, const DockPlane& plane)
+{
+    if (WorldDock* dock = scene.GetRegistry().Components.TryGet<WorldDock>(entity))
+        dock->HalfExtents = plane.HalfExtents;
+    scene.SetTransform(entity, plane.Frame);
+}
 
 class WorldDockEditorAdapter final : public IEditorComponentAdapter
 {
@@ -199,14 +124,14 @@ public:
         });
         if (!context.Selected)
             return;
-        const DockEntityState before{ *dock, context.Transform };
+        const DockPlane before{ dock->HalfExtents, context.Transform };
         output.Rectangles.push_back(RectEditTarget{
-            .Key = (dock->Id.Value << 2) | 1u,
             .LocalToWorld = context.Transform,
             .HalfExtents = dock->HalfExtents,
             .BeginEdit = [context, before]
             {
-                return std::make_unique<DockRectangleTransaction>(context, before);
+                return std::make_unique<EntityValueTransaction<RectangleEditValue, DockPlane>>(
+                    context, before, PlaneFilling, WritePlane);
             },
         });
     }

@@ -217,7 +217,6 @@ void EditorAffordanceService::AppendZoneBoundsTarget(
     const Aabb3d bounds = zone->Bounds;
     const bool overridden = zone->BoundsOverridden;
     output.Aabbs.push_back(AabbEditTarget{
-        .Key = id.Value,
         .LocalToWorld = Transform3f::Identity(),
         .Value = bounds,
         .BeginEdit = [this, id, bounds, overridden]

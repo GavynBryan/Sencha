@@ -35,6 +35,19 @@ void AppendArrow(ViewportAffordanceOutput& output, Vec3d from, Vec3d to,
     AppendLine(output, to, base - wing, color, 2.0f);
 }
 
+void AppendBox(ViewportAffordanceOutput& output, Vec3d centre, const Quatf& turn, Vec3d halfExtents, Vec4 colour)
+{
+    const auto corner = [&](int i) {
+        return centre + turn.RotateVector({ (i & 1) ? halfExtents.X : -halfExtents.X,
+                                            (i & 2) ? halfExtents.Y : -halfExtents.Y,
+                                            (i & 4) ? halfExtents.Z : -halfExtents.Z });
+    };
+    for (int i = 0; i < 8; ++i)
+        for (const int bit : { 1, 2, 4 })
+            if ((i & bit) == 0)
+                AppendLine(output, corner(i), corner(i | bit), colour);
+}
+
 void AppendArc(ViewportAffordanceOutput& output, Vec3d centre, Vec3d u, Vec3d v, float radius, float from,
                float to, Vec4 colour)
 {

@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
+#include "authoring/EntityValueTransaction.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
@@ -202,17 +203,8 @@ void DrawShape(const Transform3f& entity, const Collider& collider, Vec4 colour,
     switch (shape.Type)
     {
     case CollisionShapeType::Box:
-    {
-        const Vec3d h = shape.HalfExtents;
-        const auto corner = [&](int i) {
-            return centre + x * ((i & 1) ? h.X : -h.X) + y * ((i & 2) ? h.Y : -h.Y) + z * ((i & 4) ? h.Z : -h.Z);
-        };
-        for (int i = 0; i < 8; ++i)
-            for (int bit : { 1, 2, 4 })
-                if ((i & bit) == 0)
-                    AppendLine(output, corner(i), corner(i | bit), colour);
+        AppendBox(output, centre, turn, shape.HalfExtents, colour);
         break;
-    }
     case CollisionShapeType::Sphere:
         AppendArc(output, centre, x, y, shape.Radius, 0.0f, 2.0f * kPi, colour);
         AppendArc(output, centre, y, z, shape.Radius, 0.0f, 2.0f * kPi, colour);
@@ -235,52 +227,21 @@ void DrawShape(const Transform3f& entity, const Collider& collider, Vec4 colour,
     }
 }
 
-void Apply(EditorComponentContext& context, const Collider& collider)
+// The handles' box is in the shape's own frame, so a drag of one face moves the centre along the shape's turn.
+CollisionShape ShapeFilling(const CollisionShape& before, const Aabb3d& box)
 {
-    context.Scene.SetComponent(context.Entity, collider);
+    CollisionShape after = before;
+    const Vec3d half = box.HalfExtent();
+    after.HalfExtents = Vec3d(std::max(half.X, kSmallest), std::max(half.Y, kSmallest), std::max(half.Z, kSmallest));
+    after.Center = before.Center + before.Orientation.RotateVector(box.Center());
+    return after;
 }
 
-// A box's handles: the box in its own frame, placed by the entity (its scale
-// included) and the shape's centre and turn, so a handle tracks the face it
-// stands on and a drag of one face keeps the opposite one where it was.
-class ColliderBoxTransaction final : public IValueEditTransaction<Aabb3d>
+void WriteShape(EditorScene& scene, EntityId entity, const CollisionShape& shape)
 {
-public:
-    ColliderBoxTransaction(EditorComponentContext context, Collider before)
-        : Context(context), Before(before) {}
-
-    void Preview(const Aabb3d& value) override { Apply(Context, After(value)); }
-
-    void Commit(const Aabb3d& value) override
-    {
-        const Collider after = After(value);
-        Apply(Context, Before);
-        if (after.Shape == Before.Shape)
-            return;
-        Context.Commands.Execute(std::make_unique<ValueCommand<Collider>>(
-            Before, after,
-            [&scene = Context.Scene, entity = Context.Entity](const Collider& collider) {
-                scene.SetComponent(entity, collider);
-            },
-            Context.Document));
-    }
-
-    void Cancel() override { Apply(Context, Before); }
-
-private:
-    [[nodiscard]] Collider After(const Aabb3d& value) const
-    {
-        Collider after = Before;
-        const Vec3d half = value.HalfExtent();
-        after.Shape.HalfExtents = Vec3d(std::max(half.X, kSmallest), std::max(half.Y, kSmallest),
-                                        std::max(half.Z, kSmallest));
-        after.Shape.Center = Before.Shape.Center + Before.Shape.Orientation.RotateVector(value.Center());
-        return after;
-    }
-
-    EditorComponentContext Context;
-    Collider Before;
-};
+    if (Collider* collider = scene.GetRegistry().Components.TryGet<Collider>(entity))
+        collider->Shape = shape;
+}
 
 class ColliderEditorAdapter final : public IEditorComponentAdapter
 {
@@ -308,11 +269,11 @@ public:
         const Transform3f frame(context.Transform.TransformPoint(shape.Center),
                                 context.Transform.Rotation * shape.Orientation, context.Transform.Scale);
         output.Aabbs.push_back(AabbEditTarget{
-            .Key = PackEntity(context.Entity),
             .LocalToWorld = frame,
             .Value = Aabb3d::FromCenterHalfExtent(Vec3d::Zero(), shape.HalfExtents),
-            .BeginEdit = [context, before = *collider] {
-                return std::make_unique<ColliderBoxTransaction>(context, before);
+            .BeginEdit = [context, shape] {
+                return std::make_unique<EntityValueTransaction<Aabb3d, CollisionShape>>(context, shape, ShapeFilling,
+                                                                                       WriteShape);
             },
         });
     }

@@ -29,6 +29,7 @@ struct PlacementSite
     Vec3d Facing = Vec3d::Forward();
 
     [[nodiscard]] Vec3d Side() const { return Up.Cross(Facing); }
+    [[nodiscard]] Vec3d FacingAt(float yaw) const { return Quatf::FromAxisAngle(Up, yaw).RotateVector(Facing); }
     bool operator==(const PlacementSite&) const = default;
 };
 
