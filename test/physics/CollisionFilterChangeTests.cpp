@@ -101,6 +101,25 @@ TEST(CollisionFilterChange, BackToItsDefaultABodyKeepsItsOtherRules)
     EXPECT_LT(Height(world, scene.Asleep), -1.0f) << "still excluded from the floor";
 }
 
+// Only what named the set rests on it, however much of the level is inside its bounds.
+TEST(CollisionFilterChange, ALocalSetThatStopsMeetingPropsDropsThoseThatNamedItAndDisturbsNoOther)
+{
+    SleepingCrate scene;
+    BodyDesc floor = Ground();
+    floor.Layer = CollisionLayer::LocalCollision;
+    const PhysicsBodyId set = scene.World.AddBody(floor);
+    const PhysicsBodyId named = scene.World.AddBody(Crate(Vec3d(3.0f, 0.5f, 0.0f)));
+    scene.World.SetBodyStaticCollision(named, { .UsesLocalSet = true, .LocalSet = set });
+    StepTimes(scene.World, 120);
+    ASSERT_FALSE(scene.World.IsBodyActive(named));
+    ASSERT_FALSE(scene.World.IsBodyActive(scene.Asleep));
+
+    scene.World.SetCollisionFilter(set, kPropsPassIt);
+    EXPECT_FALSE(scene.World.IsBodyActive(scene.Asleep));
+    StepTimes(scene.World, 60);
+    EXPECT_LT(Height(scene.World, named), -1.0f);
+}
+
 // Neither a character's capsule nor a body made of parts has anything on it to wake, or a pair to be asked about.
 TEST(CollisionFilterChange, WhatTheStepDoesNotCollideWakesNothingAndCostsNothing)
 {

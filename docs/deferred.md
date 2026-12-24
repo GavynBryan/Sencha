@@ -80,6 +80,17 @@ do the work and delete the entry.
   body near an aperture that does not meet Character, such as a clip for props or shots
   (physics overhaul Stage 3). Pass the character's filter into the query then.
 
+## Channels of the static collision around a link
+
+- **What:** the triangles of a link's local collision sets keep whose they are and what they are made of, but
+  not the channels of the body they came from. A set is on World and meets everything. A prop that a wall lets
+  through is stopped by that wall while the prop is at a link beside it.
+- **Where:** `PhysicsWorld::CollectStaticTriangles` and `LocalCollisionSets::MakeSet`.
+- **Why not now:** a set is one body and channels are a body's, so a side needs a set for each filter
+  among its walls, and a crossing body has to name several.
+- **Trigger:** a wall within a link's reach whose collision profile is not World's, such as a barrier for characters
+  alone, or one that `SetCollisionFilter` switches while the game runs.
+
 ## Runtime collider configuration reconciliation
 
 - **What:** `RigidBodyBinding` captures `Collider.Shape`, `Mesh`, `IsTrigger`,

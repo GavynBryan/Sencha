@@ -592,6 +592,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                           .Point = sweep.Hit.Point,
                           .Normal = sweep.Hit.Normal,
                           .SurfaceKind = sweep.Hit.SurfaceKind,
+                          .Region = sweep.Hit.Region,
                           .OnStaticBody = sweep.Hit.OnStaticBody };
     }
     else

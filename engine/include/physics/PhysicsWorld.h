@@ -156,7 +156,8 @@ public:
     void MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt);
 
     // A kinematic body for queries to strike, that the step does not collide, that senses nothing and wakes nothing.
-    // Characters stop at it only if its channels meet theirs. A query that leaves characters out leaves it out. Refused, with an assert, for parts FaultOf finds fault with.
+    // Characters stop at it only if its channels meet theirs, and a query that leaves characters out leaves it out.
+    // Refused, with an assert, for parts FaultOf finds fault with.
     [[nodiscard]] PhysicsBodyId AddBodyOfParts(const BodyOfPartsDesc& desc);
     // The body and every part of it, at once, for the queries from here on. `places` has one for each part, in the
     // body's space and in the order it was made from; a scale scales the part.

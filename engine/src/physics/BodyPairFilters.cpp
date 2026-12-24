@@ -231,27 +231,33 @@ const Plane* BodyPairFilters::OpeningReachedThrough(PhysicsBodyId body, StaticCo
     return set != nullptr && set->Opening ? &*set->Opening : nullptr;
 }
 
+std::vector<PhysicsBodyId> BodyPairFilters::BodiesNaming(PhysicsBodyId set) const
+{
+    std::vector<PhysicsBodyId> naming;
+    const BodyPairFilter* const filter = FilterOf(set);
+    if (filter == nullptr || !filter->IsLocalSet)
+        return naming;
+    for (const JPH::Ref<BodyPairFilter>& other : Filters)
+        if (other != nullptr && MeetsLocalSet(set, other->StaticCollision))
+            naming.push_back(other->Body());
+    return naming;
+}
+
 std::vector<PhysicsBodyId> BodyPairFilters::Forget(PhysicsBodyId body)
 {
-    std::vector<PhysicsBodyId> named;
     const JPH::Ref<BodyPairFilter> filter = FilterOf(body);
     if (filter == nullptr)
-        return named;
+        return {};
+    const std::vector<PhysicsBodyId> naming = BodiesNaming(body);
     Filters[ToJph(body).GetIndex()] = nullptr;
     for (const BodyPairFilter::Exclusion& held : filter->Excluded())
     {
         FilterOf(held.Other)->Forget(body);
         DropIfSilent(held.Other);
     }
-    if (!filter->IsLocalSet)
-        return named;
-    for (const JPH::Ref<BodyPairFilter>& other : Filters)
-        if (other != nullptr && MeetsLocalSet(body, other->StaticCollision))
-        {
-            other->StaticCollision.LocalSet = {};
-            named.push_back(other->Body());
-        }
-    return named;
+    for (const PhysicsBodyId other : naming)
+        FilterOf(other)->StaticCollision.LocalSet = {};
+    return naming;
 }
 
 // A body with no rule left goes back to having no filter, so it costs nothing again.

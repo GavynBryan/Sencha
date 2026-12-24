@@ -330,18 +330,21 @@ void Wake(PhysicsWorldImpl& impl, const Resting& resting)
         WakeWithin(impl, *resting.Within);
 }
 
-// None for what no body in the step can rest on.
+// None for what nothing in the step rests on, or for a local collision set, which only bodies that name it do.
 std::optional<JPH::AABox> SolidBounds(const PhysicsWorldImpl& impl, PhysicsBodyId id)
 {
     const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), ToJph(id));
-    if (!lock.Succeeded() || lock.GetBody().IsSensor() || IsPassedByMovingBodies(lock.GetBody().GetObjectLayer()))
+    if (!lock.Succeeded() || lock.GetBody().IsSensor())
+        return std::nullopt;
+    const JPH::ObjectLayer layer = lock.GetBody().GetObjectLayer();
+    if (layer == PhysicsObjectLayers::LocalCollision || IsPassedByMovingBodies(layer))
         return std::nullopt;
     return lock.GetBody().GetWorldSpaceBounds();
 }
 
 Resting RestingOn(const PhysicsWorldImpl& impl, PhysicsBodyId id)
 {
-    Resting resting{ .Within = SolidBounds(impl, id) };
+    Resting resting{ .Named = impl.PairFilters.BodiesNaming(id), .Within = SolidBounds(impl, id) };
     if (resting.Within)
         AddChassisStandingOn(impl, id, resting.Named);
     return resting;
@@ -451,7 +454,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->LinkContacts.Forget(id);
     std::erase_if(Impl->InOpenings, [id](const BodyInOpening& opening) { return opening.Body == id; });
     Impl->Images.RemoveOf(id);
-    Resting resting{ .Named = Impl->PairFilters.Forget(id) };
+    Resting resting{ .Named = Impl->PairFilters.Forget(id), .Within = SolidBounds(*Impl, id) };
     AddChassisStandingOn(*Impl, id, resting.Named);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
@@ -464,10 +467,6 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
             if (lock.GetBody().IsSensor()
                 && lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Trigger)
                 --Impl->SensorCount;
-            // Only the bodies that named a local collision set can rest on it.
-            if (lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision
-                && !IsPassedByMovingBodies(lock.GetBody().GetObjectLayer()))
-                resting.Within = lock.GetBody().GetWorldSpaceBounds();
             if (lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor())
                 RecordStaticChange(*Impl, lock.GetBody().GetWorldSpaceBounds());
         }

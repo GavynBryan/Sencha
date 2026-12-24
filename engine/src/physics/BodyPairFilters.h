@@ -106,6 +106,8 @@ public:
     // reaches behind an opening is on the far side, not in the place it is held in.
     [[nodiscard]] bool AreApartAt(PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point) const;
 
+    // The bodies whose set it is; none unless `set` is a local collision set.
+    [[nodiscard]] std::vector<PhysicsBodyId> BodiesNaming(PhysicsBodyId set) const;
     // Before the body is destroyed, so that no later body with its id inherits a rule.
     // Returns the bodies that named it as their set, which from now on meet no static geometry.
     std::vector<PhysicsBodyId> Forget(PhysicsBodyId body);
