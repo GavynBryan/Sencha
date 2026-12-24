@@ -44,8 +44,8 @@ namespace
         });
     }
 
-    // Zones that unload in one frame are captured one at a time. The capture of a sensor's zone can still
-    // write an occupant destroyed before it by its id.
+    // Zones that unload in one frame are captured one at a time, so an occupant can be destroyed before its
+    // sensor's zone is captured. That capture then writes the occupant by its id.
     template<class IsUnloading>
     void AwaitUnloadingOccupants(const World& world, SensorOverlaps& overlaps, IsUnloading&& isUnloading)
     {
@@ -85,13 +85,13 @@ void SensorOverlapSystem::Physics(PhysicsContext& context)
         return simulated(sensor) && collider != nullptr && collider->IsTrigger && world.IsRegistered<PhysicsBodyLink>()
             && world.HasComponent<PhysicsBodyLink>(sensor);
     };
-    const auto touches = [&](EntityId occupant) {
+    const auto canOccupy = [&](EntityId occupant) {
         const bool body = world.IsRegistered<PhysicsBodyLink>() && world.HasComponent<PhysicsBodyLink>(occupant);
         const bool character = world.IsRegistered<CharacterMoverLink>() && world.HasComponent<CharacterMoverLink>(occupant);
         return simulated(occupant) && (body || character);
     };
     overlaps->DiscardObservationsIf([&](SensorPair pair) {
-        return !senses(pair.Sensor) || !touches(pair.Activator) || !IsLetIn(reader, pair);
+        return !senses(pair.Sensor) || !canOccupy(pair.Activator) || !IsLetIn(reader, pair);
     });
     overlaps->ForgetIf([&](SensorPair pair) { return !world.IsAlive(pair.Sensor); });
     overlaps->SuspendIf([&](SensorPair pair) {

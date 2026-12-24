@@ -12,13 +12,13 @@ SensorFilter
     SENCHA_FIELD("only") SENCHA_OPTIONAL
     SENCHA_LABEL("Only")
     SENCHA_TOOLTIP("Only what carries this gameplay tag, or one beneath it, enters, stays in or exits the sensor. "
-                   "None lets in everything.")
+                   "Something inside that loses it exits. None asks for no tag.")
     GameplayTagId Only;
 
     SENCHA_FIELD("except") SENCHA_OPTIONAL
     SENCHA_LABEL("Except")
     SENCHA_TOOLTIP("What carries this gameplay tag, or one beneath it, is not sensed, even if Only names it. "
-                   "Something inside that gains the tag exits.")
+                   "Something inside that gains it exits.")
     GameplayTagId Except;
 };
 

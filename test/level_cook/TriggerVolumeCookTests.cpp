@@ -219,8 +219,10 @@ TEST_F(TriggerVolumeCookTest, ASensorFilterOnAFluidIsWarnedOf)
     const EntityId pool = Doc.GetScene().CreateEntity(Vec3d::Zero());
     Entities().AddComponent(pool, Collider{ .IsTrigger = true });
     Entities().AddComponent(pool, FluidVolume{});
-    EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 0);
     Entities().AddComponent(pool, SensorFilter{});
+    EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 0);
+    Entities().TryGet<SensorFilter>(pool)->Except =
+        *Entities().GetResource<GameplayTagRegistry>().RegisterTag("Side.Friend");
     EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 1);
 }
 

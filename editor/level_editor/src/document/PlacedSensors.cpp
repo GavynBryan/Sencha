@@ -24,7 +24,7 @@ void WarnOf(const EditorDocument& document, std::string_view name, std::vector<C
     ForEachPlacedComponent<Component>(document, [&](EntityId entity, const Component&, const Transform3f&) {
         const bool isBrush = scene.TryGetBrush(entity) != nullptr;
         const bool isHiddenBrush = isBrush && !scene.IsEntityEffectivelyVisible(entity);
-        // A sensor brush that is not one box is refused by name in the cook of the scene.
+        // Not SensorInGame for a brush: one that is not a box is no sensor there, but the cook refuses it by name.
         const bool isSensor = isBrush ? CooksToSensor(scene, entity) : SensorInGame(document, entity).has_value();
         if (isHiddenBrush || isSensor)
             return;
@@ -38,14 +38,15 @@ void WarnOf(const EditorDocument& document, std::string_view name, std::vector<C
 
 void WarnOfFilteredFluids(const EditorDocument& document, std::vector<CookDiagnostic>& diagnostics)
 {
-    ForEachPlacedComponent<SensorFilter>(document, [&](EntityId entity, const SensorFilter&, const Transform3f&) {
-        if (document.GetRegistry().Components.TryGetIfRegistered<FluidVolume>(entity) == nullptr)
+    ForEachPlacedComponent<SensorFilter>(document, [&](EntityId entity, const SensorFilter& filter, const Transform3f&) {
+        const bool isFluid = document.GetRegistry().Components.TryGetIfRegistered<FluidVolume>(entity) != nullptr;
+        if (!isFluid || (!filter.Only.IsValid() && !filter.Except.IsValid()))
             return;
         diagnostics.push_back({ .Severity = CookDiagnosticSeverity::Warning,
                                 .Rule = "sensor.filtered_fluid",
-                                .Message = std::format("the sensor filter on the fluid '{}' only stops what it keeps out "
-                                                       "from floating: characters still swim in it, and the camera is "
-                                                       "still under it",
+                                .Message = std::format("the sensor filter on the fluid '{}' applies only to floating: a "
+                                                       "body it keeps out sinks, but a character still swims and the "
+                                                       "camera is still under water",
                                                        EntityLabel(document, entity)) });
     });
 }

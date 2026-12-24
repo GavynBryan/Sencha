@@ -12,5 +12,5 @@ struct CookDiagnostic;
 // The sensor an entity of the document has in the game: its collider, or the box its brush cooks to.
 [[nodiscard]] std::optional<Collider> SensorInGame(const EditorDocument& document, EntityId entity);
 
-// One for each component that says something about a sensor where it does nothing, or not all it says.
+// Warns of sensor components on something that is no sensor, and of filters where they apply only in part.
 void WarnOfMisplacedSensorComponents(const EditorDocument& document, std::vector<CookDiagnostic>& diagnostics);

@@ -149,7 +149,8 @@ of the observation implementation, not a continuous-path guarantee.
 The default capacity is 4,096 observations. Consecutive identical hits are
 coalesced during collection; other duplicate subshape/cast hits count toward
 capacity until the commit deduplicates them. `Capacity()` reports that
-observation bound. Collection allocates no storage after construction. Pair
+observation bound. A `SensorFilter` is asked afterwards, so what it keeps out counts
+toward capacity too. Collection allocates no storage after construction. Pair
 and occurrence buffers are reserved at construction. Resumed seeds can double the
 active pairs, so the published transitions are bounded by four times capacity.
 
