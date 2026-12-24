@@ -132,7 +132,8 @@ struct SelectionGroup
 [[nodiscard]] SelectionGroup WholeTable(const SelectionTable& table);
 
 // What a run found of each option it weighed in `group`, a line each: unavailable, its score, or what
-// disqualified it and the value that had. `table` is the one the trace was filled from.
+// disqualified it and the value that had. `table` is the one the trace was filled from. Nothing for a
+// context that did not fit.
 [[nodiscard]] std::string DescribeSelectionTrace(const SelectionTrace& trace, const SelectionTable& table,
                                                  const SelectionGroup& group);
 [[nodiscard]] std::string DescribeSelectionOption(const SelectionTrace& trace, const SelectionTable& table,
@@ -142,7 +143,7 @@ struct SelectionGroup
                                                std::uint32_t option);
 
 // One run of a table: weighs each option the first time something asks about it, and asks
-// each question once however many options need it, until told to ask again. Owner thread; a pure read of the World
+// each question once however many options need it, unless told to ask one again. Owner thread; a pure read of the World
 // and the queries it asks. Keeps references to all it is given but the context.
 class SelectionRun
 {
@@ -157,8 +158,8 @@ public:
 
     // Chooses from `group`. The current option is held only if it is in it.
     [[nodiscard]] SelectionResult Choose(const SelectionGroup& group);
-    // Forgets every answer, for when what the queries read has changed since.
-    void AskAgain();
+    // Forgets the answers to these of the table's questions, for when what they read has changed since.
+    void AskAgain(std::span<const std::uint32_t> questions);
 
 private:
     [[nodiscard]] const SelectionWeight& Weigh(std::uint32_t option);

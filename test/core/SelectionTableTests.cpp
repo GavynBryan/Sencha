@@ -477,6 +477,6 @@ TEST(SelectionTable, ToldToAskAgainARunHearsWhatHasChanged)
     EXPECT_FALSE(run.Qualifies(2));
     harness.Distance(3.0);
     EXPECT_FALSE(run.Qualifies(2)) << "one run saw two answers to one question";
-    run.AskAgain();
+    run.AskAgain(std::vector<std::uint32_t>{ 0 });
     EXPECT_TRUE(run.Qualifies(2));
 }

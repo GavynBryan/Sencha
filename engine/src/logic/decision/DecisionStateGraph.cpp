@@ -1,6 +1,7 @@
 #include "DecisionStateGraph.h"
 
 #include <authored/AuthoredQueryRegistry.h>
+#include <logic/decision/DecisionVocabulary.h>
 
 #include <algorithm>
 #include <format>
@@ -45,7 +46,6 @@ namespace
         if (bound.To == index || (!exit.Tactic.empty() && !bound.Tactic))
             return;
         state.Interruptible = state.Interruptible || bound.Interrupts;
-        state.ExitsWhenDone = state.ExitsWhenDone || bound.On == DecisionExitEvent::Done;
         state.Exits.push_back(bound);
     }
 
@@ -112,7 +112,7 @@ namespace
         return bounds.Max - std::max(bounds.Min, 0.0);
     }
 
-    void FindShortConditions(const SelectionTable& table, const AuthoredQueryRegistry& queries, float decisionSeconds,
+    void FindShortConditions(const SelectionTable& table, const AuthoredQueryRegistry* queries, float decisionSeconds,
                              std::vector<std::string>& problems)
     {
         for (const SelectionOption& option : table.Options())
@@ -121,7 +121,7 @@ namespace
                 const SelectionQuestion& question = table.Questions()[asked.Question];
                 const double seconds = SecondsTrue(asked.Rule.Bounds);
                 if (asked.Rule.Mode == ConsiderationMode::Require && seconds < decisionSeconds
-                    && queries.Get(question.Call.Query.Slot)->Result.Units == "s")
+                    && queries->Get(question.Call.Query.Slot)->Result.Units == "s")
                     problems.push_back(std::format("'{}' wants '{}' within {:g} s, less than the {:g} s between decisions, "
                                                    "so it can be missed",
                                                    option.Name, question.Query, seconds, decisionSeconds));
@@ -155,8 +155,16 @@ DecisionStateGraph MakeDecisionStateGraph(const SelectionTable& table)
     return graph;
 }
 
+void FindStateTimeQuestions(DecisionStateGraph& graph, const SelectionTable& table)
+{
+    graph.StateTimeQuestions.clear();
+    for (std::uint32_t index = 0; index < table.Questions().size(); ++index)
+        if (table.Questions()[index].Query == AuthoredApiDefinition<DecisionQueries>::Name_StateSeconds)
+            graph.StateTimeQuestions.push_back(index);
+}
+
 std::vector<std::string> FindDecisionStateProblems(const DecisionStateGraph& graph, const SelectionTable& table,
-                                                   const AuthoredQueryRegistry& queries, float decisionSeconds)
+                                                   const AuthoredQueryRegistry* queries, float decisionSeconds)
 {
     std::vector<std::string> problems;
     const std::vector<bool> reachable = FindReachable(graph);

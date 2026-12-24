@@ -206,14 +206,23 @@ where to.
 An exit is also passed over when it leads to the state the agent is in, and when nothing in
 the state it leads to could run now: needs, claims and recent failures count. So an agent
 does not enter an attack others have already filled. That is judged as if it were there already, so
-`decision.state_seconds` in a tactic's needs reads 0.
+`decision.state_seconds` in a tactic's needs reads 0; every other answer is the one the decision
+already has.
 
 At most one exit is taken a decision, so exits that lead round in a ring cannot spin. The new state
-chooses at once, and a `hold_for` of the one before ends. A tactic that runs, and is listed
-in the new state with the same ability, place and claim, carries on without starting again.
-An ability that ends in a state with an exit on `done` brings the next decision forward to the
-next tick; whether that exit was taken is settled then, and not asked again. An agent with nothing
-to run and no exit to take stops, and decides again on its clock.
+chooses at once, and a `hold_for` of the one before ends. If it chooses the tactic that already runs
+(the same ability, place, claim and tags), that carries on without starting again, and its time with it.
+
+`done` is an ability that has ended by itself or been ended by something else, such as a stagger: not
+one the agent left for another. It brings the next decision forward to the next tick; whether the exit
+is taken is settled then, and not asked again. An agent with nothing to run and no exit to take
+stops, and decides again on its clock.
+
+An agent given another profile, or an edit of the one it has, keeps its state and what it runs where
+the new one has them by the same names, and begins in the start state where it has not.
+
+A profile has at most 16 states, and at most 16 exits from each and from any state; one with more is
+refused when it loads.
 
 Time in a state runs on while the game holds the agent. `Describe` prints the state, what took the
 agent to it with the values that did, and what became of each exit. A variant of the agent changes a

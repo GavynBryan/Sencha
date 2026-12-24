@@ -26,6 +26,11 @@ namespace
 
     std::string CheckStates(const DecisionProfile& profile)
     {
+        if (profile.States.size() > kMaxDecisionStates)
+            return std::format("it has {} states, and {} is the most", profile.States.size(), kMaxDecisionStates);
+        if (profile.FromAnyState.size() > kMaxDecisionExits)
+            return std::format("it has {} exits from any state, and {} is the most", profile.FromAnyState.size(),
+                               kMaxDecisionExits);
         if (!profile.Start.empty() && profile.FindState(profile.Start) == nullptr)
             return std::format("it starts in '{}', which is no state it has", profile.Start);
         for (const DecisionExit& exit : profile.FromAnyState)

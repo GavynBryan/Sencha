@@ -33,8 +33,6 @@ struct BoundDecisionState
     std::vector<BoundDecisionExit> Exits;
     // Some exit may be taken while an ability that commits runs.
     bool Interruptible = false;
-    // Some exit is taken when a tactic is done.
-    bool ExitsWhenDone = false;
 };
 
 // A profile's states laid out in one selection table: every state's tactics in the order listed, then one
@@ -47,6 +45,8 @@ struct DecisionStateGraph
     // What the table calls each tactic: "combat/flank", or "flank" when there are no states.
     std::vector<std::string> TacticNames;
     std::vector<SelectionOptionDesc> Conditions;
+    // The table's questions that `decision.state_seconds` answers, once FindStateTimeQuestions has.
+    std::vector<std::uint32_t> StateTimeQuestions;
 
     [[nodiscard]] const BoundDecisionState* At(std::uint32_t state) const
     {
@@ -59,10 +59,12 @@ struct DecisionStateGraph
 // The one state of an agent that decides from a table.
 [[nodiscard]] DecisionStateGraph MakeDecisionStateGraph(const SelectionTable& table);
 
+void FindStateTimeQuestions(DecisionStateGraph& graph, const SelectionTable& table);
+
 // What the author should know though the agent can still decide: a state nothing leads to, one it can be stuck
 // in with nothing to do, and a condition true for less time than passes between decisions. `table` is the one
-// the graph is laid out in.
+// the graph is laid out in, bound against `queries`, which may be null when it asks nothing.
 [[nodiscard]] std::vector<std::string> FindDecisionStateProblems(const DecisionStateGraph& graph,
                                                                  const SelectionTable& table,
-                                                                 const AuthoredQueryRegistry& queries,
+                                                                 const AuthoredQueryRegistry* queries,
                                                                  float decisionSeconds);

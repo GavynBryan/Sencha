@@ -35,7 +35,7 @@ struct DecisionProgress
 
 // Takes the first exit of the agent's state that can be taken, and says which; none leaves the agent where it
 // was. `outcomes` gets one entry per exit. Each state is tried by entering it, so that what its tactics ask
-// of the state's own time is answered as it will be, and `run` asks again after.
+// of the state's own time is answered as it will be.
 std::optional<std::uint32_t> TakeExit(const DecisionStateGraph& graph, DecisionAgent& agent,
                                       const DecisionProgress& progress, SelectionRun& run,
                                       std::vector<DecisionExitOutcome>& outcomes);

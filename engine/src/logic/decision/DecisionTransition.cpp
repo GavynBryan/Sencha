@@ -35,12 +35,12 @@ namespace
         const float seconds = agent.StateSeconds;
         agent.State = state;
         agent.StateSeconds = 0.0f;
-        run.AskAgain();
+        run.AskAgain(graph.StateTimeQuestions);
         if (AnyCanRun(graph.States[state].Tactics, run))
             return true;
         agent.State = from;
         agent.StateSeconds = seconds;
-        run.AskAgain();
+        run.AskAgain(graph.StateTimeQuestions);
         return false;
     }
 

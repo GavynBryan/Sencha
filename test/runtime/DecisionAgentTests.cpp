@@ -579,3 +579,22 @@ TEST(DecisionAgents, HowLongItsOptionHasRunStartsAgainWithAnotherOption)
     world.StepWithAbilities(2);
     EXPECT_LT(world.Decisions.OptionSeconds(agent).value_or(1.0f), 0.1f);
 }
+
+TEST(DecisionAgents, AnEditOfItsProfileDoesNotRestartWhatItRuns)
+{
+    DecisionAgentWorld world;
+    AbilityDefinition waits;
+    waits.Phases.emplace_back();
+    for (const std::string_view ability : { kActAbility, kIdleAbility })
+        (void)world.Entities.GetResource<AbilityRegistry>().Define(ability, waits);
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(60);
+    world.Profile.DecisionSeconds = 0.1f;
+    world.StepWithAbilities(30);
+    EXPECT_GT(world.StateOf(agent).OptionSeconds, 1.0f) << world.Agents->Describe(agent);
+
+    std::swap(world.Profile.Options[0].Action.Ability, world.Profile.Options[1].Action.Ability);
+    world.StepWithAbilities(10);
+    EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << "it went on with what \"act\" no longer runs: "
+                                                       << world.Agents->Describe(agent);
+}

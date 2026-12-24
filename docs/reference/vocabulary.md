@@ -93,12 +93,13 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `decision.engaged` | `agent: entity` | `bool` | Whether the agent has known of a target, which it goes on pursuing after memory lets go. |
 | `decision.has_target` | `agent: entity` | `bool` | Whether the agent has a target it remembers. |
 | `decision.known_position` | `agent: entity` | `vector3` | Where the agent last knew its target to be. |
-| `decision.option_seconds` | `agent: entity` | `float` | Seconds the agent has held its current option. |
+| `decision.option_seconds` | `agent: entity` | `float (s)` | Seconds the agent has held its current option. |
 | `decision.position_quality` | `agent: entity` | `float` | What the place the agent goes to scored when it was chosen; 0 with none, or once it is stale. |
 | `decision.predicted_position` | `agent: entity`<br>`seconds: float = 1.2 [0 ..] (s)` | `vector3` | Where the target will be in the seconds if it keeps going, stopping at walls and ledges. |
-| `decision.seconds_since_contact` | `agent: entity` | `float` | Seconds since the agent last knew where its target was; unavailable until it has known. |
-| `decision.seconds_unseen_by_target` | `agent: entity` | `float` | Seconds since the agent's target last saw it. |
+| `decision.seconds_since_contact` | `agent: entity` | `float (s)` | Seconds since the agent last knew where its target was; unavailable until it has known. |
+| `decision.seconds_unseen_by_target` | `agent: entity` | `float (s)` | Seconds since the agent's target last saw it. |
 | `decision.sees_target` | `agent: entity` | `bool` | Whether the agent sees its target this tick; hearing it is not enough. |
+| `decision.state_seconds` | `agent: entity` | `float (s)` | Seconds the agent has been in its state; unavailable until it first decides. |
 | `decision.target` | `agent: entity` | `entity` | The agent's current target. |
 | `decision.target_closing_speed` | `agent: entity` | `float` | How fast the agent remembers its target coming at it, in metres a second; negative is going away. |
 | `decision.target_distance` | `agent: entity` | `float` | Metres to where the agent remembers its target. |
@@ -132,8 +133,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `perception.nearest_remembered_tagged` | `observer: entity`<br>`tag: tag` | `entity` | The closest remembered position of something alive carrying the tag. |
 | `perception.nearest_seen_tagged` | `observer: entity`<br>`tag: tag` | `entity` | The closest thing carrying the tag that the observer saw this tick, by sight alone. |
 | `perception.remembers` | `observer: entity`<br>`subject: entity` | `bool` | Whether the observer's memory holds the subject. |
-| `perception.seconds_since_seen` | `observer: entity`<br>`subject: entity` | `float` | Seconds since the observer last sensed the subject. |
-| `perception.seconds_tracked` | `observer: entity`<br>`subject: entity` | `float` | Seconds the observer has sensed the subject without a lapse. |
+| `perception.seconds_since_seen` | `observer: entity`<br>`subject: entity` | `float (s)` | Seconds since the observer last sensed the subject. |
+| `perception.seconds_tracked` | `observer: entity`<br>`subject: entity` | `float (s)` | Seconds the observer has sensed the subject without a lapse. |
 | `perception.sees` | `observer: entity`<br>`subject: entity` | `bool` | Whether the observer saw the subject this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `perception.sees_tagged` | `observer: entity`<br>`tag: tag` | `bool` | Whether the observer saw anything carrying the tag, or a tag beneath it, this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |

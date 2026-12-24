@@ -152,7 +152,7 @@ namespace
     [[nodiscard]] bool IsCommitted(const World& world, EntityId self, const DecisionAgent& agent,
                                    const BoundDecisionProfile& runtime)
     {
-        const BoundDecisionState* state = runtime.States.At(agent.State);
+        const BoundDecisionState* state = runtime.Graph.At(agent.State);
         const DecisionAction* underway = runtime.ActionOf(agent.Option);
         const bool left = state != nullptr && !state->Tactics.Contains(agent.Option);
         return !left && underway != nullptr && underway->Commits && IsAbilityLive(world, self, agent.Running);
@@ -162,30 +162,46 @@ namespace
     [[nodiscard]] bool IsHeld(const World& world, EntityId self, const DecisionAgent& agent,
                               const BoundDecisionProfile& runtime)
     {
-        const BoundDecisionState* state = runtime.States.At(agent.State);
+        const BoundDecisionState* state = runtime.Graph.At(agent.State);
         return IsCommitted(world, self, agent, runtime) && (state == nullptr || !state->Interruptible);
     }
 
-    // Its ability has ended, and an exit is taken on that.
-    [[nodiscard]] bool DoneExitIsDue(const World& world, EntityId self, const DecisionAgent& agent,
-                                     const BoundDecisionProfile& runtime)
+    // Its ability has ended, and what it does next was waiting for that: the ability committed, or an exit is taken on it.
+    [[nodiscard]] bool EndedWhatItWaitedFor(const World& world, EntityId self, const DecisionAgent& agent,
+                                            const BoundDecisionProfile& runtime)
     {
-        const BoundDecisionState* state = runtime.States.At(agent.State);
-        return state != nullptr && state->ExitsWhenDone && AbilityEnded(world, self, agent, runtime);
+        if (!AbilityEnded(world, self, agent, runtime))
+            return false;
+        const DecisionAction* ended = runtime.ActionOf(agent.Option);
+        const BoundDecisionState* state = runtime.Graph.At(agent.State);
+        return (ended != nullptr && ended->Commits)
+            || (state != nullptr && std::ranges::any_of(state->Exits, [&](const BoundDecisionExit& exit) {
+                   return exit.On == DecisionExitEvent::Done && (!exit.Tactic || *exit.Tactic == agent.Option);
+               }));
     }
 
-    // The tactic running may be listed in the state the agent has come to, too: then it carries on under that
-    // state's index rather than starting again.
-    void CarryOn(DecisionAgent& agent, const BoundDecisionProfile& runtime, std::uint32_t chosen)
+    // The option of `to` with the name and ability `option` has in `from`.
+    [[nodiscard]] std::uint32_t FindSameOption(const BoundDecisionProfile& from, const BoundDecisionProfile& to,
+                                               std::uint32_t option)
     {
-        const DecisionAction* underway = runtime.ActionOf(agent.Option);
-        if (underway == nullptr || runtime.States.At(agent.State)->Tactics.Contains(agent.Option)
-            || *underway != *runtime.ActionOf(chosen))
-            return;
-        for (std::uint32_t* held : { &agent.PlaceOption, &agent.ClaimOption })
-            if (*held == agent.Option)
-                *held = chosen;
-        agent.Option = chosen;
+        const DecisionAction* action = from.ActionOf(option);
+        if (action == nullptr)
+            return kNoDecisionOption;
+        const auto same = std::ranges::find_if(to.Options, [&](const BoundDecisionOption& candidate) {
+            return candidate.TableName == from.Options[option].TableName && candidate.Action
+                && candidate.Action->Ability == action->Ability;
+        });
+        return same != to.Options.end() ? static_cast<std::uint32_t>(same - to.Options.begin()) : kNoDecisionOption;
+    }
+
+    [[nodiscard]] std::uint32_t FindSameState(const DecisionStateGraph& from, const DecisionStateGraph& to,
+                                              std::uint32_t state)
+    {
+        const BoundDecisionState* was = from.At(state);
+        if (was == nullptr)
+            return kNoDecisionState;
+        const auto same = std::ranges::find(to.States, was->Name, &BoundDecisionState::Name);
+        return same != to.States.end() ? static_cast<std::uint32_t>(same - to.States.begin()) : kNoDecisionState;
     }
 
     // A chosen place stops being worth anything once the target has moved far
@@ -402,6 +418,20 @@ struct DecisionAgents::State
     }
 
     // The option whose ability has ended since the last decision, if one has.
+    std::optional<std::uint32_t> NoteEnded(World& world, EntityId self, DecisionAgent& agent,
+                                           const BoundDecisionProfile& runtime)
+    {
+        if (!AbilityEnded(world, self, agent, runtime))
+            return std::nullopt;
+        const std::uint32_t ended = agent.Option;
+        if (Hooks.OptionEnded)
+            Hooks.OptionEnded(world, self, ToldToGame(runtime.Options[ended]));
+        agent.Option = kNoDecisionOption;
+        agent.Running = {};
+        return ended;
+    }
+
+    // Brings what it knows of its target up to date, and says which option has ended, as NoteEnded does.
     std::optional<std::uint32_t> Track(World& world, EntityId self, DecisionAgent& agent,
                                        const BoundDecisionProfile& runtime, const ObservationMemoryEntry* target,
                                        const Vec3d& position)
@@ -414,39 +444,58 @@ struct DecisionAgents::State
         Group = GroupOf(world, self);
         if (Hooks.Prepare)
             Hooks.Prepare(world, self, agent, target, position);
-        std::optional<std::uint32_t> ended;
-        if (AbilityEnded(world, self, agent, runtime))
-        {
-            ended = agent.Option;
-            if (Hooks.OptionEnded)
-                Hooks.OptionEnded(world, self, ToldToGame(runtime.Options[agent.Option]));
-            agent.Option = kNoDecisionOption;
-            agent.Running = {};
-        }
+        const std::optional<std::uint32_t> ended = NoteEnded(world, self, agent, runtime);
         if (agent.PlaceOption != kNoDecisionOption && PlaceStale(runtime, agent, target, position))
             agent.PositionQuality = 0.0f;
         return ended;
     }
 
-    // An agent new to its profile starts in the profile's first state, with nothing chosen.
-    void StartIn(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionProfile& runtime,
-                 DecisionRecord& record)
+    // Given another profile, or an edit of the one it had, it keeps its state and what it runs where the new one has
+    // them by the same names.
+    void MoveToProfile(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionProfile& from,
+                       const BoundDecisionProfile& to)
+    {
+        StopWaiting(self);
+        (void)NoteEnded(world, self, agent, from);
+        const std::uint32_t claimed = FindSameOption(from, to, agent.ClaimOption);
+        if (claimed == kNoDecisionOption)
+            ReleaseClaim(world, self, agent);
+        agent.ClaimOption = claimed;
+        agent.Option = FindSameOption(from, to, agent.Option);
+        agent.PlaceOption = FindSameOption(from, to, agent.PlaceOption);
+        agent.State = FindSameState(from.Graph, to.Graph, agent.State);
+        agent.Unavailable = 0;
+    }
+
+    // True when the agent has just begun in its profile's start state.
+    bool Start(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionProfile& runtime, DecisionRecord& record)
     {
         if (record.Profile != nullptr && record.Profile != &runtime)
-        {
-            StopWaiting(self);
-            ReleaseClaim(world, self, agent);
-            agent.Option = kNoDecisionOption;
-            agent.PlaceOption = kNoDecisionOption;
-            agent.Unavailable = 0;
-            agent.State = kNoDecisionState;
-        }
+            MoveToProfile(world, self, agent, *record.Profile, runtime);
         record.Profile = &runtime;
-        if (runtime.States.At(agent.State) != nullptr)
-            return;
-        agent.State = runtime.States.Start;
+        if (runtime.Graph.At(agent.State) != nullptr)
+            return false;
+        agent.State = runtime.Graph.Start;
         agent.StateSeconds = 0.0f;
         record.Entered = "it starts there";
+        return true;
+    }
+
+    // The tactic running, or waited to run, may be listed in the state the agent has come to as well: it then
+    // carries on under that state's index rather than starting again.
+    void CarryOn(EntityId self, DecisionAgent& agent, const BoundDecisionProfile& runtime, std::uint32_t chosen)
+    {
+        const SelectionGroup& tactics = runtime.Graph.At(agent.State)->Tactics;
+        const auto isTheSame = [&](std::uint32_t option) {
+            const DecisionAction* action = runtime.ActionOf(option);
+            return action != nullptr && !tactics.Contains(option) && *action == *runtime.ActionOf(chosen);
+        };
+        for (std::uint32_t* held : { &agent.Option, &agent.PlaceOption, &agent.ClaimOption })
+            if (isTheSame(*held))
+                *held = chosen;
+        for (PlaceWaiter& waiter : Waiters)
+            if (waiter.Entity == self && isTheSame(waiter.Option))
+                waiter.Option = chosen;
     }
 
     // False when every place the claim holds is taken.
@@ -611,7 +660,7 @@ struct DecisionAgents::State
             return;
         const SelectionTable& table = *runtime->BoundTable();
         DecisionRecord& record = RecordFor(self);
-        StartIn(world, self, agent, *runtime, record);
+        const bool started = Start(world, self, agent, *runtime, record);
         if (agent.Decisions == 0)
             Bindings.WarnIfBlindToHostile(world, self, *runtime);
         ++agent.Decisions;
@@ -632,7 +681,7 @@ struct DecisionAgents::State
         record.Revision = runtime->Revision;
         record.WeighedIn = agent.State;
         const std::optional<std::uint32_t> exit =
-            TakeExit(runtime->States, agent, { .Ended = ended, .Committed = committed }, run, record.Exits);
+            TakeExit(runtime->Graph, agent, { .Ended = started ? std::nullopt : ended, .Committed = committed }, run, record.Exits);
         record.State = agent.State;
         if (exit)
             record.Entered = DescribeExitTaken(record, *exit);
@@ -642,17 +691,18 @@ struct DecisionAgents::State
             return;
         }
 
-        const SelectionResult result = run.Choose(runtime->States.At(agent.State)->Tactics);
-        if (result.Status != SelectionStatus::Success || !WaitsFor(self, result.Option))
-            StopWaiting(self);
+        const SelectionResult result = run.Choose(runtime->Graph.At(agent.State)->Tactics);
         if (result.Status != SelectionStatus::Success)
         {
+            StopWaiting(self);
             ReleaseClaim(world, self, agent);
             Stop(world, self, agent);
             record.Note = "no option qualifies";
             return;
         }
-        CarryOn(agent, *runtime, result.Option);
+        CarryOn(self, agent, *runtime, result.Option);
+        if (!WaitsFor(self, result.Option))
+            StopWaiting(self);
         Act(world, self, agent, *runtime, result.Option, target, due.Position, tick, budget, record);
     }
 
@@ -677,8 +727,8 @@ struct DecisionAgents::State
         if (const ObservationMemoryEntry* known = FindRemembered(memory, agent.Target))
             UpdateContact(agent, *known, world, entity);
         const BoundDecisionProfile* bound = Bindings.Find(ProfileOf(world, entity));
-        if (bound != nullptr && DoneExitIsDue(world, entity, agent, *bound))
-            agent.UntilDecision = 0.0f;
+        if (bound != nullptr && EndedWhatItWaitedFor(world, entity, agent, *bound))
+            agent.UntilDecision = std::min(agent.UntilDecision, 0.0f);
         const bool held = bound != nullptr && IsHeld(world, entity, agent, *bound);
         const bool mayDecide = !frozen && turn == DecisionTurn::Decide && !held;
         return LiveAgent{ .Agent = seen, .MayDecide = mayDecide, .Ready = mayDecide && agent.UntilDecision <= 0.0f };

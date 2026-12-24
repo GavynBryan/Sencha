@@ -34,6 +34,8 @@ std::string DecisionState::Finish(DecisionState& state)
 {
     if (state.Tactics.empty())
         return std::format("state '{}' has no tactics", state.Name);
+    if (state.Exits.size() > kMaxDecisionExits)
+        return std::format("state '{}' has {} exits, and {} is the most", state.Name, state.Exits.size(), kMaxDecisionExits);
     if (state.Choose == DecisionChoice::First && state.SwitchMargin != 0.0f)
         return std::format("state '{}' chooses the first that can run, so 'switch_margin' does nothing", state.Name);
     for (const DecisionTacticUse& use : state.Tactics)

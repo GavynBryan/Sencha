@@ -266,6 +266,7 @@ than the gap between decisions are reported by name.
   tags); what it needs may differ.
 - "Can be stuck" is reported where every tactic has needs and no exit leads out. A state with exits
   whose conditions may never hold is not: that cannot be known from the file.
+- `on: "done"` is also taken when something else ends the ability, such as a stagger.
 - What a state's tactics ask of the time in it is answered as if the enemy were there already.
 - `seconds_since_left` comes with the Threader in 4.6, the first that needs it.
 

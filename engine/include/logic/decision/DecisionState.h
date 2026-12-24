@@ -12,6 +12,10 @@
 #include <string_view>
 #include <vector>
 
+inline constexpr std::uint32_t kMaxDecisionStates = 16;
+// From one state, and from any state.
+inline constexpr std::uint32_t kMaxDecisionExits = 16;
+
 // How a state chooses among its tactics.
 enum class DecisionChoice : std::uint8_t
 {

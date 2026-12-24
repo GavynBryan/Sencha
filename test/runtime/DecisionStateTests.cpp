@@ -123,12 +123,36 @@ TEST(DecisionStates, AProfileThatDoesNotFitSaysWhy)
     ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "first", "switch_margin": 0.2,)"), "'switch_margin' does nothing");
     ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "states": [ { "name": "calm", "tactics": [] } ] })",
                   "state 'calm' has no tactics");
-    ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "states": [ { "name": "calm", "tactics": [] } ],
-                       "tactics": [ { "name": "rest", "tactic": "asset://data/test/rest.sdata" } ] })",
-                  "state 'calm' has no tactics");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", R"("tactics": [ { "name": "rest", "tactic": "asset://data/test/rest.sdata" } ],)"),
+                  "it chooses from one of 'states', 'tactics' and a 'table'");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", R"("table": "asset://data/test/choose.sdata",)"),
+                  "it chooses from one of 'states', 'tactics' and a 'table'");
     ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "start": "calm",
                        "tactics": [ { "name": "rest", "tactic": "asset://data/test/rest.sdata" } ] })",
                   "are for a profile with states");
+}
+
+TEST(DecisionStates, AProfileHoldsSixteenStatesAndSixteenExitsFromEachAndFromAny)
+{
+    const auto repeated = [](int count, auto&& write) {
+        std::string text;
+        for (int index = 0; index < count; ++index)
+            text += (index == 0 ? "" : ", ") + write(index);
+        return text;
+    };
+    const auto exits = [&](int count) { return repeated(count, [](int) { return std::string(kWhenNear); }); };
+    const auto states = [&](int count) {
+        return std::format(R"({{ "name": "brute", "hostile": "test.hostile", "states": [ {} ] }})", repeated(count, [](int index) {
+            return std::format(R"({{ "name": "s{}", "tactics": [ {} ] }})", index, Listed("rest", kRest));
+        }));
+    };
+    const auto fromAny = [&](int count) { return std::format(R"("from_any_state": [ {} ],)", exits(count)); };
+    DecisionProfile profile;
+    EXPECT_EQ(ReadProfile(states(16), profile), "");
+    EXPECT_EQ(ReadProfile(CalmAndAngry(exits(16), "", fromAny(16)), profile), "");
+    ExpectRefused(states(17), "it has 17 states, and 16 is the most");
+    ExpectRefused(CalmAndAngry(exits(17)), "state 'calm' has 17 exits, and 16 is the most");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", fromAny(17)), "it has 17 exits from any state, and 16 is the most");
 }
 
 TEST(DecisionStates, AnAgentChoosesOnlyInItsStateAndLeavesItByAnExitWhoseConditionHolds)
@@ -162,7 +186,26 @@ TEST(DecisionStates, ItStartsInTheStateItsProfileNames)
     EXPECT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
 }
 
-TEST(DecisionStates, ExitsFromAnyStateComeBeforeItsOwnAndTheFirstThatHoldsIsTaken)
+TEST(DecisionStates, OfExitsThatHoldTogetherOneFromAnyStateIsTakenAndThenTheEarlier)
+{
+    // From "calm", near 1 opens its own two exits; near 2 opens the one from any state as well.
+    const std::string together = std::format(R"({{ "name": "brute", "hostile": "test.hostile",
+        "from_any_state": [ {{ "to": "fled", "when": [ {{ "query": "test.near", "require": {{ "min": 2 }} }} ] }} ],
+        "states": [
+            {{ "name": "calm", "tactics": [ {0} ], "exits": [ {1}, {{ "to": "wary", "when": [ {{ "query": "test.near", "require": {{ "min": 1 }} }} ] }} ] }},
+            {{ "name": "angry", "tactics": [ {0} ] }}, {{ "name": "wary", "tactics": [ {0} ] }}, {{ "name": "fled", "tactics": [ {0} ] }} ] }})",
+                                             Listed("rest", kRest), kWhenNear);
+    for (const auto& [near, state] : { std::pair{ 1.0f, "angry" }, std::pair{ 2.0f, "fled" } })
+    {
+        StateWorld world(together);
+        world.Mood.Near = near;
+        const EntityId agent = world.Agent();
+        world.StepWithAbilities(16);
+        EXPECT_EQ(world.StateNameOf(agent), state) << world.Agents->Describe(agent);
+    }
+}
+
+TEST(DecisionStates, AnExitFromAnyStateIsNotTakenFromTheStateItLeadsTo)
 {
     const std::string profile = std::format(R"({{ "name": "brute", "hostile": "test.hostile",
         "from_any_state": [ {{ "to": "fled", "when": [ {{ "query": "test.near", "require": {{ "min": 2 }} }} ] }} ],
@@ -273,6 +316,21 @@ TEST(DecisionStates, AnAbilityThatCommitsIsLeftOnlyByAnExitThatInterrupts)
     EXPECT_EQ(cut.StateOf(leaves).Running, cut.Idle);
 }
 
+TEST(DecisionStates, AfterAnAbilityThatCommitsItChoosesAtOnceThoughAnExitCouldHaveInterrupted)
+{
+    StateWorld world(std::format(R"({{ "name": "brute", "hostile": "test.hostile", "decision_seconds": 2, "states": [
+        {{ "name": "caught", "choose": "first", "tactics": [ {}, {} ],
+           "exits": [ {{ "to": "calm", "interrupts": true, "when": [ {{ "query": "test.near", "require": {{ "min": 1 }} }} ] }} ] }},
+        {{ "name": "calm", "tactics": [ {} ] }} ] }})", Listed("reel", kReel), Listed("rest", kRest), Listed("rest", kRest)));
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(150);
+    ASSERT_EQ(world.StateOf(agent).Running, world.Act) << world.Agents->Describe(agent);
+    ASSERT_GT(world.StateOf(agent).OptionSeconds, 0.1f);
+    world.EndAbility(agent);
+    world.StepWithAbilities(1);
+    EXPECT_TRUE(IsAbilityLive(world.Entities, agent, world.Act)) << "it stood idle until its clock said to decide";
+}
+
 TEST(DecisionStates, AnExitOnDoneIsTakenTheTickAfterItsTacticsAbilityEnds)
 {
     StateWorld world(CalmAndAngry(R"({ "to": "angry", "on": "done", "tactic": "rest" })", kWhenFar, R"("decision_seconds": 2,)",
@@ -342,6 +400,58 @@ TEST(DecisionStates, ATacticWithNowhereToGoLeavesNothingPossible)
     EXPECT_EQ(world.StateNameOf(agent), "calm") << world.Agents->Describe(agent);
 }
 
+TEST(DecisionStates, AStateWhoseTacticJustFoundNowhereToGoIsNotEnteredAgainUntilThatIsForgotten)
+{
+    constexpr std::string_view nowhere = R"({
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "target" } }],
+        "slots": [ { "name": "target", "query": "decision.known_position", "required": false } ], "selection": { "mode": "best" } })";
+    const std::string profile = std::format(R"({{ "name": "brute", "hostile": "test.hostile", "unavailable_seconds": 2, "states": [
+        {{ "name": "calm", "tactics": [ {} ], "exits": [ {} ] }},
+        {{ "name": "angry", "tactics": [ {} ], "exits": [ {{ "to": "calm", "on": "nothing_possible" }} ] }} ] }})",
+                                            Listed("rest", kRest), kWhenNear, Listed("go", kGoThere));
+    StateWorld world(profile);
+    world.RunPlaces(nowhere);
+    world.Mood.Near = 1.0f;
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(60);
+    EXPECT_EQ(world.StateNameOf(agent), "calm") << world.Agents->Describe(agent);
+    EXPECT_TRUE(world.Says(agent, "nothing there could run")) << world.Agents->Describe(agent);
+    EXPECT_GT(world.StateOf(agent).StateSeconds, 0.5f) << "it went back and forth";
+}
+
+TEST(DecisionStates, WithNothingToDoItStillStaysUnlessTheExitInterrupts)
+{
+    const auto profile = [](std::string_view interrupts) {
+        return std::format(R"({{ "name": "brute", "hostile": "test.hostile", "states": [
+            {{ "name": "angry", "stay_at_least": 2, "tactics": [ {} ], "exits": [ {{ "to": "calm", "on": "nothing_possible"{} }} ] }},
+            {{ "name": "calm", "tactics": [ {} ] }} ] }})", Listed("rush", kRush), interrupts, Listed("rest", kRest));
+    };
+    for (const auto& [interrupts, state] : { std::pair{ "", "angry" }, std::pair{ R"(, "interrupts": true)", "calm" } })
+    {
+        StateWorld world(profile(interrupts));
+        world.Mood.Eager = 0.0f;
+        const EntityId agent = world.Agent();
+        world.StepWithAbilities(60);
+        EXPECT_EQ(world.StateNameOf(agent), state) << world.Agents->Describe(agent);
+    }
+}
+
+TEST(DecisionStates, ATacticThatCommitsIsSomethingToDoWhateverItNeeds)
+{
+    constexpr std::string_view seize = "asset://data/test/seize.sdata";
+    StateWorld world(std::format(R"({{ "name": "brute", "hostile": "test.hostile", "states": [
+        {{ "name": "angry", "tactics": [ {} ], "exits": [ {{ "to": "calm", "on": "nothing_possible", "interrupts": true }} ] }},
+        {{ "name": "calm", "tactics": [ {} ] }} ] }})", Listed("seize", seize), Listed("rest", kRest)));
+    world.AddDataFile(seize, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata", "commits": true,
+        "needs": [ { "query": "test.eager", "require": { "min": 1 } } ] })");
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(20);
+    world.Mood.Eager = 0.0f;
+    world.StepWithAbilities(60);
+    EXPECT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
+    EXPECT_EQ(world.StateOf(agent).Running, world.Act);
+}
+
 TEST(DecisionStates, ExitsThatLeadRoundInARingAreTakenOneADecision)
 {
     const auto always = [](std::string_view to) {
@@ -380,6 +490,43 @@ TEST(DecisionStates, TheSameTacticCarriesOnIntoTheNextState)
     const EntityId rushes = other.Agent();
     other.StepWithAbilities(40);
     EXPECT_EQ(other.StateOf(rushes).Running, other.Act) << "a tactic's hold outlasted its state: " << other.Agents->Describe(rushes);
+}
+
+TEST(DecisionStates, ATacticThatCarriesOnKeepsItsClaimAndItsPlace)
+{
+    constexpr std::string_view hold = "asset://data/test/hold.sdata";
+    StateWorld world(std::format(R"({{ "name": "brute", "hostile": "test.hostile", "states": [
+        {{ "name": "calm", "tactics": [ {0} ], "exits": [ {1} ] }}, {{ "name": "angry", "tactics": [ {0} ] }} ] }})",
+                                 Listed("hold", hold), kWhenNear));
+    world.AddDataFile(hold, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata",
+        "position": "asset://data/test/here.sdata", "claim": { "tag": "test.claim.rush", "count": 1 } })");
+    world.RunPlaces(kWhereItStands);
+    const EntityId agent = SquadAgents(world, 1).front();
+    world.StepWithAbilities(20);
+    ASSERT_EQ(world.StateOf(agent).ClaimOption, 0u) << world.Agents->Describe(agent);
+    world.Mood.Near = 1.0f;
+    world.StepWithAbilities(16);
+    ASSERT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
+    EXPECT_EQ(world.StateOf(agent).ClaimOption, 1u);
+    EXPECT_EQ(world.StateOf(agent).PlaceOption, 1u);
+    EXPECT_GT(world.StateOf(agent).DestinationSeconds, 0.2f) << "it chose its place again";
+    EXPECT_TRUE(world.Says(agent, "holding hold")) << world.Agents->Describe(agent);
+}
+
+TEST(DecisionStates, ATacticThatWaitsInLineForAPlaceKeepsItsTurnInTheNextState)
+{
+    StateWorld world(std::format(R"({{ "name": "brute", "hostile": "test.hostile", "states": [
+        {{ "name": "calm", "tactics": [ {0} ], "exits": [ {1} ] }}, {{ "name": "angry", "tactics": [ {0} ] }} ] }})",
+                                 Listed("go", kGoThere), kWhenNear));
+    world.RunPlaces(kWhereItStands);
+    world.PlaceRuns = 0;
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(20);
+    world.Mood.Near = 1.0f;
+    world.StepWithAbilities(16);
+    ASSERT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
+    EXPECT_EQ(world.Agents->Stats().Waiting, 1u);
+    EXPECT_EQ(world.Agents->Stats().PlaceWaits, 1u) << "it left the line and joined it again at the back";
 }
 
 TEST(DecisionStates, WhatAStatesTacticsAskOfItsTimeIsAnsweredAsItWillBeThere)
@@ -469,6 +616,36 @@ TEST(DecisionStates, AVariantChangesATacticInAStateByTheirNames)
     EXPECT_EQ(profile.States[1].Tactics.front().HoldFor, 2.0f);
     EXPECT_EQ(profile.States[1].Tactics.front().Tactic, kRush);
     EXPECT_EQ(profile.States[1].Exits.size(), 1u);
+}
+
+TEST(DecisionStates, AnEditOfItsProfileLeavesAnAgentInItsStateDoingWhatItDid)
+{
+    StateWorld world(CalmAndAngry(kWhenNear, kWhenFar));
+    world.Mood.Near = 1.0f;
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(60);
+    ASSERT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
+
+    ASSERT_EQ(ReadProfile(CalmAndAngry(kWhenNear, kWhenFar, R"("decision_seconds": 0.1,)"), world.Profile), "");
+    EXPECT_TRUE(world.Says(agent, "in state 'angry'"));
+    world.StepWithAbilities(30);
+    EXPECT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
+    EXPECT_GT(world.StateOf(agent).StateSeconds, 1.0f);
+    EXPECT_GT(world.StateOf(agent).OptionSeconds, 1.0f) << "it began again";
+    EXPECT_TRUE(world.Ended.empty());
+}
+
+TEST(DecisionStates, ARecordOfTacticsThatHaveChangedSinceIsNotReadAsOfTheseOnes)
+{
+    StateWorld world(CalmAndAngry(kWhenNear, kWhenFar));
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(20);
+    world.EditTactic(kRest, R"({ "ability": "asset://abilities/test/idle.sdata",
+        "needs": [ { "query": "test.near", "require": { "max": 5 } } ] })");
+    (void)world.Agents->OptionAt(world.Entities, world.Profile, 0);
+    EXPECT_TRUE(world.Says(agent, "what it decides with has changed since")) << world.Agents->Describe(agent);
+    world.StepWithAbilities(16);
+    EXPECT_TRUE(world.Says(agent, "calm/rest: score")) << world.Agents->Describe(agent);
 }
 
 TEST(DecisionStates, AnAgentGivenAnotherProfileStartsInThatOnesFirstState)

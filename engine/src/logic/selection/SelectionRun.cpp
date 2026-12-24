@@ -6,6 +6,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/SeededPick.h>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -138,7 +139,8 @@ SelectionRun::SelectionRun(const World& world, const AuthoredQueryDispatcher* qu
         Trace->Values.clear();
         Trace->Result = {};
     }
-    AskAgain();
+    Scratch.Answers.assign(table.Questions().size(), {});
+    Scratch.Weights.assign(table.Options().size(), std::nullopt);
 }
 
 std::optional<float> SelectionRun::Measure(const SelectionConsideration& consideration)
@@ -259,10 +261,18 @@ SelectionResult SelectionRun::Choose(const SelectionGroup& group)
     return result;
 }
 
-void SelectionRun::AskAgain()
+void SelectionRun::AskAgain(std::span<const std::uint32_t> questions)
 {
-    Scratch.Answers.assign(Table.Questions().size(), {});
-    Scratch.Weights.assign(Table.Options().size(), std::nullopt);
+    if (questions.empty())
+        return;
+    for (const std::uint32_t question : questions)
+        Scratch.Answers[question] = {};
+    const auto forgotten = [&](const SelectionConsideration& asked) {
+        return std::ranges::find(questions, asked.Question) != questions.end();
+    };
+    for (std::size_t option = 0; option < Scratch.Weights.size(); ++option)
+        if (std::ranges::any_of(Table.Options()[option].Considerations, forgotten))
+            Scratch.Weights[option].reset();
 }
 
 SelectionGroup WholeTable(const SelectionTable& table)
@@ -308,6 +318,8 @@ std::string DescribeRequirements(const SelectionTrace& trace, const SelectionTab
 
 std::string DescribeSelectionTrace(const SelectionTrace& trace, const SelectionTable& table, const SelectionGroup& group)
 {
+    if (trace.Options.empty())
+        return {};
     std::string text;
     for (std::uint32_t option = group.First; group.Contains(option); ++option)
         if (trace.Options[option].Weighed)

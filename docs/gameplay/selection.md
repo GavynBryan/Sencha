@@ -81,8 +81,8 @@ pure read on the owner thread. The context carries the entities
 in table order, the current option and how long it has held, a mask of
 options the caller rules out (one whose execution has nowhere to go, say), and
 a seed. An option is weighed the first time something needs to know of it, and a question
-is asked once a run, however many options read it. `AskAgain` forgets the answers, for a
-caller that has changed what they depend on.
+is asked once a run, however many options read it. `AskAgain` forgets the answers to the
+questions it is given, for a caller that has changed what they depend on.
 
 `Choose(group)` picks from a `SelectionGroup`: consecutive options with a mode and a
 margin of their own. `WholeTable(table)` is every option, as the table says to choose.

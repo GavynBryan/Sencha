@@ -52,7 +52,7 @@ public:
     [[nodiscard]] const SelectionTable* Table() const { return Bound.has_value() ? &*Bound : nullptr; }
     // Only while there is a table.
     [[nodiscard]] const DecisionAction& ActionOf(std::size_t option) const { return Tactics[option].Leased.Get().Tactic()->Action; }
-    [[nodiscard]] const DecisionStateGraph& States() const { return Graph; }
+    [[nodiscard]] const DecisionStateGraph& StateGraph() const { return Graph; }
 
 private:
     struct ListedTactic

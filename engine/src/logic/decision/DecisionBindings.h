@@ -30,6 +30,8 @@ enum class DecisionEntityRole : std::uint8_t
 struct BoundDecisionOption
 {
     std::string Name{};
+    // What the table calls it, which no other option of the profile shares.
+    std::string TableName{};
     // None for a table's option the profile has no plan for.
     std::optional<DecisionAction> Action{};
     AbilityId Ability{};
@@ -53,7 +55,7 @@ struct BoundDecisionProfile
     std::vector<DecisionEntityRole> Entities;
     // The table's first options: those after them are exits' conditions.
     std::vector<BoundDecisionOption> Options;
-    DecisionStateGraph States;
+    DecisionStateGraph Graph;
     // Counts binds, so that a trace is read only with the table it was made from.
     std::uint32_t Revision = 0;
 
@@ -123,7 +125,7 @@ private:
     [[nodiscard]] MatchedProfile* Match(const DecisionProfile& profile);
     void Refresh(const World& world, BoundDecisionProfile& bound);
     void Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table);
-    void ResolveTactics(const World& world, BoundDecisionProfile& bound) const;
+    void ResolveTactics(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolvePlans(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ReportStateProblems(const BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;

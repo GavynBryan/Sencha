@@ -67,7 +67,7 @@ namespace
 
     std::string DescribeStates(const DecisionRecord& record)
     {
-        const DecisionStateGraph& graph = record.Profile->States;
+        const DecisionStateGraph& graph = record.Profile->Graph;
         const BoundDecisionState& state = graph.States[record.State];
         if (state.Name.empty())
             return {};
@@ -92,13 +92,13 @@ namespace
         if (record.Revision != record.Profile->Revision)
             return text + "  what it decides with has changed since\n";
         return text + DescribeStates(record)
-            + DescribeSelectionTrace(record.Trace, *table, record.Profile->States.States[record.State].Tactics);
+            + DescribeSelectionTrace(record.Trace, *table, record.Profile->Graph.States[record.State].Tactics);
     }
 }
 
 std::string DescribeExitTaken(const DecisionRecord& record, std::uint32_t exit)
 {
-    const BoundDecisionState& from = record.Profile->States.States[record.WeighedIn];
+    const BoundDecisionState& from = record.Profile->Graph.States[record.WeighedIn];
     const BoundDecisionExit& taken = from.Exits[exit];
     std::string text = std::format("from '{}'{}", from.Name, EventText(taken));
     if (taken.Condition)
