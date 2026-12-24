@@ -216,6 +216,18 @@ TEST(SkinnedMeshCulling, ACharacterScaledUpReachesAsMuchFarther)
     EXPECT_EQ(scene.Drawn(Eye()).Opaque().size(), 1u);
 }
 
+TEST(SkinnedMeshCulling, ACharacterMirroredAndStretchedOneWayReachesTheOtherWay)
+{
+    PosedCharacterScene scene(TorsoWithArm());
+    const Vec3d beyond(-kPastTheLeftEdge.X + 4.0f, kPastTheLeftEdge.Y, kPastTheLeftEdge.Z);
+    const EntityId entity = scene.Character(beyond, ArmThrown(), ArmThrown());
+    Transform3f& place = scene.Entities.TryGet<WorldTransform>(entity)->Value;
+    place.Scale = Vec3d(3.0f, 1.0f, 1.0f);
+    ASSERT_TRUE(scene.Drawn(Eye()).Opaque().empty()) << "the arm points out of the view";
+    place.Scale = Vec3d(-3.0f, 1.0f, 1.0f);
+    EXPECT_EQ(scene.Drawn(Eye()).Opaque().size(), 1u);
+}
+
 // The composite is scissored to the outlined bounds, so they are the culling's own.
 TEST(SkinnedMeshCulling, AnOutlineTakesTheBoundsTheMeshIsCulledBy)
 {

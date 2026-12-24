@@ -34,7 +34,7 @@ void ComposeAnimRigParts(EntityId entity, AnimRigParts from, AnimRigParts to, Co
 class AnimRigCompositionSystem
 {
 public:
-    explicit AnimRigCompositionSystem(bool presentsPose, LoggingProvider* logging = nullptr);
+    explicit AnimRigCompositionSystem(bool machineDraws, LoggingProvider* logging = nullptr);
 
     void FixedLogic(FixedLogicContext& ctx);
     // Outside a schedule: the preview and tests.
@@ -47,7 +47,7 @@ private:
     // whatever it carries, is composed here first.
     void Report(const AnimBoundRig& rig);
 
-    bool PresentsPose = true;
+    bool MachineDraws = true;
     LoggingProvider* Logging = nullptr;
     std::unordered_set<std::uint64_t> Reported;
     const World* LastWorld = nullptr;

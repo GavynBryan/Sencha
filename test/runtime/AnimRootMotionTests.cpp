@@ -76,13 +76,13 @@ namespace
                                        .Values = { 0.0f, 0.0f, 0.0f, 0.0f, -3.0f, 0.0f } };
         }
 
-        explicit RootMotionFixture(bool wall, bool presentsPose = false, AnimationRootCurve dash = Straight())
+        explicit RootMotionFixture(bool wall, bool machineDraws = false, AnimationRootCurve dash = Straight())
             : AnimRigFixture({ "Anim.Idle", "anim.intent.dash" })
         {
             ComponentRegistrar registrar(Entities);
             RegisterEngineComponents(registrar);
             RegisterMovement(Entities);
-            if (presentsPose)
+            if (machineDraws)
                 Poser = std::make_unique<AnimPoseSystem>(nullptr);
 
             BodyDesc floor;
@@ -409,7 +409,7 @@ TEST(AnimRootMotion, TheScheduledPipelineCarriesTheCharacter)
     EngineSchedule schedule;
     RegisterAbilityKitSystems(schedule);
     RegisterMovementSystems(schedule, assets);
-    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .PresentsPose = false });
+    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .MachineDraws = false });
     schedule.Init();
 
     const auto run = [&](AnimTick tick) {
@@ -454,7 +454,7 @@ TEST(AnimRootMotion, APredictedCharacterIsAnimatedAndCarriedOnItsCommandTimeline
     EngineSchedule schedule;
     RegisterAbilityKitSystems(schedule);
     RegisterMovementSystems(schedule, assets);
-    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .PresentsPose = false });
+    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .MachineDraws = false });
     schedule.Init();
     const auto run = [&](std::uint64_t local) {
         FixedLogicContext context{

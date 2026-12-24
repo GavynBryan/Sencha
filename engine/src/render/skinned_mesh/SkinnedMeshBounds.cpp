@@ -53,7 +53,6 @@ float PosedMeshReach(std::span<const SkinnedJointBox> boxes, const SkeletonData&
 {
     const std::size_t joints = skeleton.Joints.size();
     assert(joints <= kMaxSkeletonJoints && pose.Current.size() == joints);
-    // Not cleared: parents come before children, so each is written before it is read.
     std::array<JointReach, kMaxSkeletonJoints> reaches;
     for (std::size_t j = 0; j < joints; ++j)
     {

@@ -95,6 +95,11 @@ So a skinned mesh beside a rig is posed where there is a window, a rig nobody
 reads is not posed at all, and simulation that needs a pose gets one with a
 window and without. Nothing in the engine brings the second tag yet.
 
+What brings `AnimSimulatedPoseConsumer` belongs on the entity from its spawn. A
+rig that drives no gameplay starts playing when something first wants its pose, so
+one brought later finds the rig already playing where there is a window and starting
+from its beginning where there is none.
+
 A rig still loading, or one that fails to bind, leaves what the entity carries
 alone until it binds.
 A reload that changes what a rig needs recomposes its entities, and an entity
@@ -116,7 +121,7 @@ so a rig that needs more has to be restructured, not a constant raised.
 
 ### On a machine that does not draw
 
-A headless server, or any host registered with `AnimationHost::PresentsPose`
+A headless server, or any host registered with `AnimationHost::MachineDraws`
 false, plays no presentation layer and produces no cosmetic events. It also
 skips gathering, selection, content resolution, events and posing for a rig whose
 binding proves its animation cannot reach gameplay, unless the simulation reads

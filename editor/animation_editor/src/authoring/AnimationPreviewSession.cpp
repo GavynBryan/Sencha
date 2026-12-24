@@ -325,7 +325,7 @@ void AnimationPreviewSession::BuildWorld()
     Systems = std::make_unique<WorldSystems>();
     // Posing runs inline: the preview is the serial reference.
     RegisterAnimationSystems(Systems->Animation, nullptr,
-                             AnimationHost{ .Verbs = Dispatcher.get(), .PresentsPose = true });
+                             AnimationHost{ .Verbs = Dispatcher.get(), .MachineDraws = true });
     Systems->Animation.Init();
     GameplayTagRegistry& tags = Preview->GetResource<GameplayTagRegistry>();
     for (std::size_t i = 0; i < Working.DeclaredTags.size(); ++i)

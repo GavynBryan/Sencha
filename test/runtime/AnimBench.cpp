@@ -63,17 +63,17 @@ namespace
     }
 
     // Median milliseconds for one fixed tick of logic over `props` cosmetic props.
-    double MedianServerTickMs(std::size_t props, bool presentsPose, int reps)
+    double MedianServerTickMs(std::size_t props, bool machineDraws, int reps)
     {
         AnimRigFixture fx;
         const DataAssetHandle rig = LoadProp(fx);
         for (std::size_t i = 0; i < props; ++i)
             (void)fx.Character(rig);
-        AnimRigCompositionSystem composition(presentsPose);
+        AnimRigCompositionSystem composition(machineDraws);
         AnimFactGatherSystem gather;
         AnimSelectSystem select;
         AnimContentSystem content;
-        AnimEventSystem events(nullptr, presentsPose);
+        AnimEventSystem events(nullptr, machineDraws);
         std::vector<double> samples;
         for (int tick = 0; tick < 60 + reps; ++tick, ++fx.Now)
         {

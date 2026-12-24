@@ -1607,7 +1607,7 @@ int Engine::Run(Game& game)
                              AnimationHost{
                                  .Verbs = VerbDispatcherState.get(),
                                  .Console = &console.Registry(),
-                                 .PresentsPose = PresentsAWindow(Configuration),
+                                 .MachineDraws = PresentsAWindow(Configuration),
                                  .Jobs = &Jobs(),
                              });
 

@@ -87,8 +87,8 @@ void ComposeAnimRigParts(EntityId entity, AnimRigParts from, AnimRigParts to, Co
     Compose<AnimPresentationRequests>(entity, from, to, AnimRigPart::Presentation, commands);
 }
 
-AnimRigCompositionSystem::AnimRigCompositionSystem(bool presentsPose, LoggingProvider* logging)
-    : PresentsPose(presentsPose)
+AnimRigCompositionSystem::AnimRigCompositionSystem(bool machineDraws, LoggingProvider* logging)
+    : MachineDraws(machineDraws)
     , Logging(logging)
 {
 }
@@ -137,7 +137,7 @@ void AnimRigCompositionSystem::ComposeImpl(World& world, const StoragePartitionS
         // Every row of a chunk carries the same components.
         const EntityId first = view.Entity(0);
         const AnimRigDemand demand{
-            .MachineDraws = PresentsPose,
+            .MachineDraws = MachineDraws,
             .PoseDrawn = Carries<AnimDrawnPoseConsumer>(world, first),
             .PoseSimulated = Carries<AnimSimulatedPoseConsumer>(world, first),
         };

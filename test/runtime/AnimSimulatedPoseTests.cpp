@@ -76,7 +76,7 @@ namespace
             EXPECT_TRUE(Bound(Rig).Valid) << Describe(Bound(Rig));
 
             Partitions.Add(PersistentStoragePartition);
-            RegisterAnimationSystems(Schedule, nullptr, AnimationHost{ .PresentsPose = draws, .Jobs = &Workers });
+            RegisterAnimationSystems(Schedule, nullptr, AnimationHost{ .MachineDraws = draws, .Jobs = &Workers });
             Schedule.Init();
             for (int i = 0; i < characters; ++i)
             {

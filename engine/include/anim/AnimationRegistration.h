@@ -64,7 +64,7 @@ struct AnimationHost
     ConsoleRegistry* Console = nullptr;
     // Whether this machine draws. One that does not plays no cosmetic event and no
     // presentation layer, and poses only what its simulation asks for.
-    bool PresentsPose = true;
+    bool MachineDraws = true;
     // Null poses every entity inline.
     JobSystem* Jobs = nullptr;
 };
