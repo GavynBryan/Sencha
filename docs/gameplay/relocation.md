@@ -23,6 +23,7 @@ struct RigidRelocation
     Transform3f Mapping;                        // old space to new space
     std::optional<Transform3f> PoseMapping{};    // what an upright traveller's body goes through
     std::optional<Quatf> AimRotation{};          // what turns an aim, in the world; Mapping's rotation unless given
+    std::optional<GravityFrameCause> GravityCarriedBy{};    // given, gravity goes through Mapping too, instead of the two above
     float TickFraction = 0.0f;                  // where in the tick it crossed
 };
 
@@ -51,9 +52,12 @@ In order, it:
    rigid (unit scale within `kRigidScaleTolerance`), and a group in which any
    member carries a component whose rule refuses. Nothing has changed when it
    refuses, and a refusal names the component by its stable name;
-2. runs every `Maps` rule for every member, then every group rule once, then
+2. works out how each member's look and wish turn in its own gravity frame
+   (`RelocationFrame::TurnsOf`), once and before any rule runs, so no rule depends on whether the
+   gravity frame has been turned yet;
+3. runs every `Maps` rule for every member, then every group rule once, then
    every `Mirrors` rule;
-3. advances each member's `RelocationSerial`, records each member's
+4. advances each member's `RelocationSerial`, records each member's
    relocation in `FrameRelocations`, and records its turn in the member's
    `RelocationTurns` when it carries one.
 
@@ -143,7 +147,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |
 | `CharacterMoverLink` | the mover moved to the relocated position without a snap (`Mirrors`) |
 | `LinkCrossing` | ended; a link crossing sets its own state after relocating |
-| `GravityFrame` | none: a relocation leaves which way is down for the traveller as it was (`docs/physics/rigid-bodies.md`, "An entity's own gravity") |
+| `GravityFrame` | carried through the mapping where `GravityCarriedBy` says so, and otherwise left as it was ("Gravity that goes along" below) |
 
 A rigid body's pose and a dynamic body's velocities are pulled from the backend
 each step once the body exists, and a character's position is its mover's, so
@@ -206,7 +210,8 @@ serial change and jumps (`docs/particles/runtime.md`, "Jumps").
 ## Upright travellers
 
 A character's capsule stands along its own up, the world's unless something has turned
-its gravity, through a mapping of any tilt. A relocation leaves that up as it was. So whether a link is upright
+its gravity, through a mapping of any tilt. A relocation leaves that up as it was unless it is told to take it along
+("Gravity that goes along" below). So whether a link is upright
 is a question about the traveller: whether it keeps THEIR up. An ordinary doorway does nothing but turn someone on
 the floor, and tilts someone who stands on a wall. All that follows is said of the traveller's own up and measured in
 their gravity frame, so it is the same on a wall as on the floor of the same scene turned
@@ -229,6 +234,11 @@ characters, with the yaw change of the look. A character with no look is read as
 looking level along its body (`LookOf`), so a wall turns it as it turns everyone. A
 projectile or a prop has none, and every one of its poses goes through `Mapping`.
 
+Whether a body came out standing otherwise than the mapping carried it is one question, `KeptStanding(mapping,
+bodyTurn, up)` (`RigidMapping.h`): is the up the mapping carries another than the up the body has after its own turn. It is so for
+an upright traveller through a link that tilts them, and not so for a crate, for a link that keeps their up, or for a traveller
+whose gravity went along. The record, the ring, the lean and the hold on the pitch all go by it.
+
 A rule reads `RelocationFrame`: `MapPoint` and `MapVector` go through `Mapping`,
 and `MapPose`, `MapPosePoint` and `MapPoseVector` through the pose's mapping,
 which is `Mapping` again for a traveller without the field.
@@ -237,6 +247,22 @@ A mapping keeps an up when the cosine between that up and the mapped one is with
 `kUprightCosineTolerance` of one (`KeepsUp`). `KeepsWorldUp` asks it of the world's: whether a link
 is one a navigating agent may take (`ZoneCrossingRow::Upright`), which the cook asks too. `KeepsOwnUp` asks it of a turn
 measured in a body's own space or its gravity frame.
+
+### Gravity that goes along
+
+Given `GravityCarriedBy`, each member's gravity goes through the mapping with it, and the name and entity in it are kept as
+what turned it (`LastGravityFrameChange`). A world link that carries gravity gives it (`docs/zone/links.md`,
+"Carrying gravity"). Then:
+
+- the frame of each member that has one becomes `CarriedGravityFrame(frame, Mapping.Rotation)`, through
+  `SetGravityFrame`;
+- the root's body turns exactly as its stored frame did, about where `Mapping` takes its centre. That is
+  `Mapping`'s rotation but for what storing a frame rounds off, up to 0.26 degrees;
+- the look and the wish of a member that has a frame are not touched: they are measured in what turned.
+  A member without one is turned by `Mapping` as ever;
+- velocities go through `Mapping`, points and poses as above.
+
+`PoseMapping` and `AimRotation` are not given with it, since it settles both.
 
 ## Aim
 
@@ -453,7 +479,9 @@ the first such consumer (`docs/particles/runtime.md`, "Jumps").
 A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the
 rotations of the entity's last `kRelocationTurnDepth` (8) relocations,
 keyed by the serial each one advanced to. Each has two: the mapping's own, in the world, and what it turned an
-aim by, in the entity's gravity frame ("Aim" above). Every serial after its `Floor` is
+aim by, in the entity's gravity frame ("Aim" above). Beside them is a bit for each, whether it left the body standing otherwise than
+the mapping carried it (`KeptStanding`). An owner corrected through a crossing it missed has no other way to tell a
+link that tilted it from one that took its gravity along, once a second crossing hides how the first left it. Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
@@ -466,7 +494,7 @@ sent to the owner only. Commands sampled under one serial and run under another
 are carried through it, and so is the owner's aim after a mispredicted crossing
 (`docs/plans/networking.md`, section 7.5). The limit is the ring's depth. A
 command older than that runs as sampled, and the run is counted where it happens.
-The cost is 296 bytes per owned entity, and on the wire the rotations, 256 bytes,
+The cost is 300 bytes per owned entity, and on the wire the rotations, 256 bytes,
 to the owner on each relocation.
 
 The aim's rotation is kept whole, not as the share of tilt taken out: reading the share would need
@@ -561,7 +589,7 @@ its parent's resolved pose.
 An upright traveller comes out of a link that tilts them turned over at the plane:
 `Mapping` would have it lying on its side and `PoseMapping` stands it up. Which links do is judged by the
 traveller's own up ("Upright travellers" above): from floor to wall for someone on the floor, and an ordinary
-doorway for someone who stands on a wall. It is drawn first
+doorway for someone who stands on a wall. One that takes their gravity along rights nobody. It is drawn first
 exactly as the link carried it, then turns upright over `camera.righting.seconds`, on the curve
 every righted view uses (`docs/gameplay/camera.md`, "Righting"). Only the drawing leans. The
 simulation, collision, traces, saves and the wire hold the upright body throughout, and are the
@@ -571,10 +599,10 @@ same bits with the setting at zero.
 of this machine alone, reads the frame's `FrameRelocations` once, at the top of
 `FramePhase::Update`, before anything reads a drawn pose. A process that presents nothing, as a
 headless server, does not run it. A record whose `PoseMapping` turns
-otherwise than its `Mapping`, through a link that tilts the root's up (`FrameRelocation::Up`), starts one for each member of
+otherwise than its `Mapping`, by the root's up (`KeptStanding`, `FrameRelocation::Up`), starts one for each member of
 the group that carries `WorldTransformHistory`. A crate or a bolt goes through whole, so it has
 nothing to come upright from, though its own two mappings differ by the hair that clears the
-exit's plane. An upright link starts nothing, and one crossed mid-ease carries what is left. A
+exit's plane. An upright link starts nothing, nor does one that takes gravity along, and either crossed mid-ease carries what is left. A
 body another machine moves has no record here and starts from what it is told ("Righting a mirrored
 body" below). The
 resource is added with the first body that needs it: a game without tilted links has none.
@@ -686,8 +714,8 @@ one crossing: a predicted pawn's crossing leaves no `MirroredCrossing`, and a mi
 - **What gives none.** A serial more than one after the one drawn (two crossings between snapshots, or a
   teleport in the same one), and the first pose drawn from what the authority said: a client that joins,
   or sees the body again, does not know when it crossed.
-- **What ends one** is what ends any, and an upright link: the wire says the same of that as of a jump,
-  so the body stands at once. A second tilted crossing goes on from what is drawn.
+- **What ends one** is what ends any, and an upright link or one that takes gravity along: the wire says the same of
+  those as of a jump, so the body stands at once. A second tilted crossing goes on from what is drawn.
 - **What differs from the machine that moves it.** How far the body was moved to find room is not sent, so
   the lean is a turn about where the body stands, and it starts at the snapshot's pose rather than at the plane.
 - **What it costs.** The turn is sent at a transform's precision, 12 bits a component: 6 bytes, when it changes.

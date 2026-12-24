@@ -4092,3 +4092,23 @@ its query and changes size.
 A player's body starts in its start's frame whatever its prefab authors. For anyone whose frame is the identity every
 value is what it was. No save, scene or cooked format changes. The wire's bytes and their layout do not either: a turned
 character's yaw, pitch and turns are the same numbers read in its own axes.
+
+## v227
+
+**A link may carry gravity.** `WorldLink` and `ResolvedLink` gain `Gravity`, a `LinkGravity`: `Preserved`, which is the
+default and what a file without it means, leaves which way is down for a character as it was; `Carried` takes it through the
+link's mapping. A character that goes through one keeps its look, its wish and its velocity in its own axes, and nothing it sees
+turns.
+
+`RigidRelocation` gains `GravityCarriedBy`, a `GravityFrameCause`: a relocation given it turns each member's gravity frame and
+the body with it, and is given neither `PoseMapping` nor `AimRotation`. `RelocationFrame::AimRotation` is gone. A rule that turns
+something measured in its owner's own gravity frame asks `RelocationFrame::TurnsOf(member)`, which answers a `TurnsInFrame` worked
+out before any rule ran. `world/GravityFrame.h` gains `CarriedGravityFrame`, and `RigidMapping.h` `SameUp`, `KeptStanding` and
+`MappingTurnedBy`.
+
+`BodyCrossing::Up` is `KeptStanding`, a bool with no default. `RelocationTurnRecord` and `RelocationTurns` gain `KeptStanding`,
+which takes the ring to 300 bytes, and `TurnAt` returns the whole record. `FrameRelocations` gains `TicksRunSoFar`.
+`OrbitCameraState` gains `Frame` and `FrameBefore`, and `DrawnOrbitFrame` says which its angles are measured in.
+
+A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told which of its
+relocations left its body standing otherwise than the link carried it.

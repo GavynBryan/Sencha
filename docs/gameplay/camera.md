@@ -78,8 +78,9 @@ body's own aim would (`FollowRelocations`), read from the body's
 `RelocationTurns` when it carries them and otherwise from the frame's
 `FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
 takes the turn at the head of its tick, and the camera draws the boom in the
-yaw of the serial the body is drawn after (`DrawnOrbitAim`), so neither waits
-for the other. A boom passing beside an aperture's rectangle stops at the wall
+yaw of the serial the body is drawn after (`DrawnOrbitAim`), and in the gravity frame of that serial
+(`DrawnOrbitFrame`), so neither waits for the other and a body still drawn before a link that took its gravity
+along has its camera about its old up. A boom passing beside an aperture's rectangle stops at the wall
 around it. The continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
@@ -270,7 +271,8 @@ camera logged once when a run of such frames starts and once when it ends
   Of several crossings in one frame, each starts from the rotation the one before left the rig at.
   A crossing told of does not say what that was: an upright link turned the rig as it turned the
   world, and a tilted one makes up the rest of the way to where the rig is found next.
-  A link that keeps the rig's own up starts nothing; one crossed while a view is still righting
+  A link that keeps the rig's own up starts nothing, nor does one that takes its gravity along (`docs/zone/links.md`, "Carrying
+  gravity"): the rig turns whole and the view with it. Either crossed while a view is still righting
   carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing
   here knows of an aim or its limits. The difference is taken off the first place drawn

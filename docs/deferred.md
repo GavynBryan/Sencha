@@ -2189,13 +2189,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Two crossings missed in one correction
 
-- **What:** a client that missed two crossings of links that tilt world up is corrected through both
-  between two ticks. Its body is drawn at the old place until the next one, one serial behind the
-  newest, so `ViewRighting` takes it to be past the first, and the lean from that starts a frame or
-  two early. `IsDrawnBeforeTiltingCrossing` asks only about the newest.
+- **What:** a client that missed two crossings is corrected through both between two ticks. Its body is drawn at the
+  old place until the next one, one serial behind the newest, so `ViewRighting` takes it to be past the first.
+  `IsDrawnBeforeTiltingCrossing` asks only about the newest.
+- **What a player sees:** nothing when no frame is drawn between the correction and the next tick. When one is:
+  - a link that tilts them, then any: that frame shows the old place turned by what the first link tilted them by,
+    and the view comes upright from a little further off than it should;
+  - any link that turns them, one that carries gravity among them, then one that tilts them: the view comes upright from an angle
+    out by the first link's turn. With one onto a wall first, measured, it began 132 degrees off where the second alone leaves
+    18. It ends right, 0.3 s later.
+
+  Which of them carried gravity is told (`RelocationTurns::KeptStanding`), so that is never what goes wrong.
 - **Where:** `SampleAt` (`engine/src/world/transform/PresentationPose.cpp`), which knows a drawn pose is
   before the latest jump and not how many jumps it is before. `WorldTransformHistory` would have to
-  keep the serial it was last captured under.
+  keep the serial it was last captured under, which `PutBackLive` (`PawnStateReplay.cpp`) knows where it asks for the snap.
 - **Trigger:** links near enough together to cross two within a round trip, seen to jump.
 
 ## Links judged against the default character
@@ -3222,14 +3229,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Links that carry gravity
-
-- **What:** no link changes which way is down for who goes through it. Only the console sets a frame.
-- **Where:** `WorldLink` (`zone/WorldConnectionComponents.h`), `LinkTraversal.cpp`.
-- **Trigger:** the next step of 16B (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). The look, the
-  body and an ordinary doorway already follow the frame.
-- **Consumer:** the doorway from floor to wall.
-
 ## Things that fall the World's way beside someone who does not
 
 - **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
@@ -3240,14 +3239,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a level lets a player
-  onto a wall.
+  Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
+  floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
+- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
+  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
 - **Consumer:** links that carry gravity, in a game.
 
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
-  link both ease over `camera.righting.seconds`.
+  link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
 - **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
   `ViewRighting` ease what a crossing leaves and would ease this.
 - **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the

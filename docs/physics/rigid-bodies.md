@@ -116,12 +116,15 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
   that stands along its up and faces a yaw, and `StandingYaw` reads that yaw back. A frame that is the identity gives
   back the same bits from each. One turned only about up is applied like any other.
+- **Through a link.** A link that carries gravity turns the frame by its mapping (`CarriedGravityFrame`,
+  `docs/zone/links.md`, "Carrying gravity"). It turns the body too, and a look and a wish need no turning.
 - **The body goes with it.** `SetGravityFrame` leaves the body as it lies, and its caller must turn the body itself.
   Call `SetGravityAndTurnBody`, which turns it too, unless something else already does
   (`docs/gameplay/movement.md`, "Which way a body is turned").
 - **Who turned it.** The cause names what did it, the entity behind it and the tick. The last one is kept
   with the up before for each living entity ever turned (`LastGravityFrameChange`). It is for looking at:
-  this machine's own, never saved, sent or read by the simulation, and absent where nothing is turned.
+  this machine's own, never saved, sent or read by the simulation, and absent where nothing is turned. A link
+  is named `link`, with its entity.
 - **What the source check sees.** `gravity_frame_single_writer` (`cmake/CheckGravityFrameWriter.cmake`)
   fails when a source outside those paths names `GravityFrame` in a World call or a `Write<>` that can
   change it, or as a reference or pointer that is not const. It reads text, so it refuses a `TryGet` that
