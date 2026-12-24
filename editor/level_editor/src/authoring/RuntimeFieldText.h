@@ -1,10 +1,12 @@
 #pragma once
 
+#include <core/metadata/DataSchema.h>
 #include <core/metadata/RuntimeSchema.h>
 
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 //=============================================================================
 // A schema leaf as presented text, and back.
@@ -29,6 +31,9 @@
 // What a surface labels this field: what the field declares, or its humanized
 // name when it declares nothing.
 [[nodiscard]] std::string RuntimeFieldLabel(const RuntimeField& field);
+
+// The options of an enum field, in the order it declares them; empty for any other.
+[[nodiscard]] std::vector<DataEnumChoice> RuntimeFieldChoices(const RuntimeField& field);
 
 // Whether an authoring surface can offer an editor for this leaf at all. False
 // for an identity the schema marks read-only, for a leaf the descriptor cannot

@@ -68,6 +68,7 @@ struct Passage
     // Where the body's centre meets the entry, from its middle.
     Vec2d Through{ 0.0f, 0.0f };
     std::uint32_t Directions = DockDirectionBoth;
+    LinkGravity Gravity = LinkGravity::Preserved;
 };
 
 inline std::ostream& operator<<(std::ostream& out, const Passage& passage) { return out << passage.Name; }
@@ -116,7 +117,9 @@ struct Traveller
     {
         Zones.Import(kRoom, ZoneWith({ { kEntryAperture, passage.Entry, passage.Half } }));
         Zones.Import(kHall, ZoneWith({ { kExitAperture, passage.Exit, passage.Half } }));
-        Zones.Author({ Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture, passage.Directions) });
+        WorldLink link = Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture, passage.Directions);
+        link.Gravity = passage.Gravity;
+        Zones.Author({ link });
         Zones.Resolve();
         World& world = Entities();
         InstallMovementVocabulary(world);
@@ -273,7 +276,8 @@ struct Traveller
 
 // What a snapshot and its reconcile leave of a crossing made elsewhere: the pose, the aim, the serial
 // and the turn, no record, and a history that takes the new pose at the next capture.
-inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation)
+inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation,
+                                    LinkGravity gravity = LinkGravity::Preserved)
 {
     World& world = traveller.Entities();
     if (!world.HasComponent<RelocationTurns>(traveller.Pawn))
@@ -281,14 +285,17 @@ inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& map
         world.AddComponent(traveller.Pawn, RelocationTurns{});
         StartRelocationTurns(world, traveller.Pawn);
     }
+    const bool carried = gravity == LinkGravity::Carried;
     const GravityFrame frame = traveller.Frame();
-    const Quatf lookTurn = TurnInFrame(frame, aimRotation);
+    const GravityFrame frameAfter = carried ? CarriedGravityFrame(frame, mapping.Rotation) : frame;
+    const Quatf lookTurn = carried ? Quatf::Identity() : TurnInFrame(frame, aimRotation);
+    EXPECT_TRUE(SetGravityFrame(world, traveller.Pawn, frameAfter.Rotation, { "test" }));
     LookOrientation& look = *world.TryGet<LookOrientation>(traveller.Pawn);
     const TurnedAim turned = TurnedLook(look, lookTurn);
     const Quatf before = StandingRotation(frame, look.Yaw);
     LocalTransform& local = *world.TryGet<LocalTransform>(traveller.Pawn);
     local.Value.Position = mapping.TransformPoint(local.Value.Position);
-    local.Value.Rotation = StandingRotation(frame, turned.Aim.Yaw);
+    local.Value.Rotation = StandingRotation(frameAfter, turned.Aim.Yaw);
     world.TryGet<WorldTransform>(traveller.Pawn)->Value = local.Value;
     ApplyLook(look, turned.Aim.Yaw, turned.Aim.Pitch);
     if (!world.HasComponent<RelocationSerial>(traveller.Pawn))
@@ -297,7 +304,9 @@ inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& map
     const std::uint32_t serial = ++told.Value;
     told.LeanTurn = local.Value.Rotation.Conjugate() * mapping.Rotation * before;
     RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
-                         { .Rotation = mapping.Rotation, .AimTurnInFrame = lookTurn });
+                         { .Rotation = mapping.Rotation,
+                           .AimTurnInFrame = lookTurn,
+                           .NeedsRighting = NeedsRighting(mapping.Rotation, local.Value.Rotation * before.Conjugate(), UpOf(frame)) });
     RequestTransformHistorySnapForSerial(world, traveller.Pawn);
 }
 

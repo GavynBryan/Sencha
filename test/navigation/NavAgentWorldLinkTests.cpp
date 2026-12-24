@@ -10,8 +10,11 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/LinkCrossingLog.h>
 #include <navigation/NavTraversal.h>
+#include <world/GravityFrame.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <zone/CrossingAdmission.h>
+#include <zone/ResolvedLinks.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZonePackageImporter.h>
 
@@ -54,22 +57,23 @@ namespace
     }
 
     // What the world cook gives the zone for its link, from the frames it cooks.
-    std::vector<NavLinkRecord> DoorNavigation(ZoneId zone)
+    std::vector<NavLinkRecord> DoorNavigation(ZoneId zone, const Transform3f& hallDoor = kHallDoor)
     {
         ZoneHeader header;
         header.Id = zone;
         header.Links.push_back(LinkEndpoint{ .Id = kDoor, .OwnerZone = zone, .OtherZone = zone,
                                              .Side = DockSide::A, .Aperture = MakeApertureFrame(kRoomDoor, kHalf) });
         header.Links.push_back(LinkEndpoint{ .Id = kDoor, .OwnerZone = zone, .OtherZone = zone,
-                                             .Side = DockSide::B, .Aperture = MakeApertureFrame(kHallDoor, kHalf) });
+                                             .Side = DockSide::B, .Aperture = MakeApertureFrame(hallDoor, kHalf) });
         return WorldLinkNavLinks(header);
     }
 
     // The apertures in the zone and the link naming them in the world.
-    void AuthorDoor(NavAgentHarness& harness)
+    void AuthorDoor(NavAgentHarness& harness, const Transform3f& hallDoor = kHallDoor,
+                    LinkGravity gravity = LinkGravity::Preserved)
     {
         EntityBuildPackage apertures;
-        for (const auto& [id, pose] : { std::pair{ kRoomAperture, kRoomDoor }, std::pair{ kHallAperture, kHallDoor } })
+        for (const auto& [id, pose] : { std::pair{ kRoomAperture, kRoomDoor }, std::pair{ kHallAperture, hallDoor } })
         {
             const PackageEntityId entity = apertures.CreateEntity();
             EXPECT_TRUE(apertures.AddComponent<PersistentIdComponent>(entity, { id }));
@@ -88,6 +92,7 @@ namespace
         door.ZoneB = harness.Zone;
         door.EndpointA.Target = kRoomAperture;
         door.EndpointB.Target = kHallAperture;
+        door.Gravity = gravity;
         EntityBuildPackage links;
         EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), door));
         ASSERT_TRUE(ImportPackageIntoPartition(harness.Entities(), harness.Schema, links, PersistentStoragePartition,
@@ -177,4 +182,24 @@ TEST(NavAgentWorldLink, WithNoOtherWayAnAgentDeniedTheKindHasNoRoute)
     ASSERT_TRUE(walk.Ended);
     EXPECT_EQ(harness.Progress(agent).Phase, NavAgentPhase::Failed);
     EXPECT_EQ(harness.Progress(agent).LastQuery, NavStatus::NoPath);
+}
+
+// Carrying gravity makes no way for an agent that an ordinary link would not: it stands along the World's up alone.
+TEST(NavAgentWorldLink, ALinkThatWouldCarryAnAgentOntoAWallIsNoRouteAndHoldsOnePushedIn)
+{
+    const Transform3f onItsSide{ kHallDoor.Position, kHallDoor.Rotation * Quatf::FromAxisAngle(Vec3d::Forward(), ToRadians(90.0f)),
+                                 Vec3d::One() };
+    EXPECT_TRUE(DoorNavigation(kHarnessZone, onItsSide).empty()) << "the cook gives it no navigation link";
+
+    NavAgentHarness harness(RoomAndHall(false), DoorNavigation(kHarnessZone, onItsSide));
+    AuthorDoor(harness, onItsSide, LinkGravity::Carried);
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f), { kNavWorldLinkTraversal });
+    const Walk walk = WalkTo(harness, agent, Vec3d(36.0f, 0.0f, 5.0f), 60 * 5);
+    ASSERT_TRUE(walk.Ended);
+    EXPECT_EQ(harness.Progress(agent).LastQuery, NavStatus::NoPath);
+
+    const ResolvedLink& door = harness.Entities().GetResource<ResolvedLinks>().Active()[0];
+    EXPECT_EQ(AdmitCrossing(harness.Entities(), agent, CrossingEndOf(EndOf(door, DockSide::A))).Refusal,
+              CrossingRefusal::NotUpright);
+    EXPECT_TRUE(TurnsNothing(GravityFrameOf(harness.Entities(), agent)));
 }

@@ -13,8 +13,6 @@
 #include <span>
 #include <vector>
 
-class MeshTriangles;
-
 // Brushwork or a placed mesh, as decals see it. A cell of the cook and a brush of the solid view are both one.
 struct DecalReceiver
 {
@@ -29,10 +27,6 @@ struct DecalReceiver
 
 // Whether the decal is for this receiver and their bounds meet.
 [[nodiscard]] bool MayLieOn(const DecalPlacement& decal, const DecalReceiver& receiver);
-
-// The receiver's triangles inside the decal's box, cut to it, in the receiver's space. Empty when there are none.
-[[nodiscard]] DecalGeometry CutOutOf(const DecalReceiver& receiver, const MeshTriangles& triangles,
-                                     const DecalPlacement& decal);
 
 // One decal's triangles on one receiver.
 struct DecalCut

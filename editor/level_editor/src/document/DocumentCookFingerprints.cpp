@@ -2,12 +2,12 @@
 
 #include "CellArtifactCook.h"
 #include "CookGraph.h"
-#include "SectionsByMaterial.h"
 
 #include <assets/cook/CookFingerprint.h>
 #include <core/hash/ContentHash.h>
 #include <core/json/JsonStringify.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <render/SectionsByMaterial.h>
 #include <render/ZoneLightmapComponent.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>

@@ -96,6 +96,7 @@ protected:
         WorldLink door = LinkCrossingTest::LinkBetween(kDoor, kSceneLevelZone, room, kSceneLevelZone, hall);
         door.CarriesLiveLight = settings.CarriesLiveLight;
         door.MinimumExitRise = settings.MinimumExitRise;
+        door.Gravity = settings.Gravity;
         AddLink(door);
     }
 
@@ -287,6 +288,7 @@ TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkKeepsItsSettingsAndKeepsA
     WorldLink settings;
     settings.CarriesLiveLight = true;
     settings.MinimumExitRise = 1.25f;
+    settings.Gravity = LinkGravity::Carried;
     ImportCookedDoor(host, settings);
     ASSERT_FALSE(HasFatalFailure());
     host.Resolve();
@@ -294,7 +296,9 @@ TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkKeepsItsSettingsAndKeepsA
     const ResolvedLink* door = world.GetResource<ResolvedLinks>().Find(kDoor);
     ASSERT_NE(door, nullptr);
     EXPECT_TRUE(door->CarriesLiveLight) << "the cook carried the authored choice";
-    EXPECT_EQ(door->MinimumExitRise, 1.25f);
+    EXPECT_EQ(world.TryGet<WorldLink>(door->Link)->MinimumExitRise, 1.25f);
+    EXPECT_EQ(door->ExitRise, 0.0f) << "which has no use where gravity is carried";
+    EXPECT_EQ(door->Gravity, LinkGravity::Carried);
     ASSERT_TRUE(world.IsRegistered<PersistentIdComponent>());
     ASSERT_NE(world.TryGet<PersistentIdComponent>(door->Link), nullptr) << "the cook gave the link an id";
     EXPECT_TRUE(HasAuthoredPersistentId(world, door->Link));

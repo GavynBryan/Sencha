@@ -186,9 +186,9 @@ TEST(CanonicalGravityFrame, ATiltJustUnderAQuarterOfADegreeIsTakenOffAndOneJustO
         for (const double yaw : { 0.0, 0.4, 2.1 })
         {
             SCOPED_TRACE(testing::Message() << axis.Up << " yaw " << yaw);
-            for (const double under : { 0.1, 0.25, 0.254 })
+            for (const double under : { 0.1, 0.24, 0.248 })
                 EXPECT_EQ(UpOfFrame(StoredFrameOf(TurnedAndTilted(axis.Rotation, yaw, under))), axis.Up) << under;
-            for (const double over : { 0.259, 0.27, 0.5 })
+            for (const double over : { 0.252, 0.26, 0.5 })
                 EXPECT_NE(UpOfFrame(StoredFrameOf(TurnedAndTilted(axis.Rotation, yaw, over))), axis.Up) << over;
         }
 }
@@ -218,7 +218,7 @@ TEST(CanonicalGravityFrame, AFrameStoredAgainIsTheSameBytesOnBothSidesOfBothEdge
             {
                 const double across = static_cast<double>(step) / kSteps;
                 const double turn = eighth * std::numbers::pi / 4.0 + (0.9 + 0.2 * across) * 1.0e-5;
-                for (const double tilt : { 0.0, 0.2, 0.254 + 0.005 * across })
+                for (const double tilt : { 0.0, 0.2, 0.247 + 0.005 * across })
                 {
                     const Quatf once = StoredFrameOf(TurnedAndTilted(axis.Rotation, turn, tilt));
                     ASSERT_TRUE(BytesEqual(StoredFrameOf(once), once))

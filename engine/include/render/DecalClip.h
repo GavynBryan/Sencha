@@ -12,6 +12,8 @@
 #include <span>
 #include <vector>
 
+class MeshTriangles;
+
 // Triangles a decal may lie on, in the space of the thing they belong to.
 struct DecalSurface
 {
@@ -52,3 +54,8 @@ struct DecalGeometry
 // coordinates and tangents. A face edge-on to the box or turned away from it is left out, whatever the
 // largest facing angle.
 [[nodiscard]] DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box);
+
+// ClipToDecalBox of those triangles of a mesh standing at `toWorld` that are near the box and in `sections`, a bit
+// for each section.
+[[nodiscard]] DecalGeometry ClipMeshToDecalBox(const MeshTriangles& mesh, std::uint32_t sections,
+                                               const Transform3f& toWorld, const DecalBox& box);

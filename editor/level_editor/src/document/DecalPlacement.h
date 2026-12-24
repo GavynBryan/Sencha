@@ -57,6 +57,3 @@ enum class DecalFault : std::uint8_t
 
 // FaultOf by the material as `materials` has it loaded, which is how a view judges a decal.
 [[nodiscard]] DecalFault FaultInView(const DecalPlacement& decal, const MaterialCache& materials);
-
-// Whether physics moves the entity or anything it hangs from.
-[[nodiscard]] bool IsMovedByPhysics(const EditorDocument& document, EntityId entity);

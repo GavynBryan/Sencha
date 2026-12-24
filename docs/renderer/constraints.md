@@ -168,6 +168,40 @@ meant to load, as the third row is. Measured 2026-12-23, compiled with -O2, from
 `StaticMeshAssetLoader` with and without a cache; no level was opened, because a process that draws nothing loads no mesh.
 Each time is the best of 41.
 
+### Marks
+
+What [play leaves on surfaces](decals.md#marks). A piece is what a mark puts on one section of one thing, and is one draw. The
+machine that presents holds them; a server holds none. Each run of frames that reaches a limit is logged once at each end, with how
+many marks it cost (`DecalMarkReport`); it ends after 600 frames with room.
+
+| Limit | Default | Set by | Why that | Past it | Counted in | Tested by |
+|---|---|---|---|---|---|---|
+| Living pieces | 768 | `decals.max_pieces`, 0 to 8192, live, though a run counts no higher than it started with, for the slots are made then | the cost below | the oldest marks go at once, whole; a mark with more pieces than the setting is not left, and counted with them | `decal_mark_pieces_count`; logged | `DecalMarkLimits.PastTheMostPiecesTheOldestGoes`, `DecalMarks.TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarted` |
+| Marks in one pile: on one thing, with centres nearer than half the smaller one's width | 4 | `decals.max_overlap`, 0 to 64, live | the four layers measured under [Decals](#decals) | the oldest of that pile goes | logged | `DecalMarkLimits.PastTheMostOverlapTheOldestOfThatPileGoes`, `DecalMarks.OnesHalfTheSmallersWidthApartDoNotCountAsAPile` |
+| New pieces in a frame | 64 | `kMostNewDecalPieces`, fixed | bounds the cutting and writing of a frame, and the slots kept for frames under way | the rest wait for the next frame, in the order they were left | `decal_marks_waiting_count` | `DecalMarkLimits.PastAFramesShareTheRestWaitForTheNext`, `.FramesWithNoImageMakeNewOnesWaitAndLoseNone` |
+| Marks waiting | 128 | `kMostWaitingMarks`, fixed | two frames' share; a mark that lands later than that is late | the new one is refused, and `Leave` says so | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostWaitingOneIsRefused` |
+| Pieces in one mark | 4, of 32 vertices and 96 indices each | `kMostPiecesInMark`, `kDecalSlotVertices`, `kDecalSlotIndices`, fixed | a hole on a flat wall is one; one round a corner between two things, two to four | the mark is refused: it lies on a surface too detailed for its size | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostPiecesInAMarkItIsRefused`, `DecalPieces.OnePieceTooManyRefusesItAll` |
+| Slots | 768 + 64 for each frame in flight, 2 KiB each: 1.75 MiB with two frames, 2 MiB with four | structural (`DecalSlotsFor`), made once, at the first frame | a slot given up may be drawn from until its frame retires | cannot run out while frames begin. While none does, new marks wait as above | none | `DecalSlotPool.ThereAreEnoughForEveryFrameToReplaceItsWholeShare`, `DecalMarkLimits.ACrowdOfThemDyingMakesNoNewOneWait` |
+
+A mark drawn is an instance like a placed decal's, so past the frame scratch the newest marks are lost first, then placed decals, and
+nothing else is. A linked view short of scratch loses all its decals and marks at once.
+
+Measured 2026-12-24 with the `profile` preset (Release, `-O3`), validation off, on an RTX 4060 laptop at 1920x1052: `render_host`
+showing `golden_linked_views` with 768 pieces on one wall (`render_host.marks crowd`), against the same view without them. Medians of
+the last 400 of 900 uncapped frames, over five runs of each, taken in turn. No frame counted dropped, waiting or refused work.
+Other programs kept the machine at a load average of 7 to 8. A second set of five agrees within 0.02 ms in the main view.
+
+| Added by 768 pieces, ms | CPU | GPU |
+|---|---|---|
+| In the main view | 0.15: `Extract/Meshes` 0.06, `Record/ForwardOpaque` 0.07, `Extract/DecalMarks` 0.02 | 0.08 |
+| ...and 1,509 more through eight linked views | 0.69: `Extract/LinkedViews` 0.43, all recording 0.18, the rest as above | 0.11 |
+
+So a piece costs about 0.2 µs of CPU and 0.1 µs of GPU in the main view, where the budget was 0.5 and 1 ms for them all, and each
+stays a draw of its own. Integrated graphics has not been measured.
+
+Finding the point a mark lies on (`MeshTriangles::NearestFacing`) took 3.5 µs in the worst mesh tried, 20,000 triangles under
+an uneven scale, so a frame's 64 marks spend at most about 0.2 ms there.
+
 ## Device floor
 
 The renderer refuses to run on a device missing any of these. See

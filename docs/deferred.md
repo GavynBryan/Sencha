@@ -733,9 +733,9 @@ do the work and delete the entry.
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
-  `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
-- **Impact:** the same few lines in five places.
+- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`,
+  `LightWalk` and `JumpExecutionSystem`.
+- **Impact:** the same few lines in six places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -2189,13 +2189,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Two crossings missed in one correction
 
-- **What:** a client that missed two crossings of links that tilt world up is corrected through both
-  between two ticks. Its body is drawn at the old place until the next one, one serial behind the
-  newest, so `ViewRighting` takes it to be past the first, and the lean from that starts a frame or
-  two early. `IsDrawnBeforeTiltingCrossing` asks only about the newest.
+- **What:** a client that missed two crossings is corrected through both between two ticks. Its body is drawn at the
+  old place until the next one, and `IsDrawnBeforeTiltingCrossing` asks only about the newest. After a link that tilts
+  them and then one that does not, a first-person camera does not hold its pitch.
+- **What a player sees:** nothing when no frame is drawn between the correction and the next tick, and nothing wrong from
+  that tick on. A frame drawn between them shows the old place pitched by what the first link turned the look's pitch
+  by: much from an opening in a floor, nothing from one in a wall.
+  `CameraRighting.WaitingAfterATiltAndThenAnOrdinaryLinkTheOldPlaceIsSeenPitchedByTheTilt` holds it to that.
 - **Where:** `SampleAt` (`engine/src/world/transform/PresentationPose.cpp`), which knows a drawn pose is
   before the latest jump and not how many jumps it is before. `WorldTransformHistory` would have to
-  keep the serial it was last captured under.
+  keep the serial it was last captured under, which `PutBackLive` (`PawnStateReplay.cpp`) knows where it asks for the snap.
 - **Trigger:** links near enough together to cross two within a round trip, seen to jump.
 
 ## Links judged against the default character
@@ -2527,20 +2530,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Decals left by particle contacts
 
-- **What:** a particle contact leaves no mark. Decal materials draw
-  (`docs/renderer/decals.md`), but nothing makes a mark while the game runs yet
-  (`docs/plans/decals.md`), and particles must not grow a way of their own. No
-  contact record is kept for a future consumer either: nothing would read it.
+- **What:** a particle contact leaves no mark. `LeaveDecalMark` leaves one
+  (`docs/renderer/decals.md`, "Marks"), and nothing calls it for a contact. No
+  contact record is kept for that either: nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
   (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands, once marks
-  exist.
-- **Trigger:** marks landing. The
-  particle side is then an authored `contact_decal` per emitter (as
-  `contact_effect` is), turned into a bounded per-frame request on whatever queue
-  that decal system reads, with the same per-update limit and refusal counting
-  as contact effects.
+- **Consumer:** a blood, scorch or wet mark where a spray lands.
+- **Trigger:** met. It is the last ticket of `docs/plans/decals.md`: an authored
+  `contact_mark` per emitter (as `contact_effect` is), with a per-update limit
+  of its own and the same refusal counting as contact effects.
 
 ## Contact effects in Hoshi's preview
 
@@ -3222,14 +3221,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Links that carry gravity
-
-- **What:** no link changes which way is down for who goes through it. Only the console sets a frame.
-- **Where:** `WorldLink` (`zone/WorldConnectionComponents.h`), `LinkTraversal.cpp`.
-- **Trigger:** the next step of 16B (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). The look, the
-  body and an ordinary doorway already follow the frame.
-- **Consumer:** the doorway from floor to wall.
-
 ## Things that fall the World's way beside someone who does not
 
 - **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
@@ -3240,14 +3231,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a level lets a player
-  onto a wall.
+  Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
+  floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
+- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
+  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
 - **Consumer:** links that carry gravity, in a game.
 
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
-  link both ease over `camera.righting.seconds`.
+  link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
 - **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
   `ViewRighting` ease what a crossing leaves and would ease this.
 - **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
@@ -3499,6 +3492,24 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first cook profile, built in or a project's own, that targets render meshes without
   the lightmap.
 - **Consumer:** that profile's user: a designer who recooks geometry and keeps the light.
+
+## Marks on skinned characters
+
+- **What:** a mark that strikes a character is dropped. Its geometry would have to be posed with the skin: clipped out of the
+  mesh at rest, at the place on it that the pose brought under the point, with the joints of the vertices it was cut between.
+  "Struck the character" is judged by the skinned mesh's bounds at rest, so a mark on a shield held against the chest is
+  dropped with them, and a hand reached far out of them is not known to be the character.
+- **Where:** `FindMeshesOfTarget` and `IsInsideSkinnedMesh` (`engine/src/render/decal_marks/MarkReceivers.cpp`). `MeshTriangles` keeps no joints.
+- **Consumer:** blood or damage on a body.
+- **Trigger:** the first game that wants it.
+
+## Marks that survive their zone unloading, or a save
+
+- **What:** a mark goes when what it lies on is destroyed, so a room that streams out and in again is clean, and so is a loaded save.
+- **Where:** `DecalMarks::RemoveMarksPastTheirTime` (`engine/src/render/decal_marks/DecalMarks.cpp`). What would be kept is
+  `DecalMarkPlace` and the asset, with the target's persistent id: the geometry is cut again from those.
+- **Consumer:** a game where returning to a room should show what happened there.
+- **Trigger:** the first such game.
 
 ## Placed decals of a prop hidden while the game runs
 

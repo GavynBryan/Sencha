@@ -77,6 +77,12 @@ namespace
         return input;
     }
 
+    AuthoredLinkCookInput Carrying(AuthoredLinkCookInput input)
+    {
+        input.Link.Gravity = LinkGravity::Carried;
+        return input;
+    }
+
     std::vector<AuthoredApertureCookInput> Apertures()
     {
         return { Aperture(kRoomAperture, kRoom, At(Vec3d{ 0, 1, 0 })),
@@ -254,6 +260,10 @@ TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
           { "partition.link.exit_rise_too_low" } },
         { "no rise at a floor nobody comes out of",
           { WithExitRise(roomToFloor, 0.0f, DockDirectionBToA) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          {} },
+        { "no rise out of a floor whose link turns gravity with it",
+          { Carrying(WithExitRise(roomToFloor, 0.0f)) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
           {} },
         { "no rise out of walls",
