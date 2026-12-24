@@ -101,6 +101,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.body_carry",                    0xBCB563517DCE41F5ull },
     { "sencha.seat",                          0xF66572FE246AE5E0ull },
     { "sencha.seat_occupancy",                0xBE3E0C469DE692EEull },
+    { "sencha.posed_hit_body",                0x7F6F4B2019389F67ull },
     { "sencha.gameplay_tag_container",        0x8AD70174123D7D06ull },
     { "sencha.attribute_set",                 0xCBAB285D411E9BC8ull },
     { "sencha.ability_grants",                0xED200FDB07495669ull },
@@ -218,6 +219,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "sencha.attachment_set",
         "sencha.attachment",
         "sencha.physics.vehicle",
+        "sencha.posed_hit_body",
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving

@@ -1,4 +1,6 @@
-#include "SkeletonJointNames.h"
+#include <anim/SkeletonJointNames.h>
+
+#include <format>
 
 SkeletonJointNames::SkeletonJointNames(const SkeletonData& skeleton)
 {
@@ -19,4 +21,12 @@ SkeletonJointNames::Match SkeletonJointNames::Find(std::string_view name) const
     if (found->second == kAmbiguous)
         return { .Result = Status::Ambiguous };
     return { .Result = Status::Found, .Joint = static_cast<std::uint16_t>(found->second) };
+}
+
+std::string DescribeJointNameFault(SkeletonJointNames::Status status, std::string_view skeleton, std::string_view joint)
+{
+    if (status == SkeletonJointNames::Status::Ambiguous)
+        return std::format("'{}' has more than one joint named '{}'; reimport it so every joint has its own name",
+                           skeleton, joint);
+    return std::format("'{}' has no joint named '{}'", skeleton, joint);
 }

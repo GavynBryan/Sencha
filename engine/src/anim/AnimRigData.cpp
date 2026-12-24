@@ -11,6 +11,7 @@
 #include <anim/AnimSlotMapData.h>
 #include <authored/VerbBindingData.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <math/VecJson.h>
 
 #include <algorithm>
 #include <format>
@@ -110,6 +111,8 @@ namespace
         schema.Root.Kind = DataFieldKind::Record;
         schema.Root.Children = {
             std::move(skeleton),
+            DataRef("anatomy", "Anatomy", "The parts a shot strikes. None leaves the character its capsule.",
+                    kAnimRigAnatomyType),
             DataRef("facts", "Fact schema", "The facts this rig's rules read. None makes a Prop rig.",
                     kAnimFactSchemaType),
             DataRef("requests", "Request schema", "The intents and params requests may carry.",
@@ -141,14 +144,6 @@ namespace
         return schema;
     }
 
-    // Shape-checked against the schema before compile, so three numbers.
-    Vec3d ReadSocketVector(const JsonValue& value)
-    {
-        const JsonValue::Array& xyz = value.AsArray();
-        return Vec3d(static_cast<float>(xyz[0].AsNumber()), static_cast<float>(xyz[1].AsNumber()),
-                     static_cast<float>(xyz[2].AsNumber()));
-    }
-
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         DataAssetCompileResult result;
@@ -163,6 +158,7 @@ namespace
             }
         };
         optionalPath("skeleton", AssetType::Skeleton, rig->SkeletonPath);
+        optionalPath("anatomy", AssetType::Data, rig->AnatomyPath);
         optionalPath("facts", AssetType::Data, rig->FactSchemaPath);
         optionalPath("requests", AssetType::Data, rig->RequestSchemaPath);
 
@@ -316,10 +312,10 @@ namespace
                     return result;
                 }
                 if (const JsonValue* value = entry.Find("position"))
-                    socket.Offset.Position = ReadSocketVector(*value);
+                    socket.Offset.Position = ReadVec3(*value);
                 if (const JsonValue* value = entry.Find("rotation"))
                 {
-                    socket.Offset.Rotation = Quat<float>::FromPitchYawRollDegrees(ReadSocketVector(*value));
+                    socket.Offset.Rotation = Quat<float>::FromPitchYawRollDegrees(ReadVec3(*value));
                 }
                 rig->Sockets.push_back(std::move(socket));
             }

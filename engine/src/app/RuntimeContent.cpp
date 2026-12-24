@@ -1,5 +1,6 @@
 #include <app/RuntimeContent.h>
 
+#include <anatomy/AnatomyBinding.h>
 #include <anim/AnimRigBinding.h>
 #include <app/DefaultRenderPipeline.h>
 #include <app/Engine.h>
@@ -194,6 +195,7 @@ void RuntimeContent::Publish(World& world)
     world.SetResource(AudioSourceRuntime{ .Sounds = Sounds.get(), .Captions = &Host.Captions(),
                                           .Mix = Mix.get(), .Music = Music.get() });
     world.SetResource(AnimRigBindings{ &assets.DataAssets, &assets.AnimationClips, &assets.Skeletons });
+    world.SetResource(AnatomyBindings{ &assets.DataAssets, &assets.Skeletons });
 
     // The names and definitions content declares, before anything binds against them.
     {
@@ -268,6 +270,7 @@ void RuntimeContent::Disconnect(World& world)
     Music.reset();
     Sounds.reset();
     world.SetResource(AnimRigBindings{});
+    world.SetResource(AnatomyBindings{});
 
 #ifdef SENCHA_ENABLE_COOK
     SourceReloadState.reset();

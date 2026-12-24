@@ -15,7 +15,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
 - Vehicles, `Vehicle` and the `VehicleControls` that drive it (`engine/include/physics/components/Vehicle.h`, `docs/physics/vehicles.md`), and the definition it names, `VehicleDefinition` (`engine/include/physics/VehicleDefinition.h`).
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
-- Bodies made of parts, `BodyOfPartsDesc` (`engine/include/physics/BodyParts.h`, `docs/physics/rigid-bodies.md`, "A body made of parts"): nothing in the engine makes one yet (`docs/plans/anatomy.md`, B4).
+- Bodies made of parts, `BodyOfPartsDesc` (`engine/include/physics/BodyParts.h`, `docs/physics/rigid-bodies.md`, "A body made of parts"): made by anatomy's `PosedHitBodySystem` (`docs/cards/anatomy.md`).
 - Zone collision geometry, `AttachZoneCollision` (`engine/include/physics/ZoneCollision.h`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
 
@@ -24,6 +24,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Simulated transforms written back by `RigidBodyBinding` (`engine/include/physics/RigidBodyBinding.h:31`): consumed by transform propagation and render.
 - `CharacterMoveResult` (`engine/include/physics/CharacterMover.h:84`): support and collision results, returned to the mover pool by `Move` (`engine/src/physics/CharacterMoverPool.cpp:237`).
 - `PhysicsQueries` (`engine/include/physics/PhysicsQueries.h:49`): rays and sweeps, consumed by projectile, perception, spatial and logic.
+- `HitRegionResolver::RegionStruck` (`engine/include/physics/HitRegionResolver.h`): which part of an entity a strike landed on, consumed by projectile and a game's guns.
+- `CollectBodyPrimitives` (`engine/include/physics/BodyPrimitives.h`): the primitives of the bodies in a box, consumed by `physics.debug.draw`.
 - `RaycastThroughLinks`, `SweepShapeThroughLinks` (`engine/include/physics/LinkedPhysicsQueries.h`): the same continued through one world link, meeting the local collision sets at its apertures, consumed by `physics.trace` and projectiles (`docs/zone/links.md`, "Queries through a link").
 - The bodies a reporting body touches, `ContactEvent` (`engine/include/physics/PhysicsContacts.h`): no consumer yet (`docs/deferred.md`, "Authored contact reporting").
 - The joints a step broke, `BrokenConstraint` (`engine/include/physics/PhysicsConstraintTypes.h`): consumed by `JointBinding`, whose `Broken` (`engine/include/physics/JointBinding.h`) `JointBreakSystem` (`engine/include/app/JointBreakSystem.h`) delivers to responses as `joint.broken`.

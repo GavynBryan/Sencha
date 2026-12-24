@@ -4261,3 +4261,18 @@ not the level whatever its entity carries.
 the engine declares the profiles `Shot` and `Sight`, so content that declares either name with another filter is reported and
 keeps the engine's. `PhysicsQueryOperations::Trace`, `Overlap` and `ClearPath` take it last, with a default. An authored method
 may take any id whose vocabulary registers names. No save, wire, scene or cooked format changes.
+
+## v241
+
+**A character is struck where its pose is.** An `anatomy` (`anatomy/AnatomyData.h`, `docs/gameplay/anatomy.md`) is a new data
+asset that says what parts a character has. `animation.rig` gains an optional `anatomy`, `AnimRigData` `AnatomyPath` and
+`AnimBoundRig` `Anatomy`. `PosedHitBodySystem` and the component `PosedHitBody` keep the parts, and hosts publish
+`AnatomyBindings`. A character whose rig names no anatomy is struck on its capsule as before.
+
+`HitRegionResolver` gains `RegionStruck`, which takes a `HitStrike`. A game's gun should ask it, where it called `Resolve`
+with two metres added: that misses the region a part names.
+
+`physics.debug.draw` draws every body (`debug/PhysicsBodyLines.h`), from `CollectBodyPrimitives` (`physics/BodyPrimitives.h`).
+`WireCircle` and the wire shapes are in `math/geometry/3d/WireShapes.h`, `SkeletonJointNames` in `anim/SkeletonJointNames.h`,
+and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
+(`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
