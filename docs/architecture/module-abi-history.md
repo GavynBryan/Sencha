@@ -4024,6 +4024,12 @@ authored forms change with no conversion, and both are cooked again; no save or 
 
 ## v221
 
+**A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
+`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
+changes, and a scene without the component is as it was.
+
+## v222
+
 **Places take parameters, the way abilities do.** A `candidates.evaluation` may declare `parameters`, and
 `DecisionOptionPlan::PositionParameters` (`position_parameters`) gives them values. `AbilityParameterDecl`,
 `AbilityParameterType` and `AbilityGrantParameter` become `AuthoredParameter`, `AuthoredParameterType` and

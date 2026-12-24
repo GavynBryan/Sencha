@@ -3,7 +3,7 @@
 #include <authored/AuthoredApi.h>
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
-#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/EntityMatch.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <perception/ObservationMemory.h>
 #include <perception/PerceptionFrame.h>
@@ -15,12 +15,6 @@
 
 namespace
 {
-    bool SubjectCarries(const World& world, const GameplayTagRegistry& tags, EntityId subject, GameplayTagId tag)
-    {
-        const GameplayTagContainer* container = world.TryGet<GameplayTagContainer>(subject);
-        return container != nullptr && container->HasDescendantOf(tags, tag);
-    }
-
     const SenseScan* SightScanOf(const World& world, EntityId observer, const PerceptionFrame*& frame)
     {
         frame = world.TryGetResource<PerceptionFrame>();
@@ -136,7 +130,7 @@ std::optional<bool> PerceptionOperations::SeesTagged(EntityId observer, Gameplay
     if (tags == nullptr || scan == nullptr)
         return std::nullopt;
     for (const Observation& observation : frame->ObservationsOf(*scan))
-        if (SubjectCarries(world, *tags, observation.Subject, tag))
+        if (EntityHoldsTag(world, observation.Subject, tag, *tags))
             return true;
     return Unseen(*scan);
 }
@@ -155,7 +149,7 @@ std::optional<EntityId> PerceptionOperations::NearestSeenTagged(EntityId observe
     float nearestDistance = std::numeric_limits<float>::infinity();
     for (const Observation& observation : frame->ObservationsOf(*scan))
     {
-        if (!observation.Subject.IsValid() || !SubjectCarries(world, *tags, observation.Subject, tag))
+        if (!observation.Subject.IsValid() || !EntityHoldsTag(world, observation.Subject, tag, *tags))
             continue;
         const float distance = (observation.Position - from->Value.Position).SqrMagnitude();
         if (distance < nearestDistance || (distance == nearestDistance && observation.Subject < nearest))
@@ -218,7 +212,7 @@ std::optional<EntityId> PerceptionOperations::NearestRememberedTagged(EntityId o
     {
         const ObservationMemoryEntry& entry = memory->Entries[index];
         if (!entry.Subject.IsValid() || !world.IsAlive(entry.Subject)
-            || !SubjectCarries(world, *tags, entry.Subject, tag))
+            || !EntityHoldsTag(world, entry.Subject, tag, *tags))
             continue;
         const float distance = (entry.Position - from->Value.Position).SqrMagnitude();
         if (distance < nearestDistance || (distance == nearestDistance && entry.Subject < nearest))
