@@ -4133,3 +4133,14 @@ the one that takes `RenderExtractCaches` is left. `CachedQuery::In` takes a cons
 `SectionsByMaterial.h`, `SectionsThatTakeDecals`, `ClipMeshToDecalBox` and `MovedByPhysics` came to the engine from Kyusu.
 `RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. `CornersOf` in `AabbCorners.h` lists a box's corners. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
 data asset. Render captures are schema 20.
+
+## v231
+
+**A cue can leave a mark.** The cosmetic verb `decal.place` (`DecalMarkOperations`, `render/decal_marks/DecalMarkVerbs.h`) is
+new, bound by `EngineVocabularyBindings::BindDecalMarks` on a machine that presents. `LeaveDecalMark` takes the path of a
+`decal.mark` rather than its definition, `DecalMarkAnswer` gains `NotAMark` and an `EnumSchema`, and `RegisterDecalMarks`
+returns the marks.
+
+A relayed verb no longer waits for an entity no other machine will ever be told of: `NetVerbNames` gains `WillBeNamed`,
+`NetEncodeCosmeticVerb` takes the `VerbDefinition` rather than its name, and `IsReplicated` in `ReplicationSnapshot.h` is the
+one rule for it. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.
