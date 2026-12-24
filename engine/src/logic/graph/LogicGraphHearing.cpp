@@ -54,6 +54,16 @@ bool LogicGraphHearing::IsListenedFor(const LogicHeardEvent& heard)
     return listened;
 }
 
+PersistableRef LogicGraphHearing::InstigatorOf(const CompiledHeardEvent& listens, const LogicHeardEvent& heard) const
+{
+    EntityId entity;
+    PersistentEntityId identity;
+    const AuthoredValue& named = heard.Occurrence->Payload.At(listens.InstigatorMember);
+    if (named.TryGetPersistentEntity(identity))
+        return { .Entity = {}, .Target = identity };
+    return named.TryGetEntity(entity) ? PersistableRefOf(Host.Entities, entity) : PersistableRef{};
+}
+
 void LogicGraphHearing::Keep(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place)
 {
     if (listens.Payload == kNoAuthoredInput)

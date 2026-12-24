@@ -7,6 +7,17 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
+
+struct LogicLeaseAsked
+{
+    const CompiledVerbBinding& Binding;
+    const std::vector<CompiledAuthoredValue>& Given;
+};
+
+// Whether both ask one verb for the same thing.
+[[nodiscard]] bool AsksForTheSameLease(const LogicLeaseAsked& left, const LogicLeaseAsked& right);
 
 // What a running graph holds: taking it, looking how it stands, and letting it go.
 // docs/gameplay/logic-graphs.md, "Holding".
@@ -34,6 +45,9 @@ public:
     void MarkUntil(std::uint16_t step, LogicPlace place);
     void LetGo();
 
+    // Every lease it has whose number is not one of `kept`.
+    void LetGoOfOthers(std::span<const std::uint16_t> kept);
+
     // What a flow that has ended still holds goes to the one it was started by, or to the state.
     void PassOn(std::uint16_t flow, std::uint16_t to);
 
@@ -52,7 +66,7 @@ private:
     // Whether anything it is given names an entity that ended, so waiting for it is no use.
     [[nodiscard]] bool NamesAnEnded(const LogicHold& hold) const;
     [[nodiscard]] bool LostItsTarget(const LogicHold& hold) const;
-    [[nodiscard]] VerbInvocationSource SourceFor(EntityId instigator) const;
+    [[nodiscard]] VerbInvocationSource SourceFor(const PersistableRef& instigator) const;
     [[nodiscard]] LogicHold& HoldAt(std::uint16_t step, std::uint16_t instance);
 
     LogicGraphRun& Run;

@@ -103,7 +103,7 @@ bool CompileChooseStep(const LogicStepDesc& desc, const std::string& where, Logi
                        CompiledLogicStep& out)
 {
     const ChooseStepDesc& authored = LogicBodyOf<ChooseStepDesc>(desc);
-    CompiledChooseStep compiled{ .Order = authored.Order, .Options = {}, .Place = compilation.AddChoice() };
+    CompiledChooseStep compiled{ .Order = authored.Order, .Options = {}, .Place = compilation.AddChoice(out) };
     for (std::size_t i = 0; i < authored.Options.size(); ++i)
         compiled.Options.push_back(
             { .When = compilation.Values.EachCondition(authored.Options[i].When,

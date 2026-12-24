@@ -22,10 +22,7 @@ public:
     // Keeps its payload where the steps after it read it.
     void Keep(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place);
 
-    [[nodiscard]] static EntityId InstigatorOf(const CompiledHeardEvent& listens, const LogicHeardEvent& heard)
-    {
-        return heard.Occurrence->Instigator(listens.InstigatorMember);
-    }
+    [[nodiscard]] PersistableRef InstigatorOf(const CompiledHeardEvent& listens, const LogicHeardEvent& heard) const;
 
 private:
     [[nodiscard]] bool HappenedThere(const CompiledHeardEvent& listens, const LogicHeardEvent& heard,

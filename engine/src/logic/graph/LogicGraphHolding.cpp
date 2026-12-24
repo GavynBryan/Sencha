@@ -27,28 +27,23 @@ const AuthoredValue& ArgumentOf(const CompiledVerbBinding& binding, const std::v
     return binding.Constants.At(slot);
 }
 
-struct GivenCall
+bool MayComeBack(AuthoredAbsence absence)
 {
-    const CompiledVerbBinding& Binding;
-    const std::vector<CompiledAuthoredValue>& Given;
-};
+    return absence == AuthoredAbsence::NotKnown || absence == AuthoredAbsence::Away;
+}
+} // namespace
 
-bool AsksTheSame(const GivenCall& left, const GivenCall& right)
+bool AsksForTheSameLease(const LogicLeaseAsked& left, const LogicLeaseAsked& right)
 {
     if (left.Binding.Verb != right.Binding.Verb || left.Given.size() != left.Binding.Inputs.size()
-        || right.Given.size() != right.Binding.Inputs.size())
+        || right.Given.size() != right.Binding.Inputs.size()
+        || left.Binding.Constants.Size() != right.Binding.Constants.Size())
         return false;
     for (std::size_t slot = 0; slot < left.Binding.Constants.Size(); ++slot)
         if (!(ArgumentOf(left.Binding, left.Given, slot) == ArgumentOf(right.Binding, right.Given, slot)))
             return false;
     return true;
 }
-
-bool MayComeBack(AuthoredAbsence absence)
-{
-    return absence == AuthoredAbsence::NotKnown || absence == AuthoredAbsence::Away;
-}
-} // namespace
 
 LogicGraphHolding::LogicGraphHolding(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphScratch& scratch)
     : Run(run)
@@ -58,9 +53,9 @@ LogicGraphHolding::LogicGraphHolding(LogicGraphRun& run, const LogicGraphHost& h
 {
 }
 
-VerbInvocationSource LogicGraphHolding::SourceFor(EntityId instigator) const
+VerbInvocationSource LogicGraphHolding::SourceFor(const PersistableRef& instigator) const
 {
-    return { .Producer = Run.Self, .Instigator = instigator, .Tick = Host.Tick, .RelayToPeers = true };
+    return { .Producer = Run.Self, .Instigator = ResolvePersistableRef(Host.Entities, instigator), .Tick = Host.Tick, .RelayToPeers = true };
 }
 
 LogicHold& LogicGraphHolding::HoldAt(std::uint16_t step, std::uint16_t instance)
@@ -184,11 +179,11 @@ LogicHold* LogicGraphHolding::AlreadyHeld(std::uint16_t part, std::uint16_t step
 {
     if (wanted.Missing)
         return nullptr;
-    const GivenCall asked{ .Binding = HoldBody(Run, step).Call.Binding, .Given = wanted.Given };
+    const LogicLeaseAsked asked{ .Binding = HoldBody(Run, step).Call.Binding, .Given = wanted.Given };
     const auto held = std::ranges::find_if(Run.Holds, [&](const LogicHold& hold) {
         return hold.Is != LogicHold::Status::Free && hold.Is != LogicHold::Status::Failed && hold.Part == part
             && hold.Flow == kNoLogicFlow && !hold.Kept
-            && AsksTheSame({ .Binding = HoldBody(Run, hold.Step).Call.Binding, .Given = hold.Given }, asked);
+            && AsksForTheSameLease({ .Binding = HoldBody(Run, hold.Step).Call.Binding, .Given = hold.Given }, asked);
     });
     return held != Run.Holds.end() ? &*held : nullptr;
 }
@@ -297,6 +292,13 @@ void LogicGraphHolding::LetGo()
     for (LogicHold& hold : Run.Holds)
         if (std::exchange(hold.Going, false))
             hold.Is = LogicHold::Status::Free;
+}
+
+void LogicGraphHolding::LetGoOfOthers(std::span<const std::uint16_t> kept)
+{
+    Host.Verbs.ReleaseLeases(Keys, SourceFor({}), [&](const HeldLease& lease) {
+        return !std::ranges::contains(kept, Keys.NumberOf(lease.Owner));
+    });
 }
 
 void LogicGraphHolding::PassOn(std::uint16_t flow, std::uint16_t to)

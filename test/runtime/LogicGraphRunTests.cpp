@@ -477,7 +477,7 @@ TEST(LogicGraphSystem, TwoPlacementsOfOneGraphHaveTheirOwnSettings)
     EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 7 }));
 }
 
-TEST(LogicGraphSystem, AnEditedGraphGoesOnWhereItWasOrStartsAgainWhenItsWiresChanged)
+TEST(LogicGraphSystem, AnEditedGraphGoesOnWhereItWasWithEverythingItHadHeard)
 {
     RunningLogicGraphs world;
     const auto graph = [](double amount, std::string_view more = {}) {
@@ -496,8 +496,11 @@ TEST(LogicGraphSystem, AnEditedGraphGoesOnWhereItWasOrStartsAgainWhenItsWiresCha
     ASSERT_EQ(world.Load("asset://graphs/edited.sdata",
                          graph(3, R"(, {"key": "also", "on_signal": "Lift.Stop"})")), "");
     world.Tick();
-    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 2);
-    EXPECT_TRUE(world.Log.Count("starts again") > 0);
+    (void)world.Signal(gate, "Lift.Stop");
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2, 3 })) << "a step more changes nothing for those it had";
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 1);
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "goes on from where it was"), 2);
 }
 
 TEST(LogicGraphSystem, SaysWhoWouldAnswerAnEventNow)

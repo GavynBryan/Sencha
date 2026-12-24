@@ -1,6 +1,7 @@
 #include <logic/graph/LogicGraph.h>
 
 #include <ecs/World.h>
+#include <logic/graph/LogicGraphProgress.h>
 
 void ComponentTraits<LogicGraph>::OnAdd(LogicGraph& graph, World& world, EntityId entity)
 {
@@ -18,6 +19,11 @@ void ComponentTraits<LogicGraph>::OnRemove(const LogicGraph& graph, World& world
     {
         placements->Settings.Release(graph.Settings);
         ++placements->Changes;
+    }
+    if (LogicGraphProgress* progress = world.TryGetResource<LogicGraphProgress>())
+    {
+        progress->Loaded.erase(entity);
+        progress->Running.erase(entity);
     }
     SchemaAssetOwnership<LogicGraph>::OnRemove(graph, world, entity);
 }

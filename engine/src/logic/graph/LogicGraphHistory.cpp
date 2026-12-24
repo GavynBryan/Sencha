@@ -42,6 +42,7 @@ std::string DescribeLogicGraphRecord(const LogicGraphRecord& record, const VerbR
     switch (record.Did)
     {
     case LogicGraphDid::Started: return "started";
+    case LogicGraphDid::CameBack: return "goes on from where it was";
     case LogicGraphDid::EnteredState: return std::format("entered state {}", StateIn(record).Key);
     case LogicGraphDid::RanStep: return RanText(record, verbs);
     case LogicGraphDid::BeganToWait: return std::format("{} began to wait", StepText(record));

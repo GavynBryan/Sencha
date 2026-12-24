@@ -39,6 +39,7 @@ public:
     std::size_t TimesTaken = 0;
     std::size_t TimesLetGo = 0;
     VerbAnswer Answer;
+    LeaseStanding TakenAs = LeaseStanding::Held;
     // Whether one entity can be held by one holder at a time.
     bool OnePlace = false;
 
@@ -57,7 +58,7 @@ public:
         case LeaseStep::Acquire: break;
         case LeaseStep::None: return VerbAdmission::Refused;
         }
-        Taken taken{ .Owner = invocation.Owner };
+        Taken taken{ .Owner = invocation.Owner, .Target = {}, .Amount = 0.0, .Stands = TakenAs };
         (void)invocation.Arguments->TryGetEntity(0, taken.Target);
         (void)invocation.Arguments->TryGetFloat(1, taken.Amount);
         if (OnePlace && std::ranges::contains(Held, taken.Target, &Taken::Target))
@@ -77,10 +78,12 @@ public:
         return targets;
     }
 
+    // Of what is held, and of whatever is taken from now on.
     void SetAll(LeaseStanding stands)
     {
         for (Taken& taken : Held)
             taken.Stands = stands;
+        TakenAs = stands;
     }
 };
 

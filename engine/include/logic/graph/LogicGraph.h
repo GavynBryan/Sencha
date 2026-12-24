@@ -20,6 +20,7 @@ using LogicGraphSettingLists = ListPool<struct LogicGraphSettingListTag, Authore
 // Runs a logic graph on this entity. The graph's slots are filled from its
 // EntitySlots. docs/gameplay/logic-graphs.md.
 struct SENCHA_COMPONENT("sencha.logic_graph")
+       SENCHA_SAVED
        SENCHA_SCHEMA("LogicGraph")
        SENCHA_SCENE_CHUNK("LGRF")
 LogicGraph

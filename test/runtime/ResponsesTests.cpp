@@ -32,6 +32,7 @@
 #include <authored/AuthoredApi.h>
 #include <logic/CounterVocabulary.h>
 #include <logic/EntitySlots.h>
+#include <logic/ResponseMemory.h>
 #include <logic/ResponseSet.h>
 #include <logic/ResponseVerbs.h>
 #include <logic/Responses.h>
@@ -575,6 +576,24 @@ protected:
     {
         Sample(occupied);
         Tick();
+    }
+
+    JsonValue SavedOf(EntityId entity)
+    {
+        SceneSerializationContext context(Logging);
+        context.Purpose = SceneRecordPurpose::Save;
+        JsonWriteArchive archive;
+        EXPECT_TRUE(MakeResponsesSerializer()->Save(archive, entity, WorldState, context));
+        return archive.TakeValue();
+    }
+
+    EntityId LoadedFrom(const JsonValue& saved, StoragePartitionId partition = StoragePartitionId::Default())
+    {
+        SceneSerializationContext context(Logging);
+        const EntityId entity = WorldState.CreateEntity(partition);
+        JsonReadArchive archive(saved);
+        EXPECT_TRUE(MakeResponsesSerializer()->LoadIntoWorld(archive, entity, WorldState, context));
+        return entity;
     }
 
     void Residency(ZoneResidencyChangeKind kind, StoragePartitionId partition, ZoneId zone = ZoneId{ 1 })
@@ -1276,7 +1295,7 @@ TEST_F(ResponsesFixture, AnActivatorThatEndsBeforeThePassFailsConditionsOnIt)
     EXPECT_NE(reused, activator) << "the stale id must not name the entity that reused its slot";
 }
 
-TEST_F(ResponsesFixture, ADormantZonesActivationsAreDroppedNotRunLater)
+TEST_F(ResponsesFixture, WhatADormantZoneAdmittedRunsOnceItWakes)
 {
     const StoragePartitionId zone{ 7 };
     const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, {}, zone);
@@ -1285,12 +1304,15 @@ TEST_F(ResponsesFixture, ADormantZonesActivationsAreDroppedNotRunLater)
     // The zone does not participate in logic this pass.
     Step({ { volume, activator } });
     EXPECT_TRUE(Calls.empty());
-    EXPECT_EQ(System->Pending(), 0u) << "an activation waited for a dormant zone";
-    EXPECT_EQ(System->Stats().Abandoned, 1u);
+    EXPECT_EQ(System->Pending(), 0u) << "it takes room in the queue from zones that run";
+    EXPECT_EQ(System->Stats().Abandoned, 0u);
 
     Logic.Add(zone);
     Step({ { volume, activator } });
-    EXPECT_TRUE(Calls.empty()) << "a stale entry ran when its zone woke";
+    ASSERT_EQ(Calls.size(), 1u) << "what happened as the zone fell asleep was lost";
+    EXPECT_EQ(Calls[0].Target, activator);
+    Step({ { volume, activator } });
+    EXPECT_EQ(Calls.size(), 1u);
 }
 
 TEST_F(ResponsesFixture, AClientRunsNothing)
@@ -1546,9 +1568,14 @@ TEST_F(ResponsesFixture, AZoneThatUnloadsTakesItsWaitingActivationsWithIt)
     ASSERT_EQ(System->Pending(), 1u);
 
     Residency(ZoneResidencyChangeKind::Detaching, zone);
-    EXPECT_EQ(System->Pending(), 0u);
+    EXPECT_TRUE(SavedOf(second).Find("bindings")->Find("b")->Find("waiting") != nullptr)
+        << "the zone's capture comes after this, and holds what waited";
+    WorldState.DestroyEntity(first);
+    WorldState.DestroyEntity(second);
     Tick();
     EXPECT_EQ(Calls.size(), 1u) << "an activation ran for a zone that had gone";
+    EXPECT_EQ(System->Pending(), 0u);
+    EXPECT_EQ(System->Stats().Abandoned, 1u);
 }
 
 // ---------------------------------------------------------------------------
@@ -2359,7 +2386,7 @@ TEST_F(ResponsesFixture, EqualRowsWriteTheSameSavedFormWhateverIsInternedSince)
     const std::string bindings = Bindings({ Binding("open", "test.struck", kRecordSelf, R"("once": true)") });
     const EntityId placed = Place(bindings);
     const std::unique_ptr<IComponentSerializer> serializer = MakeResponsesSerializer();
-    EXPECT_TRUE(serializer->SavedFormFromRowAlone());
+    EXPECT_TRUE(serializer->SavedFormFromRowAlone(&StateOf(placed)));
     SceneSerializationContext context(Logging);
     context.Purpose = SceneRecordPurpose::Save;
     const auto saved = [&] {
@@ -2371,6 +2398,107 @@ TEST_F(ResponsesFixture, EqualRowsWriteTheSameSavedFormWhateverIsInternedSince)
     const std::string before = saved();
     (void)Place(Bindings({ Binding("use", "test.struck", kRecordSelf, R"("once": true)") }));
     EXPECT_EQ(saved(), before);
+}
+
+TEST_F(ResponsesFixture, ACooldownIsSavedAsTheTicksThatAreLeftAndGoesOn)
+{
+    const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf, R"("cooldown": 0.5)") }));
+    const EntityId shooter = WorldState.CreateEntity();
+    ASSERT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
+    Tick();
+    Tick();
+    const JsonValue saved = SavedOf(target);
+    EXPECT_EQ(JsonStringify(*saved.Find("bindings")->Find("hit")->Find("cooling")), R"([{"remaining_ticks":4}])");
+    const std::unique_ptr<IComponentSerializer> serializer = MakeResponsesSerializer();
+    EXPECT_FALSE(serializer->SavedFormFromRowAlone(&StateOf(target))) << "a capture would keep a cooldown that ran down";
+
+    const EntityId loaded = LoadedFrom(saved);
+    EXPECT_EQ(JsonStringify(SavedOf(loaded)), JsonStringify(saved)) << "saved again before anything ran";
+    for (int i = 0; i < 6; ++i)
+    {
+        Tick();
+        EXPECT_EQ(Announce(loaded, TestStruck{ shooter, Charge, {} }), Announce(target, TestStruck{ shooter, Charge, {} }))
+            << "after " << i;
+    }
+    for (int i = 0; i < 8; ++i)
+        Tick();
+    EXPECT_TRUE(serializer->SavedFormFromRowAlone(&StateOf(target)));
+    EXPECT_TRUE(serializer->SavedFormFromRowAlone(&StateOf(loaded)));
+    EXPECT_FALSE(JsonStringify(SavedOf(loaded)).contains("cooling"));
+}
+
+TEST_F(ResponsesFixture, ACooldownOfOneInstigatorIsThatOnesWhenItComesBack)
+{
+    const EntityId target = Place(Bindings(
+        { Binding("hit", "test.struck", kRecordSelf, R"("cooldown": 5, "cooldown_scope": "instigator")") }));
+    const EntityId known = PlaceNamed(PersistentEntityId{ 0x51 });
+    const EntityId unknown = WorldState.CreateEntity();
+    ASSERT_EQ(Announce(target, TestStruck{ known, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ unknown, Charge, {} }), 1u);
+    Tick();
+    const JsonValue saved = SavedOf(target);
+    ASSERT_EQ(saved.Find("bindings")->Find("hit")->Find("cooling")->AsArray().size(), 1u)
+        << "nobody can come back as the one without an identity";
+
+    const EntityId loaded = LoadedFrom(saved);
+    EXPECT_EQ(Announce(loaded, TestStruck{ known, Charge, {} }), 0u);
+    EXPECT_EQ(Announce(loaded, TestStruck{ PlaceNamed(PersistentEntityId{ 0x52 }), Charge, {} }), 1u);
+    WorldState.DestroyEntity(known);
+    EXPECT_EQ(Announce(loaded, TestStruck{ PlaceNamed(PersistentEntityId{ 0x51 }), Charge, {} }), 0u)
+        << "it is the same one, with another handle";
+}
+
+TEST_F(ResponsesFixture, WhatWaitedAsItWasSavedRunsInTheSameOrderWithTheSamePayload)
+{
+    const std::string bindings = Bindings({ Binding("z_first", "test.used", kRecordInstigator),
+                                            Binding("a_second", "test.struck", R"({"commands": [{"verb": "test.record",
+        "arguments": {"target": {"port": "instigator"}, "direction": {"port": "point"}}}]})", R"("once": true)") });
+    const EntityId target = Place(bindings);
+    const EntityId a = PlaceNamed(PersistentEntityId{ 0x61 });
+    const EntityId b = PlaceNamed(PersistentEntityId{ 0x62 });
+    ASSERT_EQ(Announce(target, TestUsed{ a }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ b, Strong, { 1, 2, 3 } }), 1u);
+    ASSERT_EQ(Announce(target, TestUsed{ b }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ a, Strong, {} }), 1u);
+    const JsonValue saved = SavedOf(target);
+    const auto play = [&] {
+        Calls.clear();
+        Tick();
+        std::vector<EntityId> instigators;
+        for (const RecordedCall& call : Calls)
+            instigators.push_back(call.Target);
+        EXPECT_EQ(Calls.at(1).Direction.Components[2], 3.0);
+        return instigators;
+    };
+    const std::vector<EntityId> whole = play();
+    ASSERT_EQ(whole, (std::vector<EntityId>{ a, b, b })) << "the once-binding answered its first only";
+
+    const EntityId loaded = LoadedFrom(saved);
+    EXPECT_EQ(JsonStringify(SavedOf(loaded)), JsonStringify(saved));
+    EXPECT_EQ(play(), whole);
+    EXPECT_NE(StateOf(loaded).Consumed, 0u);
+    EXPECT_EQ(ResponseMemoryOf(WorldState).Recalled.InUse(), 0u);
+}
+
+TEST_F(ResponsesFixture, WhatWasLoadedWaitsUntilItsZoneRuns)
+{
+    const std::string bindings = Bindings({ Binding("hit", "test.struck", kRecordSelf) });
+    const EntityId target = Place(bindings);
+    ASSERT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 1u);
+    const JsonValue saved = SavedOf(target);
+    const StoragePartitionId zone{ 9 };
+    const EntityId loaded = LoadedFrom(saved, zone);
+    const EntityId gone = LoadedFrom(saved, zone);
+    Tick();
+    Tick();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, target);
+    EXPECT_EQ(JsonStringify(SavedOf(loaded)), JsonStringify(saved)) << "and is saved again until then";
+    WorldState.DestroyEntity(gone);
+    Logic.Add(zone);
+    Tick();
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[1].Target, loaded);
 }
 
 TEST_F(ResponsesFixture, AnAuthoredFormWritesNoState)

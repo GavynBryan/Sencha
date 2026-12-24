@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class AssetRegistry;
@@ -73,7 +74,7 @@ public:
     std::uint16_t Append(const LogicStepBlock& block);
 
     // One more value that is read by a name, for each instance of `frame`.
-    [[nodiscard]] std::uint16_t AddInput(std::uint16_t frame);
+    [[nodiscard]] std::uint16_t AddInput(std::uint16_t frame, LogicInputName name = {});
     // Every graph asked for so far. The first is number 1: the table's own is 0.
     [[nodiscard]] const std::vector<LogicGraphUse>& GraphsUsed() const { return Uses; }
     [[nodiscard]] AuthoredValueCompiler ValuesOver(std::span<const AuthoredName> names)
@@ -117,11 +118,14 @@ public:
     [[nodiscard]] std::optional<std::uint16_t> StateNamed(std::string_view key, std::string_view where);
     // Places for what `step` holds, one for each instance of its frame, until `until` has ended.
     [[nodiscard]] std::uint16_t AddHold(const CompiledLogicStep& step, std::uint16_t until);
-    // One more choice that keeps its place.
-    [[nodiscard]] std::uint16_t AddChoice() { return Compiler.Table.Choices++; }
+    // The place `step`, which chooses, keeps.
+    [[nodiscard]] std::uint16_t AddChoice(const CompiledLogicStep& step);
     // Asks for the graph `step` runs to be unfolded into the table, and answers which one it will be.
     [[nodiscard]] std::uint16_t AddGraph(LogicGraphUse use, const CompiledLogicStep& step);
-    [[nodiscard]] std::uint16_t AddInput(std::uint16_t frame) { return Compiler.AddInput(frame); }
+    [[nodiscard]] std::uint16_t AddInput(std::uint16_t frame, LogicInputName name)
+    {
+        return Compiler.AddInput(frame, std::move(name));
+    }
 
     AuthoredValueCompiler& Values;
 

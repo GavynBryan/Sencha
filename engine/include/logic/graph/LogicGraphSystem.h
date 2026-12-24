@@ -8,6 +8,7 @@
 #include <logic/DormantZones.h>
 #include <logic/graph/LogicGraph.h>
 #include <logic/graph/LogicGraphHistory.h>
+#include <logic/graph/LogicGraphProgress.h>
 #include <logic/graph/LogicGraphRunner.h>
 #include <logic/graph/LogicGraphStore.h>
 #include <time/SimClock.h>
@@ -109,7 +110,9 @@ private:
     // Starts keeping graphs that were placed, and stops those whose component went.
     void MatchPlacements(const LogicGraphHost& host);
     void Place(EntityId entity, const LogicGraph& graph);
-    void TakeCompiles(const LogicGraphHost& host);
+    void TakeCompiles(const LogicGraphHost& host, const StoragePartitionSet& awake);
+    // Puts the graph it was last compiled to in its run, which goes on from where it was.
+    void TakeCompile(Placed& placed, const LogicGraphHost& host);
     void IndexListeners();
     void CollectTurns(const StoragePartitionSet& awake);
     void RunAll(const FixedLogicContext& ctx, const LogicGraphHost& host);
@@ -128,6 +131,7 @@ private:
     std::unordered_map<EntityId, Placed*, EntityIdHash> ByEntity;
     // Those that listen for an event elsewhere than at their own entity or slots, by its id.
     std::unordered_map<AuthoredEventId, std::vector<Placed*>> Elsewhere;
+    LogicGraphProgress& Progress;
     std::uint64_t PlacementsSeen = 0;
     std::uint64_t Unnamed = 0;
     DormantZones Dormant;
@@ -139,6 +143,7 @@ private:
     std::vector<Placed*> Listening;
     std::vector<Placed*> Asked;
     std::vector<Placed*> Turns;
+    std::vector<std::string> Restarts;
     LogicGraphHistory Did{ kLogicGraphHistory };
 
     std::uint32_t StepBudget = kStepBudget;

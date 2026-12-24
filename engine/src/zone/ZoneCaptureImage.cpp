@@ -62,16 +62,16 @@ const std::vector<ZoneCaptureImager::Written>& ZoneCaptureImager::Carried(std::u
     return found->second;
 }
 
-void ZoneCaptureImager::Add(std::vector<Written>& rows, bool& whole, const Written& written) const
+void ZoneCaptureImager::Add(EntityId entity, const Written& written, std::vector<Written>& rows, bool& whole) const
 {
-    if (written.Serializer->SavedFormFromRowAlone())
-        rows.push_back(written);
+    const void* row = written.Size != 0 ? Entities.GetComponentRaw(entity, written.Column) : nullptr;
+    if (written.Serializer->SavedFormFromRowAlone(row))
+        rows.emplace_back(written).Row = row;
     else
         whole = false;
 }
 
-ZoneCaptureImage ZoneCaptureImager::Pack(EntityId entity, std::uint32_t archetype, bool whole,
-                                         std::span<const Written> rows) const
+ZoneCaptureImage ZoneCaptureImager::Pack(std::uint32_t archetype, bool whole, std::span<const Written> rows)
 {
     ZoneCaptureImage image;
     image.Archetype = archetype;
@@ -91,7 +91,7 @@ ZoneCaptureImage ZoneCaptureImager::Pack(EntityId entity, std::uint32_t archetyp
     for (const Written& written : rows)
         if (written.Size != 0)
         {
-            std::memcpy(at, Entities.GetComponentRaw(entity, written.Column), written.Size);
+            std::memcpy(at, written.Row, written.Size);
             at += written.Size;
         }
     return image;
@@ -111,14 +111,14 @@ ZoneCaptureImage ZoneCaptureImager::Authored(EntityId entity, std::span<const Au
             continue;
         const Written& written = Of(component.Type);
         if (written.Serializer != nullptr && written.Column != UINT32_MAX && signature.test(written.Column))
-            Add(Rows, whole, written);
+            Add(entity, written, Rows, whole);
     }
     for (const Written& written : Carried(archetype, true))
         if (std::ranges::none_of(baseline, [&](const AuthoredComponent& component) {
                 return component.Type == written.Serializer->TypeId();
             }))
-            Add(Rows, whole, written);
-    return Pack(entity, archetype, whole, Rows);
+            Add(entity, written, Rows, whole);
+    return Pack(archetype, whole, Rows);
 }
 
 ZoneCaptureImage ZoneCaptureImager::Gained(EntityId entity)
@@ -129,8 +129,8 @@ ZoneCaptureImage ZoneCaptureImager::Gained(EntityId entity)
     Rows.clear();
     bool whole = true;
     for (const Written& written : Carried(archetype, false))
-        Add(Rows, whole, written);
-    return Pack(entity, archetype, whole, Rows);
+        Add(entity, written, Rows, whole);
+    return Pack(archetype, whole, Rows);
 }
 
 bool ZoneCaptureImager::SameShape(EntityId entity, ZoneCaptureImage& image)

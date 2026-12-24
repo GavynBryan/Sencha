@@ -60,21 +60,6 @@ EntityId EntityHere(const AuthoredValue& named, const World& world)
     return named.TryGetPersistentEntity(identity) ? FindEntity(world, identity).Entity : EntityId{};
 }
 
-// Every identity inside `value` as the entity that carries it now: a list drops those that are not here.
-AuthoredValue WithEntitiesHere(const AuthoredValue& value, const World& world)
-{
-    if (value.Kind() == AuthoredValueKind::PersistentEntity)
-        return AuthoredValue::Entity(EntityHere(value, world));
-    if (value.Kind() != AuthoredValueKind::Array && value.Kind() != AuthoredValueKind::Record)
-        return value;
-    const bool list = value.Kind() == AuthoredValueKind::Array;
-    std::vector<AuthoredValue> members;
-    for (const AuthoredValue& member : value.Children())
-        if (!list || member.Kind() != AuthoredValueKind::PersistentEntity || EntityHere(member, world).IsValid())
-            members.push_back(WithEntitiesHere(member, world));
-    return list ? AuthoredValue::Array(std::move(members)) : AuthoredValue::Record(std::move(members));
-}
-
 // `found` with whichever entities carry the identities it names now.
 AuthoredReading EntitiesHere(const AuthoredReading& found, const World& world, AuthoredValue& scratch)
 {
@@ -138,6 +123,20 @@ bool ScaleBy(float scale, AuthoredValue& value)
     return false;
 }
 } // namespace
+
+AuthoredValue WithEntitiesHere(const AuthoredValue& value, const World& world)
+{
+    if (value.Kind() == AuthoredValueKind::PersistentEntity)
+        return AuthoredValue::Entity(EntityHere(value, world));
+    if (value.Kind() != AuthoredValueKind::Array && value.Kind() != AuthoredValueKind::Record)
+        return value;
+    const bool list = value.Kind() == AuthoredValueKind::Array;
+    std::vector<AuthoredValue> members;
+    for (const AuthoredValue& member : value.Children())
+        if (!list || member.Kind() != AuthoredValueKind::PersistentEntity || EntityHere(member, world).IsValid())
+            members.push_back(WithEntitiesHere(member, world));
+    return list ? AuthoredValue::Array(std::move(members)) : AuthoredValue::Record(std::move(members));
+}
 
 AuthoredReading AuthoredEvaluator::Ask(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
                                        std::uint32_t depth, AuthoredValue& answer)
