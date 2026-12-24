@@ -50,7 +50,7 @@ LogicStepResult RunSetStep(const CompiledLogicStep& step, LogicStepRun& run)
     AuthoredValue* variable = run.Memory.Writable(compiled.Variable);
     AuthoredValue value;
     // One with no value now leaves the variable as it was.
-    if (variable == nullptr || !run.Evaluator.Read(compiled.To, run.Read, value))
+    if (variable == nullptr || !run.Evaluator.ReadToKeep(compiled.To, run.Read, value))
         return { .What = LogicStepResult::Kind::Failed, .Answer = VerbAdmission::InvalidArguments };
     *variable = std::move(value);
     return {};

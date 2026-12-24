@@ -52,7 +52,7 @@ SequenceOutcome VerbSequenceRunner::Run(const CompiledVerbSequence& sequence, co
     SequenceOutcome outcome{ .Held = Holds(sequence, run), .Commands = {} };
     if (!outcome.Held || sequence.Table.Steps.empty())
         return outcome;
-    Results.assign(sequence.Table.Inputs - sequence.Ports, AuthoredValue{});
+    Results.assign(sequence.Table.Values - sequence.Ports, AuthoredValue{});
     SequenceMemory memory(run.Ports, sequence.Ports, Results);
     LogicStepRun steps{ .Table = sequence.Table,
                         .Evaluator = Evaluator,

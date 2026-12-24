@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 
@@ -7,13 +8,6 @@
 
 namespace
 {
-struct CompiledWaitHoldStep
-{
-    std::uint16_t Hold = kNoLogicStep;
-    // Otherwise it goes on waiting for a hold that has failed.
-    bool LeavesOnFailure = false;
-};
-
 bool ReadWaitHoldStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out,
                       LogicStepReading& reading)
 {
@@ -30,7 +24,11 @@ bool CompileWaitHoldStep(const LogicStepDesc& desc, const std::string& where, Lo
         return false;
     if (!compilation.IsHold(*hold))
         return compilation.Values.Report(where, "is not something held");
-    return SetLogicBody(out, CompiledWaitHoldStep{ *hold, !desc.Exits.back().To.empty() });
+    CompiledLogicWait compiled;
+    compiled.Hold = *hold;
+    if (!desc.Exits.back().To.empty())
+        compiled.FailedExit = static_cast<std::uint16_t>(desc.Exits.size() - 1);
+    return SetLogicBody(out, std::move(compiled));
 }
 
 constexpr std::array<std::string_view, 1> kMembers = { "failed" };

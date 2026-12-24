@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 
@@ -8,11 +9,6 @@
 namespace
 {
 using WaitUntilStepDesc = std::vector<AuthoredConditionDesc>;
-
-struct CompiledWaitUntilStep
-{
-    std::vector<std::uint16_t> Conditions;
-};
 
 bool ReadWaitUntilStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out,
                        LogicStepReading& reading)
@@ -28,8 +24,10 @@ bool ReadWaitUntilStep(const JsonValue& authored, const std::string& where, Logi
 bool CompileWaitUntilStep(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
                           CompiledLogicStep& out)
 {
-    return SetLogicBody(out, CompiledWaitUntilStep{ compilation.Values.EachCondition(
-                                 LogicBodyOf<WaitUntilStepDesc>(desc), std::format("{} condition", where)) });
+    CompiledLogicWait compiled;
+    compiled.Until = compilation.Values.EachCondition(LogicBodyOf<WaitUntilStepDesc>(desc),
+                                                      std::format("{} condition", where));
+    return SetLogicBody(out, std::move(compiled));
 }
 } // namespace
 

@@ -62,11 +62,17 @@ struct CompiledLogicGraphPart
     // The step that runs it, and the part that step is in; none for the first.
     std::uint16_t RunBy = kNoLogicStep;
     std::uint16_t Within = 0;
+    // The frame it keeps everything in, and its place among the graph's runs for the first instance of it.
+    std::uint16_t Frame = 0;
+    std::uint16_t FirstRun = 0;
 };
 
 struct CompiledLogicGraph
 {
     CompiledLogicSteps Table;
+    // Each after the part it is within.
     std::vector<CompiledLogicGraphPart> Parts;
+    // How many of its parts can run at once, over every instance.
+    std::uint16_t Runs = 0;
     LogicGraphMeasure Measure;
 };

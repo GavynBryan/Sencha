@@ -43,7 +43,7 @@ protected:
         Self = World.Entities.CreateEntity();
         Door = World.Entities.CreateEntity();
         Source.Instigator = World.Entities.CreateEntity();
-        Memory.Values.assign(Graph.Table.Inputs, {});
+        Memory.Values.assign(Graph.Table.Values, {});
         Memory.Values[kLogicSelfInput] = AuthoredValue::Entity(Self);
         Memory.Values[Graph.Parts[0].Slots[0].Input] = AuthoredValue::Entity(Door);
         Choices.Places.assign(Graph.Table.Choices, {});

@@ -40,6 +40,15 @@ struct LogicChoices
     [[nodiscard]] float Draw();
 };
 
+// One step as it ran.
+struct LogicStepRan
+{
+    std::uint16_t Step = kNoLogicStep;
+    std::uint16_t Exit = 0;
+    bool Failed = false;
+    VerbAnswer Answer{};
+};
+
 // What the steps of one flow run with.
 struct LogicStepRun
 {
@@ -52,6 +61,8 @@ struct LogicStepRun
     VerbInvocationSource Source{};
     // Only where a step that chooses may be.
     LogicChoices* Choices = nullptr;
+    // Appended to, for whoever keeps a history.
+    std::vector<LogicStepRan>* Ran = nullptr;
 };
 
 enum class LogicFlowEnd : std::uint8_t
@@ -59,6 +70,8 @@ enum class LogicFlowEnd : std::uint8_t
     Finished,
     // It has come to a step for whoever keeps the flow to carry out.
     NeedsKeeping,
+    // `Step` ran, and something held until it had ended is to be let go before `Next` runs.
+    EndsHolds,
     GoesToState,
     EndsGraph,
 };
@@ -69,6 +82,7 @@ struct LogicFlowOutcome
     // The last step it came to.
     std::uint16_t Step = kNoLogicStep;
     std::uint16_t State = 0;
+    std::uint16_t Next = kNoLogicStep;
     std::uint32_t Done = 0;
     std::uint32_t Failed = 0;
     // A failure ended it.

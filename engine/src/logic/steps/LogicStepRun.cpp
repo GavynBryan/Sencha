@@ -53,6 +53,9 @@ LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
             return outcome;
         }
         const LogicStepResult result = RunStep(step, run);
+        if (run.Ran != nullptr)
+            run.Ran->push_back({ .Step = at, .Exit = result.Exit,
+                                 .Failed = result.What == LogicStepResult::Kind::Failed, .Answer = result.Answer });
         if (result.What == LogicStepResult::Kind::GoToState || result.What == LogicStepResult::Kind::EndGraph)
         {
             ++outcome.Done;
@@ -62,6 +65,12 @@ LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
             return outcome;
         }
         at = StepAfter(step, at, result, outcome);
+        if (step.EndsHolds)
+        {
+            outcome.End = LogicFlowEnd::EndsHolds;
+            outcome.Next = at;
+            return outcome;
+        }
     }
     return outcome;
 }

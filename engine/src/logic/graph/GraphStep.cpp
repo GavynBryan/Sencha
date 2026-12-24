@@ -65,12 +65,14 @@ bool CompileSlots(const std::vector<LogicSlot>& declared, const std::vector<Auth
                   CompiledGraphStep& out)
 {
     bool ok = true;
+    // What the graph keeps is there once for each instance of the step that runs it.
+    const std::uint16_t frame = use.Frame;
     for (const AuthoredArgumentDesc& slot : given)
         if (std::ranges::find(declared, slot.Key, &LogicSlot::Key) == declared.end())
             ok = compilation.Values.Report(where, std::format("the graph has no slot '{}'", slot.Key));
     for (const LogicSlot& slot : declared)
     {
-        use.Slots.push_back(compilation.AddInput());
+        use.Slots.push_back(compilation.AddInput(frame));
         const auto found = std::ranges::find(given, slot.Key, &AuthoredArgumentDesc::Key);
         if (found == given.end())
         {
@@ -95,7 +97,8 @@ bool CompileGraphStep(const LogicStepDesc& desc, const std::string& where, Logic
                        .Asset = desc.About,
                        .Slots = {},
                        .Step = &desc,
-                       .Path = out.Key + "/" };
+                       .Path = out.Key + "/",
+                       .Frame = out.Frame };
     for (const std::string& error : errors)
         compilation.Values.Report(where, error);
     CompiledGraphStep compiled;

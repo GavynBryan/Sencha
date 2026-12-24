@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 
@@ -13,12 +14,6 @@ struct WaitStepDesc
 {
     AuthoredValueDesc From;
     AuthoredValueDesc To;
-};
-
-struct CompiledWaitStep
-{
-    CompiledAuthoredValue From;
-    CompiledAuthoredValue To;
 };
 
 bool ReadWaitBetween(const JsonValue& between, const std::string& where, WaitStepDesc& out,
@@ -51,9 +46,10 @@ bool CompileWaitStep(const LogicStepDesc& desc, const std::string& where, LogicS
     const WaitStepDesc& authored = LogicBodyOf<WaitStepDesc>(desc);
     DataFieldSchema seconds = MakeDataField(DataFieldKind::Float, "seconds", "Seconds");
     seconds.Numeric.Minimum = 0.0;
-    CompiledWaitStep compiled;
-    return compilation.Values.Value(authored.From, seconds, where, compiled.From)
-        && compilation.Values.Value(authored.To, seconds, where, compiled.To) && SetLogicBody(out, std::move(compiled));
+    CompiledLogicWait compiled;
+    CompiledWaitTime& time = compiled.Time.emplace();
+    return compilation.Values.Value(authored.From, seconds, where, time.From)
+        && compilation.Values.Value(authored.To, seconds, where, time.To) && SetLogicBody(out, std::move(compiled));
 }
 } // namespace
 

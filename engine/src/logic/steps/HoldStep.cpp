@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 #include <logic/steps/VerbCall.h>
@@ -15,12 +16,6 @@ struct HoldStepDesc
     std::string Until;
 };
 
-struct CompiledHoldStep
-{
-    CompiledVerbCall Call;
-    std::uint16_t Until = kNoLogicStep;
-};
-
 bool ReadHoldStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
 {
     HoldStepDesc hold;
@@ -33,7 +28,7 @@ bool CompileHoldStep(const LogicStepDesc& desc, const std::string& where, LogicS
                      CompiledLogicStep& out)
 {
     const HoldStepDesc& authored = LogicBodyOf<HoldStepDesc>(desc);
-    CompiledHoldStep compiled;
+    CompiledLogicHold compiled;
     if (CompileVerbCall(authored.Call, VerbKind::Lease, where, compilation.Values, compiled.Call) == nullptr)
         return false;
     if (!authored.Until.empty())
@@ -43,6 +38,7 @@ bool CompileHoldStep(const LogicStepDesc& desc, const std::string& where, LogicS
             return false;
         compiled.Until = *until;
     }
+    compiled.First = compilation.AddHold(out, compiled.Until);
     return SetLogicBody(out, std::move(compiled));
 }
 

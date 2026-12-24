@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 
@@ -7,12 +8,6 @@
 
 namespace
 {
-struct CompiledForEachStep
-{
-    std::uint16_t List = kNoAuthoredInput;
-    bool Together = true;
-};
-
 bool ReadForEachStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
 {
     if (!reading.Name(authored, "for_each", "a list slot", where, out.Shape.List)
@@ -41,7 +36,13 @@ bool CompileForEachStep(const LogicStepDesc& desc, const std::string& where, Log
         return false;
     if (list->Field.Kind != DataFieldKind::Array)
         return compilation.Values.Report(where, "holds one entity; a list slot holds several");
-    return SetLogicBody(out, CompiledForEachStep{ list->Input, desc.Shape.Together });
+    CompiledLogicJoin compiled;
+    compiled.Join = LogicJoin::Each;
+    compiled.Branches.push_back({ .Head = out.Exits.back(), .Then = out.Exits.front() });
+    compiled.List = list->Input;
+    compiled.Item = out.Result;
+    compiled.Together = desc.Shape.Together;
+    return SetLogicBody(out, std::move(compiled));
 }
 
 constexpr std::array<std::string_view, 3> kMembers = { "as", "in_turn", "do" };

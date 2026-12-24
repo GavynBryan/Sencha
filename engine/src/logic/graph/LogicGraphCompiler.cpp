@@ -15,6 +15,7 @@ struct GraphToUnfold
     std::span<const std::uint16_t> Slots;
     std::string Path;
     std::uint16_t Number = 0;
+    std::uint16_t Frame = 0;
 };
 
 std::vector<AuthoredName> NamesOfSlots(const GraphToUnfold& unfold)
@@ -47,12 +48,17 @@ public:
         const std::size_t before = Errors.size();
         std::vector<std::uint16_t> slots;
         for (std::size_t i = 0; i < graph.Slots.size(); ++i)
-            slots.push_back(Steps.AddInput());
-        out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Path = {}, .Number = 0 }));
+            slots.push_back(Steps.AddInput(0));
+        out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Path = {}, .Number = 0, .Frame = 0 }));
         for (std::size_t i = 0; i < Steps.GraphsUsed().size() && Errors.size() == before; ++i)
             UnfoldUse(i, out);
         if (Errors.size() == before)
             MeasureAll(graph, out);
+        for (CompiledLogicGraphPart& part : out.Parts)
+        {
+            part.FirstRun = out.Runs;
+            out.Runs = static_cast<std::uint16_t>(out.Runs + Steps.InstancesOf(part.Frame));
+        }
         out.Table = Steps.Take();
         return Errors.size() == before;
     }
@@ -72,7 +78,7 @@ private:
             return;
         CompiledLogicGraphPart& part = out.Parts.emplace_back(
             Part({ .Graph = *use.Graph, .Slots = use.Slots, .Path = use.Path,
-                   .Number = static_cast<std::uint16_t>(index + 1) }));
+                   .Number = static_cast<std::uint16_t>(index + 1), .Frame = use.Frame }));
         part.RunBy = use.RunBy;
         part.Within = use.Within;
     }
@@ -89,6 +95,7 @@ private:
     {
         CompiledLogicGraphPart part;
         part.Start = static_cast<std::uint16_t>(unfold.Graph.Start);
+        part.Frame = unfold.Frame;
         std::vector<AuthoredName> names = NamesOfSlots(unfold);
         for (std::size_t i = 1; i < names.size(); ++i)
             part.Slots.push_back({ .Key = names[i].Name, .Field = names[i].Field, .Input = names[i].Input });
@@ -109,7 +116,7 @@ private:
             CompiledLogicVariable& compiled = part.Variables.emplace_back();
             compiled.Key = variable.Key;
             compiled.Field = variable.Field;
-            compiled.Input = Steps.AddInput();
+            compiled.Input = Steps.AddInput(unfold.Frame);
             if (variable.Starts)
                 Steps.ValuesOver(slots).Value(*variable.Starts, variable.Field,
                                               std::format("{}variable '{}'", unfold.Path, variable.Key),
@@ -125,15 +132,15 @@ private:
         CompiledLogicState compiled;
         compiled.Key = unfold.Path + state.Key;
         compiled.FirstStep = Steps.Append({ .Steps = state.Steps, .Names = names, .States = states,
-                                            .Path = compiled.Key + "/", .Graph = unfold.Number });
+                                            .Path = compiled.Key + "/", .Graph = unfold.Number, .Frame = unfold.Frame });
         compiled.FirstHold = static_cast<std::uint16_t>(compiled.FirstStep + state.FlowSteps());
         compiled.EndStep = static_cast<std::uint16_t>(compiled.FirstStep + state.Steps.size());
         for (const LogicStateExitDesc& exit : state.Exits)
-            compiled.Exits.push_back(Exit(compiled.Key, exit, names, states));
+            compiled.Exits.push_back(Exit(unfold, compiled.Key, exit, names, states));
         return compiled;
     }
 
-    CompiledLogicExit Exit(const std::string& state, const LogicStateExitDesc& exit,
+    CompiledLogicExit Exit(const GraphToUnfold& unfold, const std::string& state, const LogicStateExitDesc& exit,
                            std::span<const AuthoredName> names, std::span<const std::string> states)
     {
         CompiledLogicExit compiled{ .Key = exit.Key, .Heard = {}, .To = kNoLogicState };
@@ -146,7 +153,7 @@ private:
             compiled.Heard.When = Steps.ValuesOver(known).EachCondition(exit.Heard.When, where + " condition");
             return compiled;
         }
-        const std::uint16_t payload = Steps.AddInput();
+        const std::uint16_t payload = Steps.AddInput(unfold.Frame);
         if (const std::optional<DataFieldSchema> field = HeardEventPayload(exit.Heard, Env.Events);
             field && !exit.As.empty())
             known.push_back({ .Kind = AuthoredNameKind::Result, .Name = exit.As, .Field = *field, .Input = payload });
