@@ -200,7 +200,7 @@ entity.
 |---|---|
 | eligible | admits occurrences |
 | disabled | admits nothing until `responses.enable`; authored or set by `responses.disable` |
-| cooling | admits nothing from the binding's cooldown, or from that instigator's; one that names no instigator is not held by the latter |
+| cooling | admits nothing from the binding's cooldown, or from that instigator's; all that name no instigator count as one |
 | consumed | a once-binding whose conditions held; admits nothing again |
 
 A response is gated twice: at admission, and again when it runs, against the

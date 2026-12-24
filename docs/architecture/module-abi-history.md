@@ -4008,5 +4008,5 @@ whose occupant will not be back, with an occupant id of 0. No other save, wire, 
 ## v219
 
 **A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
-`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. A response cooldown by
-instigator no longer holds an occurrence that names no instigator.
+`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
+changes, and a scene without the component is as it was.

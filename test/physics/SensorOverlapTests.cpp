@@ -501,9 +501,10 @@ protected:
         return sensor;
     }
 
-    EntityId SpawnTagged(std::initializer_list<GameplayTagId> tags)
+    EntityId SpawnTagged(std::initializer_list<GameplayTagId> tags,
+                         StoragePartitionId partition = StoragePartitionId::Default())
     {
-        const EntityId entity = Spawn(false);
+        const EntityId entity = Spawn(false, partition);
         GameplayTagContainer held;
         for (const GameplayTagId tag : tags)
             held.Grant(tag);
@@ -592,6 +593,33 @@ TEST_F(FilteredSensorTest, WhatStopsMatchingWhileTheSensorSleepsExitsWhenItWakes
     (void)Tick();
     Entities.TryGet<GameplayTagContainer>(foe)->Revoke(Foe);
     Partitions.Add(zone);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Exit);
+}
+
+TEST_F(FilteredSensorTest, WhoAnOlderSaveHadInsideExitsIfTheFilterKeepsThemOut)
+{
+    const EntityId sensor = SpawnFiltered({ .Only = Foe });
+    const EntityId kept = SpawnTagged({ Foe });
+    const EntityId bystander = SpawnTagged({ Friend });
+    SensorOverlaps& restored = Entities.AddResource<SensorOverlaps>();
+    restored.Seed({ sensor, kept });
+    restored.Seed({ sensor, bystander });
+    const SensorOverlaps& overlaps = Tick();
+    ASSERT_EQ(overlaps.Occurrences().size(), 2u);
+    for (const SensorOccurrence& occurrence : overlaps.Occurrences())
+        EXPECT_EQ(occurrence.Transition,
+                  occurrence.Pair.Activator == kept ? SensorTransition::Stay : SensorTransition::Exit);
+}
+
+TEST_F(FilteredSensorTest, AnOccupantWhoseOwnZoneUnloadsExits)
+{
+    const StoragePartitionId zone{ 1 };
+    const EntityId sensor = SpawnFiltered({ .Only = Foe });
+    const EntityId foe = SpawnTagged({ Foe }, zone);
+    ExpectOne(Tick(), { sensor, foe }, SensorTransition::Enter);
+    (void)Tick();
+    LeavePhysics(zone, ZoneResidencyChangeKind::Detaching);
+    Entities.DestroyEntity(foe);
     ExpectOne(Tick(), { sensor, foe }, SensorTransition::Exit);
 }
 

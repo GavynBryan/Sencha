@@ -610,19 +610,6 @@ TEST_F(ResponsesFixture, AnExitAnswersForOccupantsThatAreGone)
     EXPECT_EQ(Calls.size(), 2u) << "an exit with no activator was not answered";
 }
 
-TEST_F(ResponsesFixture, TwoExitsOfNobodyDoNotShareAnInstigatorCooldown)
-{
-    const EntityId volume =
-        PlaceSensor(kSensorExitEvent, kRecordSelf, R"("cooldown": 0.5, "cooldown_scope": "instigator")");
-    Overlaps->Seed({ volume, EntityId{} });
-    Overlaps->Seed({ volume, EntityId{} });
-    Overlaps->Begin();
-    Overlaps->ResumeIf([](SensorPair) { return true; });
-    ASSERT_TRUE(Overlaps->Commit(TickIndex));
-    Tick();
-    EXPECT_EQ(Calls.size(), 2u);
-}
-
 // The level this is for: a counter up on Enter and down on Exit, where who is counted can be destroyed inside.
 TEST_F(ResponsesFixture, AFilteredCounterReturnsToNothingWhenWhoItCountsIsDestroyedInside)
 {

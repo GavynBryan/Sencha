@@ -709,7 +709,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
     snapshot.BrushFaceDecalMaterialPaths = DecalMaterialsOnBrushFaces(snapshot.Brushes.Render, files);
     WarnOfBrushesPaintedWithDecals(document, files, snapshot.AuthoringDiagnostics);
-    WarnOfComponentsWithoutSensor(document, snapshot.AuthoringDiagnostics);
+    WarnOfMisplacedSensorComponents(document, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())

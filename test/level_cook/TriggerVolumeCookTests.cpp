@@ -22,6 +22,7 @@
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
 #include <physics/components/SensorFilter.h>
 #include <project/CookProfile.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -93,6 +94,14 @@ protected:
         Doc.GetScene().RefreshDerivedTransforms();
         return CollectLevelCookInput(Doc, Root, 16.0, Logging, nullptr, {},
                                      DocumentCookOptions{ .Profile = &Profile }, error);
+    }
+
+    std::ptrdiff_t WarningsOf(std::string_view rule)
+    {
+        std::string error;
+        const std::optional<DocumentCookInput> input = Cook(&error);
+        EXPECT_TRUE(input.has_value()) << error;
+        return input ? std::ranges::count(input->Snapshot().AuthoringDiagnostics, rule, &CookDiagnostic::Rule) : -1;
     }
 
     // The cooked entity carrying `entity`'s persistent identity.
@@ -200,16 +209,19 @@ TEST_F(TriggerVolumeCookTest, ASensorFilterOnSomethingSolidIsWarnedOfByName)
     const EntityId crate = Doc.GetScene().CreateEntity(Vec3d::Zero());
     Entities().AddComponent(crate, Collider{});
     Entities().AddComponent(crate, SensorFilter{});
-    const auto warnings = [&] {
-        const std::optional<DocumentCookInput> input = Cook();
-        EXPECT_TRUE(input.has_value());
-        return std::ranges::count_if(input->Snapshot().AuthoringDiagnostics, [](const CookDiagnostic& diagnostic) {
-            return diagnostic.Rule == "sensor.missing" && diagnostic.Message.contains("sensor filter");
-        });
-    };
-    EXPECT_EQ(warnings(), 1);
+    EXPECT_EQ(WarningsOf("sensor.missing"), 1);
     Entities().TryGet<Collider>(crate)->IsTrigger = true;
-    EXPECT_EQ(warnings(), 0);
+    EXPECT_EQ(WarningsOf("sensor.missing"), 0);
+}
+
+TEST_F(TriggerVolumeCookTest, ASensorFilterOnAFluidIsWarnedOf)
+{
+    const EntityId pool = Doc.GetScene().CreateEntity(Vec3d::Zero());
+    Entities().AddComponent(pool, Collider{ .IsTrigger = true });
+    Entities().AddComponent(pool, FluidVolume{});
+    EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 0);
+    Entities().AddComponent(pool, SensorFilter{});
+    EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 1);
 }
 
 TEST_F(TriggerVolumeCookTest, AVolumeThatIsNotABoxRefusesTheCookByName)

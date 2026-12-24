@@ -51,7 +51,9 @@ left out. A tag names itself and every tag beneath it.
 ```
 
 What the filter keeps out is not inside for any reader of `SensorOverlaps`: it gets no
-event, a fluid does not lift it, and `trigger.interact` does not find the sensor. The
+event, and `trigger.interact` does not find the sensor. Keep a filter off a fluid volume,
+which the cook warns of: a body it keeps out does not float, but swimming, the camera and
+ripples ask where a point is (`QueryFluidAt`), not who is inside, and pay it no heed. The
 entity's own tags are asked, and an entity without a `GameplayTagContainer` carries none.
 They are asked at each sample, so an occupant that gains or loses a tag while inside exits
 or enters at the next one. A filter naming a tag the content does not declare refuses the
@@ -67,8 +69,9 @@ suits one volume that does different things for different occupants on Enter.
 a body can touch at all, is fixed when the body is built, and is for physical kinds. A tag
 is what an entity is or is going through now, and can change.
 
-Changing a filter in a level leaves old saves with who was inside before: whoever the new
-filter keeps out exits once when such a save loads.
+A save keeps who was inside. Load one from before a filter was added, and whoever the filter
+now keeps out exits, so a counter whose conditions the filter replaced goes down once for
+someone it never counted.
 
 ## What left while nothing was checking
 

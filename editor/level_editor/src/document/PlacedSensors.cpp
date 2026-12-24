@@ -6,6 +6,7 @@
 #include "VolumeSensorCook.h"
 
 #include <assets/cook/CookDiagnostic.h>
+#include <physics/components/FluidVolume.h>
 #include <physics/components/SensorFilter.h>
 #include <spatial/acoustic/AcousticEdge.h>
 #include <spatial/acoustic/AcousticRoom.h>
@@ -34,6 +35,20 @@ void WarnOf(const EditorDocument& document, std::string_view name, std::vector<C
                                                        name, EntityLabel(document, entity)) });
     });
 }
+
+void WarnOfFilteredFluids(const EditorDocument& document, std::vector<CookDiagnostic>& diagnostics)
+{
+    ForEachPlacedComponent<SensorFilter>(document, [&](EntityId entity, const SensorFilter&, const Transform3f&) {
+        if (document.GetRegistry().Components.TryGetIfRegistered<FluidVolume>(entity) == nullptr)
+            return;
+        diagnostics.push_back({ .Severity = CookDiagnosticSeverity::Warning,
+                                .Rule = "sensor.filtered_fluid",
+                                .Message = std::format("the sensor filter on the fluid '{}' only stops what it keeps out "
+                                                       "from floating: characters still swim in it, and the camera is "
+                                                       "still under it",
+                                                       EntityLabel(document, entity)) });
+    });
+}
 } // namespace
 
 std::optional<Collider> SensorInGame(const EditorDocument& document, EntityId entity)
@@ -50,9 +65,10 @@ std::optional<Collider> SensorInGame(const EditorDocument& document, EntityId en
     return collider != nullptr && collider->IsTrigger ? std::optional(*collider) : std::nullopt;
 }
 
-void WarnOfComponentsWithoutSensor(const EditorDocument& document, std::vector<CookDiagnostic>& diagnostics)
+void WarnOfMisplacedSensorComponents(const EditorDocument& document, std::vector<CookDiagnostic>& diagnostics)
 {
     WarnOf<AcousticRoom>(document, "acoustic room", diagnostics);
     WarnOf<AcousticEdge>(document, "acoustic edge", diagnostics);
     WarnOf<SensorFilter>(document, "sensor filter", diagnostics);
+    WarnOfFilteredFluids(document, diagnostics);
 }
