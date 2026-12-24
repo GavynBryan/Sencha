@@ -10,6 +10,7 @@
 #include <ecs/World.h>
 #include <logic/ResponseSet.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 
 #include <gtest/gtest.h>
 
@@ -50,7 +51,7 @@ protected:
         (void)scope.Declare(std::move(reach));
         ASSERT_TRUE(scope.Commit());
         // A sensor volume's: the entity, then its activator.
-        VerbSequenceStore::PortsFor(kResponsePorts, Names, kSensorEnterEvent, PortNames, Ports);
+        VerbSequenceStore::PortsFor(kResponsePorts, Names, kAuthoredEventName<SensorEntered>, PortNames, Ports);
         Vocabulary = VerbSequenceVocabulary{ .Verbs = FindVerbRegistry(Names),
                                              .Queries = FindAuthoredQueryRegistry(Names),
                                              .Ports = Ports,

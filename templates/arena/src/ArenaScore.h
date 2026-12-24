@@ -20,7 +20,7 @@ class World;
 struct FixedLogicContext;
 
 // The template's worked example of an authored API: one verb, the
-// scoreboard's queryable members, and one event. The score is replicated and
+// scoreboard's queryable members, and two events. The score is replicated and
 // written only by the simulation authority.
 
 enum class ArenaSide : std::uint8_t
@@ -51,6 +51,17 @@ ArenaScoreChangedEvent
     SENCHA_FIELD("amount")
     std::int64_t Amount = 0;
 
+    SENCHA_FIELD("instigator")
+    EntityId Instigator{};
+};
+
+// Asked for by hand, of everything in the level that answers it.
+struct SENCHA_EVENT("arena.award_requested")
+       SENCHA_EVENT_INSTIGATOR("instigator")
+       SENCHA_LABEL("Award requested")
+       SENCHA_CATEGORY("Arena")
+ArenaAwardRequestedEvent
+{
     SENCHA_FIELD("instigator")
     EntityId Instigator{};
 };

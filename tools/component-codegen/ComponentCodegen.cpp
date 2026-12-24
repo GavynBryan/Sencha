@@ -253,6 +253,7 @@ struct EventFacts
     std::string Type;            // qualified
     std::string Identity;
     std::string Source;          // as annotated
+    std::string Instigator;      // the key of the field that is who is responsible
     std::string Label;
     std::string Description;
     std::string Category;
@@ -390,6 +391,7 @@ public:
             else if (text == "sencha.record")                     isRecord = true;
             else if (Split(text, "sencha.event=", value))         { event.Identity = value; isEvent = true; }
             else if (Split(text, "sencha.event_source=", value))  { event.Source = value; eventOnly = true; }
+            else if (Split(text, "sencha.event_instigator=", value)) { event.Instigator = value; eventOnly = true; }
             else if (Split(text, "sencha.label=", value))         { event.Label = value; presented = true; }
             else if (Split(text, "sencha.description=", value))   { event.Description = value; presented = true; }
             else if (Split(text, "sencha.category=", value))      { event.Category = value; eventOnly = true; }
@@ -690,6 +692,14 @@ private:
         if (event.Identity.empty())
             Error(record->getLocation(), "SENCHA_EVENT on '" + event.Type + "' has no name");
         event.Fields = CollectMembers(record, "event '" + event.Identity + "'", /*recordMembers=*/false);
+        const auto isInstigator = [&](const EventFieldFacts& field) {
+            return field.Name == event.Instigator && field.Type == "EntityId";
+        };
+        if (!event.Instigator.empty() && std::none_of(event.Fields.begin(), event.Fields.end(), isInstigator))
+        {
+            Error(record->getLocation(), "event '" + event.Identity + "': SENCHA_EVENT_INSTIGATOR(\"" + event.Instigator
+                                             + "\") names no EntityId field of it");
+        }
         Events.push_back(std::move(event));
     }
 
@@ -749,8 +759,7 @@ private:
     static bool ReadRecordMemberAnnotation(llvm::StringRef text, EventFieldFacts& out, MemberMarks& marks)
     {
         std::string value;
-        if (Split(text, "sencha.tooltip=", value))           out.Tooltip = value;
-        else if (Split(text, "sencha.units=", value))        out.Units = value;
+        if (Split(text, "sencha.units=", value))             out.Units = value;
         else if (Split(text, "sencha.widget=", value))       out.Widget = value;
         else if (Split(text, "sencha.min=", value))          { out.Min = value; ++marks.Bounds; }
         else if (Split(text, "sencha.max=", value))          { out.Max = value; ++marks.Bounds; }
@@ -819,8 +828,8 @@ private:
             && arguments[0].getKind() == clang::TemplateArgument::Type && IsTextLeaf(arguments[0].getAsType());
     }
 
-    // An event's members take a key and a label; a record's and a data type's take
-    // what a schema field can say as well.
+    // An event's members take a key, a label and a tooltip; a record's and a data
+    // type's take what a schema field can say as well.
     std::vector<EventFieldFacts> CollectMembers(const clang::CXXRecordDecl* record, const std::string& owner,
                                                 bool recordMembers)
     {
@@ -839,6 +848,7 @@ private:
                 std::string value;
                 if (Split(text, "sencha.field=", value))       { out.Name = value; marks.Tagged = true; }
                 else if (Split(text, "sencha.label=", value))  out.Label = value;
+                else if (Split(text, "sencha.tooltip=", value)) out.Tooltip = value;
                 else if (recordMembers && ReadRecordMemberAnnotation(text, out, marks))
                     continue;
                 else if (recordMembers)
@@ -850,7 +860,7 @@ private:
                 {
                     Error(field->getLocation(),
                           "annotation '" + text.str() + "' does not apply to the members of " + owner
-                              + "; a member takes SENCHA_FIELD and SENCHA_LABEL");
+                              + "; a member takes SENCHA_FIELD, SENCHA_LABEL and SENCHA_TOOLTIP");
                 }
             }
             if (!marks.Tagged)
@@ -2046,15 +2056,23 @@ void EmitMemberAsserts(std::ostream& out, const std::vector<EventFieldFacts>& me
     }
 }
 
+// Leaves the block open for what else a member says.
+void OpenMemberSchema(std::ostream& out, const EventFieldFacts& field)
+{
+    out << "        {\n"
+        << "            DataFieldSchema member;\n"
+        << "            member.Key = " << Literal(field.Name) << ";\n";
+    if (!field.Label.empty())
+        out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
+    if (!field.Tooltip.empty())
+        out << "            member.Summary = " << Literal(field.Tooltip) << ";\n";
+}
+
 void EmitMemberSchemas(std::ostream& out, const std::vector<EventFieldFacts>& members, const std::string& parent)
 {
     for (const EventFieldFacts& field : members)
     {
-        out << "        {\n"
-            << "            DataFieldSchema member;\n"
-            << "            member.Key = " << Literal(field.Name) << ";\n";
-        if (!field.Label.empty())
-            out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
+        OpenMemberSchema(out, field);
         out << "            AuthoredValueTraits<" << field.Type << ">::Describe(member);\n"
             << "            " << parent << ".Children.push_back(std::move(member));\n"
             << "        }\n";
@@ -2157,13 +2175,7 @@ void EmitRecordMemberSchema(std::ostream& out, const EventFieldFacts& field)
             << "        }\n";
         return;
     }
-    out << "        {\n"
-        << "            DataFieldSchema member;\n"
-        << "            member.Key = " << Literal(field.Name) << ";\n";
-    if (!field.Label.empty())
-        out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
-    if (!field.Tooltip.empty())
-        out << "            member.Summary = " << Literal(field.Tooltip) << ";\n";
+    OpenMemberSchema(out, field);
     if (!field.Units.empty())
         out << "            member.Units = " << Literal(field.Units) << ";\n";
     out << "            AuthoredValueTraits<" << field.Type << ">::Describe(member);\n";
@@ -2289,6 +2301,8 @@ void EmitEvent(std::ostream& out, const EventFacts& event, const std::string& lo
         out << "        definition.SourceComponent = AuthoredComponentIdentity<" << event.Source
             << ">();\n";
     }
+    if (!event.Instigator.empty())
+        out << "        definition.Instigator = " << Literal(event.Instigator) << ";\n";
     EmitMemberSchemas(out, event.Fields, "definition.Payload");
     out << "        return definition;\n    }\n";
 

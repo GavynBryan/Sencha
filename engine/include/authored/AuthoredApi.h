@@ -103,6 +103,12 @@ void DeclareAuthoredApi(VerbRegistrationScope* verbs, AuthoredQueryRegistrationS
     }
 }
 
+template<HasAuthoredEventDefinition E>
+void DeclareAuthoredEvent(AuthoredEventRegistrationScope& events)
+{
+    (void)events.Declare(AuthoredApiDefinition<E>::DescribeEvent());
+}
+
 // One provider's declarations into all three catalogs, committed together.
 // A World without catalogs takes nothing, and Commit returns false.
 class AuthoredVocabularyScope
@@ -129,14 +135,14 @@ public:
                        AuthoredApiDefinition<T>::FieldQueries);
         }
         if constexpr (HasAuthoredEventDefinition<T>)
-            DeclareEvent(AuthoredApiDefinition<T>::DescribeEvent());
+            if (Events)
+                DeclareAuthoredEvent<T>(*Events);
     }
 
     [[nodiscard]] bool Commit();
 
 private:
     void DeclareQuery(AuthoredQueryDefinition definition);
-    void DeclareEvent(AuthoredEventDefinition definition);
 
     std::optional<VerbRegistrationScope> Verbs;
     std::optional<AuthoredQueryRegistrationScope> Queries;

@@ -16,8 +16,8 @@ dispatch and tracing (`VerbDispatcher.h`, `VerbInvocation.h`, `VerbTrace.h`),
 the runtime and editor lifecycle (`app/EngineVerbs.h`, `WorldVocabulary.h`,
 Kyusu documents, Shoji's `VocabularyCatalog`), the shell proof
 (`ui/UiVerbBindings.h`, `app/ShellVerbs.h`, `engine/assets/data/shell.bindings.sdata`),
-and the relay proof (`logic/VerbRelay.h`, `VerbRelayBindingStore.h`,
-`VerbRelaySystem.h`, the arena template's `arena.award_score`). Type names
+and a relay proof, since removed: a response does what a relay did
+(`docs/gameplay/responses.md`). Type names
 below that were proposals are now the shipped names; the prose is kept as the
 design record. A review of the first landing corrected six contracts before any
 second consumer built on them: an entity constant compiles to its persistent
