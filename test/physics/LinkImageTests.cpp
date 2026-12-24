@@ -240,6 +240,36 @@ TEST(LinkImage, WhoWalksIntoItPushesTheBodyBackThroughTheLink)
               << 100.0f * worstDifference << " % less or more than in a room\n";
 }
 
+// Thrown at one who stands before the hall's door, from the room.
+TEST(LinkImage, WhatFliesOutOfADoorStrikesByItsMass)
+{
+    constexpr float kThrown = 10.0f;
+    constexpr float kMass = 60.0f;
+    const float shared = kThrown * kMass / (kMass + kBody.Mass);
+    const float middle = kStand - LinkedRooms::kOpeningHalfExtent;
+    float worst = 0.0f;
+    for (const float degrees : kTurns)
+    {
+        SCOPED_TRACE(degrees);
+        Walkers rooms(WallsTurned(degrees));
+        rooms.AddFloors();
+        const EntityId crate = rooms.Add({ .Side = In::Room, .At = Vec3d(0.0f, middle, -2.0f),
+                                           .Velocity = Vec3d(0.0f, 0.0f, kThrown), .Half = kCrateHalf, .Mass = kMass });
+        const EntityId struck = rooms.Walker(In::Hall, Vec3d(0.0f, middle, -0.8f));
+        for (int tick = 0; tick < 60 && rooms.Physics.CharacterBlows().empty(); ++tick)
+            rooms.StepStanding(struck);
+        ASSERT_EQ(rooms.Physics.CharacterBlows().size(), 1u);
+        EXPECT_EQ(rooms.Physics.CharacterBlows()[0].Body, crate);
+        EXPECT_TRUE(rooms.IsInTheRoom(crate)) << "it strikes with the half that is through";
+        const Vec3d expected = rooms.Faces.HallRotation.RotateVector(Vec3d(0.0f, 0.0f, -shared));
+        const Vec3d gained = std::as_const(rooms.Runtime.Entities()).TryGet<KinematicState>(struck)->Velocity;
+        worst = std::max({ worst, Vec3d::Distance(Vec3d(gained.X, 0.0f, gained.Z), expected),
+                           Vec3d::Distance(rooms.VelocityInTheHall(crate), expected) });
+    }
+    EXPECT_LT(worst, 0.05f * shared);
+    std::cout << "[ measured ] at most " << worst << " m/s from what their masses give\n";
+}
+
 namespace
 {
 constexpr float kStickingUp = 0.3f;

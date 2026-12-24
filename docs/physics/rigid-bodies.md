@@ -640,6 +640,45 @@ pinned core, on a machine busy with builds; the slowest were 1.8 times as long.
 `docs/physics/benchmarks/link-contacts.json` is one run of `BodyCrossingBench.Generate` (`docs/zone/links.md`,
 "Bodies").
 
+## Blows on a character
+
+A body that moves into a character and the character exchange momentum as two objects of their masses do, without bounce
+(`engine/src/physics/CharacterBlows.h`). A thrown can hardly moves anyone and stops; a car takes them along.
+
+`CharacterMover::Move` looks before it moves for each body near the capsule that reaches it within the tick, and settles
+the blow there and then. The body is slowed, and the character sets off with the rest as part of its own velocity. So
+the move that follows meets a body that already has the speed the two share, and locomotion wears the knock off as it
+does any speed.
+
+- **Only what the body brings.** What a character walks into is a push, as before, within
+  `CharacterController::PushStrength`. Both are measured from what the character stands on, so a lift or a cart drives
+  it into a crate with more than its own strength.
+- **What the character stands on** carries it and strikes no blow. Anything else that meets its feet does.
+- **One that cannot give way** takes the part of the blow that it can. The ground under it and a wall behind it hold it,
+  by the contacts of its last move, and `SlideAlongPlanes` gives what they leave. So a crate that lands on a head stops
+  there. The blow takes in what gravity adds in the next step, so a crate that rests on a head does not sink in, and a
+  lift can take both up.
+- **Overlap.** A body can be some way inside the capsule when the character looks, as a step does not stop bodies at
+  characters. The two are moved apart by mass as well, or the body alone where another is on the character's far side.
+  It goes back the way it came in the last step, so it is not put into anything. Its entity's transform shows that after
+  the next step.
+- **Through a link** it is the same blow. `BodyAsMet` turns what is asked of an image, and what is done to it, to the
+  body.
+- **A character with a time of its own** is struck in the world's time (`CharacterMoveRequest::TimeScale`). What goes on
+  pushing it after the blow does so at the wrong speed (`docs/deferred.md`, "Bodies that go on pushing a dilated
+  character").
+
+`PhysicsWorld::CharacterBlows` lists who was struck, by what, where and with what impulse, until the next step. One that
+rests or leans on a character gives a small one each tick. The engine makes no damage of it.
+
+**Cost.** A character looks for moving bodies once more in a move, which adds 0.03 microseconds with none near and about
+0.55 with one against it; a move costs 0.5 to 0.9 without. With every body asleep it does not look. Medians of 200
+characters, optimized, on one pinned core.
+
+**Limits.** A blow is settled in the tick in which the two would meet, so a fast body stops up to 10 cm short of one who
+cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
+looked for once a tick.
+
 ## Images through a link
 
 A character and a query look for bodies in one place, so a body that reaches behind its opening has an image where the
@@ -668,8 +707,8 @@ A hit on an image names the body's entity and surface. The place and the normal 
 `RaycastHit::SticksOutOf` names the end of the link it sticks out of, for whoever then has to find the body.
 
 **Pushing it.** An image has no velocity and never wakes. `LinkImageContacts`, a listener on the character, answers for
-it: the character feels the body's velocity turned through the link, so it rides the body and is pushed by it, and its
-push and its weight go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
+it: the character feels the body's velocity turned through the link, so it rides the body, and its push and its weight
+go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
 within the character's strength, once for each part it touches in a move.
 
 **Capacity.** An image is one of the backend's `MaxBodies`. With none left the body has no image, so characters and

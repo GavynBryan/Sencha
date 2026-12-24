@@ -1,5 +1,6 @@
 #include <render/decal_marks/DecalMarkDefinition.h>
 
+#include <assets/data/DataAssetCache.h>
 #include <core/hash/SplitMix64.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
 #include <math/geometry/3d/UnitOr.h>
@@ -39,27 +40,30 @@ std::string DecalMarkDefinition::Finish(DecalMarkDefinition& mark)
 
 DecalBox DecalBoxOfMark(const DecalMarkDefinition& mark, const DecalMarkPlace& place)
 {
-    std::uint64_t draws = place.Seed;
-    const float picture = SplitMix64Unit(draws);
-    const float size = std::lerp(mark.SmallestSize, mark.LargestSize, SplitMix64Unit(draws)) * place.Scale;
-    const float roll = ToRadians(mark.RollDegrees) * (2.0f * SplitMix64Unit(draws) - 1.0f);
+    std::uint64_t random = place.Seed;
+    const float picture = SplitMix64Unit(random);
+    const float size = std::lerp(mark.SmallestSize, mark.LargestSize, SplitMix64Unit(random)) * place.Scale;
+    const float roll = ToRadians(mark.RollDegrees) * (2.0f * SplitMix64Unit(random) - 1.0f);
     return { .Center = place.Point,
              .Rotation = Quatf::FromAxisAngle(place.Normal, roll) * UprightOnSurface(place.Normal),
              .Size = Vec3d(size, size, mark.Depth),
              .Picture = PictureInGrid(mark, picture) };
 }
 
-DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, const DecalMarkDefinition& mark,
-                               const DecalMarkPlace& place)
+DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
+                               std::string_view path, const DecalMarkPlace& place)
 {
-    MaterialCacheHandle handle = materials.AcquireOwned(mark.Material);
+    const auto* mark = definitions.TryGet<DecalMarkDefinition>(definitions.Find(path), kDecalMarkType);
+    if (mark == nullptr)
+        return DecalMarkAnswer::NotAMark;
+    MaterialCacheHandle handle = materials.AcquireOwned(mark->Material);
     const Material* material = materials.Get(handle.GetToken());
     if (material == nullptr || material->AlphaMode != MaterialAlphaMode::Decal)
         return DecalMarkAnswer::NotADecalMaterial;
     const bool waits = marks.Leave({ .Material = std::move(handle),
-                                     .Box = DecalBoxOfMark(mark, place),
+                                     .Box = DecalBoxOfMark(*mark, place),
                                      .Target = place.Target,
-                                     .LifetimeSeconds = mark.LifetimeSeconds,
-                                     .FadeSeconds = mark.FadeSeconds });
+                                     .LifetimeSeconds = mark->LifetimeSeconds,
+                                     .FadeSeconds = mark->FadeSeconds });
     return waits ? DecalMarkAnswer::Queued : DecalMarkAnswer::TooManyWaiting;
 }

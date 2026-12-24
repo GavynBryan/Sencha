@@ -39,8 +39,7 @@ ApertureFrameFault CheckApertureFrame(const Transform3f& world, Vec2d halfExtent
         return ApertureFrameFault::DegenerateRotation;
     if (!IsRigidMapping(world))
         return ApertureFrameFault::ScaleNotUnit;
-    if (!std::isfinite(halfExtents.X) || !std::isfinite(halfExtents.Y) || !(halfExtents.X > 0.0f)
-        || !(halfExtents.Y > 0.0f))
+    if (!IsFinite(halfExtents) || !(halfExtents.X > 0.0f) || !(halfExtents.Y > 0.0f))
         return ApertureFrameFault::InvalidExtents;
     return ApertureFrameFault::None;
 }
@@ -65,8 +64,8 @@ bool IsValidApertureFrame(const ApertureFrame& frame)
     };
     return IsFinite(frame.Origin) && unit(frame.Normal) && unit(frame.Right) && unit(frame.Up)
         && std::abs(frame.Normal.Dot(frame.Right)) <= tolerance && std::abs(frame.Normal.Dot(frame.Up)) <= tolerance
-        && std::abs(frame.Right.Dot(frame.Up)) <= tolerance && std::isfinite(frame.HalfExtents.X)
-        && std::isfinite(frame.HalfExtents.Y) && frame.HalfExtents.X > 0.0f && frame.HalfExtents.Y > 0.0f;
+        && std::abs(frame.Right.Dot(frame.Up)) <= tolerance && IsFinite(frame.HalfExtents)
+        && frame.HalfExtents.X > 0.0f && frame.HalfExtents.Y > 0.0f;
 }
 
 bool ApertureExtentsMatch(const Vec2d& a, const Vec2d& b)

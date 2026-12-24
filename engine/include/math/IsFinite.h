@@ -5,6 +5,11 @@
 
 #include <cmath>
 
+[[nodiscard]] inline bool IsFinite(const Vec2d& value)
+{
+    return std::isfinite(value.X) && std::isfinite(value.Y);
+}
+
 [[nodiscard]] inline bool IsFinite(const Vec3d& value)
 {
     return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z);
