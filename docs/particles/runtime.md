@@ -634,9 +634,11 @@ both. Which contacts leave one is the rule above: those of the particles
 the effect is one that leaves the mark. Both go through one function
 (`EmitterStep::AdmitContact`), which counts each against a limit of its own.
 
-The mark lies on what the ray struck and on nothing else, so a crate's stays on
-the crate. Its picture, size and roll come from the particle's seed, and its
-size is multiplied by the instance's scale.
+The mark lies on the thing the ray struck, so a crate's stays on the crate. Where
+the ray names no thing that is drawn, as with a level's own collision, it lies on
+what stands still at that point. Its picture, size and roll come from the
+particle's seed, so a particle that strikes twice leaves the same picture twice,
+and its size is multiplied by the instance's scale.
 
 The step only notes a mark (`ParticleRuntime::ContactMarks`). `ParticleSystem`
 hands them to `LeaveDecalMark` on the frame thread right after the step, in the
@@ -645,12 +647,12 @@ any number of workers leaves the same marks in the same order.
 
 | Bound | Default | Past it |
 |---|---|---|
-| contact marks per update | 32, `particles.max_contact_marks`, live: half of what may land in a frame | refused and counted (`RefusedContactMarks`), logged once at each end of a streak |
+| contact marks per update | 32, `particles.max_contact_marks`, live: most are one piece, of the 64 that may land in a frame | refused and counted (`RefusedContactMarks`), logged once at each end of a streak |
 | the limits all marks share | `docs/renderer/constraints.md`, "Marks" | a particle's mark is `Optional` there: it takes room only from other particles' marks and gives its own to any other, so no burst costs a weapon its holes |
 
 A mark that is not loaded, is not a `decal.mark` or wears a material that is not
-a decal's is not left, and the log says which and why, once. A host without
-`DecalMarks`, such as a server or Hoshi's preview, leaves none.
+a decal's is not left, and the log names the first such mark and why, once a
+streak. A host without `DecalMarks`, such as a server or Hoshi's preview, leaves none.
 
 ## Through a link
 

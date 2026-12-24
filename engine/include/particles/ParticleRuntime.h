@@ -63,7 +63,7 @@ struct ParticleSettings
     std::uint32_t MaxCollisionRays = 1024;
     // Contact effects one update may request.
     std::uint32_t MaxContactEffects = 32;
-    // Contact marks one update may leave: half of what may land in a frame (kMostNewDecalPieces).
+    // Contact marks one update may leave. Most are one piece, of the kMostNewDecalPieces (64) that may land in a frame.
     std::uint32_t MaxContactMarks = 32;
     // Lets an anchored instance whose policy says so pause while it cannot be seen.
     bool PauseUnseen = true;
@@ -507,9 +507,9 @@ private:
         std::uint64_t Version = 0;
         std::uint32_t Users = 0;
         std::uint32_t Serial = 0;
-        // Each emitter's contact effect, resolved when the slot takes its definition.
-        std::array<DataAssetHandle, kMaxParticleEmitters> ContactEffects{};
-        std::array<DataAssetHandle, kMaxParticleEmitters> ContactMarks{};
+        // Each emitter's contact effect and mark, resolved when the slot takes its definition.
+        std::array<DataAssetHandle, kMaxParticleEmitters> ContactEffectAssets{};
+        std::array<DataAssetHandle, kMaxParticleEmitters> ContactMarkAssets{};
     };
 
     // A relocation noted this frame, which Advance consumes.

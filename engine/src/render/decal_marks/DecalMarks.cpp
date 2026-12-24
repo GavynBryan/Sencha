@@ -110,9 +110,9 @@ void DecalMarks::RemoveMarksPastTheirTime(const MarkSurroundings& around)
     });
 }
 
-bool DecalMarks::GivesWayTo(const Mark& mark, const Mark& landing)
+bool DecalMarks::GivesWayTo(const Mark& mark, DecalMarkPriority landing)
 {
-    return landing.Priority == DecalMarkPriority::Wanted || mark.Priority == DecalMarkPriority::Optional;
+    return landing == DecalMarkPriority::Wanted || mark.Priority == DecalMarkPriority::Optional;
 }
 
 template <typename Predicate>
@@ -124,12 +124,12 @@ std::deque<DecalMarks::Mark>::iterator DecalMarks::FirstToMakeRoom(Predicate&& i
     return optional != Marks.end() ? optional : std::ranges::find_if(Marks, isAmong);
 }
 
-bool DecalMarks::CanMakeRoomFor(const Mark& landing) const
+bool DecalMarks::CanMakeRoomFor(std::size_t pieces, DecalMarkPriority landing) const
 {
     std::size_t staying = 0;
     for (const Mark& mark : Marks)
         staying += GivesWayTo(mark, landing) ? 0 : mark.Pieces.size();
-    return staying + landing.Pieces.size() <= MostLivingPieces();
+    return staying + pieces <= MostLivingPieces();
 }
 
 void DecalMarks::MakeRoomFor(std::size_t pieces)
@@ -154,18 +154,23 @@ bool DecalMarks::LieOverOneAnother(const Mark& one, const Mark& other)
     });
 }
 
+std::size_t DecalMarks::MostInPile() const
+{
+    return std::max(MaxOverlap, 1u);
+}
+
 bool DecalMarks::CanMakeRoomInPile(const Mark& landing) const
 {
     const auto staying = std::ranges::count_if(
-        Marks, [&](const Mark& mark) { return !GivesWayTo(mark, landing) && LieOverOneAnother(landing, mark); });
-    return staying == 0 || static_cast<std::size_t>(staying) < MaxOverlap;
+        Marks, [&](const Mark& mark) { return !GivesWayTo(mark, landing.Priority) && LieOverOneAnother(landing, mark); });
+    return static_cast<std::size_t>(staying) < MostInPile();
 }
 
 void DecalMarks::MakeRoomInPile(const Mark& landing)
 {
     const auto isInPile = [&](const Mark& mark) { return LieOverOneAnother(landing, mark); };
     auto under = static_cast<std::size_t>(std::ranges::count_if(Marks, isInPile));
-    for (; under > 0 && under + 1 > MaxOverlap; --under)
+    for (; under >= MostInPile(); --under)
     {
         const auto mark = FirstToMakeRoom(isInPile);
         GiveUpSlotsOf(*mark, Clock);
@@ -210,6 +215,12 @@ void DecalMarks::LandWaiting(const MarkSurroundings& around)
     std::size_t handled = 0;
     for (; handled < landing.size(); ++handled)
     {
+        const bool isWorthCutting = CanMakeRoomFor(1, landing[handled].Priority);
+        if (!isWorthCutting)
+        {
+            ++Stats.WentForRoom;
+            continue;
+        }
         CutMark cut = cutOut(landing[handled], targets[handled]);
         if (Writes.size() + cut.Pieces.size() > pieceBudget)
             break;
@@ -266,7 +277,7 @@ void DecalMarks::Land(DecalMarkRequest& request, CutMark cut)
                .FadeSeconds = request.FadeSeconds,
                .Priority = request.Priority,
                .Pieces = std::move(cut.Pieces) };
-    if (!CanMakeRoomFor(mark))
+    if (!CanMakeRoomFor(mark.Pieces.size(), mark.Priority))
     {
         ++Stats.WentForRoom;
         return;

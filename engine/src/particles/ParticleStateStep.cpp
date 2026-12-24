@@ -958,13 +958,13 @@ ParticleStepContacts ParticleRuntime::ContactsOf(const ParticleEffectInstance& i
              .Filter = { .IncludeTriggers = false, .IncludeCharacters = collision.HitsCharacters },
              .Rays = collision.MaxRays > 0 ? std::min(rays, collision.MaxRays) : rays,
              .InstanceSeed = instance.Seed,
-             .Effect = slot.ContactEffects[emitter],
-             .EffectUnresolved = !collision.ContactEffect.empty() && !slot.ContactEffects[emitter].IsValid(),
+             .Effect = slot.ContactEffectAssets[emitter],
+             .EffectUnresolved = !collision.ContactEffect.empty() && !slot.ContactEffectAssets[emitter].IsValid(),
              .EffectDepth = static_cast<std::uint8_t>(instance.Depth + 1),
              .Effects = { .Most = tooDeep ? 0 : ContactEffectsLeft },
              .Requests = &Requests,
              .LeavesMark = !collision.ContactMark.empty(),
-             .Mark = slot.ContactMarks[emitter],
+             .Mark = slot.ContactMarkAssets[emitter],
              .Marks = { .Most = ContactMarksLeft },
              .MarksToLeave = &MarksToLeave };
 }

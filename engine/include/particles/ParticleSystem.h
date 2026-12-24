@@ -77,8 +77,8 @@ private:
     ParticleAnchoring Anchoring;
     std::optional<double> LastSeconds;
     std::array<RepeatedFailureLog, 8> Refusals;
-    // Emitters strike now and then, so one episode lasts until long after the last of them.
-    RepeatedFailureLog UnusableMarks{ 600 };
+    static constexpr std::uint32_t kFramesUntilUnusableMarksAreOver = 600; // emitters strike only now and then
+    RepeatedFailureLog UnusableMarks{ kFramesUntilUnusableMarksAreOver };
     std::vector<ParticleViewer> Viewers;
     LinkedViewSelection LinkedViews;
 };

@@ -64,20 +64,25 @@ struct ParticleTestContent
 
     DataAssetHandle AddFixture(std::string_view name) { return AddEffectOf("test/fixtures/content/assets", name); }
 
+    // The authored `data` of a data asset the repository ships.
+    static JsonValue ShippedData(const std::filesystem::path& file)
+    {
+        std::ifstream stream(std::filesystem::path(SENCHA_REPO_ROOT) / file);
+        const std::string text((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        const std::optional<JsonValue> document = JsonParse(text);
+        const JsonValue* data = document.has_value() ? document->Find("data") : nullptr;
+        EXPECT_NE(data, nullptr) << file;
+        return data != nullptr ? *data : JsonValue{};
+    }
+
     // An effect the repository ships, from its content root, resident under its asset path.
     DataAssetHandle AddEffectOf(std::string_view contentRoot, std::string_view name)
     {
-        const std::filesystem::path path =
-            std::filesystem::path(SENCHA_REPO_ROOT) / contentRoot / "effects" / (std::string(name) + ".sdata");
-        std::ifstream file(path);
-        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        const std::optional<JsonValue> document = JsonParse(text);
-        EXPECT_TRUE(document.has_value()) << path;
+        const JsonValue data = ShippedData(std::filesystem::path(contentRoot) / "effects" / (std::string(name) + ".sdata"));
         auto effect = std::make_shared<ParticleEffect>();
         std::vector<AssetRef> dependencies;
         std::string error;
-        EXPECT_TRUE(document.has_value() && CompileParticleEffect(*document->Find("data"), *effect, dependencies, error))
-            << name << ": " << error;
+        EXPECT_TRUE(CompileParticleEffect(data, *effect, dependencies, error)) << name << ": " << error;
         return Effects.Register(std::format("asset://effects/{}.sdata", name), std::string(kParticleEffectType),
                                 std::move(effect));
     }

@@ -5,6 +5,8 @@
 #include "ParticleTestContent.h"
 
 #include <app/GameContexts.h>
+#include <assets/data/DataType.h>
+#include <assets/material/MaterialLoader.h>
 #include <camera/PresentedFrame.h>
 #include <core/config/EngineConfig.h>
 #include <jobs/JobSystem.h>
@@ -18,6 +20,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <span>
@@ -235,17 +238,44 @@ TEST(ParticleContactMarks, ABurstOfThemCostsAWeaponNoneOfItsHoles)
     EXPECT_EQ(scene.Marks.LivingPieces(), 300u) << "sparks fill the room the holes leave";
 }
 
+namespace
+{
+// Resident under its asset path, its material a decal's and its textures there.
+DataAssetHandle AddMarkOfTheFpsTemplate(DataAssetCache& definitions, std::string_view file)
+{
+    const std::filesystem::path assets = "templates/fps/assets";
+    DecalMarkDefinition mark;
+    std::string error;
+    EXPECT_TRUE(ReadDataType(ParticleTestContent::ShippedData(assets / file), mark, error)) << file << ": " << error;
+
+    const auto fileOf = [&](std::string_view asset) {
+        constexpr std::string_view scheme = "asset://";
+        EXPECT_TRUE(asset.starts_with(scheme)) << file << " names '" << asset << "'";
+        return std::filesystem::path(SENCHA_REPO_ROOT) / assets / asset.substr(std::min(scheme.size(), asset.size()));
+    };
+    MaterialDescription material;
+    MaterialParseError problem;
+    EXPECT_TRUE(LoadMaterialFromFile(fileOf(mark.Material).string(), material, &problem)) << problem.Message;
+    EXPECT_EQ(material.AlphaMode, MaterialAlphaMode::Decal) << mark.Material;
+    for (const AssetRef& texture : { material.BaseColorTexture, material.NormalTexture })
+        EXPECT_TRUE(std::filesystem::is_regular_file(fileOf(texture.Path))) << mark.Material << " wears " << texture.Path;
+
+    return definitions.Register(std::format("asset://{}", file), std::string(kDecalMarkType),
+                                std::make_shared<const DecalMarkDefinition>(mark));
+}
+} // namespace
+
 TEST(ParticleContactMarks, TheFpsTemplatesSparksAndBloodLeaveTheirs)
 {
     struct Shipped
     {
         std::string_view Effect, Mark;
     };
-    for (const Shipped& shipped : { Shipped{ "bolt_impact", "asset://marks/scorch.sdata" },
-                                    Shipped{ "blood_spray", "asset://marks/blood.sdata" } })
+    for (const Shipped& shipped : { Shipped{ "bolt_impact", "marks/scorch.sdata" },
+                                    Shipped{ "blood_spray", "marks/blood.sdata" } })
     {
         SprayedWall sprayed;
-        sprayed.AddMark(std::string(shipped.Mark), "asset://hole.smat");
+        const DataAssetHandle shippedMark = AddMarkOfTheFpsTemplate(sprayed.Content.Effects, shipped.Mark);
         // Played off a floor, onto which its particles fall back.
         sprayed.Physics.AddBox(Vec3d(50.0f, -0.1f, 0.0f), Vec3d(10.0f, 0.2f, 10.0f));
         const DataAssetHandle effect = sprayed.Content.AddEffectOf("templates/fps/assets", shipped.Effect);
@@ -257,7 +287,7 @@ TEST(ParticleContactMarks, TheFpsTemplatesSparksAndBloodLeaveTheirs)
             sprayed.StepParticles(1.0 / 60.0);
             for (const ParticleContactMark& mark : sprayed.Particles.ContactMarks())
             {
-                EXPECT_EQ(mark.Mark, sprayed.Content.Effects.Find(shipped.Mark));
+                EXPECT_EQ(mark.Mark, shippedMark);
                 ++left;
             }
         }

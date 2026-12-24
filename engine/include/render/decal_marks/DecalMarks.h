@@ -130,15 +130,17 @@ private:
     };
 
     [[nodiscard]] static bool LieOverOneAnother(const Mark& one, const Mark& other);
-    [[nodiscard]] static bool GivesWayTo(const Mark& mark, const Mark& landing);
+    [[nodiscard]] static bool GivesWayTo(const Mark& mark, DecalMarkPriority landing);
     [[nodiscard]] static bool IsOutOfDate(const Piece& piece, const MarkSurroundings& around);
     [[nodiscard]] float OpacityOf(const Mark& mark) const;
     [[nodiscard]] std::uint32_t MostLivingPieces() const;
 
     void GiveUpSlotsOf(const Mark& mark, GpuFrameRetirement clock);
     void RemoveMarksPastTheirTime(const MarkSurroundings& around);
-    [[nodiscard]] bool CanMakeRoomFor(const Mark& landing) const;
+    [[nodiscard]] bool CanMakeRoomFor(std::size_t pieces, DecalMarkPriority landing) const;
+    [[nodiscard]] std::size_t MostInPile() const; // the landing one included, which no limit keeps out
     [[nodiscard]] bool CanMakeRoomInPile(const Mark& landing) const;
+    // Both remove whatever is first in line, so ask CanMakeRoom… whether that may be done for the landing one.
     void MakeRoomFor(std::size_t pieces);
     void MakeRoomInPile(const Mark& landing);
     // The first of those `isAmong` picks to make room: the oldest optional one, or the oldest where none is optional.

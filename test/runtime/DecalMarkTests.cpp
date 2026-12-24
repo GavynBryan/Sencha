@@ -416,6 +416,9 @@ TEST_P(DecalMarkLimits, OptionalOnesLiveOnlyInTheRoomWantedOnesLeave)
     EXPECT_EQ(scene.Marks.LastUpdate().WentForRoom, 1u);
     for (std::size_t wanted = 0; wanted < 10; ++wanted)
         EXPECT_TRUE(AnyIsAt(scene.Drawn(), OnWall(DecalMarkScene::Apart(wanted)))) << wanted;
+    ASSERT_TRUE(scene.Marks.Leave(scene.OptionalHoleAt(Vec3d(0.0f, 0.0f, 50.0f))));
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().FoundNothing, 0u) << "with no room for it, what it would lie on is not looked for";
 
     ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(newest)));
     scene.Frame();

@@ -540,18 +540,18 @@ std::uint32_t ParticleRuntime::BindEffect(DataAssetCache& effects, DataAssetHand
 
 void ParticleRuntime::ResolveContactAssets(DataAssetCache& effects, EffectSlot& slot) const
 {
-    slot.ContactEffects.fill({});
-    slot.ContactMarks.fill({});
+    slot.ContactEffectAssets.fill({});
+    slot.ContactMarkAssets.fill({});
     const std::size_t emitters = std::min(slot.Effect->Emitters.size(), kMaxParticleEmitters);
     for (std::size_t emitter = 0; emitter < emitters; ++emitter)
     {
         const ParticleCollisionDefinition& collision = slot.Effect->Emitters[emitter].Collision;
-        slot.ContactMarks[emitter] = effects.Find(collision.ContactMark);
+        slot.ContactMarkAssets[emitter] = effects.Find(collision.ContactMark);
         const DataAssetHandle handle = effects.Find(collision.ContactEffect);
         const ParticleEffect* played = effects.TryGet<ParticleEffect>(handle, kParticleEffectType);
         // A contact effect ends by itself, as anything vfx.emit plays must.
         if (played != nullptr && !played->Endless)
-            slot.ContactEffects[emitter] = handle;
+            slot.ContactEffectAssets[emitter] = handle;
     }
 }
 
