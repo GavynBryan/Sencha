@@ -25,6 +25,8 @@ namespace LinkRule
     inline constexpr std::string_view NoApertures = "partition.link.no_apertures";
     inline constexpr std::string_view ZoneUnknown = "partition.link.zone_unknown";
     inline constexpr std::string_view OutsideWorldScene = "partition.link.outside_world_scene";
+    // A link open both ways that stands whoever falls into an end in a floor on something else.
+    inline constexpr std::string_view ArrivesTilted = "partition.link.arrives_tilted";
 }
 
 // Whether each authored link is well formed against the apertures collected

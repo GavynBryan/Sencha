@@ -20,7 +20,7 @@ namespace
 constexpr int kCharacters = 256;
 constexpr int kAcross = 16;
 constexpr int kParts = 18;
-constexpr int kJoints = 62; // of the Praying Man's skeleton
+constexpr int kJoints = 62; // as many as a detailed character has
 
 // Two arms and two legs of joints on a spine, all moved by the clip that moves the chest.
 SkeletonData ManyJoints()

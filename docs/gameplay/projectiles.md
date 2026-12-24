@@ -23,7 +23,7 @@ when it is saved or cooked (`docs/editor/level-design.md`, "Play"). Its fields:
 
 | Field | Meaning |
 |---|---|
-| `speed`, `gravity_scale` | metres per second at launch; how much of the world's gravity bends its path (zero flies straight) |
+| `speed`, `gravity_scale` | metres per second at launch; how much of the world's gravity bends its path, towards the floor of whoever launched it (zero flies straight) |
 | `radius` | the sphere it sweeps along its path; zero sweeps a ray |
 | `lifetime` | seconds before it ends on its own |
 | `max_hits`, `passes_through` | how many entities it may strike, at most 16; an entity carrying the `passes_through` tag is struck and passed through while hits remain, anything else stops it |
@@ -95,6 +95,23 @@ focus that follows it, else the zone whose bounds hold the origin. It is marked
 `KeptWithZone`, which gives it a runtime persistent id ("Kept in a save"). One
 launched where no zone answers stays where it was built, unmarked.
 
+### Which way it falls
+
+A shot falls towards the floor of whoever fired it. One fired by a character whose up is not the World's is launched
+with a copy of its `GravityFrame` (`InheritGravityFrame`, `docs/physics/rigid-bodies.md`, "An entity's own gravity"),
+whether or not it is made to fall, since what it gives off falls by it too. One fired by anybody else, or by nobody, has
+none and falls as the World does, whatever its prefab was authored with.
+
+- **Fixed at launch.** Its launcher turning over afterwards bends no shot in the air. A link that carries gravity does
+  ("Through a world link").
+- **Rolled alike.** Its scatter and the way it is turned onto its path are worked out in its own frame, so a shot fired
+  from a wall is the floor's shot turned with the wall.
+- **Which side it starts on.** A muzzle ahead of its owner can be past an opening before they are, and one behind them
+  short of an opening they have come out of. Nothing carries the muzzle through: the shot starts in its owner's room,
+  behind the opening's plane, so its owner's gravity is the right one there. It then meets what is behind the opening:
+  for a door set flat on a solid wall that is the wall, which stops it at the muzzle (`docs/deferred.md`, "A muzzle on
+  the other side of an opening from its owner", which says what a cooked wall does).
+
 A projectile flies on the tick it is launched: the system runs after the ability
 pass, where most launches come from, and before attributes resolve, so what it
 strikes that tick is resolved that tick.
@@ -125,7 +142,8 @@ the opening, so a door set flat on a wall is open and its rim solid wherever the
 tick ends. Anything met before the aperture is met
 there. Otherwise the projectile is relocated through the link
 (`RelocateEntity`) at the fraction of the tick where its sphere's centre
-crossed: its velocity is turned by the relocation's own rule, its serial
+crossed: its velocity is turned by the relocation's own rule, its gravity with it
+where the link carries that, its serial
 advances so no machine draws it between the two apertures, and the rest of the
 tick flies on from the other aperture, meeting, striking and splashing there.
 One link a tick: past one, the rest of the tick flies on, but stops in front of
@@ -148,9 +166,19 @@ is stored, counted and logged. A link into a zone outside the
 Physics set, or a relocation that refuses (a component of the prefab refuses
 relocation), leaves the projectile to fly on as though the link were not there,
 into whatever is behind the aperture. A crossing is instant, so it takes no
-participation lease. Gravity is the World's (`docs/physics/rigid-bodies.md`, "The
-world's gravity"), not the physics world's, and stays world space, so a
-falling projectile falls the far side's way, within the chord of one tick.
+participation lease.
+
+What the link does to it is `RelocationThrough` (`zone/CrossingAdmission.h`), the same as for a character whose gravity
+goes along:
+
+| The link | A shot that falls to the World's floor | A shot fired from a wall |
+|---|---|---|
+| preserves gravity | goes on falling to the World's floor, and still has no frame | goes on falling towards that wall |
+| carries it | is given a frame there, and falls the turned way from then on | falls the turned way from then on |
+
+Through a link that carries gravity the whole arc is carried, the tick it crosses in included. Through one that
+preserves it, that tick bends the entry side's way, within the chord of one tick. A link that carries gravity and leaves
+the World's up where it was gives no frame. The strength is the World's, not the physics world's.
 
 A sphere's front can meet geometry the exit's set carried through the opening
 before its centre reaches the entry's plane, so its contact lies behind the exit's
@@ -224,6 +252,8 @@ other machine moves one or applies anything.
   mirrored entity's, so a client draws it at the same moment in the past as
   everything around it -- which is what makes a projectile meet a moving target
   on screen where it met it on the authority.
+- **Which way it falls.** Its `GravityFrame`, where it has one, replicates and is drawn with the pose it belongs to, as
+  a character's is (`docs/plans/networking.md`, section 7.5). Nothing on a client flies by it.
 - **The flight.** `ProjectileFlight` carries the instigator, mapped to the
   client's own entity, and the authority ticks it was launched and ended on. A
   client draws a mirrored projectile's meshes only while the tick it is
@@ -267,6 +297,8 @@ components its prefab does not author:
   landed credits it. Neither tick is saved: a loaded projectile's launch tick is
   the tick it is loaded on, and its end tick is zero while it flies.
 
+Its `GravityFrame`, where it has one, is saved as any entity's is, so it falls on the same way.
+
 A load spawns the prefab again a few frames after its zone, with the patch over
 its root, and on its first tick the authority resolves its definition, stamps
 its launch tick and marks it for replication again (`ProjectileSystem::Adopt`).
@@ -294,5 +326,6 @@ A flying projectile costs one shape sweep against the physics world and one
 capsule test per character per tick, plus a sweep per pass-through, plus one
 segment test per active link end, and a second sweep on a tick it crosses one. A launch
 builds a cached prefab package -- a decode of resident data, no file read -- and
-the prefab is resolved once. Capacity is a cvar; the default is 256
+the prefab is resolved once. Which way it falls is one component looked for each tick, and 16 bytes on a shot whose
+launcher does not fall as the World does or that a link turned. Capacity is a cvar; the default is 256
 (`kProjectileDefaultCapacity`).

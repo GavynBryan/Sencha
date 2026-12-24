@@ -33,6 +33,7 @@
 #include <projectile/ProjectileHit.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
@@ -294,7 +295,11 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (definition.Definition.Kept && KeepsLevelState(world))
         (void)KeepWithZone(world, root);
 
-    const Vec3d direction = ScatterInCone(launch.Direction.Normalized(), launch.SpreadDegrees, launch.Seed);
+    InheritGravityFrame(world, root, launch.Instigator);
+    const GravityFrame frame = GravityFrameOf(world, root);
+    const Vec3d directionInFrame =
+        ScatterInCone(WorldToFrame(frame, launch.Direction.Normalized()), launch.SpreadDegrees, launch.Seed);
+    const Vec3d direction = FrameToWorld(frame, directionInFrame);
     world.AddComponent<ProjectileFlight>(root, ProjectileFlight{ .Instigator = launch.Instigator,
                                                                  .LaunchTick = launch.Tick != 0 ? launch.Tick
                                                                                                 : LastTick + 1,
@@ -309,7 +314,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
                                 .Magnitude = launch.Magnitude,
                                 .SplashScale = launch.SplashScale,
                                 .Definition = *index });
-    PlaceSpawnedRoot(world, root, launch.Origin, FacingRotation(direction));
+    PlaceSpawnedRoot(world, root, launch.Origin, FrameToWorld(frame, FacingRotation(directionInFrame)));
     SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
@@ -346,10 +351,10 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             Scratch.push_back(view.Entity(i));
     });
-    const Vec3d gravity = WorldGravityOf(world).Acceleration();
+    const Gravity worldGravity = WorldGravityOf(world);
     for (const EntityId projectile : Scratch)
         if (world.IsAlive(projectile) && world.HasComponent<ProjectileMotion>(projectile))
-            Fly(projectile, ctx.Time, gravity);
+            Fly(projectile, ctx.Time, worldGravity);
 
     // Ended projectiles are kept long enough for their end to reach every peer,
     // hidden and inert, then go.
@@ -403,7 +408,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
     return true;
 }
 
-void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const Vec3d& worldGravity)
+void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const Gravity& worldGravity)
 {
     World& world = *Entities;
     if (const ProjectileFlight* loaded = std::as_const(world).TryGet<ProjectileFlight>(projectile);
@@ -436,7 +441,8 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const V
 
     const float dt = std::min(static_cast<float>(now.DeltaSeconds), state.Remaining);
     state.Remaining -= static_cast<float>(now.DeltaSeconds);
-    const Vec3d gravity = worldGravity * authored.GravityScale;
+    const Vec3d gravity =
+        GravityIn(worldGravity, GravityFrameOf(world, projectile)).Acceleration() * authored.GravityScale;
 
     // The tick's path is the chord of its arc: exact for a straight flight, and
     // within a tick's curvature of the arc for a falling one.
@@ -638,7 +644,8 @@ bool ProjectileSystem::CrossLink(EntityId projectile, ProjectileMotion& state, c
         return false;
     // The velocity the tick reached, so the relocation's own rule turns it.
     motion->Velocity = state.Velocity;
-    const RigidRelocation relocation{ .Mapping = through.Mapping, .TickFraction = std::clamp(fraction, 0.0f, 1.0f) };
+    RigidRelocation relocation = RelocationThrough(world, *link, through.Entered);
+    relocation.TickFraction = std::clamp(fraction, 0.0f, 1.0f);
     if (RelocateThroughLink(world, projectile, relocation, entered, admitted).Outcome != RelocationOutcome::Relocated)
         return false;
     state.Velocity = std::as_const(world).TryGet<ProjectileMotion>(projectile)->Velocity;

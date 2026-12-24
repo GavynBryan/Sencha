@@ -37,6 +37,7 @@ class ResponsesSystem;
 class World;
 struct FixedLogicContext;
 struct FixedSimTime;
+struct Gravity;
 struct WorldTransform;
 
 // A prefab's Projectile with its names resolved: what a flight reads every tick.
@@ -175,7 +176,7 @@ public:
     ProjectileSystem(World& world, const Services& services);
 
     // The authority's only. Builds the prefab in the instigator's partition,
-    // oriented along its path, and marks it for replication.
+    // oriented along its path, falling the way its instigator falls, and marks it for replication.
     EntityId Launch(const ProjectileLaunch& launch, ProjectileLaunchResult* result = nullptr);
     // The prefab a path names, or an invalid id when nothing resolves it.
     [[nodiscard]] AssetId PrefabOf(std::string_view path) const;
@@ -238,7 +239,7 @@ private:
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
-    void Fly(EntityId projectile, const FixedSimTime& now, const Vec3d& worldGravity);
+    void Fly(EntityId projectile, const FixedSimTime& now, const Gravity& worldGravity);
     // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`, or
     // on from the exit of the link it `crossed` this tick.
     Swept Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,

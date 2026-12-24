@@ -4,6 +4,7 @@
 #include "document/LinkCook.h"
 
 #include <zone/WorldConnectionComponents.h>
+#include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
@@ -62,7 +63,7 @@ struct LinkedWorld
         const std::vector<ZoneId> zones{ kRoom, kHall };
         std::vector<ContentRiskRecord> tilting;
         std::ranges::copy_if(JudgeAuthoredLinks(manifest, {}, Links, Apertures, zones), std::back_inserter(tilting),
-                             [](const ContentRiskRecord& record) { return record.RuleId == kArrivesTilted; });
+                             [](const ContentRiskRecord& record) { return record.RuleId == LinkRule::ArrivesTilted; });
         return tilting;
     }
 };

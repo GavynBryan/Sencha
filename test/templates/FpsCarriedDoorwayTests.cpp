@@ -7,6 +7,7 @@
 #include <controller/LookOrientation.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/MovementIntent.h>
+#include <projectile/ProjectileState.h>
 #include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationPose.h>
@@ -18,6 +19,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 // docs/zone/links.md, "Carrying gravity": in at an upright doorway and on along a wall, then back to the floor by a
@@ -95,12 +97,25 @@ namespace
         bool Leaning = false;
     };
 
+    // A shot of the test gun in the air, as one tick left it.
+    struct ShotInTheAir
+    {
+        EntityId Shot;
+        std::uint32_t Links = 0;
+        std::uint32_t ShooterLinks = 0;
+        Vec3d Position;
+        GravityFrame Frame;
+        GravityFrame ShootersFrame;
+    };
+
     struct CarriedProbe
     {
         Engine* Host = nullptr;
         // Goes round holding forward and nothing else, until this many links are behind it; zero plays the acts.
         std::uint32_t LinksToGoRound = 0;
+        bool HoldsTheTrigger = false;
         std::vector<Moment> Moments;
+        std::vector<std::vector<ShotInTheAir>> ShotsEachTick;
         std::vector<SeenFrame> Seen;
         Act Now = Act::StandAtFirst;
         int TicksInAct = 0;
@@ -167,14 +182,31 @@ namespace
                                 .Support = support,
                                 .Look = { look.Yaw, look.Pitch },
                                 .Wish = world.TryGet<MovementIntent>(pawn)->WishDir });
+            ShotsEachTick.push_back(ShotsIn(world, pawn, serial));
             if (serial == FrameAtSerial.size())
                 FrameAtSerial.push_back(GravityFrameOf(world, pawn));
             Play(serial);
         }
 
+        static std::vector<ShotInTheAir> ShotsIn(const World& world, EntityId shooter, std::uint32_t shooterLinks)
+        {
+            std::vector<ShotInTheAir> shots;
+            world.ForEachComponent<ProjectileMotion>([&](EntityId shot, const ProjectileMotion&) {
+                shots.push_back({ .Shot = shot,
+                                  .Links = RelocationSerialOf(world, shot),
+                                  .ShooterLinks = shooterLinks,
+                                  .Position = world.TryGet<LocalTransform>(shot)->Value.Position,
+                                  .Frame = GravityFrameOf(world, shot),
+                                  .ShootersFrame = GravityFrameOf(world, shooter) });
+            });
+            return shots;
+        }
+
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            Press(ctx.Input, Hands{ .Forward = WalksNow() && !Moments.empty(), .Jump = Now == Act::Jump && LinksToGoRound == 0 });
+            Press(ctx.Input, Hands{ .Forward = WalksNow() && !Moments.empty(),
+                                    .Jump = Now == Act::Jump && LinksToGoRound == 0,
+                                    .Fire = HoldsTheTrigger && !Moments.empty() });
             if (IsFinished() || ++Frames > 20000)
                 Host->RequestExit();
         }
@@ -215,12 +247,21 @@ namespace
         std::uint32_t SerialAtFirst = 0;
     };
 
-    CarriedProbe WalkedWith(int workers, std::uint32_t linksToGoRound = 0)
+    enum class Trigger
+    {
+        Left,
+        Held,
+    };
+
+    CarriedProbe WalkedWith(int workers, std::uint32_t linksToGoRound = 0, Trigger trigger = Trigger::Left)
     {
         CarriedProbe seen;
         RunFpsLevel<CarriedProbe>(
             LevelReference{ .Kind = LevelKind::World, .Name = kWorld }, kFramesPerSecond,
-            [&](CarriedProbe& probe) { probe.LinksToGoRound = linksToGoRound; },
+            [&](CarriedProbe& probe) {
+                probe.LinksToGoRound = linksToGoRound;
+                probe.HoldsTheTrigger = trigger == Trigger::Held;
+            },
             [&](const CarriedProbe& probe) { seen = probe; }, workers);
         return seen;
     }
@@ -296,6 +337,42 @@ TEST(FpsCarriedDoorway, EveryTickIsTheSameWhateverTheWorkerCount)
     ASSERT_EQ(serial.size(), parallel.size());
     for (std::size_t tick = 0; tick < serial.size(); ++tick)
         ASSERT_EQ(HashOf(serial[tick]), HashOf(parallel[tick])) << "tick " << tick;
+}
+
+// The test gun fired all the way: from the floor through the doorway onto the wall, and from the wall.
+TEST(FpsCarriedDoorway, ItsShotsFallTheWayItDoesAndEveryTickOfThemIsTheSameWhateverTheWorkerCount)
+{
+    const auto serial = WalkedWith(0, 0, Trigger::Held).ShotsEachTick;
+    const auto parallel = WalkedWith(3, 0, Trigger::Held).ShotsEachTick;
+    ASSERT_EQ(serial.size(), parallel.size());
+    std::map<EntityId, std::uint32_t> linksItsShooterHadBehindThem;
+    int fromTheFloorOntoTheWall = 0;
+    int fromTheWall = 0;
+    for (std::size_t tick = 0; tick < serial.size(); ++tick)
+    {
+        SCOPED_TRACE(tick);
+        ASSERT_EQ(serial[tick].size(), parallel[tick].size());
+        for (std::size_t i = 0; i < serial[tick].size(); ++i)
+        {
+            const ShotInTheAir& shot = serial[tick][i];
+            ASSERT_EQ(shot.Position, parallel[tick][i].Position);
+            ASSERT_TRUE(SameFrameBytes(shot.Frame, parallel[tick][i].Frame));
+            const std::uint32_t firedFrom =
+                linksItsShooterHadBehindThem.try_emplace(shot.Shot, shot.ShooterLinks).first->second;
+            if (firedFrom + shot.Links == shot.ShooterLinks)
+            {
+                ASSERT_EQ(UpOf(shot.Frame), UpOf(shot.ShootersFrame)) << "beside whoever fired it";
+            }
+            if (firedFrom == 0 && shot.Links == 1)
+            {
+                ASSERT_EQ(UpOf(shot.Frame), kOffTheEastWall);
+                ++fromTheFloorOntoTheWall;
+            }
+            fromTheWall += firedFrom == 1 && shot.Links == 0 ? 1 : 0;
+        }
+    }
+    EXPECT_GT(fromTheFloorOntoTheWall, 0);
+    EXPECT_GT(fromTheWall, 0);
 }
 
 // One key, held: in at the doorway, up the wall, in at the ceiling, out over the floor and in again.
