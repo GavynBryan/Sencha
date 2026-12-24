@@ -1,9 +1,8 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
-#include <authored/AuthoredParameters.h>
 #include <logic/decision/DecisionAction.h>
-#include <logic/decision/DecisionRule.h>
+#include <logic/decision/DecisionState.h>
 
 #include <string>
 #include <string_view>
@@ -22,38 +21,9 @@ struct SENCHA_RECORD DecisionOptionPlan
     bool operator==(const DecisionOptionPlan&) const = default;
 };
 
-// A tactic an agent may choose, and what makes this agent choose it.
-struct SENCHA_RECORD DecisionTacticUse
-{
-    SENCHA_FIELD("name") SENCHA_LABEL("Name") SENCHA_TOOLTIP("What the agent calls it; logs and variants name it by this.")
-    SENCHA_STABLE_KEY
-    std::string Name{};
-
-    SENCHA_FIELD("tactic") SENCHA_LABEL("Tactic") SENCHA_TOOLTIP("What it does, shared by every agent that uses it.")
-    SENCHA_DATA_ASSET("decision.tactic")
-    std::string Tactic{};
-
-    SENCHA_FIELD("parameters") SENCHA_LABEL("Parameters")
-    SENCHA_TOOLTIP("What this agent gives the tactic's parameters, in place of their defaults.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
-    std::vector<AuthoredParameterValue> Parameters{};
-
-    SENCHA_FIELD("hold_for") SENCHA_LABEL("Hold for") SENCHA_TOOLTIP("Seconds it is kept once chosen.") SENCHA_UNITS("s")
-    SENCHA_MIN(0) SENCHA_OPTIONAL
-    float HoldFor = 0.0f;
-
-    SENCHA_FIELD("prefers") SENCHA_LABEL("Prefers") SENCHA_TOOLTIP("What makes it score well against the others.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
-    std::vector<DecisionRule> Prefers{};
-
-    // Refuses a preference that only passes or fails: a tactic's needs say what must be true.
-    static std::string Finish(DecisionTacticUse& use);
-    bool operator==(const DecisionTacticUse&) const = default;
-};
-
-// What an agent decides with: a list of tactics, or a selection table whose options the
-// game plans. A game's profile holds it SENCHA_INLINE, and with a table fills Options from
-// its own option records with AddOption.
+// What an agent decides with: states and the exits between them, a list of tactics, or a
+// selection table whose options the game plans. A game's profile holds it SENCHA_INLINE, and
+// with a table fills Options from its own option records with AddOption.
 struct SENCHA_RECORD DecisionProfile
 {
     SENCHA_FIELD("hostile") SENCHA_LABEL("Hostile") SENCHA_TOOLTIP("Subjects carrying this tag are targets.")
@@ -70,6 +40,18 @@ struct SENCHA_RECORD DecisionProfile
     SENCHA_FIELD("switch_margin") SENCHA_LABEL("Switch margin")
     SENCHA_TOOLTIP("How much more another tactic must score to replace the current one.") SENCHA_MIN(0) SENCHA_OPTIONAL
     float SwitchMargin = 0.0f;
+
+    SENCHA_FIELD("start") SENCHA_LABEL("Start") SENCHA_TOOLTIP("The state it starts in; the first listed when empty.")
+    SENCHA_OPTIONAL
+    std::string Start{};
+
+    SENCHA_FIELD("from_any_state") SENCHA_LABEL("From any state")
+    SENCHA_TOOLTIP("Exits every state has, looked at before its own.") SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    std::vector<DecisionExit> FromAnyState{};
+
+    SENCHA_FIELD("states") SENCHA_LABEL("States")
+    SENCHA_TOOLTIP("The situations it can be in, in place of one list of tactics.") SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    std::vector<DecisionState> States{};
 
     SENCHA_FIELD("table") SENCHA_LABEL("Table") SENCHA_TOOLTIP("Where the options come from, in place of tactics.")
     SENCHA_DATA_ASSET("selection.table") SENCHA_OPTIONAL
@@ -88,7 +70,8 @@ struct SENCHA_RECORD DecisionProfile
     [[nodiscard]] const DecisionOptionPlan* PlanFor(std::string_view option) const;
     // Empty, or why the plan cannot join: there is no table, or its option already has a plan.
     [[nodiscard]] std::string AddOption(const DecisionOptionPlan& plan);
-    // Refuses neither tactics nor a table, and both.
+    [[nodiscard]] const DecisionState* FindState(std::string_view name) const;
+    // Refuses all but one of states, tactics and a table, and an exit to a state it does not have.
     static std::string Finish(DecisionProfile& profile);
     bool operator==(const DecisionProfile&) const = default;
 };

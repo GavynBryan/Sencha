@@ -4092,3 +4092,13 @@ its query and changes size.
 A player's body starts in its start's frame whatever its prefab authors. For anyone whose frame is the identity every
 value is what it was. No save, scene or cooked format changes. The wire's bytes and their layout do not either: a turned
 character's yaw, pitch and turns are the same numbers read in its own axes.
+
+## v227
+
+**An enemy may have states.** `DecisionProfile` gains `States` (`DecisionState`, `DecisionExit`), `Start` and
+`FromAnyState`, and chooses from one of its states, its `Tactics` and its `Table`; `DecisionTacticUse` moves to
+`logic/decision/DecisionState.h`. `DecisionAgent` changes size: it gains `State` and `StateSeconds`, neither of them saved.
+New query `decision.state_seconds`. `SENCHA_UNITS` may stand on a query, for its answer (`AuthoredQueryDefinition::Result`).
+`logic/selection/SelectionEvaluator.h` is `SelectionRun.h`, and `SelectionEvaluator::Evaluate` is `SelectionRun`, which
+weighs an option when asked of it and chooses among a `SelectionGroup`; `WholeTable` is the group of every option.
+`SelectionMode` gains `First`, and `DescribeSelectionTrace` takes a group. No save, wire, scene or cooked format changes.

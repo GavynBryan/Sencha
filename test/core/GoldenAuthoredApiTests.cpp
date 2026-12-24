@@ -407,6 +407,7 @@ TEST_F(GoldenAuthoredApiTest, AnEmptyOptionalAnswerIsUnavailableNotAValue)
     const AuthoredQueryHandle query = Queries->Registry().Resolve("test.torch.burn_time");
     const AuthoredQueryDefinition& definition = *Queries->Registry().Get(query.Slot);
     EXPECT_EQ(definition.Result.Kind, DataFieldKind::Float);
+    EXPECT_EQ(definition.Result.Units, "s");
 
     AuthoredValue result;
     EntityId torch;

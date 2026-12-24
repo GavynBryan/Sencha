@@ -161,6 +161,12 @@ std::optional<float> DecisionQueries::OptionSeconds(EntityId agent) const
     return decision != nullptr ? std::optional(decision->OptionSeconds) : std::nullopt;
 }
 
+std::optional<float> DecisionQueries::StateSeconds(EntityId agent) const
+{
+    const DecisionAgent* decision = AgentOf(*Entities, agent);
+    return decision != nullptr && decision->State != kNoDecisionState ? std::optional(decision->StateSeconds) : std::nullopt;
+}
+
 std::optional<CandidatePoint> DecisionQueries::TargetPoint(EntityId agent) const
 {
     const DecisionAgent* decision = EngagedAgent(*Entities, agent);

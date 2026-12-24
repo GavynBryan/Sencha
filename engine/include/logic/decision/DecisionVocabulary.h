@@ -91,12 +91,14 @@ public:
     std::optional<float> TargetClosingSpeed(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.seconds_since_contact")
+    SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds since contact")
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Seconds since the agent last knew where its target was; unavailable until it has known.")
     std::optional<float> SecondsSinceContact(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.seconds_unseen_by_target")
+    SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds unseen by target")
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Seconds since the agent's target last saw it.")
@@ -109,10 +111,18 @@ public:
     std::optional<float> PositionQuality(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.option_seconds")
+    SENCHA_UNITS("s")
     SENCHA_LABEL("Option seconds")
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Seconds the agent has held its current option.")
     std::optional<float> OptionSeconds(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
+
+    SENCHA_QUERY("decision.state_seconds")
+    SENCHA_UNITS("s")
+    SENCHA_LABEL("State seconds")
+    SENCHA_CATEGORY("Decision")
+    SENCHA_DESCRIPTION("Seconds the agent has been in its state; unavailable until it first decides.")
+    std::optional<float> StateSeconds(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.target_point")
     SENCHA_LABEL("Target point")

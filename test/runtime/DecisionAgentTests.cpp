@@ -579,3 +579,44 @@ TEST(DecisionAgents, HowLongItsOptionHasRunStartsAgainWithAnotherOption)
     world.StepWithAbilities(2);
     EXPECT_LT(world.Decisions.OptionSeconds(agent).value_or(1.0f), 0.1f);
 }
+
+TEST(DecisionAgents, AnEditOfItsProfileDoesNotRestartWhatItRuns)
+{
+    DecisionAgentWorld world;
+    AbilityDefinition waits;
+    waits.Phases.emplace_back();
+    for (const std::string_view ability : { kActAbility, kIdleAbility })
+        (void)world.Entities.GetResource<AbilityRegistry>().Define(ability, waits);
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(60);
+    world.Profile.DecisionSeconds = 0.1f;
+    world.StepWithAbilities(30);
+    EXPECT_GT(world.StateOf(agent).OptionSeconds, 1.0f) << world.Agents->Describe(agent);
+
+    std::swap(world.Profile.Options[0].Action.Ability, world.Profile.Options[1].Action.Ability);
+    world.StepWithAbilities(10);
+    EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << "it went on with what \"act\" no longer runs: "
+                                                       << world.Agents->Describe(agent);
+}
+
+TEST(DecisionAgents, AnEditOfWhatAnOptionClaimsMovesTheAgentsPlaceToTheNewClaim)
+{
+    DecisionAgentWorld world;
+    GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+    const GameplayTagId before = tags.RegisterTag("test.claim.before").value();
+    const GameplayTagId after = tags.RegisterTag("test.claim.after").value();
+    const ClaimBoard& board = world.Entities.AddResource<ClaimBoard>();
+    AbilityDefinition waits;
+    waits.Phases.emplace_back();
+    (void)world.Entities.GetResource<AbilityRegistry>().Define(kActAbility, waits);
+    world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.before", .Count = 1 };
+    const EntityId agent = SquadAgents(world, 1).front();
+    world.StepWithAbilities(30);
+    const GameplayTagId squad = tags.FindTag(kSquad);
+    ASSERT_TRUE(board.Holds(world.Entities, squad, before, agent)) << world.Agents->Describe(agent);
+
+    world.Profile.Options[0].Action.Claim.Tag = "test.claim.after";
+    world.StepWithAbilities(30);
+    EXPECT_FALSE(board.Holds(world.Entities, squad, before, agent));
+    EXPECT_TRUE(board.Holds(world.Entities, squad, after, agent)) << world.Agents->Describe(agent);
+}

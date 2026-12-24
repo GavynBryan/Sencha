@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DecisionStateGraph.h"
 #include "LeasedBinding.h"
 
 #include <authored/BindingDependencyStamp.h>
@@ -35,8 +36,8 @@ private:
     std::optional<DecisionTactic> Bound;
 };
 
-// The selection table a profile's tactics make: an option for each in the order the profile lists them, which must
-// meet the tactic's needs and scores what the profile prefers.
+// The selection table a profile's tactics make: an option for each, which must meet the tactic's needs and scores what
+// the profile prefers, and one for each exit's conditions. DecisionStateGraph says where each stands.
 class TacticTable
 {
 public:
@@ -51,11 +52,11 @@ public:
     [[nodiscard]] const SelectionTable* Table() const { return Bound.has_value() ? &*Bound : nullptr; }
     // Only while there is a table.
     [[nodiscard]] const DecisionAction& ActionOf(std::size_t option) const { return Tactics[option].Leased.Get().Tactic()->Action; }
+    [[nodiscard]] const DecisionStateGraph& StateGraph() const { return Graph; }
 
 private:
     struct ListedTactic
     {
-        DecisionTacticUse Use;
         LeasedBinding<DecisionTacticDesc, TacticBinding> Leased;
         // Why it last did not bind, kept for when something else makes the table again.
         std::vector<std::string> Problems;
@@ -65,7 +66,8 @@ private:
     bool Compose(SelectionTableDesc& out, std::vector<std::string>& errors) const;
 
     std::string Name;
-    float SwitchMargin = 0.0f;
+    DecisionStateGraph Graph;
+    // In the graph's order.
     std::vector<ListedTactic> Tactics;
     CatalogStamp Queries;
     // Its options' claims and tags are resolved anew when a tag appears.

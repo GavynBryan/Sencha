@@ -110,6 +110,9 @@ struct DecisionAgentWorld
     World Entities;
     StoragePartitionSet Partitions;
     DecisionProfile Profile;
+    // What those in `OnOtherProfile` have instead.
+    DecisionProfile OtherProfile;
+    std::vector<EntityId> OnOtherProfile;
     bool ProfileLoaded = true;
     WorldComponentSchema PlaceSchema = SealedEmptySchema();
     std::optional<RuntimeWorld> PlaceRuntime;
@@ -162,7 +165,7 @@ struct DecisionAgentWorld
                                       .Queries = &*Dispatcher,
                                       .Candidates = [this] { return Places ? &*Places : nullptr; },
                                       .Log = &Logging.GetLogger<DecisionAgents>() },
-            DecisionHooks{ .ProfileOf = [this](const World&, EntityId) { return ProfileLoaded ? &Profile : nullptr; },
+            DecisionHooks{ .ProfileOf = [this](const World&, EntityId agent) { return ProfileGivenTo(agent); },
                            .Turn = [this](World&, EntityId agent, float) {
                                if (std::ranges::find(LeftAlone, agent) != LeftAlone.end())
                                    return DecisionTurn::Skip;
@@ -180,6 +183,13 @@ struct DecisionAgentWorld
         std::filesystem::remove(PlaceFile, ec);
         for (const std::filesystem::path& file : OtherFiles)
             std::filesystem::remove(file, ec);
+    }
+
+    [[nodiscard]] const DecisionProfile* ProfileGivenTo(EntityId agent) const
+    {
+        if (!ProfileLoaded)
+            return nullptr;
+        return std::ranges::find(OnOtherProfile, agent) != OnOtherProfile.end() ? &OtherProfile : &Profile;
     }
 
     static std::filesystem::path TemporaryFile(std::string_view extension)
