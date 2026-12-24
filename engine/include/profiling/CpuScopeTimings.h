@@ -49,6 +49,8 @@ enum class CpuScope : std::uint8_t
     LinkedViewExtraction,
     // Finding and hashing the reflection volumes, and extracting the faces the frame draws.
     ReflectionExtraction,
+    // Ageing marks, and cutting new ones out of what they land on.
+    DecalMarks,
     Count
 };
 

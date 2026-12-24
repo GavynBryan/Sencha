@@ -3,6 +3,7 @@
 #include <ecs/Query.h>
 #include <ecs/World.h>
 
+#include <concepts>
 #include <optional>
 
 // A Query kept from one tick to the next, since making one scans the archetypes. Made again
@@ -11,7 +12,10 @@ template <typename QueryT>
 class CachedQuery
 {
 public:
-    [[nodiscard]] QueryT& In(World& world)
+    // A const World answers a query that writes nothing.
+    template <typename WorldT>
+        requires std::constructible_from<QueryT, WorldT&>
+    [[nodiscard]] QueryT& In(WorldT& world)
     {
         if (Queried != &world)
         {

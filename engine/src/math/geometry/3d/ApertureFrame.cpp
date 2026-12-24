@@ -1,6 +1,7 @@
 #include <math/geometry/3d/ApertureFrame.h>
 
 #include <math/IsFinite.h>
+#include <math/geometry/3d/AabbCorners.h>
 
 #include <algorithm>
 #include <array>
@@ -208,13 +209,11 @@ namespace
 
 bool PlacedBoxReachesThroughAperture(const ApertureFrame& frame, const Aabb3d& local, const Transform3f& pose)
 {
-    std::array<Vec3d, kBoxCorners> corners{};
+    std::array<Vec3d, kBoxCorners> corners = CornersOf(local);
     std::array<float, kBoxCorners> depth{};
     for (std::size_t corner = 0; corner < kBoxCorners; ++corner)
     {
-        corners[corner] = pose.TransformPoint(Vec3d{ (corner & 1u) != 0 ? local.Max.X : local.Min.X,
-                                                     (corner & 2u) != 0 ? local.Max.Y : local.Min.Y,
-                                                     (corner & 4u) != 0 ? local.Max.Z : local.Min.Z });
+        corners[corner] = pose.TransformPoint(corners[corner]);
         depth[corner] = ApertureSignedDistance(frame, corners[corner]);
     }
     const auto [nearest, farthest] = std::ranges::minmax(depth);
@@ -229,7 +228,6 @@ bool PlacedBoxReachesThroughAperture(const ApertureFrame& frame, const Aabb3d& l
             section[count++] = ApertureCoordinates(frame, corner);
         return PointsMeetRectangle(std::span(section).first(count), frame.HalfExtents);
     }
-    // Corners whose indices differ in one bit share an edge.
     for (std::size_t a = 0; a < kBoxCorners; ++a)
         for (std::size_t bit = 1; bit < kBoxCorners; bit <<= 1)
         {

@@ -5,12 +5,14 @@
 #include "EditorDocument.h"
 #include "EntityLabel.h"
 #include "PlacedMeshes.h"
-#include "SectionsByMaterial.h"
 
 #include <assets/cook/CookDiagnostic.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <physics/MovedByPhysics.h>
 #include <render/MaterialShaderCatalog.h>
+#include <render/SectionsByMaterial.h>
 #include <render/TakesDecals.h>
+#include <world/registry/Registry.h>
 
 #include <algorithm>
 #include <format>
@@ -59,7 +61,7 @@ namespace
                                 .ToWorld = mesh.ToWorld,
                                 .Sections = drawn & SectionsWithout(*mesh.Geometry, mesh.SlotMaterials, takesNone),
                                 .PlacedMesh = mesh.Entity,
-                                .MovedByPhysics = IsMovedByPhysics(document, mesh.Entity) } });
+                                .MovedByPhysics = IsMovedByPhysics(document.GetRegistry().Components, mesh.Entity) } });
         }
         return meshes;
     }

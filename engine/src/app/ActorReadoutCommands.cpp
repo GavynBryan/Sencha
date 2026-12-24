@@ -20,28 +20,20 @@
 
 namespace
 {
-ConsoleResult Refused(ConsoleStatus status, std::string message)
-{
-    ConsoleResult result;
-    result.Status = status;
-    result.Error(std::move(message));
-    return result;
-}
-
 // The actor the line names, or the refusal that says why there is none.
 EntityId ActorOf(const World& world, std::span<const std::string> args, std::string_view usage, ConsoleResult& refusal)
 {
     if (args.size() > 1)
     {
-        refusal = Refused(ConsoleStatus::InvalidArguments, std::format("usage: {}", usage));
+        refusal = ConsoleResult::WrongArguments(std::format("usage: {}", usage));
         return {};
     }
     const std::string_view text = args.empty() ? kConsoleSelf : std::string_view(args[0]);
     const EntityId actor = ConsoleEntity(world, text);
     if (!actor.IsValid())
-        refusal = Refused(ConsoleStatus::InvalidArguments,
-                          std::format("'{}' names no living entity: write @me, index:generation or a persistent id",
-                                      text));
+        refusal = ConsoleResult::WrongArguments(
+            std::format("'{}' names no living entity: write @me, index:generation or a persistent id",
+                        text));
     return actor;
 }
 
@@ -111,7 +103,7 @@ ConsoleResult RunAbilityListCommand(const World& world, std::span<const std::str
         return result;
     const AbilityRegistry* registry = world.TryGetResource<AbilityRegistry>();
     if (registry == nullptr || !world.IsRegistered<AbilityGrants>() || world.TryGet<AbilityGrants>(actor) == nullptr)
-        return Refused(ConsoleStatus::ExecutionFailed, std::format("{} holds no abilities", EntityName(actor)));
+        return ConsoleResult::Failed(std::format("{} holds no abilities", EntityName(actor)));
     const AbilityGrantEntries* entries = world.TryGetResource<AbilityGrantEntries>();
     const std::span<const AbilityGrant> grants = AbilityGrantsOf(world, actor);
     result.Info(std::format("{}: {} grants", EntityName(actor), grants.size()));
@@ -130,7 +122,7 @@ ConsoleResult RunAttributeListCommand(const World& world, std::span<const std::s
     const AttributeRegistry* registry = world.TryGetResource<AttributeRegistry>();
     const AttributeSet* set = world.IsRegistered<AttributeSet>() ? world.TryGet<AttributeSet>(actor) : nullptr;
     if (registry == nullptr || set == nullptr)
-        return Refused(ConsoleStatus::ExecutionFailed, std::format("{} has no attributes", EntityName(actor)));
+        return ConsoleResult::Failed(std::format("{} has no attributes", EntityName(actor)));
     result.Info(std::format("{}: {} attributes", EntityName(actor), static_cast<unsigned>(set->Size())));
     for (std::uint8_t i = 0; i < set->Size(); ++i)
         result.Info(std::format("{} base={:g} current={:g}", registry->GetName(set->Ids[i]), set->Base[i],

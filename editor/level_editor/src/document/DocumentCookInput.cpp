@@ -7,7 +7,6 @@
 #include "EditorDocument.h"
 #include "PlacedComponents.h"
 #include "PlacedMeshes.h"
-#include "SectionsByMaterial.h"
 
 #include <core/assets/AssetPath.h>
 #include <assets/runtime/AssetSystem.h>
@@ -20,6 +19,7 @@
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
+#include <render/SectionsByMaterial.h>
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>

@@ -27,7 +27,8 @@ public:
     // phase is the only place that number is current -- see
     // ProbeVolumeSet::BeginFrame. Null for a host with no probe residency.
     //
-    // `ripples` is the frame's rings on fluids. Null for a host that shows none.
+    // `ripples` is the frame's rings on fluids, `marks` the slots marks draw from.
+    // Null for a host that shows none.
     MeshRenderFeature(const RenderViewFrame& view,
                       StaticMeshCache& meshes,
                       MaterialCache& materials,
@@ -35,7 +36,8 @@ public:
                       const SkinnedMeshCache* skinnedMeshes = nullptr,
                       std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses = nullptr,
                       ProbeVolumeSet* probes = nullptr,
-                      const FluidRippleMap* ripples = nullptr);
+                      const FluidRippleMap* ripples = nullptr,
+                      const DecalMarkBuffers* marks = nullptr);
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
@@ -63,6 +65,7 @@ private:
     std::shared_ptr<const SkinnedPoseFrameData> SkinnedPoses;
     ProbeVolumeSet* Probes = nullptr;
     const FluidRippleMap* Ripples = nullptr;
+    const DecalMarkBuffers* Marks = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
     MeshForwardPass Pass;
 };

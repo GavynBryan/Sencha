@@ -1,7 +1,7 @@
 #pragma once
 
+#include <ecs/CachedQuery.h>
 #include <ecs/EntityId.h>
-#include <ecs/Query.h>
 #include <ecs/StoragePartitionId.h>
 #include <ecs/StoragePartitionSet.h>
 #include <math/geometry/3d/ApertureFrame.h>
@@ -14,7 +14,6 @@
 #include <zone/WorldPartitionIds.h>
 
 #include <cstdint>
-#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -92,8 +91,7 @@ private:
 
     std::vector<StraddlingMesh> Entries_;
     bool LinksActive_ = false;
-    const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransformHistory>, Without<Parent>>> Roots;
+    CachedQuery<Query<Read<WorldTransformHistory>, Without<Parent>>> Roots;
     StoragePartitionSet Walked;
     std::vector<NearEnd> Ends;
     std::vector<NearRoot> NearRoots;

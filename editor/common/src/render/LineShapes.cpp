@@ -1,6 +1,7 @@
 #include "render/LineShapes.h"
 
 #include <debug/DebugLines.h>
+#include <math/geometry/3d/AabbCorners.h>
 
 #include <algorithm>
 #include <array>
@@ -10,35 +11,28 @@
 
 namespace
 {
-// Each bit of a corner's number is the side of one axis it is on, so an edge changes one bit.
-template <typename CornerOn>
-void AppendEdgesBetween(std::vector<EditorLineSegment>& segments, const CornerOn& corner, const Vec4& color,
+void AppendEdgesBetween(std::vector<EditorLineSegment>& segments, const std::array<Vec3d, 8>& corners, const Vec4& color,
                         float widthPx)
 {
-    for (int from = 0; from < 8; ++from)
-        for (const int axis : { 1, 2, 4 })
+    for (std::size_t from = 0; from < corners.size(); ++from)
+        for (const std::size_t axis : { 1u, 2u, 4u })
             if ((from & axis) == 0)
-                segments.push_back({ corner(from), corner(from | axis), color, widthPx });
+                segments.push_back({ corners[from], corners[from | axis], color, widthPx });
 }
-} // namespace
+}
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx)
 {
-    const auto corner = [&](int sides) {
-        return Vec3d((sides & 1) ? box.Max.X : box.Min.X, (sides & 2) ? box.Max.Y : box.Min.Y,
-                     (sides & 4) ? box.Max.Z : box.Min.Z);
-    };
-    AppendEdgesBetween(segments, corner, color, widthPx);
+    AppendEdgesBetween(segments, CornersOf(box), color, widthPx);
 }
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
                     const Vec4& color, float widthPx)
 {
-    const auto corner = [&](int sides) {
-        return centre + turn.RotateVector(Vec3d((sides & 1) ? half.X : -half.X, (sides & 2) ? half.Y : -half.Y,
-                                                (sides & 4) ? half.Z : -half.Z));
-    };
-    AppendEdgesBetween(segments, corner, color, widthPx);
+    std::array<Vec3d, 8> corners = CornersOf(Aabb3d(-half, half));
+    for (Vec3d& corner : corners)
+        corner = centre + turn.RotateVector(corner);
+    AppendEdgesBetween(segments, corners, color, widthPx);
 }
 
 void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,

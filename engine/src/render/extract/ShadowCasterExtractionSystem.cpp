@@ -124,13 +124,6 @@ void ShadowCasterExtractionSystem::Extract(
         return;
     }
 
-    if (LastWorld != &world || !CachedQuery.has_value())
-    {
-        CachedQuery.emplace(world);
-        CachedInterpolatedQuery.emplace(world);
-        LastWorld = &world;
-    }
-
     casters.LinksActive = straddling != nullptr && straddling->LinksActive();
     CollectDisplacedInto(world, partitions, Displaced);
     if (straddling != nullptr && !straddling->Empty())
@@ -176,13 +169,13 @@ void ShadowCasterExtractionSystem::Extract(
         });
     };
 
-    CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    StaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto transforms = view.template Read<WorldTransform>();
         emitChunk(view, [&](uint32_t i) -> const Transform3f& { return transforms[i].Value; });
     });
 
-    CachedInterpolatedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    InterpolatedStaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto histories = view.template Read<WorldTransformHistory>();
         emitChunk(view, [&](uint32_t i) {
