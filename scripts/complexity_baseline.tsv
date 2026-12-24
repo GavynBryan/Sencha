@@ -466,8 +466,6 @@
 27	engine/src/perception/SightScan.cpp	SightScan::Run
 17	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 18	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
-17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile
-18	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::SyncToPhysics
 18	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
