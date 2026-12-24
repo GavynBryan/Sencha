@@ -76,7 +76,9 @@ TEST(SlideAlongPlanes, ItIsTheNearestInWhateverOrder)
             const float way = ToRadians(5.0f * static_cast<float>(other));
             const Vec3d candidate = Vec3d(std::cos(way), 0.0f, std::sin(way)) * along.Magnitude();
             if (std::ranges::all_of(normals, [&](const Vec3d& normal) { return candidate.Dot(normal) >= 0.0f; }))
+            {
                 EXPECT_GE(Vec3d::Distance(candidate, motion) + 1.0e-3f, Vec3d::Distance(along, motion));
+            }
         }
     }
 }
