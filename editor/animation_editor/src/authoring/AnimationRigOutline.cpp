@@ -30,6 +30,9 @@ std::vector<AnimationRigDependency> DescribeAnimationRigDependencies(const DataA
     if (!rig->SkeletonPath.empty())
         rows.push_back({ "Skeleton", rig->SkeletonPath, 1, AnimationRigDependency::State::OtherKind });
 
+    if (!rig->AnatomyPath.empty())
+        rows.push_back({ "Anatomy", rig->AnatomyPath, 1, StateOf(data, rig->AnatomyPath, kAnimRigAnatomyType) });
+
     if (!rig->FactSchemaPath.empty())
     {
         rows.push_back({ "Facts", rig->FactSchemaPath, 1, StateOf(data, rig->FactSchemaPath, kAnimFactSchemaType) });
