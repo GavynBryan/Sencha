@@ -325,8 +325,8 @@ Each enemy names in its exits what its gates only implied.
 - Side by side over 25 starts in each of seven arenas it fights as it did. One difference: it no longer
   breaks off to search between 4 and 6 s without contact, so a watched one strikes about 0.8 s sooner.
 - The `mixed` arena passed though nobody in it ever noticed the player. The player now drops among
-  them, and must be noticed by all four and hurt. In that minute some Praying Men die in the
-  Soldiers' line of fire, as the player there never dies; nothing makes a Soldier hold its fire.
+  them, and must be noticed by all four and hurt. In that minute some Praying Men die by the
+  enemies' own attacks: a hit hurts whoever is in its way, and no tactic asks who that is.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
