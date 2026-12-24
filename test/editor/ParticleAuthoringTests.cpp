@@ -429,7 +429,8 @@ TEST_F(ParticleAuthoringTest, CollisionSettingsAreOfferedOnlyWhereTheyApply)
     Bench->SelectEmitter(1);
     std::vector<std::string> choices = AddChoices(Emitter->Nodes().front());
     EXPECT_EQ(std::ranges::count(choices, "Collides"), 1);
-    for (const char* label : { "On contact", "Bounciness", "Friction", "Out of rays", "Contact effect", "Contact chance" })
+    for (const char* label : { "On contact", "Bounciness", "Friction", "Out of rays", "Contact effect", "Contact mark",
+                               "Contact chance" })
         EXPECT_EQ(std::ranges::count(choices, label), 0) << label << " only once it collides";
     EXPECT_EQ(std::ranges::count(choices, "Turbulence frequency"), 0) << "only once it has turbulence";
 
@@ -440,10 +441,10 @@ TEST_F(ParticleAuthoringTest, CollisionSettingsAreOfferedOnlyWhereTheyApply)
     }));
     std::vector<PropertyNode> nodes = Emitter->Nodes();
     choices = AddChoices(nodes.front());
-    for (const char* label : { "On contact", "Bounciness", "Friction", "Out of rays", "Contact effect",
+    for (const char* label : { "On contact", "Bounciness", "Friction", "Out of rays", "Contact effect", "Contact mark",
                                "Turbulence frequency" })
         EXPECT_EQ(std::ranges::count(choices, label), 1) << label;
-    EXPECT_EQ(std::ranges::count(choices, "Contact chance"), 0) << "only with a contact effect";
+    EXPECT_EQ(std::ranges::count(choices, "Contact chance"), 0) << "only with a contact effect or mark";
     const auto collision = std::ranges::find_if(nodes.front().Children, [](const PropertyNode& child) {
         return child.Descriptor.Kind == PropertyKind::Group && child.Descriptor.Label == "Collision";
     });
@@ -452,7 +453,7 @@ TEST_F(ParticleAuthoringTest, CollisionSettingsAreOfferedOnlyWhereTheyApply)
 
     ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
         SetMember(EmitterOf(data, 1), "on_contact", JsonValue("stop"));
-        SetMember(EmitterOf(data, 1), "contact_effect", JsonValue("asset://effects/splash.sdata"));
+        SetMember(EmitterOf(data, 1), "contact_mark", JsonValue("asset://marks/burn.sdata"));
         return true;
     }));
     nodes = Emitter->Nodes();
@@ -460,10 +461,18 @@ TEST_F(ParticleAuthoringTest, CollisionSettingsAreOfferedOnlyWhereTheyApply)
     EXPECT_EQ(std::ranges::count(choices, "Bounciness"), 0) << "only a bouncing emitter keeps speed off a surface";
     EXPECT_EQ(std::ranges::count(choices, "Friction"), 0);
     EXPECT_EQ(std::ranges::count(choices, "Contact chance"), 1);
-    const PropertyNode* effect = Find(nodes, "$.data.emitters[1].contact_effect");
-    ASSERT_NE(effect, nullptr);
-    EXPECT_EQ(effect->Descriptor.Kind, PropertyKind::Asset) << "picked as a data asset";
-    EXPECT_FALSE(effect->Descriptor.Tooltip.empty());
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        SetMember(EmitterOf(data, 1), "contact_effect", JsonValue("asset://effects/splash.sdata"));
+        return true;
+    }));
+    nodes = Emitter->Nodes();
+    for (const char* key : { "$.data.emitters[1].contact_effect", "$.data.emitters[1].contact_mark" })
+    {
+        const PropertyNode* asset = Find(nodes, key);
+        ASSERT_NE(asset, nullptr) << key;
+        EXPECT_EQ(asset->Descriptor.Kind, PropertyKind::Asset) << key << " is picked as a data asset";
+        EXPECT_FALSE(asset->Descriptor.Tooltip.empty()) << key;
+    }
 }
 
 TEST_F(ParticleAuthoringTest, FacingAndLevelOfDetailSettingsAreOfferedOnlyWhereTheyApply)
