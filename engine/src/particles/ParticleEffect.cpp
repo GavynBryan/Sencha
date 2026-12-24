@@ -2,6 +2,7 @@
 
 #include <core/metadata/DataSchemaFields.h>
 #include <math/Angle.h>
+#include <render/decal_marks/DecalMarkDefinition.h>
 
 #include <algorithm>
 #include <cmath>
@@ -262,7 +263,7 @@ struct EmitterChoices
     float Turbulence = 0.0f;
     bool Collides = false;
     ParticleContactResponse Response = ParticleContactResponse::Bounce;
-    bool NamesContactEffect = false;
+    bool NamesContactEffectOrMark = false;
 };
 
 // A setting that cannot be read is left at its default; the emitter's own read refuses it.
@@ -272,6 +273,7 @@ EmitterChoices ReadEmitterChoices(const JsonValue& emitter)
     const FieldReader reader(emitter, {}, unread);
     EmitterChoices choices;
     std::string contactEffect;
+    std::string contactMark;
     (void)reader.Shape(choices.Shape);
     (void)reader.Choice("render", choices.Render, kRenderModes, {});
     (void)reader.Choice("facing", choices.Facing, kFacings, {});
@@ -280,7 +282,8 @@ EmitterChoices ReadEmitterChoices(const JsonValue& emitter)
     (void)reader.Flag("collides", choices.Collides);
     (void)reader.Choice("on_contact", choices.Response, kContactResponses, {});
     (void)reader.Text("contact_effect", contactEffect);
-    choices.NamesContactEffect = !contactEffect.empty();
+    (void)reader.Text("contact_mark", contactMark);
+    choices.NamesContactEffectOrMark = !contactEffect.empty() || !contactMark.empty();
     return choices;
 }
 
@@ -463,8 +466,9 @@ const EmitterFieldRule kEmitterFieldRules[] = {
     { "max_rays", WhileColliding, NeverRefused, {} },
     { "out_of_rays", WhileColliding, NeverRefused, {} },
     { "contact_effect", WhileColliding, NeverRefused, {} },
-    { "contact_chance", [](const EmitterChoices& c) { return ReadIf(c.Collides && c.NamesContactEffect, kIdle); },
-      NeverRefused, {} },
+    { "contact_mark", WhileColliding, NeverRefused, {} },
+    { "contact_chance",
+      [](const EmitterChoices& c) { return ReadIf(c.Collides && c.NamesContactEffectOrMark, kIdle); }, NeverRefused, {} },
     { "bursts", [](const EmitterChoices& c) { return ReadIf(c.Render != ParticleRenderMode::Ribbon, kRefused); },
       [](const InertReader& r) { return r.Empty("bursts"); },
       "a ribbon joins its particles one at a time in the order they spawn: no bursts" },
@@ -722,6 +726,7 @@ bool Collision(const FieldReader& reader, ParticleCollisionDefinition& out)
         && reader.Count("max_rays", out.MaxRays, 0, kMaxRaysPerEmitter)
         && reader.Choice("out_of_rays", out.OutOfRays, kRayShortfalls, "skip or destroy")
         && reader.Text("contact_effect", out.ContactEffect)
+        && reader.Text("contact_mark", out.ContactMark)
         && reader.Number("contact_chance", out.ContactChance, 0.0f, 1.0f);
 }
 
@@ -922,6 +927,11 @@ DataFieldSchema EmitterSchema()
         DataField::DataRef("contact_effect", "Contact effect",
                            "Played where a particle strikes, facing away from the surface.", kParticleEffectType);
     contactEffect.Reference.AssetTypeFilter = AssetType::Data;
+    DataFieldSchema contactMark =
+        DataField::DataRef("contact_mark", "Contact mark",
+                           "Left on the surface where a particle strikes, such as a scorch or a drop of blood.",
+                           kDecalMarkType);
+    contactMark.Reference.AssetTypeFilter = AssetType::Data;
 
     DataFieldSchema emitter = Field({}, DataFieldKind::Record, "Emitter", {});
     emitter.Children = {
@@ -966,7 +976,9 @@ DataFieldSchema EmitterSchema()
         std::move(maxRays),
         std::move(outOfRays),
         std::move(contactEffect),
-        Number("contact_chance", "Contact chance", "The share of particles whose contacts play the contact effect.",
+        std::move(contactMark),
+        Number("contact_chance", "Contact chance",
+               "The share of particles whose contacts play the contact effect and leave the contact mark.",
                1.0, 0.0, 1.0),
         CurveField("size_over_life", "Size over life", "Multiplies its size through its life.", std::move(scalarValue)),
         CurveField("color_over_life", "Colour over life", "Its colour through its life.", std::move(colorValue)),
@@ -1068,6 +1080,7 @@ bool CompileParticleEffect(const JsonValue& data, ParticleEffect& out, std::vect
         Depend(dependencies, AssetType::Texture, emitter.Texture);
         Depend(dependencies, AssetType::StaticMesh, emitter.Mesh);
         Depend(dependencies, AssetType::Data, emitter.Collision.ContactEffect);
+        Depend(dependencies, AssetType::Data, emitter.Collision.ContactMark);
     }
     return Detail(FieldReader(data, "$.data", error), data, out.Detail);
 }

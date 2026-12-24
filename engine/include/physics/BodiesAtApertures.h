@@ -16,14 +16,6 @@
 class PhysicsWorld;
 class World;
 
-struct KeyedAperture
-{
-    LocalCollisionKey Key{};
-    ApertureFrame Frame{};
-    // None while the link waits on its far zone, or where nobody asks.
-    std::optional<ApertureExit> Exit{};
-};
-
 // Where one step took the centre of mass of a body near an aperture.
 struct BodySweep
 {

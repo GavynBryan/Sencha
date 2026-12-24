@@ -69,6 +69,8 @@ struct Passage
     Vec2d Through{ 0.0f, 0.0f };
     std::uint32_t Directions = DockDirectionBoth;
     LinkGravity Gravity = LinkGravity::Preserved;
+    // Which end of the link the entry is.
+    DockSide Entered = DockSide::A;
 };
 
 inline std::ostream& operator<<(std::ostream& out, const Passage& passage) { return out << passage.Name; }
@@ -114,17 +116,20 @@ struct Traveller
 {
     // `stands` is its gravity frame, which `aim` is measured in.
     Traveller(const Passage& passage, const AimAngles& aim, float startInFront, const Quatf& stands = Quatf::Identity())
+        : Entered(passage.Entered)
     {
         Zones.Import(kRoom, ZoneWith({ { kEntryAperture, passage.Entry, passage.Half } }));
         Zones.Import(kHall, ZoneWith({ { kExitAperture, passage.Exit, passage.Half } }));
-        WorldLink link = Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture, passage.Directions);
+        WorldLink link = Entered == DockSide::A
+            ? Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture, passage.Directions)
+            : Link(kDoor, kHall, kExitAperture, kRoom, kEntryAperture, passage.Directions);
         link.Gravity = passage.Gravity;
         Zones.Author({ link });
         Zones.Resolve();
         World& world = Entities();
         InstallMovementVocabulary(world);
 
-        const ApertureFrame& entry = Door().FrameA;
+        const ApertureFrame& entry = *EndOf(Door(), Entered).Frame;
         const Vec3d start = entry.Origin + entry.Right * passage.Through.X + entry.Up * passage.Through.Y
             + entry.Normal * startInFront;
         const Transform3f pose{ start, StandingRotation(GravityFrame{ stands }, aim.Yaw), Vec3d::One() };
@@ -153,6 +158,7 @@ struct Traveller
 
     World& Entities() { return Zones.Entities(); }
     const ResolvedLink& Door() { return Zones.Links().Active()[0]; }
+    const Transform3f& ThroughTheDoor() { return MappingFrom(Door(), Entered); }
     CameraRightingState& Righting() { return Entities().GetResource<CameraRightingState>(); }
     std::uint32_t Serial() { return RelocationSerialOf(std::as_const(Entities()), Pawn); }
     const LookOrientation& Look() { return *std::as_const(Entities()).TryGet<LookOrientation>(Pawn); }
@@ -181,7 +187,7 @@ struct Traveller
             const std::uint32_t before = Serial();
             AdvanceLinkCrossing(Entities(), nullptr, Pawn, from, to);
             if (Serial() != before)
-                Velocity = Door().AToB.Rotation.RotateVector(Velocity);
+                Velocity = ThroughTheDoor().Rotation.RotateVector(Velocity);
         });
     }
 
@@ -248,7 +254,7 @@ struct Traveller
     // The drawn view in the exit's space, whichever side of the link it is drawn on.
     Transform3f BeyondTheLink(double alpha, const PresentedView& view)
     {
-        return DrawnPastTheLink(alpha, view) ? view.Pose : Door().AToB * view.Pose;
+        return DrawnPastTheLink(alpha, view) ? view.Pose : ThroughTheDoor() * view.Pose;
     }
 
     float CrossedAt() { return std::as_const(Entities()).TryGet<WorldTransformHistory>(Pawn)->CrossedAt; }
@@ -264,6 +270,7 @@ struct Traveller
         ASSERT_EQ(Serial(), 1u);
     }
 
+    DockSide Entered;
     LoggingProvider Logging;
     LinkedZones Zones;
     StoragePartitionSet Partitions;

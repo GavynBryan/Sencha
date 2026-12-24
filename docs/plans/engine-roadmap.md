@@ -18,7 +18,7 @@ Sencha v1.0 is the release where an indie team ships a real 3D action-adventure 
 installed Sencha binaries and never touches engine source. Measured against shipping the
 same game on a general-purpose commercial engine, the reasons to choose Sencha are the
 workflow: the brush-to-cook-to-play loop, gameplay authored as data over uniform systems,
-scripting for content logic, and streaming that does not hitch.
+logic graphs for what happens over time, and streaming that does not hitch.
 
 Sencha v2.0 is the release where a small studio ships a bigger and prettier game and
 iterates fast enough that the tooling disappears from their critical path.
@@ -114,7 +114,7 @@ Absent. This list is the roadmap's backlog:
   lands, ImGui is debug and editor only.
 - Navigation: core in progress (`docs/plans/navigation-core.md`); no Kyusu tooling yet.
   AI: none. Save games: none. Localization: none.
-- Rendering: no decals, no skybox, no probe GI; the post chain runs registered effects
+- Rendering: no skybox, no probe GI; the post chain runs registered effects
   with bloom and nothing else (`docs/renderer/post-effects.md`). Blended materials
   draw sorted back to front in `MeshForwardPass`, and CPU particles (Phase 1,
   `docs/particles/runtime.md`) draw after them. (Spot and
@@ -124,7 +124,7 @@ Absent. This list is the roadmap's backlog:
 - World partition: authored Zone AABBs, Docks, Links, cooked manifests, graph
   streaming policy, and adjacency all shipped (`docs/plans/world-partition/`).
   Not shipped: see-through portals and multi-space presentation (Track C item 7).
-- Scripting runtime: none (in scope for v1.0 by owner decision, Section 5 item 3).
+- Logic graphs: none (in scope for v1.0, Section 5 item 3).
 - Shipping: no packaging step, no dev-vs-shipping build configurations, no incremental
   cook, binary cooked scenes blocked on the asset-handle codec.
 - Editor: no prefab assets, no placement palette, no general asset browser, no
@@ -163,13 +163,13 @@ through 10; this section is the cut.
 The honest cut of what "ship a real game" requires. In: skinned animation, directional
 shadows, transparency, skybox, minimal post (tonemap and exposure), CPU particles, HUD,
 save games, input action mapping, in-zone navigation, a minimal AI substrate, spatial
-audio and streamed music, streaming with budgets and state memory, the scripting runtime,
+audio and streamed music, streaming with budgets and state memory, logic graphs and their editor,
 packaging for Linux and Windows, binary cooked content, CI with determinism gates, and
 the designer editor loop (prefab assets, placement palette, asset browser, the first
 batch of face-carve-class tools, collision and navigation view modes, play-from-here,
 autosave, the validation dashboard).
 
-Explicitly not v1.0, each recorded with a revisit trigger in Section 11: GI, decals,
+Explicitly not v1.0, each recorded with a revisit trigger in Section 11: GI,
 cinematics, full localization (string tables only in v1.0), game-module hot reload, the
 hierarchical cross-zone planner, the sampling profiler, a second RHI or platform beyond
 Windows.
@@ -177,7 +177,7 @@ Windows.
 Gate: the FPS-Metroidvania vertical slice (three interconnected zones authored in kyusu
 with brushes, prefabs, and volume brushes; a skinned animated player and enemies; enemies
 that perceive, path, and attack through data-authored abilities; a HUD bound to
-`AttributeSet` values; remappable input from data; script-driven entity behavior; save
+`AttributeSet` values; remappable input from data; an encounter authored as a logic graph; save
 and restore mid-progression with world state intact) is cooked, packaged, and completes a
 scripted playthrough on clean Linux and Windows machines containing no engine source and
 no editor, with zero missed fixed ticks during a declared traversal corridor, and CI is
@@ -185,7 +185,7 @@ green including the determinism gate.
 
 ### v2.0: a small studio ships bigger, prettier, faster
 
-In: baked GI, decals, the full post stack, GPU particles, point and spot shadows,
+In: baked GI, the full post stack, GPU particles, point and spot shadows,
 cinematics/sequencer, visibility and vista proxies, the full earned set of participation
 tiers, the hierarchical cross-zone planner, a grown AI substrate, full localization,
 game-module hot reload, the sampling profiler, mature memory tracking, content version
@@ -243,35 +243,17 @@ Each item states its mechanism, version, the seam it builds on, and its gate.
    seam is still added only when a second pose modifier exists (directive 4). Open
    animation work is recorded in `docs/deferred.md`.
 
-3. **Scripting runtime (v1.0; owner decision 2026-07-02, recorded in Section 11).** An
-   embedded Lua-family VM hosted as an engine service. The design constraints that keep
-   it inside the invariants:
+3. **Logic graphs (v1.0; owner decision 2026-12-24, recorded in Section 11).** Authored logic
+   that takes time and involves several entities, in states that own what they start.
+   `docs/plans/kairo.md` is the plan; its tickets 0 to 8 and 10 to 12 are v1.0. A graph acts
+   only through what a game already exposes to content: verbs, leases, queries, events, counters
+   and tags. It has no expression language, runs in one system on the fixed tick, on the
+   authority, and is saved with its zone.
 
-   - Scripts are assets: they flow through the `IAssetStager` staged-load contract and
-     the cooked cache, and they hot-reload like materials do. Script iteration is the
-     cheapest loop in the engine.
-   - Scripts drive behavior only through existing seams: `CommandBuffer` for structural
-     change, gameplay tags, AbilityKit definitions and intents, cvars, and component
-     reads/writes through the reflection registry. No raw registry mutation surface, no
-     parallel flag system.
-   - Script-defined components register through the same `TypeSchema`/`ComponentTypeId`
-     path as game-module components, so the kyusu inspector picks them up with zero
-     editor changes.
-   - Execution stays inside scheduled systems on the two existing lanes. A script
-     callback is a system detail, not a third concurrency lane.
-   - Determinism holds: no wall-clock time, no address-derived identity, no unseeded
-     randomness exposed to scripts by default.
-
-   Positioning: native game modules for systems-heavy code, scripts for entity behavior
-   and content glue. Neither replaces the data path; a request that data vocabulary can
-   express still lands as data. Guardrails ship as roadmap items alongside the runtime:
-   a fitness ctest asserting the script API surface exposes only the seams above, and
-   the determinism gate (Track E) extended over script-driven fixed-tick systems. The
-   track's first task is a recorded design task: VM selection (recommendation: Lua
-   through a minimal binding layer owned by the engine, no framework dependency).
-   Gate: the template game's entity behavior is authored in a script asset, edits
-   hot-reload in PIE without a restart, and the determinism gate passes with scripts
-   in the loop.
+   Positioning: native game modules for rules and formulas, exposed as verbs and queries;
+   responses for what happens at once; graphs for what takes time. Gate: the lock-in, the timed
+   puzzle and the storm of that plan's ticket 8 need no C++, reload in play without a restart,
+   survive a save at every tick, and pass the determinism gate.
 
 4. **AbilityKit world sinks (v1.0).** Wire the framework's stubbed sinks to the world:
    `IImpulseSink` and `IHitQuery` to Jolt via `PhysicsQueries`, `IMontageSink` to the
@@ -395,7 +377,10 @@ split is also what keeps the second-RHI decision cheap to revisit (Section 11).
    investigation triggers in [`docs/particles/runtime.md`](../particles/runtime.md)
    ("GPU simulation") are met.
 
-7. **Decals (v2.0).**
+7. **Decals (shipped, ahead of v2.0).** Placed decals are cut out of the level's surfaces when it is
+   cooked, and marks out of whatever is struck while the game runs: from a cue by the kind of surface, from a
+   response, and from particles where they land ([`docs/renderer/decals.md`](../renderer/decals.md)). What was left
+   out, and what would make it due, is in [`docs/plans/decals.md`](decals.md).
 
 8. **GI (v2.0 baked, v3.0 dynamic at scale).** Explicitly not v1.0; hemispheric ambient
    remains the indirect stand-in. Trigger in Section 11. The accepted design is the
@@ -494,7 +479,7 @@ absorbed here as v1.0 items with that document as the execution spec.
 
 9. **Game-module hot reload (v2.0).** The recorded trigger ("gameplay-iteration pain on
    a real title") is expected to fire while dogfooding the two targets; honor it in
-   v2.0. Script hot reload (Track A item 3) covers most iteration in v1.0.
+   v2.0. Reloading data, logic graphs among it, covers most iteration in v1.0.
 
 10. **Sequencer timeline panel (v2.0), partition map view (v2.0), mass validation and
     concurrent-authoring stability (v3.0).**
@@ -588,8 +573,8 @@ states that its host has to be flat enough to be a 2D workspace.
    this document is prose until this exists.
 
 2. **Determinism gates in CI (v1.0).** Serial (`worker_count == 0`) vs parallel
-   state-hash comparison over the fixed-tick systems, extended over script-driven
-   systems when Track A item 3 lands. Extends the existing fitness ctest family.
+   state-hash comparison over the fixed-tick systems, extended over logic
+   graphs when Track A item 3 lands. Extends the existing fitness ctest family.
 
 3. **Traversal-hitch harness as a CI gate (v1.0).** Track C item 2, wired in.
 
@@ -637,8 +622,8 @@ states that its host has to be flat enough to be a 2D workspace.
    engine owns all serializer vtables (hardening W1). A changed serializer interface can
    then never break a shipped module.
 
-8. **External-team documentation (v1.0).** SDK getting-started, component and script
-   authoring, cook and packaging guides, versioned with the SDK install.
+8. **External-team documentation (v1.0).** SDK getting-started, component and logic
+   graph authoring, cook and packaging guides, versioned with the SDK install.
 
 9. **SDK compatibility policy (v2.0).** A stable module ABI across minor engine
    versions, enforced by the fingerprint fitness test.
@@ -773,12 +758,10 @@ the recommendation is item 1 into v1.0 now with the rest gated as its own arc.
 
 The repo's deferral pattern: every deferral records the concrete trigger that revives it.
 
-- **Scripting: in v1.0, by owner decision (2026-07-02).** This supersedes the earlier
-  no-VM stance. The tension with directive 3 (a VM is a second behavior-entry channel
-  beside the data path) is real and is contained structurally: the script API exposes
-  only existing seams (Track A item 3), a fitness test enforces that surface, and
-  requests expressible as data vocabulary still land as data. Scripts are for entity
-  behavior and content glue; native modules remain the home of systems-heavy code.
+- **Logic graphs in v1.0 instead of a scripting language, by owner decision (2026-12-24).** This
+  supersedes the decision of 2026-07-02 to embed a Lua-family VM. A VM was a second way for
+  behavior to enter beside the data path; a graph is data that uses the existing one. The T
+  language and LevelFlow are cancelled with it. A formula is a query in C++, not a script.
 - **Second RHI and further platforms: single Vulkan backend through v2.0, Windows and
   Linux via that backend.** The render-domain vs `graphics/vulkan` split already
   isolates the backend, so the option stays cheap without building a speculative
@@ -796,7 +779,7 @@ The repo's deferral pattern: every deferral records the concrete trigger that re
 - **Cinematics: v2.0.** Trigger: the first authored scene that cannot be expressed as
   gameplay.
 - **Game-module hot reload: v2.0.** Trigger already recorded ("gameplay-iteration pain
-  on a real title"); script hot reload covers most v1.0 iteration.
+  on a real title"); reloading data covers most v1.0 iteration.
 - **Spatial queries build on `PhysicsQueries`, not a second broadphase
   (2026-08-01).** The `QuadTree` and `Grid2d` headers the action-adventure spec
   listed as foundation for its spatial query layer were never included by
@@ -847,7 +830,7 @@ document is unenforced prose until it exists.
 The critical path to v1.0 runs through skinned rendering, because it blocks the
 animation runtime, which blocks both the 3rd-person target and the AbilityKit montage
 sink. Input action mapping lands early because it blocks AbilityKit intents, which block
-the AI substrate. The scripting runtime lands early enough to be load-bearing in the
+the AI substrate. Logic graphs land early enough to be load-bearing in the
 v1.0 gate. Everything else orders by the edges below.
 
 Dependency edges:
@@ -872,7 +855,7 @@ Dependency edges:
   UI second).
 - The binary handle codec blocks binary cooked scenes, which block packaging at
   shippable size.
-- The scripting runtime blocks the script-driven behavior clause of the v1.0 gate.
+- Logic graphs block the authored-encounter clause of the v1.0 gate.
 
 ---
 

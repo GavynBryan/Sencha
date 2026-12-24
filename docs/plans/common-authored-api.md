@@ -6,10 +6,9 @@ Status: implemented, 2026-09-20. Queries and events were delivered on
 `AuthoredEventRegistry`/`AuthoredEventDispatcher`), sharing one catalog core
 (`AuthoredCatalog.h`), one value vocabulary (`AuthoredValue.h`, renamed from
 `VerbArguments.h`) and one schema language, and declared by annotation through
-`sencha-component-codegen`; see `docs/gameplay/authored-api.md`. LevelFlow is
-their declared consumer and the next delivery: it subscribes to events by
-compiled id and source entity, evaluates queries, and invokes verbs through the
-bindings this document describes. Every stage below has landed: the catalog and
+`sencha-component-codegen`; see `docs/gameplay/authored-api.md`. LevelFlow,
+their declared consumer then, was cancelled on 2026-12-24; logic graphs
+(`docs/plans/kairo.md`) take its place. Every stage below has landed: the catalog and
 identity (`engine/include/authored/VerbId.h`, `VerbRegistry.h`), typed values
 and bindings (`AuthoredValue.h`, `VerbBinding.h`, `VerbBindingCompiler.h`,
 `VerbBindingSet.h`, the `authored.bindings` subtype in `VerbBindingData.h`),

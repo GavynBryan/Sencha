@@ -1,7 +1,7 @@
 #pragma once
 
-// Internal Jolt-side header: keeps an image of each body that is partly through a link where the link puts it, for
-// characters and queries to meet on the far side (docs/physics/rigid-bodies.md, "Images through a link").
+// Internal Jolt-side header: keeps an image of each body and character near an opening where the link puts it, for
+// what comes from the far side to meet (docs/physics/rigid-bodies.md, "Images through a link").
 
 #include <physics/BodyInOpening.h>
 
@@ -16,8 +16,11 @@ class LinkImages
 public:
     explicit LinkImages(PhysicsWorldImpl& world);
 
-    // Makes, moves and removes images so that each body of World.InOpenings that reaches behind its opening has one.
+    // Makes, moves and removes images so that each body of World.InOpenings that may be met through its opening
+    // has one.
     void Update();
+    // The aperture a character stands at, whose body this is, until told again; null away from any.
+    void SetOpeningOfCharacter(PhysicsBodyId body, const KeyedAperture* aperture);
     void UpdateOf(PhysicsBodyId body);
     void RemoveOf(PhysicsBodyId body);
 
@@ -34,11 +37,13 @@ private:
         PhysicsBodyId Body{};
     };
 
-    [[nodiscard]] const BodyInOpening* OpeningStraddledBy(PhysicsBodyId body) const;
+    [[nodiscard]] const BodyInOpening* OpeningOf(PhysicsBodyId body) const;
+    [[nodiscard]] bool MayBeMetFar(const BodyInOpening& opening) const;
     void Place(const Image& image);
     [[nodiscard]] std::optional<Image> Make(const BodyInOpening& source);
     void Destroy(const Image& image);
 
     PhysicsWorldImpl& World;
+    std::vector<BodyInOpening> Characters;
     std::vector<Image> Images;
 };

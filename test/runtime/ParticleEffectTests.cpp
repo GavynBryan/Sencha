@@ -98,7 +98,8 @@ TEST(ParticleEffect, ReadsTheAirAndCollisionFields)
         "bursts": [ { "count": 4 } ], "lifetime": [1, 1], "drag": 1, "wind": 0.5, "turbulence": 0.2,
         "turbulence_frequency": 4, "collides": true, "on_contact": "bounce", "restitution": 0.3, "friction": 0.6,
         "bounces_per_step": 3, "hits_characters": true, "max_rays": 50, "out_of_rays": "destroy",
-        "contact_effect": "asset://effects/splash.sdata", "contact_chance": 0.25 },
+        "contact_effect": "asset://effects/splash.sdata", "contact_mark": "asset://marks/burn.sdata",
+        "contact_chance": 0.25 },
         { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "collides": true, "on_contact": "stop", "enabled": false } ] })");
     const ParticleEmitterDefinition& emitter = effect->Emitters[0];
     EXPECT_FLOAT_EQ(emitter.WindResponse, 0.5f);
@@ -114,6 +115,7 @@ TEST(ParticleEffect, ReadsTheAirAndCollisionFields)
     EXPECT_EQ(collision.MaxRays, 50u);
     EXPECT_EQ(collision.OutOfRays, ParticleRayShortfall::Destroy);
     EXPECT_EQ(collision.ContactEffect, "asset://effects/splash.sdata");
+    EXPECT_EQ(collision.ContactMark, "asset://marks/burn.sdata");
     EXPECT_FLOAT_EQ(collision.ContactChance, 0.25f);
     EXPECT_TRUE(effect->Collides);
     EXPECT_FALSE(effect->Emitters[1].Collision.Enabled) << "a disabled emitter spawns nothing to collide";
@@ -279,23 +281,25 @@ TEST(ParticleEffect, AnEmitterThatNeverFinishesMakesItsEffectEndless)
     EXPECT_FALSE(finite->Endless);
 }
 
-TEST(ParticleEffect, ListsEachTextureAndContactEffectOnceAsADependency)
+TEST(ParticleEffect, ListsEachTextureContactEffectAndContactMarkOnceAsADependency)
 {
     std::string error;
     std::vector<AssetRef> dependencies;
     ASSERT_TRUE(Compiles(R"({ "emitters": [
         { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "texture": "asset://t/a.png",
-          "collides": true, "contact_effect": "asset://e/splash.sdata" },
+          "collides": true, "contact_effect": "asset://e/splash.sdata", "contact_mark": "asset://m/burn.sdata" },
         { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "texture": "asset://t/a.png",
-          "collides": true, "contact_effect": "asset://e/splash.sdata" },
+          "collides": true, "contact_effect": "asset://e/splash.sdata", "contact_mark": "asset://m/burn.sdata" },
         { "bursts": [ { "count": 1 } ], "lifetime": [1, 1] } ] })",
                          error, &dependencies))
         << error;
-    ASSERT_EQ(dependencies.size(), 2u);
+    ASSERT_EQ(dependencies.size(), 3u);
     EXPECT_EQ(dependencies[0].Type, AssetType::Texture);
     EXPECT_EQ(dependencies[0].Path, "asset://t/a.png");
     EXPECT_EQ(dependencies[1].Type, AssetType::Data) << "a contact effect loads with the effect, as a texture does";
     EXPECT_EQ(dependencies[1].Path, "asset://e/splash.sdata");
+    EXPECT_EQ(dependencies[2].Type, AssetType::Data);
+    EXPECT_EQ(dependencies[2].Path, "asset://m/burn.sdata");
 
     DataAssetTypeRegistry types;
     DataSchemaRegistry schemas;
@@ -550,6 +554,9 @@ TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
         { R"({ "collides": true })", "contact_chance", ParticleFieldUse::Idle },
         { R"({ "collides": true, "contact_effect": "asset://effects/splash.sdata" })", "contact_chance",
           ParticleFieldUse::Read },
+        { R"({ "collides": true, "contact_mark": "asset://marks/burn.sdata" })", "contact_chance",
+          ParticleFieldUse::Read },
+        { R"({})", "contact_mark", ParticleFieldUse::Idle },
         { R"({})", "turbulence_frequency", ParticleFieldUse::Idle },
         { R"({ "facing": "velocity" })", "stretch", ParticleFieldUse::Read },
         { R"({ "render": "sideways" })", "facing", ParticleFieldUse::Read },

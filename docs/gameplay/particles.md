@@ -187,7 +187,8 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `max_rays` | 0 | the most collision rays this emitter casts a frame; 0 leaves it to its share of `particles.max_collision_rays` |
 | `out_of_rays` | `skip` | when the frame's rays run out: `skip` moves the particle without one (it may pass through a surface), `destroy` removes it (it never does) |
 | `contact_effect` | none | a `particle.effect` played where a particle strikes, facing away from the surface |
-| `contact_chance` | 1 | the share of particles whose contacts play the contact effect |
+| `contact_mark` | none | a `decal.mark` left on the surface where a particle strikes, such as a scorch or a drop of blood ([decals.md](../renderer/decals.md#marks)) |
+| `contact_chance` | 1 | the share of particles whose contacts play the contact effect and leave the contact mark: the same particles do both |
 | `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along world up, turning only about it), `flat` (lies flat facing up, turned by its rotation) |
 | `stretch` | 0.05 | `velocity` only: seconds of travel the quad is drawn longer by |
 | `max_stretch` | 1 | `velocity` only: the most, in metres, the stretch adds to its length |
@@ -234,6 +235,12 @@ starts the frame after the contact through the same queue as `vfx.emit`, at most
 `particles.max_contact_effects` a frame and two levels deep; an effect whose
 contact effects lead back to itself does not load. Collision needs world space.
 
+A **contact mark** stays on what was struck and moves with it. At most
+`particles.max_contact_marks` are left a frame, and they are the first to go
+where there is no room for more marks, so a spray never costs a weapon the holes
+it left. Give a mark that particles leave a `lifetime`, and an emitter that
+strikes often a low `contact_chance`: a few scorches read better than a carpet.
+
 The compiler refuses, naming the field: an emitter that would spawn nothing,
 a loop without a duration of at least 0.05 s or with a burst at or after its
 duration, ranges with the most before the least or out of range,
@@ -257,7 +264,7 @@ Which members an emitter reads, given its other settings, is one table,
 `far_rate`) in `particles/ParticleEffect.h`. A member is read; idle, kept unread
 while what it serves is off (the collision settings without `collides`, the
 turbulence frequency without turbulence, the contact chance without a contact
-effect); or refused, unread under the emitter's other choices (an angle on
+effect or mark); or refused, unread under the emitter's other choices (an angle on
 anything but a cone), which the compiler refuses unless what it holds is inert:
 read as its absence would be (an angle of 180, a curve that stays at 1, a
 rotation of nothing). Each refused member's inert test sits in the same table,
@@ -296,6 +303,9 @@ still, and shrink away), `spray.sdata` (a jet whose droplets die where they
 land and play `splash.sdata` there) and `falling_leaves.sdata` (an endless,
 placed fall carried by the wind, wandering, and lying where it lands).
 `TheDemonstrationEffectsDoWhatTheyAreFor` plays each against a floor. The
+contact marks are in the fps template, `templates/fps/assets/effects/`:
+`bolt_impact.sdata`, whose sparks leave small scorches round the bullet hole the
+cue leaves, and `blood_spray.sdata`, whose drops leave blood where they land. The
 facing demonstrations: `spark_shower.sdata` (a shower of sparks streaked along
 their flight by `velocity` facing) and `splash_ring.sdata` (rings lying `flat`
 on the ground, an `upright` column and streaking droplets);

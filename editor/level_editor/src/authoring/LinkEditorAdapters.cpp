@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
 #include "authoring/EntityReferences.h"
+#include "authoring/LinkArrivalDisplay.h"
 #include "authoring/RuntimeFieldText.h"
 #include "authoring/WorldConnectionRows.h"
 #include "commands/CommandStack.h"
@@ -26,6 +27,7 @@
 #include <cassert>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -113,18 +115,6 @@ void AppendAperture(ViewportAffordanceOutput& output, const Transform3f& frame, 
 float FillFor(bool selected)
 {
     return selected ? 0.20f : 0.10f;
-}
-
-std::optional<std::pair<Transform3f, Vec2d>> ApertureAt(const LinkEnd& end)
-{
-    if (!end.Loaded())
-        return std::nullopt;
-    const EditorScene& scene = end.Document->GetScene();
-    const Transform3f* frame = scene.TryGetWorldTransform(end.Entity);
-    const LinkAperture* aperture = scene.GetRegistry().Components.TryGet<LinkAperture>(end.Entity);
-    if (frame == nullptr || aperture == nullptr)
-        return std::nullopt;
-    return std::pair{ *frame, aperture->HalfExtents };
 }
 
 std::string IdentityText(PersistentEntityId id)
@@ -224,12 +214,12 @@ public:
             label += " to " + ZoneDisplayName(context.World.Manifest(), claim.PartnerZone());
             const LinkEnd partner = FindLinkEnd(context.World, claim.PartnerZone(), claim.Partner());
             const bool itself = partner.Document == &context.Document && partner.Entity == context.Entity;
-            if (const auto other = ApertureAt(partner); other.has_value() && !itself)
+            if (const auto other = ApertureValueOf(partner); other.has_value() && !itself)
             {
-                AppendLine(output, context.Transform.Position, other->first.Position, colour);
+                AppendLine(output, context.Transform.Position, other->Frame.Position, colour);
                 // An aperture in the focused document draws itself.
                 if (partner.Document != &context.Document)
-                    AppendAperture(output, other->first, other->second, colour, 0.0f);
+                    AppendAperture(output, other->Frame, other->HalfExtents, colour, 0.0f);
             }
         }
         output.Labels.push_back(
@@ -241,6 +231,8 @@ public:
                                        .HalfExtents = aperture->HalfExtents });
         if (!context.Selected)
             return;
+        if (claims.size() == 1)
+            AppendArrivalFigures(output, context.World, claims.front().Value, colour);
         output.Rectangles.push_back(RectEditTarget{
             .LocalToWorld = context.Transform,
             .HalfExtents = aperture->HalfExtents,
@@ -356,7 +348,7 @@ public:
         for (std::size_t side = 0; side < ends.size(); ++side)
         {
             const LinkEnd end = FindLinkEnd(context.World, ends[side].first, ends[side].second);
-            const auto aperture = ApertureAt(end);
+            const auto aperture = ApertureValueOf(end);
             if (!aperture.has_value() || end.Document == &context.Document)
                 continue;
             const auto& [frame, halfExtents] = *aperture;
@@ -372,6 +364,8 @@ public:
         }
         if (centres[0].has_value() && centres[1].has_value())
             AppendLine(output, *centres[0], *centres[1], colour);
+        if (context.Selected)
+            AppendArrivalFigures(output, context.World, *link, colour);
     }
 
     bool AuthorsInspectorRows() const override { return true; }
@@ -396,6 +390,7 @@ public:
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
         group.Children.push_back(GravityRow(*link));
+        std::ranges::move(ArrivalNotes(context.World, *link), std::back_inserter(group.Children));
         group.Children.push_back(MinimumExitRiseRow(context.World, *link));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
@@ -558,9 +553,10 @@ private:
         const PersistentEntityId target = isA ? link.EndpointA.Target : link.EndpointB.Target;
         if (!target.IsValid() || !LetsTravellerOut(side, link.Directions))
             return false;
-        const auto aperture = ApertureAt(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
-        const bool endIsUnknown = !aperture.has_value();
-        return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
+        const std::optional<ApertureFrame> exit =
+            ApertureFrameOf(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
+        const bool endIsUnknown = !exit.has_value();
+        return endIsUnknown || ApertureFacesUp(*exit, Vec3d::Up());
     }
 
     static std::optional<std::string_view> WhyRiseHasNoEffect(WorldDocument& world, const WorldLink& link)

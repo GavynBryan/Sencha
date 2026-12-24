@@ -419,7 +419,7 @@ private:
             const float inward = -velocity.Dot(normal);
             const float settling = kParticleRestSpeed + std::abs(Acceleration.Dot(normal)) * static_cast<float>(StepSeconds);
             if (collision.Response != ParticleContactResponse::Bounce || inward > settling)
-                RequestContactEffect(seed, surface, normal);
+                AnswerContact(seed, surface, normal, hit.Entity);
             if (collision.Response == ParticleContactResponse::Destroy)
                 return ContactOutcome::Destroyed;
             if (collision.Response == ParticleContactResponse::Stop
@@ -526,31 +526,45 @@ private:
         return (value - into) * (1.0f - Definition.Collision.Friction) - into * Definition.Collision.Restitution;
     }
 
-    void RequestContactEffect(std::uint32_t seed, const Vec3d& point, const Vec3d& normal)
+    // Whether a contact of the particle gets what `share` counts. Its seed decides alike for its effect and its mark.
+    [[nodiscard]] bool AdmitContact(std::uint32_t seed, ParticleContactShare& share) const
     {
-        if (!Contacts.Effect.IsValid())
+        if (ParticleUnit(seed, ParticleDraw::Contact) >= Definition.Collision.ContactChance)
+            return false;
+        if (share.Taken == share.Most)
         {
-            Stats.UnresolvedEffects += Contacts.EffectUnresolved ? 1 : 0;
-            return;
+            ++share.Refused;
+            return false;
         }
-        if (ParticleUnit(seed, ParticleDraw::ContactEffect) >= Definition.Collision.ContactChance)
-            return;
-        if (Contacts.EffectDepth > kMaxParticleEffectDepth || *Contacts.EffectsLeft == 0
-            || Contacts.Requests->size() >= Contacts.RequestLimit)
-        {
-            ++Stats.RefusedContactEffects;
-            return;
-        }
+        ++share.Taken;
+        return true;
+    }
+
+    [[nodiscard]] std::uint64_t ContactSeed(std::uint32_t seed) const
+    {
         std::uint64_t mixed = Contacts.InstanceSeed ^ (static_cast<std::uint64_t>(seed) << 32 | Emitter);
         const std::uint64_t contactSeed = SplitMix64(mixed);
-        --*Contacts.EffectsLeft;
-        ++Stats.ContactEffects;
-        Contacts.Requests->push_back({ .Effect = Contacts.Effect,
-                                       .Point = point,
-                                       .Normal = normal,
-                                       .Seed = contactSeed != 0 ? contactSeed : 1,
-                                       .Scale = Scale,
-                                       .Depth = Contacts.EffectDepth });
+        return contactSeed != 0 ? contactSeed : 1;
+    }
+
+    void AnswerContact(std::uint32_t seed, const Vec3d& point, const Vec3d& normal, EntityId struck)
+    {
+        Stats.UnresolvedEffects += Contacts.EffectUnresolved ? 1 : 0;
+        if (Contacts.Effect.IsValid() && AdmitContact(seed, Contacts.Effects))
+            Contacts.Requests->push_back({ .Effect = Contacts.Effect,
+                                           .Point = point,
+                                           .Normal = normal,
+                                           .Seed = ContactSeed(seed),
+                                           .Scale = Scale,
+                                           .Depth = Contacts.EffectDepth });
+        if (Contacts.LeavesMark && AdmitContact(seed, Contacts.Marks))
+            Contacts.MarksToLeave->push_back({ .Mark = Contacts.Mark,
+                                               .Place = { .Point = point,
+                                                          .Normal = normal,
+                                                          .Target = struck,
+                                                          .Seed = ContactSeed(seed),
+                                                          .Scale = Scale,
+                                                          .Priority = DecalMarkPriority::Optional } });
     }
 
     void Include(const Vec3d& position)
@@ -933,6 +947,39 @@ Aabb3d ParticleInstanceLinks::Stepping(std::uint32_t slot)
     return Arrivals[slot];
 }
 
+ParticleStepContacts ParticleRuntime::ContactsOf(const ParticleEffectInstance& instance, std::uint32_t emitter,
+                                                 const ParticleEnvironment& environment)
+{
+    const EffectSlot& slot = Effects[instance.EffectSlot];
+    const ParticleCollisionDefinition& collision = slot.Effect->Emitters[emitter].Collision;
+    const std::uint32_t rays = RaysLeft - std::min(RaysLeft, RaysHeld);
+    const bool tooDeep = instance.Depth >= kMaxParticleEffectDepth;
+    return { .Queries = environment.Collision,
+             .Filter = { .IncludeTriggers = false, .IncludeCharacters = collision.HitsCharacters },
+             .Rays = collision.MaxRays > 0 ? std::min(rays, collision.MaxRays) : rays,
+             .InstanceSeed = instance.Seed,
+             .Effect = slot.ContactEffectAssets[emitter],
+             .EffectUnresolved = !collision.ContactEffect.empty() && !slot.ContactEffectAssets[emitter].IsValid(),
+             .EffectDepth = static_cast<std::uint8_t>(instance.Depth + 1),
+             .Effects = { .Most = tooDeep ? 0 : ContactEffectsLeft },
+             .Requests = &Requests,
+             .LeavesMark = !collision.ContactMark.empty(),
+             .Mark = slot.ContactMarkAssets[emitter],
+             .Marks = { .Most = ContactMarksLeft },
+             .MarksToLeave = &MarksToLeave };
+}
+
+void ParticleRuntime::TakeWhatContactsUsed(const ParticleStepContacts& contacts)
+{
+    RaysLeft -= contacts.Cast;
+    ContactEffectsLeft -= contacts.Effects.Taken;
+    ContactMarksLeft -= contacts.Marks.Taken;
+    Stats.ContactEffects += contacts.Effects.Taken;
+    Stats.RefusedContactEffects += contacts.Effects.Refused;
+    Stats.ContactMarks += contacts.Marks.Taken;
+    Stats.RefusedContactMarks += contacts.Marks.Refused;
+}
+
 template <bool kMayLink>
 void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, double elapsed,
                            const ParticleEnvironment& environment)
@@ -956,19 +1003,7 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
         {
             // Particles that arrived since the rays were planned hold none of them.
             RaysHeld -= RaysHeldFor(instance, definition, state, home, holding);
-            contacts = { .Queries = environment.Collision,
-                         .Filter = { .IncludeTriggers = false, .IncludeCharacters = definition.Collision.HitsCharacters },
-                         .Rays = RaysLeft - std::min(RaysLeft, RaysHeld),
-                         .Effect = slot.ContactEffects[emitter],
-                         .EffectUnresolved = !definition.Collision.ContactEffect.empty()
-                                          && !slot.ContactEffects[emitter].IsValid(),
-                         .EffectDepth = static_cast<std::uint8_t>(instance.Depth + 1),
-                         .InstanceSeed = instance.Seed,
-                         .Requests = &Requests,
-                         .RequestLimit = Bounds.SpawnRequests,
-                         .EffectsLeft = &ContactEffectsLeft };
-            if (definition.Collision.MaxRays > 0)
-                contacts.Rays = std::min(contacts.Rays, definition.Collision.MaxRays);
+            contacts = ContactsOf(instance, emitter, environment);
         }
         const ParticleMovedBounds* movedAhead = nullptr;
         if (NextMoved < Moved.size() && Moved[NextMoved].State == &state)
@@ -1003,7 +1038,7 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
         stepper.Run(run);
         if (!collides)
             return;
-        RaysLeft -= contacts.Cast;
+        TakeWhatContactsUsed(contacts);
         Stats.CollideMilliseconds +=
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
     };

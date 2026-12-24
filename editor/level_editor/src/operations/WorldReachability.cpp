@@ -20,7 +20,6 @@
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
-#include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
@@ -193,8 +192,8 @@ namespace
         std::vector<AuthoredDockCookInput> docks;
         std::vector<AuthoredLinkCookInput> links;
         (void)world.CollectAuthoredTopology(docks, links);
-        const std::set<std::uint64_t> rejected = RefusedLinks(
-            ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones, kDefaultCharacterHeight));
+        const std::set<std::uint64_t> rejected =
+            RefusedLinks(JudgeAuthoredLinks(world.Manifest(), docks, links, apertures, zones));
 
         const EditorDocument& scene = world.WorldSceneDocument();
         readGates(scene);

@@ -98,13 +98,15 @@ struct RenderStats
     std::uint32_t ParticleEffectsRefused = 0;
     // Cosmetic collision: rays cast, particles that needed a ray past the budget
     // (an intended refusal; DestroyedOutOfRays of them disappeared), contacts,
-    // and contact effects requested and refused.
+    // and the effects and marks contacts requested and were refused.
     std::uint32_t ParticleRaysCast = 0;
     std::uint32_t ParticleRaysRefused = 0;
     std::uint32_t ParticlesDestroyedOutOfRays = 0;
     std::uint32_t ParticleCollisions = 0;
     std::uint32_t ParticleContactEffects = 0;
     std::uint32_t ParticleContactEffectsRefused = 0;
+    std::uint32_t ParticleContactMarks = 0;
+    std::uint32_t ParticleContactMarksRefused = 0;
     // Level of detail: anchored effects not stepped because nothing they hold
     // or could spawn was in view, and those emitting their far rate.
     std::uint32_t ParticleEffectsPaused = 0;

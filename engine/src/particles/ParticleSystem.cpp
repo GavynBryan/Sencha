@@ -54,6 +54,8 @@ ParticleSystem::ParticleSystem(DataAssetCache& effects, Logger* log, const Conso
     , Presentation(sources.Presentation)
     , Jobs(sources.Jobs)
     , LocalCollision(sources.LocalCollision)
+    , Marks(sources.Marks)
+    , Materials(sources.Materials)
 {
     if (sources.Physics != nullptr)
         Collision.emplace(*sources.Physics);
@@ -85,9 +87,26 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     runtime->Admit(*Effects);
     Anchoring.Place(ctx.Entities, ctx.Partitions, ctx.Presentation.Alpha, *runtime, *Effects);
     runtime->Advance(*Effects, elapsed, environment);
+    LeaveContactMarks(runtime->ContactMarks());
     runtime->NoteUpdateMilliseconds(
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     ReportRefusals(runtime->LastUpdate());
+}
+
+void ParticleSystem::LeaveContactMarks(std::span<const ParticleContactMark> contacts)
+{
+    if (Marks == nullptr || Materials == nullptr)
+        return;
+    for (const ParticleContactMark& contact : contacts)
+    {
+        const DecalMarkAnswer answer = LeaveDecalMark(*Marks, *Materials, *Effects, contact.Mark, contact.Place);
+        // Too many waiting is DecalMarks' own limit, which it reports itself.
+        const bool unusable = answer != DecalMarkAnswer::Queued && answer != DecalMarkAnswer::TooManyWaiting;
+        if (unusable && UnusableMarks.Record() && Log != nullptr)
+            Log->Warn("A particle effect's contact mark '{}' is not left: {}",
+                      Effects->GetPath(contact.Mark.ToToken()), FindEnumValue(answer)->Tooltip);
+    }
+    (void)UnusableMarks.EndPeriod();
 }
 
 void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
@@ -129,6 +148,7 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
           "particles moved by their out_of_rays choice" },
         { stats.RefusedContactEffects, "particles.max_contact_effects, the contact depth or the request limit",
           "contact effects refused" },
+        { stats.RefusedContactMarks, "particles.max_contact_marks", "contact marks refused" },
         { stats.RefusedLocalCollision, "world space for collision", "local-space starts of colliding effects refused" },
         { stats.RefusedCrossings, linkedLimit,
           "particles expired at an aperture or anchor paths not laid through a link" },
@@ -180,6 +200,9 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
     RegisterLiveLimit(console, "particles.max_contact_effects", system.Settings.MaxContactEffects, 4096.0,
                       "The most contact effects colliding particles request in one frame. Past it they are refused "
                       "and counted.");
+    RegisterLiveLimit(console, "particles.max_contact_marks", system.Settings.MaxContactMarks, 4096.0,
+                      "The most marks, such as scorches, colliding particles leave in one frame. Past it they are "
+                      "refused and counted. Any other mark takes their room when there is too little for all.");
     (void)console.RegisterCVar({
         .Name = "particles.pause_unseen",
         .Owner = "engine",

@@ -250,8 +250,7 @@ TEST_P(NavAgentCrowd, ManyAgentsPlanInBudgetAndAllArrive)
     std::size_t arrived = 0;
     for (const EntityId agent : agents)
         arrived += harness.Progress(agent).Phase == NavAgentPhase::Arrived ? 1 : 0;
-    // Characters pass through one another (no character-versus-character
-    // collision yet), so every agent's route is its own to finish.
+    // The harness's agents pass through one another, so every agent's route is its own to finish.
     EXPECT_EQ(arrived, static_cast<std::size_t>(kAgents));
     EXPECT_EQ(harness.Agents().RouteSlotsInUse(), 0u);
 }

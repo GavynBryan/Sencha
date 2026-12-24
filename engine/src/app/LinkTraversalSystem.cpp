@@ -98,7 +98,7 @@ namespace
         if (bodies == nullptr)
             return;
         if (physics != nullptr)
-            result.Info(std::format("{} contacts through a link, {} bodies reach through one",
+            result.Info(std::format("{} contacts through a link, {} images at the far end of one",
                                     physics->LinkContactCount(), physics->LinkImageCount()));
         const auto standing =
             std::ranges::count_if(bodies->Sweeps(), [](const BodySweep& sweep) { return sweep.At.has_value(); });
@@ -183,21 +183,22 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
     PollLeases();
     if (Host.Movers != nullptr)
         Host.Movers->RecordSweeps(linked || !Straddlers_.empty());
-    WatchBodies();
+    WatchApertures();
     Draw();
 }
 
-void LinkTraversalSystem::WatchBodies()
+void LinkTraversalSystem::WatchApertures()
 {
-    if (Host.AtApertures == nullptr)
-        return;
     std::vector<KeyedAperture> apertures;
     if (const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>())
         ForEachLinkEnd(links->Active(), links->Waiting(), [&](const ResolvedLinkEnd& end) {
             if (end.Participation.Physics)
                 apertures.push_back({ { end.Id, end.Side }, *end.Frame, ExitOf(end) });
         });
-    Host.AtApertures->Watch(std::move(apertures));
+    if (Host.Movers != nullptr)
+        Host.Movers->Watch(apertures);
+    if (Host.AtApertures != nullptr)
+        Host.AtApertures->Watch(std::move(apertures));
 }
 
 bool LinkTraversalSystem::Idle() const
