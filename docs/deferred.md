@@ -3339,16 +3339,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
 
-## Testing a choice in a response's condition
-
-- **What:** an event's payload can carry a choice, as `carry.ended`'s `reason` does, and a response can
-  pass it to a command. No condition can test it, so a binding answers every reason alike.
-- **Where:** the condition kinds of `engine/src/logic/ResponseSet.cpp`; `docs/gameplay/responses.md`.
-- **Impact:** a prop cannot play one sound when it is wrenched away and another when a portal parts it
-  from its carrier, unless a verb of the game's makes the choice.
-- **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
-  that compares a choice port with one of its choices.
-
 ## Friction of a brush
 
 - **What:** a brush cannot say its friction. All of a cell's brushes are one static body with the default, 0.2.

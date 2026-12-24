@@ -117,6 +117,8 @@ std::optional<std::uint8_t> AbilityPass::CheckResources(const AbilityActor& acto
                 CostBatches.push_back({ .Provider = spender });
         }
     }
+    const AbilityInputs inputs = InputsOf(actor, slot, definition);
+    const AuthoredReadContext reading = Reading(inputs);
     // Each batch's rows are contiguous, so a provider is handed a span.
     for (AbilityCostBatch& batch : CostBatches)
     {
@@ -132,13 +134,13 @@ std::optional<std::uint8_t> AbilityPass::CheckResources(const AbilityActor& acto
                     continue;
                 CostRowArguments.push_back(static_cast<std::uint32_t>(CostArguments.size()));
                 if (provider->Translate == nullptr)
-                    for (const AbilityValue& argument : resource.Arguments)
-                        Evaluate(actor, slot, definition, argument, CostArguments.emplace_back());
+                    for (const CompiledAuthoredValue& argument : resource.Arguments)
+                        (void)Evaluator.Read(argument, reading, CostArguments.emplace_back());
                 else
                 {
                     CostTranslating.clear();
-                    for (const AbilityValue& argument : resource.Arguments)
-                        Evaluate(actor, slot, definition, argument, CostTranslating.emplace_back());
+                    for (const CompiledAuthoredValue& argument : resource.Arguments)
+                        (void)Evaluator.Read(argument, reading, CostTranslating.emplace_back());
                     const AbilityCostRow own{ .Actor = actor.Entity, .Source = source, .Arguments = CostTranslating };
                     if (!provider->Translate(Entities, own, CostArguments))
                         return static_cast<std::uint8_t>(g);

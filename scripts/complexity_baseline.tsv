@@ -2,7 +2,6 @@
 # recorded: ccn, file, name. Written by scripts/check_complexity.py.
 34	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::CommitEdit
 22	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::Nodes
-21	editor/ability_editor/src/authoring/AbilityConditionText.cpp	AbilityConditionText
 31	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
 19	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::Apply
 17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
@@ -49,7 +48,6 @@
 49	editor/common/src/data/DataProperties.cpp	DataProperties::Act
 21	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
 22	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
-16	editor/common/src/data/DataProperties.cpp	Layout::Field
 19	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text
@@ -87,9 +85,6 @@
 19	editor/common/src/shell/ShellWindow.cpp	ShellWindow::Update
 16	editor/common/src/shell/TimelineDeck.cpp	TimelineDeck::Publish
 17	editor/common/src/tools/RadialMenuFace.cpp	FaceOf
-18	editor/common/src/vocabulary/VerbSequenceRows.cpp	ActOnVerbSequence
-30	editor/common/src/vocabulary/VerbSequenceRows.cpp	ArgumentValue
-43	editor/common/src/vocabulary/VerbSequenceRows.cpp	SetVerbSequenceValue
 18	editor/common/src/workspaces/TreeOutline.cpp	TreeOutline::Explore
 16	editor/data_editor/src/input/InputProfileAuthoring.cpp	InputProfileAuthoring::Refine
 19	editor/data_editor/src/input/InputProfileAuthoring.cpp	InputProfileAuthoring::RefineBinding
@@ -243,27 +238,22 @@
 16	engine/src/abilities/AbilityCommit.cpp	AbilityPass::CheckCosts
 21	engine/src/abilities/AbilityCommit.cpp	AbilityPass::CheckResources
 19	engine/src/abilities/AbilityCommit.cpp	AbilityPass::Commit
-16	engine/src/abilities/AbilityConditions.cpp	AbilityPass::EntityOf
-35	engine/src/abilities/AbilityConditions.cpp	AbilityPass::Holds
-19	engine/src/abilities/AbilityConditions.cpp	AbilityPass::Number
-16	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckCondition
 28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
-22	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckValue
 22	engine/src/abilities/AbilityDefinitionData.cpp	Checker::Graph
 16	engine/src/abilities/AbilityDefinitionData.cpp	Checker::Phases
-34	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
+17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
-26	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
-26	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
+16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
+25	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::ShapeOf
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh
 17	engine/src/abilities/AbilityGrantsSerializer.cpp	AbilityGrantsSerializer::LoadIntoWorld
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::CanActivate
-24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Operate
+21	engine/src/abilities/AbilityPass.cpp	AbilityPass::Operate
 18	engine/src/abilities/AbilityPass.cpp	AbilityPass::Run
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
@@ -434,11 +424,6 @@
 17	engine/src/logic/ResponseSet.cpp	ReadBinding
 19	engine/src/logic/ResponsesSystem.cpp	ResponsesSystem::Judge
 24	engine/src/logic/ResponsesSystem.cpp	ResponsesSystem::RunQueue
-22	engine/src/logic/VerbSequence.cpp	ReadCondition
-20	engine/src/logic/VerbSequence.cpp	ReadValue
-16	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Command
-17	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Condition
-24	engine/src/logic/VerbSequenceCompiler.cpp	SequenceCompilation::Value
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
@@ -512,7 +497,6 @@
 23	engine/src/ui/UiRuntime.cpp	UiRuntime::RebuildScreen
 60	engine/src/ui/UiRuntimeInput.cpp	UiRuntime::ProcessPlatformEvent
 16	engine/src/ui/UiRuntimeModel.cpp	UiRuntime::BuildModel
-17	engine/src/ui/UiVerbBindings.cpp	KindOfField
 16	engine/src/ui/UiVerbBindings.cpp	UiVerbBindings::Compile
 17	engine/src/ui/rml/RmlSystemBridge.cpp	SystemCursorFor
 26	engine/src/world/held/HeldRecords.cpp	ParkHeldRecords

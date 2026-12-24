@@ -8,6 +8,7 @@
 #include <app/JointBreakSystem.h>
 #include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredApiDefinition.h>
+#include <authored/AuthoredCondition.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/CosmeticVerbLog.h>
 #include <authored/VerbDispatcher.h>
@@ -91,6 +92,13 @@ struct TestUsed
     EntityId User;
 };
 
+// Another: the subject was parted from what held it, for one of several reasons.
+struct TestParted
+{
+    std::string Reason;
+    double Distance = 0.0;
+};
+
 // A payload its declaration refuses: the attack given as an entity.
 struct TestMisstruck
 {
@@ -119,6 +127,18 @@ struct AuthoredApiDefinition<TestUsed>
     {
         payload.Resize(1);
         payload.Set(0, AuthoredValue::Entity(event.User));
+    }
+};
+
+template <>
+struct AuthoredApiDefinition<TestParted>
+{
+    static constexpr std::string_view EventName = "test.parted";
+    static void Encode(const TestParted& event, AuthoredArguments& payload)
+    {
+        payload.Resize(2);
+        payload.Set(0, AuthoredValue::Enum(event.Reason));
+        payload.Set(1, AuthoredValue::Float(event.Distance));
     }
 };
 
@@ -260,6 +280,20 @@ public:
     }
 };
 
+class OneMoreQuery
+{
+public:
+    static AuthoredQueryStatus Evaluate(const OneMoreQuery&, std::span<const AuthoredValue> arguments,
+                                        AuthoredValue& result)
+    {
+        double number = 0.0;
+        if (!arguments[0].TryGetFloat(number))
+            return AuthoredQueryStatus::Unavailable;
+        result = AuthoredValue::Float(number + 1.0);
+        return AuthoredQueryStatus::Value;
+    }
+};
+
 DataFieldSchema RecordArguments()
 {
     DataFieldSchema root = EmptyVerbArguments();
@@ -381,6 +415,12 @@ protected:
             used.Payload.Children.push_back(MakeDataField(DataFieldKind::Entity, "user", "User"));
             used.Instigator = "user";
             (void)events.Declare(std::move(used));
+            AuthoredEventDefinition parted;
+            parted.Name = "test.parted";
+            DataFieldSchema reason = MakeDataField(DataFieldKind::Enum, "reason", "Reason");
+            reason.EnumChoices = { { "dropped", "Dropped", {} }, { "torn", "Torn away", {} }, { "linked", "Parted by a link", {} } };
+            parted.Payload.Children = { std::move(reason), MakeDataField(DataFieldKind::Float, "distance", "Distance") };
+            (void)events.Declare(std::move(parted));
             ASSERT_TRUE(CommitTogether(scope, events));
         }
         {
@@ -401,6 +441,11 @@ protected:
             reach.Result.Children.push_back(MakeDataField(DataFieldKind::Float, "distance", "Distance"));
             reach.Result.Children.push_back(MakeDataField(DataFieldKind::Bool, "clear", "Clear"));
             (void)scope.Declare(std::move(reach));
+            AuthoredQueryDefinition oneMore;
+            oneMore.Name = "test.one_more";
+            oneMore.Arguments.Children.push_back(MakeDataField(DataFieldKind::Float, "than", "Than"));
+            oneMore.Result = MakeDataField(DataFieldKind::Float, "result", "One more");
+            (void)scope.Declare(std::move(oneMore));
             ASSERT_TRUE(scope.Commit());
         }
 
@@ -423,6 +468,8 @@ protected:
             FindAuthoredQueryRegistry(WorldState)->Find("test.stacks"), *StacksAnswer);
         ReachToken = Queries->Bind<&ReachQuery::Evaluate>(FindAuthoredQueryRegistry(WorldState)->Find("test.reach"),
                                                          Reach);
+        OneMoreToken = Queries->Bind<&OneMoreQuery::Evaluate>(
+            FindAuthoredQueryRegistry(WorldState)->Find("test.one_more"), OneMore);
 
         Overlaps = &WorldState.AddResource<SensorOverlaps>();
         Logic.Add(StoragePartitionId::Default());
@@ -439,6 +486,7 @@ protected:
         QueryToken.Reset();
         StacksToken.Reset();
         ReachToken.Reset();
+        OneMoreToken.Reset();
         ResponseVerbs.Reset();
         for (VerbBindingToken& token : Tokens)
             token.Reset();
@@ -562,6 +610,8 @@ protected:
     AuthoredQueryBindingToken StacksToken;
     ReachQuery Reach;
     AuthoredQueryBindingToken ReachToken;
+    OneMoreQuery OneMore;
+    AuthoredQueryBindingToken OneMoreToken;
     SensorOverlaps* Overlaps = nullptr;
     ResponsesSystem* System = nullptr;
     std::uint64_t TickIndex = 0;
@@ -892,6 +942,141 @@ TEST_F(ResponsesFixture, ANumberConditionHoldsWithinItsBoundsInclusive)
     EXPECT_EQ(Calls[1].Target, four);
 }
 
+TEST_F(ResponsesFixture, AValueIsComparedWithAConstantOrWithAnotherValue)
+{
+    struct Row
+    {
+        const char* Conditions;
+        const char* Passes;
+    };
+    // Parted twice each: dropped at 2, then torn away at 6.
+    const Row rows[] = {
+        { R"([{"value": {"port": "reason"}, "equals": {"const": "torn"}}])", "torn" },
+        { R"([{"value": {"port": "reason"}, "not_equals": {"const": "torn"}}])", "dropped" },
+        { R"([{"value": {"port": "distance"}, "above": 2}])", "torn" },
+        { R"([{"value": {"port": "distance"}, "at_least": 2, "below": 6}])", "dropped" },
+        { R"([{"value": {"query": "test.reach", "member": "distance"}, "below": {"port": "distance"}}])", "torn" },
+        { R"([{"value": {"port": "distance", "scale": 0.5}, "equals": 1}])", "dropped" },
+        { R"([{"any": [{"value": {"port": "reason"}, "equals": {"const": "torn"}},
+                       {"value": {"port": "distance"}, "below": 3}]}])", "dropped torn" },
+        { R"([{"not": {"any": [{"value": {"port": "reason"}, "equals": {"const": "torn"}},
+                               {"value": {"port": "reason"}, "equals": {"const": "linked"}}]}}])", "dropped" },
+        { R"([{"all": [{"value": {"port": "reason"}, "equals": {"const": "torn"}},
+                       {"not": {"value": {"port": "distance"}, "above": 5}}]}])", "" },
+    };
+    for (const Row& row : rows)
+    {
+        SCOPED_TRACE(row.Conditions);
+        const EntityId prop = Place(Bindings({ Binding("b", "test.parted", std::string(R"({"conditions": )") + row.Conditions
+            + R"(, "commands": [{"verb": "test.record", "arguments": {"target": {"port": "self"}, "amount": {"port": "distance"}}}]})") }));
+        const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
+        Tick();
+        Calls.clear();
+        ASSERT_TRUE(System->Deliver(prop, TestParted{ "dropped", 2.0 }));
+        Tick();
+        ASSERT_TRUE(System->Deliver(prop, TestParted{ "torn", 6.0 }));
+        Tick();
+
+        EXPECT_TRUE(definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(prop).Set).front().Sequence).empty());
+        std::string passed;
+        for (const RecordedCall& call : Calls)
+            passed += std::string(passed.empty() ? "" : " ") + (call.Amount == 2.0 ? "dropped" : "torn");
+        EXPECT_EQ(passed, row.Passes);
+    }
+}
+
+TEST_F(ResponsesFixture, APlacedEntityIsAskedAboutAndCompared)
+{
+    const PersistentEntityId identity{ 0xc4e57 };
+    const EntityId keeper = WorldState.CreateEntity();
+    GameplayTagContainer tags;
+    tags.Grant(Red);
+    WorldState.AddComponent<GameplayTagContainer>(keeper, tags);
+    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({
+        "conditions": [{"query": "test.is_red", "arguments": {"target": {"entity": "00000000000c4e57"}}},
+                       {"value": {"port": "activator"}, "not_equals": {"entity": "00000000000c4e57"}}],
+        "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+    const EntityId early = WorldState.CreateEntity();
+    const EntityId late = WorldState.CreateEntity();
+
+    Step({ { volume, early } });
+    WorldState.AddComponent<PersistentIdComponent>(keeper, PersistentIdComponent{ identity });
+    Step({ { volume, keeper }, { volume, late } });
+
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, late) << "not before the keeper is here, and never the keeper";
+}
+
+TEST_F(ResponsesFixture, AConditionThatCouldNeverHoldIsRefusedWhenItCompiles)
+{
+    struct Row
+    {
+        const char* Condition;
+        const char* Says;
+    };
+    const Row rows[] = {
+        { R"({"value": {"port": "reason"}, "above": {"const": "torn"}})", "only numbers" },
+        { R"({"value": {"port": "reason"}, "equals": {"const": "stolen"}})", "stolen" },
+        { R"({"value": {"port": "reason"}, "equals": {"port": "distance"}})", "different kinds" },
+        { R"({"value": {"port": "cause"}, "equals": 1})", "no port 'cause'" },
+        { R"({"value": 3, "equals": 3})", "compare it with a constant" },
+        { R"({"not": {"tag": "reason", "tags": {"any": ["Test.Red"]}}})", "not a gameplay tag" },
+    };
+    for (const Row& row : rows)
+    {
+        SCOPED_TRACE(row.Condition);
+        const EntityId prop = Place(Bindings({ Binding("b", "test.parted",
+            std::string(R"({"conditions": [)") + row.Condition
+                + R"(], "commands": [{"verb": "test.record", "arguments": {"target": {"port": "self"}}}]})") }));
+        Tick();
+        Calls.clear();
+        (void)System->Deliver(prop, TestParted{ "torn", 6.0 });
+        Tick();
+
+        EXPECT_TRUE(Calls.empty());
+        const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
+        const auto problems =
+            definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(prop).Set).front().Sequence);
+        ASSERT_FALSE(problems.empty());
+        EXPECT_NE(problems.front().find(row.Says), std::string::npos) << problems.front();
+    }
+}
+
+TEST(VerbSequenceReading, ConditionsNestToTheLimitAndNoFurther)
+{
+    const auto read = [](std::size_t groups, std::vector<std::string>& errors) {
+        std::string condition = R"({"value": {"port": "x"}, "equals": 1})";
+        for (std::size_t i = 0; i < groups; ++i)
+            condition = R"({"not": )" + condition + "}";
+        VerbSequenceDesc desc;
+        std::vector<AssetRef> dependencies;
+        return ReadVerbSequence(Json(R"({"conditions": [)" + condition + R"(], "commands": []})"), desc, dependencies,
+                                errors);
+    };
+    std::vector<std::string> errors;
+    EXPECT_TRUE(read(kSequenceConditionDepth - 1, errors)) << errors.front();
+    EXPECT_FALSE(read(kSequenceConditionDepth, errors));
+    ASSERT_FALSE(errors.empty());
+    EXPECT_NE(errors.front().find("nest"), std::string::npos) << errors.front();
+}
+
+TEST(VerbSequenceReading, AConditionIsRefusedForAMisspelledMemberOrNoComparison)
+{
+    for (const char* condition : { R"({"value": {"port": "x"}})", R"({"value": {"port": "x"}, "equal": 1})",
+                                   R"({"all": []})", R"({"any": {"value": 1}})", R"({"not": []})", R"({"none": []})",
+                                   R"({"entity": "x", "tags": {"al": ["A"]}})",
+                                   R"({"value": {"query": "q", "member": 3}, "equals": 1})" })
+    {
+        SCOPED_TRACE(condition);
+        VerbSequenceDesc desc;
+        std::vector<AssetRef> dependencies;
+        std::vector<std::string> errors;
+        EXPECT_FALSE(ReadVerbSequence(Json(std::string(R"({"conditions": [)") + condition + R"(], "commands": []})"),
+                                      desc, dependencies, errors));
+        EXPECT_FALSE(errors.empty());
+    }
+}
+
 TEST_F(ResponsesFixture, ACounterGatesAResponseThroughItsBounds)
 {
     const GameplayTagId defeated = *Tags->RegisterTag("Boss.Warden.Defeated");
@@ -1151,6 +1336,30 @@ TEST_F(ResponsesFixture, AValueMayBeAQuerysAnswerOrOneMemberOfIt)
 
     ASSERT_EQ(Calls.size(), 1u);
     EXPECT_DOUBLE_EQ(Calls[0].Amount, 9.0);
+}
+
+TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
+{
+    const auto countedThrough = [](std::uint32_t queries) {
+        std::string number = "0";
+        for (std::uint32_t i = 0; i < queries; ++i)
+            number = R"({"query": "test.one_more", "arguments": {"than": )" + number + "}}";
+        return R"({"commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}, "amount": )"
+            + number + "}}]}";
+    };
+    const EntityId atLimit = PlaceSensor(kSensorEnterEvent, countedThrough(kAuthoredQueryDepth));
+    const EntityId past = PlaceSensor(kSensorEnterEvent, countedThrough(kAuthoredQueryDepth + 1));
+    const EntityId actor = WorldState.CreateEntity();
+
+    Step({ { atLimit, actor }, { past, actor } });
+
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_DOUBLE_EQ(Calls[0].Amount, kAuthoredQueryDepth);
+    const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
+    const auto problems =
+        definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(past).Set).front().Sequence);
+    ASSERT_FALSE(problems.empty());
+    EXPECT_NE(problems.front().find("at most 8 deep"), std::string::npos) << problems.front();
 }
 
 TEST_F(ResponsesFixture, AnAnswerOfTheWrongKindIsRefusedWhenItCompiles)

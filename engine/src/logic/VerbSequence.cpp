@@ -61,6 +61,75 @@ bool ReadModifiers(const JsonValue& object, std::string_view where, SequenceValu
     return true;
 }
 
+// Which member of a record a value is; absent, it is the whole answer.
+bool ReadMemberName(const JsonValue& authored, std::string_view where, std::string& out,
+                    std::vector<std::string>& errors)
+{
+    out = TextMember(authored, "member");
+    const bool named = authored.Find("member") == nullptr || !out.empty();
+    if (!named)
+        errors.push_back(std::format("{}: 'member' names a member of the answer", where));
+    return named;
+}
+
+// The name `authored` gives under `member`, which is what says what `authored` is.
+bool ReadNameUnder(const JsonValue& authored, std::string_view member, std::string_view noun, std::string_view where,
+                   std::string& out, std::vector<std::string>& errors)
+{
+    out = TextMember(authored, member);
+    if (out.empty())
+        errors.push_back(std::format("{}: '{}' names {}", where, member, noun));
+    return !out.empty();
+}
+
+bool ReadPort(const JsonValue& authored, std::string_view where, SequenceValueDesc& out,
+              std::vector<std::string>& errors)
+{
+    out.Source = SequenceValueSource::Port;
+    return OnlyMembers(authored, { "port", "frame", "scale" }, where, errors)
+        && ReadNameUnder(authored, "port", "a port", where, out.Name, errors);
+}
+
+bool ReadResult(const JsonValue& authored, std::string_view where, SequenceValueDesc& out,
+                std::vector<std::string>& errors)
+{
+    out.Source = SequenceValueSource::Result;
+    return OnlyMembers(authored, { "result", "member", "frame", "scale" }, where, errors)
+        && ReadNameUnder(authored, "result", "an earlier command's result", where, out.Name, errors)
+        && ReadMemberName(authored, where, out.Member, errors);
+}
+
+bool ReadQuery(const JsonValue& authored, std::string_view where, SequenceValueDesc& out,
+               std::vector<AssetRef>& dependencies, std::vector<std::string>& errors)
+{
+    out.Source = SequenceValueSource::Query;
+    return OnlyMembers(authored, { "query", "arguments", "member", "frame", "scale" }, where, errors)
+        && ReadNameUnder(authored, "query", "a query", where, out.Name, errors)
+        && ReadMemberName(authored, where, out.Member, errors)
+        && ReadArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Name), out.Arguments,
+                         dependencies, errors);
+}
+
+bool ReadConstant(const JsonValue& authored, std::string_view where, SequenceValueDesc& out,
+                  std::vector<AssetRef>& dependencies, std::vector<std::string>& errors)
+{
+    out.Source = SequenceValueSource::Constant;
+    if (!OnlyMembers(authored, { "frame", "scale" }, where, errors, true))
+        return false;
+    std::string error;
+    if (!ParseVerbBindingArgument(where, "value", authored, out.Constant, dependencies, error))
+    {
+        errors.push_back(std::move(error));
+        return false;
+    }
+    if (out.Constant.Source == VerbArgumentSource::Input)
+    {
+        errors.push_back(std::format("{}: a sequence reads a {{port}}, not an {{input}}", where));
+        return false;
+    }
+    return true;
+}
+
 bool ReadValue(const JsonValue& authored, std::string_view where, SequenceValueDesc& out,
                std::vector<AssetRef>& dependencies, std::vector<std::string>& errors)
 {
@@ -80,65 +149,13 @@ bool ReadValue(const JsonValue& authored, std::string_view where, SequenceValueD
     }
     if (!ReadModifiers(authored, where, out, errors))
         return false;
-
-    if (const JsonValue* port = authored.Find("port"))
-    {
-        if (!OnlyMembers(authored, { "port", "frame", "scale" }, where, errors))
-            return false;
-        if (!port->IsString() || port->AsString().empty())
-        {
-            errors.push_back(std::format("{}: 'port' names a port", where));
-            return false;
-        }
-        out.Source = SequenceValueSource::Port;
-        out.Name = port->AsString();
-        return true;
-    }
-    if (const JsonValue* result = authored.Find("result"))
-    {
-        if (!OnlyMembers(authored, { "result", "member", "frame", "scale" }, where, errors))
-            return false;
-        if (!result->IsString() || result->AsString().empty())
-        {
-            errors.push_back(std::format("{}: 'result' names an earlier command's result", where));
-            return false;
-        }
-        out.Source = SequenceValueSource::Result;
-        out.Name = result->AsString();
-        out.Member = TextMember(authored, "member");
-        return true;
-    }
-    if (const JsonValue* query = authored.Find("query"))
-    {
-        if (!OnlyMembers(authored, { "query", "arguments", "member", "frame", "scale" }, where, errors))
-            return false;
-        if (!query->IsString() || query->AsString().empty())
-        {
-            errors.push_back(std::format("{}: 'query' names a query", where));
-            return false;
-        }
-        out.Source = SequenceValueSource::Query;
-        out.Name = query->AsString();
-        out.Member = TextMember(authored, "member");
-        return ReadArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Name), out.Arguments,
-                             dependencies, errors);
-    }
-
-    if (!OnlyMembers(authored, { "frame", "scale" }, where, errors, true))
-        return false;
-    std::string error;
-    if (!ParseVerbBindingArgument(where, "value", authored, out.Constant, dependencies, error))
-    {
-        errors.push_back(std::move(error));
-        return false;
-    }
-    if (out.Constant.Source == VerbArgumentSource::Input)
-    {
-        errors.push_back(std::format("{}: a sequence reads a {{port}}, not an {{input}}", where));
-        return false;
-    }
-    out.Source = SequenceValueSource::Constant;
-    return true;
+    if (authored.Find("port") != nullptr)
+        return ReadPort(authored, where, out, errors);
+    if (authored.Find("result") != nullptr)
+        return ReadResult(authored, where, out, errors);
+    if (authored.Find("query") != nullptr)
+        return ReadQuery(authored, where, out, dependencies, errors);
+    return ReadConstant(authored, where, out, dependencies, errors);
 }
 
 bool ReadArguments(const JsonValue* authored, std::string_view where, std::vector<SequenceArgumentDesc>& out,
@@ -197,84 +214,174 @@ bool ReadTags(const JsonValue& authored, std::string_view where, GameplayTagQuer
         errors.push_back(std::format("{}: 'tags' is {{all, any, none}}", where));
         return false;
     }
+    if (!OnlyMembers(*tags, { "all", "any", "none" }, std::format("{} 'tags'", where), errors))
+        return false;
     bool ok = ReadNames(tags->Find("all"), std::format("{} tags 'all'", where), out.All, errors);
     ok = ReadNames(tags->Find("any"), std::format("{} tags 'any'", where), out.Any, errors) && ok;
     return ReadNames(tags->Find("none"), std::format("{} tags 'none'", where), out.None, errors) && ok;
 }
 
+struct ConditionReading
+{
+    std::vector<AssetRef>& Dependencies;
+    std::vector<std::string>& Errors;
+    std::size_t Depth = 0;
+};
+
 bool ReadCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
-                   std::vector<AssetRef>& dependencies, std::vector<std::string>& errors)
+                   ConditionReading reading);
+
+bool ReadEntityCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                         ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::Entity;
+    if (!OnlyMembers(authored, { "entity", "has", "tags" }, where, reading.Errors)
+        || !ReadNameUnder(authored, "entity", "an entity port", where, out.Port, reading.Errors))
+        return false;
+    const bool ok = ReadNames(authored.Find("has"), std::format("{} 'has'", where), out.Components, reading.Errors);
+    return ReadTags(authored, where, out.Tags, reading.Errors) && ok;
+}
+
+bool ReadTagCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                      ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::Tag;
+    return OnlyMembers(authored, { "tag", "tags" }, where, reading.Errors)
+        && ReadNameUnder(authored, "tag", "a gameplay-tag port", where, out.Port, reading.Errors)
+        && ReadTags(authored, where, out.Tags, reading.Errors);
+}
+
+bool ReadExpectation(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                     std::vector<std::string>& errors)
+{
+    const JsonValue* expect = authored.Find("expect");
+    const JsonValue* require = authored.Find("require");
+    if (expect != nullptr && require != nullptr)
+    {
+        errors.push_back(std::format("{}: 'expect' or 'require', not both", where));
+        return false;
+    }
+    out.RequireAuthored = expect != nullptr || require != nullptr;
+    if (require != nullptr)
+        return ReadValueBounds(*require, out.Require, where, errors);
+    if (expect == nullptr)
+        return true;
+    if (!expect->IsBool())
+    {
+        errors.push_back(std::format("{}: 'expect' is true or false", where));
+        return false;
+    }
+    out.Require = ValueBounds::Exactly(expect->AsBool() ? 1.0 : 0.0);
+    return true;
+}
+
+bool ReadQueryCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                        ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::Query;
+    return OnlyMembers(authored, { "query", "arguments", "expect", "require" }, where, reading.Errors)
+        && ReadNameUnder(authored, "query", "a query", where, out.Query, reading.Errors)
+        && ReadExpectation(authored, where, out, reading.Errors)
+        && ReadArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Query), out.Arguments,
+                         reading.Dependencies, reading.Errors);
+}
+
+bool ReadComparison(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                    ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::Compare;
+    if (!OnlyMembers(authored, { "value", "at_least", "at_most", "above", "below", "equals", "not_equals" }, where,
+                     reading.Errors)
+        || !ReadValue(*authored.Find("value"), where, out.Value, reading.Dependencies, reading.Errors))
+        return false;
+    for (const AuthoredCompareName& compare : kAuthoredCompareNames)
+    {
+        const JsonValue* with = authored.Find(compare.Name);
+        if (with == nullptr)
+            continue;
+        SequenceComparisonDesc& comparison = out.Comparisons.emplace_back();
+        comparison.Compare = compare.Value;
+        if (!ReadValue(*with, std::format("{} '{}'", where, compare.Name), comparison.With, reading.Dependencies,
+                       reading.Errors))
+            return false;
+    }
+    if (out.Comparisons.empty())
+        reading.Errors.push_back(
+            std::format("{}: a value is compared: at_least, at_most, above, below, equals or not_equals", where));
+    return !out.Comparisons.empty();
+}
+
+bool ReadChildren(const JsonValue& authored, std::string_view member, std::string_view where,
+                  SequenceConditionDesc& out, ConditionReading reading)
+{
+    if (!OnlyMembers(authored, { member }, where, reading.Errors))
+        return false;
+    if (reading.Depth + 1 >= kSequenceConditionDepth)
+    {
+        reading.Errors.push_back(std::format("{}: conditions nest at most {} deep", where, kSequenceConditionDepth));
+        return false;
+    }
+    ++reading.Depth;
+    const JsonValue& body = *authored.Find(member);
+    if (out.Kind == SequenceConditionKind::Not)
+        return ReadCondition(body, std::format("{} 'not'", where), out.Children.emplace_back(), reading);
+    if (!body.IsArray() || body.AsArray().empty())
+    {
+        reading.Errors.push_back(std::format("{}: '{}' is a list of conditions", where, member));
+        return false;
+    }
+    bool ok = true;
+    for (std::size_t i = 0; i < body.AsArray().size(); ++i)
+        ok = ReadCondition(body.AsArray()[i], std::format("{} '{}' {}", where, member, i + 1),
+                           out.Children.emplace_back(), reading)
+            && ok;
+    return ok;
+}
+
+bool ReadAll(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out, ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::All;
+    return ReadChildren(authored, "all", where, out, reading);
+}
+
+bool ReadAny(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out, ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::Any;
+    return ReadChildren(authored, "any", where, out, reading);
+}
+
+bool ReadNot(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out, ConditionReading reading)
+{
+    out.Kind = SequenceConditionKind::Not;
+    return ReadChildren(authored, "not", where, out, reading);
+}
+
+// The member that says which kind of condition an object is, and what reads that kind.
+struct ConditionForm
+{
+    std::string_view Member;
+    bool (*Read)(const JsonValue&, std::string_view, SequenceConditionDesc&, ConditionReading);
+};
+
+constexpr ConditionForm kConditionForms[] = {
+    { "entity", ReadEntityCondition }, { "tag", ReadTagCondition }, { "query", ReadQueryCondition },
+    { "value", ReadComparison },       { "all", ReadAll },          { "any", ReadAny },
+    { "not", ReadNot },
+};
+
+bool ReadCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                   ConditionReading reading)
 {
     if (!authored.IsObject())
     {
-        errors.push_back(std::format("{}: a condition is an object", where));
+        reading.Errors.push_back(std::format("{}: a condition is an object", where));
         return false;
     }
-    if (const JsonValue* port = authored.Find("entity"))
-    {
-        if (!OnlyMembers(authored, { "entity", "has", "tags" }, where, errors))
-            return false;
-        out.Kind = SequenceConditionKind::Entity;
-        out.Port = port->IsString() ? port->AsString() : std::string();
-        if (out.Port.empty())
-        {
-            errors.push_back(std::format("{}: 'entity' names an entity port", where));
-            return false;
-        }
-        bool ok = ReadNames(authored.Find("has"), std::format("{} 'has'", where), out.Components, errors);
-        return ReadTags(authored, where, out.Tags, errors) && ok;
-    }
-    if (const JsonValue* port = authored.Find("tag"))
-    {
-        if (!OnlyMembers(authored, { "tag", "tags" }, where, errors))
-            return false;
-        out.Kind = SequenceConditionKind::Tag;
-        out.Port = port->IsString() ? port->AsString() : std::string();
-        if (out.Port.empty())
-        {
-            errors.push_back(std::format("{}: 'tag' names a gameplay-tag port", where));
-            return false;
-        }
-        return ReadTags(authored, where, out.Tags, errors);
-    }
-    if (const JsonValue* query = authored.Find("query"))
-    {
-        if (!OnlyMembers(authored, { "query", "arguments", "expect", "require" }, where, errors))
-            return false;
-        out.Kind = SequenceConditionKind::Query;
-        out.Query = query->IsString() ? query->AsString() : std::string();
-        if (out.Query.empty())
-        {
-            errors.push_back(std::format("{}: 'query' names a query", where));
-            return false;
-        }
-        const JsonValue* expect = authored.Find("expect");
-        const JsonValue* require = authored.Find("require");
-        if (expect != nullptr && require != nullptr)
-        {
-            errors.push_back(std::format("{}: 'expect' or 'require', not both", where));
-            return false;
-        }
-        if (expect != nullptr)
-        {
-            if (!expect->IsBool())
-            {
-                errors.push_back(std::format("{}: 'expect' is true or false", where));
-                return false;
-            }
-            out.Require = ValueBounds::Exactly(expect->AsBool() ? 1.0 : 0.0);
-            out.RequireAuthored = true;
-        }
-        if (require != nullptr)
-        {
-            if (!ReadValueBounds(*require, out.Require, where, errors))
-                return false;
-            out.RequireAuthored = true;
-        }
-        return ReadArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Query), out.Arguments,
-                             dependencies, errors);
-    }
-    errors.push_back(std::format("{}: a condition is {{entity}}, {{tag}} or {{query}}", where));
+    for (const ConditionForm& form : kConditionForms)
+        if (authored.Find(form.Member) != nullptr)
+            return form.Read(authored, where, out, reading);
+    reading.Errors.push_back(
+        std::format("{}: a condition is {{entity}}, {{tag}}, {{query}}, {{value}}, {{all}}, {{any}} or {{not}}", where));
     return false;
 }
 
@@ -354,16 +461,23 @@ bool ReadVerbSequence(const JsonValue& authored,
         return false;
     }
     bool ok = OnlyMembers(authored, { "conditions", "commands" }, "sequence", errors);
-    ok = ReadList(authored, "conditions", "condition", out.Conditions, dependencies, errors, ReadCondition) && ok;
+    ok = ReadList(authored, "conditions", "condition", out.Conditions, dependencies, errors,
+                  [](const JsonValue& condition, std::string_view where, SequenceConditionDesc& desc,
+                     std::vector<AssetRef>& references, std::vector<std::string>& problems) {
+                      return ReadCondition(condition, where, desc, { references, problems });
+                  })
+        && ok;
     ok = ReadList(authored, "commands", "command", out.Commands, dependencies, errors, ReadCommand) && ok;
     return ok;
 }
 
-bool SequencePortFits(const SequencePort& port, const DataFieldSchema& field)
+DataFieldSchema SequencePortField(const SequencePort& port)
 {
-    const DataFieldSchema& shown =
-        field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
-    return port.Kind == shown.Kind && (shown.Kind != DataFieldKind::Vector || port.VectorLength == shown.VectorLength);
+    DataFieldSchema field;
+    field.Kind = port.Kind;
+    field.VectorLength = port.VectorLength;
+    field.EnumChoices.assign(port.Choices.begin(), port.Choices.end());
+    return field;
 }
 
 JsonValue EmptyVerbSequence()

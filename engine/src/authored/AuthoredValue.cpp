@@ -231,11 +231,6 @@ bool AuthoredValue::TryGetPersistentEntity(PersistentEntityId& out) const
     return true;
 }
 
-const DataFieldSchema& AuthoredElementOf(const DataFieldSchema& field)
-{
-    return field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
-}
-
 bool AuthoredValueSatisfiesField(const AuthoredValue& value, const DataFieldSchema& field)
 {
     switch (field.Kind)

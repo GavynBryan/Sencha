@@ -79,8 +79,8 @@ Each binding is a card: what it **Answers**, **Starts enabled**, **Once**,
 **Cooldown** and what the cooldown applies to (the binding, or each
 instigator), then **Only when** -- conditions, all of which must hold -- and
 **Then** -- commands in order. *Add Condition* offers "Entity has…", "Tag is…"
-where the event carries a tag, and every query that answers true or false or a
-number. A number query holds when its answer lies within **At least** and
+where the event carries a tag, "Value is…", the groups "All of…", "Any of…" and
+"Not…", and every query that answers true or false or a number. A number query holds when its answer lies within **At least** and
 **At most**; either may be left empty. Each argument
 comes from a constant, a port, or an entity, picked by name from any loaded
 zone and stored as its persistent identity (clearing one the command may go
@@ -124,6 +124,36 @@ vector, a gameplay tag, a number. A tag condition, `{"tag": "<port>", "tags":
 {"all", "any", "none"}}`, matches a tag port hierarchically, so an attack
 tagged `lf.ctx.attack.charge.strong` satisfies `any: [lf.ctx.attack.charge]`.
 
+### Conditions
+
+Each of these is a condition, and all in the list must hold. What they mean is
+the authored API's (`docs/gameplay/authored-api.md`, "Values and conditions").
+
+| Form | Holds when |
+|---|---|
+| `{"entity": "<port>", "has": [...], "tags": {...}}` | the entity carries the components and matches the tags |
+| `{"tag": "<port>", "tags": {...}}` | the tag matches |
+| `{"query": "<name>", ...}` | the answer is within its bounds, below |
+| `{"value": <value>, "equals": <value>}` | the comparison does |
+| `{"all": [...]}`, `{"any": [...]}`, `{"not": {...}}` | every one, at least one, or the one within does not |
+
+A `value` is a port or a query's answer, with `member`, `frame` and `scale` as
+an argument takes them, and is compared with a constant, a placed entity or
+another such value. The comparisons are `at_least`, `at_most`, `above`,
+`below`, `equals` and `not_equals`; given several, all must hold. So a crate
+that answers `carry.ended` can break only when it was wrenched away or lost its
+link, and not while its carrier is reloading:
+
+```json
+"conditions": [
+  { "any": [ { "value": { "port": "reason" }, "equals": { "const": "too_far" } },
+             { "value": { "port": "reason" }, "equals": { "const": "parted" } } ] },
+  { "not": { "entity": "carrier", "tags": { "any": ["Weapon.Reloading"] } } } ]
+```
+
+Conditions nest at most eight deep (`kSequenceConditionDepth`); a deeper one is
+refused when it is read, so evaluating is bounded.
+
 ### Query conditions
 
 `{"query": "<name>", "arguments": {...}, "require": {"min", "max"}}` holds when
@@ -133,6 +163,9 @@ false answer reads as 1 or 0, and `"expect": true` is shorthand for
 number has to say its bounds. The `require` block is the one selection tables
 use (`math/ValueBounds.h`), and numbers compare as doubles, exactly for any
 integer a query can answer below 2^53.
+
+A query's argument can be another query's answer, at most eight deep
+(`kAuthoredQueryDepth`); a deeper one is refused when it compiles.
 
 ### Results
 
@@ -432,9 +465,15 @@ keys a sequence's rows so an edit names what it changes: `conditions` and
 `k<i>.verb`, `k<i>.on_failure`, `k<i>.as` (only where the verb declares a
 result; empty names nothing) and `k<i>.arg.<name>.source|value|frame`, whose
 source may be "Result of" when an earlier command names a result of a kind the
-argument takes; a command's card lists the reasons its verb may refuse with and
+argument takes, or "Query": `.value` then picks the query, or one member of a
+record it answers ("reach: distance"), and `k<i>.arg.<name>.arg.<name>.…` is what
+it is asked with. Picking another port, query or result keeps the `frame` and
+`scale` the value had. A command's card lists the reasons its verb may refuse with and
 what it answers; a
 condition has `c<i>.entity`, `c<i>.tag`, `c<i>.has`, `c<i>.tags.all|any|none`,
 `c<i>.query`, `c<i>.expect` (true-or-false queries), `c<i>.require.min|max` (number
-queries; empty clears) and `c<i>.arg.<name>.source|value`. A value typed
+queries; empty clears) and `c<i>.arg.<name>.source|value`. A compared value has
+`c<i>.value` and, for each comparison it makes, `c<i>.is.<comparison>.compare`
+and `.source|value`. A condition within a group is keyed within it:
+`c0.c1.has` is the second condition of the first one's. A value typed
 for an argument nothing sets yet sets it as a constant.

@@ -73,8 +73,8 @@ struct VerbBindingEnvironment
                                          std::vector<std::string>& errors);
 
 // One constant converted for a field outside any binding -- a query argument, a
-// comparison. Literals, tags and asset references; an entity names a persistent
-// identity only a verb dispatch resolves, so it is refused here.
+// comparison. A placed entity stays its persistent identity, which the reader
+// resolves each time it reads.
 [[nodiscard]] bool CompileAuthoredConstant(const VerbBindingArgument& authored,
                                            const DataFieldSchema& expected,
                                            const VerbBindingEnvironment& environment,

@@ -1,5 +1,6 @@
 #include "vocabulary/VerbSequenceRows.h"
 
+#include "data/JsonObjectEdit.h"
 #include "properties/EntityReferenceProperty.h"
 
 #include <app/EngineVocabulary.h>
@@ -18,6 +19,7 @@
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // A sequence edited as properties: what the rows show comes from the verbs'
 // contracts and the producer's ports, and every edit is a new sequence that
@@ -32,6 +34,21 @@ protected:
     {
         InstallAuthoredVocabulary(Names);
         ASSERT_TRUE(InstallEngineVocabulary(Names));
+        AuthoredQueryRegistrationScope scope(*FindAuthoredQueryRegistry(Names), "test");
+        const auto direction = [](std::string key) {
+            DataFieldSchema field = MakeDataField(DataFieldKind::Vector, std::move(key), "Direction");
+            field.VectorLength = 3;
+            return field;
+        };
+        AuthoredQueryDefinition reach;
+        reach.Name = "test.reach";
+        reach.Result = AuthoredRecordRoot();
+        reach.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "from", "From"));
+        reach.Result.Children = { MakeDataField(DataFieldKind::Float, "distance", "Distance"),
+                                  MakeDataField(DataFieldKind::Bool, "clear", "Clear"),
+                                  direction("way"), direction("back") };
+        (void)scope.Declare(std::move(reach));
+        ASSERT_TRUE(scope.Commit());
         // A sensor volume's: the entity, then its activator.
         VerbSequenceStore::PortsFor(kResponsePorts, Names, kSensorEnterEvent, PortNames, Ports);
         Vocabulary = VerbSequenceVocabulary{ .Verbs = FindVerbRegistry(Names),
@@ -213,6 +230,94 @@ TEST_F(VerbSequenceRowsTest, AnOccurrencesTagIsConditionedOnWhereItHasATagPort)
     EXPECT_EQ(Find(rows, "c0.tag")->Value, "attack");
 }
 
+TEST_F(VerbSequenceRowsTest, AReasonIsPickedFromItsChoicesAndANumberIsBoundedBothWays)
+{
+    const std::vector<DataEnumChoice> reasons{ { "dropped", "Dropped", {} }, { "torn", "Torn away", {} } };
+    const std::array<SequencePort, 3> parted = { {
+        { .Name = "self", .Kind = DataFieldKind::Entity },
+        { .Name = "reason", .Kind = DataFieldKind::Enum, .Choices = reasons },
+        { .Name = "distance", .Kind = DataFieldKind::Float },
+    } };
+    const VerbSequenceVocabulary vocabulary{
+        .Verbs = Vocabulary.Verbs, .Queries = Vocabulary.Queries, .Ports = parted, .StartingPort = "self" };
+    const auto condition = [](const JsonValue& sequence) {
+        return JsonStringify(sequence.Find("conditions")->AsArray()[0]);
+    };
+
+    JsonValue sequence = Must(ActOnVerbSequence(EmptyVerbSequence(), vocabulary, "conditions", "add", "Value is\xE2\x80\xA6"));
+    EXPECT_EQ(condition(sequence), R"({"value":{"port":"reason"},"equals":{"const":"dropped"}})");
+    std::vector<PropertyNode> rows = VerbSequenceRows(sequence, vocabulary, {});
+    ASSERT_NE(Find(rows, "c0.is.equals.value"), nullptr);
+    EXPECT_EQ(Find(rows, "c0.is.equals.value")->Descriptor.Choices, (std::vector<std::string>{ "dropped", "torn" }));
+    EXPECT_EQ(Find(rows, "c0.is.equals.compare")->Descriptor.Choices,
+              (std::vector<std::string>{ "Equal to", "Not equal to" }))
+        << "a choice was offered as more or less than another";
+    sequence = Must(SetVerbSequenceValue(sequence, vocabulary, "c0.is.equals.value", "torn"));
+    sequence = Must(SetVerbSequenceValue(sequence, vocabulary, "c0.is.equals.compare", "Not equal to"));
+    EXPECT_EQ(condition(sequence), R"({"value":{"port":"reason"},"not_equals":{"const":"torn"}})");
+
+    sequence = Must(SetVerbSequenceValue(sequence, vocabulary, "c0.value", "distance"));
+    EXPECT_EQ(condition(sequence), R"({"value":{"port":"distance"},"at_least":{"const":0}})")
+        << "a comparison with a reason was kept for a number";
+    sequence = Must(ActOnVerbSequence(sequence, vocabulary, "c0", "add", "Below"));
+    sequence = Must(SetVerbSequenceValue(sequence, vocabulary, "c0.is.below.value", "6"));
+    sequence = Must(ActOnVerbSequence(sequence, vocabulary, "c0.is.at_least", "remove", ""));
+    EXPECT_EQ(condition(sequence), R"({"value":{"port":"distance"},"below":{"const":6}})");
+    EXPECT_FALSE(ActOnVerbSequence(sequence, vocabulary, "c0.is.below", "remove", "").has_value())
+        << "a value was left compared with nothing";
+}
+
+TEST_F(VerbSequenceRowsTest, ConditionsGroupWithinEachOtherAndAreEditedWhereTheyStand)
+{
+    constexpr std::string_view kAny = "Any of\xE2\x80\xA6";
+    constexpr std::string_view kNot = "Not\xE2\x80\xA6";
+    constexpr std::string_view kEntity = "Entity has\xE2\x80\xA6";
+    JsonValue sequence = Must(ActOnVerbSequence(EmptyVerbSequence(), Vocabulary, "conditions", "add", kAny));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "c0", "add", kEntity));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "c0", "add", kNot));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "c0.c1", "add", kEntity));
+    sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "c0.c1.c0.has", "sencha.held"));
+    EXPECT_EQ(JsonStringify(*sequence.Find("conditions")),
+              R"([{"any":[{"entity":"activator","has":[]},{"not":{"entity":"activator","has":["sencha.held"]}}]}])");
+    EXPECT_FALSE(ActOnVerbSequence(sequence, Vocabulary, "c0.c1", "add", kEntity).has_value())
+        << "a \"not\" took a second condition";
+
+    const std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
+    ASSERT_NE(Find(rows, "c0.c1.c0.has"), nullptr);
+    EXPECT_EQ(Find(rows, "c0.c1.c0.has")->Value, "sencha.held");
+
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "c0.c1", "up", ""));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "c0.c0.c0", "remove", ""));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "c0.c1", "remove", ""));
+    EXPECT_EQ(JsonStringify(*sequence.Find("conditions")), R"([{"any":[{"not":{}}]}])");
+    EXPECT_FALSE(SetVerbSequenceValue(sequence, Vocabulary, "c0.c4.has", "x").has_value());
+}
+
+TEST_F(VerbSequenceRowsTest, NoGroupIsOfferedWhereItCouldNotBeRead)
+{
+    constexpr std::string_view kNot = "Not\xE2\x80\xA6";
+    JsonValue sequence = EmptyVerbSequence();
+    std::string key = "conditions";
+    for (std::size_t depth = 0; depth + 1 < kSequenceConditionDepth; ++depth)
+    {
+        sequence = Must(ActOnVerbSequence(sequence, Vocabulary, key, "add", kNot));
+        key = depth == 0 ? "c0" : key + ".c0";
+    }
+    EXPECT_FALSE(ActOnVerbSequence(sequence, Vocabulary, key, "add", kNot).has_value());
+    const std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
+    const auto& offered = Find(rows, key)->Descriptor.Verbs.front().Choices;
+    EXPECT_EQ(std::ranges::find(offered, kNot), offered.end());
+}
+
+TEST_F(VerbSequenceRowsTest, AConditionOfNoKnownKindIsShownAsWrittenAndKept)
+{
+    const std::optional<JsonValue> authored = JsonParse(R"({"conditions": [{"weather": "rain"}], "commands": []})");
+    const std::vector<PropertyNode> rows = VerbSequenceRows(*authored, Vocabulary, {});
+    ASSERT_NE(Find(rows, "c0.unknown"), nullptr);
+    EXPECT_EQ(Find(rows, "c0.entity"), nullptr);
+    EXPECT_FALSE(SetVerbSequenceValue(*authored, Vocabulary, "c0.entity", "self").has_value());
+}
+
 TEST_F(VerbSequenceRowsTest, ANumberQueryIsConditionedOnBoundsEitherOfWhichMayBeOpen)
 {
     JsonValue sequence = Must(ActOnVerbSequence(EmptyVerbSequence(), Vocabulary, "conditions", "add",
@@ -262,4 +367,58 @@ TEST_F(VerbSequenceRowsTest, ACommandNamesItsResultAndALaterOneReadsIt)
     sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k0.as", ""));
     EXPECT_EQ(sequence.Find("commands")->AsArray()[0].Find("as"), nullptr);
     EXPECT_FALSE(SetVerbSequenceValue(sequence, Vocabulary, "k1.as", "worn").has_value());
+}
+
+TEST_F(VerbSequenceRowsTest, AnArgumentReadsAQuerysAnswerAndSaysWhatItIsAskedWith)
+{
+    JsonValue sequence = Must(ActOnVerbSequence(EmptyVerbSequence(), Vocabulary, "commands", "add", "movement.launch"));
+    sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k0.arg.speed.source", "Query"));
+    sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k0.arg.speed.value", "test.reach: distance"));
+    const auto speed = [&sequence]() -> const JsonValue& {
+        return *sequence.Find("commands")->AsArray()[0].Find("arguments")->Find("speed");
+    };
+    EXPECT_EQ(JsonStringify(speed()),
+              R"({"query":"test.reach","member":"distance","arguments":{"from":{"port":"activator"}}})");
+
+    sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k0.arg.speed.arg.from.value", "self"));
+    EXPECT_EQ(JsonStringify(speed()),
+              R"({"query":"test.reach","member":"distance","arguments":{"from":{"port":"self"}}})");
+    const std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
+    EXPECT_EQ(Find(rows, "k0.arg.speed.source")->Value, "Query");
+    EXPECT_EQ(Find(rows, "k0.arg.speed.value")->Value, "test.reach: distance");
+    EXPECT_EQ(Find(rows, "k0.arg.speed.arg.from.value")->Value, "self");
+
+    const auto& offered = Find(rows, "k0.arg.speed.value")->Descriptor.Choices;
+    EXPECT_EQ(std::ranges::find(offered, "test.reach"), offered.end()) << "a whole record was offered for a number";
+    EXPECT_EQ(std::ranges::find(offered, "test.reach: clear"), offered.end()) << "true or false was offered for a number";
+}
+
+TEST_F(VerbSequenceRowsTest, WhatAValueReadsIsChangedWithoutLosingItsFrameOrScale)
+{
+    const std::optional<JsonValue> authored = JsonParse(R"({"commands": [{"verb": "movement.launch", "arguments": {
+        "target": {"port": "activator"},
+        "direction": {"query": "test.reach", "member": "way", "frame": "self", "scale": 2}}}]})");
+    ASSERT_TRUE(authored.has_value());
+    EXPECT_EQ(Find(VerbSequenceRows(*authored, Vocabulary, {}), "k0.arg.direction.frame")->Value, "self");
+
+    const JsonValue changed =
+        Must(SetVerbSequenceValue(*authored, Vocabulary, "k0.arg.direction.value", "test.reach: back"));
+    const JsonValue& direction = *changed.Find("commands")->AsArray()[0].Find("arguments")->Find("direction");
+    EXPECT_EQ(ReadMemberString(direction, "member"), "back");
+    EXPECT_EQ(ReadMemberString(direction, "frame"), "self");
+    EXPECT_NE(direction.Find("scale"), nullptr);
+}
+
+TEST_F(VerbSequenceRowsTest, AWholeNumberIsOfferedToCompareWithAnyNumber)
+{
+    const std::array<SequencePort, 2> ports{ SequencePort{ .Name = "heat", .Kind = DataFieldKind::Float },
+                                             SequencePort{ .Name = "limit", .Kind = DataFieldKind::Int } };
+    Vocabulary.Ports = ports;
+    const std::optional<JsonValue> authored =
+        JsonParse(R"({"conditions": [{"value": {"port": "heat"}, "above": {"const": 1}}]})");
+    ASSERT_TRUE(authored.has_value());
+    const JsonValue sequence = Must(SetVerbSequenceValue(*authored, Vocabulary, "c0.is.above.source", "Port"));
+    const std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
+    const auto& offered = Find(rows, "c0.is.above.value")->Descriptor.Choices;
+    EXPECT_NE(std::ranges::find(offered, "limit"), offered.end());
 }

@@ -4248,3 +4248,15 @@ wire or cooked format changes.
 **Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
 `LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
 did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
+
+## v240
+
+**One evaluator reads every authored value and answers every condition.** `AuthoredEvaluator` (`authored/AuthoredEvaluator.h`)
+takes the place of what `VerbSequenceRunner` and `AbilityPass` each had. `CompiledSequenceValue`,
+`CompiledSequenceCondition`, `AbilityValue` and `AbilityCondition` are `CompiledAuthoredValue` and
+`CompiledAuthoredCondition`, `AbilityCompare` is `AuthoredCompare`, and `AbilityDefinition` gains `Inputs`, the list its
+values and conditions read by index. `AuthoredQueryStatus` gains `NotYetKnown`. `CompileAuthoredConstant` takes a placed
+entity. `UnwrappedField` and `AuthoredElementOf` are `UnwrapDataField`, in `core/metadata/DataSchema.h`, and
+`SequencePortFits` is `AuthoredFieldTakes` of a `SequencePortField`. A response's conditions gain `value` with a comparison,
+`all`, `any` and `not`, and an ability's gain `compare`; content written before means what it did. No save, wire, scene or
+cooked format changes.
