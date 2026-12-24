@@ -19,6 +19,7 @@
 #include "authoring/BrushModifierEditorAdapter.h"
 
 #include "authoring/ColliderEditorAdapter.h"
+#include "authoring/DecalEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
 #include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/LinkEditorAdapters.h"
@@ -221,6 +222,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeImmersionEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());
     Affordances->Registry().Register(MakeJointEditorAdapter());
+    Affordances->Registry().Register(MakeDecalEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)
