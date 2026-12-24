@@ -159,8 +159,7 @@ InputConsumed ValueHandles::On(const WheelEvent& event, PointerCapture&)
     if (view == nullptr || wheeled == handles.end())
         return InputConsumed::No;
     const WheeledNumber& number = std::get<WheeledNumber>(wheeled->Shape);
-    if (!Within(view->Projection, number.Centre, Pointer, kWheelReachDp)
-        && KnobUnder(handles, view->Projection, Pointer) == nullptr)
+    if (!Within(view->Projection, number.Centre, Pointer, kWheelReachDp))
         return InputConsumed::No;
     if (Now == Phase::Resting && !Begin(*wheeled, Phase::Wheeling))
         return InputConsumed::No;

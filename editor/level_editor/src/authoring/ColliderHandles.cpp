@@ -14,13 +14,13 @@ namespace
 // Metres in the level: half what a box's faces keep between them.
 constexpr float kSmallestRadius = 0.025f;
 
-// How much longer the entity's scale makes each length of a shape turned as this one is.
-struct LengthsUnderScale
+// What the entity's scale multiplies each length of a shape turned as this one is by.
+struct ShapeStretch
 {
     float Radius = 1.0f;
     float HalfHeight = 1.0f;
 
-    LengthsUnderScale(CollisionShape shape, const Vec3d& scale)
+    ShapeStretch(CollisionShape shape, const Vec3d& scale)
     {
         shape.Radius = 1.0f;
         shape.HalfHeight = 1.0f;
@@ -67,24 +67,24 @@ PlacedCollisionShape PlaceCollisionShape(const CollisionShape& authored, const T
 
 CollisionShape WithRadiusInLevel(CollisionShape authored, const Vec3d& scale, float radius)
 {
-    const LengthsUnderScale grown(authored, scale);
+    const ShapeStretch stretch(authored, scale);
     if (authored.Type == CollisionShapeType::Capsule)
     {
-        const float half = authored.HalfHeight * grown.HalfHeight + authored.Radius * grown.Radius;
-        authored.HalfHeight = std::max(half - radius, 0.0f) / grown.HalfHeight;
+        const float half = authored.HalfHeight * stretch.HalfHeight + authored.Radius * stretch.Radius;
+        authored.HalfHeight = std::max(half - radius, 0.0f) / stretch.HalfHeight;
     }
-    authored.Radius = radius / grown.Radius;
+    authored.Radius = radius / stretch.Radius;
     return authored;
 }
 
 CollisionShape WithCapsuleEndMoved(CollisionShape authored, const Vec3d& scale, float end, float height)
 {
-    const LengthsUnderScale grown(authored, scale);
-    const float before = authored.HalfHeight * grown.HalfHeight;
-    const float after = std::max(height * 0.5f - authored.Radius * grown.Radius, 0.0f);
+    const ShapeStretch stretch(authored, scale);
+    const float before = authored.HalfHeight * stretch.HalfHeight;
+    const float after = std::max(height * 0.5f - authored.Radius * stretch.Radius, 0.0f);
     const Vec3d moved = authored.Orientation.RotateVector(Vec3d::Up()) * (end * (after - before));
     authored.Center += Vec3d(moved.X / scale.X, moved.Y / scale.Y, moved.Z / scale.Z);
-    authored.HalfHeight = after / grown.HalfHeight;
+    authored.HalfHeight = after / stretch.HalfHeight;
     return authored;
 }
 

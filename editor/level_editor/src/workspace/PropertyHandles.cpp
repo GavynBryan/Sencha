@@ -68,7 +68,7 @@ HandleShape SlideAlongUp(const Transform3f& object, const Reading& reading)
     return AxisDistance{ .Origin = object.Position, .Axis = object.Up(), .Value = reading.Value,
                          .Smallest = reading.Side < 0.0f ? -kEndless : 0.0f,
                          .Largest = reading.Side < 0.0f ? 0.0f : kEndless,
-                         .Beside = object.Right() * (kBesideAxisDp * reading.Side) };
+                         .KnobOffsetDp = object.Right() * (kBesideAxisDp * reading.Side) };
 }
 
 constexpr PropertyHandleRule kRules[] = {
@@ -140,9 +140,9 @@ private:
 PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySource& components)
     : Workspace(workspace)
     , Components(components)
-    , Dragged([this] { return Views(); }, [this] { return Offered(); })
-    , Pending(workspace.RegisterPendingEdit({ [this] { return Dragged.IsChanging(); }, [this] { Dragged.Finish(); },
-                                              [this] { Dragged.Cancel(); } }))
+    , Edits([this] { return Views(); }, [this] { return Offered(); })
+    , Pending(workspace.RegisterPendingEdit({ [this] { return Edits.IsChanging(); }, [this] { Edits.Finish(); },
+                                              [this] { Edits.Cancel(); } }))
 {
     for (const PropertyHandleRule& rule : kRules)
     {
@@ -161,7 +161,7 @@ PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySo
 
 void PropertyHandles::Publish()
 {
-    Workspace.Interaction.Overlay.Handles = Dragged.Publish();
+    Workspace.Interaction.Overlay.Handles = Edits.Publish();
 }
 
 std::vector<HandleView> PropertyHandles::Views() const
@@ -185,7 +185,7 @@ std::vector<ValueHandle> PropertyHandles::Offered() const
         return handles;
     AppendFieldHandles(entity, *object, handles);
     AppendAdapterHandles(entity, *object, handles);
-    // The keys are a component's; a handle's lasts only while its object is the one selected.
+    // Another object's handle of the same field is another handle.
     for (ValueHandle& handle : handles)
         handle.Key = std::format("{}/{}", PackEntity(entity), handle.Key);
     return handles;

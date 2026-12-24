@@ -92,8 +92,8 @@ struct AxisDistance
     float Value = 0.0f;
     float Smallest = 0.0f;
     float Largest = std::numeric_limits<float>::max();
-    // Where the knob stands off the axis: square to it, as long as design pixels.
-    Vec3d Beside = {};
+    // How far off the axis the knob slides, in design pixels rather than metres.
+    Vec3d KnobOffsetDp = {};
 
     [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
     void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;

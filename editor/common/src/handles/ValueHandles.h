@@ -34,7 +34,7 @@ struct ValueHandle
 };
 
 // The handles its owner offers, drawn, picked and dragged. A change previews
-// live and is one step when let go or when the wheel rests; Escape, lost focus
+// live and is one undo step when let go or when the wheel rests; Escape, lost focus
 // and the handle no longer being offered put it back.
 class ValueHandles
 {

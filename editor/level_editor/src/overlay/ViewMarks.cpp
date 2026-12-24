@@ -17,14 +17,15 @@ namespace
 {
 // Where a world label's text starts, relative to the point it names.
 const Vec2d kLabelOffset(4.0f, -6.0f);
-constexpr float kKnobPixels = 8.0f;
+constexpr float kDialKnobPixels = 8.0f;
+constexpr float kKnobPixels = 6.0f;
 constexpr float kHotKnobPixels = 12.0f;
 // A caption or tooltip line, centred on a point: wide enough for a sentence.
 constexpr float kLineWidth = 320.0f;
 constexpr float kLineHeight = 16.0f;
 
 // The line of text centred on `centre`, its bottom at `bottom`.
-Rect2d LineAbove(float centre, float bottom, float scale)
+Rect2d LineEndingAt(float centre, float bottom, float scale)
 {
     return Rect2d(centre - kLineWidth * scale * 0.5f, bottom - kLineHeight * scale, kLineWidth * scale,
                   kLineHeight * scale);
@@ -74,7 +75,7 @@ void AppendHandleMarks(const HandleMarks& marks, const PixelProjection& view, fl
     for (const HandleMarks::Knob& knob : marks.Knobs)
         if (const std::optional<Vec2d> at = PixelInView(view, knob.World))
             out.push_back({ .Kind = ViewMarkKind::Knob,
-                            .Rect = Centred(*at, scale * (knob.Hot ? kHotKnobPixels : kKnobPixels * 0.75f)),
+                            .Rect = Centred(*at, scale * (knob.Hot ? kHotKnobPixels : kKnobPixels)),
                             .Hot = knob.Hot });
 }
 } // namespace
@@ -127,7 +128,7 @@ void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marq
         if (!placement.Visible)
             continue;
         if (const std::optional<ProjectedPoint> knob = projection.WorldToPixel(placement.PointAt(request.Angle)))
-            out.push_back({ .Kind = ViewMarkKind::Knob, .Rect = Centred(knob->Pixel, kKnobPixels * scale),
+            out.push_back({ .Kind = ViewMarkKind::Knob, .Rect = Centred(knob->Pixel, kDialKnobPixels * scale),
                             .Hot = request.Hot });
     }
 
@@ -160,14 +161,14 @@ void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marq
                             .Enabled = button.Enabled });
             if (hot && !button.Tooltip.empty())
                 out.push_back({ .Kind = ViewMarkKind::Tooltip,
-                                .Rect = LineAbove(rect.Center().X, rect.Max().Y + (kLineHeight + 6.0f) * scale, scale),
+                                .Rect = LineEndingAt(rect.Center().X, rect.Max().Y + (kLineHeight + 6.0f) * scale, scale),
                                 .Text = button.Tooltip });
         }
         if (request.Caption.has_value())
         {
             const Vec2d centre = row.CaptionCenter(request.Caption->FirstButton, request.Caption->LastButton);
             out.push_back({ .Kind = ViewMarkKind::Caption,
-                            .Rect = LineAbove(centre.X, centre.Y, scale),
+                            .Rect = LineEndingAt(centre.X, centre.Y, scale),
                             .Text = request.Caption->Text,
                             .Color = EditorTheme::DimensionLabel });
         }

@@ -59,7 +59,7 @@ TEST(HandleShapes, ThePointerOnAKnobMeansTheValueItStandsFor)
         TurnLimit{ .Centre = kAt, .Axis = leaning, .Zero = leaning.Cross(up).Normalized(), .Side = -1.0f, .Value = -40.0f },
         AxisDistance{ .Origin = kAt, .Axis = leaning, .Value = 1.2f },
         AxisDistance{ .Origin = kAt, .Axis = up, .Value = -0.7f, .Smallest = -5.0f, .Largest = 0.0f,
-                      .Beside = right * -28.0f },
+                      .KnobOffsetDp = right * -28.0f },
     };
     const std::vector<PixelProjection> views = Views();
     for (std::size_t s = 0; s < std::size(shapes); ++s)

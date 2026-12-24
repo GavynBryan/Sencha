@@ -196,6 +196,8 @@ TEST_F(ValueHandlesTest, AWheelOverANumberIsOneStepOnceItRests)
         (void)Handles.Publish();
     EXPECT_EQ(Power.Commits, 1);
 
+    (void)Move(1.0f);
+    EXPECT_EQ(Wheel(), InputConsumed::No) << "over another value's knob";
     (void)Move(2.5f);
     EXPECT_EQ(Wheel(), InputConsumed::No) << "far from it";
 }

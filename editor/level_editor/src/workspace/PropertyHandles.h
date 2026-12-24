@@ -46,7 +46,7 @@ public:
 
     // Once a frame: the marks the handles show now.
     void Publish();
-    InputConsumed OnInput(const InputEvent& event, PointerCapture& capture) { return Dragged.OnInput(event, capture); }
+    InputConsumed OnInput(const InputEvent& event, PointerCapture& capture) { return Edits.OnInput(event, capture); }
 
 private:
     // A rule found in the schema: the field it reads and the key it edits.
@@ -68,7 +68,7 @@ private:
     EditorWorkspace& Workspace;
     ComponentPropertySource& Components;
     std::vector<ResolvedRule> Rules;
-    ValueHandles Dragged;
+    ValueHandles Edits;
     // Last: the workspace stops resolving this edit before anything it touches goes.
     std::shared_ptr<const void> Pending;
 };

@@ -19,7 +19,7 @@ namespace
 constexpr float kStrokePixels = 1.0f;
 constexpr int kRingSegments = 64;
 constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
-// Design pixels an angle with no length of its own draws its edges.
+// How long the edges of an angle with no length of its own are drawn, in design pixels.
 constexpr float kEdgeDp = 96.0f;
 // Where a fan's arc sits along its edges.
 constexpr float kArcAlongEdge = 0.35f;
@@ -45,7 +45,7 @@ bool SeenEndOn(const Vec3d& axis, const PixelProjection& view)
     return axis.Cross(view.Forward()).Magnitude() < kLeastTilt;
 }
 
-float EdgeOnScreen(const Vec3d& at, const PixelProjection& view)
+float MetresOfDefaultEdge(const Vec3d& at, const PixelProjection& view)
 {
     return view.WorldSizeForPixels(at, EditorUi::Px(kEdgeDp));
 }
@@ -53,7 +53,7 @@ float EdgeOnScreen(const Vec3d& at, const PixelProjection& view)
 // Where the line an AxisDistance's knob slides along starts.
 Vec3d SlideOrigin(const AxisDistance& slide, const PixelProjection& view)
 {
-    return slide.Origin + slide.Beside * view.WorldSizeForPixels(slide.Origin, EditorUi::Px(1.0f));
+    return slide.Origin + slide.KnobOffsetDp * view.WorldSizeForPixels(slide.Origin, EditorUi::Px(1.0f));
 }
 
 // An AngleFan as one view draws it.
@@ -70,7 +70,7 @@ struct OpenedFan
         , Axis(fan.Axis)
         , Across(fan.Across.value_or(AcrossTheView(fan.Axis, view)))
         , HalfRadians(ToRadians(fan.Measure == FanMeasure::EdgeToEdge ? fan.Value * 0.5f : fan.Value))
-        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : EdgeOnScreen(fan.Apex, view))
+        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : MetresOfDefaultEdge(fan.Apex, view))
     {
     }
 
@@ -81,8 +81,8 @@ struct OpenedFan
     }
 };
 
-// Where the ray meets the sphere the fan's edges end on, on the knob's side of
-// it; the sphere's outline when the ray passes it by.
+// Where the ray meets the sphere the edges' tips move on: the front or the back
+// of it, whichever the knob is on, or its outline when the ray misses.
 Vec3d OnRimSphere(const Ray3d& ray, const Vec3d& centre, float radius, const Vec3d& knob)
 {
     const Vec3d closest = ray.Origin + ray.Direction * (centre - ray.Origin).Dot(ray.Direction);
@@ -91,13 +91,13 @@ Vec3d OnRimSphere(const Ray3d& ray, const Vec3d& centre, float radius, const Vec
     if (depthSquared <= 0.0f)
         return centre + out.Normalized() * radius;
     const Vec3d depth = ray.Direction * std::sqrt(depthSquared);
-    // A knob on the outline is on neither side but for rounding: the near one is what is seen.
+    // Rounding would pick a side for a knob on the outline, so that counts as the front.
     const bool behind = (knob - closest).Dot(ray.Direction) > radius * kOutlineSlack;
     return behind ? closest + depth : closest - depth;
 }
 
-// A view along the fan's plane has no crossing worth reading, so the pointer is
-// taken to hold the edge's end instead.
+// Seen nearly edge-on, the fan's plane is too thin to point at, so the pointer
+// moves the edge's tip about the apex instead.
 std::optional<Vec3d> PointerOnFan(const OpenedFan& fan, const Vec3d& knob, const Ray3d& ray)
 {
     const Vec3d normal = fan.Axis.Cross(fan.Across);
@@ -180,7 +180,7 @@ std::optional<float> AngleFan::ValueAt(const PixelProjection& view, Vec2d pointe
 
 std::optional<Vec3d> TurnLimit::Knob(const PixelProjection& view) const
 {
-    const float reach = EdgeOnScreen(Centre, view) * (Side < 0.0f ? kLowerTurnReach : 1.0f);
+    const float reach = MetresOfDefaultEdge(Centre, view) * (Side < 0.0f ? kLowerTurnReach : 1.0f);
     const float radians = ToRadians(Value);
     return Centre + (Zero * std::cos(radians) + Axis.Cross(Zero) * std::sin(radians)) * reach;
 }
@@ -198,7 +198,7 @@ std::optional<float> TurnLimit::ValueAt(const PixelProjection& view, Vec2d point
     if (!angle)
         return std::nullopt;
     const float outward = Side * ToDegrees(static_cast<float>(*angle));
-    // Past half a turn the far limit holds rather than zero.
+    // The angle wraps to negative past half a turn: there the limit stays at its furthest.
     return Side * (outward < -90.0f ? 180.0f : std::max(0.0f, outward));
 }
 

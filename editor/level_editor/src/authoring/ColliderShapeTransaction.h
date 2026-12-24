@@ -22,7 +22,7 @@ public:
     using Reshape = std::function<CollisionShape(const CollisionShape& before, const Value& value)>;
 
     ColliderShapeTransaction(const EditorComponentContext& context, const Collider& before, Reshape reshape)
-        : Context(context), Before(before), Reshaped(std::move(reshape)) {}
+        : Context(context), Before(before), ShapeFor(std::move(reshape)) {}
     ~ColliderShapeTransaction() override { Cancel(); }
 
     void Preview(const Value& value) override
@@ -67,7 +67,7 @@ private:
     [[nodiscard]] Collider After(const Value& value) const
     {
         Collider after = Before;
-        after.Shape = Reshaped(Before.Shape, value);
+        after.Shape = ShapeFor(Before.Shape, value);
         return after;
     }
 
@@ -79,6 +79,6 @@ private:
 
     EditorComponentContext Context;
     Collider Before;
-    Reshape Reshaped;
+    Reshape ShapeFor;
     Phase Now = Phase::Unshown;
 };
