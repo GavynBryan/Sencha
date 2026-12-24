@@ -1,17 +1,11 @@
-#include "WorkspaceFixture.h"
-
-#include "authoring/ComponentPropertySource.h"
-#include "authoring/EditorComponentAdapter.h"
-#include "input/InputRouter.h"
-#include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
-#include "workspace/PropertyHandles.h"
+#include "ObjectHandlesFixture.h"
 
 #include <components/CameraComponent.h>
 #include <math/Angle.h>
 #include <render/PointLightComponent.h>
 #include <render/SpotLightComponent.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -24,70 +18,50 @@
 // knob on an edge.
 namespace
 {
-class PropertyHandlesTest : public WorkspaceTest
+class PropertyHandlesTest : public ObjectHandlesTest
 {
 protected:
     void SetUp() override
     {
-        WorkspaceTest::SetUp();
+        ObjectHandlesTest::SetUp();
         Light = Scene().CreateEntity(Vec3d{});
         PointLightComponent light;
         light.Range = 4.0f;
         Scene().GetRegistry().Components.AddComponent(Light, light);
         SelectEntity(Light);
-        for (const std::unique_ptr<EditorViewport>& viewport : Workspace.Layout.All())
-            viewport->RegionMin = viewport->RegionMax = Vec2d{};
-        EditorViewport& top = *Workspace.Layout.All()[0];
-        top.ApplyOrientation(ViewportOrientation::Top);
-        top.RegionMin = Vec2d(0.0f, 0.0f);
-        top.RegionMax = Vec2d(400.0f, 400.0f);
-        Top = top.Id;
-        Router.AddHandler([this](const InputEvent& e, PointerCapture& cap) { return Handles.OnInput(e, cap); });
-    }
-
-    [[nodiscard]] Vec2d PixelOf(Vec3d world) const
-    {
-        return ViewportProjection(*Workspace.Layout.Find(Top)).WorldToPixel(world)->Pixel;
     }
 
     [[nodiscard]] const PointLightComponent& Lit() { return *Scene().GetRegistry().Components.TryGet<PointLightComponent>(Light); }
 
-    void Drag(Vec3d from, Vec3d to)
+    void WheelOverLight(int notches)
     {
-        (void)Router.Route(PointerDownEvent{ .Position = PixelOf(from), .Button = MouseButton::Left, .Modifiers = {},
-                                             .Viewport = Top });
-        (void)Router.Route(PointerMoveEvent{ .Position = PixelOf(to), .Delta = {}, .Modifiers = {}, .Viewport = Top });
+        Handles.Publish();
+        Move(Vec3d{});
+        for (int notch = 0; notch < notches; ++notch)
+            (void)Router.Route(WheelEvent{ .Position = {}, .Delta = 1.0f, .Modifiers = {} });
     }
 
     EntityId Light{};
-    ViewportId Top{};
-    ComponentPropertySource Components{ Workspace.World, Workspace.Selection, Commands,
-                                        Workspace.Affordances->Registry() };
-    PropertyHandles Handles{ Workspace, Components };
-    InputRouter Router;
 };
 } // namespace
 
 TEST_F(PropertyHandlesTest, ARadiusIsARingWithAKnobInEveryShownView)
 {
-    Handles.Publish();
-    const PropertyHandleMarks& marks = Workspace.Interaction.Overlay.Handles;
+    const HandleMarks marks = Shown();
     ASSERT_EQ(marks.Knobs.size(), 1u) << "one knob in the one view shown";
-    EXPECT_EQ(marks.Knobs[0].Viewport, Top);
+    EXPECT_EQ(marks.Viewport, View);
     EXPECT_NEAR((marks.Knobs[0].World - Vec3d(4.0f, 0.0f, 0.0f)).Magnitude(), 0.0f, 1e-3f);
     EXPECT_FALSE(marks.Strokes.empty());
-    EXPECT_TRUE(marks.Values.empty()) << "no value shows while nothing changes";
+    EXPECT_TRUE(marks.Readouts.empty()) << "no value shows while nothing changes";
 }
 
 TEST_F(PropertyHandlesTest, DraggingTheKnobSetsTheRadiusAsOneStep)
 {
     Handles.Publish();
-    Drag(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(6.0f, 0.0f, 0.0f));
+    DragTo(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(6.0f, 0.0f, 0.0f));
     EXPECT_NEAR(Lit().Range, 6.0f, 0.1f) << "previewed live while dragging";
-    Handles.Publish();
-    EXPECT_FALSE(Workspace.Interaction.Overlay.Handles.Values.empty()) << "the value shows while it changes";
-    (void)Router.Route(PointerUpEvent{ .Position = PixelOf(Vec3d(6.0f, 0.0f, 0.0f)), .Button = MouseButton::Left,
-                                       .Modifiers = {}, .Viewport = Top });
+    EXPECT_FALSE(Shown().Readouts.empty()) << "the value shows while it changes";
+    Release(Vec3d(6.0f, 0.0f, 0.0f));
     EXPECT_NEAR(Lit().Range, 6.0f, 0.1f);
     ASSERT_TRUE(Commands.CanUndo());
     Commands.Undo();
@@ -97,20 +71,38 @@ TEST_F(PropertyHandlesTest, DraggingTheKnobSetsTheRadiusAsOneStep)
 TEST_F(PropertyHandlesTest, EscapePutsAnUnfinishedDragBack)
 {
     Handles.Publish();
-    Drag(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(8.0f, 0.0f, 0.0f));
+    DragTo(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(8.0f, 0.0f, 0.0f));
     ASSERT_GT(Lit().Range, 7.0f);
-    (void)Router.Route(KeyDownEvent{ .Key = SDLK_ESCAPE, .Modifiers = {} });
+    Escape();
     EXPECT_FLOAT_EQ(Lit().Range, 4.0f);
     EXPECT_FALSE(Commands.CanUndo());
+}
+
+TEST_F(PropertyHandlesTest, UndoMidDragPutsTheValueBackAndEndsTheDrag)
+{
+    Handles.Publish();
+    DragTo(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(8.0f, 0.0f, 0.0f));
+    ASSERT_GT(Lit().Range, 7.0f);
+    Commands.Undo();
+    EXPECT_FLOAT_EQ(Lit().Range, 4.0f);
+    Move(Vec3d(9.0f, 0.0f, 0.0f));
+    EXPECT_FLOAT_EQ(Lit().Range, 4.0f) << "the pointer still down changed it again";
+    Release(Vec3d(9.0f, 0.0f, 0.0f));
+    EXPECT_FLOAT_EQ(Lit().Range, 4.0f);
+    EXPECT_FALSE(Commands.CanUndo());
+}
+
+TEST_F(PropertyHandlesTest, AHiddenObjectShowsNoHandles)
+{
+    ASSERT_EQ(Shown().Knobs.size(), 1u);
+    Scene().SetEntityVisible(Light, false);
+    EXPECT_TRUE(Shown().Knobs.empty());
 }
 
 TEST_F(PropertyHandlesTest, ScrollingOverTheLightChangesItsIntensityAsOneStepOnceTheWheelRests)
 {
     const float before = Lit().Intensity;
-    Handles.Publish();
-    (void)Router.Route(PointerMoveEvent{ .Position = PixelOf(Vec3d{}), .Delta = {}, .Modifiers = {}, .Viewport = Top });
-    (void)Router.Route(WheelEvent{ .Position = {}, .Delta = 1.0f, .Modifiers = {} });
-    (void)Router.Route(WheelEvent{ .Position = {}, .Delta = 1.0f, .Modifiers = {} });
+    WheelOverLight(2);
     EXPECT_GT(Lit().Intensity, before) << "previewed live while the wheel turns";
     for (int frame = 0; frame < 30; ++frame)
         Handles.Publish();
@@ -140,22 +132,20 @@ TEST_F(PropertyHandlesTest, DraggingAConesKnobSetsItsAngleAsOneStep)
     // it along X: the inner angle's knob on one edge, the outer's on the other.
     const Vec3d forward(0.0f, 0.0f, -1.0f);
 
-    Handles.Publish();
-    const PropertyHandleMarks& marks = Workspace.Interaction.Overlay.Handles;
+    const HandleMarks marks = Shown();
     ASSERT_EQ(marks.Knobs.size(), 3u) << "range, inner and outer";
     const float outerDepth = Toward(35.0f, forward, Vec3d{}, 4.0f).Z;
-    const auto outer = std::ranges::find_if(marks.Knobs, [&](const PropertyKnobRequest& knob) {
+    const auto outer = std::ranges::find_if(marks.Knobs, [&](const HandleMarks::Knob& knob) {
         return std::abs(knob.World.Magnitude() - 4.0f) < 1e-3f && std::abs(knob.World.Z - outerDepth) < 1e-3f;
     });
     ASSERT_NE(outer, marks.Knobs.end()) << "the outer angle's knob ends its edge, as far as the light reaches";
     const Vec3d outerKnob = outer->World;
     const Vec3d outerEdge(outerKnob.X > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f);
 
-    Drag(outerKnob, Toward(50.0f, forward, outerEdge, 2.0f));
+    DragTo(outerKnob, Toward(50.0f, forward, outerEdge, 2.0f));
     EXPECT_NEAR(lit().OuterAngleDegrees, 50.0f, 0.5f) << "the angle is the pointer's, however far out";
     EXPECT_FLOAT_EQ(lit().InnerAngleDegrees, 25.0f);
-    (void)Router.Route(PointerUpEvent{ .Position = PixelOf(Toward(50.0f, forward, outerEdge, 2.0f)),
-                                       .Button = MouseButton::Left, .Modifiers = {}, .Viewport = Top });
+    Release(Toward(50.0f, forward, outerEdge, 2.0f));
     ASSERT_TRUE(Commands.CanUndo());
     Commands.Undo();
     EXPECT_FLOAT_EQ(lit().OuterAngleDegrees, 35.0f);
@@ -167,18 +157,16 @@ TEST_F(PropertyHandlesTest, DraggingACamerasKnobSetsItsVerticalFieldOfView)
     Scene().GetRegistry().Components.AddComponent(eye, CameraComponent{});
     SelectEntity(eye);
     // Its field of view opens upward and downward, so it is seen from the side.
-    Workspace.Layout.Find(Top)->ApplyOrientation(ViewportOrientation::Right);
+    See(ViewportOrientation::Right);
 
-    Handles.Publish();
-    const PropertyHandleMarks& marks = Workspace.Interaction.Overlay.Handles;
+    const HandleMarks marks = Shown();
     ASSERT_EQ(marks.Knobs.size(), 1u);
     EXPECT_GT(marks.Knobs[0].World.Y, 0.0f) << "the knob is on the upper edge";
     EXPECT_FALSE(marks.Strokes.empty());
 
     const Vec3d to = Toward(45.0f, Vec3d(0.0f, 0.0f, -1.0f), Vec3d(0.0f, 1.0f, 0.0f), 3.0f);
-    Drag(marks.Knobs[0].World, to);
-    (void)Router.Route(PointerUpEvent{ .Position = PixelOf(to), .Button = MouseButton::Left, .Modifiers = {},
-                                       .Viewport = Top });
+    DragTo(marks.Knobs[0].World, to);
+    Release(to);
     const CameraComponent& camera = *Scene().GetRegistry().Components.TryGet<CameraComponent>(eye);
     EXPECT_NEAR(camera.FovYRadians, std::numbers::pi_v<float> / 2.0f, 0.01f) << "45 degrees either side is 90";
 }
@@ -189,9 +177,7 @@ TEST_F(PropertyHandlesTest, DraggingACamerasKnobSetsItsVerticalFieldOfView)
 TEST_F(PropertyHandlesTest, AScrollTheWorkspaceCancelsDoesNotCommitOnceTheWheelRests)
 {
     const float before = Lit().Intensity;
-    Handles.Publish();
-    (void)Router.Route(PointerMoveEvent{ .Position = PixelOf(Vec3d{}), .Delta = {}, .Modifiers = {}, .Viewport = Top });
-    (void)Router.Route(WheelEvent{ .Position = {}, .Delta = 1.0f, .Modifiers = {} });
+    WheelOverLight(1);
     ASSERT_GT(Lit().Intensity, before);
 
     Workspace.CancelOpenEdits();
@@ -205,7 +191,7 @@ TEST_F(PropertyHandlesTest, AScrollTheWorkspaceCancelsDoesNotCommitOnceTheWheelR
 TEST_F(PropertyHandlesTest, ADragTheWorkspaceCancelsLetsGoOfThePointer)
 {
     Handles.Publish();
-    Drag(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(8.0f, 0.0f, 0.0f));
+    DragTo(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(8.0f, 0.0f, 0.0f));
     ASSERT_TRUE(Router.PointerCaptured());
     Workspace.CancelOpenEdits();
     EXPECT_FLOAT_EQ(Lit().Range, 4.0f);
@@ -215,7 +201,7 @@ TEST_F(PropertyHandlesTest, ADragTheWorkspaceCancelsLetsGoOfThePointer)
 TEST_F(PropertyHandlesTest, SavingMidDragCommitsWhatIsShownAsOneStep)
 {
     Handles.Publish();
-    Drag(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(6.0f, 0.0f, 0.0f));
+    DragTo(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(6.0f, 0.0f, 0.0f));
     Workspace.ResolvePendingEdits();
     EXPECT_NEAR(Lit().Range, 6.0f, 0.1f);
     EXPECT_FALSE(Router.PointerCaptured());
@@ -229,9 +215,7 @@ TEST_F(PropertyHandlesTest, AFocusChangeMidScrollLeavesTheOldZoneAsItWas)
     const float before = Lit().Intensity;
     EditorDocument& first = Workspace.ActiveDocument();
     const ZoneId second = AddSecondZone();
-    Handles.Publish();
-    (void)Router.Route(PointerMoveEvent{ .Position = PixelOf(Vec3d{}), .Delta = {}, .Modifiers = {}, .Viewport = Top });
-    (void)Router.Route(WheelEvent{ .Position = {}, .Delta = 1.0f, .Modifiers = {} });
+    WheelOverLight(1);
     ASSERT_GT(Lit().Intensity, before);
 
     ASSERT_TRUE(Workspace.World.SetFocusZone(second));
@@ -245,9 +229,9 @@ TEST_F(PropertyHandlesTest, AFocusChangeMidScrollLeavesTheOldZoneAsItWas)
 TEST_F(PropertyHandlesTest, AnEditBegunInOneZoneIsNotWrittenIntoAnother)
 {
     const ZoneId second = AddSecondZone();
-    const std::string key = Components.KeyOf(ResolveComponentTypeId<PointLightComponent>(), "intensity");
-    ASSERT_TRUE(Components.BeginEdit(key));
+    const std::string key = Inspector.KeyOf(ResolveComponentTypeId<PointLightComponent>(), "intensity");
+    ASSERT_TRUE(Inspector.BeginEdit(key));
     ASSERT_TRUE(Workspace.World.SetFocusZone(second));
-    EXPECT_EQ(Components.PreviewEdit(key, "9"), PropertyEditResult::Gone);
-    EXPECT_FALSE(Components.HasOpenEdit());
+    EXPECT_EQ(Inspector.PreviewEdit(key, "9"), PropertyEditResult::Gone);
+    EXPECT_FALSE(Inspector.HasOpenEdit());
 }

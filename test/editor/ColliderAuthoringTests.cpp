@@ -178,6 +178,26 @@ TEST_F(ColliderAuthoringTest, ASelectedBoxIsDrawnAndItsHandlesResizeItInTheEntit
     EXPECT_FLOAT_EQ(ColliderOn(crate).Shape.Center.X, 0.0f);
 }
 
+TEST_F(ColliderAuthoringTest, UndoWhileABoxIsDraggedPutsItBackAndLettingGoKeepsNothing)
+{
+    const EntityId crate = Crate();
+    const CollisionShape box = CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f));
+    Entities().AddComponent<Collider>(crate, Collider{ box });
+    ViewportAffordanceOutput output;
+    Workspace.Affordances->Build(output);
+    ASSERT_EQ(output.Aabbs.size(), 1u);
+    const Aabb3d wider = Aabb3d::FromMinMax(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(1.0f, 0.5f, 0.5f));
+
+    std::unique_ptr<IValueEditTransaction<Aabb3d>> edit = output.Aabbs.front().BeginEdit();
+    edit->Preview(wider);
+    ASSERT_FLOAT_EQ(ColliderOn(crate).Shape.HalfExtents.X, 0.75f);
+    Workspace.Commands.Undo();
+    EXPECT_EQ(ColliderOn(crate).Shape, box);
+    edit->Commit(wider);
+    EXPECT_EQ(ColliderOn(crate).Shape, box);
+    EXPECT_FALSE(Workspace.Commands.CanUndo());
+}
+
 TEST_F(ColliderAuthoringTest, TheMotionRowGivesTheColliderABodyAndStaticTakesItAway)
 {
     const EntityId crate = Crate();

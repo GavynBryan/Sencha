@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "editmodes/AffordanceHandleMath.h"
-#include "editmodes/GizmoMath.h"
+#include "handles/GizmoMath.h"
 
 TEST(AffordanceHandleMath, AabbFacesEnforceThickness)
 {

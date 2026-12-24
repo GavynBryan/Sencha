@@ -27,7 +27,6 @@
 #include "viewport/Picking.h"
 #include "viewport/ViewportButtonMath.h"
 #include "viewport/ViewportOrientation.h"
-#include "viewport/ViewportProjection.h"
 
 #include <SDL3/SDL_keycode.h>
 
@@ -190,7 +189,7 @@ int ClipTool::ButtonUnderCursor(const EditorViewport& viewport, Vec2d pos) const
 {
     if (Phase != ClipPhase::Pending || viewport.Id != SourceViewport)
         return -1;
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     std::vector<std::optional<Vec2d>> anchors;
     for (const Vec3d& world : { A, B })
     {
@@ -207,7 +206,7 @@ int ClipTool::HandleUnderCursor(const EditorViewport& viewport, Vec2d pos) const
 {
     if (Phase != ClipPhase::Pending || viewport.Id != SourceViewport)
         return -1;
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const float reach = EditorTheme::HandlePixels;
     int best = -1;
     float bestDistance = reach;
@@ -384,7 +383,7 @@ void ClipTool::EndDrag(ToolContext& ctx, EditorViewport& viewport)
     // The construction line's reach: what the source view's diagonal spans at
     // A, captured now and kept, so the line never grows or shrinks with a camera
     // moving afterwards.
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const float diagonal = std::hypot(viewport.RegionMax.X - viewport.RegionMin.X,
                                       viewport.RegionMax.Y - viewport.RegionMin.Y);
     Reach = projection.WorldSizeForPixels(A, diagonal);

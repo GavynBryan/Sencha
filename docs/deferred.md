@@ -3310,15 +3310,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
-  set as numbers. Nothing in the view drags them, and a swing and twist joint's cone is not
-  drawn.
-- **Where:** the rule table in `editor/level_editor/src/workspace/PropertyHandles.cpp`, whose
-  kinds each set one number, and `DrawLimits` in
-  `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
+  set as numbers. Nothing in the view drags them.
+- **Where:** `editor/common/src/handles/HandleShapes.h`, whose kinds each hold one number, and
+  `JointEditorAdapter`, which would offer a point's handle through `IEditorComponentAdapter::Handles`.
 - **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
   slowly.
-- **Trigger:** a level with more than a few pulleys. Give the table a kind that drags a point. The
-  chain tool sets its own tie's points, so it did not need this.
+- **Trigger:** a level with more than a few pulleys. A point is three numbers, so it needs an edit
+  of a `Vec3d` beside `ValueHandle`'s of a `float`. The chain tool sets its own tie's points, so it
+  did not need this.
 
 ## A joint whose end was moved before it was seen
 
@@ -3643,3 +3642,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
 - **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
 - **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
+
+## Deleting an object while one of its values is being dragged
+
+- **What:** pressing Delete with the mouse still down on a handle deletes the object with the value half dragged, so
+  undoing the delete brings it back with that value and no step for it. Any command run over an open preview does this.
+- **Where:** `CommandStack::Execute` (`editor/common/src/commands/CommandStack.cpp`) leaves a pending edit open, as its
+  header says, and `ValueHandles` lets keys through mid-drag so that undo and save still work.
+- **Why not now:** the brush, face carve and bridge tools share that contract, and which of them rely on running a
+  command under their own preview has to be found first.
+- **Trigger:** the next change to the pending-edit contract, or anybody meeting it.
+- **Consumer:** every handle and tool that previews.
