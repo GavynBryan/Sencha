@@ -315,6 +315,19 @@ Each enemy names in its exits what its gates only implied.
   count is now the time in the state, and none passed 4.3 s in 45 fights. Side by side over 45 starts, the crowd
   lost the player in 10 fights with it and 14 without.
 
+*The Praying Man, as built (4.5):*
+
+- Four states: `hunt`, `charge`, `besiege` and `search`. That it cannot hide for good was a gate on
+  three options; it is now `charge`, a state that takes the first attack it can and lists no hiding.
+- A limit is copied from the table, not worked out from the scores. Leaving the hunt at 4 s and the
+  siege at 10 s were both worked out: the first made it slower to strike, and the second left it
+  standing at a ledge. The table said 6 s and 20 s.
+- Side by side over 25 starts in each of seven arenas it fights as it did. One difference: it no longer
+  breaks off to search between 4 and 6 s without contact, so a watched one strikes about 0.8 s sooner.
+- The `mixed` arena passed though nobody in it ever noticed the player. The player now drops among
+  them, and must be noticed by all four and hurt. In that minute some Praying Men die in the
+  Soldiers' line of fire, as the player there never dies; nothing makes a Soldier hold its fire.
+
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
 An edit of a tactic's own file that changes its ability or claim also reaches an enemy running it:
