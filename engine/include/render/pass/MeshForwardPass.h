@@ -218,6 +218,15 @@ private:
                                               std::span<const RenderQueueItem> items,
                                               std::span<const uint32_t> order);
     void BindFrameState(const FrameContext& frame, VkDeviceSize uniformOffset);
+    struct ItemGeometry
+    {
+        BufferHandle Vertices;
+        BufferHandle Indices;
+        uint32_t IndexOffset = 0;
+        uint32_t IndexCount = 0;
+    };
+    // None when what the item draws is not resident.
+    [[nodiscard]] std::optional<ItemGeometry> GeometryOf(const DrawContext& ctx, const RenderQueueItem& item) const;
     void RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item, MeshLayer layer,
                     uint32_t firstInstance, uint32_t instanceCount);
     [[nodiscard]] VkPipeline SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,

@@ -641,26 +641,6 @@ void MeshForwardPass::BindFrameState(const FrameContext& frame, VkDeviceSize uni
                             2, 1, &lightingSet, 0, nullptr);
 }
 
-namespace
-{
-// A posed skinned item draws from the buffer the pre-skin dispatch wrote;
-// everything else (and a skinned item whose pose was not produced this
-// frame) draws its resident vertices. The posed buffer holds the same
-// StaticMeshVertex layout at the same stride, so nothing else changes.
-BufferHandle ResolveVertexBuffer(const RenderQueueItem& item,
-                                 const GpuStaticMesh& mesh,
-                                 const SkinnedPoseFrameData* poses)
-{
-    if (poses != nullptr && item.PoseSlot != UINT32_MAX
-        && item.PoseSlot < poses->PosedBuffers.size()
-        && poses->PosedBuffers[item.PoseSlot].IsValid())
-    {
-        return poses->PosedBuffers[item.PoseSlot];
-    }
-    return mesh.VertexBuffer;
-}
-} // namespace
-
 // Outline and debug views show the surface, so they ignore blending and material shaders.
 VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                            const Material& material, const RenderQueueItem& item, MeshLayer layer)
@@ -749,14 +729,28 @@ void MeshForwardPass::ReleaseMaterialShaderFamilies()
     MaterialShaderFamilies.clear();
 }
 
-void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item,
-                                 MeshLayer layer, uint32_t firstInstance, uint32_t instanceCount)
+std::optional<MeshForwardPass::ItemGeometry> MeshForwardPass::GeometryOf(const DrawContext& ctx,
+                                                                         const RenderQueueItem& item) const
 {
     const GpuStaticMesh* mesh = item.SkinnedMesh.IsValid()
         ? (ctx.SkinnedMeshes != nullptr ? ctx.SkinnedMeshes->Get(item.SkinnedMesh) : nullptr)
         : ctx.Meshes.Get(item.Mesh);
+    if (mesh == nullptr || item.SectionIndex >= mesh->Sections.size())
+        return std::nullopt;
+    const StaticMeshSection& section = mesh->Sections[item.SectionIndex];
+    const BufferHandle posed = Poses != nullptr ? Poses->PosedVerticesOf(item.PoseSlot) : BufferHandle{};
+    return ItemGeometry{ .Vertices = posed.IsValid() ? posed : mesh->VertexBuffer,
+                         .Indices = mesh->IndexBuffer,
+                         .IndexOffset = section.IndexOffset,
+                         .IndexCount = section.IndexCount };
+}
+
+void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item,
+                                 MeshLayer layer, uint32_t firstInstance, uint32_t instanceCount)
+{
+    const std::optional<ItemGeometry> geometry = GeometryOf(ctx, item);
     const Material* material = ctx.Materials.Get(item.Material);
-    if (mesh == nullptr || material == nullptr || item.SectionIndex >= mesh->Sections.size())
+    if (!geometry.has_value() || material == nullptr)
         return;
     const VkPipeline pipeline = SelectPipeline(frame, ctx.Materials.Shaders(), *material, item, layer);
     if (pipeline == VK_NULL_HANDLE)
@@ -767,13 +761,12 @@ void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& c
     vkCmdPushConstants(frame.Cmd, PipelineLayout, kPushStages, 0, sizeof(push), &push);
     ++Stats.MaterialSwitches;
 
-    const StaticMeshSection& section = mesh->Sections[item.SectionIndex];
     MeshDrawCommand draw{};
     draw.Pipeline = pipeline;
-    draw.VertexBuffer = Buffers->GetBuffer(ResolveVertexBuffer(item, *mesh, Poses));
-    draw.IndexBuffer = Buffers->GetBuffer(mesh->IndexBuffer);
-    draw.IndexCount = section.IndexCount;
-    draw.IndexOffset = section.IndexOffset;
+    draw.VertexBuffer = Buffers->GetBuffer(geometry->Vertices);
+    draw.IndexBuffer = Buffers->GetBuffer(geometry->Indices);
+    draw.IndexCount = geometry->IndexCount;
+    draw.IndexOffset = geometry->IndexOffset;
     draw.InstanceCount = instanceCount;
     draw.FirstInstance = firstInstance;
     Submitter.Submit(frame.Cmd, draw);
