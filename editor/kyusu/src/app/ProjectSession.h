@@ -55,8 +55,8 @@ public:
     [[nodiscard]] AssetPictures& Pictures() { return PictureSources; }
     // Every source a workspace shows live, re-cooked in place when its file changes.
     [[nodiscard]] SourceReloadRoots& Sources() { return WatchedSources; }
-    // Once a frame: re-cooks changed sources, lists for a game what was saved or made
-    // since the last, and keeps the pictures.
+    // Once a frame: re-cooks changed sources, writes saved and new files into the
+    // manifest a game reads, and keeps the pictures.
     void Update();
     // Which of the project's files name which, as last read by a shelf.
     [[nodiscard]] ReferenceIndex& References() { return ContentReferences; }

@@ -36,7 +36,7 @@ std::vector<std::byte> BuildTriangleMeshBlob(std::span<const Vec3d> positions,
         triangles.push_back(JPH::Triangle(corner(i), corner(i + 1), corner(i + 2), surface));
     }
 
-    // A wider share would move the geometry and hide a seam its maker left open.
+    // Joining corners that are only near would move the geometry and hide a seam its maker left open.
     JPH::MeshShapeSettings settings = TriangleMeshSettings(triangles, 0.0f);
     // Only their number is checked here; the blob keeps each triangle's index and no material.
     settings.mMaterials.resize(kMaxSurfacesOfMesh, JPH::PhysicsMaterial::sDefault);

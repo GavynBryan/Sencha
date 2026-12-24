@@ -107,7 +107,10 @@ namespace
         }
         void TearDown() override { std::filesystem::remove_all(Root); }
 
-        std::filesystem::path Root = std::filesystem::temp_directory_path() / "sencha-source-reloading";
+        // Each case its own: ctest runs them side by side.
+        std::filesystem::path Root = std::filesystem::temp_directory_path()
+            / ("sencha-source-reloading-"
+               + std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()));
     };
 }
 

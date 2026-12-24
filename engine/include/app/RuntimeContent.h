@@ -28,8 +28,7 @@ class World;
 // into the asset stack that outlives the stack calls through a destroyed vtable
 // at shutdown -- a crash on the way out rather than at the mistake -- so the
 // order in which those references are given back is a property worth having one
-// owner for. Mount and Publish compose, Disconnect gives back, and the members
-// are declared so that destruction alone would do the same thing.
+// owner for. Mount and Publish compose, and Disconnect gives back.
 //
 // A level is not content: what is loaded right now has its own lifetime, is
 // unloaded and reloaded while this stays up, and is owned by LoadedLevel.
@@ -53,8 +52,8 @@ public:
     // services that resolve scenes through it, and the render pipeline's stores.
     void Publish(World& world);
 
-    // The systems that retry what failed to load and follow what was reloaded.
-    // What reloads, and when, is the host's.
+    // The systems that load again what failed once its file appears, and bring what
+    // was made from an asset up to date when it reloads. A host asks for reloads.
     void RegisterSystems(EngineSchedule& schedule);
 
     // The exact reverse of Publish, plus the world-resource caches that hold

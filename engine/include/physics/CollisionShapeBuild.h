@@ -12,7 +12,8 @@
 // physics library stays behind these signatures.
 
 // The bytes EncodeCollisionFile wraps and CollisionShapeCache::LoadBlob restores.
-// triangleSurfaces: one index below kMaxSurfacesOfMesh per triangle; a triangle past its end has 0.
+// indices: three per triangle, each into positions. triangleSurfaces: one index below
+// kMaxSurfacesOfMesh (physics/PhysicsTypes.h) per triangle; a triangle past its end has 0.
 // Corners are shared only at equal positions. Empty with `error` set when no shape can be made.
 [[nodiscard]] std::vector<std::byte> BuildTriangleMeshBlob(std::span<const Vec3d> positions,
                                                            std::span<const std::uint32_t> indices,

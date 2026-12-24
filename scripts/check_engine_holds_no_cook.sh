@@ -8,11 +8,13 @@ set -uo pipefail
 
 [[ $# -eq 2 ]] || { echo "usage: $0 <engine library> <cook library>" >&2; exit 2; }
 
-# The names of the strong definitions in nm's output.
-defined() { awk 'NF >= 3 && $(NF-1) ~ /^[TDBR]$/ { print $NF }' | sort -u; }
+# The names in nm's output whose definitions are of the given kinds.
+defined() { awk -v kinds="^[$1]\$" 'NF >= 3 && $(NF-1) ~ kinds { print $NF }' | sort -u; }
 
-engine="$(nm -D --defined-only "$1" | defined)"
-cook="$(nm --defined-only "$2" 2>/dev/null | defined)"
+# The engine's local names too, unless it was stripped of them: code linked in with
+# hidden visibility is local there.
+engine="$( { nm --defined-only "$1"; nm -D --defined-only "$1"; } 2>/dev/null | defined TDBRtdbr)"
+cook="$(nm --defined-only "$2" 2>/dev/null | defined TDBR)"
 if [[ -z "${engine}" || -z "${cook}" ]]; then
     echo "FAIL: read no symbols from $1 or $2" >&2
     exit 1
