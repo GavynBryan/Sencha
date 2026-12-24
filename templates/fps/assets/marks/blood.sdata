@@ -1,0 +1,15 @@
+{
+  "id": "cb4d2b46ec06bfca",
+  "type": "decal.mark",
+  "version": 1,
+  "data": {
+    "material": "asset://materials/decals/blood.smat",
+    "columns": 2,
+    "rows": 2,
+    "smallest": 0.1,
+    "largest": 0.32,
+    "depth": 0.06,
+    "lifetime": 60,
+    "fade": 5
+  }
+}

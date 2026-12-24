@@ -255,8 +255,10 @@ component's fields are neither read for it nor written from it.
 ## A body made of parts
 
 `PhysicsWorld::AddBodyOfParts` makes one kinematic body of several shapes (`BodyPart`, `physics/BodyParts.h`),
-each with a place in the body's space and a region. It is there for queries. Nothing collides with it, it
-senses nothing and no sensor senses it, and a query that leaves characters out leaves it out. A character
+each with a place in the body's space and a region. It is there for queries. The step does not collide it, it
+senses nothing and no sensor senses it, and a query that leaves characters out leaves it out. On its own channels
+(`kShotTargetCollision`) characters walk through it too. Given channels that meet a character's, it stops
+that character, the one it belongs to included. A character
 whose capsule does not meet Shot is then struck where its limbs are, and a shot between the legs goes on.
 
 - **A hit** names the region of the part struck (`RaycastHit::Region`, `ShapeSweepHit::Region`), through a
@@ -706,15 +708,51 @@ characters, optimized, on one pinned core.
 cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
 looked for once a tick.
 
+## Characters and characters
+
+Characters are in each other's way. Two who meet stop or slide along each other, and neither moves the other. A
+character's move meets the body another carries for queries (`CharacterMover::Body`), as the channels of the two allow, so
+a pair that is excluded and an opening between them hold here too. `CharacterBodies` knows whose body it is.
+
+- **Letting some through.** A collision profile on the `Character` channel that does not meet it passes through every
+  character. A game with teams gives each a channel of its own, and one with crowds that find their own way
+  gives them one too, as nothing steers them around each other (`docs/physics/collision-channels.md`).
+- **On a head.** One can stand on another as on any ground, no steeper than its slope limit. It goes where that one goes,
+  a tick or two later. A round head is no floor: what stands near its edge slides off.
+- **Under one.** Whoever stands on a character does not hold it down, so it can jump, stand up or ride a lift with them.
+- **In one place.** Two who overlap, after a teleport or standing up, are moved apart by the first of them to move.
+- **Seated.** One that sits (`CharacterMoverSuspended`) is in nobody's way until it gets up.
+- **Order.** Each moves in turn against the others where they then stand. Of two who reach one spot in the same tick, the
+  first to move has it.
+- **Times of their own.** Each goes in its own time against the other where it stands, and carries what is on its head at
+  the speed it crosses the world.
+
+**On a client** the authority moves everyone but the pawn this machine predicts (`IsSimulatedHere`,
+`world/SimulationTimeline.h`), and `CharacterMoverPool::Drive` puts their movers where their transforms are. The player meets them there, which is where the authority had
+them a little ago, so two who run into each other are both corrected. There a player is not taken along on another's head,
+and is held down by one on their own, until the authority says otherwise.
+
+**Through a link.** One who stands at an opening has an image at the far end ("Images through a link"), so whoever comes
+through stops there, before the two are in one place. `CharacterMoverPool` finds the opening each stands at before any
+moves, and again after each move.
+
+**Limits.** A blow counts another character behind the one it strikes as a wall. Whoever stands on a head that sticks out
+of an opening in a floor is held up by it, but does not go where it goes. The half of a character that is behind an
+opening still meets one behind that wall. Between two openings a character has an image through the nearer only.
+
 ## Images through a link
 
-A character and a query look for bodies in one place, so a body that reaches behind its opening has an image where the
+A character and a query look for bodies in one place, so a body at an opening has an image where the
 link puts it (`engine/src/physics/LinkImages.h`): a kinematic body with the same shape, channels and entity. It is in an
 object layer of its own, `LinkImage`, that nothing but characters and queries meets. The solver, sensors and the wheels
-of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out.
+of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out. A character has one too, in the layer
+`CharacterImage`, which only other characters meet: queries pass over it (`docs/deferred.md`, "Shots at the half of a
+character past a link").
 
-**When there is one.** At the end of each step, for each body of `SetBodiesInOpenings` whose bounds reach behind its
-opening. It is moved whenever its body is, and removed when the body no longer reaches through or goes. A body that
+**When there is one.** While its body may be met through the opening (`MayBeMetThrough`, `physics/BodyInOpening.h`): it
+reaches in, or stands so near in front that one who comes from the far end would touch it before their middle is through.
+For the bodies of `SetBodiesInOpenings` that is settled at the end of each step, and for a character when it moves. An
+image is moved whenever its body is, and removed when the body leaves the opening or goes. A body that
 crosses gets a new image on the side it left (`PhysicsWorld::BodyCameThrough`), before anything moves or looks again.
 
 **What is there.** The half of a body behind its own opening is on the other side of the link, and so is the half of an
@@ -733,7 +771,7 @@ image behind the far end. `OpeningThatCuts` (`StaticCollisionFilter.h`) gives th
 A hit on an image names the body's entity and surface. The place and the normal are where it was struck.
 `RaycastHit::SticksOutOf` names the end of the link it sticks out of, for whoever then has to find the body.
 
-**Pushing it.** An image has no velocity and never wakes. `LinkImageContacts`, a listener on the character, answers for
+**Pushing it.** An image has no velocity and never wakes. `CharacterContacts`, a listener on the character, answers for
 it: the character feels the body's velocity turned through the link, so it rides the body, and its push and its weight
 go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
 within the character's strength, once for each part it touches in a move.
@@ -741,8 +779,9 @@ within the character's strength, once for each part it touches in a move.
 **Capacity.** An image is one of the backend's `MaxBodies`. With none left the body has no image, so characters and
 queries pass its far half, and each step that lacks one counts in `GetCapacityFailures`.
 
-**Cost.** With nothing behind an opening there is no image, no search and no listener. Otherwise a step moves each image,
-which adds about a quarter of a microsecond for each. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
+**Cost.** With nothing at an opening there is no image, no search and no listener. Otherwise a step moves each image,
+which adds about a quarter of a microsecond for each. The table is from when a body had one only while it reached through,
+so one that waits in front of its opening now costs that quarter too; the images of characters were not measured. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
 table above, with images and with them taken out:
 
 | Pairs | Clear, without | Clear, with | Touching, without | Touching, with |

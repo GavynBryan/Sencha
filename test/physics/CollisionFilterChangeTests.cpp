@@ -102,7 +102,7 @@ TEST(CollisionFilterChange, BackToItsDefaultABodyKeepsItsOtherRules)
 }
 
 // Neither a character's capsule nor a body made of parts has anything on it to wake, or a pair to be asked about.
-TEST(CollisionFilterChange, WhatNothingCollidesWithWakesNothingAndCostsNothing)
+TEST(CollisionFilterChange, WhatTheStepDoesNotCollideWakesNothingAndCostsNothing)
 {
     SleepingCrate scene;
     CharacterMoverConfig config;

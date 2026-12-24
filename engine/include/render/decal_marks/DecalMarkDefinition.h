@@ -1,9 +1,11 @@
 #pragma once
 
+#include <assets/data/DataAssetHandle.h>
 #include <authored/AuthoredAnnotations.h>
 #include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <render/decal_marks/DecalMarkPriority.h>
 
 #include <array>
 #include <cstdint>
@@ -78,6 +80,7 @@ struct DecalMarkPlace
     EntityId Target;        // what was struck, or none
     std::uint64_t Seed = 0; // the same one picks the same picture, size and roll on every machine
     float Scale = 1.0f;     // of the size
+    DecalMarkPriority Priority = DecalMarkPriority::Wanted;
 };
 
 [[nodiscard]] DecalBox DecalBoxOfMark(const DecalMarkDefinition& mark, const DecalMarkPlace& place);
@@ -103,7 +106,10 @@ struct EnumSchema<DecalMarkAnswer>
     };
 };
 
-// Leaves one of the decal.mark at `path`, which has to be loaded.
+// Leaves one of the decal.mark `definition`, or of the one at `path`, which has to be loaded.
+[[nodiscard]] DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials,
+                                             const DataAssetCache& definitions, DataAssetHandle definition,
+                                             const DecalMarkPlace& place);
 [[nodiscard]] DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials,
                                              const DataAssetCache& definitions, std::string_view path,
                                              const DecalMarkPlace& place);

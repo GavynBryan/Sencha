@@ -86,7 +86,8 @@ private:
     return opening != nullptr ? std::optional(*opening) : std::nullopt;
 }
 
-// And passes through what `self` is excluded from, and through a body or an image from behind its opening.
+// And passes through what `self` is excluded from, through a body or an image from behind its opening, through a
+// character that is not in its way, and through its own image.
 class MetByBodyFilter final : public MetBodyFilter
 {
 public:
@@ -101,8 +102,10 @@ public:
 
     bool ShouldCollideLocked(const JPH::Body& body) const override
     {
-        if (!MetBodyFilter::ShouldCollideLocked(body)
-            || World.PairFilters.Excludes(Self, World.Images.RealBody(FromJph(body.GetID()))))
+        const PhysicsBodyId real = World.Images.RealBody(FromJph(body.GetID()));
+        if (!MetBodyFilter::ShouldCollideLocked(body) || real == Self || World.PairFilters.Excludes(Self, real))
+            return false;
+        if (IsOfCharacter(body.GetObjectLayer()) && World.Characters.GoesThrough(Self, real))
             return false;
         const std::optional<Plane> opening = OpeningThatCuts(World, body, Source);
         return !opening || !IsBehindOpening(*opening, Centre);

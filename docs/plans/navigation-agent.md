@@ -208,8 +208,8 @@ fork-join is in flight: the schedule runs systems one at a time.
     writes `MotionRequest` back (`CharacterTickStep.cpp:95`).
 - **Jump is intent.** `docs/gameplay/movement.md` already states: "An AI or a
   navigation bridge jumps the same way a player does: by setting the intent."
-- **No collision between characters.** Characters do not collide with each
-  other (`docs/deferred.md`, "Dilated characters meeting characters").
+- **No collision between characters** when this was written. They are in each other's way now
+  (`docs/physics/rigid-bodies.md`, "Characters and characters").
 
 ### Scheduling, authority, lifetime (reused)
 
@@ -1511,9 +1511,9 @@ agent (slowed 0.5) that is not reported stuck.
 
 ## 15. Risks
 
-- **Character collision.** Characters do not collide with each other, so H
-  proves independence, not crowd behaviour. Agents will overlap until character
-  collision lands.
+- **Character collision.** H gives its agents a profile that passes through each
+  other, so it proves independence, not crowd behaviour. Agents that meet each
+  other jam (`docs/deferred.md`, "Agents that steer around each other").
 - **Free-mode only.** Arrival braking reads free-locomotion friction. A
   game-defined mode with different stopping behaviour still arrives within the
   radius plus its own overshoot. Arrival tolerance is the guard, and the kernel

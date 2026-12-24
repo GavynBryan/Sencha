@@ -207,6 +207,7 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
     if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
         TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
     Impl->CharacterBlows.clear();
+    Impl->Characters.BeginStep();
     Impl->LastStepSeconds = dt;
     DriveConstraints(dt);
     Impl->LinkContacts.BeforeStep(dt, collisionSteps);
@@ -329,7 +330,7 @@ void Wake(PhysicsWorldImpl& impl, const Resting& resting)
         WakeWithin(impl, *resting.Within);
 }
 
-// None for what nothing can rest on.
+// None for what no body in the step can rest on.
 std::optional<JPH::AABox> SolidBounds(const PhysicsWorldImpl& impl, PhysicsBodyId id)
 {
     const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), ToJph(id));

@@ -34,6 +34,7 @@
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
 #include "BodyPairFilters.h"
+#include "CharacterBodies.h"
 #include "DrivenVehicle.h"
 #include "JointBreaker.h"
 #include "LinkContactFinder.h"
@@ -128,6 +129,7 @@ struct PhysicsWorldImpl
     std::vector<BodyInOpening> InOpenings;
     LinkContactFinder LinkContacts;
     LinkImages Images;
+    CharacterBodies Characters;
     std::vector<CharacterBlow> CharacterBlows; // since the last step
     float LastStepSeconds = 0.0f;
 

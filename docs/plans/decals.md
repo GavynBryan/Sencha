@@ -1,10 +1,10 @@
 # Decals
 
-Date: 2026-12-22. Status: approved. Tickets are marked below as they merge.
+Date: 2026-12-22. Status: complete, 2026-12-24. Every ticket below is merged.
 Scope: marks on surfaces, placed by a designer or left by play.
 
 Written with a second reviewer, whose findings and what became of each are at the end. Code
-was read at `a53436a6c`. Every number marked *est.* is an estimate nobody has measured.
+was read at `a53436a6c`.
 
 ## What a player and a designer get
 
@@ -14,7 +14,7 @@ was read at `a53436a6c`. Every number marked *est.* is an estimate nobody has me
 3. It is lit exactly as the wall under it: baked light, shadows, probes, a torch carried past.
 4. A shot leaves a hole that suits what it struck: metal, wood, stone. Blood and scorch too.
 5. A mark on a crate moves with the crate, and goes with it through a portal.
-6. Marks fade out. When there are too many, the oldest goes first, and a pile of holes in one
+6. Marks fade out. When there are too many, those of sparks and droplets go first, then the oldest, and a pile of holes in one
    spot makes room for itself before it costs marks elsewhere.
 7. Sparks and droplets can leave marks where they land.
 8. An artist can also model a decal into a mesh, by giving a face a decal material.
@@ -108,6 +108,8 @@ there was last drawn by the newest frame already begun, which is what the stamp 
 - **Too much for one slot:** a section spills into further slots, up to the mark's four.
   The packer shares corners that are equal bit for bit, as neighbours' cut corners are, or a
   slot's vertices run out at half its triangles.
+- **What gives way.** Marks from particles are optional: where there is no room for all, in the queue, among
+  the living or in a pile, they go before any other and take room only from one another.
 - **One over another** means the same receiver, with centres nearer than half the smaller
   mark's width. It counts marks, not pieces.
 - **`ClipToDecalBox`** takes the texture rectangle to map to, which is how a picture is chosen
@@ -124,15 +126,15 @@ counted, logged once at each end of a run of frames, and tested at its boundary.
 
 | Limit | Default | Past it |
 |---|---|---|
-| Living pieces | 768 *est.*, `decals.max_pieces`, which can be lowered live but not raised past what was set at start | the oldest mark goes |
-| Marks over one another on a receiver | 4 *est.*, `decals.max_overlap` | the oldest of that pile goes |
-| New pieces a frame | 64, fixed: it sizes the spare slots; fewer if no slot is free | the rest wait, up to 128 marks, then are refused |
+| Living pieces | 768, `decals.max_pieces`, which can be lowered live but not raised past what was set at start | the oldest mark goes, one from particles before any other |
+| Marks over one another on a receiver | 4, `decals.max_overlap` | the oldest of that pile goes, one from particles before any other |
+| New pieces a frame | 64, fixed: it sizes the spare slots; fewer if no slot is free | the rest wait, up to 128 marks, then are refused; those from particles wait last and are refused first |
 | Pieces in one mark | 4 | the mark is refused: the box covers a surface too detailed for it |
 | Slot memory | 1.75 MiB at two frames in flight, 2 MiB at four | fixed at start |
 | Kept triangles | 32 MiB, `decals.max_receiver_bytes` | a mesh loaded past it keeps none and takes no marks until it is loaded again. Placed decals are unaffected |
 | Decal instances | the frame scratch's Optional pool | decals go before a portal or the world does; a linked view short of room sheds them with its particles |
 | Runs of one material at one order on one receiver, placed | 32, `kMaxMeshSections` | the cook makes another mesh; which of the two draws first is not promised |
-| Marks from particles a frame | 32 *est.*, `particles.max_contact_marks` | refused. Its own number: a blood spray cannot use up the sparks' `max_contact_effects` |
+| Marks from particles a frame | 32, `particles.max_contact_marks` | refused. Its own number: a blood spray cannot use up the sparks' `max_contact_effects` |
 
 ## Tickets
 
@@ -316,7 +318,7 @@ Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and f
 list. A decal material dropped on a surface places a decal. A brush that a negative scale mirrors now reports its faces as looking out, so
 a decal on one does too. **Removes:** the collider's and the world dock's own copies of a handle drag's preview, commit and cancel.
 
-### D7. Marks (built)
+### D7. Marks (merged, #419)
 
 - `decal.mark`, a data asset: material, picture variants in a grid, size range, depth, roll,
   lifetime, fade. `DecalMarks`, and marks drawn with their receiver. A console command leaves
@@ -349,7 +351,7 @@ a decal on one does too. **Removes:** the collider's and the world dock's own co
 **Measured:** 0.15 ms of CPU and 0.08 ms of GPU for 768 pieces in the main view, so pieces are not gathered into shared draws and
 opacity stays with the instance. The table, and the cost through portals, is in `docs/renderer/constraints.md`, "Marks".
 
-### D8. Marks from play (built)
+### D8. Marks from play (merged, #422)
 
 - `decal.place(mark, point, normal, target, seed, scale)`, a cosmetic verb beside `vfx.emit`,
   with `target` optional as `audio.play` has it. A surface row of a cue names it, which is how
@@ -377,7 +379,7 @@ opacity stays with the instance. The table, and the cost through portals, is in 
 5. **Finite checks:** the copies for a `Vec2d`, `Vec3d` and `Quatf` went to `math/IsFinite.h`. Those for a `Vec4`, a matrix and
    a box each have one user and stay with it.
 
-### D9. Marks from particles
+### D9. Marks from particles (merged, #425)
 
 - An emitter names a `contact_mark`, as it names a `contact_effect`.
 - **Removes:** the deferred entry "Decals left by particle contacts". Contact effects and
@@ -386,6 +388,17 @@ opacity stays with the instance. The table, and the cost through portals, is in 
   the roadmap's decal lines.
 - **Tests:** each limit at its boundary while the other has room; serial and worker steps leave
   the same marks.
+
+**As built, these things were left open by the text above:**
+
+1. **A limit on what particles ask for was not enough.** 32 a frame, for a few seconds, would still have pushed every bullet hole
+   out of the 768 pieces. So marks have a priority, and those of particles give way everywhere (`docs/renderer/decals.md`, "Which
+   gives way"). The cost of it: where holes that never fade hold all the room, particles leave nothing.
+2. **`contact_chance` governs both,** so the particle that plays a splash is the one that leaves the spot.
+3. **Hoshi edits `contact_mark` but does not show marks.** Its readout says so. What it would take is in the deferred entry
+   "Contact effects in Hoshi's preview".
+4. **Nothing in the template plays the blood.** A surface kind belongs to a material or a collider, and no character there has one that
+   bleeds. The effect and the mark are there to copy, and a test plays them.
 
 ### Order
 

@@ -53,7 +53,13 @@ DecalBox DecalBoxOfMark(const DecalMarkDefinition& mark, const DecalMarkPlace& p
 DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
                                std::string_view path, const DecalMarkPlace& place)
 {
-    const auto* mark = definitions.TryGet<DecalMarkDefinition>(definitions.Find(path), kDecalMarkType);
+    return LeaveDecalMark(marks, materials, definitions, definitions.Find(path), place);
+}
+
+DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
+                               DataAssetHandle definition, const DecalMarkPlace& place)
+{
+    const auto* mark = definitions.TryGet<DecalMarkDefinition>(definition, kDecalMarkType);
     if (mark == nullptr)
         return DecalMarkAnswer::NotAMark;
     MaterialCacheHandle handle = materials.AcquireOwned(mark->Material);
@@ -64,6 +70,7 @@ DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, cons
                                      .Box = DecalBoxOfMark(*mark, place),
                                      .Target = place.Target,
                                      .LifetimeSeconds = mark->LifetimeSeconds,
-                                     .FadeSeconds = mark->FadeSeconds });
+                                     .FadeSeconds = mark->FadeSeconds,
+                                     .Priority = place.Priority });
     return waits ? DecalMarkAnswer::Queued : DecalMarkAnswer::TooManyWaiting;
 }

@@ -132,6 +132,9 @@ std::vector<PropertyNode> ParticlePreviewReadout::Nodes() const
     if (last.ContactEffectsUnplayed > 0)
         nodes.push_back(NoteProperty("readout.contact", "Contact effects",
                                      "Not played here: the preview plays only the effect it shows."));
+    if (last.ContactMarksNotShown > 0)
+        nodes.push_back(NoteProperty("readout.mark", "Contact marks",
+                                     "Not shown here: nothing in the preview takes a mark."));
     if (!Preview.Error().empty())
         nodes.push_back(NoteProperty("readout.problem", "Not shown", Preview.Error()));
     return nodes;

@@ -60,12 +60,6 @@ struct ZoneLinkFace
 [[nodiscard]] std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link,
                                                                 WorldLink before, WorldLink after);
 
-struct ApertureValue
-{
-    Transform3f Frame;
-    Vec2d HalfExtents;
-};
-
 struct ApertureEdit
 {
     EditorDocument* Document = nullptr;

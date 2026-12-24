@@ -155,8 +155,8 @@ public:
     // seconds, at the velocity that covers it. Any other body is set there.
     void MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt);
 
-    // A kinematic body for queries to strike, which nothing collides with, that senses nothing and wakes nothing. A
-    // query that leaves characters out leaves it out. Refused, with an assert, for parts FaultOf finds fault with.
+    // A kinematic body for queries to strike, that the step does not collide, that senses nothing and wakes nothing.
+    // Characters stop at it only if its channels meet theirs. A query that leaves characters out leaves it out. Refused, with an assert, for parts FaultOf finds fault with.
     [[nodiscard]] PhysicsBodyId AddBodyOfParts(const BodyOfPartsDesc& desc);
     // The body and every part of it, at once, for the queries from here on. `places` has one for each part, in the
     // body's space and in the order it was made from; a scale scales the part.
@@ -240,7 +240,7 @@ public:
     void BodyCameThrough(PhysicsBodyId id);
     // The patches of contact through links in the last step, those of sleeping bodies included.
     [[nodiscard]] uint32_t LinkContactCount() const;
-    // The bodies that reach through a link now, each with an image on the far side. Not in BodyCount.
+    // The images at the far ends of links now: of bodies and of characters. Not in BodyCount.
     [[nodiscard]] uint32_t LinkImageCount() const;
 
     // On no channel for a body not in the world.

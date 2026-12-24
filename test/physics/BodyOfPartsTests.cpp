@@ -249,7 +249,7 @@ TEST(BodyOfParts, WhatSleepsBesideItSleepsOn)
 }
 
 // Placed again each tick in the way of a crate that flies through it, on channels that meet the crate's.
-TEST(BodyOfParts, NothingCollidesWithIt)
+TEST(BodyOfParts, WhatTheStepMovesGoesThroughIt)
 {
     PhysicsWorld world(Weightless());
     const PhysicsBodyId crate = world.AddBody(Crate(Vec3d(-3.0f, 1.15f, 0.0f)));
@@ -262,6 +262,29 @@ TEST(BodyOfParts, NothingCollidesWithIt)
         EXPECT_TRUE(events.empty());
     }
     EXPECT_NEAR(world.GetBodyTransform(crate).Position.X, 3.0f, 1e-3f);
+}
+
+// The one it belongs to, whose channels its own are measured against like anyone's.
+TEST(BodyOfParts, ACharacterWalksThroughItUnlessItsChannelsMeetTheirs)
+{
+    for (const CollisionFilter collision : { kShotTargetCollision, kCharacterCollision })
+    {
+        PhysicsWorld world(Weightless());
+        CharacterMover walker(world, Someone::ConfigOf(kCharacterCollision), Vec3d(-2.0f, 0.9f, 0.0f));
+        (void)AddFigure(world, Vec3d::Zero(), collision);
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            world.Step(kDt);
+            CharacterMoveRequest request(Vec3d::Zero(), Vec3d::Up());
+            request.Velocity = Vec3d(4.0f, 0.0f, 0.0f);
+            request.DeltaSeconds = kDt;
+            (void)walker.Move(request);
+        }
+        if (collision == kShotTargetCollision)
+            EXPECT_NEAR(walker.GetPosition().X, 2.0f, 0.01f);
+        else
+            EXPECT_LT(walker.GetPosition().X, -0.4f);
+    }
 }
 
 TEST(BodyOfParts, ASensorDoesNotSenseIt)

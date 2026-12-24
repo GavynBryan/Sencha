@@ -30,7 +30,7 @@ A profile is a named filter. The engine has five. A body that names none takes o
 |---|---|---|
 | World | all but World | a collider that does not move, a sensor included |
 | Prop | all | a collider with a kinematic or dynamic `RigidBody` |
-| Character | all but Character | a `CharacterController` |
+| Character | all | a `CharacterController` |
 | Shot | all | an authored query that asks as a shot (`kShotQuery`) |
 | Sight | all | an authored query that asks as an eye (`kSightQuery`) |
 
@@ -52,6 +52,17 @@ its content root:
     ]
   }
 }
+```
+
+Characters that find their own way do not steer around each other, so a crowd of them jams
+(`docs/deferred.md`, "Agents that steer around each other"). Let them pass through each other and still be in a
+player's way:
+
+```json
+"channels": [ "Enemy" ],
+"profiles": [
+  { "name": "Enemy", "is": [ "Enemy" ], "meets": [ "World", "Prop", "Character", "Shot", "Sight" ] }
+]
 ```
 
 They are declared with the rest of the content vocabulary (`DeclareContentVocabulary`),
@@ -94,7 +105,7 @@ declare`.
   meets Shot alone unless told otherwise (`kShotTargetCollision`), so shots strike it and sight does not.
 - **When.** `PhysicsWorld::SetCollisionFilter` changes a body's filter while it lives, for the next step
   or query on. It wakes the body and what may rest on it, so a crate asleep on a floor that stops meeting
-  props falls. A body that nothing collides with, a character's capsule or one made of parts, wakes
+  props falls. A body the step does not collide, a character's capsule or one made of parts, wakes
   nothing. Setting what it already has does nothing. An image through a link takes the change at once.
 - **A character** is its body's filter: `SetCollisionFilter` on `CharacterMover::Body` changes what
   strikes it, what stops it and what senses it together. A mover made again, as when its zone comes back,
@@ -107,7 +118,7 @@ Every default profile meets Shot and Sight, so naming those channels changed not
 ## How the step decides
 
 Object layers stay the coarse first test (`LayersPair`, `PhysicsLayers.h`): static never
-meets static, and a character's body pairs with nothing. Channels narrow what layers pair
+meets static, and in the step the body a character carries meets nothing. Other characters meet it as they move. Channels narrow what layers pair
 and never add to it.
 
 A body's two masks are the two ids of its Jolt `CollisionGroup`, which every body has.

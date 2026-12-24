@@ -22,7 +22,7 @@ enum class ParticleDraw : std::uint32_t
     Spin,
     Frame,
     TurbulencePhase,
-    ContactEffect,
+    Contact,
     TumbleAxisU,
     TumbleAxisV,
 };

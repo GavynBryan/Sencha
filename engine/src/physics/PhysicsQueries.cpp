@@ -54,11 +54,17 @@ private:
     const PhysicsQueryFilter& Filter;
 };
 
-// Every layer, with the level's static geometry or a set in its place.
+class QueriedLayers final : public JPH::ObjectLayerFilter
+{
+public:
+    bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer != PhysicsObjectLayers::CharacterImage; }
+};
+
+// Every layer a query looks in, with the level's static geometry or a set in its place.
 StaticCollisionLayerFilter LayersFor(StaticCollisionSource source)
 {
-    static const JPH::ObjectLayerFilter every;
-    return StaticCollisionLayerFilter(every, source);
+    static const QueriedLayers queried;
+    return StaticCollisionLayerFilter(queried, source);
 }
 
 // Whether a hit on a body that the body filter lets through may still be on nothing for the query: `ignored` can name

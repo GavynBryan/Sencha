@@ -12,7 +12,6 @@
 #include <core/logging/LoggingProvider.h>
 #include <math/IsFinite.h>
 #include <world/identity/PersistentIdComponent.h>
-#include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionValidation.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZoneDemand.h>
@@ -1195,8 +1194,7 @@ void WorldDocument::RunValidation()
     });
     const bool collected = CollectAuthoredTopology(docks, links);
     if (collected)
-        for (ContentRiskRecord& record :
-             ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones, kDefaultCharacterHeight))
+        for (ContentRiskRecord& record : JudgeAuthoredLinks(Manifest_, docks, links, apertures, openZones))
             ValidationRecords_.push_back(std::move(record));
     ValidateLinksInHost();
     ReportJointProblems(*this, ValidationRecords_);

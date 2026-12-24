@@ -13,8 +13,8 @@
           }
         ],
         "shape": "cone",
-        "angle": 60,
-        "lifetime": [0.2, 0.4],
+        "angle": 75,
+        "lifetime": [0.3, 0.6],
         "speed": [3, 7],
         "size": [0.04, 0.07],
         "gravity": 1,
@@ -28,7 +28,10 @@
           { "at": 1, "value": 0 }
         ],
         "additive": 1,
-        "emissive": 4
+        "emissive": 4,
+        "collides": true,
+        "contact_mark": "asset://marks/scorch.sdata",
+        "contact_chance": 0.4
       }
     ]
   }
