@@ -4274,4 +4274,10 @@ authority-only.
 `movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
 `MovementOperations::Impulse` takes `alongGround` last.
 
+**A mesh stretched between two ends is a `Span`.** `Span` and `SpanEnds` (`span/Span.h`, scene chunk `SPAN`) replace
+`ContactLineSpan` (`CLSP`), and `PlaceSpans` replaces `PlaceContactLines`; a contact line runs its prefab's spans from
+its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an offset from an aim names, which
+`ContactLineRoot` now answers with. A scene that named "Contact Line Span" names "Span", and a map cooked with one is
+cooked again.
+
 No save or wire format changes.

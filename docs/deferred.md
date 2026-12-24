@@ -3358,8 +3358,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a rope is a chain of capsules, so it bends in steps at each link. Nothing draws one mesh
   that follows the links as a curve.
-- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `engine/include/line` was looked at:
-  `ContactLineSpan` stretches one mesh along one straight line, so it does not fit.
+- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `Span` (`span/Span.h`) was looked at:
+  it stretches one mesh along one straight line, so it does not fit.
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.

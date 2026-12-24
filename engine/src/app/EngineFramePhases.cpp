@@ -8,7 +8,7 @@
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
 #include <camera/CameraRightingState.h>
-#include <line/ContactLineSystem.h>
+#include <span/Span.h>
 #include <logic/AttributeCrossed.h>
 #include <logic/ResponsesSystem.h>
 #include <app/Engine.h>
@@ -1306,7 +1306,7 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         // Before propagation, so what is attached is composed onto the pose its
         // body is drawn at in this same pass.
         PlaceAttachments(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-        PlaceContactLines(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
+        PlaceSpans(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
         PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
                               ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
