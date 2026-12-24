@@ -100,6 +100,8 @@ public:
     // What the last accepted LoadScene or LoadWorld named, until Unload.
     [[nodiscard]] const std::optional<LevelReference>& Loaded() const { return Current; }
     [[nodiscard]] LevelResidency Residency() const;
+    // Each frame, after streaming: once nothing is on its way, what a sensor still waits for has left.
+    void SettleMissingOccupants();
     [[nodiscard]] bool IsCooked(const LevelReference& level) const;
 
     // Brings zone state memory up to date with every resident zone and the

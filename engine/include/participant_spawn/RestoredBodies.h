@@ -3,6 +3,7 @@
 #include <core/identity/Id.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
+#include <runtime/spawn/SceneSpawnService.h>
 
 #include <optional>
 #include <string>
@@ -21,6 +22,8 @@ struct RestoredBody
 struct RestoredBodies
 {
     std::optional<RestoredBody> Local;
+    // The spawn that took Local, until it lands or ends.
+    SceneSpawnId LocalSpawn;
     // Why the spawn that took Local did not land, until the restore reads it.
     std::string Refusal;
 };

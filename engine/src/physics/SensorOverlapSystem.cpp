@@ -6,7 +6,35 @@
 #include <physics/components/CharacterMoverLink.h>
 #include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentEntityIndex.h>
+
+#include <algorithm>
+#include <vector>
+
+namespace
+{
+    // Zones that unload in one frame are captured one at a time. The capture of a sensor's zone can still
+    // write an occupant destroyed before it by its id.
+    template<class IsUnloading>
+    void AwaitUnloadingOccupants(const World& world, SensorOverlaps& overlaps, IsUnloading&& isUnloading)
+    {
+        const auto idOf = [&](EntityId entity) { return PersistableRefOf(world, entity).Target; };
+        const auto awaited = [&](SensorPair pair) {
+            return isUnloading(pair.Activator) && !isUnloading(pair.Sensor) && idOf(pair.Activator).IsValid()
+                && idOf(pair.Sensor).IsValid();
+        };
+        std::vector<SensorSeed> seeds;
+        const auto take = [&](SensorPair pair) {
+            if (awaited(pair))
+                seeds.push_back({ idOf(pair.Sensor), idOf(pair.Activator) });
+        };
+        std::ranges::for_each(overlaps.Heard(), take);
+        std::ranges::for_each(overlaps.Seeds(), take);
+        overlaps.ForgetIf(awaited);
+        overlaps.Await(seeds);
+    }
+}
 
 void SensorOverlapSystem::Physics(PhysicsContext& context)
 {
@@ -28,23 +56,28 @@ void SensorOverlapSystem::Physics(PhysicsContext& context)
     PhysicsScene.GetSimulation().ObserveSensors(*overlaps);
     PhysicsScene.GetCharacterMovers().ObserveSensors(*overlaps);
     const World& reader = world;
-    const auto sampled = [&](SensorPair pair) {
-        if (!world.IsAlive(pair.Sensor) || !world.IsAlive(pair.Activator)
-            || !context.Partitions.Contains(world.GetEntityPartition(pair.Sensor))
-            || !context.Partitions.Contains(world.GetEntityPartition(pair.Activator)))
-            return false;
-        const auto* collider = world.IsRegistered<Collider>() ? reader.TryGet<Collider>(pair.Sensor) : nullptr;
-        const bool sensed = collider != nullptr && collider->IsTrigger && world.IsRegistered<PhysicsBodyLink>()
-            && world.HasComponent<PhysicsBodyLink>(pair.Sensor);
-        const bool body = world.IsRegistered<PhysicsBodyLink>() && world.HasComponent<PhysicsBodyLink>(pair.Activator);
-        const bool character = world.IsRegistered<CharacterMoverLink>() && world.HasComponent<CharacterMoverLink>(pair.Activator);
-        return sensed && (body || character);
+    const auto simulated = [&](EntityId entity) {
+        return world.IsAlive(entity) && context.Partitions.Contains(world.GetEntityPartition(entity));
     };
-    overlaps->ForgetPairsIf([&](SensorPair pair) { return !sampled(pair); });
-    if (overlaps->Commit(context.Time.TickIndex))
-        overlaps->ForgetSeedsIf([&](SensorPair pair) {
-            return sampled(pair) || !world.IsAlive(pair.Sensor) || !world.IsAlive(pair.Activator);
-        });
+    const auto senses = [&](EntityId sensor) {
+        const auto* collider = world.IsRegistered<Collider>() ? reader.TryGet<Collider>(sensor) : nullptr;
+        return simulated(sensor) && collider != nullptr && collider->IsTrigger && world.IsRegistered<PhysicsBodyLink>()
+            && world.HasComponent<PhysicsBodyLink>(sensor);
+    };
+    const auto touches = [&](EntityId occupant) {
+        const bool body = world.IsRegistered<PhysicsBodyLink>() && world.HasComponent<PhysicsBodyLink>(occupant);
+        const bool character = world.IsRegistered<CharacterMoverLink>() && world.HasComponent<CharacterMoverLink>(occupant);
+        return simulated(occupant) && (body || character);
+    };
+    overlaps->DiscardObservationsIf([&](SensorPair pair) { return !senses(pair.Sensor) || !touches(pair.Activator); });
+    overlaps->ForgetIf([&](SensorPair pair) { return !world.IsAlive(pair.Sensor); });
+    overlaps->SuspendIf([&](SensorPair pair) {
+        return !senses(pair.Sensor) || (world.IsAlive(pair.Activator) && !simulated(pair.Activator));
+    });
+    overlaps->ResumeIf([&](SensorPair pair) {
+        return senses(pair.Sensor) && (simulated(pair.Activator) || !world.IsAlive(pair.Activator));
+    });
+    (void)overlaps->Commit(context.Time.TickIndex);
 }
 
 void SensorOverlapSystem::ZoneResidency(ZoneResidencyContext& context)
@@ -54,15 +87,12 @@ void SensorOverlapSystem::ZoneResidency(ZoneResidencyContext& context)
         return;
     for (const auto& change : context.Changes)
     {
-        if (change.Kind != ZoneResidencyChangeKind::Detaching
-            && !(change.Previous.Physics && !change.Current.Physics))
-            continue;
-        overlaps->ForgetPairsIf([&](SensorPair pair) {
-            return !context.Entities.IsAlive(pair.Sensor) || !context.Entities.IsAlive(pair.Activator);
-        });
-        overlaps->SuspendIf([&](SensorPair pair) {
-            return context.Entities.GetEntityPartition(pair.Sensor) == change.Partition
-                || context.Entities.GetEntityPartition(pair.Activator) == change.Partition;
-        });
+        const auto isInZone = [&](EntityId entity) {
+            return context.Entities.IsAlive(entity) && context.Entities.GetEntityPartition(entity) == change.Partition;
+        };
+        if (change.Kind == ZoneResidencyChangeKind::Detaching)
+            AwaitUnloadingOccupants(context.Entities, *overlaps, isInZone);
+        else if (change.Previous.Physics && !change.Current.Physics)
+            overlaps->SuspendIf([&](SensorPair pair) { return isInZone(pair.Sensor) || isInZone(pair.Activator); });
     }
 }

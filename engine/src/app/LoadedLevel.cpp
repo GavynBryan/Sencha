@@ -141,6 +141,12 @@ LevelResidency LoadedLevel::Residency() const
     return LevelResidency::Loading;
 }
 
+void LoadedLevel::SettleMissingOccupants()
+{
+    if (!Host.LevelChanges().UnderWay() && !ZoneLoader.IsLoadingAny())
+        SeedOccupantsThatLeft(Host.World().Entities());
+}
+
 bool LoadedLevel::IsCooked(const LevelReference& level) const
 {
     const AssetRef cooked = CookedAssetOf(level);

@@ -85,6 +85,7 @@
 #include <format>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -3715,6 +3716,15 @@ namespace
         return entries;
     }
 
+    // Several frames can see one tick's sample.
+    void NoteTicksOfExits(const World& world, EntityId activator, std::set<std::uint64_t>& ticks)
+    {
+        if (const SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>())
+            for (const SensorOccurrence& occurrence : overlaps->Occurrences())
+                if (occurrence.Pair.Activator == activator && occurrence.Transition == SensorTransition::Exit)
+                    ticks.insert(occurrence.Tick);
+    }
+
     bool StandOn(Engine& engine, World& world, Vec3d at)
     {
         const EntityId body = LocalControlSubjectOf(world);
@@ -3834,6 +3844,49 @@ TEST(SavedGames, ThreeCratesOnThreeCountingPlatesReadThreeAfterALoadAndOneThatLe
     std::filesystem::remove_all(root);
 }
 
+TEST(SavedGames, ACrateDestroyedAsTheSaveIsWrittenExitsItsPlateAfterTheLoad)
+{
+    const std::filesystem::path root = RootFor("plate_destroyed");
+    int stage = 0;
+    int waited = 0;
+    std::int32_t leftAtWrite = -1;
+    std::int32_t leftAfterLoad = -1;
+    RunFps(
+        kFirst.Name, 60000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone) && WorldCount(world, "test.plates") == 3
+                     && ++waited == 60)
+            {
+                leftAtWrite = WorldCount(world, "test.left");
+                world.DestroyEntity(Live(world, kFirstPlateCrate));
+                EXPECT_EQ(engine.Saves().RequestWrite("destroyed"), SaveAdmission::Accepted);
+                stage = 2;
+            }
+            else if (stage == 2 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                EXPECT_EQ(engine.Saves().RequestRestore("destroyed"), SaveAdmission::Accepted);
+                waited = 0;
+                stage = 3;
+            }
+            else if (stage == 3 && RestoreArrived(engine) && (WorldCount(world, "test.left") > 0 || ++waited == 3000))
+            {
+                leftAfterLoad = WorldCount(world, "test.left");
+                stage = 4;
+                engine.RequestExit();
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 4);
+    EXPECT_EQ(leftAtWrite, 0) << "the crate had left before the save, so this tests nothing";
+    EXPECT_EQ(leftAfterLoad, 1) << "the plate never reported that the crate it was saved with is gone";
+    std::filesystem::remove_all(root);
+}
+
 TEST(SavedGames, APlayerSavedOnAPlateDoesNotPressItAgainThoughTheBodyLandsLater)
 {
     const std::filesystem::path root = RootFor("plate_player");
@@ -3881,7 +3934,7 @@ TEST(SavedGames, APlayerSavedOnAPlateDoesNotPressItAgainThoughTheBodyLandsLater)
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOnAgain)
+TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnExitsItAndPressesItAgain)
 {
     const std::filesystem::path root = RootFor("plate_arrival");
     int stage = 0;
@@ -3909,7 +3962,10 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOn
     std::int32_t pressedAgain = -1;
     int waited = 0;
     stage = 0;
+    std::set<std::uint64_t> exits;
     RunFps(kFirst.Name, 3000, root, [&](Engine& engine, World& world, int) {
+        if (stage == 1)
+            NoteTicksOfExits(world, LocalControlSubjectOf(world), exits);
         if (stage == 0 && HasBody(world))
         {
             EXPECT_EQ(engine.Saves().RequestRestore("arrival"), SaveAdmission::Accepted);
@@ -3928,8 +3984,38 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOn
         }
     });
     ASSERT_EQ(stage, 3);
+    EXPECT_EQ(exits.size(), 1u) << "the plate did not report that the body it was saved with is gone";
     EXPECT_EQ(arrived, 1) << "a body that arrived at the arrival point pressed the plate";
     EXPECT_EQ(pressedAgain, 2) << "stepping on the plate after the load did not press it";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, ARestoreAskedForWithoutABodyArrivesWithTheSavedOne)
+{
+    const std::filesystem::path root = RootFor("restore_without_body");
+    int stage = 0;
+    bool bodyThere = false;
+    RunFps(kFirst.Name, 60000, root, [&](Engine& engine, World& world, int) {
+        if (stage == 0 && HasBody(world))
+        {
+            EXPECT_EQ(engine.Saves().RequestWrite("bodiless"), SaveAdmission::Accepted);
+            stage = 1;
+        }
+        else if (stage == 1 && engine.Saves().WriteStatus() == SaveStatus::Done)
+        {
+            EXPECT_TRUE(engine.ReleaseParticipantBody(LocalParticipantOf(world)).Released);
+            EXPECT_EQ(engine.Saves().RequestRestore("bodiless"), SaveAdmission::Accepted);
+            stage = 2;
+        }
+        else if (stage == 2 && RestoreArrived(engine))
+        {
+            bodyThere = HasBody(world);
+            stage = 3;
+            engine.RequestExit();
+        }
+    });
+    ASSERT_EQ(stage, 3);
+    EXPECT_TRUE(bodyThere) << "the restore arrived before the body it brings back";
     std::filesystem::remove_all(root);
 }
 
