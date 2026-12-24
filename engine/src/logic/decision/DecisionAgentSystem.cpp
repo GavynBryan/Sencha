@@ -406,8 +406,8 @@ struct DecisionAgents::State
                 continue;
             }
             const GameplayTagId claim = candidate.ClaimTag;
-            if (claim.IsValid() && Group.IsValid() && board != nullptr && !board->Holds(world, Group, claim, self)
-                && board->Count(world, Group, claim) >= ClaimCapacityFor(world, candidate.Action->Claim))
+            if (claim.IsValid() && Group.IsValid() && board != nullptr && !board->Holds(Group, claim, self)
+                && board->Count(Group, claim) >= ClaimCapacityFor(world, candidate.Action->Claim))
                 unavailable |= Bit(index);
         }
         return unavailable;
