@@ -198,6 +198,7 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
         const SequenceRun run{
             .Entities = Entities,
             .Verbs = Host.Verbs,
+            .Events = &Host.Events,
             .Queries = Host.Queries,
             .Tags = Entities.TryGetResource<GameplayTagRegistry>(),
             .Ports = JudgePorts,
@@ -353,6 +354,7 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
     const SequenceRun run{
         .Entities = world,
         .Verbs = Host.Verbs,
+        .Events = &Host.Events,
         .Queries = Host.Queries,
         .Tags = world.TryGetResource<GameplayTagRegistry>(),
         .Ports = RunPorts,
@@ -365,17 +367,17 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
     if (outcome.Held)
     {
         ++Counts.Activations;
-        Counts.Invoked += outcome.Invoked;
-        Counts.Failed += outcome.Failed;
-        if (outcome.Failed > 0 && LogRefusals)
-            ReportRefusal(world, definitions, activation, sequence, outcome);
+        Counts.Invoked += outcome.Commands.Done;
+        Counts.Failed += outcome.Commands.Failed;
+        if (outcome.Commands.Failed > 0 && LogRefusals)
+            ReportRefusal(world, definitions, activation, sequence, outcome.Commands);
         RecordRun(ctx, activation);
     }
     else
     {
         ++Counts.Gated;
     }
-    return std::max<std::size_t>(1, sequence.Commands.size());
+    return std::max<std::size_t>(1, sequence.Table.Steps.size());
 }
 
 void ResponsesSystem::RecordRun(FixedLogicContext& ctx, const Activation& activation)
@@ -411,15 +413,15 @@ void ResponsesSystem::DropAnswered()
 }
 
 void ResponsesSystem::ReportRefusal(World& world, ResponseDefinitions& definitions, const Activation& activation,
-                                    const CompiledVerbSequence& sequence, const SequenceOutcome& outcome)
+                                    const CompiledVerbSequence& sequence, const LogicFlowOutcome& outcome)
 {
     if (RefusalLogStopped)
         return;
     std::uint64_t hash = 0xcbf29ce484222325ull;
     hash = Mix(hash, (static_cast<std::uint64_t>(activation.Recipient.Index) << 32) | activation.Recipient.Generation);
     hash = Mix(hash, activation.KeyHash);
-    hash = Mix(hash, outcome.FirstFailedCommand);
-    hash = Mix(hash, (static_cast<std::uint64_t>(outcome.FirstFailure) << 16) | outcome.FirstFailureDetail);
+    hash = Mix(hash, outcome.FirstFailedStep);
+    hash = Mix(hash, (static_cast<std::uint64_t>(outcome.FirstFailure.Status) << 16) | outcome.FirstFailure.Detail);
     const auto logged = LoggedRefusals.begin() + static_cast<std::ptrdiff_t>(LoggedRefusalCount);
     if (std::find(LoggedRefusals.begin(), logged, hash) != logged)
         return;
@@ -436,12 +438,11 @@ void ResponsesSystem::ReportRefusal(World& world, ResponseDefinitions& definitio
     const ResponseSetView set = definitions.Sets.Resolve(activation.Set, world);
     const std::string_view key =
         activation.Binding < set.Bindings.size() ? std::string_view(set.Bindings[activation.Binding].Key) : "?";
-    const CompiledSequenceCommand& command = sequence.Commands[outcome.FirstFailedCommand];
+    const CompiledLogicStep& command = sequence.Table.Steps[outcome.FirstFailedStep];
     std::string entity;
     AppendEntityText(entity, activation.Recipient);
-    Log.Warn("responses: '{}'.{} command {} ({}) {}", entity, key, outcome.FirstFailedCommand + 1, command.Verb,
-             DescribeVerbAnswer(Host.Verbs.Registry(), command.Binding.Verb,
-                                VerbAnswer(outcome.FirstFailure, outcome.FirstFailureDetail)));
+    Log.Warn("responses: '{}'.{} {} ({}) {}", entity, key, command.Key, command.About,
+             DescribeVerbAnswer(Host.Verbs.Registry(), outcome.FirstFailedVerb, outcome.FirstFailure));
 }
 
 void ResponsesSystem::FixedLogic(FixedLogicContext& ctx)

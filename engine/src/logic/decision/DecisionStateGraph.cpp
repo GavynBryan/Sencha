@@ -1,9 +1,11 @@
 #include "DecisionStateGraph.h"
 
 #include <authored/AuthoredQueryRegistry.h>
+#include <core/containers/GraphWalk.h>
 #include <logic/decision/DecisionVocabulary.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 
 namespace
@@ -81,19 +83,11 @@ namespace
     // Which states an agent can come to be in.
     [[nodiscard]] std::vector<bool> FindReachable(const DecisionStateGraph& graph)
     {
-        std::vector<bool> reached(graph.States.size(), false);
-        std::vector<std::uint32_t> next{ graph.Start };
-        while (!next.empty())
-        {
-            const std::uint32_t state = next.back();
-            next.pop_back();
-            if (reached[state])
-                continue;
-            reached[state] = true;
+        std::vector<std::vector<std::size_t>> after(graph.States.size());
+        for (std::size_t state = 0; state < after.size(); ++state)
             for (const BoundDecisionExit& exit : graph.States[state].Exits)
-                next.push_back(exit.To);
-        }
-        return reached;
+                after[state].push_back(exit.To);
+        return ReachableFrom(std::array<std::size_t, 1>{ graph.Start }, after);
     }
 
     [[nodiscard]] bool MayHaveNothingToRun(const BoundDecisionState& state, const SelectionTable& table)

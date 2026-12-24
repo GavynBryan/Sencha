@@ -6,6 +6,7 @@
 #include <authored/AuthoredDataRead.h>
 #include <authored/VerbBindingData.h>
 #include <core/assets/AssetPath.h>
+#include <core/containers/GraphWalk.h>
 #include <core/metadata/DataSchema.h>
 
 #include <algorithm>
@@ -997,7 +998,8 @@ namespace
             for (const AbilityConditionDecl& condition : Declared.CancelOn)
                 CheckCondition(condition, nullptr);
             Phases();
-            Graph();
+            CheckEveryPhaseIsReached();
+            CheckNoLoopWithinATick();
         }
 
     private:
@@ -1410,78 +1412,57 @@ namespace
             Phase = nullptr;
         }
 
-        // Reachability over every transition, and cycles over the ones that take no
-        // time: an Immediate transition is followed in the same step.
-        void Graph()
+        template<typename Taken>
+        [[nodiscard]] std::vector<std::vector<std::size_t>> PhasesAfterEach(Taken taken) const
         {
-            const std::size_t count = Declared.Phases.size();
-            if (count == 0)
-                return;
-            std::vector<bool> reached(count, false);
-            std::vector<std::size_t> frontier{ 0 };
-            reached[0] = true;
-            while (!frontier.empty())
-            {
-                const std::size_t at = frontier.back();
-                frontier.pop_back();
-                for (const AbilityTransitionDecl& transition : Declared.Phases[at].Then)
-                {
-                    const auto next = PhaseIndex.find(transition.To);
-                    if (next != PhaseIndex.end() && !reached[next->second])
-                    {
-                        reached[next->second] = true;
-                        frontier.push_back(next->second);
-                    }
-                }
-            }
-            for (std::size_t i = 0; i < count; ++i)
+            std::vector<std::vector<std::size_t>> after(Declared.Phases.size());
+            for (std::size_t i = 0; i < after.size(); ++i)
+                for (const AbilityTransitionDecl& transition : Declared.Phases[i].Then)
+                    if (const auto to = PhaseIndex.find(transition.To); to != PhaseIndex.end() && taken(transition))
+                        after[i].push_back(to->second);
+            return after;
+        }
+
+        void CheckEveryPhaseIsReached()
+        {
+            const std::vector<bool> reached = ReachableFrom(
+                std::array<std::size_t, 1>{ 0 }, PhasesAfterEach([](const AbilityTransitionDecl&) { return true; }));
+            for (std::size_t i = 0; i < reached.size(); ++i)
                 if (!reached[i])
                     Report.Warn("unreachable", Declared.Phases[i].Key, Declared.Phases[i].Path,
                                 std::format("'{}' can never be entered", Declared.Phases[i].Name));
+        }
 
-            // A release, once it has happened, stays true for the rest of the activation,
-            // so a release transition can be taken again in the tick it led back to.
-            const auto sameTick = [](AbilityTransitionTrigger trigger) {
-                return trigger == AbilityTransitionTrigger::Immediate || trigger == AbilityTransitionTrigger::Release;
-            };
-            enum class Mark : std::uint8_t { None, Open, Done };
-            std::vector<Mark> marks(count, Mark::None);
-            // The open path: each phase on it, and whether a release led into it.
-            std::vector<std::pair<std::size_t, bool>> path;
-            const std::function<bool(std::size_t)> cycles = [&](std::size_t at) {
-                marks[at] = Mark::Open;
-                for (const AbilityTransitionDecl& transition : Declared.Phases[at].Then)
-                {
-                    if (!sameTick(transition.Trigger))
-                        continue;
-                    const auto next = PhaseIndex.find(transition.To);
-                    if (next == PhaseIndex.end())
-                        continue;
-                    const bool released = transition.Trigger == AbilityTransitionTrigger::Release;
-                    if (marks[next->second] == Mark::Open)
-                    {
-                        bool viaRelease = released;
-                        for (auto on = path.rbegin(); on != path.rend() && on->first != next->second; ++on)
-                            viaRelease = viaRelease || on->second;
-                        Report.Error("zero_time_cycle", transition.Key, transition.Path,
-                                     std::format("'{}' can return to '{}' within one tick{}",
-                                                 Declared.Phases[at].Name, Declared.Phases[next->second].Name,
-                                                 viaRelease ? " once its input is released" : ""));
-                        return true;
-                    }
-                    if (marks[next->second] != Mark::None)
-                        continue;
-                    path.emplace_back(next->second, released);
-                    if (cycles(next->second))
-                        return true;
-                    path.pop_back();
-                }
-                marks[at] = Mark::Done;
-                return false;
-            };
-            for (std::size_t i = 0; i < count; ++i)
-                if (marks[i] == Mark::None && cycles(i))
-                    break;
+        // A release, once it has happened, stays true for the rest of the activation,
+        // so a release transition can be taken again in the tick it led back to.
+        [[nodiscard]] static bool TakenInTheSameTick(const AbilityTransitionDecl& transition)
+        {
+            return transition.Trigger == AbilityTransitionTrigger::Immediate
+                || transition.Trigger == AbilityTransitionTrigger::Release;
+        }
+
+        [[nodiscard]] const AbilityTransitionDecl& SameTickTransition(std::size_t from, std::size_t to) const
+        {
+            return *std::ranges::find_if(Declared.Phases[from].Then, [&](const AbilityTransitionDecl& transition) {
+                return transition.To == Declared.Phases[to].Key && TakenInTheSameTick(transition);
+            });
+        }
+
+        void CheckNoLoopWithinATick()
+        {
+            const std::vector<std::size_t> loop = FindLoop(PhasesAfterEach(TakenInTheSameTick));
+            if (loop.empty())
+                return;
+            bool released = false;
+            for (std::size_t i = 0; i < loop.size(); ++i)
+                released = released
+                    || SameTickTransition(loop[i], loop[(i + 1) % loop.size()]).Trigger
+                        == AbilityTransitionTrigger::Release;
+            const AbilityTransitionDecl& back = SameTickTransition(loop.back(), loop.front());
+            Report.Error("zero_time_cycle", back.Key, back.Path,
+                         std::format("'{}' can return to '{}' within one tick{}", Declared.Phases[loop.back()].Name,
+                                     Declared.Phases[loop.front()].Name,
+                                     released ? " once its input is released" : ""));
         }
 
         const AbilityDeclaration& Declared;
@@ -1500,15 +1481,6 @@ namespace
         DataFieldSchema field = MakeDataField(kind, std::move(key), std::move(label), std::move(summary));
         field.Required = false;
         return field;
-    }
-
-    DataFieldSchema List(std::string key, std::string label, DataFieldSchema element, std::string title = "key")
-    {
-        DataFieldSchema list = Field(DataFieldKind::Array, std::move(key), std::move(label));
-        list.Editor.Widget = "cards";
-        list.Editor.TitleKey = std::move(title);
-        list.Children.push_back(std::move(element));
-        return list;
     }
 
     DataFieldSchema KeyedRecord(std::string key, std::string label)
@@ -1610,7 +1582,7 @@ namespace
         DataFieldSchema first = Field(DataFieldKind::Enum, "first", "First pulse");
         first.EnumChoices = { { "on_entry", "On entry", {} }, { "after_interval", "After one interval", {} } };
         pulse.Children.push_back(std::move(first));
-        pulse.Children.push_back(List("ops", "Ops", op));
+        pulse.Children.push_back(DataField::Cards("ops", "Ops", op));
 
         DataFieldSchema present = KeyedRecord("present", "Presentation");
         present.Children.push_back(Field(DataFieldKind::GameplayTag, "cue", "Cue"));
@@ -1618,13 +1590,13 @@ namespace
         DataFieldSchema phase = KeyedRecord("phase", "Phase");
         phase.Children.push_back(Field(DataFieldKind::String, "name", "Name"));
         phase.Children.push_back(std::move(timing));
-        phase.Children.push_back(List("enter", "On entry", op));
+        phase.Children.push_back(DataField::Cards("enter", "On entry", op));
         phase.Children.push_back(std::move(pulse));
-        phase.Children.push_back(List("hold", "Held", op));
-        phase.Children.push_back(List("exit", "On exit", op));
-        phase.Children.push_back(List("present", "Presented", present));
-        phase.Children.push_back(List("continue", "Continues while", condition));
-        phase.Children.push_back(List("then", "Then", transition));
+        phase.Children.push_back(DataField::Cards("hold", "Held", op));
+        phase.Children.push_back(DataField::Cards("exit", "On exit", op));
+        phase.Children.push_back(DataField::Cards("present", "Presented", present));
+        phase.Children.push_back(DataField::Cards("continue", "Continues while", condition));
+        phase.Children.push_back(DataField::Cards("then", "Then", transition));
 
         DataFieldSchema local = KeyedRecord("local", "Local");
         local.Children.push_back(Field(DataFieldKind::String, "name", "Name"));
@@ -1640,12 +1612,12 @@ namespace
         cost.Children.push_back(Choices("when", "Paid", kCostTimings));
         cost.Children.push_back(Choices("repeat", "Repeat", kCostRepeats));
         cost.Children.push_back(Choices("target", "Effects paid by", kCostTargets));
-        cost.Children.push_back(List("effects", "Effects", effect, "data"));
+        cost.Children.push_back(DataField::Cards("effects", "Effects", effect, "data"));
         DataFieldSchema resource = KeyedRecord("resource", "Resource");
         resource.Children.push_back(
             Field(DataFieldKind::String, "provider", "Provider", "The registered cost provider that pays it."));
         resource.Children.push_back(Field(DataFieldKind::Record, "arguments", "Arguments"));
-        cost.Children.push_back(List("resources", "Resources", resource, "provider"));
+        cost.Children.push_back(DataField::Cards("resources", "Resources", resource, "provider"));
 
         DataFieldSchema cooldown = Field(DataFieldKind::Record, "cooldown", "Cooldown");
         DataFieldSchema cooldownEffect = effect;
@@ -1680,17 +1652,17 @@ namespace
         schema.Root.Children = {
             std::move(display),
             std::move(binding),
-            List("activation", "Starts only if", condition),
-            List("continuation", "Continues while", condition),
-            List("cancel_on", "Cancelled when", condition),
+            DataField::Cards("activation", "Starts only if", condition),
+            DataField::Cards("continuation", "Continues while", condition),
+            DataField::Cards("cancel_on", "Cancelled when", condition),
             std::move(ownedTags),
             std::move(cancelTags),
             std::move(instances),
-            List("locals", "Locals", local, "name"),
+            DataField::Cards("locals", "Locals", local, "name"),
             AuthoredParametersField("parameters", "Parameters"),
-            List("costs", "Costs", cost, "name"),
+            DataField::Cards("costs", "Costs", cost, "name"),
             std::move(cooldown),
-            List("phases", "Phases", phase, "name"),
+            DataField::Cards("phases", "Phases", phase, "name"),
             Choices("prediction", "Prediction", kPredictions),
             std::move(lifetime),
         };
@@ -1733,7 +1705,7 @@ DataFieldSchema AbilityGrantEntriesSchema(std::string key, std::string label)
     entry.Children.push_back(std::move(ability));
     entry.Children.push_back(BindingSchema("binding", "Binding"));
     entry.Children.push_back(AuthoredParameterValuesField("parameters", "Parameters"));
-    return List(std::move(key), std::move(label), std::move(entry));
+    return DataField::Cards(std::move(key), std::move(label), std::move(entry));
 }
 
 std::string AbilityParameterPath(std::size_t index)

@@ -15,6 +15,7 @@
 #include <authored/VerbBindingData.h>
 #include <logic/EffectReactionProfile.h>
 #include <logic/decision/DecisionTactic.h>
+#include <logic/graph/LogicGraphDesc.h>
 #include <logic/selection/SelectionTableData.h>
 #include <spatial/acoustic/AcousticMaterialsData.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
@@ -158,6 +159,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterDecisionTacticData(DataTypes, DataSchemas);
+    RegisterLogicGraphData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);
 
     // A reference store is its own stager and store, so it takes the mesh

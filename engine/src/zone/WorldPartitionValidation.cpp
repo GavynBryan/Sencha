@@ -1,8 +1,13 @@
 #include <zone/WorldPartitionValidation.h>
 
+#include <core/containers/GraphWalk.h>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
+#include <optional>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace
@@ -68,6 +73,68 @@ void AppendDuplicateIds(std::vector<ContentRiskRecord>& records,
         while (i + 1 < ids.size() && ids[i + 1] == ids[i])
             ++i;
     }
+}
+
+// Where a traveller in `zone` can go next.
+std::vector<ZoneId> ZonesNextTo(ZoneId zone, const WorldPartitionManifest& manifest, const WorldPartitionIndex& index)
+{
+    std::vector<ZoneId> zones;
+    for (const uint32_t edge : index.Outgoing(zone))
+        zones.push_back(manifest.Transitions[edge].To);
+    for (const uint32_t edge : index.Incoming(zone))
+        if (!manifest.Transitions[edge].Flags.OneWay)
+            zones.push_back(manifest.Transitions[edge].From);
+    for (const DockEndpoint& endpoint : index.DocksFrom(zone))
+        if (LetsTravellerIn(endpoint.Side, endpoint.Directions))
+            zones.push_back(endpoint.OtherZone);
+    for (const LinkEndpoint& endpoint : index.LinksFrom(zone))
+        if (LetsTravellerIn(endpoint.Side, endpoint.Directions))
+            zones.push_back(endpoint.OtherZone);
+    return zones;
+}
+
+// A graph with an explicit Radius > 0 override streams by proximity, not authored edges, so reaching
+// one of its zones reaches them all. An inherited radius is not in the manifest, so it is not seen here.
+void JoinZonesStreamedByRadius(const WorldPartitionManifest& manifest, std::vector<std::vector<size_t>>& next)
+{
+    for (const GraphRecord& graph : manifest.Graphs)
+    {
+        if (!graph.Streaming.Radius || *graph.Streaming.Radius <= 0.0)
+            continue;
+        std::optional<size_t> previous;
+        for (size_t i = 0; i < manifest.Zones.size(); ++i)
+        {
+            if (manifest.Zones[i].Graph != graph.Id)
+                continue;
+            if (previous)
+            {
+                next[*previous].push_back(i);
+                next[i].push_back(*previous);
+            }
+            previous = i;
+        }
+    }
+}
+
+std::unordered_set<ZoneId> ZonesReachedFromStart(const WorldPartitionManifest& manifest,
+                                                 const WorldPartitionIndex& index)
+{
+    std::unordered_map<ZoneId, size_t> indexOf;
+    for (size_t i = 0; i < manifest.Zones.size(); ++i)
+        indexOf.emplace(manifest.Zones[i].Id, i);
+    std::vector<std::vector<size_t>> next(manifest.Zones.size());
+    for (size_t i = 0; i < next.size(); ++i)
+        for (const ZoneId zone : ZonesNextTo(manifest.Zones[i].Id, manifest, index))
+            if (const auto found = indexOf.find(zone); found != indexOf.end())
+                next[i].push_back(found->second);
+    JoinZonesStreamedByRadius(manifest, next);
+
+    const std::vector<bool> flags = ReachableFrom(std::array<size_t, 1>{ indexOf.at(manifest.StartZone) }, next);
+    std::unordered_set<ZoneId> reached;
+    for (size_t i = 0; i < flags.size(); ++i)
+        if (flags[i])
+            reached.insert(manifest.Zones[i].Id);
+    return reached;
 }
 
 } // namespace
@@ -396,64 +463,11 @@ ValidateWorldPartitionManifest(const WorldPartitionManifest& manifest,
         manifest.StartZone.IsValid() && index.ContainsZone(manifest.StartZone);
     if (startZoneKnown)
     {
-        // A graph with an explicit Radius > 0 override streams by proximity,
-        // not authored edges, so its zones are mutually reachable: reaching any
-        // one of them reaches them all. Only explicit overrides participate;
-        // validation is pure over the manifest and cannot see the inherited
-        // base radius in EngineRuntimeConfig.
-        std::unordered_set<uint64_t> radiusGraphs;
-        for (const GraphRecord& graph : manifest.Graphs)
-            if (graph.Streaming.Radius && *graph.Streaming.Radius > 0.0)
-                radiusGraphs.insert(graph.Id.Value);
-
-        std::unordered_set<uint64_t> reached;
-        std::vector<ZoneId> frontier{ manifest.StartZone };
-        reached.insert(manifest.StartZone.Value);
-        while (!frontier.empty())
-        {
-            const ZoneId zone = frontier.back();
-            frontier.pop_back();
-            for (const ZoneHeader& header : manifest.Zones)
-            {
-                if (header.Id != zone || !radiusGraphs.contains(header.Graph.Value))
-                    continue;
-                for (const ZoneHeader& sibling : manifest.Zones)
-                    if (sibling.Graph == header.Graph
-                        && reached.insert(sibling.Id.Value).second)
-                        frontier.push_back(sibling.Id);
-            }
-            for (const uint32_t edge : index.Outgoing(zone))
-            {
-                const ZoneId next = manifest.Transitions[edge].To;
-                if (reached.insert(next.Value).second)
-                    frontier.push_back(next);
-            }
-            for (const uint32_t edge : index.Incoming(zone))
-            {
-                const TransitionRecord& transition = manifest.Transitions[edge];
-                if (transition.Flags.OneWay)
-                    continue;
-                if (reached.insert(transition.From.Value).second)
-                    frontier.push_back(transition.From);
-            }
-            for (const DockEndpoint& endpoint : index.DocksFrom(zone))
-            {
-                if (LetsTravellerIn(endpoint.Side, endpoint.Directions)
-                    && reached.insert(endpoint.OtherZone.Value).second)
-                    frontier.push_back(endpoint.OtherZone);
-            }
-            for (const LinkEndpoint& endpoint : index.LinksFrom(zone))
-            {
-                if (LetsTravellerIn(endpoint.Side, endpoint.Directions)
-                    && reached.insert(endpoint.OtherZone.Value).second)
-                    frontier.push_back(endpoint.OtherZone);
-            }
-        }
-
+        const std::unordered_set<ZoneId> reached = ZonesReachedFromStart(manifest, index);
         std::vector<ContentRiskRecord> rule;
         for (const ZoneHeader& zone : manifest.Zones)
         {
-            if (reached.contains(zone.Id.Value))
+            if (reached.contains(zone.Id))
                 continue;
             rule.push_back({
                 .Severity = ContentRiskSeverity::Warning,

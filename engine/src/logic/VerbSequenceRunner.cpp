@@ -3,86 +3,64 @@
 namespace
 {
 // The producer's ports, then what earlier commands answered.
-class SequenceInputs final : public AuthoredInputs
+class SequenceMemory final : public LogicStepMemory
 {
 public:
-    SequenceInputs(const CompiledVerbSequence& sequence, std::span<const AuthoredValue> ports,
-                   std::span<const AuthoredValue> results)
-        : PortCount(sequence.Ports)
-        , Ports(ports)
+    SequenceMemory(std::span<const AuthoredValue> ports, std::uint16_t portCount, std::span<AuthoredValue> results)
+        : Ports(ports)
+        , PortCount(portCount)
         , Results(results)
     {
     }
 
     AuthoredReading Find(std::uint16_t input, AuthoredValue&) const override
     {
-        const bool port = input < PortCount;
-        const std::span<const AuthoredValue> values = port ? Ports : Results;
-        const std::size_t index = port ? input : input - PortCount;
-        if (index >= values.size() || (!port && values[index].IsNone()))
+        if (input < PortCount)
+            return input < Ports.size() ? AuthoredReading{ .Value = &Ports[input] } : AuthoredReading::Nothing();
+        const std::size_t result = input - PortCount;
+        if (result >= Results.size() || Results[result].IsNone())
             return AuthoredReading::Nothing();
-        return { .Value = &values[index] };
+        return { .Value = &Results[result] };
+    }
+
+    AuthoredValue* Writable(std::uint16_t input) override
+    {
+        const bool result = input >= PortCount && static_cast<std::size_t>(input - PortCount) < Results.size();
+        return result ? &Results[input - PortCount] : nullptr;
     }
 
 private:
-    std::uint16_t PortCount;
     std::span<const AuthoredValue> Ports;
-    std::span<const AuthoredValue> Results;
+    std::uint16_t PortCount;
+    std::span<AuthoredValue> Results;
 };
 
-AuthoredReadContext ContextOf(const SequenceRun& run, const SequenceInputs& inputs)
+AuthoredReadContext ContextOf(const SequenceRun& run, const SequenceMemory& memory)
 {
-    return { .Entities = run.Entities, .Queries = run.Queries, .Tags = run.Tags, .Inputs = inputs };
+    return { .Entities = run.Entities, .Queries = run.Queries, .Tags = run.Tags, .Inputs = memory };
 }
 } // namespace
 
 bool VerbSequenceRunner::Holds(const CompiledVerbSequence& sequence, const SequenceRun& run)
 {
-    const SequenceInputs inputs(sequence, run.Ports, {});
-    return !Evaluator.FirstUnmet(sequence.Conditions, sequence.Required, ContextOf(run, inputs));
-}
-
-VerbAnswer VerbSequenceRunner::Invoke(const CompiledSequenceCommand& command, const AuthoredReadContext& context,
-                                      const SequenceRun& run)
-{
-    if (!command.Resolved)
-        return VerbAdmission::UnresolvedBinding;
-    AuthoredValue* answered = command.Result < Results.size() ? &Results[command.Result] : nullptr;
-    return Evaluator.Invoke(run.Verbs, command.Binding, command.Inputs, context, run.Source, answered);
+    const SequenceMemory memory(run.Ports, sequence.Ports, {});
+    return !Evaluator.FirstUnmet(sequence.Table.Conditions, sequence.Required, ContextOf(run, memory));
 }
 
 SequenceOutcome VerbSequenceRunner::Run(const CompiledVerbSequence& sequence, const SequenceRun& run)
 {
-    SequenceOutcome outcome;
-    if (!Holds(sequence, run))
+    SequenceOutcome outcome{ .Held = Holds(sequence, run), .Commands = {} };
+    if (!outcome.Held || sequence.Table.Steps.empty())
         return outcome;
-    outcome.Held = true;
-    Results.resize(sequence.Results);
-    for (AuthoredValue& result : Results)
-        result = AuthoredValue{};
-    const SequenceInputs inputs(sequence, run.Ports, Results);
-    const AuthoredReadContext context = ContextOf(run, inputs);
-
-    for (std::size_t index = 0; index < sequence.Commands.size(); ++index)
-    {
-        const CompiledSequenceCommand& command = sequence.Commands[index];
-        const VerbAnswer answer = Invoke(command, context, run);
-        if (answer.Accepted())
-        {
-            ++outcome.Invoked;
-            continue;
-        }
-        if (outcome.Failed++ == 0)
-        {
-            outcome.FirstFailure = answer.Status;
-            outcome.FirstFailureDetail = answer.Detail;
-            outcome.FirstFailedCommand = static_cast<std::uint32_t>(index);
-        }
-        if (command.OnFailure == SequenceFailurePolicy::Stop)
-        {
-            outcome.Stopped = true;
-            break;
-        }
-    }
+    Results.assign(sequence.Table.Inputs - sequence.Ports, AuthoredValue{});
+    SequenceMemory memory(run.Ports, sequence.Ports, Results);
+    LogicStepRun steps{ .Table = sequence.Table,
+                        .Evaluator = Evaluator,
+                        .Read = ContextOf(run, memory),
+                        .Memory = memory,
+                        .Verbs = run.Verbs,
+                        .Events = run.Events,
+                        .Source = run.Source };
+    outcome.Commands = RunLogicFlow(0, steps);
     return outcome;
 }

@@ -1,0 +1,67 @@
+#include <logic/steps/LogicStepRun.h>
+
+#include <core/hash/SplitMix64.h>
+#include <logic/steps/LogicStepKind.h>
+
+namespace
+{
+// The exit after `step`, once whatever failed in it is counted.
+std::uint16_t StepAfter(const CompiledLogicStep& step, std::uint16_t index, const LogicStepResult& result,
+                        LogicFlowOutcome& outcome)
+{
+    if (result.What != LogicStepResult::Kind::Failed)
+    {
+        ++outcome.Done;
+        return step.Exits[result.Exit];
+    }
+    if (outcome.Failed++ == 0)
+    {
+        outcome.FirstFailure = result.Answer;
+        outcome.FirstFailedVerb = result.Verb;
+        outcome.FirstFailedStep = index;
+    }
+    outcome.Stopped = result.Exit == 0 && step.StopsOnFailure;
+    return outcome.Stopped ? kNoLogicStep : step.Exits[result.Exit];
+}
+
+LogicStepResult RunStep(const CompiledLogicStep& step, LogicStepRun& run)
+{
+    if (step.Body == nullptr)
+        return { .What = LogicStepResult::Kind::Failed, .Answer = VerbAdmission::UnresolvedBinding };
+    return step.Kind->Run(step, run);
+}
+} // namespace
+
+float LogicChoices::Draw()
+{
+    std::uint64_t state = Seed + Drawn++;
+    // Twice, so that seeds next to each other do not draw alike.
+    state = SplitMix64(state);
+    return SplitMix64Unit(state);
+}
+
+LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
+{
+    LogicFlowOutcome outcome;
+    for (std::uint16_t at = first; at != kNoLogicStep;)
+    {
+        const CompiledLogicStep& step = run.Table.Steps[at];
+        outcome.Step = at;
+        if (step.Body != nullptr && step.Kind->Run == nullptr)
+        {
+            outcome.End = LogicFlowEnd::NeedsKeeping;
+            return outcome;
+        }
+        const LogicStepResult result = RunStep(step, run);
+        if (result.What == LogicStepResult::Kind::GoToState || result.What == LogicStepResult::Kind::EndGraph)
+        {
+            ++outcome.Done;
+            outcome.State = result.State;
+            outcome.End = result.What == LogicStepResult::Kind::GoToState ? LogicFlowEnd::GoesToState
+                                                                         : LogicFlowEnd::EndsGraph;
+            return outcome;
+        }
+        at = StepAfter(step, at, result, outcome);
+    }
+    return outcome;
+}

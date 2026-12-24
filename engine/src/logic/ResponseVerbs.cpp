@@ -6,6 +6,7 @@
 #include <logic/Responses.h>
 #include <logic/SensorEventSystem.h>
 #include <logic/SensorEvents.h>
+#include <logic/steps/LogicSignal.h>
 #include <time/SimClock.h>
 
 #include <string>
@@ -18,6 +19,7 @@ void DeclareResponseVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegist
     DeclareAuthoredEvent<SensorStayed>(events);
     DeclareAuthoredEvent<SensorExited>(events);
     DeclareAuthoredEvent<SensorInteracted>(events);
+    DeclareAuthoredEvent<LogicSignalled>(events);
 }
 
 VerbAdmission ResponseOperations::SetEnabled(EntityId entity, std::string_view key, bool enabled)

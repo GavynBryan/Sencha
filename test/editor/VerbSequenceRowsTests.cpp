@@ -299,7 +299,7 @@ TEST_F(VerbSequenceRowsTest, NoGroupIsOfferedWhereItCouldNotBeRead)
     constexpr std::string_view kNot = "Not\xE2\x80\xA6";
     JsonValue sequence = EmptyVerbSequence();
     std::string key = "conditions";
-    for (std::size_t depth = 0; depth + 1 < kSequenceConditionDepth; ++depth)
+    for (std::size_t depth = 0; depth + 1 < kAuthoredConditionDepth; ++depth)
     {
         sequence = Must(ActOnVerbSequence(sequence, Vocabulary, key, "add", kNot));
         key = depth == 0 ? "c0" : key + ".c0";

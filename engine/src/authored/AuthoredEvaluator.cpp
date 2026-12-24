@@ -247,13 +247,13 @@ ConditionAnswer AuthoredEvaluator::TagFits(const CompiledAuthoredCondition& cond
 }
 
 ConditionAnswer AuthoredEvaluator::Combined(std::span<const CompiledAuthoredCondition> table,
-                                            const CompiledAuthoredCondition& condition, ConditionAnswer decisive,
+                                            std::span<const std::uint16_t> conditions, ConditionAnswer decisive,
                                             const AuthoredReadContext& context)
 {
     ConditionAnswer answer = Opposite(decisive);
-    for (const std::uint16_t child : condition.Children)
+    for (const std::uint16_t condition : conditions)
     {
-        const ConditionAnswer each = Answer(table, child, context);
+        const ConditionAnswer each = Answer(table, condition, context);
         if (each == decisive)
             return decisive;
         if (each == ConditionAnswer::NotKnown)
@@ -273,13 +273,20 @@ ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondit
     case AuthoredConditionKind::Compare: return Compared(condition, context);
     case AuthoredConditionKind::Entity: return EntityFits(condition, context);
     case AuthoredConditionKind::Tag: return TagFits(condition, context);
-    case AuthoredConditionKind::All: return Combined(table, condition, ConditionAnswer::No, context);
-    case AuthoredConditionKind::Any: return Combined(table, condition, ConditionAnswer::Yes, context);
+    case AuthoredConditionKind::All: return Combined(table, condition.Children, ConditionAnswer::No, context);
+    case AuthoredConditionKind::Any: return Combined(table, condition.Children, ConditionAnswer::Yes, context);
     case AuthoredConditionKind::Not:
         return condition.Children.empty() ? ConditionAnswer::NotKnown
                                           : Opposite(Answer(table, condition.Children.front(), context));
     }
     return ConditionAnswer::NotKnown;
+}
+
+ConditionAnswer AuthoredEvaluator::AnswerAll(std::span<const CompiledAuthoredCondition> table,
+                                             std::span<const std::uint16_t> required,
+                                             const AuthoredReadContext& context)
+{
+    return Combined(table, required, ConditionAnswer::No, context);
 }
 
 std::optional<std::uint16_t> AuthoredEvaluator::FirstUnmet(std::span<const CompiledAuthoredCondition> table,
