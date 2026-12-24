@@ -4168,4 +4168,5 @@ returns the marks.
 
 A relayed verb no longer waits for an entity no other machine will ever be told of: `NetVerbNames` gains `WillBeNamed`,
 `NetEncodeCosmeticVerb` takes the `VerbDefinition` rather than its name, and `IsReplicated` in `ReplicationSnapshot.h` is the
-one rule for it. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.
+one rule for it. `SENCHA_OMIT_UNREPLICATED` (`DataReferenceConstraints::OmitUnreplicated`) marks an argument that is
+left out for such an entity; a verb that names one in any other argument is not sent. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.

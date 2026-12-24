@@ -367,7 +367,8 @@ opacity stays with the instance. The table, and the cost through portals, is in 
 **As built, these things differ from the text above, or were left open by it:**
 
 1. **The relay's encoder takes the verb's definition,** not its name, as only the definition says which arguments may be left out.
-   The bytes sent are the same: "none" already had a code.
+   The bytes sent are the same: "none" already had a code. An argument is left out only where it is declared
+   `SENCHA_OMIT_UNREPLICATED`, because for the camera's verbs no entity means every view.
 2. **A full queue of marks is a refusal with a reason,** `too_many_waiting`, beside `not_a_mark` and `not_a_decal_material`, and the
    console command says the same words. So `LeaveDecalMark` takes the asset's path and finds the definition itself.
 3. **A seed of 0 picks by the point struck,** so a response, which has no seed to give, does not leave the same picture every time.

@@ -45,11 +45,11 @@ enum class NetVerbEncode : std::uint8_t
     // It names an entity that has no wire identity yet and gains one when it is first published.
     Unnamed,
     // Too long, or holding what never travels: a record, an array, a tag no other machine can look up, or an entity
-    // none is ever told of, where the verb cannot do without one.
+    // none is ever told of, where the argument does not say to leave it out.
     Unsendable,
 };
 
-// An entity no other machine is ever told of is left out where the verb may do without one.
+// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated.
 [[nodiscard]] NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
                                                   const NetVerbNames& names, NetWriter& out);
 

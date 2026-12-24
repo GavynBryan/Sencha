@@ -14,7 +14,7 @@ class DataAssetCache;
 class DecalMarks;
 class MaterialCache;
 
-// Leaves marks when content asks. Only a machine that presents has one. Docs: docs/renderer/decals.md, "Marks from play".
+// Leaves marks when content asks, on a machine that presents: docs/renderer/decals.md, "Marks from play".
 class DecalMarkOperations
 {
 public:
@@ -38,7 +38,8 @@ public:
             SENCHA_WIDGET("direction") Vec3d normal,
         SENCHA_ARG("target") SENCHA_LABEL("Target")
             SENCHA_DESCRIPTION("What was struck: only it and what hangs from it take the mark. With none, what stands "
-                               "still at the point does.") std::optional<EntityId> target = std::nullopt,
+                               "still at the point does.")
+            SENCHA_OMIT_UNREPLICATED std::optional<EntityId> target = std::nullopt,
         SENCHA_ARG("seed") SENCHA_LABEL("Seed")
             SENCHA_DESCRIPTION("Picks the picture, size and roll: the same seed leaves the same mark. 0 picks them by "
                                "the point.") std::int64_t seed = 0,

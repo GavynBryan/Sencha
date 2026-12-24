@@ -44,6 +44,7 @@ VerbDefinition Verb(std::string name, AuthoredScope scope, VerbKind kind = VerbK
                                                        : AuthoredPrediction::AuthorityOnly;
     verb.Arguments.Children.push_back(MakeDataField(DataFieldKind::String, "sound", "Sound"));
     verb.Arguments.Children.push_back(Optional(MakeDataField(DataFieldKind::Entity, "target", "Target")));
+    verb.Arguments.Children.back().Reference.OmitUnreplicated = true;
     return verb;
 }
 
@@ -64,9 +65,10 @@ struct Machine
         (void)scope.Declare(Verb("test.sound", AuthoredScope::Cosmetic));
         (void)scope.Declare(Verb("test.loop", AuthoredScope::Cosmetic, VerbKind::Lease));
         (void)scope.Declare(Verb("test.damage", AuthoredScope::Gameplay));
-        VerbDefinition on = Verb("test.on", AuthoredScope::Cosmetic);
-        on.Arguments.Children[1] = MakeDataField(DataFieldKind::Entity, "target", "Target");
-        (void)scope.Declare(std::move(on));
+        // As camera.shake: with no target it is for every view.
+        VerbDefinition viewOf = Verb("test.view_of", AuthoredScope::Cosmetic);
+        viewOf.Arguments.Children[1].Reference.OmitUnreplicated = false;
+        (void)scope.Declare(std::move(viewOf));
         EXPECT_TRUE(scope.Commit());
         Dispatcher.SetEntityIndex(Index);
         Dispatcher.SetAuthority(&WorldState);
@@ -74,7 +76,7 @@ struct Machine
 
     void Present()
     {
-        for (const char* name : { "test.sound", "test.loop", "test.damage", "test.on" })
+        for (const char* name : { "test.sound", "test.loop", "test.damage", "test.view_of" })
             Tokens.push_back(Dispatcher.Bind(Verbs.Find(name), *this));
     }
 
@@ -178,7 +180,7 @@ struct JoinedMachines
     std::vector<std::vector<std::byte>> Received;
 };
 
-// As a verb that needs every argument it has.
+// As a verb that leaves out none of its arguments.
 std::vector<std::byte> Encoded(const NetCosmeticVerb& verb, const NetVerbNames& names, NetVerbEncode& status)
 {
     VerbDefinition definition;
@@ -377,11 +379,11 @@ TEST(NetCosmeticRelay, ASoundOnAnEntityNoOtherMachineIsToldOfIsSentAtOnceWithout
     EXPECT_EQ(joined.HostRelay.Sent().Lost(), 0u);
 }
 
-TEST(NetCosmeticRelay, AVerbThatNeedsAnEntityNoOtherMachineIsToldOfIsUnsendableAtOnce)
+TEST(NetCosmeticRelay, AVerbThatMeansSomethingElseWithoutAnEntityNoOtherMachineIsToldOfIsNotSent)
 {
     JoinedMachines joined;
     joined.HostNames.WillBeNamed = [](EntityId) { return false; };
-    (void)joined.Host.Run("flinch", AuthoredValue::Entity(joined.Host.WorldState.CreateEntity()), 1, "test.on");
+    (void)joined.Host.Run("flinch", AuthoredValue::Entity(joined.Host.WorldState.CreateEntity()), 1, "test.view_of");
     EXPECT_EQ(joined.Publish(1).Messages, 0u);
     EXPECT_EQ(joined.HostRelay.Sent().Unsendable, 1u);
     EXPECT_TRUE(joined.HostRelay.Log().Records().empty());

@@ -59,7 +59,8 @@ To change it:
   surface, add its tag to `data/tags.sdata`, name it as the `surface` of the
   materials and colliders made of it, and give it a row in
   `presentations/bolt.sdata` above the last one
-  (`docs/renderer/decals.md`, "Marks from play").
+  (`docs/renderer/decals.md`, "Marks from play"). This game has no session; in one that has, replicate the crates,
+  or other players see no marks on them.
 
 The bolt prefab is cooked like the pawn's (`docs/renderer/linked-views.md`,
 "Demo", lists both). Launches are the authority's

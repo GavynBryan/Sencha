@@ -2,6 +2,7 @@
 
 #include <app/Application.h>
 #include <app/Engine.h>
+#include <app/EngineVocabulary.h>
 #include <app/GameContexts.h>
 #include <authored/AuthoredValue.h>
 #include <authored/VerbBinding.h>
@@ -9,7 +10,9 @@
 #include <authored/VerbRegistry.h>
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
+#include <net/NetChannel.h>
 #include <net/NetCosmeticRelay.h>
+#include <net/NetCosmeticVerb.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/UdpTransport.h>
@@ -17,6 +20,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -324,4 +328,24 @@ TEST(CosmeticRelayFrame, ASoundAtAPointOnAnEntityNoOtherMachineIsToldOfIsHeardTh
     ASSERT_EQ(game.Heard.Played, 1);
     EXPECT_FALSE(game.Heard.Target.IsValid());
     EXPECT_EQ(game.Heard.Point.Components[1], 2.0);
+}
+
+TEST(CosmeticRelayVocabulary, ACameraEffectForOneThingsViewIsNeverSentAsOneForEveryView)
+{
+    World world;
+    InstallAuthoredVocabulary(world);
+    ASSERT_TRUE(InstallEngineVocabulary(world));
+    const VerbRegistry& verbs = *FindVerbRegistry(world);
+    const auto encodeNaming = [&](std::string_view verb, std::size_t entityArgument) {
+        const VerbDefinition& definition = *verbs.Get(verbs.Find(verb));
+        AuthoredArguments arguments(definition.Arguments.Children.size());
+        arguments.Set(entityArgument, AuthoredValue::Entity(EntityId{ 1, 1 }));
+        std::array<std::byte, 1024> bytes;
+        NetWriter writer(bytes);
+        return NetEncodeCosmeticVerb(definition, arguments, { .WillBeNamed = [](EntityId) { return false; } }, writer);
+    };
+    EXPECT_EQ(encodeNaming("camera.shake", 2), NetVerbEncode::Unsendable);
+    EXPECT_EQ(encodeNaming("camera.fov_scale", 4), NetVerbEncode::Unsendable);
+    EXPECT_EQ(encodeNaming("audio.play", 1), NetVerbEncode::Ok) << "a sound is still heard at its point";
+    EXPECT_EQ(encodeNaming("decal.place", 3), NetVerbEncode::Ok) << "a mark still lands at its point";
 }

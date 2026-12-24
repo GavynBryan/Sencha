@@ -117,9 +117,9 @@ struct MarkingMachine
     EntityId Wall;
 };
 
-// What `there` does when `here` sends it a strike. `struckHere` is replicated as `struckThere`; invalid for one that
+// Encodes a strike `here` and runs it `there`, with no relay between: what `there` answers. `struckHere` is replicated as `struckThere`; invalid for one that
 // never is.
-VerbAdmission Relay(MarkingMachine& here, const Strike& strike, MarkingMachine& there, EntityId struckHere = {},
+VerbAdmission EncodeAndRun(MarkingMachine& here, const Strike& strike, MarkingMachine& there, EntityId struckHere = {},
                     EntityId struckThere = {})
 {
     constexpr NetEntityId kStruck{ 12 };
@@ -178,18 +178,18 @@ TEST(DecalMarkVerb, ANormalOrScaleNothingCanBeLaidWithIsInvalid)
     for (const Vec3d& normal : { Vec3d::Zero(), Vec3d(0, 0, kNotANumber) })
         EXPECT_EQ(machine.Place({ .Normal = normal }).Status, VerbAdmission::InvalidArguments);
     EXPECT_EQ(machine.Place({ .Point = Vec3d(kNotANumber, 0, 0) }).Status, VerbAdmission::InvalidArguments);
-    for (const double scale : { 0.0, -1.0 })
+    for (const double scale : { 0.0, -1.0, std::numeric_limits<double>::infinity() })
         EXPECT_EQ(machine.Place({ .Scale = scale }).Status, VerbAdmission::InvalidArguments);
     EXPECT_TRUE(machine.Place({ .Normal = Vec3d(0, 0, 30) }).Accepted()) << "its length does not matter";
 }
 
-TEST(DecalMarkVerb, AMachineThatPresentsNothingAnswersUnavailableAndTheOthersAreStillTold)
+TEST(DecalMarkVerb, AMachineThatPresentsNothingAnswersUnavailableAndAnotherCanLeaveWhatItSends)
 {
     MarkingMachine server(false);
     MarkingMachine player;
     const Strike strike{ .Point = Vec3d(1, 1, 0) };
     EXPECT_EQ(server.Place(strike).Status, VerbAdmission::Unavailable);
-    EXPECT_EQ(Relay(server, strike, player), VerbAdmission::Accepted);
+    EXPECT_EQ(EncodeAndRun(server, strike, player), VerbAdmission::Accepted);
     player.Scene.Frame();
     EXPECT_EQ(player.Scene.Marks.On(player.Wall).size(), 1u);
 }
@@ -200,7 +200,7 @@ TEST(DecalMarkVerb, AHitOnTheLevelMarksTheWallOnAnotherMachineThatIsToldOfNoTarg
     MarkingMachine other;
     const Strike strike{ .Point = Vec3d(2, 1, 0), .Target = shooter.Wall };
     EXPECT_TRUE(shooter.Place(strike).Accepted());
-    EXPECT_EQ(Relay(shooter, strike, other), VerbAdmission::Accepted);
+    EXPECT_EQ(EncodeAndRun(shooter, strike, other), VerbAdmission::Accepted);
     shooter.Scene.Frame();
     other.Scene.Frame();
     ASSERT_EQ(shooter.Scene.Marks.On(shooter.Wall).size(), 1u);
@@ -217,7 +217,7 @@ TEST(DecalMarkVerb, ACrateMovingAtFiveMetresASecondIsMarkedOnBothMachinesAndTheW
     const EntityId crateSeenLate = other.PlaceCrate(2.0f - 5.0f * kSecondsBehind, 0.52f);
     const Strike strike{ .Point = Vec3d(2.3f, 0.2f, 1.02f), .Target = crate };
     EXPECT_TRUE(shooter.Place(strike).Accepted());
-    EXPECT_EQ(Relay(shooter, strike, other, crate, crateSeenLate), VerbAdmission::Accepted);
+    EXPECT_EQ(EncodeAndRun(shooter, strike, other, crate, crateSeenLate), VerbAdmission::Accepted);
     shooter.Scene.Frame();
     other.Scene.Frame();
     EXPECT_EQ(shooter.Scene.Marks.On(crate).size(), 1u);
@@ -233,7 +233,7 @@ TEST(DecalMarkVerb, ACrateOnlyTheShooterHasLeavesTheOtherMachinesWallClean)
     const EntityId crate = shooter.PlaceCrate(2.0f);
     const Strike strike{ .Point = Vec3d(2, 0, 2), .Target = crate };
     EXPECT_TRUE(shooter.Place(strike).Accepted());
-    EXPECT_EQ(Relay(shooter, strike, other), VerbAdmission::Accepted);
+    EXPECT_EQ(EncodeAndRun(shooter, strike, other), VerbAdmission::Accepted);
     shooter.Scene.Frame();
     other.Scene.Frame();
     EXPECT_EQ(shooter.Scene.Marks.On(crate).size(), 1u);

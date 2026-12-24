@@ -77,7 +77,7 @@ NetVerbEncode WriteEntity(NetWriter& writer, const NetVerbNames& names, EntityId
     }
     if (names.WillBeNamed && names.WillBeNamed(entity))
         return NetVerbEncode::Unnamed;
-    if (field.Kind != DataFieldKind::Optional)
+    if (!field.Reference.OmitUnreplicated)
         return NetVerbEncode::Unsendable;
     WriteKind(writer, WireValue::None);
     return NetVerbEncode::Ok;

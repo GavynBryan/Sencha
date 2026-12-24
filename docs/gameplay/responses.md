@@ -266,7 +266,7 @@ not: it uses cues, which have `AbilityCueLog`, and a cosmetic verb it runs with
   (`audio.loop`, `audio.music`) is not sent; a response cannot hold one.
 - What cannot be sent is presented by the host alone: a record or a list, text
   past 256 bytes, an unregistered tag, more than 16 arguments, a verb name past 64 bytes, a verb
-  that fills more than one datagram, or one that needs an entity no other machine can be told of.
+  that fills more than one datagram, or one that names an entity no other machine can be told of and does not leave it out.
 
 | Limit | Value | Past it |
 |---|---|---|
@@ -285,8 +285,11 @@ code that runs a cosmetic verb only on the authority sets
 
 One rule, `IsReplicated` (`net/ReplicationSnapshot.h`), says whether an entity without a name on the wire will get one: it
 is alive and carries `NetReplicated`. Relayed verbs and ability cues both use it. An entity it turns away is left out at once
-where the verb can do without one, as the `target` of `audio.play` and `decal.place`, and the rest is sent: the sound is
-heard at its point. A verb that needs the entity is not sent.
+where its argument says so (`SENCHA_OMIT_UNREPLICATED`), as the `target` of `audio.play` and `decal.place` does, and the rest is
+sent. Give such a sound a `point` as well: one that fades with distance is refused where it has neither.
+
+Any other verb that names the entity is not sent. That covers the `subject` of `camera.shake` and `camera.fov_scale`, where none
+means every view: a shake for one thing's view must not shake everyone's.
 
 So for a shot that leaves a mark and names what it struck:
 

@@ -40,10 +40,10 @@ std::string DecalMarkDefinition::Finish(DecalMarkDefinition& mark)
 
 DecalBox DecalBoxOfMark(const DecalMarkDefinition& mark, const DecalMarkPlace& place)
 {
-    std::uint64_t draws = place.Seed;
-    const float picture = SplitMix64Unit(draws);
-    const float size = std::lerp(mark.SmallestSize, mark.LargestSize, SplitMix64Unit(draws)) * place.Scale;
-    const float roll = ToRadians(mark.RollDegrees) * (2.0f * SplitMix64Unit(draws) - 1.0f);
+    std::uint64_t random = place.Seed;
+    const float picture = SplitMix64Unit(random);
+    const float size = std::lerp(mark.SmallestSize, mark.LargestSize, SplitMix64Unit(random)) * place.Scale;
+    const float roll = ToRadians(mark.RollDegrees) * (2.0f * SplitMix64Unit(random) - 1.0f);
     return { .Center = place.Point,
              .Rotation = Quatf::FromAxisAngle(place.Normal, roll) * UprightOnSurface(place.Normal),
              .Size = Vec3d(size, size, mark.Depth),
