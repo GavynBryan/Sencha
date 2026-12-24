@@ -35,7 +35,7 @@ of channel sets a body or query carries. The **facade** is the backend-free API 
 | Channels are 32-bit masks in a Jolt group filter, not packed into object layers. | `ObjectLayerPairFilterMask` splits the object layer in half: 8 group bits and 8 mask bits at the default 16-bit width, 16 and 16 at 32-bit (`Jolt/Physics/Collision/ObjectLayerPairFilterMask.h:21`). That also tangles channels with the static and moving broadphase split. |
 | Channel names are defined by the game, with engine defaults. | Different games need different kinds of blocker. The engine ships World, Prop, Character, Shot, Sight. |
 | Whole-world rollback stays a non-goal. Rewinding a subset of bodies is also rejected. | `docs/plans/networking.md` already rejects whole-world rollback. Jolt steps the whole world, so rewinding a few bodies against an un-rewound world breaks contact caches, sleeping and portal twins. This is about the main world. Stage 8 rewinds a separate small one, reset whole each time, which touches none of those. |
-| Clients do not simulate replicated bodies. | Lag makes a client's simulation diverge whatever the determinism. Clients drive replicated bodies from interpolated server state. One exception, decided by the owner on 2026-12-17: a client predicts the vehicle it is driving, in a separate small physics world (Stage 8). Stage 4 proposes the same for what a player on foot pushes; the owner has not decided. |
+| Clients do not simulate replicated bodies. | Lag makes a client's simulation diverge whatever the determinism. Clients drive replicated bodies from interpolated server state. One exception, decided by the owner on 2026-12-17: a client predicts the vehicle it is driving, in a separate small physics world (Stage 8). Stage 4 does the same for what a player on foot pushes, agreed on 2026-12-23. |
 | No snapshot and restore of the physics world in the facade. | No consumer needs it. Add it when one does (kill cam, fuzzing). Stage 7 adds save and restore for one vehicle's state, which is not that. |
 | Vehicles are required, and are designed for multiplayer from the start. | The playground is single player, but Loss Function's multiplayer modes will have vehicles. Owner, 2026-12-17. |
 | Code that assumes one physics world or a walking pawn is rewritten first, not worked around. | Owner, 2026-12-17. Stage 8 lists the four places (8b to 8e). |
@@ -563,13 +563,13 @@ Nothing else changes until a designer sets `Blocks`.
 
 ## 8. Stage 4: bodies and characters in multiplayer
 
-Status: design, 2026-12-22. The owner agreed to all four recommendations under "What the owner decides" on 2026-12-23,
-and 4a is being built.
+Status: the owner agreed to all four recommendations under "What the owner decides" on 2026-12-23. 4a (#386) and 4b (#410)
+merged on 2026-12-24. 4c is next.
 
 Goal: every player sees the same crates in the same places, a player's own push answers at once, and what characters and
 bodies do to each other follows from their mass.
 
-### What happens today
+### What happened before this stage
 
 | Case | Today |
 |---|---|
@@ -1141,8 +1141,8 @@ vehicle scene. The cost of one vehicle is recorded.
 Goal: the driver feels their vehicle respond at once, the server still decides, and the
 code that does it can be deleted without touching anything else.
 
-Needs Stages 4 and 7. Nothing here is measured yet. If the owner agrees to Stage 4 as designed on 2026-12-22, it builds 8b,
-8d, 8e, 8g and the core of 8f for a player on foot, and this stage adds the vehicle to them.
+Needs Stages 4 and 7. Nothing here is measured yet. Stage 4 builds 8b, 8d, 8e, 8g and the core
+of 8f for a player on foot, and this stage adds the vehicle to them.
 
 ### The design
 
