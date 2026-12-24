@@ -1,5 +1,6 @@
 #include "ProjectCook.h"
 
+#include "document/CookedLeftovers.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/LevelConventions.h"
@@ -19,6 +20,8 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/json/JsonParser.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <render/EngineMaterialShaders.h>
+#include <render/MaterialShaderCatalog.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
@@ -38,8 +41,7 @@ namespace
     std::vector<std::string> ScenesAGameCanAskFor(const ProjectDescriptor& project)
     {
         LoadableScenes scenes;
-        const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
-        (void)scenes.Refresh(project.AssetsRoot(), roots);
+        (void)scenes.Refresh(project.AssetsRoot(), project.ContentRootPaths());
         return { scenes.Paths().begin(), scenes.Paths().end() };
     }
 
@@ -162,13 +164,21 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
 
     // Lends the module's components to every scene loaded below, while held.
     const ModuleComponents components(game.Instance);
+    MaterialShaderCatalog materialShaders;
+    RegisterEngineMaterialShaders(materialShaders);
     RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
+    assets.Materials.UseShaders(materialShaders);
     RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
     if (game.IsValid())
+    {
         RegisterGameDataAssets(*game.Instance, assets);
+        game.Instance->OnRegisterMaterialShaders(materialShaders);
+    }
+    std::vector<FileLock> cookedFoldersInUse =
+        ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
-        out << "failed: a source asset did not import; the log names it\n";
+        out << "failed: the project's content did not all import and mount; the log says what\n";
 
     ConsoleRegistry console;
     AsyncTaskQueue tasks(0);
@@ -181,5 +191,10 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     });
     const std::vector<CookList> lists = targets.empty() ? ListsForEverything(project) : ListsForTargets(project, targets);
     const bool cooked = CookInTurn(cook, tasks, lists, out);
+    if (cooked) // so that what is packaged next holds nothing this cook replaced
+    {
+        cookedFoldersInUse.clear();
+        cookedFoldersInUse = ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
+    }
     return cooked && imported ? ProjectCookResult::Cooked : ProjectCookResult::SceneFailed;
 }

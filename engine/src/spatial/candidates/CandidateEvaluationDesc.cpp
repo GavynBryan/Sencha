@@ -51,6 +51,14 @@ namespace
         return false;
     }
 
+    // "criterion 3 'candidates.measure.facing' (set by 'min_angle')": what an error about a step starts with.
+    [[nodiscard]] std::string StepSubject(std::string_view kind, std::string_view list, std::size_t index,
+                                          std::string_view operation, std::span<const AuthoredParameterUse> uses)
+    {
+        return std::format("{} {} '{}'{}", kind, index, operation,
+                           AuthoredParametersSettingText(uses, std::format("$.{}[{}]", list, index)));
+    }
+
     [[nodiscard]] std::uint32_t CriterionRank(const CandidateCriterion& criterion)
     {
         return static_cast<std::uint32_t>(criterion.Cost) * 2u
@@ -59,7 +67,7 @@ namespace
 
     bool CompileSlots(const JsonValue& data, CandidateEvaluationDesc& out, std::vector<std::string>& errors)
     {
-        out.Slots.push_back(CandidateSlotDesc{ "querier", true });
+        out.Slots.push_back(CandidateSlotDesc{ .Name = "querier" });
         const JsonValue* slots = data.Find("slots");
         if (slots == nullptr)
             return true;
@@ -77,11 +85,17 @@ namespace
                 continue;
             }
             const JsonValue* required = slot.Find("required");
-            out.Slots.push_back(CandidateSlotDesc{ name, required == nullptr || required->AsBool() });
+            const JsonValue* query = slot.Find("query");
+            const JsonValue* constants = slot.Find("arguments");
+            out.Slots.push_back(CandidateSlotDesc{
+                .Name = name,
+                .Required = required == nullptr || required->AsBool(),
+                .Query = query != nullptr ? query->AsString() : std::string{},
+                .Constants = constants != nullptr ? *constants : JsonValue(JsonValue::Object{}) });
         }
-        if (out.Slots.size() > 255)
+        if (out.Slots.size() > kMaxCandidateSlots)
         {
-            errors.push_back("an evaluation declares at most 254 slots");
+            errors.push_back(std::format("an evaluation declares at most {} slots", kMaxCandidateSlots - 1));
             ok = false;
         }
         return ok;
@@ -90,6 +104,7 @@ namespace
     bool CompileGenerators(const JsonValue& data,
                            const CandidateCatalogs& catalogs,
                            const CandidatePrepareContext& context,
+                           std::span<const AuthoredParameterUse> uses,
                            CandidateEvaluationDesc& out,
                            std::vector<std::string>& errors)
     {
@@ -109,7 +124,7 @@ namespace
         {
             const JsonValue& step = generators->AsArray()[index];
             const std::string& name = step.Find("generator")->AsString();
-            const std::string subject = std::format("generator {} '{}'", index, name);
+            const std::string subject = StepSubject("generator", "generators", index, name, uses);
             const CandidateGeneratorHandle handle = catalogs.Generators().Resolve(name);
             if (!handle.IsValid())
             {
@@ -139,6 +154,7 @@ namespace
     bool CompileCriteria(const JsonValue& data,
                          const CandidateCatalogs& catalogs,
                          const CandidatePrepareContext& context,
+                         std::span<const AuthoredParameterUse> uses,
                          CandidateEvaluationDesc& out,
                          std::vector<std::string>& errors)
     {
@@ -155,7 +171,7 @@ namespace
         {
             const JsonValue& step = criteria->AsArray()[index];
             const std::string& name = step.Find("measure")->AsString();
-            const std::string subject = std::format("criterion {} '{}'", index, name);
+            const std::string subject = StepSubject("criterion", "criteria", index, name, uses);
             const CandidateMeasureHandle handle = catalogs.Measures().Resolve(name);
             if (!handle.IsValid())
             {
@@ -194,6 +210,8 @@ namespace
                 ok = false;
                 continue;
             }
+            if (criterion.Rule.WeighsNothing())
+                continue;
             criterion.Prepared = std::move(prepared.State);
             if (prepared.Cost)
                 criterion.Cost = *prepared.Cost;
@@ -236,10 +254,11 @@ namespace
         budgets.GenerationAttempts = CountOr(*limits, "generation_attempts", budgets.GenerationAttempts);
     }
 
-    [[nodiscard]] DataFieldSchema OpenRecord(std::string key, std::string displayName)
+    // What the operation or query takes, which it checks for itself.
+    [[nodiscard]] DataFieldSchema ArgumentsField()
     {
-        DataFieldSchema field = MakeDataField(DataFieldKind::Record, std::move(key), std::move(displayName));
-        field.Required = false;
+        DataFieldSchema field = MakeOptionalDataField(DataFieldKind::Record, "arguments", "Arguments");
+        field.OpenMembers = true;
         return field;
     }
 
@@ -256,31 +275,28 @@ namespace
 bool CompileCandidateEvaluationDesc(const JsonValue& data,
                                     const CandidateCatalogs& catalogs,
                                     CandidateEvaluationDesc& out,
-                                    std::vector<std::string>& errors)
+                                    std::vector<std::string>& errors,
+                                    std::span<const AuthoredParameterValue> given)
 {
-    std::vector<DataValidationError> problems;
-    if (!ValidateDataAgainstSchema(data, MakeCandidateEvaluationSchema(), problems))
-    {
-        errors.push_back(FormatDataValidationErrors(problems));
-        return false;
-    }
-
     out = CandidateEvaluationDesc{};
-    const JsonValue* name = data.Find("name");
-    out.Name = name != nullptr ? name->AsString() : std::string{};
+    AuthoredParameterFill filled;
+    if (!CheckAndFillAuthoredParameters(data, MakeCandidateEvaluationSchema(), given, out.Parameters, filled, errors))
+        return false;
+    out.Authored = std::make_shared<const JsonValue>(data);
+    const JsonValue& document = filled.Document;
+    out.Name = document.Find("name") != nullptr ? document.Find("name")->AsString() : std::string{};
 
-    bool ok = CompileSlots(data, out, errors);
+    bool ok = CompileSlots(document, out, errors);
     std::vector<std::string> slotNames;
     slotNames.reserve(out.Slots.size());
     for (const CandidateSlotDesc& slot : out.Slots)
         slotNames.push_back(slot.Name);
-    const CandidatePrepareContext context{ slotNames };
+    CompileBudgets(document, out);
+    const CandidatePrepareContext context{ slotNames, out.Budgets.GenerationAttempts };
 
-    ok = CompileGenerators(data, catalogs, context, out, errors) && ok;
-    ok = CompileCriteria(data, catalogs, context, out, errors) && ok;
-    ok = CompileSelection(data, out, errors) && ok;
-    CompileBudgets(data, out);
-    return ok;
+    ok = CompileGenerators(document, catalogs, context, filled.Uses, out, errors) && ok;
+    ok = CompileCriteria(document, catalogs, context, filled.Uses, out, errors) && ok;
+    return CompileSelection(document, out, errors) && ok;
 }
 
 DataSchema MakeCandidateEvaluationSchema()
@@ -291,23 +307,26 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema required = MakeOptionalDataField(DataFieldKind::Bool, "required", "Required");
     required.Default = true;
     slot.Children.push_back(std::move(required));
+    slot.Children.push_back(MakeOptionalDataField(DataFieldKind::String, "query", "Query",
+                                                  "The authored query whose places fill it."));
+    slot.Children.push_back(ArgumentsField());
 
     DataFieldSchema generator = MakeDataField(DataFieldKind::Record, "generator", "Generator");
     generator.Children.push_back(MakeDataField(DataFieldKind::String, "generator", "Generator",
                                                "A candidates.generator.* operation."));
-    generator.Children.push_back(OpenRecord("arguments", "Arguments"));
+    generator.Children.push_back(ArgumentsField());
 
     DataFieldSchema criterion = MakeDataField(DataFieldKind::Record, "criterion", "Criterion");
     criterion.Children.push_back(MakeDataField(DataFieldKind::String, "measure", "Measure",
                                                "A candidates.measure.* operation."));
-    criterion.Children.push_back(OpenRecord("arguments", "Arguments"));
+    criterion.Children.push_back(ArgumentsField());
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score unmeasured candidates instead of rejecting them."))
         criterion.Children.push_back(std::move(field));
 
     DataFieldSchema mode = MakeDataField(DataFieldKind::Enum, "mode", "Mode");
     for (const SelectionName& named : kSelectionNames)
         mode.EnumChoices.push_back(DataEnumChoice{ std::string(named.Name), std::string(named.Name), {} });
-    DataFieldSchema selection = OpenRecord("selection", "Selection");
+    DataFieldSchema selection = MakeOptionalDataField(DataFieldKind::Record, "selection", "Selection");
     selection.Children.push_back(std::move(mode));
     DataFieldSchema count = MakeOptionalDataField(DataFieldKind::Int, "count", "Count");
     count.Numeric.Minimum = 1.0;
@@ -316,7 +335,7 @@ DataSchema MakeCandidateEvaluationSchema()
     bandWidth.Numeric.Minimum = 0.0;
     selection.Children.push_back(std::move(bandWidth));
 
-    DataFieldSchema limits = OpenRecord("limits", "Limits");
+    DataFieldSchema limits = MakeOptionalDataField(DataFieldKind::Record, "limits", "Limits");
     for (const char* key : { "candidates", "exact_nav_searches", "raycasts", "reachable_regions",
                              "generation_attempts" })
     {
@@ -329,6 +348,9 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema root;
     root.Kind = DataFieldKind::Record;
     root.Children.push_back(MakeOptionalDataField(DataFieldKind::String, "name", "Name"));
+    DataFieldSchema parameters = AuthoredParametersField("parameters", "Parameters");
+    parameters.MaxElements = kMaxCandidateParameters;
+    root.Children.push_back(std::move(parameters));
     root.Children.push_back(ArrayOf("slots", "Slots", std::move(slot)));
     DataFieldSchema generators = ArrayOf("generators", "Generators", std::move(generator));
     generators.Required = true;
@@ -342,6 +364,6 @@ DataSchema MakeCandidateEvaluationSchema()
     schema.DisplayName = "Candidate evaluation";
     schema.Description = "Which places or entities qualify for a question, and how they rank.";
     schema.Root = std::move(root);
-    schema.AllowUnknownFields = true;
+    schema.NumbersNameParameters = true;
     return schema;
 }

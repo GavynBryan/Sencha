@@ -14,8 +14,11 @@
 #include <net/ReplicationSchemas.h>
 #include <net/ReplicationSnapshot.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformPropagation.h>
+
+#include "../support/TurnedUps.h"
 
 #include <gtest/gtest.h>
 
@@ -55,8 +58,8 @@ namespace
     // The authority: the traveller, and the snapshots of it one peer is sent.
     struct Host : Traveller
     {
-        explicit Host(const Passage& passage, float startInFront = 1.0f)
-            : Traveller(passage, kAim, startInFront)
+        explicit Host(const Passage& passage, float startInFront = 1.0f, const Quatf& stands = Quatf::Identity())
+            : Traveller(passage, kAim, startInFront, stands)
         {
             Entities().AddComponent(Pawn, NetReplicated{});
         }
@@ -217,8 +220,8 @@ namespace
 
     struct Machines
     {
-        explicit Machines(const Passage& passage, float startInFront = 1.0f)
-            : Authority(passage, startInFront)
+        explicit Machines(const Passage& passage, float startInFront = 1.0f, const Quatf& stands = Quatf::Identity())
+            : Authority(passage, startInFront, stands)
             , Client(passage)
         {
             Client.Interpolation.SetSnapshotInterval(1);
@@ -294,6 +297,84 @@ namespace
     Transform3f ASecondLink() { return Aperture(Vec3d(7.0f, 3.0f, -2.0f), 70.0f, 25.0f, 15.0f); }
 }
 
+// Whatever is lost on the way, a mirror's gravity turns on the tick its body is first drawn past the link.
+TEST(MirroredGravityFrame, ItIsDrawnWithTheSerialAndThePoseItCameWithWhateverIsLost)
+{
+    const Quatf onAWall = *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 0.0f, 0.0f)));
+    const auto frameOf = [](Traveller& traveller) {
+        return std::as_const(traveller.Entities()).TryGet<GravityFrame>(traveller.Pawn)->Rotation;
+    };
+    // One in so many datagrams arrives, counted from the crossing.
+    for (const int everyOther : { 1, 2, 5, 9 })
+    {
+        SCOPED_TRACE(everyOther);
+        Machines link(Tilted().front());
+        link.TickUntilDrawn(0);
+        int sinceCrossing = -1;
+        int held = 0;
+        int turned = 0;
+        for (int tick = 0; tick < 80; ++tick)
+        {
+            link.Tick(
+                [&] {
+                    link.Authority.Tick();
+                    if (link.Authority.Serial() == 1)
+                    {
+                        ++sinceCrossing;
+                        EXPECT_TRUE(SetGravityFrame(link.Authority.Entities(), link.Authority.Pawn, onAWall, { "test" }));
+                    }
+                },
+                sinceCrossing < 0 ? everyOther < 9 || tick % 2 == 0 : sinceCrossing % everyOther == everyOther - 1);
+            const bool pastTheLink = link.Client.Serial() == 1;
+            EXPECT_EQ(frameOf(link.Client), pastTheLink ? onAWall : Quatf::Identity()) << "tick " << tick;
+            held += !pastTheLink && sinceCrossing >= 0 ? 1 : 0;
+            turned += pastTheLink ? 1 : 0;
+        }
+        EXPECT_GT(held, 0) << "the mirror never lagged the authority";
+        EXPECT_GT(turned, 0);
+    }
+}
+
+// Through a link that carries gravity, sampled at every time a frame may be drawn and whatever is lost: on whichever
+// side the body is drawn it stands and falls as it does on that side, and it leans from nothing.
+TEST(MirroredGravityFrame, ABodyCarriedWithItsGravityIsNeverSeenTurnedEarlyOrLate)
+{
+    std::vector<Passage> passages = Tilted();
+    passages.push_back(WallToWall());
+    for (Passage& passage : passages)
+    {
+        passage.Gravity = LinkGravity::Carried;
+        for (const int everyOther : { 1, 3, 7 })
+        {
+            SCOPED_TRACE(::testing::Message() << passage << ", one in " << everyOther << " arrives");
+            Machines link(passage);
+            Mirror& client = link.Client;
+            link.TickUntilDrawn(0);
+            int seenPast = 0;
+            for (int tick = 0; tick < 60; ++tick)
+            {
+                link.Tick(tick % everyOther == 0);
+                const bool isPast = client.Serial() == 1;
+                seenPast += isPast ? 1 : 0;
+                const GravityFrame expected = isPast ? CarriedGravityFrame({}, client.Door().AToB.Rotation) : GravityFrame{};
+                ASSERT_TRUE(SameFrameBytes(client.Frame(), expected)) << "tick " << tick;
+                for (const double alpha : kFrames)
+                {
+                    client.DrawFrame(alpha);
+                    ASSERT_EQ(client.Drawn(client.Pawn, alpha).Position.X > 20.0f, isPast) << "tick " << tick;
+                    ASSERT_LT(AngleBetween(client.Drawn(client.Pawn, alpha).Rotation, StandingRotation(expected, kAim.Yaw)),
+                              kWireRadians)
+                        << "tick " << tick;
+                    ASSERT_TRUE(client.StandsUpright(alpha));
+                    ASSERT_TRUE(client.Lean().IsSettled());
+                }
+                ASSERT_EQ(client.Following(), 0u);
+            }
+            EXPECT_GT(seenPast, 5);
+        }
+    }
+}
+
 TEST(MirroredRighting, TheFirstPoseAMirrorIsDrawnPastATiltedLinkIsTheOneTheLinkCarried)
 {
     for (const Passage& passage : Tilted())
@@ -352,8 +433,8 @@ TEST(MirroredRighting, TheLeanStartsWhenTheCrossingIsDrawnAndNotWhenItArrives)
         link.Client.DrawFrame(0.5);
         EXPECT_EQ(link.Client.Following(), 0u);
         EXPECT_TRUE(link.Client.Lean().IsSettled());
-        const RelocationSerial* arrived = link.Client.Interpolation.TryAuthoritativeSerial(link.Client.Pawn);
-        arrivedAhead += arrived != nullptr && arrived->Value == 1 ? 1 : 0;
+        const PoseCompanions* arrived = link.Client.Interpolation.TryAuthoritativeCompanions(link.Client.Pawn);
+        arrivedAhead += arrived != nullptr && arrived->Serial.Value == 1 ? 1 : 0;
         link.Tick();
         ASSERT_LT(link.Client.Ticks, 60u);
     }
@@ -746,7 +827,7 @@ TEST(MirroredRighting, TheTurnToldOfIsNeverOlderThanItsSerial)
     const auto told = [&] { return *std::as_const(traveller.Entities()).TryGet<RelocationSerial>(traveller.Pawn); };
     traveller.TickThrough(traveller.Door().AToB, 0.5f);
     EXPECT_EQ(told().Value, 1u);
-    EXPECT_FALSE(KeepsWorldUp(told().LeanTurn));
+    EXPECT_FALSE(KeepsOwnUp(told().LeanTurn));
 
     RequestTransformHistorySnap(traveller.Entities(), traveller.Pawn);
     EXPECT_EQ(told().Value, 2u);
@@ -754,13 +835,84 @@ TEST(MirroredRighting, TheTurnToldOfIsNeverOlderThanItsSerial)
 
     traveller.Tick();
     traveller.TickThrough(ASecondLink(), 0.5f);
-    ASSERT_FALSE(KeepsWorldUp(told().LeanTurn));
+    ASSERT_FALSE(KeepsOwnUp(told().LeanTurn));
     traveller.TickThrough(At(Vec3d(5.0f, 0.0f, 0.0f), 40.0f), 0.5f);
     EXPECT_EQ(told().LeanTurn, Quatf::Identity()) << "an upright link";
 
     traveller.TickThrough(ASecondLink(), 0.5f);
-    ASSERT_FALSE(KeepsWorldUp(told().LeanTurn));
+    ASSERT_FALSE(KeepsOwnUp(told().LeanTurn));
     ASSERT_EQ(RelocateEntity(traveller.Entities(), traveller.Pawn, { .Mapping = ASecondLink() }).Outcome,
               RelocationOutcome::Relocated);
     EXPECT_EQ(told().LeanTurn, Quatf::Identity()) << "a body carried whole";
+}
+
+namespace
+{
+    // The body and the view of it as a client draws them, in the axes of the one who crosses.
+    struct Watched
+    {
+        std::uint32_t Serial = 0;
+        Transform3f Body;
+        Transform3f Hand;
+        Transform3f ViewOffBody;
+        bool Leaning = false;
+    };
+
+    std::vector<Watched> WatchACrossing(const Passage& passage, const Quatf& stands)
+    {
+        // Part of the way through a tick at every passage's speed, so rounding never picks the tick it crosses in.
+        Machines link(Turned(passage, stands), 1.03f, stands);
+        Mirror& client = link.Client;
+        const GravityFrame frame{ stands };
+        const auto inFrame = [&](const Transform3f& pose) {
+            return Transform3f{ WorldToFrame(frame, pose.Position), WorldToFrame(frame, pose.Rotation), Vec3d::One() };
+        };
+        link.TickUntilDrawn(0);
+        std::vector<Watched> watched;
+        for (int tick = 0; tick < 60; ++tick, link.Tick())
+            for (const double alpha : kFrames)
+            {
+                client.DrawFrame(alpha);
+                watched.push_back({ .Serial = client.Serial(),
+                                    .Body = inFrame(client.Drawn(client.Pawn, alpha)),
+                                    .Hand = inFrame(client.Drawn(client.Hand, alpha)),
+                                    .ViewOffBody = inFrame(client.ViewOffBody(alpha)),
+                                    .Leaning = !client.StandsUpright(alpha) });
+            }
+        return watched;
+    }
+
+    // Each scene's body on either side and its lean are rounded for the wire along other axes.
+    void ExpectWatchedAlike(const Passage& passage, const Quatf& stands)
+    {
+        constexpr float kApart = 4.0f * kWireRadians;
+        const std::vector<Watched> floor = WatchACrossing(passage, Quatf::Identity());
+        const std::vector<Watched> wall = WatchACrossing(passage, stands);
+        ASSERT_EQ(floor.back().Serial, 1u);
+        for (std::size_t frame = 0; frame < floor.size(); ++frame)
+        {
+            SCOPED_TRACE(frame);
+            ASSERT_EQ(wall[frame].Serial, floor[frame].Serial);
+            ASSERT_EQ(wall[frame].Leaning, floor[frame].Leaning);
+            ExpectSameView(wall[frame].Body, floor[frame].Body, 0.01f, kApart);
+            ExpectSameView(wall[frame].Hand, floor[frame].Hand, 0.01f, kApart);
+            ExpectSameView(wall[frame].ViewOffBody, floor[frame].ViewOffBody, 0.01f, kApart);
+            ASSERT_FALSE(::testing::Test::HasFailure());
+        }
+    }
+}
+
+TEST(MirroredRighting, OneOnAWallIsSeenToRightItselfAboutItsOwnUp)
+{
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        const Quatf stands = *CanonicalGravityFrame(turn.Rotation);
+        for (const Passage& passage : TiltedShortOfAHalfTurn())
+        {
+            SCOPED_TRACE(::testing::Message() << turn.Name << ", " << passage);
+            ASSERT_NO_FATAL_FAILURE(ExpectWatchedAlike(passage, stands));
+        }
+        SCOPED_TRACE(turn.Name + ", an ordinary doorway");
+        ASSERT_NO_FATAL_FAILURE(ExpectWatchedAlike(Turned(WallToWall(), stands.Conjugate()), stands));
+    }
 }

@@ -3,7 +3,7 @@
 #include "DocumentCook.h"
 #include "DocumentCookSnapshot.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/LightmapAtlasPack.h>
 #include <core/json/JsonValue.h>
@@ -33,7 +33,7 @@ struct DocumentCookReuse;
     const DocumentCookSnapshot& snapshot,
     const std::vector<BrushCell>& cells,
     const LightmapAtlasLayout& atlasLayout,
-    const BakeBvh& occlusionBvh,
+    const TriangleBvh& occlusionBvh,
     std::span<const LinkedBakeDomain> linkedDomains,
     const DocumentCookReuse& reuse,
     JsonValue::Array& cellEntities,

@@ -14,6 +14,8 @@
 
 #include <app/GeneratedRegistration.h>
 
+#include <assets/cook/ContentManifestCook.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/ConsoleLogSink.h>
@@ -50,7 +52,8 @@ TEST(CookLevel, Generate)
     // round-trips as a path without a GPU to hold the geometry.
     RuntimeAssets assets(logging, EditorSceneSerializers(),
                          RuntimeAssets::ReferenceOnly{});
-    (void)ScanAssetsDirectory(root, assets.Registry, assets.Assets.Kinds());
+    ASSERT_TRUE(RefreshContentManifest(root, logging.GetLogger<RuntimeAssets>()));
+    (void)MountContentRoot(ResolveContentRoot(root), assets);
 
     std::string_view remaining(levels);
     while (!remaining.empty())
@@ -64,7 +67,7 @@ TEST(CookLevel, Generate)
             continue;
         const DocumentCookResult result = CookDocument(
             std::filesystem::path(level), std::filesystem::path(root),
-            /*cellSize*/ 16.0, &logging, &assets);
+            /*cellSize*/ 16.0, &logging, &assets, {}, { .ForceRebuild = true });
         ASSERT_TRUE(result.Success) << level << ": " << result.Error;
         std::printf(
             "cooked '%.*s': cells=%zu directLights=%zu atlas=%ux%u probes=%zu\n",

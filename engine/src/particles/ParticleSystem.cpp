@@ -6,7 +6,9 @@
 #include <camera/PresentedFrame.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
+#include <core/console/LimitCVars.h>
 #include <core/logging/LoggingProvider.h>
+#include <core/logging/ReachedLimits.h>
 #include <ecs/World.h>
 #include <particles/ParticleRuntime.h>
 #include <render/PresentationSettings.h>
@@ -42,28 +44,6 @@ std::uint32_t RegisterLimit(ConsoleRegistry& console, const char* name, std::uin
     });
     return static_cast<std::uint32_t>(ReadCVarInt(&console, name, fallback));
 }
-
-// A limit read every frame, so a change takes effect on the next.
-void RegisterLiveLimit(ConsoleRegistry& console, const char* name, std::uint32_t& limit, double maximum,
-                       const char* help)
-{
-    (void)console.RegisterCVar({
-        .Name = name,
-        .Owner = "engine",
-        .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(limit),
-        .CurrentValue = static_cast<std::int64_t>(limit),
-        .Flags = CVarFlags::None,
-        .Help = help,
-        .Source = { "engine" },
-        .Min = 0.0,
-        .Max = maximum,
-        .OnChange = [&limit](const CVarChangeContext& ctx) {
-            limit = static_cast<std::uint32_t>(std::get<std::int64_t>(ctx.NewValue));
-        },
-    });
-    limit = static_cast<std::uint32_t>(ReadCVarInt(&console, name, limit));
-}
 } // namespace
 
 ParticleSystem::ParticleSystem(DataAssetCache& effects, Logger* log, const ConsoleRegistry* console,
@@ -74,6 +54,8 @@ ParticleSystem::ParticleSystem(DataAssetCache& effects, Logger* log, const Conso
     , Presentation(sources.Presentation)
     , Jobs(sources.Jobs)
     , LocalCollision(sources.LocalCollision)
+    , Marks(sources.Marks)
+    , Materials(sources.Materials)
 {
     if (sources.Physics != nullptr)
         Collision.emplace(*sources.Physics);
@@ -94,7 +76,7 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     // queries never overlap the physics step (docs/particles/runtime.md, "Collision").
     const ParticleEnvironment environment{
         .Collision = Collision.has_value() ? &*Collision : nullptr,
-        .Gravity = GravityOf(ctx.Entities),
+        .Gravity = WorldGravityOf(ctx.Entities),
         .Wind = Presentation != nullptr ? WindVelocity(Presentation->Wind) : Vec3d::Zero(),
         .Viewers = Viewers,
         .Jobs = Jobs,
@@ -105,9 +87,26 @@ void ParticleSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     runtime->Admit(*Effects);
     Anchoring.Place(ctx.Entities, ctx.Partitions, ctx.Presentation.Alpha, *runtime, *Effects);
     runtime->Advance(*Effects, elapsed, environment);
+    LeaveContactMarks(runtime->ContactMarks());
     runtime->NoteUpdateMilliseconds(
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     ReportRefusals(runtime->LastUpdate());
+}
+
+void ParticleSystem::LeaveContactMarks(std::span<const ParticleContactMark> contacts)
+{
+    if (Marks == nullptr || Materials == nullptr)
+        return;
+    for (const ParticleContactMark& contact : contacts)
+    {
+        const DecalMarkAnswer answer = LeaveDecalMark(*Marks, *Materials, *Effects, contact.Mark, contact.Place);
+        // Too many waiting is DecalMarks' own limit, which it reports itself.
+        const bool unusable = answer != DecalMarkAnswer::Queued && answer != DecalMarkAnswer::TooManyWaiting;
+        if (unusable && UnusableMarks.Record() && Log != nullptr)
+            Log->Warn("A particle effect's contact mark '{}' is not left: {}",
+                      Effects->GetPath(contact.Mark.ToToken()), FindEnumValue(answer)->Tooltip);
+    }
+    (void)UnusableMarks.EndPeriod();
 }
 
 void ParticleSystem::CollectViewers(const PresentationUpdateContext& ctx)
@@ -141,12 +140,7 @@ void AppendLinkedViewers(LinkedViewSelection& selection, std::span<const Resolve
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
 {
     const std::string linkedLimit = std::format("the linked states an effect holds ({})", kMaxLinkedParticleStates);
-    const struct
-    {
-        std::uint32_t Refused;
-        std::string_view Limit;
-        std::string_view What;
-    } limits[] = {
+    const ReachedLimit limits[] = {
         { stats.RefusedParticles, "particles.capacity", "particles refused" },
         { stats.RefusedEffects, "particles.max_effects", "effects refused" },
         { stats.RefusedRequests, "particles.max_spawn_requests", "requests refused" },
@@ -154,19 +148,13 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
           "particles moved by their out_of_rays choice" },
         { stats.RefusedContactEffects, "particles.max_contact_effects, the contact depth or the request limit",
           "contact effects refused" },
+        { stats.RefusedContactMarks, "particles.max_contact_marks", "contact marks refused" },
         { stats.RefusedLocalCollision, "world space for collision", "local-space starts of colliding effects refused" },
         { stats.RefusedCrossings, linkedLimit,
           "particles expired at an aperture or anchor paths not laid through a link" },
     };
     static_assert(std::size(limits) == std::tuple_size_v<decltype(Refusals)>);
-    for (std::size_t index = 0; index < Refusals.size(); ++index)
-    {
-        if (limits[index].Refused > 0 && Refusals[index].Record() && Log != nullptr)
-            Log->Warn("{} reached: {} {} this frame; until it frees", limits[index].Limit, limits[index].Refused,
-                      limits[index].What);
-        if (const auto ended = Refusals[index].EndPeriod(); ended.has_value() && Log != nullptr)
-            Log->Info("{} no longer refusing, after {} frames", limits[index].Limit, ended->Periods);
-    }
+    LogReachedLimits(limits, Refusals, Log);
 }
 
 ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, DataAssetCache& effects,
@@ -212,6 +200,9 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
     RegisterLiveLimit(console, "particles.max_contact_effects", system.Settings.MaxContactEffects, 4096.0,
                       "The most contact effects colliding particles request in one frame. Past it they are refused "
                       "and counted.");
+    RegisterLiveLimit(console, "particles.max_contact_marks", system.Settings.MaxContactMarks, 4096.0,
+                      "The most marks, such as scorches, colliding particles leave in one frame. Past it they are "
+                      "refused and counted. Any other mark takes their room when there is too little for all.");
     (void)console.RegisterCVar({
         .Name = "particles.pause_unseen",
         .Owner = "engine",

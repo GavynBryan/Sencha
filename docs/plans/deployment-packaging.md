@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01, P02, P03 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 to P05 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -121,7 +121,8 @@ decides between.
 A cooked binary format built on `core/serialization`. The same schema loose
 (`.cooked/manifest.sidx`) and inside a package. It is the only thing a mount reads.
 
-- Header: format version, cook target id, build id, manifest hash.
+- Header: format version, manifest hash. A cook target id and a build id join it with
+  the tickets that first have one (P05, "did not hold").
 - Entry: virtual path, asset id, asset type, cooked format version, content hash,
   blob key, optional `Overrides` id, and for data assets the subtype and the abstract
   flag.
@@ -225,9 +226,8 @@ reported as partial.
 **Built.** Every staged asset load reads what its record carries, and one ordered set
 of mounts decides which record that is. `IAssetSource`, `AssetRecord::FilePath` and
 first-registration-wins are gone, and `app` and Kyusu mount in the same order. The
-directory scan stays until P05, and `LoadedLevel` finds its world manifest in the last
-mounted root until P04.
-No format states `Overrides` yet; P05's manifest does.
+directory scan stayed until P05, whose manifest is the first file that carries
+`Overrides`.
 
 ### P18. The Vulkan loader is opened when graphics start
 
@@ -272,45 +272,52 @@ What this ticket said that did not hold:
   so it called old scenes current. Every published format's version is in it now.
 - A zone's collision shape was never released when the zone went. It is now.
 
-`LoadedLevel` finds its world manifest by path until P04.
-
 ### P04. World manifests through the mount table
 
-- **Establishes:** a world and its zone scenes load with no file path.
-- **Read first:** `engine/src/app/LoadedLevel.cpp`,
-  `engine/include/zone/WorldPartitionManifest.h`,
-  `editor/level_editor/src/document/WorldCook.cpp`.
-- **Work:** `AssetType::World`; asset references in `WorldPartitionManifest` in place of
-  `.cooked/…` strings; a `"version"` field in `.sworld`.
-- **Removes:** `LoadedLevel::CookedRoot()`, `CookedRefToAssetPath`, the
-  `is_regular_file` probe in `IsCooked`, the rule that only the first root can hold a
-  world.
-- **Gate:** the zone streaming test runs against in-memory content with no disk
-  access.
-- **Guidance:** a mod must be able to add a world. Test a world held by the second
-  mount.
+**Built.** A cooked world is an asset, `asset://worlds/<name>.swmap`, found in whichever
+mount holds it, and names its scenes by asset reference (`docs/assets/pipeline.md`, "The
+cooked world"). A world streams with every file of it in memory and none on disk
+(`test/level_cook/WorldFromMemoryTests.cpp`), from any of three mounts.
+
+What this ticket said that did not hold:
+
+- The authored `.sworld` already had a version, `format_version`. The cooked file had
+  none of its own, and has one now. It is also no longer JSON on disk under a double
+  extension, so the scan can tell it from an authored world by its extension.
+- A world scene's light probes were baked and never loaded. They load now.
+- A world scene's navigation was baked and never loaded, and nothing could have used it.
+  It is no longer baked.
+
+What later tickets should know:
+
+- **P05:** a `.swmap` is in no cook index. The content manifest has to list it.
+- **P14:** a world's zone scenes lie at paths that name their content. A mod that
+  replaces one zone replaces the `.swmap` that names it, so two mods that each change a
+  zone of one world conflict as whole worlds.
+- **Web:** `LoadWorld` reads the world and its world scene on the owner thread.
 
 ### P05. Content manifest
 
-- **Establishes:** mounting a cooked root reads one file. No directory walk, no
-  hashing, no per-asset peek.
-- **Read first:** `engine/src/core/assets/AssetRegistry.cpp` (`ScanAssetsDirectory`,
-  `RegisterCookedAssets`), `engine/include/assets/cook/CookedCache.h`,
-  `engine/src/assets/runtime/ContentVocabulary.cpp` (`ConcreteDataPaths`),
-  `engine/include/core/assets/AssetKindRegistry.h`.
-- **Work:** the manifest format; the cook writes it; the loose mount reads it.
-  Every asset kind declares the format version range it reads on
-  `AssetKindRegistration`, and the mount checks each entry against it, so a mount can
-  say "this mount has N assets in a format this build does not read" without opening a
-  blob. A `.scol` is read only by the Jolt version that wrote it as well (P03), so its
-  entry states that too.
-- **Removes:** the ad-hoc `index.json` parser; the startup read of every `.sdata`; the
-  run-time directory scan and per-file hash for cooked roots.
-- **Gate:** a cold mount test that counts directory walks, file hashes and data peeks
-  and asserts zero.
-- **Guidance:** authored-but-uncooked files (`.sdata`, `.smat`, `.sscene`) reach the
-  run time today through the directory scan. The cook must now list them in the
-  manifest as pass-through artifacts. Do this in the pipeline, not by keeping a scan.
+**Built.** Mounting a content root reads one file, `.cooked/manifest.sidx`, which the cook
+writes (`docs/assets/architecture.md`, "The content manifest"). The directory scan, the
+hash of every file, the look into every `.sdata` and the runtime's reader of `index.json`
+are gone. An asset this build cannot read is counted when its root mounts, and a `.scol`
+that another version of Jolt wrote is one.
+
+What this ticket said that did not hold:
+
+- An authored `.sscene` is not listed. No kind the runtime registers reads one, and the
+  scan never found one: a game loads its `.smap`.
+- The header states no target and no build id. Nothing has a value for either yet. P08
+  adds the build id when it packs a root, and the first target that cooks differently adds
+  the other; the format is regenerable, so adding a field costs a cook.
+
+What later tickets should know:
+
+- **P08:** `ContentManifestEntry::Blob` is a path in the root. A package gives it another
+  meaning; nothing above the mount reads it.
+- **P13:** `Overrides` is carried and obeyed, and no authored file can state one yet.
+  A mod's manifest comes from a stranger: check that each `Blob` stays inside its root.
 
 ### P06. Cook leaves the engine library
 
@@ -548,7 +555,7 @@ Each is added by the ticket that creates the gap.
 | Patch overlays and tombstones | P09 | a distribution channel with no binary delta, or a mod that must delete a non-data base asset |
 | Map overlays (entity-level changes to a base map) | P13 | the first mod that needs to change a base map without replacing it |
 | Module-free schema export for Kyusu | P16 | a moddable game with custom C++ types that will not ship a mod kit |
-| Native-code or scripted mods | P14 | the scripting language reaching `main` |
+| Native-code mods | P14 | a game that wants them and accepts running unreviewed native code. Logic graphs are data and need nothing here |
 | Chunked zstd for streamed blobs | P08 | streamed audio or mip streaming |
 | Locale and optional-content groups | P09 | the first localised or optional content |
 | Cross-compiling Linux to Windows | P12 | a studio with no Windows build machine |

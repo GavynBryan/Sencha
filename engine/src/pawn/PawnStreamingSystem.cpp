@@ -8,6 +8,7 @@
 #include <movement/MovementRegistration.h>
 #include <participant/LocalControl.h>
 #include <physics/components/CharacterController.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/DockCrossing.h>
@@ -30,7 +31,7 @@ void FocusStreamingOnLocalPawn(const World& world, WorldPartitionRuntime& partit
     if (world.IsRegistered<CharacterController>())
     {
         if (const CharacterController* shape = world.TryGet<CharacterController>(pawn))
-            partition.SetFocusCapsule(*source, shape->Radius, shape->Height);
+            partition.SetFocusCapsule(*source, shape->Radius, shape->Height, UpOf(world, pawn));
     }
 }
 

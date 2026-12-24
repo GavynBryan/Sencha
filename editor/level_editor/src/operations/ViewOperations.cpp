@@ -13,7 +13,6 @@
 #include "viewport/CameraFraming.h"
 #include "viewport/Picking.h"
 #include "viewport/ViewportLayout.h"
-#include "viewport/ViewportProjection.h"
 
 #include <core/metadata/DataSchemaFields.h>
 #include <math/Angle.h>
@@ -71,7 +70,7 @@ namespace
     Ray3d AimOf(const EditorViewport& view)
     {
         const Vec2d middle = (view.RegionMin + view.RegionMax) * 0.5f;
-        return ViewportProjection(view).RayThroughPixel(middle);
+        return view.Projection().RayThroughPixel(middle);
     }
 
     // The eye of a perspective view; the middle of an axis view's back plane.

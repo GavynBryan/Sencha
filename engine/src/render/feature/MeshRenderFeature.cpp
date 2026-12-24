@@ -1,5 +1,6 @@
 #include <render/feature/MeshRenderFeature.h>
 
+#include <core/logging/LoggingProvider.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderInstrumentation.h>
 #include <profiling/RenderStats.h>
@@ -25,7 +26,8 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      const SkinnedMeshCache* skinnedMeshes,
                                      std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses,
                                      ProbeVolumeSet* probes,
-                                     const FluidRippleMap* ripples)
+                                     const FluidRippleMap* ripples,
+                                     const DecalMarkBuffers* marks)
     : View(view)
     , Meshes(&meshes)
     , SkinnedMeshes(skinnedMeshes)
@@ -34,6 +36,7 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
     , SkinnedPoses(std::move(skinnedPoses))
     , Probes(probes)
     , Ripples(ripples)
+    , Marks(marks)
 {
 }
 
@@ -43,6 +46,7 @@ bool MeshRenderFeature::Setup(const RenderFeatureServices& services)
     Pass.Setup(*services.Backend, *Bindings);
     Pass.SetSkinnedPoses(SkinnedPoses.get());
     Pass.SetFluidRipples(Ripples);
+    Pass.SetDecalMarks(Marks);
     // The pass degrades to inert when the lighting bindings are unusable,
     // which is a deliberate policy: the frame still presents. That is not a
     // setup failure.
@@ -62,7 +66,8 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
         CpuScopeTimer timer(
             Instrumentation != nullptr ? Instrumentation->CpuScopes : nullptr,
             CpuScope::ForwardRecord);
-        CountMeshDraws(Instrumentation, Pass.DrawOpaque(*frame.Backend, ContextOf(View)));
+        const MeshForwardPass::DrawContext queue = ContextOf(View);
+        CountMeshDraws(Instrumentation, Pass.DrawOpaqueThenDecals(*frame.Backend, { &queue, 1 }));
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
 }
@@ -80,7 +85,8 @@ MeshForwardPass::DrawContext MeshRenderFeature::ContextOf(const RenderViewFrame&
 void MeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
                                    SceneViewDraws& draws)
 {
-    const MeshForwardPass::DrawStats drawn = Pass.DrawOpaque(*frame.Backend, ContextOf(view));
+    const MeshForwardPass::DrawContext queue = ContextOf(view);
+    const MeshForwardPass::DrawStats drawn = Pass.DrawOpaqueThenDecals(*frame.Backend, { &queue, 1 });
     draws.QueueItems += drawn.QueueItems;
     draws.DrawCalls += drawn.DrawCalls;
 }

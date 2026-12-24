@@ -3,7 +3,6 @@
 #include "editmodes/ManipulatorSession.h"
 #include "tools/ToolRegistry.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 #include "workspace/WorkspaceInteractionRuntime.h"
 
 // A tool whose whole job is its own interaction declares that the transform
@@ -46,7 +45,7 @@ TEST_F(GizmoGateTest, AToolThatOwnsItsInteractionHidesTheGizmo)
     ASSERT_GT(VisualLines(top), 0u) << "the select tool shows the gizmo";
 
     // Hover a gizmo handle under Select: the bounds corner of the selected brush.
-    const Vec2d corner = ViewportProjection(top).WorldToPixel(Vec3d{ 1, 0, 1 })->Pixel;
+    const Vec2d corner = top.Projection().WorldToPixel(Vec3d{ 1, 0, 1 })->Pixel;
     Session().UpdateHover(top, corner);
 
     ASSERT_TRUE(Workspace.Interaction.Tools->Activate("clip"));

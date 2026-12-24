@@ -1,5 +1,6 @@
 #include "app/ProjectSession.h"
 
+#include "document/CookedLeftovers.h"
 #include "document/LevelConventions.h"
 
 #include "project/AssetAdoption.h"
@@ -27,7 +28,6 @@
 ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projectPath)
     : Host(engine)
     , Importers(&engine.Jobs())
-    , MaterialList(engine.Logging())
     , DataDocumentFiles(engine.Content().Assets(), Journal)
 {
     Logger& log = engine.Logging().GetLogger<ProjectSession>();
@@ -61,7 +61,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
         return;
     MaterialList.Rescan(Descriptor->ContentRoots);
     FileSteps = std::make_unique<ProjectFileSteps>(
-        std::vector<std::filesystem::path>(Descriptor->ContentRoots.begin(), Descriptor->ContentRoots.end()), Journal,
+        Descriptor->ContentRootPaths(), Journal,
         ProjectFileHooks{
             .IsAsset = [this](const ProjectFile& file) { return IsAsset(file); },
             .Changed = [this](const ProjectFileChange& change) { FileChanged(change); },
@@ -72,12 +72,21 @@ ProjectSession::~ProjectSession()
 {
     if (SourceReloadRoots* sources = Host.Content().SourceReload())
         sources->SetReloadFilter({});
+    if (ListedContent)
+        ListedContent->Update();
     if (!GameModule.IsValid())
         return;
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
     ModuleLoader.Unload(GameModule);
+}
+
+void ProjectSession::Update()
+{
+    if (ListedContent)
+        ListedContent->Update();
+    UpdatePictures();
 }
 
 void ProjectSession::UpdatePictures()
@@ -148,14 +157,17 @@ void ProjectSession::MountContent()
     RuntimeAssets& assets = Assets();
     if (Descriptor)
     {
-        // Before the scan, so the registry reads the ids the files now state.
-        const std::vector<std::filesystem::path> roots(Descriptor->ContentRoots.begin(), Descriptor->ContentRoots.end());
+        // Before the mount, which lists each file under the id it states.
+        const std::vector<std::filesystem::path> roots = Descriptor->ContentRootPaths();
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
+        CookedFoldersInUse = ClearAndHoldCookedFolders(roots, Host.Logging().GetLogger<ProjectSession>());
         (void)MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());
     }
 #ifdef SENCHA_ENABLE_UI
     MountEditorContent(assets, Host.Logging(), &Host.Jobs());
 #endif
+    if (Descriptor)
+        ListedContent.emplace(assets.Registry, Descriptor->ContentRootPaths(), Host.Logging());
     WatchSources();
 }
 

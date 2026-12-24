@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audio/LowPass.h>
 #include <core/handle/Handle.h>
 
 #include <cstdint>
@@ -41,4 +42,14 @@ enum class VoiceState : uint8_t
     Idle,
     Playing,
     Paused,
+};
+
+// How a sound is mixed, and what may change while it plays.
+struct VoiceSettings
+{
+    float Gain = 1.0f;
+    float Pan = 0.0f; // -1 left, 0 centre, 1 right
+    float Pitch = 1.0f; // 2 is an octave up and twice as fast
+    float LowPassHz = kUnfilteredHz;
+    float RoomShare = 0.0f; // how loud the room hears it, apart from Gain
 };

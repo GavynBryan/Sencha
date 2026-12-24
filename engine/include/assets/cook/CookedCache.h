@@ -4,11 +4,11 @@
 
 #include <core/assets/AssetRef.h>
 
+#include <compare>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
-#include <unordered_map>
-
 #include <vector>
 
 class JsonValue;
@@ -24,7 +24,9 @@ class JsonValue;
 // file (by assets-root-relative path) to the hash its outputs were cooked
 // from and the set of artifacts that cook produced. Keying is explicitly
 // source → *set of outputs*: one glTF/.blend source yields several meshes
-// today and skeletons/clips later (Decisions B, J, O).
+// today and skeletons/clips later (Decisions B, J, O). A source cooked for
+// several targets, as a level is by itself and in each world that places it,
+// has an entry for each.
 //
 // Freshness is decided by the import-on-demand driver, not here: an entry
 // is fresh when its recorded hash matches the source bytes on disk and
@@ -72,6 +74,10 @@ struct CookedSourceEntry
     // Source file, relative to the assets root, generic separators.
     std::string SourceRelPath;
 
+    // Where this cook of the source publishes, when it could publish in more
+    // than one place. Empty for an importer.
+    std::string Target{};
+
     // Producer-owned identity of every input that affects these artifacts.
     // File importers use the source and meta content hash; document cooks also
     // include resolved assets, cook settings, and dependency fingerprints.
@@ -106,7 +112,7 @@ struct CookedSourceEntry
 
 // An index of another version is a cold cache. Why each version moved is in
 // docs/assets/pipeline.md.
-inline constexpr uint32_t kCookedCacheIndexVersion = 10;
+inline constexpr uint32_t kCookedCacheIndexVersion = 11;
 
 // The id an artifact goes by: its source's, a part's ("#anim:Walk"), or else
 // its own path's (docs/assets/pipeline.md, Decision A).
@@ -121,25 +127,44 @@ void NameCookedIds(CookedSourceEntry& entry);
 // file to find which cooks read an edited input.
 inline constexpr std::string_view kCookedCacheIndexFileName = "index.json";
 
+// Where cooks put files together before they publish them, inside <assets-root>/.cooked/.
+inline constexpr std::string_view kCookStagingFolder = ".staging";
+
+// A world cook publishes each zone in a folder of its own under this one, by
+// content, and its world names the ones it loads.
+inline constexpr std::string_view kWorldGenerationsFolder = "_world-generations";
+[[nodiscard]] bool IsInWorldGeneration(std::string_view fileOrTarget);
+
+struct CookedEntryKey
+{
+    std::string Source;
+    std::string Target;
+
+    friend auto operator<=>(const CookedEntryKey&, const CookedEntryKey&) = default;
+};
+
 class CookedCacheIndex
 {
 public:
-    [[nodiscard]] const CookedSourceEntry* Find(std::string_view sourceRelPath) const;
+    [[nodiscard]] const CookedSourceEntry* Find(std::string_view sourceRelPath, std::string_view target = {}) const;
 
-    // Inserts or replaces the entry for entry.SourceRelPath, its ids named
-    // (NameCookedIds).
+    // The entry of every target the source was cooked for.
+    [[nodiscard]] std::vector<const CookedSourceEntry*> OfSource(std::string_view sourceRelPath) const;
+
+    // Inserts or replaces the entry for the source and target it names, its
+    // ids named (NameCookedIds).
     void Put(CookedSourceEntry entry);
 
-    // Drops the entry for a source. The caller deletes the artifact files; the
-    // index only tracks them (it never touches the filesystem). No-op if absent.
+    // Drops the entries of every target of a source. The caller deletes the
+    // artifact files; the index only tracks them (it never touches the
+    // filesystem). No-op if absent.
     void Erase(std::string_view sourceRelPath);
+    void Erase(const CookedEntryKey& key);
 
-    [[nodiscard]] const std::unordered_map<std::string, CookedSourceEntry>& Entries() const
-    {
-        return EntriesBySource;
-    }
+    // By source, then target.
+    [[nodiscard]] const std::map<CookedEntryKey, CookedSourceEntry>& Entries() const { return ByKey; }
 
-    [[nodiscard]] std::size_t Size() const { return EntriesBySource.size(); }
+    [[nodiscard]] std::size_t Size() const { return ByKey.size(); }
 
     // JSON round trip. Hashes serialize as 16-digit hex strings — JSON
     // numbers are doubles and cannot carry 64 bits. Serialization orders
@@ -155,5 +180,5 @@ public:
     [[nodiscard]] bool SaveToFile(std::string_view path) const;
 
 private:
-    std::unordered_map<std::string, CookedSourceEntry> EntriesBySource;
+    std::map<CookedEntryKey, CookedSourceEntry> ByKey;
 };

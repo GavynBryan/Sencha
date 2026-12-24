@@ -93,20 +93,17 @@ void ElementVerbs::Offer(ActionCatalog& catalog, ActionContext& context)
           { .Invoke = [&w] { w.Actions.Merge(); }, .Enabled = brushes(2) });
     offer({ .Id = "brush.apply_cut", .Label = "Apply Cut" },
           { .Invoke = [&w] { w.Actions.ApplyCut(); }, .Enabled = [&w] { return w.Actions.HasCutterSelected(); } });
-    offer({ .Id = "brush.trigger", .Label = "Make Trigger Volume" },
-          { .Invoke = [&w] {
-                static constexpr std::array<std::string_view, 3> kTriggerVolume = { "volume", "volume_sensor",
-                                                                                   "responses" };
-                w.Actions.AddComponentsToBrushes(kTriggerVolume);
-            },
-            .Enabled = brushes(1) });
-    offer({ .Id = "brush.fluid", .Label = "Make Fluid Volume" },
-          { .Invoke = [&w] {
-                static constexpr std::array<std::string_view, 3> kFluidVolume = { "volume", "volume_sensor",
-                                                                                 "fluid_volume" };
-                w.Actions.AddComponentsToBrushes(kFluidVolume);
-            },
-            .Enabled = brushes(1) });
+    const auto offerVolume = [&](std::string id, std::string label, std::string_view component) {
+        offer({ .Id = std::move(id), .Label = std::move(label) },
+              { .Invoke = [&w, component] {
+                    w.Actions.AddComponentsToBrushes(std::array<std::string_view, 3>{ "volume", "volume_sensor", component });
+                },
+                .Enabled = brushes(1) });
+    };
+    offerVolume("brush.trigger", "Make Trigger Volume", "responses");
+    offerVolume("brush.fluid", "Make Fluid Volume", "fluid_volume");
+    offerVolume("brush.acoustic_room", "Make Acoustic Room", "AcousticRoom");
+    offerVolume("brush.acoustic_edge", "Make Acoustic Edge", "AcousticEdge");
     offer({ .Id = "brush.bake", .Label = "Bake to Static Mesh" },
           { .Invoke = [&w] { w.Actions.Bake(); }, .Enabled = brushes(1) });
     offer({ .Id = "brush.revert", .Label = "Revert to Brush" },
@@ -194,7 +191,8 @@ std::vector<std::string> ElementVerbs::Relevant() const
         if (Selected(MeshElementKind::Object) == 0 && !Workspace.Actions.HasBakedSelection())
             return { DuplicateAction().Id, "edit.duplicate_instance", DeleteAction().Id };
         return { "brush.normals", DuplicateAction().Id, "edit.duplicate_instance", "brush.make_unique", "brush.merge",
-                 "brush.apply_cut", "brush.trigger", "brush.fluid", "brush.bake", "brush.revert", "brush.export", DeleteAction().Id };
+                 "brush.apply_cut", "brush.trigger", "brush.fluid", "brush.acoustic_room", "brush.acoustic_edge",
+                 "brush.bake", "brush.revert", "brush.export", DeleteAction().Id };
     }
 }
 

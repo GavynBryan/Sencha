@@ -79,8 +79,8 @@ public:
     [[nodiscard]] testing::AssertionResult Mount()
     {
         ContentImporterSet importers;
-        const bool cooked = ImportAssetsOnDemand(Root.Path().string(), importers.Registry(), Assets.Registry, Logging);
-        MountContentRoot(ResolveContentRoot(Root.Path()), Assets);
+        const bool cooked = ImportAssetsOnDemand(Root.Path().string(), importers.Registry(), Logging);
+        (void)MountContentRoot(ResolveContentRoot(Root.Path()), Assets);
         Mounted = true;
         if (!cooked)
             return testing::AssertionFailure() << "a source under " << Root.Path() << " did not cook";

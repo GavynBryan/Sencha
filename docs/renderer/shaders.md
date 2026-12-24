@@ -39,6 +39,7 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `scene_behind.glsli` | include | that along the eye's ray, and the scene's colour, for a material shader |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
 | `probe_sampling.glsli` | include | probe volume selection and SH evaluation |
+| `reflection_sampling.glsli` | include | which reflection volume holds a point, and what its picture shows of it |
 | `tonemap.glsli` | include | exposure and the shoulder curve, included only by `output_present.frag` |
 | `display_encode.glsli` | include | the sRGB encode for a target the hardware does not encode |
 
@@ -225,15 +226,16 @@ what makes a second silent copy impossible rather than merely discouraged.
 
 ## Specialization constants
 
-`MATERIAL_UNLIT` (`constant_id = 0`), `MATERIAL_ALPHA_MASK` (`constant_id = 1`)
-and `MATERIAL_BLEND` (`constant_id = 2`), all bool, declared once in
+`MATERIAL_UNLIT` (`constant_id = 0`) and `MATERIAL_ALPHA_MASK` (`constant_id = 1`),
+both bool, and `MATERIAL_COMPOSITE` (`constant_id = 2`), an int, are declared once in
 `mesh_material.glsli` for every shader that includes it, with `MESH_DRAWN_IN_PART`
 (`constant_id = 3`), true in the drawn-in-part family: it compiles in the test against
 the openings a draw is cut at, so an ordinary draw has no discard and keeps early
-depth rejection. `MeshOutput` there is the
-one place a mesh fragment's colour is assembled: the clipped variant is cut there, and the
-blend variant writes it
-premultiplied, so emission adds at full strength whatever the coverage. The pipeline cache hashes fragment
+depth rejection. `MATERIAL_COMPOSITE` says how a colour meets what is under it: opaque,
+blended or decal (`MaterialComposite` in `MeshForwardPass.h`). `MeshOutput` there is the
+one place a mesh fragment's colour is assembled: the clipped variant is cut there, a
+blended colour is written premultiplied, so emission adds at full strength whatever the
+coverage, and a decal's alpha scales its emission too. The pipeline cache hashes fragment
 specialization constants as part of the pipeline
 desc, so the eight opaque variants are distinct `VkPipeline` objects sharing
 two `VkShaderModule` objects.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 float CollisionShapeBoundingRadius(const CollisionShape& shape)
 {
@@ -32,6 +33,37 @@ float CollisionShapeReach(const CollisionShape& shape, const Vec3d& unitDirectio
     return shape.Center.Dot(unitDirection) + extent;
 }
 
+bool CollisionShapeHolds(const CollisionShape& shape, const Vec3d& point)
+{
+    const Vec3d own = shape.Orientation.Inverse().RotateVector(point - shape.Center);
+    switch (shape.Type)
+    {
+    case CollisionShapeType::Sphere: return own.SqrMagnitude() <= shape.Radius * shape.Radius;
+    case CollisionShapeType::Box:
+        return std::abs(own.X) <= shape.HalfExtents.X && std::abs(own.Y) <= shape.HalfExtents.Y
+            && std::abs(own.Z) <= shape.HalfExtents.Z;
+    case CollisionShapeType::Capsule:
+    {
+        const Vec3d fromAxis(own.X, std::max(std::abs(own.Y) - shape.HalfHeight, 0.0f), own.Z);
+        return fromAxis.SqrMagnitude() <= shape.Radius * shape.Radius;
+    }
+    }
+    return false;
+}
+
+float CollisionShapeVolume(const CollisionShape& shape)
+{
+    const float circle = std::numbers::pi_v<float> * shape.Radius * shape.Radius;
+    const float sphere = circle * shape.Radius * 4.0f / 3.0f;
+    switch (shape.Type)
+    {
+    case CollisionShapeType::Sphere: return sphere;
+    case CollisionShapeType::Box: return 8.0f * shape.HalfExtents.X * shape.HalfExtents.Y * shape.HalfExtents.Z;
+    case CollisionShapeType::Capsule: return sphere + circle * 2.0f * shape.HalfHeight;
+    }
+    return 0.0f;
+}
+
 CollisionShape ScaledCollisionShape(const CollisionShape& shape, const Vec3d& scale)
 {
     const Vec3d magnitude(std::abs(scale.X), std::abs(scale.Y), std::abs(scale.Z));
@@ -40,11 +72,12 @@ CollisionShape ScaledCollisionShape(const CollisionShape& shape, const Vec3d& sc
 
     CollisionShape scaled = shape;
     scaled.Center = Vec3d(shape.Center.X * scale.X, shape.Center.Y * scale.Y, shape.Center.Z * scale.Z);
-    // The scale as the shape's own axes see it.
-    const Vec3d turned = shape.Orientation == Quatf::Identity()
-        ? magnitude
-        : shape.Orientation.Inverse().RotateVector(magnitude);
-    const Vec3d own(std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z));
+    const auto stretchAlong = [&](const Vec3d& axis) {
+        const Vec3d along = shape.Orientation.RotateVector(axis);
+        return Vec3d(along.X * scale.X, along.Y * scale.Y, along.Z * scale.Z).Magnitude();
+    };
+    const Vec3d own(stretchAlong(Vec3d(1.0f, 0.0f, 0.0f)), stretchAlong(Vec3d(0.0f, 1.0f, 0.0f)),
+                    stretchAlong(Vec3d(0.0f, 0.0f, 1.0f)));
     switch (shape.Type)
     {
     case CollisionShapeType::Box:

@@ -41,10 +41,10 @@ void main()
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
 | How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_behind.glsli`, for a shader registered with `SceneReads::Depth`. 10 km where the view has no depth to sample, as in a linked view |
 | What the opaque scene looks like at another pixel of the view | `SceneColorAt(pixel)` there, for a shader registered with `SceneReads::Color`, and only where `HasSceneColor()`: never in a linked view or an editor one |
-| Lit, masked and blended variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_BLEND` constants |
+| Lit, masked, blended and decal variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_COMPOSITE` constants |
 
 Write the colour through `MeshOutput`: it premultiplies when the material blends, so
-emission is not dimmed by coverage, and it cuts a link's opening out of a wall, which a
+glass's emission is not dimmed by its coverage and a decal's is, and it cuts a link's opening out of a wall, which a
 shader that does not call it would draw over the opening. The depth, shadow, outline and debug passes draw a
 material shader's surfaces with their own shaders.
 
@@ -83,7 +83,11 @@ vertices can bend.
 On an Intel GPU a shader runs on 16 pixels at once when its values fit the registers and on 8 when they
 do not, with nothing said. The loop over the lights is where most is held. A shader that finishes what needs
 no light before that loop holds less: ordering `sencha.fluid_surface` so took it from 2.49 to 1.72 ms with the
-same picture. `INTEL_DEBUG=fs` with `MESA_SHADER_CACHE_DISABLE=true` prints the widths a shader compiled at.
+same picture. Where what is shown is a plain sum over the lights, work out beforehand how much of each kind of
+light is shown and add every light straight to the colour, so that the loop holds one colour and not one for each
+kind. Most of what a light costs can be deciding that it adds nothing, so decide it first, by the cheapest test that
+never rejects a light whose part could be seen. `INTEL_DEBUG=fs` with `MESA_SHADER_CACHE_DISABLE=true` prints the
+widths a shader compiled at.
 
 ## The engine's own
 

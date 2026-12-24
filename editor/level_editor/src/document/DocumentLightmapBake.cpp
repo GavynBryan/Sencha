@@ -17,6 +17,7 @@
 #include <project/CookProfile.h>
 #include <render/ZoneLightmapComponent.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <cmath>
 #include <cstddef>
@@ -65,7 +66,7 @@ namespace
         {
             const float pointsU = std::ceil(placement.WorldExtent.X / luxel);
             const float pointsV = std::ceil(placement.WorldExtent.Y / luxel);
-            const MeshGeometry& geometry = placement.Geometry;
+            const MeshGeometry& geometry = *placement.Geometry;
             if (placement.Chart >= chartTriangles.size())
                 continue;
             std::vector<LightmapRasterTriangle>& out = chartTriangles[placement.Chart];
@@ -91,7 +92,7 @@ namespace
     // the expensive rasterization runs once even when both channels are fresh.
     std::vector<LightmapSurfaceSamples> ResolveChartSampleMaps(
         const DocumentCookSnapshot& snapshot, const std::vector<BrushCell>& cells,
-        const LightmapAtlasLayout& atlasLayout, const BakeBvh& occluders)
+        const LightmapAtlasLayout& atlasLayout, const TriangleBvh& occluders)
     {
         const std::vector<std::vector<LightmapRasterTriangle>> chartTriangles =
             GatherChartTriangles(snapshot, cells, atlasLayout);
@@ -106,13 +107,11 @@ namespace
 
     // Restore a reusable channel's cached .stex through the transaction.
     bool RestoreChannel(const CookStepReceipt& reusable,
-                        const std::filesystem::path& assetsRoot,
-                        CookArtifactTransaction& transaction,
-                        DocumentArtifactCatalog& catalog,
+                        const DocumentCookContext& ctx,
                         std::optional<CookedArtifact>& artifact, std::string* error)
     {
         CookedArtifact restored;
-        if (!catalog.RestoreStep(reusable, assetsRoot, transaction, true, restored, error))
+        if (!ctx.Catalog.RestoreStep(reusable, ctx.AssetsRoot, ctx.Stem(), ctx.Transaction, true, restored, error))
             return false;
         artifact = restored;
         return true;
@@ -121,7 +120,7 @@ namespace
     bool BakeFreshDirect(const DocumentCookContext& ctx,
                          const std::vector<LightmapSurfaceSamples>& sampleMaps,
                          const LightmapAtlasLayout& atlasLayout,
-                         const DocumentCookSnapshot& snapshot, const BakeBvh& occluders,
+                         const DocumentCookSnapshot& snapshot, const TriangleBvh& occluders,
                          std::span<const LinkedBakeDomain> linkedDomains,
                          std::optional<CookedArtifact>& directArtifact)
     {
@@ -166,7 +165,7 @@ namespace
     bool BakeFreshAo(const DocumentCookContext& ctx,
                      const std::vector<LightmapSurfaceSamples>& sampleMaps,
                      const LightmapAtlasLayout& atlasLayout,
-                     const DocumentCookSnapshot& snapshot, const BakeBvh& occluders,
+                     const DocumentCookSnapshot& snapshot, const TriangleBvh& occluders,
                      std::optional<CookedArtifact>& aoArtifact)
     {
         DocumentCookResult& result = ctx.Result;
@@ -177,7 +176,7 @@ namespace
         // darken the ambient term.
         std::vector<std::uint8_t> aoPixels(
             static_cast<std::size_t>(atlasLayout.Width) * atlasLayout.Height, 255u);
-        const std::vector<Vec3d> rayTable = BuildProbeRayTable(params.Ao.RayCount);
+        const std::vector<Vec3d> rayTable = EvenDirections(params.Ao.RayCount);
         AmbientOcclusionBakeParams aoBake;
         aoBake.MaxDistance = params.Ao.MaxDistance;
         aoBake.NormalOffset = params.Shading.NormalOffset;
@@ -219,16 +218,13 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
                           const DocumentCookSnapshot& snapshot,
                           const std::vector<BrushCell>& cells,
                           const LightmapAtlasLayout& atlasLayout,
-                          const BakeBvh& occlusionBvh,
+                          const TriangleBvh& occlusionBvh,
                           std::span<const LinkedBakeDomain> linkedDomains,
                           const DocumentCookReuse& reuse,
                           JsonValue::Array& cellEntities,
                           std::optional<CookedArtifact>& directArtifact,
                           std::optional<CookedArtifact>& aoArtifact)
 {
-    const std::filesystem::path& assetsRoot = ctx.AssetsRoot;
-    CookArtifactTransaction& transaction = ctx.Transaction;
-    DocumentArtifactCatalog& catalog = ctx.Catalog;
     CookStepProgress& progress = ctx.Progress;
     DocumentCookResult& result = ctx.Result;
 
@@ -238,8 +234,8 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
     result.EffectiveLuxelSize = atlasLayout.EffectiveLuxelSize;
 
     const bool aoEnabled = snapshot.Lighting.Ao.Enabled;
-    const bool directReuse = reuse.Direct != nullptr;
-    const bool aoReuse = aoEnabled && reuse.Ao != nullptr;
+    const bool directReuse = reuse.Direct.has_value();
+    const bool aoReuse = aoEnabled && reuse.Ao.has_value();
 
     // Direct and AO share one sample map, so resolve it once when either channel
     // bakes fresh; both reused means no rasterization at all.
@@ -251,14 +247,13 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
     progress.Begin(CookStepIds::DirectLightmap);
     if (directReuse)
     {
-        if (!RestoreChannel(*reuse.Direct, assetsRoot, transaction, catalog, directArtifact,
+        if (!RestoreChannel(*reuse.Direct, ctx, directArtifact,
                             &error))
         {
             result.Error = "CookDocument: " + error;
             return false;
         }
         result.ReusedSteps.push_back(std::string(CookStepIds::DirectLightmap));
-        RestoreDocumentCookResultMetadata(reuse.Direct->Metadata, result);
     }
     else if (!BakeFreshDirect(ctx, sampleMaps, atlasLayout, snapshot, occlusionBvh,
                               linkedDomains, directArtifact))
@@ -270,7 +265,7 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
         progress.Begin(CookStepIds::AmbientOcclusion);
         if (aoReuse)
         {
-            if (!RestoreChannel(*reuse.Ao, assetsRoot, transaction, catalog, aoArtifact, &error))
+            if (!RestoreChannel(*reuse.Ao, ctx, aoArtifact, &error))
             {
                 result.Error = "CookDocument: " + error;
                 return false;

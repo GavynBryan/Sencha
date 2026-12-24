@@ -380,7 +380,7 @@ the material.
    rather than shading math, it belongs in `OpaquePipelineId` and
    `SelectOpaquePipeline` instead, and the pipeline array grows.
 8. If the value must be **uniform per run**, add it to the run-merge equality
-   test in `RenderQueue::SortOpaque` and to `RenderQueueItem`. Forgetting this
+   test in `MergeNeighboursIntoRuns` (`RenderQueue.cpp`) and to `RenderQueueItem`. Forgetting this
    silently renders two different materials with the first one's value.
 
 ---
@@ -393,7 +393,7 @@ the editor issues several per frame -- one per viewport, plus one per context
 zone -- so "compute it once outside the loop" is the wrong instinct here: there
 is no frame-scoped uniform block to put it in.
 
-1. **`MeshViewUniforms`** (`engine/include/graphics/vulkan/MeshViewUniforms.h`): add the
+1. **`MeshViewUniforms`** (`engine/include/render/MeshViewUniforms.h`): add the
    field. Respect std140: `vec3` occupies 16 bytes, and a scalar following an
    array needs the array to have ended on a 16-byte boundary. Add explicit pad
    members rather than relying on the compiler.
@@ -404,12 +404,12 @@ is no frame-scoped uniform block to put it in.
    end, which is the one conscious edit.
 3. **`mesh_view.glsli`**: mirror the field at the same offset, with the same
    padding.
-4. **`MeshViewUniformsOf`** (`engine/src/graphics/vulkan/MeshViewUniforms.cpp`): write it there when it comes from the
+4. **`MeshViewUniformsOf`** (`engine/src/graphics/vulkan/MeshViewUpload.cpp`): write it there when it comes from the
    camera, the lights or the frame, and in `MeshForwardPass::UploadViewUniforms` when it is that pass's own.
 5. **Source**: usually `RenderLightSet`, filled from a cvar in
    `DefaultRenderPipeline::ApplyRendererCVars`.
 6. Check the size against the 8 KiB soft budget in
-   [constraints.md](constraints.md#performance-budgets). The block is 7680 bytes
+   [constraints.md](constraints.md#performance-budgets). The block is 8064 bytes
    today. Nothing enforces it at runtime beyond a warning, because clamping the
    descriptor range would hand the shader less than the block it declares --
    `FrameUniformRangeTests` is what fails when the block crosses the line.
@@ -457,7 +457,7 @@ declaration, so growing the block cannot leave another pass short.
 5. If the channel needs a new resource (a raw, non-comparison sampler, for
    instance), add it to `LightBindings` behind
    `#ifdef SENCHA_ENABLE_RENDER_PROFILING` at a binding index above the shipping
-   ones, the way bindings 3 and 4 are done.
+   ones, the way bindings 4 and 5 are done.
 
 ---
 
@@ -547,7 +547,7 @@ A host needs to provide, per frame:
 | Pass input | What to build |
 |---|---|
 | `CameraRenderData` | `CameraRenderDataSystem::Build`, or fill the struct yourself: view, projection, view-projection, position, frustum |
-| `RenderQueue` | append `RenderQueueItem` values, then `SortOpaque()` |
+| `RenderQueue` | `Add` a `RenderQueueItem` per section, its material set with `DrawWith`, then `Sort()` |
 | `RenderLightSet` | pack lights, or leave `Count = 0` for an unlit view |
 | `LightBindings` | `Setup`, plus `CreateAtlas` / `CreateCubePool` if the host wants shadows |
 | `ShadowCasterSet` and `ShadowResidency` | only if the host renders shadow views |

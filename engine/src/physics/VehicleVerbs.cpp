@@ -42,7 +42,7 @@ VerbRefusal<VehicleFlipRefusal> VehicleOperations::FlipUpright(EntityId vehicle)
     const PhysicsBodyLink* link = Entities->TryGetIfRegistered<PhysicsBodyLink>(vehicle);
     if (link == nullptr || !Vehicles->Read(vehicle))
         return VehicleFlipRefusal::NotMade;
-    const Gravity gravity = GravityOf(*Entities);
+    const Gravity gravity = WorldGravityOf(*Entities);
     const float falls = gravity.Strength * Physics->GetGravityScale(link->Body);
     if (!(falls > 0.0f))
         return VehicleFlipRefusal::Weightless;
@@ -89,5 +89,5 @@ std::optional<float> VehicleOperations::Lean(EntityId vehicle) const
     const PhysicsBodyLink* link = Entities->TryGetIfRegistered<PhysicsBodyLink>(vehicle);
     if (link == nullptr || !Vehicles->Read(vehicle))
         return std::nullopt;
-    return ToDegrees(LeanOf(Physics->GetBodyTransform(link->Body).Rotation, GravityOf(*Entities).Up));
+    return ToDegrees(LeanOf(Physics->GetBodyTransform(link->Body).Rotation, WorldGravityOf(*Entities).Up));
 }

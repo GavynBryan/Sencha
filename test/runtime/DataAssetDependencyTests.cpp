@@ -3,6 +3,7 @@
 // dependency missing or freed.
 
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -106,7 +107,9 @@ TEST(DataAssetDependencies, AReloadSwapsTheHeldSet)
     const AssetRecord* record = chain.Assets.Registry.FindByPath("asset://animation/game.rig.sdata");
     ASSERT_NE(record, nullptr);
     AssetSystem& assets = chain.Assets.Assets;
+    EXPECT_EQ(assets.ReloadCount(), 0u);
     ASSERT_TRUE(assets.Reload(assets.LoaderFor(AssetType::Data)->LoadStaged(*record, AssetCatalog{})));
+    EXPECT_EQ(assets.ReloadCount(), 1u);
 
     EXPECT_TRUE(chain.Resident("asset://animation/other.facts.sdata"));
     EXPECT_FALSE(chain.Resident("asset://animation/base.facts.sdata"));

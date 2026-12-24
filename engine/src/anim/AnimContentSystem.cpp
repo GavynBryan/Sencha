@@ -800,12 +800,13 @@ void AnimContentSystem::ResolveImpl(World& world, const StoragePartitionSet* par
     AnimRigRunCache resolver(*bindings, world);
     const auto visit = [&](auto& view) {
         const auto rigs = view.template Read<AnimRig>();
+        const auto compositions = view.template Read<AnimRigComposition>();
         auto contents = view.template Write<AnimContentState>();
         auto reports = view.template Write<AnimRequestReport>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const AnimBoundRig* rig = resolver.Resolve(rigs[i].Rig);
-            if (rig == nullptr || !rig->Valid || !ShouldRunAnimationLogic(PresentsPose, *rig))
+            const AnimBoundRig* rig = compositions[i].Plays ? resolver.Resolve(rigs[i].Rig) : nullptr;
+            if (rig == nullptr || !rig->Valid)
                 continue;
             const EntityId entity = view.Entity(i);
             // Facts and selection are optional: a Prop carries neither.
@@ -827,8 +828,5 @@ void AnimContentSystem::ResolveImpl(World& world, const StoragePartitionSet* par
                     rig->RigPath);
         }
     };
-    if (partitions != nullptr)
-        ContentQuery->ForEachChunkIn(*partitions, visit);
-    else
-        ContentQuery->ForEachChunk(visit);
+    ContentQuery->ForEachChunkIn(partitions, visit);
 }

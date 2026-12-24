@@ -4,6 +4,7 @@
 #include <abilities/AbilityCostProviders.h>
 #include <abilities/AbilityEffectGrants.h>
 #include <abilities/AbilityPredictionJournal.h>
+#include <abilities/AbilityRequestRefusals.h>
 
 #include <abilities/AbilityGrantsSerializer.h>
 #include <abilities/AbilityPresentationSystem.h>
@@ -14,6 +15,7 @@
 #include <ecs/World.h>
 #include <effects/AttributeResolveSystem.h>
 #include <effects/EffectLifetimeSystem.h>
+#include <effects/EffectRestoreSystem.h>
 #include <gameplay_tags/GameplayTagContainerSerializer.h>
 #include <input/InputActionResolveSystem.h>
 #include <time/ActorTimeSystem.h>
@@ -64,6 +66,8 @@ void RegisterAbilityKit(World& world)
     InstallAbilityKitVocabulary(world);
     if (!world.HasResource<AbilityRequestQueue>())
         world.AddResource<AbilityRequestQueue>();
+    if (!world.HasResource<AbilityRequestRefusals>())
+        world.AddResource<AbilityRequestRefusals>();
     InstallAbilityGrantAdmission(world);
     if (!world.HasResource<AbilityTrace>())
         world.AddResource<AbilityTrace>();
@@ -79,6 +83,7 @@ void RegisterAbilityKitSystems(EngineSchedule& schedule, const AbilityHost& host
     schedule.Register<AbilitySystem>(host);
     schedule.Register<AttributeResolveSystem>();
     schedule.Register<EffectLifetimeSystem>();
+    schedule.Register<EffectRestoreSystem>();
 
     schedule.After<AbilitySystem, ActorTimeSystem>();
     if (host.Presents)
@@ -87,6 +92,9 @@ void RegisterAbilityKitSystems(EngineSchedule& schedule, const AbilityHost& host
         schedule.After<AbilityPresentationSystem, AbilitySystem>();
     }
     schedule.After<AttributeResolveSystem, AbilitySystem>();
+    // A loaded entity's kept effects bound what it was saved with from its first resolve.
+    schedule.After<EffectRestoreSystem, AbilitySystem>();
+    schedule.After<AttributeResolveSystem, EffectRestoreSystem>();
     schedule.After<EffectLifetimeSystem, AttributeResolveSystem>();
     // An ability reads the tick's input edges.
     if (schedule.Get<InputActionResolveSystem>() != nullptr)

@@ -6,6 +6,7 @@
 #include "document/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>

@@ -42,6 +42,8 @@ struct ParticlePreviewTick
     bool LocalCollisionRefused = false;
     // Contact effects the preview cannot play: it holds no effect but the one it shows.
     std::uint32_t ContactEffectsUnplayed = 0;
+    // Nothing in the preview can take a mark.
+    std::uint32_t ContactMarksNotShown = 0;
     double SimulateMicroseconds = 0.0;
 };
 

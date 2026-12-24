@@ -61,8 +61,13 @@ it: [a link's opening](linked-views.md#the-wall-an-opening-lies-on) is cut out o
 on, and its surface takes no margin. What should show over the other needs a margin, which also
 hides whatever stands within it:
 
-- Editor lines and fills (`OverlayDepthBias`) take the rasterizer's bias: four steps of the depth
-  and the depth's change across one pixel.
+- The editor's lines and fills, and decals (`OverlayDepthBias`), take the rasterizer's bias: four steps
+  of the depth, and a share of the depth's change across one pixel, which is what a surface seen at a
+  grazing angle needs. Lines and fills take the whole of that change. Measured off the wall it is
+  about a pixel's width at that distance, so a decal that took it showed through trim a centimetre
+  proud from about 10 m. A decal is cut from its surface's own triangles and has only rounding to
+  cover: it takes a quarter, which is a centimetre at about 25 m at 1280x720 and 37 m at 1920x1080,
+  and still holds on a tilted wall 2 km from the origin.
 - [Shadow casters](shadows.md) take the rasterizer's bias away from the light.
 
 ## What the tests cover

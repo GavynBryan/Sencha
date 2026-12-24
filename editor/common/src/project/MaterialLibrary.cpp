@@ -2,27 +2,25 @@
 
 #include "text/PathLeaf.h"
 
-#include <core/assets/AssetKindRegistry.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/AssetPath.h>
+#include <core/assets/ContentFolder.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <utility>
 
 std::string MaterialDisplayName(std::string_view virtualPath)
 {
     std::string_view name = ContentRelativePath(virtualPath);
-    if (name.size() >= 5 && name.substr(name.size() - 5) == ".smat")
-        name.remove_suffix(5);
+    constexpr std::string_view kExtension = ".smat";
+    if (name.ends_with(kExtension))
+        name.remove_suffix(kExtension.size());
     return std::string(name);
 }
 
 std::string MaterialLeafName(std::string_view virtualPath)
 {
     return std::string(PathLeaf(MaterialDisplayName(virtualPath)));
-}
-
-MaterialLibrary::MaterialLibrary(LoggingProvider& logging)
-    : Logging(logging)
-{
 }
 
 void MaterialLibrary::Clear()
@@ -44,20 +42,13 @@ void MaterialLibrary::Rescan(std::span<const std::string> roots)
         if (root.empty())
             continue;
 
-        // Only the material kind is registered: this scan classifies .smat
-        // and nothing else, and shares the one built-in extension table.
-        AssetKindRegistry kinds;
-        (void)kinds.Register(MakeBuiltinAssetKind(AssetType::Material));
-
-        AssetRegistry registry(Logging);
-        ScanAssetsDirectory(root, registry, kinds);
-
-        for (const auto& [path, record] : registry.Records())
-        {
-            if (record.Type != AssetType::Material)
-                continue;
-            Entries.push_back(MaterialAsset{ record.Path, MaterialDisplayName(record.Path) });
-        }
+        (void)VisitContentFiles(root, [&](const std::filesystem::path& file) {
+            if (file.extension() != ".smat")
+                return;
+            std::string path = AssetPathOf(file.lexically_relative(root).generic_string());
+            std::string name = MaterialDisplayName(path);
+            Entries.push_back(MaterialAsset{ std::move(path), std::move(name) });
+        });
     }
 
     std::sort(Entries.begin(), Entries.end(),

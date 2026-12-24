@@ -1,0 +1,15 @@
+{
+  "id": "43229bb40eed8a27",
+  "type": "decal.mark",
+  "version": 1,
+  "data": {
+    "material": "asset://materials/decals/scorch.smat",
+    "columns": 2,
+    "rows": 2,
+    "smallest": 0.1,
+    "largest": 0.22,
+    "depth": 0.05,
+    "lifetime": 30,
+    "fade": 5
+  }
+}

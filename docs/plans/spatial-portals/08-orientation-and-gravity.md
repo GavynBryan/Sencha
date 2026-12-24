@@ -1,6 +1,7 @@
 # Orientation and Gravity
 
-Status: execution specification, revision 2 (2026-12-16), approved by the owner. Read at `9d3d9eed5`.
+Status: execution specification, revision 2 (2026-12-16), approved by the owner. Carried links are built (data, crossing,
+prediction, map), and so is Kyusu's preview of who arrives. Read at `9d3d9eed5`.
 Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini, before
 section 2.3 took its present form; section 10 records what changed.
 
@@ -32,11 +33,11 @@ falling along a wall with the player following; both behaviours in one level).
 | Tilted links | Everything crosses, characters under world gravity included (16E's first half). A navigating agent is refused (`CrossingRefusal::NotUpright`) | `docs/zone/links.md`, "Crossing upright" |
 | Floor to ceiling | Keeps world up and works (16A) | `docs/zone/links.md`, "Openings in a floor" |
 | Floor openings | Before 16A a default character standing on a floor aperture reached 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72) and the reach was 2.5 m, so `Choose` answered `BeyondReach` and the uncut floor stayed solid. The reach is now derived from the capsule and the speed limit, 3.2 m | `CharacterApertureReach`, `LocalCollisionSets::ReachMargin` |
-| Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
-| Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
-| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
+| Up axis | Locomotion, composition and the mover's request carry an up axis, the character's own (16B) | `movement/components/MotionChannels.h` |
+| Capsule | Stands along the request's up axis (16B). Before, `CharacterMover::Move` set up and never rotation, so it stayed world-vertical | `physics/CharacterMover.cpp` |
+| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1) and stands, falls and walks by it | `world/WorldGravity.h`, `world/GravityFrame.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
-| Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
+| Look | Yaw and pitch in the entity's `GravityFrame` (16B). Before, about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
 | Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
@@ -49,7 +50,10 @@ is a gravity direction.
 
 ### 2.1 One component
 
-`GravityFrame { Quatf Rotation }`: the rotation from the world's frame to the entity's.
+Built, on every character. It stands, falls, walks, looks, aims, faces and is drawn by it:
+`docs/physics/rigid-bodies.md`, "An entity's own gravity".
+
+`GravityFrame { Quatf Rotation }`: applied to world up, it gives the entity's up.
 
 - Gravity is `Rotation` applied to the world's gravity; up is `Rotation` applied to +Y.
 - `LookOrientation` yaw and pitch, and `MovementIntent::WishDir`, are measured in it.
@@ -68,12 +72,19 @@ this feature puts people.
 `SetGravityFrame(world, entity, rotation, cause)` is the only writer. A link is one
 caller; a volume or a moving platform would be another. It:
 
-- snaps tilt only: when up is within a named tolerance of a world axis it turns the frame
-  by the shortest arc onto that axis, algebraically, keeping the turn about it, so a loop
-  of doorways does not drift;
-- normalizes and fixes the sign of the quaternion by its first non-zero component, so
-  equal frames are equal bytes, half turns included;
-- records the cause for inspection: kind, source (link id or entity), tick, previous up.
+- snaps tilt: when up is within a named tolerance of a world axis it turns the frame
+  by the shortest arc onto that axis, algebraically, keeping the turn about it;
+- takes rounding off that turn: within 1e-5 radians (0.0006 degrees) of a multiple of 45 degrees it is
+  that multiple, so a loop of doorways does not drift. The tilt snap alone was planned, on the
+  ground that a snap of yaw is a turn nobody asked for. Measured, it did not hold: all ten test loops
+  came back with other bytes after one lap, off by up to 0.00003 degrees, and up to 0.03 after a thousand,
+  because the links' own turns are rounded. At this size it takes nothing a level or a player put
+  there. A loop that never passes such a multiple keeps its rounding;
+- normalizes and fixes the sign of the quaternion by W, then X, Y and Z, so equal frames are
+  equal bytes, half turns included. The first non-zero component was planned; it put
+  the change of sign next to the identity, where a leftover of 2e-7 in Y chose it;
+- records the cause for inspection: what did it, the entity behind it, tick, previous up. Built
+  (`world/GravityFrameChanges.h`); a link gives its own entity.
 
 "Falls as the world does" is asked of up, never of the whole rotation: a walker may come
 back to the floor with a frame turned about +Y.
@@ -96,10 +107,10 @@ could disagree.
 - **No resource is the default.** A World without one answers with `WorldGravity{}`. Some
   twenty tests, tools and previews build a World with no shared setup; an install step
   they could each forget would be the same fault again.
-- **One question.** `GravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
+- **One question.** `WorldGravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
   with `Acceleration()` derived, so up and gravity cannot disagree and a world at zero
-  strength still has an up. 16B adds the form that takes an entity and reads its
-  `GravityFrame`; callers that have an entity change then.
+  strength still has an up. `GravityOf(world, entity)` takes an entity and reads its
+  `GravityFrame`; what moves a character asks that.
 - **No passing it around.** Constructor arguments, members and getters on
   `FreeLocomotionSystem` and `CharacterControllerSystem` go, and so do the gravity and up
   arguments of `StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive`
@@ -148,8 +159,8 @@ there. What yaw and pitch do not say is presentation (section 5).
 "Upright" becomes a question about the traveller: whether `R` keeps this traveller's up.
 Someone walking on a wall may meet an ordinary doorway. `ZoneCrossingRow::Upright` and
 `NotUpright` stay for movers that declare they only stand upright: navigating
-agents, and today nothing else. `TurnAim` works about world up and would turn a wall-walker's
-aim wrongly at an ordinary doorway until it is asked in the traveller's frame (16B).
+agents, and today nothing else. An aim is turned in the traveller's frame (`TurnInFrame`), since about world up
+an ordinary doorway would turn a wall-walker's wrongly. Built.
 The cooked navigation links keep the world-up test.
 
 ### 3.1 The capsule
@@ -160,7 +171,7 @@ frame. They are world-vertical today. So is the plane below which a contact hold
 the character up (`mSupportingVolume`, `physics/CharacterMover.cpp`): Jolt measures it in
 the mover's own frame, so without the rotation nobody could stand on a wall.
 
-- **Carried.** The room check uses the new frame. Seen from the traveller, nothing turned.
+- **Carried.** Built. The room check uses the new frame. Seen from the traveller, nothing turned.
 - **Preserved and tilted.** Relative to the carried pose the capsule turns about its
   centre at commit. The exit's local collision set has the opening cut and the near side
   carried behind it, so legs or a shoulder may stay in the opening. Only a rim closer
@@ -254,7 +265,8 @@ moved them to 16 and 144.
 
 ## 5. View righting
 
-Carried: none. The camera hangs from the body, the body from the frame.
+Carried: none, built so. The camera hangs from the body, the body from the frame. An orbit camera goes by the frame of the
+side its body is drawn on.
 
 Preserved and tilted: built for a first-person camera and an orbit camera on a boom
 (`docs/gameplay/camera.md`, "Righting" and "On a boom"). Presentation only, from commit. The drawn view keeps its carried
@@ -287,21 +299,21 @@ a live cvar until tuned).
 
 | Reader | Change | Stage |
 |---|---|---|
-| `AimOf`, `AimFacing`, `LookOrientation` users | compose with the frame | 16B |
-| Template steering; Loss Function steering | frame-relative wish; facing composes with the frame | 16B |
-| `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame | 16B |
-| `ContactLineSystem` hand offsets and fallback normal | frame's up | 16B |
-| `MovementVerbs`, `HeldMotionStep` | read the frame, not last tick's output | 16B |
-| The repeated `SafeUpAxis` helpers | one, beside the frame | 16B |
-| Orbit camera, tank steering | frame's up; pivot and yaw in the frame | 16C |
+| `AimOf`, `AimFacing`, `LookOrientation` users | compose with the frame. Done | 16B |
+| Template steering; Loss Function steering | frame-relative wish; facing composes with the frame. Done here; Loss Function's is its own | 16B |
+| `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame. Done | 16B |
+| `ContactLineSystem` hand offsets and fallback normal | frame's up. Done | 16B |
+| `MovementVerbs` | reads the frame, not last tick's output. Done. `HeldMotionStep` keeps the up of this tick's locomotion, which is the frame's unless the mode declares its own, so live and replayed ticks agree | 16B |
+| The repeated fallbacks to world up | gone: the frame's up is unit by construction. Done | 16B |
+| Orbit camera, tank steering | frame's up; pivot and yaw in the frame. Done in 16B: about world up a stick could not push up or down a wall, and no crossing on one could be righted | 16B |
 | Projectiles | gravity by frame; launched with the launcher's; changed by carried links | 16C |
 | Particles | gravity kept apart from authored acceleration, turned by the anchor's frame; `upright` and `flat` quads take the anchor's up, which is most of the open deferred entry | 16C |
 | Things an entity drops or spawns | inherit its frame | 16C |
 | Loss Function: `VectorAbilities`, `CompassHud`, `Sway`, `AimWriter`, squad spacing | its own change after 16B | 16D |
-| Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's | 16B |
+| Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's. Done | 16B |
 | Sensors, sight, hearing, dock crossing, root motion, stride, jump | already follow the transform or the up axis | tests only |
 | Audio | no spatial audio exists | |
-| Navigation and candidate spatial queries | world-up; deferred | 16B records it |
+| Navigation and candidate spatial queries | world-up; deferred. An agent whose up is not the world's is refused by name | 16B records it |
 
 Deferred, recorded in `docs/deferred.md` by the stage that creates it:
 
@@ -357,22 +369,24 @@ sides at once: portal Stages 10 and 11.
   a saved link without them is Preserved with the default rise. They travel through the cooked endpoint to
   `ResolvedLink`.
 - The link sheet labels it "Gravity on arrival: World stays down / Turns with the
-  doorway", with a sentence under it for the link as placed, such as "Arrivals stand on
-  the east wall".
+  doorway", with a sentence under it for the link as placed. Built; it says "a wall" and
+  not which, since a level has no names for its walls.
 - Each aperture of the selected link draws where an arrival ends up: a standing figure and
   an arrow along its down. The figure updates while the aperture or the setting changes.
+  Built (`docs/zone/links.md`, "Who arrives, and how they stand").
 - **Link to Marked Face** takes a face at any angle. On a floor or ceiling the aperture's
   up follows the view, and **Turn 90°** on its sheet changes it. Done
   (`docs/zone/links.md`, "Making a link").
 - "Not upright" stops being a warning. Validation warns only where the content cannot
   work: an opening too small for the arriving capsule, or a Preserved exit facing up with
-  an exit rise that does not clear the rim (built).
+  an exit rise that does not clear the rim (built). It also advises against a Carried link
+  both ways with an end in a floor (built).
 - `link.place_at` takes both fields.
 
 ### Seeing an entity's gravity
 
-- `entity.gravity [entity]` prints up, the frame, the cause, the source, the tick and the
-  previous up. `entity.gravity.set` turns it, for testing.
+- `entity.gravity` prints down, the strength, the cause, the source, the tick and the
+  previous up. `entity.gravity.set` turns it, for testing. Built, with `gravity.debug.draw`.
 - The debug entity panel shows the same; `gravity.debug.draw` draws each non-world up
   axis.
 
@@ -386,7 +400,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. Done. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
-| 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
+| 16D | Carried links: data, cook, crossing, editor, maps. Done. | 16B |
 | 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu, the minimum exit rise and the righting of an orbit camera are done. Left: the righting of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 
@@ -416,7 +430,7 @@ both ways; floor to ceiling.
 
 ### Cost
 
-A character gains about 48 bytes and a world-gravity character one comparison. Bodies
+A character gains 16 bytes (about 48 was planned, with the cause beside the frame) and a world-gravity character one comparison. Bodies
 under world gravity gain nothing. Measured: the idle-link instruction count, the
 character bench, and local collision build time after the reach changes.
 

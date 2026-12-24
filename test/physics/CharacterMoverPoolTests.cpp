@@ -13,7 +13,10 @@
 #include <movement/components/MovementTuning.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <time/ActorTime.h>
+#include <world/SimulationAuthority.h>
+#include <world/SimulationTimeline.h>
 #include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 
@@ -127,6 +130,52 @@ TEST(CharacterMoverPool, CreatesLinkAndDrivesMoverOntoFloor)
     EXPECT_NEAR(rest->Value.Position.Y, 1.4f, 0.05f);
 }
 
+TEST(CharacterMoverPool, AControllersMassAndPushStrengthAreWhatItMeetsABodyWith)
+{
+    // How fast a 70 kg crate and a character go once one has been in the other's way for a few ticks.
+    struct Met
+    {
+        float Crate = 0.0f;
+        float Character = 0.0f;
+    };
+    const auto meet = [](const CharacterController& controller, float crateSpeed, float walk) {
+        PhysicsWorld physics;
+        World ecs;
+        SetUpPhysics(ecs);
+        CharacterMoverPool pool(physics);
+        const EntityId character = SpawnCharacter(ecs, Vec3d::Zero());
+        *ecs.TryGet<CharacterController>(character) = controller;
+        BodyDesc desc;
+        desc.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f));
+        desc.Position = Vec3d(0.9f, 0.02f, 0.0f);
+        desc.Motion = BodyMotion::Dynamic;
+        desc.Mass = 70.0f;
+        desc.GravityScale = 0.0f;
+        const PhysicsBodyId crate = physics.AddBody(desc);
+        physics.SetLinearVelocity(crate, Vec3d(-crateSpeed, 0.0f, 0.0f));
+        ecs.TryGet<KinematicState>(character)->Velocity.X = walk;
+        for (int tick = 0; tick < 20; ++tick)
+        {
+            physics.Step(kFixedDt);
+            pool.Reconcile(ecs, ActivePartitions());
+            ecs.TryGet<MotionRequest>(character)->Velocity = ecs.TryGet<KinematicState>(character)->Velocity;
+            pool.Drive(ecs, ActivePartitions(), kFixedDt);
+        }
+        return Met{ physics.GetLinearVelocity(crate).X, ecs.TryGet<KinematicState>(character)->Velocity.X };
+    };
+
+    CharacterController heavy;
+    heavy.Mass = 630.0f;
+    EXPECT_NEAR(meet(CharacterController{}, 10.0f, 0.0f).Character, -5.0f, 0.1f);
+    EXPECT_NEAR(meet(heavy, 10.0f, 0.0f).Character, -1.0f, 0.05f);
+
+    CharacterController strong;
+    strong.PushStrength = 300.0f;
+    const float pushed = meet(CharacterController{}, 0.0f, 2.0f).Crate;
+    EXPECT_GT(pushed, 0.0f);
+    EXPECT_GT(meet(strong, 0.0f, 2.0f).Crate, 2.0f * pushed);
+}
+
 TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
 {
     PhysicsWorld physics;
@@ -135,6 +184,7 @@ TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
     floor.Motion = BodyMotion::Static;
     floor.Layer = CollisionLayer::Static;
     floor.SurfaceKind = GameplayTagId{ 9 };
+    floor.Friction = 0.02f;
     (void)physics.AddBody(floor);
 
     World ecs;
@@ -154,6 +204,7 @@ TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
         support = step(Vec3d(0.0f, -4.0f, 0.0f));
     ASSERT_EQ(support.Kind, SupportKind::Stable);
     EXPECT_EQ(support.SurfaceKind, GameplayTagId{ 9 });
+    EXPECT_FLOAT_EQ(support.SurfaceFriction, 0.02f);
     EXPECT_NEAR(support.ArrivalSpeed, 4.0f, 1e-3f);
     EXPECT_NEAR(step(Vec3d(0.0f, -1.0f, 0.0f)).ArrivalSpeed, 4.0f, 1e-3f) << "it is still on the ground it came to";
     support = step(Vec3d(0.0f, 20.0f, 0.0f));
@@ -428,7 +479,7 @@ TEST(CharacterMoverPoolStep, MovesOneCharacterExactlyAsDriveDoes)
             if (useStep)
             {
                 const MotionRequest request = *ecs.TryGet<MotionRequest>(player);
-                EXPECT_TRUE(pool.Step(ecs, player, request, kFixedDt));
+                EXPECT_TRUE(pool.Step(ecs, player, request, { kFixedDt }));
             }
             else
             {
@@ -463,7 +514,7 @@ TEST(CharacterMoverPoolStep, RefusesAnEntityWithNoMover)
     CharacterMoverPool pool(physics);
 
     const EntityId bare = ecs.CreateEntity();
-    EXPECT_FALSE(pool.Step(ecs, bare, MotionRequest{}, kFixedDt));
+    EXPECT_FALSE(pool.Step(ecs, bare, MotionRequest{}, { kFixedDt }));
     EXPECT_FALSE(pool.RestorePosition(ecs, bare, Vec3d(1.0f, 1.0f, 1.0f)));
 }
 
@@ -571,4 +622,87 @@ TEST(CharacterMoverPool, ACharactersBodyIsStruckByQueriesAndCollidesWithNothing)
     for (int index = 0; index < 120; ++index)
         physics.Step(kFixedDt);
     EXPECT_LT(physics.GetBodyTransform(ball).Position.Y, 1.0f) << "it fell through the character onto the floor";
+}
+
+namespace
+{
+// Two characters a metre apart on a floor, of which the first walks at the second.
+struct TwoCharacters
+{
+    TwoCharacters()
+        : Pool(Physics)
+    {
+        AddStaticFloor(Physics);
+        SetUpPhysics(Entities);
+        Walker = SpawnCharacter(Entities, Vec3d(-1.0f, 1.42f, 0.0f));
+        Other = SpawnCharacter(Entities, Vec3d(0.0f, 1.42f, 0.0f));
+        Pool.Reconcile(Entities, ActivePartitions());
+    }
+
+    void Tick()
+    {
+        for (const EntityId entity : { Walker, Other })
+        {
+            StepLocomotion(Entities, entity);
+            MotionRequest& request = *Entities.TryGet<MotionRequest>(entity);
+            request.Velocity.X = entity == Walker ? 3.0f : 0.0f;
+        }
+        Pool.Reconcile(Entities, ActivePartitions());
+        Pool.Drive(Entities, ActivePartitions(), kFixedDt);
+    }
+
+    [[nodiscard]] Vec3d At(EntityId entity) const { return Entities.TryGet<LocalTransform>(entity)->Value.Position; }
+    [[nodiscard]] Vec3d BodyAt(EntityId entity) const
+    {
+        return Physics.GetBodyTransform(Pool.BodyOf(Entities, entity)).Position;
+    }
+
+    PhysicsWorld Physics;
+    World Entities;
+    CharacterMoverPool Pool;
+    EntityId Walker;
+    EntityId Other;
+};
+} // namespace
+
+TEST(CharacterMoverPool, OneWhoIsPlacedBySomethingElseIsInNobodysWay)
+{
+    for (const bool sits : { false, true })
+    {
+        TwoCharacters scene;
+        if (sits)
+            scene.Entities.AddComponent<CharacterMoverSuspended>(scene.Other);
+        for (int tick = 0; tick < 60; ++tick)
+            scene.Tick();
+        EXPECT_NEAR(scene.At(scene.Walker).X, sits ? 2.0f : -0.6f, 0.06f) << sits;
+        EXPECT_NEAR(scene.At(scene.Other).X, 0.0f, 0.001f) << sits;
+    }
+}
+
+// As on a client, where another player is drawn where the authority has them.
+TEST(CharacterMoverPool, OneMovedByAnotherMachineIsMetWhereThatMachineHasIt)
+{
+    TwoCharacters scene;
+    scene.Entities.SetResource(SimulationAuthority{ .Authoritative = false });
+    scene.Entities.SetResource(PredictedSimulation{ .Entity = scene.Walker });
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        const Vec3d told(2.0f, 1.42f, 0.05f * static_cast<float>(tick));
+        scene.Entities.TryGet<LocalTransform>(scene.Other)->Value.Position = told;
+        scene.Tick();
+        EXPECT_EQ(scene.At(scene.Other), told) << "this machine moves it nowhere";
+        const Vec3d overItsSkin(0.0f, CharacterController{}.SkinWidth, 0.0f);
+        EXPECT_LT(Vec3d::Distance(scene.BodyAt(scene.Other), told + overItsSkin), 0.001f);
+    }
+    EXPECT_NEAR(scene.At(scene.Walker).X, 2.0f, 0.06f) << "nobody stands where it was first";
+
+    // Sitting down and getting up there is nothing its mover is asked to do.
+    scene.Entities.AddComponent<CharacterMoverSuspended>(scene.Other);
+    scene.Tick();
+    scene.Entities.RemoveComponent<CharacterMoverSuspended>(scene.Other);
+    (void)scene.Pool.SetPosition(scene.Entities, scene.Walker, Vec3d(-1.0f, 1.42f, 0.0f));
+    scene.Entities.TryGet<LocalTransform>(scene.Other)->Value.Position = Vec3d(0.0f, 1.42f, 0.0f);
+    for (int tick = 0; tick < 60; ++tick)
+        scene.Tick();
+    EXPECT_NEAR(scene.At(scene.Walker).X, -0.6f, 0.06f) << "it is in the way again";
 }

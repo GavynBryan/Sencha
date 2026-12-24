@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ecs/Query.h>
+#include <ecs/CachedQuery.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <math/Mat.h>
@@ -95,11 +95,7 @@ public:
                  const StraddlingMeshTable* straddling = nullptr);
 
 private:
-    const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>,
-                        Read<StaticMeshComponent>,
-                        Without<WorldTransformHistory>>> CachedQuery;
-    std::optional<Query<Read<WorldTransformHistory>,
-                        Read<StaticMeshComponent>>> CachedInterpolatedQuery;
+    CachedQuery<Query<Read<WorldTransform>, Read<StaticMeshComponent>, Without<WorldTransformHistory>>> StaticMeshes;
+    CachedQuery<Query<Read<WorldTransformHistory>, Read<StaticMeshComponent>>> InterpolatedStaticMeshes;
     DisplacedInView Displaced;
 };

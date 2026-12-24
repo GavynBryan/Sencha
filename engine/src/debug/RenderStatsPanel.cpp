@@ -35,6 +35,7 @@ void DrawForwardPass(const RenderStats& stats)
 	DrawNamedValue("pipeline binds", "%u", stats.PipelineSwitches);
 	DrawNamedValue("material binds", "%u", stats.MaterialSwitches);
 	DrawFailureCount("dropped", stats.InstancesDropped);
+	DrawFailureCount("decals dropped", stats.DecalsDropped);
 	EndNamedValueTable();
 }
 
@@ -121,7 +122,9 @@ void DrawParticleRays(const RenderStats& stats)
 	DrawNamedValue("lost to no rays", "%u", stats.ParticlesDestroyedOutOfRays);
 	DrawNamedValue("contacts", "%u", stats.ParticleCollisions);
 	DrawNamedValue("contact effects", "%u", stats.ParticleContactEffects);
-	DrawNamedValue("contacts refused", "%u", stats.ParticleContactEffectsRefused);
+	DrawNamedValue("contact effects refused", "%u", stats.ParticleContactEffectsRefused);
+	DrawNamedValue("contact marks", "%u", stats.ParticleContactMarks);
+	DrawNamedValue("contact marks refused", "%u", stats.ParticleContactMarksRefused);
 	EndNamedValueTable();
 }
 

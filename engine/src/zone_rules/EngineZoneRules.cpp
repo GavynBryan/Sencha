@@ -12,6 +12,7 @@
 #include <perception/ObservationMemorySystem.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/RigidBody.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldPartitionManifest.h>
@@ -33,6 +34,9 @@ namespace
             rows[row].CapsuleRadius = capsules[row].Radius;
             rows[row].CapsuleHalfHeight = CapsuleHalfSegment(capsules[row]);
         }
+        const auto frames = chunk.TryRead<GravityFrame>();
+        for (std::size_t row = 0; row < frames.size(); ++row)
+            rows[row].CapsuleUp = UpOf(frames[row]);
     }
 
     void ClassifyCharacters(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)

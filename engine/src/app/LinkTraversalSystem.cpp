@@ -1,7 +1,6 @@
 #include <app/LinkTraversalSystem.h>
 
 #include <app/GameContexts.h>
-#include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/Logger.h>
 #include <debug/DebugLines.h>
@@ -9,6 +8,7 @@
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/CharacterRoom.h>
+#include <movement/IntentInWorld.h>
 #include <movement/LinkCrossedEvent.h>
 #include <movement/LinkTraversal.h>
 #include <movement/MovementIntent.h>
@@ -23,9 +23,9 @@
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
 #include <seat/SeatSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
-#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
 
@@ -38,8 +38,6 @@
 
 namespace
 {
-    constexpr std::string_view kDebugDrawCVar = "world.links.traversal.debug.draw";
-    constexpr std::string_view kDebugChannel = "world.links.traversal";
     const Vec4 kOverlappingColor{ 0.3f, 0.95f, 0.4f, 1.0f };
     const Vec4 kCommittedColor{ 0.95f, 0.9f, 0.3f, 1.0f };
     const Vec4 kRefusedColor{ 0.95f, 0.25f, 0.2f, 1.0f };
@@ -86,10 +84,22 @@ namespace
                                         refusals[reason]));
     }
 
-    void DescribeBodies(ConsoleResult& result, const BodiesAtApertures* bodies, const BodyCrossingStats& stats)
+    std::optional<ApertureExit> ExitOf(const ResolvedLinkEnd& entered)
+    {
+        if (entered.Link == nullptr)
+            return std::nullopt;
+        return ApertureExit{ *EndOf(*entered.Link, OtherSide(entered.Side)).Frame,
+                             MappingFrom(*entered.Link, entered.Side) };
+    }
+
+    void DescribeBodies(ConsoleResult& result, const BodiesAtApertures* bodies, const PhysicsWorld* physics,
+                        const BodyCrossingStats& stats)
     {
         if (bodies == nullptr)
             return;
+        if (physics != nullptr)
+            result.Info(std::format("{} contacts through a link, {} images at the far end of one",
+                                    physics->LinkContactCount(), physics->LinkImageCount()));
         const auto standing =
             std::ranges::count_if(bodies->Sweeps(), [](const BodySweep& sweep) { return sweep.At.has_value(); });
         result.Info(std::format("bodies: {} in an opening, {} crossed, {} stopped at a second aperture, {} put in front "
@@ -135,6 +145,12 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
     : Runtime(runtime)
     , Entities(runtime.Entities())
     , Host(std::move(services))
+    , Lines(Host.Console,
+            { .CVar = "world.links.traversal.debug.draw",
+              .Channel = "world.links.traversal",
+              .Owner = "world",
+              .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
+                      "the aperture in red while it holds the character back (world.links.traversal names why)." })
 {
     (void)EnsureLinkCrossings(Entities);
     if (Host.Movers != nullptr)
@@ -143,16 +159,6 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         Host.AtApertures->SetClosedTo(&ApertureClosedToBody);
     if (Host.Console == nullptr)
         return;
-    Host.Console->RegisterCVar({
-        .Name = std::string(kDebugDrawCVar),
-        .Owner = "world",
-        .Type = CVarType::Bool,
-        .DefaultValue = false,
-        .CurrentValue = false,
-        .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
-                "the aperture in red while it holds the character back (world.links.traversal names why).",
-        .Source = { "world" },
-    });
     (void)Host.Console->RegisterCommand({
         .Name = "world.links.traversal",
         .Owner = "world",
@@ -161,7 +167,7 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         .Callback = [this](ConsoleExecutionContext&, std::span<const std::string>) {
             ConsoleResult result = DescribeTraversal(
                 Entities, Straddlers_, Host.Movers != nullptr ? Host.Movers->LocalCollision() : nullptr);
-            DescribeBodies(result, Host.AtApertures, BodyStats_);
+            DescribeBodies(result, Host.AtApertures, Host.Physics, BodyStats_);
             return result;
         },
     });
@@ -177,26 +183,27 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
     PollLeases();
     if (Host.Movers != nullptr)
         Host.Movers->RecordSweeps(linked || !Straddlers_.empty());
-    WatchBodies();
+    WatchApertures();
     Draw();
 }
 
-void LinkTraversalSystem::WatchBodies()
+void LinkTraversalSystem::WatchApertures()
 {
-    if (Host.AtApertures == nullptr)
-        return;
     std::vector<KeyedAperture> apertures;
     if (const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>())
         ForEachLinkEnd(links->Active(), links->Waiting(), [&](const ResolvedLinkEnd& end) {
             if (end.Participation.Physics)
-                apertures.push_back({ { end.Id, end.Side }, *end.Frame });
+                apertures.push_back({ { end.Id, end.Side }, *end.Frame, ExitOf(end) });
         });
-    Host.AtApertures->Watch(std::move(apertures));
+    if (Host.Movers != nullptr)
+        Host.Movers->Watch(apertures);
+    if (Host.AtApertures != nullptr)
+        Host.AtApertures->Watch(std::move(apertures));
 }
 
 bool LinkTraversalSystem::Idle() const
 {
-    if (!Straddlers_.empty() || Drawing || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
+    if (!Straddlers_.empty() || Lines.Drawn() || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
         return false;
     if (Host.Movers == nullptr)
         return true;
@@ -254,7 +261,7 @@ void LinkTraversalSystem::CrossRecordedSweeps()
     {
         const MovementIntent* intent = std::as_const(Entities).TryGetIfRegistered<MovementIntent>(sweep.Entity);
         AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To, {},
-                            intent != nullptr ? intent->WishDir : Vec3d::Zero());
+                            intent != nullptr ? IntentInWorld(Entities, sweep.Entity, *intent).WishDir : Vec3d::Zero());
     }
     Host.Movers->ClearRecordedSweeps();
 }
@@ -405,15 +412,16 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
     const CharacterController* shape = Entities.IsRegistered<CharacterController>()
         ? std::as_const(Entities).TryGet<CharacterController>(straddler.Entity)
         : nullptr;
+    const Vec3d up = UpOf(Entities, straddler.Entity);
     const bool hasRoom = shape == nullptr || Host.Physics == nullptr
-        || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, centre, StaticCollisionSource{});
+        || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, up, centre, StaticCollisionSource{});
     if (ahead >= ApertureTolerance::PlaneSide && hasRoom)
         return;
     const Vec3d onSide = ahead >= ApertureStandOff(straddler.Frame)
         ? centre
         : MovedToApertureStandOff(straddler.Frame, centre);
     const std::optional<Vec3d> roomy = shape != nullptr
-        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
                              StaticCollisionSource{})
         : std::nullopt;
     const Vec3d clear = roomy.value_or(onSide);
@@ -508,8 +516,9 @@ void LinkTraversalSystem::RescueStranded()
         const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
         if (shape == nullptr)
             continue;
+        const Vec3d up = UpOf(Entities, straddler.Entity);
         const std::optional<Vec3d> roomy = NearestRoomInFront(
-            Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+            Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
         if (roomy)
         {
@@ -641,17 +650,10 @@ void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, En
 
 void LinkTraversalSystem::Draw()
 {
-    const bool draw = ReadCVarBool(Host.Console, kDebugDrawCVar, false);
-    if (!draw && !Drawing)
+    DebugLineList* drawn = Lines.Begin(Entities);
+    if (drawn == nullptr)
         return;
-    if (!Entities.HasResource<DebugLineChannels>())
-        Entities.AddResource<DebugLineChannels>();
-    DebugLineChannels& channels = Entities.GetResource<DebugLineChannels>();
-    DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-    lines.Clear();
-    Drawing = draw;
-    if (!draw)
-        return;
+    DebugLineList& lines = *drawn;
     for (const Straddler& straddler : Straddlers_)
     {
         const LinkCrossing* crossing = Entities.TryGet<LinkCrossing>(straddler.Entity);
@@ -662,9 +664,9 @@ void LinkTraversalSystem::Draw()
             continue;
         const ApertureFrame& frame = straddler.Frame;
         const Vec3d centre = CentreOf(Entities, straddler.Entity);
-        const float halfSegment = CapsuleHalfSegment(*shape);
-        const ApertureInterval reach = CapsuleSupportInterval(frame, centre - Vec3d::Up() * halfSegment,
-                                                              centre + Vec3d::Up() * halfSegment, shape->Radius);
+        const Vec3d halfSegment = UpOf(Entities, straddler.Entity) * CapsuleHalfSegment(*shape);
+        const ApertureInterval reach =
+            CapsuleSupportInterval(frame, centre - halfSegment, centre + halfSegment, shape->Radius);
         const float ahead = ApertureSignedDistance(frame, centre);
         const Vec4& color = crossing->Phase == CrossingPhase::Committed ? kCommittedColor : kOverlappingColor;
         lines.AddOnTop(centre + frame.Normal * (reach.Near - ahead), centre + frame.Normal * (reach.Far - ahead),

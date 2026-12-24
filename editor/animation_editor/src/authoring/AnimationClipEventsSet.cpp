@@ -6,7 +6,7 @@
 #include <assets/cook/MeshImportSettings.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetIdentity.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <core/assets/LooseFile.h>
 
 #include <algorithm>

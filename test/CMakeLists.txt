@@ -22,6 +22,11 @@ add_library(test_allocation_counter STATIC support/AllocationCounter.cpp)
 target_include_directories(test_allocation_counter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/support)
 sencha_warnings(test_allocation_counter)
 
+# In place of gtest_main: each test program gets a temp folder of its own.
+add_library(test_main STATIC support/TestMain.cpp)
+target_link_libraries(test_main PUBLIC GTest::gtest)
+sencha_warnings(test_main)
+
 file(GLOB_RECURSE CORE_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp
 )
@@ -97,7 +102,7 @@ file(GLOB_RECURSE PARTICIPANT_TEST_SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(core_tests ${CORE_TEST_SOURCES})
-target_link_libraries(core_tests PRIVATE sencha_engine app_host_arguments test_allocation_counter GTest::gtest_main)
+target_link_libraries(core_tests PRIVATE sencha_engine app_host_arguments test_allocation_counter test_main)
 # The component-codegen golden fixture is included by logical path.
 target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Committed content lives in the source tree, not beside the test binary.
@@ -107,13 +112,13 @@ target_compile_definitions(core_tests PRIVATE
     SENCHA_ENGINE_COMPONENT_INDEX="${_engine_component_index}")
 
 add_executable(math_geometry_tests ${MATH_GEOMETRY_TEST_SOURCES})
-target_link_libraries(math_geometry_tests PRIVATE sencha_engine GTest::gtest_main)
+target_link_libraries(math_geometry_tests PRIVATE sencha_engine test_main)
 
 set(SENCHA_TEST_TARGETS core_tests math_geometry_tests)
 
 if(RUNTIME_TEST_SOURCES)
     add_executable(runtime_tests ${RUNTIME_TEST_SOURCES})
-    target_link_libraries(runtime_tests PRIVATE sencha_engine sencha::testing test_allocation_counter GTest::gtest_main)
+    target_link_libraries(runtime_tests PRIVATE sencha_engine sencha::testing test_allocation_counter test_main)
     list(APPEND SENCHA_TEST_TARGETS runtime_tests)
 
     # A real loadable game module for the S2 boundary integration test. MODULE so
@@ -163,13 +168,13 @@ endif()
 
 if(ENGINE_FEATURE_TEST_SOURCES)
     add_executable(engine_feature_tests ${ENGINE_FEATURE_TEST_SOURCES})
-    target_link_libraries(engine_feature_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(engine_feature_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS engine_feature_tests)
 endif()
 
 if(ECS_TEST_SOURCES)
     add_executable(ecs_tests ${ECS_TEST_SOURCES})
-    target_link_libraries(ecs_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(ecs_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS ecs_tests)
 endif()
 
@@ -179,13 +184,13 @@ if(BRUSH_TEST_SOURCES AND TARGET level_authoring)
     # binary stays as lean as the hand-listed source set it replaced.
     add_executable(brush_tests ${BRUSH_TEST_SOURCES})
     target_include_directories(brush_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
-    target_link_libraries(brush_tests PRIVATE level_authoring GTest::gtest_main)
+    target_link_libraries(brush_tests PRIVATE level_authoring test_main)
     list(APPEND SENCHA_TEST_TARGETS brush_tests)
 endif()
 
 if(JOBS_TEST_SOURCES)
     add_executable(jobs_tests ${JOBS_TEST_SOURCES})
-    target_link_libraries(jobs_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(jobs_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS jobs_tests)
 endif()
 
@@ -193,7 +198,7 @@ endif()
 # sencha_engine, so the tests see engine physics types and never a JPH header.
 if(PHYSICS_TEST_SOURCES)
     add_executable(physics_tests ${PHYSICS_TEST_SOURCES})
-    target_link_libraries(physics_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(physics_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS physics_tests)
 endif()
 
@@ -202,7 +207,7 @@ endif()
 # backend header.
 if(NAVIGATION_TEST_SOURCES)
     add_executable(navigation_tests ${NAVIGATION_TEST_SOURCES})
-    target_link_libraries(navigation_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(navigation_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS navigation_tests)
 endif()
 
@@ -210,7 +215,7 @@ endif()
 # a real physics scene, both reached through the engine only.
 if(SPATIAL_TEST_SOURCES)
     add_executable(spatial_tests ${SPATIAL_TEST_SOURCES})
-    target_link_libraries(spatial_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(spatial_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS spatial_tests)
 endif()
 
@@ -221,7 +226,7 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
     target_include_directories(level_cook_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/templates/arena/src
         ${CMAKE_SOURCE_DIR}/templates/arena)
-    target_link_libraries(level_cook_tests PRIVATE level_authoring GTest::gtest_main)
+    target_link_libraries(level_cook_tests PRIVATE level_authoring test_main)
     # The arena template's components are compiled here, so their metadata is
     # generated here, as the module generates it for itself. The arena's
     # vocabulary is the FPS's plus the turret, so this one list cooks both
@@ -237,14 +242,18 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
         SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
     list(APPEND SENCHA_TEST_TARGETS level_cook_tests)
 
-    # The engine's own content, cooked into the artifacts a shipping build
-    # loads. Not a check -- a generator: a build with SENCHA_ENABLE_COOK off has
-    # no cooker in it, so engine/assets/.cooked is committed and this is how it
-    # is regenerated after editing the sources under engine/assets.
+    # The engine's own content and Kyusu's, cooked into the artifacts a shipping
+    # build loads. Not checks -- generators: a build with SENCHA_ENABLE_COOK off
+    # has no cooker in it, so both .cooked folders are committed and this is how
+    # one is regenerated after editing the files beside it.
     add_test(NAME CookEngineContent
         COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
     set_tests_properties(CookEngineContent PROPERTIES
         ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/engine/assets")
+    add_test(NAME CookEditorUiContent
+        COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
+    set_tests_properties(CookEditorUiContent PROPERTIES
+        ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/editor/ui")
 endif()
 
 if(FRAMEWORK_TEST_SOURCES)
@@ -261,7 +270,7 @@ if(FRAMEWORK_TEST_SOURCES)
     target_include_directories(framework_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/support
         ${CMAKE_SOURCE_DIR}/templates/horror/src)
-    target_link_libraries(framework_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(framework_tests PRIVATE sencha_engine test_main)
     # The template's shipped gameplay data lives in the source tree, so the
     # authored assets can be validated against the schemas that load them.
     target_compile_definitions(framework_tests PRIVATE SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
@@ -284,7 +293,7 @@ if(EDITOR_TEST_SOURCES AND TARGET level_authoring)
     # with their sidecars.
     target_link_libraries(editor_tests PRIVATE
         level_authoring ui_preview_authoring animation_authoring ability_authoring particle_authoring
-        material_editor data_editor ability_editor project_browser sencha::testing GTest::gtest_main)
+        material_editor data_editor ability_editor project_browser sencha::testing test_main)
     target_include_directories(editor_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_compile_definitions(editor_tests PRIVATE SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
     target_compile_definitions(editor_tests PRIVATE
@@ -360,7 +369,7 @@ endif()
 # in a fraction of a second and are the ones worth running on every change.
 if(NET_TEST_SOURCES)
     add_executable(net_tests ${NET_TEST_SOURCES})
-    target_link_libraries(net_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(net_tests PRIVATE sencha_engine test_main)
     list(APPEND SENCHA_TEST_TARGETS net_tests)
 endif()
 
@@ -377,7 +386,7 @@ if(RENDER_GOLDEN_TEST_SOURCES)
     # else. A fixture, not an example, so it lives beside the tests that use it.
     add_subdirectory(fixtures/render_host)
     add_executable(render_golden_tests ${RENDER_GOLDEN_TEST_SOURCES})
-    target_link_libraries(render_golden_tests PRIVATE sencha_engine volk::volk GTest::gtest_main)
+    target_link_libraries(render_golden_tests PRIVATE sencha_engine volk::volk test_main)
     target_include_directories(render_golden_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_compile_definitions(render_golden_tests PRIVATE
         # The bundled host, not the bare target: `app` discovers its game module
@@ -410,7 +419,7 @@ file(GLOB_RECURSE PRESENTATION_TEST_SOURCES CONFIGURE_DEPENDS
 )
 if(PRESENTATION_TEST_SOURCES)
     add_executable(presentation_tests ${PRESENTATION_TEST_SOURCES})
-    target_link_libraries(presentation_tests PRIVATE sencha_engine volk::volk GTest::gtest_main)
+    target_link_libraries(presentation_tests PRIVATE sencha_engine volk::volk test_main)
     target_include_directories(presentation_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support
                                ${CMAKE_BINARY_DIR}/engine/generated)
     list(APPEND SENCHA_TEST_TARGETS presentation_tests)
@@ -429,7 +438,7 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
     # be asked.
     add_executable(template_tests ${TEMPLATE_TEST_SOURCES}
         ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaScore.cpp)
-    target_link_libraries(template_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(template_tests PRIVATE sencha_engine test_main)
     target_compile_definitions(template_tests PRIVATE SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
     target_include_directories(template_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/templates/arena/src
@@ -499,6 +508,14 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
             RESOURCE_LOCK FpsTemplateCook
             ENVIRONMENT
                 "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/momentum.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
+        # A doorway onto a wall and one back to the floor (docs/zone/links.md, "Carrying gravity").
+        add_test(NAME CookFpsCarriedDoorwayWorld
+            COMMAND level_cook_tests --gtest_filter=CookWorld.Generate)
+        set_tests_properties(CookFpsCarriedDoorwayWorld PROPERTIES
+            FIXTURES_SETUP TemplateContent
+            RESOURCE_LOCK FpsTemplateCook
+            ENVIRONMENT
+                "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/carried_doorway.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
     endif()
     foreach(_template platformer horror)
         if(TARGET ${_template}_game)
@@ -522,7 +539,7 @@ endif()
 
 if(PARTICIPANT_TEST_SOURCES)
     add_executable(participant_tests ${PARTICIPANT_TEST_SOURCES})
-    target_link_libraries(participant_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(participant_tests PRIVATE sencha_engine test_main)
     target_compile_definitions(participant_tests PRIVATE
         SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
     list(APPEND SENCHA_TEST_TARGETS participant_tests)

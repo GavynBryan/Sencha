@@ -18,6 +18,7 @@ struct LocalCollisionKey;
 class SensorOverlaps;
 class StoragePartitionSet;
 class World;
+struct KeyedAperture;
 struct KinematicState;
 struct LocalTransform;
 struct MotionRequest;
@@ -29,6 +30,13 @@ struct CharacterSweep
     EntityId Entity{};
     Vec3d From = Vec3d::Zero();
     Vec3d To = Vec3d::Zero();
+};
+
+// How long one step of a character is.
+struct CharacterTime
+{
+    float Seconds = 0.0f; // of its own time
+    float Scale = 1.0f;   // its own seconds to one of the world's: below one it is slowed
 };
 
 // Whether the aperture refuses the character for a reason every machine works out alike,
@@ -69,10 +77,10 @@ public:
     // live tick uses rather than through an approximation of it -- two rulebooks
     // for one character is the divergence it exists to remove.
     //
-    // Safe to call repeatedly outside the physics step: characters carry no
-    // broadphase presence, so a sweep sees static geometry and nothing else.
+    // Safe to call repeatedly outside the physics step. What moves stands still
+    // between the calls, but a character still pushes it and is struck by it.
     [[nodiscard]] bool Step(World& world, EntityId entity,
-                            const MotionRequest& request, float dt,
+                            const MotionRequest& request, CharacterTime time,
                             CharacterSweep* swept = nullptr);
 
     // While on, Drive records every sweep it makes until the caller clears them;
@@ -81,6 +89,9 @@ public:
     [[nodiscard]] bool RecordsSweeps() const { return RecordingSweeps; }
     [[nodiscard]] std::span<const CharacterSweep> RecordedSweeps() const { return Sweeps; }
     void ClearRecordedSweeps() { Sweeps.clear(); }
+
+    // The apertures characters are met through from here on. None costs nothing.
+    void Watch(std::vector<KeyedAperture> apertures);
 
     // Who may fall through a floor is not the pool's to know; none set, every floor opens.
     void SetApertureClosedTo(ApertureClosedToFn closed) { ClosedTo = closed; }
@@ -121,20 +132,27 @@ private:
     bool Ready(const World& world) const;
     bool ReadyToDrive(const World& world) const;
     State& EnsureState(World& world);
+    // Before any of them moves: one that sits is in nobody's way, one that is not simulated here is met where its
+    // transform is, and each is met through the aperture it stands at.
+    void SettleBeforeMoves(World& world);
+    // The watched aperture `slot` stands at, or the one it is furthest into; null away from any.
+    [[nodiscard]] const KeyedAperture* ApertureAt(const World& world, uint32_t slot) const;
     // The one place a character is swept and its results written back. Drive
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.
     CharacterSweep Sweep(const World& world, EntityId entity, uint32_t slot, const MotionRequest& request,
-                         float dt, const Vec3d& gravity, KinematicState& kinematics, SupportState& support,
+                         CharacterTime time, float gravityStrength, KinematicState& kinematics, SupportState& support,
                          LocalTransform& transform);
     [[nodiscard]] LocalCollisionChoice ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
-                                                             const MotionRequest& request, float dt);
+                                                             const MotionRequest& request, const Vec3d& up,
+                                                             float dt);
 
     PhysicsWorld* Simulation;
     LocalCollisionSets* Sets = nullptr;
     ApertureClosedToFn ClosedTo = nullptr;
     bool RecordingSweeps = false;
     std::vector<CharacterSweep> Sweeps;
+    std::vector<KeyedAperture> Apertures;
     std::unique_ptr<State> S;
     uint64_t LastStructuralVersion = 0;
     uint64_t ReconcileCount = 0;

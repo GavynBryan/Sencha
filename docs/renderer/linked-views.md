@@ -258,7 +258,7 @@ carried camera. Under the pose budget the main view wins.
 created the first time the slot draws:
 
 - colour `kSceneColorFormat` and the presentation's depth format, stencil
-  included when it has one, opened by `MakeLinkedViewScopeDesc` in exactly the
+  included when it has one, opened by `MakeSceneViewScopeDesc` in exactly the
   scene scope's formats, so every pipeline's single `PipelineVariantSet` key
   serves both scopes;
 - `WithinFrame` lifetime: written in Offscreen, sampled by the composite in
@@ -271,9 +271,9 @@ created the first time the slot draws:
 A view draws only inside a scissor around its aperture's screen bounds
 (`ScissorForBounds`). Its scope's render area is that scissor, so the clear and
 the attachments' load and store cover only the aperture
-(`MakeLinkedViewScopeDesc`); `MakeLinkedViewPassContext` gives the passes the
-target's whole extent, for the viewport, and the scissor. Every other scope
-starts with none, so outside a linked view nothing changes.
+(`MakeSceneViewScopeDesc`); `MakeSceneViewPassContext` gives the passes the
+target's whole extent, for the viewport, and the scissor. Both are in
+`graphics/vulkan/SceneViewScope.h`, which the pictures of rooms draw through too.
 
 ## Clipping at the exit plane
 
@@ -510,9 +510,11 @@ target memory.
 Linked views record before the main view, so `LinkedViewDrawPlan::Decide` takes
 each in the order chosen and admits it against the room the slice still has
 (`ScratchRoom`: each pool's unused floor, and the shared space counted once)
-beside everything the main view will take (its view uniforms, instance stream,
-particles, mesh particles and surfaces) and everything the views drawn before it
-take. The surfaces a view draws are part of what it cannot be drawn without, since the walls
+beside what the main view cannot be drawn without (its view uniforms, instance stream
+and surfaces) and everything the views drawn before it take. The main view's particles and
+decals count only against another view's: a view gives up its own for them, but a view is never
+dropped for them, so a room covered in decals loses decals and not a link
+(`LinkedViewScratch.DecalsPastTheSliceCostNoView`). The surfaces a view draws are part of what it cannot be drawn without, since the walls
 they lie on are cut away (`LinkedViewScratch.AViewsSurfacesAreNotAmongWhatItCanBeDrawnWithout`).
 A view inside one that is dropped is dropped without reserving anything: it
 could not be shown. A view whose scratch fits then asks for its target, and only a
@@ -522,8 +524,8 @@ from the views after it, and neither do the views inside it
 No target is asked for a view the scratch cannot carry. Each view's need includes the
 worst-case padding the ring puts before its uniform block (the uniform alignment
 less the stream alignment), which it charges to the block's pool. A view that fits only
-without its optional work (particles, mesh particles) draws
-without them, counted in `particles_dropped_from_linked_views_count`; one that
+without its optional work (particles, mesh particles, decals) draws
+without them, counted in `particles_dropped_from_linked_views_count` and `decals_dropped_count`; one that
 does not fit at all is dropped. The main view's outlines and debug lines are not
 reserved: they are small and have no count at admission time. Dropping logs a warning when it
 starts, splitting the frame's drops into those past the cap, those without a target, those
@@ -567,7 +569,7 @@ is proportional to total resident content.
 
 ## Counters
 
-`RenderStats`, capture schema 17: `linked_openings_closed_count`, `linked_surfaces_missing_count`, `linked_views_requested_count`, `_drawn_count`,
+`RenderStats`: `linked_openings_closed_count`, `linked_surfaces_missing_count`, `linked_views_requested_count`, `_drawn_count`,
 `_dropped_count`, `_depth_limited_count`, `_below_area_count`,
 `linked_view_target_pixels_count`, `_drawn_pixels_count` (the scissor pixels the
 drawn views cover, the work they cost), `_target_bytes`,

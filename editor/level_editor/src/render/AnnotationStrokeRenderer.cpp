@@ -23,10 +23,14 @@ void AnnotationStrokeRenderer::DrawViewport(const FrameContext& frame, const Edi
                                             const CameraRenderData& camera)
 {
     Strokes.clear();
-    for (const std::vector<WorldSegmentRequest>* segments : { &Overlay.Segments, &Overlay.Handles.Strokes, &Overlay.Placement.Strokes })
+    for (const std::vector<WorldSegmentRequest>* segments :
+         { &Overlay.Segments, &Overlay.HearingLines, &Overlay.Placement.Strokes })
         for (const WorldSegmentRequest& segment : *segments)
             if (ShownIn(segment.Viewport, viewport))
                 Strokes.push_back({ segment.From, segment.To, segment.Color, segment.Thickness });
+    for (const HandleMarks& marks : Overlay.Handles)
+        if (marks.Viewport == viewport.Id)
+            Strokes.insert(Strokes.end(), marks.Strokes.begin(), marks.Strokes.end());
 
     if (Overlay.Readout.Active() && Overlay.Readout.Viewport == viewport.Id)
         Strokes.push_back({ *Overlay.Readout.From, *Overlay.Readout.To, EditorTheme::Readout, kReadoutWidthPx });

@@ -2,14 +2,18 @@
 
 #include <algorithm>
 
+#include <assets/cook/AssetFiles.h>
 #include <assets/cook/AssetImporter.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 
 #include <filesystem>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,22 +50,19 @@ bool AssetHotReloader::ReloadDependents(std::string_view sourceRelPath)
     // Collected before re-cooking any of them: a re-cook rewrites the index, and
     // walking a container while something else replaces it is the kind of bug
     // that only shows up when two documents share a stylesheet.
-    std::vector<std::string> dependents;
-    for (const auto& [sourcePath, entry] : index.Entries())
+    std::set<std::string> dependents;
+    for (const auto& [key, entry] : index.Entries())
     {
         const bool reads = std::any_of(entry.AdditionalSources.begin(),
                                        entry.AdditionalSources.end(),
             [&](const CookedAdditionalSource& extra) { return extra.RelPath == sourceRelPath; });
         if (reads)
-            dependents.push_back(sourcePath);
+            dependents.insert(key.Source);
     }
 
     if (dependents.empty())
         return false;
 
-    // Deterministic, so two documents sharing a stylesheet recook in the same
-    // order every time and a diff of what happened is readable.
-    std::sort(dependents.begin(), dependents.end());
     for (const std::string& dependent : dependents)
     {
         Log.Info("'{}' changed; recooking '{}' which reads it",
@@ -81,8 +82,7 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
     if (Importers.FindByExtension(relPath.extension().generic_string()) == nullptr)
     {
         const std::string virtualPath = AssetPathOf(sourceRelPath);
-        const AssetRecord* record = Registry.FindByPath(virtualPath);
-        if (record == nullptr)
+        if (!Registry.Contains(virtualPath))
         {
             // Not an asset itself, but possibly an input to one: a stylesheet a
             // UI document imports, an include a future shader pulls in. The cook
@@ -96,6 +96,9 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
                       sourceRelPath);
             return;
         }
+        (void)RegisterAssetFile(virtualPath, std::filesystem::path(AssetsRoot) / relPath, Registry, Assets.Kinds());
+        (void)RefreshContentManifest(AssetsRoot, Log);
+        const AssetRecord* record = Registry.FindByPath(virtualPath);
         Registry.NoteContentChanged(record->Path);
         if (Assets.IsResident(record->Path, record->Type))
             StageReload(*record);

@@ -41,19 +41,17 @@ bool EventPrecedes(const ContactEvent& a, const ContactEvent& b)
         < std::pair(right.FirstBody.Value, right.SecondBody.Value);
 }
 
-BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const JPH::Body& body1, const JPH::SubShapeID& part1,
-                            const JPH::Body& body2, const JPH::SubShapeID& part2, JPH::RVec3Arg point,
-                            JPH::Vec3Arg normal)
+BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const ContactParts& parts)
 {
-    const TriangleSource first = SourceOfHit(world, body1, part1);
-    const TriangleSource second = SourceOfHit(world, body2, part2);
+    const TriangleSource first = SourceOfHit(world, parts.Body1, parts.Part1);
+    const TriangleSource second = SourceOfHit(world, parts.Body2, parts.Part2);
     BodyContact contact{
         .FirstEntity = first.Entity,
         .SecondEntity = second.Entity,
-        .FirstBody = FromJph(body1.GetID()),
-        .SecondBody = FromJph(body2.GetID()),
-        .Point = FromJphR(point),
-        .Normal = FromJph(normal),
+        .FirstBody = FromJph(parts.Body1.GetID()),
+        .SecondBody = FromJph(parts.Body2.GetID()),
+        .Point = FromJphR(parts.Point),
+        .Normal = FromJph(parts.Normal),
         .FirstSurfaceKind = first.Surface.Kind,
         .SecondSurfaceKind = second.Surface.Kind,
     };
@@ -88,15 +86,9 @@ float ClosingSpeedAt(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3A
     return (body1.GetPointVelocity(point) - body2.GetPointVelocity(point)).Dot(normal);
 }
 
-struct ContactEstimate
-{
-    bool Touches = false;
-    float Impulse = 0.0f;
-};
-
 // A swept body still stands where its step began, metres short of the contact, so
 // the contact's lever arm about it is unknown: it is struck through its centre.
-ContactEstimate EstimateSweptContact(const JPH::Body& body1, const JPH::Body& body2,
+ContactStrength EstimateSweptContact(const JPH::Body& body1, const JPH::Body& body2,
                                      const JPH::ContactManifold& manifold, const JPH::ContactSettings& settings,
                                      const JPH::PhysicsSettings& physics, float stepSeconds)
 {
@@ -108,7 +100,7 @@ ContactEstimate EstimateSweptContact(const JPH::Body& body1, const JPH::Body& bo
              .Impulse = std::max(closing, 0.0f) * (1.0f + bounce) / (InverseMass(body1) + InverseMass(body2)) };
 }
 
-ContactEstimate EstimateContact(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,
+ContactStrength EstimateContact(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,
                                 const JPH::ContactSettings& settings, const JPH::PhysicsSettings& physics,
                                 float stepSeconds)
 {
@@ -129,7 +121,7 @@ ContactEstimate EstimateContact(const JPH::Body& body1, const JPH::Body& body2, 
     JPH::CollisionEstimationResult response;
     JPH::EstimateCollisionResponse(body1, body2, manifold, response, settings.mCombinedFriction,
                                    settings.mCombinedRestitution, physics.mMinVelocityForRestitution);
-    ContactEstimate estimate{ .Touches = true };
+    ContactStrength estimate{ .Touches = true };
     for (const JPH::CollisionEstimationResult::Impulse& impulse : response.mImpulses)
         estimate.Impulse += impulse.mContactImpulse;
     return estimate;
@@ -164,6 +156,11 @@ bool BodyContactListener::Reports(PhysicsBodyId body) const
 {
     const std::size_t index = ToJph(body).GetIndex();
     return index < Reporting.size() && Reporting[index] == body;
+}
+
+bool BodyContactListener::ReportsEither(const JPH::Body& body1, const JPH::Body& body2) const
+{
+    return Reports(FromJph(body1.GetID())) || Reports(FromJph(body2.GetID()));
 }
 
 bool BodyContactListener::SamePair(const PairContact& a, const PairContact& b)
@@ -205,11 +202,14 @@ JPH::ValidateResult BodyContactListener::OnContactValidate(const JPH::Body& body
     const JPH::RVec3 point = baseOffset + 0.5f * (result.mContactPointOn1 + result.mContactPointOn2);
     if (atAnOpening && World.PairFilters.AreApartAt(FromJph(body1.GetID()), FromJph(body2.GetID()), FromJphR(point)))
         return JPH::ValidateResult::RejectContact;
-    if (!Predicate)
-        return JPH::ValidateResult::AcceptContact;
-    const BodyContact contact = MakeBodyContact(World, body1, result.mSubShapeID1, body2, result.mSubShapeID2, point,
-                                                result.mPenetrationAxis.Normalized());
-    return Predicate(contact) ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
+    const bool allowed = Allows({ body1, result.mSubShapeID1, body2, result.mSubShapeID2, point,
+                                  result.mPenetrationAxis.Normalized() });
+    return allowed ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
+}
+
+bool BodyContactListener::Allows(const ContactParts& parts) const
+{
+    return !Predicate || Predicate(MakeBodyContact(World, parts));
 }
 
 void BodyContactListener::OnContactAdded(const JPH::Body& body1, const JPH::Body& body2,
@@ -229,19 +229,23 @@ void BodyContactListener::OnContactPersisted(const JPH::Body& body1, const JPH::
 void BodyContactListener::Gather(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,
                                  const JPH::ContactSettings& settings)
 {
-    if (settings.mIsSensor || (!Reports(FromJph(body1.GetID())) && !Reports(FromJph(body2.GetID()))))
+    if (settings.mIsSensor || !ReportsEither(body1, body2))
         return;
-    const ContactEstimate estimate =
-        EstimateContact(body1, body2, manifold, settings, World.System.GetPhysicsSettings(), StepSeconds);
-    const std::uint32_t id1 = FromJph(body1.GetID()).Value;
-    const std::uint32_t id2 = FromJph(body2.GetID()).Value;
+    const ContactParts parts{ body1, manifold.mSubShapeID1, body2, manifold.mSubShapeID2, CentreOf(manifold),
+                              manifold.mWorldSpaceNormal };
+    Record(parts, EstimateContact(body1, body2, manifold, settings, World.System.GetPhysicsSettings(), StepSeconds));
+}
+
+void BodyContactListener::Record(const ContactParts& parts, const ContactStrength& strength)
+{
+    const std::uint32_t id1 = FromJph(parts.Body1.GetID()).Value;
+    const std::uint32_t id2 = FromJph(parts.Body2.GetID()).Value;
     Seen.push_back(PairContact{
         .LowerBody = PhysicsBodyId{ std::min(id1, id2) },
         .HigherBody = PhysicsBodyId{ std::max(id1, id2) },
-        .Contact = MakeBodyContact(World, body1, manifold.mSubShapeID1, body2, manifold.mSubShapeID2,
-                                   CentreOf(manifold), manifold.mWorldSpaceNormal),
-        .EstimatedImpulse = estimate.Impulse,
-        .Touches = estimate.Touches,
+        .Contact = MakeBodyContact(World, parts),
+        .Impulse = strength.Impulse,
+        .Touches = strength.Touches,
     });
 }
 
@@ -252,7 +256,7 @@ void BodyContactListener::KeepStrongestOfEachPair()
             return PairPrecedes(a, b);
         if (a.Touches != b.Touches)
             return a.Touches;
-        if (const auto impulse = std::strong_order(a.EstimatedImpulse, b.EstimatedImpulse); impulse != 0)
+        if (const auto impulse = std::strong_order(a.Impulse, b.Impulse); impulse != 0)
             return impulse > 0;
         return Order(a.Contact.Point, b.Contact.Point) < 0;
     });
@@ -284,7 +288,7 @@ void BodyContactListener::EndStep()
             ++next;
         else if (!seen.Touches)
             continue;
-        publish(seen, wasTouching ? ContactTransition::Persisted : ContactTransition::Began, seen.EstimatedImpulse);
+        publish(seen, wasTouching ? ContactTransition::Persisted : ContactTransition::Began, seen.Impulse);
         NextTouching.push_back(seen);
     }
     while (next < Touching.size())

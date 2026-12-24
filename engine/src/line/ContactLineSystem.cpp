@@ -16,6 +16,7 @@
 #include <logic/ResponsesSystem.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <net/NetSpawnPrefab.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
@@ -24,6 +25,7 @@
 #include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/PresentationPose.h>
@@ -313,16 +315,6 @@ const WorldTransform* StrikablePose(const World& world, const ContactLine& autho
             return nullptr;
     return world.TryGet<WorldTransform>(target);
 }
-
-// A capsule's long axis is +Y: a turn from there onto the line.
-Quatf CapsuleAlong(const Vec3d& direction)
-{
-    const Vec3d up = Vec3d::Up();
-    const Vec3d axis = up.Cross(direction);
-    const float cosine = std::clamp(up.Dot(direction), -1.0f, 1.0f);
-    return axis.SqrMagnitude() > 1.0e-8f ? Quatf::FromAxisAngle(axis.Normalized(), std::acos(cosine))
-                                         : Quatf::Identity();
-}
 } // namespace
 
 void ContactLineSystem::Leash(EntityId line)
@@ -455,11 +447,12 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
     if (!Entities->IsRegistered<CharacterMoverLink>())
         return true;
 
+    const Vec3d up = UpOf(*Entities, state.Instigator);
     const std::array<EntityId, 1> ignored{ state.Instigator };
     const PhysicsQueryFilter touching{ .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = true };
     PhysicsQueries(*Host.Physics)
         .OverlapShape(CollisionShape::MakeCapsule(authored.Radius, std::max(reach * 0.5f, 0.001f)),
-                      root + direction * (reach * 0.5f), CapsuleAlong(direction), Overlaps, touching);
+                      root + direction * (reach * 0.5f), ShortestTurnFromUp(direction), Overlaps, touching);
     for (const EntityId target : Overlaps)
     {
         const WorldTransform* pose = StrikablePose(*Entities, authored, target);
@@ -469,7 +462,7 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
         const Vec3d point = root + direction * along;
         const Vec3d away = pose->Value.Position - point;
         Strike(line, state, authored.Kind, target, point,
-               away.SqrMagnitude() > 1.0e-6f ? away.Normalized() : direction.Cross(Vec3d::Up()).Normalized(), now);
+               away.SqrMagnitude() > 1.0e-6f ? away.Normalized() : direction.Cross(up).Normalized(), now);
     }
     return true;
 }
@@ -530,7 +523,7 @@ void ContactLineSystem::Remove(EntityId line, std::uint64_t tick)
 Vec3d ContactLineRoot(const World& world, const ContactLineState& state)
 {
     const Aim aim = AimOf(world, state.Instigator);
-    const Vec3d level = aim.Direction.Cross(Vec3d::Up());
+    const Vec3d level = aim.Direction.Cross(UpOf(world, state.Instigator));
     if (state.Offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
         return aim.Origin;
     const Vec3d right = level.Normalized();

@@ -33,7 +33,7 @@ neither reviewer confirmed.
 14. A designer who disagrees with the engine can overrule it, and can ask "why can I not
     hear this?" and be shown the answer.
 
-## What exists
+## What existed before stage 1
 
 - `AudioService` plays clips on named buses with volume, mute and voice limits. `Pan` is
   stored and never applied. There is no position, distance, pitch, filter or effect.
@@ -152,14 +152,17 @@ loading of zones.
 Kyusu has no authored rooms, so the bake works from geometry:
 
 1. Divide the zone's air into small cells (0.4 m *est.*). Two neighbouring cells join
-   only if the segment between them is clear in `BakeBvh`, so a wall thinner than a cell
+   only if the segment between them is clear in `TriangleBvh`, so a wall thinner than a cell
    still separates.
 2. Group cells into nodes that can broadly see each other. Where two nodes meet is an
    **opening** with a size and a place.
-3. For each node, trace rays to learn how long sound rings, how dull the ringing is, and
-   whether there is a distinct echo and how late it arrives.
-4. Keep the cells in a compact form, so a position finds its node, and a straight line
+3. Keep the cells in a compact form, so a position finds its node, and a straight line
    can be asked how much wall it passes through and of what.
+
+How long a place rings, how dull and with what echo was to be baked for each node too. As built it is measured
+from the same surfaces as the listener walks ([ringing.md](../audio/ringing.md)). An echo's delay changes with every
+step along a corridor, so one baked for a node is wrong nearly everywhere in it, and a baked room that lies in two
+zones would ring as if open where they meet. It takes 0.09 ms a frame, and only while walking.
 
 It follows the probe bake: same cook graph step pattern, same neighbour handling at zone
 edges, same serial and parallel equality.
@@ -207,7 +210,8 @@ It is separate from `NavigationGeometry`: a curtain stops sound and not a charac
 low barricade the reverse. Both follow the same opt-in pattern.
 
 Rays against the physics world take any collider, where the pure shape test takes only
-boxes, spheres and capsules. A door built from brushes is therefore measured too.
+boxes, spheres and capsules, so a door with a mesh for a collider is measured too. Brushes
+never move: they are all cooked into the level, and a door is an entity.
 
 Limit, stated in the docs: a blocker in open space, touching no opening, muffles nothing.
 
@@ -242,7 +246,9 @@ rule, so the values Loss Function has stand.
 
 - `acoustic.materials`: per surface tag, how much it absorbs and how much it stops.
 - `AcousticVolume`: a box, with priority, that overrides ringing and echo inside it and
-  adds or removes loss across its edge.
+  adds or removes loss across its edge. Built as two components, `AcousticRoom` and `AcousticEdge`, on a sensor
+  collider: each is there or not, so neither needs a switch for the half it does not use, and Kyusu already draws
+  brushes and colliders that are sensors.
 - `SoundBlocker` on anything that moves.
 
 Kyusu answers two questions with the existing debug lines:
@@ -262,10 +268,11 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | Sounds mixed at once | 64 | the lowest priority goes silent, then the quietest; it keeps its place in time, and returns if room appears. Built |
 | Sounds tracked | the sum of the buses' limits | a full bus refuses, or replaces the oldest of its least important |
 | Music decoded ahead | 4 s, 2 tracks. Built | a short fade to silence, then resumes |
+| Sounds asked again what is in their way | 16 a frame. Built | the rest go by their last answer, and are asked next |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
-| Reach of one listener walk | 150 m or 2,048 nodes | beyond it, only the straight line counts |
-| Enemy hearing walks | 16 a tick | the rest use straight-line distance, and the scan reports `Partial` |
-| Openings measured again | 32 a tick | the rest wait for the next tick, in entity order |
+| Reach of one listener walk | 150 m or 1,024 nodes. Built | beyond it, only the straight line counts |
+| Enemy hearing | 8 walks and 128 questions a tick, the loudest sounds first. Built | the rest use straight-line distance, and the scan reports `Partial` |
+| Openings measured again | 32 a tick, 4 the first time. Built | the rest wait for the next tick, longest waiting first |
 
 ## Stages
 
@@ -286,7 +293,7 @@ One pull request each. Each is tested without a window or a sound device.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
 6. Bus tree, category sliders, silence when unfocused, `mix.state` and speech over music. Built in two parts.
-7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled, not yet distorted, which needs the bus effect of stage 16.
+7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled there, and wavering since stage 16.
 
 **Music**
 
@@ -302,14 +309,27 @@ One pull request each. Each is tested without a window or a sound device.
 
 **Sound knows the level**
 
-12. The bake: nodes, openings, wall loss. Kyusu draws them.
-13. `AcousticQuery` within and across zones, and "Why can I not hear this?".
-14. The player hears it: muffled through walls, arriving by doorways.
-15. `SoundBlocker`.
-16. Ringing and hallway echo, as the one effect a bus may have.
-17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
-18. Through portals ("Sight and hearing through a link", the hearing half).
-19. Enemies hear through the same query.
+12. The bake: nodes, openings, wall loss. Kyusu draws them. Built ([acoustic-bake.md](../audio/acoustic-bake.md)).
+    Cells are large in open air and small at surfaces, so a zone can be kilometres across.
+13. `AcousticQuery` within and across zones ([acoustic-query.md](../audio/acoustic-query.md)), and then "Why
+    can I not hear this?". Built: Kyusu's **Listen From Here** answers the second.
+14. The player hears it: muffled through walls, arriving by doorways. Built
+    ([sound-definitions.md](../audio/sound-definitions.md), "Behind walls").
+15. `SoundBlocker` ([doors-and-curtains.md](../audio/doors-and-curtains.md)). Built. A door that moves every tick
+    would keep others waiting for ever in entity order, so the longest waiting goes first. The bake found openings
+    only at the ends of a long passage, so the cook now makes one wherever a flat blocker is placed.
+16. Ringing and hallway echo, as the one effect a bus may have, in two parts. Ringing and echo: built
+    ([ringing.md](../audio/ringing.md)). Then a `waver` in the pitch of what is under water
+    ([mix-states.md](../audio/mix-states.md)), which is how requirement 4's distortion is met. Built.
+17. `acoustic.materials` ([acoustic-materials.md](../audio/acoustic-materials.md)): built. Then acoustic volumes
+    ([acoustic-volumes.md](../audio/acoustic-volumes.md)): built. Then hearing from the viewport: built, for
+    placed sources. A definition by itself is heard by giving it to a placed source.
+18. Through portals ("Sight and hearing through a link", the hearing half). Built: a world link
+    is one more opening of the walk, whose far side is moved.
+19. Enemies hear through the same query ([perception.md](perception.md), "What is in the way"), and Kyusu says how far a
+    sound has to carry for a given enemy to hear it. Built. It was to be 16 walks a tick. Asking for each ear turned out
+    to cost more than the walks, so that has a limit too, and there are 8 walks. They bound how many, not how
+    long: [perception.md](perception.md) has the times.
 
 Stages 9 to 11 do not wait for 8, and 12 does not wait for 9 except for surface tags,
 where it treats everything as one material until they exist.
@@ -374,7 +394,7 @@ Entries go in `docs/deferred.md` when the stage beside them lands.
 
 - **Hallway echo.** The second reviewer would start with ringing alone and add a distinct
   echo later. The owner asked for hallway echo by name, and ringing alone does not make
-  one, so stage 16 bakes a single echo time and strength.
+  one, so stage 16 has a single echo as well.
 - **Measuring a door.** The second reviewer would accept only simple shapes. Rays against
   the physics world cost more while a door moves and work for doors built from brushes.
 - **The straight line through a shut door.** The second reviewer's rule counts wall only.
@@ -386,5 +406,4 @@ Entries go in `docs/deferred.md` when the stage beside them lands.
 - Cost of the query and the bake on the target machine. The mixer alone, outside the engine,
   took 0.95 ms of every 10.67 ms for 64 filtered stereo voices on the development machine.
 - How many nodes a real level gives, and whether 0.4 m cells are right.
-- That a moving brush body answers the ray grid. Stage 15's first test.
 - How much a compressed track weighs for the music this game will have.

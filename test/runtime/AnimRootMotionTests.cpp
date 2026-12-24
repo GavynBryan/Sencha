@@ -3,6 +3,7 @@
 // and a replayed tick is carried as the authority carried it.
 
 #include "AnimRigFixture.h"
+#include "../support/TurnedUps.h"
 
 #include <abilities/AbilityKit.h>
 #include <anim/AnimPoseSystem.h>
@@ -31,6 +32,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
@@ -74,13 +76,13 @@ namespace
                                        .Values = { 0.0f, 0.0f, 0.0f, 0.0f, -3.0f, 0.0f } };
         }
 
-        explicit RootMotionFixture(bool wall, bool presentsPose = false, AnimationRootCurve dash = Straight())
+        explicit RootMotionFixture(bool wall, bool machineDraws = false, AnimationRootCurve dash = Straight())
             : AnimRigFixture({ "Anim.Idle", "anim.intent.dash" })
         {
             ComponentRegistrar registrar(Entities);
             RegisterEngineComponents(registrar);
             RegisterMovement(Entities);
-            if (presentsPose)
+            if (machineDraws)
                 Poser = std::make_unique<AnimPoseSystem>(nullptr);
 
             BodyDesc floor;
@@ -141,7 +143,7 @@ namespace
             Entities.AddComponent<CharacterMovement>(
                 Character, CharacterMovement{ .Mode = Entities.GetResource<LocomotionModeRegistry>().FreeMode() });
             Entities.AddComponent(Character, AnimRig{ Rig });
-            Entities.AddComponent(Character, AnimPoseConsumer{});
+            Entities.AddComponent(Character, AnimDrawnPoseConsumer{});
             Entities.AddComponent(Character, AnimDecisionLog{});
             Movers.Reconcile(Entities, Partitions());
         }
@@ -305,8 +307,8 @@ TEST(AnimRootMotion, AStrippedPoseDoesNotDoubleApply)
         const AnimPosePool::Slot* pose = carried.Entities.GetResource<AnimPosePool>().Find(
             carried.Entities.TryGet<AnimPoseState>(carried.Character)->Slot, carried.Character);
         ASSERT_NE(pose, nullptr);
-        ASSERT_TRUE(pose->HasCurrent);
-        EXPECT_NEAR(pose->Current[0].Position.Z, 0.0f, 1e-5f) << "tick " << tick;
+        ASSERT_TRUE(pose->Simulated.HasCurrent);
+        EXPECT_NEAR(pose->Simulated.Current[0].Position.Z, 0.0f, 1e-5f) << "tick " << tick;
     }
     EXPECT_NEAR(carried.Position().Z, -3.0f, 0.05f);
 }
@@ -407,7 +409,7 @@ TEST(AnimRootMotion, TheScheduledPipelineCarriesTheCharacter)
     EngineSchedule schedule;
     RegisterAbilityKitSystems(schedule);
     RegisterMovementSystems(schedule, assets);
-    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .PresentsPose = false });
+    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .MachineDraws = false });
     schedule.Init();
 
     const auto run = [&](AnimTick tick) {
@@ -452,7 +454,7 @@ TEST(AnimRootMotion, APredictedCharacterIsAnimatedAndCarriedOnItsCommandTimeline
     EngineSchedule schedule;
     RegisterAbilityKitSystems(schedule);
     RegisterMovementSystems(schedule, assets);
-    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .PresentsPose = false });
+    RegisterAnimationSystems(schedule, nullptr, AnimationHost{ .MachineDraws = false });
     schedule.Init();
     const auto run = [&](std::uint64_t local) {
         FixedLogicContext context{
@@ -639,4 +641,30 @@ TEST(AnimRootMotion, AHastenedCharacterTurnsAsFarAsTheCurve)
                               .TryGet<LocalTransform>(hastened.Character)
                               ->Value.Rotation.RotateVector(Vec3d{ 0.0f, 0.0f, -1.0f });
     EXPECT_NEAR(forward.X, -1.0f, 1e-3f) << "a quarter turn, not two";
+}
+
+// The clip's travel lies across the ground of whoever it carries, and its turn is about their up.
+TEST(AnimRootMotion, OnAWallTheTravelLiesAlongTheWallAsItDoesAlongTheFloor)
+{
+    RootMotionFixture carried(false);
+    carried.StepTo(30);
+    ASSERT_TRUE(carried.Dash().Accepted());
+    carried.StepTo(40);
+    const auto sampled = [&] {
+        RootMotionSample sample;
+        EXPECT_TRUE(SampleAnimRootMotion(carried.Entities, carried.Character, 45, AnimRigFixture::kTick, sample));
+        return sample;
+    };
+    const RootMotionSample floor = sampled();
+    ASSERT_GT(floor.PlanarVelocity.Magnitude(), 1.0f);
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        SCOPED_TRACE(turn.Name);
+        ASSERT_TRUE(SetGravityAndTurnBody(carried.Entities, carried.Character, turn.Rotation, { "test" }));
+        const RootMotionSample wall = sampled();
+        const GravityFrame frame = GravityFrameOf(carried.Entities, carried.Character);
+        EXPECT_LT((wall.PlanarVelocity - FrameToWorld(frame, floor.PlanarVelocity)).Magnitude(), 1.0e-4f);
+        EXPECT_NEAR(wall.PlanarVelocity.Dot(UpOf(frame)), 0.0f, 1.0e-4f);
+        EXPECT_EQ(wall.TurnRadians, floor.TurnRadians);
+    }
 }

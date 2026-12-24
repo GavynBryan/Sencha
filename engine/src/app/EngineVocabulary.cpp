@@ -5,6 +5,7 @@
 #include <abilities/AbilityVerbs.h>
 #include <anim/AnimRequestVerbs.h>
 #include <attach/AttachmentVerbs.h>
+#include <attributes/AttributeQueries.h>
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
@@ -36,9 +37,13 @@
 #include <physics/PhysicsAuthoredQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileVerbs.h>
+#include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
+#include <logic/AttributeCrossed.h>
 #include <world/EntityDestruction.h>
+#include <world/GravityQueries.h>
+#include <world/GravityVerbs.h>
 
 
 bool InstallEngineVocabulary(World& world)
@@ -83,11 +88,16 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);
+    DeclareAttributeCrossedEvent(eventScope);
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
     DeclareAuthoredApi<DecisionQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<PawnOperations>(&scope, nullptr);
+    DeclareAuthoredApi<GravityOperations>(&scope, nullptr);
+    DeclareAuthoredApi<GravityQueries>(nullptr, &queryScope);
+    DeclareAuthoredApi<AttributeQueries>(nullptr, &queryScope);
+    DeclareAuthoredApi<DecalMarkOperations>(&scope, nullptr);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
     const bool perceptionDeclared = InstallPerceptionVocabulary(world);

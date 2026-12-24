@@ -23,7 +23,6 @@
 #include "viewport/GridSettings.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/Picking.h"
-#include "viewport/ViewportProjection.h"
 
 #include <SDL3/SDL_keycode.h>
 
@@ -515,7 +514,7 @@ InputConsumed BrushTool::PlaceCorner(ToolContext& ctx, EditorViewport& viewport,
     const std::optional<Vec3d> corner = ctx.Picking.ProjectPointToPlane(viewport, pos, CornerPlane->Plane);
     if (!corner.has_value())
         return InputConsumed::Yes;
-    const std::optional<ProjectedPoint> first = ViewportProjection(viewport).WorldToPixel(Corners.front());
+    const std::optional<ProjectedPoint> first = viewport.Projection().WorldToPixel(Corners.front());
     if (Corners.size() >= 3 && first.has_value() && Vec2d::Distance(first->Pixel, pos) <= kCloseOutlinePixels)
     {
         CloseOutline(ctx);

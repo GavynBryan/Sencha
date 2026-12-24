@@ -7,6 +7,7 @@
 #include <render/TextureHandle.h>
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -72,6 +73,8 @@ public:
 
     [[nodiscard]] const Material* Get(MaterialHandle handle) const;
     [[nodiscard]] std::string_view GetName(MaterialHandle handle) const;
+    // The loaded textures it keeps, in no order that names its slots. Valid until it is reloaded or let go.
+    [[nodiscard]] std::span<const TextureCacheHandle> TexturesHeldBy(MaterialHandle handle) const;
 
     void UseShaders(const MaterialShaderCatalog& shaders) { ShaderTypes = &shaders; }
     [[nodiscard]] bool ResolvesShaders() const { return ShaderTypes != nullptr; }

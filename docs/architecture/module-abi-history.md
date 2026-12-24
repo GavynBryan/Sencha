@@ -3729,3 +3729,522 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 `DecalBox`, `DecalGeometry`) and `math/geometry/3d/ConvexPolygonClip.h`, the polygon clip under `ClipConvexPolygon` for
 any type of corner. Gone, with no replacement: `render/TextureProjectionPolicy.h`. No save, wire, scene or cooked format
 changes.
+
+## v193
+
+**A zone's acoustics are cooked and loaded with it.** `AssetType::Acoustics` and the `.sacoustic` file are new, and
+`SmapSidecars` and `StagedSidecars` gain `Acoustics`. New headers: `spatial/acoustic/` (`AcousticZone.h`, `AcousticCells.h`,
+`SolidSpans.h`, `AcousticZoneFile.h`, and `ZoneAcoustics.h`, whose `AcousticZones` is a World resource),
+`assets/cook/AcousticBake.h`, `core/containers/UnionFind.h`, `jobs/ForEachIndex.h`, `math/IsFinite.h` and
+`math/geometry/3d/Triangle3d.h`. `BakeBvh` is `TriangleBvh` (`math/spatial/TriangleBvh.h`) and `BakeTriangle` is
+`Triangle3d`; the tree gains `AppendCrossings`, `DistanceToNearest`, `AirSegmentOccluded` and `Triangles`. `ProbeHaloZone`
+gains `Solids`, `GrownBy` joins `AabbDistance.h`, and `FindTags` resolves a list of tag names. The cooked `.smap` is version 6:
+recook levels. `CookedCacheIndex` keeps an entry for each target of a source: `Find` takes the target, `OfSource` gives
+them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format changes.
+
+## v194
+
+**A material can be a decal.** `MaterialAlphaMode` gains `Decal` and `ShaderPassId` gains `ForwardDecal`; `CastsShadow` in
+`render/Material.h` answers for both a material's flag and its mode. `StaticMeshComponent` gains `DecalOrder` and grows.
+`RenderQueueItem` gains `DecalOrder` and `DrawWith`, which sets its material, pass and pipeline together. `RenderQueue::Add`
+takes the place of `AddOpaque` and `AddTransparent` and puts an item in its list by its pass, and `Sort` takes the place of
+`SortOpaque`; the queue gains `Decals` and `ClearDecals`, and `SortedOpaque` and `SortedDecals` take the place of
+`OpaqueOrder` and `OpaqueRuns`: each answers a `SortedMeshLayer`, a layer's `MeshLayer`, items, order and runs together.
+`MeshForwardPass::DrawOpaqueThenDecals` takes a view's queues in place of `DrawOpaque`, which took one, and `Draw` takes
+several too. `kTransparentPipelineCount` and `TransparentPipelineIndex` are
+`kOverOpaquePipelineCount` and `OverOpaquePipelineIndex`. `OverlayDepthBias` is in
+`graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
+`RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
+`render/ViewScratchNeeds.h` is new and holds `ScratchNeedsOf`, which was in `LinkedViewRenderFeature.h`, `BlendedScratchNeed`
+and `DecalsThatFit`; `MeshLayerPipelineState`, `MaterialComposite` and `CompositeOf` are new in
+`render/pass/MeshForwardPass.h`. The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a
+value for each way a colour meets what is under it. A material shader that writes through `MeshOutput` must be compiled
+again: its glow is scaled by alpha when its material is a decal.
+A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
+`decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.
+
+## v195
+
+**Each character stores which way is down for it, and nothing falls by it yet.** `GravityFrame` (`world/GravityFrame.h`)
+is new, in `WorldComponents` and among what `CharacterMovement` owes, so every character grows by 16 bytes. With it come
+`GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`, `SameFrameBytes`,
+`Gravity::Down`,
+`MakeGravityFrameSerializer`, and the query `entity.gravity` (`world/GravityQueries.h`, `EngineVocabularyBindings::BindGravity`).
+It is replicated and predicted, so `kNetProtocolVersion` is 21 and the replication table hash moves.
+An entity record also says which components it introduces, and leaves out their runs at the default:
+`ReplicationIntroduces`, `ReplicationStageDefaults` and `ReplicationSnapRunsToWire` are new, `ReplicatedComponent::WireDefault`
+and `ReplicatedList::ElementDefault` are snapped to the wire's precision and mixed into the table hash, and `ReplicationSnapshotWire` gains `IntroducesBits`,
+`SeesOwnerFieldsBits` and `ComponentIntroducedBits`.
+`ReplicationInterpolation` stages it with the pose and the serial, together as `PoseCompanions`: a `PresentedPose` holds
+them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativeCompanions` take the place of
+`InterceptsSerial`, `CommitSerial` and `TryAuthoritativeSerial`. A replicated float that is not finite refuses its snapshot, so the authority does not publish the component it is in:
+`ReplicationSnapToWire` answers whether every float was finite, and `ReplicationChangeStore::NotFinite` and
+`ReplicationRuntime::ReportNotFinite` are new. A default that is not finite is `ReplicationLayoutError::NotFiniteDefault`. A save or a scene
+without it reads as the world's gravity.
+
+## v196
+
+**Attributes have limits and thresholds, and settle once a tick.** `AttributeRegistry` gains `AttributeBounds`,
+`SetBounds`, `Bounds`, `BoundOrder`, `BoundsAnother`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and
+`AttributeDef` gains `Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and
+`Thresholds`, read from the optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and
+`DeclareAttributeLimits` is the second pass after `DeclareAttributes`. `ClampAttributeSet` is new in
+`attributes/AttributeResolve.h`, and the clamps now hold Base as well as Current within range and bounds. New:
+`effects/AttributeSettle.h` (`AttributeCrossing`, `SettleAttributes`, `RetryAttributeCrossing`),
+`logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and `RefusedNanAttributeWrites` in
+`effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the authority only, and
+`EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
+resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol is
+unchanged.
+
+## v197
+
+**A loaded mesh keeps its triangles in main memory.** New: `assets/static_mesh/MeshTriangles.h` (`MeshTriangles`,
+`CopiedTriangles`, `FacingPointQuery`, `FacingPoint`), `math/spatial/BoundsTree.h`, the tree that was inside `TriangleBvh`,
+and `render/static_mesh/StaticMeshCVars.h`. `StaticMeshCache` gains `Triangles`, `ReloadCount` and
+`SetMaxKeptTriangleBytes`, and changes size with `StaticMeshEntry`; `CreateFromData` and `Adopt` take the triangles to
+keep, none unless given, and `ReloadInPlace` takes them always. `StaticMeshAssetLoader` stages a `StagedStaticMesh` in
+place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, and `CentroidOf` and `FacesDirection` join
+`math/geometry/3d/Triangle3d.h`.
+
+`MeshInstanceData` moves from `render/pass/MeshForwardPass.h` to `render/MeshInstanceData.h`, and `MeshViewUniforms` with
+its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUniforms.h` is
+`graphics/vulkan/MeshViewUpload.h`. No save, wire, scene or cooked format changes.
+
+## v198
+
+**A character knows the friction of what it stands on.** `SupportState` and `CharacterSupportResult` gain
+`SurfaceFriction`, `MovementLayerCondition` and `BoundMovementLayerCondition` gain `SurfaceFrictionAtMost`, and
+`MovementResolveContext` gains `SurfaceFriction`. It is replicated to the character's owner, so `kNetProtocolVersion` is
+22 and the replication table hash moves. A `movement.profile` layer may say `surface_friction_at_most`, which an older
+engine refuses to load. No save, scene or cooked format changes.
+
+## v199
+
+**The cook's two mesh steps can be called on their own.** `AppendMeshSection` joins `assets/static_mesh/MeshGeometry.h`,
+and `WeldIdenticalVertices` joins `assets/cook/MeshCook.h`. Nothing that was there changes, and no save, wire, scene or
+cooked format does.
+
+## v200
+
+**The acoustics of attached zones can be asked how sound gets about.** `AcousticQuery`, `AcousticWalk` and `AcousticWay`
+join `spatial/acoustic/`. `LoadedAcousticZone` gains `Ways` and `Joins`. `AcousticZones` can no longer be copied or moved,
+its `Put` takes the zone's docks and so does `AttachZoneAcoustics`, and it gains `All` and `Version`. `AcousticZone.h`
+gains `FindNearestAir`, and `ApertureFrame.h` gains `AperturePoint`, `NearestPointInAperture` and `ApertureFromBehind`. No
+save, wire, scene or cooked format changes.
+
+**What is in the way of a sound muffles it.** `AudioService::SetGainPanAndPitch` becomes `Set`, which takes a
+`VoiceSettings`, now in `audio/AudioVoice.h`, and `PlayParams` gains `LowPassHz`. `SoundPlayer` changes size, and its
+`IsInReach` is also false for a sound too well shut off to hear. `spatial/acoustic/AcousticQuery.h` gains
+`DirectionHeard`, and `MixArrivals` weighs an arrival from within a metre less in `Toward`. No save, wire, scene or
+cooked format changes.
+
+## v201
+
+**A character stands, falls and walks along its own up.** `GravityOf(world)` is `WorldGravityOf(world)`, and `GravityOf`
+takes an entity. `LocomotionStepInput` holds `Intent` by value, its wish rotated out of the character's gravity frame
+into world space (`movement/IntentInWorld.h`), and `Fall` is the character's own, so a mode's step compiles and reads as
+it did; `MovementIntent::WishDir` itself is in the frame. `LocomotionOutput::UpAxis` and `MotionRequest::UpAxis` are zero
+until set: a mode that says no up gets the character's own, and one of another length is made unit (`RunLocomotionStep`,
+`UnitUpOr`). New: `UpOf` and `UnitRotationOf` in `world/GravityFrame.h`, `ShortestTurnFromUp` and `CapsuleReachAlong` in
+headers of their names under `math/geometry/3d/`, `CharacterMoverConfig::Up` and `CharacterMover::StandAlong`.
+`CharacterHasRoomAt` takes the capsule's up before its centre. `ZoneCrossingRow` and `DockCrossingOptions` gain
+`CapsuleUp`, and `WorldPartitionRuntime::SetFocusCapsule` takes an up. `SetGravityFrame` takes a `GravityFrameCause`, kept
+in `world/GravityFrameChanges.h`; the verb `entity.gravity.set` (`world/GravityVerbs.h`) and the cvar `gravity.debug.draw`
+(`debug/GravityFrameLines.h`) are new, `EntityGravityAnswer` gains `Changed`, and `EngineVocabularyBindings::BindGravity`
+takes the verb dispatcher. `DebugLineDrawing` (`debug/DebugLineDrawing.h`) is new, held by `ResolvedLinksSystem` and
+`LinkTraversalSystem`. No save, wire or cooked format changes.
+
+## v202
+
+**What stands in a doorway muffles it.** New: the `SoundBlocker` component (`spatial/acoustic/SoundBlocker.h`, scene
+chunk `SBLK`), `SoundBlockerSystem`, `MeasureBlockers` and `ecs/EntityOrderedMerge.h`. `AcousticLoss` moves to a header of
+its own. `AcousticWay` gains `Rectangle` and `BlockedLoss`, `WaysWithin` numbers rectangles from what it is given,
+`AcousticZones` gains `Block`, `BlockedRectangles` and `BlockingVersion`, and `AcousticTurn` gains `Rectangle`. `PhysicsQueries`
+gains `RaycastBody`. No save, wire or cooked format changes, and a scene without a `SoundBlocker` is written as before.
+
+## v203
+
+**A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
+read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
+are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in
+`world/LevelReference.h`. `LoadedLevel` changes size: it holds a world scene's light probes, which load now. `ZoneProbeResidency`
+is `PartitionProbeResidency`, and `ProbeVolumeSet::AddVolumes` returns nothing: a volume that finds no slot waits. The cooked
+manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
+`.sworld` files, saves and the wire do not change.
+
+## v204
+
+**Enemy content that does not fit is reported by name.** `DescribeSelectionTrace` takes the table, so it can name what it
+describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `logic/decision/DecisionAgentSystem.h`;
+`DecisionAgents::Describe` is how a game reads it. An option whose ability its agent is not granted is ruled out before
+`OptionChosen`, so a game cannot grant it there. An option whose start is refused is ruled out for a while, and has
+`OptionEnded` called only if it had run. New: `AbilityRequestRefusals` (a World resource, `abilities/AbilityRequestRefusals.h`),
+`IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. A data file that does not
+load is always named in its error. No save, wire or cooked
+format changes.
+
+## v205
+
+**A placed door parts the air where it stands.** `AcousticBakeInput` and `ProbeHaloZone` gain `Partings`, and
+`AcousticBakeResult` gains `PartingsLeftOut`. `BlockedRectangle` gains `From`, `To` and `Along`, how far past its
+`Frame` the blocker stands, and `AcousticZones::Block` takes that. `StandingBlocker` gains `Strongest`, `AlongSum` and
+`Along()`, and its `Covered` counts all it covers. No save, wire, scene or cooked format changes; a level with a
+`SoundBlocker` in it bakes its acoustics again.
+
+## v206
+
+**What is inside a sensor is remembered while its zone sleeps.** `SensorOverlaps` gains `SuspendIf` and
+`AnnouncedPairs` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
+is still inside when the zone wakes, or when the sensor's own zone comes back after it unloaded, publishes Stay and not a
+second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked format changes.
+
+## v207
+
+**The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
+`spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
+`GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes
+size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
+`math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.
+
+## v208
+
+**A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
+`BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
+changes; a mix state without `waver` is as it was.
+
+## v209
+
+**Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
+its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
+New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and
+`graphics/UndrawnDecalLog.h`, through which `Renderer` logs lost decals and counts them into `RenderStats` in place of
+`MeshRenderFeature`. `DecalBox` compares equal. `Renderer`, `MeshForwardPass` and `MeshRenderFeature` change size. No
+save, wire, scene or cooked format changes.
+
+## v210
+
+**A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
+value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
+surface at the squares' corners. No type changes size, and no save, wire or cooked format changes.
+
+## v211
+
+**Content says what each surface does to sound.** New: the data type `acoustic.materials` and the World resource
+`AcousticMaterials` (`spatial/acoustic/AcousticMaterials.h`). `SolidLoss` is gone, and `SolidLossDecibels` and
+`AcousticQuery::Ask` take the materials. `AcousticSurvey::Step` and `ListenerRoom::Follow` take them too, and
+`AcousticSurroundings` gains `Absorbs`, `AbsorbsHighs` and `EchoAbsorbs`. `TriangleBvhHit` gains `Triangle`, and of two
+triangles met in one place that face the same way the first counts. New: `gameplay_tags/TagRows.h`. A `cue.presentation`
+with a `by_surface` row that one above it always answers before is refused. No save, wire, scene or cooked format changes.
+A project without the asset sounds as it did, but for halls over 26 m from wall to wall on average: their highs ring a
+little longer.
+
+## v212
+
+**A designer can overrule how a place sounds.** New: the components `AcousticRoom` and `AcousticEdge`, and
+`AcousticVolumes`, which `AcousticZones` gains as `Volumes`. `AcousticQuery::Ask` takes from every arrival what the edges
+between the two take, so a Direct one can have a loss. `ListenerRoom::Follow` returns the placed room where there is one, and
+returns a room only when it differs from the last it returned. `RoomSound` gains `==`, and `audio/RoomSound.h` has
+`kLongestEchoSeconds`. New in `physics/CollisionShape.h`: `CollisionShapeHolds` and `CollisionShapeVolume`. Scenes gain the
+chunks `ACRM` and `ACED`. No save, wire or cooked format changes otherwise, and a level without either component sounds as
+it did.
+
+## v213
+
+**The CPU puts probe volumes in order of precedence.** `VolumePrecedence` (`render/VolumePrecedence.h`) is new.
+`ProbeVolumeSet::AppendActive` appends a view's volumes in that order, and a shader takes the first that covers a point, so
+anything else that calls `RenderLightSet::AddProbeVolume` must add in that order too. `GpuProbeVolume` keeps its size and
+loses the priority, volume and index it carried: `BiasPriority`, `UvwMinVolume` and `UvwMaxStableIndex` are now `Bias`,
+`UvwMin` and `UvwMax`. `MakeGpuProbeVolume` takes only the grid and the slot. No save, wire, scene or cooked format changes.
+
+## v214
+
+**A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
+map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
+hashes each type once. Agents released from a hold together decide at once, as before, and then each at its own time
+again. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
+runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
+the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
+the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.
+
+## v215
+
+**The player hears through world links.** `AcousticZones::JoinLinks` joins zones through links as it does through docks, and
+`AcousticLinkSystem` (`spatial/acoustic/AcousticLinkSystem.h`), which every host runs before the simulation, hands it the
+active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `ContinuesFrom` and
+`LinkExitNormal`. `AcousticQuery::Ask` can return Around arrivals beside a Direct one, and `MixArrivals` measures from the
+nearest arrival, which can be nearer than the straight line. When the listener, or what plays a sound, moves over 3 m in
+one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has `CarriedAperture`, and
+`zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
+sounds as it did.
+
+## v216
+
+**Characters hear round and through what is in the way.** The hearing pass asks `AcousticQuery` how far off a stimulus
+seems, and hears it when that is within its radius times the ear's sensitivity. In the open, and where nothing was cooked
+with acoustics, that is what it was. Behind a wall characters hear less than they did, and through a world link more.
+`PerceptionSystem::LastHearingStats` and `HearingStats` replace `LastStimuli` and `LastHeard`. New: `SeemsAsFarAs` in
+`spatial/acoustic/AcousticLoss.h` and `AcousticQuery.h`, `AcousticZones::MetresToLink`, `EarPosition` in
+`perception/HearingSensor.h`, and how far to walk as a last argument of `AcousticWalk::StandAt` and `AcousticQuery::StandAt`.
+No save, wire, scene or cooked format changes.
+
+## v217
+
+**Placed colliders that never move are walls to sound.** They are once a level is cooked again. The bake takes their
+shapes, not their meshes. New: `AppendShapeTriangles` (`physics/CollisionShapeTriangles.h`), which was navigation's own,
+and `AppendSolid` in `assets/cook/StaticCollisionGeometry.h`. No save, wire, scene or cooked format changes.
+
+## v218
+
+**A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
+publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
+load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and
+`ForgetSeedsIf` and gains `Heard`, `ResumeIf` and `DiscardObservationsIf`; `RestoredBodies` gains
+`LocalSpawn`, and a level change is `BodiesRestored` only once the restored body being spawned has landed, also when the
+participant had none before. `LevelChange` gains `UnderWay`, `AsyncZoneLoader` gains `IsLoadingAny` and `LoadedLevel`
+gains `SettleMissingOccupants`. The saved `occupied` list keeps its layout and version, and now also names a sensor
+whose occupant will not be back, with an occupant id of 0. No other save, wire, scene or cooked format changes.
+
+## v219
+
+**A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
+registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
+picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
+
+## v220
+
+**Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
+`query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
+inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and
+the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY` and names them in its content.
+`DecisionAgents::Services` loses `Physics`. New queries: fifteen `decision.*`, and `attribute.fraction`
+(`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
+query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
+authored forms change with no conversion, and both are cooked again; no save or wire format changes.
+
+## v221
+
+**A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
+`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
+changes, and a scene without the component is as it was.
+
+## v222
+
+**A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
+`Transform3f`: the start's place, or the default facing the identity. `controller/Aim.h` gains `FaceYaw`.
+`ParticipantBodySpawns` changes size: a body it spawns fresh stands upright, turned as its request's `Root` is about
+world up, aim and body both, so a tilted start still stands a player upright; a restored one keeps the aim it was saved
+with. `pawn.return_to_start` turns the character to the start's facing. No save, wire, scene or cooked format changes.
+
+## v223
+
+**Places take parameters, the way abilities do.** A `candidates.evaluation` may declare `parameters`, and
+`DecisionOptionPlan::PositionParameters` (`position_parameters`) gives them values. `AbilityParameterDecl`,
+`AbilityParameterType` and `AbilityGrantParameter` become `AuthoredParameter`, `AuthoredParameterType` and
+`AuthoredParameterValue` (`authored/AuthoredParameters.h`); a given number is now a `std::optional<double>`, and `Path` is
+`AbilityParameterPath`. `ParseAbilityGrantParameters` and `AbilityGrantParametersSchema` become `CheckAndReadAuthoredData`
+and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAuthoredData`. New: `SENCHA_STABLE_KEY`,
+`SENCHA_DECLARED_KEY` (`DataReferenceConstraints::KeyDeclaredElsewhere`), `DataSchema::NumbersNameParameters` and
+`DataParameterName`. `CompositionDetail::IsUnder` becomes `DataPathIsUnder`. `CandidatePrepareContext` gains
+`GenerationAttempts`: a grid of more points than that no longer compiles. A score of weight 0, here or in a selection
+table, is left out where it was refused. No save, wire, scene or cooked format changes.
+
+## v224
+
+**A saved grant whose ability was deleted is dropped.** A requested grant (`"kind": "request"`) whose ability nothing
+defines and no mounted content root has is left out when it loads, with a warning; an authored grant is kept as it was.
+`world/identity/PersistableRef.h` gains `EntityNameForLog`, which the physics bindings kept to themselves as `NameForLog`.
+No save, wire, scene or cooked format changes.
+
+## v225
+
+**An enemy may list tactics.** `DecisionProfile` gains `Name`, `Tactics` (`DecisionTacticUse`) and `SwitchMargin`, and its
+`table` may be left out: it chooses from one or the other. New asset type `decision.tactic` (`DecisionTactic`), and
+`DecisionRule`, a selection table's consideration read into a record. What an option does moves out of
+`DecisionOptionPlan` into `DecisionAction`, held as `Action`, which also has `Tags`; the file's keys stay where they were.
+`DecisionHooks::OptionEnded` and `OptionChosen` are given a `DecisionOption` (its name and tags) in place of the name, and
+`DecisionAgents::OptionName` is `OptionAt`. New: `DataFieldSchema::OpenMembers`, `CheckAndFillAuthoredParameters`,
+`CompileSelectionConsideration` and `MakeSelectionConsiderationField`. A key that `selection.table` or
+`candidates.evaluation` does not know is now an error, where it was ignored; a query's or operation's own arguments are
+checked as before. A selection table's score of weight 0 is checked with the rest when the table binds, so it needs its
+curve. No save, wire or scene format changes.
+
+## v226
+
+**A character looks, aims, faces and crosses a doorway along its own up.** A link still leaves which way that is as it
+was. `LookOrientation`'s yaw and pitch are measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a
+system that turns either into a direction of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,
+`WorldToFrame`, `TurnInFrame`, `StandingRotation`, `StandingYaw`, `TurnsNothing`, `UpOf(world, entity)`,
+`GravityFrameAt` and `SetGravityAndTurnBody`, which turns the body with its gravity; `SetGravityFrame` still leaves the
+body as it lies. `IntentInWorld` applies a frame turned only about up. A system that makes a wish in world axes takes it
+through `WorldToFrame`. A navigation executor still steers in the World.
+
+`PoseMappingAbout` takes the up it keeps. `YawAboutWorldUp` is `YawOfRotation`, and `KeepsOwnUp` joins `RigidMapping.h`.
+`FrameRelocation` and `BodyCrossing` gain `Up`, which has no default. `FrameRelocation::AimRotation` and
+`RelocationTurnRecord::AimRotation` are `AimTurnInFrame` and `RelocationTurns::AimRotations` is `AimTurnsInFrame`, all in
+the entity's own frame; `RigidRelocation` and `RelocationFrame` hold the World's. `OrbitBoom` and `LeanedBoom` take the
+frame. `PawnOperations` takes the simulation clock, and `ReturnToStart` its invocation. `NavAgentFailure` gains
+`NotAlongWorldUp`. `ArrivalPointPlace` and `ParticipantBodySpawnRequest` gain `Frame`, and `PlayerStartPlace` returns
+the whole `ArrivalPointPlace`. `FaceYaw` and a fresh body's turn are about the entity's own up,
+and `ParticipantBodySpawns::PrepareBody` takes a `SpawnedParticipantBody`, whose `Facing` the pawn kit turns the aim to. `AimFacingSystem` keeps
+its query and changes size.
+
+A player's body starts in its start's frame whatever its prefab authors. For anyone whose frame is the identity every
+value is what it was. No save, scene or cooked format changes. The wire's bytes and their layout do not either: a turned
+character's yaw, pitch and turns are the same numbers read in its own axes.
+
+## v227
+
+**An enemy may have states.** `DecisionProfile` gains `States` (`DecisionState`, `DecisionExit`), `Start` and
+`FromAnyState`, and chooses from one of its states, its `Tactics` and its `Table`; `DecisionTacticUse` moves to
+`logic/decision/DecisionState.h`. `DecisionAgent` changes size: it gains `State` and `StateSeconds`, neither of them saved.
+New query `decision.state_seconds`. `SENCHA_UNITS` may stand on a query, for its answer (`AuthoredQueryDefinition::Result`).
+`logic/selection/SelectionEvaluator.h` is `SelectionRun.h`, and `SelectionEvaluator::Evaluate` is `SelectionRun`, which
+weighs an option when asked of it and chooses among a `SelectionGroup`; `WholeTable` is the group of every option.
+`SelectionMode` gains `First`, and `DescribeSelectionTrace` takes a group. No save, wire, scene or cooked format changes.
+
+## v228
+
+**A material's textures can be asked for.** `MaterialCache::TexturesHeldBy` is new, and Kyusu starts a decal in its
+picture's proportions with it. No save, wire, scene or cooked format changes.
+
+## v229
+
+**A room's picture is taken.** The view block grows to 8064 bytes: `RenderLightSet` and `MeshViewUniforms` gain
+`ReflectionVolumes`, and `EngineGraphicsConfig::ScratchViewFloorBytes` is 72 KiB. The reflection cubes are binding 3 of the
+lighting set, and the uncompared shadow maps of profiling builds move to 4 and 5.
+
+`DefaultRenderPipeline` gains `ExtractReflections` and `InvalidateReflections` and changes size, as do `RenderStats` and
+`AssetSystem`, which gains `ReloadCount`. `ZonePlacement` gains `ZoneHeldIn`, `RenderExtractionSystem` `ExtractStill`,
+`ShadowResidency` `RenderedSpotSlotOf` and `RenderedPointSlotOf` (`RenderedShadowSlot`), and `PresentationPose.h` `StandsStill`.
+`ReflectionCaptureFeature`, `ReflectionCaptureExtraction` and `FitsBesideMainView` are new. `MakeLinkedViewScopeDesc` and
+`MakeLinkedViewPassContext` are `MakeSceneViewScopeDesc` and `MakeSceneViewPassContext` in `SceneViewScope.h`, and
+`kProbeVolumeEdgeMargin` is `kVolumeEdgeMargin`. New: the cvar `render.reflections.faces_per_frame`, the command
+`render.reflections.invalidate`, the debug view `reflections`, a GPU scope, a CPU scope and three counters.
+No save, wire, scene or cooked format changes. Render captures are schema 19.
+
+## v230
+
+**Play can leave marks on surfaces.** `DecalMarks` is a World resource on a machine that presents, with `DecalMarkDefinition`
+(the data type `decal.mark`) and `LeaveDecalMark` beside it in `render/decal_marks/`. `RenderQueueItem::Mark`,
+`RenderExtractCaches::Marks`, `EmitMarkPieces`, `CpuScope::DecalMarks` and three counts in `RenderStats` draw and measure them, and
+the constructor of `MeshRenderFeature` takes the marks' buffers last. `RenderExtractionSystem` lost the `Extract` that took each cache on its own;
+the one that takes `RenderExtractCaches` is left. `CachedQuery::In` takes a const World where the query only reads.
+`SectionsByMaterial.h`, `SectionsThatTakeDecals`, `ClipMeshToDecalBox` and `MovedByPhysics` came to the engine from Kyusu.
+`RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. `CornersOf` in `AabbCorners.h` lists a box's corners. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
+data asset. Render captures are schema 20.
+
+## v231
+
+**A link may carry gravity.** `WorldLink` and `ResolvedLink` gain `Gravity`, a `LinkGravity`: `Preserved`, which is the
+default and what a file without it means, leaves which way is down for a character as it was; `Carried` takes it through the
+link's mapping. A character that goes through one keeps its look, its wish and its velocity in its own axes, and nothing it sees
+turns.
+
+`RigidRelocation` gains `GravityCarriedBy`, a `GravityFrameCause`: a relocation given it turns each member's gravity frame and
+the body with it, and is given neither `PoseMapping` nor `AimRotation`. `RelocationFrame::AimRotation` is gone. A rule that turns
+something measured in its owner's own gravity frame asks `RelocationFrame::TurnsOf(member)`, which answers a `TurnsInFrame` worked
+out before any rule ran. `world/GravityFrame.h` gains `CarriedGravityFrame`, and `RigidMapping.h` `SameUp`, `NeedsRighting` and
+`MappingTurnedBy`. `ApertureFrame.h` gains `ApertureMappingKeepsWorldUp`.
+
+`ResolvedLink::MinimumExitRise` is `ExitRise`, zero for a link that carries gravity: `ExitRiseOf(link)`, beside `WorldLink`
+with `HelpsOutOfAFloor(link)`.
+
+`BodyCrossing::Up` is `NeedsRighting`, a bool with no default. `RelocationTurnRecord` gains `NeedsRighting` and `RelocationTurns`
+the same as `NeedsRightingBits`, which takes the ring to 300 bytes. `TurnAt` is `TurnRecordAt` and returns the whole record, and
+`WasKeptStandingThroughTiltedLink` is `NeedsRighting`. `FrameRelocations` gains `CurrentTick`. `OrbitCameraState` gains
+`FrameLastFollowed` and `FrameBeforeLastRelocation`, and `DrawnOrbitFrame` says which its angles are measured in.
+
+A gravity frame stored from here on is put on a world axis from 0.25 degrees off it (`kFrameTiltSnapCosine`), where it was
+0.256. A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told after which of its
+relocations what is drawn of its body needs righting.
+
+## v232
+
+**Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
+fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
+`BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
+link is the impulse the solver applied. No save, scene, wire or cooked format changes.
+
+## v233
+
+**Characters and queries meet the half of a body that is through a link.** `PhysicsWorld` gains `BodyCameThrough`,
+which `BodiesAtApertures::CameOutOf` calls, and `LinkImageCount`; what `SetBodiesInOpenings` is told now stands until it
+is told again. `RaycastHit` gains `SticksOutOf`, which `CarryReachOf` reads, and changes size. A character is stopped
+by that half, stands on it and pushes it, a query strikes it, and a query passes the half behind the near wall, which
+it struck before. No save, scene, wire or cooked format changes.
+
+## v234
+
+**A cue can leave a mark.** The cosmetic verb `decal.place` (`DecalMarkOperations`, `render/decal_marks/DecalMarkVerbs.h`) is
+new, bound by `EngineVocabularyBindings::BindDecalMarks` on a machine that presents. `LeaveDecalMark` takes the path of a
+`decal.mark` rather than its definition, `DecalMarkAnswer` gains `NotAMark` and an `EnumSchema`, and `RegisterDecalMarks`
+returns the marks.
+
+A relayed verb no longer waits for an entity no other machine will ever be told of: `NetVerbNames` gains `WillBeNamed`,
+`NetEncodeCosmeticVerb` takes the `VerbDefinition` rather than its name, and `IsReplicated` in `ReplicationSnapshot.h` is the
+one rule for it. `SENCHA_OMIT_UNREPLICATED` (`DataReferenceConstraints::OmitUnreplicated`) marks an argument that is
+left out for such an entity; a verb that names one in any other argument is not sent. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.
+
+## v235
+
+**A body that moves into a character strikes it by mass.** The two exchange momentum, where the character was carried
+along at the body's speed before. `CharacterController` gains `Mass` and `PushStrength` (`mass`, `push_strength`), and
+`CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`. `CharacterMoverPool::Step` takes a
+`CharacterTime`, which holds the seconds it took before and that scale. `PhysicsWorld` gains `CharacterBlows`, a list of
+`CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
+values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
+are cooked again. No save, scene or wire format changes.
+
+## v236
+
+**A game mounts a content root by reading one file.** `.cooked/manifest.sidx` lists every asset of the root, and the cook
+writes it (`docs/assets/architecture.md`, "The content manifest"). `MountContentRoot(root, assets)` is called as before, returns
+a `ContentMountResult`, and mounts nothing from a root that has no manifest: a test that mounts files nobody cooked calls
+`RefreshContentManifest` first. Opening a project in Kyusu, or cooking it, writes the file; nothing is baked again.
+
+`ScanContentRoot`, `RegisterCookedContent`, `MountCookedFile`, `ScanAssetsDirectory`, `RegisterCookedAssets` and
+`RegisterImportedAssets` are gone, and `ImportAssetsOnDemand` takes no registry. `AssetRegistry::RegisterOrVerify` is
+`RegisterOrUpdate`, which brings a held record up to date where it refused one. `RegisterAssetFile` moved to
+`assets/cook/AssetFiles.h`, `kCookedCacheDirName` to `core/assets/ContentFolder.h`,
+and `IsHiddenContentFolder` is inside `VisitContentFiles`, the one walk over a root's files.
+
+`AssetRecord` lost `Version` and gains `Data`, a data asset's type and whether it is abstract. `PeekDataAssetSubtype` and
+`PeekDataAssetEnvelope` are gone: ask the record, or `ReadDataAssetHeader` of a text. `AssetKindRegistration` gains `Reads`, the
+format versions this build reads, which `RegisterAssetKind` takes from the loader's `kReads`. `RegisterScanOnlyAssetKind` is
+`RegisterListedAssetKind` and takes them too. `RuntimeAssets` gains `Logging`. No save, wire, scene or cooked asset format changes.
+
+## v237
+
+**A pose can be asked for by the simulation, with or without a window.** `AnimPoseConsumer` is
+`AnimDrawnPoseConsumer`, posed where the machine draws, beside the new `AnimSimulatedPoseConsumer`, posed on every machine.
+`AnimPosePool::Slot` holds two `AnimTickPoses`, `Simulated` and `WithPresentation`, in place of `Current`, `Previous`,
+`Tick` and their flags, and `Drawn()` is the one to show. `EvaluateAnimPose` is `EvaluateSimulatedPose` and
+`EvaluatePresentationPose`; a rig's presentation layers compose after every other, wherever it lists them, in the new
+`AnimPresentationPoseSystem`. `AnimRigRequiredParts` is `ComposedFor`, `AnimRigComposition` gains `Plays`, and
+`ShouldRunAnimationLogic` is gone, with the `presentsPose` that the gather, select and content systems were given, and
+`AnimationHost::PresentsPose` is `MachineDraws`.
+A skinned mesh is culled by its pose: `SkinnedMeshCache::CreateFromData` takes the skeleton's data, `Adopt` takes joint
+boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPose` is in
+`render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. `MarkSurroundings` gains `Skeletons`. No save, wire, scene or cooked format changes.
+
+## v238
+
+**Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
+through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool
+sets for one that is seated. `CharacterMoverPool::Drive` moves only what `IsSimulatedHere`, so on a
+client another player is where the authority says and no longer held where they appeared. They meet through a link too:
+`CharacterMoverPool` gains `Watch`, which `LinkTraversalSystem` gives the apertures (`WatchApertures`, before
+`WatchBodies`), `CharacterMover` gains `StandAtOpening`, and `KeyedAperture` is in `physics/BodyInOpening.h`. A
+game that wants characters to pass through each other gives them a profile that does not meet `Character`. No save, scene,
+wire or cooked format changes.
+
+## v239
+
+**Particles leave marks.** `ParticleCollisionDefinition` gains `ContactMark`, `ParticleSettings` `MaxContactMarks`,
+`ParticleUpdateStats` and `RenderStats` a count of them and of those refused, and `ParticleRuntime` `ContactMarks`.
+`ParticleSources` gains `Marks` and `Materials`. `ParticleDraw::ContactEffect` is now `Contact`, for it draws for both.
+
+**Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
+`LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
+did. No save, wire, scene or cooked format changes. The render capture's schema is 21.

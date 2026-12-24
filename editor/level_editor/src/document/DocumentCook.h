@@ -26,6 +26,18 @@
 // staged artifacts, so the same kernel supports synchronous tools and the
 // editor's background CookSession.
 
+struct AcousticCookSummary
+{
+    std::uint32_t NodeCount = 0;
+    std::uint32_t OpeningCount = 0;
+    std::uint32_t CellCount = 0;
+    float SmallestCell = 0.0f;
+    std::uint32_t GapsLeftOut = 0;
+    std::uint32_t PartingsLeftOut = 0;
+
+    bool operator==(const AcousticCookSummary&) const = default;
+};
+
 struct DocumentCookResult
 {
     bool                     Success = false;
@@ -34,8 +46,9 @@ struct DocumentCookResult
     std::string              ProfileId;
     std::string              Error;
     std::vector<std::string> ReusedSteps;
-    std::vector<std::string> GeneratedMeshPaths; // asset:// per cell and fluid surface, in cook order
+    std::vector<std::string> GeneratedMeshPaths; // asset:// per cell, fluid surface and mesh of decals, in cook order
     std::filesystem::path    CookedScenePath;
+    std::vector<std::string> WithdrawnPaths; // asset://, published before and gone since this cook
     uint64_t                 ContentHash = 0; // the hash the cooked cache keyed this cook by
     std::size_t              CellCount = 0;
     std::size_t              DirectLightCount = 0;   // lights baked this cook
@@ -53,6 +66,9 @@ struct DocumentCookResult
     LinkedTransportCounters  LinkedProbes;
     std::size_t              NavigationTileCount = 0;    // across every profile
     std::size_t              NavigationPolygonCount = 0;
+    std::optional<AcousticCookSummary> Acoustics; // of the bake, or of the one reused
+    std::vector<std::uint32_t> DecalsOnNothing;    // by place in DecalCookInput::Decals
+    std::vector<std::int32_t>  CrowdedDecalOrders; // of decals in more runs of a material than one mesh draws
     // Structured problems from cook steps, naming the authored record at fault.
     // Any Error also fails the cook and sets Error.
     std::vector<CookDiagnostic> Diagnostics;
@@ -69,6 +85,8 @@ struct DocumentCookOptions
     std::string OutputNamespace{};
 };
 
+[[nodiscard]] const CookProfile& SelectedCookProfile(const DocumentCookOptions& options);
+
 // What the rest of a world offers one zone's cook: the other zones' bake halos,
 // the light its links carry in, and the navigation links its same-zone world
 // links give it (WorldLinkNavLinks).
@@ -79,9 +97,9 @@ struct WorldCookZoneInput
     std::span<const NavLinkRecord> NavLinks;
 };
 
+class CookSourceFiles;
 class EditorDocument;
 class LoggingProvider;
-class World;
 struct RuntimeAssets;
 struct DocumentCookRequest;
 struct DocumentCookSnapshot;
@@ -111,7 +129,7 @@ private:
     std::unique_ptr<Data> Input;
 
     friend std::optional<DocumentCookInput> CollectDocumentCookInput(
-        const EditorDocument&, const std::filesystem::path&, double,
+        const EditorDocument&, CookSourceFiles&, double,
         LoggingProvider&, RuntimeAssets*, const LightingCookParams&,
         const WorldCookZoneInput&, const DocumentCookOptions&, std::string*);
     friend DocumentCookResult ExecuteDocumentCook(
@@ -121,7 +139,7 @@ private:
 
 [[nodiscard]] std::optional<DocumentCookInput> CollectDocumentCookInput(
     const EditorDocument& document,
-    const std::filesystem::path& assetsRoot,
+    CookSourceFiles& files,
     double cellSize,
     LoggingProvider& logging,
     RuntimeAssets* assets = nullptr,
@@ -158,14 +176,12 @@ private:
 // A level's bake-occluding geometry (brush faces and placements that cast into
 // the bake): triangles, their bounds and a content hash over them, as a
 // neighbour zone's cook and light through a link read it.
-[[nodiscard]] ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
-                                            const std::filesystem::path& assetsRoot,
-                                            LoggingProvider& logging,
-                                            RuntimeAssets* assets = nullptr);
+[[nodiscard]] ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& files,
+                                            const RuntimeAssets* assets = nullptr);
 
 // The lights a document's bake reads, in world space: its Direct lights, and
 // with includeIndirect its Indirect lights too, whose bounce feeds probes.
-[[nodiscard]] std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeIndirect);
+[[nodiscard]] std::vector<BakeDirectLight> CollectBakeLights(const EditorDocument& document, bool includeIndirect);
 
 // Cooks the live (possibly unsaved) editor document, named `levelName` (the
 // artifact stem). The document is snapshotted internally, so the caller's
@@ -194,11 +210,11 @@ struct CookedTop
 };
 [[nodiscard]] CookedTop CookedTopEntities(const EditorDocument& document);
 
-// Loads a saved scene the way every cook reads one: the scenes it places
-// resolve under assetsRoot, and asset-handle components through `assets` when
-// given. False, with `error` saying why, when the file does not load.
+// Loads a saved scene the way every cook reads one. contentRoots are all of the project's, its
+// assets root among them: the scene is named by its place in them and what it places is found there.
+// Asset-handle components resolve through `assets` when given.
 [[nodiscard]] bool LoadDocumentForCook(EditorDocument& document,
                                        const std::filesystem::path& authoredScenePath,
-                                       const std::filesystem::path& assetsRoot,
+                                       std::span<const std::filesystem::path> contentRoots,
                                        RuntimeAssets* assets,
                                        std::string* error = nullptr);

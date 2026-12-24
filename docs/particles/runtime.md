@@ -302,7 +302,7 @@ Inherited velocity uses the real elapsed time, so a hitch does not inflate it.
 A particle moves under constant acceleration a (the world's gravity times the
 emitter's `gravity` plus its `acceleration`) and linear drag k: dv/dt = a - kv.
 The emitter keeps the two apart, since the world's gravity is the World's to say
-(`ParticleEnvironment::Gravity`, which `ParticleSystem` takes from `GravityOf`;
+(`ParticleEnvironment::Gravity`, which `ParticleSystem` takes from `WorldGravityOf`;
 `docs/physics/rigid-bodies.md`, "The world's gravity"), and
 `ParticleAccelerationUnder` forms a for the step and for the bounds alike. The step
 uses the exact solution (`ParticleMotionOver`): v' = v e + a f and
@@ -622,8 +622,37 @@ There is no surface identity on a query hit (`docs/deferred.md`, "Surface
 identity on physics query hits"), so a contact effect is the emitter's, not the
 surface's: choosing splashes on water and sparks on metal belongs to a
 surface-mapping layer above particles, which callers of `vfx.emit` already
-reach through its `normal` and `point`. A decal a contact might leave is not
-built; see `docs/deferred.md`, "Decals left by particle contacts".
+reach through its `normal` and `point`.
+
+### Contact marks
+
+An emitter's `contact_mark` (a `decal.mark`, `docs/renderer/decals.md`, "Marks")
+is left where its particles strike: a scorch under a spark, a spot under a drop
+of blood. It is independent of `contact_effect`; an emitter may name either or
+both. Which contacts leave one is the rule above: those of the particles
+`contact_chance` picks, and of a bounce only an impact, so a contact that plays
+the effect is one that leaves the mark. Both go through one function
+(`EmitterStep::AdmitContact`), which counts each against a limit of its own.
+
+The mark lies on the thing the ray struck, so a crate's stays on the crate. Where
+the ray names no thing that is drawn, as with a level's own collision, it lies on
+what stands still at that point. Its picture, size and roll come from the
+particle's seed, so a particle that strikes twice leaves the same picture twice,
+and its size is multiplied by the instance's scale.
+
+The step only notes a mark (`ParticleRuntime::ContactMarks`). `ParticleSystem`
+hands them to `LeaveDecalMark` on the frame thread right after the step, in the
+order the emitters were stepped. Colliding emitters step serially, so
+any number of workers leaves the same marks in the same order.
+
+| Bound | Default | Past it |
+|---|---|---|
+| contact marks per update | 32, `particles.max_contact_marks`, live: most are one piece, of the 64 that may land in a frame | refused and counted (`RefusedContactMarks`), logged once at each end of a streak |
+| the limits all marks share | `docs/renderer/constraints.md`, "Marks" | a particle's mark is `Optional` there: it takes room only from other particles' marks and gives its own to any other, so no burst costs a weapon its holes |
+
+A mark that is not loaded, is not a `decal.mark` or wears a material that is not
+a decal's is not left, and the log names the first such mark and why, once a
+streak. A host without `DecalMarks`, such as a server or Hoshi's preview, leaves none.
 
 ## Through a link
 
@@ -852,6 +881,8 @@ the pool past its peak.
 - **Turbulence**: three noise changes per wandering particle per step.
 - **Contact effects**: O(1) per contact, at most `particles.max_contact_effects`
   requests an update.
+- **Contact marks**: O(1) per contact, at most `particles.max_contact_marks` an
+  update. What one costs once left is in `docs/renderer/constraints.md`, "Marks".
 - **Links**: with no active link, one empty check an update. With L active
   links, a box test per state per aperture (2L) an update, and for each
   particle of a state that meets an aperture one segment test per aperture a
@@ -864,7 +895,8 @@ across the engine's frame lane (`ParticleEnvironment::Jobs`, from
 `ParticleSources::Jobs`; `docs/ecs/parallelization.md`). Moving a particle reads
 and writes only that particle's columns and its emitter's definition and
 motion; expiry and emission take and return the pool's blocks, colliding moves
-spend the ordered ray budget and queue contact effects, and those stay serial.
+spend the ordered ray budget and queue contact effects and marks, and those stay
+serial.
 
 **Plan, fan out, step.** After the level of detail and the ray plan,
 `ParticleRuntime::MoveAhead` counts the particles of stepping emitters that
@@ -934,6 +966,7 @@ particles are cosmetic and the simulation never reads them.
 | Collision rays per emitter | authored `max_rays`, 0 for none of its own | the effect | as above |
 | Bounces per particle per step | authored `bounces_per_step`, 1 to 4 | the effect | the particle waits at its last contact until the next step |
 | Contact effects per update | 32 | `particles.max_contact_effects`, live | refused and counted (`RefusedContactEffects`) |
+| Contact marks per update | 32 | `particles.max_contact_marks`, live | refused and counted (`RefusedContactMarks`) |
 | Contact effect depth | 2 | `kMaxParticleEffectDepth`, compiled | refused and counted |
 | Linked states per effect instance | 4 | `kMaxLinkedParticleStates`, compiled | a particle that would need another expires at the aperture (`RefusedCrossings`); an anchor whose path through a link would need one jumps, counted the same |
 | Link data entries (linked states and passage) | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: every instance can hold one at once |
@@ -984,6 +1017,7 @@ particles once.
 `ParticlesRefused`, `ParticleEffectsRefused`, and for collision
 `ParticleRaysCast`, `ParticleRaysRefused`, `ParticlesDestroyedOutOfRays`,
 `ParticleCollisions`, `ParticleContactEffects`, `ParticleContactEffectsRefused`,
+`ParticleContactMarks`, `ParticleContactMarksRefused`,
 and for the level of detail `ParticleEffectsPaused` and `ParticleEffectsFar`)
 beside the draw counters (`ParticleEmittersCulled` among them), and `CpuScope::ParticleSimulate` reports the last
 update's time (measured by the system around `Update`, reported at extraction
@@ -1334,14 +1368,13 @@ none of those.
   sooner. A resting particle does not notice its surface moving or going.
 - A contact effect starts one frame after its contact, aged zero, and every
   contact of a particle its chance chose plays it; a particle's death plays
-  nothing (`docs/deferred.md`, "A particle effect when a particle dies"). A
-  contact leaves no decal (`docs/deferred.md`, "Decals left by particle
-  contacts").
+  nothing (`docs/deferred.md`, "A particle effect when a particle dies").
 - With more colliding emitters than rays, each fair share is zero and the
   emitters stepped first are served first.
 - The wind is the play zone's, horizontal and steady: every particle feels it,
-  wherever it is, and there are no gusts. Hoshi's preview has no wind and plays
-  no contact effects (`docs/deferred.md`, "Contact effects in Hoshi's preview").
+  wherever it is, and there are no gusts. Hoshi's preview has no wind, plays no
+  contact effects and shows no contact marks (`docs/deferred.md`, "Contact
+  effects in Hoshi's preview").
 - Collision runs on the frame thread, and its cost grows with the rays it casts,
   up to the budget.
 - Curves are baked to 32 samples; a key between samples is smoothed within one

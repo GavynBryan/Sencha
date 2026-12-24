@@ -42,7 +42,9 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Group | Fields | Published by |
 |---|---|---|
 | Identity | `FrameIndex` | the engine, at push time |
-| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` each half of the queue returns |
+| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` that `DrawOpaqueThenDecals` and `DrawBlended` return |
+| Decals | `DecalsDropped` | `Renderer::DrawFrameScheduled`, from `RenderFrameHealth` |
+| Marks | `DecalMarkPieces`, `DecalMarksWaiting`, `DecalMarksRefused` | `DefaultRenderPipeline::UpdateDecalMarks`, from `DecalMarkStats` |
 | Skinning | `SkinnedFirstPose`, `SkinnedRefreshed`, `SkinnedHeld`, `SkinnedAwaitingFirstPose`, `SkinnedBindFallback`, `SkinnedPoseFailures`, `PosedBuffers`, `PosedBufferBytes` | `SkinnedPoseRenderFeature::OnDraw` |
 | Lights | `LightsVisible`, `LightsDroppedAtCap`, `ShadowCastingLights` | `DefaultRenderPipeline::PublishExtractionStats` |
 | Shadow pass | `ShadowViewsRendered`, `PointShadowFacesRendered`, `ShadowCasterDraws`, `ShadowCastersTested`, `ShadowCastersVisible`, `ShadowCastersDropped`, `ShadowInstanceRuns` | `ShadowRenderFeature::OnDraw` |
@@ -113,7 +115,9 @@ per-frame string work exists anywhere.
 | `UiUpdate`, `UiExtract` | authored UI layout and recording |
 | `ParticleSimulate` | the last particle update, measured in presentation update and reported at extraction |
 | `ParticleExtract` | culling, ordering and deriving the visible particles: quads, ribbon joints and mesh instances |
+| `DecalMarks` | ageing the marks play has left, cutting new ones out of what they land on, and writing their slots |
 | `LinkedViewExtraction` | choosing the frame's linked views and extracting each: queue, lights, particles; the lights links carry into every view |
+| `ReflectionExtraction` | finding and hashing the reflection volumes, and extracting the faces the frame draws |
 
 A scope that did not run reads `-1`, not `0`: "not measured" and "measured as
 free" are different facts, and a mode below `counters` produces the former for
@@ -136,13 +140,14 @@ which is how the off path pays nothing.
 | `PhaseOutput` | `Renderer::RecordSwapchainPhases` around the present draw |
 | `PhaseScreen` | `Renderer::RecordSwapchainPhases` around the screen bucket, only on a frame with screen effects |
 | `ShadowViews` | `ShadowRenderFeature::OnDraw` |
-| `ForwardOpaque` | `MeshRenderFeature::OnDraw` |
+| `ForwardOpaque` | `MeshRenderFeature::OnDraw`, the opaque items and the decals on them |
 | `UiTextures` | `UiTextureTargets::Record`, only on a frame it redraws a target texture; absent on the frames it skips |
 | `Particles` | `ParticleRenderFeature::OnDraw`, only on a frame with particles to draw |
 | `ParticleMeshes` | `ParticleMeshRenderFeature::OnDraw`, only on a frame with mesh particles to draw |
 | `LinkedViews` | `LinkedViewRenderFeature::OnDraw`, around every linked view together, only on a frame that draws one |
 | `FluidRipples` | `FluidRippleMapPass::Record`, only on a frame with waves on a fluid in view |
 | `SceneCopy` | `Renderer::CopySceneColor`, only on a frame whose blended surfaces read the scene's colour |
+| `Reflections` | `ReflectionCaptureFeature::OnDraw`, only on a frame that draws faces of a room's picture |
 
 Each scope is also wrapped in a `VK_EXT_debug_utils` label with the same name,
 so a RenderDoc or Nsight capture shows the same tree. Pipelines are given object
@@ -170,11 +175,12 @@ switches the forward pass to the debug pipeline family.
 | `roughness` | `Roughness` | resolved roughness |
 | `light_complexity` | `LightComplexity` | heat map of lights iterated per fragment |
 | `shadow` | `ShadowFiltered` | filtered shadow visibility |
-| `shadow_raw` | `ShadowRaw` | unfiltered depth comparison, through the nearest samplers at set 2 bindings 3 and 4 |
+| `shadow_raw` | `ShadowRaw` | unfiltered depth comparison, through the nearest samplers at set 2 bindings 4 and 5 |
 | `overdraw` | `Overdraw` | additive, depth-test off, color cleared first |
 | `baked_direct` | `BakedDirect` | the lightmap term |
 | `lightmap_texels` | `LightmapTexels` | lightmap texel density |
 | `baked_ao` | `BakedAo` | the AO plane |
+| `reflections` | `Reflections` | what the room's picture holds of each surface, laid back over the room; black where no volume has one |
 
 The production shader contains no debug branch. The debug family is a separate
 fragment shader compiled only when profiling is enabled.

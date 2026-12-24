@@ -9,6 +9,7 @@
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "authoring/AnimationScenario.h"
 #include "authoring/AnimationSessionLab.h"
+#include "../support/LooseContent.h"
 
 #include "AnimationExampleContent.h"
 

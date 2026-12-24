@@ -1,22 +1,25 @@
 #include "DocumentCookInputData.h"
-#include "DocumentCookPaths.h"
 
 #include "BakeTriangleGather.h"
+#include "CookSourceFiles.h"
+#include "DecalCookInput.h"
 #include "NavigationCookInput.h"
 #include "EditorDocument.h"
+#include "PlacedComponents.h"
+#include "PlacedMeshes.h"
 
 #include <core/assets/AssetPath.h>
-#include <assets/material/MaterialLoader.h>
-#include <assets/static_mesh/MeshLoader.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
+#include <physics/PhysicsTypes.h>
 #include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
+#include <render/SectionsByMaterial.h>
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>
@@ -24,13 +27,16 @@
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/scene/SceneInstance.h>
 #include <world/serialization/SceneSerializer.h>
-#include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <iterator>
+#include <memory>
 #include <optional>
+#include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,10 +44,13 @@
 #include <utility>
 #include <vector>
 #include "DocumentSerialization.h"
+#include "project/ProjectFiles.h"
 #include "document/BrushComponents.h"
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
 #include "document/FluidSurfaceGrid.h"
+#include "document/PlacedSensors.h"
+#include "document/UnmovingColliders.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -53,7 +62,7 @@
 // set widens to Indirect lights, whose direct stays dynamic but whose bounce
 // feeds the probe bake. Spot cone parameters reuse the runtime packing so the
 // baked cone matches the shader cone exactly.
-std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeIndirect)
+std::vector<BakeDirectLight> CollectBakeLights(const EditorDocument& document, bool includeIndirect)
 {
     const auto contributes = [includeIndirect](LightBakeContribution bake)
     {
@@ -62,161 +71,105 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
     };
 
     std::vector<BakeDirectLight> lights;
-    if (!world.IsRegistered<LocalTransform>())
-        return lights;
-
-    if (world.IsRegistered<PointLightComponent>())
-    {
-        world.ForEachComponent<PointLightComponent>(
-            [&](EntityId entity, const PointLightComponent& light)
-            {
-                if (!contributes(light.BakeContribution))
-                    return;
-                const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-                if (transform == nullptr)
-                    return;
-                BakeDirectLight baked{};
-                baked.Kind = BakeLightKind::Point;
-                baked.Position = transform->Value.Position;
-                baked.Color = light.Color;
-                baked.Intensity = light.Intensity;
-                baked.Range = light.Range;
-                lights.push_back(baked);
-            });
-    }
-
-    if (world.IsRegistered<SpotLightComponent>())
-    {
-        world.ForEachComponent<SpotLightComponent>(
-            [&](EntityId entity, const SpotLightComponent& light)
-            {
-                if (!contributes(light.BakeContribution))
-                    return;
-                const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-                if (transform == nullptr)
-                    return;
-                const Vec<3> direction = transform->Value.Forward();
-                const GpuLight packed =
-                    MakeSpotGpuLight(transform->Value.Position, direction, light);
-                BakeDirectLight baked{};
-                baked.Kind = BakeLightKind::Spot;
-                baked.Position = transform->Value.Position;
-                baked.Color = light.Color;
-                baked.Intensity = light.Intensity;
-                baked.Range = light.Range;
-                baked.Direction = Vec3d(packed.DirectionCone.X,
-                                        packed.DirectionCone.Y,
-                                        packed.DirectionCone.Z);
-                baked.ConeScale = packed.ConeScale;
-                baked.ConeOffset = packed.ConeOffset;
-                lights.push_back(baked);
-            });
-    }
-
+    ForEachPlacedComponent<PointLightComponent>(
+        document, [&](EntityId, const PointLightComponent& light, const Transform3f& toWorld)
+        {
+            if (!contributes(light.BakeContribution))
+                return;
+            BakeDirectLight& baked = lights.emplace_back();
+            baked.Kind = BakeLightKind::Point;
+            baked.Position = toWorld.Position;
+            baked.Color = light.Color;
+            baked.Intensity = light.Intensity;
+            baked.Range = light.Range;
+        });
+    ForEachPlacedComponent<SpotLightComponent>(
+        document, [&](EntityId, const SpotLightComponent& light, const Transform3f& toWorld)
+        {
+            if (!contributes(light.BakeContribution))
+                return;
+            const GpuLight packed = MakeSpotGpuLight(toWorld.Position, toWorld.Forward(), light);
+            BakeDirectLight& baked = lights.emplace_back();
+            baked.Kind = BakeLightKind::Spot;
+            baked.Position = toWorld.Position;
+            baked.Color = light.Color;
+            baked.Intensity = light.Intensity;
+            baked.Range = light.Range;
+            baked.Direction = Vec3d(packed.DirectionCone.X,
+                                    packed.DirectionCone.Y,
+                                    packed.DirectionCone.Z);
+            baked.ConeScale = packed.ConeScale;
+            baked.ConeOffset = packed.ConeOffset;
+        });
     return lights;
 }
 
 namespace
 {
-std::vector<ProbeVolumeInput> CollectProbeVolumes(const World& world)
+// The lattice is along the world's axes about where the volume stands: no turn or scale applies.
+std::vector<ProbeVolumeInput> CollectProbeVolumes(const EditorDocument& document)
 {
     std::vector<ProbeVolumeInput> volumes;
-    if (!world.IsRegistered<LocalTransform>()
-        || !world.IsRegistered<IrradianceVolumeComponent>())
-        return volumes;
-
-    world.ForEachComponent<IrradianceVolumeComponent>(
-        [&](EntityId entity, const IrradianceVolumeComponent& volume)
+    ForEachPlacedComponent<IrradianceVolumeComponent>(
+        document, [&](EntityId, const IrradianceVolumeComponent& volume, const Transform3f& toWorld)
         {
-            const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-            if (transform == nullptr || volume.CellSize <= 0.0f)
+            if (volume.CellSize <= 0.0f)
                 return;
-            ProbeVolumeInput input;
+            ProbeVolumeInput& input = volumes.emplace_back();
             input.Grid = GridTransform3d::FromBounds(
-                Aabb3d::FromCenterHalfExtent(transform->Value.Position,
-                                             volume.HalfExtents),
+                Aabb3d::FromCenterHalfExtent(toWorld.Position, volume.HalfExtents),
                 volume.CellSize);
             input.Priority = volume.Priority;
-            volumes.push_back(input);
         });
     return volumes;
 }
 
-// Gathers placed StaticMesh entities whose mesh asset carries lightmap sheet
-// UVs. Needs the asset system (handle -> path) and disk access (the cook
-// loads CPU geometry; the runtime caches hold none); a null assetSystem cooks
-// brush-only and bakes no placements. Deterministic: entity iteration order.
-std::vector<LightmapPlacement> CollectLightmapPlacements(
-    const World& world, AssetSystem* assetSystem,
-    const std::filesystem::path& assetsRoot, LoggingProvider& logging)
+// The metres one sheet width and one sheet height cover where the triangles stretch most, measured
+// on the placed triangles so scale is included. Zero on an axis the sheet does not use.
+Vec2d SheetExtentInWorld(const MeshGeometry& geometry, const Mat4& toWorld)
 {
-    std::vector<LightmapPlacement> placements;
-    if (assetSystem == nullptr || !world.IsRegistered<StaticMeshComponent>()
-        || !world.IsRegistered<LocalTransform>())
-        return placements;
-
-    Logger& log = logging.GetLogger<EditorDocument>();
-    world.ForEachComponent<StaticMeshComponent>(
-        [&](EntityId entity, const StaticMeshComponent& renderer)
+    Vec2d extent{ 0.0f, 0.0f };
+    const auto corner = [&](std::size_t index) -> const StaticMeshVertex& {
+        return geometry.Vertices[geometry.Indices[index]];
+    };
+    for (std::size_t i = 0; i + 2 < geometry.Indices.size(); i += 3)
+        for (std::size_t edge = 0; edge < 3; ++edge)
         {
-            const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-            if (transform == nullptr)
-                return;
-            const std::string_view assetPath = assetSystem->GetPathForLease(
-                AssetType::StaticMesh, renderer.Mesh.ToToken());
-            if (assetPath.size() <= kAssetPathPrefix.size())
-                return;
-            const std::filesystem::path physical = CookAssetFilePath(assetsRoot, assetPath);
+            const StaticMeshVertex& a = corner(i + edge);
+            const StaticMeshVertex& b = corner(i + (edge + 1) % 3);
+            const float metres = (toWorld.TransformPoint(b.Position) - toWorld.TransformPoint(a.Position)).Magnitude();
+            const float across = std::abs(b.LightmapU - a.LightmapU) / 65535.0f;
+            const float down = std::abs(b.LightmapV - a.LightmapV) / 65535.0f;
+            if (across > 1e-5f)
+                extent.X = std::max(extent.X, metres / across);
+            if (down > 1e-5f)
+                extent.Y = std::max(extent.Y, metres / down);
+        }
+    return extent;
+}
 
-            LightmapPlacement placement;
-            std::string error;
-            if (!LoadMeshFromFile(physical, placement.Geometry, &error))
-            {
-                log.Error("lightmap: could not read mesh '{}': {}", assetPath, error);
-                return;
-            }
-
-            bool hasSheet = false;
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
-                if (vertex.LightmapU != 0 || vertex.LightmapV != 0)
-                {
-                    hasSheet = true;
-                    break;
-                }
-            if (!hasSheet)
-                return;
-
-            placement.Entity = entity;
-            placement.ToWorld = transform->Value.ToMat4();
-            placement.CastsIntoBake = renderer.AffectsBakedLighting;
-
-            // World density of the sheet: the steepest world-per-sheet-unit
-            // ratio over the indexed edges, per axis, measured on the PLACED
-            // triangles so instance scale is included.
-            float du = 0.0f;
-            float dv = 0.0f;
-            const std::vector<StaticMeshVertex>& verts = placement.Geometry.Vertices;
-            const std::vector<uint32_t>& indices = placement.Geometry.Indices;
-            for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
-                for (int e = 0; e < 3; ++e)
-                {
-                    const StaticMeshVertex& a = verts[indices[i + e]];
-                    const StaticMeshVertex& b = verts[indices[i + (e + 1) % 3]];
-                    const float worldLength =
-                        (placement.ToWorld.TransformPoint(b.Position)
-                         - placement.ToWorld.TransformPoint(a.Position)).Magnitude();
-                    const float su = std::abs(b.LightmapU - a.LightmapU) / 65535.0f;
-                    const float sv = std::abs(b.LightmapV - a.LightmapV) / 65535.0f;
-                    if (su > 1e-5f)
-                        du = std::max(du, worldLength / su);
-                    if (sv > 1e-5f)
-                        dv = std::max(dv, worldLength / sv);
-                }
-            if (du <= 0.0f && dv <= 0.0f)
-                return;
-            placement.WorldExtent = Vec2d{ std::max(du, 1e-3f), std::max(dv, 1e-3f) };
-            placements.push_back(std::move(placement));
-        });
+// The placed meshes a light bake can write to: those unwrapped for a lightmap.
+std::vector<LightmapPlacement> LightmapPlacementsOf(std::span<const PlacedMesh> meshes, CookSourceFiles& files)
+{
+    const auto isDecal = [&files](const AssetRef& material) { return files.IsDecal(material); };
+    std::vector<LightmapPlacement> placements;
+    for (const PlacedMesh& mesh : meshes)
+    {
+        if (!GeometryHasLightmapUvs(*mesh.Geometry))
+            continue;
+        const Mat4 toWorld = mesh.ToWorld.ToMat4();
+        const Vec2d extent = SheetExtentInWorld(*mesh.Geometry, toWorld);
+        if (extent.X <= 0.0f && extent.Y <= 0.0f)
+            continue;
+        LightmapPlacement& placement = placements.emplace_back();
+        placement.Entity = mesh.Entity;
+        placement.ToWorld = toWorld;
+        placement.Geometry = mesh.Geometry;
+        placement.WorldExtent = Vec2d{ std::max(extent.X, 1e-3f), std::max(extent.Y, 1e-3f) };
+        placement.OccludingSections = mesh.Component.AffectsBakedLighting
+            ? SectionsWithout(*mesh.Geometry, mesh.SlotMaterials, isDecal)
+            : 0;
+    }
     return placements;
 }
 
@@ -228,21 +181,16 @@ Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
     for (const CookBrushGeometry& brush : snapshot.Brushes.Render)
         bounds.ExpandToInclude(brush.WorldBounds);
     for (const LightmapPlacement& placement : snapshot.Placements)
-        for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+        for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
             bounds.ExpandToInclude(placement.ToWorld.TransformPoint(vertex.Position));
     return bounds;
 }
 
-// A sensor volume reaches the level as its entity, carrying the collider its
-// box cooks to; every other brush is geometry the cells and collision carry.
-// A hidden one is left out, as a hidden brush is.
-bool PassesThrough(const EditorDocument& document, EntityId entity)
+// Whether the cooked scene holds the entity. A visible sensor volume is there with the collider its box cooks
+// to; every other brush is only geometry in the cells and the collision.
+bool StaysAnEntity(const EditorDocument& document, EntityId entity)
 {
-    const World& world = document.GetRegistry().Components;
-    if (document.GetScene().TryGetBrush(entity) == nullptr)
-        return true;
-    return world.IsRegistered<VolumeSensor>() && world.HasComponent<VolumeSensor>(entity)
-        && document.GetScene().IsEntityEffectivelyVisible(entity);
+    return document.GetScene().TryGetBrush(entity) == nullptr || CooksToSensor(document.GetScene(), entity);
 }
 
 JsonValue BuildPassthroughScene(const EditorDocument& document,
@@ -270,13 +218,13 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
     for (std::size_t oldIndex = 0; oldIndex < alive.size(); ++oldIndex)
     {
         const EntityId entity = alive[oldIndex];
-        if (!PassesThrough(document, entity))
+        if (!StaysAnEntity(document, entity))
             continue;
         std::optional<Collider> sensor;
         if (document.GetScene().TryGetBrush(entity) != nullptr)
         {
             std::string reason;
-            sensor = CookVolumeSensor(document.GetScene(), entity, reason);
+            sensor = CookVolumeSensor(document.GetScene(), entity, BrushEvaluationPolicy::Cook(), reason);
             if (!sensor)
             {
                 refused.push_back(std::format("sensor volume '{}' cannot cook: {}", EntityLabel(document, entity),
@@ -409,7 +357,7 @@ CookedTop CookedTopEntities(const EditorDocument& document)
     for (const EntityId entity : world.GetAliveEntities())
     {
         const EntityId parent = scene.GetParent(entity);
-        if (PassesThrough(document, entity) && (!parent.IsValid() || !PassesThrough(document, parent)))
+        if (StaysAnEntity(document, entity) && (!parent.IsValid() || !StaysAnEntity(document, parent)))
             top.Entities.push_back(entity);
         // A sensor volume passes through as an entity and cooks its faces as well.
         // Only the Render stream makes cells, so a brush not visible in game has none.
@@ -434,39 +382,117 @@ const DocumentCookSnapshot& DocumentCookInput::Snapshot() const { return Input->
 
 namespace
 {
-    std::optional<MaterialDescription> ReadBrushMaterial(const std::filesystem::path& assetsRoot,
-                                                         const AssetRef& material)
-    {
-        MaterialDescription description;
-        if (material.Path.empty()
-            || !LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(), description))
-            return std::nullopt;
-        return description;
-    }
-
-    SurfaceByMaterialPath SurfacesOf(std::span<const CookBrushGeometry> brushes, const std::filesystem::path& assetsRoot)
+    SurfaceByMaterialPath SurfacesOf(std::span<const CookBrushGeometry> brushes, CookSourceFiles& files)
     {
         SurfaceByMaterialPath surfaces;
         for (const CookBrushGeometry& brush : brushes)
             for (const CookFace& face : brush.Faces)
                 if (const auto [at, added] = surfaces.try_emplace(face.Material.Path); added)
-                    if (const auto material = ReadBrushMaterial(assetsRoot, face.Material))
+                    if (const MaterialDescription* material = files.FindMaterial(face.Material))
                         at->second = material->Surface;
         std::erase_if(surfaces, [](const auto& entry) { return entry.second.empty(); });
         return surfaces;
     }
 
-    // Whether a material is fully opaque, read from its .smat under the content
-    // root once per material. One that cannot be read is not opaque: it hides
-    // nothing, so the worst a missing material does is leave faces in.
-    std::function<FaceSight(const AssetRef&)> MaterialSight(const std::filesystem::path& assetsRoot)
+    std::set<std::string, std::less<>> DecalMaterialsOnBrushFaces(std::span<const CookBrushGeometry> brushes,
+                                                                     CookSourceFiles& files)
     {
-        return [assetsRoot](const AssetRef& material) {
-            const std::optional<MaterialDescription> description = ReadBrushMaterial(assetsRoot, material);
-            if (!description)
+        std::set<std::string, std::less<>> decals;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces)
+                if (files.IsDecal(face.Material))
+                    decals.insert(face.Material.Path);
+        return decals;
+    }
+
+    // Whether a material is fully opaque. One that cannot be read is not: it hides
+    // nothing, so the worst a missing material does is leave faces in.
+    std::function<FaceSight(const AssetRef&)> MaterialSight(CookSourceFiles& files)
+    {
+        return [&files](const AssetRef& material) {
+            const MaterialDescription* description = files.FindMaterial(material);
+            if (description == nullptr)
                 return FaceSight{};
             return FaceSight{ description->AlphaMode == MaterialAlphaMode::Opaque, description->DoubleSided };
         };
+    }
+
+    bool HasFacePaintedWithDecal(const BrushEvaluated& brush, const AssetRef& levelDefault, CookSourceFiles& files)
+    {
+        return std::ranges::any_of(brush.Pieces, [&](const BrushPiece& piece) {
+            return std::ranges::any_of(piece.Mesh->Faces, [&](const BrushFace& face) {
+                return files.IsDecal(EffectiveMaterial(face.Material, levelDefault));
+            });
+        });
+    }
+
+    void WarnOfBrushesPaintedWithDecals(const EditorDocument& document, CookSourceFiles& files,
+                                    std::vector<CookDiagnostic>& diagnostics)
+    {
+        for (const EntityId entity : CookedTopEntities(document).Cells)
+        {
+            const BrushEvaluated* brush = document.GetScene().TryGetBrushPieces(entity, BrushEvaluationPolicy::Cook());
+            if (brush == nullptr || !HasFacePaintedWithDecal(*brush, document.GetDefaultMaterial(), files))
+                continue;
+            CookDiagnostic& diagnostic = diagnostics.emplace_back();
+            diagnostic.Severity = CookDiagnosticSeverity::Warning;
+            diagnostic.Source = CookDiagnosticSource::Document;
+            diagnostic.Rule = "brush.material.decal";
+            diagnostic.Message = EntityLabel(document, entity)
+                + " has a face painted with a decal material. A decal lies over a surface and this one has none"
+                  " behind it, so what is past the brush shows through";
+        }
+    }
+
+    template <typename IsWantedFn>
+    std::vector<Triangle3d> TrianglesOfFaces(std::span<const CookBrushGeometry> brushes, const IsWantedFn& isWanted)
+    {
+        std::vector<Triangle3d> triangles;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces | std::views::filter(isWanted))
+                for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
+                    triangles.push_back(Triangle3d{ face.Triangles[i].Position, face.Triangles[i + 1].Position,
+                                                    face.Triangles[i + 2].Position });
+        return triangles;
+    }
+
+    // The neighbours as light reads them. What the acoustics read of them is collected on its own.
+    std::vector<ProbeHaloZone> WithoutSolids(std::span<const ProbeHaloZone> zones)
+    {
+        std::vector<ProbeHaloZone> halo;
+        for (const ProbeHaloZone& zone : zones)
+            halo.push_back({ .ContentHash = zone.ContentHash,
+                             .Bounds = zone.Bounds,
+                             .Triangles = zone.Triangles,
+                             .Solids = {},
+                             .Partings = {} });
+        return halo;
+    }
+
+    CookDiagnostic PropSurfaceLeftOut(const std::string& surface)
+    {
+        return { .Severity = CookDiagnosticSeverity::Warning,
+                 .Source = CookDiagnosticSource::Document,
+                 .Rule = "acoustics.surfaces.too_many",
+                 .Message = std::format("the level uses more than {} surfaces: '{}', which only placed colliders are "
+                                        "made of, stops sound as something of no surface does",
+                                        kMaxSurfacesOfMesh - 1, surface) };
+    }
+
+    void CollectSolids(const EditorDocument& document, std::span<const ProbeHaloZone> neighbours, bool forAcoustics,
+                       DocumentCookSnapshot& snapshot)
+    {
+        snapshot.Solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
+        if (!forAcoustics)
+            return;
+        StaticCollisionGeometry wallsToSound = snapshot.Solid;
+        for (const UnmovingCollider& collider : CollectUnmovingColliders(document))
+            AppendSolid(wallsToSound, collider.Corners, collider.Surface);
+        // The brushes' own come first, and the collision cook warns of those.
+        for (const std::string& surface :
+             wallsToSound.SurfacesLeftOut | std::views::drop(std::ssize(snapshot.Solid.SurfacesLeftOut)))
+            snapshot.AuthoringDiagnostics.push_back(PropSurfaceLeftOut(surface));
+        snapshot.Acoustics = CollectAcousticCookInput(std::move(wallsToSound), neighbours, CollectPartings(document));
     }
 
     CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
@@ -508,11 +534,52 @@ namespace
         }
         return diagnostic;
     }
+
+    void DropIdleLinkedHalos(DocumentCookSnapshot& snapshot)
+    {
+        std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
+                      { return linked.DirectLights.empty() && !linked.FeedsProbes; });
+    }
+
+    // Leaves out the light through links that reaches nothing with a lightmap. When no light is left to bake, the
+    // brushes are gathered again without their lightmap charts.
+    void NarrowLinkedHalosToReceivers(const EditorDocument& document, const CookBrushCleanupInput& cleanup,
+                                      DocumentCookSnapshot& snapshot)
+    {
+        if (snapshot.LinkedHalos.empty())
+            return;
+        const bool bakedALightmap = BakesLightmap(snapshot);
+        const Aabb3d receivers = LightmapReceiverBounds(snapshot);
+        for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
+            NarrowLinkedBakeHalo(linked, LinkedLightReaches(linked, receivers), linked.FeedsProbes);
+        DropIdleLinkedHalos(snapshot);
+        if (!bakedALightmap || BakesLightmap(snapshot))
+            return;
+        snapshot.Charts = {};
+        snapshot.Brushes = CollectCookBrushes(document, nullptr, snapshot.Lighting.ConeDegrees,
+                                              snapshot.Lighting.LuxelSize, BrushEvaluationPolicy::Cook(), nullptr,
+                                              &cleanup);
+        if (snapshot.ProbeVolumes.empty())
+            snapshot.Placements.clear();
+    }
 }
+
+const CookProfile& SelectedCookProfile(const DocumentCookOptions& options)
+{
+    return options.Profile != nullptr ? *options.Profile : BuiltInCookProfiles().front();
+}
+
+namespace
+{
+AssetId IdStatedByFileOf(const EditorDocument& document)
+{
+    return document.HasFilePath() ? ReadStatedId(std::string(document.GetDisplayName())).value_or(AssetId{}) : AssetId{};
+}
+} // namespace
 
 std::optional<DocumentCookInput> CollectDocumentCookInput(
     const EditorDocument& document,
-    const std::filesystem::path& assetsRoot,
+    CookSourceFiles& files,
     double cellSize,
     LoggingProvider& logging,
     RuntimeAssets* assets,
@@ -560,9 +627,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     DocumentCookRequest& request = data->Request;
     DocumentCookSnapshot& snapshot = data->Snapshot;
 
-    request.Profile = options.Profile != nullptr
-        ? *options.Profile
-        : BuiltInCookProfiles().front();
+    request.Profile = SelectedCookProfile(options);
     request.Graph = ResolveDocumentCookGraph(request.Profile);
     if (!request.Graph.Valid)
         return fail("invalid cook profile: " + request.Graph.Error);
@@ -587,19 +652,22 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         selected(CookStepIds::IrradianceProbes, CookOutputFamilies::IrradianceProbes);
     const bool selectNavigation =
         selected(CookStepIds::Navigation, CookOutputFamilies::Navigation);
+    const bool selectAcoustics = selected(CookStepIds::Acoustics, CookOutputFamilies::Acoustics);
 
     snapshot.Lighting = lightmapParams;
     snapshot.Lighting.Ao.Enabled = lightmapParams.Ao.Enabled && selectAo;
-    snapshot.Halo.assign(fromWorld.Zones.begin(), fromWorld.Zones.end());
+    snapshot.Halo = WithoutSolids(fromWorld.Zones);
     snapshot.LinkedHalos.assign(fromWorld.Links.begin(), fromWorld.Links.end());
 
     AssetSystem* assetSystem = assets != nullptr ? &assets->Assets : nullptr;
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
     std::vector<std::string> refused;
     snapshot.ComposedFrom = document.ComposedFrom();
+    snapshot.SourceId = IdStatedByFileOf(document);
+    snapshot.ContentRoots = document.ContentRoots();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
-    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.BrushDiagnostics, refused);
+    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.AuthoringDiagnostics, refused);
     snapshot.Presentation = document.GetPresentation();
     if (!refused.empty())
     {
@@ -612,14 +680,14 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         return fail("could not serialize passthrough scene");
 
     snapshot.BakeLights = (selectDirect || selectAo)
-        ? CollectBakeLights(document.GetRegistry().Components, false)
+        ? CollectBakeLights(document, false)
         : std::vector<BakeDirectLight>{};
     snapshot.ProbeVolumes = selectProbe
-        ? CollectProbeVolumes(document.GetRegistry().Components)
+        ? CollectProbeVolumes(document)
         : std::vector<ProbeVolumeInput>{};
     snapshot.BounceLights = snapshot.ProbeVolumes.empty()
         ? std::vector<BakeDirectLight>{}
-        : CollectBakeLights(document.GetRegistry().Components, true);
+        : CollectBakeLights(document, true);
     // Light through a link bakes only into the products this cook selects, and
     // only where it can reach; the lightmap's receivers are known further down.
     Aabb3d probeBounds = Aabb3d::Empty();
@@ -629,19 +697,21 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         NarrowLinkedBakeHalo(linked, selectDirect || selectAo,
                              LinkedHaloReachesProbes(linked, probeBounds,
                                                      snapshot.Lighting.Probe.MaxRayDistance));
-    std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
-                  { return linked.DirectLights.empty() && !linked.FeedsProbes; });
+    DropIdleLinkedHalos(snapshot);
     std::vector<CookBrushFailure> brushFailures;
-    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(assetsRoot) };
+    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(files) };
     std::vector<CookBrushNote> cleanupNotes;
     snapshot.Brushes = CollectCookBrushes(
         document,
         BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
-    snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), assetsRoot);
+    snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
+    snapshot.BrushFaceDecalMaterialPaths = DecalMaterialsOnBrushFaces(snapshot.Brushes.Render, files);
+    WarnOfBrushesPaintedWithDecals(document, files, snapshot.AuthoringDiagnostics);
+    WarnOfMisplacedSensorComponents(document, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
-        snapshot.BrushDiagnostics.push_back(BrushNoteDiagnostic(document, note));
+        snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())
     {
         // A modifier stack past the hard piece limit, or a cut that cannot be
@@ -655,37 +725,23 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
                     + " exceeds the piece limit;";
         return fail(message.c_str());
     }
+    const bool bakesLight = BakesLightmap(snapshot) || !snapshot.ProbeVolumes.empty();
+    const std::vector<PlacedMesh> placed = bakesLight || HasDecalsToCook(document)
+        ? CollectPlacedMeshes(document, assets, files)
+        : std::vector<PlacedMesh>{};
+    snapshot.Decals = CollectDecals(document, assets, files, placed, sceneIndices, snapshot.Brushes.Render,
+                                    snapshot.AuthoringDiagnostics);
     if (selectNavigation)
     {
-        NavigationSettingsLookup settings = FindNavigationSettings(assetsRoot);
+        NavigationSettingsLookup settings = FindNavigationSettings(files.Root());
         snapshot.Navigation = std::move(settings.Settings);
         snapshot.NavigationDiagnostics = std::move(settings.Diagnostics);
         snapshot.NavLinks = CollectNavLinks(document);
         snapshot.WorldLinkNavLinks.assign(fromWorld.NavLinks.begin(), fromWorld.NavLinks.end());
     }
-    snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
-        ? std::vector<LightmapPlacement>{}
-        : CollectLightmapPlacements(document.GetRegistry().Components, assetSystem,
-                                    assetsRoot, logging);
-    if (!snapshot.LinkedHalos.empty())
-    {
-        const bool lightmapBeforeReach = BakesLightmap(snapshot);
-        const Aabb3d receivers = LightmapReceiverBounds(snapshot);
-        for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
-            NarrowLinkedBakeHalo(linked, LinkedLightReaches(linked, receivers), linked.FeedsProbes);
-        std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
-                      { return linked.DirectLights.empty() && !linked.FeedsProbes; });
-        if (lightmapBeforeReach && !BakesLightmap(snapshot))
-        {
-            snapshot.Charts = {};
-            snapshot.Brushes = CollectCookBrushes(
-                document, nullptr,
-                snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
-                BrushEvaluationPolicy::Cook(), nullptr, &cleanup);
-            if (snapshot.ProbeVolumes.empty())
-                snapshot.Placements.clear();
-        }
-    }
+    if (bakesLight)
+        snapshot.Placements = LightmapPlacementsOf(placed, files);
+    NarrowLinkedHalosToReceivers(document, cleanup, snapshot);
     for (LightmapPlacement& placement : snapshot.Placements)
     {
         const auto found = sceneIndices.find(placement.Entity.Index);
@@ -693,56 +749,53 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
             return fail("placed mesh is missing from passthrough scene");
         placement.SceneEntityIndex = found->second;
     }
+    CollectSolids(document, fromWorld.Zones, selectAcoustics, snapshot);
 
     return DocumentCookInput(std::move(data));
 }
 
 bool LoadDocumentForCook(EditorDocument& document,
                          const std::filesystem::path& authoredScenePath,
-                         const std::filesystem::path& assetsRoot,
+                         std::span<const std::filesystem::path> contentRoots,
                          RuntimeAssets* assets,
                          std::string* error)
 {
-    document.SetContentRoots({ assetsRoot });
+    document.SetContentRoots({ contentRoots.begin(), contentRoots.end() });
     if (assets != nullptr)
         document.SetAssetEnvironment(*assets);
     return document.Load(authoredScenePath.generic_string(), error);
 }
 
-ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
-                              const std::filesystem::path& assetsRoot,
-                              LoggingProvider& logging,
-                              RuntimeAssets* assets)
+ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& files, const RuntimeAssets* assets)
 {
     // Pre-weld brush face triangles are geometrically the surfaces the zone's
     // own cook bakes into cell meshes (the weld dedupes vertices, it does not
     // move them), so neighbors occlude against the same geometry the zone
     // renders. Uncleaned: the faces cleanup removes are buried in solids or
     // pressed between them, where no ray from outside reaches.
-    const std::vector<CookBrushGeometry> brushes = CollectCookBrushes(document).Render;
-    const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
-        document.GetRegistry().Components,
-        assets != nullptr ? &assets->Assets : nullptr, assetsRoot, logging);
+    const CookBrushStreams brushes = CollectCookBrushes(document);
+    const std::vector<LightmapPlacement> placements =
+        LightmapPlacementsOf(CollectPlacedMeshes(document, assets, files), files);
 
     ProbeHaloZone zone;
-    for (const CookBrushGeometry& brush : brushes)
-        for (const CookFace& face : brush.Faces)
-            for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
-                zone.Triangles.push_back(BakeTriangle{
-                    face.Triangles[i].Position,
-                    face.Triangles[i + 1].Position,
-                    face.Triangles[i + 2].Position });
+    const auto occludes = [&](const CookFace& face) { return !files.IsDecal(face.Material); };
+    const auto isSolid = [](const CookFace&) { return true; };
+    zone.Triangles = TrianglesOfFaces(brushes.Render, occludes);
+    zone.Solids = TrianglesOfFaces(brushes.CollisionBrushes(), isSolid);
+    for (const UnmovingCollider& collider : CollectUnmovingColliders(document))
+        for (std::size_t i = 0; i + 2 < collider.Corners.size(); i += 3)
+            zone.Solids.push_back({ collider.Corners[i], collider.Corners[i + 1], collider.Corners[i + 2] });
+    zone.Partings = CollectPartings(document);
     for (const LightmapPlacement& placement : placements)
-        if (placement.CastsIntoBake)
-            GatherWorldTriangles(placement.Geometry, placement.ToWorld, zone.Triangles);
+        GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, zone.Triangles);
 
-    for (const BakeTriangle& triangle : zone.Triangles)
+    for (const Triangle3d& triangle : zone.Triangles)
     {
         zone.Bounds.ExpandToInclude(triangle.V0);
         zone.Bounds.ExpandToInclude(triangle.V1);
         zone.Bounds.ExpandToInclude(triangle.V2);
     }
-    zone.ContentHash = HashBytes64(std::as_bytes(std::span<const BakeTriangle>{
+    zone.ContentHash = HashBytes64(std::as_bytes(std::span<const Triangle3d>{
         zone.Triangles.data(), zone.Triangles.size() }));
     return zone;
 }

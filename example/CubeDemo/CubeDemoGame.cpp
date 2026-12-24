@@ -2,6 +2,7 @@
 
 #include <input/InputActionResolveSystem.h>
 #include <audio/AudioSourceRuntime.h>
+#include <assets/runtime/ContentMount.h>
 #include <core/assets/AssetStoreTable.h>
 #include <input/InputBindingCache.h>
 #include <input/InputRegistration.h>
@@ -258,12 +259,11 @@ void CubeDemoGame::OnStart(GameStartupContext&)
         (void)ImportAssetsOnDemand(
             "assets",
             importers,
-            runtimeAssets.Registry,
             logging);
     }
 #endif
 
-    ScanAssetsDirectory("assets", runtimeAssets.Registry, runtimeAssets.Assets.Kinds());
+    (void)MountContentRoot(ResolveContentRoot("assets"), runtimeAssets);
 
 #ifdef SENCHA_ENABLE_COOK
     HotReloadImporters.Register(HotReloadPngImporter);

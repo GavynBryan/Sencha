@@ -1,6 +1,7 @@
 #include <physics/BodiesAtApertures.h>
 
 #include <ecs/World.h>
+#include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/AabbTransform.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -15,11 +16,6 @@
 
 namespace
 {
-    Aabb3d Grown(const Aabb3d& box, float by)
-    {
-        return Aabb3d(box.Min - Vec3d(by, by, by), box.Max + Vec3d(by, by, by));
-    }
-
     Aabb3d InTheWorld(const PhysicsWorld& physics, PhysicsBodyId body, const Aabb3d& local)
     {
         const BodyTransform pose = physics.GetBodyTransform(body);
@@ -65,10 +61,16 @@ BodiesAtApertures::BodiesAtApertures(PhysicsWorld& physics, LocalCollisionSets& 
 {
 }
 
-const ApertureFrame* BodiesAtApertures::FrameOf(LocalCollisionKey key) const
+const KeyedAperture* BodiesAtApertures::FindWatched(LocalCollisionKey key) const
 {
     const auto found = std::ranges::find(Watched, key, &KeyedAperture::Key);
-    return found != Watched.end() ? &found->Frame : nullptr;
+    return found != Watched.end() ? &*found : nullptr;
+}
+
+const ApertureFrame* BodiesAtApertures::FrameOf(LocalCollisionKey key) const
+{
+    const KeyedAperture* watched = FindWatched(key);
+    return watched != nullptr ? &watched->Frame : nullptr;
 }
 
 const BodiesAtApertures::Stand* BodiesAtApertures::FindStand(EntityId entity) const
@@ -106,7 +108,7 @@ void BodiesAtApertures::Gather(const World& world)
 Vec3d BodiesAtApertures::TravelOf(const World& world, PhysicsBodyId body, float dt) const
 {
     return Physics.GetLinearVelocity(body) * dt
-        + GravityOf(world).Acceleration() * (Physics.GetGravityScale(body) * dt * dt);
+        + WorldGravityOf(world).Acceleration() * (Physics.GetGravityScale(body) * dt * dt);
 }
 
 LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBodyId body, float dt) const
@@ -117,8 +119,8 @@ LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBody
     const float radius = (bounds.HalfExtent() + (bounds.Center() - centre)).Magnitude();
     const float turned = std::min(Physics.GetAngularVelocity(body).Magnitude() * dt, 1.0f) * radius;
     const Aabb3d swept =
-        Grown(bounds.ExpandedToInclude(Aabb3d(bounds.Min + travel, bounds.Max + travel)), Ahead + turned);
-    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = GravityOf(world).Up };
+        GrownBy(bounds.ExpandedToInclude(Aabb3d(bounds.Min + travel, bounds.Max + travel)), Ahead + turned);
+    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = WorldGravityOf(world).Up };
 }
 
 bool BodiesAtApertures::IsOpenTo(const World& world, EntityId entity, LocalCollisionKey at) const
@@ -186,6 +188,16 @@ void BodiesAtApertures::BeforeStep(World& world, float dt)
     AskForReach(world, dt);
     for (const Candidate& candidate : Near)
         Settle(world, candidate, dt);
+    TellWhoReachesThrough();
+}
+
+void BodiesAtApertures::TellWhoReachesThrough()
+{
+    InOpenings.clear();
+    for (const BodySweep& sweep : Swept)
+        if (const KeyedAperture* at = sweep.At ? FindWatched(*sweep.At) : nullptr; at != nullptr && at->Exit)
+            InOpenings.push_back({ .Body = sweep.Body, .At = at->Key, .Entry = at->Frame, .Exit = *at->Exit });
+    Physics.SetBodiesInOpenings(InOpenings);
 }
 
 bool BodiesAtApertures::StillStands(const Stand& stand, const LocalCollisionMotion& motion,
@@ -271,6 +283,8 @@ void BodiesAtApertures::CameOutOf(EntityId entity, const KeyedAperture& exit)
         return;
     stand->Aperture = exit;
     stand->CameOut = true;
+    Physics.SetBodyStaticCollision(stand->Body, Sets.Find(exit.Key).value_or(StaticCollisionSource{}));
+    Physics.BodyCameThrough(stand->Body);
 }
 
 void BodiesAtApertures::HoldInFront(World& world, const BodySweep& body, const ApertureFrame& frame)

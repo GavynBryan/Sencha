@@ -1,0 +1,2906 @@
+{
+  "id": "4248e55fa0afe356",
+  "format_version": 3,
+  "settings": {
+    "default_material": "asset://materials/dev/plain.smat"
+  },
+  "entities": [
+    {
+      "id": "73e5218792ac3d42",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              0.0,
+              -0.25,
+              3.35
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 1
+        }
+      }
+    },
+    {
+      "id": "037415002b5c5cd1",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              0.0,
+              1.8,
+              -0.15
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 2
+        }
+      }
+    },
+    {
+      "id": "3410109669599354",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              1.8,
+              1.8,
+              0.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 3
+        }
+      }
+    },
+    {
+      "id": "0999de0efe6c2b03",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              -2.6,
+              3.4,
+              1.3
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.86,
+            0.66
+          ],
+          "intensity": 2.6,
+          "range": 9,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "100287691a6e72b9",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              2.2,
+              2.6,
+              3.6
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            0.62,
+            0.78,
+            1
+          ],
+          "intensity": 2.6,
+          "range": 8,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "3cb951b651b31a6c",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              39.85,
+              3.0,
+              -28.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 4
+        }
+      }
+    },
+    {
+      "id": "4a533f80f335c357",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              47.0,
+              -0.25,
+              -28.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 5
+        }
+      }
+    },
+    {
+      "id": "34bbd20d730bed9c",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              40.005,
+              1.25,
+              -28.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 6
+        }
+      }
+    },
+    {
+      "id": "19939368356a4152",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              44,
+              4.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "500c3da651209e8f",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              44,
+              4.5,
+              -12
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "57356254e89c5bc7",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              44,
+              4.5,
+              -26
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "2a1430e655e7d67e",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              44,
+              4.5,
+              -42
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "0bde63a66d683cf8",
+      "components": {
+        "Transform": {
+          "local": {
+            "position": [
+              44,
+              4.5,
+              -56
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000011",
+      "components": {
+        "name": {
+          "value": "Raking light across the dents"
+        },
+        "Transform": {
+          "local": {
+            "position": [-0.6, 3.35, 1.3],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.95,
+            0.85
+          ],
+          "intensity": 1.3,
+          "range": 4.3,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "none"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000001",
+      "components": {
+        "name": {
+          "value": "Room sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -1.5,
+              1.9,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            2.4,
+            1.2
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000002",
+      "components": {
+        "name": {
+          "value": "Grime over the sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -0.75,
+              1.45,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/grime.smat",
+          "size": [
+            1.1,
+            1.7
+          ],
+          "depth": 0.2,
+          "order": 1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000003",
+      "components": {
+        "name": {
+          "value": "Grime round the pier"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              1.2,
+              2.3,
+              1.2
+            ],
+            "rotation": [
+              0,
+              -0.3826834,
+              0,
+              0.9238795
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/grime.smat",
+          "size": [
+            1.8,
+            2.4
+          ],
+          "depth": 2.8,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000004",
+      "components": {
+        "name": {
+          "value": "Dent beside the sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3.4,
+              2.2,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            1.1,
+            1.1
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000005",
+      "components": {
+        "name": {
+          "value": "Dent in the pier"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              1.9,
+              1.5,
+              1.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            0.9,
+            0.9
+          ],
+          "depth": 0.2,
+          "order": 1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000006",
+      "components": {
+        "name": {
+          "value": "Crate"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3.4,
+              0.45,
+              0.9
+            ],
+            "rotation": [
+              0,
+              0.2164396,
+              0,
+              0.976296
+            ],
+            "scale": [
+              0.9,
+              0.9,
+              0.9
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/plain.smat"
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000007",
+      "parent": "5dec0d3000000006",
+      "components": {
+        "name": {
+          "value": "Crate stencil"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              0,
+              0.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            0.8,
+            0.4
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000008",
+      "components": {
+        "name": {
+          "value": "Side wall, near half"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -5.15,
+              1.8,
+              4.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 7
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000009",
+      "components": {
+        "name": {
+          "value": "Side wall, far half"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -5.15,
+              1.8,
+              1.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 8
+        }
+      }
+    },
+    {
+      "id": "5dec0d300000000a",
+      "components": {
+        "name": {
+          "value": "Sign over the side wall's seam"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -5,
+              1.9,
+              3.0
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            2.4,
+            1.2
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d300000000b",
+      "components": {
+        "name": {
+          "value": "Slime over that sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -5,
+              1.7,
+              2.1
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/glow.smat",
+          "size": [
+            2.0,
+            2.4
+          ],
+          "depth": 0.2,
+          "order": 1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d300000000c",
+      "components": {
+        "name": {
+          "value": "Long wall sign at 1 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              40,
+              1.6,
+              1
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            3,
+            1.5
+          ],
+          "depth": 0.01,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d300000000d",
+      "components": {
+        "name": {
+          "value": "Long wall sign at -3 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              40,
+              1.6,
+              -3
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            3,
+            1.5
+          ],
+          "depth": 0.01,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d300000000e",
+      "components": {
+        "name": {
+          "value": "Long wall sign at -9 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              40,
+              1.6,
+              -9
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            3,
+            1.5
+          ],
+          "depth": 0.01,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d300000000f",
+      "components": {
+        "name": {
+          "value": "Long wall sign at -20 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              40,
+              1.6,
+              -20
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            3,
+            1.5
+          ],
+          "depth": 0.01,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3000000010",
+      "components": {
+        "name": {
+          "value": "Long wall sign at -46 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              40,
+              3,
+              -46
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            12,
+            5.5
+          ],
+          "depth": 0.01,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    }
+  ],
+  "brush_meshes": {
+    "1": {
+      "vertices": [
+        [
+          -5.0,
+          -0.25,
+          -3.65
+        ],
+        [
+          5.0,
+          -0.25,
+          -3.65
+        ],
+        [
+          5.0,
+          0.25,
+          -3.65
+        ],
+        [
+          -5.0,
+          0.25,
+          -3.65
+        ],
+        [
+          -5.0,
+          -0.25,
+          3.65
+        ],
+        [
+          5.0,
+          -0.25,
+          3.65
+        ],
+        [
+          5.0,
+          0.25,
+          3.65
+        ],
+        [
+          -5.0,
+          0.25,
+          3.65
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "2": {
+      "vertices": [
+        [
+          -5.0,
+          -1.8,
+          -0.15
+        ],
+        [
+          5.0,
+          -1.8,
+          -0.15
+        ],
+        [
+          5.0,
+          1.8,
+          -0.15
+        ],
+        [
+          -5.0,
+          1.8,
+          -0.15
+        ],
+        [
+          -5.0,
+          -1.8,
+          0.15
+        ],
+        [
+          5.0,
+          -1.8,
+          0.15
+        ],
+        [
+          5.0,
+          1.8,
+          0.15
+        ],
+        [
+          -5.0,
+          1.8,
+          0.15
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "3": {
+      "vertices": [
+        [
+          -0.8,
+          -1.8,
+          -0.5
+        ],
+        [
+          0.8,
+          -1.8,
+          -0.5
+        ],
+        [
+          0.8,
+          1.8,
+          -0.5
+        ],
+        [
+          -0.8,
+          1.8,
+          -0.5
+        ],
+        [
+          -0.8,
+          -1.8,
+          0.5
+        ],
+        [
+          0.8,
+          -1.8,
+          0.5
+        ],
+        [
+          0.8,
+          1.8,
+          0.5
+        ],
+        [
+          -0.8,
+          1.8,
+          0.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "4": {
+      "vertices": [
+        [
+          -0.15,
+          -3.0,
+          -34.0
+        ],
+        [
+          0.15,
+          -3.0,
+          -34.0
+        ],
+        [
+          0.15,
+          3.0,
+          -34.0
+        ],
+        [
+          -0.15,
+          3.0,
+          -34.0
+        ],
+        [
+          -0.15,
+          -3.0,
+          34.0
+        ],
+        [
+          0.15,
+          -3.0,
+          34.0
+        ],
+        [
+          0.15,
+          3.0,
+          34.0
+        ],
+        [
+          -0.15,
+          3.0,
+          34.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "5": {
+      "vertices": [
+        [
+          -7.0,
+          -0.25,
+          -34.0
+        ],
+        [
+          7.0,
+          -0.25,
+          -34.0
+        ],
+        [
+          7.0,
+          0.25,
+          -34.0
+        ],
+        [
+          -7.0,
+          0.25,
+          -34.0
+        ],
+        [
+          -7.0,
+          -0.25,
+          34.0
+        ],
+        [
+          7.0,
+          -0.25,
+          34.0
+        ],
+        [
+          7.0,
+          0.25,
+          34.0
+        ],
+        [
+          -7.0,
+          0.25,
+          34.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "6": {
+      "vertices": [
+        [
+          -0.005,
+          -0.05,
+          -34.0
+        ],
+        [
+          0.005,
+          -0.05,
+          -34.0
+        ],
+        [
+          0.005,
+          0.05,
+          -34.0
+        ],
+        [
+          -0.005,
+          0.05,
+          -34.0
+        ],
+        [
+          -0.005,
+          -0.05,
+          34.0
+        ],
+        [
+          0.005,
+          -0.05,
+          34.0
+        ],
+        [
+          0.005,
+          0.05,
+          34.0
+        ],
+        [
+          -0.005,
+          0.05,
+          34.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "7": {
+      "vertices": [
+        [
+          -0.15,
+          -1.8,
+          -1.5
+        ],
+        [
+          0.15,
+          -1.8,
+          -1.5
+        ],
+        [
+          0.15,
+          1.8,
+          -1.5
+        ],
+        [
+          -0.15,
+          1.8,
+          -1.5
+        ],
+        [
+          -0.15,
+          -1.8,
+          1.5
+        ],
+        [
+          0.15,
+          -1.8,
+          1.5
+        ],
+        [
+          0.15,
+          1.8,
+          1.5
+        ],
+        [
+          -0.15,
+          1.8,
+          1.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "8": {
+      "vertices": [
+        [
+          -0.15,
+          -1.8,
+          -1.5
+        ],
+        [
+          0.15,
+          -1.8,
+          -1.5
+        ],
+        [
+          0.15,
+          1.8,
+          -1.5
+        ],
+        [
+          -0.15,
+          1.8,
+          -1.5
+        ],
+        [
+          -0.15,
+          -1.8,
+          1.5
+        ],
+        [
+          0.15,
+          -1.8,
+          1.5
+        ],
+        [
+          0.15,
+          1.8,
+          1.5
+        ],
+        [
+          -0.15,
+          1.8,
+          1.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -9,6 +9,7 @@
 
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/CookedCache.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/hotreload/AssetHotReloader.h>
 #include <assets/hotreload/AssetSourceWatcher.h>
@@ -17,6 +18,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include "../support/CookedContent.h"
 
 #include <chrono>
 #include <cstddef>
@@ -186,7 +188,7 @@ TEST(AssetHotReloader, ARecookedArtifactIsKnownToHaveChanged)
 
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
-    ASSERT_EQ(RegisterCookedAssets(root.Str(), assets.Registry), 1);
+    ASSERT_EQ(MountContentRoot(ResolveContentRoot(root.Path()), assets).Assets, 1u);
     const std::uint64_t before = assets.Registry.FindByPath("asset://tex/x.fake")->ContentRevision;
 
     root.Write("tex/x.fake", "world");
@@ -194,6 +196,24 @@ TEST(AssetHotReloader, ARecookedArtifactIsKnownToHaveChanged)
     AssetHotReloader(logging, assets.Assets, assets.Registry, importers, tasks, root.Str()).ReloadSource("tex/x.fake");
     EXPECT_NE(assets.Registry.FindByPath("asset://tex/x.fake")->ContentRevision, before)
         << "a stage that read the old artifact would commit it";
+}
+
+// What the registry says a data asset is came from the last cook's manifest.
+TEST(AssetHotReloader, AnEditedDataAssetIsListedAsWhatItNowSays)
+{
+    TempRoot root;
+    root.Write("a.sdata", R"({"type": "effect.definition", "version": 1})");
+    LoggingProvider logging;
+    ComponentSerializerRegistry serializers;
+    RuntimeAssets assets(logging, serializers);
+    ListAndMount(root.Path(), assets, logging);
+
+    root.Write("a.sdata", R"({"type": "effect.definition", "version": 1, "abstract": true})");
+    AssetImporterRegistry importers;
+    AsyncTaskQueue tasks(0);
+    AssetHotReloader(logging, assets.Assets, assets.Registry, importers, tasks, root.Str()).ReloadSource("a.sdata");
+    EXPECT_TRUE(assets.Registry.FindByPath("asset://a.sdata")->Data.Abstract);
+    EXPECT_TRUE(MountedByAGame(root.Path(), logging).FindByPath("asset://a.sdata")->Data.Abstract) << "the next game";
 }
 
 TEST(ReimportOneSource, FailsCleanlyForUnknownExtension)

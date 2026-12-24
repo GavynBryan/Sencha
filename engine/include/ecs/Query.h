@@ -152,6 +152,16 @@ public:
         ForEachChunkImpl<true>(&partitions, std::forward<F>(fn), referenceFrame);
     }
 
+    // The whole World when `partitions` is null, for a system also run outside a schedule.
+    template <typename F>
+    void ForEachChunkIn(const StoragePartitionSet* partitions, F&& fn, uint32_t referenceFrame = 0)
+    {
+        if (partitions != nullptr)
+            ForEachChunkIn(*partitions, std::forward<F>(fn), referenceFrame);
+        else
+            ForEachChunk(std::forward<F>(fn), referenceFrame);
+    }
+
     void RebuildMatchingArchetypes()
     {
         MatchingArchetypes.clear();

@@ -2,6 +2,7 @@
 
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
+#include "project/ContentRootListing.h"
 #include "project/MaterialLibrary.h"
 #include "project/AssetAdoption.h"
 #include "project/Project.h"
@@ -10,11 +11,13 @@
 
 #include <app/GameModuleLoader.h>
 #include <assets/cook/ContentImporters.h>
+#include <core/io/FileLock.h>
 
 #include <memory>
 #include <span>
 #include <optional>
 #include <string>
+#include <vector>
 
 class Engine;
 class Game;
@@ -49,9 +52,9 @@ public:
     // Pictures of content files, for every workspace and the shelf: materials
     // and textures from one texture cache, other kinds as workspaces provide.
     [[nodiscard]] AssetPictures& Pictures() { return PictureSources; }
-    // Once a frame: makes the material and texture pictures once authored UI
-    // is ready, and keeps how many are resident within budget.
-    void UpdatePictures();
+    // Once a frame: lists for a game what was saved or made since the last, and
+    // keeps the pictures.
+    void Update();
     // Which of the project's files name which, as last read by a shelf.
     [[nodiscard]] ReferenceIndex& References() { return ContentReferences; }
     // What opening the project did to leave every file stating its own id,
@@ -71,12 +74,17 @@ private:
     void LoadModule(const std::string& modulePath);
     void MountContent();
     void WatchSources();
+    // Makes the material and texture pictures once authored UI is ready, and keeps
+    // how many are resident within budget.
+    void UpdatePictures();
     // A file step moved, copied or trashed a file: the asset stack and every
     // view of the project's files are told.
     void FileChanged(const ProjectFileChange& change);
 
     Engine& Host;
     std::optional<ProjectDescriptor> Descriptor;
+    std::vector<FileLock> CookedFoldersInUse;
+    std::optional<ContentRootListing> ListedContent;
     ContentImporterSet Importers;
     GameModuleLoader ModuleLoader;
     LoadedModule GameModule;

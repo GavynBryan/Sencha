@@ -31,7 +31,7 @@ A tool with parameters raises a **tool card** from the station:
 | Face carve | mode, shape, turn, rise and segments (arch), pierce, Apply / Cancel |
 | Clip | keep front / back / split, cap, Apply / Cancel |
 | Edge cut | single / loop |
-| Entity | yaw, turn step (align to surface planned) |
+| Entity | yaw, turn step, align to surface |
 | Chain | length, spacing, turn every other link, joint, lean (swing and twist only), tie |
 
 The world-pinned Apply/Cancel buttons, the carve dial and the rise/segment
@@ -254,6 +254,8 @@ either way; a click places it as shown.
 Pressing on the spot and dragging away turns it to face the pointer, by the
 card's turn step while snapping is on, and lets go to place it; the next
 placement starts facing the same way, and Esc during the turn puts it back.
+With the card's **Align to surface** on, it stands out from the wall, ceiling or
+slope under the cursor instead of upright, and turns about the surface.
 Pressing a tile and dragging into the world is the same gesture — once the
 tile leaves the tray, the tray tucks away, the Entity tool takes the prefab
 and its ghost follows the pointer from view to view; letting go places it as
@@ -265,9 +267,9 @@ The Entity tool's fan on the tool wheel holds **Prefab**, **Empty** (a bare
 entity named Entity: a transform, an identity and a name), and every component that
 declares itself placeable (`SENCHA_PLACEABLE`, pictured by `SENCHA_PLACE_ICON`):
 the engine's **Camera**, **Point Light** and **Spot Light**, and whatever a game adds, such
-as the template's **Player Start**. Those place a new entity carrying just that
+as the template's **Player Start**, and the editor's own **Decal**. Those place a new entity carrying just that
 component at its defaults, named after it and selected, as one step; no prefab
-is in hand for them.
+is in hand for them. A Decal is placed with the decal material in hand.
 Placement is tooling metadata the runtime ignores. `ComponentPlacement<T>`
 carries it from the generated component definition through
 `IComponentSerializer::Placement`, so the editor names no component type and a
@@ -336,6 +338,22 @@ cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.
 
+A decal material (`docs/renderer/decals.md`) is for a decal, or a mesh, that lies on a wall. A brush face painted with
+one has no wall behind it and is seen through, and the cook warns `brush.material.decal`.
+
+A picture pressed onto surfaces is an entity with a Decal component. Choose **Decal** among the Entity tool's kinds with a
+decal material in hand and point at a wall: the picture is on it as it will be. A click places it, a drag turns it, and it
+lies over those it overlaps. A decal material dropped from the shelf on a surface places one there too. It starts in its
+picture's proportions, the longer side a metre. On a crate or anything else that physics moves it is placed as that thing's
+child, and so moves with it; a moving thing with no mesh takes none, and the hint says so. On a selected decal,
+a handle on an edge moves that edge and leaves the opposite one; the two along its depth reach further both into and out of the wall.
+
+It shows in every view that draws brushes solid, on the brushes and placed meshes inside its box, and follows when it or
+they are moved, reshaped, hidden or deleted. One that is dragged onto a moving thing later, or that lies on something physics
+moves only from now on, has to be made its child in the Hierarchy to lie on it. What it lies on, and when it lies on
+nothing, is in `docs/renderer/decals.md`, "Placed decals". A decal that lies over more than three others at one place is a warning in
+the problem list: each layer is drawn again.
+
 ## Joints
 
 A joint is placed from the create list like a light, and stands where it holds: move it onto
@@ -346,9 +364,11 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
   picked, since it becomes part of the level: use the world.
 - **Rows** are those its kind uses, angles in degrees.
 - **Drawn**: a cross where it stands, the axis, a line to each end, a hinge's limits as an arc
-  from where zero is, a slider's as a track, and a distance joint's or a pulley's rope. A swing and
-  twist joint's cone is not drawn.
-- **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero.
+  from where zero is, a slider's as a track, a swing and twist joint's lean as a cone, and a
+  distance joint's or a pulley's rope.
+- **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero. A
+  knob on the rim of a swing and twist joint's cone sets its Lean, from any view. Its twist limits
+  are rows.
 - **Validation** warns when no joint would be made: both ends the same thing, neither able to
   move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
   a portal stands between the joint and an end of the same document, and when an end names something
@@ -417,6 +437,8 @@ for any joint.
 | Make a rope | save a prefab of one thin mesh with a Capsule collider as long as it and a Dynamic Rigid Body; put it in hand, take the Chain tool, click to hang it or drag it between two points | H |
 | Make a trigger volume | select a brush → Space → Make Trigger Volume; its responses in the Trigger group (`docs/gameplay/responses.md`) | palette: "Make Trigger Volume" |
 | Make a pool | draw a box brush where the fluid is → Space → Make Fluid Volume. Its top must be level, and is the only face the game draws, in the material painted on it; turn off "Visible in game" to draw none (`docs/physics/fluid-volumes.md`) | palette: "Make Fluid Volume" |
+| Say how a place rings, or how little gets in or out of it | draw a box brush round it → Space → Make Acoustic Room or Make Acoustic Edge (`docs/audio/acoustic-volumes.md`) | palette: "Make Acoustic Room", "Make Acoustic Edge" |
+| Hear what a placed sound is like from the camera | select objects with an `AudioSource` (`docs/audio/acoustic-query.md`) | palette: "Hear Selected" |
 | Join rooms (doorway, passage, alcove) | draw the passage as an Inner brush flush against (or into) the rooms it joins → Space → More… → Modifiers → Add Modifier → Subtract. It opens every room (Inner brush) it touches, and its own faces outside them draw the passage in its own materials. Where a passage pushed into a room lies level with its floor, wall or ceiling, the room's face is the one drawn. Rooms drawn flush without one stay separate. A wall separated from a room (Separate) still opens where the passage meets it. Its row says how many brushes it opens | — |
 | Cut a hole in a solid (window, doorway) | make an outward brush the hole's shape, place it through the solid → Add Modifier → Subtract. It turns violet and cuts every closed outward solid brush it overlaps but its own children; it never touches rooms, or open brushes (a lone face, or a brush with a face separated). Move, resize or hide it and the cut follows. Its row says how many brushes it cuts and why any is left uncut | — |
 | Link two faces (a portal, in one zone or two) | select a face, at any angle → Space → Mark Face for Link; select the other end's face (in another zone, focus it first) → Space → Link to Marked Face. An aperture lies on each face, as large as the smaller face, looking into the air the face borders. On a wall or slope it stands on the face's bottom edge; on a floor or ceiling it lies in the middle, its top pointing away from the view you marked or linked from: into a room from its wall, out of a solid brush's face, into a cutter or a volume. One undo step, and the focus stays where it is. The same face twice is refused with a warning in the log | palette: "Mark Face for Link", "Link to Marked Face" |
@@ -431,7 +453,8 @@ for any joint.
 | Cook a brush exactly as drawn | select it → Cleanup → None | — |
 | Collide as something simpler than the brush (stairs as a ramp, a detailed prop as a box) | select it → Collision → Box or Hull. Collision → None makes it walk-through. Both leave the brushes around it colliding whole | — |
 | Make an invisible wall or clip brush | select it → turn off Visible in game. It still collides and steers navigation | — |
-| Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its handles. Sizes are in the entity's frame and scale with it, as the mesh does | — |
+| Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its faces, a sphere by its ring, and a capsule by its ends and its side. Sizes are in the entity's frame and scale with it, as the mesh does | — |
+| Put a sign, stain or poster on a wall | hold a decal material → Entity tool → Decal → point at the wall and click, or drop the material from the shelf on it. Drag the handles of the selected decal to size it | — |
 | Make a collider slippery, grippy or bouncy (not a brush) | select it → the collider's Friction and Bounce rows (`docs/physics/rigid-bodies.md`, "Surfaces") | — |
 | Say what something is made of, for footsteps and impacts | brushes: Material workspace → the material's Surface row, a gameplay tag such as `surface.metal`, then cook the level. A collider: its own Surface row (`docs/physics/rigid-bodies.md`, "What it is made of") | — |
 | Turn a placement | press on the spot, drag away, release | Esc cancels |

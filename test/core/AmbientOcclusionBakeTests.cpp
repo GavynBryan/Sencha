@@ -3,7 +3,8 @@
 // and occluders beyond the reach distance do not count.
 
 #include <assets/cook/AmbientOcclusionBake.h>
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
+#include <math/geometry/3d/EvenDirections.h>
 #include <assets/cook/ProbeBake.h>
 
 #include <gtest/gtest.h>
@@ -13,7 +14,7 @@
 namespace
 {
 // Two triangles forming a y-plane quad spanning [-8, 8]^2 at `height`.
-void AppendYPlaneQuad(std::vector<BakeTriangle>& out, float height)
+void AppendYPlaneQuad(std::vector<Triangle3d>& out, float height)
 {
     out.push_back({ Vec3d{ -8, height, -8 }, Vec3d{ 8, height, -8 },
                     Vec3d{ 8, height, 8 } });
@@ -21,16 +22,16 @@ void AppendYPlaneQuad(std::vector<BakeTriangle>& out, float height)
                     Vec3d{ -8, height, 8 } });
 }
 
-float EvaluateAboveFloor(const std::vector<BakeTriangle>& extra,
+float EvaluateAboveFloor(const std::vector<Triangle3d>& extra,
                          float maxDistance)
 {
-    std::vector<BakeTriangle> triangles;
+    std::vector<Triangle3d> triangles;
     AppendYPlaneQuad(triangles, 0.0f);
     triangles.insert(triangles.end(), extra.begin(), extra.end());
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(triangles));
 
-    const std::vector<Vec3d> rayTable = BuildProbeRayTable(128);
+    const std::vector<Vec3d> rayTable = EvenDirections(128);
     AmbientOcclusionBakeParams params;
     params.MaxDistance = maxDistance;
     params.RayTable = rayTable;
@@ -47,7 +48,7 @@ TEST(AmbientOcclusionBake, OpenFloorSampleIsFullyVisible)
 
 TEST(AmbientOcclusionBake, CeilingWithinReachOccludes)
 {
-    std::vector<BakeTriangle> ceiling;
+    std::vector<Triangle3d> ceiling;
     AppendYPlaneQuad(ceiling, 0.3f);
     const float ao = EvaluateAboveFloor(ceiling, 1.0f);
     EXPECT_LT(ao, 0.15f);
@@ -56,7 +57,7 @@ TEST(AmbientOcclusionBake, CeilingWithinReachOccludes)
 
 TEST(AmbientOcclusionBake, CeilingBeyondReachDoesNotCount)
 {
-    std::vector<BakeTriangle> ceiling;
+    std::vector<Triangle3d> ceiling;
     AppendYPlaneQuad(ceiling, 2.0f);
     EXPECT_FLOAT_EQ(EvaluateAboveFloor(ceiling, 1.0f), 1.0f);
 }
@@ -65,7 +66,7 @@ TEST(AmbientOcclusionBake, WallBesideDarkensPartially)
 {
     // An x-plane wall 0.2 to the sample's right blocks roughly the right
     // half of the hemisphere within reach.
-    std::vector<BakeTriangle> wall;
+    std::vector<Triangle3d> wall;
     wall.push_back({ Vec3d{ 0.2f, 0, -8 }, Vec3d{ 0.2f, 8, -8 },
                      Vec3d{ 0.2f, 8, 8 } });
     wall.push_back({ Vec3d{ 0.2f, 0, -8 }, Vec3d{ 0.2f, 8, 8 },

@@ -23,7 +23,6 @@ struct DocumentCookRequest;
 // what the scene already published, or left empty by a profile that withdraws it.
 // A published one this build cannot read is baked again.
 [[nodiscard]] bool NeedsCollisionBake(const DocumentCookRequest& request,
-                                      const std::filesystem::path& cookedScene,
                                       const std::filesystem::path& assetsRoot,
                                       const CookedSourceEntry* published,
                                       std::optional<SmapCollision>& collision);

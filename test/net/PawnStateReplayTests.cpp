@@ -27,6 +27,7 @@
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -205,6 +206,10 @@ namespace
         return script;
     }
 
+    // Onto the wall BuildLevel puts at +X, which faces -X, turned so that +X runs along it.
+    const Quatf kOntoTheWall = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))
+        * Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 90.0f, 0.0f));
+
     void ShadowPawn(ClientPrediction& prediction, const Machine& machine, EntityId pawn)
     {
         ::ShadowPawn(prediction, machine.Layout, machine.Entities, pawn);
@@ -266,6 +271,67 @@ TEST(PawnStateReplay, ReachesExactlyWhereTheLiveTicksReached)
     EXPECT_EQ(after.X, lived.X) << "replay and the live tick disagree along X";
     EXPECT_EQ(after.Y, lived.Y) << "replay and the live tick disagree along Y";
     EXPECT_EQ(after.Z, lived.Z) << "replay and the live tick disagree along Z";
+}
+
+// Falling onto the level's wall, running along it, jumping off it: a machine that has done nothing
+// else replays it to the bit.
+TEST(PawnStateReplay, ReachesExactlyWhereTheLiveTicksReachedOnAWall)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kTicks = PawnCommandRing::kDepth - 4;
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+
+    Machine live;
+    ASSERT_TRUE(SetGravityFrame(live.Entities, live.Pawn, kOntoTheWall, { "test" }));
+    std::size_t stood = 0;
+    for (const PawnCommandTick& record : script)
+    {
+        live.Tick(record.Intent);
+        stood += std::as_const(live.Entities).TryGet<SupportState>(live.Pawn)->Kind == SupportKind::Stable;
+    }
+    ASSERT_GT(stood, 0u);
+    ASSERT_LT(stood, kTicks);
+    ASSERT_GT(live.Position().X, 1.0f) << "it fell to the wall";
+
+    Machine replayed;
+    ASSERT_TRUE(SetGravityFrame(replayed.Entities, replayed.Pawn, kOntoTheWall, { "test" }));
+    ClientPrediction prediction = PredictingPawn(replayed);
+    ShadowPawn(prediction, replayed, replayed.Pawn);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+    // The client had it standing as the world does; the authority's frame comes with the correction.
+    ASSERT_TRUE(SetGravityFrame(replayed.Entities, replayed.Pawn, Quatf::Identity(), { "test" }));
+
+    EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+    EXPECT_EQ(replayed.Position(), live.Position());
+    EXPECT_EQ(std::as_const(replayed.Entities).TryGet<KinematicState>(replayed.Pawn)->Velocity,
+              std::as_const(live.Entities).TryGet<KinematicState>(live.Pawn)->Velocity);
+}
+
+// The frame is one of the components a tick resumes, and every character has it from the start.
+TEST(PawnStateReplay, ACorrectionRestoresTheGravityFrameAndChangesNoArchetype)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    const auto frameOf = [](const Machine& machine) {
+        return machine.Entities.TryGet<GravityFrame>(machine.Pawn)->Rotation;
+    };
+    const Quatf authoritys = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 37.0f, 0.0f));
+    Machine machine;
+    ASSERT_TRUE(SetGravityFrame(machine.Entities, machine.Pawn, authoritys, { "test" }));
+    const Quatf sent = frameOf(machine);
+    ClientPrediction prediction = PredictingPawn(machine);
+    ShadowPawn(prediction, machine, machine.Pawn);
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, 40);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+
+    ASSERT_TRUE(SetGravityFrame(machine.Entities, machine.Pawn, Quatf::Identity(), { "test" }));
+    const std::uint64_t structure = machine.Entities.StructuralVersion();
+    const PawnReplayResult result = ReplayPawnState(RequestFor(machine, prediction, kFirstTick - 1));
+    ASSERT_TRUE(result.Ran);
+    EXPECT_EQ(result.TicksReplayed, 40u);
+    EXPECT_EQ(frameOf(machine), sent);
+    EXPECT_EQ(machine.Entities.StructuralVersion(), structure);
 }
 
 // Nothing tells the replay how hard the world pulls: it asks the World the live
@@ -392,6 +458,58 @@ TEST(PawnStateReplay, EachTickHasTheTuningOfWhereItStands)
 
     EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
     EXPECT_EQ(replayed.Position(), live.Position());
+}
+
+// The authority's answer finds the pawn already on slippery ground, so the first replayed tick has only
+// what it was sent to know that by.
+TEST(PawnStateReplay, ACorrectionOnSlipperyGroundIsReplayedAsSlippery)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kSettling = 60;
+    constexpr std::size_t kTicks = 20;
+    const auto author = [](Machine& machine) {
+        BodyDesc slab;
+        slab.Shape = CollisionShape::MakeBox(Vec3d(3.0f, 0.25f, 3.0f));
+        slab.Motion = BodyMotion::Static;
+        slab.Layer = CollisionLayer::Static;
+        slab.Position = Vec3d(0.0f, 0.5f, 0.0f);
+        slab.Friction = 0.02f;
+        (void)machine.Physics.AddBody(slab);
+        auto profile = std::make_shared<CompiledMovementProfile>();
+        MovementProfileLayer ground;
+        ground.Set.Friction = 12.0f;
+        MovementProfileLayer slippery;
+        slippery.When.SurfaceFrictionAtMost = 0.03f;
+        slippery.Set.Friction = 0.1f;
+        profile->Layers = { ground, slippery };
+        machine.Entities.AddComponent<MovementTuningSource>(
+            machine.Pawn, MovementTuningSource{ MovementProfileHandle{ machine.DataAssets.Register(
+                              "test/slippery", "movement.profile", std::move(profile)) } });
+        machine.Tuning.Step(machine.Entities);
+    };
+    MovementIntent walk;
+    walk.WishDir = Vec3d(0.0f, 0.0f, 0.3f);
+
+    Machine live;
+    author(live);
+    for (std::size_t tick = 0; tick < kSettling; ++tick)
+        live.Tick({});
+    live.Tick(walk);
+    ASSERT_EQ(std::as_const(live.Entities).TryGet<SupportState>(live.Pawn)->Kind, SupportKind::Stable);
+
+    Machine replayed;
+    author(replayed);
+    ClientPrediction prediction = PredictingPawn(replayed);
+    ShadowPawn(prediction, live, live.Pawn);
+    for (std::size_t tick = 0; tick < kTicks; ++tick)
+    {
+        PawnCommandTick record;
+        record.Tick = kFirstTick + tick;
+        prediction.Commands().Push(record);
+        live.Tick({});
+    }
+    EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+    EXPECT_NEAR(replayed.Position().Z, live.Position().Z, 1e-5f);
 }
 
 TEST(PawnStateReplay, AModeWithAStepIsReplayedUnderItsOwnRules)
@@ -742,7 +860,7 @@ namespace
                                 machine.Entities.TryGet<ActorTime>(machine.Pawn)->ScaleQ16);
     }
 
-    void ReplayAgainstLiveDilation(std::uint64_t releaseOffset)
+    void ReplayAgainstLiveDilation(std::uint64_t releaseOffset, const Quatf& frame = Quatf::Identity())
     {
         constexpr std::uint64_t kFirstTick = 1000;
         constexpr std::size_t kTicks = PawnCommandRing::kDepth - 4;
@@ -750,6 +868,7 @@ namespace
         constexpr std::uint64_t kKey = 1;
 
         Machine live;
+        ASSERT_TRUE(SetGravityFrame(live.Entities, live.Pawn, frame, { "test" }));
         live.Entities.AddComponent<ActorTimeLeases>(live.Pawn, ActorTimeLeases{});
         for (const PawnCommandTick& record : script)
         {
@@ -768,6 +887,7 @@ namespace
         // The client never predicted the dilation; the authority's lease history
         // arrives with the snapshot, and the replay applies it from its own ticks.
         Machine replayed;
+        ASSERT_TRUE(SetGravityFrame(replayed.Entities, replayed.Pawn, frame, { "test" }));
         replayed.Entities.AddComponent<ActorTimeLeases>(replayed.Pawn,
                                                         *live.Entities.TryGet<ActorTimeLeases>(live.Pawn));
         ClientPrediction prediction = PredictingPawn(replayed);
@@ -791,4 +911,10 @@ TEST(PawnStateReplay, AServerOnlyDilationIsReplayedFromItsEffectiveTick)
 TEST(PawnStateReplay, AServerEndedDilationIsReplayedToItsUntilTick)
 {
     ReplayAgainstLiveDilation(40);
+}
+
+TEST(PawnStateReplay, ADilationOnAWallIsReplayedAsOnTheFloor)
+{
+    ReplayAgainstLiveDilation(0, kOntoTheWall);
+    ReplayAgainstLiveDilation(40, kOntoTheWall);
 }

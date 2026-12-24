@@ -23,6 +23,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include "../support/ReadBytes.h"
+#include "../support/CookedContent.h"
 
 #include <gtest/gtest.h>
 
@@ -92,7 +93,7 @@ TEST_F(CompiledViewLookupTest, ACookedSceneLoadsIntoAnEditorRegistry)
     // The editor always holds an asset system, and the cell meshes this cook
     // wrote must resolve through it without a rescan.
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    MountContentRoot(ResolveContentRoot(Root), assets);
+    ListAndMount(Root, assets, Logging);
     const DocumentCookResult cooked = CookDocument(levelPath, Root, 16.0, &Logging, &assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
@@ -132,15 +133,15 @@ TEST_F(CompiledViewLookupTest, FindsEachZoneSceneAWorldCookPublished)
     world.FocusDocument().GetScene().CreateBrush(Vec3d{ 32, 0, 0 });
     ASSERT_TRUE(world.SaveWorldAs((Root / "test.sworld").string()));
 
-    EXPECT_TRUE(WorldCookScenePath(Root, "test", first).empty()) << "nothing is cooked yet";
+    EXPECT_TRUE(WorldCookScenePath(Root, "test", first, Logging).empty()) << "nothing is cooked yet";
 
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
-    const fs::path firstScene = WorldCookScenePath(Root, "test", first);
-    const fs::path secondScene = WorldCookScenePath(Root, "test", second);
+    const fs::path firstScene = WorldCookScenePath(Root, "test", first, Logging);
+    const fs::path secondScene = WorldCookScenePath(Root, "test", second, Logging);
     EXPECT_TRUE(fs::is_regular_file(firstScene)) << firstScene;
     EXPECT_TRUE(fs::is_regular_file(secondScene)) << secondScene;
     EXPECT_NE(firstScene, secondScene);
-    EXPECT_TRUE(WorldCookScenePath(Root, "other", first).empty());
+    EXPECT_TRUE(WorldCookScenePath(Root, "other", first, Logging).empty());
 }

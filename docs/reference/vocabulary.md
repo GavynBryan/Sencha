@@ -29,10 +29,12 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `claims.hold` | lease | gameplay / authority_only | `group: tag`<br>`claim: tag`<br>`count: int = 1 [0 .. 4294967295]`<br>`share: float = 0 [0 ..]` | — | — | Holds a place in a group's claim while held: a role, a token, a signal. Refused when every place is taken. |
 | `counter.add` | instant | gameplay / authority_only | `name: tag`<br>`amount: int = 1`<br>`holder?: entity` | — | — | Adds to a named number, kept by saves. Reaching zero unsets it. Values past a 32-bit integer are held at its bound. |
 | `counter.set` | instant | gameplay / authority_only | `name: tag`<br>`value: int`<br>`holder?: entity` | — | — | Sets a named number, kept by saves. Zero unsets it. Values past a 32-bit integer are held at its bound. |
+| `decal.place` | instant | cosmetic / presentation | `mark: data asset (decal.mark)`<br>`point: vector3`<br>`normal: vector3`<br>`target?: entity`<br>`seed: int = 0`<br>`scale: float = 1 [0.01 ..]` | — | `too_many_waiting`<br>`not_a_mark`<br>`not_a_decal_material` | Leaves a mark on a surface, such as a bullet hole. |
 | `effect.apply` | instant | gameplay / authority_only | `target: entity`<br>`effect: data asset (effect.definition)`<br>`scale: float = 1`<br>`instigator?: entity`<br>`from?: vector3`<br>`keep?: bool` | — | — | Applies an effect to an entity's attributes. |
 | `effect.hold` | lease | gameplay / authority_only | `target: entity`<br>`effect: data asset (effect.definition)`<br>`scale: float = 1`<br>`instigator?: entity`<br>`from?: vector3` | — | — | Keeps a lasting effect on an entity until its holder lets go. |
 | `effect.remove` | instant | gameplay / authority_only | `target: entity`<br>`effect?: data asset (effect.definition)`<br>`kinds?: {all?: array of string, any?: array of string, none?: array of string}` | `int` | `nothing_named`<br>`both_named` | Ends an entity's lasting effects of one definition, or of the kinds a tag query matches. |
 | `entity.destroy` | instant | gameplay / authority_only | `entity: entity` | — | — | Ends the entity and everything parented under it when this logic pass ends. |
+| `entity.gravity.set` | instant | gameplay / authority_only | `target: entity`<br>`up: vector3` | — | — | Turns which way is up for a character, so that it falls to whatever is the other way. (0, 1, 0) sets it back to the world's. |
 | `equipment.cycle` | instant | gameplay / authority_only | `wearer: entity`<br>`group: string` | — | `not_authority`<br>`missing`<br>`not_permitted`<br>`not_equippable`<br>`already_equipped`<br>`no_slot`<br>`not_accepted`<br>`locked`<br>`grant_room`<br>`tag_room`<br>`missing_attribute`<br>`not_maintained`<br>`undeclared`<br>`unmet` | Wears the next entry the group's first slot accepts, in container order. |
 | `equipment.equip` | instant | gameplay / authority_only | `wearer: entity`<br>`entry?: entity`<br>`slot?: string`<br>`definition?: data asset (item.definition)` | — | `not_authority`<br>`missing`<br>`not_permitted`<br>`not_equippable`<br>`already_equipped`<br>`no_slot`<br>`not_accepted`<br>`locked`<br>`grant_room`<br>`tag_room`<br>`missing_attribute`<br>`not_maintained`<br>`undeclared`<br>`unmet` | Wears an entry in the slots its item occupies: the entry named, else the wearer's first of the item named. |
 | `equipment.unequip` | instant | gameplay / authority_only | `wearer: entity`<br>`slot: string`<br>`force: bool = false` | — | `not_authority`<br>`missing`<br>`not_permitted`<br>`not_equippable`<br>`already_equipped`<br>`no_slot`<br>`not_accepted`<br>`locked`<br>`grant_room`<br>`tag_room`<br>`missing_attribute`<br>`not_maintained`<br>`undeclared`<br>`unmet` | Takes off what a slot holds. |
@@ -81,16 +83,34 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Query | Arguments | Result | Description |
 |---|---|---|---|
+| `attribute.fraction` | `target: entity`<br>`attribute: string` | `float` | An attribute as a share, 0 to 1, of the attribute declared to bound it, as Health is of MaxHealth; unavailable without both. |
 | `carry.body` | `carrier: entity` | `entity` | What the carrier carries; unavailable when that is nothing. |
 | `carry.carrying` | `carrier: entity` | `bool` | Whether the carrier carries anything. |
 | `claims.count` | `group: tag`<br>`claim: tag` | `int` | How many places in a group's claim are held. |
 | `claims.held` | `holder: entity`<br>`group: tag`<br>`claim: tag` | `bool` | Whether the entity holds a place in a group's claim. |
 | `counter.value` | `name: tag`<br>`holder?: entity` | `int` | A named number; zero when it was never set. |
+| `decision.contact_ahead` | `agent: entity`<br>`seconds: float = 2 [0 ..] (s)` | `{position: vector3, forward: vector3, entity: entity}` | Where a lost target would be had it kept going, for up to the seconds. |
 | `decision.destination` | `agent: entity` | `vector3` | Where the agent's current option goes; unavailable when nowhere. |
+| `decision.engaged` | `agent: entity` | `bool` | Whether the agent has known of a target, which it goes on pursuing after memory lets go. |
+| `decision.has_target` | `agent: entity` | `bool` | Whether the agent has a target it remembers. |
+| `decision.known_position` | `agent: entity` | `vector3` | Where the agent last knew its target to be. |
+| `decision.option_seconds` | `agent: entity` | `float (s)` | Seconds the agent has held its current option. |
+| `decision.position_quality` | `agent: entity` | `float` | What the place the agent goes to scored when it was chosen; 0 with none, or once it is stale. |
+| `decision.predicted_position` | `agent: entity`<br>`seconds: float = 1.2 [0 ..] (s)` | `vector3` | Where the target will be in the seconds if it keeps going, stopping at walls and ledges. |
+| `decision.seconds_since_contact` | `agent: entity` | `float (s)` | Seconds since the agent last knew where its target was; unavailable until it has known. |
+| `decision.seconds_unseen_by_target` | `agent: entity` | `float (s)` | Seconds since the agent's target last saw it. |
 | `decision.sees_target` | `agent: entity` | `bool` | Whether the agent sees its target this tick; hearing it is not enough. |
+| `decision.state_seconds` | `agent: entity` | `float (s)` | Seconds the agent has been in its state; unavailable until it first decides. |
 | `decision.target` | `agent: entity` | `entity` | The agent's current target. |
+| `decision.target_closing_speed` | `agent: entity` | `float` | How fast the agent remembers its target coming at it, in metres a second; negative is going away. |
+| `decision.target_distance` | `agent: entity` | `float` | Metres to where the agent remembers its target. |
+| `decision.target_height` | `agent: entity` | `float` | Metres the agent remembers its target above it; negative is below. |
 | `decision.target_on_left` | `agent: entity` | `bool` | Whether the agent's remembered target is to its left. |
+| `decision.target_point` | `agent: entity` | `{position: vector3, forward: vector3, entity: entity}` | The target itself while the agent sees it; otherwise where it was last known to be, facing as it faced then. |
+| `decision.target_speed` | `agent: entity` | `float` | How fast the agent remembers its target moving, in metres a second. |
 | `decision.target_within` | `agent: entity`<br>`distance: float (m)` | `bool` | Whether the agent remembers its target within the distance. |
+| `decision.visited_places` | `agent: entity` | `array of vector3` | The places the agent's group has reached in the last half minute. |
+| `entity.gravity` | `target: entity` | `{down: vector3, strength: float = 0, is_the_worlds: bool = true, changed?: {cause: string, source?: entity, tick: int = 0, up_before: vector3}}` | Which way is down for an entity, how hard it pulls in metres per second squared, whether that way is the world's, and who last turned it. |
 | `equipment.in_slot` | `wearer: entity`<br>`slot: string` | `entity` | The entry a slot holds. |
 | `equipment.sources` | `wearer: entity`<br>`tag: tag` | `array of entity` | Every entry worn whose item carries a tag. |
 | `inventory.count` | `container: entity`<br>`definition?: data asset (item.definition)`<br>`tag?: tag`<br>`within: bool = false` | `int` | How many units a container holds, spent entries not counted. |
@@ -105,17 +125,17 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `navigation.crossing_exit` | `agent: entity` | `vector3` | Where the agent's centre stands at the end of the crossing it is making by ability. |
 | `navigation.crossing_release` | `agent: entity` | `vector3` | Where along its rope the agent lets go to drop onto the exit. |
 | `navigation.crossing_start` | `agent: entity` | `vector3` | Where the agent's centre stands to begin the crossing it is making by ability. |
-| `navigation.failure` | `agent: entity` | `choice(none, no_zone, zone_unavailable, profile_unavailable, start_off_navigation, destination_off_navigation, destination_in_other_zone, no_path, search_limit_reached, route_too_long, target_lost, stuck, traversal_failed, traversal_unsupported, taken_over_by_input)` | Why the agent's latest order failed; none while it has not. |
+| `navigation.failure` | `agent: entity` | `choice(none, no_zone, zone_unavailable, profile_unavailable, start_off_navigation, destination_off_navigation, destination_in_other_zone, no_path, search_limit_reached, route_too_long, target_lost, stuck, traversal_failed, traversal_unsupported, taken_over_by_input, not_along_world_up)` | Why the agent's latest order failed; none while it has not. |
 | `navigation.order_over` | `agent: entity` | `bool` | Whether the agent has no order under way: it arrived, failed, was cancelled or was never given one. |
 | `navigation.phase` | `agent: entity` | `choice(idle, planning, moving, traversing, holding, arrived, failed, cancelled, held_at_zone_edge)` | Where the agent's latest order stands. |
-| `navigation.remaining` | `agent: entity` | `float` | Metres of route the agent still has to walk. |
+| `navigation.remaining` | `agent: entity` | `float` | Metres of route the agent still has to walk; unavailable until its latest order is planned. |
 | `perception.last_seen_position` | `observer: entity`<br>`subject: entity` | `vector3` | Where the observer last sensed the subject, not where it is now. |
 | `perception.last_seen_velocity` | `observer: entity`<br>`subject: entity` | `vector3` | The subject's velocity as the observer last measured it; zero when it could not. |
 | `perception.nearest_remembered_tagged` | `observer: entity`<br>`tag: tag` | `entity` | The closest remembered position of something alive carrying the tag. |
 | `perception.nearest_seen_tagged` | `observer: entity`<br>`tag: tag` | `entity` | The closest thing carrying the tag that the observer saw this tick, by sight alone. |
 | `perception.remembers` | `observer: entity`<br>`subject: entity` | `bool` | Whether the observer's memory holds the subject. |
-| `perception.seconds_since_seen` | `observer: entity`<br>`subject: entity` | `float` | Seconds since the observer last sensed the subject. |
-| `perception.seconds_tracked` | `observer: entity`<br>`subject: entity` | `float` | Seconds the observer has sensed the subject without a lapse. |
+| `perception.seconds_since_seen` | `observer: entity`<br>`subject: entity` | `float (s)` | Seconds since the observer last sensed the subject. |
+| `perception.seconds_tracked` | `observer: entity`<br>`subject: entity` | `float (s)` | Seconds the observer has sensed the subject without a lapse. |
 | `perception.sees` | `observer: entity`<br>`subject: entity` | `bool` | Whether the observer saw the subject this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `perception.sees_tagged` | `observer: entity`<br>`tag: tag` | `bool` | Whether the observer saw anything carrying the tag, or a tag beneath it, this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
@@ -131,6 +151,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Event | Source | Payload | Instigator | Description |
 |---|---|---|---|---|
+| `attribute.crossed` | — | `attribute: string`<br>`threshold: float`<br>`before: float`<br>`after: float`<br>`direction: choice(fell, rose)`<br>`instigator: entity` | instigator | One of this entity's attributes passed a threshold its declaration names. |
 | `carry.ended` | — | `carrier: entity`<br>`body: entity`<br>`reason: choice(too_far, parted, gone)` | — | This was carried, or was carrying, and the body was let go without being dropped. |
 | `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |

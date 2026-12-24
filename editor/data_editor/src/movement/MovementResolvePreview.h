@@ -15,12 +15,13 @@
 class DataDocument;
 
 // The facts an author dials to ask "what does this profile do here?". Stands in
-// for what the running game would supply: the physical support fact, immersion,
+// for what the running game would supply: the physical support fact, its friction, immersion,
 // the active mode, granted tags, and the MoveSpeed attribute that seeds the
 // resolve.
 struct MovementPreviewContext
 {
     SupportKind Support = SupportKind::Stable;
+    float SurfaceFriction = kDefaultBodyFriction;
     float Immersion = 0.0f;
     std::string Mode;
     std::vector<std::string> ActiveTags;

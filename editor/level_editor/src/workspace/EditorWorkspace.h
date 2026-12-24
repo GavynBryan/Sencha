@@ -50,8 +50,9 @@ public:
     [[nodiscard]] EditorDocument& ActiveDocument() { return World.FocusDocument(); }
     [[nodiscard]] const EditorDocument& ActiveDocument() const { return World.FocusDocument(); }
 
-    // Terminates every transaction staging state in the active document: the
-    // active tool's gesture, the pending bridge, the pending element edit.
+    // Terminates every transaction staging state in the active document: a drag
+    // in flight, the active tool's gesture, the pending bridge, the pending
+    // element edit.
     void CancelOpenEdits();
     // CancelOpenEdits, then drops the undo stack. Safe to run immediately
     // before the document is destroyed: it touches only state still alive.
@@ -120,6 +121,8 @@ public:
     void SetGridOriginToSelection();
     // Brings the selection into the active view; false when it spans nothing.
     bool FrameSelection();
+    // Puts the listener where the perspective view's camera is, or takes it away.
+    void ToggleListening();
     // Aligns the frame to the primary selected face: origin at its centroid, U
     // along its longest edge, V completing the basis in the face plane.
     void AlignGridToSelectedFace();

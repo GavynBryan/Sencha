@@ -47,10 +47,10 @@ ShadowCasterGatherResult AppendShadowCasterSections(
         // material stops or starts casting reads as a state change even
         // before the mask difference is considered.
         HashFnv1aByte(result.MaterialStateHash, static_cast<std::uint8_t>(sectionIndex));
-        HashFnv1aByte(result.MaterialStateHash, material->CastShadows ? 1u : 0u);
+        HashFnv1aByte(result.MaterialStateHash, CastsShadow(*material) ? 1u : 0u);
         HashFnv1aByte(result.MaterialStateHash, material->DoubleSided ? 1u : 0u);
 
-        if (!material->CastShadows)
+        if (!CastsShadow(*material))
             continue;
 
         result.EffectiveSectionMask |= 1u << sectionIndex;
@@ -124,13 +124,6 @@ void ShadowCasterExtractionSystem::Extract(
         return;
     }
 
-    if (LastWorld != &world || !CachedQuery.has_value())
-    {
-        CachedQuery.emplace(world);
-        CachedInterpolatedQuery.emplace(world);
-        LastWorld = &world;
-    }
-
     casters.LinksActive = straddling != nullptr && straddling->LinksActive();
     CollectDisplacedInto(world, partitions, Displaced);
     if (straddling != nullptr && !straddling->Empty())
@@ -176,13 +169,13 @@ void ShadowCasterExtractionSystem::Extract(
         });
     };
 
-    CachedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    StaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto transforms = view.template Read<WorldTransform>();
         emitChunk(view, [&](uint32_t i) -> const Transform3f& { return transforms[i].Value; });
     });
 
-    CachedInterpolatedQuery->ForEachChunkIn(partitions, [&](auto& view)
+    InterpolatedStaticMeshes.In(world).ForEachChunkIn(partitions, [&](auto& view)
     {
         const auto histories = view.template Read<WorldTransformHistory>();
         emitChunk(view, [&](uint32_t i) {

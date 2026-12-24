@@ -1,7 +1,9 @@
 #include <audio/AudioClipCache.h>
 #include <audio/AudioService.h>
+#include <audio/ListenerRoom.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
 #include <assets/runtime/AssetSystem.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
@@ -18,6 +20,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 
 static constexpr const char* kSoundPath  = "asset://sampleSound.wav";
@@ -25,6 +29,23 @@ static constexpr const char* kBusName    = "Sfx";
 static constexpr float       kVolumeStep = 0.1f;
 static constexpr float       kVolumeMin  = 0.0f;
 static constexpr float       kVolumeMax  = 1.0f;
+
+struct NamedSurroundings
+{
+    const char*          Name;
+    AcousticSurroundings Around;
+};
+
+// What AcousticSurvey measures in places like these.
+static constexpr std::array kRooms{
+    NamedSurroundings{ "open ground", {} },
+    NamedSurroundings{ "a room, 6 by 6 m", { .MetresBetween = 3.0f, .OpenShare = 0.0f } },
+    NamedSurroundings{ "the same room, tiled", { .MetresBetween = 3.0f, .OpenShare = 0.0f, .Absorbs = 0.03f, .AbsorbsHighs = 0.05f } },
+    NamedSurroundings{ "the same room, with carpet and curtains", { .MetresBetween = 3.0f, .OpenShare = 0.0f, .Absorbs = 0.3f, .AbsorbsHighs = 0.6f } },
+    NamedSurroundings{ "a yard without a roof", { .MetresBetween = 4.5f, .OpenShare = 0.4f } },
+    NamedSurroundings{ "a hangar", { .MetresBetween = 14.0f, .OpenShare = 0.0f } },
+    NamedSurroundings{ "a corridor, 50 m long", { .MetresBetween = 2.3f, .OpenShare = 0.0f, .EchoMetres = 48.0f, .EchoSquareMetres = 5.0f } },
+};
 
 int main()
 {
@@ -51,6 +72,7 @@ int main()
         sfx.MaxVoices   = 1;
         sfx.Volume      = 1.0f;
         sfx.StealPolicy = VoiceStealPolicy::StealOldest;
+        sfx.Rings       = true;
         audioConfig.Buses.push_back(std::move(sfx));
     }
 
@@ -77,11 +99,11 @@ int main()
         AudioClipImporter audioImporter;
         AssetImporterRegistry importers;
         importers.Register(audioImporter);
-        (void)ImportAssetsOnDemand("assets", importers, registry, logging);
+        (void)ImportAssetsOnDemand("assets", importers, logging);
     }
 #endif
 
-    ScanAssetsDirectory("assets", registry, assets.Kinds());
+    (void)MountContentRoot(ResolveContentRoot("assets"), registry, assets.Kinds(), logging);
 
     // -- Load clip -----------------------------------------------------
     const AssetLease clipLease = assets.LoadLease(kSoundPath, AssetType::Audio);
@@ -94,6 +116,7 @@ int main()
 
     std::printf("Audio test running.\n");
     std::printf("  Space      — play sound\n");
+    std::printf("  R          — go to the next room\n");
     std::printf("  Up arrow   — volume up\n");
     std::printf("  Down arrow — volume down\n");
     std::printf("  Escape     — quit\n\n");
@@ -101,6 +124,7 @@ int main()
     // -- Event loop ----------------------------------------------------
     const SdlWindowService::WindowId primaryId = windows.GetPrimaryWindowId();
     bool running = true;
+    std::size_t room = 0;
 
     while (running)
     {
@@ -129,10 +153,17 @@ int main()
                     {
                         PlayParams params;
                         params.Bus = kBusName;
+                        params.RoomShare = params.Gain;
                         [[maybe_unused]] VoiceId voice = audio.Play(AudioClipKey{SlotIndex(clip)}, pcm, params);
                     }
                     break;
                 }
+
+                case SDL_SCANCODE_R:
+                    room = (room + 1) % kRooms.size();
+                    audio.SetRoom(RoomSoundOf(kRooms[room].Around));
+                    std::printf("In %s\n", kRooms[room].Name);
+                    break;
 
                 case SDL_SCANCODE_UP:
                 {

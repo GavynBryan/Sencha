@@ -1,29 +1,37 @@
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/runtime/ContentMount.h>
+#include <assets/runtime/ContentVocabulary.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <physics/CollisionFile.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include "../support/CapturedLog.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
-//=============================================================================
-// Mounting a content root: the two steps a runtime host runs back to back and
-// the editor runs with an import between them. The fixture is a root with one
-// authored asset, one cooked artifact the physical scan can key by location,
-// one the index alone can key (a cooked texture still serving its source
-// virtual path).
-//=============================================================================
+// A root with one asset of each way there is to be one: authored, cooked from a
+// source the index names, and lying in the cook cache with no source.
 namespace
 {
     constexpr std::string_view kAuthoredPath = "asset://materials/dev.smat";
-    constexpr std::string_view kCookedScannedPath = "asset://meshes/box.smesh";
-    constexpr std::string_view kIndexOnlyPath = "asset://textures/wall.png";
+    constexpr std::string_view kSourcelessPath = "asset://meshes/box.smesh";
+    constexpr std::string_view kImportedPath = "asset://textures/wall.png";
+    constexpr std::string_view kAbstractPath = "asset://effects/base.sdata";
 
     void WriteFile(const std::filesystem::path& path, std::string_view text)
     {
@@ -36,28 +44,19 @@ namespace
     {
     public:
         explicit ContentRoot(std::string_view name)
+            : Root(std::filesystem::temp_directory_path() / ("sencha-content-mount-" + std::string(name)))
         {
-            Root = std::filesystem::temp_directory_path()
-                   / ("sencha-content-mount-" + std::string(name));
             std::filesystem::remove_all(Root);
-
-            WriteFile(Root / "materials" / "dev.smat", "{}");
-            // Inside the cook cache, where the authored scan never descends and
-            // the cooked scan keys it by its location under that root.
-            WriteFile(Root / ".cooked" / "meshes" / "box.smesh", "");
-            WriteFile(Root / ".cooked" / "textures" / "wall.stex", "");
-            WriteFile(Root / ".cooked" / "index.json", R"({
-              "sources": [
-                { "artifacts": [
-                  { "path": "asset://textures/wall.png",
-                    "file": ".cooked/textures/wall.stex",
-                    "type": "Texture" }
-                ] }
-              ]
-            })");
-
+            WriteFile(Root / "materials/dev.smat", R"({"id": "00000000000000aa", "version": 2})");
+            WriteFile(Root / "effects/base.sdata", R"({"type": "effect.definition", "version": 1, "abstract": true})");
+            WriteFile(Root / ".cooked/meshes/box.smesh", "");
+            WriteFile(Root / ".cooked/textures/wall.png.stex", "");
+            WriteFile(Root / ".cooked/index.json", R"({ "version": 11, "sources": [
+                { "source": "textures/wall.png", "id": "00000000000000c1", "input_fingerprint": "0000000000000001",
+                  "cook_identity": "0000000000000002", "artifacts": [
+                  { "path": "asset://textures/wall.png", "file": ".cooked/textures/wall.png.stex", "type": "Texture",
+                    "hash": "0000000000000007", "id": "00000000000000c1" } ] } ] })");
         }
-
         ~ContentRoot()
         {
             std::error_code ec;
@@ -65,26 +64,47 @@ namespace
         }
 
         [[nodiscard]] ContentRootPaths Paths() const { return ResolveContentRoot(Root); }
+        [[nodiscard]] std::filesystem::path Manifest() const { return Paths().Cooked / kContentManifestFileName; }
 
     private:
         std::filesystem::path Root;
     };
 
-    // A stack composed the way a dedicated host composes one: no graphics, so
-    // no cache holds a mesh, but every kind is still classified and registered.
+    // As a dedicated host composes one: no graphics, so no cache holds a mesh.
     struct HeadlessStack
     {
         HeadlessStack()
-            : Assets(Logging, Serializers)
+            : Log(Logging.AddSink<CapturedLog>())
+            , Assets(Logging, Serializers)
         {
             RegisterEngineSceneSerializers(Serializers);
         }
 
-        [[nodiscard]] Logger& Log() { return Logging.GetLogger<HeadlessStack>(); }
+        ContentMountResult Mount(const ContentRoot& root)
+        {
+            return MountContentRoot(root.Paths(), Assets);
+        }
+        void ListAndMount(const ContentRoot& root)
+        {
+            EXPECT_TRUE(RefreshContentManifest(root.Paths().Authored, Logging.GetLogger<HeadlessStack>()));
+            EXPECT_EQ(Mount(root).Error, "");
+        }
 
         LoggingProvider Logging;
+        CapturedLog& Log;
         ComponentSerializerRegistry Serializers;
         RuntimeAssets Assets;
+    };
+
+    class CountedContent final : public IAssetContent
+    {
+    public:
+        [[nodiscard]] bool Read(std::vector<std::byte>&) const override
+        {
+            ++Reads;
+            return false;
+        }
+        mutable int Reads = 0;
     };
 }
 
@@ -95,106 +115,126 @@ TEST(ContentMount, ResolveNamesTheCookCacheBesideTheAuthoredRoot)
     EXPECT_EQ(paths.Cooked, std::filesystem::path("content") / ".cooked");
 }
 
-// The scan alone registers what physical layout can key, and nothing else. The
-// separation is what lets the editor cook on demand before the index is read.
-TEST(ContentMount, ScanRegistersAuthoredAndCookedFilesButNotTheIndex)
+TEST(ContentMount, RegistersEachAssetUnderItsPathAndItsId)
 {
-    const ContentRoot root("scan");
+    const ContentRoot root("each");
     HeadlessStack stack;
+    stack.ListAndMount(root);
 
-    ScanContentRoot(root.Paths(), stack.Assets);
-
-    EXPECT_TRUE(stack.Assets.Registry.Contains(std::string(kAuthoredPath)));
-    EXPECT_TRUE(stack.Assets.Registry.Contains(std::string(kCookedScannedPath)));
-    EXPECT_FALSE(stack.Assets.Registry.Contains(std::string(kIndexOnlyPath)));
-
-    // The asset states no id, so it has the id of where it is.
-    const AssetRecord* record =
-        stack.Assets.Registry.FindByPath(std::string(kAuthoredPath));
-    ASSERT_NE(record, nullptr);
-    EXPECT_EQ(record->Id, AssetIdOfPath(kAuthoredPath));
+    const AssetRegistry& registry = stack.Assets.Registry;
+    ASSERT_NE(registry.FindByPath(kAuthoredPath), nullptr);
+    EXPECT_EQ(registry.FindByPath(kAuthoredPath)->Id, AssetId{ 0xaa });
+    ASSERT_NE(registry.FindByPath(kSourcelessPath), nullptr);
+    EXPECT_EQ(registry.FindByPath(kSourcelessPath)->Id, AssetIdOfPath(kSourcelessPath));
+    ASSERT_NE(registry.FindByPath(kImportedPath), nullptr);
+    EXPECT_EQ(registry.FindByPath(kImportedPath)->Id, AssetId{ 0xc1 });
+    EXPECT_EQ(LooseFileOf(*registry.FindByPath(kImportedPath)), root.Paths().Cooked / "textures/wall.png.stex");
+    ASSERT_NE(registry.FindByPath(kAbstractPath), nullptr);
+    EXPECT_EQ(registry.FindByPath(kAbstractPath)->Data,
+              (DataAssetHeader{ .Subtype = "effect.definition", .Abstract = true }));
+    EXPECT_EQ(registry.Records().size(), 4u) << "a cooked file is not listed beside the source it came from";
 }
 
-// An asset that states its id keeps it wherever it now is: a document at its
-// root, any other file in its sidecar.
-TEST(ContentMount, AnAssetGoesByTheIdItStates)
+// With every listed file gone, only the manifest can have said what the assets are; and a
+// file it does not list is not looked for.
+TEST(ContentMount, ReadsTheManifestAndNothingElse)
 {
-    const ContentRoot root("stated");
-    WriteFile(root.Paths().Authored / "materials" / "moved.smat", R"({"id": "00000000000000aa", "version": 2})");
-    WriteFile(root.Paths().Authored / "meshes" / "baked.smesh", "");
-    WriteFile(root.Paths().Authored / "meshes" / "baked.smesh.meta", R"({"id": "00000000000000bb"})");
-    HeadlessStack stack;
+    const ContentRoot root("cold");
+    HeadlessStack warm;
+    warm.ListAndMount(root);
 
-    ScanContentRoot(root.Paths(), stack.Assets);
+    const std::vector<std::byte> manifest = [&] {
+        std::vector<std::byte> bytes;
+        EXPECT_TRUE(ReadFileBytes(root.Manifest(), bytes));
+        return bytes;
+    }();
+    std::filesystem::remove_all(root.Paths().Authored);
+    WriteFile(root.Manifest(), std::string_view(reinterpret_cast<const char*>(manifest.data()), manifest.size()));
+    WriteFile(root.Paths().Authored / "materials/unlisted.smat", "{}");
 
-    ASSERT_NE(stack.Assets.Registry.FindById(AssetId{ 0xaa }), nullptr);
-    EXPECT_EQ(stack.Assets.Registry.FindById(AssetId{ 0xaa })->Path, "asset://materials/moved.smat");
-    ASSERT_NE(stack.Assets.Registry.FindById(AssetId{ 0xbb }), nullptr);
-    EXPECT_EQ(stack.Assets.Registry.FindById(AssetId{ 0xbb })->Path, "asset://meshes/baked.smesh");
-}
-
-TEST(ContentMount, CookedRegistrationAddsTheIndexEntries)
-{
-    const ContentRoot root("cooked");
-    HeadlessStack stack;
-
-    ScanContentRoot(root.Paths(), stack.Assets);
-    RegisterCookedContent(root.Paths(), stack.Assets);
-
-    EXPECT_TRUE(stack.Assets.Registry.Contains(std::string(kIndexOnlyPath)));
-
-    const AssetRecord* record =
-        stack.Assets.Registry.FindByPath(std::string(kAuthoredPath));
-    ASSERT_NE(record, nullptr);
-    EXPECT_EQ(record->Id, AssetIdOfPath(kAuthoredPath));
-}
-
-// A cooked artifact goes by the id its index names, whether the scan or the
-// index registered it.
-TEST(ContentMount, CookedArtifactsGoByTheIdsTheIndexNames)
-{
-    const ContentRoot root("cookedids");
-    WriteFile(root.Paths().Cooked / "index.json", R"({
-      "sources": [
-        { "artifacts": [
-          { "path": "asset://textures/wall.png", "id": "00000000000000c1",
-            "file": ".cooked/textures/wall.stex", "type": "Texture" },
-          { "path": "asset://meshes/box.smesh", "id": "00000000000000c2",
-            "file": ".cooked/meshes/box.smesh", "type": "StaticMesh" }
-        ] }
-      ]
-    })");
-    HeadlessStack stack;
-
-    MountContentRoot(root.Paths(), stack.Assets);
-
-    EXPECT_EQ(stack.Assets.Registry.FindByPath(std::string(kIndexOnlyPath))->Id, AssetId{ 0xc1 });
-    EXPECT_EQ(stack.Assets.Registry.FindByPath(std::string(kCookedScannedPath))->Id, AssetId{ 0xc2 });
-}
-
-// The editor runs the two steps with an import between them; a runtime host
-// runs them back to back. With nothing to import they must agree, or the
-// viewport the editor calls WYSIWYG is resolving against a different registry
-// than the runtime does.
-TEST(ContentMount, MountEqualsScanThenRegister)
-{
-    const ContentRoot root("equal");
-    HeadlessStack stepwise;
-    HeadlessStack mounted;
-
-    ScanContentRoot(root.Paths(), stepwise.Assets);
-    RegisterCookedContent(root.Paths(), stepwise.Assets);
-    MountContentRoot(root.Paths(), mounted.Assets);
-
-    ASSERT_EQ(stepwise.Assets.Registry.Records().size(),
-              mounted.Assets.Registry.Records().size());
-    for (const auto& [path, record] : stepwise.Assets.Registry.Records())
+    HeadlessStack cold;
+    EXPECT_EQ(cold.Mount(root).Error, "");
+    ASSERT_EQ(cold.Assets.Registry.Records().size(), warm.Assets.Registry.Records().size());
+    for (const auto& [path, record] : warm.Assets.Registry.Records())
     {
-        const AssetRecord* other = mounted.Assets.Registry.FindByPath(path);
-        ASSERT_NE(other, nullptr) << path;
-        EXPECT_EQ(other->Type, record.Type) << path;
-        EXPECT_EQ(other->Id, record.Id) << path;
-        EXPECT_EQ(LooseFileOf(*other), LooseFileOf(record)) << path;
+        const AssetRecord* listed = cold.Assets.Registry.FindByPath(path);
+        ASSERT_NE(listed, nullptr) << path;
+        EXPECT_EQ(listed->Type, record.Type) << path;
+        EXPECT_EQ(listed->Id, record.Id) << path;
+        EXPECT_EQ(listed->ContentHash, record.ContentHash) << path;
+        EXPECT_EQ(listed->Data, record.Data) << path;
+        EXPECT_EQ(LooseFileOf(*listed), LooseFileOf(record)) << path;
+    }
+}
+
+// Startup asks of every data asset what kind it is; the registry answers without opening one.
+TEST(ContentMount, DeclaringContentOpensNoDataAssetItDoesNotDeclare)
+{
+    HeadlessStack stack;
+    const auto content = std::make_shared<CountedContent>();
+    AssetRecord other{ .Type = AssetType::Data, .SourceKind = AssetSourceKind::File, .Path = "asset://other.sdata",
+                       .Content = content };
+    other.Data.Subtype = "movement.profile";
+    ASSERT_TRUE(stack.Assets.Registry.Register(other));
+
+    World world;
+    world.AddResource<GameplayTagRegistry>();
+    std::vector<std::string> errors;
+    DeclareContentVocabulary(stack.Assets, world, ContentVocabularyReload::Once, errors);
+    EXPECT_TRUE(errors.empty());
+    EXPECT_EQ(content->Reads, 0);
+}
+
+TEST(ContentMount, ARootWithNoManifestSaysToCookIt)
+{
+    const ContentRoot root("unlisted");
+    HeadlessStack stack;
+    const ContentMountResult mounted = stack.Mount(root);
+    EXPECT_NE(mounted.Error.find("cook the project"), std::string::npos) << mounted.Error;
+    EXPECT_TRUE(stack.Assets.Registry.Records().empty());
+    ASSERT_EQ(stack.Log.Errors().size(), 1u);
+    EXPECT_NE(stack.Log.Errors().front().find(root.Paths().Authored.generic_string()), std::string::npos);
+}
+
+TEST(ContentMount, ADamagedManifestMountsNothingAndIsReported)
+{
+    const ContentRoot root("damaged");
+    WriteFile(root.Manifest(), "not a manifest");
+    HeadlessStack stack;
+    EXPECT_FALSE(stack.Mount(root).Error.empty());
+    EXPECT_TRUE(stack.Assets.Registry.Records().empty());
+    EXPECT_EQ(stack.Log.Errors().size(), 1u);
+}
+
+// Found by the version each file says, so nobody has to try to load it.
+TEST(ContentMount, AssetsInAnotherFormatAreCountedAndStillMounted)
+{
+    const ContentRoot root("formats");
+    WriteFile(root.Paths().Authored / "materials/dev.smat", R"({"id": "00000000000000aa", "version": 1})");
+    constexpr std::byte kShape{ 0x5a };
+    std::vector<std::byte> collision = EncodeCollisionFile(std::span(&kShape, 1));
+    std::filesystem::create_directories(root.Paths().Cooked / "levels");
+    ASSERT_TRUE(WriteFileBytes(root.Paths().Cooked / "levels/same.scol", collision));
+    collision[kCollisionBackendBytes - 1] ^= std::byte{ 1 };
+    ASSERT_TRUE(WriteFileBytes(root.Paths().Cooked / "levels/other.scol", collision));
+
+    HeadlessStack stack;
+    ASSERT_TRUE(RefreshContentManifest(root.Paths().Authored, stack.Logging.GetLogger<HeadlessStack>()));
+    const ContentMountResult mounted = stack.Mount(root);
+    EXPECT_EQ(mounted.Unreadable, (std::vector<std::string>{ "asset://levels/other.scol", std::string(kAuthoredPath) }));
+    EXPECT_EQ(mounted.Assets, 6u);
+    EXPECT_TRUE(stack.Assets.Registry.Contains("asset://levels/other.scol"));
+    EXPECT_EQ(stack.Log.Count(LogLevel::Error, "2 assets in a format this build does not read"), 1u);
+}
+
+// A kind whose files state a version has to say which it reads, or a mount could never tell.
+TEST(ContentMount, EveryVersionedKindStatesTheFormatsItReads)
+{
+    const HeadlessStack stack;
+    for (const AssetKindRegistration& kind : stack.Assets.Assets.Kinds().Entries())
+    {
+        const bool versioned = kind.Type != AssetType::Data && kind.Type != AssetType::CompressedAudio;
+        EXPECT_EQ(kind.Reads.Reads({ .Version = 1'000'000 }), !versioned) << kind.Name;
     }
 }
 
@@ -205,12 +245,11 @@ TEST(ContentMount, ALaterRootReplacesAnEarlierOnes)
     const ContentRoot engine("under");
     const ContentRoot game("over");
     HeadlessStack stack;
+    stack.ListAndMount(engine);
+    stack.ListAndMount(game);
 
-    MountContentRoot(engine.Paths(), stack.Assets);
-    MountContentRoot(game.Paths(), stack.Assets);
-
-    AssetRegistry& registry = stack.Assets.Registry;
-    for (const std::string_view path : { kAuthoredPath, kCookedScannedPath, kIndexOnlyPath })
+    const AssetRegistry& registry = stack.Assets.Registry;
+    for (const std::string_view path : { kAuthoredPath, kSourcelessPath, kImportedPath })
     {
         const AssetRecord* read = registry.FindByPath(path);
         ASSERT_NE(read, nullptr) << path;
@@ -219,20 +258,34 @@ TEST(ContentMount, ALaterRootReplacesAnEarlierOnes)
     }
 }
 
-// The editor cooks a file into the root it belongs to while a later one replaces it.
-TEST(ContentMount, ACookedFileJoinsTheMountItWasWrittenInto)
+TEST(ContentMount, AnEntryTakesThePlaceOfTheAssetItOverrides)
 {
-    const ContentRoot engine("cookunder");
-    const ContentRoot game("cookover");
+    const ContentRoot engine("overridden");
+    const ContentRoot mod("overriding");
     HeadlessStack stack;
-    MountContentRoot(engine.Paths(), stack.Assets);
-    MountContentRoot(game.Paths(), stack.Assets);
+    stack.ListAndMount(engine);
+    ASSERT_TRUE(WriteFileBytes(mod.Manifest(), EncodeContentManifest({ { .Path = "asset://mine/wall.png",
+                                                                         .Type = AssetType::Texture,
+                                                                         .Overrides = AssetId{ 0xc1 },
+                                                                         .Blob = "mine/wall.stex" } })));
+    ASSERT_EQ(stack.Mount(mod).Error, "");
 
-    const std::filesystem::path cooked = engine.Paths().Cooked / "meshes" / "new.smesh";
-    WriteFile(cooked, "");
-    MountCookedFile(engine.Paths(), stack.Assets, cooked);
+    const AssetRecord* read = stack.Assets.Registry.FindByPath(kImportedPath);
+    ASSERT_NE(read, nullptr);
+    EXPECT_EQ(LooseFileOf(*read), mod.Paths().Authored / "mine/wall.stex");
+    EXPECT_FALSE(stack.Assets.Registry.Contains("asset://mine/wall.png"));
+}
 
-    const AssetRecord* record = stack.Assets.Registry.FindByPath("asset://meshes/new.smesh");
-    ASSERT_NE(record, nullptr);
-    EXPECT_EQ(record->Mount, stack.Assets.Registry.MountHolding(engine.Paths().Authored));
+TEST(ContentMount, MountingAgainTakesUpWhatTheNextCookListed)
+{
+    const ContentRoot root("again");
+    HeadlessStack stack;
+    stack.ListAndMount(root);
+    WriteFile(root.Paths().Authored / "effects/base.sdata", R"({"type": "item.definition", "version": 1})");
+    WriteFile(root.Paths().Authored / "materials/new.smat", R"({"version": 2})");
+    stack.ListAndMount(root);
+
+    EXPECT_EQ(stack.Assets.Registry.FindByPath(kAbstractPath)->Data, (DataAssetHeader{ .Subtype = "item.definition" }));
+    EXPECT_TRUE(stack.Assets.Registry.Contains("asset://materials/new.smat"));
+    EXPECT_EQ(stack.Log.Warnings(), std::vector<std::string>{});
 }

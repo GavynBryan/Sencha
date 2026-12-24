@@ -15,18 +15,13 @@ class LoggingProvider;
 //=============================================================================
 // Import-on-demand (docs/assets/pipeline.md, Decision B)
 //
-// The dev-build resolve path: walk the assets root for source files whose
-// extensions have a registered importer; for each, check the cooked cache
-// (keyed by source content hash) and re-import on miss or stale; register
-// every cooked artifact with the asset registry under its virtual path.
+// Brings a root's cook cache up to date with its sources: every file with a
+// registered importer is checked against the cooked index and imported again on a
+// miss, and the root's manifest is written, which is what a mount reads. Dev and
+// cook builds only. Owner thread.
 //
-// Runs on the owner thread before the directory scan, dev builds only.
-// Shipping builds never call this — they load cooked artifacts that the
-// batch cook produced, and the importer code is not in the binary.
-//
-// Failures are per-source and advisory in shape (a failed import means a
-// missing asset with a clear log line, not a crashed boot), but the return
-// value reports them so tools and tests can be strict.
+// A source that fails is logged and leaves its last cook in place; the return
+// value reports it so tools and tests can be strict.
 //=============================================================================
 
 struct ImportOnDemandStats
@@ -39,22 +34,19 @@ struct ImportOnDemandStats
 
 [[nodiscard]] bool ImportAssetsOnDemand(std::string_view rootDirectory,
                                         const AssetImporterRegistry& importers,
-                                        AssetRegistry& registry,
                                         LoggingProvider& logging,
                                         ImportOnDemandStats* outStats = nullptr);
 
 //=============================================================================
-// Prepare / publish / register split
+// Prepare / publish split
 //
-// The three side effects `ImportAssetsOnDemand` fuses, separated so a document
+// The two halves of `ImportAssetsOnDemand`, separated so a document
 // cook can prepare imports without touching active state and publish them
 // through its own transaction:
 //   1. Prepare  cooks stale sources into private staging, resolves hashes, and
 //      produces an index delta. Reads active state only; writes nothing active.
 //   2. Publish  transfers the staged bytes and index delta through a supplied
 //      IImportPublisher owner. Runs no importer.
-//   3. Register binds the produced records into a live registry, after a
-//      successful publish, so a failed publish registers nothing.
 //=============================================================================
 
 // One newly imported artifact and the private staging file holding its bytes.
@@ -88,7 +80,6 @@ public:
 
     std::vector<PreparedCookedArtifact> Artifacts;    // stale/new sources, staged
     CookedCacheIndexDelta               IndexDelta;    // new plus upgraded fresh entries
-    std::vector<CookedArtifact>         Registrations; // every fresh and imported record
     ImportOnDemandStats                 Stats;
 
 private:
@@ -116,15 +107,6 @@ private:
 [[nodiscard]] bool PublishAssetImport(PendingAssetImport pending,
                                       IImportPublisher& publisher,
                                       std::string* error = nullptr);
-
-// Binds produced records into a live registry. Called after a successful
-// publish so a failed publish registers nothing. Takes records, not the pending
-// value: publication consumes the pending by move, so callers copy
-// `Registrations` out first.
-[[nodiscard]] bool RegisterImportedAssets(std::span<const CookedArtifact> records,
-                                          const std::filesystem::path& assetsRoot,
-                                          AssetRegistry& registry,
-                                          LoggingProvider& logging);
 
 // Writes prepared imports to the active `.cooked/` tree and owns its own cooked
 // index, loaded on construction. Saves that index once, last, through
@@ -155,8 +137,8 @@ private:
 // Re-runs the importer for one changed source unconditionally (the caller —
 // the hot-reload watcher — already knows the bytes changed, so there is no
 // freshness check), writes the cooked artifacts under .cooked/, and updates
-// the cooked-cache index on disk so a later cold start doesn't recook
-// needlessly. Fills `outArtifactPaths` with the virtual paths produced so the
+// the cooked-cache index and the root's manifest on disk so a later cold start
+// finds what this one made. Fills `outArtifactPaths` with the virtual paths produced so the
 // caller can reload the resident ones. Owner-thread, dev-only.
 //
 // It does not touch the registry: a re-cook overwrites the existing cooked
@@ -171,7 +153,7 @@ private:
                                      LoggingProvider& logging,
                                      std::vector<std::string>& outArtifactPaths);
 
-// Drops the cooked index's entry for a moved or trashed source and its artifacts'
-// records; the bytes stay, since content-hash dedup may share them. False when
-// the index names no such source.
+// Drops the cooked index's entries for a moved or trashed source, its artifacts'
+// records, and the files nothing else names (DeleteDroppedArtifacts). False when
+// the index names no such source. The root's manifest is the caller's to refresh.
 bool ForgetImportedSource(std::string_view rootDirectory, std::string_view sourceRelPath, AssetRegistry& registry);

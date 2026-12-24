@@ -2,7 +2,7 @@
 
 #include "document/DocumentCook.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <ecs/EntityId.h>
 #include <navigation/NavigationFile.h>
@@ -11,15 +11,18 @@
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
-// The height links are judged against until a game names its own character (docs/deferred.md).
-inline constexpr float kDefaultCharacterHeight = CharacterController{}.Height;
+// Who links are judged and drawn for until a game names its own character (docs/deferred.md).
+inline constexpr CharacterController kDefaultCharacter{};
 
 class EditorDocument;
 class LoggingProvider;
@@ -28,7 +31,7 @@ class LoggingProvider;
 struct LinkCookZone
 {
     const EditorDocument* Document = nullptr;
-    std::function<std::span<const BakeTriangle>()> Occluders;
+    std::function<std::span<const Triangle3d>()> Occluders;
 };
 
 // What a set of zones' links compile to, per zone in manifest order.
@@ -72,6 +75,20 @@ void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
 // world keeps links: a link in a world belongs in the world scene.
 void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, const WorldPartitionManifest& manifest,
                             std::vector<ContentRiskRecord>& records);
+
+// The ids of the links these records hold an error for. No game is cooked with one.
+[[nodiscard]] std::set<std::uint64_t> RefusedLinks(std::span<const ContentRiskRecord> records);
+
+// The rule of a link open both ways that stands whoever falls into an end in a floor on something else.
+inline constexpr std::string_view kArrivesTilted = "partition.link.arrives_tilted";
+
+// ValidateAuthoredLinks for the default character, followed by the kArrivesTilted warnings, by link id and then end.
+// Those are only for links open both ways that have no error. docs/zone/links.md, "Validation".
+[[nodiscard]] std::vector<ContentRiskRecord> JudgeAuthoredLinks(const WorldPartitionManifest& manifest,
+                                                                std::span<const AuthoredDockCookInput> docks,
+                                                                std::span<const AuthoredLinkCookInput> links,
+                                                                std::span<const AuthoredApertureCookInput> apertures,
+                                                                std::span<const ZoneId> collectedZones);
 
 // Whether `manifest` holds one zone: a link there joins two of its apertures,
 // and a demand edge has no other zone to stream.

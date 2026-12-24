@@ -1,5 +1,8 @@
 #include <math/geometry/3d/ApertureFrame.h>
 
+#include <math/IsFinite.h>
+#include <math/geometry/3d/AabbCorners.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,16 +11,6 @@
 namespace
 {
     constexpr float kSmallestRotationLength = 1.0e-6f;
-
-    bool Finite(const Vec3d& value)
-    {
-        return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z);
-    }
-
-    bool Finite(const Quatf& value)
-    {
-        return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z) && std::isfinite(value.W);
-    }
 
     Quatf BasisRotation(const ApertureFrame& frame)
     {
@@ -40,14 +33,13 @@ const char* ApertureFrameFaultName(ApertureFrameFault fault)
 
 ApertureFrameFault CheckApertureFrame(const Transform3f& world, Vec2d halfExtents)
 {
-    if (!Finite(world.Position) || !Finite(world.Rotation) || !Finite(world.Scale))
+    if (!IsFinite(world.Position) || !IsFinite(world.Rotation) || !IsFinite(world.Scale))
         return ApertureFrameFault::NonFiniteTransform;
     if (!(world.Rotation.Length() > kSmallestRotationLength))
         return ApertureFrameFault::DegenerateRotation;
     if (!IsRigidMapping(world))
         return ApertureFrameFault::ScaleNotUnit;
-    if (!std::isfinite(halfExtents.X) || !std::isfinite(halfExtents.Y) || !(halfExtents.X > 0.0f)
-        || !(halfExtents.Y > 0.0f))
+    if (!IsFinite(halfExtents) || !(halfExtents.X > 0.0f) || !(halfExtents.Y > 0.0f))
         return ApertureFrameFault::InvalidExtents;
     return ApertureFrameFault::None;
 }
@@ -68,12 +60,12 @@ bool IsValidApertureFrame(const ApertureFrame& frame)
 {
     constexpr float tolerance = ApertureTolerance::Orthonormal;
     const auto unit = [](const Vec3d& axis) {
-        return Finite(axis) && std::abs(axis.SqrMagnitude() - 1.0f) <= tolerance;
+        return IsFinite(axis) && std::abs(axis.SqrMagnitude() - 1.0f) <= tolerance;
     };
-    return Finite(frame.Origin) && unit(frame.Normal) && unit(frame.Right) && unit(frame.Up)
+    return IsFinite(frame.Origin) && unit(frame.Normal) && unit(frame.Right) && unit(frame.Up)
         && std::abs(frame.Normal.Dot(frame.Right)) <= tolerance && std::abs(frame.Normal.Dot(frame.Up)) <= tolerance
-        && std::abs(frame.Right.Dot(frame.Up)) <= tolerance && std::isfinite(frame.HalfExtents.X)
-        && std::isfinite(frame.HalfExtents.Y) && frame.HalfExtents.X > 0.0f && frame.HalfExtents.Y > 0.0f;
+        && std::abs(frame.Right.Dot(frame.Up)) <= tolerance && IsFinite(frame.HalfExtents)
+        && frame.HalfExtents.X > 0.0f && frame.HalfExtents.Y > 0.0f;
 }
 
 bool ApertureExtentsMatch(const Vec2d& a, const Vec2d& b)
@@ -128,11 +120,7 @@ bool SphereReachesApertureFromFront(const ApertureFrame& frame, const Vec3d& cen
 {
     if (ApertureSignedDistance(frame, centre) <= ApertureTolerance::PlaneSide)
         return false;
-    const Vec2d coordinates = ApertureCoordinates(frame, centre);
-    const Vec3d nearest = frame.Origin
-        + frame.Right * std::clamp(coordinates.X, -frame.HalfExtents.X, frame.HalfExtents.X)
-        + frame.Up * std::clamp(coordinates.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
-    return (nearest - centre).SqrMagnitude() < radius * radius;
+    return Vec3d::SqrDistance(NearestPointInAperture(frame, centre), centre) < radius * radius;
 }
 
 Aabb3d ApertureBounds(const ApertureFrame& frame)
@@ -220,13 +208,11 @@ namespace
 
 bool PlacedBoxReachesThroughAperture(const ApertureFrame& frame, const Aabb3d& local, const Transform3f& pose)
 {
-    std::array<Vec3d, kBoxCorners> corners{};
+    std::array<Vec3d, kBoxCorners> corners = CornersOf(local);
     std::array<float, kBoxCorners> depth{};
     for (std::size_t corner = 0; corner < kBoxCorners; ++corner)
     {
-        corners[corner] = pose.TransformPoint(Vec3d{ (corner & 1u) != 0 ? local.Max.X : local.Min.X,
-                                                     (corner & 2u) != 0 ? local.Max.Y : local.Min.Y,
-                                                     (corner & 4u) != 0 ? local.Max.Z : local.Min.Z });
+        corners[corner] = pose.TransformPoint(corners[corner]);
         depth[corner] = ApertureSignedDistance(frame, corners[corner]);
     }
     const auto [nearest, farthest] = std::ranges::minmax(depth);
@@ -241,7 +227,6 @@ bool PlacedBoxReachesThroughAperture(const ApertureFrame& frame, const Aabb3d& l
             section[count++] = ApertureCoordinates(frame, corner);
         return PointsMeetRectangle(std::span(section).first(count), frame.HalfExtents);
     }
-    // Corners whose indices differ in one bit share an edge.
     for (std::size_t a = 0; a < kBoxCorners; ++a)
         for (std::size_t bit = 1; bit < kBoxCorners; bit <<= 1)
         {
@@ -328,4 +313,9 @@ Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exi
     const Quatf halfTurnAboutUp{ 0.0f, 1.0f, 0.0f, 0.0f };
     const Quatf rotation = (BasisRotation(exit) * halfTurnAboutUp * BasisRotation(entry).Conjugate()).Normalized();
     return Transform3f{ exit.Origin - rotation.RotateVector(entry.Origin), rotation, Vec3d::One() };
+}
+
+bool ApertureMappingKeepsWorldUp(const ApertureFrame& entry, const ApertureFrame& exit)
+{
+    return KeepsWorldUp(ApertureMapping(entry, exit).Rotation);
 }

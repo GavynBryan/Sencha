@@ -15,10 +15,10 @@
 
 #include "viewport/EditorViewportCameraSystem.h"
 #include "workspace/HeldResources.h"
+#include "workspace/LevelHearing.h"
 #include "workspace/LevelBreadcrumb.h"
 #include "workspace/BrushCutProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
-#include "workspace/BrushManipulationSink.h"
 #include "tools/ToolRegistry.h"
 #include "input/ViewportToolDispatcher.h"
 #include "input/OriginViewportStamp.h"
@@ -29,6 +29,7 @@
 #include "LightingReportFeed.h"
 #include "SelectionGlbExport.h"
 #include "EditorCookRuntime.h"
+#include "EditorTheme.h"
 #include "project/MaterialLibrary.h"
 #include "project/ModuleComponents.h"
 
@@ -37,7 +38,7 @@
 #include <ui/UiService.h>
 #include <world/identity/PersistentIdComponent.h>
 #include "ui/EditorUiStyle.h"
-#include "meshedit/FaceMaterialEdits.h"
+#include "workspace/MaterialDrop.h"
 #include "render/RenderFeatureDetach.h"
 #include "documents/DocumentSourceSet.h"
 #include "render/SceneThumbnailCache.h"
@@ -84,6 +85,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -131,6 +133,7 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
     , Catalog(actions)
     , Materials(&materials)
     , Project(project)
+    , GameAudio(AudioConfigOf(module))
     , Pictures(pictures)
 {
     EnginePtr = &engine;
@@ -178,6 +181,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("lighting");
     Problems.Clear("components");
     Problems.Clear("brush cuts");
+    Problems.Clear("decals");
     Problems.Clear("play");
     Problems.Clear("prefab spawns");
 
@@ -205,6 +209,7 @@ LevelWorkspace::~LevelWorkspace()
     // tear them down before that state goes away.
     Files.reset();
     CookControls.reset();
+    Hearing.reset();
     CookRuntime.reset();
     // Before Workspace, not after: the render feature holds references straight
     // into it -- the world document, the viewport layout, grid and world-view
@@ -269,6 +274,30 @@ void LevelWorkspace::BuildPlayLoop()
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
     CookRuntime->GetSession().SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
     CookRuntime->GetSession().SetSceneObserver([this](const EditorDocument& scene) { SpawnChecks.Check(scene); });
+    if (Assets != nullptr && Assets->AudioClips != nullptr)
+        BuildHearing();
+}
+
+void LevelWorkspace::BuildHearing()
+{
+    Hearing = std::make_unique<LevelHearing>(LevelHearing::Services{ .Logging = EnginePtr->Logging(),
+                                                                     .Tasks = EnginePtr->Tasks(),
+                                                                     .Clips = *Assets->AudioClips,
+                                                                     .Definitions = Assets->DataAssets,
+                                                                     .Notices = Notices },
+                                             *Workspace, GameAudio);
+    OfferAction(Catalog, ActionHandlers, { .Id = "view.hear_selected", .Label = "Hear Selected", .Category = "View" },
+                { .Invoke = [this] { Hearing->TogglePlaying(); }, .Checked = [this] { return Hearing->IsPlaying(); } });
+}
+
+void LevelWorkspace::UpdateHearing(double seconds)
+{
+    if (Hearing == nullptr)
+        return;
+    CookSession& cook = CookRuntime->GetSession();
+    Hearing->Update(Hearing->NeedsAcoustics() ? cook.FocusPublication() : std::nullopt, cook.PublicationSerial(), seconds);
+    if (RenderFeature != nullptr)
+        RenderFeature->SetAcousticLines(Hearing->DrawnAcoustics());
 }
 
 void LevelWorkspace::BuildFileActions()
@@ -278,12 +307,7 @@ void LevelWorkspace::BuildFileActions()
     if (Project)
         contentRoots = Project->ContentRoots;
     // Scene instances resolve their asset:// sources against the same roots.
-    {
-        std::vector<std::filesystem::path> sourceRoots;
-        for (const std::string& root : contentRoots)
-            sourceRoots.emplace_back(root);
-        Workspace->World.SetContentRoots(std::move(sourceRoots));
-    }
+    Workspace->World.SetContentRoots({ contentRoots.begin(), contentRoots.end() });
     // Baking writes a mesh asset into the project, so the selection actions get
     // the asset environment once it exists (they stay inert without one).
     if (Assets && Project && !Project->ContentRoots.empty())
@@ -632,7 +656,7 @@ void LevelWorkspace::Tick(FrameUpdateContext& ctx)
     // The fly camera reads held keys, which belong to the workspace in front.
     if (Visible)
         CameraSystem->FrameUpdate(ctx);
-    ProcessFrame();
+    ProcessFrame(ctx.WallDeltaSeconds);
 }
 
 void LevelWorkspace::AimAt(Vec2d pointer)
@@ -686,6 +710,8 @@ void LevelWorkspace::SetVisible(bool visible)
         WheelScreen->SetShown(visible);
     // Going to the background is a focus loss: a fly-look releases the
     // pointer and a drag in flight is cancelled rather than left holding it.
+    if (!visible && Hearing != nullptr)
+        Hearing->StopPlaying();
     if (!visible && Router != nullptr)
     {
         InputEvent focusLost = FocusLostEvent{};
@@ -723,7 +749,7 @@ void LevelWorkspace::BuildAuthoredWorkflows()
     ProfilesModal = std::make_unique<CookProfilesModal>(*ui, *Project);
 }
 
-void LevelWorkspace::ProcessFrame()
+void LevelWorkspace::ProcessFrame(double seconds)
 {
     // Before the engine updates the UI: act on what the document asked for and
     // publish what it should now show, so a click and its answer land in the
@@ -750,6 +776,7 @@ void LevelWorkspace::ProcessFrame()
     if (Workspace && Visible)
     {
         Workspace->UpdateOverlay();
+        UpdateHearing(seconds);
         Workspace->SyncOrthoViewsToGridFrame();
     }
 
@@ -837,6 +864,9 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    if (Assets != nullptr)
+        Problems.Publish(
+            "decals", DecalCrowding.Problems(Workspace->World.FocusDocument(), document, Assets->Materials));
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {
@@ -865,24 +895,9 @@ bool LevelWorkspace::DropAsset(const ProjectFile& file, Vec2d point)
     const EditorViewport* viewport = Workspace->Layout.Find(Workspace->Layout.ResolveAt(point));
     if (viewport == nullptr || MapMode->Content() != LevelContent::Views)
         return false;
-    EditorDocument& document = Workspace->ActiveDocument();
-    const AssetRef ref{ file.Extension == ".smat" ? AssetType::Material : AssetType::Scene, file.AssetPath,
-                        AssetIdOf(file) };
     if (file.Extension == ".smat")
-    {
-        // On the face under it -- on every selected face, when that is one of them.
-        const SelectableRef face = Workspace->Picking.Pick(*viewport, point, document.GetScene(),
-                                                           BrushPickRequest{ .Mode = BrushPickMode::FaceOnly });
-        if (!face.IsFace() || Workspace->Interaction.Sink == nullptr)
-            return false;
-        const std::span<const SelectableRef> selected = Workspace->Selection.GetSelection();
-        if (std::ranges::find(selected, face) != selected.end())
-            ApplyMaterialToSelectedFaces(*Workspace->Interaction.Sink, Workspace->Selection, Workspace->Commands, ref);
-        else
-            ApplyMaterialToFaces(*Workspace->Interaction.Sink, { &face, 1 }, Workspace->Commands, ref);
-        Workspace->Resources.SetActive(ref);
-        return true;
-    }
+        return DropMaterial(*Workspace, *viewport, point,
+                            AssetRef{ AssetType::Material, file.AssetPath, AssetIdOf(file) });
     if (!TakesCarry(file))
         return false;
     // Let go before the views took the carry: the same carry, handed over and

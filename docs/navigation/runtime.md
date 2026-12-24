@@ -56,6 +56,16 @@ parameters, area names in index order, the zone's static triangles with each
 tile's triangle list, each profile's tiles, and the links. The runtime needs
 nothing else.
 
+### What a world scene does not have
+
+A world scene is in no zone, so nothing would find navigation baked for it, and the world
+cook bakes none. Two things follow for a designer:
+
+- a floor or an obstacle in the world scene is unknown to the zones' navigation. Put what
+  characters walk on, or around, in the zone they do it in. A primitive collider with
+  `NavigationGeometry` is seen in any zone it stands in, whichever scene it came from;
+- a navigation link in a world scene is never used. The cook warns about one.
+
 ## Module layout
 
 Public headers hold the vocabulary (`NavigationTypes.h`), the file format
@@ -234,7 +244,9 @@ order: `Superseded` once another replaced it, so an old order's outcome is never
 read as a new one's. Content does the same through the `navigation.move_to`,
 `navigation.approach` and `navigation.stop` verbs and the `navigation.phase`,
 `navigation.failure`, `navigation.remaining` and `navigation.order_over` queries;
-the last is true while no order is under way: arrived, failed, cancelled or never given.
+the last is true while no order is under way: arrived, failed, cancelled or never given. An
+order counts from the moment it is given, before navigation has taken it up, so an ability
+may give one and ask `order_over` on the same tick.
 
 `Phase` is `Planning`, `Moving`, `Traversing` or `Holding` (following an entity
 it has reached) while the order is live, and `Arrived`, `Failed` or `Cancelled`

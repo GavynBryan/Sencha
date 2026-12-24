@@ -21,8 +21,10 @@
 #include <movement/components/CharacterMovement.h>
 #include <physics/components/CharacterController.h>
 #include <time/FrameClock.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/relocation/RelocationTurns.h>
 #include <world/transform/PresentationLeans.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
@@ -66,6 +68,9 @@ struct Passage
     // Where the body's centre meets the entry, from its middle.
     Vec2d Through{ 0.0f, 0.0f };
     std::uint32_t Directions = DockDirectionBoth;
+    LinkGravity Gravity = LinkGravity::Preserved;
+    // Which end of the link the entry is.
+    DockSide Entered = DockSide::A;
 };
 
 inline std::ostream& operator<<(std::ostream& out, const Passage& passage) { return out << passage.Name; }
@@ -86,6 +91,22 @@ inline std::vector<Passage> Tilted()
     return { FloorToWall(), WallToFloor(), FloorToFloor(), WallToCeiling(), SlopeToWall(), WallToRolledWall() };
 }
 
+// Without the link between two floors: it tilts everyone exactly half a turn, and rounding picks which way they turn
+// back, so two scenes need not agree on it.
+inline std::vector<Passage> TiltedShortOfAHalfTurn()
+{
+    return { FloorToWall(), WallToFloor(), WallToCeiling(), SlopeToWall(), WallToRolledWall() };
+}
+
+// `passage` with both its ends turned by `turn`, as a level built under another up would have it.
+inline Passage Turned(Passage passage, const Quatf& turn)
+{
+    const Transform3f about{ Vec3d::Zero(), turn, Vec3d::One() };
+    passage.Entry = about * passage.Entry;
+    passage.Exit = about * passage.Exit;
+    return passage;
+}
+
 inline const AimAngles kAims[] = { { 0.0f, 0.0f },  { 2.0f, 0.5f },          { -1.1f, -0.9f },
                             { 3.0f, -1.2f }, { 0.7f, -kPitchLimit }, { -2.2f, kPitchLimit } };
 
@@ -93,19 +114,25 @@ inline const AimAngles kAims[] = { { 0.0f, 0.0f },  { 2.0f, 0.5f },          { -
 // its crossing judged each tick as the traversal system judges it.
 struct Traveller
 {
-    Traveller(const Passage& passage, const AimAngles& aim, float startInFront)
+    // `stands` is its gravity frame, which `aim` is measured in.
+    Traveller(const Passage& passage, const AimAngles& aim, float startInFront, const Quatf& stands = Quatf::Identity())
+        : Entered(passage.Entered)
     {
         Zones.Import(kRoom, ZoneWith({ { kEntryAperture, passage.Entry, passage.Half } }));
         Zones.Import(kHall, ZoneWith({ { kExitAperture, passage.Exit, passage.Half } }));
-        Zones.Author({ Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture, passage.Directions) });
+        WorldLink link = Entered == DockSide::A
+            ? Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture, passage.Directions)
+            : Link(kDoor, kHall, kExitAperture, kRoom, kEntryAperture, passage.Directions);
+        link.Gravity = passage.Gravity;
+        Zones.Author({ link });
         Zones.Resolve();
         World& world = Entities();
         InstallMovementVocabulary(world);
 
-        const ApertureFrame& entry = Door().FrameA;
+        const ApertureFrame& entry = *EndOf(Door(), Entered).Frame;
         const Vec3d start = entry.Origin + entry.Right * passage.Through.X + entry.Up * passage.Through.Y
             + entry.Normal * startInFront;
-        const Transform3f pose{ start, Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw), Vec3d::One() };
+        const Transform3f pose{ start, StandingRotation(GravityFrame{ stands }, aim.Yaw), Vec3d::One() };
         Pawn = world.CreateEntity();
         world.AddComponent(Pawn, LocalTransform{ pose });
         world.AddComponent(Pawn, WorldTransform{ pose });
@@ -113,6 +140,7 @@ struct Traveller
         world.AddComponent(Pawn, LookOrientation{ .Yaw = aim.Yaw, .Pitch = aim.Pitch });
         world.AddComponent(
             Pawn, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
+        EXPECT_TRUE(SetGravityFrame(world, Pawn, stands, { "test" }));
         if (!world.HasComponent<WorldTransformHistory>(Pawn))
             world.AddComponent(Pawn, WorldTransformHistory{});
 
@@ -130,9 +158,11 @@ struct Traveller
 
     World& Entities() { return Zones.Entities(); }
     const ResolvedLink& Door() { return Zones.Links().Active()[0]; }
+    const Transform3f& ThroughTheDoor() { return MappingFrom(Door(), Entered); }
     CameraRightingState& Righting() { return Entities().GetResource<CameraRightingState>(); }
     std::uint32_t Serial() { return RelocationSerialOf(std::as_const(Entities()), Pawn); }
     const LookOrientation& Look() { return *std::as_const(Entities()).TryGet<LookOrientation>(Pawn); }
+    GravityFrame Frame() { return GravityFrameOf(Entities(), Pawn); }
     CameraEffectClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
     PoseLean Lean() { return Righting().LeanFor(Camera); }
 
@@ -142,7 +172,7 @@ struct Traveller
     {
         World& world = Entities();
         LocalTransform& local = *world.TryGet<LocalTransform>(Pawn);
-        local.Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), Look().Yaw);
+        local.Value.Rotation = StandingRotation(Frame(), Look().Yaw);
         const Vec3d from = local.Value.Position;
         local.Value.Position = from + Velocity * kDt;
         world.TryGet<WorldTransform>(Pawn)->Value = local.Value;
@@ -157,7 +187,7 @@ struct Traveller
             const std::uint32_t before = Serial();
             AdvanceLinkCrossing(Entities(), nullptr, Pawn, from, to);
             if (Serial() != before)
-                Velocity = Door().AToB.Rotation.RotateVector(Velocity);
+                Velocity = ThroughTheDoor().Rotation.RotateVector(Velocity);
         });
     }
 
@@ -166,7 +196,8 @@ struct Traveller
     {
         const Vec3d at = std::as_const(Entities()).TryGet<LocalTransform>(Pawn)->Value.Position;
         RigidRelocation relocation{ .Mapping = mapping, .TickFraction = tickFraction };
-        relocation.PoseMapping = PoseMappingAbout(mapping, at, TurnedLook(Look(), mapping.Rotation).YawChange);
+        relocation.PoseMapping = PoseMappingAbout(mapping, at, TurnedLook(Look(), TurnInFrame(Frame(), mapping.Rotation)).YawChange,
+                                                  GravityOf(Entities(), Pawn).Up);
         relocation.PoseMapping->Position += shift;
         ASSERT_EQ(RelocateEntity(Entities(), Pawn, relocation).Outcome, RelocationOutcome::Relocated);
         Velocity = mapping.Rotation.RotateVector(Velocity);
@@ -223,7 +254,7 @@ struct Traveller
     // The drawn view in the exit's space, whichever side of the link it is drawn on.
     Transform3f BeyondTheLink(double alpha, const PresentedView& view)
     {
-        return DrawnPastTheLink(alpha, view) ? view.Pose : Door().AToB * view.Pose;
+        return DrawnPastTheLink(alpha, view) ? view.Pose : ThroughTheDoor() * view.Pose;
     }
 
     float CrossedAt() { return std::as_const(Entities()).TryGet<WorldTransformHistory>(Pawn)->CrossedAt; }
@@ -239,6 +270,7 @@ struct Traveller
         ASSERT_EQ(Serial(), 1u);
     }
 
+    DockSide Entered;
     LoggingProvider Logging;
     LinkedZones Zones;
     StoragePartitionSet Partitions;
@@ -248,6 +280,42 @@ struct Traveller
     std::uint64_t Ticks = 0;
     bool RightsBodies = true;
 };
+
+// What a snapshot and its reconcile leave of a crossing made elsewhere: the pose, the aim, the serial
+// and the turn, no record, and a history that takes the new pose at the next capture.
+inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation,
+                                    LinkGravity gravity = LinkGravity::Preserved)
+{
+    World& world = traveller.Entities();
+    if (!world.HasComponent<RelocationTurns>(traveller.Pawn))
+    {
+        world.AddComponent(traveller.Pawn, RelocationTurns{});
+        StartRelocationTurns(world, traveller.Pawn);
+    }
+    const bool carried = gravity == LinkGravity::Carried;
+    const GravityFrame frame = traveller.Frame();
+    const GravityFrame frameAfter = carried ? CarriedGravityFrame(frame, mapping.Rotation) : frame;
+    const Quatf lookTurn = carried ? Quatf::Identity() : TurnInFrame(frame, aimRotation);
+    EXPECT_TRUE(SetGravityFrame(world, traveller.Pawn, frameAfter.Rotation, { "test" }));
+    LookOrientation& look = *world.TryGet<LookOrientation>(traveller.Pawn);
+    const TurnedAim turned = TurnedLook(look, lookTurn);
+    const Quatf before = StandingRotation(frame, look.Yaw);
+    LocalTransform& local = *world.TryGet<LocalTransform>(traveller.Pawn);
+    local.Value.Position = mapping.TransformPoint(local.Value.Position);
+    local.Value.Rotation = StandingRotation(frameAfter, turned.Aim.Yaw);
+    world.TryGet<WorldTransform>(traveller.Pawn)->Value = local.Value;
+    ApplyLook(look, turned.Aim.Yaw, turned.Aim.Pitch);
+    if (!world.HasComponent<RelocationSerial>(traveller.Pawn))
+        world.AddComponent(traveller.Pawn, RelocationSerial{});
+    RelocationSerial& told = *world.TryGet<RelocationSerial>(traveller.Pawn);
+    const std::uint32_t serial = ++told.Value;
+    told.LeanTurn = local.Value.Rotation.Conjugate() * mapping.Rotation * before;
+    RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
+                         { .Rotation = mapping.Rotation,
+                           .AimTurnInFrame = lookTurn,
+                           .NeedsRighting = NeedsRighting(mapping.Rotation, local.Value.Rotation * before.Conjugate(), UpOf(frame)) });
+    RequestTransformHistorySnapForSerial(world, traveller.Pawn);
+}
 
 inline EntityId HangOn(World& world, EntityId parent, const Transform3f& local)
 {
@@ -276,7 +344,7 @@ inline std::vector<EntityId> AddDrawnBodies(World& world, std::size_t count)
 inline void RelocateStandingUp(World& world, EntityId body, const Transform3f& mapping)
 {
     const Vec3d at = std::as_const(world).TryGet<LocalTransform>(body)->Value.Position;
-    ASSERT_EQ(RelocateEntity(world, body, { .Mapping = mapping, .PoseMapping = PoseMappingAbout(mapping, at, 0.0f) })
+    ASSERT_EQ(RelocateEntity(world, body, { .Mapping = mapping, .PoseMapping = PoseMappingAbout(mapping, at, 0.0f, Vec3d::Up()) })
                   .Outcome,
               RelocationOutcome::Relocated);
 }

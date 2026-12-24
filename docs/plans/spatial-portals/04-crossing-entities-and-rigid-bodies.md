@@ -194,8 +194,8 @@ advances twice.
 
 Skinned meshes cast no shadows today. That is unchanged and not this suite's to fix.
 
-A skinned mesh is tested with its rest-pose bounds; the posed bounds are computed on
-the GPU (`docs/deferred.md`, "Posed bounds for straddling skinned meshes").
+A skinned mesh is tested with the bounds of its pose (`docs/renderer/straddling-meshes.md`,
+"Bounds").
 
 ### 3.6 Characters
 

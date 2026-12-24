@@ -17,8 +17,12 @@
 #include <span>
 #include <string_view>
 
+class CookArtifactTransaction;
 struct DocumentCookContext;
 struct DocumentCookReuse;
+
+[[nodiscard]] bool StageCookedIndex(const CookedCacheIndex& index, const std::filesystem::path& file,
+                                    CookArtifactTransaction& transaction);
 
 // Builds and stages the cooked-cache index entry for this cook: publishes the
 // prepared referenced-asset imports through the document transaction (rejecting a
@@ -32,14 +36,14 @@ struct DocumentCookReuse;
     std::uint64_t documentHash,
     bool runReferencedAssets,
     PendingAssetImport pendingImports,
-    std::span<const std::string> composedFrom = {});
+    const DocumentCookSnapshot& snapshot);
 
 // Builds and stages the document cook receipt: the published output families
 // (produced or preserved per the plan), the withdrawal of any family the profile
-// suppresses, and one receipt per cook step (brush cells, surfaces, occlusion,
-// and the produced direct/AO/probe artifacts cached for reuse) plus the
-// publication step. Consumes the catalog's artifact list into the publication
-// receipt. Returns false with the context result carrying the error.
+// suppresses, and one receipt per cook step (brush cells, surfaces, occlusion)
+// plus the publication step; what the bakes produced is kept for reuse. Consumes
+// the catalog's artifact list into the publication receipt. Returns false with
+// the context result carrying the error.
 [[nodiscard]] bool StageDocumentReceipt(
     const DocumentCookContext& ctx,
     std::string_view sourceRel,
@@ -51,5 +55,4 @@ struct DocumentCookReuse;
     const std::optional<CookedArtifact>& directArtifact,
     const std::optional<CookedArtifact>& aoArtifact,
     const std::optional<CookedArtifact>& probeArtifact,
-    bool hasCachedReceipt,
-    const DocumentCookReceipt& cachedReceipt);
+    const std::optional<CookedArtifact>& acousticArtifact);

@@ -1,7 +1,6 @@
 #include <movement/FreeLocomotion.h>
 
 #include <math/geometry/3d/Plane.h>
-#include <math/geometry/3d/UnitOr.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementStep.h>
 #include <movement/components/CharacterFacts.h>
@@ -18,7 +17,7 @@ LocomotionOutput StepFreeLocomotion(const LocomotionStepInput& input)
     const float dt = input.DeltaSeconds;
 
     LocomotionOutput output;
-    output.UpAxis = UnitOr(input.Fall.Up, Vec3d::Up());
+    output.UpAxis = input.Fall.Up;
     output.GravityScale = std::isfinite(tuning.GravityScale) ? tuning.GravityScale : 1.0f;
     output.SpeedLimit = tuning.SpeedLimit;
 
@@ -46,8 +45,8 @@ LocomotionOutput StepFreeLocomotion(const LocomotionStepInput& input)
             dt);
     }
 
-    movement::AccelerateToward(planarVelocity, ProjectOntoPlane(input.Intent.WishDir, output.UpAxis), tuning.MaxSpeed,
-                               tuning.WishSpeedCap, tuning.Acceleration, dt);
+    movement::AccelerateToward(planarVelocity, ProjectOntoPlane(input.Intent.WishDir, output.UpAxis),
+                               tuning.MaxSpeed, tuning.WishSpeedCap, tuning.Acceleration, dt);
 
     const float kept = movement::KeptThroughDrag(tuning.Drag, dt);
     planarVelocity *= kept;

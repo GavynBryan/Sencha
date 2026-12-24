@@ -11,18 +11,25 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EntityNameComponent.h"
+#include "document/LinkCook.h"
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/LoggingProvider.h>
+#include <assets/cook/CookDiagnostic.h>
 #include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
+#include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
+#include <physics/components/SensorFilter.h>
 #include <project/CookProfile.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -85,8 +92,16 @@ protected:
     std::optional<DocumentCookInput> Cook(std::string* error = nullptr)
     {
         Doc.GetScene().RefreshDerivedTransforms();
-        return CollectDocumentCookInput(Doc, Root, 16.0, Logging, nullptr, {}, {},
-                                        DocumentCookOptions{ .Profile = &Profile }, error);
+        return CollectLevelCookInput(Doc, Root, 16.0, Logging, nullptr, {},
+                                     DocumentCookOptions{ .Profile = &Profile }, error);
+    }
+
+    std::ptrdiff_t WarningsOf(std::string_view rule)
+    {
+        std::string error;
+        const std::optional<DocumentCookInput> input = Cook(&error);
+        EXPECT_TRUE(input.has_value()) << error;
+        return input ? std::ranges::count(input->Snapshot().AuthoringDiagnostics, rule, &CookDiagnostic::Rule) : -1;
     }
 
     // The cooked entity carrying `entity`'s persistent identity.
@@ -171,6 +186,44 @@ TEST_F(TriggerVolumeCookTest, ATriggerVolumeCooksToItsEntityWithAFittedSensorAnd
     EXPECT_NEAR(centre.X, 0.0f, 1e-4f);
     EXPECT_NEAR(centre.Y, 0.25f, 1e-4f);
     EXPECT_NEAR(centre.Z, 0.0f, 1e-4f);
+}
+
+TEST_F(TriggerVolumeCookTest, ASensorFilterReachesTheLevelByTagName)
+{
+    const EntityId pad = TriggerVolume(Transform3f::Identity(), BrushOps::MakeBox(Vec3d(1, 1, 1)), "foe plate");
+    GameplayTagRegistry& tags = Entities().GetResource<GameplayTagRegistry>();
+    Entities().AddComponent(pad, SensorFilter{ .Only = *tags.RegisterTag("Side.Foe"),
+                                               .Except = *tags.RegisterTag("State.Down") });
+    std::string error;
+    const std::optional<DocumentCookInput> input = Cook(&error);
+    ASSERT_TRUE(input.has_value()) << error;
+    const JsonValue* cooked = CookedEntity(*input, Entities(), pad);
+    ASSERT_NE(cooked, nullptr);
+    const JsonValue* filter = cooked->Find("components")->Find("SensorFilter");
+    ASSERT_NE(filter, nullptr);
+    EXPECT_EQ(JsonStringify(*filter), JsonStringify(*JsonParse(R"({"only": "Side.Foe", "except": "State.Down"})")));
+}
+
+TEST_F(TriggerVolumeCookTest, ASensorFilterOnSomethingSolidIsWarnedOfByName)
+{
+    const EntityId crate = Doc.GetScene().CreateEntity(Vec3d::Zero());
+    Entities().AddComponent(crate, Collider{});
+    Entities().AddComponent(crate, SensorFilter{});
+    EXPECT_EQ(WarningsOf("sensor.missing"), 1);
+    Entities().TryGet<Collider>(crate)->IsTrigger = true;
+    EXPECT_EQ(WarningsOf("sensor.missing"), 0);
+}
+
+TEST_F(TriggerVolumeCookTest, ASensorFilterOnAFluidIsWarnedOf)
+{
+    const EntityId pool = Doc.GetScene().CreateEntity(Vec3d::Zero());
+    Entities().AddComponent(pool, Collider{ .IsTrigger = true });
+    Entities().AddComponent(pool, FluidVolume{});
+    Entities().AddComponent(pool, SensorFilter{});
+    EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 0);
+    Entities().TryGet<SensorFilter>(pool)->Except =
+        *Entities().GetResource<GameplayTagRegistry>().RegisterTag("Side.Friend");
+    EXPECT_EQ(WarningsOf("sensor.filtered_fluid"), 1);
 }
 
 TEST_F(TriggerVolumeCookTest, AVolumeThatIsNotABoxRefusesTheCookByName)

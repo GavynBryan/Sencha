@@ -198,8 +198,8 @@ TEST(RenderCapture, JsonEnvelopeCarriesSchemaCvarsAndUnitKeyedFrames)
     ASSERT_TRUE(parsed.has_value()) << error.Message;
     const JsonValue& root = *parsed;
     ASSERT_NE(root.Find("schema_version"), nullptr);
-    // Last moved by the openings left closed and surfaces missing joining the frame record.
-    EXPECT_EQ(root.Find("schema_version")->AsNumber(), 17.0);
+    // Last moved by the two counts of contact marks joining the frame record.
+    EXPECT_EQ(root.Find("schema_version")->AsNumber(), 21.0);
     EXPECT_EQ(root.Find("frame_count")->AsNumber(), 3.0);
     ASSERT_NE(root.Find("cvars"), nullptr);
     ASSERT_NE(root.Find("cvars")->Find("render.profile.mode"), nullptr);
@@ -214,6 +214,7 @@ TEST(RenderCapture, JsonEnvelopeCarriesSchemaCvarsAndUnitKeyedFrames)
     EXPECT_EQ(first.Find("point_shadow_faces_rendered_count")->AsNumber(), 2.0);
     ASSERT_NE(first.Find("point_shadow_cubes_held_count"), nullptr);
     EXPECT_EQ(first.Find("point_shadow_cubes_held_count")->AsNumber(), 1.0);
+    EXPECT_NE(first.Find("decals_dropped_count"), nullptr);
     // Per-consumer scratch columns: one high-water and one failure count for
     // every tag, so a capture can name which consumer filled the slice.
     for (std::size_t i = 0; i < ScratchTagCounters::kTagCount; ++i)

@@ -1,0 +1,798 @@
+{
+  "id": "5dec0d3b00000000",
+  "format_version": 3,
+  "settings": {
+    "default_material": "asset://materials/dev/plain.smat"
+  },
+  "entities": [
+    {
+      "id": "5dec0d3b00000001",
+      "components": {
+        "name": {
+          "value": "Wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -0.15,
+              3,
+              -28
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 1
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000002",
+      "components": {
+        "name": {
+          "value": "Light at 14 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              4,
+              4.5,
+              14
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000003",
+      "components": {
+        "name": {
+          "value": "Light at 0 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              4,
+              4.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000004",
+      "components": {
+        "name": {
+          "value": "Light at -14 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              4,
+              4.5,
+              -14
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000005",
+      "components": {
+        "name": {
+          "value": "Light at -28 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              4,
+              4.5,
+              -28
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000006",
+      "components": {
+        "name": {
+          "value": "Light at -42 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              4,
+              4.5,
+              -42
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000007",
+      "components": {
+        "name": {
+          "value": "Light at -56 m"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              4,
+              4.5,
+              -56
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 4,
+          "range": 16,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "direct"
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000008",
+      "components": {
+        "name": {
+          "value": "Layer 1 of 1"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -14
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b00000009",
+      "components": {
+        "name": {
+          "value": "Layer 1 of 2"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -28
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b0000000a",
+      "components": {
+        "name": {
+          "value": "Layer 2 of 2"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -28
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b0000000b",
+      "components": {
+        "name": {
+          "value": "Layer 1 of 4"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -42
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b0000000c",
+      "components": {
+        "name": {
+          "value": "Layer 2 of 4"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -42
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b0000000d",
+      "components": {
+        "name": {
+          "value": "Layer 3 of 4"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -42
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 2,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d3b0000000e",
+      "components": {
+        "name": {
+          "value": "Layer 4 of 4"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              3,
+              -42
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/dent.smat",
+          "size": [
+            8,
+            6
+          ],
+          "depth": 0.2,
+          "order": 3,
+          "angle": 1.0471976
+        }
+      }
+    }
+  ],
+  "brush_meshes": {
+    "1": {
+      "vertices": [
+        [
+          -0.15,
+          -3.0,
+          -34.0
+        ],
+        [
+          0.15,
+          -3.0,
+          -34.0
+        ],
+        [
+          0.15,
+          3.0,
+          -34.0
+        ],
+        [
+          -0.15,
+          3.0,
+          -34.0
+        ],
+        [
+          -0.15,
+          -3.0,
+          34.0
+        ],
+        [
+          0.15,
+          -3.0,
+          34.0
+        ],
+        [
+          0.15,
+          3.0,
+          34.0
+        ],
+        [
+          -0.15,
+          3.0,
+          34.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    }
+  }
+}

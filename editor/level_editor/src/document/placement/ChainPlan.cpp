@@ -155,8 +155,8 @@ ChainPlan PlanChain(const ChainLink& link, const ChainSettings& settings, const 
     const float step = gaps > 0 ? reach / static_cast<float>(gaps) : 0.0f;
 
     // The link's own axis and side, taken to the chain's.
-    const Quatf own = PlacementTransform(SiteOnPlane(Vec3d::Zero(), link.Axis), 0.0f).Rotation;
-    const PlacementSite site = SiteOnPlane(from.Point, along * -1.0f);
+    const Quatf own = PlacementTransform(SiteOnPlane(Vec3d::Zero(), link.Axis, Vec3d::Forward()), 0.0f).Rotation;
+    const PlacementSite site = SiteOnPlane(from.Point, along * -1.0f, Vec3d::Forward());
     plan.JointTurn = PlacementTransform(site, 0.0f).Rotation;
     plan.Joints.push_back(from.Point);
     for (int index = 0; index <= gaps; ++index)

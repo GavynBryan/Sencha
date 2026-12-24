@@ -8,18 +8,20 @@
 #include <map>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 //=============================================================================
 // Static collision triangles
 //
 // The single source of static collision geometry for every cook product that
-// needs to agree on what is solid: the collision bake and the navigation cook
+// needs to agree on what is solid: the collision, navigation and acoustic cooks
 // read the same triangles, so a wall that exists physically cannot vanish from
-// navigation because two cooks classified geometry differently.
+// another product because two cooks classified geometry differently.
 //
-// Today every static collider is a brush. Authored static colliders join this
-// source when they gain an authored form.
+// What it collects is the brushes. A placed collider is a body of its own at run
+// time and navigation finds it there, so a cook that has to know of one at bake
+// time adds it with AppendSolid.
 //=============================================================================
 
 // The gameplay tag each material names as its surface, by the material's path; none for one that names none.
@@ -44,3 +46,6 @@ struct StaticCollisionGeometry
 // welded.
 [[nodiscard]] StaticCollisionGeometry
 CollectStaticCollisionGeometry(std::span<const CookBrushGeometry> brushes, const SurfaceByMaterialPath& surfaces = {});
+
+// Adds triangles in world space, every three corners one, all made of `surface`: a gameplay tag, or empty for none.
+void AppendSolid(StaticCollisionGeometry& geometry, std::span<const Vec3d> corners, std::string_view surface);

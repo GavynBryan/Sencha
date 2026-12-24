@@ -1,11 +1,14 @@
+#include "data/DataArrayEdit.h"
 #include "data/DataDocumentSet.h"
 #include "DataSourceText.h"
 #include "data/DataProperties.h"
 #include "data/DataEnvelopeProperties.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/PropertySheet.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
+#include <authored/AuthoredParameters.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonEquals.h>
@@ -442,4 +445,48 @@ TEST_F(DataPropertiesTest, AnOptionalMemberIsTakenBackToItsDefaultByTheCrossOnIt
     EXPECT_EQ(Find("$.data.derived"), nullptr);
     Sources.Undo();
     EXPECT_NE(Find("$.data.derived"), nullptr);
+}
+
+TEST_F(DataPropertiesTest, ANumberTakenFromAParameterIsShownByTheParametersNameAndNotTyped)
+{
+    std::filesystem::create_directories(Root / "data");
+    std::ofstream(Root / "data" / "ring.sdata")
+        << R"({ "type": "candidates.evaluation", "version": 1, "data": {)"
+        << R"( "parameters": [ { "key": "nearest", "default": 3 } ],)"
+        << R"( "generators": [ { "generator": "candidates.generator.ring", "arguments": { "outer_radius": 5 } } ],)"
+        << R"( "criteria": [ { "measure": "candidates.measure.distance", "require": { "min": { "param": "nearest" }, "max": 9 } } ] } })";
+    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    DataDocumentSet places(Store, DataDocumentSetConfig{ .ContentRoot = Root, .Subtypes = { "candidates.evaluation" } });
+    std::string error;
+    ASSERT_NE(places.OpenOrFocus("asset://data/ring.sdata", error), nullptr) << error;
+    DataProperties properties(places, [&places] { return places.Active(); });
+
+    const std::vector<PropertyNode> nodes = properties.Nodes();
+    const PropertyNode* least = Within(nodes, "$.data.criteria[0].require.min");
+    ASSERT_NE(least, nullptr);
+    EXPECT_EQ(least->Value, "parameter 'nearest'");
+    EXPECT_TRUE(least->Descriptor.ReadOnly);
+    EXPECT_EQ(Within(nodes, "$.data.criteria[0].require.min!"), nullptr);
+    const PropertyNode* most = Within(nodes, "$.data.criteria[0].require.max");
+    ASSERT_NE(most, nullptr);
+    EXPECT_EQ(most->Value, "9");
+}
+
+TEST(DataArrayEdit, ACopyIsKeyedAfreshAndStillNamesTheParametersItSets)
+{
+    DataFieldSchema key;
+    key.Key = "key";
+    key.Kind = DataFieldKind::StableKey;
+    DataFieldSchema user;
+    user.Kind = DataFieldKind::Record;
+    user.Children = { key, AuthoredParameterValuesField("parameters", "Parameters") };
+    DataFieldSchema users;
+    users.Kind = DataFieldKind::Array;
+    users.Children = { user };
+
+    JsonValue list = *JsonParse(R"([ { "key": "near", "parameters": [ { "key": "reach", "value": 3 } ] } ])");
+    ASSERT_EQ(DuplicateDataArrayElement(list, users, 0), DataArrayEditResult::Applied);
+    const JsonValue& copy = list.AsArray()[1];
+    EXPECT_NE(copy.Find("key")->AsString(), "near");
+    EXPECT_EQ(copy.Find("parameters")->AsArray()[0].Find("key")->AsString(), "reach");
 }

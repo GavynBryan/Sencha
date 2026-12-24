@@ -2,6 +2,7 @@
 
 #include "icons/IconId.h"
 #include "actions/ActionTone.h"
+#include "handles/HandleMarks.h"
 #include "selection/SelectableRef.h"
 #include "viewport/ViewportId.h"
 
@@ -136,30 +137,6 @@ struct MarkerRequest
     bool Selected = false;
 };
 
-// A selected object's handles: the rings and cone edges a value is measured
-// by, the knobs that change them -- small at rest, larger with the pointer near -- and the value
-// being changed, beside it. Only the property handles write it.
-struct PropertyKnobRequest
-{
-    Vec3d World = {};
-    bool Hot = false;
-    ViewportId Viewport = {};
-};
-
-struct PropertyHandleMarks
-{
-    std::vector<WorldSegmentRequest> Strokes;
-    std::vector<PropertyKnobRequest> Knobs;
-    std::vector<LabelRequest> Values;
-
-    void Clear()
-    {
-        Strokes.clear();
-        Knobs.clear();
-        Values.clear();
-    }
-};
-
 // The pending placement's marks: where its root lands and which way it faces.
 // Rebuilt every frame from the placement session (AppendPlacementMarks).
 struct PlacementMarks
@@ -187,11 +164,12 @@ struct EditorOverlayState
 {
     std::vector<LabelRequest> Labels;
     std::vector<WorldSegmentRequest> Segments;
+    std::vector<WorldSegmentRequest> HearingLines; // MarkHearing's, for each selected object
     std::vector<PointHandleRequest> PointHandles;
     std::vector<ViewportButtonRequest> ViewportButtons;
     std::vector<ViewportDialRequest> ViewportDials;
     std::vector<MarkerRequest> Markers;
-    PropertyHandleMarks Handles;
+    std::vector<HandleMarks> Handles; // one for each view shown
     PlacementMarks Placement;
     DragReadout Readout;
     ElementHoverState Hover;

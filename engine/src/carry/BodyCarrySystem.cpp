@@ -5,6 +5,7 @@
 #include <controller/Aim.h>
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
+#include <math/IsFinite.h>
 #include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/LinkCrossingLog.h>
@@ -166,12 +167,6 @@ std::optional<Transform3f> MappingAlong(const World& world, std::span<const Loca
     return mapping;
 }
 
-bool IsFinite(const Quatf& turn)
-{
-    return std::isfinite(turn.X) && std::isfinite(turn.Y) && std::isfinite(turn.Z) && std::isfinite(turn.W)
-        && turn.Length() > 0.0f;
-}
-
 // Whether no waiting will let this carry begin: the body can never be carried, or the spring can never be made.
 // A body not here yet, or one with no collider yet, is not that.
 bool CanNeverBegin(const World& world, EntityId body, const BodyCarry& carry)
@@ -182,7 +177,8 @@ bool CanNeverBegin(const World& world, EntityId body, const BodyCarry& carry)
     const bool springs = std::isfinite(carry.Frequency) && carry.Frequency > 0.0f && std::isfinite(carry.Damping)
         && carry.Damping >= 0.0f;
     const bool limits = carry.MaxForce >= 0.0f && carry.MaxTorque >= 0.0f;
-    const bool places = std::isfinite(carry.Distance) && std::isfinite(carry.BreakDistance) && IsFinite(carry.Turn);
+    const bool places = std::isfinite(carry.Distance) && std::isfinite(carry.BreakDistance) && IsFinite(carry.Turn)
+        && carry.Turn.Length() > 0.0f;
     return !(springs && limits && places);
 }
 
@@ -407,7 +403,7 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
     const Aim aim = AimOf(world, hold.Carrier);
     const float arm = (hold.Target.Position - aim.Origin).Magnitude();
     const float weight =
-        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
+        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * WorldGravityOf(world).Strength;
     const float lift = std::max(hold.Seen.MaxForce - weight, 0.0f);
     const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
     hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm),

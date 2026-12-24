@@ -9,6 +9,8 @@
 #include "CookStepCache.h"
 #include "CookStepProgress.h"
 #include "CookedSceneAssembly.h"
+#include "DecalCook.h"
+#include "DocumentAcousticCook.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentBakeOcclusion.h"
 #include "DocumentCollisionCook.h"
@@ -28,8 +30,9 @@
 #include "LightmapSurfaceCook.h"
 #include "PublishedCook.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/BrushClustering.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/ImportOnDemand.h>
@@ -38,6 +41,7 @@
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/json/JsonValue.h>
+#include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <cstdint>
@@ -46,30 +50,76 @@
 #include <string>
 #include <vector>
 
-DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
+namespace
+{
+bool CooksInto(const DocumentCookRequest& request, std::string_view step, std::string_view family)
+{
+    return request.Selects(step) && request.Disposition(family) != CookOutputDisposition::Withdraw;
+}
+
+// Which of the steps that read the level's solids run.
+struct SolidSteps
+{
+    bool Collision = false;
+    bool Navigation = false;
+    bool Acoustics = false;
+};
+
+struct SolidArtifacts
+{
+    std::optional<CookedArtifact> Navigation;
+    std::optional<CookedArtifact> Acoustics;
+};
+
+// All read the same triangles, so the three agree on what is solid.
+bool CookSolidSteps(const DocumentCookContext& ctx, const DocumentCookSnapshot& snapshot, const DocumentCookReuse& reuse,
+                    const SolidSteps& runs, std::optional<SmapCollision>& collision, SolidArtifacts& made)
+{
+    return (!runs.Collision || CookDocumentCollision(ctx, snapshot.Solid, collision))
+        && (!runs.Navigation || CookDocumentNavigation(ctx, snapshot, snapshot.Solid, made.Navigation))
+        && (!runs.Acoustics || CookDocumentAcoustics(ctx, snapshot, reuse.Acoustics, made.Acoustics));
+}
+
+// After the commit, which must not fail over a bake nobody needs.
+void TidyKeptSteps(const std::filesystem::path& assetsRoot, std::string_view sourceRel,
+                   const DocumentCookFingerprints& fingerprints, const DocumentCookReuse& reuse)
+{
+    for (const std::optional<CookStepReceipt>* reused : { &reuse.Direct, &reuse.Ao, &reuse.Probes, &reuse.Acoustics })
+        if (*reused)
+            MarkKeptStepUsed(assetsRoot, sourceRel, (*reused)->StepId,
+                             DocumentCookStepFingerprint(fingerprints, (*reused)->StepId));
+    DeleteSurplusKeptSteps(CookStateFolder(assetsRoot, sourceRel));
+}
+
+// A cook with nothing to do still reports what the level and the acoustics it kept are like.
+void ReportKept(const DocumentCookSnapshot& snapshot, const std::optional<CookStepReceipt>& acoustics,
+                std::string_view stem, DocumentCookResult& result)
+{
+    result.Diagnostics.insert(result.Diagnostics.begin(), snapshot.AuthoringDiagnostics.begin(),
+                              snapshot.AuthoringDiagnostics.end());
+    ReportDecals(snapshot.Decals, result);
+    if (snapshot.Acoustics && acoustics)
+        ReportReusedAcoustics(*acoustics, stem, snapshot.Acoustics->Params, result);
+}
+
+DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
                                        std::string_view levelName,
                                        std::string_view sourceRel,
                                        const std::filesystem::path& assetsRoot,
                                        LoggingProvider& logging)
 {
     DocumentCookResult result;
-    if (input.Input == nullptr)
-    {
-        result.Error = "CookDocument: empty cook input";
-        return result;
-    }
-    DocumentCookInput::Data& data = *input.Input;
     const DocumentCookRequest& request = data.Request;
     DocumentCookSnapshot& snapshot = data.Snapshot;
     const CookProfile& profile = request.Profile;
     result.ProfileId = profile.Id;
-    result.Diagnostics = snapshot.BrushDiagnostics;
+    result.Diagnostics = snapshot.AuthoringDiagnostics;
     CookStepProgress progress(request.Control, request.Graph.OrderedSteps);
     if (progress.Cancelled(result))
         return result;
     const bool runReferencedAssets = request.Selects(CookStepIds::ReferencedAssets);
-    const bool runNavigation = request.Selects(CookStepIds::Navigation)
-        && request.Disposition(CookOutputFamilies::Navigation) != CookOutputDisposition::Withdraw;
+    SolidSteps runs{ .Navigation = CooksInto(request, CookStepIds::Navigation, CookOutputFamilies::Navigation),
+                     .Acoustics = CooksInto(request, CookStepIds::Acoustics, CookOutputFamilies::Acoustics) };
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const double cellSize = request.CellSize;
     std::vector<ProbeVolumeInput>& probeVolumes = snapshot.ProbeVolumes;
@@ -103,6 +153,9 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     }
     const bool referencedAssetsFresh = pendingImports.Artifacts.empty();
 
+    const DocumentCookReuse reuse = request.ForceRebuild
+        ? DocumentCookReuse{}
+        : ResolveDocumentCookReuse(assetsRoot, sourceRel, snapshot, fingerprints);
     DocumentCookReceipt cachedReceipt;
     const bool hasCachedReceipt = !request.ForceRebuild
         && LoadDocumentCookReceipt(paths.Receipt, cachedReceipt);
@@ -110,14 +163,10 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
             request, paths, assetsRoot, sourceRel, geometryHash,
             referencedAssetsFresh, hasCachedReceipt, cachedReceipt, progress))
     {
-        hit->Diagnostics.insert(hit->Diagnostics.begin(), snapshot.BrushDiagnostics.begin(),
-                                snapshot.BrushDiagnostics.end());
+        ReportKept(snapshot, reuse.Acoustics, paths.Stem, *hit);
         return *hit;
     }
 
-    const DocumentCookReceipt* priorReceipt = hasCachedReceipt ? &cachedReceipt : nullptr;
-    const DocumentCookReuse reuse =
-        ResolveDocumentCookReuse(priorReceipt, assetsRoot, snapshot, fingerprints);
     progress.Begin(DocumentCookStepIds::BrushCells);
     std::vector<BrushCell> cells = ClusterBrushesIntoCells(snapshot.Brushes.Render, cellSize);
     progress.Complete();
@@ -125,9 +174,9 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         return result;
     CookedCacheIndex priorIndex;
     (void)CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), priorIndex);
-    const CookedSourceEntry* published = priorIndex.Find(sourceRel);
+    const CookedSourceEntry* published = priorIndex.Find(sourceRel, paths.Target);
     SmapSidecars sidecars;
-    const bool runCollision = NeedsCollisionBake(request, paths.Scene, assetsRoot, published, sidecars.Collision);
+    runs.Collision = NeedsCollisionBake(request, assetsRoot, published, sidecars.Collision);
 
     // Pack the atlas and write final atlas UVs into the cell vertices BEFORE
     // the per-cell mesh bake: the weld compares whole vertices, so identical
@@ -155,7 +204,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     std::optional<CookedArtifact> directLightmapArtifact;
     std::optional<CookedArtifact> ambientOcclusionArtifact;
     std::optional<CookedArtifact> probeArtifact;
-    std::optional<CookedArtifact> navigationArtifact;
+    SolidArtifacts ofSolids;
     std::vector<PendingCellMesh> pendingMeshes;
 
     const DocumentCookContext ctx{
@@ -171,22 +220,17 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     if (!EmitCellArtifacts(ctx, cells, pendingMeshes, cellEntities))
         return result;
 
-    // Collision and navigation read the same triangles, so the two products
-    // agree on what is solid.
-    const StaticCollisionGeometry solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
-    if (runCollision && !CookDocumentCollision(ctx, solid, sidecars.Collision))
-        return result;
-    if (runNavigation && !CookDocumentNavigation(ctx, snapshot, solid, navigationArtifact))
+    if (!CookSolidSteps(ctx, snapshot, reuse, runs, sidecars.Collision, ofSolids))
         return result;
 
     // One occlusion BVH over every cell's world triangles serves both bakes:
     // a light in one cell shadows onto its neighbors, and probe rays see the
     // whole document plus any neighbor-zone halo within reach.
-    BakeBvh occlusionBvh;
+    TriangleBvh occlusionBvh;
     std::vector<LinkedBakeDomain> linkedDomains;
     result.LinkedHaloCount = bakeExtent.LinkedHalos.size();
     const bool needsOcclusion = (bakesLightmap && !reuse.ReuseLighting)
-        || (!probeVolumes.empty() && reuse.Probes == nullptr);
+        || (!probeVolumes.empty() && !reuse.Probes);
     if (needsOcclusion)
     {
         progress.Begin(DocumentCookStepIds::OcclusionGeometry);
@@ -204,8 +248,9 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         request, /*directProduced*/ bakesLightmap,
         /*aoProduced*/ bakesLightmap && lightmapParams.Ao.Enabled,
         /*probesProduced*/ !probeVolumes.empty(),
-        OutcomeOf(runCollision, sidecars.Collision.has_value()),
-        OutcomeOf(runNavigation, navigationArtifact.has_value()), published);
+        OutcomeOf(runs.Collision, sidecars.Collision.has_value()),
+        OutcomeOf(runs.Navigation, ofSolids.Navigation.has_value()),
+        OutcomeOf(runs.Acoustics, ofSolids.Acoustics.has_value()), published);
     std::string preserveError;
     if (!plan.ValidatePreservedLighting(assetsRoot, &preserveError))
     {
@@ -238,19 +283,19 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     ApplyPreservedPublication(plan, catalog, cellEntities);
     sidecars.Probes = catalog.SidecarRef(AssetType::ProbeVolume);
     sidecars.Navigation = catalog.SidecarRef(AssetType::Navigation);
+    sidecars.Acoustics = catalog.SidecarRef(AssetType::Acoustics);
 
     if (!WriteCookedSceneArtifacts(ctx, snapshot, pendingMeshes, cellEntities, sidecars))
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,
-                            std::move(pendingImports), snapshot.ComposedFrom))
+                            std::move(pendingImports), snapshot))
         return result;
 
     result.CellCount = cells.size();
     if (!StageDocumentReceipt(ctx, sourceRel, geometryHash, profile, fingerprints,
                               reuse, plan, directLightmapArtifact,
-                              ambientOcclusionArtifact, probeArtifact, hasCachedReceipt,
-                              cachedReceipt))
+                              ambientOcclusionArtifact, probeArtifact, ofSolids.Acoustics))
         return result;
 
     progress.Begin(DocumentCookStepIds::Publication);
@@ -263,6 +308,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         return result;
     }
     progress.Complete();
+    TidyKeptSteps(assetsRoot, sourceRel, fingerprints, reuse);
 
     result.Success = true;
     result.CookedScenePath = paths.Scene;
@@ -272,13 +318,53 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     return result;
 }
 
+void LogCookDiagnostics(Logger& log, std::string_view levelName, std::span<const CookDiagnostic> diagnostics)
+{
+    for (const CookDiagnostic& diagnostic : diagnostics)
+        switch (diagnostic.Severity)
+        {
+        case CookDiagnosticSeverity::Info:
+            log.Info("cook '{}': {}", levelName, diagnostic.Message);
+            break;
+        case CookDiagnosticSeverity::Warning:
+            log.Warn("cook '{}': {}", levelName, diagnostic.Message);
+            break;
+        case CookDiagnosticSeverity::Error:
+            log.Error("cook '{}': {}", levelName, diagnostic.Message);
+            break;
+        }
+}
+} // namespace
+
+DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
+                                       std::string_view levelName,
+                                       std::string_view sourceRel,
+                                       const std::filesystem::path& assetsRoot,
+                                       LoggingProvider& logging)
+{
+    if (input.Input == nullptr)
+    {
+        DocumentCookResult result;
+        result.Error = "CookDocument: empty cook input";
+        return result;
+    }
+    DocumentCookResult result = ExecuteDocumentCook(*input.Input, levelName, sourceRel, assetsRoot, logging);
+    if (result.Success && !RefreshContentManifest(assetsRoot, logging.GetLogger<EditorDocument>()))
+    {
+        result.Success = false;
+        result.Error = "CookDocument: the content manifest could not be written";
+    }
+    LogCookDiagnostics(logging.GetLogger<EditorDocument>(), levelName, result.Diagnostics);
+    return result;
+}
+
 namespace
 {
     DocumentCookResult MountPublishedScene(DocumentCookResult result, const std::filesystem::path& assetsRoot,
                                            RuntimeAssets* assets)
     {
         if (result.Success && assets != nullptr)
-            MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
+            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result);
         return result;
     }
 }
@@ -295,28 +381,15 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
     LoggingProvider silent;
     LoggingProvider& log = logging != nullptr ? *logging : silent;
     EditorDocument doc(log);
-    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets, &loadError))
+    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, { &assetsRoot, 1 }, assets, &loadError))
     {
         DocumentCookResult result;
         result.Error = "CookDocument: could not load '" + authoredLevelPath.generic_string() + "': " + loadError;
         return result;
     }
 
-    std::error_code ec;
-    const std::string sourceRel =
-        std::filesystem::relative(authoredLevelPath, assetsRoot, ec).generic_string();
-    std::string inputError;
-    std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        doc, assetsRoot, cellSize, log, assets, lightmapParams, options, &inputError);
-    if (!input.has_value())
-    {
-        DocumentCookResult result;
-        result.Error = "CookDocument: " + inputError;
-        return result;
-    }
-    return MountPublishedScene(ExecuteDocumentCook(std::move(*input), authoredLevelPath.stem().generic_string(),
-                                                   sourceRel, assetsRoot, log),
-                               assetsRoot, assets);
+    return CookDocument(doc, authoredLevelPath.stem().generic_string(), assetsRoot, cellSize, log, assets,
+                        lightmapParams, options);
 }
 
 DocumentCookResult CookDocument(const EditorDocument& liveDocument,
@@ -338,7 +411,7 @@ DocumentCookResult CookDocument(const EditorDocument& liveDocument,
         return result;
     }
 
-    const std::string sourceRel = StandaloneCookSource(liveDocument, levelName);
+    const std::string sourceRel = DocumentCookSource(liveDocument, levelName);
     return MountPublishedScene(ExecuteDocumentCook(std::move(*input), levelName, sourceRel, assetsRoot, logging),
                                assetsRoot, assets);
 }

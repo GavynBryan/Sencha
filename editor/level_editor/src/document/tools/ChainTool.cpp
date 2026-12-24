@@ -54,7 +54,7 @@ void ChainTool::Hang(ToolContext& ctx, const ChainEnd& from)
     if (ctx.Placement.Phase() == PlacementPhase::Idle || held.Path != Prefab)
     {
         Prefab = held.Path;
-        Link.Refusal = PlacementRefusal(LinkOf(Prefab), ctx.Document);
+        Link.Refusal = PlacementRefusal(LinkOf(Prefab), EntityId{}, ctx.Document);
         if (Link.Refusal.empty())
             Link = ReadChainLink(Prefab, ctx.Document);
     }
@@ -86,7 +86,7 @@ void ChainTool::Reaim(ToolContext& ctx)
 InputConsumed ChainTool::OnHover(ToolContext& ctx, EditorViewport& viewport, Vec2d pos)
 {
     const std::optional<PlacementLanding> landing =
-        PlacementLandingAt(ctx.Picking, viewport, pos, ctx.Scene, ctx.Grid);
+        PlacementLandingAt(ctx.Picking, viewport, pos, ctx.Scene, ctx.Grid, PlacementStance::Upright);
     if (landing)
         Hang(ctx, ReadChainEnd(ctx.Document, *landing));
     else

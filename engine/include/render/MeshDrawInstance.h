@@ -16,6 +16,8 @@
 #include <span>
 
 class RenderQueue;
+struct DecalMarkDraw;
+struct Frustum;
 
 //=============================================================================
 // MeshDrawInstance
@@ -77,17 +79,20 @@ struct MeshDrawInstance
     // The world plane whose front alone is drawn, for one half of a
     // mesh straddling a link: docs/renderer/straddling-meshes.md.
     std::optional<Plane> ClipPlane = std::nullopt;
+    // Which of two overlapping decals lies on top, the higher. Sections of other materials ignore it.
+    std::int32_t DecalOrder = 0;
 };
 
-// Appends one opaque item per section `instance.SectionMask` selects, resolving
-// each section's material through its slot. Returns how many were emitted.
-//
-// A section whose slot is past the end of `slotMaterials` falls back to the
-// last entry, which is how an under-bound material set still draws. A section
-// whose material is not in the cache is skipped: the pass would drop it at
-// record time anyway, and Pass and Pipeline cannot be resolved without it.
+// Appends one item per section `instance.SectionMask` selects and returns how many. A slot past
+// the end of `slotMaterials` takes the last entry, so an under-bound set still draws; a section
+// whose material is not in the cache is skipped.
 std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
                                const GpuStaticMesh& mesh,
                                std::span<const MaterialHandle> slotMaterials,
                                const MaterialCache& materials,
                                RenderQueue& queue);
+
+// Appends an item for each piece of a mark on `instance` that `view` sees, drawn as the section it lies on is:
+// at its place, clipped as it is, and not at all where `instance.SectionMask` hides it.
+void EmitMarkPieces(const MeshDrawInstance& instance, const GpuStaticMesh& mesh, std::span<const DecalMarkDraw> pieces,
+                    const MaterialCache& materials, const Frustum& view, RenderQueue& queue);

@@ -163,7 +163,7 @@ struct AbilityDefinition
     std::uint8_t Instances = 1;
     std::vector<AbilityLocalDecl> Locals;
     std::uint8_t EntitiesLocal = kAbilityNoLocal;
-    std::vector<AbilityParameterDecl> Parameters;
+    std::vector<AuthoredParameter> Parameters;
     std::vector<AbilityOp> Ops;
     std::vector<AbilityPhase> Phases;
     std::vector<AbilityCostGroup> Costs;

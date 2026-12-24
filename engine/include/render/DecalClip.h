@@ -12,6 +12,8 @@
 #include <span>
 #include <vector>
 
+class MeshTriangles;
+
 // Triangles a decal may lie on, in the space of the thing they belong to.
 struct DecalSurface
 {
@@ -32,7 +34,13 @@ struct DecalBox
     float LargestFacingAngle = ToRadians(60.0f);
     // The part of the texture that holds the picture, in texture coordinates.
     Rect2d Picture{ 0.0f, 0.0f, 1.0f, 1.0f };
+
+    friend bool operator==(const DecalBox&, const DecalBox&) = default;
 };
+
+// The box's bounds in the space of a surface that stands at `surfaceToWorld`. A triangle whose own bounds do
+// not meet them takes nothing from the box.
+[[nodiscard]] Aabb3d BoundsInSurfaceSpace(const DecalBox& box, const Transform3f& surfaceToWorld);
 
 struct DecalGeometry
 {
@@ -46,3 +54,8 @@ struct DecalGeometry
 // coordinates and tangents. A face edge-on to the box or turned away from it is left out, whatever the
 // largest facing angle.
 [[nodiscard]] DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box);
+
+// ClipToDecalBox of those triangles of a mesh standing at `toWorld` that are near the box and in `sections`, a bit
+// for each section.
+[[nodiscard]] DecalGeometry ClipMeshToDecalBox(const MeshTriangles& mesh, std::uint32_t sections,
+                                               const Transform3f& toWorld, const DecalBox& box);

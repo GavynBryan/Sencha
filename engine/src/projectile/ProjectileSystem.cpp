@@ -14,6 +14,7 @@
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <logic/ResponsesSystem.h>
+#include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
 #include <math/geometry/3d/FacingRotation.h>
@@ -65,11 +66,6 @@ constexpr float kSightLift = 0.02f;
 constexpr float kSpentLifetime = 1.0e-5f;
 // Ignored entities one tick's path may pass; a path crossing more flies on.
 constexpr std::size_t kMostPassedPerTick = 8;
-
-bool Finite(const Vec3d& v)
-{
-    return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z);
-}
 
 // One link a tick, as for a character: a remainder that reaches another aperture
 // stops in front of it and crosses it on the next tick.
@@ -267,7 +263,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     World& world = *Entities;
     if (!IsSimulationAuthority(world) || Host.Physics == nullptr || Host.Prefabs == nullptr)
         return refuse(ProjectileLaunchResult::Refused);
-    if (!Finite(launch.Origin) || !Finite(launch.Direction) || launch.Direction.SqrMagnitude() < 1.0e-10f
+    if (!IsFinite(launch.Origin) || !IsFinite(launch.Direction) || launch.Direction.SqrMagnitude() < 1.0e-10f
         || !std::isfinite(launch.SpeedScale) || launch.SpeedScale <= 0.0f || !std::isfinite(launch.Magnitude)
         || !std::isfinite(launch.SplashScale) || launch.SplashScale < 0.0f || !std::isfinite(launch.SpreadDegrees))
         return refuse(ProjectileLaunchResult::Refused);
@@ -350,7 +346,7 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             Scratch.push_back(view.Entity(i));
     });
-    const Vec3d gravity = GravityOf(world).Acceleration();
+    const Vec3d gravity = WorldGravityOf(world).Acceleration();
     for (const EntityId projectile : Scratch)
         if (world.IsAlive(projectile) && world.HasComponent<ProjectileMotion>(projectile))
             Fly(projectile, ctx.Time, gravity);

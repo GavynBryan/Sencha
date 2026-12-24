@@ -20,13 +20,17 @@
 #include <logic/ResponsesSystem.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/components/Collider.h>
+#include <net/NetOwnership.h>
 #include <net/NetReplicationComponents.h>
+#include <net/ReplicationChangeStore.h>
+#include <net/ReplicationSnapshot.h>
 #include <participant/LocalControl.h>
 #include <participant/ParticipantControl.h>
 #include <pawn/FirstPersonCameraSystem.h>
 #include <pawn/PawnKit.h>
 #include <pawn/PawnSteeringSystem.h>
 #include <pawn/PawnStreamingSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -211,6 +215,70 @@ TEST(FpsTemplate, AFrameRunsTheKitsInOrder)
     ASSERT_GE(camera, 0);
     EXPECT_LT(settlement, follow) << "a body that landed takes look input in the frame it lands";
     EXPECT_LT(follow, camera) << "the camera presents the body that takes the look";
+}
+
+// What it costs to tell a peer that the template's own character is there, as a host would.
+namespace
+{
+    struct IntroductionCostProbe
+    {
+        Engine* Host = nullptr;
+        int Frames = 0;
+        std::size_t OwnerBits = 0;
+        std::size_t ObserverBits = 0;
+        std::size_t ObserverBitsOnAWall = 0;
+
+        void FrameUpdate(FrameUpdateContext& ctx)
+        {
+            if (++Frames != 200)
+                return;
+            World& world = ctx.Entities;
+            const EntityId body = LocalControlSubjectOf(world);
+            ASSERT_TRUE(world.IsAlive(body));
+            constexpr std::uint32_t kOwner = 5;
+            NetSetOwner(world, body, PeerId{ kOwner });
+            if (!world.HasComponent<NetReplicated>(body))
+                world.AddComponent<NetReplicated>(body, NetReplicated{});
+            OwnerBits = IntroductionBits(world, kOwner);
+            ObserverBits = IntroductionBits(world, kOwner + 1);
+            ASSERT_TRUE(SetGravityFrame(world, body, Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 21.0f, 0.0f)), { "test" }));
+            ObserverBitsOnAWall = IntroductionBits(world, kOwner + 1);
+        }
+
+        [[nodiscard]] std::size_t IntroductionBits(World& world, std::uint32_t viewer) const
+        {
+            ReplicationAuthorityIdentity identity;
+            ReplicationChangeStore changes;
+            changes.Update(world, Host->ReplicatedComponents(), identity, 1);
+            ReplicationPeerState peer;
+            std::vector<std::byte> bytes(64 * 1024);
+            SnapshotWriteRequest write;
+            write.Changes = &changes;
+            write.Layout = &Host->ReplicatedComponents();
+            write.Peer = &peer;
+            write.OwnerPeer = viewer;
+            write.Tick = 1;
+            write.Sequence = peer.NextSnapshotSequence();
+            const SnapshotWriteResult written = ReplicationWriteSnapshot(write, bytes);
+            EXPECT_TRUE(written.Ok);
+            EXPECT_EQ(written.EntitiesWritten, 1u);
+            return written.SeedingBits;
+        }
+    };
+}
+
+TEST(FpsTemplate, IntroducingACharacterCarriesItsGravityOnlyWhenThatIsNotTheWorlds)
+{
+    TemplateModuleRun<IntroductionCostProbe> run(
+        TEST_FPS_MODULE_PATH, SENCHA_REPO_ROOT "/templates/fps/assets",
+        "levels/room_2", 240);
+    ASSERT_TRUE(run.Loaded());
+    ASSERT_EQ(run.Exit(), 0);
+    const IntroductionCostProbe& seen = run.Seen();
+    RecordProperty("owner_bits", static_cast<int>(seen.OwnerBits));
+    RecordProperty("observer_bits", static_cast<int>(seen.ObserverBits));
+    ASSERT_GT(seen.ObserverBits, 0u);
+    EXPECT_EQ(seen.ObserverBitsOnAWall - seen.ObserverBits, 8 * sizeof(GravityFrame));
 }
 
 // A bumper authored in Kyusu and cooked like any level: an invisible trigger

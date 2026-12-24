@@ -4,6 +4,7 @@
 
 #include "actions/ContextMenuModel.h"
 
+#include <core/config/AudioConfig.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <ecs/ComponentTypeId.h>
@@ -17,12 +18,14 @@
 #include "actions/ActionContext.h"
 #include "workspaces/ExplorerTable.h"
 #include "input/ViewportNavigation.h"
+#include "notices/NoticeQueue.h"
 #include "tools/RadialMenuModel.h"
 #include "tools/RadialMenuSession.h"
 #include "tools/ToolRegistryMenuModel.h"
 #include "editmodes/TransformModeMenuModel.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelDocumentSource.h"
+#include "workspace/DecalCrowdingProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
 #include "prompts/DocumentPrompts.h"
 #include "project/MaterialLibrary.h"
@@ -34,9 +37,11 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 class MaterialThumbnailCache;
+class LevelHearing;
 class LevelViewSurface;
 class CookTransport;
 class ModuleComponents;
@@ -144,6 +149,8 @@ private:
     void BuildDocument();
     void BuildOperations();
     void BuildPlayLoop();
+    void BuildHearing();
+    void UpdateHearing(double seconds);
     void BuildFileActions();
     void OfferDocumentActions();
     // The selection's verbs and properties, its handles, and the explorers.
@@ -156,7 +163,7 @@ private:
     void BuildViewportRendering();
     void BuildUi();
 
-    void ProcessFrame();
+    void ProcessFrame(double seconds);
     // Runs `proceed` once the open level's changes are saved or discarded, as
     // the author chooses; at once when it has none.
     void AfterSettlingChanges(std::function<void()> proceed);
@@ -243,6 +250,7 @@ private:
     std::unique_ptr<ModuleComponents> Module;
 
     ProjectDescriptor* Project = nullptr;
+    EngineAudioConfig GameAudio;
     // Pictures of content files, shared with every workspace.
     AssetPictures& Pictures;
     // Its studio pictures scenes for everyone while it is open.
@@ -251,7 +259,9 @@ private:
     // Declared last so they are torn down before the state they reference.
     // Cooking and the play it feeds, and what their cooks found wrong in prefabs.
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
+    std::unique_ptr<LevelHearing>       Hearing;
     SpawnedPrefabChecks SpawnChecks;
+    DecalCrowdingProblems DecalCrowding;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;
     std::unique_ptr<DocumentFileActions> Files;

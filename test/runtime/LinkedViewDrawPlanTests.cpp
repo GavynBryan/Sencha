@@ -6,11 +6,12 @@
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
-#include <render/feature/LinkedViewRenderFeature.h>
+#include <render/ViewScratchNeeds.h>
 
 #include <algorithm>
 #include <array>
 #include <initializer_list>
+#include <numeric>
 #include <span>
 #include <vector>
 
@@ -98,7 +99,7 @@ struct PlannedFrame
         }
     }
 
-    void Decide(const ScratchRoom& room, const ScratchNeed& main, std::span<const LinkedViewScratchNeeds> needs)
+    void Decide(const ScratchRoom& room, const LinkedViewScratchNeeds& main, std::span<const LinkedViewScratchNeeds> needs)
     {
         Plan.Decide(Frame.Views(), room, main, needs,
                     LinkedViewTargetSource{
@@ -131,6 +132,13 @@ struct PlannedFrame
 std::array<LinkedViewScratchNeeds, kMaxLinkedViews> NoNeeds()
 {
     return {};
+}
+
+[[nodiscard]] RenderQueueItem ItemOfPass(ShaderPassId pass)
+{
+    RenderQueueItem item;
+    item.Pass = pass;
+    return item;
 }
 } // namespace
 
@@ -166,7 +174,7 @@ TEST(LinkedViewScratch, ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem)
     room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 3 * kBlock;
     room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 8000;
     room.SharedLeft = 6000;
-    const ScratchNeed main = Need(kBlock, 6000, 3000);
+    const LinkedViewScratchNeeds main{ .Essential = Need(kBlock, 6000, 0), .Optional = Need(0, 0, 3000) };
     const std::array<LinkedViewScratchNeeds, 4> views{ {
         { .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 2000) },
         // Fits alone; beside the first view's optional work it does not, so it sheds its own.
@@ -185,7 +193,7 @@ TEST(LinkedViewScratch, ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem)
     EXPECT_EQ(frame.Acquired, (std::vector<std::size_t>{ 0, 1, 3 })) << "no target for a view without scratch";
 
     // Whatever was admitted, the main view's whole need still fits after it.
-    ScratchNeed taken = main;
+    ScratchNeed taken = CombinedNeed(main.Essential, main.Optional);
     for (std::size_t view = 0; view < views.size(); ++view)
     {
         if (frame.AdmissionOf(view) != LinkedViewAdmission::Dropped)
@@ -205,7 +213,7 @@ TEST(LinkedViewScratch, AViewInsideADroppedOneIsDroppedWithoutTakingScratch)
     room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 4 * kBlock;
     room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 4000;
     room.SharedLeft = 0;
-    const ScratchNeed main = Need(kBlock, 1000, 0);
+    const LinkedViewScratchNeeds main{ .Essential = Need(kBlock, 1000, 0) };
     const std::array<LinkedViewScratchNeeds, 5> views{ {
         // No optional room at all.
         { .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 100) },
@@ -270,7 +278,7 @@ TEST(LinkedViewScratch, AParentNamedAfterItsChildIsNeverOne)
     views[0].Parent = 2;
     views[1].Record = 2;
     LinkedViewDrawPlan plan;
-    plan.Decide(views, Unlimited(), ScratchNeed{}, NoNeeds(), LinkedViewTargetSource{});
+    plan.Decide(views, Unlimited(), {}, NoNeeds(), LinkedViewTargetSource{});
     EXPECT_EQ(views[0].Outcome, LinkedViewOutcome::ParentNotDrawn);
     EXPECT_EQ(views[1].Outcome, LinkedViewOutcome::NoTarget) << "the main view's child, with no target source";
 }
@@ -282,9 +290,29 @@ TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
     room.SharedLeft = 0;
     const std::array<LinkedViewScratchNeeds, 1> views{ { { .Essential = Need(kBlock, 0, 0) } } };
     PlannedFrame frame{ kMainRenderView };
-    frame.Decide(room, Need(kBlock, 0, 0), views);
+    frame.Decide(room, { .Essential = Need(kBlock, 0, 0) }, views);
     EXPECT_EQ(frame.AdmissionOf(0), LinkedViewAdmission::Dropped);
     EXPECT_EQ(frame.Frame.Views()[0].Outcome, LinkedViewOutcome::NoScratch);
+}
+
+TEST(ViewScratch, ViewsBesideTheMainViewFitWholeOrNotAtAll)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    std::array<RenderViewFrame, 2> faces;
+    faces[1].Queue.Add(ItemOfPass(ShaderPassId::ForwardDecal));
+    const LinkedViewScratchNeeds main{ .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 100) };
+
+    ScratchNeed all = CombinedNeed(main.Essential, main.Optional);
+    for (const RenderViewFrame& face : faces)
+    {
+        const LinkedViewScratchNeeds needs = ScratchNeedsOf(face, 0, uniformAlignment);
+        all = CombinedNeed(all, CombinedNeed(needs.Essential, needs.Optional));
+    }
+    ScratchRoom room;
+    room.SharedLeft = std::accumulate(all.begin(), all.end(), std::uint64_t{ 0 });
+    EXPECT_TRUE(FitsBesideMainView(room, main, faces, uniformAlignment));
+    --room.SharedLeft;
+    EXPECT_FALSE(FitsBesideMainView(room, main, faces, uniformAlignment));
 }
 
 // The floor is a number of views: growing the view block without raising it would take a
@@ -293,10 +321,12 @@ TEST(LinkedViewScratch, TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews)
 {
     constexpr std::uint64_t uniformAlignment = 256;
     RenderViewFrame blended;
-    blended.Queue.AddTransparent(RenderQueueItem{});
+    blended.Queue.Add(ItemOfPass(ShaderPassId::ForwardTransparent));
+    blended.Queue.Add(ItemOfPass(ShaderPassId::ForwardDecal));
     LinkedViewScratchNeeds needs = ScratchNeedsOf(blended, 0, uniformAlignment);
-    // The instances are the World pool's matter.
+    // The instances are the other pools' matter.
     needs.Essential[static_cast<std::size_t>(ScratchPool::World)] = 0;
+    needs.Optional = {};
     const std::uint64_t floor = EngineGraphicsConfig{}.ScratchViewFloorBytes;
     EXPECT_EQ(floor / needs.Essential[static_cast<std::size_t>(ScratchPool::MainView)], 4u);
 
@@ -304,10 +334,43 @@ TEST(LinkedViewScratch, TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews)
     room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = floor;
     const std::array<LinkedViewScratchNeeds, 4> views{ needs, needs, needs, needs };
     PlannedFrame frame{ kMainRenderView, kMainRenderView, kMainRenderView, kMainRenderView };
-    frame.Decide(room, needs.Essential, views);
+    frame.Decide(room, { .Essential = needs.Essential }, views);
     for (std::size_t view = 0; view < 3; ++view)
         EXPECT_EQ(frame.AdmissionOf(view), LinkedViewAdmission::Whole) << view;
     EXPECT_EQ(frame.AdmissionOf(3), LinkedViewAdmission::Dropped);
+}
+
+// Decals are what gives way: a view's own, and then the main view's.
+TEST(LinkedViewScratch, DecalsPastTheSliceCostNoView)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    const RenderViewFrame empty;
+    RenderViewFrame decals;
+    for (int index = 0; index < 8; ++index)
+        decals.Queue.Add(ItemOfPass(ShaderPassId::ForwardDecal));
+    const LinkedViewScratchNeeds without = ScratchNeedsOf(empty, 0, uniformAlignment);
+    const LinkedViewScratchNeeds with = ScratchNeedsOf(decals, 0, uniformAlignment);
+    EXPECT_EQ(with.Essential, without.Essential) << "decals draw with their surfaces' constants";
+    const std::uint64_t decalBytes = with.Optional[static_cast<std::size_t>(ScratchPool::Optional)];
+    ASSERT_GT(decalBytes, 0u);
+
+    ScratchRoom room;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = EngineGraphicsConfig{}.ScratchViewFloorBytes;
+    const std::array<LinkedViewScratchNeeds, 3> views{ with, with, with };
+    PlannedFrame frame{ kMainRenderView, kMainRenderView, kMainRenderView };
+    const auto expectAdmitted = [&](std::uint64_t sharedLeft, const LinkedViewScratchNeeds& main, std::size_t whole) {
+        room.SharedLeft = sharedLeft;
+        frame.Decide(room, main, views);
+        for (std::size_t view = 0; view < views.size(); ++view)
+            EXPECT_EQ(frame.AdmissionOf(view),
+                      view < whole ? LinkedViewAdmission::Whole : LinkedViewAdmission::WithoutOptional)
+                << view << " with " << sharedLeft << " shared bytes";
+    };
+    expectAdmitted(4 * decalBytes, with, 3);
+    expectAdmitted(4 * decalBytes - 1, with, 2);
+    expectAdmitted(2 * decalBytes, with, 1);
+    expectAdmitted(decalBytes, without, 1);
+    expectAdmitted(0, with, 0);
 }
 
 // The ring pads a uniform block up to its alignment from wherever the streams
@@ -338,8 +401,7 @@ TEST(LinkedViewScratch, ASliceWithinTheUniformPaddingOfFullStillLeavesTheMainVie
         ring.BeginFrame();
         ASSERT_TRUE(ring.Allocate(streamBytes, GpuFrameScratch::kVertexAlignment).IsValid());
         PlannedFrame frame{ kMainRenderView };
-        frame.Decide(ring.Room(), CombinedNeed(needs.Essential, needs.Optional),
-                     std::array<LinkedViewScratchNeeds, 1>{ needs });
+        frame.Decide(ring.Room(), needs, std::array<LinkedViewScratchNeeds, 1>{ needs });
         EXPECT_EQ(frame.AdmissionOf(0), slice.Admission) << "slice " << slice.Slice;
         if (frame.AdmissionOf(0) != LinkedViewAdmission::Dropped)
         {
@@ -366,7 +428,7 @@ TEST(LinkedViewScratch, AViewWithoutATargetReservesNoScratchForItselfOrTheViewsI
     } };
     PlannedFrame frame{ kMainRenderView, 1, kMainRenderView };
     frame.TargetFails = { 0 };
-    frame.Decide(room, ScratchNeed{}, views);
+    frame.Decide(room, {}, views);
     EXPECT_EQ(frame.Frame.Views()[0].Outcome, LinkedViewOutcome::NoTarget);
     EXPECT_EQ(frame.Frame.Views()[1].Outcome, LinkedViewOutcome::ParentNotDrawn);
     EXPECT_EQ(frame.Frame.Views()[2].Outcome, LinkedViewOutcome::Drawn) << "the room the first two would have held";
@@ -408,7 +470,7 @@ TEST(LinkedViewDrawPlan, ViewsRecordAfterTheViewsSeenInThemAndOnlyInsideAViewTha
         SCOPED_TRACE(row.Name);
         PlannedFrame frame(row.Parents);
         frame.TargetFails = row.TargetFails;
-        frame.Decide(Unlimited(), ScratchNeed{}, NoNeeds());
+        frame.Decide(Unlimited(), {}, NoNeeds());
         std::vector<LinkedViewOutcome> outcomes;
         for (const LinkedView& view : frame.Frame.Views())
             outcomes.push_back(view.Outcome);

@@ -166,7 +166,8 @@ TEST_F(CueBySurface, MalformedRowsAreRefused)
 {
     for (const char* rows : { R"("by_surface": {})", R"("by_surface": [ 3 ])", R"("by_surface": [ { "surface": 3 } ])",
                               R"("by_surface": [ { "once": 3 } ])", R"("by_surface": [ { "once": [ {} ] } ])",
-                              R"("by_surface": [ { "once": [] }, { "surface": "Surface.Metal", "once": [] } ])" })
+                              R"("by_surface": [ { "once": [] }, { "surface": "Surface.Metal", "once": [] } ])",
+                              R"("by_surface": [ { "surface": "Surface.Metal", "once": [] }, { "surface": "Surface.Metal.Grate", "once": [] } ])" })
         EXPECT_EQ(Declare(Cue(rows)).size(), 1u) << rows;
 }
 

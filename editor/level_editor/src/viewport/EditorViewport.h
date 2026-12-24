@@ -2,6 +2,7 @@
 
 #include "EditorCamera.h"
 #include "GridSettings.h"
+#include "viewport/PixelProjection.h"
 #include "viewport/ViewportId.h"
 #include "ViewportOrientation.h"
 #include "ViewportShading.h"
@@ -37,6 +38,8 @@ struct EditorViewport
     // The camera as seen through the panel's screen rect, which is what the
     // input path projects against.
     [[nodiscard]] CameraRenderData BuildRenderData() const;
+    // Window pixels to the world and back, through the same rect.
+    [[nodiscard]] PixelProjection Projection() const { return PixelProjection(BuildRenderData(), Region()); }
     // The camera a render target of this size is rendered through. Not the same
     // thing as the one above during a resize: the target carries the size the
     // panel reported last frame, so for one frame the two disagree, and a view

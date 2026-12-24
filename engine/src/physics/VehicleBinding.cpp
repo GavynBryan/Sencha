@@ -13,6 +13,7 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/Vehicle.h>
 #include <physics/components/VehicleWheelVisual.h>
+#include <world/identity/PersistableRef.h>
 
 #include <algorithm>
 #include <utility>
@@ -157,7 +158,7 @@ void VehicleBinding::Make(const World& world, Record& record)
 void VehicleBinding::Refuse(const World& world, Record& record, VehicleFault fault)
 {
     if (std::exchange(record.Fault, fault) != fault && Log != nullptr)
-        Log->Error("Vehicle {} is not made. {}", NameForLog(world, record.Entity), DescribeVehicleFault(fault));
+        Log->Error("Vehicle {} is not made. {}", EntityNameForLog(world, record.Entity), DescribeVehicleFault(fault));
 }
 
 void VehicleBinding::Restore(const World& world, const Record& record)
@@ -167,7 +168,7 @@ void VehicleBinding::Restore(const World& world, const Record& record)
         return;
     if (Log != nullptr)
         Log->Warn("Vehicle {} starts afresh: its definition has changed, and it could not be as it was left.",
-                  NameForLog(world, record.Entity));
+                  EntityNameForLog(world, record.Entity));
 }
 
 void VehicleBinding::SyncFromPhysics(World& world, const StoragePartitionSet& partitions)
@@ -228,7 +229,7 @@ void VehicleBinding::TellStray(const World& world, EntityId entity, std::uint32_
     State->Stray.push_back(entity);
     if (Log != nullptr && std::ranges::find(State->StrayBefore, entity) == State->StrayBefore.end())
         Log->Error("Wheel {} of {} is not drawn: its parent is no vehicle, or has no wheel of that number.", wheel,
-                   NameForLog(world, entity));
+                   EntityNameForLog(world, entity));
 }
 
 const VehicleBinding::Record* VehicleBinding::MadeOf(EntityId vehicle) const

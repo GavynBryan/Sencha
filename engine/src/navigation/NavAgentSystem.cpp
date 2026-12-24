@@ -5,12 +5,14 @@
 
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
+#include <debug/DebugLineDrawing.h>
 #include <debug/DebugLines.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/JobSystem.h>
+#include <movement/IntentInWorld.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementTags.h>
 #include <movement/components/CharacterFacts.h>
@@ -27,6 +29,7 @@
 #include <navigation/ZoneNavigation.h>
 #include <physics/components/CharacterController.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PendingReferences.h>
@@ -119,8 +122,6 @@ namespace
         return s;
     }
 
-    constexpr std::string_view kDebugDrawCVar = "nav.agent.debug.draw";
-    constexpr std::string_view kDebugChannel = "navigation.agents";
     const Vec4 kRouteColor{ 0.25f, 0.85f, 0.45f, 1.0f };
     const Vec4 kCrossingColor{ 0.95f, 0.6f, 0.15f, 1.0f };
     const Vec4 kWaitingColor{ 0.6f, 0.6f, 0.6f, 1.0f };
@@ -132,16 +133,6 @@ namespace
 
     void RegisterCVars(ConsoleRegistry& console)
     {
-        console.RegisterCVar({
-            .Name = std::string(kDebugDrawCVar),
-            .Owner = "navigation",
-            .Type = CVarType::Bool,
-            .DefaultValue = false,
-            .CurrentValue = false,
-            .Help = "Draws every navigation agent's remaining route and destination, and the selected "
-                    "agent's over the scene with its wish direction.",
-            .Source = { "navigation" },
-        });
         for (const CVarSpec& spec : kCVars)
             console.RegisterCVar({
                 .Name = std::string(spec.Name),
@@ -228,6 +219,12 @@ struct NavAgentSystem::State
                   NavQueryContextConfig{ static_cast<std::uint32_t>(ReadAgentCVar(services.Console, 2)), 512 },
                   NavRouteCapacity{})
         , Slots(NavRouteCapacity{})
+        , Lines(services.Console,
+                { .CVar = "nav.agent.debug.draw",
+                  .Channel = "navigation.agents",
+                  .Owner = "navigation",
+                  .Help = "Draws every navigation agent's remaining route and destination, and the selected "
+                          "agent's over the scene with its wish direction." })
     {
     }
 
@@ -252,7 +249,7 @@ struct NavAgentSystem::State
     std::vector<NavPlanInput> Inputs;
     std::vector<EntityId> InputAgents;
     EntityId Selected;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 
     // -- Shared helpers -------------------------------------------------------
 
@@ -274,6 +271,14 @@ struct NavAgentSystem::State
         return held != nullptr && held->HasExact(tags->Controlled);
     }
 
+    // Asked every tick, since either can come to an agent already on its way. None for one that may walk.
+    NavAgentFailure WhyItMayNotWalk(const World& world, EntityId agent) const
+    {
+        if (Controlled(world, agent))
+            return NavAgentFailure::TakenOverByInput;
+        return FallsAsTheWorldDoes(world, agent) ? NavAgentFailure::None : NavAgentFailure::NotAlongWorldUp;
+    }
+
     NavRouteSlot* SlotOf(EntityId agent, const NavAgentProgress& progress)
     {
         return Slots.Owned(progress.RouteSlot, agent);
@@ -285,7 +290,7 @@ struct NavAgentSystem::State
     }
 
     void End(World& world, EntityId agent, NavAgentProgress& progress, NavAgentPhase phase,
-             NavAgentFailure failure, bool clearIntent = true)
+             NavAgentFailure failure)
     {
         AbortCrossing(world, agent, progress);
         progress.Phase = phase;
@@ -295,7 +300,8 @@ struct NavAgentSystem::State
         Slots.Release(progress.RouteSlot);
         progress.RouteSlot = kNavNoRouteSlot;
         Queue.Remove(agent);
-        if (clearIntent)
+        const bool inputWritesTheIntent = failure == NavAgentFailure::TakenOverByInput;
+        if (!inputWritesTheIntent)
             ZeroIntent(world, agent);
     }
 
@@ -467,9 +473,9 @@ struct NavAgentSystem::State
             Adopt(world, agent, *order, *progress);
         if (!IsActivePhase(progress->Phase))
             return;
-        if (Controlled(world, agent))
+        if (const NavAgentFailure barred = WhyItMayNotWalk(world, agent); barred != NavAgentFailure::None)
         {
-            End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::TakenOverByInput, false);
+            End(world, agent, *progress, NavAgentPhase::Failed, barred);
             return;
         }
         NavRouteSlot* slot = SlotOf(agent, *progress);
@@ -674,10 +680,7 @@ struct NavAgentSystem::State
 
     static Vec3d EdgeStand(const ApertureFrame& frame, const Vec3d& target, float halfWidth)
     {
-        const Vec2d at = ApertureCoordinates(frame, target);
-        const float across = std::clamp(at.X, -frame.HalfExtents.X, frame.HalfExtents.X);
-        const float up = std::clamp(at.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
-        return frame.Origin + frame.Right * across + frame.Up * up - frame.Normal * (halfWidth + kEdgeClearance);
+        return NearestPointInAperture(frame, target) - frame.Normal * (halfWidth + kEdgeClearance);
     }
 
     void Commit(World& world, EntityId agent, const NavPlanInput& input, std::size_t index)
@@ -759,7 +762,8 @@ struct NavAgentSystem::State
     {
         if (MovementIntent* intent = world.TryGet<MovementIntent>(agent))
         {
-            intent->WishDir = NavPlanarDirection(position, toward) * magnitude;
+            const Vec3d wishInWorld = NavPlanarDirection(position, toward) * magnitude;
+            intent->WishDir = WorldToFrame(GravityFrameOf(world, agent), wishInWorld);
             intent->Jump = false;
         }
     }
@@ -940,9 +944,15 @@ struct NavAgentSystem::State
         }
         progress.Phase = NavAgentPhase::Traversing;
         const float seconds = AgentSeconds(world, agent);
-        NavTraversalFrame frame{ world, agent, step, slot.CrossingTicks, seconds, slot.Height, *intent,
+        MovementIntent intentInWorld = IntentInWorld(world, agent, *intent);
+        NavTraversalFrame frame{ world, agent, step, slot.CrossingTicks, seconds, slot.Height, intentInWorld,
                                  slot.CrossingMemory, CrossingAbility(world, agent, step.Traversal) };
         NavTraversalResult result = executor->Step(frame);
+        if (MovementIntent* steered = world.TryGet<MovementIntent>(agent))
+        {
+            *steered = intentInWorld;
+            steered->WishDir = WorldToFrame(GravityFrameOf(world, agent), intentInWorld.WishDir);
+        }
         ++slot.CrossingTicks;
         slot.CrossingSeconds += seconds;
         progress.Remaining = RouteRemaining(slot.Route, slot.Step, 0, position);
@@ -1016,23 +1026,15 @@ struct NavAgentSystem::State
         }
         if (selected)
             if (const MovementIntent* intent = world.TryGet<MovementIntent>(agent))
-                lines.AddOnTop(self->Value.Position, self->Value.Position + intent->WishDir, kCrossingColor);
+                lines.AddOnTop(self->Value.Position,
+                               self->Value.Position + IntentInWorld(world, agent, *intent).WishDir, kCrossingColor);
     }
 
     void Draw(World& world)
     {
-        const bool draw = ReadCVarBool(Console, kDebugDrawCVar, false);
-        if (!draw && !Drawing)
-            return;
-        if (!world.HasResource<DebugLineChannels>())
-            world.AddResource<DebugLineChannels>();
-        DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
-        DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-        lines.Clear();
-        if (draw)
+        if (DebugLineList* lines = Lines.Begin(world))
             for (const EntityId agent : Active)
-                DrawAgent(world, lines, agent);
-        Drawing = draw;
+                DrawAgent(world, *lines, agent);
     }
 
     // True when the agent was judged stuck and its route dropped or ended.

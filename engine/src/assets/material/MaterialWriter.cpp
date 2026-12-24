@@ -41,6 +41,7 @@ namespace
         {
         case MaterialAlphaMode::Mask:  return "mask";
         case MaterialAlphaMode::Blend: return "blend";
+        case MaterialAlphaMode::Decal: return "decal";
         case MaterialAlphaMode::Opaque:
         default:                       return "opaque";
         }

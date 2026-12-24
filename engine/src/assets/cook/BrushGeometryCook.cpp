@@ -1,6 +1,7 @@
 #include <assets/cook/BrushGeometryCook.h>
 
 #include <assets/cook/MeshCook.h> // GenerateSectionTangents
+#include <assets/static_mesh/MeshValidation.h>
 
 #include <cstdint>
 
@@ -63,8 +64,6 @@ bool BakeBrushFacesToStaticMesh(std::span<const CookFace> faces,
         }
     }
 
-    Aabb3d meshBounds = Aabb3d::Empty();
-
     for (std::uint32_t slot = 0; slot < materialOrder.size(); ++slot)
     {
         const AssetRef& material = materialOrder[slot];
@@ -89,28 +88,9 @@ bool BakeBrushFacesToStaticMesh(std::span<const CookFace> faces,
         if (!GenerateSectionTangents(vertices, indices, error))
             return false;
 
-        Aabb3d sectionBounds = Aabb3d::Empty();
-        for (const StaticMeshVertex& v : vertices)
-            sectionBounds.ExpandToInclude(v.Position);
-        meshBounds.ExpandToInclude(sectionBounds);
-
-        StaticMeshSection section;
-        section.VertexOffset = static_cast<std::uint32_t>(out.Vertices.size());
-        section.VertexCount = static_cast<std::uint32_t>(vertices.size());
-        section.IndexOffset = static_cast<std::uint32_t>(out.Indices.size());
-        section.IndexCount = static_cast<std::uint32_t>(indices.size());
-        section.MaterialSlot = slot;
-        section.LocalBounds = sectionBounds;
-
-        // Indices are section-local from GenerateSectionTangents; rebase onto the
-        // shared vertex stream as we append.
-        const std::uint32_t base = section.VertexOffset;
-        out.Vertices.insert(out.Vertices.end(), vertices.begin(), vertices.end());
-        for (std::uint32_t idx : indices)
-            out.Indices.push_back(base + idx);
-        out.Sections.push_back(section);
+        AppendMeshSection(out, vertices, indices, slot);
     }
 
-    out.LocalBounds = meshBounds;
+    RecomputeMeshBounds(out);
     return true;
 }

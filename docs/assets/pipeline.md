@@ -115,8 +115,8 @@ reference names the id first and the path second.
   reference — hand-written content and C++ code name assets that way, and they
   resolve by path — and an editor writes the id form when it saves.
 - **How it resolves.** Id first, path second (`AssetSystem::ResolveRefPath`).
-  The registry learns ids from the sources it scans and, in a shipped build,
-  from the cooked index, which records every asset's id.
+  The registry learns ids from the content manifest, which records every id an
+  asset states.
 - **What a move costs.** Nothing outside the moved file and its sidecar.
   References keep their id; their path hints go stale and an editor refreshes
   them when it next saves the referring document.
@@ -140,7 +140,7 @@ reference names the id first and the path second.
   document that names the old path to name the id and the new path, comments
   and all else as written; a part (`#anim:Walk`) and a scene's cooked form
   (`.smap`) follow their file. A copy is a new asset with its new path's id.
-  Trash is `<root>/.trash/<step>/`, a hidden folder no scan, import or watcher
+  Trash is `<root>/.trash/<step>/`, a hidden folder no cook, import or watcher
   enters. A document open in a moved file follows it, its unsaved changes and
   its undo steps with it (`DocumentSource::FileMoved`, `DocumentSourceSet::
   Rekey`), and so does a world's per-user state beside it. A file an editor
@@ -154,8 +154,8 @@ reference names the id first and the path second.
   duplicate and delete are these steps. A file imported from outside is a
   copy too: it states its new path's id, never one it came with. The asset stack follows each step as a fresh mount would
   have found the files (`MountProjectFileChange`): a file gone loses its record
-  and its cooked index entry (`ForgetImportedSource`), whose artifact bytes
-  stay for content-hash dedup; a file appeared is registered, and imported when
+  and its cooked index entry (`ForgetImportedSource`), and the files only that
+  entry named; a file appeared is registered, and imported when
   an importer claims it.
 - **The known limit.** An asset named by C++ code resolves by path; moving it
   needs the code changed.
@@ -387,6 +387,70 @@ source recooks.
 | 8 | Entries record the additional sources a cook read, so a multi-file source recooks when one of its inputs changes. |
 | 9 | Entries record the importer's cook identity, so an importer change recooks what it produced. |
 | 10 | Entries record their source's id and every artifact's (Decision A), so a cooked-only registry goes by the ids the sources state. |
+| 11 | A source has an entry for each target it is cooked for, and a document's entry lists its `.smap`. |
+
+#### Cook targets
+
+A target is where a cook of a source publishes, without the generation hash:
+`levels/room_2` for a level cooked by itself, `levels/_world-generations/<world>/<zone>`
+for the same level as a world's zone. The index and the document receipt go by
+source and target, so a cook finds, keeps and withdraws only what it published
+itself. An importer publishes in one place and leaves the target empty. A source
+moved or trashed in Kyusu takes every target's entry with it
+(`ForgetImportedSource`). One moved outside Kyusu keeps its id, so its next cook
+drops the entry of where it was cooked by itself.
+
+What a bake made is kept apart from that, in
+`.cooked/.cook-state/<source hash>/<step>/<fingerprint>/` with a `step.json` that
+describes it; `source.txt` in the source's folder says whose it is. The
+fingerprint covers all the step read, so any target that needs the same bake
+copies it instead of baking again. The four used last of each step are kept
+(`kMaxKeptBakes`); a level that needs an older one bakes it again.
+
+A saved prefab recooks the scenes composed from it that are cooked by themselves.
+A scene cooked only as a world's zone waits for the world's next cook.
+
+#### What is deleted, and when
+
+Of the published files, only one an index entry named is deleted, never one found
+lying in `.cooked`, which a person may have put there. A file another entry still
+names stays. The index is saved without an entry before the entry's files go. A
+cooked world has an entry like a cooked scene's: its source is the `.sworld`, and its
+file the `.swmap`. A world cooked before it had one keeps its files until it is cooked
+again. The cook's own folders, `.cook-state`, `.staging` and `_world-generations`, hold nothing
+else, and what is not needed in them goes whether an entry named it or not.
+
+A world cook publishes a changed zone beside its last copy, so a game that is running
+can still load the one its world names. What a world needs is what its `.swmap` loads: the scenes it
+names, and all that those name (`FilesAPublishedWorldLoads`). The other copies go when
+the project is next opened (`ClearOldWorldCopies`). A zone that was cooked but that no
+finished world cook took up goes too, and is cooked again. A world whose `.swmap`, or
+one of its scenes, cannot be read keeps every copy, and the log says so.
+
+A source is gone when none of the project's content roots holds it. A root that
+cannot be read answers for none of its sources, and a cooked folder with no source
+at all beside it is left as it is.
+
+Every cook knows a scene by its path in the content root that holds it, and finds the
+scenes it is composed from in all of them.
+
+| When | What goes |
+| --- | --- |
+| A document is cooked by itself | What its last cook published and this one does not: the mesh of a cell that is now empty, a lightmap the profile withdraws. In the cook's own transaction, and unregistered from the running editor. |
+| A source is moved or trashed in Kyusu | What it published by itself; of a world, its `.swmap`. |
+| A bake is kept | All but the four used last of that step. |
+| A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
+| A command-line cook ends well | The same, so a game packaged after it holds none of what it replaced. Not while Kyusu has the project open. |
+
+Opening a project clears only when no other Kyusu or command-line cook has it
+open, which `.cooked/.lock` tells (`ClearAndHoldCookedFolders`). A game started by hand
+does not hold it, so one started from an older cook of a world can miss a zone it had
+not loaded yet. An index of another version names nothing, so nothing published
+is cleared by it. A branch without a level counts as the level being gone: going
+back to it cooks the level again. So does a level opened from outside the project's
+content; a world from outside has no entry, and keeps its files. A prefab brought back from the trash is cooked by the next Play.
+
+A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 
 #### The cooked scene
 
@@ -408,8 +472,8 @@ caller that asks what a scene uses without loading it. Both take bytes: where th
 came from is the caller's business. Both check the hash first, which covers the
 whole file, so neither can work from only the front of it.
 
-**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`) and navigation
-(`.snav`) are assets of their own, registered by the content scan like any other. The
+**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`), navigation
+(`.snav`) and acoustics (`.sacoustic`) are assets of their own, listed in the content manifest like any other. The
 scene names the ones it was cooked with, by id and path. Nothing looks for a file by
 where the scene lies, so:
 
@@ -419,20 +483,21 @@ where the scene lies, so:
 - a later mount replaces one by registering an asset at the same path or id, without
   replacing the scene.
 
-All three are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
+All four are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
 format version, chunks, and a hash checked before any chunk is read. A `.scol` also
 states the version of Jolt that wrote it, because its shape is in Jolt's own binary form,
 which another version may read as nonsense. Any difference is refused with "recook the
 zone".
 
-They have no cache, because each belongs to one zone. `StageSidecars`
+They have no cache, because each belongs to one zone or world scene. `StageSidecars`
 (`engine/include/app/StagedSidecars.h`) reads and decodes them on the task thread that
 parses the scene. The owner thread only attaches the result while the zone is hidden,
-and reads no file.
+and reads no file. A world scene's are read with it, on the owner thread, as the world
+starts. An engine with no graphics does not read light probes at all.
 
 A cook that leaves a step out keeps the file that step made before. A step that runs and
 makes nothing, and one the profile withdraws, removes the file and the scene stops naming
-it. Kept probes or navigation that cannot be read are dropped with a warning, and kept
+it. Kept probes, navigation or acoustics that cannot be read are dropped with a warning, and kept
 collision that cannot be read is baked again. A kept lightmap that is missing fails the
 cook, because the scene would render wrong without it.
 
@@ -441,6 +506,33 @@ cook, because the scene would render wrong without it.
 and of Jolt, into the document's key. So raising one recooks the documents that hold it,
 with no index edited by hand. The lightmap and probe steps fold in the version of what
 they write as well, since a cook otherwise reuses their files.
+
+#### The cooked world
+
+A world cooks to `asset://worlds/<name>.swmap` (`engine/include/zone/CookedWorldFile.h`),
+an asset of kind `World`, listed in the content manifest like a scene. It is a hashed
+chunk file around the world's manifest in its JSON form. The authored `.sworld` has the
+same members and its own `format_version`; the cooked file is versioned apart from it
+(`kCookedWorldFormatVersion`), because it can be cooked again and an authored one cannot.
+
+Each zone, and the world scene, is named by an asset reference to its `.smap`
+(`cooked_scene`, `cooked_world_scene`). A reference is resolved by its id first when it
+states one. So:
+
+- any mount can hold a world, and `LoadedLevel` asks the catalog for it by name;
+- a mod adds a world by shipping its `.swmap` and scenes, and replaces one by shipping a
+  `.swmap` at the same path;
+- a world the catalog does not have is refused with "cook the world first", and one of
+  another version with "cook the world again".
+
+A level is named to `LoadedLevel` by a `LevelReference`; `CookedAssetOf`
+(`world/LevelReference.h`) is the one place that turns the name into an asset path.
+
+A world scene is loaded once, when the world starts, and is always there. Its collision
+and light probes load with it. It has no navigation and no acoustics: a route belongs to
+a zone, and so does the way a sound takes, so the world cook leaves both steps out for it
+and warns when it holds a navigation link (`docs/navigation/runtime.md`, "What a world
+scene does not have").
 
 #### When a component changes after its scene was cooked
 
@@ -621,8 +713,8 @@ with or shortly after the cook step.
   its own hot-reload path, and its consumers are render-internal. Forcing it
   through `AssetSystem` buys uniformity nobody asked for. Revisit only if
   gameplay-authored shaders (material graphs) ever become a product goal.
-- `AssetType::Script` stays an enum value with no machinery until a scripting
-  story exists at all.
+- `AssetType::Script` is an enum value with no machinery, kept for a scripting
+  language that was cancelled. Ticket 2 of `docs/plans/kairo.md` removes it.
 
 ### G. Lifetime under streaming churn — refcounts now, measure before caching
 
@@ -805,7 +897,7 @@ E); this decision just states who fills it and how.
 **The `.smat` schema** is the glTF metallic-roughness model, our names:
 `BaseColorFactor` + `BaseColorTexture`, `NormalTexture` + `NormalScale`,
 `OrmTexture` + `RoughnessFactor` + `MetallicFactor`, `EmissiveFactor` +
-`EmissiveTexture`, and `AlphaMode` (`Opaque` | `Mask` + cutoff | `Blend`).
+`EmissiveTexture`, and `AlphaMode` (`Opaque` | `Mask` + cutoff | `Blend` | `Decal`, `docs/renderer/decals.md`).
 An optional `shader` names a registered material shader, and `shader_params`
 holds up to two four-number arrays for it (`docs/renderer/material-shaders.md`).
 An optional `surface` is the gameplay tag of what it is made of (`docs/physics/rigid-bodies.md`).
@@ -937,6 +1029,8 @@ is bounded:
 - **Navmesh.** Baked per zone by the document cook's `navigation` step as
   `<scene stem>/navigation.snav`, named by the cooked scene like its probe
   volumes, and streamed with the zone (`docs/navigation/runtime.md`).
+- **Acoustics.** Baked per zone by the `acoustics` step as `<scene stem>/acoustics.sacoustic`,
+  and streamed the same way (`docs/audio/acoustic-bake.md`).
 - **String tables (localization).** Wanted before any game UI ships,
   because retrofitting localization is the canonical expensive mistake.
 - **VFX emitter descriptors.** Data-authored particle definitions.

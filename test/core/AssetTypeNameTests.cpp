@@ -31,6 +31,9 @@ namespace
         AssetType::Data,
         AssetType::UiPackage,
         AssetType::Font,
+        AssetType::Navigation,
+        AssetType::Acoustics,
+        AssetType::World,
     };
 
     CookedSourceEntry MakeEntry(std::string sourceRel,

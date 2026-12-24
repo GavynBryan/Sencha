@@ -3,6 +3,7 @@
 // effects through the spawn queue (docs/particles/runtime.md, "Collision").
 
 #include "ParticleTestContent.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>

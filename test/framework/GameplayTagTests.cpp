@@ -242,3 +242,12 @@ TEST(GameplayTagWireKey, ACollidingKeyResolvesToNoTag)
     (void)registry.RegisterTag("Tag.c129204");
     EXPECT_FALSE(registry.FindByWireKey(GameplayTagRegistry::WireKeyOf("Tag.c90229")).IsValid());
 }
+
+TEST(GameplayTagRegistry, AListOfNamesGivesOneTagEachAndNoneForWhatIsNotDeclared)
+{
+    GameplayTagRegistry registry;
+    const GameplayTagId stone = registry.RegisterTag("Surface.Stone").value();
+    const std::vector<std::string> names{ "", "Surface.Stone", "Surface.Cheese" };
+    EXPECT_EQ(FindTags(&registry, names), (std::vector<GameplayTagId>{ {}, stone, {} }));
+    EXPECT_EQ(FindTags(nullptr, names), std::vector<GameplayTagId>(3));
+}

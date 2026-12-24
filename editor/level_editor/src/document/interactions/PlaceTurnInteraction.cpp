@@ -3,13 +3,12 @@
 #include "document/placement/PlacementCommand.h"
 #include "document/placement/PlacementSession.h"
 #include "document/placement/PlacementTurn.h"
-#include "editmodes/GizmoMath.h"
+#include "handles/GizmoMath.h"
 #include "overlay/EditorOverlayState.h"
 #include "tools/ToolContext.h"
 #include "ui/EditorUiStyle.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/GridSettings.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/Angle.h>
 
@@ -33,7 +32,7 @@ void PlaceTurnInteraction::OnPointerMove(ToolContext& ctx, EditorViewport& viewp
     const PendingPlacement* pending = ctx.Placement.Pending();
     if (pending == nullptr)
         return;
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const std::optional<PlacementTurn::Aim> aim =
         PlacementTurn::FacingToward(pending->Site, projection.RayThroughPixel(pointer.Position),
                                     projection.WorldSizeForPixels(pending->Site.Point, EditorUi::Px(kHoldPixels)));
@@ -44,11 +43,11 @@ void PlaceTurnInteraction::OnPointerMove(ToolContext& ctx, EditorViewport& viewp
         return;
     }
     const float step = ctx.Grid.SnapEnabled ? Step : 0.0f;
-    ctx.Placement.Turn(static_cast<float>(GizmoMath::SnapAngle(aim->Yaw, step)), aim->Toward);
+    ctx.Placement.Turn(static_cast<float>(GizmoMath::SnapAngle(aim->Yaw, step)), aim->FacedPoint);
 
     DragReadout& readout = ctx.Overlay.Readout;
     readout.From = pending->Site.Point;
-    readout.To = aim->Toward;
+    readout.To = aim->FacedPoint;
     readout.Text = std::format("{:.0f}°", ToDegrees(pending->Yaw));
     readout.Viewport = viewport.Id;
 }

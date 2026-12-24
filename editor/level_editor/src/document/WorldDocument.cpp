@@ -10,8 +10,8 @@
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <math/IsFinite.h>
 #include <world/identity/PersistentIdComponent.h>
-#include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionValidation.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/ZoneDemand.h>
@@ -1194,8 +1194,7 @@ void WorldDocument::RunValidation()
     });
     const bool collected = CollectAuthoredTopology(docks, links);
     if (collected)
-        for (ContentRiskRecord& record :
-             ValidateAuthoredLinks(Manifest_, docks, links, apertures, openZones, kDefaultCharacterHeight))
+        for (ContentRiskRecord& record : JudgeAuthoredLinks(Manifest_, docks, links, apertures, openZones))
             ValidationRecords_.push_back(std::move(record));
     ValidateLinksInHost();
     ReportJointProblems(*this, ValidationRecords_);
@@ -1396,8 +1395,7 @@ std::vector<DockId> WorldDocument::ValidateDocks()
                 addDockError("partition.dock.same_zone",
                     std::format("world dock {} connects a zone to itself",
                                 DockIdToString(dock->Id)));
-            const bool planeValid = std::isfinite(dock->HalfExtents.X)
-                && std::isfinite(dock->HalfExtents.Y)
+            const bool planeValid = IsFinite(dock->HalfExtents)
                 && dock->HalfExtents.X > 0.0f && dock->HalfExtents.Y > 0.0f;
             if (!planeValid)
                 addDockError("partition.dock.plane_degenerate",
@@ -1413,14 +1411,11 @@ std::vector<DockId> WorldDocument::ValidateDocks()
             if (transform != nullptr)
             {
                 const Transform3f& value = transform->Value;
-                const auto finite = [](Vec3d vector)
-                { return std::isfinite(vector.X) && std::isfinite(vector.Y)
-                    && std::isfinite(vector.Z); };
                 const Vec3d right = value.Right();
                 const Vec3d up = value.Up();
                 const Vec3d normal = -value.Forward();
-                transformValid = finite(value.Position) && finite(right)
-                    && finite(up) && finite(normal)
+                transformValid = IsFinite(value.Position) && IsFinite(right)
+                    && IsFinite(up) && IsFinite(normal)
                     && std::abs(right.SqrMagnitude() - 1.0f) <= 1e-3f
                     && std::abs(up.SqrMagnitude() - 1.0f) <= 1e-3f
                     && std::abs(normal.SqrMagnitude() - 1.0f) <= 1e-3f
@@ -1510,6 +1505,7 @@ void WorldDocument::WriteUserSidecar() const
     {
         root.emplace_back("show_zone_bounds", JsonValue{ ViewSettings_->ShowZoneBounds });
         root.emplace_back("show_zone_graph", JsonValue{ ViewSettings_->ShowZoneGraph });
+        root.emplace_back("show_acoustics", JsonValue{ ViewSettings_->ShowAcoustics });
         root.emplace_back("show_cutters", JsonValue{ ViewSettings_->ShowCutters });
         root.emplace_back("streaming_preview", JsonValue{ ViewSettings_->StreamingPreview });
         // Preview overrides follow the absent-inherits model on disk too: no
@@ -1575,18 +1571,16 @@ WorldDocument::SidecarFocus WorldDocument::ApplyUserSidecar()
         }
     }
 
-    if (const JsonValue* show = root->Find("show_zone_bounds");
-        show != nullptr && show->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->ShowZoneBounds = show->AsBool();
-    if (const JsonValue* graph = root->Find("show_zone_graph");
-        graph != nullptr && graph->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->ShowZoneGraph = graph->AsBool();
-    if (const JsonValue* cutters = root->Find("show_cutters");
-        cutters != nullptr && cutters->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->ShowCutters = cutters->AsBool();
-    if (const JsonValue* preview = root->Find("streaming_preview");
-        preview != nullptr && preview->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->StreamingPreview = preview->AsBool();
+    const auto applySwitch = [&](std::string_view key, bool WorldViewSettings::* on) {
+        const JsonValue* saved = root->Find(key);
+        if (saved != nullptr && saved->IsBool() && ViewSettings_ != nullptr)
+            ViewSettings_->*on = saved->AsBool();
+    };
+    applySwitch("show_zone_bounds", &WorldViewSettings::ShowZoneBounds);
+    applySwitch("show_zone_graph", &WorldViewSettings::ShowZoneGraph);
+    applySwitch("show_acoustics", &WorldViewSettings::ShowAcoustics);
+    applySwitch("show_cutters", &WorldViewSettings::ShowCutters);
+    applySwitch("streaming_preview", &WorldViewSettings::StreamingPreview);
     if (const JsonValue* hops = root->Find("preview_hop_count");
         hops != nullptr && hops->IsNumber() && ViewSettings_ != nullptr)
         ViewSettings_->PreviewHopCount = std::max(0, static_cast<int>(hops->AsNumber()));

@@ -61,8 +61,8 @@ private:
     };
 
     void Gather(const World& world, const StoragePartitionSet& partitions);
-    // Per placed target, whether it carries `tag` or one beneath it; worked out once a tick per tag.
-    [[nodiscard]] std::span<const std::uint8_t> TargetsCarrying(const World& world, GameplayTagId tag);
+    // The placed targets that carry `tag` or one beneath it, every one for no tag; worked out once a tick per tag.
+    [[nodiscard]] std::span<const std::uint32_t> TargetsCarrying(const World& world, GameplayTagId tag);
     // An observer's last scan, which stands until its next.
     struct HeldScan
     {
@@ -72,7 +72,8 @@ private:
         ScanCoverage Coverage = ScanCoverage::NotEvaluated;
     };
 
-    void GrantRays(EntityId observer, std::uint32_t raysPerObserver);
+    // Which of the targets in view, indices into `wanted`, this scan may cast a ray at.
+    void GrantRays(EntityId observer, std::span<const std::uint32_t> wanted, std::uint32_t raysPerObserver);
     void Hold(EntityId observer, const PerceptionFrame& frame, ScanCoverage coverage);
     [[nodiscard]] const HeldScan* FindHeld(EntityId observer) const;
     void Replay(const World& world, const HeldScan& held, GameplayTagId sense, PerceptionFrame& frame);
@@ -86,11 +87,12 @@ private:
     struct TaggedTargets
     {
         GameplayTagId Tag;
-        std::vector<std::uint8_t> Carrying;
+        std::vector<std::uint32_t> Carrying;
     };
     std::vector<TaggedTargets> Tagged;
     std::size_t TaggedThisTick = 0;
     std::vector<EntityId> ObserverIds;
+    // By index into the targets the current observer looks for.
     std::vector<SightOutcome> Geometry;
     std::vector<std::uint32_t> InView;
     std::vector<std::uint8_t> Granted;

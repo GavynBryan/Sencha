@@ -6,9 +6,11 @@
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
 #include <app/VocabularyCommands.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <audio/AudioSourceRuntime.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/console/ConsoleService.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <equipment/EquipmentComponents.h>
 #include <equipment/EquipmentLayout.h>
@@ -167,6 +169,8 @@ TEST(EmptyGameBoot, TheConsoleSaysWhichMountAnAssetIsReadFrom)
     const std::filesystem::path replacement = std::filesystem::path(root.String()) / "animation" / "engine.facts.sdata";
     std::filesystem::create_directories(replacement.parent_path());
     std::filesystem::copy_file(std::filesystem::path(SENCHA_REPO_ROOT) / "engine/assets/animation/engine.facts.sdata", replacement);
+    LoggingProvider logging;
+    ASSERT_TRUE(RefreshContentManifest(root.String(), logging.GetLogger<EmptyGame>()));
 
     Application app(0, nullptr);
     EmptyGame game({ root.String() });

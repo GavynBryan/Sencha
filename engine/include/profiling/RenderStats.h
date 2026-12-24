@@ -28,6 +28,8 @@ struct RenderStats
     // scratch could not carry them. Nonzero means the frame is missing
     // geometry it was asked to render.
     std::uint32_t InstancesDropped = 0;
+    // Decals left undrawn for the same reason, linked views' included.
+    std::uint32_t DecalsDropped = 0;
 
     // Skinning. Every visible instance is in exactly one of the first five;
     // PosedBuffers and PosedBufferBytes are what live instances hold.
@@ -96,13 +98,15 @@ struct RenderStats
     std::uint32_t ParticleEffectsRefused = 0;
     // Cosmetic collision: rays cast, particles that needed a ray past the budget
     // (an intended refusal; DestroyedOutOfRays of them disappeared), contacts,
-    // and contact effects requested and refused.
+    // and the effects and marks contacts requested and were refused.
     std::uint32_t ParticleRaysCast = 0;
     std::uint32_t ParticleRaysRefused = 0;
     std::uint32_t ParticlesDestroyedOutOfRays = 0;
     std::uint32_t ParticleCollisions = 0;
     std::uint32_t ParticleContactEffects = 0;
     std::uint32_t ParticleContactEffectsRefused = 0;
+    std::uint32_t ParticleContactMarks = 0;
+    std::uint32_t ParticleContactMarksRefused = 0;
     // Level of detail: anchored effects not stepped because nothing they hold
     // or could spawn was in view, and those emitting their far rate.
     std::uint32_t ParticleEffectsPaused = 0;
@@ -120,6 +124,11 @@ struct RenderStats
     std::uint32_t ParticleMeshesDrawn = 0;
     std::uint32_t ParticleMeshDrawCalls = 0;
     std::uint64_t ParticleMeshUploadBytes = 0;
+
+    // Marks play has left: pieces alive, whether seen or not, marks waiting to land, and marks refused this frame.
+    std::uint32_t DecalMarkPieces = 0;
+    std::uint32_t DecalMarksWaiting = 0;
+    std::uint32_t DecalMarksRefused = 0;
 
     // Linked views; what each counts is in docs/renderer/linked-views.md,
     // "Counters". Queue items and draw calls are totals over the views drawn.
@@ -146,6 +155,11 @@ struct RenderStats
     std::uint32_t LinkedViewFallbackDraws = 0;
     // Particles in a linked view past what the main view left of the budget.
     std::uint32_t ParticlesDroppedFromLinkedViews = 0;
+
+    // Pictures of rooms: docs/renderer/reflections.md, "Counters".
+    std::uint32_t ReflectionVolumesWithoutCube = 0;
+    std::uint32_t ReflectionFacesDrawn = 0;
+    std::uint32_t ReflectionFacesPutOff = 0;
 
     // Lights carried through links, over every view: docs/renderer/linked-lights.md, "Counters".
     std::uint32_t LightImageCandidates = 0;

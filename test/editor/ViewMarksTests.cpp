@@ -2,7 +2,6 @@
 #include "overlay/ViewMarks.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/MarqueeState.h"
-#include "viewport/ViewportProjection.h"
 
 #include <gtest/gtest.h>
 
@@ -48,7 +47,7 @@ TEST(ViewMarks, ALabelSitsBesideThePointItNamesInEachView)
     {
         const std::vector<ViewMark> marks = MarksOf(overlay, marquee, *viewport);
         ASSERT_EQ(marks.size(), 1u);
-        const Vec2d at = ViewportProjection(*viewport).WorldToPixel(Vec3d{})->Pixel;
+        const Vec2d at = viewport->Projection().WorldToPixel(Vec3d{})->Pixel;
         EXPECT_EQ(marks[0].Text, "16");
         EXPECT_GT(marks[0].Rect.Position.X, at.X) << "beside the point, in that view's own pixels";
         EXPECT_LT(marks[0].Rect.Position.X, at.X + 10.0f);
@@ -113,4 +112,23 @@ TEST(ViewMarks, AHotButtonSaysWhatItDoes)
     const auto hot = std::ranges::find_if(marks, [](const ViewMark& m) { return m.Kind == ViewMarkKind::Button && m.Hot; });
     ASSERT_NE(hot, marks.end());
     EXPECT_EQ(hot->Icon, IconId::Cancel);
+}
+
+TEST(ViewMarks, AValueStartsClearOfTheKnobBeingDragged)
+{
+    const EditorViewport view = TopView(ViewportId{ 1 }, Vec2d{});
+    EditorOverlayState overlay;
+    overlay.Handles.push_back({ .Viewport = view.Id, .Strokes = {}, .Knobs = { { .World = Vec3d{}, .Hot = true } },
+                                .Readouts = { { .World = Vec3d{}, .Text = "Radius  1.00" } } });
+
+    for (const float scale : { 1.0f, 2.0f })
+    {
+        std::vector<ViewMark> marks;
+        AppendViewMarks(overlay, MarqueeState{}, view, scale, marks);
+        const auto knob = std::ranges::find(marks, ViewMarkKind::Knob, &ViewMark::Kind);
+        const auto value = std::ranges::find(marks, ViewMarkKind::Label, &ViewMark::Kind);
+        ASSERT_NE(knob, marks.end());
+        ASSERT_NE(value, marks.end());
+        EXPECT_GT(value->Rect.Position.X, knob->Rect.Max().X) << "at interface scale " << scale;
+    }
 }

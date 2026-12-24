@@ -12,6 +12,7 @@
 #include <assets/skeleton/SkeletonSerializer.h>
 #include <assets/static_mesh/MeshSerializer.h>
 #include <core/hash/ContentHash.h>
+#include <math/LargestAxis.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <assets/static_mesh/MeshValidation.h>
@@ -26,6 +27,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <unordered_map>
 
@@ -423,7 +425,7 @@ namespace
 
     bool IsUniformScale(const Vec3d& scale)
     {
-        const float largest = std::max({ std::abs(scale.X), std::abs(scale.Y), std::abs(scale.Z) });
+        const float largest = LargestAxis(scale);
         const float smallest = std::min({ scale.X, scale.Y, scale.Z });
         return smallest > 0.0f && largest - smallest <= 1e-4f * largest;
     }
@@ -1013,21 +1015,7 @@ namespace
                 return false;
             }
 
-            MeshGeometry& mesh = imported.Geometry;
-            const uint32_t vertexBase = static_cast<uint32_t>(mesh.Vertices.size());
-
-            StaticMeshSection section;
-            section.IndexOffset = static_cast<uint32_t>(mesh.Indices.size());
-            section.IndexCount = static_cast<uint32_t>(indices.size());
-            section.VertexOffset = vertexBase;
-            section.VertexCount = static_cast<uint32_t>(vertices.size());
-            section.MaterialSlot = static_cast<uint32_t>(primitiveIndex);
-            mesh.Sections.push_back(section);
-
-            mesh.Vertices.insert(mesh.Vertices.end(), vertices.begin(), vertices.end());
-            mesh.Indices.reserve(mesh.Indices.size() + indices.size());
-            for (const uint32_t index : indices)
-                mesh.Indices.push_back(vertexBase + index);
+            AppendMeshSection(imported.Geometry, vertices, indices, static_cast<uint32_t>(primitiveIndex));
         }
 
         // After tangent generation, so MikkTSpace sees the source's own
@@ -1080,19 +1068,8 @@ namespace
             skinning.JointCount = jointCount;
             for (size_t slot = 0; slot < Buckets.size(); ++slot)
             {
-                Bucket& bucket = Buckets[slot];
-                StaticMeshSection section;
-                section.IndexOffset = static_cast<uint32_t>(geometry.Indices.size());
-                section.IndexCount = static_cast<uint32_t>(bucket.Indices.size());
-                section.VertexOffset = static_cast<uint32_t>(geometry.Vertices.size());
-                section.VertexCount = static_cast<uint32_t>(bucket.Vertices.size());
-                section.MaterialSlot = static_cast<uint32_t>(slot);
-                geometry.Sections.push_back(section);
-
-                for (const uint32_t index : bucket.Indices)
-                    geometry.Indices.push_back(section.VertexOffset + index);
-                geometry.Vertices.insert(geometry.Vertices.end(), bucket.Vertices.begin(),
-                                         bucket.Vertices.end());
+                const Bucket& bucket = Buckets[slot];
+                AppendMeshSection(geometry, bucket.Vertices, bucket.Indices, static_cast<uint32_t>(slot));
                 skinning.Influences.insert(skinning.Influences.end(), bucket.Influences.begin(),
                                            bucket.Influences.end());
             }
@@ -1178,6 +1155,38 @@ namespace
     };
 } // namespace
 
+void WeldIdenticalVertices(std::vector<StaticMeshVertex>& vertices, std::vector<uint32_t>& indices,
+                           std::vector<MeshSkinInfluence>* influences)
+{
+    std::vector<StaticMeshVertex> welded;
+    std::vector<MeshSkinInfluence> weldedInfluences;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> candidatesByHash;
+    const auto isSame = [&](uint32_t candidate, uint32_t vertex) {
+        return std::memcmp(&welded[candidate], &vertices[vertex], sizeof(StaticMeshVertex)) == 0
+            && (influences == nullptr
+                || (std::ranges::equal(weldedInfluences[candidate].Joints, (*influences)[vertex].Joints)
+                    && std::ranges::equal(weldedInfluences[candidate].Weights, (*influences)[vertex].Weights)));
+    };
+
+    for (uint32_t& index : indices)
+    {
+        std::vector<uint32_t>& candidates = candidatesByHash[HashBytes64(VertexBytes(vertices[index]))];
+        auto found = std::ranges::find_if(candidates, [&](uint32_t candidate) { return isSame(candidate, index); });
+        if (found == candidates.end())
+        {
+            found = candidates.insert(candidates.end(), static_cast<uint32_t>(welded.size()));
+            welded.push_back(vertices[index]);
+            if (influences != nullptr)
+                weldedInfluences.push_back((*influences)[index]);
+        }
+        index = *found;
+    }
+
+    vertices = std::move(welded);
+    if (influences != nullptr)
+        *influences = std::move(weldedInfluences);
+}
+
 bool GenerateSectionTangents(std::vector<StaticMeshVertex>& vertices,
                              std::vector<uint32_t>& indices,
                              std::string* error,
@@ -1224,51 +1233,17 @@ bool GenerateSectionTangents(std::vector<StaticMeshVertex>& vertices,
         return false;
     }
 
-    // Re-weld exact duplicates so the de-index doesn't triple the vertex
-    // count where corners agree.
-    // A skinned corner welds only with one bound the same way, so each
-    // welded vertex keeps exactly its source vertex's influence.
-    std::vector<StaticMeshVertex> welded;
-    std::vector<MeshSkinInfluence> weldedInfluences;
-    std::vector<uint32_t> weldedIndices;
-    weldedIndices.reserve(corners.size());
-    std::unordered_map<uint64_t, std::vector<uint32_t>> candidatesByHash;
-    const auto sameInfluence = [](const MeshSkinInfluence& a, const MeshSkinInfluence& b) {
-        return std::ranges::equal(a.Joints, b.Joints) && std::ranges::equal(a.Weights, b.Weights);
-    };
-
-    for (std::size_t c = 0; c < corners.size(); ++c)
-    {
-        const StaticMeshVertex& corner = corners[c];
-        const MeshSkinInfluence* influence = influences != nullptr ? &(*influences)[indices[c]] : nullptr;
-        const uint64_t hash = HashBytes64(VertexBytes(corner));
-        std::vector<uint32_t>& candidates = candidatesByHash[hash];
-
-        uint32_t found = UINT32_MAX;
-        for (const uint32_t candidate : candidates)
-        {
-            if (std::memcmp(&welded[candidate], &corner, sizeof(StaticMeshVertex)) == 0
-                && (influence == nullptr || sameInfluence(weldedInfluences[candidate], *influence)))
-            {
-                found = candidate;
-                break;
-            }
-        }
-        if (found == UINT32_MAX)
-        {
-            found = static_cast<uint32_t>(welded.size());
-            welded.push_back(corner);
-            if (influence != nullptr)
-                weldedInfluences.push_back(*influence);
-            candidates.push_back(found);
-        }
-        weldedIndices.push_back(found);
-    }
-
-    vertices = std::move(welded);
-    indices = std::move(weldedIndices);
     if (influences != nullptr)
-        *influences = std::move(weldedInfluences);
+    {
+        std::vector<MeshSkinInfluence> ofCorners;
+        ofCorners.reserve(indices.size());
+        for (const uint32_t index : indices)
+            ofCorners.push_back((*influences)[index]);
+        *influences = std::move(ofCorners);
+    }
+    vertices = std::move(corners);
+    std::iota(indices.begin(), indices.end(), 0u);
+    WeldIdenticalVertices(vertices, indices, influences);
     return true;
 }
 

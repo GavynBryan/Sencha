@@ -10,7 +10,7 @@
 #include "render/EditorWideLinePipeline.h"
 #include "viewport/EditorViewport.h"
 #include "GpuGridRenderer.h"
-#include "IrradianceVolumeRenderer.h"
+#include "LightingVolumeRenderer.h"
 #include "VolumeRenderer.h"
 #include "render/ViewportPostEffects.h"
 #include "render/ViewportTargetCache.h"
@@ -40,6 +40,7 @@
 #include <graphics/vulkan/OutputTransformPass.h>
 #include <render/outline/OutlineFrame.h>
 #include <graphics/vulkan/SkyGradientPass.h>
+#include <render/EditorLineSegment.h>
 #include <render/FrameComposition.h>
 #include <render/ui/UiDrawFrame.h>
 #include <render/pass/MeshForwardPass.h>
@@ -160,6 +161,12 @@ public:
     // in the viewports' preview; none by default.
     void SetGamePresentation(const GamePresentationLayer* game) { GamePresentation = game; }
 
+    // The acoustics drawn over the views; null for none.
+    void SetAcousticLines(std::shared_ptr<const std::vector<EditorLineSegment>> lines)
+    {
+        AcousticLines = std::move(lines);
+    }
+
     [[nodiscard]] SceneRenderQueueBuilder* FocusQueueBuilder()
     {
         return QueueBuilder.has_value() ? &*QueueBuilder : nullptr;
@@ -207,12 +214,13 @@ private:
     void DrawSceneBackground(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
     // The scene without real materials, as checkered solids.
     void DrawCheckerScene(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
-    void DrawSceneOpaque(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
-                         std::span<const SceneDraw> draws);
-    // Over every opaque surface of the view, and writing no depth.
+    void DrawSceneSolid(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
+                        std::span<const SceneDraw> draws);
+    // Over every solid surface of the view, and writing no depth.
     void DrawSceneBlended(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
                           std::span<const SceneDraw> draws);
     void DrawViewportChrome(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
+    void DrawAcoustics(const FrameContext& frame, const EditorViewport& viewport, const CameraRenderData& camera);
     void UpdateShadowResidency(const FrameContext& frame);
     // The camera position shadow scores rank against: the active viewport if
     // it is perspective, else the first perspective viewport, else the active
@@ -325,7 +333,8 @@ private:
     VolumeRenderer         Volumes;
     ZoneBoundsRenderer     ZoneBounds;
     ZoneGraphRenderer      ZoneGraph;
-    IrradianceVolumeRenderer IrradianceVolumes;
+    std::shared_ptr<const std::vector<EditorLineSegment>> AcousticLines;
+    LightingVolumeRenderer LightingVolumes;
     AffordanceRenderer     Affordances;
     AnnotationStrokeRenderer Annotations;
     // Create-drag preview overlay; runs in every viewport (not a body strategy).

@@ -31,10 +31,16 @@ volumes multiply, a mute silences, and the lowest `lowPassHz` wins, so nothing u
 than it. `ComputeBusLevels` (`engine/src/audio/BusLevels.h`) works this out. The limit on how many sounds play covers only those played on that bus itself, so `World` below needs just one. A parent
 that is not there is logged at startup, and the bus is under none.
 
+`"rings": true` puts a bus, and those under it, in the room the listener is in: its ringing and echo are added to them
+([ringing.md](ringing.md)). What comes back takes the volume, mute and low pass of the bus that rings, so
+muting it silences what is already ringing. A sound without a place rings as well, so leave the interface, music and wind
+or rain beds off it. There is one room, so one bus can
+ring: a second is logged at startup and does not.
+
 ```json
 "audio": { "buses": [
     { "name": "World", "maxVoices": 1, "sliderLabel": "Effects" },
-    { "name": "Sfx", "maxVoices": 32, "parent": "World", "stealPolicy": "StealOldest" },
+    { "name": "Sfx", "maxVoices": 32, "parent": "World", "rings": true, "stealPolicy": "StealOldest" },
     { "name": "Ambience", "maxVoices": 64, "parent": "World" },
     { "name": "Music", "maxVoices": 2, "sliderLabel": "Music" }
 ] }
@@ -66,6 +72,10 @@ level, muted, paused or at pitch 0 takes none of the 64, whatever its priority.
 A sound already being heard counts as a quarter louder than it is, so two of nearly the same
 loudness do not swap every frame. The log says when sounds start being crowded out and, once none
 has been for 60 frames, how many were. `IsHeard` answers for one sound.
+
+What is in the way of a sound is asked again for 16 of them a frame ([sound-definitions.md](sound-definitions.md),
+"Behind walls"). The rest wait their turn and drop nothing, so nothing is counted or logged. The same goes for the
+openings that doors move in, 32 a tick ([doors-and-curtains.md](doors-and-curtains.md)).
 
 How many may play at all is the sum of the buses' limits. Silent ones are
 nearly free ([mixer.md](mixer.md), "Cost"), so a bus can allow far more than will be heard.

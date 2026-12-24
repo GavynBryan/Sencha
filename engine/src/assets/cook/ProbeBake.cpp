@@ -1,7 +1,7 @@
 #include <assets/cook/ProbeBake.h>
 
 #include <assets/probes/ProbeVolumeFormat.h>
-#include <jobs/JobSystem.h>
+#include <jobs/ForEachIndex.h>
 #include <math/HalfFloat.h>
 
 #include <algorithm>
@@ -36,7 +36,7 @@ namespace
         return params.GroundColor + (params.SkyColor - params.GroundColor) * hemi;
     }
 
-    Vec3d BounceRadiance(const BakeBvhHit& hit, const BakeBvh& occluders,
+    Vec3d BounceRadiance(const TriangleBvhHit& hit, const TriangleBvh& occluders,
                          std::span<const BakeDirectLight> lights,
                          std::span<const LinkedBakeDomain> linked,
                          const ProbeBakeParams& params, LinkedTransportCounters& counters)
@@ -60,7 +60,7 @@ namespace
     {
         const LinkedBakeDomain& domain = *crossing.Domain;
         const float remaining = params.MaxRayDistance - crossing.Distance;
-        BakeBvhHit hit;
+        TriangleBvhHit hit;
         const bool struck = FirstHitBeyondAperture(domain.Occluders, crossing.Origin,
                                                    crossing.Direction, remaining, hit);
         const float travelled = struck ? static_cast<float>(hit.T) : remaining;
@@ -79,13 +79,13 @@ namespace
 
     // What one table ray brings back, or nothing for an inside-facing surface.
     std::optional<Vec3d> RayRadiance(const Vec3d& position, const Vec3d& direction,
-                                     const BakeBvh& occluders,
+                                     const TriangleBvh& occluders,
                                      std::span<const BakeDirectLight> lights,
                                      std::span<const LinkedBakeDomain> linked,
                                      const ProbeBakeParams& params,
                                      LinkedTransportCounters& counters)
     {
-        BakeBvhHit hit;
+        TriangleBvhHit hit;
         const bool struck = occluders.FirstHit(position, direction, params.MaxRayDistance, hit);
         if (!linked.empty())
             if (const std::optional<LinkedRayCrossing> crossing =
@@ -106,7 +106,7 @@ namespace
         return BounceRadiance(hit, occluders, lights, linked, params, counters);
     }
 
-    ProbeShL1 BakeOneProbe(const Vec3d& position, const BakeBvh& occluders,
+    ProbeShL1 BakeOneProbe(const Vec3d& position, const TriangleBvh& occluders,
                            std::span<const BakeDirectLight> lights,
                            std::span<const Vec3d> rayTable,
                            std::span<const LinkedBakeDomain> linked,
@@ -126,14 +126,14 @@ namespace
         return sh;
     }
 
-    bool ProbeIsBuried(const Vec3d& position, const BakeBvh& occluders,
+    bool ProbeIsBuried(const Vec3d& position, const TriangleBvh& occluders,
                        std::span<const Vec3d> rayTable,
                        const ProbeBakeParams& params)
     {
         std::uint32_t backfaceHits = 0;
         for (const Vec3d& direction : rayTable)
         {
-            BakeBvhHit hit;
+            TriangleBvhHit hit;
             if (occluders.FirstHit(position, direction, params.ClassifyRayDistance, hit)
                 && hit.Backface)
                 ++backfaceHits;
@@ -141,27 +141,6 @@ namespace
         return static_cast<float>(backfaceHits)
              > params.ClassifyBackfaceRatio * static_cast<float>(rayTable.size());
     }
-}
-
-std::vector<Vec3d> BuildProbeRayTable(std::uint32_t count)
-{
-    // Spherical Fibonacci spiral: near-uniform over the sphere, closed-form,
-    // no randomness. Computed in double so the table is platform-stable.
-    const double goldenAngle =
-        std::numbers::pi * (3.0 - std::sqrt(5.0));
-    std::vector<Vec3d> table;
-    table.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i)
-    {
-        const double z = 1.0 - 2.0 * (static_cast<double>(i) + 0.5)
-                                   / static_cast<double>(count);
-        const double radius = std::sqrt(std::max(0.0, 1.0 - z * z));
-        const double angle = goldenAngle * static_cast<double>(i);
-        table.push_back(Vec3d(static_cast<float>(radius * std::cos(angle)),
-                              static_cast<float>(z),
-                              static_cast<float>(radius * std::sin(angle))));
-    }
-    return table;
 }
 
 ProbeShL1 ProjectHemisphericAmbientSh(const Vec3d& sky, const Vec3d& ground)
@@ -194,7 +173,7 @@ Vec3d EvaluateProbeShL1(const ProbeShL1& sh, const Vec3d& normal)
 }
 
 ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
-                                      const BakeBvh& occluders,
+                                      const TriangleBvh& occluders,
                                       std::span<const BakeDirectLight> lights,
                                       std::span<const Vec3d> rayTable,
                                       const ProbeBakeParams& params,
@@ -225,11 +204,7 @@ ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
             }
     };
 
-    if (jobs != nullptr && jobs->WorkerCount() > 0)
-        jobs->ParallelFor(grid.DimsZ, [&](std::uint32_t z) { bakeLayer(z); });
-    else
-        for (std::uint32_t z = 0; z < grid.DimsZ; ++z)
-            bakeLayer(z);
+    ForEachIndex(jobs, grid.DimsZ, 1, bakeLayer);
 
     for (const LinkedTransportCounters& counters : layerCounters)
         result.Linked += counters;
@@ -347,8 +322,8 @@ std::vector<const ProbeHaloZone*> SelectProbeHaloZones(
     return selected;
 }
 
-std::vector<BakeTriangle> AssembleProbeBakeTriangles(
-    std::vector<BakeTriangle> zoneTriangles,
+std::vector<Triangle3d> AssembleProbeBakeTriangles(
+    std::vector<Triangle3d> zoneTriangles,
     const Aabb3d& zoneBounds,
     std::span<const ProbeHaloZone> halo,
     float maxRayDistance)

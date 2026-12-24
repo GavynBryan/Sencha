@@ -13,6 +13,7 @@
 #include <core/assets/AssetPath.h>
 #include <core/io/FileBytes.h>
 #include <project/CookProfile.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +22,7 @@
 
 bool BakeDocumentProbes(const DocumentCookContext& ctx,
                         const DocumentCookSnapshot& snapshot,
-                        const BakeBvh& occlusionBvh,
+                        const TriangleBvh& occlusionBvh,
                         std::span<const LinkedBakeDomain> linkedDomains,
                         const DocumentCookReuse& reuse,
                         std::optional<CookedArtifact>& probeArtifact)
@@ -34,11 +35,14 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
     const LightingCookParams& params = snapshot.Lighting;
     const std::string stemStr(ctx.Stem());
     progress.Begin(CookStepIds::IrradianceProbes);
-    if (reuse.Probes != nullptr)
+    result.ProbeVolumeCount = snapshot.ProbeVolumes.size();
+    for (const ProbeVolumeInput& volume : snapshot.ProbeVolumes)
+        result.ProbeCount += volume.Grid.PointCount();
+    if (reuse.Probes)
     {
         std::string restoreError;
         CookedArtifact restoredProbe;
-        if (!catalog.RestoreStep(*reuse.Probes, assetsRoot, transaction, false,
+        if (!catalog.RestoreStep(*reuse.Probes, assetsRoot, ctx.Stem(), transaction, false,
                                  restoredProbe, &restoreError))
         {
             result.Error = "CookDocument: " + restoreError;
@@ -46,17 +50,15 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
         }
         probeArtifact = restoredProbe;
         result.ReusedSteps.push_back(std::string(CookStepIds::IrradianceProbes));
-        RestoreDocumentCookResultMetadata(reuse.Probes->Metadata, result);
         progress.Complete();
         return true;
     }
 
     ProbeBakeParams probeParams = params.Probe;
     probeParams.Shading = params.Shading;
-    const std::vector<Vec3d> rayTable = BuildProbeRayTable(params.ProbeRayCount);
+    const std::vector<Vec3d> rayTable = EvenDirections(params.ProbeRayCount);
 
     ProbeVolumeFile probeFile;
-    std::size_t probeCount = 0;
     for (std::size_t i = 0; i < snapshot.ProbeVolumes.size(); ++i)
     {
         if (progress.Cancelled(result))
@@ -73,7 +75,6 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
         record.StableIndex = static_cast<std::uint32_t>(i);
         record.ShHalf = PackProbeShHalf(baked.Sh);
         record.ValidityBits = PackValidityBits(baked.Valid);
-        probeCount += baked.Sh.size();
         probeFile.Volumes.push_back(std::move(record));
     }
 
@@ -85,8 +86,6 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
         return false;
     }
     probeArtifact = catalog.AddSidecar(AssetType::ProbeVolume, AssetPathOf(probeRel), ".cooked/" + probeRel);
-    result.ProbeVolumeCount = snapshot.ProbeVolumes.size();
-    result.ProbeCount = probeCount;
     progress.Complete();
     return true;
 }

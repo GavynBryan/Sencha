@@ -10,7 +10,7 @@
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/CharacterController.h>
 #include <world/SimulationTimeline.h>
-#include <world/WorldGravity.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -28,7 +28,7 @@ namespace
             return {};
         const float halfHeight = CapsuleHalfHeight(*shape);
         const Vec3d middle = pose->Value.Position;
-        const Vec3d feet = middle - GravityOf(world).Up * halfHeight;
+        const Vec3d feet = middle - UpOf(world, entity) * halfHeight;
 
         // The feet find shallow fluid. The middle keeps it when they press into the floor a volume ends at.
         Immersion deepest;

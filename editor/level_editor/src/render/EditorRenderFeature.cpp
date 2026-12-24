@@ -5,6 +5,7 @@
 
 #include "PreviewBuffer.h"
 
+#include "document/placement/PlacementSession.h"
 #include "document/EditorDocument.h"
 #include "document/FocusPresentation.h"
 #include "document/EditorScene.h"
@@ -240,7 +241,7 @@ EditorRenderFeature::EditorRenderFeature(ViewportLayout& viewportLayout,
     , Volumes(InstancedFill, InstancedLines)
     , ZoneBounds(WideLines)
     , ZoneGraph(WideLines)
-    , IrradianceVolumes(selection, WideLines, Lines)
+    , LightingVolumes(selection, WideLines, Lines)
     , Affordances(affordances, WideLines, Fills)
     , Annotations(overlay, WideLines)
     , Preview(preview, Lines)
@@ -413,7 +414,8 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
         World.FocusDocument().GetScene().SetInteractiveEvaluationPolicy(previewPolicy);
         World.FocusDocument().GetScene().RefreshDerivedTransforms();
         BuildSelectionOutlines();
-        QueueBuilder->Build(World.FocusDocument(), SelectionOutlines.IsEmpty() ? nullptr : &SelectionOutlines);
+        QueueBuilder->Build(World.FocusDocument(), SelectionOutlines.IsEmpty() ? nullptr : &SelectionOutlines,
+                            Placement.Pending());
         SelectionOutlines.Finish(Mat4::Identity());
         if (Ghost)
         {
@@ -700,7 +702,7 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     ViewDraws draws;
     draws.Post = &post;
     draws.Scene = [&](const FrameContext& local) {
-        DrawSceneOpaque(local, viewport, camera, scene);
+        DrawSceneSolid(local, viewport, camera, scene);
         if (!depthSampled)
             drawBlended(local);
     };
@@ -833,14 +835,17 @@ void EditorRenderFeature::DrawCheckerScene(const FrameContext& local, EditorView
 
 // What the output pass transforms: light the scene emits. Colours tuned as editor
 // chrome draw in DrawViewportChrome instead, against this depth.
-void EditorRenderFeature::DrawSceneOpaque(const FrameContext& local, EditorViewport& viewport,
-                                          const CameraRenderData& camera, std::span<const SceneDraw> draws)
+void EditorRenderFeature::DrawSceneSolid(const FrameContext& local, EditorViewport& viewport,
+                                         const CameraRenderData& camera, std::span<const SceneDraw> draws)
 {
     DrawSceneBackground(local, viewport, camera);
     if (!MaterialPath)
         DrawCheckerScene(local, viewport, camera);
+    std::vector<MeshForwardPass::DrawContext> queues;
+    queues.reserve(draws.size());
     for (const SceneDraw& draw : draws)
-        (void)Forward.DrawOpaque(local, draw.Meshes);
+        queues.push_back(draw.Meshes);
+    (void)Forward.DrawOpaqueThenDecals(local, queues);
 }
 
 void EditorRenderFeature::DrawSceneBlended(const FrameContext& local, EditorViewport& viewport,
@@ -908,15 +913,23 @@ void EditorRenderFeature::DrawViewportChrome(const FrameContext& local, EditorVi
     Visuals.DrawViewport(local, viewport, camera, scene, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
     if (QueueBuilder)
         Volumes.DrawViewport(local, viewport, camera, QueueBuilder->BrushDraws(), &scene, WorldView.ShowCutters);
-    IrradianceVolumes.DrawViewport(local, viewport, camera, scene);
+    LightingVolumes.DrawViewport(local, viewport, camera, scene);
     Highlight.DrawViewport(local, viewport, camera, scene, *Session());
     if (WorldView.ShowZoneBounds || WorldView.StreamingPreview)
         ZoneBounds.DrawViewport(local, viewport, camera, World, WorldView);
     if (WorldView.ShowZoneGraph)
         ZoneGraph.DrawViewport(local, viewport, camera, World);
+    DrawAcoustics(local, viewport, camera);
     Affordances.DrawViewport(local, viewport, camera);
     Preview.DrawViewport(local, viewport, camera);
     Annotations.DrawViewport(local, viewport, camera);
+}
+
+void EditorRenderFeature::DrawAcoustics(const FrameContext& frame, const EditorViewport& viewport,
+                                        const CameraRenderData& camera)
+{
+    if (AcousticLines != nullptr && !AcousticLines->empty())
+        WideLines.Submit(frame, viewport.Region(), camera, *AcousticLines, /*onTop*/ true, "Acoustics");
 }
 
 void EditorRenderFeature::RecordViewportBloom(const FrameContext& frame, EditorViewport& viewport,

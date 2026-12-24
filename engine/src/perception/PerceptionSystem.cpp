@@ -5,6 +5,7 @@
 
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
+#include <debug/DebugLineDrawing.h>
 #include <debug/DebugLines.h>
 #include <perception/PerceptionFrame.h>
 #include <perception/PerceptionVocabulary.h>
@@ -15,8 +16,6 @@
 namespace
 {
     constexpr std::string_view kRaysPerObserverCVar = "perception.sight.rays_per_observer";
-    constexpr std::string_view kDebugDrawCVar = "perception.debug.draw";
-    constexpr std::string_view kDebugChannel = "perception";
     constexpr std::int64_t kDefaultRaysPerObserver = 32;
     constexpr std::string_view kScanIntervalCVar = "perception.sight.scan_interval_ticks";
 
@@ -53,16 +52,6 @@ namespace
             .Source = { "perception" },
             .Min = 1.0,
             .Max = 60.0,
-        });
-        console.RegisterCVar({
-            .Name = std::string(kDebugDrawCVar),
-            .Owner = "perception",
-            .Type = CVarType::Bool,
-            .DefaultValue = false,
-            .CurrentValue = false,
-            .Help = "Draws every sight sensor's cone, and the sight lines of the observer selected in the "
-                    "Perception panel (every observer's when none is selected).",
-            .Source = { "perception" },
         });
     }
 
@@ -107,7 +96,13 @@ namespace
 struct PerceptionSystem::State
 {
     State(const PhysicsWorld& physics, ConsoleRegistry* console)
-        : Sight(physics), Console(console)
+        : Sight(physics)
+        , Console(console)
+        , Lines(console, { .CVar = "perception.debug.draw",
+                           .Channel = "perception",
+                           .Owner = "perception",
+                           .Help = "Draws every sight sensor's cone, and the sight lines of the observer selected in the "
+                                   "Perception panel (every observer's when none is selected)." })
     {
     }
 
@@ -118,7 +113,7 @@ struct PerceptionSystem::State
     HearingStats Heard;
     std::vector<SightTraceRow> Trace;
     EntityId Selected;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 };
 
 PerceptionSystem::PerceptionSystem(const PhysicsWorld& physics, ConsoleRegistry* console)
@@ -138,7 +133,6 @@ void PerceptionSystem::FixedLogic(FixedLogicContext& ctx)
         world.AddResource<PerceptionFrame>();
     PerceptionFrame& frame = world.GetResource<PerceptionFrame>();
 
-    const bool draw = ReadCVarBool(Impl->Console, kDebugDrawCVar, false);
     Impl->Stats = {};
     Impl->Trace.clear();
     frame.Begin(ctx.Time.TickIndex);
@@ -150,7 +144,7 @@ void PerceptionSystem::FixedLogic(FixedLogicContext& ctx)
                 ReadCVarInt(Impl->Console, kRaysPerObserverCVar, kDefaultRaysPerObserver)),
             .ScanIntervalTicks = static_cast<std::uint32_t>(ReadCVarInt(Impl->Console, kScanIntervalCVar, 1)),
             .Tick = ctx.Time.TickIndex,
-            .Trace = draw || Impl->Selected.IsValid(),
+            .Trace = Impl->Lines.Asked() || Impl->Selected.IsValid(),
             .TracedObserver = Impl->Selected,
         };
         Impl->Sight.Run(world, ctx.Partitions, settings, frame, Impl->Stats, Impl->Trace);
@@ -159,16 +153,8 @@ void PerceptionSystem::FixedLogic(FixedLogicContext& ctx)
     }
     frame.Publish();
 
-    if (!draw && !Impl->Drawing)
-        return;
-    if (!world.HasResource<DebugLineChannels>())
-        world.AddResource<DebugLineChannels>();
-    DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
-    DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-    lines.Clear();
-    if (draw)
-        DrawSight(lines, Impl->Sight.PlacedObservers(), Impl->Trace, Impl->Selected, frame);
-    Impl->Drawing = draw;
+    if (DebugLineList* lines = Impl->Lines.Begin(world))
+        DrawSight(*lines, Impl->Sight.PlacedObservers(), Impl->Trace, Impl->Selected, frame);
 }
 
 const SightStats& PerceptionSystem::LastSightStats() const
@@ -176,14 +162,9 @@ const SightStats& PerceptionSystem::LastSightStats() const
     return Impl->Stats;
 }
 
-std::uint32_t PerceptionSystem::LastStimuli() const
+const HearingStats& PerceptionSystem::LastHearingStats() const
 {
-    return Impl->Heard.Stimuli;
-}
-
-std::uint32_t PerceptionSystem::LastHeard() const
-{
-    return Impl->Heard.Heard;
+    return Impl->Heard;
 }
 
 void PerceptionSystem::SelectObserver(EntityId observer)

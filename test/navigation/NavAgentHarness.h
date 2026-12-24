@@ -23,6 +23,7 @@
 #include <navigation/NavigationSystem.h>
 #include <input/InputFrame.h>
 #include <physics/CharacterControllerSystem.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/SensorOverlapSystem.h>
 #include <physics/PhysicsStepSystem.h>
@@ -69,6 +70,14 @@ struct NavAgentHarness
         for (const char* name : { "navigation.profile.humanoid", "navigation.traversal.jump",
                                   "navigation.traversal.drop", "navigation.traversal.teleport" })
             (void)tags.RegisterTag(name);
+
+        // Agents do not steer around each other, so a crowd that could not pass through itself would jam.
+        CollisionProfiles& profiles = world.AddResource<CollisionProfiles>();
+        const std::vector<std::string> itself{ "Agent" };
+        const std::vector<std::string> others{ "World", "Prop", "Character", "Shot", "Sight" };
+        std::string refusal;
+        EXPECT_TRUE(profiles.AddChannel("Agent", refusal)
+                    && profiles.AddProfile("Agent", itself, others, refusal)) << refusal;
 
         // Physics first, as a game registers it: movement hands the character
         // movers to the dilated step when it is registered.
@@ -135,7 +144,8 @@ struct NavAgentHarness
         pose.Position = feet + Vec3d(0.0f, kCapsuleCentre, 0.0f);
         world.AddComponent<LocalTransform>(agent, LocalTransform{ pose });
         world.AddComponent<WorldTransform>(agent, WorldTransform{ pose });
-        world.AddComponent<CharacterController>(agent, CharacterController{});
+        world.AddComponent<CharacterController>(
+            agent, CharacterController{ .Profile = world.GetResource<CollisionProfiles>().Find("Agent") });
         world.AddComponent<CharacterMovement>(
             agent, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
         AttributeSet attributes;

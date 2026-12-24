@@ -1,6 +1,7 @@
 #pragma once
 
 #include <app/BodyLinkCrossing.h>
+#include <debug/DebugLineDrawing.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/LinkCrossingLog.h>
@@ -62,8 +63,8 @@ public:
 
     // The bulk pass's recorded sweeps, judged one character at a time.
     void CrossRecordedSweeps();
-    // Has the physics step look for bodies at the ends of every link, resolved or waiting.
-    void WatchBodies();
+    // Has the physics step look for bodies and characters at the ends of every link, resolved or waiting.
+    void WatchApertures();
     // The dynamic bodies the last step took through an aperture.
     void CrossBodies();
     // Crossings recorded since the last drain, acted on; a host that steps
@@ -159,7 +160,7 @@ private:
     ReportedApertures Reported;
     // The runtime epoch the straddlers' leases came from; zero for none.
     std::uint64_t LeasedEpoch = 0;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 };
 
 struct ResolvedLink;

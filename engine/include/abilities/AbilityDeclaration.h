@@ -1,5 +1,6 @@
 #pragma once
 
+#include <authored/AuthoredParameters.h>
 #include <authored/VerbBinding.h>
 #include <gameplay_tags/GameplayTagQueryNames.h>
 
@@ -240,23 +241,6 @@ struct AbilityPhaseDecl
     std::vector<AbilityTransitionDecl> Then;
 };
 
-enum class AbilityParameterType : std::uint8_t
-{
-    Number,
-    String,
-    Tag,
-};
-
-struct AbilityParameterDecl
-{
-    std::string Key;
-    std::string Path;
-    AbilityParameterType Type = AbilityParameterType::Number;
-    double Default = 0.0;
-    // String, Tag: what a grant that does not set it reads. An empty tag is no tag.
-    std::string DefaultText{};
-};
-
 struct AbilityLocalDecl
 {
     std::string Key;
@@ -361,22 +345,12 @@ struct AbilityBindingDecl
     friend bool operator==(const AbilityBindingDecl&, const AbilityBindingDecl&) = default;
 };
 
-struct AbilityGrantParameter
-{
-    std::string Key;
-    double Value = 0.0;
-    // Set for a string or tag parameter, in place of Value.
-    std::optional<std::string> Text{};
-
-    friend bool operator==(const AbilityGrantParameter&, const AbilityGrantParameter&) = default;
-};
-
 struct AbilityGrantDeclaration
 {
     std::string Key;
     std::string Ability;
     AbilityBindingDecl Override;
-    std::vector<AbilityGrantParameter> Parameters{};
+    std::vector<AuthoredParameterValue> Parameters{};
 };
 
 enum class AbilityPredictionLevel : std::uint8_t
@@ -398,7 +372,7 @@ struct AbilityDeclaration
     std::vector<std::string> CancelTags;
     std::uint8_t Instances = 1;
     std::vector<AbilityLocalDecl> Locals;
-    std::vector<AbilityParameterDecl> Parameters;
+    std::vector<AuthoredParameter> Parameters;
     std::vector<AbilityCostGroupDecl> Costs;
     std::optional<AbilityCooldownDecl> Cooldown;
     std::vector<AbilityPhaseDecl> Phases;

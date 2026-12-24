@@ -43,7 +43,7 @@ public:
     template <typename T, typename... Args>
     T& Add(Args&&... args)
     {
-        const std::type_index key(typeid(T));
+        const TypeKey& key = KeyOf<T>();
         assert(!IndexByType.contains(key) && "Resource already registered");
         auto owned = std::make_unique<T>(std::forward<Args>(args)...);
         T* raw = owned.get();
@@ -100,7 +100,7 @@ public:
     template <typename T>
     T* TryGet()
     {
-        const auto it = IndexByType.find(std::type_index(typeid(T)));
+        const auto it = IndexByType.find(KeyOf<T>());
         if (it == IndexByType.end())
             return nullptr;
         return static_cast<T*>(Slots[it->second].Instance);
@@ -109,7 +109,7 @@ public:
     template <typename T>
     const T* TryGet() const
     {
-        const auto it = IndexByType.find(std::type_index(typeid(T)));
+        const auto it = IndexByType.find(KeyOf<T>());
         if (it == IndexByType.end())
             return nullptr;
         return static_cast<const T*>(Slots[it->second].Instance);
@@ -135,6 +135,27 @@ public:
     }
 
 private:
+    // Hashing a type reads its whole name, so each type is hashed once.
+    struct TypeKey
+    {
+        std::type_index Type;
+        std::size_t Hash;
+
+        bool operator==(const TypeKey& other) const { return Type == other.Type; }
+    };
+
+    struct KeptHash
+    {
+        std::size_t operator()(const TypeKey& key) const { return key.Hash; }
+    };
+
+    template <typename T>
+    static const TypeKey& KeyOf()
+    {
+        static const TypeKey key{ typeid(T), std::type_index(typeid(T)).hash_code() };
+        return key;
+    }
+
     struct Slot
     {
         void* Instance = nullptr;
@@ -142,5 +163,5 @@ private:
     };
 
     std::vector<Slot> Slots;
-    std::unordered_map<std::type_index, std::size_t> IndexByType;
+    std::unordered_map<TypeKey, std::size_t, KeptHash> IndexByType;
 };

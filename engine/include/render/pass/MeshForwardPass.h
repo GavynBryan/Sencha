@@ -1,7 +1,10 @@
 #pragma once
 
+class DecalMarkBuffers;
+struct GraphicsPipelineDesc;
 struct RenderFrameHealth;
 
+#include <graphics/FrameScratchRing.h>
 #include <graphics/vulkan/MeshDrawSubmitter.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
@@ -9,10 +12,11 @@ struct RenderFrameHealth;
 #include <render/outline/OutlineFrame.h>
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
-#include <graphics/vulkan/MeshViewUniforms.h>
+#include <graphics/vulkan/MeshViewUpload.h>
 #include <graphics/vulkan/MeshClip.h>
 #include <render/FluidRippleMap.h>
 #include <render/MaterialCache.h>
+#include <render/MeshInstanceData.h>
 #include <render/MeshPushConstants.h>
 #include <render/OpeningCut.h>
 #include <render/RenderLight.h>
@@ -28,12 +32,12 @@ struct RenderFrameHealth;
 #include <span>
 #include <string_view>
 
-// The transparent family varies over the opaque family's low two axes -- bit 0
+// The families drawn over the opaque one, decal and blended, vary over its low two axes -- bit 0
 // double-sided, bit 1 unlit -- and never the mask bit, since the alpha modes
 // are exclusive. Folding an opaque id keeps the classifier in one place.
-inline constexpr std::size_t kTransparentPipelineCount = 4;
+inline constexpr std::size_t kOverOpaquePipelineCount = 4;
 
-[[nodiscard]] constexpr std::size_t TransparentPipelineIndex(OpaquePipelineId id)
+[[nodiscard]] constexpr std::size_t OverOpaquePipelineIndex(OpaquePipelineId id)
 {
     return static_cast<std::size_t>(static_cast<std::uint8_t>(id)
                                     & (kOpaquePipelineDoubleSidedBit | kOpaquePipelineUnlitBit));
@@ -66,15 +70,29 @@ inline constexpr std::size_t kDebugPipelineCount = 4;
          | static_cast<std::size_t>((bits & kOpaquePipelineMaskedBit) != 0 ? 2u : 0u);
 }
 
-// Binding 1 of the mesh vertex input: one entry per drawn instance, written
-// into per-frame scratch by BindInstanceStream.
-struct MeshInstanceData
+// MATERIAL_COMPOSITE in mesh_material.glsli, and the values it takes.
+inline constexpr std::uint32_t kMaterialCompositeConstant = 2;
+enum class MaterialComposite : std::uint32_t
 {
-    Mat4 World;
-    // Remaps the mesh's lightmap UVs into its atlas rect (uv * xy + zw);
-    // identity for cooked cells, whose UVs are absolute atlas coordinates.
-    Vec4 LightmapScaleBias;
+    Opaque = 0,
+    Blended = 1,
+    Decal = 2,
 };
+
+[[nodiscard]] constexpr MaterialComposite CompositeOf(MeshLayer layer)
+{
+    switch (layer)
+    {
+        case MeshLayer::Opaque: return MaterialComposite::Opaque;
+        case MeshLayer::Decal: return MaterialComposite::Decal;
+        case MeshLayer::Blended: return MaterialComposite::Blended;
+    }
+    return MaterialComposite::Opaque;
+}
+
+// The state one layer's pipeline has before it is given shaders, a layout and formats: an
+// OpaquePipelineId's bits, and 1 for items drawn in part.
+[[nodiscard]] GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant, std::size_t inPart);
 
 class MeshForwardPass
 {
@@ -87,6 +105,8 @@ public:
     // feature. Null (or not Ready) draws skinned items at rest -- the
     // pre-pose behavior, and the fallback when a dispatch was skipped.
     void SetSkinnedPoses(const SkinnedPoseFrameData* poses) { Poses = poses; }
+    // The slots marks draw from. Null for a host that leaves none.
+    void SetDecalMarks(const DecalMarkBuffers* marks) { Marks = marks; }
     // The frame's rings on fluids. Null for a host that shows none.
     void SetFluidRipples(const FluidRippleMap* ripples) { Ripples = ripples; }
 
@@ -108,7 +128,7 @@ public:
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
     };
-    // One Draw's totals, counted by run.
+    // The totals of one DrawOpaqueThenDecals or DrawBlended, counted by run.
     struct DrawStats
     {
         uint32_t QueueItems = 0;
@@ -118,20 +138,20 @@ public:
         // Push-constant uploads. Equal to DrawCalls until the pass skips
         // redundant material state; the counter exists to show exactly that.
         uint32_t MaterialSwitches = 0;
-        // Set when there were items and no draws at all were recorded:
-        // missing pipelines, or a frame-scratch request it could not serve.
-        // The instances that went unrendered as a result are counted too, so
-        // a frame that dropped its scene cannot read as a cheap frame.
+        // A queue's opaque or blended items recorded no draws at all, for want of pipelines or
+        // frame scratch, so a frame that lost its scene does not read as a cheap one.
         bool Skipped = false;
+        // Of QueueItems, the opaque and blended ones left undrawn. RenderFrameHealth counts lost decals.
         uint32_t InstancesDropped = 0;
     };
 
-    // The queue's two halves. Each binds all it draws with, so whatever records between them
-    // is free to bind its own. The blended half goes over every opaque surface of the view.
-    DrawStats DrawOpaque(const FrameContext& frame, const DrawContext& ctx);
+    // Each binds all it draws with, so whatever records between them is free to bind its own.
+    // Every queue's opaque items, then the decals of all the queues in one order (OrderDecalsOfQueues). The blended
+    // items go over all of it.
+    DrawStats DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues);
     DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
     // Both, for a host that draws its whole scene in one scope.
-    void Draw(const FrameContext& frame, const DrawContext& ctx);
+    void Draw(const FrameContext& frame, std::span<const DrawContext> queues);
 
     // What the blended items' material shaders read of the scene. Nothing while a debug view is
     // up: those draw no material shader, and write depth.
@@ -145,17 +165,28 @@ public:
     void Teardown();
 
 private:
-    // Binds all that one half draws with, `order` over `items`. How many of them the frame
-    // scratch carried: draws past that have no instance data to read, and zero draws nothing.
-    [[nodiscard]] uint32_t BeginHalf(const FrameContext& frame, const DrawContext& ctx,
-                                     std::span<const RenderQueueItem> items, std::span<const uint32_t> order,
-                                     bool blended);
-    // The half's totals, once its draws are recorded.
-    [[nodiscard]] DrawStats FinishHalf();
+    // `count` entries of the layer's order, from `first`.
+    void DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted, uint32_t first,
+                  std::size_t count, std::optional<VkDeviceSize> viewUniforms);
+    void DrawDecalsOf(const FrameContext& frame, std::span<const DrawContext> queues);
+    // Binds all that one layer of a queue draws with, `order` over `items`. How many of them the
+    // frame scratch carried: draws past that have no instance data to read, and zero draws nothing.
+    [[nodiscard]] uint32_t BeginLayer(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer,
+                                      std::span<const RenderQueueItem> items, std::span<const uint32_t> order,
+                                      std::optional<VkDeviceSize> viewUniforms);
+    void CountUndrawn(MeshLayer layer, uint32_t asked, uint32_t streamed);
+    // False while the pass has nothing to draw with.
+    [[nodiscard]] bool BeginRecording(const FrameContext& frame);
+    [[nodiscard]] DrawStats FinishRecording();
+    // Makes the queue's outline slot and debug view those the pipelines and uniforms are chosen by.
+    void ActivateQueue(const DrawContext& ctx);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    void ClearForOverdraw(const FrameContext& frame, std::span<const DrawContext> queues) const;
+#endif
     // `inPart` is a variant DrawnInPartVariant chooses: 1 for items drawn in part.
     // `images` is a light image variant, LightImageVariantOf.
-    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
-    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
+    [[nodiscard]] bool EnsureShadedPipelines(const FrameContext& frame, MeshLayer layer, std::size_t inPart,
+                                             std::size_t images);
     [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t inPart,
@@ -169,11 +200,11 @@ private:
     void DestroyShaders(std::size_t inPart);
     void DestroyLightImageShaders();
     // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
-    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images,
-                                     bool blended);
+    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, MeshLayer layer, std::size_t inPart,
+                                     std::size_t images);
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
     // The families the view's items draw with, for each variant they use.
-    [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool blended);
+    [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
     {
         return ::DrawnClipPlane(DrawnInPartFamily, item.ClipPlane);
@@ -186,16 +217,25 @@ private:
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx);
     // Returns how many instances the slice had room for. A short grant is a prefix of the draw
     // order: every run left over would need the space it just proved is gone.
-    [[nodiscard]] uint32_t BindInstanceStream(const FrameContext& frame, std::span<const RenderQueueItem> items,
+    [[nodiscard]] uint32_t BindInstanceStream(const FrameContext& frame, MeshLayer layer,
+                                              std::span<const RenderQueueItem> items,
                                               std::span<const uint32_t> order);
     void BindFrameState(const FrameContext& frame, VkDeviceSize uniformOffset);
-    void PublishDropped(uint32_t instances, bool skipped) const;
-    void RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item, bool blended,
+    struct ItemGeometry
+    {
+        BufferHandle Vertices;
+        BufferHandle Indices;
+        uint32_t IndexOffset = 0;
+        uint32_t IndexCount = 0;
+    };
+    // None when what the item draws is not resident.
+    [[nodiscard]] std::optional<ItemGeometry> GeometryOf(const DrawContext& ctx, const RenderQueueItem& item) const;
+    void RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item, MeshLayer layer,
                     uint32_t firstInstance, uint32_t instanceCount);
     [[nodiscard]] VkPipeline SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
-                                            const Material& material, const RenderQueueItem& item, bool blended);
+                                            const Material& material, const RenderQueueItem& item, MeshLayer layer);
     [[nodiscard]] VkPipeline MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
-                                                    MaterialShaderId id, const RenderQueueItem& item, bool blended);
+                                                    MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer);
     void ReleaseMaterialShaderFamilies();
 
     VulkanBufferService* Buffers = nullptr;
@@ -207,6 +247,7 @@ private:
     VulkanShaderCache* Shaders = nullptr;
     LightBindings* Bindings = nullptr;
     const SkinnedPoseFrameData* Poses = nullptr;
+    const DecalMarkBuffers* Marks = nullptr;
     const FluidRippleMap* Ripples = nullptr;
     VkDevice Device = VK_NULL_HANDLE;
 
@@ -262,12 +303,41 @@ private:
     using ByClip = std::array<PipelineVariantSet<Count, AttachmentFormatKey>, kClipVariantCount>;
     template <std::size_t Count>
     using ByLightImagesAndClip = std::array<ByClip<Count>, kLightImageVariantCount>;
-    // One variant per OpaquePipelineId: lit and unlit, back-face culled and
-    // double-sided, opaque and alpha-masked.
-    // The shaded families are indexed by light image variant, then clip variant.
-    ByLightImagesAndClip<kOpaquePipelineCount> OpaquePipelines;
-    // Blended geometry: depth test on, depth write off, premultiplied over.
-    ByLightImagesAndClip<kTransparentPipelineCount> TransparentPipelines;
+    // One shader's pipelines for every layer. Decals and blended items draw over what is there:
+    // depth test on, depth write off, premultiplied over.
+    struct LayerPipelines
+    {
+        // One variant per OpaquePipelineId: lit and unlit, back-face culled and
+        // double-sided, opaque and alpha-masked.
+        ByClip<kOpaquePipelineCount> Opaque;
+        ByClip<kOverOpaquePipelineCount> Decal;
+        ByClip<kOverOpaquePipelineCount> Blended;
+
+        template <typename BuildFn>
+        [[nodiscard]] bool Ensure(MeshLayer layer, std::size_t inPart, const AttachmentFormatKey& formats,
+                                  BuildFn&& build)
+        {
+            switch (layer)
+            {
+                case MeshLayer::Opaque: return Opaque[inPart].Ensure(formats, build);
+                case MeshLayer::Decal: return Decal[inPart].Ensure(formats, build);
+                case MeshLayer::Blended: return Blended[inPart].Ensure(formats, build);
+            }
+            return false;
+        }
+        [[nodiscard]] VkPipeline Get(MeshLayer layer, std::size_t inPart, OpaquePipelineId id) const
+        {
+            switch (layer)
+            {
+                case MeshLayer::Opaque: return Opaque[inPart].Get(static_cast<std::size_t>(id));
+                case MeshLayer::Decal: return Decal[inPart].Get(OverOpaquePipelineIndex(id));
+                case MeshLayer::Blended: return Blended[inPart].Get(OverOpaquePipelineIndex(id));
+            }
+            return VK_NULL_HANDLE;
+        }
+    };
+    // By light image variant.
+    std::array<LayerPipelines, kLightImageVariantCount> ShadedPipelines;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;
     // Discarding behind a plane needs the fragment code, so without clip distances a
@@ -277,8 +347,7 @@ private:
         ShaderHandle Fragment;
         // Of a shader with a vertex stage of its own.
         std::array<ShaderHandle, kClipVariantCount> Vertex;
-        ByClip<kOpaquePipelineCount> Opaque;
-        ByClip<kTransparentPipelineCount> Transparent;
+        LayerPipelines Pipelines;
         bool Failed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
@@ -302,6 +371,15 @@ private:
     RenderDebugView ActiveDebugView = RenderDebugView::None;
 #endif
     MeshDrawSubmitter Submitter;
-    // The half being recorded.
+    // One per queue of the DrawOpaqueThenDecals being recorded: a queue's decals draw with the block its
+    // opaque items did. Kept so a frame allocates nothing.
+    std::vector<std::optional<VkDeviceSize>> ViewUniformsByQueue;
+    // How those queues' decals follow one another, and what working that out reads; kept for the same reason.
+    std::vector<SortedMeshLayer> DecalsByQueue;
+    std::vector<DecalStretch> DecalStretches;
+    std::vector<uint32_t> DecalsTaken;
+    // Frame scratch those queues' decals leave free, for the blended items drawn after them.
+    ScratchNeed RoomKeptForBlended{};
+    // The DrawOpaqueThenDecals or DrawBlended being recorded.
     DrawStats Stats;
 };

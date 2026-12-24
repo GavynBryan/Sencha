@@ -8,6 +8,7 @@
 #include <assets/texture/TextureFormat.h>
 #include <navigation/NavigationFile.h>
 #include <physics/CollisionFile.h>
+#include <spatial/acoustic/AcousticZoneFile.h>
 #include <world/scene/SmapFormat.h>
 
 #include <cstdint>
@@ -29,6 +30,7 @@ struct DocumentCookFingerprints
     std::uint64_t Direct = 0;
     std::uint64_t Ao = 0;
     std::uint64_t Probe = 0;
+    std::uint64_t Acoustics = 0; // zero when the snapshot has none to bake
     std::uint64_t Document = 0; // the cooked-cache key
 };
 
@@ -43,6 +45,7 @@ struct CookedFormatVersions
     std::uint32_t CollisionBackend = CollisionBackendVersion();
     std::uint32_t Probes = kProbeFormatVersion;
     std::uint32_t Navigation = kNavigationFormatVersion;
+    std::uint32_t Acoustics = kAcousticFormatVersion;
 };
 
 // `reachableHalo` is the neighbor-zone occluder set within probe-ray reach, and

@@ -7,6 +7,7 @@
 #include <core/hash/ContentHash.h>
 #include <core/json/JsonStringify.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <render/SectionsByMaterial.h>
 #include <render/ZoneLightmapComponent.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -32,6 +33,12 @@ namespace
             .AddFloat(std::string(field) + ".z", value.Z);
     }
 
+    void AddQuat(CookFingerprint& fingerprint, std::string_view field, const Quatf& value)
+    {
+        AddVec3(fingerprint, field, Vec3d(value.X, value.Y, value.Z));
+        fingerprint.AddFloat(std::string(field) + ".w", value.W);
+    }
+
     void AddVertex(CookFingerprint& fingerprint, const StaticMeshVertex& vertex)
     {
         AddVec3(fingerprint, "position", vertex.Position);
@@ -53,6 +60,12 @@ namespace
                     std::string(field) + "." + std::to_string(row)
                         + "." + std::to_string(column),
                     value[row][column]);
+    }
+
+    void AddDecalMaterials(CookFingerprint& fingerprint, const std::set<std::string, std::less<>>& materials)
+    {
+        for (const std::string& material : materials)
+            fingerprint.AddString("decal_material", material);
     }
 
     void AddFaces(CookFingerprint& fingerprint, std::span<const CookFace> faces)
@@ -110,12 +123,15 @@ namespace
         for (const LightmapPlacement& placement : placements)
         {
             AddMat4(fingerprint, "to_world", placement.ToWorld);
-            fingerprint.AddBool("casts_into_bake", placement.CastsIntoBake)
-                .AddU64("vertex_count", placement.Geometry.Vertices.size());
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+            const std::uint32_t occluding = placement.OccludingSections;
+            if (occluding != 0 && occluding != kEverySection)
+                fingerprint.AddU32("occluding_sections", occluding);
+            fingerprint.AddBool("casts_into_bake", occluding != 0)
+                .AddU64("vertex_count", placement.Geometry->Vertices.size());
+            for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
                 AddVertex(fingerprint, vertex);
-            fingerprint.AddU64("index_count", placement.Geometry.Indices.size());
-            for (std::uint32_t index : placement.Geometry.Indices)
+            fingerprint.AddU64("index_count", placement.Geometry->Indices.size());
+            for (std::uint32_t index : placement.Geometry->Indices)
                 fingerprint.AddU32("index", index);
         }
         return fingerprint.Value();
@@ -133,6 +149,49 @@ namespace
             AddFaces(fingerprint, surface.Faces);
         }
         return fingerprint.Value();
+    }
+
+    void AddMeshBytes(CookFingerprint& fingerprint, const MeshGeometry& geometry)
+    {
+        fingerprint.AddU64("vertices", HashBytes64(std::as_bytes(std::span(geometry.Vertices))))
+            .AddU64("indices", HashBytes64(std::as_bytes(std::span(geometry.Indices))));
+        for (const StaticMeshSection& section : geometry.Sections)
+            fingerprint.AddU32("index_offset", section.IndexOffset).AddU32("index_count", section.IndexCount);
+    }
+
+    // Nothing for a level without decals, whose cook they leave as it was.
+    void AddPlacedDecals(CookFingerprint& document, const DecalCookInput& input)
+    {
+        if (input.Decals.empty())
+            return;
+        CookFingerprint fingerprint("placed_decals", 1);
+        fingerprint.AddU64("decal_count", input.Decals.size());
+        for (const PlacedDecal& decal : input.Decals)
+        {
+            const DecalPlacement& placement = decal.Placement;
+            const auto onlyOn = std::ranges::find(input.Meshes, placement.OnlyOnMesh,
+                                                  [](const DecalMesh& mesh) { return mesh.Receiver.PlacedMesh; });
+            fingerprint.AddString("material", decal.Material.Path)
+                .AddU32("order", static_cast<std::uint32_t>(placement.Order))
+                .AddU64("only_on", static_cast<std::uint64_t>(onlyOn - input.Meshes.begin()));
+            AddVec3(fingerprint, "center", placement.Box.Center);
+            AddQuat(fingerprint, "rotation", placement.Box.Rotation);
+            AddVec3(fingerprint, "size", placement.Box.Size);
+            fingerprint.AddFloat("largest_facing_angle", placement.Box.LargestFacingAngle);
+        }
+        for (const DecalMesh& mesh : input.Meshes)
+        {
+            fingerprint.AddU32("entity", mesh.SceneEntityIndex)
+                .AddU32("sections", mesh.Receiver.Sections)
+                .AddBool("stands_still", !mesh.Receiver.MovedByPhysics);
+            AddVec3(fingerprint, "position", mesh.Receiver.ToWorld.Position);
+            AddQuat(fingerprint, "rotation", mesh.Receiver.ToWorld.Rotation);
+            AddVec3(fingerprint, "scale", mesh.Receiver.ToWorld.Scale);
+            AddMeshBytes(fingerprint, *mesh.Geometry);
+        }
+        for (const std::string& material : input.BrushMaterialsThatTakeNoDecals)
+            fingerprint.AddString("without_decals", material);
+        document.AddDependency("placed_decals", fingerprint.Value());
     }
 
     void AddApertureFrame(CookFingerprint& fingerprint, std::string_view field,
@@ -235,6 +294,32 @@ namespace
         return fingerprint.Value();
     }
 
+    // The triangles and what they are made of, not the materials they are drawn with.
+    // 0 for a cook that bakes none.
+    std::uint64_t HashAcoustics(const DocumentCookSnapshot& snapshot, std::uint32_t formatVersion)
+    {
+        if (!snapshot.Acoustics.has_value())
+            return 0;
+        const AcousticCookInput& input = *snapshot.Acoustics;
+        const StaticCollisionGeometry& solid = input.Solid;
+        CookFingerprint fingerprint("acoustics", 1);
+        fingerprint.AddU32("sacoustic", formatVersion)
+            .AddFloat("smallest_cell", input.Params.SmallestCell)
+            .AddU32("max_cells", input.Params.MaxCells)
+            .AddU32("max_nodes", input.Params.MaxNodes)
+            .AddU64("positions", HashBytes64(std::as_bytes(std::span(solid.Positions))))
+            .AddU64("indices", HashBytes64(std::as_bytes(std::span(solid.Indices))))
+            .AddU64("triangle_surfaces", HashBytes64(std::as_bytes(std::span(solid.TriangleSurfaces))))
+            .AddU64("neighbour_solids", HashBytes64(std::as_bytes(std::span(input.NeighbourSolids))));
+        AddVec3(fingerprint, "zone_min", input.Zone.Min);
+        AddVec3(fingerprint, "zone_max", input.Zone.Max);
+        for (const std::string& surface : solid.Surfaces)
+            fingerprint.AddString("surface", surface);
+        if (!input.Partings.empty())
+            fingerprint.AddU64("partings", HashBytes64(std::as_bytes(std::span(input.Partings))));
+        return fingerprint.Value();
+    }
+
     std::uint64_t HashFormatVersions(const CookedFormatVersions& formats)
     {
         CookFingerprint fingerprint("format_versions", 1);
@@ -244,7 +329,8 @@ namespace
             .AddU32("scol", formats.Collision)
             .AddU32("scol_backend", formats.CollisionBackend)
             .AddU32("sprobe", formats.Probes)
-            .AddU32("snav", formats.Navigation);
+            .AddU32("snav", formats.Navigation)
+            .AddU32("sacoustic", formats.Acoustics);
         return fingerprint.Value();
     }
 
@@ -309,6 +395,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddU64("reachable_halo_count", reachableHalo.size());
     for (const ProbeHaloZone* zone : reachableHalo)
         occlusionIdentity.AddU64("reachable_halo", zone->ContentHash);
+    AddDecalMaterials(occlusionIdentity, snapshot.BrushFaceDecalMaterialPaths);
     fp.Occlusion = occlusionIdentity.Value();
 
     CookFingerprint directIdentity("direct_lightmap", 1);
@@ -353,7 +440,9 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         probeIdentity.AddDependency("linked_probes", HashLinkedProbes(linkedHalos));
     fp.Probe = probeIdentity.Value();
 
-    CookFingerprint documentFingerprint("document_cook", 14);
+    fp.Acoustics = HashAcoustics(snapshot, formats.Acoustics);
+
+    CookFingerprint documentFingerprint("document_cook", 15);
     documentFingerprint.AddDependency("format_versions", HashFormatVersions(formats))
         .AddDependency("component_schemas", HashComponentSchemas(snapshot, serializers))
         .AddDependency("brush_cells", fp.Brush)
@@ -367,10 +456,12 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // not collide as it is drawn; otherwise brush_cells covers them.
     if (snapshot.Brushes.Collision.has_value())
         documentFingerprint.AddDependency("collision_brushes", HashBrushInputs(*snapshot.Brushes.Collision, cellSize));
+    AddDecalMaterials(documentFingerprint, snapshot.BrushFaceDecalMaterialPaths);
     for (const auto& [material, surface] : snapshot.Surfaces)
         documentFingerprint.AddString("surface_material", material).AddString("surface", surface);
     if (!snapshot.FluidSurfaces.empty())
         documentFingerprint.AddDependency("fluid_surfaces", HashFluidSurfaces(snapshot.FluidSurfaces));
+    AddPlacedDecals(documentFingerprint, snapshot.Decals);
     if (BakesLightmap(snapshot))
     {
         documentFingerprint.AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)
@@ -410,6 +501,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // Navigation links are stripped from the passthrough scene, so they and the
     // settings they cook against fold in separately.
     documentFingerprint.AddDependency("navigation", HashNavigationInputs(snapshot));
+    if (fp.Acoustics != 0)
+        documentFingerprint.AddDependency("acoustics", fp.Acoustics);
     fp.Document = documentFingerprint.Value();
 
     return fp;
@@ -430,5 +523,7 @@ std::uint64_t DocumentCookStepFingerprint(const DocumentCookFingerprints& finger
         return fingerprints.Ao;
     if (stepId == CookStepIds::IrradianceProbes)
         return fingerprints.Probe;
+    if (stepId == CookStepIds::Acoustics)
+        return fingerprints.Acoustics;
     return 0;
 }

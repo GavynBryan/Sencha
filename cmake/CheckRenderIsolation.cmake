@@ -82,6 +82,7 @@ set(RENDER_PASS_DRIVERS
     "/engine/src/render/feature/OutlineRenderFeature.cpp"
     "/engine/src/render/feature/SkinnedPoseRenderFeature.cpp"
     "/engine/src/render/feature/LinkedViewRenderFeature.cpp"
+    "/engine/src/render/feature/ReflectionCaptureFeature.cpp"
     "/engine/src/render/ProbeVolumeSet.cpp"  # publishes probe images into LightBindings
 )
 
@@ -101,6 +102,7 @@ set(RENDER_DRIVER_BACKEND_PAIRS
     "/engine/include/render/feature/ParticleMeshRenderFeature.h=graphics/vulkan/ParticleMeshPass.h"
     "/engine/include/render/feature/LinkedViewRenderFeature.h=graphics/vulkan/LinkedViewRecorder.h"
     "/engine/include/render/feature/LinkedViewCompositeFeature.h=graphics/vulkan/LinkedViewSurfacePass.h"
+    "/engine/include/render/feature/ReflectionCaptureFeature.h=graphics/vulkan/ReflectionCaptureRecorder.h"
 )
 
 set(VIOLATIONS "")
@@ -191,7 +193,7 @@ foreach(file ${RENDER_FILES})
         endforeach()
         if(NOT driver)
             list(APPEND VIOLATIONS
-                "${rel} includes a render/pass/ header but is not a pass driver -- features drive passes; policy does not")
+                "${rel} includes a render/pass/ header but is not a pass driver -- features drive passes, and policy does not")
         endif()
     endif()
 

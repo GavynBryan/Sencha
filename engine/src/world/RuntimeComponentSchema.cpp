@@ -24,6 +24,7 @@
 #include <projectile/ProjectileRegistration.h>
 #include <render/RenderComponentRegistration.h>
 #include <seat/SeatRegistration.h>
+#include <spatial/acoustic/AcousticComponentRegistration.h>
 #include <spatial/sight/SightComponentRegistration.h>
 #include <time/TimeComponentRegistration.h>
 #include <world/ComponentRegistrar.h>
@@ -64,7 +65,8 @@ namespace
         BodyCarryComponents,
         SeatComponents,
         AttachmentComponents,
-        ParticleComponents>;
+        ParticleComponents,
+        AcousticComponents>;
 
     static_assert(EngineComponentSets::Owned,
                   "a component is named by more than one feature's vocabulary");
@@ -125,11 +127,13 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
     RegisterSeatComponents(registrar);
     RegisterAttachmentComponents(registrar);
     RegisterParticleComponents(registrar);
+    RegisterAcousticComponents(registrar);
 }
 
 void RegisterEngineRelocation(World& world)
 {
     RegisterWorldRelocation(world);
+    RegisterGravityFrameRelocation(world);
     RegisterNavigationRelocation(world);
     RegisterPhysicsRelocation(world);
     RegisterMovementRelocation(world);

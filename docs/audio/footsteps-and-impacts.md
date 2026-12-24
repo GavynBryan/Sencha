@@ -54,11 +54,11 @@ body. Both are gameplay tags a project declares, such as `Surface.Metal` and `Su
 }
 ```
 
-In each entry the first row that answers to the surface runs, and no other. If several assets present the cue, each chooses its
-own row. A row answers to its own tag and to the tags under it, so
-`Surface.Metal` also answers for `Surface.Metal.Grate`: put the grate's own row above it. A row with no `surface` answers for
-everything else, and comes last. Without one, a surface no row names is silent. Whatever is in the cue's own `once` runs as
-well, on every surface.
+In each entry the first row that answers to the surface runs, and no other. If several assets present the cue, each
+chooses its own row. A row answers to its own tag and to the tags under it, so `Surface.Metal` also answers for
+`Surface.Metal.Grate`: put the grate's own row above it. A row with no `surface` answers for everything else, and comes
+last. An asset with a row that one above it always answers before is refused. With no such last row, a surface no row names is
+silent. Whatever is in the cue's own `once` runs as well, on every surface.
 
 Give each surface's sound several recordings ([sound-definitions.md](sound-definitions.md)), or every step is the same
 one.
@@ -88,6 +88,9 @@ Steps are counted by distance, so the movement profile must have a `stride_lengt
 A projectile's `impact_cue` and an ability's `cue` at a hit need only their
 `by_surface` rows: the machine presenting one looks for the surface where it happened. A surface that has gone by then, and a character's body, which is made of nothing in particular, are
 answered by the row with no `surface`.
+
+A row can leave a mark as well, a hole in stone and a dent in metal, with `decal.place`
+([decals.md](../renderer/decals.md#marks-from-play)).
 
 ## What is not there yet
 

@@ -15,6 +15,7 @@
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <render/feature/DebugLineRenderFeature.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
@@ -26,6 +27,7 @@
 #include <render/feature/ParticleMeshRenderFeature.h>
 #include <render/feature/ParticleRenderFeature.h>
 #include <render/feature/PostRenderFeature.h>
+#include <render/feature/ReflectionCaptureFeature.h>
 #include <render/feature/ShadowRenderFeature.h>
 #include <render/feature/SkinnedPoseRenderFeature.h>
 #include <render/feature/SkyRenderFeature.h>
@@ -76,6 +78,12 @@ namespace
     [[nodiscard]] std::uint32_t ReadMaxShadowedLightImages(const ConsoleRegistry* console)
     {
         return ReadLightImageCount(console, "render.light_images.max_shadowed", kDefaultShadowedLightImages);
+    }
+
+    [[nodiscard]] std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* console)
+    {
+        const double value = ReadCVarDouble(console, "render.reflections.faces_per_frame", 1.0);
+        return std::isnan(value) ? 1u : static_cast<std::uint32_t>(std::clamp(value, 0.0, double{ kReflectionCubeFaces }));
     }
 
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
@@ -131,7 +139,8 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     if (Meshes == nullptr || Materials == nullptr)
         return false;
 
-    Swapchain = &graphics.Frames.PrimarySwapchain();
+    Frames = &graphics.Frames;
+    MarkBuffers = DecalMarkBuffers(GpuBuffers(&graphics.Buffers));
 
     // Declared edges, not call order. Each one is a real constraint that used
     // to live in a comment above the call that happened to satisfy it:
@@ -166,6 +175,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     static constexpr std::array<std::string_view, 5> kMeshDeps{ kShadow, kSky, kParticleMeshes, kLinkedViewSurfaces,
                                                                  kFluidRipples };
     static constexpr std::array<std::string_view, 3> kLinkedViewDeps{ kShadow, kFluidRipples, "runtime_mesh" };
+    static constexpr std::string_view kLinkedViewScenes = "runtime_linked_views";
     static constexpr std::string_view kOutput = "runtime_output";
     static constexpr std::array<std::string_view, 2> kDebugLineDeps{ kMesh, kOutput };
 
@@ -178,7 +188,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     RenderViewFrame& main = MainView();
     MeshRenderFeature* mesh = graphics.MainRenderer.StageFeature(
         std::make_unique<MeshRenderFeature>(
-            main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes, &Ripples),
+            main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes, &Ripples, &MarkBuffers),
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
     static constexpr std::string_view kBlendedMeshes = "runtime_blended_meshes";
@@ -258,7 +268,14 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         FeatureRegistration{ .Id = kLinkedViewSurfaces, .DependsOn = kLinkedViewSurfaceDeps });
     LinkedViewRenderFeature* linkedViews = graphics.MainRenderer.StageFeature(
         std::make_unique<LinkedViewRenderFeature>(LinkedViews, Views),
-        FeatureRegistration{ .Id = "runtime_linked_views", .DependsOn = kLinkedViewDeps });
+        FeatureRegistration{ .Id = kLinkedViewScenes, .DependsOn = kLinkedViewDeps });
+
+    // Optional work, so after every view that takes frame scratch before the scene.
+    static constexpr std::array<std::string_view, 2> kReflectionDeps{ kShadow, kLinkedViewScenes };
+    ReflectionCaptureFeature* reflections = graphics.MainRenderer.StageFeature(
+        std::make_unique<ReflectionCaptureFeature>(Reflections, main, bindings),
+        FeatureRegistration{ .Id = "runtime_reflections", .DependsOn = kReflectionDeps });
+    reflections->SetContent({ sky, mesh });
 
     // The pointers are only compared until the commit succeeds.
     const std::pair<const IRenderFeature*, ISceneViewContent*> content[] = {
@@ -356,12 +373,47 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleCollisions = update.Collisions;
     stats.ParticleContactEffects = update.ContactEffects;
     stats.ParticleContactEffectsRefused = update.RefusedContactEffects;
+    stats.ParticleContactMarks = update.ContactMarks;
+    stats.ParticleContactMarksRefused = update.RefusedContactMarks;
     stats.ParticleEffectsPaused = update.EffectsPaused;
     stats.ParticleEffectsFar = update.EffectsFar;
     const ParticleRenderFrame& particles = MainView().Particles;
     stats.ParticleEmittersCulled = particles.EmittersCulled;
     stats.ParticlesVisible = particles.ParticlesVisible;
     stats.ParticleMeshesVisible = particles.MeshParticlesVisible;
+}
+
+RenderExtractCaches DefaultRenderPipeline::ExtractCachesFor(const World& world) const
+{
+    return { *Meshes,       *Materials, *MaterialSets, Textures,
+             SkinnedMeshes, Skeletons,  world.TryGetResource<DecalMarks>() };
+}
+
+void DefaultRenderPipeline::UpdateDecalMarks(World& world, double seconds, CpuScopeTimings* scopes)
+{
+    DecalMarks* marks = world.TryGetResource<DecalMarks>();
+    if (marks == nullptr)
+        return;
+    {
+        CpuScopeTimer timer(scopes, CpuScope::DecalMarks);
+        marks->Update({ .Entities = world,
+                        .Meshes = *Meshes,
+                        .Materials = *Materials,
+                        .MaterialSets = *MaterialSets,
+                        .SkinnedMeshes = SkinnedMeshes,
+                        .Skeletons = Skeletons,
+                        .Straddling = Straddling.Entries() },
+                      seconds, Frames->GetRetirement());
+        MarkBuffers.EnsureSlots(marks->SlotCount());
+        MarkBuffers.Write(marks->NewPieces());
+    }
+    const DecalMarkStats& update = marks->LastUpdate();
+    MarkReport.Note(update, Log);
+    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
+        return;
+    Instrumentation->Stats->DecalMarkPieces = marks->LivingPieces();
+    Instrumentation->Stats->DecalMarksWaiting = update.Waiting;
+    Instrumentation->Stats->DecalMarksRefused = update.RefusedWaiting + update.RefusedDetailed;
 }
 
 void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const StoragePartitionSet& visible,
@@ -383,7 +435,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
                 .Entities = world,
                 .Active = active,
                 .Waiting = waiting,
-                .Caches = RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes, Skeletons },
+                .Caches = ExtractCachesFor(world),
                 .InterpolationAlpha = interpolationAlpha,
                 .Extent = extent,
                 .Settings = ReadLinkedViewSettings(Console),
@@ -454,10 +506,49 @@ void DefaultRenderPipeline::ReportLightImageShadows(const LightImageShadowReport
                   report.Ended->Periods, report.Ended->Failures);
 }
 
+void DefaultRenderPipeline::ExtractReflections(const World& world, const StoragePartitionSet& visible, float seconds)
+{
+    RenderViewFrame& main = MainView();
+    ReflectionExtraction.Extract(
+        ReflectionCaptureInputs{
+            .Entities = world,
+            .Visible = visible,
+            .Caches = RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures },
+            .Main = main,
+            .Shadows = Residency,
+            .Probes = &ProbeVolumes,
+            .FacesPerFrame = ReadReflectionFacesPerFrame(Console),
+            .Seconds = seconds,
+        },
+        Reflections);
+
+    ReflectionExtraction.AppendPictured(visible, Reflections.Schedule, main.Lights);
+    const std::span<RenderViewFrame> linked = Views.Linked();
+    for (std::size_t slot = 0; slot < linked.size(); ++slot)
+        ReflectionExtraction.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule, linked[slot].Lights);
+
+    ReportVolumesWithoutCube(Reflections.Schedule.VolumesWithoutSlot());
+}
+
+void DefaultRenderPipeline::ReportVolumesWithoutCube(std::uint32_t volumes)
+{
+    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
+        Instrumentation->Stats->ReflectionVolumesWithoutCube = volumes;
+    const RepeatedFailureLog::Report report = VolumesWithoutCubeLog.EndPeriod(volumes);
+    if (Log == nullptr)
+        return;
+    if (report.Started)
+        Log->Warn("Reflection volumes without a picture: {} past the {} nearest the camera; counting until none are",
+                  volumes, kMaxReflectionCubes);
+    if (report.Ended.has_value())
+        Log->Info("Every reflection volume has a picture again after {} frames", report.Ended->Periods);
+}
+
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
     Views.Reset();
     LinkedViews.BeginFrame();
+    Reflections.BeginFrame();
     Ripples.Clear();
     if (SkinnedPoses != nullptr)
         SkinnedPoses->Reset();
@@ -475,9 +566,9 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     if (Meshes == nullptr || Materials == nullptr || MaterialSets == nullptr)
         return;
 
-    if (Swapchain == nullptr)
+    if (Frames == nullptr)
         return;
-    const VkExtent2D swapchainExtent = Swapchain->GetExtent();
+    const VkExtent2D swapchainExtent = Frames->PrimarySwapchain().GetExtent();
     const RenderExtent extent{ swapchainExtent.width, swapchainExtent.height };
 
     World& world = ctx.Entities;
@@ -499,12 +590,13 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::Extraction);
-        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, *Meshes, SkinnedMeshes, ctx.Presentation.Alpha);
-        Extraction.ExtractQueue(world, ctx.Partitions,
-                                RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes,
-                                                     Skeletons },
-                                ctx.Presentation.Alpha, main, SkinnedPoses.get(),
-                                Outlines.IsEmpty() ? nullptr : &Outlines, &Straddling);
+        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, ExtractCachesFor(world), ctx.Presentation.Alpha);
+    }
+    UpdateDecalMarks(world, ctx.Presentation.SimulationSeconds, scopes);
+    {
+        CpuScopeTimer timer(scopes, CpuScope::Extraction);
+        Extraction.ExtractQueue(world, ctx.Partitions, ExtractCachesFor(world), ctx.Presentation.Alpha, main,
+                                SkinnedPoses.get(), Outlines.IsEmpty() ? nullptr : &Outlines, &Straddling);
         Outlines.Finish(main.Camera.ViewProjection);
     }
 
@@ -554,6 +646,11 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowResidency);
         AssignShadowSlots();
+    }
+
+    {
+        CpuScopeTimer timer(scopes, CpuScope::ReflectionExtraction);
+        ExtractReflections(world, ctx.Partitions, ctx.Runtime.GetCurrentFrame().WallTime.UnscaledDt);
     }
 
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)

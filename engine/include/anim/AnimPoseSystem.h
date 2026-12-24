@@ -2,7 +2,7 @@
 
 #include <anim/AnimClock.h>
 #include <anim/AnimContentState.h>
-#include <anim/AnimPoseEvaluation.h>
+#include <anim/AnimPoseJobs.h>
 #include <anim/AnimPoseState.h>
 #include <anim/AnimRig.h>
 #include <ecs/Query.h>
@@ -16,37 +16,25 @@ class StoragePartitionSet;
 class World;
 struct PostFixedContext;
 
-// Runs after movement in a World that presents a pose. Slots are assigned on the
-// owner thread; evaluation then runs per entity across jobs, or inline in entity
-// order without workers, which is the reference the parallel path must match.
+// Runs after movement on every machine and makes the pose the simulation reads, for
+// each entity composed to carry one. Whatever changes that pose registers after this
+// system and before AnimPresentationPoseSystem (docs/gameplay/animation.md, "Pose").
 class AnimPoseSystem
 {
 public:
-    explicit AnimPoseSystem(JobSystem* jobs = nullptr);
-    ~AnimPoseSystem();
-
-    AnimPoseSystem(const AnimPoseSystem&) = delete;
-    AnimPoseSystem& operator=(const AnimPoseSystem&) = delete;
+    explicit AnimPoseSystem(JobSystem* jobs = nullptr) : Evaluation(jobs) {}
 
     void PostFixed(PostFixedContext& ctx);
+    // Outside a schedule: tests.
     void Pose(World& world, AnimTick now, double tickSeconds);
 
-    [[nodiscard]] std::size_t Posed() const { return Items.size(); }
+    [[nodiscard]] std::size_t Posed() const { return Inputs.size(); }
 
 private:
     void PoseImpl(World& world, const StoragePartitionSet* partitions, const AnimClock& clock, double tickSeconds);
 
-    struct Item
-    {
-        AnimPoseInput Input;
-        // Resolved to Input.Slot after every slot is assigned, since assigning moves slots.
-        std::uint32_t SlotHandle = 0;
-        EntityId Owner;
-    };
-
-    JobSystem* Jobs = nullptr;
     const World* LastWorld = nullptr;
     std::optional<Query<Read<AnimRig>, Read<AnimContentState>, Write<AnimPoseState>>> Posing;
-    std::vector<Item> Items;
-    std::vector<AnimPoseScratch> Scratch;
+    std::vector<AnimPoseInput> Inputs;
+    AnimPoseJobs Evaluation;
 };

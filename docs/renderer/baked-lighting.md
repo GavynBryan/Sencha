@@ -116,22 +116,35 @@ baked; the runtime ignores it and the editor overlay tints with it.
 `ProbeVolumeSet` (`engine/src/render/ProbeVolumeSet.cpp`) creates three RGBA16F
 3D images per volume, uploads the planes verbatim, and points a set 2 binding 2
 slot triple at them. Slots are assigned at load and stay stable until the owning
-zone releases them. Volumes past `kMaxActiveProbeVolumes = 8` are denied with a
-warning and render with the hemispheric fallback.
+zone releases them.
 
-Lifetime is tied to the registry, not to any host hook: `AttachZoneProbes`
-installs a `ZoneProbeResidency` resource whose destructor calls `ReleaseZone`.
-Zone destruction (streaming unload or shutdown) therefore releases the volumes
-automatically. Image destruction defers through the deletion queue, and
-registries die before graphics services.
+There are `kMaxActiveProbeVolumes = 8` slots. A volume that finds them all taken
+waits, in memory, and renders with the hemispheric fallback until a slot is
+reclaimed. A slot is reclaimed once the
+frames that named it have retired, so a level loaded again as it is unloaded waits a
+few frames for its own slots, and a zone that arrives before its neighbour leaves
+takes that neighbour's. Nothing resident is evicted for a waiting volume. The log
+warns when more wait than there are slots being reclaimed.
 
-Threading: `AddZoneVolumes` and `ReleaseZone` run on the owner thread at the
-async drain point; extraction runs on the same thread later in the same frame.
+Volumes are held per storage partition. A `PartitionProbeResidency` calls
+`ReleasePartition` when it goes. `AttachZoneProbes` puts one in the zone's resources, so
+a zone that streams out releases its volumes with no hook in the game. `LoadedLevel`
+holds one for a world scene, whose volumes are in the persistent partition: they are
+there as long as the world is, and take their share of the eight for all of it.
+An engine without graphics never reads the probe files.
+
+Threading: `AddVolumes` and `ReleasePartition` run on the owner thread at the
+async drain point; extraction, and then `BeginFrame`, which reclaims slots and uploads
+the waiting volumes, run on the same thread later in the same frame.
 There is no concurrent access. Binding 2 is `UPDATE_AFTER_BIND` precisely so a
 slot swap is legal while frames holding the set are still in flight.
 
-`AppendActive` copies the resident headers of every listed registry into
-`RenderLightSet::ProbeVolumes` each frame, bounded by the light set's own cap.
+`AppendActive` copies the resident headers of every listed partition into
+`RenderLightSet::ProbeVolumes` for each view, in order of precedence
+(`VolumePrecedence`): highest priority, then smallest world volume, then lowest
+cook-order index. Volumes equal in all three, which only different scenes can
+hold, keep the order they were loaded in. A shader takes the first volume that
+covers a point.
 
 ### GPU header
 
@@ -140,23 +153,21 @@ slot swap is legal while frames holding the set are still in flight.
 | Field | Contents |
 |---|---|
 | `ScaleChannelBase` | xyz world-to-uvw scale, w the first binding-2 array element for this volume (`slot * 3`) |
-| `BiasPriority` | xyz world-to-uvw bias, w the authored priority |
-| `UvwMinVolume` | xyz where coverage begins: the first texel centre less the edge margin; w the world volume |
-| `UvwMaxStableIndex` | xyz where coverage ends: the last texel centre plus the edge margin; w the cook-order stable index |
+| `Bias` | xyz world-to-uvw bias |
+| `UvwMin` | xyz where coverage begins: the first texel centre less the edge margin |
+| `UvwMax` | xyz where coverage ends: the last texel centre plus the edge margin |
 
 ### Sampling
 
 `engine/shaders/probe_sampling.glsli`:
 
 ```glsl
-for each resident volume:
-    uvw = worldPos * ScaleChannelBase.xyz + BiasPriority.xyz
-    skip if uvw outside [UvwMin, UvwMax]
-    keep the best by: highest priority, then smallest world volume,
-                      then lowest stable index
-if none covered: return the caller's hemispheric ambient
+for each of the view's volumes:
+    uvw = worldPos * ScaleChannelBase.xyz + Bias.xyz
+    stop if uvw is inside [UvwMin, UvwMax]
+if none covers: return the caller's hemispheric ambient
 
-base  = uint(best.ScaleChannelBase.w)
+base  = uint(covering.ScaleChannelBase.w)
 shR/G/B = texture(ProbeVolumes[nonuniformEXT(base + 0/1/2)], uvw)
 eval  = vec4(normal * PROBE_SH_C1, PROBE_SH_C0)
 return max(vec3(dot(shR, eval), dot(shG, eval), dot(shB, eval)), vec3(0))
@@ -164,9 +175,9 @@ return max(vec3(dot(shR, eval), dot(shG, eval), dot(shB, eval)), vec3(0))
 
 Points worth knowing:
 
-- The precedence chain is total and stable, so the winning volume cannot flicker
+- The order of precedence is the same every frame, so the winning volume cannot flicker
   between frames or reloads.
-- A volume covers its lattice and `kProbeVolumeEdgeMargin` (1 cm) past it. A volume is
+- A volume covers its lattice and `kVolumeEdgeMargin` (1 cm) past it. A volume is
   usually fitted to a room, so walls, floors and ceilings lie exactly on its edge, and
   rounding in a pixel's position would otherwise put neighbouring pixels on either side
   of it and speckle the surface. That error is about 1 mm at 4 km from the origin and
@@ -244,7 +255,7 @@ frames, after link validation, by `BuildLinkedBakeHalo`:
 | `FurtherApertures` | the destination apertures of the source zone's own linked halos inside `ProbeReach` |
 
 The source triangles are a separate domain (`LinkedBakeDomain`, its own
-`BakeBvh`). They are never merged into the destination's occluders: carried
+`TriangleBvh`). They are never merged into the destination's occluders: carried
 into destination space they would sit behind the wall, and a path that never
 crossed the rectangle could hit them.
 
@@ -300,7 +311,7 @@ layer order, so the serial and job paths stay bit-identical.
 metres. Geometry covers an aperture when it lies on the destination side within
 `Cover` past the crossing, or on the source side no more than about 1e-4 m
 behind the plane: the source query starts `Cover` behind the plane, and
-`BakeBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
+`TriangleBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
 absolute, both lose meaning at kilometre-scale coordinates, where float
 spacing approaches them, and on paths grazing the plane.
 

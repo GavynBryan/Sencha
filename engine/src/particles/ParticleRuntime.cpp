@@ -8,6 +8,7 @@
 #include <particles/ParticleMotion.h>
 #include <particles/ParticleSampling.h>
 #include <jobs/JobSystem.h>
+#include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsQueries.h>
@@ -45,12 +46,6 @@ ParticleUnseenPolicy UnseenPolicyOf(ParticleInstanceKind kind, ParticleUnseenPol
         return authored;
     return kind == ParticleInstanceKind::Placed && !moving ? ParticleUnseenPolicy::Pause
                                                            : ParticleUnseenPolicy::Simulate;
-}
-
-inline Aabb3d Grown(const Aabb3d& box, float by)
-{
-    const Vec3d margin(by, by, by);
-    return Aabb3d(box.Min - margin, box.Max + margin);
 }
 
 Aabb3d BoxAround(const Vec3d& a, const Vec3d& b)
@@ -142,6 +137,8 @@ void ParticleRuntime::Advance(DataAssetCache& effects, double seconds, const Par
     FindApertures(environment, step, elapsed);
     PlanCollisionRays(environment);
     ContactEffectsLeft = ContactEffectRoom();
+    ContactMarksLeft = Settings.MaxContactMarks;
+    MarksToLeave.clear();
     MoveAhead(step, elapsed, environment);
     StepInstances(step, elapsed, environment);
 
@@ -370,6 +367,7 @@ void ParticleRuntime::Clear()
         (void)Destroy(handle);
     Retiring.clear();
     Requests.clear();
+    MarksToLeave.clear();
 }
 
 std::size_t ParticleRuntime::ActiveEmitters() const
@@ -399,7 +397,7 @@ void ParticleRuntime::Refresh(DataAssetCache& effects)
         {
             slot.Effect = std::move(reloaded);
             slot.Serial = NextEffectSerial++;
-            ResolveContactEffects(effects, slot);
+            ResolveContactAssets(effects, slot);
         }
         Retiring.clear();
         Instances.ForEach([&](ParticleEffectHandle handle, ParticleEffectInstance& instance) {
@@ -477,7 +475,7 @@ bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const Pa
         const ParticleEmitterState& state = instance.Emitters[emitter];
         const float travel = ParticleTravelBound(definition, environment.Gravity, environment.Wind);
         const Aabb3d drawn = ParticleDrawnBounds(definition, state, local ? &instance.Frame : nullptr);
-        if (drawn.IsValid() && viewer.View.IntersectsAabb(Grown(drawn, travel)))
+        if (drawn.IsValid() && viewer.View.IntersectsAabb(GrownBy(drawn, travel)))
             return true;
         if (instance.Emission != ParticleEmission::Playing || EmissionDone(definition, state, instance))
             continue;
@@ -487,7 +485,7 @@ bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const Pa
         Aabb3d spawns = Aabb3d::Empty();
         spawns.ExpandToInclude(instance.Frame.Origin);
         spawns.ExpandToInclude(jumps ? instance.Frame.Origin : instance.StepFrom);
-        if (viewer.View.IntersectsAabb(Grown(spawns, travel + definition.MaxReach)))
+        if (viewer.View.IntersectsAabb(GrownBy(spawns, travel + definition.MaxReach)))
             return true;
     }
     if (!linkedLive)
@@ -497,7 +495,7 @@ bool ParticleRuntime::MayBeSeen(const ParticleEffectInstance& instance, const Pa
         const ParticleEmitterDefinition& definition = effect.Emitters[state.Emitter];
         const Aabb3d drawn = ParticleDrawnBounds(definition, state.State, nullptr);
         const float travel = ParticleTravelBound(definition, environment.Gravity, environment.Wind);
-        if (drawn.IsValid() && viewer.View.IntersectsAabb(Grown(drawn, travel)))
+        if (drawn.IsValid() && viewer.View.IntersectsAabb(GrownBy(drawn, travel)))
             return true;
     }
     return false;
@@ -535,25 +533,25 @@ std::uint32_t ParticleRuntime::BindEffect(DataAssetCache& effects, DataAssetHand
     slot.Version = effects.GetReloadVersion(asset);
     slot.Users = 0;
     slot.Serial = NextEffectSerial++;
-    ResolveContactEffects(effects, slot);
+    ResolveContactAssets(effects, slot);
     EffectsByAsset.emplace(asset.ToToken(), index);
     return index;
 }
 
-void ParticleRuntime::ResolveContactEffects(DataAssetCache& effects, EffectSlot& slot) const
+void ParticleRuntime::ResolveContactAssets(DataAssetCache& effects, EffectSlot& slot) const
 {
-    slot.ContactEffects.fill({});
+    slot.ContactEffectAssets.fill({});
+    slot.ContactMarkAssets.fill({});
     const std::size_t emitters = std::min(slot.Effect->Emitters.size(), kMaxParticleEmitters);
     for (std::size_t emitter = 0; emitter < emitters; ++emitter)
     {
-        const std::string& path = slot.Effect->Emitters[emitter].Collision.ContactEffect;
-        if (path.empty())
-            continue;
-        const DataAssetHandle handle = effects.Find(path);
+        const ParticleCollisionDefinition& collision = slot.Effect->Emitters[emitter].Collision;
+        slot.ContactMarkAssets[emitter] = effects.Find(collision.ContactMark);
+        const DataAssetHandle handle = effects.Find(collision.ContactEffect);
         const ParticleEffect* played = effects.TryGet<ParticleEffect>(handle, kParticleEffectType);
         // A contact effect ends by itself, as anything vfx.emit plays must.
         if (played != nullptr && !played->Endless)
-            slot.ContactEffects[emitter] = handle;
+            slot.ContactEffectAssets[emitter] = handle;
     }
 }
 
@@ -584,7 +582,8 @@ std::uint32_t ParticleRuntime::ContactEffectRoom() const
     const std::size_t used = Instances.Size() + Requests.size();
     if (Pool.FreeBlocks() < Pool.BlockCount() / 4 || used + reserved >= Bounds.Effects)
         return 0;
-    return static_cast<std::uint32_t>(std::min<std::size_t>(Settings.MaxContactEffects, Bounds.Effects - reserved - used));
+    return static_cast<std::uint32_t>(std::min<std::size_t>(
+        { Settings.MaxContactEffects, Bounds.Effects - reserved - used, Bounds.SpawnRequests - Requests.size() }));
 }
 
 std::uint32_t ParticleRuntime::RaysHeldFor(const ParticleEffectInstance& instance,
@@ -860,7 +859,7 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
             if (Enters(kParticleLinkEntry, link, side))
             {
                 const ApertureFrame& frame = side == DockSide::A ? link.FrameA : link.FrameB;
-                Apertures.push_back({ .Frame = &frame, .Bounds = Grown(ApertureBounds(frame), kBoundsMargin) });
+                Apertures.push_back({ .Frame = &frame, .Bounds = GrownBy(ApertureBounds(frame), kBoundsMargin) });
             }
     Instances.ForEach([&](ParticleEffectHandle, ParticleEffectInstance& instance) {
         if (instance.Activity != ParticleActivity::Stepping || instance.Space != ParticleSimulationSpace::World)
@@ -882,7 +881,7 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
             float fastest = state.Count > 0 ? state.FastestSquared : 0.0f;
             if (spawns)
             {
-                const Aabb3d spawned = Grown(spawnPath, definition.Shape == ParticleSpawnShape::Sphere ? definition.Radius : 0.0f);
+                const Aabb3d spawned = GrownBy(spawnPath, definition.Shape == ParticleSpawnShape::Sphere ? definition.Radius : 0.0f);
                 reached = state.Count > 0 ? reached.ExpandedToInclude(spawned) : spawned;
                 fastest = std::max(fastest, FastestSpawnSquared(definition, motion));
             }
@@ -890,7 +889,7 @@ void ParticleRuntime::FindApertures(const ParticleEnvironment& environment, doub
             state.MeetsAperture = false;
             if (!reached.IsValid())
                 return;
-            const Aabb3d swept = Grown(reached, ParticleStepReach(definition, std::sqrt(fastest), environment.Gravity,
+            const Aabb3d swept = GrownBy(reached, ParticleStepReach(definition, std::sqrt(fastest), environment.Gravity,
                                                                   environment.Wind, step)
                                                     + definition.MaxReach);
             for (const NearbyAperture& aperture : Apertures)

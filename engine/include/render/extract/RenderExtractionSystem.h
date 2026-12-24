@@ -1,17 +1,18 @@
 #pragma once
 
-#include <anim/AnimPosePool.h>
-#include <ecs/Query.h>
+#include <ecs/CachedQuery.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <render/extract/Camera.h>
 #include <render/MaterialCache.h>
+#include <render/MeshDrawInstance.h>
 #include <render/MaterialSetCache.h>
 #include <render/RenderQueue.h>
 #include <anim/SkeletonCache.h>
 #include <render/SkinnedPoseFrameData.h>
 #include <render/outline/OutlineFrame.h>
 #include <render/StaticMeshComponent.h>
+#include <render/extract/SkinnedMeshPose.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/TextureHandle.h>
 #include <render/static_mesh/StaticMeshCache.h>
@@ -26,10 +27,12 @@
 #include <utility>
 #include <vector>
 
+class DecalMarks;
 class Logger;
 class StraddlingMeshTable;
 class TextureCache;
 struct MeshOverrides;
+struct PresentedWith;
 
 // One resident zone's baked-lighting atlas and the AO plane sharing its layout,
 // keyed by the storage partition whose meshes it applies to. A zone that baked
@@ -79,18 +82,6 @@ void BuildZoneLightmapTable(
     std::span<const ZoneLightmapIndices> table,
     StoragePartitionId partition);
 
-enum class SkinnedPoseMatch : std::uint8_t
-{
-    // No pose yet, or no rig: the mesh draws at bind.
-    Unposed,
-    Posed,
-    // The rig poses a skeleton the mesh does not skin; the mesh draws at bind.
-    OtherSkeleton,
-};
-
-[[nodiscard]] SkinnedPoseMatch MatchSkinnedPose(const AnimPosePool::Slot* pose, SkeletonHandle meshSkeleton,
-                                                std::size_t meshJoints);
-
 // The read-only caches one extraction resolves against. `Textures` stays
 // optional: without it, items carry no lightmap. Holds references into the
 // caller's frame and owns nothing, so constructing one allocates nothing.
@@ -106,6 +97,8 @@ struct RenderExtractCaches
     // Optional: what a rig's pose is palettized against. Without it, skinned
     // instances stay at bind (identity palette), which is the rest-pose draw.
     const SkeletonCache* Skeletons = nullptr;
+    // Optional: what play has left on static meshes, drawn with them.
+    const DecalMarks* Marks = nullptr;
 };
 
 // Emits one RenderQueueItem per enabled mesh section of every entity standing in
@@ -138,18 +131,9 @@ public:
         OutlineFrame* outlines = nullptr,
         const StraddlingMeshTable* straddling = nullptr);
 
-    // Same extraction with the caches spelled out. Retained for callers built
-    // against the older signature; forwards to the bundled form.
-    void Extract(
-        const World& world,
-        const StoragePartitionSet& partitions,
-        const StaticMeshCache& meshes,
-        const MaterialCache& materials,
-        const MaterialSetCache& materialSets,
-        const CameraRenderData& camera,
-        RenderQueue& queue,
-        const TextureCache* textures = nullptr,
-        double interpolationAlpha = 1.0);
+    // Only what baked lighting also counts on: still meshes that neither follow a viewer nor cross a link.
+    void ExtractStill(const World& world, const StoragePartitionSet& partitions, const RenderExtractCaches& caches,
+                      const CameraRenderData& camera, RenderQueue& queue);
 
 private:
     struct ViewTarget
@@ -178,6 +162,19 @@ private:
         }
     };
 
+    // What a chunk holds of its rows' meshes.
+    template <typename Renderer>
+    struct MeshColumns
+    {
+        std::span<const Renderer> Meshes;
+        std::span<const MeshOverrides> Overrides;
+        std::span<const PresentedWith> Roots;
+
+        template <typename ChunkView>
+        [[nodiscard]] static MeshColumns Of(ChunkView& view);
+        [[nodiscard]] MeshRow<Renderer> Row(EntityId entity, std::uint32_t row) const;
+    };
+
     // An entity's pose slot, registered by the first of its draws in a view that
     // survives the cull and shared by the rest.
     struct PoseRegistration
@@ -190,9 +187,9 @@ private:
     // retained members below; none holds state of its own.
     void ResolveLightmaps(const World& world, const StoragePartitionSet& partitions,
                           const TextureCache* textures);
-    void EnsureQueries(const World& world, bool skinnedRegistered);
-    void EmitStaticMeshes(const StoragePartitionSet& partitions, const ViewTarget& target,
+    void EmitStaticMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
                           double interpolationAlpha);
+    void EmitStillMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target);
     void EmitSkinnedMeshes(const World& world, const StoragePartitionSet& partitions, const ViewTarget& target,
                            double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
     void EmitDisplacedMeshes(const World& world, const ViewTarget& target, double interpolationAlpha,
@@ -201,10 +198,12 @@ private:
                               const StraddlingMeshTable& straddling, const ViewTarget& target,
                               double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
 
-    // `poseAt` is called once, after everything that can drop the row has.
-    template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
-    static void EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt, const ViewTarget& target,
-                         const std::optional<Plane>& clipPlane, Configure&& configure, Outline&& outline);
+    // `poseAt` is called once, after everything cheaper that can drop the row has, and
+    // `boundsInView` answers the placed mesh's world bounds, or nothing out of view. None when the row drew nothing.
+    template <typename Renderer, typename Cache, typename PoseAt, typename BoundsInView, typename Configure>
+    static std::optional<MeshDrawInstance> EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt,
+                                                    BoundsInView&& boundsInView, const ViewTarget& target,
+                                                    const std::optional<Plane>& clipPlane, Configure&& configure);
     template <typename PoseAt>
     static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt, ZoneLightmapIndices lightmap,
                                const ViewTarget& target, const std::optional<Plane>& clipPlane = std::nullopt);
@@ -216,25 +215,19 @@ private:
     // from last tick's to this one's), else bind identity. Returns UINT32_MAX
     // when the mesh carries no skinning data.
     [[nodiscard]] std::uint32_t RegisterSkinnedPose(
-        const World& world, const RenderExtractCaches& caches,
+        const RenderExtractCaches& caches, const SkinnedMeshPose& pose,
         const SkinnedMeshComponent& renderer, EntityId entity, double poseAlpha,
         SkinnedPoseFrameData& skinnedPoses);
 
     Logger* Log = nullptr;
     std::unordered_set<EntityId, EntityIdHash> WarnedOtherSkeleton;
-    const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>,
-                        Read<StaticMeshComponent>,
-                        Without<WorldTransformHistory>>> CachedQuery;
-    std::optional<Query<Read<WorldTransformHistory>,
-                        Read<StaticMeshComponent>>> CachedInterpolatedQuery;
+    // Whether an entity keeps a pose history is a property of its archetype, so each kind of mesh takes two queries.
+    CachedQuery<Query<Read<WorldTransform>, Read<StaticMeshComponent>, Without<WorldTransformHistory>>> StaticMeshes;
+    CachedQuery<Query<Read<WorldTransformHistory>, Read<StaticMeshComponent>>> InterpolatedStaticMeshes;
+    CachedQuery<Query<Read<WorldTransform>, Read<SkinnedMeshComponent>, Without<WorldTransformHistory>>> SkinnedMeshes;
+    CachedQuery<Query<Read<WorldTransformHistory>, Read<SkinnedMeshComponent>>> InterpolatedSkinnedMeshes;
     // Scratch for one instance's palette, reused across instances and frames.
     std::vector<Mat4> PaletteScratch;
-    std::optional<Query<Read<WorldTransform>,
-                        Read<SkinnedMeshComponent>,
-                        Without<WorldTransformHistory>>> CachedSkinnedQuery;
-    std::optional<Query<Read<WorldTransformHistory>,
-                        Read<SkinnedMeshComponent>>> CachedSkinnedInterpolatedQuery;
     // Retained across frames so a steady-state extract allocates nothing; both
     // are rebuilt from scratch each call.
     std::vector<ZoneLightmapBinding> LightmapBindings;

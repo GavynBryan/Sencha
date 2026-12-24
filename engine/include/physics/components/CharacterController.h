@@ -49,6 +49,14 @@ CharacterController
     SENCHA_TOOLTIP("Gap kept between the capsule and what it touches.")
     float SkinWidth = 0.02f;
 
+    SENCHA_FIELD("mass")
+    SENCHA_TOOLTIP("Kilograms. The heavier the body, the less what strikes it moves it.")
+    float Mass = 70.0f;
+
+    SENCHA_FIELD("push_strength")
+    SENCHA_TOOLTIP("The most the body pushes what it walks into with, in newtons.")
+    float PushStrength = 100.0f;
+
     SENCHA_FIELD("profile")
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("What the body is and what it meets. None is Character.")

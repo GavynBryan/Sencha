@@ -69,6 +69,12 @@ One component, two presentations, chosen by what the entity is:
   viewport marks. **Add Behavior** offers every declared event except the
   sensor events.
 
+A trigger that is only for some, such as a plate that counts enemies, also gets
+**Add Component → SensorFilter**: *Only* and *Except* each take a gameplay tag,
+and what they keep out neither enters nor exits. Use it rather than a condition
+when an On Exit has to undo an On Enter, since an occupant destroyed inside no
+longer meets any condition (`docs/physics/sensor-overlaps.md`).
+
 Each binding is a card: what it **Answers**, **Starts enabled**, **Once**,
 **Cooldown** and what the cooldown applies to (the binding, or each
 instigator), then **Only when** -- conditions, all of which must hold -- and
@@ -194,7 +200,7 @@ entity.
 |---|---|
 | eligible | admits occurrences |
 | disabled | admits nothing until `responses.enable`; authored or set by `responses.disable` |
-| cooling | admits nothing from the binding's cooldown, or from that instigator's |
+| cooling | admits nothing from the binding's cooldown, or from that instigator's; all that name no instigator count as one |
 | consumed | a once-binding whose conditions held; admits nothing again |
 
 A response is gated twice: at admission, and again when it runs, against the
@@ -231,7 +237,7 @@ authority-only and refuse on a client.
 
 **A sound, shake or effect a response starts is presented once on every machine.**
 When a response runs an instant cosmetic verb (`audio.play`, `camera.shake`,
-`vfx.emit`), the hosting machine presents it and sends the verb with its final
+`vfx.emit`, `decal.place`), the hosting machine presents it and sends the verb with its final
 arguments to every connected player, whose machine runs the same verb. Nothing
 is authored for this. A host that presents nothing, such as a dedicated server,
 still sends it, and the command succeeds. It is sent before the host's own
@@ -245,8 +251,10 @@ not: it uses cues, which have `AbilityCueLog`, and a cosmetic verb it runs with
 `VerbRelay`, a menu or the console is presented only on that machine.
 
 - An entity the level placed is named by its placed identity, so a sound on a
-  crate the response also destroys still finds it. A spawned entity is waited
-  for until replication names it, for at most half a second. When more is
+  crate the response also destroys still finds it. A spawned entity that is
+  replicated is waited for until its first snapshot names it, for at most half a
+  second. One that is not replicated never gets a name, and is not waited for:
+  see "What another machine can be told of" below. When more is
   started in a frame than one datagram holds, what goes in a later frame can
   arrive after its entity is gone, and is skipped.
 - A player whose machine lacks the entity, as in a zone it has not loaded or a
@@ -257,8 +265,8 @@ not: it uses cues, which have `AbilityCueLog`, and a cosmetic verb it runs with
   waiting to be sent. A held lease
   (`audio.loop`, `audio.music`) is not sent; a response cannot hold one.
 - What cannot be sent is presented by the host alone: a record or a list, text
-  past 256 bytes, an unregistered tag, more than 16 arguments, a verb name past 64 bytes, or a verb
-  that fills more than one datagram.
+  past 256 bytes, an unregistered tag, more than 16 arguments, a verb name past 64 bytes, a verb
+  that fills more than one datagram, or one that names an entity no other machine can be told of and does not leave it out.
 
 | Limit | Value | Past it |
 |---|---|---|
@@ -272,6 +280,30 @@ the last on the client. The host logs when losses start and when they have
 stopped. The mechanism is `NetCosmeticRelay` (`net/NetCosmeticRelay.h`). Game
 code that runs a cosmetic verb only on the authority sets
 `VerbInvocationSource::RelayToPeers` to have it presented everywhere.
+
+#### What another machine can be told of
+
+One rule, `IsReplicated` (`net/ReplicationSnapshot.h`), says whether an entity without a name on the wire will get one: it
+is alive and carries `NetReplicated`. Relayed verbs and ability cues both use it. An entity it turns away is left out at once
+where its argument says so (`SENCHA_OMIT_UNREPLICATED`), as the `target` of `audio.play` and `decal.place` does, and the rest is
+sent. Give such a sound a `point` as well: one that fades with distance is refused where it has neither.
+
+Any other verb that names the entity is not sent. That covers the `subject` of `camera.shake` and `camera.fov_scale`, where none
+means every view: a shake for one thing's view must not shake everyone's.
+
+So for a shot that leaves a mark and names what it struck:
+
+| What was struck | What another player sees |
+|---|---|
+| A replicated crate, moving or not | The mark on the crate, at the nearest point of it to where the shot struck. The wall behind stays clean |
+| The level | The mark on the wall |
+| A crate placed in the level that is not replicated, so each machine moves its own | From a response, the mark on their own crate if it is within a metre of the point, and otherwise none. From an ability cue, which does not send placed identities, none on the crate |
+| A crate spawned while playing that is not replicated | No crate, and no mark on one |
+| A replicated crate that is destroyed before its first snapshot | As the row above |
+
+Where the target is left out, the mark lands on whatever stands still at the point, as it does for a shot at the level. A wall
+takes it only if it is within half the mark's `depth` of the point, 5 cm for a mark 0.1 m deep. So a hole in a crate that
+only the shooter has can show on a wall the crate leans against. Replicate what players shoot at.
 
 ### What persists
 
@@ -310,6 +342,7 @@ responses captured under the old declaration are abandoned.
 | `joint.set_motor {joint, mode, target = 0, strength?}` | verb, authority only | drives a hinge or a slider |
 | `carry.take {carrier, body, ...}`, `carry.drop {carrier, throw_speed = 0}` | verbs, authority only | `docs/gameplay/carrying.md` |
 | `carry.ended {carrier, body, reason}` | event | this was carried, or was carrying, and was let go without `carry.drop` |
+| `attribute.crossed {attribute, threshold, before, after, direction, instigator}` | event | one of this entity's attributes passed a declared threshold (`docs/gameplay/abilitykit.md`, "Settling") |
 | `seat.enter {occupant, seat}`, `seat.leave {occupant}` | verbs, authority only | `docs/gameplay/seats.md` |
 | `movement.launch {target, direction, speed = 10, rise = 0}` | verb, authority only | `docs/gameplay/movement.md`, "Launch" |
 

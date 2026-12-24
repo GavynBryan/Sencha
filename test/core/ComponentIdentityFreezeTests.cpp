@@ -62,10 +62,12 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "persistent_id",                        0xBB21CC0122FC1DD8ull },
     { "scene_instance",                       0x17084CA474E1957Full },
     { "sencha.relocation_serial",             0x66FC12F5AE8C21B4ull },
+    { "sencha.gravity_frame",                 0x05A704BE9AC6CFC7ull },
     { "StaticMesh",                           0xC8A13ED72D0FBD7Eull },
     { "SkinnedMesh",                          0x1EE6CB7FBD7486D6ull },
     { "ZoneLightmap",                         0xC85ECD44D42C5D5Dull },
     { "IrradianceVolume",                     0xB477A83303BC3F19ull },
+    { "ReflectionVolume",                     0x8E05C64F460E6116ull },
     { "PointLight",                           0x6A79ACB9CBC5CDDBull },
     { "SpotLight",                            0x553229AC9C575AC7ull },
     { "AudioSource",                          0x917CF03FFE5623A4ull },
@@ -133,10 +135,15 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.net_driven_by",                 0xFF4CAA5385294CD1ull },
     { "sencha.net_spawn_prefab",              0x83F9926C441E229Bull },
     { "sencha.net_participant_identity",      0xE57E247501B6AB85ull },
+    { "SoundBlocker",                         0x477635D61118FCBEull },
+    { "AcousticRoom",                         0xAD66A623E847B1B1ull },
+    { "AcousticEdge",                         0x162138D610C1DABBull },
 };
 
 constexpr FrozenSerializer kFrozenSerializers[] = {
     { "AbilityGrants",       0xED200FDB07495669ull, MakeFourCC('A','B','G','R'), 0x2BD2B28870E6133Aull },
+    { "AcousticEdge",        0x162138D610C1DABBull, MakeFourCC('A','C','E','D'), 0x6074171723AECDE3ull },
+    { "AcousticRoom",        0xAD66A623E847B1B1ull, MakeFourCC('A','C','R','M'), 0xCFE9963A169AB4D4ull },
     { "AimOrigin",           0x15FDEA7DFC8BE3DDull, MakeFourCC('A','I','M','O'), 0x9EC0B639A8AFC9ACull },
     { "AimFacing",           0xA70764228D1A908Dull, MakeFourCC('A','I','M','F'), 0x141188942D7459D8ull },
     { "AppliedEffects",      0xE27A50938E1A35B3ull, MakeFourCC('A','E','F','X'), 0x129283A64B3BC0A4ull },
@@ -146,14 +153,16 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "MusicSource",         0x73BC10D4B3991E51ull, MakeFourCC('M','U','S','C'), 0x5B303B68AD71B34Bull },
     { "BodyCarry",           0xBCB563517DCE41F5ull, MakeFourCC('B','C','R','Y'), 0x6052802FC23031A0ull },
     { "Camera",              0x54D1B2A64667E32Eull, MakeFourCC('C','A','M','R'), 0x08956283BF854566ull },
-    { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0x3337310E31DF2F75ull },
+    { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0x1C247604AEA528CFull },
     { "CharacterCrouch",     0xC52B9E165E5AB87Bull, MakeFourCC('C','C','R','H'), 0xA822FF25412D619Bull },
     { "CharacterMovement",   0xD1A31FA332384D88ull, MakeFourCC('C','H','M','V'), 0xB2A6DCD66CBC2053ull },
     { "CrossesZones",        0x1AA60A2E97015933ull, MakeFourCC('X','Z','O','N'), 0x5FF8014A732A4142ull },
     { "DecisionAgent",       0xCCDF07E040670BB4ull, MakeFourCC('D','C','A','G'), 0x343C2E608FCE2010ull },
     { "Dock Gate Binding",   0x9D8D4FD13397EBFCull, MakeFourCC('D','G','A','T'), 0xEC2836867FE6523Full },
     { "GameplayTags",        0x8AD70174123D7D06ull, MakeFourCC('G','T','A','G'), 0x8CAB70CB062B6AF0ull },
+    { "GravityFrame",        0x05A704BE9AC6CFC7ull, MakeFourCC('G','R','V','F'), 0x23D5D49BC00D2CAEull },
     { "IrradianceVolume",    0xB477A83303BC3F19ull, MakeFourCC('I','R','V','L'), 0x6225092380EBD0DAull },
+    { "ReflectionVolume",    0x8E05C64F460E6116ull, MakeFourCC('R','F','V','L'), 0x635550ABC699ABA3ull },
     { "KinematicState",      0x912794F991AC3D64ull, MakeFourCC('K','N','S','T'), 0xA1549DC738487EA1ull },
     { "LookOrientation",     0x457DFC612E50E277ull, MakeFourCC('L','O','O','K'), 0x42326AC66D25F127ull },
     { "MovementTuning",      0xF266148A7AF04584ull, MakeFourCC('M','T','U','N'), 0x0F4870543AA7BA87ull },
@@ -166,15 +175,16 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "Seat",                0xF66572FE246AE5E0ull, MakeFourCC('S','E','A','T'), 0x163FE761A552C7FBull },
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },
     { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x9F237F538CAB8860ull },
+    { "SoundBlocker",        0x477635D61118FCBEull, MakeFourCC('S','B','L','K'), 0x10427324EFF1C088ull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
-    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x9D5456556A42771Aull },
+    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x736DAFE90534837Eull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },
     { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x2F358003864E196Bull },
     { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0xA9C1371616B78853ull },
     { "VehicleState",        0x72F72F12F4FB89B2ull, MakeFourCC('V','S','T','A'), 0x1C41C21D1B202840ull },
     { "VehicleWheelVisual",  0x318F23F452E47C81ull, MakeFourCC('V','W','H','L'), 0x12C7EC934F47185Aull },
     { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xF9881A248F4095E0ull },
-    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xED11AEB429063365ull },
+    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0x0A2818974F236429ull },
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
@@ -211,9 +221,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move gave
-// RelocationSerial the turn a mirrored body is drawn turning upright from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x2DB22E925CDE51BAULL;
+// it is a deliberate act with a reason, never a side effect: the last move added
+// RelocationTurns' bits, by which an owner's view knows which links to come upright from.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x4F2DC4A518DC8FA6ULL;
 
 struct EngineVocabulary
 {

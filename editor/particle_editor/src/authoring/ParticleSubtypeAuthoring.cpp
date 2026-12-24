@@ -52,7 +52,7 @@ const FieldGroup kEmitterGroups[] = {
       { "gravity", "acceleration", "drag", "inherit_velocity", "wind", "turbulence", "turbulence_frequency" } },
     { "collision", "Collision",
       { "collides", "on_contact", "restitution", "friction", "bounces_per_step", "hits_characters", "max_rays",
-        "out_of_rays", "contact_effect", "contact_chance" } },
+        "out_of_rays", "contact_effect", "contact_mark", "contact_chance" } },
     { "life", "Over life", { "size_over_life", "opacity_over_life", "color_over_life" } },
     { "look", "Look",
       { "render", "mesh", "orient", "texture", "flipbook", "additive", "emissive", "lit", "soft", "sort", "facing",

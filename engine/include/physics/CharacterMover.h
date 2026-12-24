@@ -9,6 +9,7 @@
 class PhysicsWorld;
 class SensorOverlaps;
 struct CharacterMoverImpl;
+struct KeyedAperture;
 
 //=============================================================================
 // CharacterMover
@@ -21,8 +22,8 @@ struct CharacterMoverImpl;
 // The mover collides, slides, applies step and snap policy, and reports what
 // it achieved. It owns no velocity: gravity, jumps, and every other
 // contribution are composed into the request by the movement pipeline, so a
-// character can be driven along any up axis and the same motor serves modes
-// that have nothing to do with walking.
+// character can stand and be driven along any up axis and the same motor
+// serves modes that have nothing to do with walking.
 //=============================================================================
 
 struct CharacterMoverConfig
@@ -30,7 +31,9 @@ struct CharacterMoverConfig
     float Radius = 0.3f;
     float Height = 1.8f; // total capsule height; clamped to >= 2 * Radius
     float SlopeLimitDegrees = 50.0f;
-    float Mass = 70.0f; // used when pushing dynamic bodies
+    float Mass = 70.0f;
+    // Newtons: the most it pushes what it walks into with.
+    float PushStrength = 100.0f;
 
     // Maximum ledge the capsule steps over instead of colliding with.
     float StepHeight = 0.35f;
@@ -41,6 +44,9 @@ struct CharacterMoverConfig
     float GroundSnapDistance = 0.25f;
 
     float SkinWidth = 0.02f;
+
+    // Unit. Which way it stands until a request says otherwise.
+    Vec3d Up = Vec3d::Up();
 
     // The entity a query names when it strikes the character's body.
     EntityId Owner{};
@@ -70,7 +76,8 @@ struct CharacterMoveRequest
     Vec3d Gravity;
     Vec3d UpAxis;
     float GravityScale = 1.0f;
-    float DeltaSeconds = 0.0f;
+    float DeltaSeconds = 0.0f; // of the character's own time
+    float TimeScale = 1.0f;    // its own seconds to one of the world's: below one it is slowed
 
     // Cleared by modes that must leave the ground on purpose (a jump's first
     // tick), which snapping would otherwise cancel.
@@ -90,6 +97,7 @@ struct CharacterSupportResult
 {
     EntityId Surface;
     GameplayTagId SurfaceKind{};
+    float SurfaceFriction = kDefaultBodyFriction;
     Vec3d ContactPoint = Vec3d::Zero();
     Vec3d Normal = Vec3d(0.0f, 1.0f, 0.0f);
 
@@ -104,7 +112,8 @@ struct CharacterSupportResult
 };
 
 // What actually happened, which is rarely what was asked for: collision and
-// sliding change both position and velocity.
+// sliding change both position and velocity, and so does a body that strikes the
+// character.
 struct CharacterMoveResult
 {
     Vec3d Position = Vec3d::Zero();
@@ -128,15 +137,22 @@ public:
     CharacterMover(const CharacterMover&) = delete;
     CharacterMover& operator=(const CharacterMover&) = delete;
 
-    // Advance one tick against the fully composed velocity. Gravity is not
-    // integrated here (locomotion already did that); it is passed through for
-    // the backend's stair and floor-stick passes, which need its direction.
+    // Advance one tick against the fully composed velocity, standing along the
+    // request's up. Gravity is not integrated here (locomotion already did that);
+    // it is passed through for the backend's stair and floor-stick passes, which
+    // need its direction.
     [[nodiscard]] CharacterMoveResult Move(const CharacterMoveRequest& request);
 
     [[nodiscard]] Vec3d GetPosition() const;
-    // What queries strike for this character. It moves with the mover and pushes nothing.
+    // What queries strike for this character, and other characters meet. It moves with the mover and pushes nothing.
     [[nodiscard]] PhysicsBodyId Body() const;
     void SetPosition(const Vec3d& position);
+    // About its centre, through whatever is there. `up` is unit.
+    void StandAlong(const Vec3d& up);
+    // Whether other characters go through it, as through one who sits.
+    void SetAside(bool aside);
+    // The aperture it stands at, so that characters who come from the far end meet it; null away from any.
+    void StandAtOpening(const KeyedAperture* aperture);
     // About its centre, through whatever is there.
     void SetCapsule(float radius, float halfSegment);
     [[nodiscard]] Vec3d GetVelocity() const;

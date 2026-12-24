@@ -2,6 +2,7 @@
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
 #include "identity/RandomKey.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <attributes/AttributeDeclarations.h>

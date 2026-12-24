@@ -72,6 +72,7 @@ namespace
 			{ "pipeline_switches_count", static_cast<double>(stats.PipelineSwitches) },
 			{ "material_switches_count", static_cast<double>(stats.MaterialSwitches) },
 			{ "instances_dropped_count", static_cast<double>(stats.InstancesDropped) },
+			{ "decals_dropped_count", static_cast<double>(stats.DecalsDropped) },
 			{ "lights_visible_count", static_cast<double>(stats.LightsVisible) },
 			{ "lights_dropped_at_cap_count", static_cast<double>(stats.LightsDroppedAtCap) },
 			{ "shadow_casting_lights_count", static_cast<double>(stats.ShadowCastingLights) },
@@ -111,6 +112,8 @@ namespace
 			{ "particle_collisions_count", static_cast<double>(stats.ParticleCollisions) },
 			{ "particle_contact_effects_count", static_cast<double>(stats.ParticleContactEffects) },
 			{ "particle_contact_effects_refused_count", static_cast<double>(stats.ParticleContactEffectsRefused) },
+			{ "particle_contact_marks_count", static_cast<double>(stats.ParticleContactMarks) },
+			{ "particle_contact_marks_refused_count", static_cast<double>(stats.ParticleContactMarksRefused) },
 			{ "particle_effects_paused_count", static_cast<double>(stats.ParticleEffectsPaused) },
 			{ "particle_effects_far_count", static_cast<double>(stats.ParticleEffectsFar) },
 			{ "particle_emitters_culled_count", static_cast<double>(stats.ParticleEmittersCulled) },
@@ -156,6 +159,12 @@ namespace
 			{ "light_images_dropped_count", static_cast<double>(stats.LightImagesDropped) },
 			{ "light_image_shadows_count", static_cast<double>(stats.LightImageShadows) },
 			{ "light_image_shadows_denied_count", static_cast<double>(stats.LightImageShadowsDenied) },
+			{ "reflection_volumes_without_cube_count", static_cast<double>(stats.ReflectionVolumesWithoutCube) },
+			{ "reflection_faces_drawn_count", static_cast<double>(stats.ReflectionFacesDrawn) },
+			{ "reflection_faces_put_off_count", static_cast<double>(stats.ReflectionFacesPutOff) },
+			{ "decal_mark_pieces_count", static_cast<double>(stats.DecalMarkPieces) },
+			{ "decal_marks_waiting_count", static_cast<double>(stats.DecalMarksWaiting) },
+			{ "decal_marks_refused_count", static_cast<double>(stats.DecalMarksRefused) },
 		};
 		// Per-consumer slice columns, appended so the fixed set above keeps its
 		// order: a capture that shows the budget exhausted can then say which

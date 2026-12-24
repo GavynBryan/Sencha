@@ -9,9 +9,10 @@
 #include "document/DocumentSerialization.h"
 #include "document/LinkCook.h"
 #include "document/WorldDocument.h"
+#include "scene_source/Json5Convert.h"
+#include "scene_source/Json5Parser.h"
 
 #include <app/GeneratedRegistration.h>
-#include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <world/ComponentRegistrar.h>
@@ -19,7 +20,6 @@
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
-#include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
@@ -67,15 +67,16 @@ namespace AuthoredLinkWorldTest
         {
             std::ifstream file(path);
             const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-            const std::optional<JsonValue> scene = JsonParse(text);
-            ASSERT_TRUE(scene.has_value()) << path;
+            const std::optional<Json5Value> source = Json5Parse(text);
+            ASSERT_TRUE(source.has_value()) << path;
+            const JsonValue scene = Json5ToJson(*source);
             const auto vector = [](const JsonValue& value) {
                 const auto& axes = value.AsArray();
                 return Vec3d(static_cast<float>(axes[0].AsNumber()), static_cast<float>(axes[1].AsNumber()),
                              static_cast<float>(axes[2].AsNumber()));
             };
-            const JsonValue& meshes = *scene->Find("brush_meshes");
-            for (const JsonValue& entity : scene->Find("entities")->AsArray())
+            const JsonValue& meshes = *scene.Find("brush_meshes");
+            for (const JsonValue& entity : scene.Find("entities")->AsArray())
             {
                 const JsonValue& components = *entity.Find("components");
                 const JsonValue* brush = components.Find("brush");
@@ -123,8 +124,7 @@ namespace AuthoredLinkWorldTest
 
         void ExpectLinksValidate() const
         {
-            for (const ContentRiskRecord& record :
-                 ValidateAuthoredLinks(World.Manifest(), Docks, Links, Apertures, Zones, CharacterController{}.Height))
+            for (const ContentRiskRecord& record : JudgeAuthoredLinks(World.Manifest(), Docks, Links, Apertures, Zones))
                 ADD_FAILURE() << record.RuleId << ": " << record.Message;
         }
     };

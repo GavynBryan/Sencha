@@ -35,7 +35,7 @@ namespace
             .Shape = *shape,
             .Content = BrushEvaluatedMeshesSignature(*evaluated),
             .LevelDefault = levelDefault.Path,
-            .Up = GravityOf(world).Up,
+            .Up = WorldGravityOf(world).Up,
             .SurfaceCell = world.TryGet<FluidVolume>(entity)->SurfaceCell,
             .AlreadyDrawsAMesh = world.TryGetIfRegistered<StaticMeshComponent>(entity) != nullptr,
         };
@@ -43,7 +43,8 @@ namespace
 
     bool IsStillOnItsGrid(const FluidSurfaceDraws::Surface& drawn, const Vec3d& position)
     {
-        return drawn.Cell <= 0.0f || MovesByWholeCells(position - drawn.CutAt, drawn.From.Up, drawn.Cell);
+        const bool drawsNothing = !drawn.Baked.Handle.IsValid();
+        return drawsNothing || MovesByWholeCells(position - drawn.CutAt, drawn.From.Up, drawn.Cell);
     }
 }
 

@@ -28,7 +28,9 @@
 class LoggingProvider;
 class AssetSystem;
 class AssetRegistry;
+class MaterialCache;
 class StaticMeshCache;
+class TextureCache;
 struct RuntimeAssets;
 struct IComponentSerializer;
 
@@ -59,6 +61,10 @@ public:
     // The meshes StaticMesh handles name, for tooling that reads their bounds.
     // Null until SetAssetEnvironment, and in a host without meshes.
     [[nodiscard]] const StaticMeshCache* GetStaticMeshes() const { return Meshes; }
+    // Null until SetAssetEnvironment.
+    [[nodiscard]] const MaterialCache* GetMaterials() const { return Materials; }
+    // Null until SetAssetEnvironment, and in a host without textures.
+    [[nodiscard]] const TextureCache* GetTextures() const { return Textures; }
 
     // Hands the document its registry identity (WorldDocument assigns each open
     // zone document a unique, never-reused RegistryId so a stale SelectableRef
@@ -347,6 +353,8 @@ private:
     AssetSystem* Assets = nullptr;
     AssetRegistry* Catalog = nullptr;
     const StaticMeshCache* Meshes = nullptr;
+    const MaterialCache* Materials = nullptr;
+    const TextureCache* Textures = nullptr;
 
     // Declared last: it names Registry_, Scene, Retained_ and Logging, so all
     // four have to exist before it is constructed.

@@ -23,6 +23,7 @@ still to come (replicated traversal, bodies, dynamic light) is
 | `WorldLink::Directions` | same | `DockDirectionAToB` lets a traveller enter A and leave B; `BToA` the reverse. |
 | `WorldLink::CarriesLiveLight` | same | Live point and spot lights shine through the link ([Seen through](#seen-through)). Off by default and in a scene written before it existed. Baked light ignores it. |
 | `WorldLink::MinimumExitRise` | same | How high, in metres, a character rises at least out of an end that lies in a floor ([Crossing upright](#crossing-upright)). 1 by default and in a scene written before it existed; below half the character's height plus 5 cm it warns, and 0 gives no help. |
+| `WorldLink::Gravity` | same | Whether a character's own gravity goes through the link with it: `preserved` leaves which way is down for it as it was, `carried` turns that with the doorway ([Carrying gravity](#carrying-gravity)). Preserved by default and in a scene written before it existed. |
 
 An aperture holds nothing else: no partner, link id, matrix, zone, target, body
 or state. Endpoint references are persistent entity ids, which are unique across
@@ -193,7 +194,7 @@ The commands it is built from do the same: a placement, a delete, a duplicate
 (whose copies take their identities when captured) and a cross-zone move each
 find their entities by identity. The kernels are `document/LinkAuthoring.h`;
 the commands are `document/commands/LinkPairCommands.h`; the sheets and views
-are `authoring/LinkEditorAdapters.cpp`, and the face verbs are
+are `authoring/LinkEditorAdapters.cpp` and `authoring/LinkArrivalDisplay.cpp`, and the face verbs are
 `workspace/SelectionActions`.
 Which links name an aperture is indexed by `WorldDocument::ApertureClaims`,
 rebuilt with the world's validation.
@@ -269,10 +270,12 @@ placed alone from the Entity tool is unlinked until a link names it.
 
 ### Editing
 
-The link's sheet shows the id, the directions, **Carries Live Light**, **Minimum Rise**,
+The link's sheet shows the id, the directions, **Carries Live Light**, **Gravity on Arrival**, **Minimum Rise**,
 both ends as entity references, the zones and its validation records. **Minimum Rise** is
 read-only, its tooltip saying why, unless a traveller may come out of an end that lies in a
-floor, or of one whose zone is closed. A link or dock added from a sheet's add
+floor, or of one whose zone is closed, through a link that does not carry gravity. **Gravity on Arrival**
+is a choice of "World stays down" and "Turns with the doorway"; `link.place_at` takes it as `gravity`,
+`preserved` or `carried`. A link or dock added from a sheet's add
 starts with a fresh id; **Generate** on the id mints another, repairing a
 document saved without one. An end offers every aperture in an open
 zone that no link names, and its own aperture, so picking it again is not
@@ -322,12 +325,40 @@ focused, both. An aperture in the focused document draws itself, so in a level
 without a world each aperture is drawn once, by itself. The
 viewport does not draw the view through a link; play-in-editor shows it.
 
+### Who arrives, and how they stand
+
+With a link or one of its apertures selected, each end somebody can come out of (`Directions`) shows
+a figure just outside the opening: the default character's capsule, a short line from its face the way they walk on, and
+an arrow along its down. It is drawn from the link and both apertures as they stand, so it follows a
+drag, a changed setting and an undo at once, and it is never picked: a click goes to what is behind it. The link's sheet
+says the same in words under **Gravity on Arrival**: "Whoever comes out stands on a wall.", with one sentence for
+each end where the two differ. A link with an error, or with an end in a zone that is not open, shows neither.
+
+`ExpectedArrivalAt` (`document/LinkArrival.h`) works both out with the functions a crossing uses:
+`ApertureMapping`, `CarriedGravityFrame`, `AimRotationThrough` and `TurnedLook`. `LinkArrival.*` (editor
+tests) sends a real character through the same links and compares its up and its facing. The figure's
+place is a drawing and not where a crossing puts a centre: its feet are on the lowest edge of the opening, or over the
+middle of one that lies in their floor.
+
+What they stand on is worked out in the same place, as one of four: the floor or the ceiling where it lies within about
+10 degrees of level, a wall where it lies as near upright, and otherwise a slope (`TiltOf`, as for a face a link is
+made on). The sentence words that, and the warning about a floor that tilts asks whether it is the floor.
+
+A link does not store how somebody stood going in, so it is taken that they stood by the World's down. The exception is
+an opening in a ceiling whose link would leave someone who stood so on something steeper than the 45 degrees a floor may
+lie at (`ApertureTolerance::FacesUp`): only somebody already on a wall walks into that, so they are taken to stand along
+the opening's own up. A floor joined to a ceiling hung a degree off level is no such link, and shows them on a floor that
+leans by the degree. So the red doorway of
+`carried_doorway` shows its arrivals standing on the blue wall, and the yellow one shows them back on the floor. A link
+that leaves gravity as it was, or keeps world up, tilts nobody, so whoever comes up out of a floor through one
+from a ceiling is shown upright.
+
 ## Cook
 
 `CollectWorldCookInput` (`editor/level_editor/src/document/WorldCook.cpp`) loads
 every zone. `CollectAuthoredApertures` (`document/LinkCook.h`) reads each zone's apertures
 with their world transforms. `ValidateAuthoredLinks`
-(`zone/WorldLinkValidation.h`) judges every link. An error fails the cook and a
+(`zone/WorldLinkValidation.h`) judges every link, and `JudgeAuthoredLinks` adds what only the editor works out. An error fails the cook and a
 warning is logged. `CookWorldTopology` then writes each side's frame onto that
 side's `LinkEndpoint::Aperture` in the cooked manifest. A demand-only link has no
 frame. A spatial link puts its endpoint A in zone A and endpoint B in zone B, and
@@ -339,13 +370,14 @@ is not judged.
 
 `CookAuthoredLinks` (`editor/level_editor/src/document/LinkCook.h`) is the one
 compile both cooks call: persistent ids unique across every document read, no
-link outside its host, `ValidateAuthoredLinks`, `CookWorldTopology`, each zone's
+link outside its host, `JudgeAuthoredLinks`, `CookWorldTopology`, each zone's
 `WorldLinkNavLinks`, and the linked halos when a link carries light (below).
 
 ### Validation
 
 Link records are sorted by link id, then rule. They are followed by the
-unlinked-aperture warnings, sorted by aperture id.
+unlinked-aperture warnings, sorted by aperture id, and those by the
+`partition.link.arrives_tilted` warnings, sorted by link id, then end.
 
 | Rule | Severity | Fires when |
 |---|---|---|
@@ -356,7 +388,8 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.aperture_invalid` | error | the aperture's frame or extents are invalid |
 | `partition.link.extents_differ` | error | the two half extents differ by more than `MatchingExtents` |
 | `partition.link.exit_rise_invalid` | error | `MinimumExitRise` is negative or not a finite number, on a link whose two apertures are valid |
-| `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, and the minimum rise is under half the default character's height plus 5 cm, `RiseToReachRim` ("Coming up out of a floor") |
+| `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, the link does not carry gravity, and the minimum rise is under half the default character's height plus 5 cm, `RiseToReachRim` ("Coming up out of a floor") |
+| `partition.link.arrives_tilted` | warning | the link goes both ways, and somebody by the World's down who falls into an end that lies in a floor comes out standing on a wall, a ceiling or a slope, which only a link that carries gravity does ("Carrying gravity", "From the other end"). Judged by `JudgeAuthoredLinks` (`document/LinkCook.h`), which Kyusu, `world.reachable` and both cooks call |
 | `partition.link.zone_mismatch` | error | `ZoneA` or `ZoneB` is not the zone holding the aperture |
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
@@ -514,7 +547,7 @@ read. A rebuild is O(L log L) in authored links and allocates. There is no cap:
 the table holds exactly the authored links.
 
 Each `ResolvedLink` also carries its zones' storage partitions and the link's
-`CarriesLiveLight` and `MinimumExitRise`, set when it resolves, and its zones' participation,
+`CarriesLiveLight`, `Gravity` and `ExitRise` (`ExitRiseOf`: its `MinimumExitRise`, or zero where it carries gravity), set when it resolves, and its zones' participation,
 refreshed every update without a rebuild, so a fixed tick reads the frame's participation from
 the record. A link awaiting one zone whose other end resolved lists that end in `Waiting()`
 (`WaitingLinkEnd`): what a traveller meets there is a door that does not open yet. `FrameOf`
@@ -528,7 +561,7 @@ in with neighbour participation (visible and physics by default). With
 ## Debug
 
 - `world.links` (console) prints every link's state and fault, `(not upright)` for an
-  active link that is not, and the counters: active, awaiting, invalid,
+  active link that is not, `(carries gravity)` for one that does, and the counters: active, awaiting, invalid,
   demand-only and total rebuilds.
 - `world.links.debug.draw` (cvar, off) draws each active link's rectangles and
   front normals, coloured by whether the link is upright, and a marker behind
@@ -801,8 +834,11 @@ nothing to block it. Once the exit clears, the same push crosses.
 
 ### Crossing upright
 
-Gravity stays the world's and the capsule stays along world up, whatever the
-link's tilt. Walking into a wall whose other end lies in a floor, a character
+A link leaves which way is down for who goes through it as it was, unless it says otherwise
+("Carrying gravity" below), so the capsule comes out standing
+along the up it went in with: the world's, for anyone whose gravity nothing has turned
+(`docs/physics/rigid-bodies.md`, "An entity's own gravity"). Room at the exit is asked
+for along that up. Walking into a wall whose other end lies in a floor, a character
 comes up out of the floor; falling into a floor whose other end is in a wall, it flies out
 of the wall at the speed it fell. There is one way through the code for every tilt:
 
@@ -831,7 +867,7 @@ of the wall at the speed it fell. There is one way through the code for every ti
   height just in front of the exit can be missed (`docs/deferred.md`). With no
   room within it the crossing is refused, `ExitBlocked`, and counted as any other
   refusal; at an opening in a floor the character is then put on the rim. A link
-  that keeps world up stands nothing up and moves nothing.
+  that keeps the character's own up stands nothing up and moves nothing.
 - **Once.** The link is asked first. For a centre it takes, the place, with what it
   was moved by, is worked out in one place (`ArrivalThrough`,
   `movement/LinkTraversal.cpp`), room included; with no room the crossing is
@@ -897,6 +933,62 @@ onto the edge. `MomentumWorld.*`
 (level cook tests) and `FpsMomentum.*` (template tests) check and walk it. Cook
 and play it as the portal demo (`docs/renderer/linked-views.md`, "Demo") with
 `momentum` for `portal_demo`.
+
+### Carrying gravity
+
+Through a link whose `Gravity` is `carried`, the traveller's gravity frame goes through the mapping with
+them. Their whole space turns together: which way is down, the body, the velocity, the look and the wished
+heading keep the same numbers in their own axes. Someone who walks in at an upright doorway whose other end lies
+at the foot of a wall is standing on that wall, still walking, with the key they hold still meaning onwards. The view does not turn,
+ease or jump, since nothing they measure changed: the room did.
+
+It is one difference at the crossing (`ArrivalThrough`, `movement/LinkTraversal.cpp`), and everything
+else about a crossing is as above:
+
+| | Preserved | Carried |
+|---|---|---|
+| Which way is down | as it was | through the mapping: `CarriedGravityFrame` |
+| The capsule | stands up along the up it keeps, moved to where it has room | goes through as it stood; nothing moves it |
+| Room at the exit | along the up it keeps | along the up it will have |
+| Aim, heading | turned ("Aim", `docs/gameplay/relocation.md`) | unchanged, to the bit |
+| Velocity | through the mapping | through the mapping |
+| Minimum rise | out of a floor | none |
+| The drawn view and body | come upright over 0.3 s where the link tilts them | nothing to come upright from |
+
+The caller only names what did it (`RigidRelocation::GravityCarriedBy`); the relocation turns the frame, by
+`SetGravityFrame`, and with it the pose (`docs/gameplay/relocation.md`, "Gravity that goes along"). `query entity.gravity` then says
+`link`, and which.
+
+- **How exact.** A stored frame is put on a world axis from up to 0.25 degrees off it, and the body turns exactly as the
+  frame does, and the view with the body. So where a link is hung that hair off an axis, the view steps by the hair as
+  it goes through: the far room is seen turned by up to 0.25 degrees from how it was seen through the opening. Velocity
+  goes through the link's own rotation, so its direction differs by the hair in the walker's axes: 0.09 m/s at 20 m/s.
+  Links between faces that lie along the axes have neither. There and back, or round a loop of links whose turns come to
+  nothing, is the same gravity to the byte.
+- **One gravity at a time.** It changes when the centre passes the plane. Before, the entry's side is down for the
+  whole capsule, and after, the exit's; seen through the opening those are the same direction.
+- **Blocked.** What stands still past the opening is met by the capsule on its way in, as it would be with no
+  link. Only something that moves can be where it comes out, and then it is held, `ExitBlocked`.
+- **Upright links** may carry too. Which way is down then stays, and the frame takes the turn about it that the
+  look otherwise would.
+- **From the other end.** A link both ways is entered from its exit by anyone, whichever way they fall. Someone
+  under the world's gravity who steps into an exit lying in a floor drops out of the doorway sideways and falls
+  across the room to the wall facing it. Give such a link one direction where that is not wanted; one left both
+  ways warns (`partition.link.arrives_tilted`).
+
+What else goes through such a link does as it does through any other, and falls to the World's floor after it:
+projectiles, particles, rigid bodies and vehicles. Whoever sits in a vehicle keeps their gravity too
+(`CarryCharacterThroughLink`), or they would fall another way than their seat. A prop in someone's hands follows them as
+through any link and is still held upright to the World. `docs/deferred.md`, "Things that fall the World's way beside someone who
+does not", is what is left of that. An agent is refused one that tilts it, `NotUpright`, as any tilted link, and the cook gives its zone no navigation link through it.
+
+`templates/fps/assets/carried_doorway.sworld` is the map to try it on. From the start, face north and hold forward. The red
+doorway leads onto the blue wall; walk up it, into the yellow opening in the ceiling at its top, and out
+of the yellow doorway onto the floor again, in line with the red one, so held forward goes round for ever.
+Green things stand on the floor and on the wall, to jump on and to see which way each is up. Both
+links go one way. `CarriedDoorwayWorld.*` (level cook tests) and `FpsCarriedDoorway.*` (template tests) check
+and walk it. Cook and play it as the portal demo (`docs/renderer/linked-views.md`, "Demo") with
+`carried_doorway` for `portal_demo`.
 
 ### Openings in a floor
 
@@ -1127,6 +1219,17 @@ judges each sweep:
   for good, so this is for a doorway with nothing in it, and for a far zone that is not
   there yet.
 
+The part of a body that is through an opening is solid to the bodies that move there. A crate stands on one that pokes up
+through a floor, a lift lowers a stack through one, and what is thrown at an opening strikes what waits behind it. The
+physics step holds the two real bodies apart through the link's mapping, in one contact that both
+feel in the same step (`docs/physics/rigid-bodies.md`, "Contacts through a link"). `KeyedAperture::Exit` tells the step where
+each watched aperture leads.
+
+It is solid to characters too, who are stopped by it, stand on it and push it, and rays, sweeps and overlaps strike it
+where it is drawn. They meet an image of the body there, which the step keeps (`docs/physics/rigid-bodies.md`, "Images
+through a link"). What is behind either wall is not there for them: they pass it. Two characters stop each other at an
+opening the same way.
+
 Nothing about a body in an opening is saved or sent. One loaded halfway through an
 opening finds it again from where it stands.
 
@@ -1149,12 +1252,11 @@ What does not cross yet:
 - A body that a joint, a driven pose to a place in the world or a parent holds meets the
   aperture as a wall. So does a car that tows. One that is picked up while it stands in an opening is put in
   front.
-- Between the near side and the far side of one opening, moving things do not meet: a
-  crate halfway through passes through what moves on the far side until it has crossed, and
-  may come out overlapping it.
+- A few contacts between bodies are not made: a body with itself, two that stick out of the far ends of two links, and a
+  vehicle's wheels (`docs/deferred.md`, "Contacts a link does not make").
 
 `world.links.traversal` prints how many bodies stand in an opening, crossed, were put in
-front and were held, by reason (`BodyCrossingStats`).
+front and were held, by reason (`BodyCrossingStats`), and how many contacts there are through links.
 
 With no link resolved nothing is looked for. Otherwise each step costs one box query of the
 broad phase for each watched aperture, and for each dynamic body it finds the choice a
@@ -1168,6 +1270,9 @@ character's sweep makes. Optimized, with one link and crates in front of its ope
 
 That is under 1.5 microseconds a crate, asleep or not, as a body asleep in an opening is
 still looked at. `docs/physics/benchmarks/body-crossing.json` is one run;
+What the crates touch through the link is on top of that, about 2.5 microseconds a pair
+(`docs/physics/rigid-bodies.md`, "Contacts through a link"), and a quarter of one for the image of each
+("Images through a link" there).
 `SENCHA_BODY_CROSSING_BENCH_OUT` names the file `physics_tests
 --gtest_filter=BodyCrossingBench.Generate` writes.
 
@@ -1280,9 +1385,10 @@ between zones gives none until the cross-zone planner exists.
 
 ## Perception
 
-Sight and hearing do not reach through a link: an observer in front of an
-aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight
-and hearing through a link"). A relocation empties the relocated entity's
+The player and characters hear through a link, both ways whatever its directions
+([`docs/audio/acoustic-query.md`](../audio/acoustic-query.md), "Through a world link").
+Characters do not see through one: an observer in front of an
+aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight through a link"). A relocation empties the relocated entity's
 observation memory.
 
 ## Seen through
@@ -1312,7 +1418,8 @@ a world with no such link pays nothing for it beyond a flag test.
 link the way they walk a dock. A walker reaches the mouth of the aperture it
 enters, from in front of it only, then lands one step in front of the other
 aperture. An end that lies in a floor is landed at only when the link's minimum rise
-clears its rim for the navigation profile's height (`RiseClearsRim`). The walk works
+clears its rim for the navigation profile's height (`RiseClearsRim`), and one that carries gravity has no rise. The walk works
 within a zone and between two. The result lists links crossed under `links`.
-Demand-only links and links `ValidateAuthoredLinks` rejects are listed under
+Demand-only links, links `JudgeAuthoredLinks` finds an error in, and links that carry gravity and
+tilt world up, which stand a walker on a wall no navigation covers, are listed under
 `unconsidered`.

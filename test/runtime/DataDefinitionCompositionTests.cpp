@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
-#include <assets/data/DataAssetSubtype.h>
 #include <assets/data/DataDefinitionStaging.h>
 #include <assets/cook/AssetImporter.h>
 #include <assets/hotreload/AssetHotReloader.h>
@@ -160,9 +160,8 @@ TEST(DataDefinitionComposition, AnAbstractDefinitionNeverLoadsAsAValueOrIsListed
 
     const AssetRecord* record = content.Assets.Registry.FindByPath("asset://effects/armor_base.sdata");
     ASSERT_NE(record, nullptr);
-    const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(*record);
-    EXPECT_EQ(peek.Subtype, kEffectDefinitionType);
-    EXPECT_TRUE(peek.Abstract);
+    EXPECT_EQ(record->Data.Subtype, kEffectDefinitionType);
+    EXPECT_TRUE(record->Data.Abstract);
 }
 
 TEST(DataDefinitionComposition, AFragmentAddsToAKeyedListAndDisagreeingFragmentsAreAnError)
@@ -466,7 +465,7 @@ TEST(DataDefinitionComposition, AnItemsEquipFieldsComposeOverItsBase)
     EXPECT_FLOAT_EQ(item->EquipEffects[0].Scale, 2.0f);
     ASSERT_EQ(item->GrantParameters.size(), 1u);
     EXPECT_EQ(item->GrantParameters[0].Parameters,
-              (std::vector<AbilityGrantParameter>{ { .Key = "power", .Value = 25.0 } }));
+              (std::vector<AuthoredParameterValue>{ { .Key = "power", .Value = 25.0 } }));
 }
 
 TEST(DataDefinitionComposition, ADerivedItemPatchesOnePropertyByKey)

@@ -54,8 +54,8 @@ FluidVolume
 
     SENCHA_FIELD("surface_cell")
     SENCHA_OPTIONAL
-    SENCHA_TOOLTIP("Metres across the squares its surface is cut into, whose corners waves move. Smaller "
-                   "shows shorter waves and costs more. At 0 it is not cut, and lies flat.")
+    SENCHA_TOOLTIP("Metres across the squares its surface is cut into, from 0.1 to 4. Waves move their corners, "
+                   "and lamps without shadows light them. Smaller shows shorter waves and costs more.")
     float SurfaceCell = 0.5f;
 
     SENCHA_FIELD("splash_cue")

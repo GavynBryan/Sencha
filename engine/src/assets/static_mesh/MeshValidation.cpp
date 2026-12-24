@@ -2,30 +2,16 @@
 
 #include <anim/Skeleton.h>
 #include <core/assets/AssetPath.h>
+#include <math/IsFinite.h>
 
 #include <cmath>
 #include <limits>
 
 namespace
 {
-    bool IsFinite(double value)
-    {
-        return std::isfinite(value);
-    }
-
-    bool IsFinite(const Vec2d& value)
-    {
-        return IsFinite(value.X) && IsFinite(value.Y);
-    }
-
-    bool IsFinite(const Vec3d& value)
-    {
-        return IsFinite(value.X) && IsFinite(value.Y) && IsFinite(value.Z);
-    }
-
     bool IsFinite(const Vec4& value)
     {
-        return IsFinite(value.X) && IsFinite(value.Y) && IsFinite(value.Z) && IsFinite(value.W);
+        return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z) && std::isfinite(value.W);
     }
 
     bool IsFinite(const Aabb3d& bounds)

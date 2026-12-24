@@ -37,8 +37,18 @@ struct ContactEvent
     BodyContact Contact;
     ContactTransition Transition = ContactTransition::Began;
     // Newton seconds along the normal, estimated before the solver runs as if nothing
-    // else touched either body. Not what the solver applied.
+    // else touched either body. Through a link it is what the solver applied.
     float EstimatedImpulse = 0.0f;
+};
+
+// A body that moved into a character (docs/physics/rigid-bodies.md, "Blows on a character").
+struct CharacterBlow
+{
+    EntityId Character{};
+    EntityId Body{};
+    Vec3d Point = Vec3d::Zero();
+    // Newton seconds, on the character.
+    Vec3d Impulse = Vec3d::Zero();
 };
 
 // False lets the two bodies pass through each other at this contact. Called inside

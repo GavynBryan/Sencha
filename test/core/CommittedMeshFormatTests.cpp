@@ -5,7 +5,7 @@
 // the authored content roots and pins every committed mesh to the live version.
 
 #include <assets/static_mesh/StaticMeshFormat.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 
 #include <gtest/gtest.h>
 

@@ -11,8 +11,10 @@ views show before the placement is made is exactly what making it writes.
 | Stage | Owner | Where |
 | --- | --- | --- |
 | What is under the pointer | `PickingService` (brush surface, body, grid point) | `viewport/Picking.h` |
-| Where a placement belongs, and on what | `PlacementLandingAt`, `ResolvePlacementSite` | `document/placement/PlacementResolver.h` |
+| Where a placement belongs, and on what | `PlacementLandingAt`, `SiteOnBrushOrGrid` | `document/placement/PlacementResolver.h` |
 | The frame it turns in | `PlacementSite`, `PlacementTransform` | `document/placement/PlacementSite.h` |
+| What the component placed asks for | `PlacementRulesOf` | `document/placement/PlacementRules.h` |
+| Aiming a subject where the pointer lands it | `AimPlacementAt` | `document/interactions/PlacementAiming.h` |
 | Facing the pointer | `PlacementTurn::FacingToward` | `document/placement/PlacementTurn.h` |
 | The one pending placement | `PlacementSession` | `document/placement/PlacementSession.h` |
 | Whether the document takes it | `PlacementRefusal` | `document/placement/PlacementCommand.h` |
@@ -20,19 +22,23 @@ views show before the placement is made is exactly what making it writes.
 | A chain: its link, its layout, its entities | `ReadChainLink`, `PlanChain`, `BuildChain` | `document/placement/ChainPlan.h`, `ChainBuild.h` |
 | Its marks | `AppendPlacementMarks` | `overlay/PlacementMarks.h` |
 | Its ghost | `PlacementGhost`, `SceneSourceStage` | `render/` |
+| Its picture on the wall, for a decal | `PendingDecal`, through `LiveDecals` | `render/` |
 
 Picking only finds hits. Deciding where a placement belongs given those hits
-is the resolver's: today, the nearest surface and otherwise the grid,
-standing upright. On a surface it snaps across the surface at the surface's
-own height, on the same lattice as the working grid (`GridThrough`, which the
-brush tool's surface-rest creation uses too), so a placement on a raised
-floor lands on grid lines just as one on the ground does.
+is the resolver's: the nearest surface and otherwise the grid, standing upright
+unless the card says to [align to the surface](#aligning-to-the-surface). On a
+surface it snaps across the surface at the surface's own height, on the same
+lattice as the working grid (`GridThrough`, which the brush tool's surface-rest
+creation uses too), so a placement on a raised floor lands on grid lines just as
+one on the ground does.
 
 An entity's collider nearer than the surface is landed on instead, by its real
 shape and where the pointer meets it. A dynamic body moves, so it is met exactly
-and is on no lattice. A collider that cannot move is level like a brush, and
-snaps across the way its surface faces. Both are seen only as far as a brush is.
-A sensor, and anything hidden or locked, is passed through.
+and is on no lattice, and so is a ball or a capsule, whether or not it moves. A
+box that cannot move is level like a brush, and snaps across the way its surface
+faces. Both are seen only as far as a brush is.
+A sensor, and anything hidden or locked, is passed through. So is a mesh with no collider: what is placed on it, a decal
+too, goes on whatever is behind it.
 
 ## One pending value
 
@@ -40,8 +46,8 @@ A sensor, and anything hidden or locked, is passed through.
 (`WorkspaceInteractionRuntime`, reached by tools as `ToolContext::Placement`)
 and is cleared with it: on a rebuild of the editing stack (document open,
 focus change) and by `ClearTransient`. It holds a `PendingPlacement` --
-subject, site, yaw, and the `Transform3f` computed from them once, when the
-site or yaw changes -- and a phase:
+subject, site, what it landed on, yaw, and the `Transform3f` computed from
+them once, when the site or yaw changes -- and a phase:
 
 | Phase | Meaning | Left by |
 | --- | --- | --- |
@@ -59,11 +65,29 @@ builds the command from that value. Nothing re-targets on release: a click
 commits what the hover settled at the press, a turn commits its last yaw, and
 a carry commits where the pointer last was over a view.
 
-The document judges a subject when it arrives in the session and again when
-the command is built. `EditorDocument::CanPlaceSceneSource` is the owner of
+The document judges a subject when it arrives in the session, when it comes
+to something else to land on, and again when the command is built. `EditorDocument::CanPlaceSceneSource` is the owner of
 the scene rules -- it resolves, and it is not the document's own source -- so
 the Entity tool, a carry and a drop are refused alike. A refused placement is
 marked in the warning colour and the tool's hint says why.
+
+## What a component asks for
+
+Most components ask only for a spot: they stand there at their defaults. One that asks for more has a row in the
+table of `PlacementRules.cpp`, and the tool, the session and the command read it there, so none of them names a
+component:
+
+- **How it stands** (`PlacementPose`): its up along the surface's, or lying with its back against the surface.
+- **What it is placed with:** an asset held as the tool's own, as a prefab is. Its path goes with the subject.
+- **Why that asset will not do,** or will not where it lands, in words for the hint.
+- **What it is a child of,** given what it landed on; most hang from nothing. It keeps the place it was shown at.
+- **What it starts as,** worked out where it is placed.
+
+A **decal** is the one row today. It lies on the surface and is placed with the material in hand, refusing one that is no
+decal's. It starts in its picture's proportions with the longer side a metre, and with an order over every decal it overlaps
+(`NewDecalAt`, `document/DecalAuthoring.h`). On something physics moves it becomes that thing's child, since a decal lies on
+a moving mesh only by hanging from it (`DecalParentOn`, `document/DecalPlacement.h`). Where neither that thing nor anything
+above it has a mesh, it is refused.
 
 ## A chain
 
@@ -132,11 +156,51 @@ off, it is free. A committed turn's yaw becomes the tool's resting yaw, so the
 next placement starts facing the same way; a cancelled one turns back.
 
 `PlacementSite` carries its own up and yaw-zero facing, and the transform is
-the frame's rotation turned about up. Sites are upright today. Standing on a
-surface's normal (`SiteOnPlane`, the card's planned "align to surface") gives
-the turn a different plane and nothing else; the frame falls back from world
-forward to world right when forward runs along the normal, so it depends on
-the normal alone.
+the frame's rotation turned about up. A site standing out from a surface has
+the surface's normal as its up, so the turn is about that normal and in the
+surface's plane, by the same code.
+
+## Aligning to the surface
+
+The Entity card's **Align to surface** (`PlacementStance`) stands a placement
+out from the surface under the pointer: its local up runs along the normal, so
+a lamp hangs from a ceiling or a wall and a prop leans with a slope. It is off
+until asked for, and the tool remembers it as it does the yaw and the turn step.
+Clicks, turns and carries from the shelf all follow it. The Chain tool has no
+such setting: a chain runs from point to point.
+
+- **What counts as a surface:** a brush, or an entity's collider by its real
+  shape. The grid is none, so over the grid a placement stands upright.
+- **On a slope or a turned wall** it snaps across on the working lattice and is
+  then laid back on the surface, aligned or upright. Where that would be past the
+  surface's edge it stays where the pointer met it.
+- **On a ball or a capsule** it does not snap, aligned or upright: it stays where
+  the pointer met it, since a step to the side would leave the surface.
+- **Which way it faces** at yaw zero (`SiteOnSurface`) depends on the normal
+  alone, never on the camera or on where the pointer came from:
+
+| Surface | Facing at yaw zero |
+| --- | --- |
+| Floor, ceiling, and slopes up to 45 degrees | world forward, laid onto it |
+| Wall, and slopes past 60 degrees | straight up it |
+| Between | from one to the other, smoothly |
+
+So a flat surface never turns a placement as the pointer crosses it, and a curved
+one turns it gradually. No rule can comb a ball flat, so on a ball two spots
+cannot be smooth, both at a slope between 45 and 60 degrees: above, on its side
+toward world forward, and below, on the side away from it. Around them a
+placement swings round quickly.
+
+A decal always lies on the surface, so the card does not offer the setting for it, and over the bare grid nothing is
+pending: the hint asks for a surface. The table above gives where the top of its picture points.
+
+## A decal shows on the wall itself
+
+A pending decal has no ghost, since a scratch document holds no wall. It is shown as one more of the decals that
+`LiveDecals` cuts out of the open level, so the picture is on the wall before the click exactly as it will be after,
+over those it overlaps. `PendingDecal` makes it from the session's pending placement by the functions that make the
+placed one. It is in no document, so it is never picked, saved or cooked, does not mark the compiled view out of date,
+and goes when nothing is pending. The compiled view shows the last cook, so there only its marks show.
 
 ## The ghost is a placement
 
@@ -169,6 +233,9 @@ casts no shadow and lights nothing. A prefab that does not place draws
 nothing; its marks turn the warning colour. Meshes still loading appear as
 they become resident, since the queues are built each frame.
 
+A prefab's decals show in its ghost where they lie on the prefab itself. One meant for the wall the prefab will be placed on
+appears once it is placed (`docs/renderer/decals.md`, "In Kyusu's viewports").
+
 Dropping a stage releases its meshes through the Vulkan deletion queue, so a
 frame in flight keeps drawing them.
 
@@ -197,4 +264,6 @@ capture and asks the tool for `ITool::TakeHandedGesture`, which is
 
 A file let go above the shelf before the content could take it (a flick
 within one frame) arrives as `DropAsset`; for a prefab that is the same carry,
-handed over and released at the drop point. Materials do not carry; they drop.
+handed over and released at the drop point. Materials do not carry; they drop (`DropMaterial`). A decal
+material is placed as a decal on the surface under it, aimed and committed through the same session with no change of
+tool; any other covers the brush face there. Either is then the material in hand.

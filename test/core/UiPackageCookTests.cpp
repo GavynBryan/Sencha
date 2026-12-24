@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "../support/CookedContent.h"
 
 #ifdef SENCHA_ENABLE_COOK
 
@@ -90,8 +91,7 @@ CookRun Cook(const TempAssetRoot& root)
     AssetRegistry registry(logging);
     ContentImporterSet importers;
     CookRun run;
-    run.Ok = ImportAssetsOnDemand(root.PathString(), importers.Registry(), registry,
-                                  logging, &run.Stats);
+    run.Ok = ImportAndMount(root.PathString(), importers.Registry(), registry, logging, &run.Stats);
     return run;
 }
 

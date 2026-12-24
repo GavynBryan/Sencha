@@ -38,6 +38,8 @@
 #define SENCHA_UNITS(text)           SENCHA_ANNOTATE("sencha.units=" text)
 // The editor widget a parameter's row uses: SENCHA_WIDGET("direction").
 #define SENCHA_WIDGET(name)          SENCHA_ANNOTATE("sencha.widget=" name)
+// On an optional entity of a cosmetic verb: docs/gameplay/authored-api.md, "Left out for other machines".
+#define SENCHA_OMIT_UNREPLICATED     SENCHA_ANNOTATE("sencha.omit_unreplicated")
 #define SENCHA_TARGET_1(key)         SENCHA_ANNOTATE("sencha.target=" key)
 #define SENCHA_TARGET_2(key, type)                                             \
     SENCHA_ANNOTATE("sencha.target=" key)                                      \
@@ -61,6 +63,10 @@
 // SENCHA_OPTIONAL, SENCHA_MIN, SENCHA_MAX, SENCHA_RANGE, SENCHA_UNITS,
 // SENCHA_WIDGET, SENCHA_ASSET and SENCHA_DATA_ASSET apply here too.
 #define SENCHA_GAMEPLAY_TAG          SENCHA_ANNOTATE("sencha.gameplay_tag")
+// The key a list tells this record's elements apart by: no two may share one.
+#define SENCHA_STABLE_KEY            SENCHA_ANNOTATE("sencha.stable_key")
+// SENCHA_STABLE_KEY, for a key another list declares: a copy of the record keeps it.
+#define SENCHA_DECLARED_KEY          SENCHA_ANNOTATE("sencha.declared_key")
 // How far one nudge of a number moves it in an editor.
 #define SENCHA_STEP(value)           SENCHA_ANNOTATE("sencha.step=" #value)
 // Instead of SENCHA_FIELD: a record member whose fields sit at this level.

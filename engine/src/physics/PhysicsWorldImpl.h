@@ -34,8 +34,11 @@
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
 #include "BodyPairFilters.h"
+#include "CharacterBodies.h"
 #include "DrivenVehicle.h"
 #include "JointBreaker.h"
+#include "LinkContactFinder.h"
+#include "LinkImages.h"
 #include "PhysicsLayers.h"
 #include "PoseDriver.h"
 
@@ -73,10 +76,12 @@ struct ConstraintSlot
 };
 
 // Solved in the order made, as the backend's own order changes when one is removed, and kind by kind, so
-// that a joint has the last word over the wheels of what it ties and a driven pose over both.
+// that a joint has the last word over the wheels of what it ties, a driven pose over both and what two bodies
+// touch through a link over all three, as the backend solves its own contacts last.
 inline constexpr uint32_t kFirstVehiclePriority = 0;
 inline constexpr uint32_t kFirstJointPriority = 1u << 30;
 inline constexpr uint32_t kFirstPosePriority = 1u << 31;
+inline constexpr uint32_t kFirstLinkContactPriority = 3u << 30;
 
 struct PhysicsWorldImpl
 {
@@ -118,12 +123,21 @@ struct PhysicsWorldImpl
     BodyPairFilters PairFilters;
     JointBreaker Breaker;
     PoseDriver Poses;
+    // As they were told for the last step, but for those carried through since.
+    std::vector<BodyInOpening> InOpenings;
+    LinkContactFinder LinkContacts;
+    LinkImages Images;
+    CharacterBodies Characters;
+    std::vector<CharacterBlow> CharacterBlows; // since the last step
+    float LastStepSeconds = 0.0f;
 
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)
         , Jobs(JPH::cMaxPhysicsJobs)
         , Contacts(*this)
         , PairFilters(System)
+        , LinkContacts(*this)
+        , Images(*this)
     {
         InBox.mHits.reserve(kInBoxAtFirst);
     }
@@ -132,6 +146,9 @@ struct PhysicsWorldImpl
     PhysicsConstraintId HoldConstraint(JPH::Constraint& backend, uint32_t priority, HeldConstraint constraint);
     void ReleaseConstraint(uint32_t index);
     void WakePair(PhysicsBodyId a, PhysicsBodyId b);
+    void Wake(std::span<const JPH::BodyID> bodies);
+    // By their bounds. Valid until the next box is looked in.
+    std::span<const JPH::BodyID> BodiesInBox(const JPH::AABox& box, const JPH::ObjectLayerFilter& layers);
 };
 
 // --- Backend-boundary conversions ------------------------------------------
@@ -153,6 +170,12 @@ inline PhysicsBodyId FromJph(JPH::BodyID id) { return PhysicsBodyId{ id.GetIndex
 inline PhysicsBodyId ChassisOf(const DrivenVehicle& vehicle) { return FromJph(vehicle.GetVehicleBody()->GetID()); }
 // The vehicle whose chassis it is, or none.
 [[nodiscard]] const DrivenVehicle* VehicleOn(const PhysicsWorldImpl& impl, PhysicsBodyId body);
+
+// None for one that is not in the world.
+inline JPH::Body* BodyOf(const PhysicsWorldImpl& impl, PhysicsBodyId id)
+{
+    return impl.System.GetBodyLockInterfaceNoLock().TryGetBody(ToJph(id));
+}
 
 // The backend's own word for no limit.
 inline float Bounded(float limit) { return std::clamp(limit, -FLT_MAX, FLT_MAX); }
@@ -182,6 +205,21 @@ inline BodyMotionQuality FromJph(JPH::EMotionQuality quality)
 inline float InverseMass(const JPH::Body& body)
 {
     return body.IsDynamic() ? body.GetMotionProperties()->GetInverseMass() : 0.0f;
+}
+
+// What an impulse along `turn` adds to the body's spin; none for one the solver does not move.
+inline JPH::Vec3 SpinFrom(const JPH::Body& body, JPH::Vec3Arg turn)
+{
+    return body.IsDynamic()
+        ? body.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(body.GetRotation(), turn)
+        : JPH::Vec3::sZero();
+}
+
+// What gravity adds in a step of `dt`; nothing for a body it does not move.
+inline JPH::Vec3 VelocityFromGravity(const JPH::PhysicsSystem& system, const JPH::Body& body, float dt)
+{
+    return body.IsDynamic() ? system.GetGravity() * (body.GetMotionProperties()->GetGravityFactor() * dt)
+                            : JPH::Vec3::sZero();
 }
 
 // The rotation and scale part; the translation is dropped.

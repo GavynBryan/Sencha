@@ -9,6 +9,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <physics/CollisionShape.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsTypes.h>
 
 class PhysicsWorld;
@@ -33,6 +34,9 @@ struct RaycastHit
     // On a triangle a local collision set carried through its link: Point and
     // Normal are where the set holds it, not where it stands.
     bool Carried = false;
+    // The end of a link that the struck part of a body sticks out of, with the body itself on the other side. Point
+    // and Normal are where it was struck.
+    std::optional<LocalCollisionKey> SticksOutOf{};
     GameplayTagId SurfaceKind{}; // what was struck is made of; none where nothing says
 };
 
@@ -94,6 +98,11 @@ public:
                                      const Vec3d& unitDirection,
                                      float maxDistance,
                                      const PhysicsQueryFilter& filter) const;
+
+    // How far along the ray it enters that one body, a trigger or not, whatever else is in the way. None when it
+    // misses, or the body is not in the world.
+    [[nodiscard]] std::optional<float> RaycastBody(PhysicsBodyId body, const Vec3d& origin,
+                                                   const Vec3d& unitDirection, float maxDistance) const;
 
     // Closest body hit while sweeping shape from origin along direction*maxDistance.
     [[nodiscard]] ShapeSweepHit SweepShape(

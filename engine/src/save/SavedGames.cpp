@@ -155,12 +155,6 @@ namespace
             slots.insert(at, std::move(unwritten));
     }
 
-    bool LevelChanging(LevelChangeStatus status)
-    {
-        return status == LevelChangeStatus::Pending || status == LevelChangeStatus::Loading
-            || status == LevelChangeStatus::Resident;
-    }
-
     std::string LevelChangeFailure(const LevelChange& changes)
     {
         return changes.Failure().empty() ? std::string("the level change failed")
@@ -249,7 +243,7 @@ SaveAdmission SavedGames::RequestWrite(std::string slot, EntityId arrival)
         return SaveAdmission::NotAuthority;
     if (const NetSession* session = Host.TryNet(); session != nullptr && session->Role() != NetSessionRole::Standalone)
         return SaveAdmission::InSession;
-    if (!Host.Level().Loaded().has_value() && !LevelChanging(Host.LevelChanges().Status()))
+    if (!Host.Level().Loaded().has_value() && !Host.LevelChanges().UnderWay())
         return SaveAdmission::NothingLoaded;
     PersistentEntityId point;
     if (arrival.IsValid())
@@ -436,7 +430,7 @@ void SavedGames::CommitRestore()
 
 bool SavedGames::LevelSettling() const
 {
-    return LevelChanging(Host.LevelChanges().Status()) || Host.Level().Residency() == LevelResidency::Loading;
+    return Host.LevelChanges().UnderWay() || Host.Level().Residency() == LevelResidency::Loading;
 }
 
 std::optional<std::string> SavedGames::WriteRefusal() const

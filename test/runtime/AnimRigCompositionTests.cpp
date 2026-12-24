@@ -100,13 +100,13 @@ TEST(AnimRigComposition, PoseStateNeedsAConsumerAndAMachineThatPresents)
     EXPECT_FALSE(Carries<AnimPoseState>(headless, served));
 }
 
-TEST(AnimRigComposition, ASkinnedMeshIsAPoseConsumer)
+TEST(AnimRigComposition, ASkinnedMeshDrawsItsPose)
 {
     AnimRigFixture fx;
     fx.Entities.RegisterComponent<SkinnedMeshComponent>();
     const EntityId entity = fx.Entities.CreateEntity();
     fx.Entities.AddComponent(entity, SkinnedMeshComponent{});
-    EXPECT_TRUE(Carries<AnimPoseConsumer>(fx, entity));
+    EXPECT_TRUE(Carries<AnimDrawnPoseConsumer>(fx, entity));
 }
 
 // What an entity carries follows its rig across reloads: storage the rig

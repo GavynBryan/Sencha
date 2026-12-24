@@ -19,6 +19,7 @@
 #include "authoring/BrushModifierEditorAdapter.h"
 
 #include "authoring/ColliderEditorAdapter.h"
+#include "authoring/DecalEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
 #include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/LinkEditorAdapters.h"
@@ -55,6 +56,7 @@
 #include <limits>
 #include <map>
 
+#include <math/LargestAxis.h>
 #include <math/geometry/3d/Aabb3d.h>
 
 #include <memory>
@@ -147,7 +149,7 @@ void EditorWorkspace::BuildInteractionState()
 
 void EditorWorkspace::CancelOpenEdits()
 {
-    Interaction.CancelActiveTool();
+    Interaction.CancelGestures();
     // Every preview stages state in a document: the bridge owns an entity in the
     // scene it was begun in, the element edit holds the pre-edit meshes. Cancel
     // them (rather than dropping the stack under them) so the staged state is
@@ -196,6 +198,7 @@ void EditorWorkspace::ResetInteractionState()
 
     // Transient view/interaction state that may reference the outgoing document.
     Interaction.ClearTransient();
+    WorldView.ListenFrom.reset();
     Pivot = {};
 
     BuildInteractionState();
@@ -220,6 +223,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeImmersionEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());
     Affordances->Registry().Register(MakeJointEditorAdapter());
+    Affordances->Registry().Register(MakeDecalEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)
@@ -400,6 +404,18 @@ bool EditorWorkspace::FrameSelection()
     return true;
 }
 
+void EditorWorkspace::ToggleListening()
+{
+    if (WorldView.ListenFrom)
+    {
+        WorldView.ListenFrom.reset();
+        return;
+    }
+    // Only the perspective camera has a real position; the others look along an axis.
+    if (const EditorViewport* view = Layout.FindFacing(ViewportOrientation::Perspective))
+        WorldView.ListenFrom = view->Camera.Position;
+}
+
 void EditorWorkspace::AlignGridToSelectedFace()
 {
     GridEditing::AlignToSelectedFace(Grid, ActiveDocument().GetScene(), Selection.GetSelection(),
@@ -470,6 +486,7 @@ void EditorWorkspace::EscapeStep()
 void EditorWorkspace::UpdateOverlay()
 {
     Interaction.Overlay.Labels.clear();
+    Interaction.Overlay.HearingLines.clear();
 
     // Union the world bounds of every selected brush, so the dimension labels
     // describe the selection's extents as one box.
@@ -627,8 +644,7 @@ void EditorWorkspace::SetSelectedBrushOrigin(OriginAnchor anchor)
             // grid-addressable afterwards. A brush turned off the world axes
             // has no grid to be addressable on, so its corner is taken exactly.
             const auto onWorldAxis = [&](Vec3d axis) {
-                const Vec3d turned = transform->Rotation.RotateVector(axis);
-                return std::max({ std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z) }) > 1.0f - 1.0e-6f;
+                return LargestAxis(transform->Rotation.RotateVector(axis)) > 1.0f - 1.0e-6f;
             };
             if (anchor == OriginAnchor::BoundsMinCorner && onWorldAxis({ 1, 0, 0 }) && onWorldAxis({ 0, 1, 0 }))
             {

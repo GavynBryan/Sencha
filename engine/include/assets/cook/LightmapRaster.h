@@ -11,7 +11,7 @@
 #include <assets/cook/LinkedLightTransport.h>
 #include <math/Vec.h>
 
-class BakeBvh;
+class TriangleBvh;
 
 //=============================================================================
 // Lightmap luxel bake over a resolved surface-sample map. Dev-only
@@ -34,7 +34,7 @@ class BakeBvh;
 void BakeDirectLightmapChart(const LightmapSurfaceSamples& samples,
                              const LightmapChartRect& rect,
                              std::span<const BakeDirectLight> lights,
-                             const BakeBvh& occluders,
+                             const TriangleBvh& occluders,
                              const DirectLightBakeParams& params,
                              std::uint32_t atlasWidth,
                              std::span<std::uint32_t> atlasPixels,
@@ -47,7 +47,7 @@ void BakeDirectLightmapChart(const LightmapSurfaceSamples& samples,
 // reaches never darken the ambient term).
 void BakeAmbientOcclusionChart(const LightmapSurfaceSamples& samples,
                                const LightmapChartRect& rect,
-                               const BakeBvh& occluders,
+                               const TriangleBvh& occluders,
                                const AmbientOcclusionBakeParams& aoParams,
                                std::uint32_t atlasWidth,
                                std::span<std::uint8_t> aoPixels);
@@ -58,7 +58,7 @@ void BakeAmbientOcclusionChart(const LightmapSurfaceSamples& samples,
 void BakeChartLuxels(std::span<const LightmapRasterTriangle> triangles,
                      const LightmapChartRect& rect,
                      std::span<const BakeDirectLight> lights,
-                     const BakeBvh& occluders,
+                     const TriangleBvh& occluders,
                      const DirectLightBakeParams& params,
                      std::uint32_t atlasWidth,
                      std::span<std::uint32_t> atlasPixels,

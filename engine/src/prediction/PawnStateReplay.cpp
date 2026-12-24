@@ -55,7 +55,7 @@ namespace
     struct TurnEntry
     {
         std::uint32_t Serial = 0;
-        Quatf AimRotation = Quatf::Identity();
+        Quatf AimTurnInFrame = Quatf::Identity();
     };
 
     bool SameTurn(const Quatf& a, const Quatf& b)
@@ -71,7 +71,7 @@ namespace
         {
             const std::uint32_t serial = turns.Serials.Values[index];
             if (SerialBefore(floor, serial) && !SerialBefore(through, serial))
-                entries.push_back(TurnEntry{ serial, turns.AimRotations.Values[index] });
+                entries.push_back(TurnEntry{ serial, turns.AimTurnsInFrame.Values[index] });
         }
         return entries;
     }
@@ -102,7 +102,7 @@ namespace
         for (std::size_t index = 0; index < std::max(a.size(), b.size()); ++index)
         {
             const bool same = index < a.size() && index < b.size() && a[index].Serial == b[index].Serial
-                && SameTurn(a[index].AimRotation, b[index].AimRotation);
+                && SameTurn(a[index].AimTurnInFrame, b[index].AimTurnInFrame);
             if (same)
                 continue;
             agreedThrough = EarlierSerialAt(a, b, index) - 1;

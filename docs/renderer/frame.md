@@ -31,9 +31,13 @@ that stops early publishes empty views rather than last frame's.
 2. **`CpuScope::Extraction`.** `StraddlingMeshTable::Build`: the meshes reaching
    through an opening, which every view and the caster gather draw as two clipped
    halves instead of whole ([straddling-meshes.md](straddling-meshes.md)); one
-   resource lookup when there are no links. Then
+   resource lookup when there are no links. Then, under
+   `CpuScope::DecalMarks`, `DecalMarks::Update` ages the marks play has left,
+   lets go of those whose time or receiver is gone and cuts the new ones, whose
+   slots the pipeline writes ([decals.md](decals.md#marks)); every view draws
+   from the result. Then
    `RenderExtractionSystem::Extract` over the
-   visible partitions into the main view's queue, then `RenderQueue::SortOpaque`.
+   visible partitions into the main view's queue, then `RenderQueue::Sort`.
    Extraction over a set of partitions draws what stands in their zones: it also
    takes what a zone outside the set stores, and skips what the set stores but
    stands outside it (`CollectDisplacedInto`, `docs/zone/membership.md`,
@@ -205,7 +209,7 @@ Kyusu's viewports, thumbnails, and stage pictures render through
 target through the output pass to the display target the UI samples. Light the
 scene emits draws before the pass; chrome draws after it against the scene's depth,
 in display-referred linear, as its colours were tuned. A viewport's scene is one list of mesh draws,
-recorded opaque and then blended; the blended half gets the scope over readable depth
+recorded solid, all their opaque items and then all their decals, and then blended; the blended half gets the scope over readable depth
 (`ViewDraws::OverSceneDepth`) when a blended item reads the depth. It is given no copy of the
 scene's colour, so a fluid's surface bends nothing there (`docs/deferred.md`). The editor's flat backdrop is the
 exception: its colours are tuned on screen, but it draws first in the scene, as the

@@ -10,7 +10,8 @@
       "test.pressed",
       "cooldown.bolt",
       "cue.bolt.impact",
-      "cue.splash"
+      "cue.splash",
+      "surface.metal"
     ]
   }
 }

@@ -1,5 +1,6 @@
 #include <assets/runtime/RuntimeAssets.h>
 
+#include <assets/probes/ProbeVolumeFormat.h>
 #include <assets/runtime/AssetStandIns.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <anim/AnimBehaviorSet.h>
@@ -13,7 +14,10 @@
 #include <anim/AnimSlotMapData.h>
 #include <authored/VerbBindingData.h>
 #include <logic/EffectReactionProfile.h>
+#include <logic/decision/DecisionTactic.h>
 #include <logic/selection/SelectionTableData.h>
+#include <spatial/acoustic/AcousticMaterialsData.h>
+#include <spatial/acoustic/AcousticZoneFile.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
 #include <core/console/OptionsCatalog.h>
 #include <core/logging/LoggingProvider.h>
@@ -28,14 +32,18 @@
 #include <equipment/EquipmentLayoutData.h>
 #include <inventory/ItemDefinitionData.h>
 #include <gameplay_tags/GameplayTagDeclarations.h>
+#include <physics/CollisionFile.h>
 #include <physics/CollisionProfileDeclarations.h>
 #include <physics/VehicleDefinition.h>
 #include <input/InputProfileData.h>
 #include <movement/MovementProfileData.h>
+#include <navigation/NavigationFile.h>
 #include <navigation/NavigationPolicyData.h>
 #include <pawn/PawnSettings.h>
 #include <particles/ParticleEffect.h>
 #include <render/PresentationSettings.h>
+#include <render/decal_marks/DecalMarkDefinition.h>
+#include <zone/CookedWorldFile.h>
 
 #include <string_view>
 #include <utility>
@@ -78,7 +86,8 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
                              std::unique_ptr<StaticMeshReferenceStore> staticMeshReferences,
                              std::unique_ptr<SkinnedMeshReferenceStore> skinnedMeshReferences,
                              std::unique_ptr<AudioClipCache> audioClips)
-    : Registry(logging)
+    : Logging(logging)
+    , Registry(logging)
     , Textures(std::move(textures))
     , MaterialSets(&Materials)
     , StaticMeshes(std::move(staticMeshes))
@@ -136,7 +145,9 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterCuePresentationData(DataTypes, DataSchemas);
     RegisterItemDefinitionData(DataTypes, DataSchemas);
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
+    (void)RegisterDataType<AcousticMaterialsDeclaration>(DataTypes, DataSchemas);
     (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
+    (void)RegisterDataType<DecalMarkDefinition>(DataTypes, DataSchemas);
     (void)RegisterDataType<MixState>(DataTypes, DataSchemas);
     (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);
     (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);
@@ -146,6 +157,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
+    RegisterDecisionTacticData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);
 
     // A reference store is its own stager and store, so it takes the mesh
@@ -174,8 +186,12 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     // registration order.
     RegisterAssetKind(Assets, AssetType::Font, FontLoader, &Fonts);
     RegisterAssetKind(Assets, AssetType::UiPackage, UiPackageLoader, &UiPackages);
-    for (const AssetType sidecar : { AssetType::Collision, AssetType::ProbeVolume, AssetType::Navigation })
-        RegisterScanOnlyAssetKind(Assets, sidecar);
+    RegisterListedAssetKind(Assets, AssetType::Collision,
+                            AssetFormatRange::Only(kCollisionFormatVersion, CollisionBackendVersion()));
+    RegisterListedAssetKind(Assets, AssetType::ProbeVolume, AssetFormatRange::Only(kProbeFormatVersion));
+    RegisterListedAssetKind(Assets, AssetType::Navigation, AssetFormatRange::Only(kNavigationFormatVersion));
+    RegisterListedAssetKind(Assets, AssetType::Acoustics, AssetFormatRange::Only(kAcousticFormatVersion));
+    RegisterListedAssetKind(Assets, AssetType::World, AssetFormatRange::Only(kCookedWorldFormatVersion));
 
     if (Textures != nullptr)
     {

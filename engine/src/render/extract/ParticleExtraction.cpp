@@ -92,14 +92,6 @@ inline ParticleQuad QuadOf(const ParticleEmitterDefinition& emitter, std::uint32
     const float added = 0.5f * std::min(speed * emitter.Stretch, emitter.MaxStretch);
     return { .High = FloatToHalf(added), .Axis = PackOctahedral(velocity), .Shape = ParticleQuadShape::Axial };
 }
-// The farthest a mesh reaches from its origin, at any turn.
-float MeshRadius(const Aabb3d& bounds)
-{
-    const Vec3d far(std::max(std::abs(bounds.Min.X), std::abs(bounds.Max.X)),
-                    std::max(std::abs(bounds.Min.Y), std::abs(bounds.Max.Y)),
-                    std::max(std::abs(bounds.Min.Z), std::abs(bounds.Max.Z)));
-    return far.Magnitude();
-}
 
 // A mesh particle's turn: forward (-z) along `velocity` for one oriented by it
 // and moving, otherwise about the axis its seed draws; turned by `angle` about
@@ -383,7 +375,7 @@ void ParticleExtractor::PlanMeshes(const ParticleRuntime& runtime, const Texture
         const Unit& unit = MeshUnits[Order[position]];
         const std::uint32_t skip = position == kept.First ? kept.Skip : 0;
         const GpuStaticMesh* mesh = MeshOf(unit, source);
-        const float radius = mesh != nullptr ? MeshRadius(mesh->LocalBounds) : 0.0f;
+        const float radius = mesh != nullptr ? mesh->LocalBounds.ReachFromOrigin() : 0.0f;
         if (mesh == nullptr || mesh->IndexCount == 0 || !(radius > 0.0f))
         {
             out.MeshParticlesUnresolved += unit.Count - skip;

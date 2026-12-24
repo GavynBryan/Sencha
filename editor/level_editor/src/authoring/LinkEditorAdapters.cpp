@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
 #include "authoring/EntityReferences.h"
+#include "authoring/LinkArrivalDisplay.h"
 #include "authoring/RuntimeFieldText.h"
 #include "authoring/WorldConnectionRows.h"
 #include "commands/CommandStack.h"
@@ -25,6 +26,9 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <format>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +42,7 @@ constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
 constexpr std::string_view kCarriesLiveLight = "carries_live_light";
 constexpr std::string_view kMinimumExitRise = "minimum_exit_rise";
+constexpr std::string_view kGravity = "gravity";
 constexpr float kSmallestHalfExtent = 0.025f;
 // Metres the front arrow reaches out of an aperture.
 constexpr float kFrontArrow = 1.0f;
@@ -110,18 +115,6 @@ void AppendAperture(ViewportAffordanceOutput& output, const Transform3f& frame, 
 float FillFor(bool selected)
 {
     return selected ? 0.20f : 0.10f;
-}
-
-std::optional<std::pair<Transform3f, Vec2d>> ApertureAt(const LinkEnd& end)
-{
-    if (!end.Loaded())
-        return std::nullopt;
-    const EditorScene& scene = end.Document->GetScene();
-    const Transform3f* frame = scene.TryGetWorldTransform(end.Entity);
-    const LinkAperture* aperture = scene.GetRegistry().Components.TryGet<LinkAperture>(end.Entity);
-    if (frame == nullptr || aperture == nullptr)
-        return std::nullopt;
-    return std::pair{ *frame, aperture->HalfExtents };
 }
 
 std::string IdentityText(PersistentEntityId id)
@@ -221,12 +214,12 @@ public:
             label += " to " + ZoneDisplayName(context.World.Manifest(), claim.PartnerZone());
             const LinkEnd partner = FindLinkEnd(context.World, claim.PartnerZone(), claim.Partner());
             const bool itself = partner.Document == &context.Document && partner.Entity == context.Entity;
-            if (const auto other = ApertureAt(partner); other.has_value() && !itself)
+            if (const auto other = ApertureValueOf(partner); other.has_value() && !itself)
             {
-                AppendLine(output, context.Transform.Position, other->first.Position, colour);
+                AppendLine(output, context.Transform.Position, other->Frame.Position, colour);
                 // An aperture in the focused document draws itself.
                 if (partner.Document != &context.Document)
-                    AppendAperture(output, other->first, other->second, colour, 0.0f);
+                    AppendAperture(output, other->Frame, other->HalfExtents, colour, 0.0f);
             }
         }
         output.Labels.push_back(
@@ -238,8 +231,9 @@ public:
                                        .HalfExtents = aperture->HalfExtents });
         if (!context.Selected)
             return;
+        if (claims.size() == 1)
+            AppendArrivalFigures(output, context.World, claims.front().Value, colour);
         output.Rectangles.push_back(RectEditTarget{
-            .Key = (id.Value << 2) | 2u,
             .LocalToWorld = context.Transform,
             .HalfExtents = aperture->HalfExtents,
             .BeginEdit =
@@ -354,7 +348,7 @@ public:
         for (std::size_t side = 0; side < ends.size(); ++side)
         {
             const LinkEnd end = FindLinkEnd(context.World, ends[side].first, ends[side].second);
-            const auto aperture = ApertureAt(end);
+            const auto aperture = ApertureValueOf(end);
             if (!aperture.has_value() || end.Document == &context.Document)
                 continue;
             const auto& [frame, halfExtents] = *aperture;
@@ -370,6 +364,8 @@ public:
         }
         if (centres[0].has_value() && centres[1].has_value())
             AppendLine(output, *centres[0], *centres[1], colour);
+        if (context.Selected)
+            AppendArrivalFigures(output, context.World, *link, colour);
     }
 
     bool AuthorsInspectorRows() const override { return true; }
@@ -393,6 +389,8 @@ public:
         group.Children.push_back(std::move(id));
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
+        group.Children.push_back(GravityRow(*link));
+        std::ranges::move(ArrivalNotes(context.World, *link), std::back_inserter(group.Children));
         group.Children.push_back(MinimumExitRiseRow(context.World, *link));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
@@ -441,6 +439,8 @@ public:
             understood = SetIfParsed(after.CarriesLiveLight, ParseToggle(value));
         else if (key == kMinimumExitRise)
             understood = SetIfParsed(after.MinimumExitRise, ParseRise(value));
+        else if (key == kGravity)
+            understood = ParseRuntimeField(WorldLinkField(kGravity), value, &after);
         else if (key == "zone_a" || key == "zone_b")
             understood = SetIfParsed(key == "zone_a" ? after.ZoneA : after.ZoneB,
                                 ZoneDisplayedAs(context.World.Manifest(), value));
@@ -535,32 +535,51 @@ private:
                               std::string(field.Tooltip));
     }
 
+    static PropertyNode GravityRow(const WorldLink& link)
+    {
+        const RuntimeField& field = WorldLinkField(kGravity);
+        const std::vector<DataEnumChoice> choices = RuntimeFieldChoices(field);
+        std::vector<std::string_view> names(choices.size());
+        std::ranges::transform(choices, names.begin(), &DataEnumChoice::DisplayName);
+        const auto chosen = std::ranges::find(choices, FormatRuntimeField(field, &link), &DataEnumChoice::Value);
+        // Past the last for a value no option has, which the row shows as no choice made.
+        return ChoiceProperty(std::string(kGravity), RuntimeFieldLabel(field), names,
+                              static_cast<std::size_t>(chosen - choices.begin()), std::string(field.Tooltip));
+    }
+
     static bool MayComeUpOutOfAFloor(WorldDocument& world, const WorldLink& link, DockSide side)
     {
         const bool isA = side == DockSide::A;
         const PersistentEntityId target = isA ? link.EndpointA.Target : link.EndpointB.Target;
         if (!target.IsValid() || !LetsTravellerOut(side, link.Directions))
             return false;
-        const auto aperture = ApertureAt(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
-        const bool endIsUnknown = !aperture.has_value();
-        return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
+        const std::optional<ApertureFrame> exit =
+            ApertureFrameOf(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
+        const bool endIsUnknown = !exit.has_value();
+        return endIsUnknown || ApertureFacesUp(*exit, Vec3d::Up());
+    }
+
+    static std::optional<std::string_view> WhyRiseHasNoEffect(WorldDocument& world, const WorldLink& link)
+    {
+        if (!HelpsOutOfAFloor(link))
+            return "Gravity turns with the doorway, so this has no effect.";
+        if (!MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B))
+            return "Nothing comes up out of a floor through this link, so this has no effect.";
+        return std::nullopt;
     }
 
     static PropertyNode MinimumExitRiseRow(WorldDocument& world, const WorldLink& link)
     {
         const RuntimeField& field = WorldLinkField(kMinimumExitRise);
-        const bool inert =
-            !MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B);
-        std::string tooltip(field.Tooltip);
-        if (inert)
-            tooltip = "Nothing comes up out of a floor through this link, so this has no effect. " + tooltip;
+        const std::optional<std::string_view> whyInert = WhyRiseHasNoEffect(world, link);
+        const std::string tooltip = whyInert ? std::format("{} {}", *whyInert, field.Tooltip) : std::string(field.Tooltip);
         return PropertyNode{ .Key = std::string(kMinimumExitRise),
                              .Descriptor = { .Kind = PropertyKind::Number,
                                              .Label = RuntimeFieldLabel(field),
-                                             .Tooltip = std::move(tooltip),
+                                             .Tooltip = tooltip,
                                              .Min = 0.0,
                                              .Step = 0.05,
-                                             .ReadOnly = inert },
+                                             .ReadOnly = whyInert.has_value() },
                              .Value = NumberText(link.MinimumExitRise) };
     }
 

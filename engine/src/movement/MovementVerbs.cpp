@@ -7,6 +7,7 @@
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/HeldMotion.h>
 #include <movement/components/MotionChannels.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -170,9 +171,7 @@ VerbAdmission MovementOperations::Velocity(EntityId target, Vec3d direction, flo
     const World& reader = *Entities;
     if (reader.TryGet<CharacterMovement>(target) == nullptr)
         return VerbAdmission::Refused;
-    const LocomotionOutput* locomotion =
-        reader.IsRegistered<LocomotionOutput>() ? reader.TryGet<LocomotionOutput>(target) : nullptr;
-    up = locomotion != nullptr ? locomotion->UpAxis.Normalized() : Vec3d(0.0f, 1.0f, 0.0f);
+    up = UpOf(reader, target);
     velocity = (length > 1.0e-6f ? direction * (speed / length) : Vec3d::Zero()) + up * rise;
     return VerbAdmission::Accepted;
 }

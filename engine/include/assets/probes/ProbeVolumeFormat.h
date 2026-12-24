@@ -26,9 +26,7 @@ inline constexpr std::uint32_t kProbeShChannels = 3;
 struct ProbeVolumeRecord
 {
     GridTransform3d Grid;
-    // Selection precedence when volumes overlap: higher wins, then smaller
-    // volume, then lower StableIndex. StableIndex is the volume's position in
-    // cook order, so precedence cannot flicker between runs or reloads.
+    // Which of two that overlap wins: render/VolumePrecedence.h. StableIndex is the place in cook order.
     std::int32_t Priority = 0;
     std::uint32_t StableIndex = 0;
     // fp16, kProbeShChannels planes of PointCount() * kProbeShCoefficients (c1x, c1y, c1z, c0).

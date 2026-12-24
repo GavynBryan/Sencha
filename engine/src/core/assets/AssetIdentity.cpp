@@ -55,7 +55,7 @@ std::optional<AssetId> ReadStatedAssetId(const std::filesystem::path& file)
     std::vector<std::byte> bytes;
     if (!ReadFileBytes(IdStatementOf(file), bytes))
         return std::nullopt;
-    return StatedAssetIdIn(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    return StatedAssetIdIn(BytesAsText(bytes));
 }
 
 std::optional<std::string> StatingAssetId(std::string_view text, AssetId id)

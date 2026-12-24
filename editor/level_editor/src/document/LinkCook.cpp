@@ -1,7 +1,10 @@
 #include "document/LinkCook.h"
 
+#include "document/CookSourceFiles.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/LinkArrival.h"
+#include "document/LinkAuthoring.h"
 
 #include <assets/cook/WorldLinkNavigation.h>
 #include <core/logging/Logger.h>
@@ -84,7 +87,7 @@ const LinkEndpoint* FindLinkEndpoint(const ZoneHeader& zone, LinkId link, DockSi
 // What one zone offers the zones its links light.
 struct ZoneLightSource
 {
-    std::span<const BakeTriangle> Triangles;
+    std::span<const Triangle3d> Triangles;
     std::vector<BakeDirectLight> DirectLights;
     std::vector<BakeDirectLight> BounceLights;
 };
@@ -133,7 +136,56 @@ std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(const WorldPartiti
     return byZone;
 }
 
+// Whoever stands round an end that lies in a floor falls into it, and may come out standing on a wall.
+void WarnOfLinkEndsThatTiltWhoFallsIn(const WorldLink& link, const LinkEndFrames& ends,
+                                      std::vector<ContentRiskRecord>& records)
+{
+    for (const DockSide fallenInto : { DockSide::A, DockSide::B })
+    {
+        const std::optional<ExpectedArrival> arrival =
+            ExpectedArrivalAt(link, ends, OtherSide(fallenInto), kDefaultCharacter);
+        const bool liesInAFloor = ApertureFacesUp(ends.At(fallenInto), Vec3d::Up());
+        const bool takesThemOffTheFloor = arrival && arrival->Ground != StandsOn::Floor;
+        if (liesInAFloor && takesThemOffTheFloor)
+            records.push_back({
+                .Severity = ContentRiskSeverity::Warning,
+                .Kind = ContentRiskSourceKind::Link,
+                .SourceId = link.Id.Value,
+                .RuleId = std::string(kArrivesTilted),
+                .Message = std::format("link {} goes both ways and turns gravity with the doorway, and end {} lies in "
+                                       "a floor: somebody on that floor falls in and comes out standing on {}. Give "
+                                       "the link one direction where that is not wanted",
+                                       LinkIdToString(link.Id), LetterOfLinkEnd(fallenInto),
+                                       WordsForGround(arrival->Ground)),
+            });
+    }
+}
+
 } // namespace
+
+std::vector<ContentRiskRecord> JudgeAuthoredLinks(const WorldPartitionManifest& manifest,
+                                                  std::span<const AuthoredDockCookInput> docks,
+                                                  std::span<const AuthoredLinkCookInput> links,
+                                                  std::span<const AuthoredApertureCookInput> apertures,
+                                                  std::span<const ZoneId> collectedZones)
+{
+    std::vector<ContentRiskRecord> records =
+        ValidateAuthoredLinks(manifest, docks, links, apertures, collectedZones, kDefaultCharacter.Height);
+    const std::set<std::uint64_t> refused = RefusedLinks(records);
+    std::vector<const WorldLink*> openBothWays;
+    for (const AuthoredLinkCookInput& input : links)
+        if (input.Link.Directions == DockDirectionBoth && !refused.contains(input.Link.Id.Value))
+            openBothWays.push_back(&input.Link);
+    std::ranges::stable_sort(openBothWays, {}, [](const WorldLink* link) { return link->Id.Value; });
+    for (const WorldLink* link : openBothWays)
+    {
+        const std::optional<ApertureFrame> a = AuthoredApertureFrame(apertures, link->EndpointA.Target);
+        const std::optional<ApertureFrame> b = AuthoredApertureFrame(apertures, link->EndpointB.Target);
+        if (a && b)
+            WarnOfLinkEndsThatTiltWhoFallsIn(*link, { *a, *b }, records);
+    }
+    return records;
+}
 
 std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
                                              const EditorDocument& linkHost,
@@ -182,8 +234,7 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
         zoneIds.push_back(manifest.Zones[zoneIndex].Id);
         CollectAuthoredApertures(*zones[zoneIndex].Document, zoneIds.back(), apertures);
     }
-    for (const ContentRiskRecord& record :
-         ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds, kDefaultCharacterHeight))
+    for (const ContentRiskRecord& record : JudgeAuthoredLinks(manifest, docks, links, apertures, zoneIds))
     {
         if (record.Severity == ContentRiskSeverity::Error)
             return fail(record.RuleId + ": " + record.Message);
@@ -204,10 +255,9 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
     std::vector<ZoneLightSource> sources;
     for (const LinkCookZone& zone : zones)
     {
-        const World& components = zone.Document->GetRegistry().Components;
         sources.push_back({ .Triangles = zone.Occluders(),
-                            .DirectLights = CollectBakeLights(components, false),
-                            .BounceLights = CollectBakeLights(components, true) });
+                            .DirectLights = CollectBakeLights(*zone.Document, false),
+                            .BounceLights = CollectBakeLights(*zone.Document, true) });
     }
     cooked.Halos = BuildLinkedBakeHalos(cooked.Manifest, sources, probeRayDistance);
     return cooked;
@@ -282,6 +332,15 @@ void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, con
     }
 }
 
+std::set<std::uint64_t> RefusedLinks(std::span<const ContentRiskRecord> records)
+{
+    std::set<std::uint64_t> refused;
+    for (const ContentRiskRecord& record : records)
+        if (record.Severity == ContentRiskSeverity::Error && record.Kind == ContentRiskSourceKind::Link)
+            refused.insert(record.SourceId);
+    return refused;
+}
+
 bool HoldsOneZone(const WorldPartitionManifest& manifest)
 {
     return manifest.Zones.size() == 1;
@@ -326,8 +385,9 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
                                                        const DocumentCookOptions& options,
                                                        std::string* error)
 {
+    CookSourceFiles files(assetsRoot, logging);
     if (!HoldsLink(document))
-        return CollectDocumentCookInput(document, assetsRoot, cellSize, logging, assets, lightmapParams, {}, options,
+        return CollectDocumentCookInput(document, files, cellSize, logging, assets, lightmapParams, {}, options,
                                         error);
 
     WorldPartitionManifest level;
@@ -343,14 +403,14 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
     std::optional<ProbeHaloZone> occluders;
     const LinkCookZone zone{ .Document = &document, .Occluders = [&] {
                                 if (!occluders.has_value())
-                                    occluders = CollectBakeHalo(document, assetsRoot, logging, assets);
-                                return std::span<const BakeTriangle>(occluders->Triangles);
+                                    occluders = CollectBakeHalo(document, files, assets);
+                                return std::span<const Triangle3d>(occluders->Triangles);
                             } };
     std::optional<CookedLinks> cooked = CookAuthoredLinks(std::move(level), document, {}, links, { &zone, 1 },
                                                           lightmapParams.Probe.MaxRayDistance, logging, error);
     if (!cooked.has_value())
         return std::nullopt;
-    return CollectDocumentCookInput(document, assetsRoot, cellSize, logging, assets, lightmapParams,
+    return CollectDocumentCookInput(document, files, cellSize, logging, assets, lightmapParams,
                                     WorldCookZoneInput{ .Zones = {}, .Links = cooked->Halos.front(),
                                                         .NavLinks = cooked->NavLinks.front() },
                                     options, error);

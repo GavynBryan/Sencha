@@ -1,5 +1,6 @@
 #include "PlacementSession.h"
 
+#include "PlacementRules.h"
 #include "PlacementCommand.h"
 
 #include <utility>
@@ -10,15 +11,17 @@ const PendingPlacement* PlacementSession::Pending() const
 }
 
 void PlacementSession::Aim(const PlacementSubject& subject, const PlacementSite& site, float yaw,
-                           EditorDocument& document)
+                           EditorDocument& document, EntityId landedOn)
 {
     if (Current == PlacementPhase::Turning)
         return;
-    if (Current == PlacementPhase::Idle || Placement.Chain || subject != Placement.Subject)
-        Placement.Refusal = PlacementRefusal(subject, document);
+    if (Current == PlacementPhase::Idle || Placement.Chain || subject != Placement.Subject
+        || landedOn != Placement.LandedOn)
+        Placement.Refusal = PlacementRefusal(subject, landedOn, document);
     Placement.Chain.reset();
     Placement.Subject = subject;
     Placement.Site = site;
+    Placement.LandedOn = landedOn;
     Pose(yaw);
     Current = PlacementPhase::Aiming;
 }
@@ -82,5 +85,6 @@ void PlacementSession::Clear()
 void PlacementSession::Pose(float yaw)
 {
     Placement.Yaw = NormalizedYaw(yaw);
-    Placement.Placement = PlacementTransform(Placement.Site, Placement.Yaw);
+    const PlacementPose pose = PlacementRulesOf(Placement.Subject.Key).Pose;
+    Placement.Placement = PlacementTransform(Placement.Site, Placement.Yaw, pose);
 }

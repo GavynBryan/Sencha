@@ -108,6 +108,12 @@ std::string_view MaterialCache::GetName(MaterialHandle handle) const
     return GetRegisteredPath(handle);
 }
 
+std::span<const TextureCacheHandle> MaterialCache::TexturesHeldBy(MaterialHandle handle) const
+{
+    const MaterialEntry* entry = Resolve(handle);
+    return entry ? std::span<const TextureCacheHandle>(entry->OwnedTextures) : std::span<const TextureCacheHandle>{};
+}
+
 void MaterialCache::OnFree(MaterialEntry& entry)
 {
     entry.Value = {};

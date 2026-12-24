@@ -1,5 +1,7 @@
 #include "properties/SettingProperties.h"
 
+#include <core/text/JoinText.h>
+
 #include <algorithm>
 #include <format>
 
@@ -81,7 +83,7 @@ PropertyNode VectorProperty(std::string key, std::string label, std::span<const 
     std::vector<std::string> parts;
     for (const double value : values)
         parts.push_back(NumberText(value));
-    node.Value = JoinVector(parts);
+    node.Value = JoinText(parts, ", ");
     return node;
 }
 
@@ -96,12 +98,4 @@ std::optional<std::size_t> ParseChoice(std::string_view value, std::span<const s
 std::string NumberText(double value)
 {
     return std::format("{:.6g}", value);
-}
-
-std::string JoinVector(std::span<const std::string> parts)
-{
-    std::string joined;
-    for (std::size_t i = 0; i < parts.size(); ++i)
-        joined += (i == 0 ? "" : ", ") + parts[i];
-    return joined;
 }

@@ -9,6 +9,8 @@
 #include <attach/Attachment.h>
 #include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
+#include <logic/AttributeCrossed.h>
+#include <logic/ResponsesSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
 #include <app/PresentationPhase.h>
@@ -115,6 +117,18 @@ namespace
 
 namespace
 {
+    void DrainAndSettle(Engine& engine, World& entities, const StoragePartitionSet& logic, std::uint64_t tick)
+    {
+        // Chains announced during fixed logic complete this tick.
+        AuthoredEventDispatcher* events = engine.TryAuthoredEvents();
+        if (events != nullptr)
+            (void)events->Drain(tick);
+        // Attributes are final for the tick from here; what they crossed is heard at the next drain.
+        const std::span<const AttributeCrossing> crossings = SettleAttributes(entities, logic);
+        if (events != nullptr)
+            AnnounceAttributeCrossings(entities, crossings, *events, engine.Schedule().Get<ResponsesSystem>());
+    }
+
     // The poses of a zone that simulates no more are captured no more.
     void RestWhatStopped(World& world, std::span<const ZoneResidencyChange> changes)
     {
@@ -139,9 +153,11 @@ namespace
     NetVerbNames VerbNamesOf(Engine& engine)
     {
         const ReplicationRuntime& replication = engine.Replication();
+        const World& world = engine.World().Entities();
         return NetVerbNames{
-            .Tags = engine.World().Entities().TryGetResource<GameplayTagRegistry>(),
+            .Tags = world.TryGetResource<GameplayTagRegistry>(),
             .IdOf = [&replication](EntityId entity) { return replication.AuthorityEntities().TryFind(entity); },
+            .WillBeNamed = [&world](EntityId entity) { return IsReplicated(world, entity); },
             .EntityOf = [&replication](NetEntityId id) { return replication.ClientEntities().TryResolve(id); },
         };
     }
@@ -757,6 +773,7 @@ void Engine::RegisterNetFramePhases()
                     &engine.PeerCommands(), &engine.World());
             traffic.RecordOut(NetTrafficKind::Snapshot, published.BytesQueued,
                               published.SnapshotsSent);
+            engine.Replication().ReportNotFinite(log, engine.ReplicatedComponents());
 
             // What the authority believes each peer holds, after the snapshot
             // that told them. Off unless net.desync_interval says otherwise.
@@ -905,6 +922,7 @@ void Engine::RegisterSimulationFramePhases()
         }
         engine.LevelChanges().Advance();
         engine.Saves().Advance();
+        engine.Level().SettleMissingOccupants();
     });
 
     driver.Register(FramePhase::ScheduleTicks, [&engine, &config](PhaseContext& ctx) {
@@ -949,9 +967,7 @@ void Engine::RegisterSimulationFramePhases()
         };
         engine.Schedule().RunFixedLogic(logic);
 
-        // Chains announced during fixed logic complete this tick.
-        if (AuthoredEventDispatcher* events = engine.TryAuthoredEvents())
-            (void)events->Drain(ctx.CurrentTick.TickIndex);
+        DrainAndSettle(engine, entities, zones.Logic, ctx.CurrentTick.TickIndex);
         // What the pass and its chains asked to end, ends with them, before physics.
         DestroyRequestedEntities(entities);
 

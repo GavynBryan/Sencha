@@ -4,7 +4,7 @@
 
 #include <span>
 
-class BakeBvh;
+class TriangleBvh;
 
 //=============================================================================
 // Ambient-occlusion sample evaluator. Dev-only (SENCHA_ENABLE_COOK), pure.
@@ -25,7 +25,7 @@ struct AmbientOcclusionBakeParams
     // Ray-origin lift along the sample normal, mirroring the radiance bake's
     // receiver offset so a sample's own surface is not its occluder.
     float NormalOffset = 0.02f;
-    // Fixed unit directions (BuildProbeRayTable); rays below the sample's
+    // Fixed unit directions (EvenDirections); rays below the sample's
     // horizon are skipped, so roughly half the table contributes per sample.
     std::span<const Vec3d> RayTable;
 };
@@ -33,5 +33,5 @@ struct AmbientOcclusionBakeParams
 // Visible fraction in [0, 1]: 1 = fully open, 0 = fully enclosed.
 [[nodiscard]] float EvaluateAmbientOcclusion(const Vec3d& position,
                                              const Vec3d& normal,
-                                             const BakeBvh& occluders,
+                                             const TriangleBvh& occluders,
                                              const AmbientOcclusionBakeParams& params);

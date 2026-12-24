@@ -208,8 +208,8 @@ fork-join is in flight: the schedule runs systems one at a time.
     writes `MotionRequest` back (`CharacterTickStep.cpp:95`).
 - **Jump is intent.** `docs/gameplay/movement.md` already states: "An AI or a
   navigation bridge jumps the same way a player does: by setting the intent."
-- **No collision between characters.** Characters do not collide with each
-  other (`docs/deferred.md`, "Dilated characters meeting characters").
+- **No collision between characters** when this was written. They are in each other's way now
+  (`docs/physics/rigid-bodies.md`, "Characters and characters").
 
 ### Scheduling, authority, lifetime (reused)
 
@@ -1324,7 +1324,7 @@ Steering goes parallel only if the follow pass measures over ~1 ms.
 | --- | --- |
 | Ability- or lease-backed traversal executor; needs an activation payload or query of the step, request→record correlation, and a success/failure answer from a lease | the first traversal that needs animation or an ability (ladder, mantle, door) |
 | Data binding of traversal kinds to executors (no module code) | first content that binds a kind without a game module, likely the roadmap's data-authored enemy |
-| `navigation.arrived` / `navigation.failed` authored events | the first push consumer (script runtime or LevelFlow) |
+| `navigation.arrived` / `navigation.failed` authored events | the first push consumer: logic graphs (`docs/plans/kairo.md`, ticket 7) |
 | Facing the direction of travel | first NPC content whose body must face its motion, or a third-person template |
 | Validation that says which dependency changed and where it lies along the route, so a change behind the agent neither stops it nor costs a replan | a measured stop or repath rate from changes behind agents in real content |
 | Parallel follow pass (steering) | the follow pass measured over ~1 ms in a real encounter (estimated 0.1–0.25 ms for 256 agents) |
@@ -1511,9 +1511,9 @@ agent (slowed 0.5) that is not reported stuck.
 
 ## 15. Risks
 
-- **Character collision.** Characters do not collide with each other, so H
-  proves independence, not crowd behaviour. Agents will overlap until character
-  collision lands.
+- **Character collision.** H gives its agents a profile that passes through each
+  other, so it proves independence, not crowd behaviour. Agents that meet each
+  other jam (`docs/deferred.md`, "Agents that steer around each other").
 - **Free-mode only.** Arrival braking reads free-locomotion friction. A
   game-defined mode with different stopping behaviour still arrives within the
   radius plus its own overshoot. Arrival tolerance is the guard, and the kernel

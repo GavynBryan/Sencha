@@ -13,17 +13,23 @@
 #include "workspace/SpawnedPrefabChecks.h"
 
 #include <assets/runtime/RuntimeAssets.h>
+#include <core/assets/AssetContent.h>
+#include <core/assets/AssetRecord.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <projectile/Projectile.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldPartitionIds.h>
+#include <zone/WorldPartitionManifest.h>
 #include <render/PointLightComponent.h>
 
+#include "../support/CookedContent.h"
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -281,6 +287,25 @@ TEST_F(PlayLoopTest, AnUpToDateProjectCooksNothing)
     EXPECT_EQ(CookedFiles(), cooked) << "every scene was already up to date, so nothing was written";
 }
 
+// Nothing is cooked for it, and the game looks for no file that is not listed.
+TEST_F(PlayLoopTest, AFileAddedByHandIsFoundByTheNextGame)
+{
+    const fs::path sharedRoot = Dir / "shared";
+    fs::create_directories(sharedRoot);
+    Project.ContentRoots.push_back(sharedRoot.string());
+    AuthorScene("levels/range.sscene", 5.0f);
+    Open("levels/range.sscene");
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    Write("materials/brick.smat", R"({"version": 2})");
+    std::ofstream(sharedRoot / "stone.smat") << R"({"version": 2})";
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 2u) << StoppedMessage();
+    EXPECT_TRUE(MountedByAGame(AssetsDir(), Logging).Contains("asset://materials/brick.smat"));
+    EXPECT_TRUE(MountedByAGame(sharedRoot, Logging).Contains("asset://stone.smat")) << "no scene is cooked into it";
+}
+
 TEST_F(PlayLoopTest, WithAPrefabOpenPlayLaunchesTheLevelLastOpen)
 {
     AuthorScene("levels/range.sscene", 5.0f);
@@ -501,7 +526,7 @@ TEST_F(PlayLoopTest, AWorldIsCookedWithWhatItCanLoadAndLaunchedFromItsZone)
     EXPECT_EQ(Launched[0].Level.Kind, LevelKind::World);
     EXPECT_EQ(Launched[0].Level.Name, "range");
     EXPECT_EQ(Launched[0].Zone, zone);
-    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.sworld.json"));
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.swmap"));
     EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/prefabs/lamp.smap"));
     EXPECT_EQ(PlayArguments(Launched[0]), (std::vector<std::string>{ "+world", "range", ZoneIdToString(zone) }));
 }
@@ -554,6 +579,85 @@ TEST_F(PlayLoopTest, ALevelIsNeverHeldToTheSpawnedPrefabRule)
     EXPECT_TRUE(SpawnedPrefabProblems(level).empty());
 }
 
+TEST_F(PlayLoopTest, PublishedAcousticsSayWhichRevisionOfTheOpenLevelTheyCameFrom)
+{
+    AuthorScene("levels/hall.sscene", 7.0f);
+    Open("levels/hall.sscene");
+    World.FocusDocument().MarkDirty();
+    ASSERT_TRUE(World.FocusDocument().Save());
+    ASSERT_TRUE(Cook.StartById("full"));
+    Pump();
+    ASSERT_TRUE(Cook.FocusPublication().has_value());
+    EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
+
+    World.FocusDocument().MarkDirty();
+    ASSERT_TRUE(World.FocusDocument().Save());
+    EXPECT_NE(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
+
+    Open("levels/hall.sscene");
+    EXPECT_TRUE(Cook.FocusPublication()->ThisSession);
+    EXPECT_FALSE(Cook.FocusPublication()->AcousticsRevision.has_value()) << "read again, so not what that cook read";
+}
+
+TEST_F(PlayLoopTest, ACookThatKeepsTheAcousticsDoesNotCallThemNew)
+{
+    AuthorScene("levels/hall.sscene", 7.0f);
+    Open("levels/hall.sscene");
+    ASSERT_TRUE(Cook.StartById("full"));
+    Pump();
+    const std::uint64_t baked = World.FocusDocument().Revision();
+    World.FocusDocument().MarkDirty();
+    ASSERT_TRUE(World.FocusDocument().Save());
+    ASSERT_NE(World.FocusDocument().Revision(), baked);
+
+    ASSERT_TRUE(Cook.StartById("lighting_only"));
+    Pump();
+    ASSERT_TRUE(Cook.FocusPublication().has_value());
+    EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, baked);
+}
+
+TEST_F(PlayLoopTest, AWorldsPublishedAcousticsSayWhichRevisionOfTheOpenZoneTheyCameFrom)
+{
+    Write("materials/dev/gray.smat", "{}");
+    World.NewWorld("Range");
+    World.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    World.FocusDocument().MarkDirty();
+    const fs::path worldFile = AssetsDir() / "worlds/range.sworld";
+    fs::create_directories(worldFile.parent_path());
+    ASSERT_TRUE(World.SaveWorldAs(worldFile.generic_string()));
+    ASSERT_TRUE(Cook.StartById("full"));
+    Pump();
+    ASSERT_TRUE(Cook.FocusPublication().has_value());
+    EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
+}
+
+TEST_F(PlayLoopTest, ACookedWorldIsServedByTheRunningEditorAsItWasLastCooked)
+{
+    Write("materials/dev/gray.smat", "{}");
+    World.NewWorld("Range");
+    World.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    fs::create_directories(AssetsDir() / "worlds");
+    ASSERT_TRUE(World.SaveWorldAs((AssetsDir() / "worlds/range.sworld").generic_string()));
+
+    const auto playAndReadZoneCount = [&]() -> std::size_t {
+        EXPECT_TRUE(Play()) << StoppedMessage();
+        Pump();
+        const AssetRecord* record = Assets.Registry.FindByPath("asset://worlds/range.swmap");
+        std::vector<std::byte> bytes;
+        WorldPartitionManifest served;
+        if (record == nullptr || !ReadAssetBytes(*record, bytes) || !DecodeCookedWorld(bytes, served, nullptr))
+            return 0;
+        for (const ZoneHeader& zone : served.Zones)
+            EXPECT_NE(Assets.Registry.Find(zone.CookedSceneRef), nullptr) << zone.CookedSceneRef.Path;
+        return served.Zones.size();
+    };
+    EXPECT_EQ(playAndReadZoneCount(), 1u);
+
+    (void)World.AddZone(World.Manifest().Graphs[0].Id, "Second");
+    ASSERT_TRUE(World.SaveWorld());
+    EXPECT_EQ(playAndReadZoneCount(), 2u);
+}
+
 TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)
 {
     Write("materials/dev/gray.smat", "{}");
@@ -570,7 +674,7 @@ TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)
     fs::permissions(worldFile, fs::perms::owner_read | fs::perms::owner_write);
     ASSERT_TRUE(played) << StoppedMessage();
     ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
-    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.sworld.json"));
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.swmap"));
 }
 
 TEST_F(PlayLoopTest, AScenePlacedAsAZoneIsCookedByItsWorldAlone)

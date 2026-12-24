@@ -18,8 +18,6 @@
 
 namespace
 {
-// Nothing authors a character's weight.
-constexpr float kCharacterMass = 75.0f;
 // How a character at rest keeps stirring the fluid it stands or floats in.
 constexpr float kCharacterStir = 0.25f;
 // Between the rings of one thing moving about in a surface.
@@ -104,13 +102,13 @@ void FluidDisturbanceSystem::FindMoving(World& world, const StoragePartitionSet&
 {
     Moving.clear();
     const World& reader = world;
-    const Vec3d up = GravityOf(world).Up;
+    const Vec3d up = WorldGravityOf(world).Up;
     if (world.IsRegistered<CharacterController>())
         FindMovingIn(Characters, world, partitions, [](auto& view, std::uint32_t index, const Transform3f&) {
             const CharacterController& shape = view.template Read<CharacterController>()[index];
             return std::optional(FluidMover{ .HalfHeight = CapsuleHalfHeight(shape),
                                              .Radius = shape.Radius,
-                                             .Mass = kCharacterMass,
+                                             .Mass = shape.Mass,
                                              .Stir = kCharacterStir });
         });
     if (world.IsRegistered<RigidBody>() && world.IsRegistered<Collider>())

@@ -6,6 +6,7 @@
 #include <core/json/JsonValue.h>
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -31,3 +32,7 @@ struct AuthoredQueryCall
                                             std::string_view subject,
                                             AuthoredQueryCall& out,
                                             std::vector<std::string>& errors);
+
+// The argument that takes whoever is asking when content names nobody for it: the query's first entity argument
+// that must be given. None for a query nobody asks for themselves.
+[[nodiscard]] std::optional<std::string_view> AskerArgumentOf(const AuthoredQueryDefinition& query);

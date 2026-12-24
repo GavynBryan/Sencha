@@ -39,6 +39,8 @@ list(APPEND LEVEL_AUTHORING_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushBakeCache.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushDrawSet.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/FluidSurfaceDraws.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/LiveDecals.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/PendingDecal.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushFaceHighlight.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/SceneRenderQueueBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/DocumentStage.cpp"
@@ -124,6 +126,7 @@ sencha_generate_component_metadata(level_authoring
     INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/src"
     HEADERS
         src/document/BrushComponents.h
+        src/document/DecalComponent.h
         src/document/EntityNameComponent.h
         src/document/NoteComponent.h
 )

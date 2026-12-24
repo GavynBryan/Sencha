@@ -5,6 +5,7 @@
 #include "authoring/AnimationPreviewSession.h"
 #include "authoring/AnimationRigOutline.h"
 #include "authoring/AnimationScenario.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <anim/AnimRequestSchema.h>

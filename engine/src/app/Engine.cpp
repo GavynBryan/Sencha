@@ -31,6 +31,7 @@
 #include <ui/UiService.h>
 #endif
 #include <app/ContentCommands.h>
+#include <app/DecalMarkCommands.h>
 #include <app/Engine.h>
 #include <attach/Attachment.h>
 #include <render/MeshOverrideSystem.h>
@@ -38,6 +39,7 @@
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/EngineMaterialShaders.h>
+#include <render/decal_marks/DecalMarkCVars.h>
 #include <render/post/EnginePostEffects.h>
 
 #include <app/EngineBuildIdentity.h>
@@ -86,6 +88,7 @@
 #include <core/logging/LogHistory.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
+#include <debug/GravityFrameLines.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
@@ -95,6 +98,9 @@
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
 #include <seat/SeatSystem.h>
+#include <spatial/acoustic/AcousticLinkSystem.h>
+#include <spatial/acoustic/AcousticVolumeSystem.h>
+#include <spatial/acoustic/SoundBlockerSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -1408,9 +1414,7 @@ int Engine::Run(Game& game)
 
     // The content stack, before the game exists as far as content is concerned:
     // OnStart sees a mounted, published stack rather than assembling one. The
-    // game's data-asset subtypes register first, because the scan classifies
-    // .sdata by the subtypes that exist when it runs.
-    // First, so every root mounted after it may replace what it holds.
+    // engine's root is first, so every root mounted after it may replace what it holds.
     if (const std::filesystem::path engineContent = EngineContentRoot(); !engineContent.empty())
         Configuration.Runtime.ContentRoots.insert(Configuration.Runtime.ContentRoots.begin(), engineContent.string());
 
@@ -1458,6 +1462,7 @@ int Engine::Run(Game& game)
     RegisterLevelCommands(console, *this);
     RegisterSavedGameCommands(console, *this);
     RegisterContentCommands(console, *this);
+    RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
 
@@ -1549,6 +1554,9 @@ int Engine::Run(Game& game)
     // Before the game's hook, so a consumer orders itself after it.
     EngineSystems.Register<ResolvedLinksSystem>(*RuntimeWorldState, &ConsoleState->Registry(),
                                                 &LoggingState.GetLogger<ResolvedLinksSystem>());
+    EngineSystems.Register<AcousticLinkSystem>();
+    EngineSystems.After<AcousticLinkSystem, ResolvedLinksSystem>();
+    EngineSystems.Register<GravityFrameLinesSystem>(ConsoleState->Registry());
 
     if (PresentsAWindow(Configuration))
         EngineSystems.Register<PresentationSettingsSystem>(*LevelState, *RuntimeWorldState, ContentState->Assets(),
@@ -1583,7 +1591,9 @@ int Engine::Run(Game& game)
     // scans has an empty frame, which answers Unavailable.
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
+    VocabularyBindings->BindAttributes(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
+    VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 
@@ -1593,12 +1603,12 @@ int Engine::Run(Game& game)
 
     // Every host animates: an entity that names a rig plays it, in a process whose
     // game registered nothing for it. Before the game's hook, so a game orders its
-    // request producers against these; poses only where a window presents them.
+    // request producers against these.
     RegisterAnimationSystems(EngineSystems, &LoggingState,
                              AnimationHost{
                                  .Verbs = VerbDispatcherState.get(),
                                  .Console = &console.Registry(),
-                                 .PresentsPose = PresentsAWindow(Configuration),
+                                 .MachineDraws = PresentsAWindow(Configuration),
                                  .Jobs = &Jobs(),
                              });
 
@@ -1684,7 +1694,9 @@ int Engine::Run(Game& game)
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
+            EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
+        EngineSystems.Register<AcousticVolumeSystem>();
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
@@ -1720,6 +1732,10 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
             RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
+            DecalMarks& marks = RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(),
+                                                   Graphics().Frames.GetFramesInFlight());
+            VocabularyBindings->BindDecalMarks(marks, ContentState->Assets().Materials,
+                                               ContentState->Assets().DataAssets, *VerbDispatcherState);
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),
@@ -1728,7 +1744,9 @@ int Engine::Run(Game& game)
                                  .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
                                  .Jobs = &Jobs(),
                                  .LocalCollision =
-                                     physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr });
+                                     physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr,
+                                 .Marks = &marks,
+                                 .Materials = &ContentState->Assets().Materials });
         }
     }
     // Every place a game binds has run.

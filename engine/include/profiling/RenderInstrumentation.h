@@ -56,6 +56,8 @@ enum class GpuScope : std::uint8_t
     FluidRipples,
     // The opaque scene, copied for blended surfaces to read (Renderer::CopySceneColor).
     SceneCopy,
+    // The faces of a room's picture (ReflectionCaptureFeature).
+    Reflections,
     Count
 };
 

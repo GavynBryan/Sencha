@@ -132,7 +132,8 @@ the phase.
 ### `MeshRenderFeature` (MainColor)
 
 A thin wrapper that holds the queue, caches, camera, and light set, and drives
-`MeshForwardPass::DrawOpaque`. The draw itself lives in the pass so the editor can reuse it.
+`MeshForwardPass::DrawOpaqueThenDecals`: the opaque items, then the decals on them. The draw itself lives in the pass so the
+editor can reuse it.
 
 ### `BlendedMeshRenderFeature` (Blended)
 
@@ -211,6 +212,12 @@ no link in view neither records anything. Both hold their backend type by value,
 licensed in `cmake/CheckRenderIsolation.cmake`; the Offscreen one is also a pass
 driver for `MeshForwardPass`.
 
+### `ReflectionCaptureFeature` (Offscreen)
+
+Draws the faces extraction chose of one room's picture, after the shadows and the linked views, and copies the
+picture into its slot when it is whole ([reflections.md](reflections.md)). It draws the sky and then
+`MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`.
+
 ## `RenderQueue`
 
 `engine/include/render/RenderQueue.h`. Transient per-frame draw list. Reset at
@@ -225,7 +232,9 @@ A `RenderQueueItem` is one section of one mesh instance:
 | `WorldMatrix` | row-major CPU side, transposed on upload |
 | `WorldBounds` | world AABB, used by the frustum test during extraction |
 | `CameraDepth` | view-space depth of the bounds center, positive forward |
-| `Pass` | `ShaderPassId`, currently only `ForwardOpaque` |
+| `Pass` | `ShaderPassId`, which of the queue's three lists `RenderQueue::Add` puts the item in |
+| `DecalOrder` | which of two decals that overlap lies on top; read of decals only |
+| `Mark` | set for a piece of a mark: the slot it draws from, its age and its opacity. It lies on `Mesh` and `SectionIndex` and draws neither. Marks lie over all other decals, and none shares a draw ([decals.md](decals.md#marks)) |
 | `Pipeline` | `OpaquePipelineId`, derived from the material by `SelectOpaquePipeline` |
 | `LightmapTextureIndex`, `AoTextureIndex` | bindless slots of the owning zone's baked planes, or `UINT32_MAX` |
 | `LightmapScaleBias` | per-instance remap of lightmap UVs into the atlas rect |
@@ -243,8 +252,8 @@ truncated slot indices, which is why run merging never trusts the key.
 
 ### Runs
 
-`SortOpaque` produces two outputs: `OpaqueOrder()`, the item indices in draw
-order, and `OpaqueRuns()`, maximal spans of consecutive order entries that share
+`Sort` produces an order and runs for the opaque items and for the decals. For the opaque
+ones that is `SortedOpaque()`: its `Order`, the item indices in draw order, and its `Runs`, maximal spans of consecutive order entries that share
 **all** of pipeline, mesh, mesh section, material, pass, lightmap index, and AO
 index. Each run becomes one `vkCmdDrawIndexed` with `instanceCount = run.Count`
 and `firstInstance = run.First`.
@@ -258,9 +267,30 @@ lightmap scale/bias is per-instance vertex data and varies freely inside a run.
 The sort scratch (`vector<pair<uint64_t,uint32_t>>`) is kept across frames so
 the per-frame sort does not reallocate.
 
+`SortedDecals()` orders by `DecalOrder`, then mesh and section, then the order the items came in, and never
+by material or distance: which of two overlapping decals lies on top must not change with the
+camera or with a material's slot. At one `DecalOrder` which lies on top is arbitrary and can change between
+loads, so give the two different orders where it matters. Its `Runs` merge neighbours by the same identity as the
+opaque runs. Decals of different orders may share a run, because the instances of one draw are
+blended in the order they are given.
+
 ## `MeshForwardPass`
 
-`engine/src/render/pass/MeshForwardPass.cpp`. Draws every opaque run.
+`engine/src/render/pass/MeshForwardPass.cpp`. Draws a view's queues, a layer at a time (`MeshLayer`).
+
+| Call | Draws |
+|---|---|
+| `DrawOpaqueThenDecals(frame, queues)` | every queue's opaque items, then the decals of all of them by `DecalOrder` |
+| `DrawBlended(frame, queue)` | one queue's blended items, farthest first |
+| `Draw(frame, queues)` | both, for a view with nothing between them |
+
+`DrawOpaqueThenDecals` takes all the queues of a view because a decal drawn with its own queue would be painted
+over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. `OrderDecalsOfQueues`
+puts the decals of all of them in one order by `DecalOrder`, so a decal means the same whichever queue its surface is in; at one
+`DecalOrder` a later queue's lies over an earlier one's. The pass draws each stretch of neighbours from one queue with an
+instance upload of its own, so a view of one queue, as the game's is, draws all its decals in one. When frame scratch runs short, the
+highest orders of all the queues go first. A queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
+scratch that the queues' blended items, which ask for theirs later, do not need.
 
 ### Pipeline variants
 
@@ -293,6 +323,12 @@ The masked variants discard when the sampled base-colour alpha falls below
 carries no material and the shadow vertex layout no UVs, so a masked surface
 still casts its whole silhouette.
 
+Decals have their own family of the four unmasked variants, `Forward/Decal*`: the shader is compiled with
+`MATERIAL_COMPOSITE` set to decal, which blends as glass does and scales the glow by alpha too, so that a clear part of a
+decal does not glow; depth is
+tested and not written, and the rasterizer pulls them toward the eye by `OverlayDepthBias` so that they show over the
+surface they lie on ([depth.md](depth.md#winning-a-tie)). They are built at start beside the opaque ones.
+
 Under `SENCHA_ENABLE_RENDER_PROFILING` there are two more families of four built
 from `mesh_debug_view.frag.glsl`: `Forward/Debug{Back,DoubleSided}{,Masked}` and
 `Forward/Overdraw{Back,DoubleSided}{,Masked}`. The overdraw family disables depth
@@ -301,9 +337,10 @@ before drawing with it. Those families carry the cull and mask axes but not
 lit/unlit -- the channel is a view-uniform value, not a variant -- so
 `DebugPipelineIndex` folds a queue item's id onto them. Masking survives the
 fold deliberately: a debug view that kept the fragments the lit pass discards
-would describe geometry that is not on screen.
+would describe geometry that is not on screen. Decals are left out of every debug view but
+overdraw, which counts them; overdraw clears once, before the first opaque item of a `DrawOpaqueThenDecals`.
 
-The opaque, transparent and debug families also come in a light image variant,
+The opaque, decal, transparent and debug families also come in a light image variant,
 built from the same sources under `MESH_LIGHT_IMAGES`, which adds the loop over
 the view's light images ([linked-lights.md](linked-lights.md#cost)). A view whose
 light set has no images draws with the families above, whose fragment code is
@@ -341,11 +378,15 @@ plane (`InstanceWorldWithClipPlane`, [straddling-meshes.md](straddling-meshes.md
 ### Draw sequence
 
 ```
-Draw(frame, camera, lights, queue, meshes, materials, tint)
-  LastStats = { QueueItems = order.size() }
+DrawOpaqueThenDecals(frame, queues)
+  for each queue: its opaque layer                    (uploads and keeps the queue's view uniforms)
+  for each stretch of OrderDecalsOfQueues:            (binds the uniforms its queue's opaque layer kept)
+      that part of its queue's decal layer
+
+one layer of one queue
   bail if the pipeline layout is null or the depth format is undefined
-  bail if the queue is empty                          (not a skip: there is no work)
-  EnsurePipelines / EnsureDebugPipelines              (failure => Skipped)
+  bail if the layer is empty                          (not a skip: there is no work)
+  EnsureShadedPipelines / EnsureDebugPipelines        (failure => Skipped)
   UploadViewUniforms   -> scratch AllocateUniform    (failure => Skipped)
   BindInstanceStream    -> scratch AllocateVertexElements, partial allowed
                            writes transposed world matrices + scale/bias
@@ -366,6 +407,10 @@ as a cheap frame.
 The short-grant rule: a partial instance grant is treated as a **prefix** of the
 draw order, not a gap in it. Draws index instances by queue position, and every
 run left over would need slice space that the short grant just proved is gone.
+
+Decals left undrawn set neither: they are counted apart, in `DrawStats::DecalsDropped` and
+`RenderFrameHealth::DecalsDropped`, whether the frame scratch or a missing pipeline left them out, and cost no mesh
+its place ([constraints.md](constraints.md#decals)).
 
 ### Push constants
 
@@ -397,12 +442,12 @@ passes white; the editor uses it to dim context zones.
 
 ### Frame uniform block
 
-`MeshViewUniforms` (`graphics/vulkan/MeshViewUniforms.h`), 7680 bytes, uploaded once per **view** into scratch and
+`MeshViewUniforms` (`render/MeshViewUniforms.h`), 8064 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
-the upload happens at the top of every `Draw`, and the editor issues several
-per frame -- one per viewport, plus one per context zone. A four-viewport
+`DrawOpaqueThenDecals` uploads one for each queue and `DrawBlended` another, and the editor issues several
+queues per frame -- one per viewport, plus one per context zone. A four-viewport
 editor frame spends around 80 KiB of its slice here. `ParticlePass` uploads its own, for the camera, the lights and the
-scene's depth. Layout is asserted field by field in `MeshViewUniforms.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
+scene's depth. Layout is asserted field by field in `MeshViewUpload.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
 
 | Offset | Field | Notes |
 |---|---|---|
@@ -423,9 +468,29 @@ scene's depth. Layout is asserted field by field in `MeshViewUniforms.cpp` and m
 | 5024 | `PointShadowCount` |  |
 | 5040 | `PointShadows[4]` | `GpuPointShadow`, 32 bytes each |
 | 5168 | `ProbeVolumeCount` |  |
+| 5172 | `ReflectionVolumeCount` |  |
 | 5184 | `ProbeVolumes[8]` | `GpuProbeVolume`, 64 bytes each |
 | 5696 | `DebugView` | always present in the struct, written only in profiling builds |
-| 5712 | `LightImages[8]` | `GpuLightImage`, 112 bytes each; last, and only the view's own are uploaded ([linked-lights.md](linked-lights.md)) |
+| 5712 | `ReflectionVolumes[8]` | `GpuReflectionVolume`, 48 bytes each ([reflections.md](reflections.md)) |
+| 6096 | `LightImages[8]` | `GpuLightImage`, 112 bytes each; last, and only the view's own are uploaded ([linked-lights.md](linked-lights.md)) |
+
+### The lighting set
+
+Set 2, owned by `LightBindings`. Every forward pipeline binds it.
+
+| Binding | Holds | Until then |
+|---|---|---|
+| 0 | the spot shadow atlas, compared | lit everywhere |
+| 1 | the point shadow cubes, compared | lit everywhere |
+| 2 | the probe volumes, three textures each | no light |
+| 3 | the reflection cubes, eight of 128 x 128 | black |
+| 4, 5 | the atlas and the cubes again, not compared, for the debug views of profiling builds | as 0 and 1 |
+
+No binding is partially bound, so each names an image at all times: a single cleared texel until its own is
+made, and then its own, which is cleared too before anything is drawn into it (`CreateCleared`). Nothing samples undefined memory. The
+atlas and the point cubes are made by `ShadowRenderFeature::Setup`. The reflection cubes are made by the first
+frame that draws a picture, so a game without reflection volumes holds none. Bindings 2 and 3 are written while
+frames that hold the set are in flight, and are update-after-bind for it.
 
 ## `ShadowDepthPass`
 
@@ -555,6 +620,32 @@ only pose source: a scene that plays one clip gives the entity a one-layer rig
 whose behavior sets the clip's speed, start and loop. The `skinned_pose`
 reference is the gate for this path: a rig holding a bend at 0.5s must draw the
 pixels the clip player it replaced drew.
+
+### Posed bounds
+
+A skinned mesh is culled, outlined, cut at openings, tested for straddling and kept clear of marks by one
+bound: `SkinnedMeshLocalBounds` (`render/extract/SkinnedMeshPose.h`). As a mesh loads,
+`BuildSkinnedJointBoxes` finds the box, in each joint's own space, of the vertices that
+joint moves. The bound is the union of those boxes under the posed joints. Skinning blends
+a vertex between where its joints would each put it, so the union holds every vertex in any
+pose. The boxes are derived, never cooked. A mesh nothing poses takes its rest bounds.
+
+The union needs the pose blended to this frame and composed to model space, work a character
+out of view would not otherwise be given. So extraction first tests a sphere about the
+entity's origin, `PosedMeshReach`: how far the chain of joints could put a vertex anywhere
+between the last two ticks. Only a character whose sphere meets the view is posed for its
+exact bound, and what is drawn from that pose is not built again.
+
+Extracting 256 characters of 62 joints costs the owner thread 0.07 ms with none in view,
+0.18 ms with 32 and 0.98 ms with all of them; bounding every one exactly would cost 0.77 ms
+with none in view. Finding the boxes of a 20,000-vertex mesh takes 0.27 ms, once, as it loads.
+Measured 2026-12-24 by `SkinnedExtractionBench` under the profile preset, on the performance
+cores of an i7-13620H.
+
+The mesh drawn can briefly differ from its pose: one waiting for its first dispatch draws at
+rest, and one past the dispatch budget holds the last pose it was given. Its bounds are the
+current pose's either way. Skinned meshes cast no dynamic shadow, so nothing culls them there,
+and a linked view culls with this bound under its own camera.
 
 ## `ShaderPairPipeline`
 

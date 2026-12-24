@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "../net/StubPrefabSpawner.h"
+#include "../support/TurnedUps.h"
 
 #include <abilities/AbilityCueLog.h>
 #include <app/EngineSchedule.h>
@@ -14,6 +15,7 @@
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
 #include <controller/AimOrigin.h>
+#include <controller/LookOrientation.h>
 #include <core/assets/AssetRef.h>
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleRegistry.h>
@@ -33,6 +35,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/SimulationAuthority.h>
 #include <world/relocation/Relocation.h>
@@ -639,5 +642,23 @@ TEST_F(ContactLines, ALineHeldByABodyTurningUprightRunsFromWhereThatBodyIsDrawnH
         const Vec3d far = tip.Position + stretched.Position * 2.0f;
         EXPECT_LT((far - root).Magnitude(), 1.0e-4f);
         EXPECT_NEAR(stretched.Scale.Z, (root - tip.Position).Magnitude(), 1.0e-4f);
+    }
+}
+
+TEST_F(ContactLines, AnOffsetLineHeldByOneOnAWallRunsFromBesideTheAimInTheirOwnAxes)
+{
+    const Vec3d hand(0.25f, -0.1f, 0.3f);
+    WorldState.AddComponent<LookOrientation>(Shooter, LookOrientation{ .Yaw = 0.4f, .Pitch = -0.3f });
+    ContactLineState state;
+    state.Instigator = Shooter;
+    state.Offset = hand;
+    const Vec3d onTheFloor = ContactLineRoot(WorldState, state);
+    ASSERT_GT(onTheFloor.Magnitude(), 0.3f);
+    WorldState.AddComponent<GravityFrame>(Shooter, GravityFrame{});
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        ASSERT_TRUE(SetGravityFrame(WorldState, Shooter, turn.Rotation, { "test" }));
+        const Vec3d expected = FrameToWorld(GravityFrameOf(WorldState, Shooter), onTheFloor);
+        EXPECT_LT((ContactLineRoot(WorldState, state) - expected).Magnitude(), 1.0e-5f) << turn.Name;
     }
 }

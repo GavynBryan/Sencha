@@ -1,11 +1,13 @@
 #include <assets/cook/ImportOnDemand.h>
 
-#include <core/assets/LooseFile.h>
 #include <core/io/FileBytes.h>
 
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/CookedCache.h>
+#include <assets/cook/CookPrune.h>
 #include <assets/cook/SourceRoots.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -76,11 +78,6 @@ namespace
         std::filesystem::path Root;
         std::unordered_map<std::string, uint64_t> WrittenHashes;
     };
-
-    std::string_view AsText(std::span<const std::byte> bytes)
-    {
-        return { reinterpret_cast<const char*>(bytes.data()), bytes.size() };
-    }
 
     // Records the hash each artifact was written with, so registration and
     // future launches never have to read the artifact back.
@@ -291,7 +288,7 @@ namespace
     std::filesystem::path MakeStagingDir(const std::filesystem::path& root)
     {
         const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-        return root / kCookedCacheDirName / ".staging"
+        return root / kCookedCacheDirName / kCookStagingFolder
             / ("import_" + std::to_string(nonce));
     }
 } // namespace
@@ -299,7 +296,6 @@ namespace
 PendingAssetImport::PendingAssetImport(PendingAssetImport&& other) noexcept
     : Artifacts(std::move(other.Artifacts)),
       IndexDelta(std::move(other.IndexDelta)),
-      Registrations(std::move(other.Registrations)),
       Stats(other.Stats),
       TempRoot(std::move(other.TempRoot))
 {
@@ -313,7 +309,6 @@ PendingAssetImport& PendingAssetImport::operator=(PendingAssetImport&& other) no
         Cleanup();
         Artifacts = std::move(other.Artifacts);
         IndexDelta = std::move(other.IndexDelta);
-        Registrations = std::move(other.Registrations);
         Stats = other.Stats;
         TempRoot = std::move(other.TempRoot);
         other.TempRoot.clear();
@@ -344,12 +339,6 @@ bool PrepareAssetsOnDemand(const std::filesystem::path& assetsRoot,
 
     ImportOnDemandStats stats;
     std::error_code ec;
-    if (!std::filesystem::is_directory(assetsRoot, ec))
-    {
-        log.Warn("ImportOnDemand: asset root '{}' is not a directory",
-            assetsRoot.generic_string());
-        return false;
-    }
 
     const std::filesystem::path cookedDir = assetsRoot / kCookedCacheDirName;
     const std::filesystem::path indexPath = cookedDir / kIndexFileName;
@@ -375,37 +364,20 @@ bool PrepareAssetsOnDemand(const std::filesystem::path& assetsRoot,
     const SourceRoots roots(assetsRoot);
 
     bool ok = true;
-    for (std::filesystem::recursive_directory_iterator it(assetsRoot, ec), end;
-         it != end; it.increment(ec))
+    const std::error_code stopped = VisitContentFiles(assetsRoot, [&](const std::filesystem::path& sourcePath)
     {
-        if (ec)
-        {
-            log.Warn("ImportOnDemand: scan skipped entry under '{}': {}",
-                assetsRoot.generic_string(), ec.message());
-            ok = false;
-            ec.clear();
-            continue;
-        }
-
-        if (!it->is_regular_file(ec))
-        {
-            if (IsHiddenContentFolder(it->path()))
-                it.disable_recursion_pending();
-            continue;
-        }
-
         IAssetImporter* importer =
-            importers.FindByExtension(it->path().extension().generic_string());
+            importers.FindByExtension(sourcePath.extension().generic_string());
         if (importer == nullptr)
-            continue;
+            return;
 
         ++stats.SourcesSeen;
         const std::string sourceRel =
-            std::filesystem::relative(it->path(), assetsRoot).generic_string();
+            std::filesystem::relative(sourcePath, assetsRoot).generic_string();
 
-        std::filesystem::path metaPath = it->path();
+        std::filesystem::path metaPath = sourcePath;
         metaPath += std::string(kAssetSidecarSuffix);
-        const FileStat sourceStat = StatFile(it->path());
+        const FileStat sourceStat = StatFile(sourcePath);
         const FileStat metaStat = StatFile(metaPath);
 
         // An entry another cook identity produced is stale however unchanged
@@ -428,23 +400,21 @@ bool PrepareAssetsOnDemand(const std::filesystem::path& assetsRoot,
             CookedSourceEntry entry = *cached;
             bool upgraded = false;
             ok = ResolveArtifactHashes(assetsRoot, entry.Artifacts, log, upgraded) && ok;
-            out.Registrations.insert(out.Registrations.end(),
-                entry.Artifacts.begin(), entry.Artifacts.end());
             if (upgraded)
                 out.IndexDelta.Puts.push_back(std::move(entry));
-            continue;
+            return;
         }
 
         std::vector<std::byte> bytes;
-        if (!ReadFileBytes(it->path(), bytes))
+        if (!ReadFileBytes(sourcePath, bytes))
         {
             log.Warn("ImportOnDemand: could not read source '{}'", sourceRel);
             ++stats.Failed;
             ok = false;
-            continue;
+            return;
         }
         std::vector<std::byte> metaBytes;
-        const uint64_t sourceHash = HashSourceWithMeta(it->path(), bytes, metaBytes);
+        const uint64_t sourceHash = HashSourceWithMeta(sourcePath, bytes, metaBytes);
 
         // What this source's fingerprint would be today, including whatever
         // additional sources the last cook read. Equal to sourceHash when there
@@ -471,10 +441,8 @@ bool PrepareAssetsOnDemand(const std::filesystem::path& assetsRoot,
                 }(), roots);
             bool upgraded = false;
             ok = ResolveArtifactHashes(assetsRoot, entry.Artifacts, log, upgraded) && ok;
-            out.Registrations.insert(out.Registrations.end(),
-                entry.Artifacts.begin(), entry.Artifacts.end());
             out.IndexDelta.Puts.push_back(std::move(entry));
-            continue;
+            return;
         }
 
         AssetRootSourceReader sourceReader(roots);
@@ -486,13 +454,13 @@ bool PrepareAssetsOnDemand(const std::filesystem::path& assetsRoot,
             log.Warn("ImportOnDemand: import of '{}' failed: {}", sourceRel, whyNot);
             ++stats.Failed;
             ok = false;
-            continue;
+            return;
         }
         StampArtifactHashes(stagingWriter, result.Artifacts);
 
         CookedSourceEntry entry;
         entry.SourceRelPath = sourceRel;
-        entry.SourceId = StatedAssetIdIn(AsText(metaBytes)).value_or(AssetId{});
+        entry.SourceId = StatedAssetIdIn(BytesAsText(metaBytes)).value_or(AssetId{});
         entry.AdditionalSources = StampAdditionalSources(result.AdditionalSources, roots);
         // The fingerprint covers every input the import actually consumed, which
         // is what makes editing one of them recook this source.
@@ -507,12 +475,16 @@ bool PrepareAssetsOnDemand(const std::filesystem::path& assetsRoot,
         {
             out.Artifacts.push_back(PreparedCookedArtifact{
                 artifact, out.TempRoot / artifact.FileRelPath });
-            out.Registrations.push_back(artifact);
         }
         out.IndexDelta.Puts.push_back(std::move(entry));
         ++stats.Imported;
         log.Info("ImportOnDemand: cooked '{}' ({} artifact{})",
             sourceRel, result.Artifacts.size(), result.Artifacts.size() == 1 ? "" : "s");
+    });
+    if (stopped)
+    {
+        log.Warn("ImportOnDemand: cannot list '{}': {}", assetsRoot.generic_string(), stopped.message());
+        ok = false;
     }
 
     out.Stats = stats;
@@ -547,34 +519,6 @@ bool PublishAssetImport(PendingAssetImport pending,
         publisher.PutIndexEntry(std::move(entry));
 
     return true;
-}
-
-bool RegisterImportedAssets(std::span<const CookedArtifact> records,
-                            const std::filesystem::path& assetsRoot,
-                            AssetRegistry& registry,
-                            LoggingProvider& logging)
-{
-    Logger& log = logging.GetLogger<ImportOnDemandDriver>();
-    const ContentMountId mount = registry.MountHolding(assetsRoot);
-    bool ok = true;
-    for (const CookedArtifact& artifact : records)
-    {
-        AssetRecord record;
-        record.Type = artifact.Type;
-        record.SourceKind = AssetSourceKind::File;
-        record.Path = artifact.Path;
-        record.Id = artifact.Id;
-        const std::string file = (assetsRoot / artifact.FileRelPath).generic_string();
-        record.Content = LooseFile(file);
-        record.Mount = mount;
-        record.ContentHash = artifact.ContentHash;
-        // Preparation resolves hashes up front; a zero here means a file could
-        // not be hashed then, so fall back to disk rather than register 0.
-        if (record.ContentHash == 0 && !HashFileContents(file, record.ContentHash))
-            log.Warn("ImportOnDemand: could not hash cooked artifact '{}'", file);
-        ok = registry.RegisterOrVerify(record) && ok;
-    }
-    return ok;
 }
 
 FilesystemImportArtifactWriter::FilesystemImportArtifactWriter(std::filesystem::path assetsRoot)
@@ -624,21 +568,22 @@ bool FilesystemImportArtifactWriter::Save()
 
 bool ImportAssetsOnDemand(std::string_view rootDirectory,
                           const AssetImporterRegistry& importers,
-                          AssetRegistry& registry,
                           LoggingProvider& logging,
                           ImportOnDemandStats* outStats)
 {
     Logger& log = logging.GetLogger<ImportOnDemandDriver>();
     const std::filesystem::path root{ std::string(rootDirectory) };
+    std::error_code ec;
+    if (!std::filesystem::is_directory(root, ec))
+    {
+        log.Warn("ImportOnDemand: asset root '{}' is not a directory", rootDirectory);
+        return false;
+    }
 
     PendingAssetImport pending;
     const bool prepared = PrepareAssetsOnDemand(root, importers, logging, pending);
     if (outStats != nullptr)
         *outStats = pending.Stats;
-
-    // Publication consumes the pending by move, so copy the records to register
-    // out first; a failed publish then registers nothing.
-    const std::vector<CookedArtifact> registrations = pending.Registrations;
 
     FilesystemImportArtifactWriter writer(root);
     std::string publishError;
@@ -650,10 +595,7 @@ bool ImportAssetsOnDemand(std::string_view rootDirectory,
     if (!saved)
         log.Warn("ImportOnDemand: could not write cooked index under '{}'", rootDirectory);
 
-    const bool registered =
-        published && RegisterImportedAssets(registrations, root, registry, logging);
-
-    return prepared && published && saved && registered;
+    return RefreshContentManifest(root, log) && prepared && published && saved;
 }
 
 bool ReimportOneSource(std::string_view rootDirectory,
@@ -716,7 +658,7 @@ bool ReimportOneSource(std::string_view rootDirectory,
     }
     CookedSourceEntry entry;
     entry.SourceRelPath = std::string(sourceRelPath);
-    entry.SourceId = StatedAssetIdIn(AsText(metaBytes)).value_or(AssetId{});
+    entry.SourceId = StatedAssetIdIn(BytesAsText(metaBytes)).value_or(AssetId{});
     entry.AdditionalSources = StampAdditionalSources(result.AdditionalSources, roots);
     entry.InputFingerprint =
         CombineAdditionalSourceHashes(sourceHash, entry.AdditionalSources, roots);
@@ -729,6 +671,7 @@ bool ReimportOneSource(std::string_view rootDirectory,
     std::filesystem::create_directories(cookedDir, ec);
     if (!index.SaveToFile(indexPath.generic_string()))
         log.Warn("ReimportOneSource: could not update cooked index after reimporting '{}'", sourceRelPath);
+    (void)RefreshContentManifest(root, log);
 
     return true;
 }
@@ -741,12 +684,18 @@ bool ForgetImportedSource(std::string_view rootDirectory, std::string_view sourc
     std::error_code ec;
     if (!std::filesystem::exists(indexPath, ec) || !CookedCacheIndex::LoadFromFile(indexPath.generic_string(), index))
         return false;
-    const CookedSourceEntry* entry = index.Find(sourceRelPath);
-    if (entry == nullptr)
+    std::vector<CookedSourceEntry> dropped;
+    for (const CookedSourceEntry* entry : index.OfSource(sourceRelPath))
+        dropped.push_back(*entry);
+    if (dropped.empty())
         return false;
     const ContentMountId mount = registry.MountHolding(rootDirectory);
-    for (const CookedArtifact& artifact : entry->Artifacts)
-        (void)registry.Unregister(artifact.Path, mount);
+    for (const CookedSourceEntry& entry : dropped)
+        for (const CookedArtifact& artifact : entry.Artifacts)
+            (void)registry.Unregister(artifact.Path, mount);
     index.Erase(sourceRelPath);
-    return index.SaveToFile(indexPath.generic_string());
+    if (!index.SaveToFile(indexPath.generic_string()))
+        return false;
+    DeleteDroppedArtifacts(dropped, index, rootDirectory);
+    return true;
 }

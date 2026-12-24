@@ -64,7 +64,7 @@ characters, replayed ticks, projectiles and particles. The World resource
 squared, and a World without the resource has the default, so a test, a tool or a
 preview that installs nothing falls as a game does.
 
-`GravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
+`WorldGravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
 acceleration made from the two. Up is a field of its own because a world at zero
 strength still has one, which a character floating in it steers by. A loop asks
 once, before it starts. Content never states an acceleration: `gravity_scale` on a
@@ -86,6 +86,97 @@ for one used with no World.
 
 No level authors a strength yet (`docs/deferred.md`, "A level's own gravity
 strength").
+
+### An entity's own gravity
+
+`GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
+entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
+one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
+since a turn about up needs a zero and a direction has none on the ceiling
+(`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
+
+A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
+(`docs/gameplay/movement.md`, "Standing along one's own up"). Rigid bodies, projectiles and particles are
+still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
+
+- **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
+  or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
+  the up is wanted. `GravityIn(theWorlds, frame)`
+  answers the same in a loop that already holds the world's gravity and reads the column. An entity with
+  no frame, or whose frame keeps world up, is answered with `WorldGravityOf(world)` bit for bit.
+- **Is it the world's.** `FallsAsTheWorldDoes` is the one answer. It asks only about up, since someone
+  back on the floor may carry a turn about it.
+- **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
+  no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
+  included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
+  prediction's correction, on another tick; and loading, which stores what a scene or a save says as
+  `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
+  `FrameToWorld` takes a direction or a rotation out of them and `WorldToFrame` puts one in. `TurnInFrame` says how
+  a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
+  that stands along its up and faces a yaw, and `StandingYaw` reads that yaw back. A frame that is the identity gives
+  back the same bits from each. One turned only about up is applied like any other.
+- **Through a link.** A link that carries gravity turns the frame by its mapping (`CarriedGravityFrame`,
+  `docs/zone/links.md`, "Carrying gravity"). It turns the body too, and a look and a wish need no turning.
+- **The body goes with it.** `SetGravityFrame` leaves the body as it lies, and its caller must turn the body itself.
+  Call `SetGravityAndTurnBody`, which turns it too, unless something else already does
+  (`docs/gameplay/movement.md`, "Which way a body is turned").
+- **Who turned it.** The cause names what did it, the entity behind it and the tick. The last one is kept
+  with the up before for each living entity ever turned (`LastGravityFrameChange`). It is for looking at:
+  this machine's own, never saved, sent or read by the simulation, and absent where nothing is turned. A link
+  is named `link`, with its entity.
+- **What the source check sees.** `gravity_frame_single_writer` (`cmake/CheckGravityFrameWriter.cmake`)
+  fails when a source outside those paths names `GravityFrame` in a World call or a `Write<>` that can
+  change it, or as a reference or pointer that is not const. It reads text, so it refuses a `TryGet` that
+  only reads, and it does not see an alias, or a component reached by id or as bytes, which is how a
+  correction writes it.
+- **What the wire can bring.** The decoder refuses a snapshot holding a float that is not finite, in this
+  or any component (`docs/plans/networking.md`, section 10.4). A finite rotation that is no unit one can
+  still come from a hostile authority, as it can in a pose. `GravityOf` answers an up of length one for
+  any of them, and the world's for zero. Code that rotates by a frame calls `UnitRotationOf(frame)` and never
+  reads `Rotation`: a hostile authority can send one that is not unit length.
+- **From the console.** `query entity.gravity target=@me` prints which way is down, how hard it pulls,
+  whether that way is the world's, and who last turned it: `{(0, -1, 0), 9.81, true, (none)}`.
+  `verb entity.gravity.set target=@me up=1,0,0` turns it, the body with it, and `up=0,1,0` sets it back. The new frame is
+  the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
+  draws a line up from each entity whose gravity is not the World's.
+
+It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
+drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
+
+### A frame's rounding
+
+A frame is stored so that equal frames are equal bytes (`CanonicalGravityFrame`):
+
+- An up within 0.25 degrees of a world axis (`kFrameTiltSnapCosine`) is
+  put on it by the shortest turn, and the turn about it is kept. `GravityOf` then answers
+  exactly that axis. A link keeps an up within 0.26 degrees, by its own constant
+  (`kUprightCosineTolerance`), which has to stay the larger by the rounding between two ways of measuring a tilt, 5e-7 in the
+  cosine (`GravityFrame.cpp` asserts it). A body that a link carries with its gravity turns with the snapped frame, so
+  with the snap as large as the tolerance some of them counted as tilted and were drawn coming upright by a quarter
+  of a degree. A larger tolerance for links changes no stored frame.
+- The quaternion has length one, and its sign makes W positive; where W is zero, the
+  first of X, Y and Z that is not. Asking W first keeps rounding next to the identity,
+  the frame nearly everyone has, from choosing the sign.
+- With up on an axis, a turn about it within `kFrameTurnSnapRadians`, 1e-5 radians or
+  0.0006 degrees, of a multiple of 45 degrees is that multiple. The turn is judged after up is
+  put on the axis, so a frame stored again is the same bytes, on the edge of either tolerance too.
+
+The last is there because links are stored in floats, so the turns around a closed loop do
+not quite come to none: without it, all ten test loops came back with other bytes after one
+lap, up to 0.00003 degrees off, and were up to 0.03 degrees off after a thousand. With it a frame carried
+around a loop comes back as the same bytes, from any room of it. The tolerance has two
+sides. Below, it must clear the rounding gathered between two such multiples: 1e-6 radians failed on one
+of 500 random five-link loops, while 1e-5 held for all 800 random laps of 100 links at odd angles and failed on
+5 of 800 laps of 200 links. Above, it must stay under anything a level or a person put there: it is some 400
+times finer than the tilt's, and a turn 0.01 degrees off a multiple is kept. What it takes off someone's frame it also
+takes off which way they look in the world. That is far below what can be seen, and nothing makes up for it.
+
+**The limit.** A loop that never passes a multiple of 45 degrees has nothing to be put
+back to and keeps its rounding: at most 0.03 degrees over 1000 laps of the test loops. Up is still
+exact wherever it is on a world axis. A loop of slopes, or of walls that face
+no world axis, keeps its rounding in up as well: 0.013 degrees over 1000 laps between two slopes. `GravityFrameLoopTests` holds both to 0.05
+degrees over 1000 laps.
 
 ## The component is the round-trip state
 
@@ -221,7 +312,8 @@ A contact combines the two bodies' values with the backend's default rule,
 which Sencha does not change: friction is the square root of the product of
 the two, and restitution is the larger of the two. So a surface of friction 0
 makes every contact with it frictionless, and one bouncy body bounces off a
-dead floor. A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
+dead floor. A character's motor has no such contact: it reports the ground's own friction and its movement profile
+answers it (`docs/gameplay/movement.md`, "Slippery ground"). A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
 keeps resting contacts from jittering.
 
 A mesh built with `CollisionShapeCache::BuildMesh` can have a surface of its own for each triangle
@@ -350,6 +442,8 @@ change in velocity gravity does not explain (`ContactImpulseEstimate` in
 | The ground under a resting stack of four such boxes | 0.33 | 1.31 |
 | Between the boxes of that stack | 0 | the weight above each |
 
+A contact through a link has no estimate and reports what the solver applied ("Contacts through a link").
+
 So one body striking another is right, and anything carrying a load is not: the ground
 is estimated to hold the lowest box alone, and boxes that fall together are not seen to
 press on each other. A body swept along its step is estimated as struck through its
@@ -443,7 +537,7 @@ the same `StaticCollisionSource` a character's move and a query name.
 - **At a set** a body meets that set, and neither the level's static bodies nor any other
   set. A source that names no set, or a body that is not one, meets no static geometry at
   all. Moving bodies, characters, queries and sensors meet the body as before, but for the
-  part of it behind the set's `BodyDesc::Opening`.
+  part of it behind the set's `BodyDesc::Opening`, which only a sensor meets.
 - **At once.** A change acts in the next step, whether the body is moving, at rest or
   asleep, because it wakes the body. Asking for what already holds wakes nothing. The
   contact with what it stood on ends and one with what it now stands on begins.
@@ -466,6 +560,211 @@ alone.
 name lying in it, and that set. The fastest of six runs' medians, on a machine busy with
 other work: 0.815, 0.827 and 0.876 ms still, and 1.555, 1.551 and 1.551 ms sliding. Runs
 differed by more than any of these do, so they show no large cost and no more than that.
+
+## Contacts through a link
+
+A body halfway through an opening is in one room, and what sticks out is in the other. Static geometry on both sides
+is in its local collision set. What moves on the far side it meets through a `LinkContact`
+(`engine/src/physics/LinkContact.h`): one constraint between the two real bodies, solved with everything else that
+touches either, so a stack across a link settles, sleeps and wakes as one in a room does. There is no copy of the body
+on the far side for the solver. A copy would pass its impulses on a step late, and a stack gains energy from that.
+Characters and queries, which the solver does not move, meet an image ("Images through a link").
+
+**The constraint.** The first body is carried through the link's mapping to where the second is, and the two are held
+apart there. An impulse along the normal on the second is the opposite one, turned back through the link, on the
+first. So momentum is kept as it is between two bodies in one space.
+
+- It has up to four points, each kept in both bodies' own spaces, and one normal. Bodies that touch with several faces
+  have a `LinkContact` for each.
+- Friction acts at each point, held within the friction times the load on that point, as the backend's own contacts have
+  it (Jolt 5.5.0). So a crate that spins flat on another through a link slows as it does in a room.
+- Overlap past the backend's 2 cm is taken out by the position solve, from where the bodies are then.
+- A point starts with the impulse of the last step's point within 1 cm of it on the first body.
+- It is solved after every joint and driven pose (`kFirstLinkContactPriority`), and before the backend's own contacts.
+
+**Finding them.** `LinkContactFinder` runs at the head of `PhysicsWorld::Step` and keeps the contacts from step to step;
+`DetectLinkContacts` (`LinkContactDetection.h`) says where two bodies touch. It works on the bodies
+`BodiesAtApertures::BeforeStep` gave to `SetBodiesInOpenings`. Those hold for one step.
+
+1. A body whose bounds over the step come within 2 cm of its opening's plane has those bounds carried through the
+   link. That includes one still in front that will be through by the end of the step.
+2. Everything moving whose own bounds over the step meet them is a candidate, so a still crate is met by what flies at
+   it. The search is as wide as the fastest thing awake goes in the step.
+3. The backend's own shape test finds the faces that touch, from where the bodies stand.
+4. Where it finds nothing and they close by more than those 2 cm, the first is cast at the second, which gives one
+   point where they will meet, the middle of the faces when they meet flat. They may come together by the gap in that
+   step and no further. What they would have bounced by waits for the next step, when they touch.
+
+A cast goes straight, so the tip of a long body that spins fast may be inside another before it is found, as in a
+room.
+
+| The two | Contacts through the link |
+|---|---|
+| One in an opening, the other in none | Where the other is in front of the far end |
+| Both in one end | None: the backend's own hold them apart behind the plane as in front |
+| One in each end | One set, from side A to side B, on both sides of the plane |
+| In openings of two links | Each through its own link, against the part of the other in front |
+
+What touches at the far plane has to be inside the opening. Two crates that rest against the wall beside an opening,
+one at each end, are in one place as the link sees it, and the wall is between them. A resting body may sink 2 cm into
+a wall, so "at the plane" is within 2 cm of it.
+
+**The step after a crossing.** When a body crosses, its contacts change from one kind to the other, and the backend's
+cannot be told what the last ones carried. Whatever is solved with a body that has just crossed gets 30 passes over
+the velocities in that step, not 10, and 4 over the positions, not 2.
+
+**The rest is as for any contact.** Channels, excluded pairs and the contact predicate decide what meets. A pair
+begins, persists and ends once, also while it changes kind. `EstimatedImpulse` is here the impulse the solver applied,
+since the backend's estimate takes both bodies to be in one space. The place and the normal are where they touch: past
+the far end, or for two in the two ends that touch before the near one, there. `PhysicsWorld::LinkContactCount` counts
+the patches, and `world.links.traversal` prints it.
+
+**Capacity.** There is no limit but memory on contacts through links. They are not among the backend's
+`MaxContactConstraints`.
+
+What it leaves out is in `docs/deferred.md`, "Contacts a link does not make".
+
+**Cost.** With nothing in an opening it is two empty checks: no search and no allocation. Otherwise it is one box
+query for each body that reaches a plane, one pass over the awake bodies for the fastest, and a shape test for each
+candidate. The whole of `PhysicsWorld::Step`, optimized, for crates that reach through one door, each pressed against
+a crate of its own at the far end or with that one 0.8 m clear:
+
+| Pairs | Clear, ms | Touching, ms |
+|---|---|---|
+| none | 0.0011 | 0.0011 |
+| 1 | 0.0031 | 0.0056 |
+| 20 | 0.015 | 0.065 |
+
+So a contact through a link costs about 2.5 microseconds a step. Each figure is the fastest median of five runs on one
+pinned core, on a machine busy with builds; the slowest were 1.8 times as long.
+`docs/physics/benchmarks/link-contacts.json` is one run of `BodyCrossingBench.Generate` (`docs/zone/links.md`,
+"Bodies").
+
+## Blows on a character
+
+A body that moves into a character and the character exchange momentum as two objects of their masses do, without bounce
+(`engine/src/physics/CharacterBlows.h`). A thrown can hardly moves anyone and stops; a car takes them along.
+
+`CharacterMover::Move` looks before it moves for each body near the capsule that reaches it within the tick, and settles
+the blow there and then. The body is slowed, and the character sets off with the rest as part of its own velocity. So
+the move that follows meets a body that already has the speed the two share, and locomotion wears the knock off as it
+does any speed.
+
+- **Only what the body brings.** What a character walks into is a push, as before, within
+  `CharacterController::PushStrength`. Both are measured from what the character stands on, so a lift or a cart drives
+  it into a crate with more than its own strength.
+- **What the character stands on** carries it and strikes no blow. Anything else that meets its feet does.
+- **One that cannot give way** takes the part of the blow that it can. The ground under it and a wall behind it hold it,
+  by the contacts of its last move, and `SlideAlongPlanes` gives what they leave. So a crate that lands on a head stops
+  there. The blow takes in what gravity adds in the next step, so a crate that rests on a head does not sink in, and a
+  lift can take both up.
+- **Overlap.** A body can be some way inside the capsule when the character looks, as a step does not stop bodies at
+  characters. The two are moved apart by mass as well, or the body alone where another is on the character's far side.
+  It goes back the way it came in the last step, so it is not put into anything. Its entity's transform shows that after
+  the next step.
+- **Through a link** it is the same blow. `BodyAsMet` turns what is asked of an image, and what is done to it, to the
+  body.
+- **A character with a time of its own** is struck in the world's time (`CharacterMoveRequest::TimeScale`). What goes on
+  pushing it after the blow does so at the wrong speed (`docs/deferred.md`, "Bodies that go on pushing a dilated
+  character").
+
+`PhysicsWorld::CharacterBlows` lists who was struck, by what, where and with what impulse, until the next step. One that
+rests or leans on a character gives a small one each tick. The engine makes no damage of it.
+
+**Cost.** A character looks for moving bodies once more in a move, which adds 0.03 microseconds with none near and about
+0.55 with one against it; a move costs 0.5 to 0.9 without. With every body asleep it does not look. Medians of 200
+characters, optimized, on one pinned core.
+
+**Limits.** A blow is settled in the tick in which the two would meet, so a fast body stops up to 10 cm short of one who
+cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
+looked for once a tick.
+
+## Characters and characters
+
+Characters are in each other's way. Two who meet stop or slide along each other, and neither moves the other. A
+character's move meets the body another carries for queries (`CharacterMover::Body`), as the channels of the two allow, so
+a pair that is excluded and an opening between them hold here too. `CharacterBodies` knows whose body it is.
+
+- **Letting some through.** A collision profile on the `Character` channel that does not meet it passes through every
+  character. A game with teams gives each a channel of its own, and one with crowds that find their own way
+  gives them one too, as nothing steers them around each other (`docs/physics/collision-channels.md`).
+- **On a head.** One can stand on another as on any ground, no steeper than its slope limit. It goes where that one goes,
+  a tick or two later. A round head is no floor: what stands near its edge slides off.
+- **Under one.** Whoever stands on a character does not hold it down, so it can jump, stand up or ride a lift with them.
+- **In one place.** Two who overlap, after a teleport or standing up, are moved apart by the first of them to move.
+- **Seated.** One that sits (`CharacterMoverSuspended`) is in nobody's way until it gets up.
+- **Order.** Each moves in turn against the others where they then stand. Of two who reach one spot in the same tick, the
+  first to move has it.
+- **Times of their own.** Each goes in its own time against the other where it stands, and carries what is on its head at
+  the speed it crosses the world.
+
+**On a client** the authority moves everyone but the pawn this machine predicts (`IsSimulatedHere`,
+`world/SimulationTimeline.h`), and `CharacterMoverPool::Drive` puts their movers where their transforms are. The player meets them there, which is where the authority had
+them a little ago, so two who run into each other are both corrected. There a player is not taken along on another's head,
+and is held down by one on their own, until the authority says otherwise.
+
+**Through a link.** One who stands at an opening has an image at the far end ("Images through a link"), so whoever comes
+through stops there, before the two are in one place. `CharacterMoverPool` finds the opening each stands at before any
+moves, and again after each move.
+
+**Limits.** A blow counts another character behind the one it strikes as a wall. Whoever stands on a head that sticks out
+of an opening in a floor is held up by it, but does not go where it goes. The half of a character that is behind an
+opening still meets one behind that wall. Between two openings a character has an image through the nearer only.
+
+## Images through a link
+
+A character and a query look for bodies in one place, so a body at an opening has an image where the
+link puts it (`engine/src/physics/LinkImages.h`): a kinematic body with the same shape, channels and entity. It is in an
+object layer of its own, `LinkImage`, that nothing but characters and queries meets. The solver, sensors and the wheels
+of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out. A character has one too, in the layer
+`CharacterImage`, which only other characters meet: queries pass over it (`docs/deferred.md`, "Shots at the half of a
+character past a link").
+
+**When there is one.** While its body may be met through the opening (`MayBeMetThrough`, `physics/BodyInOpening.h`): it
+reaches in, or stands so near in front that one who comes from the far end would touch it before their middle is through.
+For the bodies of `SetBodiesInOpenings` that is settled at the end of each step, and for a character when it moves. An
+image is moved whenever its body is, and removed when the body leaves the opening or goes. A body that
+crosses gets a new image on the side it left (`PhysicsWorld::BodyCameThrough`), before anything moves or looks again.
+
+**What is there.** The half of a body behind its own opening is on the other side of the link, and so is the half of an
+image behind the far end. `OpeningThatCuts` (`StaticCollisionFilter.h`) gives the plane, and each asks in its own way:
+
+- **A character** meets a body or an image unless its own centre is behind that plane. So it never meets both halves
+  from one side, and one behind a wall walks where the half would be.
+- **A ray** passes over a hit behind the plane, before it can hide what is farther on. One that comes from behind the
+  plane is cast on from where it passes the plane, and may strike the half in front there.
+- **A sweep** that first touches a body behind the plane is cast again at a box around the part in front, so a wide one
+  still meets that part. The box is square to the opening, so a tilted body may be met a little early.
+- **An overlap** that touches a body behind the plane also counts when the two overlap in front of it. That is judged
+  by the same kind of box around the part of each in front.
+- A query that stands in the same opening, because its source names the same set, meets the body on both sides.
+
+A hit on an image names the body's entity and surface. The place and the normal are where it was struck.
+`RaycastHit::SticksOutOf` names the end of the link it sticks out of, for whoever then has to find the body.
+
+**Pushing it.** An image has no velocity and never wakes. `CharacterContacts`, a listener on the character, answers for
+it: the character feels the body's velocity turned through the link, so it rides the body, and its push and its weight
+go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
+within the character's strength, once for each part it touches in a move.
+
+**Capacity.** An image is one of the backend's `MaxBodies`. With none left the body has no image, so characters and
+queries pass its far half, and each step that lacks one counts in `GetCapacityFailures`.
+
+**Cost.** With nothing at an opening there is no image, no search and no listener. Otherwise a step moves each image,
+which adds about a quarter of a microsecond for each. The table is from when a body had one only while it reached through,
+so one that waits in front of its opening now costs that quarter too; the images of characters were not measured. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
+table above, with images and with them taken out:
+
+| Pairs | Clear, without | Clear, with | Touching, without | Touching, with |
+|---|---|---|---|---|
+| none | 0.0010 | 0.0010 | 0.0010 | 0.0010 |
+| 1 | 0.0028 | 0.0030 | 0.0060 | 0.0062 |
+| 20 | 0.013 | 0.018 | 0.075 | 0.080 |
+
+Each figure is in ms, the fastest median of five runs on one pinned core; the slowest were within 3%. They were taken in
+one sitting, so they compare with each other and not with the table above. `docs/physics/benchmarks/link-images.json` is
+one of the runs with images. A query pays more while any body has an image: a ray then takes the backend's collector and
+not its single-hit cast, which was not measured.
 
 ## Collision channels
 

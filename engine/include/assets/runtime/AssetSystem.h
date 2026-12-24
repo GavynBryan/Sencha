@@ -137,12 +137,14 @@ public:
     // when the staging failed, the kind cannot reload or the asset is not
     // resident; a failed staging is recorded and leaves what is resident as it is.
     [[nodiscard]] bool Reload(AssetStaging&& staged);
+    // How many reloads have succeeded: what has to notice one compares it with the count it last saw.
+    [[nodiscard]] std::uint64_t ReloadCount() const { return Reloads; }
 
     // The staged-load surface (Decision C), exposed for async drivers: the
     // preloader stages through StageAsync and commits at the drain point.
     [[nodiscard]] IAssetStager* LoaderFor(AssetType type);
 
-    // The registered kinds. Scanning, preload, and hot reload read this
+    // The registered kinds. Mounting, preload, and hot reload read this
     // instead of carrying their own switch over AssetType.
     [[nodiscard]] AssetKindRegistry& Kinds() { return KindRegistry; }
     [[nodiscard]] const AssetKindRegistry& Kinds() const { return KindRegistry; }
@@ -180,4 +182,5 @@ private:
     std::vector<LoadFailure> Failures;
     std::uint64_t FailuresVersion = 0;
     std::uint64_t RetriedAtRevision = 0;
+    std::uint64_t Reloads = 0;
 };

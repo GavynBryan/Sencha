@@ -1,10 +1,10 @@
 # Decals
 
-Date: 2026-12-22. Status: approved. Tickets are marked below as they merge.
+Date: 2026-12-22. Status: complete, 2026-12-24. Every ticket below is merged.
 Scope: marks on surfaces, placed by a designer or left by play.
 
 Written with a second reviewer, whose findings and what became of each are at the end. Code
-was read at `a53436a6c`. Every number marked *est.* is an estimate nobody has measured.
+was read at `a53436a6c`.
 
 ## What a player and a designer get
 
@@ -14,7 +14,7 @@ was read at `a53436a6c`. Every number marked *est.* is an estimate nobody has me
 3. It is lit exactly as the wall under it: baked light, shadows, probes, a torch carried past.
 4. A shot leaves a hole that suits what it struck: metal, wood, stone. Blood and scorch too.
 5. A mark on a crate moves with the crate, and goes with it through a portal.
-6. Marks fade out. When there are too many, the oldest goes first, and a pile of holes in one
+6. Marks fade out. When there are too many, those of sparks and droplets go first, then the oldest, and a pile of holes in one
    spot makes room for itself before it costs marks elsewhere.
 7. Sparks and droplets can leave marks where they land.
 8. An artist can also model a decal into a mesh, by giving a face a decal material.
@@ -49,7 +49,7 @@ wet patch would. A decal covers the surface with its own colour, bumps and shine
 | Clipping a surface to a decal's box | `ClipToDecalBox`, a pure function over values, in `render/` |
 | That a surface is a decal | the material: `"alpha_mode": "decal"` |
 | Which list a queue item joins (opaque, decal, blended) | `RenderQueue::Add`, from the material |
-| That decals draw after *all* opaque surfaces | `MeshForwardPass::DrawSolid`, which takes every queue of a view at once |
+| That decals draw after *all* opaque surfaces | `MeshForwardPass::DrawOpaqueThenDecals`, which takes every queue of a view at once |
 | Order between decals | placed ones by the designer's order, then marks, oldest first. Never material, mesh or distance |
 | Showing over the surface it lies on | the rasterizer's depth bias. The pieces are not moved off the surface: an opening's cut reaches 1 mm from its plane, and a raised decal would hang across a portal |
 | The placed decal | `Decal`, an authoring component in the level editor. The cook strips it, as it does `Note` |
@@ -108,6 +108,8 @@ there was last drawn by the newest frame already begun, which is what the stamp 
 - **Too much for one slot:** a section spills into further slots, up to the mark's four.
   The packer shares corners that are equal bit for bit, as neighbours' cut corners are, or a
   slot's vertices run out at half its triangles.
+- **What gives way.** Marks from particles are optional: where there is no room for all, in the queue, among
+  the living or in a pile, they go before any other and take room only from one another.
 - **One over another** means the same receiver, with centres nearer than half the smaller
   mark's width. It counts marks, not pieces.
 - **`ClipToDecalBox`** takes the texture rectangle to map to, which is how a picture is chosen
@@ -124,15 +126,15 @@ counted, logged once at each end of a run of frames, and tested at its boundary.
 
 | Limit | Default | Past it |
 |---|---|---|
-| Living pieces | 768 *est.*, `decals.max_pieces`, which can be lowered live but not raised past what was set at start | the oldest mark goes |
-| Marks over one another on a receiver | 4 *est.*, `decals.max_overlap` | the oldest of that pile goes |
-| New pieces a frame | 64, fixed: it sizes the spare slots; fewer if no slot is free | the rest wait, up to 128 marks, then are refused |
+| Living pieces | 768, `decals.max_pieces`, which can be lowered live but not raised past what was set at start | the oldest mark goes, one from particles before any other |
+| Marks over one another on a receiver | 4, `decals.max_overlap` | the oldest of that pile goes, one from particles before any other |
+| New pieces a frame | 64, fixed: it sizes the spare slots; fewer if no slot is free | the rest wait, up to 128 marks, then are refused; those from particles wait last and are refused first |
 | Pieces in one mark | 4 | the mark is refused: the box covers a surface too detailed for it |
 | Slot memory | 1.75 MiB at two frames in flight, 2 MiB at four | fixed at start |
-| Kept triangles | 32 MiB *est.*, `decals.max_receiver_bytes` | a mesh loaded past it keeps none and takes no marks until it is loaded again. Placed decals are unaffected |
+| Kept triangles | 32 MiB, `decals.max_receiver_bytes` | a mesh loaded past it keeps none and takes no marks until it is loaded again. Placed decals are unaffected |
 | Decal instances | the frame scratch's Optional pool | decals go before a portal or the world does; a linked view short of room sheds them with its particles |
 | Runs of one material at one order on one receiver, placed | 32, `kMaxMeshSections` | the cook makes another mesh; which of the two draws first is not promised |
-| Marks from particles a frame | 32 *est.*, `particles.max_contact_marks` | refused. Its own number: a blood spray cannot use up the sparks' `max_contact_effects` |
+| Marks from particles a frame | 32, `particles.max_contact_marks` | refused. Its own number: a blood spray cannot use up the sparks' `max_contact_effects` |
 
 ## Tickets
 
@@ -141,7 +143,7 @@ that cannot show its removals is not done. Every one passes `docs/code-checks.md
 complexity entry raised, updates the documents of what it touches, and takes the next module
 ABI number if it changes an installed header.
 
-### D1. One clip, and the dead projector goes
+### D1. One clip, and the dead projector goes (merged, #364)
 
 - `ClipConvexPolygonInto` works on any vertex that can be interpolated, and moves to a public
   header.
@@ -155,13 +157,13 @@ ABI number if it changes an installed header.
 - **Tests:** a wall, a corner, a sliver, a face edge-on, a mirrored transform, lightmap
   coordinates at the cut, a box that touches nothing. Fluid surfaces cook to the same bytes.
 
-### D2. Decal materials
+### D2. Decal materials (merged)
 
 - `alpha_mode: "decal"`, through the loader, the writer and the Materials workspace.
 - `RenderQueue` gains a decal list, with its own sort (above). Order is a
   new `StaticMesh` field, `decal_order`, 0 unless set, so it survives the cook and works on
   modelled decals too.
-- `MeshForwardPass::DrawSolid(queues)` replaces `DrawOpaque(queue)`: every queue's opaque
+- `MeshForwardPass::DrawOpaqueThenDecals(queues)` replaces `DrawOpaque(queue)`: every queue's opaque
   surfaces, then every queue's decals. Kyusu draws a view from several queues, and a decal
   drawn with its own queue would be painted over by the next. Level thumbnails draw several
   queues too and move to the same call.
@@ -188,7 +190,26 @@ ABI number if it changes an installed header.
   angle near and at 50 m, trim 1 cm off the wall, a decal across a portal opening with and
   without `SENCHA_CLIP_DISTANCE`, a decal seen through a portal.
 
-### D3. Placed decals in the cook
+**As built, four things differ from the text above:**
+
+1. **Decals take a quarter of the shared bias's slope.** With all of it, a sign covered trim a
+   centimetre proud of the wall from about 10 m away. With a quarter, the trim holds to about 25 m
+   at 720 lines and 37 m at 1080 (`docs/renderer/depth.md`, "Winning a tie").
+2. **The main view gives up its decals and particles before a linked view is dropped.** A linked view
+   used to be admitted only beside all that the main view wanted. A room covered in decals would then
+   have closed every portal in it. Particles are included because the two share one pool.
+3. **Two sets of decal pipelines are built when first needed, not at start:** those for meshes drawn in
+   part, and those for lights carried through links. The other layers' already worked so, and decals
+   join them: the first link in view builds the first set for every layer at once, so no decal causes
+   a hitch of its own. The ordinary ones, which a first bullet hole uses, are built at start.
+4. **Two golden images more.** `decal_far_out` is a decal in a tilted wall 2 km from the origin, because
+   the smaller slope of point 1 leaves less to cover the rounding of positions that far out.
+   `decal_glow` shows that a decal's glow follows its alpha, which glass's does not.
+
+Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and four cost 0.82 ms
+(`docs/renderer/constraints.md`, "Decals").
+
+### D3. Placed decals in the cook (merged)
 
 - The `Decal` component: material, size, depth, order, angle.
 - One mesh entity per receiver and order. A decal on nothing is a cook warning naming it.
@@ -201,7 +222,24 @@ ABI number if it changes an installed header.
   decal over a lightmap seam; one on a placed prop; one parented to a moving prop; a preserved
   light bake.
 
-### D4. Triangles kept for marks
+**As built, six things differ from the text above, or were left open by it:**
+
+1. **What "still" means.** A mesh takes a level's decals unless physics moves it: a character, or a body that is not static, on it or on
+   anything it hangs from. What an animation or a script moves counts as still. Its decals hang from it and move with it.
+2. **A decal belongs to the nearest entity above it that has a mesh,** not only to its direct parent. Under one that has none, such as
+   a group or a prefab's root, it lies on every still surface; if that moves, the decal is left out with a warning.
+3. **A mesh on more than one zone's border** gets decals from its own zone only. A decal does not reach into the next zone.
+4. **Three warnings and not one.** `decal.on_nothing` for a box that holds nothing to lie on, `decal.left_out` for a decal whose material,
+   box or parent is at fault, `decal.crowded_order` for one order that needs more than one mesh on a surface.
+5. **Meshes, lights and probe volumes hung from another entity were baked where their own transform says, not where they
+   stand.** Decals on props would have shown it. Fixed with this ticket, in changes of their own.
+6. **The figures the test host laid in `golden_decals` are now placed in that level,** and what layers cost is measured
+   in `bench_decal_layers`. Those on links stay with the host, which lays their links and walls too.
+
+Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time over a wall with baked light, and four cost 0.38 ms
+(`docs/renderer/constraints.md`, "Decals").
+
+### D4. Triangles kept for marks (merged)
 
 - Loading a static mesh also builds, on the loading thread, a compact copy of the triangles that
   take decals, with a tree for finding the few near a point. A machine that presents nothing
@@ -215,7 +253,20 @@ ABI number if it changes an installed header.
   the memory limit at its boundary; reload and unload.
 - **Measured:** memory and load time on Loss Function's largest level.
 
-### D5. Placing on walls and ceilings
+**As built, four things differ from the text above:**
+
+1. **`TriangleBvh` still owns its triangles.** The tree inside it moved out as `BoundsTree`, which holds bounds and indices and
+   knows nothing of triangles. `TriangleBvh` is that tree over a list of positions, and `MeshTriangles`, what a
+   mesh keeps, is the same tree over vertices that share corners. Kept as a `TriangleBvh` with the rest beside it, the
+   largest level's triangles would take 113 bytes each instead of 84. Nothing that uses `TriangleBvh` changed.
+2. **Every section is kept, not only those that take decals.** Each placement of a mesh chooses its materials, so
+   a mesh does not know. Questions name the sections they are about.
+3. **Meshes built by code keep none unless the code gives them.** A brush shown in Kyusu is one, and Kyusu has its
+   triangles already.
+4. **The 32 MiB default stays,** now measured: the largest level keeps 0.28 MiB
+   (`docs/renderer/constraints.md`, "Decals").
+
+### D5. Placing on walls and ceilings (merged)
 
 - Placing anything in Kyusu can follow the surface under the pointer, not only stand upright.
 - **Removes:** the deferred entry "Placements standing on a surface". It is due with the first
@@ -228,6 +279,9 @@ ABI number if it changes an installed header.
 - The Level workspace places, moves, turns and resizes decals. The solid view shows them live
   through D1's function; the compiled view shows the cooked ones.
 - Kyusu warns on a decal that lies over more others than D2's numbers can afford.
+- `decal_order` holds between Kyusu's two queues, brushes and placed meshes. Today each queue's
+  decals are ordered among themselves only.
+- Kyusu says when it leaves decals undrawn for want of frame scratch. Today only the game does.
 - **Removes:** `SceneRenderQueueBuilder::BuildMeshQueue` walks placed meshes twice in copied
   loops, one for static and one for skinned, and decals would be a third. One walk serves all,
   and the function leaves the complexity baseline.
@@ -235,7 +289,36 @@ ABI number if it changes an installed header.
   under it moves; only decals whose surface changed are clipped again; live and cooked triangles
   agree.
 
-### D7. Marks
+**Built in two parts, D6a and D6b.** Showing decals and placing them do not need each other, and each is a review of its own.
+
+#### D6a. Live decals in the viewports (merged)
+
+The live view, the one order over both queues, the log of lost decals, the warning, and the one walk. Tests: a decal
+follows whatever becomes of its surface; only those that changed are clipped again; live and cooked triangles agree.
+
+**As built, six things differ from the text above, or were left open by it:**
+
+1. **`decal_order` was wrong in the pass and not in Kyusu.** `MeshForwardPass::DrawOpaqueThenDecals` promised that a later queue's
+   decals cover an earlier one's. It now draws the decals of all its queues in one order, so when scratch runs short the highest orders of all of them go.
+2. **The renderer logs lost decals, not the mesh feature.** Every host's features draw from one frame scratch through one
+   `Renderer`, so one report there covers the game, viewports, thumbnails and previews, once.
+3. **The rules left the cook.** What a decal lies on, and how cuts become meshes, are shared functions; the cook and
+   the live view each supply the surfaces.
+4. **Brush triangles are a `MeshTriangles`,** kept with the brush's baked mesh, and not a `TriangleBvh`.
+5. **The warning is judged by boxes,** and not by triangles, at more than three others at one place: four layers are what D2 and D3 measured. It
+   is not the cook's `decal.crowded_order`, which is about sections and not cost.
+6. **Changing a decal marks the compiled view out of date.** Moving a placed mesh still does not, as before.
+
+#### D6b. The placing tool (merged)
+
+Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and focus loss while dragging.
+
+**As built:** there is no decal tool. Decal is a kind of the Entity tool, and what is special about placing one is a row of data
+([placement.md](../editor/placement.md#what-a-component-asks-for)). The decal about to be placed is one more in the live view's
+list. A decal material dropped on a surface places a decal. A brush that a negative scale mirrors now reports its faces as looking out, so
+a decal on one does too. **Removes:** the collider's and the world dock's own copies of a handle drag's preview, commit and cancel.
+
+### D7. Marks (merged, #419)
 
 - `decal.mark`, a data asset: material, picture variants in a grid, size range, depth, roll,
   lifetime, fade. `DecalMarks`, and marks drawn with their receiver. A console command leaves
@@ -255,7 +338,20 @@ ABI number if it changes an installed header.
   budget, this ticket also gathers indices per frame so neighbours share a draw, and moves
   opacity to the vertices so fading ones can.
 
-### D8. Marks from play
+**As built, these things differ from the text above, or were left open by it:**
+
+1. **The slots are two buffers,** one of vertices and one of indices, as every mesh has, and not one for both.
+2. **They are made at the first frame,** for what `decals.max_pieces` says then, so a game's own setting is in before memory is taken.
+3. **A character struck in the body takes nothing.** A target with a skinned mesh whose bounds hold the point drops the mark, rather than
+   putting it on the armour or the wall near it.
+4. **`decals.max_pieces` may be lower than what one mark needs.** That mark is not left, and counts as one that went for want of room.
+5. **More went than was listed.** The particle system's own code for a live limit and for logging one at each end is now shared
+   (`RegisterLiveLimit`, `LogReachedLimits`), and four rules about what takes a decal came to the engine from Kyusu instead of being written again.
+
+**Measured:** 0.15 ms of CPU and 0.08 ms of GPU for 768 pieces in the main view, so pieces are not gathered into shared draws and
+opacity stays with the instance. The table, and the cost through portals, is in `docs/renderer/constraints.md`, "Marks".
+
+### D8. Marks from play (merged, #422)
 
 - `decal.place(mark, point, normal, target, seed, scale)`, a cosmetic verb beside `vfx.emit`,
   with `target` optional as `audio.play` has it. A surface row of a cue names it, which is how
@@ -270,7 +366,20 @@ ABI number if it changes an installed header.
   crate stays clean; a hit on the level, relayed; a sound on an entity that is never
   replicated is heard on both machines; a machine that presents nothing.
 
-### D9. Marks from particles
+**As built, these things differ from the text above, or were left open by it:**
+
+1. **The relay's encoder takes the verb's definition,** not its name, as only the definition says which arguments may be left out.
+   The bytes sent are the same: "none" already had a code. An argument is left out only where it is declared
+   `SENCHA_OMIT_UNREPLICATED`, because for the camera's verbs no entity means every view.
+2. **A full queue of marks is a refusal with a reason,** `too_many_waiting`, beside `not_a_mark` and `not_a_decal_material`, and the
+   console command says the same words. So `LeaveDecalMark` takes the asset's path and finds the definition itself.
+3. **A seed of 0 picks by the point struck,** so a response, which has no seed to give, does not leave the same picture every time.
+4. **A mark on another machine starts its life when it lands there,** not when the shot struck. The relay presents nothing older than a
+   second, and a verb is not told its age.
+5. **Finite checks:** the copies for a `Vec2d`, `Vec3d` and `Quatf` went to `math/IsFinite.h`. Those for a `Vec4`, a matrix and
+   a box each have one user and stay with it.
+
+### D9. Marks from particles (merged, #425)
 
 - An emitter names a `contact_mark`, as it names a `contact_effect`.
 - **Removes:** the deferred entry "Decals left by particle contacts". Contact effects and
@@ -279,6 +388,17 @@ ABI number if it changes an installed header.
   the roadmap's decal lines.
 - **Tests:** each limit at its boundary while the other has room; serial and worker steps leave
   the same marks.
+
+**As built, these things were left open by the text above:**
+
+1. **A limit on what particles ask for was not enough.** 32 a frame, for a few seconds, would still have pushed every bullet hole
+   out of the 768 pieces. So marks have a priority, and those of particles give way everywhere (`docs/renderer/decals.md`, "Which
+   gives way"). The cost of it: where holes that never fade hold all the room, particles leave nothing.
+2. **`contact_chance` governs both,** so the particle that plays a splash is the one that leaves the spot.
+3. **Hoshi edits `contact_mark` but does not show marks.** Its readout says so. What it would take is in the deferred entry
+   "Contact effects in Hoshi's preview".
+4. **Nothing in the template plays the blood.** A surface kind belongs to a material or a collider, and no character there has one that
+   bleeds. The effect and the mark are there to copy, and a test plays them.
 
 ### Order
 
@@ -333,7 +453,7 @@ The first draft was rejected; this one was approved with changes, all made below
 | A ring frees nothing until frames finish, and cannot free its middle | Accepted. Slots with stated spare replace the ring |
 | Marks in a ring cannot share a draw | Accepted. The claim is gone; one draw a piece, measured in D7 |
 | Decals inside the opaque half break Kyusu, charge the essential scratch, and reach outlines and debug views | Accepted. Own list, own pipelines, Optional pool |
-| ...and hosts should call a separate `DrawDecals` | Changed. One `DrawSolid` over all queues, so no host can get the order wrong |
+| ...and hosts should call a separate `DrawDecals` | Changed. One `DrawOpaqueThenDecals` over all queues, so no host can get the order wrong |
 | The designer's order is lost in the cook | Accepted. `decal_order`, above material in the sort |
 | Marks need their own bounds, section and never an outline; marks over two receivers were unspecified | Accepted. Pieces |
 | `decal.place` needs its target | Accepted, optional |

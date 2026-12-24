@@ -1,5 +1,7 @@
 #include <core/console/ConsoleStartupScript.h>
 
+#include <core/text/JoinText.h>
+
 #include <sstream>
 #include <utility>
 
@@ -40,18 +42,6 @@ namespace
         }
         return result;
     }
-
-    std::string Join(const std::vector<std::string>& args)
-    {
-        std::string text;
-        for (std::size_t i = 0; i < args.size(); ++i)
-        {
-            if (i > 0)
-                text += ' ';
-            text += args[i];
-        }
-        return text;
-    }
 }
 
 void ConsoleStartupScript::Append(const ConsoleStartupScript& other)
@@ -74,7 +64,7 @@ ConsoleStartupScript ConsoleStartupScript::FromArgv(int argc, char** argv)
         {
             if (haveCommand && !current.Args.empty())
             {
-                current.Text = Join(current.Args);
+                current.Text = JoinText(current.Args, " ");
                 script.Add(std::move(current));
             }
             current = {};
@@ -91,7 +81,7 @@ ConsoleStartupScript ConsoleStartupScript::FromArgv(int argc, char** argv)
 
     if (haveCommand && !current.Args.empty())
     {
-        current.Text = Join(current.Args);
+        current.Text = JoinText(current.Args, " ");
         script.Add(std::move(current));
     }
 

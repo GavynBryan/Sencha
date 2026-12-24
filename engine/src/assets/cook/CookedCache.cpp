@@ -59,6 +59,27 @@ namespace
         return (result.ec == std::errc{} && result.ptr == text.data() + text.size()) ? out : T{};
     }
 
+    bool ParseAdditionalSources(const JsonValue& json, std::vector<CookedAdditionalSource>& out, std::string* error)
+    {
+        if (!json.IsArray())
+            return Fail(error, "source 'additional_sources' must be an array");
+        for (const JsonValue& extraJson : json.AsArray())
+        {
+            if (!extraJson.IsObject())
+                return Fail(error, "'additional_sources' entries must be JSON objects");
+            const JsonValue* path = extraJson.Find("source");
+            if (path == nullptr || !path->IsString() || path->AsString().empty())
+                return Fail(error, "additional source 'source' must be a non-empty string");
+
+            CookedAdditionalSource extra;
+            extra.RelPath = path->AsString();
+            extra.Size = DecimalField<uint64_t>(extraJson, "size");
+            extra.MTime = DecimalField<int64_t>(extraJson, "mtime");
+            out.push_back(std::move(extra));
+        }
+        return true;
+    }
+
     bool ParseArtifact(const JsonValue& value, CookedArtifact& out, std::string* error)
     {
         if (!value.IsObject())
@@ -88,10 +109,25 @@ namespace
     }
 } // namespace
 
-const CookedSourceEntry* CookedCacheIndex::Find(std::string_view sourceRelPath) const
+const CookedSourceEntry* CookedCacheIndex::Find(std::string_view sourceRelPath, std::string_view target) const
 {
-    auto it = EntriesBySource.find(std::string(sourceRelPath));
-    return it == EntriesBySource.end() ? nullptr : &it->second;
+    const auto found = ByKey.find({ std::string(sourceRelPath), std::string(target) });
+    return found == ByKey.end() ? nullptr : &found->second;
+}
+
+std::vector<const CookedSourceEntry*> CookedCacheIndex::OfSource(std::string_view sourceRelPath) const
+{
+    std::vector<const CookedSourceEntry*> entries;
+    for (auto it = ByKey.lower_bound({ std::string(sourceRelPath), {} });
+         it != ByKey.end() && it->first.Source == sourceRelPath; ++it)
+        entries.push_back(&it->second);
+    return entries;
+}
+
+bool IsInWorldGeneration(std::string_view fileOrTarget)
+{
+    const std::filesystem::path path(fileOrTarget);
+    return std::ranges::find(path, std::filesystem::path(kWorldGenerationsFolder)) != path.end();
 }
 
 AssetId CookedArtifactId(std::string_view sourcePath, AssetId source, std::string_view artifactPath)
@@ -122,32 +158,29 @@ void NameCookedIds(CookedSourceEntry& entry)
 void CookedCacheIndex::Put(CookedSourceEntry entry)
 {
     NameCookedIds(entry);
-    std::string key = entry.SourceRelPath;
-    EntriesBySource.insert_or_assign(std::move(key), std::move(entry));
+    CookedEntryKey key{ entry.SourceRelPath, entry.Target };
+    ByKey.insert_or_assign(std::move(key), std::move(entry));
 }
 
 void CookedCacheIndex::Erase(std::string_view sourceRelPath)
 {
-    EntriesBySource.erase(std::string(sourceRelPath));
+    std::erase_if(ByKey, [&](const auto& entry) { return entry.first.Source == sourceRelPath; });
+}
+
+void CookedCacheIndex::Erase(const CookedEntryKey& key)
+{
+    ByKey.erase(key);
 }
 
 JsonValue CookedCacheIndex::ToJson() const
 {
-    std::vector<const CookedSourceEntry*> ordered;
-    ordered.reserve(EntriesBySource.size());
-    for (const auto& [key, entry] : EntriesBySource)
-        ordered.push_back(&entry);
-    std::sort(ordered.begin(), ordered.end(),
-        [](const CookedSourceEntry* a, const CookedSourceEntry* b)
-        { return a->SourceRelPath < b->SourceRelPath; });
-
     JsonValue::Array sources;
-    sources.reserve(ordered.size());
-    for (const CookedSourceEntry* entry : ordered)
+    sources.reserve(ByKey.size());
+    for (const auto& [key, entry] : ByKey)
     {
         JsonValue::Array artifacts;
-        artifacts.reserve(entry->Artifacts.size());
-        for (const CookedArtifact& artifact : entry->Artifacts)
+        artifacts.reserve(entry.Artifacts.size());
+        for (const CookedArtifact& artifact : entry.Artifacts)
         {
             JsonValue::Object item;
             item.emplace_back("path", JsonValue(artifact.Path));
@@ -162,8 +195,8 @@ JsonValue CookedCacheIndex::ToJson() const
         // Omitted entirely when empty, so the index of a project with no
         // multi-file sources reads exactly as it did before version 8.
         JsonValue::Array additional;
-        additional.reserve(entry->AdditionalSources.size());
-        for (const CookedAdditionalSource& extra : entry->AdditionalSources)
+        additional.reserve(entry.AdditionalSources.size());
+        for (const CookedAdditionalSource& extra : entry.AdditionalSources)
         {
             JsonValue::Object item;
             item.emplace_back("source", JsonValue(extra.RelPath));
@@ -173,14 +206,16 @@ JsonValue CookedCacheIndex::ToJson() const
         }
 
         JsonValue::Object source;
-        source.emplace_back("source", JsonValue(entry->SourceRelPath));
-        source.emplace_back(std::string(kAssetIdKey), JsonValue(AssetIdToString(entry->SourceId)));
-        source.emplace_back("input_fingerprint", JsonValue(HashToHex(entry->InputFingerprint)));
-        source.emplace_back("cook_identity", JsonValue(HashToHex(entry->CookIdentity)));
-        source.emplace_back("size", JsonValue(DecimalToString(entry->SourceSize)));
-        source.emplace_back("mtime", JsonValue(DecimalToString(entry->SourceMTime)));
-        source.emplace_back("meta_size", JsonValue(DecimalToString(entry->MetaSize)));
-        source.emplace_back("meta_mtime", JsonValue(DecimalToString(entry->MetaMTime)));
+        source.emplace_back("source", JsonValue(entry.SourceRelPath));
+        if (!entry.Target.empty())
+            source.emplace_back("target", JsonValue(entry.Target));
+        source.emplace_back(std::string(kAssetIdKey), JsonValue(AssetIdToString(entry.SourceId)));
+        source.emplace_back("input_fingerprint", JsonValue(HashToHex(entry.InputFingerprint)));
+        source.emplace_back("cook_identity", JsonValue(HashToHex(entry.CookIdentity)));
+        source.emplace_back("size", JsonValue(DecimalToString(entry.SourceSize)));
+        source.emplace_back("mtime", JsonValue(DecimalToString(entry.SourceMTime)));
+        source.emplace_back("meta_size", JsonValue(DecimalToString(entry.MetaSize)));
+        source.emplace_back("meta_mtime", JsonValue(DecimalToString(entry.MetaMTime)));
         if (!additional.empty())
             source.emplace_back("additional_sources", JsonValue(std::move(additional)));
         source.emplace_back("artifacts", JsonValue(std::move(artifacts)));
@@ -234,31 +269,17 @@ bool CookedCacheIndex::FromJson(const JsonValue& root, CookedCacheIndex& out, st
             return Fail(error, "source 'artifacts' must be an array");
 
         entry.SourceRelPath = source->AsString();
+        if (const JsonValue* target = item.Find("target"); target != nullptr && target->IsString())
+            entry.Target = target->AsString();
         entry.SourceId = StatedAssetId(item).value_or(AssetId{});
         entry.SourceSize = DecimalField<uint64_t>(item, "size");
         entry.SourceMTime = DecimalField<int64_t>(item, "mtime");
         entry.MetaSize = DecimalField<uint64_t>(item, "meta_size");
         entry.MetaMTime = DecimalField<int64_t>(item, "meta_mtime");
 
-        if (const JsonValue* additional = item.Find("additional_sources"); additional != nullptr)
-        {
-            if (!additional->IsArray())
-                return Fail(error, "source 'additional_sources' must be an array");
-            for (const JsonValue& extraJson : additional->AsArray())
-            {
-                if (!extraJson.IsObject())
-                    return Fail(error, "'additional_sources' entries must be JSON objects");
-                const JsonValue* path = extraJson.Find("source");
-                if (path == nullptr || !path->IsString() || path->AsString().empty())
-                    return Fail(error, "additional source 'source' must be a non-empty string");
-
-                CookedAdditionalSource extra;
-                extra.RelPath = path->AsString();
-                extra.Size = DecimalField<uint64_t>(extraJson, "size");
-                extra.MTime = DecimalField<int64_t>(extraJson, "mtime");
-                entry.AdditionalSources.push_back(std::move(extra));
-            }
-        }
+        if (const JsonValue* additional = item.Find("additional_sources");
+            additional != nullptr && !ParseAdditionalSources(*additional, entry.AdditionalSources, error))
+            return false;
 
         for (const JsonValue& artifactJson : artifacts->AsArray())
         {

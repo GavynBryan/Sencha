@@ -495,7 +495,7 @@ TEST_F(EquipmentTest, TwoRingsWearTheirSlotsBindingsAndTheItemsParameters)
     {
         priorities.push_back(entries.Binding(grant->Entry)->Priority);
         EXPECT_EQ(entries.Find(grant->Entry)->Parameters,
-                  (std::vector<AbilityGrantParameter>{ { .Key = "power", .Value = 7.0 } }));
+                  (std::vector<AuthoredParameterValue>{ { .Key = "power", .Value = 7.0 } }));
     }
     std::ranges::sort(priorities);
     EXPECT_EQ(priorities, (std::vector<std::int32_t>{ 20, 21 })) << "each ring binds as its slot says";
@@ -1705,6 +1705,20 @@ TEST(EquipmentWornEntries, EveryOrderOfDeclaringContentInternsTheSameEntries)
     const std::vector<std::uint32_t> forward = DeclaredWornKeys(false);
     EXPECT_EQ(forward.size(), 5u) << "the effect's own entry, and two rings in two slots";
     EXPECT_EQ(forward, DeclaredWornKeys(true));
+}
+
+TEST_F(EquipmentTest, AnItemsTextReplacesTheTextItsEffectGivesTheSameParameter)
+{
+    EffectDefinition lasting{};
+    lasting.Duration = EffectDuration::Infinite;
+    const EffectId tint = Entities().GetResource<EffectRegistry>().Define("asset://effects/tint.sdata", lasting);
+    (void)DeclareEffectGrants(Entities(), tint, { { .Key = "g_bolt", .Ability = "asset://abilities/bolt.sdata", .Override = {},
+                                                    .Parameters = { { .Key = "school", .Text = "frost" } } } });
+    const ItemDefinition ember{ .Name = "Ember",
+                                .GrantParameters = { { .Key = "g_bolt", .Parameters = { { .Key = "school", .Text = "fire" } } } } };
+    const std::vector<AbilityGrantEntry> worn = WornGrantEntries(Entities(), tint, EquipmentSlot{}, ember);
+    ASSERT_EQ(worn.size(), 1u);
+    EXPECT_EQ(worn.front().Parameters, (std::vector<AuthoredParameterValue>{ { .Key = "school", .Text = "fire" } }));
 }
 
 TEST_F(EquipmentTest, AWornEntryTheTableRefusesIsReportedWithItsItemAndSlot)

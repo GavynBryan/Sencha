@@ -24,6 +24,7 @@
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
 #include <effects/EffectVerbs.h>
+#include <logic/AttributeCrossed.h>
 #include <logic/ClaimVocabulary.h>
 #include <equipment/EquipmentVocabulary.h>
 #include <inventory/InventoryVocabulary.h>
@@ -42,9 +43,11 @@
 #include <physics/JointVerbs.h>
 #include <physics/VehicleVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
+#include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <world/EntityDestruction.h>
+#include <world/GravityVerbs.h>
 
 #include <gtest/gtest.h>
 
@@ -100,7 +103,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     VocabularyCatalog catalog;
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 69u);
+    ASSERT_EQ(verbs.size(), 71u);
     EXPECT_EQ(verbs[0].Name, AuthoredApiDefinition<RuntimeResumeOperation>::Name_Resume);
     EXPECT_EQ(verbs[0].Provider, "engine");
     EXPECT_EQ(verbs[1].Name, AuthoredApiDefinition<ApplicationQuitOperation>::Name_Quit);
@@ -164,10 +167,12 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[64].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
     EXPECT_EQ(verbs[65].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
     EXPECT_EQ(verbs[66].Name, AuthoredApiDefinition<PawnOperations>::Name_ReturnToStart);
-    EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
-    EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
+    EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<GravityOperations>::Name_Set);
+    EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<DecalMarkOperations>::Name_Place);
+    EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
+    EXPECT_EQ(verbs[70].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
-    ASSERT_EQ(queries.size(), 45u);
+    ASSERT_EQ(queries.size(), 63u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
     EXPECT_EQ(queries[4].Name, AuthoredApiDefinition<CarryOperations>::Name_Carrying);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<CarryOperations>::Name_Body);
@@ -198,7 +203,7 @@ TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     // After the physics, navigation, counter, inventory and equipment queries, which the engine's own scope declares first.
-    ASSERT_EQ(queries.size(), 45u);
+    ASSERT_EQ(queries.size(), 63u);
     const std::size_t sees = static_cast<std::size_t>(std::ranges::find(queries, std::string(AuthoredApiDefinition<PerceptionOperations>::Name_Sees), &VocabularyCatalog::QueryRow::Name) - queries.begin());
     ASSERT_LT(sees, queries.size());
     EXPECT_EQ(queries[sees + 0].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Sees);
@@ -329,7 +334,7 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(lit.ArgumentCount, 1u);
 
     const std::vector<VocabularyCatalog::EventRow> events = catalog.ListEvents();
-    ASSERT_EQ(events.size(), 11u);
+    ASSERT_EQ(events.size(), 12u);
     EXPECT_EQ(events[0].Name, kSensorEnterEvent);
     EXPECT_EQ(events[1].Name, kSensorStayEvent);
     EXPECT_EQ(events[2].Name, kSensorExitEvent);
@@ -347,7 +352,9 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(events[8].PayloadCount, 3u);
     EXPECT_EQ(events[9].Name, kCounterChangedEvent);
     EXPECT_EQ(events[9].PayloadCount, 3u);
-    EXPECT_EQ(events[10].Name, "lamp.switched");
-    EXPECT_EQ(events[10].SourceComponent, "game.lamp");
-    EXPECT_EQ(events[10].PayloadCount, 0u);
+    EXPECT_EQ(events[10].Name, kAttributeCrossedEvent);
+    EXPECT_EQ(events[10].PayloadCount, 6u);
+    EXPECT_EQ(events[11].Name, "lamp.switched");
+    EXPECT_EQ(events[11].SourceComponent, "game.lamp");
+    EXPECT_EQ(events[11].PayloadCount, 0u);
 }

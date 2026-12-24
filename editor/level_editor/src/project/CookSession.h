@@ -123,6 +123,9 @@ public:
         std::filesystem::path Scene;
         std::filesystem::path ContentRoot;
         bool ThisSession = false;
+        // EditorDocument::Revision of the focus document as the published acoustics were made from it.
+        // Nothing when that was another session, or the document was not open then.
+        std::optional<std::uint64_t> AcousticsRevision;
 
         friend bool operator==(const Publication&, const Publication&) = default;
     };
@@ -156,6 +159,7 @@ private:
     [[nodiscard]] std::optional<CookProfile> FindProfile(std::string_view profileId) const;
     void CollectNext();
     void Fail(const std::string& unit, std::string reason);
+    void ListContentRoots();
     [[nodiscard]] Work CollectScene(const EditorDocument& document, std::string levelName, std::string sourceRel,
                                     const DocumentCookOptions& options, std::string& error);
     [[nodiscard]] Work CollectWorld(WorldDocument& world, const DocumentCookOptions& options, std::string& error);

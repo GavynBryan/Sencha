@@ -3,9 +3,11 @@
 #include <core/assets/LooseFile.h>
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
+#include "../support/CookedContent.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -19,7 +21,9 @@
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/BlendCook.h>
 #include <assets/cook/CookedCache.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/ImportOnDemand.h>
+#include <assets/runtime/ContentMount.h>
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -60,38 +64,6 @@ namespace
         std::filesystem::path Root;
     };
 } // namespace
-
-// -- ScanAssetsDirectory: Stage 4a additions ---------------------------------
-
-TEST(AssetScan, ScanFillsContentHash)
-{
-    TempAssetRoot root;
-    const std::string contents = "not actually a mesh, but bytes are bytes";
-    root.WriteFile("meshes/thing.smesh", contents);
-
-    LoggingProvider logging;
-    AssetRegistry registry(logging);
-    ASSERT_TRUE(ScanAssetsDirectory(root.PathString(), registry, BuiltinAssetKindRegistry()));
-
-    const AssetRecord* record = registry.FindByPath("asset://meshes/thing.smesh");
-    ASSERT_NE(record, nullptr);
-    EXPECT_EQ(record->ContentHash, HashBytes64(std::string_view(contents)));
-}
-
-TEST(AssetScan, ScanSkipsCookedCacheDirectory)
-{
-    TempAssetRoot root;
-    root.WriteFile("meshes/real.smesh", "real");
-    root.WriteFile(".cooked/meshes/cooked.smesh", "cooked artifact");
-    root.WriteFile(".cooked/index.json", "{}");
-
-    LoggingProvider logging;
-    AssetRegistry registry(logging);
-    ASSERT_TRUE(ScanAssetsDirectory(root.PathString(), registry, BuiltinAssetKindRegistry()));
-
-    EXPECT_TRUE(registry.Contains("asset://meshes/real.smesh"));
-    EXPECT_FALSE(registry.Contains("asset://.cooked/meshes/cooked.smesh"));
-}
 
 #ifdef SENCHA_ENABLE_COOK
 
@@ -229,6 +201,28 @@ TEST(CookedCacheIndex, PutReplacesEntryForSameSource)
     EXPECT_EQ(index.Find("a.src")->InputFingerprint, 2u);
 }
 
+TEST(CookedCacheIndex, ASourceHasAnEntryForEachTargetItWasCookedFor)
+{
+    CookedCacheIndex index;
+    index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = "levels/hub", .InputFingerprint = 1, .Artifacts = {} });
+    index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = "levels/_world-generations/w/1", .InputFingerprint = 2, .Artifacts = {} });
+    index.Put({ .SourceRelPath = "levels/hub2.sscene", .Target = "levels/hub2", .InputFingerprint = 3, .Artifacts = {} });
+
+    CookedCacheIndex parsed;
+    std::string error;
+    ASSERT_TRUE(CookedCacheIndex::FromJson(index.ToJson(), parsed, &error)) << error;
+    ASSERT_NE(parsed.Find("levels/hub.sscene", "levels/hub"), nullptr);
+    EXPECT_EQ(parsed.Find("levels/hub.sscene", "levels/hub")->InputFingerprint, 1u);
+    ASSERT_NE(parsed.Find("levels/hub.sscene", "levels/_world-generations/w/1"), nullptr);
+    EXPECT_EQ(parsed.Find("levels/hub.sscene", "levels/_world-generations/w/1")->InputFingerprint, 2u);
+    EXPECT_EQ(parsed.Find("levels/hub.sscene"), nullptr) << "no importer cooked it";
+    EXPECT_EQ(parsed.OfSource("levels/hub.sscene").size(), 2u);
+
+    parsed.Erase("levels/hub.sscene");
+    EXPECT_TRUE(parsed.OfSource("levels/hub.sscene").empty());
+    EXPECT_EQ(parsed.Size(), 1u);
+}
+
 TEST(CookedCacheIndex, FromJsonRejectsBadDocuments)
 {
     CookedCacheIndex out;
@@ -272,7 +266,7 @@ TEST(ImportOnDemand, ColdCacheRunsImporterAndRegistersArtifacts)
     LoggingProvider logging;
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(importer.ImportCount, 1);
     EXPECT_EQ(stats.SourcesSeen, 1u);
@@ -303,13 +297,13 @@ TEST(ImportOnDemand, WarmCacheSkipsImporter)
 
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     }
     ASSERT_EQ(importer.ImportCount, 1);
 
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(importer.ImportCount, 1) << "fresh cooked cache must not re-import";
     EXPECT_EQ(stats.CookedFresh, 1u);
@@ -331,21 +325,21 @@ TEST(ImportOnDemand, ChangedImporterCookIdentityRecooks)
     LoggingProvider logging;
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     }
     ASSERT_EQ(importer.ImportCount, 1);
 
     importer.Identity = 2;
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
     EXPECT_EQ(importer.ImportCount, 2) << "a new cook identity must recook an untouched source";
     EXPECT_EQ(stats.Imported, 1u);
     EXPECT_EQ(stats.CookedFresh, 0u);
 
     // And the new identity is what was recorded: the next pass is fresh again.
     AssetRegistry again(logging);
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, again, logging));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, again, logging));
     EXPECT_EQ(importer.ImportCount, 2);
 }
 
@@ -384,7 +378,7 @@ TEST(ImportOnDemand, TouchedUnchangedSourceStaysFresh)
 
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     }
     ASSERT_EQ(importer.ImportCount, 1);
 
@@ -394,7 +388,7 @@ TEST(ImportOnDemand, TouchedUnchangedSourceStaysFresh)
 
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(importer.ImportCount, 1) << "unchanged content must not re-import";
     EXPECT_EQ(stats.CookedFresh, 1u);
@@ -414,7 +408,7 @@ TEST(ImportOnDemand, RegistrationUsesRecordedArtifactHashes)
     uint64_t cookedHash = 0;
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
         const AssetRecord* record = registry.FindByPath("asset://meshes/rock.smesh");
         ASSERT_NE(record, nullptr);
         cookedHash = record->ContentHash;
@@ -427,7 +421,7 @@ TEST(ImportOnDemand, RegistrationUsesRecordedArtifactHashes)
     root.WriteFile(".cooked/meshes/rock.smesh", "tampered bytes");
 
     AssetRegistry registry(logging);
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     EXPECT_EQ(importer.ImportCount, 1);
 
     const AssetRecord* record = registry.FindByPath("asset://meshes/rock.smesh");
@@ -447,14 +441,14 @@ TEST(ImportOnDemand, ChangedSourceRecooks)
 
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     }
 
     root.WriteFile("meshes/rock.src", "version two");
 
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(importer.ImportCount, 2);
     EXPECT_EQ(stats.Imported, 1u);
@@ -473,14 +467,14 @@ TEST(ImportOnDemand, MissingArtifactFileRecooks)
 
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     }
 
     std::filesystem::remove(root.Path() / ".cooked/meshes/rock.smesh");
 
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(importer.ImportCount, 2);
     EXPECT_EQ(stats.Imported, 1u);
@@ -500,7 +494,7 @@ TEST(ImportOnDemand, ImporterErrorFailsThatSourceOnly)
     LoggingProvider logging;
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    EXPECT_FALSE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    EXPECT_FALSE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(stats.Failed, 1u);
     EXPECT_EQ(stats.Imported, 0u);
@@ -520,7 +514,7 @@ TEST(ImportOnDemand, ArtifactOutsideCookedDirIsRejected)
     LoggingProvider logging;
     AssetRegistry registry(logging);
     ImportOnDemandStats stats;
-    EXPECT_FALSE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+    EXPECT_FALSE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
 
     EXPECT_EQ(stats.Failed, 1u);
     EXPECT_FALSE(registry.Contains("asset://meshes/rogue.smesh"));
@@ -538,7 +532,7 @@ TEST(ImportOnDemand, CorruptIndexIsColdCacheNotError)
 
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
 
     EXPECT_EQ(importer.ImportCount, 1);
     EXPECT_TRUE(registry.Contains("asset://meshes/rock.smesh"));
@@ -598,7 +592,6 @@ TEST(ImportPrepare, LeavesActiveStateUntouched)
     EXPECT_EQ(importer.ImportCount, 1);
     EXPECT_EQ(pending.Stats.Imported, 1u);
     ASSERT_EQ(pending.Artifacts.size(), 1u);
-    ASSERT_EQ(pending.Registrations.size(), 1u);
     ASSERT_EQ(pending.IndexDelta.Puts.size(), 1u);
 
     // The cooked bytes exist in private staging, not at the active path, and no
@@ -705,32 +698,30 @@ TEST(ImportPublish, FilesystemWriterCommitsIndexLast)
     EXPECT_NE(index.Find("meshes/rock.src"), nullptr);
 }
 
-TEST(ImportRegister, BindsProducedRecordsIntoRegistry)
+TEST(ForgetImportedSource, ForgetsWhatEveryTargetPublished)
 {
     TempAssetRoot root;
-    root.WriteFile("meshes/rock.src", "rock source bytes");
-
-    FakeImporter importer;
-    AssetImporterRegistry importers;
-    ASSERT_TRUE(importers.Register(importer));
     LoggingProvider logging;
-
-    PendingAssetImport pending;
-    ASSERT_TRUE(PrepareAssetsOnDemand(root.Path(), importers, logging, pending));
-    const std::vector<CookedArtifact> records = pending.Registrations;
-
-    FilesystemImportArtifactWriter writer(root.Path());
-    ASSERT_TRUE(PublishAssetImport(std::move(pending), writer));
-    ASSERT_TRUE(writer.Save());
-
     AssetRegistry registry(logging);
-    ASSERT_TRUE(RegisterImportedAssets(records, root.Path(), registry, logging));
+    CookedCacheIndex index;
+    const std::array<std::string, 2> scenes{ "levels/hub.smap", "levels/_world-generations/w/1/00ff.smap" };
+    for (const std::string& scene : scenes)
+    {
+        index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = scene, .InputFingerprint = 1,
+                    .Artifacts = { { "asset://" + scene, ".cooked/" + scene, AssetType::Scene } } });
+        root.WriteFile(".cooked/" + scene, "a cooked scene");
+    }
+    const std::string indexPath = (root.Path() / ".cooked/index.json").generic_string();
+    ASSERT_TRUE(index.SaveToFile(indexPath));
+    ASSERT_TRUE(RefreshContentManifest(root.Path(), logging.GetLogger<AssetRegistry>()));
+    ASSERT_EQ(MountContentRoot(ResolveContentRoot(root.Path()), registry, BuiltinAssetKindRegistry(), logging).Assets, 2u);
 
-    const AssetRecord* record = registry.FindByPath("asset://meshes/rock.smesh");
-    ASSERT_NE(record, nullptr);
-    EXPECT_EQ(record->Type, AssetType::StaticMesh);
-    EXPECT_TRUE(LooseFileOf(*record).generic_string().ends_with(".cooked/meshes/rock.smesh"));
-    EXPECT_NE(record->ContentHash, 0u);
+    EXPECT_TRUE(ForgetImportedSource(root.Path().generic_string(), "levels/hub.sscene", registry));
+    for (const std::string& scene : scenes)
+        EXPECT_EQ(registry.FindByPath("asset://" + scene), nullptr) << scene;
+    CookedCacheIndex saved;
+    ASSERT_TRUE(CookedCacheIndex::LoadFromFile(indexPath, saved));
+    EXPECT_EQ(saved.Size(), 0u);
 }
 
 // An imported source goes by the id its sidecar states, cold or warm.
@@ -748,7 +739,7 @@ TEST(ImportOnDemand, AnImportedAssetGoesByTheIdItsSidecarStates)
     for (int run = 0; run < 2; ++run)
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
         ASSERT_NE(registry.FindByPath("asset://meshes/rock.smesh"), nullptr) << run;
         EXPECT_EQ(registry.FindByPath("asset://meshes/rock.smesh")->Id, AssetId{ 0xa11ce }) << run;
         EXPECT_EQ(registry.FindByPath("asset://meshes/pebble.smesh")->Id, AssetIdOfPath("asset://meshes/pebble.src"))
@@ -771,7 +762,7 @@ TEST(ImportOnDemand, EditedImportSettingsSidecarRecooks)
 
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging));
     }
     ASSERT_EQ(importer.ImportCount, 1);
     EXPECT_TRUE(importer.LastMeta.empty());
@@ -782,7 +773,7 @@ TEST(ImportOnDemand, EditedImportSettingsSidecarRecooks)
     {
         AssetRegistry registry(logging);
         ImportOnDemandStats stats;
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
         EXPECT_EQ(stats.Imported, 1u);
     }
     EXPECT_EQ(importer.ImportCount, 2);
@@ -792,7 +783,7 @@ TEST(ImportOnDemand, EditedImportSettingsSidecarRecooks)
     {
         AssetRegistry registry(logging);
         ImportOnDemandStats stats;
-        ASSERT_TRUE(ImportAssetsOnDemand(root.PathString(), importers, registry, logging, &stats));
+        ASSERT_TRUE(ImportAndMount(root.PathString(), importers, registry, logging, &stats));
         EXPECT_EQ(stats.CookedFresh, 1u);
     }
     EXPECT_EQ(importer.ImportCount, 2);
