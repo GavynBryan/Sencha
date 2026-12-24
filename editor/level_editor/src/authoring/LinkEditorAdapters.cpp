@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 #include "authoring/AffordanceStrokes.h"
 #include "authoring/EntityReferences.h"
+#include "authoring/LinkArrivalDisplay.h"
 #include "authoring/RuntimeFieldText.h"
 #include "authoring/WorldConnectionRows.h"
 #include "commands/CommandStack.h"
@@ -26,6 +27,7 @@
 #include <cassert>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -229,6 +231,8 @@ public:
                                        .HalfExtents = aperture->HalfExtents });
         if (!context.Selected)
             return;
+        if (claims.size() == 1)
+            AppendArrivalFigures(output, context.World, claims.front().Value, colour);
         output.Rectangles.push_back(RectEditTarget{
             .LocalToWorld = context.Transform,
             .HalfExtents = aperture->HalfExtents,
@@ -360,6 +364,8 @@ public:
         }
         if (centres[0].has_value() && centres[1].has_value())
             AppendLine(output, *centres[0], *centres[1], colour);
+        if (context.Selected)
+            AppendArrivalFigures(output, context.World, *link, colour);
     }
 
     bool AuthorsInspectorRows() const override { return true; }
@@ -384,6 +390,7 @@ public:
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
         group.Children.push_back(GravityRow(*link));
+        std::ranges::move(ArrivalNotes(context.World, *link), std::back_inserter(group.Children));
         group.Children.push_back(MinimumExitRiseRow(context.World, *link));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
