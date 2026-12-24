@@ -52,7 +52,7 @@ namespace
             WriteFile(Root / ".cooked/meshes/box.smesh", "");
             WriteFile(Root / ".cooked/textures/wall.png.stex", "");
             WriteFile(Root / ".cooked/index.json", R"({ "version": 11, "sources": [
-                { "source": "textures/wall.png", "input_fingerprint": "0000000000000001",
+                { "source": "textures/wall.png", "id": "00000000000000c1", "input_fingerprint": "0000000000000001",
                   "cook_identity": "0000000000000002", "artifacts": [
                   { "path": "asset://textures/wall.png", "file": ".cooked/textures/wall.png.stex", "type": "Texture",
                     "hash": "0000000000000007", "id": "00000000000000c1" } ] } ] })");
@@ -213,6 +213,7 @@ TEST(ContentMount, AssetsInAnotherFormatAreCountedAndStillMounted)
     WriteFile(root.Paths().Authored / "materials/dev.smat", R"({"id": "00000000000000aa", "version": 1})");
     constexpr std::byte kShape{ 0x5a };
     std::vector<std::byte> collision = EncodeCollisionFile(std::span(&kShape, 1));
+    std::filesystem::create_directories(root.Paths().Cooked / "levels");
     ASSERT_TRUE(WriteFileBytes(root.Paths().Cooked / "levels/same.scol", collision));
     collision[kCollisionBackendBytes - 1] ^= std::byte{ 1 };
     ASSERT_TRUE(WriteFileBytes(root.Paths().Cooked / "levels/other.scol", collision));

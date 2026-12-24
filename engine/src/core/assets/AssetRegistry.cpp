@@ -1,11 +1,20 @@
 #include <core/assets/AssetRegistry.h>
 
+#include <core/assets/LooseFile.h>
+
 #include <algorithm>
 #include <filesystem>
 #include <utility>
 
 namespace
 {
+    // Two records made from one file hold different content objects, so the file and its hash decide.
+    bool DescribeTheSameContent(const AssetRecord& a, const AssetRecord& b)
+    {
+        const bool sameBytes = a.Content == b.Content || (a.ContentHash != 0 && LooseFileOf(a) == LooseFileOf(b));
+        return sameBytes && a.ContentHash == b.ContentHash && a.SourceKind == b.SourceKind && a.Data == b.Data;
+    }
+
     std::filesystem::path AsAbsolute(const std::filesystem::path& root)
     {
         std::error_code ec;
@@ -102,11 +111,14 @@ bool AssetRegistry::RegisterOrUpdate(const AssetRecord& record)
             AssetTypeToString(placed.Type));
         return false;
     }
-    held->SourceKind = placed.SourceKind;
-    held->Content = std::move(placed.Content);
-    held->ContentHash = placed.ContentHash;
-    held->Data = std::move(placed.Data);
-    Changed();
+    if (!DescribeTheSameContent(*held, placed))
+    {
+        held->SourceKind = placed.SourceKind;
+        held->Content = std::move(placed.Content);
+        held->ContentHash = placed.ContentHash;
+        held->Data = std::move(placed.Data);
+        Changed();
+    }
     return !placed.Id.IsValid() || AssignIdFromMount(placed.Path, placed.Id, placed.Mount);
 }
 

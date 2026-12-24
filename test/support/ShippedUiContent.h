@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CookedContent.h"
+
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
@@ -21,9 +23,9 @@ public:
     explicit ShippedUiContent(const std::vector<std::string>& moreRoots = {})
         : Mounted(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        Mount(std::string(SENCHA_REPO_ROOT) + "/engine/assets");
+        (void)MountContentRoot(ResolveContentRoot(SENCHA_REPO_ROOT "/engine/assets"), Mounted);
         for (const std::string& root : moreRoots)
-            Mount(root);
+            ListAndMount(root, Mounted, Logging);
         Ui = std::make_unique<UiService>(Logging, Mounted.Assets, Mounted.UiPackages, Mounted.Fonts, nullptr, nullptr);
     }
     ~ShippedUiContent() { Ui->Shutdown(); }
@@ -32,11 +34,6 @@ public:
     RuntimeAssets& Assets() { return Mounted; }
 
 private:
-    void Mount(const std::string& root)
-    {
-        (void)MountContentRoot(ResolveContentRoot(root), Mounted);
-    }
-
     LoggingProvider Logging;
     ComponentSerializerRegistry Serializers;
     RuntimeAssets Mounted;
