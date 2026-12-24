@@ -76,20 +76,23 @@ public:
         for (std::size_t was = 0; was < kAbilitySlotCapacity; ++was)
             if (!carried[was] && previous[was].Activation != 0)
             {
-                Gone(actor, previous[was]);
+                StopSustaining(actor, previous[was]);
                 state->Departed[state->NextDeparted++ % kAbilitySlotCapacity] = previous[was];
             }
         state->Follow = AbilityPresentationFollow::Following;
     }
 
 private:
-    // A sustained presentation is held by the actor, keyed by the activation, the
-    // present entry and the lease, so letting go names exactly what was taken.
-    static LeaseOwner OwnerOf(EntityId actor, std::uint64_t activation, std::size_t present, std::size_t binding)
+    // The actor holds each sustained presentation under the present entry and the lease it is.
+    static LeaseKeys KeysOf(EntityId actor, std::uint64_t activation)
+    {
+        return { actor, "ability presentation", activation };
+    }
+
+    static std::uint16_t NumberOf(std::size_t present, std::size_t binding)
     {
         assert(present < kAbilityMaxPhasePresents && binding < kAbilityMaxSustainedPresentations);
-        return { .Entity = actor,
-                 .Key = (activation & ~std::uint64_t{ 0xFFFF }) | (static_cast<std::uint64_t>(present) << 8) | binding };
+        return static_cast<std::uint16_t>((present << 8) | binding);
     }
 
     // Past the count a lease key can name, two bindings would hold one lease;
@@ -109,18 +112,10 @@ private:
                 {
                     const CompiledVerbBinding& held = presentation->Sustain[binding];
                     (void)Verbs.AcquireLease(held, Cues.InputsOf(held, occurrence),
-                                             OwnerOf(actor, activation, present, binding), Cues.Source(actor));
+                                             KeysOf(actor, activation).Owner(NumberOf(present, binding)),
+                                             Cues.Source(actor));
                 }
         }
-    }
-
-    void Unsustain(EntityId actor, std::uint64_t activation, const AbilityPhase& phase)
-    {
-        for (std::size_t present = 0; present < phase.Present.size(); ++present)
-            if (const CuePresentationLibrary::Presentation* presentation = Library.Find(phase.Present[present]))
-                for (std::size_t binding = 0; binding < SustainedCount(*presentation); ++binding)
-                    (void)Verbs.ReleaseLease(presentation->Sustain[binding].Verb,
-                                             OwnerOf(actor, activation, present, binding), Cues.Source(actor));
     }
 
     // A log's entries since `seen`; a guessed log's are remembered.
@@ -157,13 +152,10 @@ private:
             seen = static_cast<std::uint16_t>(log.NextSeq - 1);
     }
 
-    void Gone(EntityId actor, const AbilityPresentationState::Shown& shown)
+    void StopSustaining(EntityId actor, const AbilityPresentationState::Shown& shown)
     {
-        if (shown.SustainedPhase == kAbilityNotSustained)
-            return;
-        if (const AbilityDefinition* gone = Abilities.Get(shown.Ability);
-            gone != nullptr && shown.SustainedPhase < gone->Phases.size())
-            Unsustain(actor, shown.Activation, gone->Phases[shown.SustainedPhase]);
+        if (shown.SustainedPhase != kAbilityNotSustained)
+            Verbs.ReleaseLeases(KeysOf(actor, shown.Activation), Cues.Source(actor));
     }
 
     void Record(EntityId actor, const AbilityRecord& record, AbilityPresentationState::Shown& shown, bool first)
@@ -174,7 +166,6 @@ private:
         {
             shown = {};
             shown.Activation = record.Identity;
-            shown.Ability = record.Key.Ability;
             shown.Pulses = first ? record.Pulse : 0;
         }
         const AbilityDefinition* definition = Abilities.Get(record.Key.Ability);
@@ -196,9 +187,7 @@ private:
         const std::uint8_t wanted = presents ? record.Phase : kAbilityNotSustained;
         if (shown.SustainedPhase == wanted)
             return;
-        if (shown.SustainedPhase != kAbilityNotSustained && definition != nullptr
-            && shown.SustainedPhase < definition->Phases.size())
-            Unsustain(actor, shown.Activation, definition->Phases[shown.SustainedPhase]);
+        StopSustaining(actor, shown);
         if (presents)
             Sustain(actor, shown.Activation, definition->Phases[record.Phase], occurrence);
         shown.SustainedPhase = wanted;

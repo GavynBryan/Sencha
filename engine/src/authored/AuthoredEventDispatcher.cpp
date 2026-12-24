@@ -277,15 +277,13 @@ void AuthoredEventDispatcher::Deliver(const Waiting& waiting, std::uint64_t tick
     const AuthoredOccurrence& occurrence = *waiting.Occurrence;
     Delivering = InFlight{ .Root = occurrence.Root, .Sequence = occurrence.Sequence };
 
-    TraceRing[TraceNext] = AuthoredEventTraceRecord{
+    Recent.Push(AuthoredEventTraceRecord{
         .Event = occurrence.At.Event,
         .Sequence = occurrence.Sequence,
         .Root = occurrence.Root,
         .Source = occurrence.At.Source,
         .Cause = occurrence.Cause,
-    };
-    TraceNext = (TraceNext + 1) % kTraceDepth;
-    TraceSize = std::min(TraceSize + 1, kTraceDepth);
+    });
 
     Subscribers.Deliver(occurrence, waiting.LastSubscription, tick);
 }
@@ -400,7 +398,7 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
             .Root = root,
             .Tick = tick,
             .Discarded = discarded,
-            .Trace = TraceSnapshot(),
+            .Trace = Recent.Snapshot(),
         };
         HasQuarantine = true;
         ++result.QuarantinedRoots;
@@ -431,26 +429,15 @@ void AuthoredEventDispatcher::Discard(AuthoredEventSequence root, std::size_t& d
     Count = kept;
 }
 
-std::vector<AuthoredEventTraceRecord> AuthoredEventDispatcher::TraceSnapshot() const
-{
-    std::vector<AuthoredEventTraceRecord> snapshot;
-    snapshot.reserve(TraceSize);
-    const std::size_t first = (TraceNext + kTraceDepth - TraceSize) % kTraceDepth;
-    for (std::size_t offset = 0; offset < TraceSize; ++offset)
-        snapshot.push_back(TraceRing[(first + offset) % kTraceDepth]);
-    return snapshot;
-}
-
 void AuthoredEventDispatcher::ReportTrace(const char* heading) const
 {
     Log.Error("authored events: {}, oldest first:", heading);
-    for (const AuthoredEventTraceRecord& record : TraceSnapshot())
-    {
+    Recent.ForEach([&](const AuthoredEventTraceRecord& record) {
         const AuthoredEventDefinition* definition = Events.Get(record.Event);
         const std::string_view name = definition != nullptr ? std::string_view(definition->Name)
                                                             : std::string_view("<retired>");
         Log.Error("  #{} {} from {}:{} (chain #{}, caused by occurrence #{}, request #{})",
                   record.Sequence.Value, name, record.Source.Index, record.Source.Generation,
                   record.Root.Value, record.Cause.Event.Value, record.Cause.Invocation.Value);
-    }
+    });
 }

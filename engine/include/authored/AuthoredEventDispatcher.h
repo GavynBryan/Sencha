@@ -7,9 +7,9 @@
 #include <authored/AuthoredOccurrence.h>
 #include <authored/AuthoredValue.h>
 #include <authored/VerbId.h>
+#include <core/containers/BoundedRing.h>
 #include <ecs/EntityId.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -320,7 +320,6 @@ private:
     void ApplyPendingCapacity();
     void HandleExhaustion(std::uint64_t tick, AuthoredEventDrainResult& result);
     void Discard(AuthoredEventSequence root, std::size_t& discarded);
-    [[nodiscard]] std::vector<AuthoredEventTraceRecord> TraceSnapshot() const;
     void ReportTrace(const char* heading) const;
     void CheckSource(AuthoredEventId event, EntityId source);
     [[nodiscard]] static bool ReportOnce(std::vector<bool>& reported, AuthoredEventId event);
@@ -358,9 +357,7 @@ private:
     std::optional<InFlight> Delivering;
     std::vector<Suspect> Suspects;
 
-    std::array<AuthoredEventTraceRecord, kTraceDepth> TraceRing{};
-    std::size_t TraceNext = 0;
-    std::size_t TraceSize = 0;
+    BoundedRing<AuthoredEventTraceRecord> Recent{ kTraceDepth };
 
     AuthoredEventQuarantine Quarantine;
     bool HasQuarantine = false;

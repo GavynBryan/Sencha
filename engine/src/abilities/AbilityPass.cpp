@@ -147,11 +147,6 @@ bool AbilityPass::Predicts(const AbilityDefinition& definition, const AbilityOp&
     return false;
 }
 
-LeaseOwner AbilityPass::OwnerOf(const AbilityActor& actor, std::size_t slot, std::uint8_t op) const
-{
-    return AbilityLeaseOwner(actor.Entity, actor.Record(slot), op);
-}
-
 int AbilityPass::ClaimSlot(const AbilityActor& actor)
 {
     // A snapshot rewrites only the authority's slots, so a guess claims among its own.
@@ -349,16 +344,16 @@ bool AbilityPass::HoldsCompleted(const AbilityActor& actor, std::size_t slot)
         return false;
     const std::vector<std::uint16_t>& phaseHolds = definition->Phases[record.Phase].Hold;
     bool completing = false;
-    for (std::size_t i = 0; i < record.LeaseCount; ++i)
+    const LeaseKeys keys = AbilityLeaseKeys(actor.Entity, record);
+    for (const HeldLease& held : Host.Verbs->LeasesUnder(keys))
     {
-        const AbilityHeldLease& held = record.Leases[i];
         // A hold kept from an earlier phase says nothing about this one.
-        if (std::ranges::find(phaseHolds, static_cast<std::uint16_t>(held.Op)) == phaseHolds.end())
+        if (std::ranges::find(phaseHolds, keys.NumberOf(held.Owner)) == phaseHolds.end())
             continue;
         if (!verbs.IsLive(held.Lease) || !verbs.Get(held.Lease)->Completes)
             continue;
         completing = true;
-        if (Host.Verbs->StandingOf(Entities, held.Lease, OwnerOf(actor, slot, held.Op)) == LeaseStanding::Held)
+        if (Host.Verbs->StandingOf(Entities, held.Lease, held.Owner) == LeaseStanding::Held)
             return false;
     }
     return completing;
@@ -503,15 +498,15 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
     return true;
 }
 
-// An invoke whose op ends on refusal ends the activation when the verb refuses.
-bool AbilityPass::GoesOnAfterInvoke(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
-                                    VerbAnswer answer, std::uint16_t index)
+// False once the activation has ended, as it does for `refused` when it needed `answer` to be accepted.
+bool AbilityPass::GoesOnAfter(const AbilityActor& actor, std::size_t slot, VerbAnswer answer,
+                              AbilityEndReason refused, std::uint16_t index)
 {
     if (!Live(actor, slot))
         return false;
-    if (!op.EndsOnFail || answer.Accepted())
+    if (answer.Accepted())
         return true;
-    End(actor, slot, AbilityEndReason::InvokeRefused, index);
+    End(actor, slot, refused, index);
     return false;
 }
 
@@ -521,27 +516,9 @@ VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot,
     if (Host.Verbs == nullptr)
         return VerbAdmission::Unavailable;
     const AbilityRecord& record = actor.Record(slot);
-    if (record.LeaseCount == kAbilityRecordLeaseCapacity)
-        return VerbAdmission::QueueFull;
     const VerbInvocationSource source{ .Producer = actor.Entity, .Instigator = record.Instigator, .Tick = Now.TickIndex };
     return Evaluator.AcquireLease(*Host.Verbs, op.Binding, op.Inputs, reading,
-                                  OwnerOf(actor, slot, static_cast<std::uint8_t>(index)), source);
-}
-
-// A hold the record took is noted on it; one refused ends the activation.
-bool AbilityPass::KeepsHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
-                            std::uint16_t index)
-{
-    if (!Live(actor, slot))
-        return false;
-    if (!answer.Accepted())
-    {
-        End(actor, slot, AbilityEndReason::LeaseRefused, index);
-        return false;
-    }
-    AbilityRecord& holder = actor.Record(slot);
-    holder.Leases[holder.LeaseCount++] = AbilityHeldLease{ op.Binding.Verb, static_cast<std::uint8_t>(index) };
-    return true;
+                                  AbilityLeaseKeys(actor.Entity, record).Owner(index), source);
 }
 
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
@@ -572,11 +549,12 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
             ? Evaluator.Invoke(*Host.Verbs, op.Binding, op.Inputs, reading, source)
             : VerbAnswer(VerbAdmission::Unavailable);
         Trace(traced);
-        return GoesOnAfterInvoke(actor, slot, op, traced.Answer, index);
+        return GoesOnAfter(actor, slot, op.EndsOnFail ? traced.Answer : VerbAnswer{}, AbilityEndReason::InvokeRefused,
+                           index);
     case AbilityOpKind::Lease:
         traced.Answer = AcquireHold(actor, slot, op, reading, index);
         Trace(traced);
-        return KeepsHold(actor, slot, op, traced.Answer, index);
+        return GoesOnAfter(actor, slot, traced.Answer, AbilityEndReason::LeaseRefused, index);
     case AbilityOpKind::Query:
     {
         const bool answered = Evaluator.Read(op.From, reading, Scratch);

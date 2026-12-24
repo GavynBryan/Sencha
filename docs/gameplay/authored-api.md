@@ -426,6 +426,12 @@ change to any of them moves its revision.
   answers `Step = Release` and never looks for dead holders. Code that holds
   something without a verb has nobody to do this for it and lets go itself, from
   the `OnRemove` of the component that holds.
+- **What one holder holds.** An entity can hold for several things at once: two
+  abilities, what presents them, a graph. Each numbers its leases with
+  `LeaseKeys`, a range no other holder of that entity uses, made from what kind
+  of holder it is and its identity. The dispatcher's list is then the only one:
+  `LeasesUnder(keys)` is what the holder has, and `ReleaseLeases(keys)` lets go
+  of it all, or of what a predicate picks, newest first.
 - **How a hold stands.** A lease whose definition `Completes` can be over while
   still held. `StandingOf(world, verb, owner)` answers `Held`, `Completed` (a timed
   burst ran out, a reel arrived) or `Failed` (a tether's anchor is gone), and

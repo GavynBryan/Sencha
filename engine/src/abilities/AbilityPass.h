@@ -146,12 +146,10 @@ private:
                std::uint16_t index);
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
-    bool GoesOnAfterInvoke(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
-                           std::uint16_t index);
+    bool GoesOnAfter(const AbilityActor& actor, std::size_t slot, VerbAnswer answer, AbilityEndReason refused,
+                     std::uint16_t index);
     VerbAnswer AcquireHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
                            const AuthoredReadContext& reading, std::uint16_t index);
-    bool KeepsHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
-                   std::uint16_t index);
     void Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
     // Where a cue happened, as its `at` value says.
     struct CuePlace
@@ -166,7 +164,6 @@ private:
     [[nodiscard]] bool AuthorityRuns(const AbilityActor& actor, const AbilityRecord& guess) const;
     // Whether a client's guess runs `op` at its ability's prediction level.
     [[nodiscard]] bool Predicts(const AbilityDefinition& definition, const AbilityOp& op) const;
-    [[nodiscard]] LeaseOwner OwnerOf(const AbilityActor& actor, std::size_t slot, std::uint8_t op) const;
     void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, std::uint8_t local,
                const AuthoredValue* answer, const AbilityHitLayout& hit = {});
     int ClaimSlot(const AbilityActor& actor);
