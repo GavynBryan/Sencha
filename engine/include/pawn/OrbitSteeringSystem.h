@@ -22,7 +22,8 @@ struct OrbitCameraState;
 // whichever way the body happens to be facing, and the body turns to face where
 // it runs. Both halves are pure so they can be tested on their own; the system
 // applies them to every controlled body each tick, from the game's
-// MovementInputBinding.
+// MovementInputBinding. The orbit, the wish and the yaw a body faces are all in the
+// body's gravity frame (world/GravityFrame.h).
 
 // The aim a body is steered along: the orbit's yaw, and its pitch from where it rests, so
 // that a swimmer seen from the usual height swims level.

@@ -833,7 +833,7 @@ of the wall at the speed it fell. There is one way through the code for every ti
   height just in front of the exit can be missed (`docs/deferred.md`). With no
   room within it the crossing is refused, `ExitBlocked`, and counted as any other
   refusal; at an opening in a floor the character is then put on the rim. A link
-  that keeps world up stands nothing up and moves nothing.
+  that keeps the character's own up stands nothing up and moves nothing.
 - **Once.** The link is asked first. For a centre it takes, the place, with what it
   was moved by, is worked out in one place (`ArrivalThrough`,
   `movement/LinkTraversal.cpp`), room included; with no room the crossing is

@@ -345,7 +345,8 @@ TEST(GravityFrameCharacter, SetOntoEachWallOfARoomItFallsThereAndSetBackItFallsT
     }
 }
 
-TEST(GravityFrameCharacter, AFrameThatKeepsWorldUpChangesNoBitOfAnything)
+// Turned about up it falls, jumps and stands as the World has it, and goes where the turn takes its wish.
+TEST(GravityFrameCharacter, AFrameThatKeepsWorldUpFallsToTheBitAsWithoutOneAndTurnsOnlyTheWish)
 {
     const auto runWith = [](const std::function<void(CharacterRun&)>& stand) {
         CharacterRun run(kFloor, Quatf::Identity(), Vec3d(3.3f, 0.7f, -5.1f), kDropped);
@@ -365,10 +366,19 @@ TEST(GravityFrameCharacter, AFrameThatKeepsWorldUpChangesNoBitOfAnything)
         const std::vector<Moment> with = runWith([&](CharacterRun& run) {
             run.Stand(Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yaw)));
         });
+        const std::size_t sameToTheBit = yaw == 0.0f ? with.size() : static_cast<std::size_t>(kWalksFrom);
+        const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(yaw));
+        const Vec3d start = without.front().Position;
         for (std::size_t tick = 0; tick < with.size(); ++tick)
         {
-            ASSERT_EQ(with[tick].Position, without[tick].Position) << "turned by " << yaw << ", tick " << tick;
-            ASSERT_EQ(with[tick].Velocity, without[tick].Velocity) << "turned by " << yaw << ", tick " << tick;
+            SCOPED_TRACE(::testing::Message() << "turned by " << yaw << ", tick " << tick);
+            if (tick < sameToTheBit)
+            {
+                ASSERT_EQ(with[tick].Position, without[tick].Position);
+                ASSERT_EQ(with[tick].Velocity, without[tick].Velocity);
+            }
+            ASSERT_LT((with[tick].Position - start - turn.RotateVector(without[tick].Position - start)).Magnitude(), kSameRun);
+            ASSERT_EQ(with[tick].Support, without[tick].Support);
         }
     }
 }

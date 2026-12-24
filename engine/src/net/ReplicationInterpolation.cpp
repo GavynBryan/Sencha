@@ -29,10 +29,10 @@ void WriteGravityFrame(World& world, EntityId entity, const GravityFrame& frame)
         *world.TryGet<GravityFrame>(entity) = frame;
 }
 
-// A body kept standing stands along world up, so a lean of its own that tilts it tilts it in the world.
+// The lean is in the body's own space, where its up is +Y whichever way it stands.
 void RecordCrossingIfTilted(World& world, EntityId entity, const RelocationSerial& serial, const Quatf& rotationBefore)
 {
-    if (KeepsWorldUp(serial.LeanTurn))
+    if (KeepsOwnUp(serial.LeanTurn))
         return;
     RecordMirroredCrossing(world, { .Entity = entity,
                                     .Serial = serial.Value,

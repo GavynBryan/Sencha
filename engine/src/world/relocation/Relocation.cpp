@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -66,6 +67,7 @@ namespace
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
                                            const RelocationFrame& frame)
     {
+        const Vec3d up = UpOf(world, group.front());
         std::vector<FrameRelocation> records;
         records.reserve(group.size());
         for (const EntityId member : group)
@@ -73,8 +75,9 @@ namespace
                                                .Root = group.front(),
                                                .Mapping = frame.Mapping,
                                                .PoseMapping = frame.PoseMapping,
-                                               .AimRotation = frame.AimRotation,
+                                               .AimTurnInFrame = TurnInFrame(GravityFrameOf(world, member), frame.AimRotation),
                                                .Before = ComposeWorldTransform(world, member),
+                                               .Up = up,
                                                .TickFraction = frame.TickFraction });
         return records;
     }
@@ -85,6 +88,7 @@ namespace
         return { .BodyRotationBefore = relocation.Before.Rotation,
                  .MappingRotation = relocation.Mapping.Rotation,
                  .BodyTurn = relocation.PoseMapping.Rotation,
+                 .Up = relocation.Up,
                  .BodyShift = relocation.PoseMapping.TransformPoint(position)
                      - relocation.Mapping.TransformPoint(position) };
     }
@@ -148,7 +152,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
         if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
             RecordRelocationTurn(*turns, moved.Serial,
-                                 { .Rotation = moved.Mapping.Rotation, .AimRotation = moved.AimRotation });
+                                 { .Rotation = moved.Mapping.Rotation, .AimTurnInFrame = moved.AimTurnInFrame });
         record.Record(moved);
     }
     return RelocationResult{ .Serial = records.front().Serial, .Group = std::move(group) };
@@ -196,7 +200,7 @@ const MirroredCrossing* FrameRelocations::FindMirrored(EntityId entity, std::uin
 bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation)
 {
     return relocation.PoseMapping.Rotation != relocation.Mapping.Rotation
-        && !KeepsWorldUp(relocation.Mapping.Rotation);
+        && !KeepsUp(relocation.Mapping.Rotation, relocation.Up);
 }
 
 TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds)
@@ -214,7 +218,8 @@ TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSecon
     // stands, both with any turning it did since. BodyShift stays zero: how far standing up moved it is not sent.
     return { .Crossing = { .BodyRotationBefore = crossing.RotationBefore,
                            .MappingRotation = (carried * undoBefore).Normalized(),
-                           .BodyTurn = (crossing.RotationAfter * undoBefore).Normalized() },
+                           .BodyTurn = (crossing.RotationAfter * undoBefore).Normalized(),
+                           .Up = crossing.RotationBefore.RotateVector(Vec3d::Up()) },
              .Time = static_cast<double>(crossing.Tick) * tickSeconds,
              .Serial = crossing.Serial };
 }

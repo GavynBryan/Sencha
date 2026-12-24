@@ -252,17 +252,39 @@ follows from two values the frame gives:
   crouching, immersion, a launch's rise, room at a link's exit, and how far a dock holds it off.
 - **Its wish.** `MovementIntent::WishDir` is measured in the frame. The callers of a mode's
   step rotate it into world space once (`IntentInWorld`), so a mode is handed the wish as it points
-  in the world and forward on a wall is along the wall.
+  in the world and forward on a wall is along the wall. Navigation steers in the World and takes each
+  wish into the frame where it makes it (`WorldToFrame`), and so does the follower with what a traversal's executor wrote.
 
-A character whose up is the World's gets the World's gravity and an unchanged wish, bit for bit, even
-if its frame is turned about up. The look the wish came from is still measured about world up, so
-rotating only the wish would disagree with it.
+Its look follows. `LookOrientation`'s yaw and pitch are measured in the frame, and so is an orbit camera's aim
+for the body it follows. Steering turns the wish by the yaw of either, so it needs no conversion; `AimOf` says where a
+look points in the World. The same input gives the same run, aim and facing on a wall as on the floor
+(`LookInFrameTests`). Animation facts read velocity in the frame, and root motion lies across the character's own
+ground.
+
+A character whose up is the World's gets the World's gravity bit for bit, and one whose frame is the identity is the
+same bits throughout. A frame turned only about up turns the wish and the look together, as any other does.
 
 In its own axes a run on a wall is the run on the floor to within half a millimetre, or 1.5 mm on
 the odd up between the axes, where a landing capsule keeps another share of the backend's
 millimetre of collision tolerance (`GravityFrameCharacterTests`). A float position at 8 km
 resolves to about half a millimetre, so any walk drifts some centimetres over the run there, on
 a wall as on the floor.
+
+#### Which way a body is turned
+
+A body's rotation is its frame followed by a yaw (`StandingRotation`). One system writes it for each kind of body:
+
+| Body | Its rotation is written by |
+|---|---|
+| carries `AimFacing` | `AimFacingSystem`, every tick, from the look |
+| steered by an orbit camera, or by tank controls | that steering, every tick |
+| driven by nothing, as an agent or one that only stands | whoever placed it: its spawn, its scene, a link's mapping, a root motion's turn |
+
+The last is not turned every tick by anything, so what changes its frame turns it: `SetGravityAndTurnBody` keeps the way
+it faces in its own axes. A scene that authors a frame on such a body authors its rotation to match.
+
+A new body starts in the frame of the arrival point it is put at, standing along it
+(`docs/gameplay/pawn-kit.md`). `PlaceEntity` moves one and leaves its frame as it was.
 
 ## Tuning profiles
 

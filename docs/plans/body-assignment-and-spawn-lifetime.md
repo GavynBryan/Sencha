@@ -276,7 +276,7 @@ class ParticipantBodySpawns
 public:
     using SelectSpawn = std::function<std::optional<ParticipantBodySpawnRequest>(
         const World&, EntityId participant)>;
-    using PrepareBody = std::function<void(World&, EntityId participant, EntityId body)>;
+    using PrepareBody = std::function<void(World&, const SpawnedParticipantBody&)>;
     // Bind to Engine::AssignParticipantBody to keep session projection.
     using AssignBody = std::function<ParticipantBodyChange(
         EntityId participant, EntityId body)>;

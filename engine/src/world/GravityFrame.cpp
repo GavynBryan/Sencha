@@ -1,6 +1,8 @@
 #include <world/GravityFrame.h>
 
 #include <ecs/World.h>
+#include <math/geometry/3d/RigidMapping.h>
+#include <world/transform/TransformComponents.h>
 
 #include <array>
 #include <cmath>
@@ -140,6 +142,8 @@ Vec3d UpOf(const GravityFrame& frame)
     return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : RotatedUp(frame.Rotation);
 }
 
+Vec3d UpOf(const World& world, EntityId entity) { return GravityOf(world, entity).Up; }
+
 Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
 {
     return FallsAsTheWorldDoes(frame) ? worldGravity : Gravity{ .Up = UpOf(frame), .Strength = worldGravity.Strength };
@@ -149,6 +153,47 @@ Gravity GravityOf(const World& world, EntityId entity)
 {
     const GravityFrame* frame = world.TryGetIfRegistered<GravityFrame>(entity);
     return frame != nullptr ? GravityIn(WorldGravityOf(world), *frame) : WorldGravityOf(world);
+}
+
+GravityFrame GravityFrameOf(const World& world, EntityId entity)
+{
+    const GravityFrame* frame = world.TryGetIfRegistered<GravityFrame>(entity);
+    return frame != nullptr ? *frame : GravityFrame{};
+}
+
+Vec3d FrameToWorld(const GravityFrame& frame, const Vec3d& direction)
+{
+    return TurnsNothing(frame) ? direction : UnitRotationOf(frame).RotateVector(direction);
+}
+
+Quatf FrameToWorld(const GravityFrame& frame, const Quatf& rotation)
+{
+    return TurnsNothing(frame) ? rotation : UnitRotationOf(frame) * rotation;
+}
+
+Vec3d WorldToFrame(const GravityFrame& frame, const Vec3d& direction)
+{
+    return TurnsNothing(frame) ? direction : UnitRotationOf(frame).Conjugate().RotateVector(direction);
+}
+
+Quatf WorldToFrame(const GravityFrame& frame, const Quatf& rotation)
+{
+    return TurnsNothing(frame) ? rotation : UnitRotationOf(frame).Conjugate() * rotation;
+}
+
+Quatf TurnInFrame(const GravityFrame& frame, const Quatf& worldTurn)
+{
+    return TurnsNothing(frame) ? worldTurn : WorldToFrame(frame, worldTurn * UnitRotationOf(frame));
+}
+
+Quatf StandingRotation(const GravityFrame& frame, float yaw)
+{
+    return FrameToWorld(frame, Quatf::FromAxisAngle(Vec3d::Up(), yaw));
+}
+
+float StandingYaw(const GravityFrame& frame, const Quatf& rotation)
+{
+    return YawOfDirection(WorldToFrame(frame, rotation.RotateVector(Vec3d::Forward())));
 }
 
 bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
@@ -162,5 +207,19 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
         return true;
     RecordGravityFrameChange(world, entity, cause, UpOf(*held));
     *world.TryGet<GravityFrame>(entity) = made;
+    return true;
+}
+
+bool SetGravityAndTurnBody(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
+{
+    const GravityFrame before = GravityFrameOf(world, entity);
+    if (!SetGravityFrame(world, entity, rotation, cause))
+        return false;
+    const GravityFrame after = GravityFrameOf(world, entity);
+    const bool placedByParent = world.IsRegistered<Parent>() && world.HasComponent<Parent>(entity);
+    if (placedByParent || SameFrameBytes(before, after))
+        return true;
+    if (LocalTransform* body = world.IsRegistered<LocalTransform>() ? world.TryGet<LocalTransform>(entity) : nullptr)
+        body->Value.Rotation = FrameToWorld(after, WorldToFrame(before, body->Value.Rotation)).Normalized();
     return true;
 }

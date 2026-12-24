@@ -8,6 +8,7 @@
 #include <assets/runtime/RegisterAssetKind.h>
 #include <assets/scene/SceneAssetLoader.h>
 #include <assets/scene/SceneCache.h>
+#include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -15,15 +16,22 @@
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <movement/MovementRegistration.h>
+#include <movement/components/CharacterMovement.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <participant/ParticipantLifecycle.h>
+#include <participant/LocalControl.h>
 #include <participant_spawn/ParticipantBodySpawns.h>
+#include <participant_spawn/RestoredBodies.h>
 #include <pawn/PawnKit.h>
 #include <pawn/PlayerStart.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <world/ArrivalPoint.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <world/identity/PersistentIdComponent.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
@@ -134,17 +142,20 @@ namespace
                     }
                     return Lifecycle.AssignBody(World.Entities(), participant, body);
                 },
-                [this](::World& world, EntityId participant, EntityId root) {
+                [this](::World& world, const SpawnedParticipantBody& body) {
                     ++Prepared;
-                    PreparedRoot = root;
-                    PreparedFor.push_back(participant);
+                    PreparedRoot = body.Root;
+                    PreparedFor.push_back(body.Participant);
+                    // As the pawn kit does.
+                    if (body.Facing)
+                        FaceYaw(world, body.Root, *body.Facing);
                     // Before assignment, by contract: the participant does not
                     // hold the body yet.
                     const ParticipantControl* control =
-                        std::as_const(world).TryGet<ParticipantControl>(participant);
+                        std::as_const(world).TryGet<ParticipantControl>(body.Participant);
                     EXPECT_TRUE(control != nullptr && !control->Body.IsValid());
                     if (OnPrepare)
-                        OnPrepare(world, participant, root);
+                        OnPrepare(world, body.Participant, body.Root);
                 });
             Lifecycle.Policies().ProvideBody =
                 [this](::World&, EntityId participant) {
@@ -184,7 +195,9 @@ namespace
             GameplayTagContainer tags;
             (void)tags.GrantBaseline(world.GetResource<GameplayTagRegistry>().FindTag(kPlayerStartTag));
             world.AddComponent<GameplayTagContainer>(start, tags);
-            Answer->Root = PlayerStartPlace(world, Logging.GetLogger<Harness>());
+            const ArrivalPointPlace place = PlayerStartPlace(world, Logging.GetLogger<Harness>());
+            Answer->Root = place.Place;
+            Answer->Frame = place.Frame;
         }
 
         ParticipantBodyChange Request(EntityId participant)
@@ -636,6 +649,155 @@ TEST(ParticipantBodySpawns, CloseWithdrawsPendingAttemptsAndLeavesAssignedBodies
     EXPECT_FALSE(h.BodyOf(waiting).IsValid());
 }
 
+namespace
+{
+    // A prefab whose root falls: it is a body with a gravity frame, turned already in the prefab when `authored`.
+    SmapContents FallingPawn(const std::optional<Quatf>& authored = std::nullopt)
+    {
+        SmapContents contents = PawnContents();
+        const Quatf turn = authored.value_or(Quatf::Identity());
+        contents.Entities[0].Components.emplace_back(
+            ResolveComponentTypeId<GravityFrame>(),
+            JsonValue(JsonValue::Object{ { "rotation", JsonValue(JsonValue::Array{ JsonValue(turn.X), JsonValue(turn.Y),
+                                                                                   JsonValue(turn.Z), JsonValue(turn.W) }) } }));
+        return contents;
+    }
+
+    Quatf FrameOf(Harness& h, EntityId body)
+    {
+        return GravityFrameOf(h.World.Entities(), body).Rotation;
+    }
+
+    const Quatf kOntoAWall = *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)));
+    const Quatf kOntoAnother = *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(37.0f, 71.0f, -112.0f)));
+}
+
+TEST(ParticipantBodySpawns, ABodyIsCreatedInTheFrameItsStartGives)
+{
+    for (const Quatf& frame : { Quatf::Identity(), kOntoAWall, kOntoAnother })
+    {
+        Harness h;
+        TempSmapScene scene(h.Registry, h.Serializers, FallingPawn(), "falls");
+        h.Prefab(scene.Path);
+        h.Answer->Frame = GravityFrame{ frame };
+        h.Answer->Root.Rotation = StandingRotation(h.Answer->Frame, 0.0f);
+        // Before anything of the game's has seen the body, so before its first tick.
+        Quatf whenPrepared;
+        h.OnPrepare = [&](::World&, EntityId, EntityId root) { whenPrepared = FrameOf(h, root); };
+        const EntityId participant = h.Admit();
+        (void)h.Request(participant);
+        h.Frame();
+        const EntityId body = h.BodyOf(participant);
+        ASSERT_TRUE(body.IsValid());
+        EXPECT_EQ(whenPrepared, frame) << "bit for bit the start's";
+        const World& world = h.World.Entities();
+        EXPECT_LT((world.TryGet<LocalTransform>(body)->Value.Rotation.RotateVector(Vec3d::Up())
+                   - UpOf(GravityFrame{ frame })).Magnitude(), 1.0e-5f);
+    }
+}
+
+TEST(ParticipantBodySpawns, AStartWithNoFrameGivesTheWorldsWhateverThePrefabAuthors)
+{
+    // As a player's prefab has it: CharacterMovement brings the frame, and the prefab turns it onto a wall.
+    SmapContents pawn = FallingPawn(kOntoAWall);
+    pawn.Entities[0].Components.emplace_back(
+        ResolveComponentTypeId<CharacterMovement>(),
+        JsonValue(JsonValue::Object{ { "mode", JsonValue(std::string("movement.mode.free")) } }));
+    for (const Quatf& start : { Quatf::Identity(), kOntoAnother })
+    {
+        Harness h;
+        InstallMovementVocabulary(h.World.Entities());
+        TempSmapScene scene(h.Registry, h.Serializers, pawn, "authored_frame");
+        h.Prefab(scene.Path);
+        h.Answer->Frame = GravityFrame{ start };
+        h.Answer->Root.Rotation = StandingRotation(h.Answer->Frame, 0.0f);
+        const EntityId participant = h.Admit();
+        (void)h.Request(participant);
+        // Published, and not settled: the ticks that run now already see the frame.
+        h.Turn();
+        std::vector<Quatf> published;
+        std::as_const(h.World.Entities()).ForEachComponent<GravityFrame>(
+            [&](EntityId, const GravityFrame& frame) { published.push_back(frame.Rotation); });
+        EXPECT_EQ(published, std::vector<Quatf>{ start });
+        h.Bodies->Update();
+        ASSERT_TRUE(h.BodyOf(participant).IsValid());
+        EXPECT_EQ(FrameOf(h, h.BodyOf(participant)), start);
+    }
+}
+
+TEST(ParticipantBodySpawns, ABodyThatDoesNotFallGetsNoFrameFromAStartWithoutOne)
+{
+    Harness h;
+    TempSmapScene scene(h.Registry, h.Serializers, PawnContents(), "does_not_fall");
+    h.Prefab(scene.Path);
+    const EntityId participant = h.Admit();
+    (void)h.Request(participant);
+    h.Frame();
+    ASSERT_TRUE(h.BodyOf(participant).IsValid());
+    EXPECT_FALSE(h.World.Entities().HasComponent<GravityFrame>(h.BodyOf(participant)));
+}
+
+TEST(ParticipantBodySpawns, ARestoredBodyFallsAsItsArrivalPointSaysOrAsItWasWhereItStood)
+{
+    enum class Where
+    {
+        AtAnArrival,
+        WhereItStood,
+        AtALostArrival,
+    };
+    for (const Where where : { Where::AtAnArrival, Where::WhereItStood, Where::AtALostArrival })
+    {
+        SCOPED_TRACE(static_cast<int>(where));
+        Harness h;
+        World& world = h.World.Entities();
+        TempSmapScene scene(h.Registry, h.Serializers, FallingPawn(), "restored");
+        h.Prefab(scene.Path);
+        // The game's own start leans, and nobody who ends up there does.
+        h.Answer->Root.Rotation = Quatf::FromPitchYawRollDegrees(Vec3d(30.0f, 40.0f, 0.0f));
+        const EntityId participant = h.Admit();
+        world.AddComponent<LocalParticipant>(participant, LocalParticipant{});
+        ASSERT_EQ(LocalParticipantOf(world), participant);
+
+        // Turned freely, as a designer may leave it: it says where to stand and face, and its frame which way is up.
+        const Quatf arrivalTurn = Quatf::FromPitchYawRollDegrees(Vec3d(20.0f, 50.0f, 65.0f));
+        constexpr PersistentEntityId kStation{ 0x77 };
+        const EntityId station = world.CreateEntity();
+        world.AddComponent<LocalTransform>(
+            station, LocalTransform{ Transform3f{ Vec3d(9.0f, 0.0f, 0.0f), arrivalTurn, Vec3d::One() } });
+        world.AddComponent<PersistentIdComponent>(station, PersistentIdComponent{ kStation });
+        world.AddComponent<ArrivalPoint>(station);
+        world.AddComponent<GravityFrame>(station, GravityFrame{ kOntoAnother });
+
+        RestoredBody saved;
+        saved.Overlay.RootPatch.AsObject().emplace_back(
+            "GravityFrame", JsonValue(JsonValue::Object{ { "rotation", JsonValue(JsonValue::Array{
+                                JsonValue(kOntoAWall.X), JsonValue(kOntoAWall.Y), JsonValue(kOntoAWall.Z), JsonValue(kOntoAWall.W) }) } }));
+        if (where == Where::WhereItStood)
+            saved.Root = Transform3f{ Vec3d(3.0f, 4.0f, 5.0f), StandingRotation(GravityFrame{ kOntoAWall }, 0.2f), Vec3d::One() };
+        else
+            saved.Arrival = where == Where::AtAnArrival ? kStation : PersistentEntityId{ 0x99 };
+        if (!world.HasResource<RestoredBodies>())
+            world.AddResource<RestoredBodies>();
+        world.GetResource<RestoredBodies>().Local = saved;
+
+        (void)h.Request(participant);
+        h.Frame();
+        const EntityId body = h.BodyOf(participant);
+        ASSERT_TRUE(body.IsValid());
+        const Quatf expected = where == Where::AtAnArrival ? kOntoAnother
+            : where == Where::WhereItStood                 ? kOntoAWall
+                                                           : Quatf::Identity();
+        EXPECT_EQ(FrameOf(h, body), expected);
+        const Quatf stands = std::as_const(world).TryGet<LocalTransform>(body)->Value.Rotation;
+        EXPECT_LT((stands.RotateVector(Vec3d::Up()) - UpOf(GravityFrame{ expected })).Magnitude(), 1.0e-5f) << "it stands";
+        if (where == Where::AtAnArrival)
+        {
+            const GravityFrame frame{ kOntoAnother };
+            EXPECT_NEAR(StandingYaw(frame, stands), StandingYaw(frame, arrivalTurn), 1.0e-5f) << "and faces the point's way";
+        }
+    }
+}
+
 TEST(ParticipantBodySpawns, ABodyAndItsAimFaceTheWayTheStartIsTurned)
 {
     Harness h;
@@ -651,9 +813,31 @@ TEST(ParticipantBodySpawns, ABodyAndItsAimFaceTheWayTheStartIsTurned)
     const EntityId body = h.BodyOf(participant);
     ASSERT_TRUE(body.IsValid());
     const ::World& world = h.World.Entities();
-    EXPECT_NEAR(YawAboutWorldUp(world.TryGet<LocalTransform>(body)->Value.Rotation), kQuarter, 1e-5f);
+    EXPECT_NEAR(YawOfRotation(world.TryGet<LocalTransform>(body)->Value.Rotation), kQuarter, 1e-5f);
     // AimFacing turns the body to this from the first tick.
     EXPECT_NEAR(world.TryGet<LookOrientation>(body)->Yaw, kQuarter, 1e-5f);
+}
+
+TEST(ParticipantBodySpawns, ABodyAndItsAimFaceTheWayAStartOnAWallIsTurned)
+{
+    Harness h;
+    TempSmapScene scene(h.Registry, h.Serializers, AimingPawnContents(), "turned_on_a_wall");
+    h.Prefab(scene.Path);
+    constexpr float kFaces = 0.7f;
+    h.Answer->Frame = GravityFrame{ kOntoAnother };
+    h.Answer->Root.Rotation = StandingRotation(h.Answer->Frame, kFaces);
+    const EntityId participant = h.Admit();
+
+    (void)h.Request(participant);
+    h.Frame();
+
+    const EntityId body = h.BodyOf(participant);
+    ASSERT_TRUE(body.IsValid());
+    const ::World& world = h.World.Entities();
+    const Quatf stands = world.TryGet<LocalTransform>(body)->Value.Rotation;
+    EXPECT_NEAR(world.TryGet<LookOrientation>(body)->Yaw, kFaces, 1e-5f);
+    EXPECT_NEAR(StandingYaw(h.Answer->Frame, stands), kFaces, 1e-5f);
+    EXPECT_LT((stands.RotateVector(Vec3d::Up()) - UpOf(h.Answer->Frame)).Magnitude(), 1.0e-5f);
 }
 
 TEST(ParticipantBodySpawns, ABodyAtATiltedStartStandsUpright)
