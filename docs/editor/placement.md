@@ -37,7 +37,8 @@ shape and where the pointer meets it. A dynamic body moves, so it is met exactly
 and is on no lattice, and so is a ball or a capsule, whether or not it moves. A
 box that cannot move is level like a brush, and snaps across the way its surface
 faces. Both are seen only as far as a brush is.
-A sensor, and anything hidden or locked, is passed through.
+A sensor, and anything hidden or locked, is passed through. So is a mesh with no collider: what is placed on it, a decal
+too, goes on whatever is behind it.
 
 ## One pending value
 
@@ -45,8 +46,8 @@ A sensor, and anything hidden or locked, is passed through.
 (`WorkspaceInteractionRuntime`, reached by tools as `ToolContext::Placement`)
 and is cleared with it: on a rebuild of the editing stack (document open,
 focus change) and by `ClearTransient`. It holds a `PendingPlacement` --
-subject, site, yaw, and the `Transform3f` computed from them once, when the
-site or yaw changes -- and a phase:
+subject, site, what it landed on, yaw, and the `Transform3f` computed from
+them once, when the site or yaw changes -- and a phase:
 
 | Phase | Meaning | Left by |
 | --- | --- | --- |
@@ -64,8 +65,8 @@ builds the command from that value. Nothing re-targets on release: a click
 commits what the hover settled at the press, a turn commits its last yaw, and
 a carry commits where the pointer last was over a view.
 
-The document judges a subject when it arrives in the session and again when
-the command is built. `EditorDocument::CanPlaceSceneSource` is the owner of
+The document judges a subject when it arrives in the session, when it comes
+to something else to land on, and again when the command is built. `EditorDocument::CanPlaceSceneSource` is the owner of
 the scene rules -- it resolves, and it is not the document's own source -- so
 the Entity tool, a carry and a drop are refused alike. A refused placement is
 marked in the warning colour and the tool's hint says why.
@@ -78,11 +79,15 @@ component:
 
 - **How it stands** (`PlacementPose`): its up along the surface's, or lying with its back against the surface.
 - **What it is placed with:** an asset held as the tool's own, as a prefab is. Its path goes with the subject.
-- **Why that asset will not do,** in words for the hint.
+- **Why that asset will not do,** or will not where it lands, in words for the hint.
+- **What it is a child of,** given what it landed on; most hang from nothing. It keeps the place it was shown at.
 - **What it starts as,** worked out where it is placed.
 
-A **decal** is the one row today. It lies on the surface, is placed with the material in hand, refuses one that is no
-decal's, and starts with an order over every decal it overlaps (`document/DecalAuthoring.h`).
+A **decal** is the one row today. It lies on the surface and is placed with the material in hand, refusing one that is no
+decal's. It starts in its picture's proportions with the longer side a metre, and with an order over every decal it overlaps
+(`NewDecalAt`, `document/DecalAuthoring.h`). On something physics moves it becomes that thing's child, since a decal lies on
+a moving mesh only by hanging from it (`DecalParentOn`, `document/DecalPlacement.h`). Where neither that thing nor anything
+above it has a mesh, it is refused.
 
 ## A chain
 

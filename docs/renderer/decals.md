@@ -53,7 +53,8 @@ entities; the nearest mesh above it counts. Only opaque sections take one: not g
 surface its material's shader moves, not a hidden section and not a skinned mesh. A decal hidden in Kyusu is not cooked.
 
 **A new one** placed or added in Kyusu gets the order one above the highest it overlaps, 0 where it overlaps none
-(`OrderAbove`, `document/DecalCrowding.h`, judged by the boxes that the warning on crowded decals uses).
+(`OrderAbove`, `document/DecalCrowding.h`, judged by the boxes that the warning on crowded decals uses). One placed on
+something physics moves is made its child (`DecalParentOn`).
 
 These rules are in one place, for the cook and for Kyusu: `VisibleDecalsOf`, `FaultOf` and `IsMovedByPhysics`
 (`document/DecalPlacement.h`), `MayLieOn`, `CutOutOf` and `MeshesOfDecals` (`document/DecalReceiver.h`), and `TakesDecals`

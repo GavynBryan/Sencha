@@ -343,12 +343,14 @@ one has no wall behind it and is seen through, and the cook warns `brush.materia
 
 A picture pressed onto surfaces is an entity with a Decal component. Choose **Decal** among the Entity tool's kinds with a
 decal material in hand and point at a wall: the picture is on it as it will be. A click places it, a drag turns it, and it
-lies over those it overlaps. A decal material dropped from the shelf on a surface places one there too. On a selected decal,
+lies over those it overlaps. A decal material dropped from the shelf on a surface places one there too. It starts in its
+picture's proportions, the longer side a metre. On a crate or anything else that physics moves it is placed as that thing's
+child, and so moves with it; a moving thing with no mesh takes none, and the hint says so. On a selected decal,
 a handle on an edge moves that edge and leaves the opposite one; the two along its depth reach further both into and out of the wall.
 
 It shows in every view that draws brushes solid, on the brushes and placed meshes inside its box, and follows when it or
-they are moved, reshaped, hidden or deleted. One put on something that physics moves has to be made its child in the Hierarchy to
-lie on it. What it lies on, and when it lies on
+they are moved, reshaped, hidden or deleted. One that is dragged onto a moving thing later, or that lies on something physics
+moves only from now on, has to be made its child in the Hierarchy to lie on it. What it lies on, and when it lies on
 nothing, is in `docs/renderer/decals.md`, "Placed decals". A decal that lies over more than three others at one place is a warning in
 the problem list: each layer is drawn again.
 
