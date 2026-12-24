@@ -10,15 +10,13 @@
 class EditorScene;
 class SelectionService;
 
-// Draws every irradiance probe volume as a wire box at its authored bounds,
-// and for selected volumes the actual lattice points the bake will place
-// (derived exactly as the cook derives them, so overhang past the authored
-// box is visible). Gathers segments only; owns no GPU state.
-class IrradianceVolumeRenderer
+// The boxes of the scene's irradiance and reflection volumes. A selected one also shows where its probes will
+// stand, or where its room is pictured from.
+class LightingVolumeRenderer
 {
 public:
-    IrradianceVolumeRenderer(SelectionService& selection, EditorWideLinePipeline& wideLines,
-                             ColoredVertexPipeline& lines);
+    LightingVolumeRenderer(SelectionService& selection, EditorWideLinePipeline& wideLines,
+                           ColoredVertexPipeline& lines);
 
     void DrawViewport(const FrameContext& frame, const EditorViewport& viewport,
                       const CameraRenderData& camera,

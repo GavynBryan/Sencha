@@ -4004,3 +4004,9 @@ load did not bring it back. Such an Exit's activator is a dead entity, or none. 
 participant had none before. `LevelChange` gains `UnderWay`, `AsyncZoneLoader` gains `IsLoadingAny` and `LoadedLevel`
 gains `SettleMissingOccupants`. The saved `occupied` list keeps its layout and version, and now also names a sensor
 whose occupant will not be back, with an occupant id of 0. No other save, wire, scene or cooked format changes.
+
+## v219
+
+**A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
+registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
+picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
