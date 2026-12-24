@@ -14,6 +14,7 @@
 #include <core/config/EngineConfig.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/JobSystem.h>
+#include <physics/BodyPrimitives.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsRegistration.h>
@@ -26,6 +27,7 @@
 #include <world/transform/TransformPropagation.h>
 
 #include <functional>
+#include <set>
 #include <span>
 #include <string>
 #include <utility>
@@ -247,11 +249,17 @@ struct Fixture : AnimRigFixture
         const RaycastHit hit = ShotAlongZ(at + kChest);
         return hit.Hit && hit.Region == Tag("test.region.torso");
     }
-    // One of them answers for the character, and not the other.
-    void ExpectOneAnswer(const Vec3d& at = Vec3d::Zero())
+    // The capsule or the parts answer for the character at the origin, and never both. The capsule hides the parts
+    // from a ray, so this counts the bodies that shots meet.
+    void ExpectOneAnswer()
     {
-        EXPECT_TRUE(ShotAlongZ(at + kChest).Hit) << "nothing is struck on tick " << Now;
-        EXPECT_NE(CapsuleIsStruck(at), PartsAreStruck(at)) << "both or neither on tick " << Now;
+        std::vector<BodyPrimitive> near;
+        CollectBodyPrimitives(Simulation(), Aabb3d(Vec3d(-2.0f, -2.0f, -2.0f), Vec3d(2.0f, 2.0f, 2.0f)), near);
+        std::set<std::uint32_t> struck;
+        for (const BodyPrimitive& primitive : near)
+            if ((primitive.Collision.Meets & CollisionChannels::Shot) != 0)
+                struck.insert(primitive.Body.Value);
+        EXPECT_EQ(struck.size(), 1u) << "on tick " << Now;
     }
 };
 } // namespace PosedFigures
