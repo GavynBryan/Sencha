@@ -19,6 +19,7 @@
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 #include <physics/components/Collider.h>
 
 #include <algorithm>

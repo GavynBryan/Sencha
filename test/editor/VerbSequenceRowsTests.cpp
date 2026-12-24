@@ -10,6 +10,7 @@
 #include <ecs/World.h>
 #include <logic/ResponseSet.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 
 #include <gtest/gtest.h>
 

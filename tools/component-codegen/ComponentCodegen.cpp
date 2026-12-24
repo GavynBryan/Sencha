@@ -253,6 +253,7 @@ struct EventFacts
     std::string Type;            // qualified
     std::string Identity;
     std::string Source;          // as annotated
+    std::string Instigator;      // the key of the field that is who is responsible
     std::string Label;
     std::string Description;
     std::string Category;
@@ -390,6 +391,7 @@ public:
             else if (text == "sencha.record")                     isRecord = true;
             else if (Split(text, "sencha.event=", value))         { event.Identity = value; isEvent = true; }
             else if (Split(text, "sencha.event_source=", value))  { event.Source = value; eventOnly = true; }
+            else if (Split(text, "sencha.event_instigator=", value)) { event.Instigator = value; eventOnly = true; }
             else if (Split(text, "sencha.label=", value))         { event.Label = value; presented = true; }
             else if (Split(text, "sencha.description=", value))   { event.Description = value; presented = true; }
             else if (Split(text, "sencha.category=", value))      { event.Category = value; eventOnly = true; }
@@ -690,6 +692,14 @@ private:
         if (event.Identity.empty())
             Error(record->getLocation(), "SENCHA_EVENT on '" + event.Type + "' has no name");
         event.Fields = CollectMembers(record, "event '" + event.Identity + "'", /*recordMembers=*/false);
+        const auto isInstigator = [&](const EventFieldFacts& field) {
+            return field.Name == event.Instigator && field.Type == "EntityId";
+        };
+        if (!event.Instigator.empty() && std::none_of(event.Fields.begin(), event.Fields.end(), isInstigator))
+        {
+            Error(record->getLocation(), "event '" + event.Identity + "': SENCHA_EVENT_INSTIGATOR(\"" + event.Instigator
+                                             + "\") names no EntityId field of it");
+        }
         Events.push_back(std::move(event));
     }
 
@@ -2289,6 +2299,8 @@ void EmitEvent(std::ostream& out, const EventFacts& event, const std::string& lo
         out << "        definition.SourceComponent = AuthoredComponentIdentity<" << event.Source
             << ">();\n";
     }
+    if (!event.Instigator.empty())
+        out << "        definition.Instigator = " << Literal(event.Instigator) << ";\n";
     EmitMemberSchemas(out, event.Fields, "definition.Payload");
     out << "        return definition;\n    }\n";
 

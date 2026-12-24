@@ -30,21 +30,6 @@ UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world, co
     return candidate;
 }
 
-void DeclareInteractUseVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegistrationScope& events)
-{
-    DeclareAuthoredApi<InteractUseOperations>(&verbs, nullptr);
-
-    AuthoredEventDefinition used;
-    used.Name = std::string(kInteractUseEvent);
-    used.DisplayName = "Used";
-    used.Description = "Someone used this: it was the first thing their aim struck, within their reach.";
-    used.Category = "Interaction";
-    used.Payload.Children.push_back(
-        MakeDataField(DataFieldKind::Entity, "activator", "Activator", "Who used it."));
-    used.Instigator = "activator";
-    (void)events.Declare(std::move(used));
-}
-
 InteractUseOperations::InteractUseOperations(const World& world, const PhysicsWorld& physics,
                                              ResponsesSystem& responses, const LocalCollisionSets* sets)
     : Entities(&world)

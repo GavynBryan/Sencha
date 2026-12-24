@@ -2,10 +2,9 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
-#include <authored/AuthoredEventRegistry.h>
-#include <authored/AuthoredQueryRegistry.h>
-#include <authored/AuthoredValue.h>
-#include <authored/VerbRegistry.h>
+#include <authored/VerbInvocation.h>
+#include <authored/VerbResult.h>
+#include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 
 #include <cstdint>
@@ -16,31 +15,26 @@ class AuthoredEventDispatcher;
 class Logger;
 class World;
 
-inline constexpr std::string_view kCounterChangedEvent = "counter.changed";
-
-struct CounterChanged
+struct SENCHA_EVENT("counter.changed")
+       SENCHA_LABEL("Counter changed")
+       SENCHA_CATEGORY("Counters")
+       SENCHA_DESCRIPTION("A named number took a new value, zero when unset.")
+CounterChanged
 {
+    SENCHA_FIELD("name")
+    SENCHA_LABEL("Name")
+    SENCHA_DESCRIPTION("Which counter.")
     GameplayTagId Name;
+
+    SENCHA_FIELD("value")
+    SENCHA_LABEL("Value")
     std::int32_t Value = 0;
+
+    SENCHA_FIELD("holder")
+    SENCHA_LABEL("Holder")
+    SENCHA_DESCRIPTION("Whose counter; invalid for the world's.")
     EntityId Holder;
 };
-
-template <>
-struct AuthoredApiDefinition<CounterChanged>
-{
-    static constexpr std::string_view EventName = kCounterChangedEvent;
-
-    static void Encode(const CounterChanged& event, AuthoredArguments& payload)
-    {
-        payload.Resize(3);
-        payload.Set(0, AuthoredValue::Tag(event.Name));
-        payload.Set(1, AuthoredValue::Int(event.Value));
-        payload.Set(2, AuthoredValue::Entity(event.Holder));
-    }
-};
-
-void DeclareCounterVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegistrationScope& queries,
-                              AuthoredEventRegistrationScope& events);
 
 [[nodiscard]] std::int32_t CounterValue(const World& world, GameplayTagId name, EntityId holder);
 [[nodiscard]] EntityId FindCounter(const World& world, GameplayTagId name, EntityId holder);
@@ -120,4 +114,6 @@ private:
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/CounterVocabulary.sencha.h>
+
+inline constexpr std::string_view kCounterChangedEvent = AuthoredApiDefinition<CounterChanged>::EventName;
 #endif

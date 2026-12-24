@@ -51,6 +51,8 @@
 // On a struct. SENCHA_QUERY also applies to component members.
 #define SENCHA_EVENT(identity)       SENCHA_ANNOTATE("sencha.event=" identity)
 #define SENCHA_EVENT_SOURCE(type)    SENCHA_ANNOTATE("sencha.event_source=" #type)
+// The key of the entity field that is who is responsible: SENCHA_EVENT_INSTIGATOR("activator").
+#define SENCHA_EVENT_INSTIGATOR(key) SENCHA_ANNOTATE("sencha.event_instigator=" key)
 // A result of SENCHA_FIELD members, answered whole, or a record inside a data type.
 #define SENCHA_RECORD                SENCHA_ANNOTATE("sencha.record")
 // A structured-data asset type: SENCHA_DATA_TYPE("game.settings", 1). Takes

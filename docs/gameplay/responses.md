@@ -293,7 +293,7 @@ A view's shake when an effect strikes it (`docs/gameplay/reactions.md`) and an
 animation's gameplay event travel the same way. What an ability presents does
 not: it uses cues, which have `AbilityCueLog`, and a cosmetic verb it runs with
 `invoke` is presented only by the machines that run the ability. A verb run by a
-`VerbRelay`, a menu or the console is presented only on that machine.
+menu or the console is presented only on that machine.
 
 - An entity the level placed is named by its placed identity, so a sound on a
   crate the response also destroys still finds it. A spawned entity that is

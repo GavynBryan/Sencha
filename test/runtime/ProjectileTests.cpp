@@ -128,7 +128,8 @@ protected:
             record.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "target", "Target"));
             (void)scope.Declare(std::move(record));
             DeclareResponseVocabulary(scope, events);
-            DeclareProjectileVocabulary(scope, events);
+            DeclareAuthoredApi<ProjectileOperations>(&scope, nullptr);
+            DeclareAuthoredEvent<ProjectileHit>(events);
             ASSERT_TRUE(CommitTogether(scope, events));
             AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "test");
             AuthoredQueryDefinition scale;

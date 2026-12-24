@@ -8,29 +8,6 @@
 
 #include <utility>
 
-void DeclareAttributeCrossedEvent(AuthoredEventRegistrationScope& events)
-{
-    AuthoredEventDefinition crossed;
-    crossed.Name = std::string(kAttributeCrossedEvent);
-    crossed.DisplayName = "Attribute crossed";
-    crossed.Description = "One of this entity's attributes passed a threshold its declaration names.";
-    crossed.Category = "Attributes";
-    DataFieldSchema direction = MakeDataField(DataFieldKind::Enum, "direction", "Direction");
-    direction.EnumChoices = { { "fell", "Fell", "To the threshold or below it." },
-                              { "rose", "Rose", "Above the threshold." } };
-    crossed.Payload.Children = {
-        MakeDataField(DataFieldKind::String, "attribute", "Attribute", "The attribute's name, e.g. Health."),
-        MakeDataField(DataFieldKind::Float, "threshold", "Threshold"),
-        MakeDataField(DataFieldKind::Float, "before", "Before", "What it last settled at."),
-        MakeDataField(DataFieldKind::Float, "after", "After"),
-        std::move(direction),
-        MakeDataField(DataFieldKind::Entity, "instigator", "Instigator",
-                      "Who applied the effect that moved it this way; none when no effect did."),
-    };
-    crossed.Instigator = "instigator";
-    (void)events.Declare(std::move(crossed));
-}
-
 std::optional<AttributeCrossed> ReadAttributeCrossed(const AuthoredEventDelivery& delivery)
 {
     const AuthoredArguments* payload = delivery.Payload;
@@ -45,7 +22,7 @@ std::optional<AttributeCrossed> ReadAttributeCrossed(const AuthoredEventDelivery
     crossed.Threshold = static_cast<float>(threshold);
     crossed.Before = static_cast<float>(before);
     crossed.After = static_cast<float>(after);
-    crossed.Fell = direction == "fell";
+    crossed.Direction = direction == "fell" ? ThresholdDirection::Fell : ThresholdDirection::Rose;
     return crossed;
 }
 
@@ -62,7 +39,7 @@ void AnnounceAttributeCrossings(World& world, std::span<const AttributeCrossing>
                                       .Threshold = crossing.Threshold,
                                       .Before = crossing.Before,
                                       .After = crossing.After,
-                                      .Fell = crossing.Fell,
+                                      .Direction = crossing.Fell ? ThresholdDirection::Fell : ThresholdDirection::Rose,
                                       .Instigator = crossing.Instigator };
         if (!events.Publish(crossing.Entity, event))
         {

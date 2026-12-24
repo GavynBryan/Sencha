@@ -11,8 +11,8 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <ecs/World.h>
-#include <logic/VerbRelay.h>
-#include <logic/VerbRelaySystem.h>
+#include <logic/Responses.h>
+#include <logic/ResponsesSystem.h>
 #include <participant/ParticipantLifecycle.h>
 #include <pawn/FirstPersonCameraSystem.h>
 #include <pawn/PawnKit.h>
@@ -132,25 +132,19 @@ namespace
 constexpr std::string_view kArenaBindingsPath = "asset://data/arena.bindings.sdata";
 constexpr std::string_view kShellAwardBinding = "arena.award_red";
 
-// The relay placed in the level, or none. Costs the number of relays, which is
-// one; a game with many would address them by persistent identity.
-EntityId FindScoreRelay(const World& world)
+// How many responses in the level took the request.
+std::uint32_t RequestAward(ResponsesSystem& responses, const World& world)
 {
-    EntityId found;
-    if (!world.IsRegistered<VerbRelay>())
-        return found;
-    world.ForEachComponent<VerbRelay>([&found](EntityId entity, const VerbRelay&) {
-        if (!found.IsValid())
-            found = entity;
-    });
-    return found;
+    std::uint32_t admitted = 0;
+    const ArenaAwardRequestedEvent request{ .Instigator = LocalParticipantOf(world) };
+    world.ForEachComponent<Responses>(
+        [&](EntityId entity, const Responses&) { admitted += responses.Deliver(entity, request); });
+    return admitted;
 }
 }
 
-// Binds the score operation, gives the shell an entry that awards through the
-// game's own binding asset, and puts the relay's native activation on the
-// console. Two producers, one verb, one schema; nothing here relates a menu row
-// or a command to the operation by name.
+// Two ways to one verb: the shell's entry invokes the game's own binding, and
+// the console's request is answered by whatever the level says answers it.
 void ArenaGame::InstallScore(Engine& engine)
 {
     VerbDispatcher* verbs = engine.TryVerbs();
@@ -192,30 +186,18 @@ void ArenaGame::InstallScore(Engine& engine)
         .Name = "award",
         .Owner = "game",
         .Usage = "award",
-        .Help = "Activate the level's score relay, which awards through its authored binding.",
+        .Help = "Ask the level for an award; it says what is awarded.",
         .RequiredPhase = ConsolePhase::GameLoaded,
         .Callback = [&engine](ConsoleExecutionContext&, std::span<const std::string>) {
             ConsoleResult result;
-            VerbRelaySystem* relay = engine.Schedule().Get<VerbRelaySystem>();
-            const EntityId entity = FindScoreRelay(engine.World().Entities());
-            if (relay == nullptr || !entity.IsValid())
+            ResponsesSystem* responses = engine.Schedule().Get<ResponsesSystem>();
+            if (responses == nullptr || RequestAward(*responses, engine.World().Entities()) == 0)
             {
                 result.Status = ConsoleStatus::InvalidArguments;
-                result.Error("no score relay in the loaded content");
+                result.Error("nothing in the loaded level answers arena.award_requested");
                 return result;
             }
-            // The relay names itself as the source, which is the typed entity
-            // input the binding maps; the player at this machine is who asked.
-            const AuthoredValue self = AuthoredValue::Entity(entity);
-            const VerbAdmission admission = relay->Activate(
-                entity, { &self, 1 }, LocalParticipantOf(engine.World().Entities()));
-            if (admission != VerbAdmission::Accepted)
-            {
-                result.Status = ConsoleStatus::InvalidArguments;
-                result.Error(std::string("relay refused: ") + VerbAdmissionName(admission));
-                return result;
-            }
-            result.Info("relay activated");
+            result.Info("award requested");
             return result;
         },
     });

@@ -3,6 +3,7 @@
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeResolve.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredApi.h>
 #include <authored/AuthoredEventDispatcher.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
@@ -599,7 +600,7 @@ TEST_F(AttributeLimits, ACrossingTheQueueRefusesIsOfferedAgainAtTheNextSettle)
     AuthoredEventRegistry registry;
     {
         AuthoredEventRegistrationScope scope(registry, "engine");
-        DeclareAttributeCrossedEvent(scope);
+        DeclareAuthoredEvent<AttributeCrossed>(scope);
         ASSERT_TRUE(scope.Commit());
     }
     AuthoredEventDispatcher events(registry, logging.GetLogger<AttributeLimits>());
@@ -624,7 +625,7 @@ TEST_F(AttributeLimits, ACrossingTheQueueRefusesIsOfferedAgainAtTheNextSettle)
     (void)events.Drain(2);
     ASSERT_EQ(heard.Crossings.size(), 2u) << "the refused one, once";
     EXPECT_EQ(heard.Crossings[1].Attribute, "Health");
-    EXPECT_TRUE(heard.Crossings[1].Fell);
+    EXPECT_EQ(heard.Crossings[1].Direction, ThresholdDirection::Fell);
     EXPECT_FLOAT_EQ(heard.Crossings[1].After, 0.0f);
 
     AnnounceAttributeCrossings(world, Tick(), events, nullptr);

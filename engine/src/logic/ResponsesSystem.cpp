@@ -9,6 +9,7 @@
 #include <ecs/EntityText.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/Responses.h>
+#include <logic/SensorEvents.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 
@@ -20,17 +21,6 @@
 
 namespace
 {
-struct SensorActivation
-{
-    EntityId Activator;
-};
-
-void EncodeSensorActivation(const void* published, AuthoredArguments& payload)
-{
-    payload.Resize(1);
-    payload.Set(0, AuthoredValue::Entity(static_cast<const SensorActivation*>(published)->Activator));
-}
-
 bool SwitchedOff(const Responses& responses, std::uint32_t bit)
 {
     return ((responses.Disabled | responses.Consumed) & bit) != 0;
@@ -295,19 +285,6 @@ std::uint32_t ResponsesSystem::Admit(EntityId subject, AuthoredEventId event, st
     return admitted;
 }
 
-void ResponsesSystem::ResolveSensorEvents()
-{
-    const AuthoredEventRegistry* events = EventCatalog();
-    if (events == nullptr)
-        return;
-    const CatalogStamp now = CatalogStamp::Of(*events);
-    if (now == SensorEventsResolved)
-        return;
-    SensorEventsResolved = now;
-    SensorEvents = { events->Find(kSensorEnterEvent), events->Find(kSensorStayEvent),
-                     events->Find(kSensorExitEvent), events->Find(kSensorInteractEvent) };
-}
-
 void ResponsesSystem::Observe(const SensorOverlaps& overlaps)
 {
     if (overlaps.OverflowCount() != ReportedOverflows)
@@ -334,14 +311,14 @@ void ResponsesSystem::Observe(const SensorOverlaps& overlaps)
         const EntityId sensor = occurrence.Pair.Sensor;
         if (!HoldsResponses(sensor))
             continue;
-        const SensorActivation activation{ occurrence.Pair.Activator };
+        const EntityId activator = occurrence.Pair.Activator;
         // Staying begins with entering: an entry sample is the first sample inside.
         if (occurrence.Transition == SensorTransition::Enter)
-            (void)Admit(sensor, SensorEvents[0], occurrence.Tick, &activation, &EncodeSensorActivation);
+            (void)AdmitAt(sensor, occurrence.Tick, SensorEntered{ activator });
         if (occurrence.Transition != SensorTransition::Exit)
-            (void)Admit(sensor, SensorEvents[1], occurrence.Tick, &activation, &EncodeSensorActivation);
+            (void)AdmitAt(sensor, occurrence.Tick, SensorStayed{ activator });
         else
-            (void)Admit(sensor, SensorEvents[2], occurrence.Tick, &activation, &EncodeSensorActivation);
+            (void)AdmitAt(sensor, occurrence.Tick, SensorExited{ activator });
     }
 }
 
@@ -362,10 +339,9 @@ void ResponsesSystem::AnswerInteractions(World& world, const SensorOverlaps* ove
         }
         if (overlaps == nullptr)
             continue;
-        const SensorActivation activation{ request.Activator };
         for (const SensorPair& pair : overlaps->Pairs())
             if (pair.Activator == request.Activator && HoldsResponses(pair.Sensor))
-                (void)Admit(pair.Sensor, SensorEvents[3], request.Tick, &activation, &EncodeSensorActivation);
+                (void)AdmitAt(pair.Sensor, request.Tick, SensorInteracted{ request.Activator });
     }
     requests->Requests.resize(kept);
 }
@@ -576,7 +552,6 @@ void ResponsesSystem::FixedLogic(FixedLogicContext& ctx)
         definitions->Sequences.Revalidate(world);
         definitions->Sets.Revalidate(world);
     }
-    ResolveSensorEvents();
     if (overlaps != nullptr)
         Observe(*overlaps);
     AnswerInteractions(world, overlaps, ctx.Time.TickIndex);

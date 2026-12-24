@@ -34,6 +34,7 @@
 #include <logic/ResponseVerbs.h>
 #include <projectile/ProjectileHit.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
 #include <perception/PerceptionVocabulary.h>
@@ -340,15 +341,15 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(events[2].Name, kSensorExitEvent);
     EXPECT_EQ(events[3].Name, kSensorInteractEvent);
     EXPECT_EQ(events[0].PayloadCount, 1u);
-    EXPECT_EQ(events[4].Name, kProjectileHitEvent);
+    EXPECT_EQ(events[4].Name, AuthoredApiDefinition<ProjectileHit>::EventName);
     EXPECT_EQ(events[4].PayloadCount, 7u);
-    EXPECT_EQ(events[5].Name, kInteractUseEvent);
+    EXPECT_EQ(events[5].Name, AuthoredApiDefinition<InteractUse>::EventName);
     EXPECT_EQ(events[5].PayloadCount, 1u);
-    EXPECT_EQ(events[6].Name, kLinkCrossedEvent);
+    EXPECT_EQ(events[6].Name, AuthoredApiDefinition<LinkCrossed>::EventName);
     EXPECT_EQ(events[6].PayloadCount, 1u);
-    EXPECT_EQ(events[7].Name, kJointBrokenEvent);
+    EXPECT_EQ(events[7].Name, AuthoredApiDefinition<JointBroken>::EventName);
     EXPECT_EQ(events[7].PayloadCount, 2u);
-    EXPECT_EQ(events[8].Name, kCarryEndedEvent);
+    EXPECT_EQ(events[8].Name, AuthoredApiDefinition<CarryEnded>::EventName);
     EXPECT_EQ(events[8].PayloadCount, 3u);
     EXPECT_EQ(events[9].Name, kCounterChangedEvent);
     EXPECT_EQ(events[9].PayloadCount, 3u);

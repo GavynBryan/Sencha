@@ -195,6 +195,7 @@ public:
 
 struct SENCHA_EVENT("test.torch.lit")
        SENCHA_EVENT_SOURCE(GoldenTorch)
+       SENCHA_EVENT_INSTIGATOR("instigator")
        SENCHA_LABEL("Lit")
 GoldenTorchLitEvent
 {

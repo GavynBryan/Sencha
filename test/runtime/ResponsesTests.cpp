@@ -35,6 +35,7 @@
 #include <logic/Responses.h>
 #include <logic/ResponsesSerializer.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 #include <physics/JointBinding.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/PhysicsRegistration.h>
@@ -406,9 +407,9 @@ protected:
             sound.Prediction = AuthoredPrediction::Presentation;
             (void)scope.Declare(std::move(sound));
             DeclareResponseVocabulary(scope, events);
-            DeclareLinkCrossedEvent(events);
-            DeclareJointBrokenEvent(events);
-            DeclareAttributeCrossedEvent(events);
+            DeclareAuthoredEvent<LinkCrossed>(events);
+            DeclareAuthoredEvent<JointBroken>(events);
+            DeclareAuthoredEvent<AttributeCrossed>(events);
             (void)events.Declare(StruckEvent());
             AuthoredEventDefinition used;
             used.Name = "test.used";
@@ -1084,7 +1085,8 @@ TEST_F(ResponsesFixture, ACounterGatesAResponseThroughItsBounds)
         VerbRegistrationScope verbs(*Verbs, "counters");
         AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "counters");
         AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "counters");
-        DeclareCounterVocabulary(verbs, queries, events);
+        DeclareAuthoredApi<CounterOperations>(&verbs, &queries);
+        DeclareAuthoredEvent<CounterChanged>(events);
         ASSERT_TRUE(CommitTogether(verbs, queries, events));
     }
     CounterOperations counters(WorldState, Logging.GetLogger<CounterOperations>(), nullptr);
@@ -1112,7 +1114,8 @@ TEST_F(ResponsesFixture, ABoundsBlockWithOnlyAMaximumAdmitsZero)
         VerbRegistrationScope verbs(*Verbs, "counters");
         AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "counters");
         AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "counters");
-        DeclareCounterVocabulary(verbs, queries, events);
+        DeclareAuthoredApi<CounterOperations>(&verbs, &queries);
+        DeclareAuthoredEvent<CounterChanged>(events);
         ASSERT_TRUE(CommitTogether(verbs, queries, events));
     }
     CounterOperations counters(WorldState, Logging.GetLogger<CounterOperations>(), nullptr);
@@ -1497,7 +1500,7 @@ TEST_F(ResponsesFixture, AnAttributeCrossingIsAnsweredWithWhoeverStruckAsInstiga
 
     Tick();
     EXPECT_EQ(System->Deliver(struck, AttributeCrossed{ .Attribute = "Health", .Threshold = 0.0f, .Before = 20.0f,
-                                                        .After = 0.0f, .Fell = true, .Instigator = shooter }),
+                                                        .After = 0.0f, .Direction = ThresholdDirection::Fell, .Instigator = shooter }),
               1u);
     Tick();
 

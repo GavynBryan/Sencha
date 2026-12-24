@@ -768,11 +768,11 @@ template <>
 struct AuthoredApiDefinition<GoldenTorchLitEvent>
 {
     static_assert(IsAuthoredResultType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:202: SENCHA_EVENT(\"test.torch.lit\"): member 'Instigator' has type 'EntityId', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:203: SENCHA_EVENT(\"test.torch.lit\"): member 'Instigator' has type 'EntityId', which is not an authored result type");
     static_assert(IsAuthoredResultType<GoldenLamp>,
-                  "test/component_codegen/GoldenAuthoredApi.h:206: SENCHA_EVENT(\"test.torch.lit\"): member 'Brightness' has type 'GoldenLamp', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:207: SENCHA_EVENT(\"test.torch.lit\"): member 'Brightness' has type 'GoldenLamp', which is not an authored result type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:199: SENCHA_EVENT(\"test.torch.lit\"): SENCHA_EVENT_SOURCE(GoldenTorch) names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:200: SENCHA_EVENT(\"test.torch.lit\"): SENCHA_EVENT_SOURCE(GoldenTorch) names a type that is not a component");
 
     static constexpr std::string_view EventName = "test.torch.lit";
 
@@ -782,6 +782,7 @@ struct AuthoredApiDefinition<GoldenTorchLitEvent>
         definition.Name = "test.torch.lit";
         definition.DisplayName = "Lit";
         definition.SourceComponent = AuthoredComponentIdentity<GoldenTorch>();
+        definition.Instigator = "instigator";
         {
             DataFieldSchema member;
             member.Key = "instigator";
