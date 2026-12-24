@@ -148,7 +148,7 @@ void EditorWorkspace::BuildInteractionState()
 
 void EditorWorkspace::CancelOpenEdits()
 {
-    Interaction.CancelActiveTool();
+    Interaction.CancelGestures();
     // Every preview stages state in a document: the bridge owns an entity in the
     // scene it was begun in, the element edit holds the pre-edit meshes. Cancel
     // them (rather than dropping the stack under them) so the staged state is
