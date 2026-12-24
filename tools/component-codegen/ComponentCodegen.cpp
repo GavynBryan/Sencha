@@ -759,8 +759,7 @@ private:
     static bool ReadRecordMemberAnnotation(llvm::StringRef text, EventFieldFacts& out, MemberMarks& marks)
     {
         std::string value;
-        if (Split(text, "sencha.tooltip=", value))           out.Tooltip = value;
-        else if (Split(text, "sencha.units=", value))        out.Units = value;
+        if (Split(text, "sencha.units=", value))             out.Units = value;
         else if (Split(text, "sencha.widget=", value))       out.Widget = value;
         else if (Split(text, "sencha.min=", value))          { out.Min = value; ++marks.Bounds; }
         else if (Split(text, "sencha.max=", value))          { out.Max = value; ++marks.Bounds; }
@@ -829,8 +828,8 @@ private:
             && arguments[0].getKind() == clang::TemplateArgument::Type && IsTextLeaf(arguments[0].getAsType());
     }
 
-    // An event's members take a key and a label; a record's and a data type's take
-    // what a schema field can say as well.
+    // An event's members take a key, a label and a tooltip; a record's and a data
+    // type's take what a schema field can say as well.
     std::vector<EventFieldFacts> CollectMembers(const clang::CXXRecordDecl* record, const std::string& owner,
                                                 bool recordMembers)
     {
@@ -849,6 +848,7 @@ private:
                 std::string value;
                 if (Split(text, "sencha.field=", value))       { out.Name = value; marks.Tagged = true; }
                 else if (Split(text, "sencha.label=", value))  out.Label = value;
+                else if (Split(text, "sencha.tooltip=", value)) out.Tooltip = value;
                 else if (recordMembers && ReadRecordMemberAnnotation(text, out, marks))
                     continue;
                 else if (recordMembers)
@@ -860,7 +860,7 @@ private:
                 {
                     Error(field->getLocation(),
                           "annotation '" + text.str() + "' does not apply to the members of " + owner
-                              + "; a member takes SENCHA_FIELD and SENCHA_LABEL");
+                              + "; a member takes SENCHA_FIELD, SENCHA_LABEL and SENCHA_TOOLTIP");
                 }
             }
             if (!marks.Tagged)

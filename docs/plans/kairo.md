@@ -385,6 +385,7 @@ response does the same. The Arena template is the only user; it moves to a respo
 *Debt removed:* a whole second mechanism: component, serializer, store and system, about 750 lines; and
 `AssetType::Script`, an asset kind for a cancelled language. `AssetKindExtensibilityTests` proves with it that a
 kind can be added from outside, and keeps proving that with another; the number 7 stays reserved. Settles "Retiring verb relays".
+*Done.* An event names its instigator with `SENCHA_EVENT_INSTIGATOR`, so the engine's own are generated too.
 
 **3. Delivery reaches whoever is listening.** Encoding an occurrence and queueing it leaves
 `ResponsesSystem`. Responses and graphs both listen, to one entity or to an event from anywhere. What nobody

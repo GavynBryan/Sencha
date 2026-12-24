@@ -43,7 +43,7 @@ AttributeCrossed
 {
     SENCHA_FIELD("attribute")
     SENCHA_LABEL("Attribute")
-    SENCHA_DESCRIPTION("The attribute's name, e.g. Health.")
+    SENCHA_TOOLTIP("The attribute's name, e.g. Health.")
     std::string Attribute;
 
     SENCHA_FIELD("threshold")
@@ -52,7 +52,7 @@ AttributeCrossed
 
     SENCHA_FIELD("before")
     SENCHA_LABEL("Before")
-    SENCHA_DESCRIPTION("What it last settled at.")
+    SENCHA_TOOLTIP("What it last settled at.")
     float Before = 0.0f;
 
     SENCHA_FIELD("after")
@@ -65,7 +65,7 @@ AttributeCrossed
 
     SENCHA_FIELD("instigator")
     SENCHA_LABEL("Instigator")
-    SENCHA_DESCRIPTION("Who applied the effect that moved it this way; none when no effect did.")
+    SENCHA_TOOLTIP("Who applied the effect that moved it this way; none when no effect did.")
     EntityId Instigator;
 };
 

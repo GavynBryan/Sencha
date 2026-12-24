@@ -19,9 +19,8 @@ class DataAssetCache;
 // One binding library, instantiated into one World and addressed by key.
 //
 // The instantiation step is the same for every consumer -- the shell, a screen
-// controller -- so it lives here once instead of being written three
-// times with three slightly different answers to "what happens to the binding
-// that did not compile".
+// controller -- so it lives here once, with one answer to "what happens to the
+// binding that did not compile".
 //
 // The answer is: it is left out, and it is reported. A file with one bad
 // binding still gives the author the other nine, and the one that is missing

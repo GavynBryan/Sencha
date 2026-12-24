@@ -23,7 +23,7 @@ CounterChanged
 {
     SENCHA_FIELD("name")
     SENCHA_LABEL("Name")
-    SENCHA_DESCRIPTION("Which counter.")
+    SENCHA_TOOLTIP("Which counter.")
     GameplayTagId Name;
 
     SENCHA_FIELD("value")
@@ -32,7 +32,7 @@ CounterChanged
 
     SENCHA_FIELD("holder")
     SENCHA_LABEL("Holder")
-    SENCHA_DESCRIPTION("Whose counter; invalid for the world's.")
+    SENCHA_TOOLTIP("Whose counter; invalid for the world's.")
     EntityId Holder;
 };
 

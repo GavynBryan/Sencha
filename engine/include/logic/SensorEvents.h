@@ -17,7 +17,7 @@ SensorEntered
 {
     SENCHA_FIELD("activator")
     SENCHA_LABEL("Activator")
-    SENCHA_DESCRIPTION("The body or character the volume sensed.")
+    SENCHA_TOOLTIP("The body or character the volume sensed.")
     EntityId Activator{};
 };
 
@@ -30,7 +30,7 @@ SensorStayed
 {
     SENCHA_FIELD("activator")
     SENCHA_LABEL("Activator")
-    SENCHA_DESCRIPTION("The body or character the volume sensed.")
+    SENCHA_TOOLTIP("The body or character the volume sensed.")
     EntityId Activator{};
 };
 
@@ -43,7 +43,7 @@ SensorExited
 {
     SENCHA_FIELD("activator")
     SENCHA_LABEL("Activator")
-    SENCHA_DESCRIPTION("The body or character the volume sensed.")
+    SENCHA_TOOLTIP("The body or character the volume sensed.")
     EntityId Activator{};
 };
 
@@ -56,7 +56,7 @@ SensorInteracted
 {
     SENCHA_FIELD("activator")
     SENCHA_LABEL("Activator")
-    SENCHA_DESCRIPTION("The body or character the volume sensed.")
+    SENCHA_TOOLTIP("The body or character the volume sensed.")
     EntityId Activator{};
 };
 

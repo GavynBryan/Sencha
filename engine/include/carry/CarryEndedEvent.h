@@ -34,17 +34,17 @@ CarryEnded
 {
     SENCHA_FIELD("carrier")
     SENCHA_LABEL("Carrier")
-    SENCHA_DESCRIPTION("Who carried it; none when they are gone.")
+    SENCHA_TOOLTIP("Who carried it; none when they are gone.")
     EntityId Carrier{};
 
     SENCHA_FIELD("body")
     SENCHA_LABEL("Body")
-    SENCHA_DESCRIPTION("What was carried; none when it is gone.")
+    SENCHA_TOOLTIP("What was carried; none when it is gone.")
     EntityId Body{};
 
     SENCHA_FIELD("reason")
     SENCHA_LABEL("Reason")
-    SENCHA_DESCRIPTION("Why it ended.")
+    SENCHA_TOOLTIP("Why it ended.")
     CarryEnd Reason = CarryEnd::TooFar;
 };
 

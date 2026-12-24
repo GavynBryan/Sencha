@@ -13,12 +13,12 @@ JointBroken
 {
     SENCHA_FIELD("a")
     SENCHA_LABEL("End A")
-    SENCHA_DESCRIPTION("What it held; none for the world.")
+    SENCHA_TOOLTIP("What it held; none for the world.")
     EntityId A{};
 
     SENCHA_FIELD("b")
     SENCHA_LABEL("End B")
-    SENCHA_DESCRIPTION("What it held; none for the world.")
+    SENCHA_TOOLTIP("What it held; none for the world.")
     EntityId B{};
 };
 

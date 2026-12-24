@@ -13,7 +13,7 @@ LinkCrossed
 {
     SENCHA_FIELD("instigator")
     SENCHA_LABEL("Instigator")
-    SENCHA_DESCRIPTION("Who passed through.")
+    SENCHA_TOOLTIP("Who passed through.")
     EntityId Instigator{};
 };
 

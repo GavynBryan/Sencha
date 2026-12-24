@@ -27,7 +27,7 @@ InteractUse
 {
     SENCHA_FIELD("activator")
     SENCHA_LABEL("Activator")
-    SENCHA_DESCRIPTION("Who used it.")
+    SENCHA_TOOLTIP("Who used it.")
     EntityId Activator{};
 };
 

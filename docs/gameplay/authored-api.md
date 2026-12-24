@@ -84,7 +84,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_RESULT(key[, C])` | verb | The result a `VerbResult<T, E>` answers, by its key; `C` is the component an entity result is expected to carry. |
 | `SENCHA_QUERY(id)` | const method | A question content may ask. |
 | `SENCHA_QUERY(name)` | component member | Readable as `<component identity>.<name>`. |
-| `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload. |
+| `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload, each with an optional `SENCHA_LABEL` and `SENCHA_TOOLTIP`. |
 | `SENCHA_EVENT_SOURCE(C)` | event | The component a source entity is expected to carry. |
 | `SENCHA_EVENT_INSTIGATOR(key)` | event | The key of the `EntityId` field that is who is responsible. Commands answering the event carry it as their instigator, and an instigator's cooldown is kept by it. |
 | `SENCHA_RECORD` | struct | A result answered whole, or a record inside a data type: its `SENCHA_FIELD` members are the record's. |

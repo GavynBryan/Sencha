@@ -203,7 +203,7 @@ GoldenTorchLitEvent
     EntityId Instigator{};
 
     SENCHA_FIELD("brightness")
-    SENCHA_LABEL("Brightness")
+    SENCHA_LABEL("Brightness") SENCHA_TOOLTIP("How bright it is lit.")
     GoldenLamp Brightness = GoldenLamp::Bright;
 
     int Scratch = 0;

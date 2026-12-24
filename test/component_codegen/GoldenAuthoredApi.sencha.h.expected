@@ -793,6 +793,7 @@ struct AuthoredApiDefinition<GoldenTorchLitEvent>
             DataFieldSchema member;
             member.Key = "brightness";
             member.DisplayName = "Brightness";
+            member.Summary = "How bright it is lit.";
             AuthoredValueTraits<GoldenLamp>::Describe(member);
             definition.Payload.Children.push_back(std::move(member));
         }

@@ -27,37 +27,37 @@ ProjectileHit
 {
     SENCHA_FIELD("instigator")
     SENCHA_LABEL("Instigator")
-    SENCHA_DESCRIPTION("Who launched it.")
+    SENCHA_TOOLTIP("Who launched it.")
     EntityId Instigator{};
 
     SENCHA_FIELD("projectile")
     SENCHA_LABEL("Projectile")
-    SENCHA_DESCRIPTION("What struck, while it lasts.")
+    SENCHA_TOOLTIP("What struck, while it lasts.")
     EntityId Projectile{};
 
     SENCHA_FIELD("kind")
     SENCHA_LABEL("Kind")
-    SENCHA_DESCRIPTION("The projectile's hit kind.")
+    SENCHA_TOOLTIP("The projectile's hit kind.")
     GameplayTagId Kind{};
 
     SENCHA_FIELD("point")
     SENCHA_LABEL("Point")
-    SENCHA_DESCRIPTION("Where it struck.")
+    SENCHA_TOOLTIP("Where it struck.")
     Vec3d Point = Vec3d::Zero();
 
     SENCHA_FIELD("normal")
     SENCHA_LABEL("Normal")
-    SENCHA_DESCRIPTION("The struck surface's normal.")
+    SENCHA_TOOLTIP("The struck surface's normal.")
     Vec3d Normal = Vec3d::Zero();
 
     SENCHA_FIELD("region")
     SENCHA_LABEL("Region")
-    SENCHA_DESCRIPTION("The struck entity's hit region; none when it has none there.")
+    SENCHA_TOOLTIP("The struck entity's hit region; none when it has none there.")
     GameplayTagId Region{};
 
     SENCHA_FIELD("surface")
     SENCHA_LABEL("Surface")
-    SENCHA_DESCRIPTION("What it is made of where it was struck; none when nothing says.")
+    SENCHA_TOOLTIP("What it is made of where it was struck; none when nothing says.")
     GameplayTagId SurfaceKind{};
 };
 
