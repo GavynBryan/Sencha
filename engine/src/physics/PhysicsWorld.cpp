@@ -20,7 +20,9 @@
 #include <Jolt/Physics/StateRecorderImpl.h>
 
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <physics/CollisionShapeCache.h>
+#include <physics/LinkPath.h>
 #include <physics/RigidBodyBinding.h>
 
 #include <cassert>
@@ -84,6 +86,20 @@ void PhysicsWorldImpl::WakePair(PhysicsBodyId a, PhysicsBodyId b)
     JPH::BodyInterface& bodies = System.GetBodyInterface();
     bodies.ActivateBody(ToJph(PhysicsBodyId{ std::min(a.Value, b.Value) }));
     bodies.ActivateBody(ToJph(PhysicsBodyId{ std::max(a.Value, b.Value) }));
+}
+
+// The body itself for an image, which has nothing to wake.
+void PhysicsWorldImpl::Wake(std::span<const JPH::BodyID> bodies)
+{
+    for (const JPH::BodyID body : bodies)
+        System.GetBodyInterface().ActivateBody(ToJph(Images.RealBody(FromJph(body))));
+}
+
+std::span<const JPH::BodyID> PhysicsWorldImpl::BodiesInBox(const JPH::AABox& box, const JPH::ObjectLayerFilter& layers)
+{
+    InBox.Reset();
+    System.GetBroadPhaseQuery().CollideAABox(box, InBox, {}, layers);
+    return { InBox.mHits.data(), InBox.mHits.size() };
 }
 
 PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
@@ -181,19 +197,30 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
     if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
         TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
     DriveConstraints(dt);
+    Impl->LinkContacts.BeforeStep(dt, collisionSteps);
     Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));
     Impl->Breaker.BeginStep(Impl->System);
     if (Impl->System.Update(dt, collisionSteps, &Impl->Temp, &Impl->Jobs) != JPH::EPhysicsUpdateError::None)
         ++Impl->CapacityFailures.OverflowedSteps;
+    Impl->LinkContacts.AfterStep();
     Impl->Contacts.EndStep();
     Impl->Breaker.EndStep(Impl->System);
     Impl->Poses.EndStep(Impl->System, Impl->Breaker);
+    Impl->Images.Update();
     for (const BrokenConstraint& broken : Impl->Breaker.Broken())
         Impl->ReleaseConstraint(broken.Constraint.Index);
 }
 
 namespace
 {
+BodyInOpening FromTheOtherEnd(const BodyInOpening& opening)
+{
+    return { .Body = opening.Body,
+             .At = OtherEnd(opening.At),
+             .Entry = opening.Exit.Frame,
+             .Exit = { .Frame = opening.Entry, .Mapping = InverseRigidMapping(opening.Exit.Mapping) } };
+}
+
 void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& driven)
 {
     const BodyTransform& frame = driven.Target.WorldFrame;
@@ -276,20 +303,10 @@ struct Resting
     std::optional<JPH::AABox> Within{};
 };
 
-// Valid until the next box is looked in.
-std::span<const JPH::BodyID> BodiesInBox(PhysicsWorldImpl& impl, const JPH::AABox& box,
-                                         const JPH::ObjectLayerFilter& layers)
-{
-    impl.InBox.Reset();
-    impl.System.GetBroadPhaseQuery().CollideAABox(box, impl.InBox, {}, layers);
-    return { impl.InBox.mHits.data(), impl.InBox.mHits.size() };
-}
-
 void WakeWithin(PhysicsWorldImpl& impl, JPH::AABox bounds)
 {
     bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-    const std::span<const JPH::BodyID> found = BodiesInBox(impl, bounds, JPH::ObjectLayerFilter{});
-    impl.System.GetBodyInterface().ActivateBodies(found.data(), static_cast<int>(found.size()));
+    impl.Wake(impl.BodiesInBox(bounds, JPH::ObjectLayerFilter{}));
 }
 
 void Wake(PhysicsWorldImpl& impl, const Resting& resting)
@@ -418,6 +435,9 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
         if (Constrains(Impl->Constraints[i], id))
             Impl->ReleaseConstraint(i);
+    Impl->LinkContacts.Forget(id);
+    std::erase_if(Impl->InOpenings, [id](const BodyInOpening& opening) { return opening.Body == id; });
+    Impl->Images.RemoveOf(id);
     Resting resting{ .Named = Impl->PairFilters.Forget(id) };
     AddChassisStandingOn(*Impl, id, resting.Named);
 
@@ -473,6 +493,7 @@ void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, con
     Wake(*Impl, resting);
     if (resting.Within)
         WakeWithin(*Impl, *SolidBounds(*Impl, id));
+    Impl->Images.UpdateOf(id);
 }
 
 void PhysicsWorld::TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
@@ -537,7 +558,7 @@ void PhysicsWorld::SetGravity(const Vec3d& acceleration)
     Impl->System.SetGravity(gravity);
     JPH::BodyIDVector bodies;
     Impl->System.GetBodies(bodies);
-    Impl->System.GetBodyInterface().ActivateBodies(bodies.data(), static_cast<int>(bodies.size()));
+    Impl->Wake(bodies);
 }
 
 float PhysicsWorld::GetGravityScale(PhysicsBodyId id) const
@@ -746,6 +767,30 @@ StaticCollisionSource PhysicsWorld::GetBodyStaticCollision(PhysicsBodyId id) con
     return Impl->PairFilters.StaticCollisionOf(id);
 }
 
+void PhysicsWorld::SetBodiesInOpenings(std::span<const BodyInOpening> bodies)
+{
+    Impl->InOpenings.assign(bodies.begin(), bodies.end());
+}
+
+void PhysicsWorld::BodyCameThrough(PhysicsBodyId id)
+{
+    const auto opening = std::ranges::find(Impl->InOpenings, id, &BodyInOpening::Body);
+    if (opening == Impl->InOpenings.end())
+        return;
+    *opening = FromTheOtherEnd(*opening);
+    Impl->Images.UpdateOf(id);
+}
+
+uint32_t PhysicsWorld::LinkContactCount() const
+{
+    return static_cast<uint32_t>(Impl->LinkContacts.Count());
+}
+
+uint32_t PhysicsWorld::LinkImageCount() const
+{
+    return static_cast<uint32_t>(Impl->Images.Count());
+}
+
 CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const
 {
     const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
@@ -848,7 +893,7 @@ uint64_t PhysicsWorld::GetUserData(PhysicsBodyId id) const
 
 uint32_t PhysicsWorld::BodyCount() const
 {
-    return Impl->System.GetNumBodies();
+    return Impl->System.GetNumBodies() - LinkImageCount();
 }
 
 namespace
@@ -857,12 +902,6 @@ class StaticLayerOnly final : public JPH::ObjectLayerFilter
 {
 public:
     bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer == PhysicsObjectLayers::Static; }
-};
-
-class MovingLayersOnly final : public JPH::ObjectLayerFilter
-{
-public:
-    bool ShouldCollide(JPH::ObjectLayer layer) const override { return IsMovingLayer(layer); }
 };
 
 class SolidBodiesOnly final : public JPH::BodyFilter
@@ -889,7 +928,7 @@ void PhysicsWorld::CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBo
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::AABox region = ToJph(box);
     const MovingLayersOnly moving;
-    for (const JPH::BodyID id : BodiesInBox(*Impl, region, moving))
+    for (const JPH::BodyID id : Impl->BodiesInBox(region, moving))
         if (bodies.GetMotionType(id) == JPH::EMotionType::Dynamic)
             out.push_back(FromJph(id));
 }
