@@ -13,6 +13,15 @@ bool ReadValueBounds(const JsonValue& require, ValueBounds& out, std::string_vie
         errors.push_back(std::format("{}: 'require' is {{min, max}} or {{expect}}", subject));
         return false;
     }
+    for (const auto& [member, value] : require.AsObject())
+    {
+        const bool isBound = member == "min" || member == "max";
+        if (isBound ? value.IsNumber() : member == "expect")
+            continue;
+        errors.push_back(isBound ? std::format("{}: require.{} is a number", subject, member)
+                                 : std::format("{}: 'require' has no '{}'", subject, member));
+        return false;
+    }
     if (const JsonValue* expect = require.Find("expect"))
     {
         if (!expect->IsBool() || require.Find("min") != nullptr || require.Find("max") != nullptr)

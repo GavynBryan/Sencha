@@ -378,6 +378,7 @@ not there. An ability's local that is unset or names an entity that has ended st
 into yes, so existing abilities and responses mean what they did.
 *Debt removed:* the second evaluator, and with it the reason for `AbilityPass::Holds` (complexity 35) and
 `AbilityPass::Number` (19) in the baseline. Settles "Testing a choice in a response's condition".
+*Done.* `authored/AuthoredEvaluator.h`; what it means is `docs/gameplay/authored-api.md`, "Values and conditions".
 
 **2. No more verb relays.** A relay is native code activating one binding that a placed entity names. A
 response does the same. The Arena template is the only user; it moves to a response.

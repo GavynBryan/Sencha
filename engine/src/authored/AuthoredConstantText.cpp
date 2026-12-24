@@ -6,18 +6,13 @@
 #include <utility>
 #include <vector>
 
-const DataFieldSchema& UnwrappedField(const DataFieldSchema& field)
-{
-    return field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
-}
-
 std::optional<JsonValue> AuthoredConstantFromText(const DataFieldSchema& field, std::string_view text)
 {
-    const DataFieldKind kind = UnwrappedField(field).Kind;
+    const DataFieldKind kind = UnwrapDataField(field).Kind;
     const auto wrapped = [](std::string_view member, JsonValue value) {
         return JsonValue(JsonValue::Object{ { std::string(member), std::move(value) } });
     };
-    if (kind == DataFieldKind::Int || kind == DataFieldKind::Float)
+    if (IsNumberKind(kind))
     {
         const std::optional<double> number = ParseNumber(text);
         return number ? std::optional(wrapped("const", JsonValue(*number))) : std::nullopt;
@@ -29,7 +24,7 @@ std::optional<JsonValue> AuthoredConstantFromText(const DataFieldSchema& field, 
     }
     if (kind == DataFieldKind::Vector)
     {
-        const std::optional<std::vector<double>> parts = ParseVector(text, UnwrappedField(field).VectorLength);
+        const std::optional<std::vector<double>> parts = ParseVector(text, UnwrapDataField(field).VectorLength);
         if (!parts)
             return std::nullopt;
         JsonValue::Array components;

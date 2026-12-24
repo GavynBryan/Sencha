@@ -79,7 +79,7 @@ std::string AssetPath(std::string_view text)
 bool BindingArgumentOf(const World& world, const DataFieldSchema& field, const Assignment& assignment,
                        VerbBindingArgument& out, std::optional<EntityId>& entity, std::string& error)
 {
-    const DataFieldKind kind = UnwrappedField(field).Kind;
+    const DataFieldKind kind = UnwrapDataField(field).Kind;
     if (kind == DataFieldKind::Entity)
     {
         if (PersistentEntityIdFromString(assignment.Value).has_value())
