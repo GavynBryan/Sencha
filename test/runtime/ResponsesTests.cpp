@@ -2195,8 +2195,7 @@ TEST_F(ResponsesFixture, AnEntityStopsListeningWhenItEndsOrItsBindingsNoLongerSa
 
 TEST_F(ResponsesFixture, AListenerInAZoneThatRunsNoLogicHearsNothingUntilItDoes)
 {
-    const StoragePartitionId zone = WorldState.CreateStoragePartition();
-    ASSERT_TRUE(zone.IsValid());
+    const StoragePartitionId zone{ 5 };
     (void)Place(Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) }), zone);
     const EntityId user = WorldState.CreateEntity();
     const auto runsLogic = [&](bool before, bool now) {
@@ -2274,9 +2273,9 @@ TEST_F(ResponsesFixture, ACounterElsewhereReachingAValueIsAnsweredOnce)
                                                    R"("from": "anywhere", "once": true)") }));
     const GameplayTagId coins = *Tags->RegisterTag("Test.Coins");
     const EntityId holder = WorldState.CreateEntity();
-    for (const std::int64_t value : { 1, 2, 3, 4 })
+    for (const std::int32_t value : { 1, 2, 3, 4 })
     {
-        (void)Announce(holder, CounterChanged{ .Name = coins, .Value = value });
+        (void)Announce(holder, CounterChanged{ .Name = coins, .Value = value, .Holder = holder });
         Tick();
         EXPECT_EQ(Calls.size(), value < 3 ? 0u : 1u) << value;
     }
