@@ -3,7 +3,6 @@
 #include "authoring/EditorComponentAdapter.h"
 #include "document/EditorScene.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <components/CameraComponent.h>
 #include <render/PointLightComponent.h>
@@ -50,7 +49,7 @@ TEST_F(MarkerPickingTest, ALightInsideABrushIsPickedByItsMarker)
     const EntityId brush = AddBrush(Vec3d(0.0f, 0.0f, 0.0f), Vec3d(2.0f, 2.0f, 2.0f));
     const EntityId light = AddLight(Vec3d(0.0f, 0.0f, 0.0f));
     const EditorViewport top = TopView();
-    const Vec2d marker = ViewportProjection(top).WorldToPixel(Vec3d{})->Pixel;
+    const Vec2d marker = top.Projection().WorldToPixel(Vec3d{})->Pixel;
 
     ViewportAffordanceOutput output;
     Workspace.Affordances->Build(output);
@@ -62,7 +61,7 @@ TEST_F(MarkerPickingTest, ALightInsideABrushIsPickedByItsMarker)
     EXPECT_TRUE(onMarker.IsEntity());
     EXPECT_EQ(onMarker.Entity, light) << "the marker is drawn over the brush, so it is what the pointer is on";
 
-    const Vec2d insideBrush = ViewportProjection(top).WorldToPixel(Vec3d(1.5f, 0.0f, 1.5f))->Pixel;
+    const Vec2d insideBrush = top.Projection().WorldToPixel(Vec3d(1.5f, 0.0f, 1.5f))->Pixel;
     ASSERT_GT((insideBrush - marker).Magnitude(), 20.0f) << "the test needs a point clear of the marker";
     const SelectableRef beside = PickAt(top, insideBrush);
     EXPECT_EQ(beside.Entity, brush) << "off the marker, the brush behind it is still there to click";
@@ -94,7 +93,7 @@ TEST_F(MarkerPickingTest, EveryEntityWithNothingElseToClickHasAMarker)
     EXPECT_EQ(iconOf(empty), IconId::Empty);
     EXPECT_EQ(iconOf(camera), IconId::Camera);
 
-    EXPECT_EQ(PickAt(TopView(), ViewportProjection(TopView()).WorldToPixel(Vec3d(4.0f, 0.0f, 0.0f))->Pixel).Entity,
+    EXPECT_EQ(PickAt(TopView(), TopView().Projection().WorldToPixel(Vec3d(4.0f, 0.0f, 0.0f))->Pixel).Entity,
               empty);
 
     Scene().GetRegistry().Components.AddComponent(empty, PointLightComponent{});

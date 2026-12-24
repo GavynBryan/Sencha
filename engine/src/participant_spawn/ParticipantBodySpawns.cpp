@@ -1,8 +1,10 @@
 #include <participant_spawn/ParticipantBodySpawns.h>
 
+#include <controller/Aim.h>
 #include <core/logging/Logger.h>
 #include <participant_spawn/RestoredBodies.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/ArrivalPoint.h>
 
 #include <algorithm>
@@ -46,14 +48,16 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     const auto selected = Select(std::as_const(Entities), participant);
     if (!selected)
         return;
+    const float facing = YawAboutWorldUp(selected->Root.Rotation);
     Transform3f root = selected->Root;
+    root.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), facing);
     SceneSpawnOverlay overlay;
     RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
     const bool restores =
         restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities);
     if (restores)
     {
-        root = RestoredRoot(*restored->Local, selected->Root);
+        root = RestoredRoot(*restored->Local, root);
         overlay = std::move(restored->Local->Overlay);
         restored->Local.reset();
     }
@@ -62,7 +66,7 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
     if (restores)
         restored->LocalSpawn = spawn;
-    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath });
+    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, facing });
 }
 
 RestoredBodies* ParticipantBodySpawns::RestoredBy(SceneSpawnId spawn) const
@@ -147,6 +151,8 @@ void ParticipantBodySpawns::Settle(const Attempt& attempt)
     }
 
     const EntityId root = Spawns.Root(spawn);
+    if (root.IsValid() && RestoredBy(spawn) == nullptr)
+        FaceYaw(Entities, root, Pending.at(participant).Facing);
     if (root.IsValid() && NeedsBody(participant) && Prepare)
     {
         Prepare(Entities, participant, root);

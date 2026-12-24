@@ -49,7 +49,7 @@
 49	editor/common/src/data/DataProperties.cpp	DataProperties::Act
 21	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
 22	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
-21	editor/common/src/data/DataProperties.cpp	Layout::Field
+16	editor/common/src/data/DataProperties.cpp	Layout::Field
 19	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text
@@ -196,7 +196,7 @@
 18	editor/level_editor/src/operations/WorldReachability.cpp	BuildGraph
 25	editor/level_editor/src/operations/WorldReachability.cpp	Reachable
 16	editor/level_editor/src/operations/WorldReachability.cpp	Walk
-43	editor/level_editor/src/overlay/ViewMarks.cpp	AppendViewMarks
+32	editor/level_editor/src/overlay/ViewMarks.cpp	AppendViewMarks
 16	editor/level_editor/src/project/CookProfileEditor.cpp	CookProfileEditor::Set
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
@@ -219,8 +219,6 @@
 16	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::OutlineNodes
 20	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::ZoneNodes
 32	editor/level_editor/src/workspace/PendingBridgeEdit.cpp	MakeSelectedEdgePath
-26	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::OnInput
-20	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::Publish
 21	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
 21	editor/particle_editor/src/ParticleWorkspace.cpp	ParticleWorkspace::HandlePlatformEvent
 21	editor/particle_editor/src/authoring/ParticleLifeCurves.cpp	ParticleLifeCurves::Refresh
@@ -256,7 +254,7 @@
 34	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
-35	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
+31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 26	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
@@ -397,7 +395,7 @@
 27	engine/src/core/json/JsonEquals.cpp	JsonEquals
 19	engine/src/core/json/JsonParser.cpp	Parser::ParseStringRaw
 22	engine/src/core/json/JsonStringify.cpp	StringifyValue
-68	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
+63	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
 23	engine/src/debug/NavAgentPanel.cpp	NavAgentPanel::DrawContents
 25	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::DrawContents
 43	engine/src/ecs/CommandBuffer.cpp	CommandBuffer::Flush
@@ -490,7 +488,7 @@
 18	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
 17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile
 18	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::SyncToPhysics
-21	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
+18	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState

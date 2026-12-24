@@ -8,12 +8,18 @@
 #include <assets/runtime/RegisterAssetKind.h>
 #include <assets/scene/SceneAssetLoader.h>
 #include <assets/scene/SceneCache.h>
+#include <controller/LookOrientation.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
+#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <participant/ParticipantLifecycle.h>
 #include <participant_spawn/ParticipantBodySpawns.h>
+#include <pawn/PawnKit.h>
+#include <pawn/PlayerStart.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -30,6 +36,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
@@ -62,6 +69,17 @@ namespace
         child.Parent = 0;
         child.Components.emplace_back(MakeComponentTypeId("Transform"), TransformAt(0.0));
         contents.Entities.push_back(std::move(child));
+        return contents;
+    }
+
+    // A body whose rotation follows its aim, as a first-person player's does.
+    SmapContents AimingPawnContents()
+    {
+        SmapContents contents = PawnContents();
+        contents.Entities[0].Components.emplace_back(ResolveComponentTypeId<LookOrientation>(),
+                                                     JsonValue(JsonValue::Object{ { "yaw", JsonValue(0.0) } }));
+        contents.Entities[0].Components.emplace_back(ResolveComponentTypeId<AimFacing>(),
+                                                     JsonValue(JsonValue::Object{}));
         return contents;
     }
 
@@ -151,6 +169,22 @@ namespace
             ParticipantBodySpawnRequest spawn;
             spawn.ScenePath = std::move(path);
             Answer = spawn;
+        }
+
+        // The level's player start, which the body is then asked for at, as the pawn kit asks.
+        void StartAt(const Quatf& facing)
+        {
+            ::World& world = World.Entities();
+            InstallPawnVocabulary(world);
+            const EntityId start = world.CreateEntity();
+            const Transform3f pose{ Vec3d(4.0f, 1.0f, 0.0f), facing, Vec3d::One() };
+            world.AddComponent<LocalTransform>(start, LocalTransform{ pose });
+            world.AddComponent<WorldTransform>(start, WorldTransform{ pose });
+            world.AddComponent<ArrivalPoint>(start);
+            GameplayTagContainer tags;
+            (void)tags.GrantBaseline(world.GetResource<GameplayTagRegistry>().FindTag(kPlayerStartTag));
+            world.AddComponent<GameplayTagContainer>(start, tags);
+            Answer->Root = PlayerStartPlace(world, Logging.GetLogger<Harness>());
         }
 
         ParticipantBodyChange Request(EntityId participant)
@@ -600,4 +634,45 @@ TEST(ParticipantBodySpawns, CloseWithdrawsPendingAttemptsAndLeavesAssignedBodies
     EXPECT_EQ(h.Selected, selected) << "a closed object runs no game callback";
     h.Frame();
     EXPECT_FALSE(h.BodyOf(waiting).IsValid());
+}
+
+TEST(ParticipantBodySpawns, ABodyAndItsAimFaceTheWayTheStartIsTurned)
+{
+    Harness h;
+    TempSmapScene scene(h.Registry, h.Serializers, AimingPawnContents(), "turned");
+    h.Prefab(scene.Path);
+    constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+    h.StartAt(Quatf::FromAxisAngle(Vec3d::Up(), kQuarter));
+    const EntityId participant = h.Admit();
+
+    (void)h.Request(participant);
+    h.Frame();
+
+    const EntityId body = h.BodyOf(participant);
+    ASSERT_TRUE(body.IsValid());
+    const ::World& world = h.World.Entities();
+    EXPECT_NEAR(YawAboutWorldUp(world.TryGet<LocalTransform>(body)->Value.Rotation), kQuarter, 1e-5f);
+    // AimFacing turns the body to this from the first tick.
+    EXPECT_NEAR(world.TryGet<LookOrientation>(body)->Yaw, kQuarter, 1e-5f);
+}
+
+TEST(ParticipantBodySpawns, ABodyAtATiltedStartStandsUpright)
+{
+    Harness h;
+    TempSmapScene scene(h.Registry, h.Serializers, AimingPawnContents(), "tilted");
+    h.Prefab(scene.Path);
+    constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+    h.StartAt(Quatf::FromAxisAngle(Vec3d::Up(), kQuarter)
+              * Quatf::FromAxisAngle(Vec3d::Right(), std::numbers::pi_v<float> / 6.0f));
+    const EntityId participant = h.Admit();
+
+    (void)h.Request(participant);
+    h.Frame();
+
+    const EntityId body = h.BodyOf(participant);
+    ASSERT_TRUE(body.IsValid());
+    const ::World& world = h.World.Entities();
+    EXPECT_TRUE(KeepsWorldUp(world.TryGet<LocalTransform>(body)->Value.Rotation));
+    EXPECT_NEAR(world.TryGet<LookOrientation>(body)->Yaw, kQuarter, 1e-5f);
+    EXPECT_FLOAT_EQ(world.TryGet<LookOrientation>(body)->Pitch, 0.0f) << "a tilt is not an aim";
 }

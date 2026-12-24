@@ -3310,15 +3310,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
-  set as numbers. Nothing in the view drags them, and a swing and twist joint's cone is not
-  drawn.
-- **Where:** the rule table in `editor/level_editor/src/workspace/PropertyHandles.cpp`, whose
-  kinds each set one number, and `DrawLimits` in
-  `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
+  set as numbers. Nothing in the view drags them.
+- **Where:** `editor/common/src/handles/HandleShapes.h`, whose kinds each hold one number, and
+  `JointEditorAdapter`, which would offer a point's handle through `IEditorComponentAdapter::Handles`.
 - **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
   slowly.
-- **Trigger:** a level with more than a few pulleys. Give the table a kind that drags a point. The
-  chain tool sets its own tie's points, so it did not need this.
+- **Trigger:** a level with more than a few pulleys. A point is three numbers, so it needs an edit
+  of a `Vec3d` beside `ValueHandle`'s of a `float`. The chain tool sets its own tie's points, so it
+  did not need this.
 
 ## A joint whose end was moved before it was seen
 
@@ -3530,20 +3529,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
 
-## Saved-game tests that a busy machine can fail
-
-- **What:** a test's script runs at the end of a frame, and on a busy machine the
-  frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
-  which expects one that has not moved, then fails. So does
-  `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
-  restored speed after the ticks of that frame.
-- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
-- **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
-- **Fix:** let a script hold the simulation from the moment a body appears, so
-  what it reads and saves is from before the first tick.
-- **Trigger:** the next change to these tests or to how `RunFps` drives a game.
-- **Consumer:** every session that runs `template_tests` beside other work.
-
 ## Joining zones' acoustics off the owner thread
 
 - **What:** a zone that attaches is joined to its neighbours at once, on the
@@ -3639,22 +3624,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
 - **Consumer:** Loss Function's open areas with halls beside them.
 
-## Conditions on an occupant that is gone
-
-- **What:** a `sensor.exit` binding with a condition about its activator does nothing when
-  the activator was destroyed, unloaded or not brought back by a load, since a dead entity
-  has no tags. A plate that counts only characters up on Enter does not count a destroyed
-  one down, and goes up by one each time such an occupant's own zone unloads and returns
-  while the plate's stays. A cooldown by instigator treats all that came back as nobody as
-  one instigator, so of several such exits in its time only one runs.
-- **Where:** `ResponsesSystem::Observe`, `RunQueue` and `Cooling`
-  (`engine/src/logic/ResponsesSystem.cpp`); the Exit itself is published by `SensorOverlaps`.
-- **Undecided:** whether an Exit answers with the conditions its Enter met, which has to be
-  remembered per binding and saved, or a sensor filters what it senses at all.
-- **Trigger:** a level that counts or holds something open by who is inside, where they
-  can be destroyed inside or come from another zone.
-- **Consumer:** plates and doors that answer to the player or to one kind of enemy.
-
 ## A decal or cut-out material from a second content root
 
 - **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
@@ -3673,3 +3642,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
 - **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
 - **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
+
+## Deleting an object while one of its values is being dragged
+
+- **What:** pressing Delete with the mouse still down on a handle deletes the object with the value half dragged, so
+  undoing the delete brings it back with that value and no step for it. Any command run over an open preview does this.
+- **Where:** `CommandStack::Execute` (`editor/common/src/commands/CommandStack.cpp`) leaves a pending edit open, as its
+  header says, and `ValueHandles` lets keys through mid-drag so that undo and save still work.
+- **Why not now:** the brush, face carve and bridge tools share that contract, and which of them rely on running a
+  command under their own preview has to be found first.
+- **Trigger:** the next change to the pending-edit contract, or anybody meeting it.
+- **Consumer:** every handle and tool that previews.

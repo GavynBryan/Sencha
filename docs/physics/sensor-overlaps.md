@@ -36,6 +36,43 @@ bodies, so current-tick local and parent edits reach the sensor pose.
 Relocation therefore produces the endpoint Enter/Exit transitions of
 the new pose. A moving sensor is not swept through stationary activators.
 
+## What a sensor senses at all
+
+`SensorFilter`, beside the sensor's collider, names two gameplay tags, and either may be
+left out. A tag names itself and every tag beneath it.
+
+| Field | What the sensor senses |
+|---|---|
+| `only` | what carries this tag; none, everything |
+| `except` | not what carries this tag, even if `only` names it |
+
+```json
+"SensorFilter": { "only": "side", "except": "side.friend" }
+```
+
+What the filter keeps out is not inside for any reader of `SensorOverlaps`: it gets no
+event, and `trigger.interact` does not find the sensor. Keep a filter off a fluid volume,
+which the cook warns of: a body it keeps out does not float, but swimming, the camera and
+ripples ask where a point is (`QueryFluidAt`), not who is inside, and pay it no heed. The
+entity's own tags are asked, and an entity without a `GameplayTagContainer` carries none.
+They are asked at each sample, so an occupant that gains or loses a tag while inside exits
+or enters at the next one. A filter naming a tag the content does not declare refuses the
+scene, and the cook warns of a filter on something that is no sensor.
+
+**Filter or condition.** A counter or a door that acts on both Enter and Exit wants a
+filter. A condition on the Exit about its activator is asked when it leaves, and one that
+was destroyed or did not come back carries nothing then: it is counted up and never down.
+With a filter whoever entered also exits, so the bindings need no condition. A condition
+suits one volume that does different things for different occupants on Enter.
+
+**Filter or collision channel.** A channel (`docs/physics/collision-channels.md`) says what
+a body can touch at all, is fixed when the body is built, and is for physical kinds. A tag
+is what an entity is or is going through now, and can change.
+
+A save keeps who was inside. Load one from before a filter was added, and whoever the filter
+now keeps out exits, so a counter whose conditions the filter replaced goes down once for
+someone it never counted.
+
 ## What left while nothing was checking
 
 A sensor that reported something inside reports Exit when that is no longer so, however
@@ -49,14 +86,14 @@ each sample is heard on the next tick, so that is the sample before the publishe
 | The occupant's own zone unloaded, and nothing is loading | Exit, and Enter when it returns |
 | The occupant was relocated, as through a portal | Exit where it left, Enter where it arrived; Stay if both moved together |
 | The sensor's or the occupant's zone sleeps | nothing until both are sampled again, then Stay or Exit |
+| The occupant's tags stopped matching the sensor's filter | Exit, and Enter when they match again |
 | The sensor lost its collider or body | nothing until it senses again, then Stay or Exit |
 | The sensor was destroyed | nothing; its pairs are forgotten |
 
 The activator of an Exit can be an entity that is dead, or none after a load that did not
 bring it back. A command aimed at the activator is refused then; one aimed elsewhere runs.
 A condition about the activator is not met then, so a volume that counts only some
-occupants up does not count a destroyed one down ("Conditions on an occupant that is
-gone", `docs/deferred.md`).
+occupants says which with a `SensorFilter`, above.
 
 ## While a zone sleeps
 
@@ -112,7 +149,8 @@ of the observation implementation, not a continuous-path guarantee.
 The default capacity is 4,096 observations. Consecutive identical hits are
 coalesced during collection; other duplicate subshape/cast hits count toward
 capacity until the commit deduplicates them. `Capacity()` reports that
-observation bound. Collection allocates no storage after construction. Pair
+observation bound. A `SensorFilter` is asked afterwards, so what it keeps out counts
+toward capacity too. Collection allocates no storage after construction. Pair
 and occurrence buffers are reserved at construction. Resumed seeds can double the
 active pairs, so the published transitions are bounded by four times capacity.
 

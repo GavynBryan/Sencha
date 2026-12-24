@@ -52,11 +52,11 @@ std::vector<AbilityGrantEntry> WornGrantEntries(const World& world, EffectId eff
         LayBindingOver(entry.Override, slot.Binding);
         const auto own = std::ranges::find(item.GrantParameters, entry.Key, &ItemGrantParameters::Key);
         if (own != item.GrantParameters.end())
-            for (const AbilityGrantParameter& parameter : own->Parameters)
+            for (const AuthoredParameterValue& parameter : own->Parameters)
             {
-                const auto held = std::ranges::find(entry.Parameters, parameter.Key, &AbilityGrantParameter::Key);
+                const auto held = std::ranges::find(entry.Parameters, parameter.Key, &AuthoredParameterValue::Key);
                 if (held != entry.Parameters.end())
-                    held->Value = parameter.Value;
+                    *held = parameter;
                 else
                     entry.Parameters.push_back(parameter);
             }

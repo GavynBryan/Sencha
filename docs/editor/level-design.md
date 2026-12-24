@@ -364,9 +364,11 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
   picked, since it becomes part of the level: use the world.
 - **Rows** are those its kind uses, angles in degrees.
 - **Drawn**: a cross where it stands, the axis, a line to each end, a hinge's limits as an arc
-  from where zero is, a slider's as a track, and a distance joint's or a pulley's rope. A swing and
-  twist joint's cone is not drawn.
-- **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero.
+  from where zero is, a slider's as a track, a swing and twist joint's lean as a cone, and a
+  distance joint's or a pulley's rope.
+- **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero. A
+  knob on the rim of a swing and twist joint's cone sets its Lean, from any view. Its twist limits
+  are rows.
 - **Validation** warns when no joint would be made: both ends the same thing, neither able to
   move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
   a portal stands between the joint and an end of the same document, and when an end names something
@@ -451,7 +453,7 @@ for any joint.
 | Cook a brush exactly as drawn | select it → Cleanup → None | — |
 | Collide as something simpler than the brush (stairs as a ramp, a detailed prop as a box) | select it → Collision → Box or Hull. Collision → None makes it walk-through. Both leave the brushes around it colliding whole | — |
 | Make an invisible wall or clip brush | select it → turn off Visible in game. It still collides and steers navigation | — |
-| Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its handles. Sizes are in the entity's frame and scale with it, as the mesh does | — |
+| Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its faces, a sphere by its ring, and a capsule by its ends and its side. Sizes are in the entity's frame and scale with it, as the mesh does | — |
 | Put a sign, stain or poster on a wall | hold a decal material → Entity tool → Decal → point at the wall and click, or drop the material from the shelf on it. Drag the handles of the selected decal to size it | — |
 | Make a collider slippery, grippy or bouncy (not a brush) | select it → the collider's Friction and Bounce rows (`docs/physics/rigid-bodies.md`, "Surfaces") | — |
 | Say what something is made of, for footsteps and impacts | brushes: Material workspace → the material's Surface row, a gameplay tag such as `surface.metal`, then cook the level. A collider: its own Surface row (`docs/physics/rigid-bodies.md`, "What it is made of") | — |

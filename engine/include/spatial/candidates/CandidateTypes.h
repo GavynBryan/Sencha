@@ -3,6 +3,7 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <navigation/NavigationTypes.h>
+#include <spatial/candidates/CandidatePoint.h>
 
 #include <cstdint>
 #include <optional>
@@ -87,15 +88,7 @@ struct CandidateRunFlags
     friend bool operator==(const CandidateRunFlags&, const CandidateRunFlags&) = default;
 };
 
-// An entity-bearing point takes its position and forward from the entity's
-// WorldTransform at run time; Position and Forward are then ignored.
-struct CandidatePoint
-{
-    Vec3d Position = Vec3d::Zero();
-    Vec3d Forward = Vec3d::Zero();
-    EntityId Entity{};
-};
-
+// Points the caller puts in a slot, over whatever query the slot names.
 struct CandidateSlotBinding
 {
     std::uint8_t Slot = 0;
@@ -135,6 +128,10 @@ struct CandidateContext
 inline constexpr std::uint32_t kMaxCandidateGenerators = 255;
 inline constexpr std::uint32_t kMaxCandidateCriteria = 255;
 inline constexpr std::uint8_t kCandidateNotRejected = 0xFF;
+// A slot is named by a byte too; the first is the querier's.
+inline constexpr std::uint32_t kMaxCandidateSlots = 255;
+// As many as an author can keep apart; more is two evaluations.
+inline constexpr std::uint32_t kMaxCandidateParameters = 16;
 
 // Capacities a scratch is sized for.
 struct CandidateLimits

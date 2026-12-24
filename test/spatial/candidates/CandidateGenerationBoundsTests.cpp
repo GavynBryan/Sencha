@@ -97,7 +97,9 @@ TEST(CandidateGenerationBounds, FailedProjectionsSpendAttemptsAndStopGeneration)
     const CandidateEvaluation evaluation = harness.Compile(R"({
         "slots": [{ "name": "far" }],
         "generators": [{ "generator": "candidates.generator.grid",
-                         "arguments": { "center": "far", "radius": 60, "spacing": 0.5 } }],
+                         "arguments": { "center": "far", "radius": 5, "spacing": 1 } },
+                       { "generator": "candidates.generator.grid",
+                         "arguments": { "center": "far", "radius": 4, "spacing": 1 } }],
         "selection": { "mode": "all_qualified" },
         "limits": { "generation_attempts": 100 }
     })");
@@ -123,7 +125,9 @@ TEST(CandidateGenerationBounds, ReachableSamplesOffTheReachableSetSpendAttemptsT
     const CandidateEvaluation evaluation = harness.Compile(R"({
         "slots": [{ "name": "far" }],
         "generators": [{ "generator": "candidates.generator.reachable",
-                         "arguments": { "center": "far", "radius": 60, "max_cost": 100, "spacing": 0.5 } }],
+                         "arguments": { "center": "far", "radius": 4, "max_cost": 100, "spacing": 1 } },
+                       { "generator": "candidates.generator.reachable",
+                         "arguments": { "center": "far", "radius": 3, "max_cost": 100, "spacing": 1 } }],
         "selection": { "mode": "all_qualified" },
         "limits": { "generation_attempts": 64 }
     })");
@@ -142,28 +146,32 @@ TEST(CandidateGenerationBounds, ExhaustionKeepsTheFirstCandidatesInGenerationOrd
 {
     CandidateHarness harness;
     harness.AttachBareZone(kRoom);
-    const auto run = [&](std::string_view generator, std::string_view arguments, std::uint32_t attempts) {
-        const CandidateEvaluation evaluation =
-            harness.Compile(Generator(generator, arguments, std::format(R"({{ "generation_attempts": {} }})", attempts)));
+    const auto run = [&](std::string_view generators, std::uint32_t attempts) {
+        const CandidateEvaluation evaluation = harness.Compile(
+            std::format(R"({{ "generators": [ {} ], "selection": {{ "mode": "all_qualified" }},
+                              "limits": {{ "generation_attempts": {} }} }})",
+                        generators, attempts));
         CandidateRunResult result;
         std::vector<Vec3d> positions = ReturnedPositions(harness, evaluation, result);
         return std::pair{ result, positions };
     };
+    const std::string ring = R"({ "generator": "candidates.generator.ring", "arguments":
+        { "rings": 3, "points_per_ring": 12, "inner_radius": 1, "outer_radius": 4, "project": false } })";
+    const std::string grid = R"({ "generator": "candidates.generator.grid", "arguments":
+        { "radius": 5, "spacing": 1, "project": false } })";
 
-    for (const auto& [generator, arguments] :
-         { std::pair{ "candidates.generator.grid", R"({ "radius": 5, "spacing": 1, "project": false })" },
-           std::pair{ "candidates.generator.ring", R"({ "rings": 3, "points_per_ring": 12, "inner_radius": 1, "outer_radius": 4, "project": false })" } })
+    for (const auto& [generators, attempts] : { std::pair{ ring, 10u }, std::pair{ ring + ", " + grid, 90u } })
     {
-        const auto [whole, all] = run(generator, arguments, 4096);
-        ASSERT_FALSE(whole.Flags.GenerationTruncated) << generator;
-        ASSERT_FALSE(whole.Flags.OutputTruncated) << generator;
-        ASSERT_GT(all.size(), 10u) << generator;
+        const auto [whole, all] = run(generators, 4096);
+        ASSERT_FALSE(whole.Flags.GenerationTruncated) << generators;
+        ASSERT_FALSE(whole.Flags.OutputTruncated) << generators;
+        ASSERT_GT(all.size(), attempts) << generators;
 
-        const auto [cut, first] = run(generator, arguments, 10);
-        EXPECT_TRUE(cut.Flags.GenerationTruncated) << generator;
-        EXPECT_TRUE(cut.Flags.BudgetExhausted) << generator;
-        ASSERT_EQ(first.size(), 10u) << generator;
-        EXPECT_TRUE(std::equal(first.begin(), first.end(), all.begin())) << generator;
+        const auto [cut, first] = run(generators, attempts);
+        EXPECT_TRUE(cut.Flags.GenerationTruncated) << generators;
+        EXPECT_TRUE(cut.Flags.BudgetExhausted) << generators;
+        ASSERT_EQ(first.size(), attempts) << generators;
+        EXPECT_TRUE(std::equal(first.begin(), first.end(), all.begin())) << generators;
     }
 }
 

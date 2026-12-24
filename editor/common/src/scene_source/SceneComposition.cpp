@@ -459,7 +459,7 @@ namespace
                     continue;
                 }
                 std::erase_if(entity.Provenance,
-                              [&](const auto& origin) { return CompositionDetail::IsUnder(origin.first, "$." + name); });
+                              [&](const auto& origin) { return DataPathIsUnder(origin.first, "$." + name); });
                 entity.RemovedComponents.push_back(name);
             }
             return absent;

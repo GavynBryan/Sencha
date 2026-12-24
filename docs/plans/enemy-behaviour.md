@@ -207,6 +207,18 @@ for the order just given.
 
 **Changes the interface between the engine and a game.** Loss Function moves in the same change.
 
+*As built, where it differs:*
+
+- Slots are filled by queries too, so there is one list and no separate declaration of slots.
+- `perception.seconds_tracked` already answers `seconds_tracked`, so `decision.*` does not repeat it.
+- `state_seconds` and `seconds_since_left` wait for step 4, there being no states yet, and so does
+  removing the Threader's own leap timer.
+- A rule that asks what nothing declares stops its whole table from binding, where before only its
+  option was ruled out. The error names the option. In exchange a table never runs half understood.
+- Loss Function gathers an enemy's allies when a rule first asks about them, once a decision, not for
+  the whole group once a tick. Deciding for 256 took as long as before in the optimised build: Fact
+  Soldier 1.28 ms both times, Praying Man 1.12 before and 1.10 after, Threader 0.97 both times.
+
 ### Step 4: states and tactics
 
 **4.1 Settings on a place.** A place evaluation declares settings, and a rule's numbers may name
@@ -217,9 +229,28 @@ grid with more points than the place may weigh, are reported against the setting
 *Removes:* the Soldier's flank and firing positions become one file, and so do the near and wide
 searches where only numbers differ.
 
+*As built, where it differs:*
+
+- They are called parameters, as abilities already call them, and are written the same way: declared
+  under `parameters`, used as `{ "param": key }`, given as `position_parameters`.
+- The near and wide searches stay two files until 4.2. Eight numbers differ, and all three enemies
+  search both ways, so today each enemy would have to repeat them. A shared tactic will hold them once.
+- An item's text for an ability's parameter did not replace the text its effect gave. It does now.
+
 **4.2 Tactics, and one file per enemy.** A profile may list tactics with their scoring, compiled
 by the code that compiles a table now. For the length of this step it may still name a table.
 *Removes:* nothing yet.
+
+*As built, where it differs:*
+
+- A tactic declares `parameters`, as places and abilities do, instead of a separate list of
+  settings and of what is fixed. What an agent may change is what the tactic declares: a claim's
+  share or a refresh time is changed through a parameter, not by writing the claim again.
+- A tactic that is missing or broken stops its whole agent deciding, with the reason, as a table
+  that does not bind does. An enemy never fights half understood.
+- `score` with an expected yes or no, and the near and wide searches as shared tactics, come with
+  the first enemy that uses them, in 4.4.
+- 4.8 was done here: a misspelled key would otherwise have been silent in one more kind of file.
 
 **4.3 States and exits**, as above, with the trace. An exit to a state that is not there, a state
 nothing leads to, a state that can be stuck with nothing to do, and a condition on a time shorter
@@ -231,6 +262,13 @@ twenty recorded arena fights; after, twenty more. Compared: time in each option,
 contact, hits landed, how the fight ended. A difference is explained or fixed. The Threader's
 `hold_chain` reads a yes or no as if it were seconds, so it always scores 0.4; it is fixed on its
 own, before the comparison.
+
+Three more things about the Threader go with that, all older than step 3. Riding one chain leaves
+its other stuck chain out, past its leash: one has run 21 m where 18 is the most, and the ride should
+let go of it. That fails the `pressure` smoke now and then. The `dodge` smoke fails about one run in
+three on a busy machine, since a level that lands a tick later is another fight; it needs a bound
+that holds for all of them. And a comparison must vary when the level lands, not only when the
+enemies first decide.
 *Removes:* the 79 gates, and scores of 1.0 that exist only to win.
 Each enemy names in its exits what its gates only implied.
 
@@ -240,7 +278,7 @@ asset of its own. The scorer stays as it is.
 
 **4.8 A misspelled key is an error.** `arguments` and `entities` may hold any key, so the whole
 file has to be let off; the leave moves to those two fields.
-*Removes:* `AllowUnknownFields` on both schemas.
+*Removes:* `AllowUnknownFields` on both schemas. Done with 4.2.
 
 **Changes the enemy file format and the interface for games.** Old files are converted, and 4.7
 leaves no second reader behind.
@@ -304,7 +342,7 @@ damage or death does, or making a new kind of projectile, still happens outside 
 |---|---|---|
 | States in an enemy | 16 | the file does not load, and says so |
 | Exits from a state, and from any state | 16 each | the same |
-| Settings on a place | 16 | the same |
+| Parameters on a place | 16 | the same |
 | Tactics in an enemy | 64, as options today | the same |
 | Place runs a tick | 1800 places looked at, as decision-agent.md counts them | agents wait in line, as today, and the wait is counted |
 

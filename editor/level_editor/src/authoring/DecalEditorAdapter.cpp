@@ -1,12 +1,12 @@
 #include "DecalEditorAdapter.h"
 
 #include "EditorTheme.h"
-#include "authoring/AffordanceStrokes.h"
 #include "authoring/EntityValueTransaction.h"
 #include "document/DecalAuthoring.h"
 #include "document/DecalPlacement.h"
 #include "document/EditorDocument.h"
 #include "editmodes/AffordanceHandleMath.h"
+#include "render/LineShapes.h"
 
 #include <algorithm>
 #include <utility>
@@ -68,7 +68,8 @@ public:
         if (!context.Selected || decal == nullptr || local == nullptr)
             return;
         const DecalBox box = DecalBoxOf(*decal, context.Transform);
-        AppendBox(output, box.Center, box.Rotation, box.Size * 0.5f, EditorTheme::Selection);
+        AppendBoxEdges(output.Lines, box.Center, box.Rotation, box.Size * 0.5f, EditorTheme::Selection,
+                       EditorTheme::OverlayLinePixels);
 
         const Transform3f* parent = context.Scene.TryGetWorldTransform(context.Scene.GetParent(context.Entity));
         const DecalExtent before{ decal->Size, decal->Depth, *local, parent != nullptr ? *parent : Transform3f{} };

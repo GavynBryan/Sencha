@@ -81,7 +81,7 @@ public:
     SENCHA_QUERY("navigation.remaining")
     SENCHA_LABEL("Distance remaining")
     SENCHA_CATEGORY("Navigation")
-    SENCHA_DESCRIPTION("Metres of route the agent still has to walk.")
+    SENCHA_DESCRIPTION("Metres of route the agent still has to walk; unavailable until its latest order is planned.")
     std::optional<float> Remaining(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("navigation.crossing_start")

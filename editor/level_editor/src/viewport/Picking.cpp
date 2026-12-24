@@ -1,8 +1,6 @@
 #include "Picking.h"
 
 #include "EditorViewport.h"
-#include "ViewportMath.h"
-#include "ViewportProjection.h"
 
 #include "document/EditorScene.h"
 #include "brush/BrushEvaluation.h"
@@ -12,8 +10,10 @@
 #include "meshedit/MeshElements.h"
 
 #include "brush/CarveSurround.h"
+#include "handles/GizmoMath.h"
 
 #include <math/geometry/3d/Plane.h>
+#include <math/geometry/Segment.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/components/Collider.h>
 
@@ -47,7 +47,7 @@ bool IntersectRayFacePolygon(const Ray3d& ray, std::span<const Vec3d> corners, f
     normal = normal * (1.0f / normalLength);
 
     const double denominator = static_cast<double>(ray.Direction.Dot(normal));
-    if (std::abs(denominator) < ViewportMath::kParallelEpsilon)
+    if (std::abs(denominator) < GizmoMath::kParallelEpsilon)
         return false;
     const double t = static_cast<double>((corners[0] - ray.Origin).Dot(normal)) / denominator;
     if (t < 0.0)
@@ -265,7 +265,7 @@ bool Outranks(const ScreenPickScore& candidate, const ScreenPickScore& best)
 // its `pixel`, i.e. the point is hidden behind geometry and must not be pickable.
 // The relative slack keeps the point's own incident faces (met at ~tPoint) from
 // counting as occluders.
-bool IsHidden(const EditorScene& scene, const ViewportProjection& projection, Vec3d worldPoint, Vec2d pixel)
+bool IsHidden(const EditorScene& scene, const PixelProjection& projection, Vec3d worldPoint, Vec2d pixel)
 {
     const Ray3d ray = projection.RayThroughPixel(pixel);
     const double tPoint = (worldPoint - ray.Origin).Dot(ray.Direction);
@@ -455,7 +455,7 @@ SelectableRef PickingService::PickEdge(const EditorViewport& viewport,
                                        const EditorScene& scene,
                                        BrushPickRequest request) const
 {
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const Ray3d cursor = projection.RayThroughPixel(point);
     // Occlusion only matters where geometry hides things: a wireframe (ortho) view
     // shows every edge, so all are selectable there.
@@ -483,7 +483,7 @@ SelectableRef PickingService::PickEdge(const EditorViewport& viewport,
             const std::optional<ProjectedPoint> b = projection.WorldToPixel(edge.B);
             if (!a.has_value() || !b.has_value())
                 continue;
-            const float pixels = ViewportProjection::DistancePointToSegment(point, a->Pixel, b->Pixel);
+            const float pixels = std::sqrt(SqrDistanceToSegment(point, a->Pixel, b->Pixel));
             if (pixels > kEdgePickPixels)
                 continue;
             // The point the cursor grabs, in 3D: ranked by its depth, and tested
@@ -513,7 +513,7 @@ SelectableRef PickingService::PickVertex(const EditorViewport& viewport,
                                          const EditorScene& scene,
                                          BrushPickRequest request) const
 {
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const bool occlude = viewport.Shading == ViewportShading::Solid;
 
     SelectableRef best{};
@@ -583,7 +583,7 @@ SelectableRef PickingService::PickLoopSeedEdge(const EditorViewport& viewport,
 
     // The face's loop edges resolve to global edge ids through the retained
     // edge table.
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const std::vector<std::uint32_t>& loop = mesh->Faces[face.ElementId].Loop;
 
     SelectableRef best{};
@@ -602,7 +602,7 @@ SelectableRef PickingService::PickLoopSeedEdge(const EditorViewport& viewport,
         if (!a.has_value() || !b.has_value())
             continue;
 
-        const float pixels = ViewportProjection::DistancePointToSegment(point, a->Pixel, b->Pixel);
+        const float pixels = std::sqrt(SqrDistanceToSegment(point, a->Pixel, b->Pixel));
         if (pixels >= bestPixels)
             continue;
 
@@ -623,7 +623,7 @@ std::vector<SelectableRef> PickingService::PickInRect(const EditorViewport& view
     const float minY = std::min(rectMin.Y, rectMax.Y);
     const float maxX = std::max(rectMin.X, rectMax.X);
     const float maxY = std::max(rectMin.Y, rectMax.Y);
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const RegistryId registry = scene.GetRegistry().Id;
 
     const auto inside = [&](Vec2d p) {
@@ -743,7 +743,7 @@ std::optional<Vec3d> PickingService::ProjectPointToPlane(const EditorViewport& v
     const Ray3d ray = BuildRay(viewport, point);
     const Vec3d normal = plane.AxisU.Cross(plane.AxisV).Normalized();
     const double denominator = normal.Dot(ray.Direction);
-    if (std::abs(denominator) < ViewportMath::kParallelEpsilon)
+    if (std::abs(denominator) < GizmoMath::kParallelEpsilon)
         return std::nullopt;
 
     const double distance = normal.Dot(plane.Origin - ray.Origin) / denominator;
@@ -837,5 +837,5 @@ bool PickingService::IsPickable(const EditorScene& scene, EntityId entity) const
 
 Ray3d PickingService::BuildRay(const EditorViewport& viewport, Vec2d point) const
 {
-    return ViewportProjection(viewport).RayThroughPixel(point);
+    return viewport.Projection().RayThroughPixel(point);
 }

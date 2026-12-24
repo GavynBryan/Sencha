@@ -14,6 +14,7 @@
 
 #include <array>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
 
@@ -113,6 +114,38 @@ TEST_F(CandidateAssetTest, ABindingFollowsReloadsOfItsAsset)
     EXPECT_FALSE(binding.Refresh(Cache, Harness.Catalogs, Environment(), errors));
     (void)Harness.Tags.RegisterTag("test.new");
     EXPECT_TRUE(binding.Refresh(Cache, Harness.Catalogs, Environment(), errors));
+}
+
+TEST_F(CandidateAssetTest, ABindingGivesParametersItsOwnValuesAndKeepsThemThroughAReload)
+{
+    const auto within = [](double fallback) {
+        return std::format(R"({{ "parameters": [ {{ "key": "far", "default": {} }} ],
+            "generators": [ {{ "generator": "candidates.generator.ring", "arguments": {{ "outer_radius": 1 }} }} ],
+            "criteria": [ {{ "measure": "candidates.measure.distance", "arguments": {{ "slot": "querier" }},
+                             "require": {{ "max": {{ "param": "far" }} }} }} ] }})", fallback);
+    };
+    ASSERT_TRUE(Loader.CommitTyped(Stage(within(3))).IsValid());
+    const DataAssetHandle handle = Cache.Find("asset://data/test/evaluation.sdata");
+    const auto most = [](const CandidateEvaluationBinding& binding) {
+        return binding.Evaluation() != nullptr ? binding.Evaluation()->Criteria()[0].Criterion.Rule.Bounds.Max : -1.0;
+    };
+
+    std::vector<std::string> errors;
+    CandidateEvaluationBinding plain;
+    CandidateEvaluationBinding given({ { .Key = "far", .Value = 20.0 } });
+    CandidateEvaluationBinding misspelled({ { .Key = "fra", .Value = 20.0 } });
+    ASSERT_TRUE(plain.BindFrom(Cache, handle, Harness.Catalogs, Environment(), errors)) << CandidateHarness::Joined(errors);
+    ASSERT_TRUE(given.BindFrom(Cache, handle, Harness.Catalogs, Environment(), errors)) << CandidateHarness::Joined(errors);
+    EXPECT_EQ(most(plain), 3.0);
+    EXPECT_EQ(most(given), 20.0);
+    EXPECT_FALSE(misspelled.BindFrom(Cache, handle, Harness.Catalogs, Environment(), errors));
+    EXPECT_NE(CandidateHarness::Joined(errors).find("parameter 'fra' is not declared"), std::string::npos);
+
+    ASSERT_TRUE(Loader.CommitReload(Stage(within(7))));
+    EXPECT_TRUE(plain.Refresh(Cache, Harness.Catalogs, Environment(), errors));
+    EXPECT_TRUE(given.Refresh(Cache, Harness.Catalogs, Environment(), errors));
+    EXPECT_EQ(most(plain), 7.0);
+    EXPECT_EQ(most(given), 20.0);
 }
 
 namespace
@@ -222,4 +255,125 @@ TEST(CandidateAuthoredQuery, AChangedQueryContractMakesTheEvaluationStaleUntilRe
     ASSERT_EQ(evaluator.Evaluate(rebound, context, harness.Scratch, harness.Results).Status,
               CandidateRunStatus::Success);
     EXPECT_EQ(harness.Returned()[0].Entity, full);
+}
+
+namespace
+{
+    constexpr std::string_view kSpotsFromAQuery = R"({
+        "slots": [{ "name": "spots", "query": "test.spots" }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "spots" } }],
+        "selection": { "mode": "all_qualified" } })";
+
+    struct Spots
+    {
+        AuthoredValue Answer;
+        AuthoredQueryStatus Status = AuthoredQueryStatus::Value;
+        mutable EntityId AskedFor;
+    };
+
+    AuthoredQueryStatus ReadSpots(const Spots& spots, std::span<const AuthoredValue> arguments, AuthoredValue& result)
+    {
+        (void)arguments[0].TryGetEntity(spots.AskedFor);
+        result = spots.Answer;
+        return spots.Status;
+    }
+
+    template<typename T>
+    void DeclareSpots(AuthoredQueryRegistry& registry)
+    {
+        AuthoredQueryRegistrationScope scope(registry, "test");
+        AuthoredQueryDefinition spots;
+        spots.Name = "test.spots";
+        spots.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "agent", "Agent"));
+        AuthoredValueTraits<T>::Describe(spots.Result);
+        ASSERT_TRUE(scope.Declare(std::move(spots)));
+        ASSERT_TRUE(scope.Commit());
+    }
+
+    // Where a run finds places when the slot's query answers with `answer`.
+    template<typename T>
+    std::vector<Vec3d> PlacesFrom(CandidateHarness& harness, const T& answer, EntityId querier = {})
+    {
+        AuthoredQueryRegistry registry;
+        DeclareSpots<T>(registry);
+        AuthoredQueryDispatcher dispatcher(registry);
+        const Spots spots{ .Answer = AuthoredValueTraits<T>::Encode(answer), .AskedFor = {} };
+        const AuthoredQueryBindingToken token = dispatcher.Bind<&ReadSpots>(registry.Find("test.spots"), spots);
+        CandidateEvaluator evaluator(harness.Runtime, harness.Catalogs, nullptr, &dispatcher);
+        CandidateContext context = QuerierAt(harness, kRoom, Vec3d::Zero());
+        context.Querier = querier;
+        (void)evaluator.Evaluate(harness.Compile(kSpotsFromAQuery, &registry), context, harness.Scratch, harness.Results);
+        EXPECT_EQ(spots.AskedFor, querier);
+        std::vector<Vec3d> places;
+        for (const CandidateResultEntry& entry : harness.Returned())
+            places.push_back(entry.Position);
+        return places;
+    }
+}
+
+TEST(CandidateSlotQuery, ASlotHoldsWhatItsQueryAnswersTheQuerierWith)
+{
+    CandidateHarness harness;
+    harness.AttachBareZone(kRoom);
+    const EntityId querier = harness.AddPlaced(Vec3d::Zero());
+    const EntityId friendly = harness.AddPlaced(Vec3d(4, 0, 0));
+    const Vec3d a(1, 0, 0);
+    const Vec3d b(2, 0, 0);
+    EXPECT_EQ(PlacesFrom(harness, a, querier), std::vector{ a });
+    EXPECT_EQ(PlacesFrom(harness, std::vector{ a, b }, querier), (std::vector{ a, b }));
+    EXPECT_EQ(PlacesFrom(harness, friendly, querier), std::vector{ Vec3d(4, 0, 0) });
+    EXPECT_EQ(PlacesFrom(harness, CandidatePoint{ .Position = b }, querier), std::vector{ b });
+    EXPECT_EQ(PlacesFrom(harness, std::vector{ CandidatePoint{ .Position = b }, CandidatePoint{ .Entity = friendly } }, querier),
+              (std::vector{ b, Vec3d(4, 0, 0) }));
+    EXPECT_TRUE(PlacesFrom(harness, std::vector<Vec3d>{}, querier).empty());
+}
+
+TEST(CandidateSlotQuery, WhatTheCallerPutsInASlotStandsOverItsQuery)
+{
+    CandidateHarness harness;
+    harness.AttachBareZone(kRoom);
+    AuthoredQueryRegistry registry;
+    DeclareSpots<Vec3d>(registry);
+    AuthoredQueryDispatcher dispatcher(registry);
+    const Spots spots{ .Answer = AuthoredValueTraits<Vec3d>::Encode(Vec3d(1, 0, 0)), .AskedFor = {} };
+    const AuthoredQueryBindingToken token = dispatcher.Bind<&ReadSpots>(registry.Find("test.spots"), spots);
+    CandidateEvaluator evaluator(harness.Runtime, harness.Catalogs, nullptr, &dispatcher);
+    const std::array theCallers{ CandidatePoint{ .Position = Vec3d(9, 0, 0) } };
+    const std::array slots{ CandidateSlotBinding{ 1, theCallers } };
+    CandidateContext context = QuerierAt(harness, kRoom, Vec3d::Zero());
+    context.Slots = slots;
+    (void)evaluator.Evaluate(harness.Compile(kSpotsFromAQuery, &registry), context, harness.Scratch, harness.Results);
+    ASSERT_EQ(harness.Returned().size(), 1u);
+    EXPECT_FLOAT_EQ(harness.Returned()[0].Position.X, 9.0f);
+}
+
+TEST(CandidateSlotQuery, ARequiredSlotWithNoAnswerIsMissingContext)
+{
+    CandidateHarness harness;
+    harness.AttachBareZone(kRoom);
+    AuthoredQueryRegistry registry;
+    DeclareSpots<Vec3d>(registry);
+    AuthoredQueryDispatcher dispatcher(registry);
+    const Spots nothing{ .Answer = {}, .Status = AuthoredQueryStatus::Unavailable, .AskedFor = {} };
+    const AuthoredQueryBindingToken token = dispatcher.Bind<&ReadSpots>(registry.Find("test.spots"), nothing);
+    CandidateEvaluator evaluator(harness.Runtime, harness.Catalogs, nullptr, &dispatcher);
+    EXPECT_EQ(evaluator.Evaluate(harness.Compile(kSpotsFromAQuery, &registry), QuerierAt(harness, kRoom, Vec3d::Zero()),
+                                 harness.Scratch, harness.Results)
+                  .Status,
+              CandidateRunStatus::ContextMissing);
+}
+
+TEST(CandidateSlotQuery, AQueryThatDoesNotAnswerWithPlacesDoesNotBind)
+{
+    CandidateHarness harness;
+    AuthoredQueryRegistry registry;
+    DeclareSpots<std::string>(registry);
+    const CandidateEvaluationDesc desc = harness.CompileDesc(kSpotsFromAQuery);
+    CandidateEvaluation evaluation;
+    std::vector<std::string> errors;
+    EXPECT_FALSE(BindCandidateEvaluation(desc, harness.Catalogs, CandidateBindEnvironment{ &harness.Tags, &registry },
+                                         evaluation, errors));
+    ASSERT_FALSE(errors.empty());
+    EXPECT_NE(errors.front().find("'spots'"), std::string::npos) << errors.front();
+    EXPECT_NE(errors.front().find("test.spots"), std::string::npos) << errors.front();
 }

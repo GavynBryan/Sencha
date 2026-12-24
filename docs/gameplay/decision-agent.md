@@ -1,9 +1,9 @@
 # Decision agents
 
 A decision agent is an entity that chooses its own options. On its own clock it
-picks a target from what it remembers, asks its profile's selection table which
-option to take, chooses a place for that option if it needs one, and requests
-the option's ability. It moves, aims and attacks through those abilities, never
+picks a target from what it remembers, scores the options its profile gives it,
+chooses a place for the best one if it needs one, and requests that option's
+ability. It moves, aims and attacks through those abilities, never
 by itself.
 
 It joins three pieces that already stand alone: perception memory
@@ -11,7 +11,7 @@ It joins three pieces that already stand alone: perception memory
 evaluation (`docs/spatial/candidates.md`).
 
 Code: `engine/include/logic/decision/`, `engine/src/logic/decision/`.
-Tests: `test/runtime/DecisionAgentTests.cpp`, `test/runtime/DecisionContentTests.cpp`.
+Tests: `test/runtime/DecisionAgentTests.cpp`, `DecisionTacticTests.cpp` and `DecisionContentTests.cpp` beside it.
 
 ## What it owns and what it does not
 
@@ -22,7 +22,8 @@ The engine owns:
 - **Targets.** The target is the nearest remembered subject holding the
   profile's `hostile` tag. Once it has had a target, the agent keeps what it
   last knew after memory lets go.
-- **Binding the table.** Inputs are bound by the names the game registers.
+- **The facts any agent reads.** The `decision.*` queries (below) answer what a
+  rule or a place asks about the agent and its target.
 - **Running an option.** This covers claims within the agent's group, ruling
   out an option that cannot run (below) or whose claim is full, and cancelling the
   old ability and activating the new one. A pass walks the World for each group's
@@ -32,7 +33,7 @@ The engine owns:
   think is no ally in rosters, claim shares or rallies. Hooks read the same
   list through `GroupMembers`; nothing that changes group tags runs inside a
   pass, so it holds for the whole pass.
-- **Choosing a place.** Slots are filled by registered providers, a stale place
+- **Choosing a place.** Slots are filled by the queries they name, a stale place
   is chosen again, and a group remembers the places its members have visited.
   An agent that may cross zones looks for places in the zone holding its
   target (`docs/spatial/candidates.md`, "Zones and navigation").
@@ -48,13 +49,12 @@ The engine owns:
 The game owns:
 
 - the system that calls `DecisionAgents::Run`, and when it is scheduled;
-- every input a table reads, registered by name;
-- what it adds through hooks: its own clocks, squad state it gathers before a
-  decision, and what an option means to it beyond its ability;
+- its own facts, declared as authored queries and named by its tactics, tables and places;
+- what it adds through hooks: its own clocks, and what an option means to it beyond its ability;
 - death, aim and presentation.
 
-There is no behaviour tree. A table re-weighs every option each decision, and a
-plan's `commits` holds an option until its ability ends.
+There is no behaviour tree. Every option is weighed again each decision, and
+`commits` holds one until its ability ends.
 
 ## The component
 
@@ -72,20 +72,99 @@ left to end on its own (`docs/gameplay/relocation.md`). A game usually provision
 from its own component with `DerivedComponents`, so it arrives with the entity
 at spawn.
 
-An ability reads the decision through the `decision.*` queries
-(`logic/decision/DecisionVocabulary.h`): `decision.target`, `decision.destination`,
-`decision.sees_target` (sight this tick, not hearing), and `decision.target_within`
-and `decision.target_on_left`, from where its memory last placed the target. Each is
-unavailable on an entity with no `DecisionAgent`.
+## What can be asked
+
+Rules, place slots and abilities all read the decision through the `decision.*`
+queries (`logic/decision/DecisionVocabulary.h`), listed with their arguments in
+`docs/reference/vocabulary.md`. All of them answer from what the agent knows, never
+from where its target is now, and each is unavailable on an entity with no
+`DecisionAgent`. Most used:
+
+| Query | Answers |
+|---|---|
+| `has_target`, `sees_target`, `engaged` | it remembers a target; sees it this tick, not only hears it; has ever had one |
+| `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
+| `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
+| `position_quality`, `option_seconds` | the score of the place it holds, 0 once stale; how long its option has run |
+
+`attribute.fraction` answers how much of an attribute is left (its `max_attribute`
+says what bounds it), and `perception.seconds_tracked` how long it has kept a subject.
+
+A game adds a fact by declaring a query (`docs/gameplay/authored-api.md`), usually
+`SENCHA_QUERY` on a member of its own component when the fact is stored, or on a method
+when it is worked out. It is asked only when a rule that needs it is reached, so a
+fact one enemy uses costs the others nothing.
 
 ## The profile
 
 `DecisionProfile` is a `SENCHA_RECORD` (`docs/gameplay/authored-api.md`, "Data
 types") that a game puts in its own data type with `SENCHA_INLINE`, so its keys
-sit at the top of the game's file. The options are the game's to declare: a game
-record inlines `DecisionOptionPlan` beside its own members, and the game's
-`Finish` hands each plan to `DecisionProfile::AddOption`, which refuses a second
-plan for the same option.
+sit at the top of the game's file. It chooses among **tactics** or among the options
+of a selection **table**, never both.
+
+### Tactics
+
+A tactic is one manoeuvre in a file of its own (`decision.tactic`), used by any
+number of agents: what it does, and what must be true to do it at all.
+
+```json
+{
+  "label": "Flank",
+  "parameters": [ { "key": "least_turn", "default": 60 }, { "key": "share", "default": 0.25 } ],
+  "ability": "asset://abilities/move.sdata",
+  "position": "asset://data/places/fighting_position.sdata",
+  "position_parameters": [ { "key": "least_turn", "value": { "param": "least_turn" } } ],
+  "claim": { "tag": "claim.flank", "share": { "param": "share" } },
+  "tags": ["tactic.moving"],
+  "needs": [ { "query": "decision.has_target", "require": { "expect": true } } ]
+}
+```
+
+The agent's file lists the tactics it may choose, and says for each when it wants it:
+
+```json
+{
+  "name": "soldier",
+  "hostile": "faction.player",
+  "switch_margin": 0.1,
+  "tactics": [
+    { "name": "flank", "tactic": "asset://data/tactics/flank.sdata",
+      "parameters": [ { "key": "least_turn", "value": 90 } ],
+      "hold_for": 1.5,
+      "prefers": [ { "query": "decision.target_distance",
+                     "score": { "curve": { "shape": "band", "low": 4, "preferred_low": 8, "preferred_high": 20, "high": 30 } } } ] },
+    { "name": "chase", "tactic": "asset://data/tactics/chase.sdata" }
+  ]
+}
+```
+
+- **`needs`** only pass or fail (`require`), and are the tactic's. **`prefers`** only
+  score (`score`), and are the agent's. Either is written as a table's consideration is
+  (`selection.md`); it may ask about `querier`, the agent, and `target`.
+- **What an agent may change** is what the tactic declares in `parameters`
+  (`docs/gameplay/authored-api.md`, "Parameters"). `{ "param": key }` goes wherever the
+  tactic has a number: a need's bounds or arguments, a claim's count or share, a value
+  for its place. To change anything else is to write another tactic.
+- **`name`** is the agent's own word for the tactic: logs use it, and a variant of the
+  agent (`docs/assets/composition.md`) changes one tactic by it. One tactic may be listed
+  twice under two names with different values.
+- **`hold_for`** keeps it that many seconds once chosen. `switch_margin` is how much better
+  another must score to replace it; a table has its own.
+- **`tags`** are what the game knows it by, given to `OptionEnded` and `OptionChosen`. A
+  game counts attacks by a tag, not by a list of names.
+
+The tactics become the selection table of `selection.md` when the profile binds: an option
+for each, in the order listed, asking its needs and then its preferences. So a listed tactic is the
+*option* the rest of this page speaks of, at most 64 of them, with 32 rules each. They
+are made again when a tactic's file, the queries or the registered tags change.
+
+### A table
+
+A profile that names a `table` plans each of its options. The plans are the game's to
+declare: a game record inlines `DecisionOptionPlan` (an option's name and a
+`DecisionAction`, which is what a tactic does, too) beside its own members, and the game's
+`Finish` hands each to `DecisionProfile::AddOption`, which refuses a second plan for the
+same option.
 
 ```json
 {
@@ -95,7 +174,8 @@ plan for the same option.
   "unavailable_seconds": 1.0,
   "options": [
     { "option": "flank", "ability": "asset://abilities/move.sdata",
-      "position": "asset://data/combat/flank.sdata",
+      "position": "asset://data/combat/fighting_position.sdata",
+      "position_parameters": [ { "key": "least_turn", "value": 90 } ],
       "reposition_distance": 4, "position_seconds": 8, "replace_on_arrival": false,
       "claim": { "tag": "claim.flank", "count": 1, "share": 0.25 } },
     { "option": "search", "ability": "asset://abilities/move.sdata",
@@ -105,6 +185,10 @@ plan for the same option.
   ]
 }
 ```
+
+Options may share a place evaluation and give its parameters different values in
+`position_parameters` (`docs/spatial/candidates.md`, "Parameters"). It is bound once
+for each set of values.
 
 A place is chosen again when one of these happens:
 
@@ -122,22 +206,23 @@ very tag the new ability is waiting to see gone.
 
 ## When content does not fit
 
-Names in a profile, its table and its place evaluations are matched when they bind,
+Names in a profile, its tactics or table, and its place evaluations are matched when they bind,
 and again when any of them reloads. What does not match is logged once a binding,
-with the name and the file or table it came from. An option it breaks is never
+with the name, and the profile or file it came from. An option it breaks is never
 chosen, and the agent's other options go on.
 
 | Fault | Logged as | The option |
 |---|---|---|
 | an option of the table with no plan in the profile | error | ruled out |
-| an option that reads an input the game does not register | error | ruled out |
+| a rule that asks a query nothing declares, or with arguments it does not take | error, naming the option | the agent does not decide |
+| a tactic that is missing, does not load, or is given a parameter it does not declare | error, naming the tactic and its file | the agent does not decide |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
+| one of its `tags` that is not a registered gameplay tag | error | runs without the tag |
 | an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
 | a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
 | a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |
-| a place evaluation that does not bind, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
-| a place evaluation's slot that nothing fills | error | runs if the slot is not required |
-| a place evaluation with more than 16 slots for the agent to fill | error | the slots past the sixteenth stay empty |
+| a place evaluation that does not bind, is given a parameter it does not declare, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
+| a place evaluation's slot that names no query | error | runs if the slot is not required |
 | a plan for an option the table does not have | error | none to rule out |
 | a `hostile` tag that is not a registered gameplay tag | error | the agent never has a target |
 | a table entity other than `querier` and `target` | error | what reads it has no value |
@@ -147,20 +232,20 @@ shared by every agent.
 
 ## Slots
 
-The engine fills these slots of a place evaluation by name:
+A slot of a place evaluation names the query that fills it
+(`docs/spatial/candidates.md`, "Slots"), and may be called anything. These are the
+engine's for an agent's places; a slot whose query is unavailable is left unfilled.
 
-| Slot | Holds | Bound when |
-|---|---|---|
-| `target` | the target as seen, or where it was known to be and its facing | it has or had a target |
-| `target_position` | where the target is known to be | it has or had a target |
-| `current` | its current destination | it has one |
-| `contact` | the last contact carried on along its motion, up to two seconds | it had a target |
-| `self` | where the agent stands | always |
-| `predicted` | the target walked on for 1.2 seconds, stopped at walls and ledges | it had a target |
-| `visited` | places its group reached in the last 30 seconds | always |
+| Query | Answers |
+|---|---|
+| `decision.target_point` | the target as seen, or where it was known to be and its facing |
+| `decision.known_position` | where the target is known to be, the point alone |
+| `decision.destination` | where it is headed |
+| `decision.contact_ahead` | the last contact carried on along its motion, for up to `seconds` (2) |
+| `decision.predicted_position` | the target walked on for `seconds` (1.2), stopped at walls and ledges |
+| `decision.visited_places` | places its group reached in the last 30 seconds |
 
-A game registers more with `RegisterSlot`, for example its squad's members. It
-may also replace a built-in slot by registering the same name.
+Where the agent itself stands is the slot `querier`, always filled.
 
 ## Hooks
 
@@ -170,12 +255,12 @@ an entity: the pass holds pointers to the agents it is deciding for.
 | Hook | Called |
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
-| `Bound` | when a profile's table binds, or binds again |
+| `Bound` | when a profile's tactics or table bind, or bind again |
 | `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
-| `Prepare` | once the target is known, before anything is measured |
-| `OptionEnded` | when the running option's ability has ended; not for one refused its first start |
-| `OptionChosen` | when it chose an option, or a new place for the one it holds |
+| `Prepare` | once the target is known, before anything is asked |
+| `OptionEnded` | with the option's name and tags when its ability has ended; not for one refused its first start |
+| `OptionChosen` | with the option's name and tags when it was chosen, or a new place was for the one already held |
 | `Stopped` | when nothing qualified |
 
 ## Determinism and authority

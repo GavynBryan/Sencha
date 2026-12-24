@@ -4011,6 +4011,64 @@ whose occupant will not be back, with an occupant id of 0. No other save, wire, 
 registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
 picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
 
+## v220
+
+**Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
+`query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
+inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and
+the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY` and names them in its content.
+`DecisionAgents::Services` loses `Physics`. New queries: fifteen `decision.*`, and `attribute.fraction`
+(`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
+query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
+authored forms change with no conversion, and both are cooked again; no save or wire format changes.
+
+## v221
+
+**A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
+`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
+changes, and a scene without the component is as it was.
+
+## v222
+
+**A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
+`Transform3f`: the start's place, or the default facing the identity. `controller/Aim.h` gains `FaceYaw`.
+`ParticipantBodySpawns` changes size: a body it spawns fresh stands upright, turned as its request's `Root` is about
+world up, aim and body both, so a tilted start still stands a player upright; a restored one keeps the aim it was saved
+with. `pawn.return_to_start` turns the character to the start's facing. No save, wire, scene or cooked format changes.
+
+## v223
+
+**Places take parameters, the way abilities do.** A `candidates.evaluation` may declare `parameters`, and
+`DecisionOptionPlan::PositionParameters` (`position_parameters`) gives them values. `AbilityParameterDecl`,
+`AbilityParameterType` and `AbilityGrantParameter` become `AuthoredParameter`, `AuthoredParameterType` and
+`AuthoredParameterValue` (`authored/AuthoredParameters.h`); a given number is now a `std::optional<double>`, and `Path` is
+`AbilityParameterPath`. `ParseAbilityGrantParameters` and `AbilityGrantParametersSchema` become `CheckAndReadAuthoredData`
+and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAuthoredData`. New: `SENCHA_STABLE_KEY`,
+`SENCHA_DECLARED_KEY` (`DataReferenceConstraints::KeyDeclaredElsewhere`), `DataSchema::NumbersNameParameters` and
+`DataParameterName`. `CompositionDetail::IsUnder` becomes `DataPathIsUnder`. `CandidatePrepareContext` gains
+`GenerationAttempts`: a grid of more points than that no longer compiles. A score of weight 0, here or in a selection
+table, is left out where it was refused. No save, wire, scene or cooked format changes.
+
+## v224
+
+**A saved grant whose ability was deleted is dropped.** A requested grant (`"kind": "request"`) whose ability nothing
+defines and no mounted content root has is left out when it loads, with a warning; an authored grant is kept as it was.
+`world/identity/PersistableRef.h` gains `EntityNameForLog`, which the physics bindings kept to themselves as `NameForLog`.
+No save, wire, scene or cooked format changes.
+
+## v225
+
+**An enemy may list tactics.** `DecisionProfile` gains `Name`, `Tactics` (`DecisionTacticUse`) and `SwitchMargin`, and its
+`table` may be left out: it chooses from one or the other. New asset type `decision.tactic` (`DecisionTactic`), and
+`DecisionRule`, a selection table's consideration read into a record. What an option does moves out of
+`DecisionOptionPlan` into `DecisionAction`, held as `Action`, which also has `Tags`; the file's keys stay where they were.
+`DecisionHooks::OptionEnded` and `OptionChosen` are given a `DecisionOption` (its name and tags) in place of the name, and
+`DecisionAgents::OptionName` is `OptionAt`. New: `DataFieldSchema::OpenMembers`, `CheckAndFillAuthoredParameters`,
+`CompileSelectionConsideration` and `MakeSelectionConsiderationField`. A key that `selection.table` or
+`candidates.evaluation` does not know is now an error, where it was ignored; a query's or operation's own arguments are
+checked as before. A selection table's score of weight 0 is checked with the rest when the table binds, so it needs its
+curve. No save, wire or scene format changes.
+
 ## v226
 
 **A material's textures can be asked for.** `MaterialCache::TexturesHeldBy` is new, and Kyusu starts a decal in its

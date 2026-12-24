@@ -25,18 +25,18 @@ class LeasedBinding
 {
 public:
     LeasedBinding() = default;
-    LeasedBinding(std::string_view path, std::string_view type)
+    LeasedBinding(std::string_view path, std::string_view type, Binding unbound = {})
         : Lease(path, type)
+        , Bound(std::move(unbound))
     {
     }
 
-    // `against` and `environment` are the binding's own bind arguments.
-    template <typename Against, typename Environment>
-    LeasedBindingStep Update(RuntimeAssets& assets, const Against& against, const Environment& environment,
-                             std::vector<std::string>& errors)
+    // `against` is what the binding takes to bind besides its asset.
+    template <typename... Against>
+    LeasedBindingStep Update(RuntimeAssets& assets, std::vector<std::string>& errors, const Against&... against)
     {
         if (Tried)
-            return Bound.Refresh(assets.DataAssets, against, environment, errors) ? LeasedBindingStep::Rebound
+            return Bound.Refresh(assets.DataAssets, against..., errors) ? LeasedBindingStep::Rebound
                                                                                   : LeasedBindingStep::Unchanged;
         // The registry makes a new catalog when any asset is added or edited: until then the load fails the same way.
         std::shared_ptr<const AssetCatalog> catalog = assets.Registry.CatalogSnapshot();
@@ -51,7 +51,7 @@ public:
         // A file of another type has loaded: binding it says so.
         FailedIn.reset();
         Tried = true;
-        (void)Bound.BindFrom(assets.DataAssets, Lease.Handle(), against, environment, errors);
+        (void)Bound.BindFrom(assets.DataAssets, Lease.Handle(), against..., errors);
         return LeasedBindingStep::Rebound;
     }
 

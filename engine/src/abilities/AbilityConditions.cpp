@@ -209,14 +209,14 @@ AuthoredValue AbilityPass::ParameterValue(const AbilityActor& actor, std::size_t
 {
     if (value.Parameter >= definition.Parameters.size())
         return AuthoredValue{};
-    const AbilityParameterDecl& declared = definition.Parameters[value.Parameter];
+    const AuthoredParameter& declared = definition.Parameters[value.Parameter];
     const AbilityParameterValue* supplied = ParameterOf(actor, slot, value.Parameter);
     switch (declared.Type)
     {
-    case AbilityParameterType::Number: return NumberAs(supplied != nullptr ? supplied->Number : declared.Default, value.As);
-    case AbilityParameterType::String:
+    case AuthoredParameterType::Number: return NumberAs(supplied != nullptr ? supplied->Number : declared.Default, value.As);
+    case AuthoredParameterType::String:
         return AuthoredValue::String(supplied != nullptr ? supplied->Text : declared.DefaultText);
-    case AbilityParameterType::Tag: return AuthoredValue::Tag(supplied != nullptr ? supplied->Tag : GameplayTagId{});
+    case AuthoredParameterType::Tag: return AuthoredValue::Tag(supplied != nullptr ? supplied->Tag : GameplayTagId{});
     }
     return AuthoredValue{};
 }

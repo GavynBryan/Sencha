@@ -79,13 +79,11 @@ std::optional<ParticipantBodySpawnRequest> PawnKit::ChooseSpawn(const World& wor
         return std::nullopt;
     }
 
-    // Two players a peer apart do not arrive inside each other.
-    Vec3d spawn = PlayerStartPosition(world, Log);
-    spawn.X += 2.0f * static_cast<float>(PeerOf(world, participant));
-
     ParticipantBodySpawnRequest request;
     request.ScenePath = settings->PlayerPawn;
-    request.Root.Position = spawn;
+    request.Root = PlayerStartPlace(world, Log);
+    // Two players a peer apart do not arrive inside each other.
+    request.Root.Position.X += 2.0f * static_cast<float>(PeerOf(world, participant));
     request.Partition = PersistentStoragePartition;
     return request;
 }

@@ -22,6 +22,9 @@ void RegisterAbilityDefinitionData(DataAssetTypeRegistry& types, DataSchemaRegis
                                              std::vector<AssetRef>& dependencies,
                                              std::vector<AbilityDiagnostic>& diagnostics);
 
+// Where an ability document declares its parameter `index`.
+[[nodiscard]] std::string AbilityParameterPath(std::size_t index);
+
 // Grant entries -- { key, ability: { "data": ... }, binding? } -- wherever content
 // states them outside a scene: an effect's granted_abilities. True when none is
 // malformed; ability references are appended to `dependencies`.
@@ -31,10 +34,3 @@ void RegisterAbilityDefinitionData(DataAssetTypeRegistry& types, DataSchemaRegis
                                             std::vector<AssetRef>& dependencies,
                                             std::vector<AbilityDiagnostic>& diagnostics);
 [[nodiscard]] DataFieldSchema AbilityGrantEntriesSchema(std::string key, std::string label);
-
-// A grant entry's parameters, [ { key, value } ], where content states them apart
-// from the entry. True when none is malformed.
-[[nodiscard]] bool ParseAbilityGrantParameters(const JsonValue& list, const std::string& path,
-                                               std::vector<AbilityGrantParameter>& out,
-                                               std::vector<AbilityDiagnostic>& diagnostics);
-[[nodiscard]] DataFieldSchema AbilityGrantParametersSchema(std::string key, std::string label);

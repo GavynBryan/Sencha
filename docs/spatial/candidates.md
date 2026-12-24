@@ -42,7 +42,7 @@ never touches.
 | Description | A definition compiled with no World: names resolved, arguments prepared, criteria ordered | `CandidateEvaluationDesc` |
 | Evaluation | A description bound into one World (tag ids, authored queries) | `CandidateEvaluation` |
 | Context | What one run is asked about: querier, slot bindings, navigation request, seed | `CandidateContext` |
-| Slot | A named input. Slot 0 is always the querier, named `querier` | index from `FindSlot` |
+| Slot | A named set of points or entities, filled by the query it names or by the caller. Slot 0 is always the querier, named `querier` | index from `FindSlot` |
 | Generator | Registered operation that appends candidates | `candidates.generator.*` |
 | Measure | Registered operation that computes one value and status per candidate | `candidates.measure.*` |
 | Criterion | A measure plus a mode: Require (gate) or Score (curve and weight) | `CandidateCriterion` |
@@ -123,7 +123,8 @@ against each operation's own schema when the asset loads.
 ```json
 {
   "name": "firing_position",
-  "slots": [{ "name": "target" }, { "name": "allies", "required": false }],
+  "slots": [{ "name": "target", "query": "decision.target_point" },
+            { "name": "friends", "query": "game.friends_near", "arguments": { "within": 20 }, "required": false }],
   "generators": [{ "generator": "candidates.generator.ring",
                    "arguments": { "center": "target", "points_per_ring": 16, "outer_radius": 10 } }],
   "criteria": [
@@ -144,6 +145,38 @@ against each operation's own schema when the asset loads.
 - A Scalar measure needs a scoring curve; UnitInterval measures score their value directly unless a curve is given.
 - `"unmeasured": { "score": s }` keeps candidates whose value could not be measured. They score `s`, or pass a Require. Without it they are rejected.
 
+### Parameters
+
+One evaluation can serve several users that differ only in numbers. It declares
+`parameters`, and `{ "param": key }` stands for one in any number of the form or in
+any operation argument (`docs/gameplay/authored-api.md`, "Parameters"):
+
+```json
+"parameters": [{ "key": "least_turn", "default": 0 }, { "key": "hidden_route_weight", "default": 0 }],
+"criteria": [{ "measure": "candidates.measure.facing", "arguments": { "slot": "bearing" },
+               "require": { "min": { "param": "least_turn" } } }]
+```
+
+A `CandidateEvaluationBinding` is built with the values its user gives; an
+enemy's option gives them as `position_parameters`. They are filled in when the
+evaluation is compiled, never during a run, and a binding that gives values
+compiles its own copy when it binds. An error about a step ends with the parameters
+that set it: `criterion 4 'candidates.measure.facing' (set by 'least_turn')`.
+
+- A score whose `weight` is 0 is checked and then left out, so a parameter that defaults to 0 turns a criterion off at no cost.
+- An evaluation declares at most 16 parameters (`kMaxCandidateParameters`). One with more does not load.
+
+### Slots
+
+A slot's `query` is an authored query that answers with an entity, a point, a
+`CandidatePoint` (a point with a facing, an entity, or both) or a list of any of
+them. Its first required Entity argument is the querier, and `arguments` holds its
+constants. It is asked once, before generation. An unavailable or empty answer
+leaves the slot unfilled, which ends the run if the slot is required. The caller may
+fill a slot by index instead, whether or not it names a query, and what the caller
+gives is used. An evaluation has at most 255 slots (`kMaxCandidateSlots`); one with
+more does not load.
+
 Loading has two stages, the same shape as verb bindings:
 
 1. **Load stage, off-thread.** `CompileCandidateEvaluationDesc` runs against the catalogs and needs no World.
@@ -162,7 +195,7 @@ Callers hold the binding, never a pointer into the cache.
 `OnRegisterSystems`, with this host's physics if the game registered it.
 `Evaluate(evaluation, context, scratch, results, trace)` runs in five steps:
 
-1. **Check.** The definition is current, it fits the scratch, required slots are bound, and the querier's zone is resident.
+1. **Check.** The definition is current, it fits the scratch, required slots are filled, and the querier's zone is resident.
 2. **Generate** in definition order, up to the candidate budget.
 3. **Criteria**, in order of cost class, then Require before Score, then authored order. A criterion sees only survivors. Operations that need a missing service (physics, navigation, dispatcher) report `NotApplicable`.
 4. **Score.** A weighted mean of curve outputs, summed in authored order. Ties go to generation order. Comparison is exact, with no epsilon.
@@ -176,7 +209,7 @@ per-region sample. A failed projection spends one. Running out sets
 `GenerationTruncated` and `BudgetExhausted` and ends generation, keeping what
 was generated in order. The grid generators walk only the cells inside their
 radius, so the work is what the attempts count. After warm-up a run
-allocates nothing. For `authored_query` that guarantee covers the engine's side
+allocates nothing but the lists its slots' queries answer with. For `authored_query` that guarantee covers the engine's side
 of the call with non-string constants; the game's implementation is its own.
 
 ### Freshness
@@ -189,7 +222,7 @@ The context comes from the same snapshot, and the evaluator enforces that
 rather than trusting the caller:
 
 - When the querier or a slot point carries an entity with a `WorldTransform`, its position and forward are read from there. `Origin` and `Forward` apply only without one.
-- Entity-less slot points (a remembered position, a hazard centre) are the caller's. Take them from the same tick-old state, or distances are off by a tick of motion.
+- Entity-less slot points (a remembered position, a hazard centre) are the query's or the caller's. Take them from the same tick-old state, or distances are off by a tick of motion.
 
 ### Zones and navigation
 
@@ -237,7 +270,7 @@ other callers need the same geometry.
 - **No hidden order.** Nothing keys on addresses or unordered iteration. Entity candidates sort by id. The reachable set is a sorted array.
 - **Reachable set per limits.** A run builds the reachable set for the radius and cost limit its consumer asks with, and rebuilds it when a later consumer asks with others, so a generator's limits never stand in for a criterion's.
 - **Sizes.** An evaluation holds at most 255 generators and 255 criteria; a generator or rejection index is a byte and 0xFF means not rejected. Compilation refuses more.
-- **Authored numbers.** Radii, spacings and angles must be finite floats. A grid's `radius / spacing`, a ring's `rings` and its `points_per_ring` are each at most 65536. Compilation refuses anything else with the argument named, rather than clamping it.
+- **Authored numbers.** Radii, spacings and angles must be finite floats. A grid's `radius / spacing`, a ring's `rings` and its `points_per_ring` are each at most 65536. Compilation refuses anything else with the argument named, rather than clamping it. Each `grid`, or `reachable` in its grid mode, of more points than `generation_attempts` is refused too, since a run would stop part of the way across it. Generators share that budget: several that each fit can still spend it together, and the run then sets `GenerationTruncated`.
 - **No replication.** Results are never replicated. A run belongs wherever its caller has authority. A client may evaluate for presentation, but must not feed the result into authoritative state.
 
 ## Status and trace

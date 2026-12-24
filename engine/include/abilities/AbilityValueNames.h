@@ -29,12 +29,6 @@ inline constexpr std::array<AbilityNamed<AbilityLocalType>, 7> kAbilityLocalType
     { "entities", AbilityLocalType::Entities },
 } };
 
-inline constexpr std::array<AbilityNamed<AbilityParameterType>, 3> kAbilityParameterTypeNames{ {
-    { "number", AbilityParameterType::Number },
-    { "string", AbilityParameterType::String },
-    { "tag", AbilityParameterType::Tag },
-} };
-
 inline constexpr std::array<AbilityNamed<AbilityHitField>, 3> kAbilityHitFieldNames{ {
     { "entity", AbilityHitField::Entity },
     { "point", AbilityHitField::Point },

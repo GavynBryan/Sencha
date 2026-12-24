@@ -7,7 +7,6 @@
 #include "input/ViewportToolDispatcher.h"
 #include "tools/ToolRegistry.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <SDL3/SDL_keycode.h>
 
@@ -43,7 +42,7 @@ protected:
 
     [[nodiscard]] Vec2d PixelOf(Vec3d world) const
     {
-        return ViewportProjection(*Workspace.Layout.Find(View)).WorldToPixel(world)->Pixel;
+        return Workspace.Layout.Find(View)->Projection().WorldToPixel(world)->Pixel;
     }
 
     void Move(Vec2d pixel, ViewportId view)

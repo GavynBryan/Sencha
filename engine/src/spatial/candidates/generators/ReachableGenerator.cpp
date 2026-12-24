@@ -31,6 +31,8 @@ namespace candidate_operation
             state.Extent = ReadGridExtent(arguments, subject, errors);
             state.MaxCost = FloatOr(arguments, "max_cost", 0.0f);
             state.Mode = StringOr(arguments, "mode", "grid") == "per_region" ? Sampling::PerRegion : Sampling::Grid;
+            if (state.Mode == Sampling::Grid)
+                CheckGridFits(state.Extent, context, subject, errors);
             state.ProjectHeight = FiniteFloatOr(arguments, "project_height", 2.0f, subject, errors);
             return Prepared(state);
         }

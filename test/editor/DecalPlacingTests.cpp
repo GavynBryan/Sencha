@@ -650,14 +650,15 @@ TEST_F(DecalPlacingTest, PlacingAndResizingAreAStepEachThroughUndoAndRedo)
     EXPECT_EQ(Placed()[0].Box, resized.Box) << "the entity the redo made again was not found";
 }
 
-TEST_F(DecalPlacingTest, EscapeAndLosingFocusWhileResizingPutTheSizeBack)
+TEST_F(DecalPlacingTest, EscapeLosingFocusAndUndoWhileResizingPutTheSizeBack)
 {
     Workspace.Grid.SnapEnabled = false;
     Click(kOnWall);
     ASSERT_TRUE(Tools().Activate("select"));
     const DecalPlacement before = Placed()[0];
     for (const auto& [name, end] : { std::pair<const char*, std::function<void()>>("escape", [&] { Escape(); }),
-                                     { "focus", [&] { (void)Router.Route(FocusLostEvent{}); } } })
+                                     { "focus", [&] { (void)Router.Route(FocusLostEvent{}); } },
+                                     { "undo", [&] { Commands.Undo(); } } })
     {
         DragHandle(Vec3d(0.5f, 0.0f, 0.0f), Vec3d(1.0f, 0.0f, 0.0f));
         EXPECT_NE(Placed()[0].Box, before.Box) << name;

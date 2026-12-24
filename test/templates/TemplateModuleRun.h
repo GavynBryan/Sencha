@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SteppedFrameClock.h"
+
 #include <app/EngineSchedule.h>
 #include <app/GameModuleRun.h>
 
@@ -41,6 +43,7 @@ public:
         Observed = &Runner.Host().Schedule().Register<Probe>();
         if constexpr (requires { Observed->Host = &Runner.Host(); })
             Observed->Host = &Runner.Host();
+        StepFramesAtTheTargetRate(Runner.Host());
         ExitCode = Runner.Run();
     }
 

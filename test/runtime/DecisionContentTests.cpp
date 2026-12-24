@@ -8,7 +8,6 @@
 
 #include <gtest/gtest.h>
 
-#include <format>
 #include <string>
 #include <vector>
 
@@ -38,7 +37,7 @@ TEST(DecisionContent, AnOptionWhoseAbilityItsAgentIsNotGrantedIsRuledOutAndRepor
 TEST(DecisionContent, AnOptionWhoseAbilityIsNotDefinedIsReportedAsThat)
 {
     DecisionAgentWorld world;
-    world.Profile.Options[0].Ability = "asset://abilities/test/atc.sdata";
+    world.Profile.Options[0].Action.Ability = "asset://abilities/test/atc.sdata";
     const EntityId agent = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);
@@ -117,25 +116,25 @@ TEST(DecisionContent, AnOptionRefusedAStartInANewPlaceEndsOnce)
     EXPECT_EQ(std::ranges::count(world.Ended, "act"), 1) << world.Agents->Describe(agent);
 }
 
-TEST(DecisionContent, AnOptionThatReadsAnInputNothingSuppliesIsRuledOutAndReported)
+TEST(DecisionContent, ATableThatAsksWhatNothingAnswersDoesNotDecideAndSaysWhere)
 {
     DecisionAgentWorld world(R"({
-        "name": "choose", "inputs": ["eager", "egaer"],
+        "name": "choose",
         "options": [
-            { "name": "act", "considerations": [ { "input": "egaer", "require": { "max": 0 } } ] },
+            { "name": "act", "considerations": [ { "query": "test.egaer", "require": { "max": 0 } } ] },
             { "name": "idle" } ] })");
     const EntityId agent = world.Agent();
     world.Step(30);
-    EXPECT_EQ(world.StateOf(agent).Running, world.Idle)
-        << "a misspelled input read as 0 and passed: " << world.Agents->Describe(agent);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'egaer'"), 1u);
+    EXPECT_FALSE(world.StateOf(agent).Running.IsValid()) << world.Agents->Describe(agent);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'test.egaer'"), 1u);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'act'"), 1u) << "the error does not name the option";
 }
 
 TEST(DecisionContent, AnOptionWhoseClaimIsNoTagIsRuledOutAndReported)
 {
     DecisionAgentWorld world;
     world.Entities.AddResource<ClaimBoard>();
-    world.Profile.Options[0].Claim = { .Tag = "test.claim.atc", .Count = 1 };
+    world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.atc", .Count = 1 };
     const EntityId agent = world.Agent();
     world.Step(30);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle)
@@ -155,7 +154,7 @@ TEST(DecisionContent, AHostileThatIsNoTagIsReported)
 TEST(DecisionContent, APlanForNoOptionOfTheTableIsReported)
 {
     DecisionAgentWorld world;
-    world.Profile.Options.push_back(DecisionOptionPlan{ .Option = "atc", .Ability = std::string(kActAbility) });
+    world.Profile.Options.push_back(DecisionOptionPlan{ .Option = "atc", .Action = { .Ability = std::string(kActAbility) } });
     (void)world.Agent();
     world.Step(30);
     EXPECT_EQ(world.Log.Count(LogLevel::Error, "'atc'"), 1u);
@@ -173,8 +172,8 @@ TEST(DecisionContent, APlaceSlotNothingFillsIsReportedOnce)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
-        "slots": [{ "name": "self" }, { "name": "alleis", "required": false }],
-        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
+        "slots": [{ "name": "alleis", "required": false }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "querier" } }],
         "selection": { "mode": "best" } })");
     (void)world.Agent();
     world.Step(120);
@@ -186,8 +185,7 @@ TEST(DecisionContent, APlaceThatDoesNotLoadIsReportedOnceUntilItsFileChanges)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
-        "slots": [{ "name": "self" }],
-        "generators": [{ "generator": "candidates.generator.piontz", "arguments": { "slot": "self" } }],
+        "generators": [{ "generator": "candidates.generator.piontz", "arguments": { "slot": "querier" } }],
         "selection": { "mode": "best" } })");
     const EntityId agent = world.Agent();
     world.Step(240);
@@ -204,27 +202,11 @@ TEST(DecisionContent, APlaceThatIsAnotherTypeOfFileIsReportedOnce)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced();
-    world.Profile.Options[0].Position = std::string(kDecisionTablePath);
+    world.Profile.Options[0].Action.Position = std::string(kDecisionTablePath);
     const EntityId agent = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);
     EXPECT_EQ(world.Log.Count(LogLevel::Error, "Decision place '" + std::string(kDecisionTablePath)), 1u);
-}
-
-TEST(DecisionContent, APlaceWithMoreSlotsThanAnAgentFillsIsReported)
-{
-    std::string slots = R"({ "name": "self" })";
-    for (int i = 0; i < 16; ++i)
-        slots += std::format(R"(, {{ "name": "extra_{}" }})", i);
-    DecisionAgentWorld world;
-    world.ActWherePlaced(R"({ "slots": [)" + slots + R"(],
-        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
-        "selection": { "mode": "best" } })");
-    for (int i = 0; i < 16; ++i)
-        world.Agents->RegisterSlot(std::format("extra_{}", i), [](const DecisionSlotQuery&) { return std::nullopt; });
-    (void)world.Agent();
-    world.Step(30);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "17 slots to fill"), 1u);
 }
 
 TEST(DecisionContent, ATableThatDoesNotLoadIsReportedOnce)
@@ -239,8 +221,7 @@ TEST(DecisionContent, APlaceThatAsksForMoreThanAPlaceRunHoldsIsReportedOnce)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
-        "slots": [{ "name": "self" }],
-        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "querier" } }],
         "limits": { "candidates": 257 },
         "selection": { "mode": "best" } })");
     const EntityId agent = world.Agent();
@@ -253,8 +234,7 @@ TEST(DecisionContent, APlaceThatAsksForAllAPlaceRunHoldsRuns)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
-        "slots": [{ "name": "self" }],
-        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "querier" } }],
         "limits": { "candidates": 256 },
         "selection": { "mode": "best" } })");
     const EntityId agent = world.Agent();

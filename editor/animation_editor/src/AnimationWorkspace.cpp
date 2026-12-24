@@ -41,6 +41,7 @@
 #include "project/Project.h"
 #include "prompts/DocumentPrompts.h"
 #include "render/RenderFeatureDetach.h"
+#include "viewport/PixelProjection.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <anim/AnimationClip.h>
@@ -801,11 +802,11 @@ void AnimationWorkspace::ShowStage()
     if (ShowJoints)
     {
         AppendSkeletonStrokes(Workspace->Audition.Session.Skeleton(), model, strokes);
-        Joints = ProjectAnimationJoints(model, Viewport->ViewCamera(width / height).ViewProjection, width, height);
+        Joints = ProjectAnimationJoints(model, PixelProjection(Viewport->ViewCamera(width / height), ContentRect));
         for (const AnimationJointMarker& joint : Joints)
         {
             const bool picked = Workspace->Rig.Navigation.Joint == static_cast<int>(joint.Joint);
-            dots.push_back({ .Centre = ContentRect.Position + Vec2d(joint.X, joint.Y),
+            dots.push_back({ .Centre = joint.Pixel,
                              .Radius = picked ? kPickedJointRadius : kJointRadius,
                              .Selected = picked });
         }
@@ -865,8 +866,7 @@ void AnimationWorkspace::ReleasePad(bool keep)
 
 void AnimationWorkspace::PickJointAt(Vec2d windowPoint)
 {
-    const Vec2d at = windowPoint - ContentRect.Position;
-    const std::optional<std::uint32_t> hit = PickAnimationJoint(Joints, at.X, at.Y, kPickRadius);
+    const std::optional<std::uint32_t> hit = PickAnimationJoint(Joints, windowPoint, kPickRadius);
     Workspace->Rig.Navigation.Joint = hit ? static_cast<int>(*hit) : -1;
 }
 

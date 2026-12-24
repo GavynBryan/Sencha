@@ -466,7 +466,7 @@ TEST(DataDefinitionComposition, AnItemsEquipFieldsComposeOverItsBase)
     EXPECT_FLOAT_EQ(item->EquipEffects[0].Scale, 2.0f);
     ASSERT_EQ(item->GrantParameters.size(), 1u);
     EXPECT_EQ(item->GrantParameters[0].Parameters,
-              (std::vector<AbilityGrantParameter>{ { .Key = "power", .Value = 25.0 } }));
+              (std::vector<AuthoredParameterValue>{ { .Key = "power", .Value = 25.0 } }));
 }
 
 TEST(DataDefinitionComposition, ADerivedItemPatchesOnePropertyByKey)
