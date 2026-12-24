@@ -18,6 +18,7 @@
 #include <core/console/ConsoleService.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/ClearResources.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <graphics/vulkan/GraphicsServices.h>
@@ -226,17 +227,7 @@ void RuntimeContent::Disconnect(World& world)
     // every reference must drop before the stack goes away. A lease that
     // outlives its owner calls through a destroyed vtable when the world tears
     // down, which aborts on the way out rather than at the point of the mistake.
-    if (MovementProfileBindingCache* bindings =
-            world.TryGetResource<MovementProfileBindingCache>())
-    {
-        bindings->Clear();
-    }
-    if (InputBindingCache* bindings = world.TryGetResource<InputBindingCache>())
-    {
-        bindings->Clear();
-    }
-    if (ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>())
-        particles->Clear();
+    ClearResources<MovementProfileBindingCache, InputBindingCache, ParticleRuntime>(world);
     ReleaseContentVocabulary(world);
 
     // The prefab spawner holds a scene reference per resident prefab for the
