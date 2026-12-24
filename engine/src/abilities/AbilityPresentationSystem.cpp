@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cassert>
 #include <array>
+#include <span>
+#include <vector>
 
 namespace
 {
@@ -195,13 +197,59 @@ private:
                            && !definition->Phases[record.Phase].Present.empty();
         const std::uint8_t wanted = presents ? record.Phase : kAbilityNotSustained;
         if (shown.SustainedPhase == wanted)
+        {
+            Update(actor, shown, definition, wanted, occurrence);
             return;
+        }
         if (shown.SustainedPhase != kAbilityNotSustained && definition != nullptr
             && shown.SustainedPhase < definition->Phases.size())
             Unsustain(actor, shown.Activation, definition->Phases[shown.SustainedPhase]);
         if (presents)
             Sustain(actor, shown.Activation, definition->Phases[record.Phase], occurrence);
         shown.SustainedPhase = wanted;
+        Hold(shown, occurrence);
+    }
+
+    static bool Holds(const AbilityPresentationState::Shown& shown, const CueOccurrence& occurrence)
+    {
+        return shown.HeldTarget == occurrence.Target && shown.HeldPoint == occurrence.Point
+            && shown.HeldNormal == occurrence.Normal && shown.HeldSeed == occurrence.Seed;
+    }
+
+    static void Hold(AbilityPresentationState::Shown& shown, const CueOccurrence& occurrence)
+    {
+        shown.HeldTarget = occurrence.Target;
+        shown.HeldPoint = occurrence.Point;
+        shown.HeldNormal = occurrence.Normal;
+        shown.HeldSeed = occurrence.Seed;
+    }
+
+    // Gives each lease held for the `sustained` phase that updates the arguments it now reads, where they differ
+    // from those it last had.
+    void Update(EntityId actor, AbilityPresentationState::Shown& shown, const AbilityDefinition* definition,
+                std::uint8_t sustained, const CueOccurrence& occurrence)
+    {
+        if (sustained == kAbilityNotSustained || Holds(shown, occurrence))
+            return;
+        const AbilityPhase& phase = definition->Phases[sustained];
+        const CueOccurrence held{ .Actor = actor, .Target = shown.HeldTarget, .Point = shown.HeldPoint,
+                                  .Normal = shown.HeldNormal, .Seed = shown.HeldSeed, .Count = 1 };
+        for (std::size_t present = 0; present < phase.Present.size(); ++present)
+            if (const CuePresentationLibrary::Presentation* presentation = Library.Find(phase.Present[present]))
+                for (std::size_t binding = 0; binding < SustainedCount(*presentation); ++binding)
+                {
+                    const CompiledVerbBinding& bound = presentation->Sustain[binding];
+                    const VerbDefinition* lease = Verbs.Registry().Get(bound.Verb);
+                    if (lease == nullptr || !lease->Updates)
+                        continue;
+                    const std::span<const AuthoredValue> before = Cues.InputsOf(bound, held);
+                    Before.assign(before.begin(), before.end());
+                    const std::span<const AuthoredValue> now = Cues.InputsOf(bound, occurrence);
+                    if (!std::ranges::equal(Before, now))
+                        (void)Verbs.UpdateLease(bound, now, OwnerOf(actor, shown.Activation, present, binding),
+                                                Cues.Source(actor));
+                }
+        Hold(shown, occurrence);
     }
 
     World& Entities;
@@ -210,6 +258,7 @@ private:
     const AbilityRegistry& Abilities;
     CuePresenter Cues;
     std::uint64_t Tick;
+    std::vector<AuthoredValue> Before;
 };
 } // namespace
 

@@ -9,6 +9,23 @@
 #include <cassert>
 #include <utility>
 
+namespace
+{
+// Whether `step` takes or keeps a hold.
+bool Holds(LeaseStep step)
+{
+    return step == LeaseStep::Acquire || step == LeaseStep::Update;
+}
+
+// Whether `step` is one `definition` takes: an instant verb none, a lease a hold, and an update only if it declares one.
+bool StepFits(const VerbDefinition& definition, LeaseStep step)
+{
+    if (step == LeaseStep::Update && !definition.Updates)
+        return false;
+    return (definition.Kind == VerbKind::Lease) == Holds(step);
+}
+} // namespace
+
 const char* VerbAdmissionName(VerbAdmission admission)
 {
     switch (admission)
@@ -184,6 +201,14 @@ VerbInvocationResult VerbDispatcher::AcquireLease(const CompiledVerbBinding& bin
     return Dispatch(binding, inputs, source, owner, LeaseStep::Acquire, nullptr);
 }
 
+VerbInvocationResult VerbDispatcher::UpdateLease(const CompiledVerbBinding& binding,
+                                                 std::span<const AuthoredValue> inputs,
+                                                 const LeaseOwner& owner,
+                                                 const VerbInvocationSource& source)
+{
+    return Dispatch(binding, inputs, source, owner, LeaseStep::Update, nullptr);
+}
+
 VerbAdmission VerbDispatcher::ReleaseLease(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source)
 {
     VerbInvocation invocation = Begin(lease, source);
@@ -300,9 +325,9 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         return reject(VerbAdmission::StaleBinding);
 
     const VerbDefinition& definition = *Verbs.Get(binding.Verb);
-    if ((definition.Kind == VerbKind::Lease) != (step == LeaseStep::Acquire))
+    if (!StepFits(definition, step))
         return reject(VerbAdmission::KindMismatch);
-    if (step == LeaseStep::Acquire && !owner.IsSet())
+    if (Holds(step) && !owner.IsSet())
         return reject(VerbAdmission::InvalidArguments);
     if (source.Scope == AuthoredScope::Cosmetic && definition.Scope != AuthoredScope::Cosmetic)
         return reject(VerbAdmission::ScopeMismatch);

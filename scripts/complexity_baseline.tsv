@@ -375,7 +375,6 @@
 21	engine/src/authored/VerbBindingData.cpp	CompileVerbBindings
 19	engine/src/authored/VerbBindingData.cpp	ParseVerbBindingArgument
 31	engine/src/authored/VerbDispatcher.cpp	VerbDispatcher::Dispatch
-16	engine/src/authored/VerbRegistry.cpp	VerbCatalogTraits::Validate
 17	engine/src/core/assets/AssetKindRegistry.cpp	AssetKindRegistry::Register
 23	engine/src/core/composition/Composition.cpp	CompositionLogicalPath
 27	engine/src/core/config/AudioConfig.cpp	DeserializeAudioConfig

@@ -3,6 +3,8 @@
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityId.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/EntityId.h>
+#include <math/Vec.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -31,6 +33,12 @@ struct SENCHA_COMPONENT("sencha.ability_presentation_state") AbilityPresentation
         AbilityId Ability;
         std::uint32_t Pulses = 0;
         std::uint8_t SustainedPhase = kAbilityNotSustained;
+        // What the sustained presentation was last given of the record, so one
+        // that updates is told only when what it reads changes.
+        EntityId HeldTarget;
+        Vec3d HeldPoint = Vec3d::Zero();
+        Vec3d HeldNormal = Vec3d::Zero();
+        std::int64_t HeldSeed = 0;
     };
 
     Shown Records[kAbilitySlotCapacity] = {};

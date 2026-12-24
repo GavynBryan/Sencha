@@ -68,6 +68,9 @@ enum class LeaseStep : std::uint8_t
     Release,
     // Accepted while the owner's hold goes on; sent only to a lease that Completes.
     Probe,
+    // New arguments for what the owner holds, in place of letting go and taking it
+    // again; sent only to a lease that Updates.
+    Update,
 };
 
 [[nodiscard]] const char* VerbAdmissionName(VerbAdmission admission);

@@ -4280,4 +4280,8 @@ its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an 
 `ContactLineRoot` now answers with. A scene that named "Contact Line Span" names "Span", and a map cooked with one is
 cooked again.
 
+**A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
+contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `AbilityPresentationSystem` updates a held lease that
+declares it whenever the arguments it reads change. `AbilityPresentationState::Shown` keeps what it last gave.
+
 No save or wire format changes.

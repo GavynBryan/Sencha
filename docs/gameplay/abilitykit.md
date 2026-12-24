@@ -664,7 +664,12 @@ Three channels carry what happened, all in replicated state:
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
   automatic weapon costs no log entries.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
-  that phase is live, and released when it ends or the record goes.
+  that phase is live, and released when it ends or the record goes. A held lease
+  that declares an update step (`SENCHA_UPDATES`) is given new arguments whenever
+  what its binding reads of the record -- its last hit, its pulse -- comes out
+  different from what it was last given, so a beam's end follows the hit without
+  starting again. A lease that declares none, such as `vfx.attach`, keeps the
+  arguments it was acquired with until the phase changes.
 
 `AbilityPresentationSystem` runs only where something presents (`AbilityHost::
 Presents`, set when the engine renders). It keeps a machine-local

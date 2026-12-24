@@ -99,6 +99,9 @@ struct VerbDefinition
     // A lease whose hold can finish while still held, as a timed burst does; only
     // such a lease's provider is asked (LeaseStep::Probe) whether a hold goes on.
     bool Completes = false;
+    // A lease whose hold takes new arguments in place (LeaseStep::Update), so what
+    // it shows goes on rather than starting again.
+    bool Updates = false;
 
     // The reasons it may refuse with. Part of the contract, by code and name.
     std::vector<VerbRefusalReason> Refusals;
@@ -119,7 +122,8 @@ struct VerbCatalogTraits
     static bool ContractsMatch(const VerbDefinition& left, const VerbDefinition& right)
     {
         return left.Kind == right.Kind && left.Scope == right.Scope && left.Prediction == right.Prediction
-            && left.Completes == right.Completes && AuthoredContractsMatch(left.Arguments, right.Arguments)
+            && left.Completes == right.Completes
+            && left.Updates == right.Updates && AuthoredContractsMatch(left.Arguments, right.Arguments)
             && RefusalsMatch(left.Refusals, right.Refusals) && ResultsMatch(left.Result, right.Result);
     }
 

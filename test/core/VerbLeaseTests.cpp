@@ -20,6 +20,7 @@ struct Declared
     AuthoredScope Scope = AuthoredScope::Gameplay;
     AuthoredPrediction Prediction = AuthoredPrediction::AuthorityOnly;
     bool Completes = false;
+    bool Updates = false;
 };
 
 bool Declare(VerbRegistry& registry, const Declared& declared)
@@ -30,6 +31,7 @@ bool Declare(VerbRegistry& registry, const Declared& declared)
     definition.Scope = declared.Scope;
     definition.Prediction = declared.Prediction;
     definition.Completes = declared.Completes;
+    definition.Updates = declared.Updates;
     VerbRegistrationScope scope(registry, "test");
     (void)scope.Declare(std::move(definition));
     return scope.Commit();
@@ -217,4 +219,31 @@ TEST_F(VerbLeaseTest, OnlyALeaseThatCompletesIsAskedWhetherAHoldGoesOn)
 TEST_F(VerbLeaseTest, OnlyALeaseCompletes)
 {
     EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Completes = true }));
+}
+
+TEST_F(VerbLeaseTest, OnlyALeaseThatUpdatesIsGivenNewArgumentsForAHold)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.hold", .Kind = VerbKind::Lease }));
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.beam", .Kind = VerbKind::Lease, .Updates = true }));
+    VerbDispatcher dispatcher(Verbs);
+    RecordingOperation held;
+    RecordingOperation beam;
+    const VerbBindingToken heldToken = dispatcher.Bind(Verbs.Find("test.hold"), held);
+    const VerbBindingToken beamToken = dispatcher.Bind(Verbs.Find("test.beam"), beam);
+
+    EXPECT_EQ(dispatcher.UpdateLease(Compile("test.hold"), {}, Holder).Status, VerbAdmission::KindMismatch);
+    EXPECT_TRUE(held.Calls.empty()) << "a lease that declares no update is never sent one";
+
+    EXPECT_TRUE(dispatcher.AcquireLease(Compile("test.beam"), {}, Holder).Accepted());
+    EXPECT_TRUE(dispatcher.UpdateLease(Compile("test.beam"), {}, Holder).Accepted());
+    EXPECT_EQ(dispatcher.UpdateLease(Compile("test.beam"), {}, LeaseOwner{}).Status, VerbAdmission::InvalidArguments);
+    ASSERT_EQ(beam.Calls.size(), 2u);
+    EXPECT_EQ(beam.Calls[1].Step, LeaseStep::Update);
+    EXPECT_EQ(beam.Calls[1].Owner, Holder);
+    EXPECT_TRUE(beam.Calls[1].HadArguments);
+}
+
+TEST_F(VerbLeaseTest, OnlyALeaseUpdates)
+{
+    EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Updates = true }));
 }

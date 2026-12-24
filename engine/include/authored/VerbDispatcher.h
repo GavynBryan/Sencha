@@ -105,6 +105,13 @@ public:
                                                     const LeaseOwner& owner,
                                                     const VerbInvocationSource& source = {});
 
+    // New arguments for what `owner` holds through the lease behind `binding`, with
+    // AcquireLease's checks. KindMismatch for a lease that does not Update.
+    [[nodiscard]] VerbInvocationResult UpdateLease(const CompiledVerbBinding& binding,
+                                                   std::span<const AuthoredValue> inputs,
+                                                   const LeaseOwner& owner,
+                                                   const VerbInvocationSource& source = {});
+
     // Ends whatever `owner` holds through `lease`. Unavailable once the lease has no
     // implementation: its provider ends holds whose owner's entity is gone, and an
     // unbound provider holds nothing.
