@@ -182,6 +182,7 @@ void EditorDocument::SetAssetEnvironment(RuntimeAssets& assets)
     Catalog = &assets.Registry;
     Meshes = assets.StaticMeshes.get();
     Materials = &assets.Materials;
+    Textures = assets.Textures.get();
     Projection.SetAssets(Assets);
 
     // Without the stores an authored handle would not hold its asset: the load

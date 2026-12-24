@@ -5,6 +5,7 @@
 #include "ViewGestureFixture.h"
 
 #include "authoring/ComponentPropertySource.h"
+#include "document/DecalAuthoring.h"
 #include "document/DecalComponent.h"
 #include "document/DecalPlacement.h"
 #include "overlay/PlacementMarks.h"
@@ -440,6 +441,14 @@ TEST_F(DecalPlacingTest, ADropPassesThroughAHiddenOrALockedWall)
     EXPECT_FALSE(Commands.CanUndo());
     Scene().SetEntityLocked(wall, false);
     EXPECT_TRUE(Drop(kOnWall));
+}
+
+TEST(DecalSizeFor, KeepsThePicturesProportionsWithItsLongerSideAMetre)
+{
+    EXPECT_EQ(DecalSizeFor({ .Width = 1024, .Height = 512 }), Vec2d(1.0f, 0.5f));
+    EXPECT_EQ(DecalSizeFor({ .Width = 128, .Height = 512 }), Vec2d(0.25f, 1.0f));
+    EXPECT_EQ(DecalSizeFor({ .Width = 64, .Height = 64 }), Vec2d(1.0f, 1.0f));
+    EXPECT_EQ(DecalSizeFor({}), Vec2d(1.0f, 1.0f)) << "its pixels are not known";
 }
 
 TEST_F(DecalPlacingTest, AnyOtherDroppedMaterialCoversTheFace)

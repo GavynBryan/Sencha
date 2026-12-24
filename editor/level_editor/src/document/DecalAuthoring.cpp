@@ -6,8 +6,10 @@
 #include "project/MaterialLibrary.h"
 
 #include <assets/runtime/AssetSystem.h>
+#include <assets/texture/TextureCache.h>
 #include <render/MaterialCache.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <format>
@@ -17,6 +19,19 @@ namespace
 MaterialHandle MaterialOf(const AssetLease& lease)
 {
     return MaterialHandle::FromToken(lease.OpaqueToken());
+}
+
+RenderExtent PictureOf(const EditorDocument& document, MaterialHandle handle)
+{
+    const MaterialCache* materials = document.GetMaterials();
+    const Material* material = materials != nullptr ? materials->Get(handle) : nullptr;
+    const TextureCache* textures = document.GetTextures();
+    if (material == nullptr || textures == nullptr)
+        return {};
+    for (const TextureCacheHandle& held : materials->TexturesHeldBy(handle))
+        if (textures->GetBindlessIndex(held.GetToken()).Value == material->BaseColorTextureIndex)
+            return textures->GetExtent(held.GetToken());
+    return {};
 }
 } // namespace
 
@@ -41,10 +56,18 @@ std::string WhyNotADecal(const std::string& path, EntityId landedOn, const Edito
     return std::format("{} is not a decal material; pick one whose alpha mode is Decal", MaterialLeafName(path));
 }
 
+Vec2d DecalSizeFor(RenderExtent picture)
+{
+    if (picture.IsEmpty())
+        return Decal{}.Size;
+    const Vec2d pixels(static_cast<float>(picture.Width), static_cast<float>(picture.Height));
+    return pixels / std::max(pixels.X, pixels.Y);
+}
+
 Decal NewDecalAt(const EditorDocument& document, EntityId parent, MaterialHandle material, const Transform3f& toWorld,
                  std::span<const DecalPlacement> others)
 {
-    Decal decal{ .Material = material };
+    Decal decal{ .Material = material, .Size = DecalSizeFor(PictureOf(document, material)) };
     decal.Order = OrderAbove(DecalHungFrom(document, parent, decal, toWorld), others);
     return decal;
 }
