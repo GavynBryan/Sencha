@@ -334,7 +334,7 @@ Blended surfaces write no depth, so a particle does not fade where it meets a fl
 |---|---|---|
 | Drawn particles per frame (quads and ribbon joints, a ribbon's head counting as one), every view together | `render.particles.max_instances`, 65536 (2 MiB); the main view fills first, then each linked view takes what is left and counts what it left out in `particles_dropped_from_linked_views_count` | the farthest emitters' particles are left out first; a boundary emitter keeps its last records in storage order, or its nearest when it sorts; a boundary ribbon keeps its newest joints, head included, as one strip |
 | Instance upload | `ScratchTag::ParticleInstances`, in the frame scratch's `Optional` pool (no floor), one record more than the stream | a partial grant: the instances that do not fit are dropped from the front of the stream, which is the farthest; a ribbon cut there starts at its first kept joint |
-| View block | `ScratchTag::ParticleViewUniforms`, `Optional` pool, 7680 bytes for each view that draws a quad | none of the view's quads and ribbons draw |
+| View block | `ScratchTag::ParticleViewUniforms`, `Optional` pool, 8064 bytes for each view that draws a quad | none of the view's quads and ribbons draw |
 | Drawn mesh particles per frame | `render.particles.max_mesh_instances`, 16384 (512 KiB) | the farthest mesh emitters' particles are left out first, a boundary emitter keeping its last; counted in `ParticleRenderFrame::MeshParticlesOverBudget` |
 | Mesh instance upload | `ScratchTag::ParticleMeshInstances`, `Optional` pool | a partial grant drops from the front of the mesh stream, the farthest |
 | A mesh not resident | — | its particles are not drawn and are counted in `MeshParticlesUnresolved` |

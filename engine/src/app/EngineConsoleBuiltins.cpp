@@ -252,6 +252,10 @@ namespace EngineConsoleBuiltins
                              "Share of the screen an aperture seen through a link must cover, clipped to the view "
                              "it is seen in, to ask for a view; below it, the flat surface.",
                              0.0, 1.0);
+        registerRenderDouble("render.reflections.faces_per_frame", 1.0,
+                             "Faces drawn per frame of the pictures that surfaces in a reflection volume show; a room's "
+                             "picture has six. 0 takes no new pictures.",
+                             0.0, static_cast<double>(kReflectionCubeFaces));
         registerRenderDouble("render.light_images.max", static_cast<double>(kMaxLightImages),
                              "Lights carried through links drawn per view. Past it the ones lighting least of the "
                              "screen are dropped and counted.",
@@ -827,6 +831,19 @@ namespace EngineConsoleBuiltins
                 return result;
             },
         });
+        registry.RegisterCommand({
+            .Name = "render.reflections.invalidate",
+            .Owner = "engine",
+            .Usage = "render.reflections.invalidate",
+            .Help = "Picture every room again for the surfaces that reflect it.",
+            .Callback = [&pipeline](ConsoleExecutionContext&,
+                                    std::span<const std::string>) {
+                pipeline.InvalidateReflections();
+                ConsoleResult result;
+                result.Info("reflections invalidated");
+                return result;
+            },
+        });
     }
 
     void RegisterProfilingCVars(ConsoleRegistry& registry,
@@ -860,13 +877,14 @@ namespace EngineConsoleBuiltins
             .Help = "Development forward view: none, world_normals, normal_map, "
                     "normal_delta, diffuse, specular, emission, roughness, "
                     "light_complexity, shadow, shadow_raw, overdraw, "
-                    "baked_direct, lightmap_texels, or baked_ao.",
+                    "baked_direct, lightmap_texels, baked_ao, or reflections.",
             .Source = { "renderer defaults" },
             .EnumValues = {
                 "none", "world_normals", "normal_map", "normal_delta",
                 "diffuse", "specular", "emission", "roughness",
                 "light_complexity", "shadow", "shadow_raw", "overdraw",
                 "baked_direct", "lightmap_texels", "baked_ao",
+                "reflections",
             },
         });
 #endif

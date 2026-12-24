@@ -56,6 +56,29 @@ struct StandInRetrySystem
     AsyncTaskQueue& Tasks;
 };
 
+// A reload changes how things look in place, which the pictures of rooms cannot tell.
+struct ReflectionReloadSystem
+{
+    ReflectionReloadSystem(const AssetSystem& assets, DefaultRenderPipeline& pipeline)
+        : Assets(assets)
+        , Pipeline(pipeline)
+        , SeenReloads(assets.ReloadCount())
+    {
+    }
+
+    void FrameUpdate(FrameUpdateContext&)
+    {
+        if (Assets.ReloadCount() == SeenReloads)
+            return;
+        SeenReloads = Assets.ReloadCount();
+        Pipeline.InvalidateReflections();
+    }
+
+    const AssetSystem& Assets;
+    DefaultRenderPipeline& Pipeline;
+    std::uint64_t SeenReloads = 0;
+};
+
 #ifdef SENCHA_ENABLE_COOK
 // Polls the watched sources; a changed one stages an in-place swap that
 // commits at the async drain. The poll throttles itself.
@@ -212,6 +235,8 @@ void RuntimeContent::Publish(World& world)
 void RuntimeContent::RegisterSystems(EngineSchedule& schedule)
 {
     schedule.Register<StandInRetrySystem>(*this, Host.Tasks());
+    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr)
+        schedule.Register<ReflectionReloadSystem>(Assets().Assets, *pipeline);
 #ifdef SENCHA_ENABLE_COOK
     schedule.Register<HotReloadPollSystem>(*this);
     schedule.Register<ContentVocabularyRefreshSystem>(*this, Log);

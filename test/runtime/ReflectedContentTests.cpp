@@ -71,6 +71,7 @@ TEST(ReflectedContent, ChangesWithAnythingThePictureShows)
         { "baked light off", [](Room& room) { room.Settings.BakedDirectEnabled = false; } },
         { "baked occlusion off", [](Room& room) { room.Settings.BakedAoEnabled = false; } },
         { "sky off", [](Room& room) { room.Settings.SkyEnabled = false; } },
+        { "probes arrived", [](Room& room) { room.Settings.AddProbeVolume(GpuProbeVolume{}); } },
         { "zone arrived", [](Room& room) { room.Zones.push_back(kNextDoor); } },
         { "zone grew", [](Room& room) { room.Zones.front().Bounds.Max.Y += 1.0f; } },
         { "zone left", [](Room& room) { room.Zones.clear(); } },

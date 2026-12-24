@@ -1,0 +1,19 @@
+// The pictures of rooms that reflection volumes show. Requires mesh_view.glsli.
+layout(set = 2, binding = 3) uniform samplerCubeArray ReflectionCubes;
+
+// Of frame.ReflectionVolumes, the one that counts at a point, or frame.ReflectionVolumeCount for none.
+uint ReflectionVolumeAt(vec3 worldPos)
+{
+    uint covering = 0u;
+    for (; covering < frame.ReflectionVolumeCount; ++covering)
+        if (all(greaterThanEqual(worldPos, frame.ReflectionVolumes[covering].BoxMinSlot.xyz))
+            && all(lessThanEqual(worldPos, frame.ReflectionVolumes[covering].BoxMaxWeight.xyz)))
+            break;
+    return covering;
+}
+
+// What the volume's picture shows of a world point in the room.
+vec3 SampleReflectionToward(GpuReflectionVolume volume, vec3 worldPos)
+{
+    return textureLod(ReflectionCubes, vec4(worldPos - volume.CapturePoint.xyz, volume.BoxMinSlot.w), 0.0).rgb;
+}

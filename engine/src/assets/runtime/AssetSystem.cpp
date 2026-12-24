@@ -318,6 +318,7 @@ bool AssetSystem::Reload(AssetStaging&& staged)
         return false;
     }
     ClearFailure(path, type);
+    ++Reloads;
     return true;
 }
 

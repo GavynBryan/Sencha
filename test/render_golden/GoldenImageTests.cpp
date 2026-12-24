@@ -137,8 +137,8 @@ struct GoldenScene
     return std::filesystem::exists(cooked);
 }
 
-// Renders `scene` and writes the capture to `output`. False when the run did
-// not produce a file, which is a failed render rather than a changed image.
+// Renders `scene` and writes the capture to `output`. False when the run crashed, on
+// the way out included, or left no file: a failed render rather than a changed image.
 [[nodiscard]] bool RenderScene(const GoldenScene& scene, const std::filesystem::path& output)
 {
     std::error_code ignored;
@@ -157,8 +157,7 @@ struct GoldenScene
         + " +set app.exit_after_frames " + std::to_string(kRunFrames)
         + " " + scene.ExtraArgs
         + " >/dev/null 2>&1";
-    std::system(command.c_str());
-    return std::filesystem::exists(output);
+    return std::system(command.c_str()) == 0 && std::filesystem::exists(output);
 }
 
 struct Comparison
@@ -231,7 +230,7 @@ void CheckScene(const GoldenScene& scene)
     ASSERT_TRUE(CookScene(scene))
         << "the level did not cook, so nothing below this describes the renderer";
     ASSERT_TRUE(RenderScene(scene, actual))
-        << "the run produced no capture at all, so the renderer failed rather than changed";
+        << "the run crashed or left no capture, so the renderer failed rather than changed";
 
     const std::optional<Image> actualImage = LoadImageFromFile(actual.string());
     ASSERT_TRUE(actualImage.has_value()) << "could not decode the capture at " << actual;
@@ -401,6 +400,16 @@ TEST(GoldenImage, AFluidSurfaceMirrorsItsDepthsFromBelow)
 {
     CheckScene({ .Name = "fluid_surface_below", .Map = "levels/golden_fluid",
                  .ExtraArgs = "+set render_host.camera.pose -1.5,-3,-10.3,-25,30" });
+}
+
+// Every surface shows what the room's picture holds of it. The signs are off centre, so a face that is mirrored,
+// turned or in another's place puts one elsewhere; between them the two views see all six faces.
+TEST(GoldenImage, APictureOfARoomLinesUpWithTheRoom)
+{
+    CheckScene({ .Name = "reflection_picture_up", .Map = "levels/golden_reflections",
+                 .ExtraArgs = "+set render.debug.view reflections +set render_host.camera.pose -3.5,-1.2,-3,-135,20" });
+    CheckScene({ .Name = "reflection_picture_down", .Map = "levels/golden_reflections",
+                 .ExtraArgs = "+set render.debug.view reflections +set render_host.camera.pose 3.5,1.2,3,45,-20" });
 }
 
 // The scanlines and the bent edges cross the authored UI as they cross the scene.

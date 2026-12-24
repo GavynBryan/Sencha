@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <initializer_list>
+#include <numeric>
 #include <span>
 #include <vector>
 
@@ -292,6 +293,26 @@ TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
     frame.Decide(room, { .Essential = Need(kBlock, 0, 0) }, views);
     EXPECT_EQ(frame.AdmissionOf(0), LinkedViewAdmission::Dropped);
     EXPECT_EQ(frame.Frame.Views()[0].Outcome, LinkedViewOutcome::NoScratch);
+}
+
+TEST(ViewScratch, ViewsBesideTheMainViewFitWholeOrNotAtAll)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    std::array<RenderViewFrame, 2> faces;
+    faces[1].Queue.Add(ItemOfPass(ShaderPassId::ForwardDecal));
+    const LinkedViewScratchNeeds main{ .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 100) };
+
+    ScratchNeed all = CombinedNeed(main.Essential, main.Optional);
+    for (const RenderViewFrame& face : faces)
+    {
+        const LinkedViewScratchNeeds needs = ScratchNeedsOf(face, 0, uniformAlignment);
+        all = CombinedNeed(all, CombinedNeed(needs.Essential, needs.Optional));
+    }
+    ScratchRoom room;
+    room.SharedLeft = std::accumulate(all.begin(), all.end(), std::uint64_t{ 0 });
+    EXPECT_TRUE(FitsBesideMainView(room, main, faces, uniformAlignment));
+    --room.SharedLeft;
+    EXPECT_FALSE(FitsBesideMainView(room, main, faces, uniformAlignment));
 }
 
 // The floor is a number of views: growing the view block without raising it would take a

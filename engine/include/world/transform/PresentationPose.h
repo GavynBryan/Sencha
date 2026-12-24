@@ -35,6 +35,9 @@ struct PresentationSample
 // Whether the two poses of `entity` differ this frame.
 [[nodiscard]] bool IsDrawnLeaning(const World& world, EntityId entity);
 
+// Whether nothing moves `entity`: neither it nor anything it hangs from keeps a history of poses.
+[[nodiscard]] bool StandsStill(const World& world, EntityId entity);
+
 // The top of `entity`'s chain of parents, itself when it has none: what a
 // relocation moves, so the one entity whose side of a link the simulation decides.
 [[nodiscard]] EntityId PresentationRootOf(const World& world, EntityId entity);

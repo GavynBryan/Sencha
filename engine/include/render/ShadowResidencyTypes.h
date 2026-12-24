@@ -77,6 +77,15 @@ struct ShadowResidencyBudgets
     std::uint32_t MinInvalidatedViewsPerFrame = 1;
 };
 
+struct RenderedShadowSlot
+{
+    std::uint32_t Index = 0;
+    // False from a change to the light or its casters until the slot is drawn anew: once it is asked for and the frame has views to spare.
+    bool UpToDate = false;
+
+    bool operator==(const RenderedShadowSlot&) const = default;
+};
+
 struct SpotShadowSlotInfo
 {
     bool Live = false;

@@ -18,6 +18,7 @@
 #include <render/post/PostEffectContributions.h>
 #include <render/MaterialSetCache.h>
 #include <render/ProbeVolumeSet.h>
+#include <render/extract/ReflectionCaptureExtraction.h>
 #include <render/extract/RenderExtractionSystem.h>
 #include <render/extract/RenderViewExtraction.h>
 #include <render/RenderLight.h>
@@ -26,6 +27,7 @@
 #include <render/LinkedViewSelection.h>
 #include <render/RenderViewFrame.h>
 #include <render/RenderViewRecords.h>
+#include <render/ReflectionCaptureFrame.h>
 #include <render/ViewShadowRequests.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
 #include <render/extract/StraddlingMeshes.h>
@@ -105,6 +107,9 @@ public:
     // render.shadow.invalidate console command).
     void InvalidateShadows() { Residency.InvalidateAll(); }
 
+    // Has every room pictured again, after a change its content hash does not cover.
+    void InvalidateReflections() { Reflections.Schedule.InvalidateAll(); }
+
     // Baked irradiance-probe residency. Hosts feed decoded .sprobe payloads
     // in at zone finalize; extraction appends the resident headers each frame.
     [[nodiscard]] ProbeVolumeSet& GetProbeVolumes() { return ProbeVolumes; }
@@ -119,6 +124,9 @@ private:
     void UpdateDecalMarks(World& world, double seconds, CpuScopeTimings* scopes);
     [[nodiscard]] RenderExtractCaches ExtractCachesFor(const World& world) const;
     void ReportLightImageShadows(const LightImageShadowReport& report);
+    // After AssignShadowSlots, whose slots the pictures are lit with.
+    void ExtractReflections(const World& world, const StoragePartitionSet& visible, float seconds);
+    void ReportVolumesWithoutCube(std::uint32_t volumes);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -137,6 +145,8 @@ private:
     OutlineFrame Outlines;
     FluidRippleMap Ripples;
     FluidRippleExtraction RippleExtraction;
+    ReflectionCaptureFrame Reflections;
+    ReflectionCaptureExtraction ReflectionExtraction;
     // The frame's skinned instances and their palettes. Extraction fills it,
     // the Offscreen pose feature poses them, the mesh feature draws them; the
     // shared pointer is the channel between the two features.
@@ -163,6 +173,7 @@ private:
     const RenderInstrumentation* Instrumentation = nullptr;
     JobSystem* Jobs = nullptr;
     RepeatedFailureLog LightCapLog;
+    RepeatedFailureLog VolumesWithoutCubeLog;
     DecalMarkReport MarkReport;
     DecalMarkBuffers MarkBuffers;
     VulkanFrameService* Frames = nullptr;

@@ -25,8 +25,10 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Light images per view | 8 | `kMaxLightImages` | `mesh_view.glsli` `MAX_LIGHT_IMAGES` |
 | Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
 | Reflection volumes with a cube | 8, those nearest the eye; the rest look as with no volume and are counted by `VolumesWithoutSlot` | `kMaxReflectionCubes`, tested by `ReflectionCaptureSchedule.TheNearestEightHaveCubesAndTheRestAreCounted` | |
+| Reflection images | one cube array of 128 x 128 RGBA16F, 6 MiB, a working cube of 0.75 MiB, and one face's colour and depth, held from the first picture taken; none in a game without reflection volumes | `kReflectionCubeExtent`, `kMaxReflectionCubes`; surfaces reflect no room when they cannot be made, logged once | |
+| Faces of a room's picture drawn in a frame | 1, live, 0 to 6 | `render.reflections.faces_per_frame`. Put off, counted in `reflection_faces_put_off_count` and logged at each end, when the main view and the faces do not both fit the frame scratch or a shadow was dropped: `ViewScratch.ViewsBesideTheMainViewFitWholeOrNotAtAll` | |
 | How far a reflection volume's picture sees | 200 m; a zone further off puts no picture out of date | `kReflectionReach`, tested by `ReflectedContent.StaysAsItIsWhenThePictureWould` | |
-| View UBO size | 7680 bytes | `sizeof(MeshViewUniforms)`, asserted | |
+| View UBO size | 8064 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Any push constant block | 128 bytes, Vulkan's guaranteed `maxPushConstantsSize`, and all that many AMD and Intel devices offer | `kGuaranteedPushConstantBytes` (`graphics/vulkan/PushConstantLimit.h`). `ShaderPairPipeline` (under `BufferlessPass`, both particle passes, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediatePipeline`) and `FullscreenPass` refuse a larger block at `Setup`, log an error and draw nothing; a pass that builds its own layout asserts its block against it | every `layout(push_constant)` block |
@@ -95,7 +97,7 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | How far a wave moves a fluid's surface | 0.25 m up or down | `kFluidWaveReach` (`render/EngineMaterialShaders.h`), `WAVE_REACH` in `sencha_fluid_surface.vert.glsl` | held at that | not counted: it is a look | `FluidVolumeCookTest.TheSurfacesBoundsHoldItsWaves` |
 | Pushes on fluids kept | 64, for half a second | `FluidImpulses::kCapacity`, `kKeptSeconds`, fixed | the weakest goes | not counted, as above | `FluidImpulses.PastItsCapacityTheWeakestGoes` |
 | Linked-view surfaces per record | 16 (`kMaxOpeningCuts`) of 64 bytes: 1 KiB in the World pool, whose floor is 401 KiB (400 KiB of instances) | `EngineGraphicsConfig::ScratchWorldFloorBytes` | past the floor surfaces take shared bytes; a record whose surfaces cannot be given scratch, or whose pipeline did not build, draws none and leaves holes | `linked_surfaces_missing_count`; logged once at each end of a run of frames with missing surfaces | `LinkedViewFeatures.SurfacesThatAreNotDrawnAreCountedAndLoggedOnceAtEachEnd`, `LinkedViewScratch.OptionalWorkThatFillsTheSliceLeavesTheSurfacesTheirRoom` |
-| Main view-uniform floor | 64 KiB, eight 7680-byte blocks with their worst padding: each queue of a view takes one for its opaque items and its decals, and one for its blended items | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that does not fit beside the main view sheds its particles and decals, then, if what the main view cannot be drawn without would be unservable, is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
+| Main view-uniform floor | 72 KiB, eight 8064-byte blocks with their worst padding: each queue of a view takes one for its opaque items and its decals, and one for its blended items | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that does not fit beside the main view sheds its particles and decals, then, if what the main view cannot be drawn without would be unservable, is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
 view take what the main view left of `render.particles.max_instances`; the rest
@@ -286,8 +288,8 @@ every per-frame uniform on one that exposes a non-coherent host-visible type.
 ### Undefined image contents are not "whatever, it gets cleared"
 
 A freshly created depth target that is sampled before any view has rendered into
-it reads differently on different drivers. `LightBindings::ParkDepthImage`
-clears the atlas and cube pool to the far plane and parks them in the sampled
+it reads differently on different drivers. `LightBindings::CreateCleared`
+clears the atlas and cube pool to the far plane and leaves them in the sampled
 layout at creation, precisely so a frame with zero shadow views still samples
 defined memory.
 
@@ -373,7 +375,7 @@ under 12 ms. These are the numbers the counters are read against.
 | Probe sampling added fragment cost | <= 0.3 ms full screen (measured 0.04 to 0.06 on a 4060) |
 | Shadow memory | 20 MiB fixed |
 | Probe memory per zone, default density | <= 2 MiB (typical room around 50 KiB) |
-| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 7680 bytes, one block per half of a view's queue that draws |
+| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 8064 bytes, one block per half of a view's queue that draws |
 | Frame scratch slice | 3 MiB by default, with per-consumer floors (`vulkan-backend.md`, Frame scratch) |
 | CPU extraction (meshes + lights + casters) at 5k queue items | <= 1.2 ms |
 | Caster table diff, 3k casters, on-change slots resident | <= 0.10 ms |

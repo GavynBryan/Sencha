@@ -222,7 +222,8 @@ Hiding a section hides the marks on it until it shows again. A change of its mat
 A mark is one to four **pieces**. A piece lies on one section of one thing and has at most 32 vertices and 96 indices
 (`CutIntoPieces`). `EmitMarkPieces` puts a piece in the queue right after the mesh it lies on, with that mesh's place, clip plane and lightmap,
 so a mark goes wherever the mesh is drawn: in a linked view, on both halves of a crate in a portal, cut where the wall is.
-Each piece is culled by its own bounds, and is one draw. It never goes into an outline.
+Each piece is culled by its own bounds, and is one draw. It never goes into an outline. Nor is it in the pictures
+[reflections](reflections.md) are made of, which are taken once and show only what stands still.
 
 Marks draw over every placed decal, a newer one over an older. Opacity scales the alpha of the material, which covers its glow as well.
 
