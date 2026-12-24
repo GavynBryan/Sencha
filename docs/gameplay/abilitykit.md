@@ -421,7 +421,13 @@ what it was: a requested grant is written with `"kind": "request"` and its
 `source` as a persistent id, so `ability.revoke` takes it after a restore as
 before and its activations find their source again. A grant an effect holds
 comes back with its effect; an ability a scene names before anything declared
-it keeps its name.
+it keeps its name. A requested grant whose ability nothing defines and no
+mounted content root has any more, because its asset was deleted after the
+save, is dropped as it loads, with one warning naming the grant, the ability
+and the entity; the entity's other grants load as they were. Every content root
+is mounted before a World loads anything, so the asset registry knows by then
+which assets there are, and an ability declared later still has its asset. An
+authored grant is never dropped: the scene is current content.
 
 A lasting effect may hold grants too: an `effect.definition`'s
 `granted_abilities` lists grant entries in the same form (`key`, `ability` as
