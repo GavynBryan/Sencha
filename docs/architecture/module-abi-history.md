@@ -4048,3 +4048,10 @@ and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAutho
 `DataParameterName`. `CompositionDetail::IsUnder` becomes `DataPathIsUnder`. `CandidatePrepareContext` gains
 `GenerationAttempts`: a grid of more points than that no longer compiles. A score of weight 0, here or in a selection
 table, is left out where it was refused. No save, wire, scene or cooked format changes.
+
+## v224
+
+**A saved grant whose ability was deleted is dropped.** A requested grant (`"kind": "request"`) whose ability nothing
+defines and no mounted content root has is left out when it loads, with a warning; an authored grant is kept as it was.
+`world/identity/PersistableRef.h` gains `EntityNameForLog`, which the physics bindings kept to themselves as `NameForLog`.
+No save, wire, scene or cooked format changes.

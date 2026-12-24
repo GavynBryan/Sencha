@@ -4,9 +4,12 @@
 #include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityRegistry.h>
+#include <assets/runtime/AssetSystem.h>
+#include <core/logging/LoggingProvider.h>
 #include <core/serialization/Archive.h>
 #include <core/serialization/FourCC.h>
 #include <ecs/ComponentTypeId.h>
+#include <world/identity/PersistableRef.h>
 #include <world/serialization/SceneAssetRef.h>
 #include <world/serialization/TypedComponentSerializer.h>
 
@@ -103,6 +106,19 @@ namespace
         archive.End();
     }
 
+    // A grant names its kind only when it was requested; anything else written there is invalid.
+    AbilityGrantKind ReadKind(IReadArchive& archive)
+    {
+        if (!archive.HasField(kKind))
+            return AbilityGrantKind::Authored;
+        std::string text;
+        archive.Field(kKind, text);
+        if (text == kRequested)
+            return AbilityGrantKind::Request;
+        archive.MarkInvalidField(kKind);
+        return AbilityGrantKind::Authored;
+    }
+
     void ReadParameters(IReadArchive& archive, std::vector<AuthoredParameterValue>& parameters)
     {
         std::size_t count = 0;
@@ -162,6 +178,15 @@ namespace
         }
         WriteChoice(archive, std::string_view{ "on_interrupt" }, kAbilityInterruptNames, binding.OnInterrupt);
         archive.End();
+    }
+
+    // Nothing defines the ability and no mounted content root has its asset. Every root is mounted before a World
+    // loads anything, so an ability only declared later still has its asset; without an asset system there is no
+    // telling, and the grant is kept.
+    bool AbilityIsDeleted(const AbilityRegistry& abilities, AbilityId ability, const SceneSerializationContext& context)
+    {
+        return abilities.Get(ability) == nullptr && context.Assets != nullptr
+            && context.Assets->Resolve(abilities.GetName(ability), AssetType::Data) == nullptr;
     }
 
 class AbilityGrantsSerializer final : public TypedComponentSerializer<AbilityGrants>
@@ -276,20 +301,20 @@ public:
                 ReadBinding(archive, entry.Override);
             if (archive.HasField(kParameters))
                 ReadParameters(archive, entry.Parameters);
-            AbilityGrantKind kind = AbilityGrantKind::Authored;
-            if (archive.HasField(kKind))
-            {
-                std::string text;
-                archive.Field(kKind, text);
-                if (text == kRequested)
-                    kind = AbilityGrantKind::Request;
-                else
-                    archive.MarkInvalidField(kKind);
-            }
+            const AbilityGrantKind kind = ReadKind(archive);
             PersistableRef source;
             if (archive.HasField(kSource) && !SceneFieldCodec<PersistableRef>::Load(archive, kSource, source, context))
                 return false;
             archive.End();
+            // A requested grant came from play, so one whose ability has since been deleted would stay dormant in
+            // every later save. An authored one is current content, whose checks report what it names.
+            if (kind == AbilityGrantKind::Request && AbilityIsDeleted(*abilities, entry.Ability, context))
+            {
+                context.Logging->GetLogger<SceneSerializationContext>().Warn(
+                    "the grant '{}' of {} on {} is dropped: no mounted content root has that ability any more",
+                    entry.Key, abilities->GetName(entry.Ability), EntityNameForLog(world, entity));
+                continue;
+            }
             const AbilityId ability = entry.Ability;
             const std::uint16_t index = entries->Intern(std::move(entry));
             if (index == kAbilityNoGrantEntry
