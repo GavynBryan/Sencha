@@ -168,6 +168,22 @@ void LevelChange::Advance()
         Current = LevelChangeStatus::BodiesRestored;
 }
 
+bool LevelChange::UnderWay() const
+{
+    switch (Current)
+    {
+    case LevelChangeStatus::Pending:
+    case LevelChangeStatus::Loading:
+    case LevelChangeStatus::Resident:
+        return true;
+    case LevelChangeStatus::Idle:
+    case LevelChangeStatus::BodiesRestored:
+    case LevelChangeStatus::Failed:
+        return false;
+    }
+    return false;
+}
+
 bool LevelChange::Forgets(const LevelChangeRequest& request, const std::optional<LevelReference>& leaving)
 {
     switch (request.Kind())
@@ -203,6 +219,10 @@ void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request)
 
 bool LevelChange::BodiesArrived(const World& world) const
 {
+    // Not Local itself: a game that makes its own body never takes it.
+    if (const RestoredBodies* restored = world.TryGetResource<RestoredBodies>();
+        restored != nullptr && restored->LocalSpawn.IsValid())
+        return false;
     for (const EntityId participant : Released)
     {
         if (!world.IsAlive(participant))

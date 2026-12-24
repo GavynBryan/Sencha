@@ -3996,6 +3996,17 @@ and `AppendSolid` in `assets/cook/StaticCollisionGeometry.h`. No save, wire, sce
 
 ## v218
 
+**A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
+publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
+load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and
+`ForgetSeedsIf` and gains `Heard`, `ResumeIf` and `DiscardObservationsIf`; `RestoredBodies` gains
+`LocalSpawn`, and a level change is `BodiesRestored` only once the restored body being spawned has landed, also when the
+participant had none before. `LevelChange` gains `UnderWay`, `AsyncZoneLoader` gains `IsLoadingAny` and `LoadedLevel`
+gains `SettleMissingOccupants`. The saved `occupied` list keeps its layout and version, and now also names a sensor
+whose occupant will not be back, with an occupant id of 0. No other save, wire, scene or cooked format changes.
+
+## v219
+
 **A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
 `Transform3f`: the start's place, or the default facing the identity. `controller/Aim.h` gains `FaceYaw`.
 `ParticipantBodySpawns` changes size: a body it spawns fresh stands upright, turned as its request's `Root` is about

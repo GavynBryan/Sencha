@@ -52,19 +52,37 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     Transform3f root = selected->Root;
     root.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), facing);
     SceneSpawnOverlay overlay;
-    bool fromRestore = false;
-    if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
-        restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities))
+    RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
+    const bool restores =
+        restored != nullptr && restored->Local.has_value() && participant == LocalParticipantOf(Entities);
+    if (restores)
     {
         root = RestoredRoot(*restored->Local, root);
         overlay = std::move(restored->Local->Overlay);
         restored->Local.reset();
-        fromRestore = true;
     }
     const SceneSpawnId spawn = Spawns.RequestSpawn(
         selected->ScenePath, root, selected->Partition,
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
-    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, fromRestore, facing });
+    if (restores)
+        restored->LocalSpawn = spawn;
+    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, facing });
+}
+
+RestoredBodies* ParticipantBodySpawns::RestoredBy(SceneSpawnId spawn) const
+{
+    RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
+    return restored != nullptr && restored->LocalSpawn == spawn ? restored : nullptr;
+}
+
+void ParticipantBodySpawns::EndAttempt(EntityId participant)
+{
+    const auto found = Pending.find(participant);
+    if (found == Pending.end())
+        return;
+    if (RestoredBodies* restored = RestoredBy(found->second.Spawn))
+        restored->LocalSpawn = {};
+    Pending.erase(found);
 }
 
 void ParticipantBodySpawns::Update()
@@ -110,7 +128,7 @@ void ParticipantBodySpawns::Settle(const Attempt& attempt)
     const auto [participant, spawn] = attempt;
     if (Spawns.IsDespawnRequested(spawn))
     {
-        Pending.erase(participant);
+        EndAttempt(participant);
         return;
     }
 
@@ -126,15 +144,15 @@ void ParticipantBodySpawns::Settle(const Attempt& attempt)
         Log.Error("Participant prefab '{}' for {}:{} ended as {}",
                   failed.Path, participant.Index,
                   participant.Generation, SceneSpawnStatusName(status));
-        if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>(); restored != nullptr && failed.Restored)
+        if (RestoredBodies* restored = RestoredBy(spawn))
             restored->Refusal = "the saved body did not spawn from '" + failed.Path + "'; the spawn service logged why";
-        Pending.erase(participant);
+        EndAttempt(participant);
         return;
     }
 
     const EntityId root = Spawns.Root(spawn);
-    if (const PendingSpawn& landed = Pending.at(participant); root.IsValid() && !landed.Restored)
-        FaceYaw(Entities, root, landed.Facing);
+    if (root.IsValid() && RestoredBy(spawn) == nullptr)
+        FaceYaw(Entities, root, Pending.at(participant).Facing);
     if (root.IsValid() && NeedsBody(participant) && Prepare)
     {
         Prepare(Entities, participant, root);
@@ -142,7 +160,7 @@ void ParticipantBodySpawns::Settle(const Attempt& attempt)
             return;
     }
 
-    Pending.erase(participant);
+    EndAttempt(participant);
     if (root.IsValid() && NeedsBody(participant) && !Spawns.IsDespawnRequested(spawn)
         && Assign(participant, root).Status == ParticipantBodyStatus::Assigned)
         return;
@@ -158,7 +176,7 @@ bool ParticipantBodySpawns::CancelPending(EntityId participant)
     if (found == Pending.end())
         return false;
     (void)Spawns.RequestDespawn(found->second.Spawn);
-    Pending.erase(found);
+    EndAttempt(participant);
     return true;
 }
 
@@ -167,7 +185,11 @@ void ParticipantBodySpawns::CancelAllPending()
     std::vector<SceneSpawnId> spawns;
     spawns.reserve(Pending.size());
     for (const auto& [participant, pending] : Pending)
+    {
         spawns.push_back(pending.Spawn);
+        if (RestoredBodies* restored = RestoredBy(pending.Spawn))
+            restored->LocalSpawn = {};
+    }
     std::ranges::sort(spawns);
     for (const SceneSpawnId spawn : spawns)
         (void)Spawns.RequestDespawn(spawn);

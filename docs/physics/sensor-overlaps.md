@@ -36,30 +36,38 @@ bodies, so current-tick local and parent edits reach the sensor pose.
 Relocation therefore produces the endpoint Enter/Exit transitions of
 the new pose. A moving sensor is not swept through stationary activators.
 
-Entity destruction and removal of the sensor collider or activator backend link
-forget a pair without a gameplay Exit; a seed is judged when a sample can next see
-both its ends. A zone that leaves physics participation
-or detaches suspends its pairs instead ("While a zone sleeps"), and its published
-occurrences are dropped. A consumer holding its own pending work must
-independently discard requests against departed or destroyed entities.
+## What left while nothing was checking
+
+A sensor that reported something inside reports Exit when that is no longer so, however
+it left. A counter that goes up on Enter and down on Exit, or a door a body holds open,
+does not get stuck. `SensorOverlaps` keeps what fixed logic takes to be inside (`Heard`):
+each sample is heard on the next tick, so that is the sample before the published one.
+
+| What happened | What the sensor publishes |
+|---|---|
+| The occupant was destroyed, or lost its body or mover | Exit |
+| The occupant's own zone unloaded, and nothing is loading | Exit, and Enter when it returns |
+| The occupant was relocated, as through a portal | Exit where it left, Enter where it arrived; Stay if both moved together |
+| The sensor's or the occupant's zone sleeps | nothing until both are sampled again, then Stay or Exit |
+| The sensor lost its collider or body | nothing until it senses again, then Stay or Exit |
+| The sensor was destroyed | nothing; its pairs are forgotten |
+
+The activator of an Exit can be an entity that is dead, or none after a load that did not
+bring it back. A command aimed at the activator is refused then; one aimed elsewhere runs.
+A condition about the activator is not met then, so a volume that counts only some
+occupants up does not count a destroyed one down ("Conditions on an occupant that is
+gone", `docs/deferred.md`).
 
 ## While a zone sleeps
 
 A zone nobody is near stays loaded without physics until its linger runs out
-(`StreamingLingerSeconds`), and then detaches or wakes. No sample sees its pairs
-in that time, so `SensorOverlaps::SuspendIf` turns each into an entity seed, the
-same seed a load makes (below). A crate that is still on its plate when the zone
-wakes publishes Stay, not a second Enter. What left in the meantime publishes
-nothing, since nothing was sensing, and enters when it comes back. A detaching
-zone suspends its pairs the same way, for its capture to write.
+(`StreamingLingerSeconds`), and then detaches or wakes. `SensorOverlaps::SuspendIf` keeps
+each heard pair of a sleeping zone as a seed, and drops the zone's published occurrences.
+A pair whose Enter was in that last sample was not heard, so it enters when the zone
+wakes. One whose Exit was in it was heard as inside, so it exits then.
 
-A sleeping zone and a capture remember only `AnnouncedPairs`, not a pair whose
-Enter is in the last published sample: fixed logic would have heard it on the
-next tick, and hears it when the zone is sampled again.
-
-An Exit in that last sample is dropped with the zone's other occurrences, and an
-occupant whose own zone unloads while the sensor's stays is forgotten. Both leave a
-counting sensor one high ("Crossings no sensor sees", `docs/deferred.md`).
+Once a sample can tell whether a seed's pair still holds, `ResumeIf` puts it back among
+the occupied pairs, and the sample publishes Stay or Exit for it as for any other.
 
 ## Across a load
 
@@ -67,29 +75,29 @@ What is inside a sensor is saved with its zone, so a load does not report
 Enter for what was already inside: three crates on three counting plates read
 three after a load, and a poison cloud does not apply itself again to whoever
 stands in it. In a game that keeps level state (`docs/gameplay/saves.md`), the
-zone's capture writes its `occupied` list: each pair and each seed whose sensor
-is one of the zone's identified entities and whose occupant has a persistent
-id, as the two ids. An occupant with no id is not written, since nothing would
-bring it back; the body has one from its assignment, so a player saved standing
-on a plate counts.
+zone's capture writes its `occupied` list: each heard pair, seed and awaited seed whose
+sensor is one of the zone's identified entities, as the two ids. The body has an id from
+its assignment, so a player saved standing on a plate counts. An occupant that is dead or
+has no id is written as 0, since nothing would bring it back, and exits after the load.
 
-When the zone imports, its list is handed to `SensorOverlaps::Await` as
-`SensorSeed`s. A seed waits there until both ends are alive, which for the
-body is frames after the zone, and then becomes an entity seed (`Seed`). The
-first sample that finds a seeded pair occupied establishes it and publishes
-Stay instead of Enter; from then on it is an ordinary pair, so leaving it
-publishes Exit. An entity seed waits while its zone is not yet in the frame's
-physics, which a zone can be for its first ticks after it attaches; the
-per-tick prune of pairs whose ends are not sampled leaves seeds alone
-(`ForgetPairsIf`). A seeded pair whose two ends were both sampled without
-overlapping is dropped, so a later real entry fires Enter, as it does for a
-body a save brings back at an arrival point away from the plate. A seed
-whose occupant never arrives is dropped at its zone's next capture, and every
-awaited seed is dropped when a level unloads.
+When the zone imports, its list is handed to `SensorOverlaps::Await` as `SensorSeed`s.
+One waits there until both ends are alive and then becomes an entity seed (`Seed`), which
+waits while its zone is not yet in the frame's physics. An occupant whose zone unloads
+while the sensor's stays is awaited the same way, by the two ids.
+
+An awaited occupant may still be coming while a level change is under way (the body lands
+frames after the zone), while a zone is loading, or while what a zone gained is being
+spawned. Once none of these holds, one that is not there has left:
+`LoadedLevel::SettleMissingOccupants` has `SeedOccupantsThatLeft`
+(`zone/ZoneStateMemory.h`) give its sensor a seed with no activator, which the next sample
+exits. So a body that a save brings back on its plate publishes Stay, one that comes back
+at an arrival point away from it publishes Exit, and an occupant whose zone is not wanted
+yet publishes Exit, and Enter when it comes. Every awaited seed is dropped when a level
+unloads.
 
 Seeds share the sample's bound: past the capacity `Await` and `SuspendIf` refuse
-a seed and count it (`RefusedSeedCount`), and `ResponsesSystem` warns; a refused
-seed's pair reports Enter again, the behaviour without seeding.
+a seed and count it (`RefusedSeedCount`), and `ResponsesSystem` warns. A refused pair is
+forgotten: it enters again if it is still inside, and its Exit is lost if it is not.
 
 The sample is owner-thread only. Jolt's current simulation is single-threaded;
 this mechanism adds no workers or contact-listener threading. Sorting removes
@@ -105,8 +113,8 @@ The default capacity is 4,096 observations. Consecutive identical hits are
 coalesced during collection; other duplicate subshape/cast hits count toward
 capacity until the commit deduplicates them. `Capacity()` reports that
 observation bound. Collection allocates no storage after construction. Pair
-and occurrence buffers are reserved at construction, and the maximum published
-transition count is bounded by three times capacity.
+and occurrence buffers are reserved at construction. Resumed seeds can double the
+active pairs, so the published transitions are bounded by four times capacity.
 
 Overflow rejects the entire sample, publishes no transitions and preserves the
 previous occupancy. `OverflowCount()` increments once for that rejected sample.
