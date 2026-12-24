@@ -193,7 +193,8 @@ opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as
 - **Taking.** `carry.take` measures reach through one link, and the carry starts its way from the same
   answer (`CarryReachOf`, `carry/CarryReach.h`), so a carry loaded from a save finds its way again.
   `interact.use` reaches through one link, so a prop seen through a portal is taken with the key above,
-  held past the portal, and put down there. Its `turn` is taken as the carrier sees it.
+  held past the portal, and put down there. Its `turn` is taken as the carrier sees it. One that sticks out of
+  a portal toward the carrier is taken by that half, through the portal (`RaycastHit::SticksOutOf`).
 - **Crossing.** When the body goes in by an aperture the way gains it. When the carrier does, the way
   starts back out of the other end, and what the carry keeps is taken into the carrier's new space:
   places by the link's mapping, speeds by its turn, and the swing's heading as an aim is turned. In by one

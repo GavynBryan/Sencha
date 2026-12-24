@@ -19,11 +19,6 @@ namespace
 constexpr JPH::uint kVelocityPassesAfterCrossing = 30;
 constexpr JPH::uint kPositionPassesAfterCrossing = 4;
 
-JPH::Body* BodyOf(const PhysicsWorldImpl& world, PhysicsBodyId id)
-{
-    return world.System.GetBodyLockInterfaceNoLock().TryGetBody(ToJph(id));
-}
-
 Aabb3d BoundsOverStep(const JPH::PhysicsSystem& system, const JPH::Body& body, float dt)
 {
     JPH::AABox bounds = body.GetWorldSpaceBounds();
@@ -47,20 +42,14 @@ LinkContactFinder::LinkContactFinder(PhysicsWorldImpl& world)
 {
 }
 
-void LinkContactFinder::SetBodiesInOpenings(std::span<const BodyInOpening> bodies)
-{
-    InOpenings.assign(bodies.begin(), bodies.end());
-}
-
 const BodyInOpening* LinkContactFinder::OpeningOf(PhysicsBodyId body) const
 {
-    const auto found = std::ranges::find(InOpenings, body, &BodyInOpening::Body);
-    return found != InOpenings.end() ? &*found : nullptr;
+    const auto found = std::ranges::find(World.InOpenings, body, &BodyInOpening::Body);
+    return found != World.InOpenings.end() ? &*found : nullptr;
 }
 
 void LinkContactFinder::Forget(PhysicsBodyId body)
 {
-    std::erase_if(InOpenings, [body](const BodyInOpening& opening) { return opening.Body == body; });
     std::erase_if(Contacts, [&](const Contact& contact) {
         const bool touches = contact.Through.Body == body || contact.Second == body;
         if (touches)
@@ -71,13 +60,13 @@ void LinkContactFinder::Forget(PhysicsBodyId body)
 
 void LinkContactFinder::BeforeStep(float dt, [[maybe_unused]] int collisionSteps)
 {
-    if ((InOpenings.empty() && Contacts.empty()) || dt <= 0.0f)
+    if ((World.InOpenings.empty() && Contacts.empty()) || dt <= 0.0f)
         return;
     assert(collisionSteps == 1 && "contacts through a link are looked for once an update, before its one step");
     for (Contact& contact : Contacts)
         contact.IsCurrent = false;
     std::optional<float> farthest;
-    for (const BodyInOpening& through : InOpenings)
+    for (const BodyInOpening& through : World.InOpenings)
         CollectPairs(through, dt, farthest);
     const auto key = [](const Pair& pair) { return std::tuple(pair.Through, pair.Second.Value); };
     std::ranges::sort(Pairs, {}, key);
@@ -227,7 +216,7 @@ void LinkContactFinder::OrderContacts()
 
 void LinkContactFinder::GiveCrossedBodiesMorePasses()
 {
-    for (const BodyInOpening& now : InOpenings)
+    for (const BodyInOpening& now : World.InOpenings)
     {
         const bool crossed = std::ranges::any_of(LastInOpenings, [&](const BodyInOpening& last) {
             return last.Body == now.Body && last.At == OtherEnd(now.At);
@@ -254,8 +243,7 @@ void LinkContactFinder::AfterStep()
     for (const PhysicsBodyId body : GivenMorePasses)
         SetPasses(*BodyOf(World, body)->GetMotionProperties(), 0, 0);
     GivenMorePasses.clear();
-    LastInOpenings.swap(InOpenings);
-    InOpenings.clear();
+    LastInOpenings = World.InOpenings;
 }
 
 void LinkContactFinder::Report(const Contact& contact) const

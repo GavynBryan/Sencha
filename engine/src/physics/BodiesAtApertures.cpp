@@ -283,6 +283,8 @@ void BodiesAtApertures::CameOutOf(EntityId entity, const KeyedAperture& exit)
         return;
     stand->Aperture = exit;
     stand->CameOut = true;
+    Physics.SetBodyStaticCollision(stand->Body, Sets.Find(exit.Key).value_or(StaticCollisionSource{}));
+    Physics.BodyCameThrough(stand->Body);
 }
 
 void BodiesAtApertures::HoldInFront(World& world, const BodySweep& body, const ApertureFrame& frame)

@@ -12,14 +12,6 @@ namespace
 {
 // Metres. Nearer than this they touch: rounding leaves two that have just met a hair apart.
 constexpr float kApart = 1.0e-3f;
-
-// What an impulse along `turn` adds to the body's spin; none for one the solver does not move.
-JPH::Vec3 SpinFrom(const JPH::Body& body, JPH::Vec3Arg turn)
-{
-    return body.IsDynamic()
-        ? body.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(body.GetRotation(), turn)
-        : JPH::Vec3::sZero();
-}
 } // namespace
 
 LinkContact::LinkContact(JPH::Body& first, JPH::Body& second, const JPH::PhysicsSystem& system)
