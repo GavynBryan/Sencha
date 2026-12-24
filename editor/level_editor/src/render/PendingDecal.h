@@ -4,8 +4,8 @@
 
 #include <core/assets/AssetLease.h>
 
-#include <optional>
 #include <string>
+#include <vector>
 
 class AssetSystem;
 class EditorDocument;
@@ -18,8 +18,8 @@ class PendingDecal
 public:
     explicit PendingDecal(AssetSystem& assets) : Assets(assets) {}
 
-    // Exactly what placing it would make. Nothing when no decal is pending, or a refused one.
-    [[nodiscard]] std::optional<DecalPlacement> Of(const PendingPlacement* pending, const EditorDocument& document);
+    // Adds exactly what placing it would make. Nothing when no decal is pending, or a refused one.
+    void AddTo(std::vector<DecalPlacement>& shown, const PendingPlacement* pending, const EditorDocument& document);
 
 private:
     AssetSystem& Assets;

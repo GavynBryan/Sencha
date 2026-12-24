@@ -96,8 +96,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
     {
         BuildMeshQueue(document, outlines);
         std::vector<DecalPlacement> shown = decals;
-        if (const std::optional<DecalPlacement> next = NextDecal.Of(pending, document))
-            shown.push_back(*next);
+        NextDecal.AddTo(shown, pending, document);
         const bool brushDecalsChanged = Decals.Refresh(document, shown, Draws, ShownMeshes);
         Decals.EmitOnPlacedMeshes(PlacedMeshes);
         PlacedMeshes.Sort();

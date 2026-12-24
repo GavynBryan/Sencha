@@ -5,10 +5,11 @@
 
 #include <assets/runtime/AssetSystem.h>
 
-std::optional<DecalPlacement> PendingDecal::Of(const PendingPlacement* pending, const EditorDocument& document)
+void PendingDecal::AddTo(std::vector<DecalPlacement>& shown, const PendingPlacement* pending,
+                         const EditorDocument& document)
 {
     if (pending == nullptr || !pending->Refusal.empty() || pending->Subject.Key != ComponentDefinition<Decal>::Identity)
-        return std::nullopt;
+        return;
     if (MaterialPath != pending->Subject.InHand)
     {
         MaterialPath = pending->Subject.InHand;
@@ -17,5 +18,5 @@ std::optional<DecalPlacement> PendingDecal::Of(const PendingPlacement* pending, 
     const EntityId none;
     const Decal decal =
         NewDecalAt(document, none, MaterialHandle::FromToken(Material.OpaqueToken()), pending->Placement);
-    return DecalPlacedAt(document, none, decal, pending->Placement);
+    shown.push_back(DecalPlacedAt(document, none, decal, pending->Placement));
 }
