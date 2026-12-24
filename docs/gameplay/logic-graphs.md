@@ -172,7 +172,7 @@ variables are kept.
 
 ## Holding
 
-A hold is a lease (`docs/gameplay/authored-api.md`, "Leases") under a key of the
+A hold is a lease (`docs/gameplay/authored-api.md`) under a key of the
 graph's, so that letting go of one never touches another. It stands one of four
 ways:
 
