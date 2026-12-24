@@ -689,7 +689,8 @@ knows none of those. Whoever stands on a character does not hold it down, or two
 deferred entry "Dilated characters meeting characters".
 
 Building it showed that a client drove every other player's mover itself, over the pose it was sent, so they stayed where
-they first appeared. `CharacterMoverPool::SetMovedElsewhere` ends that ahead of 4c.
+they first appeared. The pool now moves only what `IsSimulatedHere` (`world/SimulationTimeline.h`), the one question 4c
+asks for bodies too.
 
 On a client the other characters are followed. What its own player meets of them is in "A player's own push".
 
