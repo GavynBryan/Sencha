@@ -263,7 +263,9 @@ bool ReadExpectation(const JsonValue& authored, std::string_view where, Sequence
     }
     out.RequireAuthored = expect != nullptr || require != nullptr;
     if (require != nullptr)
-        return ReadValueBounds(*require, out.Require, where, errors);
+        return (!require->IsObject()
+                || OnlyMembers(*require, { "min", "max", "expect" }, std::format("{} 'require'", where), errors))
+            && ReadValueBounds(*require, out.Require, where, errors);
     if (expect == nullptr)
         return true;
     if (!expect->IsBool())
@@ -416,15 +418,32 @@ bool ReadConditions(const JsonValue& authored, std::vector<SequenceConditionDesc
     return ok;
 }
 
+bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, SequenceFailurePolicy& out,
+                       std::vector<std::string>& errors)
+{
+    const JsonValue* policy = authored.Find("on_failure");
+    const std::string text = policy == nullptr ? "continue" : TextMember(authored, "on_failure");
+    if (text != "continue" && text != "stop")
+    {
+        errors.push_back(std::format("{}: 'on_failure' is \"continue\" or \"stop\"", where));
+        return false;
+    }
+    out = text == "stop" ? SequenceFailurePolicy::Stop : SequenceFailurePolicy::Continue;
+    return true;
+}
+
 bool ReadCommand(const JsonValue& authored, std::string_view where, SequenceCommandDesc& out,
                  std::vector<AssetRef>& dependencies, std::vector<std::string>& errors)
 {
+    // Until it says otherwise: a misspelled "stop" still stops.
+    out.OnFailure = SequenceFailurePolicy::Stop;
     if (!authored.IsObject())
     {
         errors.push_back(std::format("{}: a command is an object", where));
         return false;
     }
-    if (!OnlyMembers(authored, { "verb", "arguments", "on_failure", "as" }, where, errors))
+    if (!OnlyMembers(authored, { "verb", "arguments", "on_failure", "as" }, where, errors)
+        || !ReadFailurePolicy(authored, where, out.OnFailure, errors))
         return false;
     out.Verb = TextMember(authored, "verb");
     if (out.Verb.empty())
@@ -440,17 +459,6 @@ bool ReadCommand(const JsonValue& authored, std::string_view where, SequenceComm
             return false;
         }
         out.As = as->AsString();
-    }
-    if (const JsonValue* policy = authored.Find("on_failure"))
-    {
-        const std::string text = policy->IsString() ? policy->AsString() : std::string();
-        if (text == "stop")
-            out.OnFailure = SequenceFailurePolicy::Stop;
-        else if (text != "continue")
-        {
-            errors.push_back(std::format("{}: 'on_failure' is \"continue\" or \"stop\"", where));
-            return false;
-        }
     }
     return ReadArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Verb), out.Arguments,
                          dependencies, errors);
@@ -470,11 +478,9 @@ bool ReadCommands(const JsonValue& authored, std::vector<SequenceCommandDesc>& o
     bool ok = true;
     for (std::size_t i = 0; i < list->AsArray().size(); ++i)
     {
-        SequenceCommandDesc command;
-        if (ReadCommand(list->AsArray()[i], std::format("command {}", i + 1), command, dependencies, errors))
-            out.push_back(std::move(command));
-        else
-            ok = false;
+        SequenceCommandDesc& command = out.emplace_back();
+        command.Readable = ReadCommand(list->AsArray()[i], std::format("command {}", i + 1), command, dependencies, errors);
+        ok = command.Readable && ok;
     }
     return ok;
 }

@@ -121,8 +121,8 @@ AuthoredReading AuthoredEvaluator::Ask(const CompiledAuthoredValue& value, const
     switch (context.Queries->Evaluate(value.Query, arguments, answer))
     {
     case AuthoredQueryStatus::Value: return { .Value = &answer };
-    case AuthoredQueryStatus::NotYetKnown: return AuthoredReading::NotKnown();
-    default: return AuthoredReading::Nothing();
+    case AuthoredQueryStatus::Unavailable: return AuthoredReading::Nothing();
+    default: return AuthoredReading::NotKnown();
     }
 }
 

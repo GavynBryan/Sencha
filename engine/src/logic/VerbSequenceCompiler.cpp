@@ -55,23 +55,15 @@ public:
         CompiledSequenceCommand out;
         out.Verb = desc.Verb;
         out.OnFailure = desc.OnFailure;
+        if (!desc.Readable)
+            return out;
         if (Env.Bindings.Verbs == nullptr)
         {
             Report(where, "this World declares no verbs");
             return out;
         }
 
-        VerbBindingDesc binding;
-        binding.Key = std::format("sequence.command.{}", index + 1);
-        binding.KeyId = MakeVerbBindingKey(binding.Key);
-        binding.VerbName = desc.Verb;
-        for (const SequenceArgumentDesc& argument : desc.Arguments)
-        {
-            if (argument.Value.IsPlainConstant())
-                binding.Give(argument.Key, argument.Value.Constant);
-            else
-                binding.TakeAsInput(argument.Key);
-        }
+        const VerbBindingDesc binding = BindingOf(desc, index);
 
         std::vector<std::string> errors;
         bool ok = CompileVerbBinding(binding, Env.Bindings, out.Binding, errors);
@@ -107,6 +99,22 @@ public:
     [[nodiscard]] std::uint32_t ResultCount() const { return static_cast<std::uint32_t>(Results.size()); }
 
 private:
+    static VerbBindingDesc BindingOf(const SequenceCommandDesc& desc, std::size_t index)
+    {
+        VerbBindingDesc binding;
+        binding.Key = std::format("sequence.command.{}", index + 1);
+        binding.KeyId = MakeVerbBindingKey(binding.Key);
+        binding.VerbName = desc.Verb;
+        for (const SequenceArgumentDesc& argument : desc.Arguments)
+        {
+            if (argument.Value.IsPlainConstant())
+                binding.Give(argument.Key, argument.Value.Constant);
+            else
+                binding.TakeAsInput(argument.Key);
+        }
+        return binding;
+    }
+
     struct NamedResult
     {
         std::string Name;

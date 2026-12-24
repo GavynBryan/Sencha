@@ -1038,6 +1038,27 @@ TEST_F(AbilityRuntime, ACostWithAnArgumentThatHasNoValueIsNotPaid)
     EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
 }
 
+TEST_F(AbilityRuntime, AnActivationReadsItsActorsTimeScaleAndNoPhaseYet)
+{
+    for (const char* port : { "time.scale", "phase.ticks", "phase.progress", "pulse" })
+    {
+        SCOPED_TRACE(port);
+        Marks.Values.clear();
+        const AbilityId gated = Define(std::string("asset://abilities/") + port + ".sdata",
+                                       std::string(R"({
+            "activation": [ { "key": "c_gate", "not": { "key": "c_low", "compare": { "of": { "port": ")")
+                                           + port + R"(" }, "below": 0.5 } } } ],
+            "phases": [ { "key": "p_fire",
+                "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } } ],
+                "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+        const EntityId actor = Actor();
+        Grant(actor, gated);
+        Entities.GetResource<AbilityRequestQueue>().Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = gated });
+        Step();
+        EXPECT_EQ(Marks.Values.size(), 1u) << "it was read as zero";
+    }
+}
+
 namespace
 {
 bool TranslateQuiver(const World&, const AbilityCostRow& row, std::vector<AuthoredValue>& arguments)
@@ -1132,6 +1153,37 @@ TEST_F(AbilityRuntime, ASpendThroughATranslatingProviderFailsItsGroup)
     Step();
     EXPECT_EQ(LiveRecord(actor, sling), nullptr);
     EXPECT_EQ(Entities.GetResource<Counters>().Held[actor], 5);
+    ASSERT_FALSE(Traced(AbilityTraceEvent::Refused).empty());
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
+}
+
+TEST_F(AbilityRuntime, ATranslatedCostWithAnArgumentThatHasNoValueIsNotPaid)
+{
+    DeclareCounters();
+    int translated = 0;
+    {
+        static int* asked = nullptr;
+        asked = &translated;
+        AbilityCostProviderDefinition quiver = Quiver("test.quiver", "test.counter");
+        quiver.Translate = [](const World& world, const AbilityCostRow& row, std::vector<AuthoredValue>& arguments) {
+            ++*asked;
+            return TranslateQuiver(world, row, arguments);
+        };
+        AbilityCostProviderRegistrationScope scope(Entities.GetResource<AbilityCostProviderCatalog>(), "test.quiver");
+        ASSERT_TRUE(scope.Declare(std::move(quiver)));
+        ASSERT_TRUE(scope.Commit());
+    }
+    const AbilityId draw = Define("asset://abilities/early_draw.sdata", R"({
+        "locals": [ { "key": "l_bearer", "type": "entity" } ],
+        "costs": [ { "key": "g_start", "when": "start",
+                     "resources": [ { "key": "r_draw", "provider": "test.quiver",
+                                      "arguments": { "bearer": { "local": "l_bearer" } } } ] } ],
+        "phases": [ { "key": "p_draw", "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    const EntityId actor = Actor();
+    Grant(actor, draw);
+    Entities.GetResource<AbilityRequestQueue>().Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = draw });
+    Step();
+    EXPECT_EQ(translated, 0);
     ASSERT_FALSE(Traced(AbilityTraceEvent::Refused).empty());
     EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
 }

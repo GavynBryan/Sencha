@@ -23,6 +23,12 @@ bool ReadValueBounds(const JsonValue& require, ValueBounds& out, std::string_vie
         out = ValueBounds::Exactly(expect->AsBool() ? 1.0 : 0.0);
         return true;
     }
+    for (const std::string_view bound : { "min", "max" })
+        if (const JsonValue* given = require.Find(bound); given != nullptr && !given->IsNumber())
+        {
+            errors.push_back(std::format("{}: require.{} is a number", subject, bound));
+            return false;
+        }
     out = ValueBounds{ .Min = require.NumberOr("min", ValueBounds{}.Min), .Max = require.NumberOr("max", ValueBounds{}.Max) };
     if (out.Min > out.Max)
     {

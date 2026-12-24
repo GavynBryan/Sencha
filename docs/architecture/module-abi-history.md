@@ -4271,6 +4271,7 @@ takes the place of what `VerbSequenceRunner` and `AbilityPass` each had. `Compil
 values and conditions read by index. `AuthoredQueryStatus` gains `NotYetKnown`. `CompileAuthoredConstant` takes a placed
 entity. `UnwrappedField` and `AuthoredElementOf` are `UnwrapDataField`, in `core/metadata/DataSchema.h`, and
 `SequencePortFits` is `AuthoredFieldTakes` of a `SequencePortField`. A response's conditions gain `value` with a comparison,
-`all`, `any` and `not`, and an ability's gain `compare`. Content that reads means what it did. A condition that does not
-read was dropped and is now one that never passes, so check the log for what is reported. No save, wire, scene or cooked
+`all`, `any` and `not`, and an ability's gain `compare`. Content that reads means what it did. What does not
+read is reported as before and no longer lets more run: a condition was dropped and is now one that never passes, a binding
+with a member it does not have answers nothing, and a command fails in its turn. No save, wire, scene or cooked
 format changes.

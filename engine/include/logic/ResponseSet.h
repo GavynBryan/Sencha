@@ -37,7 +37,7 @@ struct ResponseBindingDesc
     // The hash of the binding's whole authored text. State survives a change
     // to the set only for bindings whose text did not change.
     std::uint64_t DefinitionHash = 0;
-    // The declared event it answers.
+    // The declared event it answers; empty when the binding does not read.
     std::string On;
     bool StartsEnabled = true;
     bool Once = false;

@@ -111,6 +111,9 @@ AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
 {
     const World& world = *Actor.Entities;
     const AbilityRecord* record = Record();
+    const auto ofActivation = [&](double number) {
+        return record != nullptr ? NumberAs(number, input.As) : AuthoredValue{};
+    };
     switch (input.Port)
     {
     case AbilityPort::Actor: return AuthoredValue::Entity(Actor.Entity);
@@ -119,10 +122,10 @@ AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
     case AbilityPort::Source: return AuthoredValue::Entity(Source());
     case AbilityPort::AimOrigin: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Origin);
     case AbilityPort::AimDirection: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Direction);
-    case AbilityPort::PhaseTicks: return NumberAs(PhaseTicks(), input.As);
-    case AbilityPort::Pulse: return NumberAs(record != nullptr ? static_cast<double>(record->Pulse) : 0.0, input.As);
-    case AbilityPort::PhaseProgress: return NumberAs(PhaseProgress(), input.As);
-    case AbilityPort::TimeScale: return NumberAs(record != nullptr ? ActorScaleNow(world, Actor.Entity) : 0.0, input.As);
+    case AbilityPort::TimeScale: return NumberAs(ActorScaleNow(world, Actor.Entity), input.As);
+    case AbilityPort::PhaseTicks: return ofActivation(PhaseTicks());
+    case AbilityPort::Pulse: return ofActivation(record != nullptr ? static_cast<double>(record->Pulse) : 0.0);
+    case AbilityPort::PhaseProgress: return ofActivation(PhaseProgress());
     }
     return AuthoredValue{};
 }

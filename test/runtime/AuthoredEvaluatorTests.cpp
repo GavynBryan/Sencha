@@ -251,9 +251,15 @@ TEST_F(Evaluating, AQueryThatHasNoAnswerIsANoAndOneNotYetKnownIsNot)
     EXPECT_EQ(Answer(atLeastFive), kNo);
     EXPECT_EQ(Answer(opposite), kYes);
 
-    Level.Status = AuthoredQueryStatus::NotYetKnown;
-    EXPECT_EQ(Answer(atLeastFive), kNotKnown);
-    EXPECT_EQ(Answer(opposite), kNotKnown);
+    for (const AuthoredQueryStatus status : { AuthoredQueryStatus::NotYetKnown, AuthoredQueryStatus::InvalidArguments,
+                                              AuthoredQueryStatus::Unbound, AuthoredQueryStatus::Stale,
+                                              AuthoredQueryStatus::InvalidResult })
+    {
+        SCOPED_TRACE(AuthoredQueryStatusName(status));
+        Level.Status = status;
+        EXPECT_EQ(Answer(atLeastFive), kNotKnown);
+        EXPECT_EQ(Answer(opposite), kNotKnown);
+    }
 }
 
 TEST_F(Evaluating, AQueryAskedOfWhatIsNotKnownIsNotKnownEither)

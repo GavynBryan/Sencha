@@ -154,9 +154,16 @@ link, and not while its carrier is reloading:
 Conditions nest at most eight deep (`kSequenceConditionDepth`); a deeper one is
 refused when it is read, so evaluating is bounded.
 
-A condition that is written wrongly is reported and never passes, and neither
-does its opposite: a mistyped guard stops the commands and does not let them
-run for anyone. In an "any", another part can still pass.
+What is written wrongly is reported, and never lets more run than was meant:
+
+- **A condition** never passes, and neither does its opposite. Another part of
+  a group can still settle it, as one that holds settles an "any".
+- **A member a sequence does not have**, such as a misspelled `conditions`,
+  keeps its commands from running.
+- **A binding** with a member it does not have, or one that does not read,
+  answers nothing.
+- **A command** fails in its turn. The commands after it run unless its
+  `on_failure` is `stop`, or it cannot be told what that was meant to be.
 
 ### Query conditions
 

@@ -685,6 +685,7 @@ A condition answers yes, no or not known.
 | A value the comparison fits | yes | no |
 | Nothing: a query that is `Unavailable`, a local that is unset | no | yes |
 | Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, a query asked of a placed entity that is not here | not known | not known |
+| A query that could not be asked: arguments it refuses, nobody to answer it, an answer it did not declare | not known | not known |
 | A condition its World could not resolve | not known | not known |
 
 Only yes passes. "All" is not known when no part is no and one is not known;

@@ -421,7 +421,7 @@
 63	engine/src/inventory/ItemDefinitionData.cpp	Compile
 20	engine/src/inventory/ItemDefinitionData.cpp	ReadProperty
 43	engine/src/inventory/ItemDefinitionData.cpp	ResolveItemDeclaration
-17	engine/src/logic/ResponseSet.cpp	ReadBinding
+16	engine/src/logic/ResponseSet.cpp	ReadBinding
 19	engine/src/logic/ResponsesSystem.cpp	ResponsesSystem::Judge
 24	engine/src/logic/ResponsesSystem.cpp	ResponsesSystem::RunQueue
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve

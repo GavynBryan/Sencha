@@ -1347,7 +1347,9 @@ TEST_F(ResponsesFixture, WhatAMistypedConditionGuardsDoesNotRun)
     for (const char* conditions :
          { R"([{"entity": "activator", "tags": {"any": ["Test.Red"], "All": ["Test.Red"]}}])", R"([{"any": []}])",
            R"([{"not": {}}])", R"([{"not": {"entity": "self", "tag": 1}}])", R"([{}])", R"([7])", R"({"entity": "self"})",
-           R"([{"all": [{"entity": "activator"}, {"entity": 3}]}])" })
+           R"([{"all": [{"entity": "activator"}, {"entity": 3}]}])",
+           R"([{"query": "test.stacks", "arguments": {"target": {"port": "activator"}}, "require": {"mn": 3}}])",
+           R"([{"query": "test.stacks", "arguments": {"target": {"port": "activator"}}, "require": {"min": "3"}}])" })
     {
         SCOPED_TRACE(conditions);
         const EntityId volume = PlaceSensor(kSensorEnterEvent, std::string(R"({"conditions": )") + conditions
@@ -1368,6 +1370,38 @@ TEST_F(ResponsesFixture, WhatAMistypedConditionGuardsDoesNotRun)
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
     Step({ { either, actor } });
     EXPECT_EQ(Calls.size(), 1u) << "the other part settles it";
+}
+
+TEST_F(ResponsesFixture, ABindingWithAMemberItDoesNotUnderstandAnswersNothing)
+{
+    for (const char* policy : { R"("conditions": [{"entity": "activator", "tags": {"any": ["Test.Red"]}}])",
+                                R"("enabled": "false")", R"("once": 1)", R"("cooldown": "2")", R"("cooldwn": 2)" })
+    {
+        SCOPED_TRACE(policy);
+        const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator, policy);
+        Step({ { volume, WorldState.CreateEntity() } });
+        EXPECT_TRUE(Calls.empty());
+        EXPECT_EQ(ResponseDefinitionsOf(WorldState).Sets.Diagnostics(StateOf(volume).Set).size(), 1u);
+        Calls.clear();
+    }
+}
+
+TEST_F(ResponsesFixture, AMistypedCommandFailsInItsTurnAndStopsUnlessItSaysToContinue)
+{
+    const auto ran = [&](const std::string& mistyped) {
+        Calls.clear();
+        const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [)" + mistyped
+            + R"(, {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+        Step({ { volume, WorldState.CreateEntity() } });
+        return Calls.size() == 1;
+    };
+    EXPECT_FALSE(ran(R"({"verb": "test.refuse", "arguments": {"target": {"port": "self"}}, "on_failure": "stpo"})"));
+    EXPECT_FALSE(ran(R"({"verb": "test.refuse", "arguments": {"target": {"port": "self"}}, "on_fail": "stop"})"));
+    EXPECT_FALSE(ran(R"({"arguments": {}, "on_failure": "stop"})"));
+    EXPECT_FALSE(ran("7"));
+    EXPECT_TRUE(ran(R"({"arguments": {}, "on_failure": "continue"})"));
+    EXPECT_TRUE(ran(R"({"verb": "test.record", "arguments": {"target": {"prt": "self"}}})"))
+        << "it reads as one that continues";
 }
 
 TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
