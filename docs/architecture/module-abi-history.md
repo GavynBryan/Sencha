@@ -4038,6 +4038,19 @@ with. `pawn.return_to_start` turns the character to the start's facing. No save,
 
 ## v223
 
+**Places take parameters, the way abilities do.** A `candidates.evaluation` may declare `parameters`, and
+`DecisionOptionPlan::PositionParameters` (`position_parameters`) gives them values. `AbilityParameterDecl`,
+`AbilityParameterType` and `AbilityGrantParameter` become `AuthoredParameter`, `AuthoredParameterType` and
+`AuthoredParameterValue` (`authored/AuthoredParameters.h`); a given number is now a `std::optional<double>`, and `Path` is
+`AbilityParameterPath`. `ParseAbilityGrantParameters` and `AbilityGrantParametersSchema` become `CheckAndReadAuthoredData`
+and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAuthoredData`. New: `SENCHA_STABLE_KEY`,
+`SENCHA_DECLARED_KEY` (`DataReferenceConstraints::KeyDeclaredElsewhere`), `DataSchema::NumbersNameParameters` and
+`DataParameterName`. `CompositionDetail::IsUnder` becomes `DataPathIsUnder`. `CandidatePrepareContext` gains
+`GenerationAttempts`: a grid of more points than that no longer compiles. A score of weight 0, here or in a selection
+table, is left out where it was refused. No save, wire, scene or cooked format changes.
+
+## v224
+
 **A character looks, aims, faces and crosses a doorway along its own up.** A link still leaves which way that is as it
 was. `LookOrientation`'s yaw and pitch are measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a
 system that turns either into a direction of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,

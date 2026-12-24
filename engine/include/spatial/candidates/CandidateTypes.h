@@ -130,6 +130,8 @@ inline constexpr std::uint32_t kMaxCandidateCriteria = 255;
 inline constexpr std::uint8_t kCandidateNotRejected = 0xFF;
 // A slot is named by a byte too; the first is the querier's.
 inline constexpr std::uint32_t kMaxCandidateSlots = 255;
+// As many as an author can keep apart; more is two evaluations.
+inline constexpr std::uint32_t kMaxCandidateParameters = 16;
 
 // Capacities a scratch is sized for.
 struct CandidateLimits

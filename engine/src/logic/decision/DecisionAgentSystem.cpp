@@ -237,7 +237,7 @@ struct DecisionAgents::State
                             std::uint64_t tick, DecisionRecord& record)
     {
         CandidateEvaluator* candidates = Use.Candidates ? Use.Candidates() : nullptr;
-        const CandidateEvaluation* evaluation = candidates != nullptr ? Bindings.BindPlace(world, plan.Position) : nullptr;
+        const CandidateEvaluation* evaluation = candidates != nullptr ? Bindings.BindPlace(world, plan) : nullptr;
         if (evaluation == nullptr)
             return {};
         const CandidateTraceLevel level = Drawing ? CandidateTraceLevel::Full : CandidateTraceLevel::Summary;

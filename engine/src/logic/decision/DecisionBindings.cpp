@@ -15,7 +15,21 @@
 
 #include <algorithm>
 #include <format>
+#include <span>
 #include <utility>
+
+namespace
+{
+    // "'asset://place.sdata' (least_turn 90)": two options may use one place with different values.
+    std::string PlaceName(std::string_view path, std::span<const AuthoredParameterValue> given)
+    {
+        std::vector<std::string> values;
+        for (const AuthoredParameterValue& value : given)
+            values.push_back(value.Value ? std::format("{} {}", value.Key, *value.Value)
+                                         : std::format("{} '{}'", value.Key, value.Text.value_or("")));
+        return values.empty() ? std::format("'{}'", path) : std::format("'{}' ({})", path, JoinText(values, ", "));
+    }
+}
 
 DecisionBindings::DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
                                    const CandidateScratch& places)
@@ -180,18 +194,28 @@ void DecisionBindings::WarnIfBlindToHostile(const World& world, EntityId agent, 
                       profile.Profile.Table, tags->GetName(profile.Hostile), tags->GetName(sight->LooksFor));
 }
 
+DecisionBindings::BoundPlace* DecisionBindings::FindPlace(const DecisionOptionPlan& plan)
+{
+    const auto place = std::ranges::find_if(Places, [&](const BoundPlace& bound) {
+        return bound.Path == plan.Position
+            && std::ranges::equal(bound.Evaluation.Get().GivenParameters(), plan.PositionParameters);
+    });
+    return place != Places.end() ? &*place : nullptr;
+}
+
 void DecisionBindings::AddPlaces(const DecisionProfile& profile)
 {
     for (const DecisionOptionPlan& plan : profile.Options)
-        if (!plan.Position.empty() && std::ranges::find(Places, plan.Position, &BoundPlace::Path) == Places.end())
-            Places.push_back(
-                BoundPlace{ .Path = plan.Position, .Evaluation = { plan.Position, kCandidateEvaluationTypeName } });
+        if (!plan.Position.empty() && FindPlace(plan) == nullptr)
+            Places.push_back(BoundPlace{ .Path = plan.Position,
+                                         .Evaluation = { plan.Position, kCandidateEvaluationTypeName,
+                                                         CandidateEvaluationBinding(plan.PositionParameters) } });
 }
 
-const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, std::string_view path)
+const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, const DecisionOptionPlan& plan)
 {
-    const auto place = std::ranges::find(Places, path, &BoundPlace::Path);
-    if (place == Places.end())
+    BoundPlace* place = FindPlace(plan);
+    if (place == nullptr)
         return nullptr;
     Errors.clear();
     const CandidateBindEnvironment environment{ world.TryGetResource<GameplayTagRegistry>(),
@@ -205,20 +229,21 @@ const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, std::
 
 void DecisionBindings::ReportPlace(const BoundPlace& place) const
 {
+    const std::string name = PlaceName(place.Path, place.Evaluation.Get().GivenParameters());
     const CandidateEvaluation* evaluation = place.Evaluation.Get().Evaluation();
     if (evaluation == nullptr)
     {
-        Report(std::format("Decision place '{}' did not bind: {}", place.Path, JoinText(Errors, "; ")));
+        Report(std::format("Decision place {} did not bind: {}", name, JoinText(Errors, "; ")));
         return;
     }
     // Slot 0 is the querier, which the evaluator fills.
     for (const CandidateSlotDesc& slot : evaluation->Slots().subspan(1))
         if (slot.Query.empty())
-            Report(std::format("Decision place '{}' has slot '{}', which names no query to fill it", place.Path, slot.Name));
+            Report(std::format("Decision place {} has slot '{}', which names no query to fill it", name, slot.Name));
     if (!CandidateEvaluator::Fits(*evaluation, PlaceScratch))
-        Report(std::format("Decision place '{}' never runs: it asks for more than the {} candidates, {} criteria and {} "
+        Report(std::format("Decision place {} never runs: it asks for more than the {} candidates, {} criteria and {} "
                            "reachable regions a place run holds",
-                           place.Path, PlaceScratch.Limits().MaxCandidates, PlaceScratch.Limits().MaxCriteria,
+                           name, PlaceScratch.Limits().MaxCandidates, PlaceScratch.Limits().MaxCriteria,
                            PlaceScratch.Limits().MaxReachableRegions));
 }
 

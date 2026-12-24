@@ -73,6 +73,10 @@ struct DataReferenceConstraints
 
     // Entity fields only. Authoring metadata, not part of the contract.
     std::string ComponentIdentity;
+
+    // StableKey fields only. The key was declared elsewhere and this names it,
+    // so a copy of the record keeps it.
+    bool KeyDeclaredElsewhere = false;
 };
 
 // How an authoring surface should present a field, when the default layout
@@ -147,7 +151,12 @@ struct DataSchema
     std::string Description;
     DataFieldSchema Root;
     bool AllowUnknownFields = false;
+    // A number may be { "param": "<key>" }, filled in before the value is compiled.
+    bool NumbersNameParameters = false;
 };
+
+// Whether `path` is `ancestor` or a value inside it.
+[[nodiscard]] bool DataPathIsUnder(std::string_view path, std::string_view ancestor);
 
 struct DataValidationError
 {
@@ -167,9 +176,13 @@ struct DataValidationError
 [[nodiscard]] const DataFieldSchema* FindChild(const DataFieldSchema& parent,
                                                std::string_view key);
 
+// The key `value` names when it is { "param": "<key>" }, otherwise null.
+[[nodiscard]] const std::string* DataParameterName(const JsonValue& value);
+
 struct DataValueRules
 {
     bool AllowUnknownFields = false;
+    bool NumbersNameParameters = false;
     bool RequireMembers = true;
     // An absent member takes its declared default before it is checked.
     bool FillDefaults = false;

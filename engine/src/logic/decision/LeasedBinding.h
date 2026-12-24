@@ -25,8 +25,9 @@ class LeasedBinding
 {
 public:
     LeasedBinding() = default;
-    LeasedBinding(std::string_view path, std::string_view type)
+    LeasedBinding(std::string_view path, std::string_view type, Binding unbound = {})
         : Lease(path, type)
+        , Bound(std::move(unbound))
     {
     }
 

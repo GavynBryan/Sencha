@@ -359,8 +359,9 @@ An ability is content: an `ability.definition` data asset
   on a hit), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
-- **Parameters.** Up to eight (`kAbilityParameterCapacity`; a ninth is refused at
-  declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
+- **Parameters.** Declared and given as every definition's are
+  (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
+  (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
   out): `[ { "key", "type", "default" } ]` for a number, `"default_text"` for a
   string or tag. Each grant may set them. A `{ "param": key }` value reads the
   grant's, else the default, and must fit the field it feeds as a constant would:

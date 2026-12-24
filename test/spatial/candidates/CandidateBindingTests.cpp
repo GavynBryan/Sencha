@@ -14,6 +14,7 @@
 
 #include <array>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
 
@@ -113,6 +114,38 @@ TEST_F(CandidateAssetTest, ABindingFollowsReloadsOfItsAsset)
     EXPECT_FALSE(binding.Refresh(Cache, Harness.Catalogs, Environment(), errors));
     (void)Harness.Tags.RegisterTag("test.new");
     EXPECT_TRUE(binding.Refresh(Cache, Harness.Catalogs, Environment(), errors));
+}
+
+TEST_F(CandidateAssetTest, ABindingGivesParametersItsOwnValuesAndKeepsThemThroughAReload)
+{
+    const auto within = [](double fallback) {
+        return std::format(R"({{ "parameters": [ {{ "key": "far", "default": {} }} ],
+            "generators": [ {{ "generator": "candidates.generator.ring", "arguments": {{ "outer_radius": 1 }} }} ],
+            "criteria": [ {{ "measure": "candidates.measure.distance", "arguments": {{ "slot": "querier" }},
+                             "require": {{ "max": {{ "param": "far" }} }} }} ] }})", fallback);
+    };
+    ASSERT_TRUE(Loader.CommitTyped(Stage(within(3))).IsValid());
+    const DataAssetHandle handle = Cache.Find("asset://data/test/evaluation.sdata");
+    const auto most = [](const CandidateEvaluationBinding& binding) {
+        return binding.Evaluation() != nullptr ? binding.Evaluation()->Criteria()[0].Criterion.Rule.Bounds.Max : -1.0;
+    };
+
+    std::vector<std::string> errors;
+    CandidateEvaluationBinding plain;
+    CandidateEvaluationBinding given({ { .Key = "far", .Value = 20.0 } });
+    CandidateEvaluationBinding misspelled({ { .Key = "fra", .Value = 20.0 } });
+    ASSERT_TRUE(plain.BindFrom(Cache, handle, Harness.Catalogs, Environment(), errors)) << CandidateHarness::Joined(errors);
+    ASSERT_TRUE(given.BindFrom(Cache, handle, Harness.Catalogs, Environment(), errors)) << CandidateHarness::Joined(errors);
+    EXPECT_EQ(most(plain), 3.0);
+    EXPECT_EQ(most(given), 20.0);
+    EXPECT_FALSE(misspelled.BindFrom(Cache, handle, Harness.Catalogs, Environment(), errors));
+    EXPECT_NE(CandidateHarness::Joined(errors).find("parameter 'fra' is not declared"), std::string::npos);
+
+    ASSERT_TRUE(Loader.CommitReload(Stage(within(7))));
+    EXPECT_TRUE(plain.Refresh(Cache, Harness.Catalogs, Environment(), errors));
+    EXPECT_TRUE(given.Refresh(Cache, Harness.Catalogs, Environment(), errors));
+    EXPECT_EQ(most(plain), 7.0);
+    EXPECT_EQ(most(given), 20.0);
 }
 
 namespace
