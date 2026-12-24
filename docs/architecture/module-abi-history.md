@@ -4116,7 +4116,7 @@ lighting set, and the uncompared shadow maps of profiling builds move to 4 and 5
 
 `DefaultRenderPipeline` gains `ExtractReflections` and `InvalidateReflections` and changes size, as do `RenderStats` and
 `AssetSystem`, which gains `ReloadCount`. `ZonePlacement` gains `ZoneHeldIn`, `RenderExtractionSystem` `ExtractStill`,
-`ShadowResidency` `RenderedSpotSlotOf` and `RenderedPointSlotOf`, and `PresentationPose.h` `StandsStill`.
+`ShadowResidency` `RenderedSpotSlotOf` and `RenderedPointSlotOf` (`RenderedShadowSlot`), and `PresentationPose.h` `StandsStill`.
 `ReflectionCaptureFeature`, `ReflectionCaptureExtraction` and `FitsBesideMainView` are new. `MakeLinkedViewScopeDesc` and
 `MakeLinkedViewPassContext` are `MakeSceneViewScopeDesc` and `MakeSceneViewPassContext` in `SceneViewScope.h`, and
 `kProbeVolumeEdgeMargin` is `kVolumeEdgeMargin`. New: the cvar `render.reflections.faces_per_frame`, the command

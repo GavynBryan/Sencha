@@ -49,7 +49,8 @@ schedule asks for, each into a view record like any other view's. A world withou
 - **Lights** that stand still (`StillLights`), chosen for the place the picture is taken from. A capture asks for no
   shadow of its own: a light is drawn with the shadow it holds for the view. One that wants a shadow and holds none is kept if it
   stands in the box, and left out if not, since it would shine in through the wall. The room is
-  pictured again when it gets one. A shadow is shown as it is at the time, that of something moving included.
+  pictured again when it gets one. A shadow is shown as it is at the time, that of something moving included, and stays
+  in the picture after the thing has gone, until the room is pictured again.
 - **Not in it:** anything that moves, skinned meshes, blended surfaces such as glass and fluid, particles, outlines, what is
   seen through a link and lights carried through one. A wall is whole where a link's opening is cut out of it. Materials that move
   with time are drawn as at time zero, so that the six faces agree.
@@ -66,7 +67,8 @@ orders these copies after the frames that still read the slot, so nothing waits 
 
 The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
 shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
-`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures.
+`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures. A frame draws all of its faces or
+none, so a level that keeps them waiting needs a smaller number or a larger scratch.
 
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
 whose box a point is in (`ReflectionVolumeAt`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
@@ -88,9 +90,11 @@ meanwhile, since some of its faces show it. The number covers the box and the ca
 reaches the box, whether each has had its shadow yet, the lighting settings and probe volumes of the main view
 (`RenderLightSet`), and the visible zones within 200 m (`kReflectionReach`, `ZonePlacement::ZoneHeldIn`). A light that loses its
 shadow slot changes nothing until a picture is taken in which it has none; from then on it counts as never having had
-one. Which shadow slot a light holds does not count, nor the order anything is listed in.
+one. So does a light whose shadow was pictured out of date, as one behind the camera is after something near it changed. Which shadow slot a light holds does not count, nor the order anything is listed in.
 
 It does not cover a light that shines only on what is seen past the room, through a doorway say: the
 picture shows that as it was. If it counted, one blinking lamp within 200 m would keep every room being pictured for good.
+A lamp of the room that keeps
+changing does just that: the room costs a face a frame for as long, and one picture's faces may show it differently.
 Nor does it cover meshes, materials or textures. A reload of any asset puts every picture out of date
 (`AssetSystem::ReloadCount`), and so does the command `render.reflections.invalidate`.

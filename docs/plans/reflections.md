@@ -140,6 +140,8 @@ removes.
 - `reflection_sampling.glsli` in the mesh shader and the fluid; goldens of rough and smooth metal, a floor
   and water; old goldens exact. Measured on the Intel GPU. The volume joins Kyusu's create list, now that it does
   something.
+- **From the review of R3.** In the frame that fills a slot, the views were given the capture point of the picture
+  before. They have to agree by the time a surface shows it, or a volume that moved is drawn out of place for a frame.
 
 ### R6. In Kyusu's viewports
 

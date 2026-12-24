@@ -19,8 +19,8 @@ namespace
     return static_cast<GpuLightType>(light.Light.Type & kGpuLightTypeMask);
 }
 
-[[nodiscard]] std::optional<std::uint32_t> RenderedShadowOf(const ForwardLightCandidate& light,
-                                                            const ShadowResidency& shadows)
+[[nodiscard]] std::optional<RenderedShadowSlot> RenderedShadowOf(const ForwardLightCandidate& light,
+                                                                 const ShadowResidency& shadows)
 {
     if (light.WantsSpotShadow)
         return shadows.RenderedSpotSlotOf(light.Key);
@@ -51,14 +51,16 @@ void StillLights::Gather(const World& world, const StoragePartitionSet& partitio
 
 void StillLights::Add(ForwardLightCandidate light, const ShadowResidency& shadows)
 {
-    const std::optional<std::uint32_t> slot = RenderedShadowOf(light, shadows);
-    light.Light.ShadowIndex = slot.value_or(UINT32_MAX);
+    const std::optional<RenderedShadowSlot> slot = RenderedShadowOf(light, shadows);
+    light.Light.ShadowIndex = slot.has_value() ? slot->Index : UINT32_MAX;
+    const bool isUpToDate = slot.has_value() && slot->UpToDate;
 
     const ShadowedLight identity{ light.Key, TypeOf(light) };
-    const bool hasHadIt = slot.has_value() || std::ranges::binary_search(HadShadowsLastGather, identity);
+    const bool hasHadIt = isUpToDate || std::ranges::binary_search(HadShadowsLastGather, identity);
     if (hasHadIt)
         HaveHadShadows.push_back(identity);
-    Lights.push_back(ReflectedLight{ .Light = light, .HasHadItsShadow = hasHadIt });
+    Lights.push_back(ReflectedLight{ .Light = light, .HasHadItsShadow = hasHadIt,
+                                    .ShadowIsOutOfDate = slot.has_value() && !isUpToDate });
 }
 
 void StillLights::Select(const CameraRenderData& camera, const Aabb3d& room, RenderLightSet& lights)
@@ -69,12 +71,11 @@ void StillLights::Select(const CameraRenderData& camera, const Aabb3d& room, Ren
         ForwardLightCandidate light = reflected.Light;
         if (!camera.ViewFrustum.IntersectsSphere(Sphere(light.Position, light.Range)))
             continue;
-        if (WantsShadow(light) && light.Light.ShadowIndex == UINT32_MAX)
-        {
+        const bool lacksItsShadow = WantsShadow(light) && light.Light.ShadowIndex == UINT32_MAX;
+        if (lacksItsShadow || reflected.ShadowIsOutOfDate)
             std::erase(HaveHadShadows, ShadowedLight{ light.Key, TypeOf(light) });
-            if (!room.Contains(light.Position))
-                continue;
-        }
+        if (lacksItsShadow && !room.Contains(light.Position))
+            continue;
         light.WantsSpotShadow = false;
         light.WantsPointShadow = false;
         Candidates.push_back(light);

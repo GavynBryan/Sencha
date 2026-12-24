@@ -13,8 +13,10 @@ inline constexpr float kReflectionReach = 200.0f;
 struct ReflectedLight
 {
     ForwardLightCandidate Light;
-    // Stays set once the light has had one: a slot it loses later puts no picture out of date.
+    // Stays set once the light has had one up to date: a slot it loses later puts no picture out of date.
     bool HasHadItsShadow = false;
+    // Not in the hash: a picture drawn with it is taken again once the shadow is drawn anew.
+    bool ShadowIsOutOfDate = false;
 };
 
 struct ReflectedZone

@@ -1225,9 +1225,23 @@ TEST(ShadowResidency, ARenderedSlotIsFoundByItsLightWhileTheLightIsNotAskedFor)
     residency.Update(spot, point, {}, kUnlimited);
     residency.Update({}, {}, {}, kUnlimited);
 
-    EXPECT_EQ(residency.RenderedSpotSlotOf(MakeKey(1)), std::optional<std::uint32_t>(0u));
-    EXPECT_EQ(residency.RenderedPointSlotOf(MakeKey(2)), std::optional<std::uint32_t>(0u));
+    EXPECT_EQ(residency.RenderedSpotSlotOf(MakeKey(1)), (RenderedShadowSlot{ .Index = 0, .UpToDate = true }));
+    EXPECT_EQ(residency.RenderedPointSlotOf(MakeKey(2)), (RenderedShadowSlot{ .Index = 0, .UpToDate = true }));
     EXPECT_FALSE(residency.RenderedSpotSlotOf(MakeKey(2)).has_value()) << "it holds a point slot";
+}
+
+TEST(ShadowResidency, ASlotNotAskedForStaysOutOfDateAfterACasterChanges)
+{
+    ShadowResidency residency;
+    const std::vector<PointShadowRequest> point{ MakePointRequest(2, 1, 1.0f) };
+    residency.Update({}, point, {}, kUnlimited);
+    const ShadowCasterEvent moved{ .Change = ShadowCasterEvent::Kind::Changed,
+                                   .Bounds = Aabb3d(Vec3d(-1000, -1000, -1000), Vec3d(1000, 1000, 1000)) };
+    residency.Update({}, {}, { &moved, 1 }, kUnlimited);
+    EXPECT_EQ(residency.RenderedPointSlotOf(MakeKey(2)), (RenderedShadowSlot{ .Index = 0, .UpToDate = false }));
+
+    residency.Update({}, point, {}, kUnlimited);
+    EXPECT_EQ(residency.RenderedPointSlotOf(MakeKey(2)), (RenderedShadowSlot{ .Index = 0, .UpToDate = true }));
 }
 
 TEST(ShadowResidency, ACubeWithFacesStillToDrawIsNotFound)

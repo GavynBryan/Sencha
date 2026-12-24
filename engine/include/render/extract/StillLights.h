@@ -22,8 +22,8 @@ public:
 
     [[nodiscard]] std::span<const ReflectedLight> Gathered() const { return Lights; }
 
-    // Lights a picture of `room` taken with `camera`. A light with no shadow to draw counts from then on
-    // as never having had one. It is left out if it stands outside the room: it would shine through the walls.
+    // Lights a picture of `room` taken with `camera`. A light with no shadow, or an old one, counts from then on
+    // as never having had one. With none it is left out if it stands outside the room, whose walls it would shine through.
     void Select(const CameraRenderData& camera, const Aabb3d& room, RenderLightSet& lights);
 
 private:

@@ -284,6 +284,29 @@ TEST(ReflectionCaptureExtraction, APictureTakenWithoutAShadowTheLightOnceHadIsTa
     EXPECT_FALSE(room.NothingIsOutOfDate());
 }
 
+TEST(ReflectionCaptureExtraction, APictureTakenWithAnOldShadowIsTakenAgainWhenTheShadowIsDrawnAnew)
+{
+    PicturedRoom room;
+    room.PlaceVolume();
+    const EntityId lamp = room.Place(kShadowedLamp, kInTheRoom);
+    room.GiveItsShadow(lamp);
+    room.TakePicture();
+    const ShadowCasterEvent moved{ .Change = ShadowCasterEvent::Kind::Changed,
+                                   .Bounds = Aabb3d(Vec3d(1, -1, -1), Vec3d(3, 1, 1)) };
+    room.Shadows.Update({}, {}, { &moved, 1 }, ShadowResidencyBudgets{});
+    EXPECT_TRUE(room.NothingIsOutOfDate());
+    room.Frame.Schedule.InvalidateAll();
+    while (!room.NothingIsOutOfDate())
+        room.Frame.Schedule.ConfirmFacesDrawn();
+
+    room.GiveItsShadow(lamp);
+    EXPECT_FALSE(room.NothingIsOutOfDate());
+    while (!room.NothingIsOutOfDate())
+        room.Frame.Schedule.ConfirmFacesDrawn();
+    room.GiveItsShadow(lamp);
+    EXPECT_TRUE(room.NothingIsOutOfDate());
+}
+
 TEST(ReflectionCaptureExtraction, PicturesAreLitByTheMainViewsSettings)
 {
     PicturedRoom room;

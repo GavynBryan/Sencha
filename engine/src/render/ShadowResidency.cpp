@@ -50,14 +50,15 @@ void ScheduleSpotSubView(void* selfErased, ShadowSlotState& slot, std::uint32_t)
     slot.LastRenderedFrame = self->FrameNumber;
 }
 
-std::optional<std::uint32_t> RenderedSlotOf(std::span<const ShadowSlotState> slots, RenderEntityKey light)
+std::optional<RenderedShadowSlot> RenderedSlotOf(std::span<const ShadowSlotState> slots, RenderEntityKey light)
 {
     const auto holder = std::ranges::find_if(slots, [&](const ShadowSlotState& slot) {
         return slot.Live && slot.EverRendered && slot.Owner == light;
     });
     if (holder == slots.end())
         return std::nullopt;
-    return static_cast<std::uint32_t>(holder - slots.begin());
+    return RenderedShadowSlot{ .Index = static_cast<std::uint32_t>(holder - slots.begin()),
+                               .UpToDate = !holder->Invalid };
 }
 
 struct PointScheduleContext
@@ -585,12 +586,12 @@ void ShadowResidency::CopySlotRecords(RenderLightSet& lights) const
         lights.PointShadows[slot] = PointRendered[slot];
 }
 
-std::optional<std::uint32_t> ShadowResidency::RenderedSpotSlotOf(RenderEntityKey light) const
+std::optional<RenderedShadowSlot> ShadowResidency::RenderedSpotSlotOf(RenderEntityKey light) const
 {
     return RenderedSlotOf(Slots, light);
 }
 
-std::optional<std::uint32_t> ShadowResidency::RenderedPointSlotOf(RenderEntityKey light) const
+std::optional<RenderedShadowSlot> ShadowResidency::RenderedPointSlotOf(RenderEntityKey light) const
 {
     return RenderedSlotOf(PointSlots, light);
 }
