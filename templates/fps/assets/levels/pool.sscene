@@ -4397,7 +4397,8 @@
               0.5,
               0.5
             ]
-          }
+          },
+          "surface": "surface.metal"
         },
         "RigidBody": {
           "motion": "dynamic",
@@ -4446,7 +4447,8 @@
               0.5,
               0.5
             ]
-          }
+          },
+          "surface": "surface.metal"
         },
         "RigidBody": {
           "motion": "dynamic",
@@ -4495,7 +4497,8 @@
               0.5,
               0.5
             ]
-          }
+          },
+          "surface": "surface.metal"
         },
         "RigidBody": {
           "motion": "dynamic",
@@ -4543,7 +4546,8 @@
               0.5,
               0.5
             ]
-          }
+          },
+          "surface": "surface.metal"
         },
         "RigidBody": {
           "motion": "dynamic",
@@ -4592,7 +4596,8 @@
               0.5,
               0.5
             ]
-          }
+          },
+          "surface": "surface.metal"
         },
         "RigidBody": {
           "motion": "dynamic",
@@ -4641,7 +4646,8 @@
               0.5,
               0.5
             ]
-          }
+          },
+          "surface": "surface.metal"
         },
         "RigidBody": {
           "motion": "dynamic",

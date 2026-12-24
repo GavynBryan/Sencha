@@ -4176,6 +4176,18 @@ it struck before. No save, scene, wire or cooked format changes.
 
 ## v234
 
+**A cue can leave a mark.** The cosmetic verb `decal.place` (`DecalMarkOperations`, `render/decal_marks/DecalMarkVerbs.h`) is
+new, bound by `EngineVocabularyBindings::BindDecalMarks` on a machine that presents. `LeaveDecalMark` takes the path of a
+`decal.mark` rather than its definition, `DecalMarkAnswer` gains `NotAMark` and an `EnumSchema`, and `RegisterDecalMarks`
+returns the marks.
+
+A relayed verb no longer waits for an entity no other machine will ever be told of: `NetVerbNames` gains `WillBeNamed`,
+`NetEncodeCosmeticVerb` takes the `VerbDefinition` rather than its name, and `IsReplicated` in `ReplicationSnapshot.h` is the
+one rule for it. `SENCHA_OMIT_UNREPLICATED` (`DataReferenceConstraints::OmitUnreplicated`) marks an argument that is
+left out for such an entity; a verb that names one in any other argument is not sent. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.
+
+## v235
+
 **A body that moves into a character strikes it by mass.** The two exchange momentum, where the character was carried
 along at the body's speed before. `CharacterController` gains `Mass` and `PushStrength` (`mass`, `push_strength`), and
 `CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`. `CharacterMoverPool::Step` takes a
@@ -4184,7 +4196,7 @@ along at the body's speed before. `CharacterController` gains `Mass` and `PushSt
 values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
 are cooked again. No save, scene or wire format changes.
 
-## v235
+## v236
 
 **Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
 through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool

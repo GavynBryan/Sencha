@@ -74,6 +74,10 @@ struct DataReferenceConstraints
     // Entity fields only. Authoring metadata, not part of the contract.
     std::string ComponentIdentity;
 
+    // Optional entity fields only. What the value says still holds without the entity, so it is left out for a machine
+    // that is never told of it.
+    bool OmitUnreplicated = false;
+
     // StableKey fields only. The key was declared elsewhere and this names it,
     // so a copy of the record keeps it.
     bool KeyDeclaredElsewhere = false;
