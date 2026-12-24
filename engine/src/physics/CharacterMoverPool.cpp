@@ -401,7 +401,7 @@ const KeyedAperture* CharacterMoverPool::ApertureAt(const World& world, uint32_t
         return nullptr;
     const State::Slot& held = S->Slots[slot];
     const Vec3d centre = held.Mover->GetPosition();
-    const Aabb3d bounds = MotionOf(held.Shape, centre, Vec3d::Zero(), GravityOf(world, held.Owner).Up).Swept;
+    const Aabb3d bounds = MotionOf(held.Shape, centre, Vec3d::Zero(), UpOf(world, held.Owner)).Swept;
     const KeyedAperture* nearest = nullptr;
     float least = 0.0f;
     for (const KeyedAperture& aperture : Apertures)
