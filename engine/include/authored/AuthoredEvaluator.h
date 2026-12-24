@@ -12,15 +12,32 @@ class AuthoredQueryDispatcher;
 class GameplayTagRegistry;
 class World;
 
-// What reading a value came to. Without a `Value` there is nothing there, unless
-// `Known` is false: then there may be, and it cannot be told yet.
+// Why a reading holds no value.
+enum class AuthoredAbsence : std::uint8_t
+{
+    Nothing,
+    // There may be one, and it cannot be told yet.
+    NotKnown,
+    // It names an entity that is not here, and may come back with its zone.
+    Away,
+    // It names an entity that ended, or was to name one and never did.
+    Gone,
+};
+
 struct AuthoredReading
 {
     const AuthoredValue* Value = nullptr;
-    bool Known = true;
+    // Says something only without a `Value`.
+    AuthoredAbsence Absence = AuthoredAbsence::Nothing;
 
-    [[nodiscard]] static AuthoredReading Nothing() { return { .Value = nullptr, .Known = true }; }
-    [[nodiscard]] static AuthoredReading NotKnown() { return { .Value = nullptr, .Known = false }; }
+    [[nodiscard]] static AuthoredReading Without(AuthoredAbsence why) { return { .Value = nullptr, .Absence = why }; }
+    [[nodiscard]] static AuthoredReading Nothing() { return Without(AuthoredAbsence::Nothing); }
+    [[nodiscard]] static AuthoredReading NotKnown() { return Without(AuthoredAbsence::NotKnown); }
+
+    [[nodiscard]] bool NamesAbsentEntity() const
+    {
+        return Value == nullptr && (Absence == AuthoredAbsence::Away || Absence == AuthoredAbsence::Gone);
+    }
 };
 
 // The values one producer offers by index: a response's ports, an ability's locals.
@@ -57,6 +74,9 @@ class AuthoredEvaluator
 public:
     // False, and `out` holds nothing, when there is no value to give.
     [[nodiscard]] bool Read(const CompiledAuthoredValue& value, const AuthoredReadContext& context, AuthoredValue& out);
+    // The value to keep rather than to use: an entity named by its identity stays named so, here or not.
+    [[nodiscard]] bool ReadToKeep(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
+                                  AuthoredValue& out);
 
     [[nodiscard]] ConditionAnswer Answer(std::span<const CompiledAuthoredCondition> table, std::uint16_t condition,
                                          const AuthoredReadContext& context);
@@ -69,7 +89,8 @@ public:
                                                           std::span<const std::uint16_t> required,
                                                           const AuthoredReadContext& context);
 
-    // `inputs` in the binding's input order. InvalidArguments, naming the argument, when one has no value.
+    // `inputs` in the binding's input order. When one has no value: UnresolvedReference if it names an
+    // entity that is not here, else InvalidArguments. Either names the argument.
     [[nodiscard]] VerbAnswer Invoke(VerbDispatcher& verbs, const CompiledVerbBinding& binding,
                                     std::span<const CompiledAuthoredValue> inputs, const AuthoredReadContext& context,
                                     const VerbInvocationSource& source, AuthoredValue* result = nullptr);
@@ -82,6 +103,10 @@ private:
     // The value where it already is: in `value` itself, with its producer, or built in `scratch`.
     [[nodiscard]] AuthoredReading Find(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
                                        std::uint32_t depth, AuthoredValue& scratch);
+    // The same, with an entity named by its identity still named so, and in no other frame or scale.
+    [[nodiscard]] AuthoredReading FindUnresolved(const CompiledAuthoredValue& value,
+                                                 const AuthoredReadContext& context, std::uint32_t depth,
+                                                 AuthoredValue& scratch);
     [[nodiscard]] AuthoredReading Ask(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
                                       std::uint32_t depth, AuthoredValue& answer);
     // The same, and always in `out`.
@@ -94,6 +119,8 @@ private:
     [[nodiscard]] ConditionAnswer Compared(const CompiledAuthoredCondition& condition,
                                            const AuthoredReadContext& context);
     [[nodiscard]] ConditionAnswer EntityFits(const CompiledAuthoredCondition& condition,
+                                             const AuthoredReadContext& context);
+    [[nodiscard]] ConditionAnswer EntityGone(const CompiledAuthoredCondition& condition,
                                              const AuthoredReadContext& context);
     [[nodiscard]] ConditionAnswer TagFits(const CompiledAuthoredCondition& condition,
                                           const AuthoredReadContext& context);

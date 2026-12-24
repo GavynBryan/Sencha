@@ -288,6 +288,70 @@ TEST_F(Evaluating, APlacedEntityIsWhicheverCarriesItsIdentityNow)
     EXPECT_EQ(Answer(asked), kYes);
 }
 
+TEST_F(Evaluating, OnlyAnEntityThatEndedOrWasNeverGivenIsGone)
+{
+    const PersistentEntityId identity{ 42 };
+    const auto gone = [&](CompiledAuthoredValue subject) {
+        CompiledAuthoredCondition condition;
+        condition.Kind = AuthoredConditionKind::Gone;
+        condition.Subject = std::move(subject);
+        return Add(std::move(condition));
+    };
+    const std::uint16_t placed = gone(Constant(AuthoredValue::PersistentEntity(identity)));
+    const std::uint16_t notGone = Group(AuthoredConditionKind::Not, { placed });
+    EXPECT_EQ(Answer(placed), kNo) << "its zone is not loaded";
+    EXPECT_EQ(Answer(notGone), kYes);
+
+    ASSERT_TRUE(Index->Register(identity, Here, StoragePartitionId::Default()));
+    EXPECT_EQ(Answer(placed), kNo);
+    Index->Unregister(identity, Here, StoragePartitionId::Default());
+    EXPECT_EQ(Answer(placed), kYes);
+    EXPECT_EQ(Answer(notGone), kNo);
+
+    const EntityId dead = Entities.CreateEntity();
+    const std::uint16_t byHandle = gone(CompiledInputValue(Offer(AuthoredValue::Entity(dead))));
+    EXPECT_EQ(Answer(byHandle), kNo);
+    Entities.DestroyEntity(dead);
+    EXPECT_EQ(Answer(byHandle), kYes);
+    EXPECT_EQ(Answer(gone(CompiledInputValue(Offer(AuthoredValue{})))), kYes) << "never given";
+    EXPECT_EQ(Answer(gone(CompiledInputValue(kUnknownInput))), kNotKnown);
+}
+
+TEST_F(Evaluating, AQuestionAboutAnEntityThatEndedIsNotKnownWhicheverWayItIsPut)
+{
+    const PersistentEntityId identity{ 42 };
+    Index->NoteEnded(identity);
+    const CompiledAuthoredValue ended = Constant(AuthoredValue::PersistentEntity(identity));
+    const CompiledAuthoredValue seven = Constant(AuthoredValue::Int(7));
+    EXPECT_EQ(Answer(Compared(LevelOf(ended, 0), AuthoredCompare::Equals, seven)), kNotKnown);
+    EXPECT_EQ(Answer(Compared(CompiledInputValue(Offer(AuthoredValue::Int(7))), AuthoredCompare::NotEquals,
+                              LevelOf(ended, 0))),
+              kNotKnown)
+        << "its level is not an entity that is elsewhere";
+}
+
+TEST_F(Evaluating, WhatIsReadToKeepStillNamesAnEntityThatIsNotHere)
+{
+    const PersistentEntityId here{ 42 };
+    const PersistentEntityId away{ 43 };
+    ASSERT_TRUE(Index->Register(here, Here, StoragePartitionId::Default()));
+    const CompiledAuthoredValue both = CompiledInputValue(Offer(AuthoredValue::Array(
+        { AuthoredValue::PersistentEntity(here), AuthoredValue::PersistentEntity(away) })));
+    const CompiledAuthoredValue one = Constant(AuthoredValue::PersistentEntity(away));
+
+    AuthoredValue read;
+    ASSERT_TRUE(Evaluator.Read(both, Context(), read));
+    EXPECT_EQ(read, AuthoredValue::Array({ AuthoredValue::Entity(Here) })) << "a list holds those that are here";
+    EXPECT_FALSE(Evaluator.Read(one, Context(), read));
+
+    ASSERT_TRUE(Evaluator.ReadToKeep(both, Context(), read));
+    EXPECT_EQ(read.Children().size(), 2u);
+    ASSERT_TRUE(Evaluator.ReadToKeep(one, Context(), read));
+    EXPECT_EQ(read, AuthoredValue::PersistentEntity(away));
+    ASSERT_TRUE(Evaluator.ReadToKeep(Constant(AuthoredValue::Int(3)), Context(), read));
+    EXPECT_EQ(read, AuthoredValue::Int(3));
+}
+
 TEST_F(Evaluating, AValueIsAMemberTurnedByAFrameAndScaled)
 {
     AuthoredValue read;

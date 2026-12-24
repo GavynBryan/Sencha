@@ -62,6 +62,15 @@ bool ReadTag(const JsonValue& authored, std::string_view where, AuthoredConditio
         && ReadTags(authored, where, out.Tags, reading);
 }
 
+bool ReadGone(const JsonValue& authored, std::string_view where, AuthoredConditionDesc& out,
+              const ConditionReading& reading)
+{
+    static constexpr std::array<std::string_view, 1> kMembers = { "gone" };
+    out.Form = AuthoredConditionForm::Gone;
+    return reading.OnlyMembers(authored, kMembers, where)
+        && ReadSubject(authored, "gone", "an entity port", where, out.Subject, reading);
+}
+
 bool ReadExpectation(const JsonValue& authored, std::string_view where, std::optional<ValueBounds>& out,
                      const AuthoredDescReading& reading)
 {
@@ -173,9 +182,10 @@ struct ConditionForm
     bool (*Read)(const JsonValue&, std::string_view, AuthoredConditionDesc&, const ConditionReading&);
 };
 
-constexpr std::array<ConditionForm, 7> kConditionForms = { {
+constexpr std::array<ConditionForm, 8> kConditionForms = { {
     { "entity", ReadEntity },
     { "tag", ReadTag },
+    { "gone", ReadGone },
     { "query", ReadQuery },
     { "value", ReadComparison },
     { "all", ReadAll },
@@ -191,7 +201,7 @@ bool ReadForm(const JsonValue& authored, std::string_view where, AuthoredConditi
     for (const ConditionForm& form : kConditionForms)
         if (authored.Find(form.Member) != nullptr)
             return form.Read(authored, where, out, reading);
-    return reading.Refuse(where, "a condition is {entity}, {tag}, {query}, {value}, {all}, {any} or {not}");
+    return reading.Refuse(where, "a condition is {entity}, {tag}, {gone}, {query}, {value}, {all}, {any} or {not}");
 }
 
 bool ReadNested(const JsonValue& authored, std::string_view where, AuthoredConditionDesc& out,
