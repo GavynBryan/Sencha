@@ -1,6 +1,6 @@
 # Bodies: hits that follow the pose, ragdolls, and feet that find the floor
 
-Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 and B2 are built; nothing after them is.
+Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1, B2 and B3 are built; nothing after them is.
 Scope: how a character's body is described, what reads that description, and how it is edited.
 Code read at `b22028b87` (ABI 221); Loss Function at `38d2897`. Numbers marked *est.* are not measured.
 A second reviewer read it against the code, then its author did; what changed is at the end.
@@ -177,8 +177,8 @@ change. The entity follows the main part's position.
   (`RagdollSettings::Stabilize`), behind one call on `PhysicsWorld`. Bodies and joints stay ours.
 - Water lifts one body per entity, and only an entity with a `RigidBody`. A ragdoll has many bodies and
   no `RigidBody`, so it would drop to the bottom as if through air. B7 has water follow bodies as portals do.
-- Shots treat a body as a body. `IsLevelGeometry` guesses from components today and would call it a
-  wall, so it asks the struck body instead.
+- Shots treat a body as a body. `StruckLevel` asks the struck body, where guessing from components
+  would call it a wall.
 
 **Portals.** The portal code follows one body per entity. A ragdoll is eighteen bodies on one entity,
 and jointed bodies are held out of openings altogether. So first the code learns to follow bodies, in

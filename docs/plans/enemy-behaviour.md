@@ -345,10 +345,13 @@ Each enemy names in its exits what its gates only implied.
 
 - Five states: `fight`, `press`, `climb`, `chained` and `search`. That nearly everything it does needs its
   chain free was a gate on nine of its fourteen options; it is now `chained`, which it enters from any state.
-- It enters `chained` once its chain is stuck and no throw is under way (`decision.running_tactic`). The old
-  throw was held for its second, but a new state ends that, so its end was cut off and the other Threader
-  threw too: two at once in 8 fights of 25. Waiting 0.2 s instead was wrong for a throw that sticks after the
-  Threader has turned to something else.
+- It enters `chained` once its chain is stuck and no throw is under way (`decision.running_tactic`), so the
+  end of a throw is not cut off, and a throw that sticks after the Threader has turned to something else is
+  answered at once.
+- Two Threaders threw at once in 11 fights of 25, where the old one hardly ever did. An agent let its claim
+  go when it chose another tactic, even one that then found nowhere to go, and the throw it covered ran on.
+  The engine now holds a claim for as long as what it covers runs, for every enemy.
+- A query in a table could not be asked about a tag. It can now, as a verb can.
 - `hold_chain` was to be mended before the comparison. It no longer has a score to mend: `chained` takes the
   first it can.
 - A rest between leaps is `decision.seconds_since_tactic`, which times the last tactic with a tag. It is by

@@ -91,12 +91,13 @@ strength").
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
 entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
-one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
-since a turn about up needs a zero and a direction has none on the ceiling
+one, owed by `CharacterMovement`. A projectile is given one when its up is not the World's; nothing else is. A direction
+alone would not do, since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
-(`docs/gameplay/movement.md`, "Standing along one's own up"). Rigid bodies, projectiles and particles are
+(`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
+(`docs/gameplay/projectiles.md`, "Which way it falls"). Rigid bodies and particles are
 still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
@@ -108,9 +109,12 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   back on the floor may carry a turn about it.
 - **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
-  included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
-  prediction's correction, on another tick; and loading, which stores what a scene or a save says as
-  `SetGravityFrame` would and fails on a rotation it would refuse.
+  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches;
+  replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
+  a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), and what a
+  link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
+  falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
 - **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
   `FrameToWorld` takes a direction or a rotation out of them and `WorldToFrame` puts one in. `TurnInFrame` says how
   a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
@@ -141,7 +145,7 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
   draws a line up from each entity whose gravity is not the World's.
 
-It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
+It is 16 bytes on whatever has one. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
 
 ### A frame's rounding
@@ -251,6 +255,40 @@ writing its transform alone.
 `RigidBody`'s velocity fields are what a dynamic body starts with. A kinematic
 body's velocity belongs to the backend and is derived from its transform; the
 component's fields are neither read for it nor written from it.
+
+## A body made of parts
+
+`PhysicsWorld::AddBodyOfParts` makes one kinematic body of several shapes (`BodyPart`, `physics/BodyParts.h`),
+each with a place in the body's space and a region. It is there for queries. The step does not collide it, it
+senses nothing and no sensor senses it, and a query that leaves characters out leaves it out. Characters walk through it
+as well on its default channels (`kShotTargetCollision`). Channels that meet a character's stop that
+character, the one it belongs to included.
+
+Making one does not change the character's capsule, which is around the parts and is struck first. Take Shot off
+the capsule with `SetCollisionFilter`, and the character is struck where its limbs are, and a shot between
+the legs goes on.
+
+- **A hit** names the region of the part struck (`RaycastHit::Region`, `ShapeSweepHit::Region`), through a
+  link too. An overlap names the entity once however many parts it touches.
+- **Moving it.** `PlaceBodyOfParts` sets the body and every part at once, for queries from then on. It wakes
+  nothing near where it was or where it goes. Call it on the owner thread, while no query runs elsewhere, as for any
+  change of a body.
+- **Scale.** A part's scale scales its shape, as a `Collider`'s does: a sphere by the largest
+  axis, a capsule's radius by the larger of the two across it. A
+  part scaled to nothing is struck by nothing and comes back with its scale. The backend's shape is made
+  again only when a scale changes by more than a thousandth.
+- **Limit.** 1 to 64 parts (`kMostBodyParts`), several times a skeleton's need of about 18, because a query that
+  reaches a body looks at the bounds of every part. More, none, or a part with no size is refused: an
+  assert, and no body. Call `FaultOf` beforehand to find out, and `DescribeBodyPartsFault` for the reason in words.
+  Each counts toward the world's `MaxBodies`. In a full world none is made, with no assert, and
+  `GetCapacityFailures` counts it.
+- **Links.** It has no image: only dynamic bodies are given openings. Half through a doorway it is struck where
+  its body stands, on the near side, as a character's capsule is.
+
+**Cost.** `BodyOfPartsBench` poses 256 bodies of 18 capsules, every body and part moved each tick: 0.18 ms for the moves
+(the gate is 1 ms), 0.17 ms for 256 shots at them from in front of all of them, and 0.018 ms for the step after. Those
+are medians of 3000 ticks, optimized (profile preset), on one pinned core of a machine busy with other work; seven runs
+gave 0.179 to 0.187 ms for the moves. `docs/physics/benchmarks/body-of-parts.json` is the fastest.
 
 ## Impulses and mass
 
@@ -520,9 +558,9 @@ holding the ids it is excluded from (`BodyPairFilter`). The backend asks it of e
 candidate pair each step, and of every body a swept one may strike, before it reads the
 contacts kept from the last step and before any contact is worked out. So an answer is
 never stale, unlike the predicate's. A body with no such pair, at the
-level's static geometry and with its motion's default channels carries no filter and costs
-nothing beyond the null check the backend already made; one that has partners
-costs a search of them per candidate pair. There is no limit on pairs but memory.
+level's static geometry and with its motion's default channels, kept or come back to,
+carries no filter and costs nothing beyond the null check the backend already made; one
+that has partners costs a search of them per candidate pair. There is no limit on pairs but memory.
 `BodyContactBench`, whose 600 crates are excluded from nothing, steps in the same time as
 before exclusions existed: 0.754 ms then and 0.753 ms now still, 1.358 and 1.357 ms
 sliding (medians of six alternating runs, measured as in "Cost" above).

@@ -40,7 +40,7 @@ namespace
                           bool& referencesChecked,
                           std::vector<std::string>& errors)
     {
-        const DataFieldSchema& expected = AuthoredElementOf(field);
+        const DataFieldSchema& expected = UnwrapDataField(field);
         switch (argument.Source)
         {
         case VerbArgumentSource::Asset:
@@ -347,9 +347,9 @@ bool CompileAuthoredConstant(const VerbBindingArgument& authored,
                              AuthoredValue& out,
                              std::vector<std::string>& errors)
 {
-    if (authored.Source == VerbArgumentSource::Input || authored.Source == VerbArgumentSource::Entity)
+    if (authored.Source == VerbArgumentSource::Input)
     {
-        Fail(errors, bindingKey, authored.Key, "a constant here is a literal, a tag, or an asset reference");
+        Fail(errors, bindingKey, authored.Key, "a constant here is a literal, a tag, a placed entity, or an asset reference");
         return false;
     }
     bool referencesChecked = true;

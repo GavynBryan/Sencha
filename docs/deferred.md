@@ -80,16 +80,16 @@ do the work and delete the entry.
   body near an aperture that does not meet Character, such as a clip for props or shots
   (physics overhaul Stage 3). Pass the character's filter into the query then.
 
-## Authored physics queries on a channel
+## Channels of the static collision around a link
 
-- **What:** `physics.trace`, `physics.overlap` and `physics.clear_path` ask on every
-  channel. An ability cannot say that its trace is a shot.
-- **Where:** `Filter` in `engine/src/physics/PhysicsAuthoredQueries.cpp`.
-- **Impact:** none while every body meets Shot. An authored trace would strike a body that
-  native shots pass.
-- **Trigger:** the first body that does not meet Shot in a game whose abilities trace, such
-  as a clip for characters (physics overhaul Stage 3). Give the queries a collision
-  profile argument.
+- **What:** the triangles of a link's local collision sets keep whose they are and what they are made of, but
+  not the channels of the body they came from. A set is on World and meets all but World. A prop that a wall lets
+  through is stopped by that wall while the prop is at a link beside it.
+- **Where:** `PhysicsWorld::CollectStaticTriangles` and `LocalCollisionSets::MakeSet`.
+- **Why not now:** a set is one body and channels are a body's, so a side needs a set for each filter
+  among its walls, and a crossing body has to name several.
+- **Trigger:** a wall within a link's reach whose collision profile is not World's, such as a barrier for characters
+  alone, or one that `SetCollisionFilter` switches while the game runs.
 
 ## Runtime collider configuration reconciliation
 
@@ -98,7 +98,10 @@ do the work and delete the entry.
   body, and `CharacterMoverPool` captures `CharacterController.Profile` with the
   mover. Value edits do not recreate or update either, even if a structural
   change causes another reconciliation pass. Only kinematic pose and dynamic
-  gravity scale have live push contracts today. The entity's scale is read
+  gravity scale have live push contracts today. For the profile the
+  physics half is done: `PhysicsWorld::SetCollisionFilter` changes a body's, a
+  character's included, and wakes what must move. What is left is a binding that
+  notices an edited `Profile` and calls it. The entity's scale is read
   into the shape (`ScaledCollisionShape`) at the same moment, so a resident
   entity rescaled at runtime keeps the body it was built with, and a
   `RigidBody` added to an entity whose static body already exists leaves it
@@ -2239,19 +2242,21 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
-## What a crossing makes of a stance, chosen twice
+## A muzzle on the other side of an opening from its owner
 
-- **What:** which way somebody stands and faces past a link is chosen by the link's `Gravity` in the engine, inside a
-  relocation of a live entity, and again in Kyusu, which has no entity. Both call the same functions for each choice,
-  and `LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough` fails when they part.
-- **Where:** `UpPast`, `ArrivalThrough` and `RelocationKeepingUp` (`engine/src/movement/LinkTraversal.cpp`);
-  `PastTheLink` (`editor/level_editor/src/document/LinkArrival.cpp`). One public function over a frame and a yaw would
-  serve both, and a new public header changes the module fingerprint. The name of the rule that warns of a link that
-  tilts, `kArrivesTilted` (`document/LinkCook.h`), sits in the editor and not with the others in `LinkRule`
-  (`zone/WorldLinkValidation.h`) for the same reason, and moves with it.
-- **Trigger:** the next change to the module ABI that touches link traversal, or a third behaviour in `LinkGravity`.
-  The next stage, 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), meets it: do this there.
-- **Consumer:** Kyusu's figure of who arrives.
+- **What:** a character goes through a link when the middle of their body does, and their eye or the end of what they hold
+  may be up to about a metre ahead of it or behind. A shot fired in those ticks starts behind the plane of the opening, on
+  its owner's side of the link. Its gravity is right there, but it is not taken through, and it meets what is behind the
+  opening. Where the opening is set flat on a wall with an inside, as a box or a hull has, it strikes that wall at the
+  muzzle. A zone's cooked collision is a mesh, which has none: a shot with a radius flies on out of the wall, and one
+  without strikes the first face it comes to, from within.
+- **What a player sees:** going in, a shot in the tick or two before they are through goes nowhere, or on behind the wall
+  and not out of the other end. Coming out, a shot with a radius flies as it should from a cooked wall, and one without
+  is lost at the opening. A slow walk with a long weapon does it for longer.
+- **Where:** `ProjectileSystem::Launch` (`engine/src/projectile/ProjectileSystem.cpp`), which takes the origin as given.
+  `ContinueThroughLinks` from the middle of the owner to the muzzle would find the opening, for a shot and for a trace alike.
+- **Trigger:** a weapon whose muzzle stands well ahead of its owner's middle, or a player who sees a shot lost so.
+- **Consumer:** weapons fired while going through a link.
 
 ## A thin shelf just in front of a tilted exit
 
@@ -3242,12 +3247,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
-  floor, and a seat it leaves puts it out upright. What it carries is held upright to
-  the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
+- **What:** the loose objects a character on a wall drops, throws or carries, and the particles it gives off, fall to
+  the World's floor, and a seat it leaves puts it out upright. Its shots fall its own way. What it carries is held
+  upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
+- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
@@ -3338,16 +3343,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
-
-## Testing a choice in a response's condition
-
-- **What:** an event's payload can carry a choice, as `carry.ended`'s `reason` does, and a response can
-  pass it to a command. No condition can test it, so a binding answers every reason alike.
-- **Where:** the condition kinds of `engine/src/logic/ResponseSet.cpp`; `docs/gameplay/responses.md`.
-- **Impact:** a prop cannot play one sound when it is wrenched away and another when a portal parts it
-  from its carrier, unless a verb of the game's makes the choice.
-- **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
-  that compares a choice port with one of its choices.
 
 ## Friction of a brush
 

@@ -21,7 +21,7 @@ namespace
 
     [[nodiscard]] bool IsNumeric(DataFieldKind kind)
     {
-        return kind == DataFieldKind::Bool || kind == DataFieldKind::Int || kind == DataFieldKind::Float;
+        return kind == DataFieldKind::Bool || IsNumberKind(kind);
     }
 
     // The query `desc` asks, bound; the querier asks for itself unless `desc` says who asks.

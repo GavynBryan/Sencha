@@ -26,6 +26,19 @@
     return value != nullptr && value->IsString() ? value->AsString() : std::string{};
 }
 
+// The names in the list under `key`, separated by commas.
+[[nodiscard]] inline std::string ReadMemberNames(const JsonValue& object, std::string_view key)
+{
+    std::string text;
+    const JsonValue* names = FindMember(object, key);
+    if (names == nullptr || !names->IsArray())
+        return text;
+    for (const JsonValue& name : names->AsArray())
+        if (name.IsString())
+            text += (text.empty() ? "" : ", ") + name.AsString();
+    return text;
+}
+
 inline void SetMember(JsonValue& object, std::string_view key, JsonValue value)
 {
     if (!object.IsObject())

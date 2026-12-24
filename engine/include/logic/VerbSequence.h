@@ -1,17 +1,17 @@
 #pragma once
 
-#include <authored/AuthoredQueryId.h>
+#include <authored/AuthoredComparison.h>
+#include <authored/AuthoredCondition.h>
 #include <authored/AuthoredValue.h>
 #include <authored/VerbBinding.h>
 #include <core/json/JsonValue.h>
 #include <core/metadata/DataSchema.h>
-#include <ecs/ComponentId.h>
-#include <gameplay_tags/GameplayTagQuery.h>
 #include <gameplay_tags/GameplayTagQueryNames.h>
 #include <math/ValueBounds.h>
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,12 +28,15 @@ struct SequencePort
     DataFieldKind Kind = DataFieldKind::Entity;
     // For a vector.
     std::uint32_t VectorLength = 0;
+    // For a choice: the declaration's own, valid as long as it is.
+    std::span<const DataEnumChoice> Choices{};
 };
 
-// Whether a value read from `port` is what `field` takes.
-[[nodiscard]] bool SequencePortFits(const SequencePort& port, const DataFieldSchema& field);
+[[nodiscard]] DataFieldSchema SequencePortField(const SequencePort& port);
 
 inline constexpr std::uint8_t kNoSequencePort = 0xFF;
+// How deep a condition's all, any and not may nest; deeper is refused where it is read.
+inline constexpr std::size_t kSequenceConditionDepth = 8;
 inline constexpr std::uint32_t kNoSequenceResult = 0xFFFFFFFFu;
 
 enum class SequenceValueSource : std::uint8_t
@@ -83,6 +86,19 @@ enum class SequenceConditionKind : std::uint8_t
     Query,
     // A gameplay-tag port's tag matches a tag query, hierarchically.
     Tag,
+    // A value set against others: {value, at_least, at_most, above, below, equals, not_equals}.
+    Compare,
+    All,
+    Any,
+    Not,
+    // Written wrongly. It is kept, and never passes, so what it guards does not run without it.
+    Unreadable,
+};
+
+struct SequenceComparisonDesc
+{
+    AuthoredCompare Compare = AuthoredCompare::Equals;
+    SequenceValueDesc With;
 };
 
 struct SequenceConditionDesc
@@ -95,6 +111,11 @@ struct SequenceConditionDesc
     std::vector<SequenceArgumentDesc> Arguments;
     ValueBounds Require = ValueBounds::Exactly(1.0);
     bool RequireAuthored = false;
+    // Compare.
+    SequenceValueDesc Value;
+    std::vector<SequenceComparisonDesc> Comparisons;
+    // All, Any, and the one Not turns round.
+    std::vector<SequenceConditionDesc> Children;
 };
 
 enum class SequenceFailurePolicy : std::uint8_t
@@ -110,6 +131,8 @@ struct SequenceCommandDesc
     SequenceFailurePolicy OnFailure = SequenceFailurePolicy::Continue;
     // What its verb's result is called for the rest of the run; empty when unnamed.
     std::string As;
+    // False when written wrongly: it fails in its turn, under `OnFailure`, which is Stop when that cannot be told.
+    bool Readable = true;
 };
 
 struct VerbSequenceDesc
@@ -128,33 +151,6 @@ bool ReadVerbSequence(const JsonValue& authored,
 
 [[nodiscard]] JsonValue EmptyVerbSequence();
 
-struct CompiledSequenceValue
-{
-    SequenceValueSource Source = SequenceValueSource::Constant;
-    AuthoredValue Constant;
-    std::uint8_t Port = kNoSequencePort;
-    AuthoredQueryHandle Query;
-    std::uint32_t Result = kNoSequenceResult;
-    std::vector<CompiledSequenceValue> Arguments;
-    std::int32_t Member = -1;
-    std::uint8_t Frame = kNoSequencePort;
-    std::optional<float> Scale;
-};
-
-struct CompiledSequenceCondition
-{
-    SequenceConditionKind Kind = SequenceConditionKind::Entity;
-    // Refused when the World it compiled against could not resolve it.
-    bool Resolved = false;
-    std::uint8_t Port = kNoSequencePort;
-    std::vector<ComponentId> Components;
-    GameplayTagQuery Tags;
-    bool HasTags = false;
-    AuthoredQueryHandle Query;
-    std::vector<CompiledSequenceValue> Arguments;
-    ValueBounds Require;
-};
-
 struct CompiledSequenceCommand
 {
     std::string Verb;
@@ -163,15 +159,20 @@ struct CompiledSequenceCommand
     bool Resolved = false;
     CompiledVerbBinding Binding;
     // One per binding input, in the binding's input order.
-    std::vector<CompiledSequenceValue> Inputs;
+    std::vector<CompiledAuthoredValue> Inputs;
     SequenceFailurePolicy OnFailure = SequenceFailurePolicy::Continue;
     // The result slot its verb's answer is written to, or none.
     std::uint32_t Result = kNoSequenceResult;
 };
 
+// Its values read inputs in one order: the ports it compiled against, then the
+// results its commands name.
 struct CompiledVerbSequence
 {
-    std::vector<CompiledSequenceCondition> Conditions;
+    std::uint16_t Ports = 0;
+    std::vector<CompiledAuthoredCondition> Conditions;
+    // The conditions that must hold, in authored order; the rest are their children.
+    std::vector<std::uint16_t> Required;
     std::vector<CompiledSequenceCommand> Commands;
     // How many results its commands name: one slot each, for one run.
     std::uint32_t Results = 0;

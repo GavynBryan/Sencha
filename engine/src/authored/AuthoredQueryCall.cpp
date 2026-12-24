@@ -14,7 +14,7 @@ namespace
     // The tag a constant names for an argument that takes one, or null.
     const std::string* TagNamedBy(const JsonValue& constant, const DataFieldSchema& field)
     {
-        if (AuthoredElementOf(field).Kind != DataFieldKind::GameplayTag || !constant.IsObject()
+        if (UnwrapDataField(field).Kind != DataFieldKind::GameplayTag || !constant.IsObject()
             || constant.AsObject().size() != 1)
             return nullptr;
         const JsonValue* name = constant.Find("tag");

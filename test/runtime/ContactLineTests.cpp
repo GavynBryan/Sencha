@@ -660,6 +660,19 @@ TEST_F(ContactLines, ALineHeldByABodyTurningUprightRunsFromWhereThatBodyIsDrawnH
     }
 }
 
+TEST_F(ContactLines, TheTipOfOneThrownFromAWallFallsTheWayItsThrowerDoes)
+{
+    Throw(Vec3d(0.0f, 0.0f, 10.0f));
+    EXPECT_FALSE(WorldState.HasComponent<GravityFrame>(Line().Projectile)) << "thrown from the floor";
+    LetGo();
+    Tick(30);
+    WorldState.AddComponent<GravityFrame>(Shooter, GravityFrame{});
+    ASSERT_TRUE(SetGravityFrame(WorldState, Shooter, TurnedByDegrees(0.0f, 0.0f, 90.0f), { "test" }));
+    Throw(Vec3d(0.0f, 0.0f, 10.0f));
+    ASSERT_TRUE(WorldState.HasComponent<GravityFrame>(Line().Projectile));
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(WorldState, Line().Projectile), GravityFrameOf(WorldState, Shooter)));
+}
+
 TEST_F(ContactLines, AnOffsetLineHeldByOneOnAWallRunsFromBesideTheAimInTheirOwnAxes)
 {
     const Vec3d hand(0.25f, -0.1f, 0.3f);

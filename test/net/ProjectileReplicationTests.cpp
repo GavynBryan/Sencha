@@ -24,6 +24,7 @@
 #include <render/StaticMeshComponent.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
@@ -195,82 +196,133 @@ TEST(ProjectileReplication, AClientBuildsTheProjectilesPrefabAndKnowsWhoLaunched
     EXPECT_FALSE(pair.Client.IsAlive(mirror)) << "and it goes when the authority lets it go";
 }
 
+namespace
+{
+// A bolt that crosses from a room into a hall halfway through its second tick, between the snapshots of the first and
+// the third.
+struct BoltSeenThroughALink
+{
+    explicit BoltSeenThroughALink(const Transform3f& hallDoor, LinkGravity gravity, const Quatf& shooterStands)
+    {
+        using namespace linked_zones;
+        constexpr ZoneId kRoom{ 0x81 };
+        constexpr ZoneId kHall{ 0x82 };
+        constexpr PersistentEntityId kRoomAperture{ 0x10 };
+        constexpr PersistentEntityId kHallAperture{ 0x20 };
+        RuntimeWorld& runtime = *Machines.Runtime;
+        World& authority = Machines.Authority;
+        ImportPlayedZone(runtime, Machines.Schema, kRoom, ZoneWith({ { kRoomAperture, At(Vec3d(0.0f, 1.0f, 0.0f)) } }));
+        ImportPlayedZone(runtime, Machines.Schema, kHall, ZoneWith({ { kHallAperture, hallDoor } }));
+        WorldLink link = Link(LinkId{ 0xe1 }, kRoom, kRoomAperture, kHall, kHallAperture);
+        link.Gravity = gravity;
+        AuthorLinks(runtime, Machines.Schema, { link });
+        RegisterEngineZoneRules(authority);
+        ResolvedLinks& resolved = authority.AddResource<ResolvedLinks>();
+        resolved.Update(runtime);
+        EXPECT_EQ(resolved.Active().size(), 1u);
+
+        AuthorityPrefabs.Register(kBolt, BuildBolt);
+        ClientPrefabs.Register(kBolt, BuildBolt);
+        System.emplace(authority, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &AuthorityPrefabs });
+        const EntityId shooter = authority.CreateEntity(PersistentStoragePartition);
+        authority.AddComponent<NetReplicated>(shooter);
+        authority.AddComponent<LocalTransform>(shooter, LocalTransform{});
+        authority.AddComponent<GravityFrame>(shooter, GravityFrame{});
+        EXPECT_TRUE(SetGravityFrame(authority, shooter, shooterStands, { "test" }));
+        Bolt = System->Launch(ProjectileLaunch{ .Prefab = kBolt,
+                                                .Instigator = shooter,
+                                                .Origin = Vec3d(0.0f, 1.0f, -1.5f),
+                                                .Direction = Vec3d(0.0f, 0.0f, 1.0f),
+                                                .Tick = 1 });
+        EXPECT_TRUE(Bolt.IsValid());
+    }
+
+    void FlyTick(std::uint64_t tick)
+    {
+        StoragePartitionSet logic;
+        logic.Add(PersistentStoragePartition);
+        FixedLogicContext fixed{ .Config = Config,
+                                 .Runtime = Frames,
+                                 .Time = FixedSimTime{ .DeltaSeconds = 0.1, .TickIndex = tick },
+                                 .Entities = Machines.Authority,
+                                 .Partitions = logic };
+        System->FixedLogic(fixed);
+    }
+
+    void Send(std::uint64_t tick) { Machines.Replicate(tick, ClientPrefabs, Interpolation); }
+
+    [[nodiscard]] GravityFrame FrameOnTheAuthority() const { return GravityFrameOf(Machines.Authority, Bolt); }
+
+    Pair Machines{ true };
+    StubPrefabSpawner AuthorityPrefabs;
+    StubPrefabSpawner ClientPrefabs;
+    ReplicationInterpolation Interpolation;
+    PhysicsWorld Physics;
+    std::optional<ProjectileSystem> System;
+    EngineConfig Config;
+    RuntimeFrameLoop Frames;
+    EntityId Bolt;
+};
+} // namespace
+
 TEST(ProjectileReplication, AMirroredProjectileCrossingALinkIsHeldAcrossItsSerialChangeAndNeverDrawnBetween)
 {
-    using namespace linked_zones;
-    constexpr ZoneId kRoom{ 0x81 };
-    constexpr ZoneId kHall{ 0x82 };
-    constexpr PersistentEntityId kRoomAperture{ 0x10 };
-    constexpr PersistentEntityId kHallAperture{ 0x20 };
-    Pair pair(true);
-    RuntimeWorld& runtime = *pair.Runtime;
-    const auto import = [&](ZoneId zone, const EntityBuildPackage& package) {
-        ZoneImportError error;
-        ASSERT_TRUE(ImportZonePackage(runtime, pair.Schema, zone, package, kPlayed, &error)) << error.Message;
-        runtime.FlushLifecycleRequests();
-        (void)runtime.BeginResidencyProcessing();
-        runtime.FinalizeResidencyProcessing();
-    };
-    import(kRoom, ZoneWith({ { kRoomAperture, At(Vec3d(0.0f, 1.0f, 0.0f)) } }));
-    import(kHall, ZoneWith({ { kHallAperture, At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f) } }));
-    EntityBuildPackage links;
-    EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(),
-                                              Link(LinkId{ 0xe1 }, kRoom, kRoomAperture, kHall, kHallAperture)));
-    ZoneImportError error;
-    ASSERT_TRUE(ImportPackageIntoPartition(pair.Authority, pair.Schema, links, PersistentStoragePartition,
-                                           ZoneStateScope{}, &error))
-        << error.Message;
-    RegisterEngineZoneRules(pair.Authority);
-    ResolvedLinks& resolved = pair.Authority.AddResource<ResolvedLinks>();
-    resolved.Update(runtime);
-    ASSERT_EQ(resolved.Active().size(), 1u);
-
-    StubPrefabSpawner authorityPrefabs;
-    StubPrefabSpawner clientPrefabs;
-    authorityPrefabs.Register(kBolt, BuildBolt);
-    clientPrefabs.Register(kBolt, BuildBolt);
-    ReplicationInterpolation interpolation;
-    PhysicsWorld physics;
-    ProjectileSystem system(pair.Authority,
-                            ProjectileSystem::Services{ .Physics = &physics, .Prefabs = &authorityPrefabs });
-    const EntityId shooter = pair.Authority.CreateEntity(PersistentStoragePartition);
-    pair.Authority.AddComponent<NetReplicated>(shooter);
-    pair.Authority.AddComponent<LocalTransform>(shooter, LocalTransform{});
-
-    EngineConfig config;
-    RuntimeFrameLoop frames;
-    StoragePartitionSet logic;
-    logic.Add(PersistentStoragePartition);
-    const EntityId bolt = system.Launch(ProjectileLaunch{ .Prefab = kBolt,
-                                                          .Instigator = shooter,
-                                                          .Origin = Vec3d(0.0f, 1.0f, -1.5f),
-                                                          .Direction = Vec3d(0.0f, 0.0f, 1.0f),
-                                                          .Tick = 1 });
-    ASSERT_TRUE(bolt.IsValid());
-    // 1 m a tick from 1.5 m in front of the room's aperture: it crosses halfway through
-    // the second tick, between the snapshots of the first and the third.
+    BoltSeenThroughALink seen(linked_zones::At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f), LinkGravity::Preserved,
+                              Quatf::Identity());
     for (std::uint64_t tick = 1; tick <= 3; ++tick)
     {
-        FixedLogicContext fixed{ .Config = config,
-                                 .Runtime = frames,
-                                 .Time = FixedSimTime{ .DeltaSeconds = 0.1, .TickIndex = tick },
-                                 .Entities = pair.Authority,
-                                 .Partitions = logic };
-        system.FixedLogic(fixed);
+        seen.FlyTick(tick);
         if (tick % 2 == 1)
-            pair.Replicate(tick, clientPrefabs, interpolation);
+            seen.Send(tick);
     }
-    ASSERT_EQ(RelocationSerialOf(pair.Authority, bolt), 1u) << "the authority relocated it through the link";
+    ASSERT_EQ(RelocationSerialOf(seen.Machines.Authority, seen.Bolt), 1u)
+        << "the authority relocated it through the link";
 
-    const EntityId mirror = pair.Mirror(bolt);
+    const EntityId mirror = seen.Machines.Mirror(seen.Bolt);
     ASSERT_TRUE(mirror.IsValid());
     for (std::uint64_t tick = 1; tick <= 3; ++tick)
     {
-        const std::optional<ReplicationInterpolation::PresentedPose> presented = interpolation.Present(mirror, tick);
+        const std::optional<ReplicationInterpolation::PresentedPose> presented = seen.Interpolation.Present(mirror, tick);
         ASSERT_TRUE(presented.has_value()) << tick;
         const Vec3d at = presented->Pose.Value.Position;
         EXPECT_TRUE(presented->With.Serial.Value == 0 ? at.X < 1.0f && at.Z < 0.0f : at.X > 30.0f)
             << "tick " << tick << " drew it at " << at.X << ", " << at.Z << " under serial " << presented->With.Serial.Value;
     }
-    EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u) << "the two samples around the crossing were not blended";
+    EXPECT_GT(seen.Interpolation.HeldAcrossRelocation(), 0u) << "the two samples around the crossing were not blended";
+    EXPECT_FALSE(seen.Machines.Client.HasComponent<GravityFrame>(mirror)) << "nobody's gravity is turned";
+}
+
+TEST(ProjectileReplication, AMirroredProjectileFallsTheWayItsLauncherDoes)
+{
+    BoltSeenThroughALink seen(linked_zones::At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f), LinkGravity::Preserved,
+                              Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f)));
+    seen.FlyTick(1);
+    seen.Send(1);
+    const EntityId mirror = seen.Machines.Mirror(seen.Bolt);
+    ASSERT_TRUE(seen.Machines.Client.HasComponent<GravityFrame>(mirror));
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(seen.Machines.Client, mirror), seen.FrameOnTheAuthority()));
+}
+
+TEST(ProjectileReplication, AMirroredProjectileTakesTheGravityOfALinkWithTheTickItIsDrawnPastIt)
+{
+    const Transform3f onAWall{ Vec3d(40.0f, 1.0f, 0.0f), Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f)),
+                               Vec3d::One() };
+    BoltSeenThroughALink seen(onAWall, LinkGravity::Carried, Quatf::Identity());
+    seen.FlyTick(1);
+    seen.Send(1);
+    const EntityId mirror = seen.Machines.Mirror(seen.Bolt);
+    EXPECT_FALSE(seen.Machines.Client.HasComponent<GravityFrame>(mirror));
+    seen.FlyTick(2);
+    seen.FlyTick(3);
+    seen.Send(3);
+    ASSERT_FALSE(FallsAsTheWorldDoes(seen.FrameOnTheAuthority()));
+    for (std::uint64_t tick = 1; tick <= 3; ++tick)
+    {
+        const std::optional<ReplicationInterpolation::PresentedPose> presented = seen.Interpolation.Present(mirror, tick);
+        ASSERT_TRUE(presented.has_value()) << tick;
+        const bool isPast = presented->With.Serial.Value == 1;
+        EXPECT_TRUE(SameFrameBytes(presented->With.Frame, isPast ? seen.FrameOnTheAuthority() : GravityFrame{})) << tick;
+        EXPECT_EQ(isPast, tick == 3) << tick;
+    }
+    EXPECT_TRUE(seen.Machines.Client.HasComponent<GravityFrame>(mirror)) << "there to be written when it is drawn past";
 }

@@ -24,8 +24,7 @@ namespace
 
     [[nodiscard]] bool IsPlace(const DataFieldSchema& field)
     {
-        return field.Kind == DataFieldKind::Entity || (field.Kind == DataFieldKind::Vector && field.VectorLength == 3)
-            || IsPlaceRecord(field);
+        return field.Kind == DataFieldKind::Entity || IsVector3Field(field) || IsPlaceRecord(field);
     }
 
     [[nodiscard]] bool AnswersWithPlaces(const DataFieldSchema& result)

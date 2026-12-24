@@ -444,6 +444,21 @@ const DataFieldSchema* UnwrapDataField(const DataFieldSchema* field)
     return field;
 }
 
+const DataFieldSchema& UnwrapDataField(const DataFieldSchema& field)
+{
+    return *UnwrapDataField(&field);
+}
+
+bool IsVector3Field(const DataFieldSchema& field)
+{
+    return field.Kind == DataFieldKind::Vector && field.VectorLength == 3;
+}
+
+bool IsNumberKind(DataFieldKind kind)
+{
+    return kind == DataFieldKind::Int || kind == DataFieldKind::Float;
+}
+
 const DataFieldSchema* DataFieldElement(const DataFieldSchema& field)
 {
     return field.Children.size() == 1 ? &field.Children.front() : nullptr;

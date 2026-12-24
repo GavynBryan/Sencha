@@ -34,8 +34,7 @@ namespace candidate_operation
 
         [[nodiscard]] bool IsNumericResult(const DataFieldSchema& result)
         {
-            return result.Kind == DataFieldKind::Bool || result.Kind == DataFieldKind::Int
-                || result.Kind == DataFieldKind::Float;
+            return result.Kind == DataFieldKind::Bool || IsNumberKind(result.Kind);
         }
 
         // The query's constants compile against its own declaration, exactly
@@ -70,7 +69,8 @@ namespace candidate_operation
             switch (status)
             {
             case AuthoredQueryStatus::Value: return CandidateMeasureStatus::Ok;
-            case AuthoredQueryStatus::Unavailable: return CandidateMeasureStatus::NotApplicable;
+            case AuthoredQueryStatus::Unavailable:
+            case AuthoredQueryStatus::NotYetKnown: return CandidateMeasureStatus::NotApplicable;
             case AuthoredQueryStatus::Stale:
             case AuthoredQueryStatus::Unbound: return CandidateMeasureStatus::Stale;
             case AuthoredQueryStatus::InvalidArguments:

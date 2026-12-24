@@ -35,6 +35,7 @@
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/build/EntityBuildPackage.h>
@@ -75,6 +76,7 @@ namespace
     constexpr AssetId kCrate{ 0xC1A7E00000000001ull };
     constexpr AssetId kGrenade{ 0x6E7ADE0000000001ull };
     constexpr AssetId kBullet{ 0xB011E70000000001ull };
+    constexpr AssetId kMortarRound{ 0x3084A20000000001ull };
     constexpr double kDt = 0.1;
 
     WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
@@ -109,7 +111,7 @@ namespace
         return contents;
     }
 
-    SmapContents Shot(bool kept)
+    SmapContents Shot(bool kept, float gravityScale = 0.0f)
     {
         SmapContents contents;
         SmapEntityRecord root;
@@ -117,7 +119,9 @@ namespace
         root.Components.emplace_back(ResolveComponentTypeId<Projectile>(), *JsonParse(std::string(R"({
             "speed": 10, "radius": 0.1, "lifetime": 5, "max_hits": 4,
             "passes_through": "Test.Penetrable", "impact_cue": "Cue.Test.Impact", "kept": )")
-                                                                                  + (kept ? "true" : "false") + "}"));
+                                                                                  + (kept ? "true" : "false")
+                                                                                  + R"(, "gravity_scale": )"
+                                                                                  + std::to_string(gravityScale) + "}"));
         contents.Entities.push_back(std::move(root));
         SmapEntityRecord fuse;
         fuse.Parent = 0;
@@ -165,6 +169,8 @@ namespace
                     std::make_unique<TempSmapScene>(Registry, Serializers, Crate(crateSpeed), test + "_crate", kCrate));
             Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Shot(true), test + "_grenade", kGrenade));
             Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Shot(false), test + "_bullet", kBullet));
+            Scenes_.push_back(
+                std::make_unique<TempSmapScene>(Registry, Serializers, Shot(true, 1.0f), test + "_mortar", kMortarRound));
             World& world = Entities();
             RegisterAbilityKit(world);
             InstallInventoryVocabulary(world);
@@ -585,6 +591,38 @@ TEST(KeptProjectile, AKeptProjectileInTheAirAtASaveFliesOnAfterALoadAndDoesNotSt
     ASSERT_NE(after, nullptr) << "it still flies";
     EXPECT_EQ(after->HitCount, 2u);
     EXPECT_EQ(after->Hits[1], fresh.Resolve(kFarBox));
+}
+
+TEST(KeptProjectile, SavedInTheAirAShotFromAWallEndsWhereItWouldHave)
+{
+    const Quatf onAWall = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f));
+    const auto launchFromAWall = [&](SourceWorld& world) {
+        world.Import();
+        world.Entities().AddComponent<GravityFrame>(world.Shooter(), GravityFrame{});
+        EXPECT_TRUE(SetGravityFrame(world.Entities(), world.Shooter(), onAWall, { "test" }));
+        return world.Launch(kMortarRound);
+    };
+    SourceWorld unbroken;
+    const EntityId neverSaved = launchFromAWall(unbroken);
+    unbroken.Fly(12);
+
+    SourceWorld saved;
+    const EntityId shot = launchFromAWall(saved);
+    saved.Fly(5);
+    const PersistentEntityId id = saved.IdOf(shot);
+    saved.Detach();
+    SourceWorld loaded(9000);
+    loaded.Store().Install(saved.Store().ExportDurable());
+    loaded.Import();
+    loaded.Drain();
+    const EntityId back = loaded.Resolve(id);
+    ASSERT_TRUE(back.IsValid());
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(loaded.Entities(), back), GravityFrameOf(unbroken.Entities(), neverSaved)));
+    loaded.Fly(7);
+
+    const Vec3d end = unbroken.Entities().TryGet<LocalTransform>(neverSaved)->Value.Position;
+    EXPECT_EQ(loaded.Entities().TryGet<LocalTransform>(back)->Value.Position, end);
+    EXPECT_LT(end.X, 7.0f) << "fired straight up off the wall, it is slowed";
 }
 
 TEST(KeptProjectile, AProjectileWhosePrefabDoesNotSayKeptIsNeverMarkedAndGetsNoId)
