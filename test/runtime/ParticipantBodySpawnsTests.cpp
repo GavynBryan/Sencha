@@ -8,6 +8,7 @@
 #include <assets/runtime/RegisterAssetKind.h>
 #include <assets/scene/SceneAssetLoader.h>
 #include <assets/scene/SceneCache.h>
+#include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -141,17 +142,20 @@ namespace
                     }
                     return Lifecycle.AssignBody(World.Entities(), participant, body);
                 },
-                [this](::World& world, EntityId participant, EntityId root) {
+                [this](::World& world, const SpawnedParticipantBody& body) {
                     ++Prepared;
-                    PreparedRoot = root;
-                    PreparedFor.push_back(participant);
+                    PreparedRoot = body.Root;
+                    PreparedFor.push_back(body.Participant);
+                    // As the pawn kit does.
+                    if (body.Facing)
+                        FaceYaw(world, body.Root, *body.Facing);
                     // Before assignment, by contract: the participant does not
                     // hold the body yet.
                     const ParticipantControl* control =
-                        std::as_const(world).TryGet<ParticipantControl>(participant);
+                        std::as_const(world).TryGet<ParticipantControl>(body.Participant);
                     EXPECT_TRUE(control != nullptr && !control->Body.IsValid());
                     if (OnPrepare)
-                        OnPrepare(world, participant, root);
+                        OnPrepare(world, body.Participant, body.Root);
                 });
             Lifecycle.Policies().ProvideBody =
                 [this](::World&, EntityId participant) {

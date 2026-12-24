@@ -7,6 +7,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/AuthoredApi.h>
 #include <authored/WorldVocabulary.h>
+#include <controller/Aim.h>
 #include <controller/LocalLookFollowSystem.h>
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
@@ -46,7 +47,7 @@ PawnKit::PawnKit(Engine& engine, Logger& log)
           engine.World().Entities(), engine.Spawns(), log,
           [this](const World& world, EntityId participant) { return ChooseSpawn(world, participant); },
           [&engine](EntityId participant, EntityId body) { return engine.AssignParticipantBody(participant, body); },
-          [this](World& world, EntityId participant, EntityId root) { Prepare(world, participant, root); })
+          [this](World& world, const SpawnedParticipantBody& body) { Prepare(world, body); })
 {
 }
 
@@ -138,12 +139,14 @@ void PawnKit::Close()
     SettingsAsset.Reset();
 }
 
-// A peer instantiates the same prefab rather than being handed loose components.
-void PawnKit::Prepare(World& world, EntityId participant, EntityId root)
+void PawnKit::Prepare(World& world, const SpawnedParticipantBody& body)
 {
-    if (!NameNetSpawnPrefabOf(world, root))
+    if (body.Facing)
+        FaceYaw(world, body.Root, *body.Facing);
+    // A peer instantiates the same prefab rather than being handed loose components.
+    if (!NameNetSpawnPrefabOf(world, body.Root))
         Log.Warn("a player's body has no prefab identity; peers will see its state and no body");
-    const std::uint32_t peer = PeerOf(world, participant);
+    const std::uint32_t peer = PeerOf(world, body.Participant);
     if (peer == kNetAuthorityPeer)
         Log.Info("spawned a pawn for the player at this machine (pawn prefab)");
     else

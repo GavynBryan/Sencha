@@ -4065,7 +4065,8 @@ through `WorldToFrame`. A navigation executor still steers in the World.
 the entity's own frame; `RigidRelocation` and `RelocationFrame` hold the World's. `OrbitBoom` and `LeanedBoom` take the
 frame. `PawnOperations` takes the simulation clock, and `ReturnToStart` its invocation. `NavAgentFailure` gains
 `NotAlongWorldUp`. `ArrivalPointPlace` and `ParticipantBodySpawnRequest` gain `Frame`, and `PlayerStartPlace` returns
-the whole `ArrivalPointPlace`. `FaceYaw` and a fresh body's turn are about the entity's own up. `AimFacingSystem` keeps
+the whole `ArrivalPointPlace`. `FaceYaw` and a fresh body's turn are about the entity's own up,
+and `ParticipantBodySpawns::PrepareBody` takes a `SpawnedParticipantBody`, whose `Facing` the pawn kit turns the aim to. `AimFacingSystem` keeps
 its query and changes size.
 
 A player's body starts in its start's frame whatever its prefab authors. For anyone whose frame is the identity every

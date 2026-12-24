@@ -4,6 +4,7 @@
 
 #include <camera/PresentedFrame.h>
 #include <controller/Aim.h>
+#include <controller/LookOrientation.h>
 #include <core/console/ConsoleService.h>
 #include <movement/MovementIntent.h>
 #include <participant/ParticipantLifecycle.h>
@@ -292,6 +293,57 @@ TEST(FpsGravity, AStartOnAWallGivesANewPlayerItsPlaceItsTurnAndItsGravity)
             EXPECT_EQ(UpOf(probe.OnTheWall->Frame), Vec3d(1.0f, 0.0f, 0.0f));
             EXPECT_EQ(probe.OnTheWall->Root.Rotation, Quatf::Identity()) << "as the start is turned; the spawn stands the body";
             EXPECT_EQ(probe.OnTheWall->Root.Position, probe.OnTheFloor->Root.Position);
+        });
+}
+
+namespace
+{
+    // Turns the level's start onto a wall, lets the player's body go, and sees the one it gets instead.
+    struct NewBodyProbe
+    {
+        static constexpr float kFaces = 0.7f;
+
+        Engine* Host = nullptr;
+        GravityFrame OnTheWall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f))) };
+        EntityId First;
+        std::optional<LookOrientation> Look;
+        Vec3d BodyUp;
+        int Frames = 0;
+
+        void FrameUpdate(FrameUpdateContext& ctx)
+        {
+            World& world = ctx.Entities;
+            const EntityId body = LocalControlSubjectOf(world);
+            if (++Frames > 60000)
+                Host->RequestExit();
+            if (!body.IsValid() || body == First)
+                return;
+            if (First.IsValid())
+            {
+                Look = LookOf(world, body);
+                BodyUp = world.TryGet<LocalTransform>(body)->Value.Rotation.RotateVector(Vec3d::Up());
+                Host->RequestExit();
+                return;
+            }
+            First = body;
+            const EntityId start = FindPlayerStarts(world).First.value().Entity;
+            world.TryGet<LocalTransform>(start)->Value.Rotation = StandingRotation(OnTheWall, kFaces);
+            world.AddComponent<GravityFrame>(start, OnTheWall);
+            const EntityId player = LocalParticipantOf(world);
+            EXPECT_TRUE(Host->ReleaseParticipantBody(player).Released);
+            (void)Host->RequestParticipantBody(player);
+        }
+    };
+}
+
+TEST(FpsGravity, ANewPlayerFacesTheWayAStartOnAWallIsTurned)
+{
+    RunFpsLevel<NewBodyProbe>(
+        LevelReference{ .Kind = LevelKind::World, .Name = "momentum" }, kFramesPerSecond, [](NewBodyProbe&) {},
+        [](const NewBodyProbe& probe) {
+            ASSERT_TRUE(probe.Look.has_value()) << "no second body came";
+            EXPECT_NEAR(probe.Look->Yaw, NewBodyProbe::kFaces, 1.0e-4f);
+            EXPECT_LT((probe.BodyUp - UpOf(probe.OnTheWall)).Magnitude(), 1.0e-4f);
         });
 }
 #endif
