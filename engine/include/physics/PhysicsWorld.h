@@ -231,7 +231,7 @@ public:
     void BodyCameThrough(PhysicsBodyId id);
     // The patches of contact through links in the last step, those of sleeping bodies included.
     [[nodiscard]] uint32_t LinkContactCount() const;
-    // The bodies that reach through a link now, each with an image on the far side. Not in BodyCount.
+    // The images at the far ends of links now: of bodies and of characters. Not in BodyCount.
     [[nodiscard]] uint32_t LinkImageCount() const;
 
     // On no channel for a body not in the world.

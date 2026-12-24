@@ -1137,7 +1137,8 @@ each watched aperture leads.
 
 It is solid to characters too, who are stopped by it, stand on it and push it, and rays, sweeps and overlaps strike it
 where it is drawn. They meet an image of the body there, which the step keeps (`docs/physics/rigid-bodies.md`, "Images
-through a link"). What is behind either wall is not there for them: they pass it.
+through a link"). What is behind either wall is not there for them: they pass it. Two characters stop each other at an
+opening the same way.
 
 Nothing about a body in an opening is saved or sent. One loaded halfway through an
 opening finds it again from where it stands.
@@ -1180,8 +1181,8 @@ character's sweep makes. Optimized, with one link and crates in front of its ope
 That is under 1.5 microseconds a crate, asleep or not, as a body asleep in an opening is
 still looked at. `docs/physics/benchmarks/body-crossing.json` is one run;
 What the crates touch through the link is on top of that, about 2.5 microseconds a pair
-(`docs/physics/rigid-bodies.md`, "Contacts through a link"), and a quarter of one for the image of each that reaches
-through ("Images through a link" there).
+(`docs/physics/rigid-bodies.md`, "Contacts through a link"), and a quarter of one for the image of each
+("Images through a link" there).
 `SENCHA_BODY_CROSSING_BENCH_OUT` names the file `physics_tests
 --gtest_filter=BodyCrossingBench.Generate` writes.
 

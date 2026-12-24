@@ -3893,6 +3893,8 @@ are cooked again. No save, scene or wire format changes.
 **Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
 through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool
 sets for one that is seated. `CharacterMoverPool::Drive` moves only what `IsSimulatedHere`, so on a
-client another player is where the authority says and no longer held where they appeared. A
+client another player is where the authority says and no longer held where they appeared. They meet through a link too:
+`CharacterMoverPool` gains `Watch`, which `LinkTraversalSystem` gives the apertures (`WatchApertures`, before
+`WatchBodies`), `CharacterMover` gains `StandAtOpening`, and `KeyedAperture` is in `physics/BodyInOpening.h`. A
 game that wants characters to pass through each other gives them a profile that does not meet `Character`. No save, scene,
 wire or cooked format changes.

@@ -120,6 +120,7 @@ struct CharacterMoverImpl
     {
         (void)Scene->PairFilters.Forget(Body());
         Scene->Characters.Forget(Body());
+        Scene->Images.SetOpeningOfCharacter(Body(), nullptr);
     }
 
     [[nodiscard]] PhysicsBodyId Body() const
@@ -288,6 +289,11 @@ void CharacterMover::StandAlong(const Vec3d& up)
 void CharacterMover::SetAside(bool aside)
 {
     Impl->Scene->Characters.SetAside(Impl->Body(), aside);
+}
+
+void CharacterMover::StandAtOpening(const KeyedAperture* aperture)
+{
+    Impl->Scene->Images.SetOpeningOfCharacter(Impl->Body(), aperture);
 }
 
 void CharacterMover::SetCapsule(float radius, float halfSegment)

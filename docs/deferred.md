@@ -626,6 +626,16 @@ do the work and delete the entry.
 - **Trigger:** the first HUD that shows a predicted pawn's ammo or energy, which is
   what reads the overlay.
 
+## Shots at the half of a character past a link
+
+- **What:** the half of a character that sticks out of the far end of a link is met by other characters and by nothing
+  else: a shot, a sight line or a beam aimed at it there passes through. Aimed through the link, it strikes.
+- **Where:** `QueriedLayers` (`engine/src/physics/PhysicsQueries.cpp`) leaves out the images of characters. One that is
+  struck has its hit regions at the near end, so `HitRegionResolver` needs the point carried back through the link
+  (`RaycastHit::SticksOutOf` names it), and a filter with `IncludeCharacters` off has to know such an image.
+- **Why not now:** a character is half way for a few ticks, and nothing has asked for it.
+- **Trigger:** a game where one can hide half way through an opening.
+
 ## Agents that steer around each other
 
 - **What:** a navigation agent steers for its route alone. Two that walk at each other stop, and a crowd on crossing

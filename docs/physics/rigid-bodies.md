@@ -689,18 +689,27 @@ a pair that is excluded and an opening between them hold here too. `CharacterBod
 them a little ago, so two who run into each other are both corrected. There a player is not taken along on another's head,
 and is held down by one on their own, until the authority says otherwise.
 
-**Limits.** A character that is part way through a link is met only on the side its middle is on. A blow counts another
-character behind the one it strikes as a wall.
+**Through a link.** One who stands at an opening has an image at the far end ("Images through a link"), so whoever comes
+through stops there, before the two are in one place. `CharacterMoverPool` finds the opening each stands at before any
+moves, and again after each move.
+
+**Limits.** A blow counts another character behind the one it strikes as a wall. Whoever stands on a head that sticks out
+of an opening in a floor is held up by it, but does not go where it goes. The half of a character that is behind an
+opening still meets one behind that wall. Between two openings a character has an image through the nearer only.
 
 ## Images through a link
 
-A character and a query look for bodies in one place, so a body that reaches behind its opening has an image where the
+A character and a query look for bodies in one place, so a body at an opening has an image where the
 link puts it (`engine/src/physics/LinkImages.h`): a kinematic body with the same shape, channels and entity. It is in an
 object layer of its own, `LinkImage`, that nothing but characters and queries meets. The solver, sensors and the wheels
-of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out.
+of vehicles do not see it, and `PhysicsWorld::BodyCount` leaves it out. A character has one too, in the layer
+`CharacterImage`, which only other characters meet: queries pass over it (`docs/deferred.md`, "Shots at the half of a
+character past a link").
 
-**When there is one.** At the end of each step, for each body of `SetBodiesInOpenings` whose bounds reach behind its
-opening. It is moved whenever its body is, and removed when the body no longer reaches through or goes. A body that
+**When there is one.** While its body may be met through the opening (`MayBeMetThrough`, `physics/BodyInOpening.h`): it
+reaches in, or stands so near in front that one who comes from the far end would touch it before their middle is through.
+For the bodies of `SetBodiesInOpenings` that is settled at the end of each step, and for a character when it moves. An
+image is moved whenever its body is, and removed when the body leaves the opening or goes. A body that
 crosses gets a new image on the side it left (`PhysicsWorld::BodyCameThrough`), before anything moves or looks again.
 
 **What is there.** The half of a body behind its own opening is on the other side of the link, and so is the half of an
@@ -727,8 +736,9 @@ within the character's strength, once for each part it touches in a move.
 **Capacity.** An image is one of the backend's `MaxBodies`. With none left the body has no image, so characters and
 queries pass its far half, and each step that lacks one counts in `GetCapacityFailures`.
 
-**Cost.** With nothing behind an opening there is no image, no search and no listener. Otherwise a step moves each image,
-which adds about a quarter of a microsecond for each. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
+**Cost.** With nothing at an opening there is no image, no search and no listener. Otherwise a step moves each image,
+which adds about a quarter of a microsecond for each. The table is from when a body had one only while it reached through,
+so one that waits in front of its opening now costs that quarter too; the images of characters were not measured. The whole of `PhysicsWorld::Step`, optimized, for the crates of the
 table above, with images and with them taken out:
 
 | Pairs | Clear, without | Clear, with | Touching, without | Touching, with |

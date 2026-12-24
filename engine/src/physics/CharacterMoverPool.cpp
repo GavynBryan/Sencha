@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <ecs/CommandBuffer.h>
@@ -12,6 +13,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/CapsuleReach.h>
+#include <physics/BodyInOpening.h>
 #include <physics/CharacterMover.h>
 #include <physics/CollisionProfiles.h>
 #include <physics/LocalCollisionSets.h>
@@ -359,6 +361,7 @@ CharacterSweep CharacterMoverPool::Sweep(
 
     const Vec3d from = mover.GetPosition();
     CharacterMoveResult result = mover.Move(move);
+    mover.StandAtOpening(ApertureAt(world, slot));
     if (met.FloorOpening != nullptr && HeldUpByRim(*met.FloorOpening, S->Slots[slot].Shape, result))
         result.Support = {};
 
@@ -387,11 +390,38 @@ CharacterSweep CharacterMoverPool::Sweep(
     return CharacterSweep{ .From = from, .To = result.Position };
 }
 
-void CharacterMoverPool::SettleThoseNotDriven(World& world)
+void CharacterMoverPool::Watch(std::vector<KeyedAperture> apertures)
+{
+    Apertures = std::move(apertures);
+}
+
+const KeyedAperture* CharacterMoverPool::ApertureAt(const World& world, uint32_t slot) const
+{
+    if (Apertures.empty())
+        return nullptr;
+    const State::Slot& held = S->Slots[slot];
+    const Vec3d centre = held.Mover->GetPosition();
+    const Aabb3d bounds = MotionOf(held.Shape, centre, Vec3d::Zero(), GravityOf(world, held.Owner).Up).Swept;
+    const KeyedAperture* nearest = nullptr;
+    float least = 0.0f;
+    for (const KeyedAperture& aperture : Apertures)
+    {
+        const float ahead = ApertureSignedDistance(aperture.Frame, centre);
+        if (ahead < -ApertureTolerance::PlaneSide || !MayBeMetThrough(aperture.Frame, bounds)
+            || (nearest != nullptr && ahead >= least))
+            continue;
+        nearest = &aperture;
+        least = ahead;
+    }
+    return nearest;
+}
+
+void CharacterMoverPool::SettleBeforeMoves(World& world)
 {
     const World& reader = world;
-    for (State::Slot& slot : S->Slots)
+    for (uint32_t index = 0; index < S->Slots.size(); ++index)
     {
+        State::Slot& slot = S->Slots[index];
         if (!slot.Mover)
             continue;
         const bool sits = reader.HasComponent<CharacterMoverSuspended>(slot.Owner);
@@ -399,6 +429,7 @@ void CharacterMoverPool::SettleThoseNotDriven(World& world)
         const LocalTransform* placed = reader.TryGet<LocalTransform>(slot.Owner);
         if (!sits && placed != nullptr && !IsSimulatedHere(reader, slot.Owner))
             (void)RestorePosition(world, slot.Owner, placed->Value.Position);
+        slot.Mover->StandAtOpening(ApertureAt(reader, index));
     }
 }
 
@@ -410,7 +441,7 @@ void CharacterMoverPool::Drive(
     if (!ReadyToDrive(world) || !S)
         return;
 
-    SettleThoseNotDriven(world);
+    SettleBeforeMoves(world);
     State& state = *S;
     if (!state.DriveQuery)
         state.DriveQuery.emplace(world);

@@ -18,6 +18,7 @@ struct LocalCollisionKey;
 class SensorOverlaps;
 class StoragePartitionSet;
 class World;
+struct KeyedAperture;
 struct KinematicState;
 struct LocalTransform;
 struct MotionRequest;
@@ -89,6 +90,9 @@ public:
     [[nodiscard]] std::span<const CharacterSweep> RecordedSweeps() const { return Sweeps; }
     void ClearRecordedSweeps() { Sweeps.clear(); }
 
+    // The apertures characters are met through from here on. None costs nothing.
+    void Watch(std::vector<KeyedAperture> apertures);
+
     // Who may fall through a floor is not the pool's to know; none set, every floor opens.
     void SetApertureClosedTo(ApertureClosedToFn closed) { ClosedTo = closed; }
 
@@ -128,8 +132,11 @@ private:
     bool Ready(const World& world) const;
     bool ReadyToDrive(const World& world) const;
     State& EnsureState(World& world);
-    // One that sits is in nobody's way, and one that is not simulated here is met where its transform is.
-    void SettleThoseNotDriven(World& world);
+    // Before any of them moves: one that sits is in nobody's way, one that is not simulated here is met where its
+    // transform is, and each is met through the aperture it stands at.
+    void SettleBeforeMoves(World& world);
+    // The watched aperture `slot` stands at, or the one it is furthest into; null away from any.
+    [[nodiscard]] const KeyedAperture* ApertureAt(const World& world, uint32_t slot) const;
     // The one place a character is swept and its results written back. Drive
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.
@@ -145,6 +152,7 @@ private:
     ApertureClosedToFn ClosedTo = nullptr;
     bool RecordingSweeps = false;
     std::vector<CharacterSweep> Sweeps;
+    std::vector<KeyedAperture> Apertures;
     std::unique_ptr<State> S;
     uint64_t LastStructuralVersion = 0;
     uint64_t ReconcileCount = 0;

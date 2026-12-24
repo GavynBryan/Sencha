@@ -9,6 +9,7 @@
 class PhysicsWorld;
 class SensorOverlaps;
 struct CharacterMoverImpl;
+struct KeyedAperture;
 
 //=============================================================================
 // CharacterMover
@@ -150,6 +151,8 @@ public:
     void StandAlong(const Vec3d& up);
     // Whether other characters go through it, as through one who sits.
     void SetAside(bool aside);
+    // The aperture it stands at, so that characters who come from the far end meet it; null away from any.
+    void StandAtOpening(const KeyedAperture* aperture);
     // About its centre, through whatever is there.
     void SetCapsule(float radius, float halfSegment);
     [[nodiscard]] Vec3d GetVelocity() const;
