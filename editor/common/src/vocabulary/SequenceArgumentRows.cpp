@@ -103,15 +103,6 @@ JsonValue Named(std::string_view member, std::string_view name)
     return JsonValue(JsonValue::Object{ { std::string(member), JsonValue(std::string(name)) } });
 }
 
-// `value` in place of `current`, turned and scaled as that was.
-JsonValue WithModifiersOf(const JsonValue& current, JsonValue value)
-{
-    for (const std::string_view modifier : { "frame", "scale" })
-        if (const JsonValue* given = FindMember(current, modifier))
-            SetMember(value, modifier, *given);
-    return value;
-}
-
 PropertyNode PlacedEntityRow(const std::string& key, const DataFieldSchema& field, const JsonValue& value)
 {
     PropertyNode entity = EntityReferenceProperty(key, "Entity", ReadMemberString(value, "entity"), "None",
@@ -231,6 +222,14 @@ void AppendReadingRows(const std::string& key, ValueSource source, const DataFie
                            { .Vocabulary = sources.Vocabulary, .Results = sources.Results }, into);
 }
 } // namespace
+
+JsonValue WithModifiersOf(const JsonValue& current, JsonValue value)
+{
+    for (const std::string_view modifier : { "frame", "scale" })
+        if (const JsonValue* given = FindMember(current, modifier))
+            SetMember(value, modifier, *given);
+    return value;
+}
 
 std::vector<std::string_view> SequencePortsOfKind(std::span<const SequencePort> ports, DataFieldKind kind)
 {

@@ -53,5 +53,7 @@ void AppendArgumentRows(const std::string& prefix, const DataFieldSchema& contra
                                                              const VerbSequenceVocabulary& vocabulary);
 // What a new call is given for each argument it requires.
 [[nodiscard]] JsonValue StartingArguments(const DataFieldSchema& contract, const VerbSequenceVocabulary& vocabulary);
+// `value` in place of `current`, turned and scaled as that was.
+[[nodiscard]] JsonValue WithModifiersOf(const JsonValue& current, JsonValue value);
 // `reading` as it is first written: a query with what it requires.
 [[nodiscard]] JsonValue StartingReading(const SequenceReading& reading, const VerbSequenceVocabulary& vocabulary);

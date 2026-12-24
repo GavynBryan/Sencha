@@ -154,6 +154,10 @@ link, and not while its carrier is reloading:
 Conditions nest at most eight deep (`kSequenceConditionDepth`); a deeper one is
 refused when it is read, so evaluating is bounded.
 
+A condition that is written wrongly is reported and never passes, and neither
+does its opposite: a mistyped guard stops the commands and does not let them
+run for anyone. In an "any", another part can still pass.
+
 ### Query conditions
 
 `{"query": "<name>", "arguments": {...}, "require": {"min", "max"}}` holds when

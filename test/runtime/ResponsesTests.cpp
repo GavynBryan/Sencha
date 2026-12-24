@@ -1338,6 +1338,38 @@ TEST_F(ResponsesFixture, AValueMayBeAQuerysAnswerOrOneMemberOfIt)
     EXPECT_DOUBLE_EQ(Calls[0].Amount, 9.0);
 }
 
+TEST_F(ResponsesFixture, WhatAMistypedConditionGuardsDoesNotRun)
+{
+    const EntityId actor = WorldState.CreateEntity();
+    GameplayTagContainer tags;
+    tags.Grant(Red);
+    WorldState.AddComponent<GameplayTagContainer>(actor, tags);
+    for (const char* conditions :
+         { R"([{"entity": "activator", "tags": {"any": ["Test.Red"], "All": ["Test.Red"]}}])", R"([{"any": []}])",
+           R"([{"not": {}}])", R"([{"not": {"entity": "self", "tag": 1}}])", R"([{}])", R"([7])", R"({"entity": "self"})",
+           R"([{"all": [{"entity": "activator"}, {"entity": 3}]}])" })
+    {
+        SCOPED_TRACE(conditions);
+        const EntityId volume = PlaceSensor(kSensorEnterEvent, std::string(R"({"conditions": )") + conditions
+            + R"(, "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+        Step({ { volume, actor } });
+        EXPECT_TRUE(Calls.empty());
+        Calls.clear();
+    }
+
+    const EntityId misspelled = PlaceSensor(kSensorEnterEvent, R"({"conditoins": [{"entity": "activator"}],
+        "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+    Step({ { misspelled, actor } });
+    EXPECT_TRUE(Calls.empty());
+    Calls.clear();
+
+    const EntityId either = PlaceSensor(kSensorEnterEvent, R"({
+        "conditions": [{"any": [{"entity": 3}, {"entity": "activator", "tags": {"any": ["Test.Red"]}}]}],
+        "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+    Step({ { either, actor } });
+    EXPECT_EQ(Calls.size(), 1u) << "the other part settles it";
+}
+
 TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
 {
     const auto countedThrough = [](std::uint32_t queries) {

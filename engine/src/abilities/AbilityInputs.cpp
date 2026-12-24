@@ -127,7 +127,7 @@ AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
 
 AuthoredValue AbilityInputs::LocalValue(const AbilityInput& input) const
 {
-    if (input.Local >= Definition.Locals.size())
+    if (Record() == nullptr || input.Local >= Definition.Locals.size())
         return AuthoredValue{};
     const AbilityLocalValue& local = Local(input);
     switch (Definition.Locals[input.Local].Type)

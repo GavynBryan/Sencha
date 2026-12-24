@@ -369,8 +369,8 @@ constexpr ConditionForm kConditionForms[] = {
     { "not", ReadNot },
 };
 
-bool ReadCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
-                   ConditionReading reading)
+bool ReadConditionForm(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                       ConditionReading reading)
 {
     if (!authored.IsObject())
     {
@@ -383,6 +383,37 @@ bool ReadCondition(const JsonValue& authored, std::string_view where, SequenceCo
     reading.Errors.push_back(
         std::format("{}: a condition is {{entity}}, {{tag}}, {{query}}, {{value}}, {{all}}, {{any}} or {{not}}", where));
     return false;
+}
+
+bool ReadCondition(const JsonValue& authored, std::string_view where, SequenceConditionDesc& out,
+                   ConditionReading reading)
+{
+    if (ReadConditionForm(authored, where, out, reading))
+        return true;
+    // A group stands, with whichever of its parts is unreadable.
+    if (out.Children.empty())
+    {
+        out = SequenceConditionDesc{};
+        out.Kind = SequenceConditionKind::Unreadable;
+    }
+    return false;
+}
+
+bool ReadConditions(const JsonValue& authored, std::vector<SequenceConditionDesc>& out, ConditionReading reading)
+{
+    const JsonValue* list = authored.Find("conditions");
+    if (list == nullptr)
+        return true;
+    if (!list->IsArray())
+    {
+        reading.Errors.push_back("'conditions' is a list");
+        out.emplace_back().Kind = SequenceConditionKind::Unreadable;
+        return false;
+    }
+    bool ok = true;
+    for (std::size_t i = 0; i < list->AsArray().size(); ++i)
+        ok = ReadCondition(list->AsArray()[i], std::format("condition {}", i + 1), out.emplace_back(), reading) && ok;
+    return ok;
 }
 
 bool ReadCommand(const JsonValue& authored, std::string_view where, SequenceCommandDesc& out,
@@ -425,24 +456,23 @@ bool ReadCommand(const JsonValue& authored, std::string_view where, SequenceComm
                          dependencies, errors);
 }
 
-template<typename Desc, typename Read>
-bool ReadList(const JsonValue& authored, std::string_view key, std::string_view noun, std::vector<Desc>& out,
-              std::vector<AssetRef>& dependencies, std::vector<std::string>& errors, Read read)
+bool ReadCommands(const JsonValue& authored, std::vector<SequenceCommandDesc>& out, std::vector<AssetRef>& dependencies,
+                  std::vector<std::string>& errors)
 {
-    const JsonValue* list = authored.Find(key);
+    const JsonValue* list = authored.Find("commands");
     if (list == nullptr)
         return true;
     if (!list->IsArray())
     {
-        errors.push_back(std::format("'{}' is a list", key));
+        errors.push_back("'commands' is a list");
         return false;
     }
     bool ok = true;
     for (std::size_t i = 0; i < list->AsArray().size(); ++i)
     {
-        Desc element;
-        if (read(list->AsArray()[i], std::format("{} {}", noun, i + 1), element, dependencies, errors))
-            out.push_back(std::move(element));
+        SequenceCommandDesc command;
+        if (ReadCommand(list->AsArray()[i], std::format("command {}", i + 1), command, dependencies, errors))
+            out.push_back(std::move(command));
         else
             ok = false;
     }
@@ -460,14 +490,12 @@ bool ReadVerbSequence(const JsonValue& authored,
         errors.push_back("a sequence is {\"conditions\": [...], \"commands\": [...]}");
         return false;
     }
-    bool ok = OnlyMembers(authored, { "conditions", "commands" }, "sequence", errors);
-    ok = ReadList(authored, "conditions", "condition", out.Conditions, dependencies, errors,
-                  [](const JsonValue& condition, std::string_view where, SequenceConditionDesc& desc,
-                     std::vector<AssetRef>& references, std::vector<std::string>& problems) {
-                      return ReadCondition(condition, where, desc, { references, problems });
-                  })
-        && ok;
-    ok = ReadList(authored, "commands", "command", out.Commands, dependencies, errors, ReadCommand) && ok;
+    const bool known = OnlyMembers(authored, { "conditions", "commands" }, "sequence", errors);
+    bool ok = ReadConditions(authored, out.Conditions, { dependencies, errors }) && known;
+    // What is not known may be the conditions, misspelled.
+    if (!known)
+        out.Conditions.emplace_back().Kind = SequenceConditionKind::Unreadable;
+    ok = ReadCommands(authored, out.Commands, dependencies, errors) && ok;
     return ok;
 }
 

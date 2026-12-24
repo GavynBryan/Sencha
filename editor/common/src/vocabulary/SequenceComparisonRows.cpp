@@ -112,7 +112,9 @@ bool ChooseCompared(JsonValue& condition, const std::vector<SequenceReading>& co
     if ((old == comparables.end() || !SameComparand(old->Field, chosen->Field))
         && !StartComparing(condition, chosen->Field, vocabulary))
         return false;
-    SetMember(condition, "value", StartingReading(*chosen, vocabulary));
+    JsonValue value = StartingReading(*chosen, vocabulary);
+    const bool sameKind = old != comparables.end() && old->Field.Kind == chosen->Field.Kind;
+    SetMember(condition, "value", sameKind ? WithModifiersOf(ComparedIn(condition), std::move(value)) : std::move(value));
     return true;
 }
 

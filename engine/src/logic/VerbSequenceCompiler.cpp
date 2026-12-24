@@ -39,6 +39,7 @@ public:
         case SequenceConditionKind::All: out.Kind = AuthoredConditionKind::All; break;
         case SequenceConditionKind::Any: out.Kind = AuthoredConditionKind::Any; break;
         case SequenceConditionKind::Not: out.Kind = AuthoredConditionKind::Not; break;
+        case SequenceConditionKind::Unreadable: out.Resolved = false; break;
         }
         for (std::size_t i = 0; i < desc.Children.size(); ++i)
             out.Children.push_back(Condition(desc.Children[i], std::format("{} part {}", where, i + 1)));
@@ -181,7 +182,7 @@ private:
         out.Kind = AuthoredConditionKind::Compare;
         if (desc.Value.Source == SequenceValueSource::Constant)
         {
-            Report(where, "'value' is a port, a query or a result; compare it with a constant instead");
+            Report(where, "'value' is a port or a query's answer; compare it with a constant instead");
             return false;
         }
         const std::optional<DataFieldSchema> subject = Produced(desc.Value, where, out.Subject);

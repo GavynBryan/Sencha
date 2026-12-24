@@ -104,6 +104,13 @@ AuthoredQueryStatus EvaluateLevel(const Readiness&, std::span<const AuthoredValu
     return AuthoredQueryStatus::Value;
 }
 
+AuthoredQueryStatus EvaluateIsZero(const Readiness&, std::span<const AuthoredValue> arguments, AuthoredValue& result)
+{
+    double number = 0.0;
+    result = AuthoredValue::Bool(arguments[0].TryGetFloat(number) && number == 0.0);
+    return AuthoredQueryStatus::Value;
+}
+
 // A hit answered with its members out of the usual order and one more among them.
 AuthoredQueryStatus EvaluateProbe(const Readiness&, std::span<const AuthoredValue>, AuthoredValue& result)
 {
@@ -200,6 +207,11 @@ protected:
             level.Name = "test.level";
             level.Result.Kind = DataFieldKind::Int;
             (void)queries.Declare(std::move(level));
+            AuthoredQueryDefinition isZero;
+            isZero.Name = "test.is_zero";
+            isZero.Arguments.Children.push_back(MakeDataField(DataFieldKind::Float, "number", "Number"));
+            isZero.Result.Kind = DataFieldKind::Bool;
+            (void)queries.Declare(std::move(isZero));
             AuthoredQueryDefinition probe;
             probe.Name = "test.probe";
             probe.Result.Kind = DataFieldKind::Record;
@@ -229,6 +241,7 @@ protected:
         Generated.push_back(BindAuthoredApi(Verbs.get(), nullptr, AbilityVerbs));
         QueryTokens.push_back(Queries->Bind<&EvaluateReady>(Queries->Registry().Find("test.ready"), std::as_const(Ready)));
         QueryTokens.push_back(Queries->Bind<&EvaluateLevel>(Queries->Registry().Find("test.level"), std::as_const(Ready)));
+        QueryTokens.push_back(Queries->Bind<&EvaluateIsZero>(Queries->Registry().Find("test.is_zero"), std::as_const(Ready)));
         QueryTokens.push_back(Queries->Bind<&EvaluateProbe>(Queries->Registry().Find("test.probe"), std::as_const(Ready)));
         Generated.push_back(BindAuthoredApi(nullptr, Queries.get(), Traces));
         Host = AbilityHost{ .Verbs = Verbs.get(), .Queries = Queries.get() };
@@ -1006,6 +1019,25 @@ TEST_F(AbilityRuntime, AStartCostReadsTheGrantsParameterAtAdmission)
     EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
 }
 
+TEST_F(AbilityRuntime, ACostWithAnArgumentThatHasNoValueIsNotPaid)
+{
+    DeclareCounters();
+    const AbilityId sip = Define("asset://abilities/early_sip.sdata", R"({
+        "locals": [ { "key": "l_doses", "type": "int" } ],
+        "costs": [ { "key": "g_start", "when": "start",
+                     "resources": [ { "key": "r_dose", "provider": "test.counter",
+                                      "arguments": { "holder": { "port": "actor" }, "count": { "local": "l_doses" } } } ] } ],
+        "phases": [ { "key": "p_sip", "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    const EntityId actor = Actor();
+    Grant(actor, sip);
+    Entities.GetResource<Counters>().Held[actor] = 5;
+    Entities.GetResource<AbilityRequestQueue>().Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = sip });
+    Step();
+    EXPECT_EQ(Entities.GetResource<Counters>().Checks, 0u) << "the provider is not asked about a missing number";
+    ASSERT_FALSE(Traced(AbilityTraceEvent::Refused).empty());
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
+}
+
 namespace
 {
 bool TranslateQuiver(const World&, const AbilityCostRow& row, std::vector<AuthoredValue>& arguments)
@@ -1267,6 +1299,23 @@ TEST_F(AbilityRuntime, AConditionComparesAnyValueWithAnother)
         EXPECT_EQ(Marks.Values.size(), passes ? 1u : 0u);
         Entities.DestroyEntity(actor);
     }
+}
+
+TEST_F(AbilityRuntime, ALocalIsNoNumberBeforeItsActivationStarts)
+{
+    const AbilityId gated = Define("asset://abilities/early.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_count", "type": "int" } ],
+        "activation": [ { "key": "c_gate", "not": { "key": "c_zero",
+            "query": { "name": "test.is_zero", "arguments": { "number": { "local": "l_count" } } } } } ],
+        "phases": [ { "key": "p_fire",
+            "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    Grant(Actor(), gated);
+
+    Step({ Press(kFire), Release(kFire) });
+
+    EXPECT_EQ(Marks.Values.size(), 1u) << "it was asked about as zero";
 }
 
 TEST_F(AbilityRuntime, AComparisonThatCouldNeverHoldIsRefusedWhenItResolves)

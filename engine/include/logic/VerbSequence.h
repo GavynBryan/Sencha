@@ -91,6 +91,8 @@ enum class SequenceConditionKind : std::uint8_t
     All,
     Any,
     Not,
+    // Written wrongly. It is kept, and never passes, so what it guards does not run without it.
+    Unreadable,
 };
 
 struct SequenceComparisonDesc

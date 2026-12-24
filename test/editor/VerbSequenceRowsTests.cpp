@@ -409,6 +409,23 @@ TEST_F(VerbSequenceRowsTest, WhatAValueReadsIsChangedWithoutLosingItsFrameOrScal
     EXPECT_NE(direction.Find("scale"), nullptr);
 }
 
+TEST_F(VerbSequenceRowsTest, WhatIsComparedIsChangedKeepingItsScaleWhileItsKindTakesOne)
+{
+    const std::array<SequencePort, 3> ports{ SequencePort{ .Name = "heat", .Kind = DataFieldKind::Float },
+                                             SequencePort{ .Name = "cold", .Kind = DataFieldKind::Float },
+                                             SequencePort{ .Name = "count", .Kind = DataFieldKind::Int } };
+    Vocabulary.Ports = ports;
+    const std::optional<JsonValue> authored =
+        JsonParse(R"({"conditions": [{"value": {"port": "heat", "scale": 2}, "above": {"const": 1}}]})");
+    ASSERT_TRUE(authored.has_value());
+    const auto compared = [&](std::string_view with) {
+        const JsonValue sequence = Must(SetVerbSequenceValue(*authored, Vocabulary, "c0.value", with));
+        return JsonStringify(*sequence.Find("conditions")->AsArray()[0].Find("value"));
+    };
+    EXPECT_EQ(compared("cold"), R"({"port":"cold","scale":2})");
+    EXPECT_EQ(compared("count"), R"({"port":"count"})") << "a whole number is not scaled";
+}
+
 TEST_F(VerbSequenceRowsTest, AWholeNumberIsOfferedToCompareWithAnyNumber)
 {
     const std::array<SequencePort, 2> ports{ SequencePort{ .Name = "heat", .Kind = DataFieldKind::Float },
