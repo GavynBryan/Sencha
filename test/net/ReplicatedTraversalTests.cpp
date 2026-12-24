@@ -2,6 +2,7 @@
 // mirror drawing it: docs/plans/networking.md, section 7.5.
 
 #include "../support/AimThroughLink.h"
+#include "../support/TurnedUps.h"
 
 #include <app/LinkTraversalSystem.h>
 #include <controller/LookOrientation.h>
@@ -36,11 +37,15 @@
 #include <physics/components/CharacterController.h>
 #include <prediction/PawnStateReplay.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <time/ActorTime.h>
+#include <time/ActorTimeLeases.h>
+#include <time/ActorTimeSystem.h>
 #include <time/FrameClock.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -66,6 +71,7 @@
 #include <algorithm>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <format>
 #include <numbers>
 #include <optional>
@@ -122,20 +128,31 @@ namespace
     // What a game's action consumer does: the wish is the aim's forward.
     Vec3d WishFromYaw(float yaw) { return Quatf::FromAxisAngle(Vec3d::Up(), yaw).RotateVector(Vec3d{ 0, 0, 1 }); }
 
+    // How the level lies and who walks it: everything in it turned by one frame, and time for the pawn running at one
+    // rate.
+    struct Setting
+    {
+        Quatf HallFacing = kHallFacing;
+        Quatf Stands = Quatf::Identity();
+        std::int64_t ScaleQ16 = kActorTimeOne;
+    };
+
     // One machine with the room and the hall joined by the door, and one pawn
     // the owner peer drives, standing in front of the room's door.
     struct Machine : Tables
     {
-        Machine(bool authority, ZoneParticipation hall, const Quatf& hallFacing)
+        Machine(bool authority, ZoneParticipation hall, const Setting& setting)
             : Runtime(Schema)
+            , Frame{ setting.Stands }
         {
+            const Quatf& turn = setting.Stands;
             World& world = Entities();
             InstallMovementVocabulary(world);
             RegisterEngineZoneRules(world);
             world.SetResource(WorldGravity{ .Strength = 0.0f });
             world.AddResource<ResolvedLinks>();
-            Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, Quatf::Identity()), kPlayed);
-            Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, kHallHeight, 0 }, hallFacing), hall);
+            Import(kRoom, ApertureZone(kRoomAperture, turn.RotateVector(Vec3d{ 0, 1, 0 }), turn), kPlayed);
+            Import(kHall, ApertureZone(kHallAperture, turn.RotateVector(Vec3d{ 40, kHallHeight, 0 }), turn * setting.HallFacing), hall);
             EntityBuildPackage links;
             WorldLink door;
             door.Id = kDoor;
@@ -150,7 +167,7 @@ namespace
             world.GetResource<ResolvedLinks>().Update(Runtime);
             world.AdvanceFrame();
 
-            const Transform3f pose{ Vec3d{ 0.1f, 1, -2.0f }, Quatf::Identity(), Vec3d::One() };
+            const Transform3f pose{ turn.RotateVector(Vec3d{ 0.1f, 1, -2.0f }), turn, Vec3d::One() };
             Pawn = world.CreateEntity(PersistentStoragePartition);
             world.AddComponent<LocalTransform>(Pawn, LocalTransform{ pose });
             world.AddComponent<WorldTransform>(Pawn, WorldTransform{ pose });
@@ -161,6 +178,13 @@ namespace
             world.AddComponent<CharacterMovement>(
                 Pawn, CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
             world.TryGet<SupportState>(Pawn)->Kind = SupportKind::Stable;
+            EXPECT_TRUE(SetGravityFrame(world, Pawn, turn, { "test" }));
+            if (setting.ScaleQ16 != kActorTimeOne)
+            {
+                world.AddComponent<ActorTimeLeases>(Pawn, ActorTimeLeases{});
+                EXPECT_TRUE(AcquireActorTimeLease(*world.TryGet<ActorTimeLeases>(Pawn), LeaseOwner{ .Entity = Pawn },
+                                                  setting.ScaleQ16, 0));
+            }
 
             if (authority)
                 world.AddResource<InputActionState>().Configure(1);
@@ -211,13 +235,14 @@ namespace
             MovementIntent& intent = *world.TryGet<MovementIntent>(Pawn);
             intent.WishDir = WishFromYaw(Yaw());
             const MovementIntent sampled = intent;
-            StepCharacterTick(world, nullptr, Pawn, sampled, tick, kDt);
+            StepScaledCharacterTick(world, nullptr, Pawn, sampled, tick, kDt, ActorScaleOnTick(world, Pawn, tick));
             if (DrawFrame)
                 DrawFrame(tick);
             ClearFrameRelocations(world);
         }
 
         RuntimeWorld Runtime;
+        GravityFrame Frame;
         EntityId Pawn;
         // At the end of a live tick, with its relocations still recorded.
         std::function<void(std::uint64_t)> DrawFrame;
@@ -226,7 +251,11 @@ namespace
     struct Owner : Machine
     {
         explicit Owner(ZoneParticipation hall = kPlayed, const Quatf& hallFacing = kHallFacing)
-            : Machine(false, hall, hallFacing)
+            : Owner(hall, Setting{ .HallFacing = hallFacing })
+        {
+        }
+        Owner(ZoneParticipation hall, const Setting& setting)
+            : Machine(false, hall, setting)
         {
             Prediction.Bind(Layout);
             Prediction.SetPredicted(Pawn);
@@ -322,8 +351,12 @@ namespace
 
     struct Authority : Machine
     {
+        Authority(ZoneParticipation hall, const Setting& setting)
+            : Machine(true, hall, setting)
+        {
+        }
         explicit Authority(ZoneParticipation hall = kPlayed, const Quatf& hallFacing = kHallFacing)
-            : Machine(true, hall, hallFacing)
+            : Authority(hall, Setting{ .HallFacing = hallFacing })
         {
         }
 
@@ -355,12 +388,16 @@ namespace
 
     // The authority runs each command `latency` ticks after the owner predicted
     // it, and its pawn reaches the owner before the owner's next tick. `nudge`
-    // moves the authority's pawn along Z, which the owner cannot predict.
+    // moves the authority's pawn along its own Z, which the owner cannot predict.
     struct Session
     {
         explicit Session(ZoneParticipation authorityHall = kPlayed, const Quatf& hallFacing = kHallFacing)
-            : Client(kPlayed, hallFacing)
-            , Host(authorityHall, hallFacing)
+            : Session(authorityHall, Setting{ .HallFacing = hallFacing })
+        {
+        }
+        Session(ZoneParticipation authorityHall, const Setting& setting)
+            : Client(kPlayed, setting)
+            , Host(authorityHall, setting)
         {
         }
 
@@ -384,7 +421,8 @@ namespace
                 {
                     const std::uint64_t served = tick - latency;
                     if (served == nudgeTick)
-                        Host.Entities().TryGet<LocalTransform>(Host.Pawn)->Value.Position.Z += nudge;
+                        Host.Entities().TryGet<LocalTransform>(Host.Pawn)->Value.Position +=
+                            FrameToWorld(Host.Frame, Vec3d(0.0f, 0.0f, nudge));
                     const Vec3d before = Host.Centre();
                     const std::uint32_t serialBefore = Host.Serial();
                     Host.Tick(served, Sampled[served]);
@@ -856,6 +894,138 @@ TEST(ReplicatedTraversal, AReplayAcrossATiltedCrossingReproducesTheLiveTicks)
 
 namespace
 {
+    // Two walls, the ceiling and a frame on no axis, each for the traveller's own turned scene.
+    std::vector<TurnedUp> FramesCrossedIn()
+    {
+        const std::vector<TurnedUp> all = TurnsOntoAnything();
+        std::vector<TurnedUp> frames{ all[0], all[3], all[4], all.back() };
+        for (TurnedUp& frame : frames)
+            frame.Rotation = *CanonicalGravityFrame(frame.Rotation);
+        return frames;
+    }
+
+    // How the hall's door faces, in the traveller's own axes, when the link turns the World by `worldTurn`.
+    Quatf FacingWhenTheWorldTurnsBy(const Quatf& worldTurn, const Quatf& stands)
+    {
+        const Quatf outOfTheDoor = Quatf::FromAxisAngle(Vec3d::Up(), std::numbers::pi_v<float>);
+        return stands.Conjugate() * worldTurn * stands * outOfTheDoor;
+    }
+
+    constexpr const char* kOrdinaryDoorway = "an ordinary doorway of the World's";
+
+    // The doors a wall-walker meets: those of the turned scene, and one that is upright in the World and is not to them.
+    std::vector<TiltedExit> ExitsOf(const Quatf& stands)
+    {
+        const std::array<TiltedExit, 3> tilted = TiltedExits();
+        std::vector<TiltedExit> exits(tilted.begin(), tilted.end());
+        exits.push_back({ kOrdinaryDoorway, FacingWhenTheWorldTurnsBy(Quatf::FromAxisAngle(Vec3d::Up(), 1.1f), stands) });
+        exits.push_back({ "a doorway upright to them", kHallFacing });
+        return exits;
+    }
+
+    void ExpectTheSameWalk(Session& wall, Session& floor, const std::string& what)
+    {
+        EXPECT_EQ(wall.HostCrossed, floor.HostCrossed) << what;
+        EXPECT_EQ(wall.OwnerCrossed, floor.OwnerCrossed) << what;
+        EXPECT_EQ(wall.SideChanges, floor.SideChanges) << what;
+        EXPECT_EQ(wall.Client.Serial(), floor.Client.Serial()) << what;
+        EXPECT_EQ(wall.Host.Commands.CommandsRunAsSampled(), 0u) << what;
+        EXPECT_EQ(wall.Client.Prediction.UncarriedRelocations(), 0u) << what;
+        ExpectSameAim(wall.Client.Aim(), floor.Client.Aim(), what + ": the owner");
+        ASSERT_EQ(wall.HostAims.size(), floor.HostAims.size()) << what;
+        for (std::size_t tick = 0; tick < wall.HostAims.size(); ++tick)
+            ExpectSameAim(wall.HostAims[tick], floor.HostAims[tick], std::format("{}: the authority, tick {}", what, tick));
+        const Vec3d owner = WorldToFrame(wall.Client.Frame, wall.Client.Centre());
+        EXPECT_LT((owner - floor.Client.Centre()).Magnitude(), 5e-3f) << what;
+        EXPECT_LT((wall.Client.Centre() - wall.Host.Centre()).Magnitude(), 1e-3f) << what;
+    }
+}
+
+TEST(ReplicatedTraversal, OnAWallACrossingIsAgreedOnAsOnTheFloorWhicheverMachineCrossesFirst)
+{
+    for (const AimAngles& aim : kAimsIntoTheDoor)
+    {
+        const Undisturbed walk = UndisturbedWalk(aim);
+        ASSERT_GE(walk.Crossing, 2);
+        for (const TurnedUp& stands : FramesCrossedIn())
+            for (const TiltedExit& exit : ExitsOf(stands.Rotation))
+                for (const std::int64_t scale : { kActorTimeOne, kActorTimeOne / 2, 2 * kActorTimeOne })
+                    for (const float ahead : { 0.0f, 1.0f, -1.0f })
+                    {
+                        const std::string what = std::format("{}, {}, looking {}, {}, time at {}, the authority {} ticks ahead",
+                                                             stands.Name, exit.Name, aim.Yaw, aim.Pitch, scale, ahead);
+                        const auto run = [&](const Quatf& frame) {
+                            auto session = std::make_unique<Session>(
+                                kPlayed, Setting{ .HallFacing = exit.Facing, .Stands = frame, .ScaleQ16 = scale });
+                            session->LookAlong(aim);
+                            session->Run(220, 4, walk.NudgeTick, ahead * walk.Nudge);
+                            return session;
+                        };
+                        const std::unique_ptr<Session> floor = run(Quatf::Identity());
+                        ASSERT_GE(floor->HostCrossed, 0) << what;
+                        ASSERT_EQ(floor->Client.Serial(), 1u) << what;
+                        ExpectTheSameWalk(*run(stands.Rotation), *floor, what);
+                        if (HasFailure())
+                            return;
+                    }
+    }
+}
+
+TEST(ReplicatedTraversal, OnAWallARefusedCrossingIsTurnedBack)
+{
+    for (const TurnedUp& stands : FramesCrossedIn())
+        for (const TiltedExit& exit : ExitsOf(stands.Rotation))
+            for (const AimAngles& aim : kAimsIntoTheDoor)
+            {
+                const std::string what = stands.Name + ", " + exit.Name;
+                Session session(kSeenOnly, Setting{ .HallFacing = exit.Facing, .Stands = stands.Rotation });
+                session.LookAlong(aim);
+                session.Run(200, 3);
+                EXPECT_GE(session.OwnerCrossed, 0) << what << ": the owner was meant to predict the crossing";
+                EXPECT_EQ(session.Client.Serial(), 0u) << what;
+                EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
+                ExpectSameAim(session.Client.Aim(), aim, what);
+                if (exit.Name == kOrdinaryDoorway)
+                {
+                    const ResolvedLink& door = *session.Host.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor);
+                    EXPECT_TRUE(KeepsWorldUp(door.AToB.Rotation)) << what;
+                    EXPECT_FALSE(KeepsUp(door.AToB.Rotation, UpOf(session.Host.Frame)) && stands.Name != "onto the ceiling")
+                        << what << ": it tilts whoever stands on a wall";
+                }
+            }
+}
+
+TEST(ReplicatedTraversal, OnAWallAReplayAcrossACrossingReproducesTheLiveTicks)
+{
+    for (const TurnedUp& stands : FramesCrossedIn())
+        for (const TiltedExit& exit : ExitsOf(stands.Rotation))
+            for (const std::int64_t scale : { kActorTimeOne, kActorTimeOne / 2, 2 * kActorTimeOne })
+            {
+                const std::string what = std::format("{}, {}, time at {}", stands.Name, exit.Name, scale);
+                Owner owner(kPlayed, Setting{ .HallFacing = exit.Facing, .Stands = stands.Rotation, .ScaleQ16 = scale });
+                // Two metres at half speed takes longer than the commands kept, so it starts nearer.
+                owner.Entities().TryGet<LocalTransform>(owner.Pawn)->Value.Position +=
+                    FrameToWorld(owner.Frame, Vec3d(0.0f, 0.0f, 1.2f));
+                owner.SeedShadowFrom(owner);
+                std::uint64_t first = 0;
+                for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+                {
+                    const PawnCommandTick sampled = owner.Tick(tick);
+                    first = first == 0 ? sampled.Tick : first;
+                }
+                ASSERT_EQ(owner.Serial(), 1u) << what;
+                const Vec3d lived = owner.Centre();
+                const AimAngles aimed = owner.Aim();
+                ASSERT_FALSE(owner.Replay(first - 1).Snapped) << what;
+                EXPECT_EQ(owner.Serial(), 1u) << what;
+                EXPECT_EQ(owner.Centre(), lived) << what;
+                EXPECT_EQ(owner.Aim().Yaw, aimed.Yaw) << what;
+                EXPECT_EQ(owner.Aim().Pitch, aimed.Pitch) << what;
+            }
+}
+
+namespace
+{
     // `overlapping` stretches the room's bounds over the hall's.
     WorldPartitionManifest RoomAndHallManifest(bool overlapping = false)
     {
@@ -1064,7 +1234,7 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
     for (std::uint32_t serial = 1; serial <= kRelocationTurnDepth + 1; ++serial)
         RecordRelocationTurn(turns, serial,
                              { .Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 0.1f * static_cast<float>(serial)),
-                               .AimRotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)) });
+                               .AimTurnInFrame = Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)) });
     const std::uint32_t newest = kRelocationTurnDepth + 1;
     EXPECT_EQ(turns.Floor, 1u);
 
@@ -1074,7 +1244,7 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
     float expected = 0.0f;
     for (std::uint32_t serial = 2; serial <= newest; ++serial)
         expected += 0.1f * static_cast<float>(serial);
-    EXPECT_NEAR(std::remainder(YawAboutWorldUp(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
+    EXPECT_NEAR(std::remainder(YawOfRotation(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
     EXPECT_FALSE(AimTurnBetween(turns, 0, newest).has_value());
     EXPECT_EQ(*TurnAt(turns, 2), Quatf::FromAxisAngle(Vec3d::Right(), 0.2f)) << "the link's own, kept beside it";
     EXPECT_FALSE(TurnAt(turns, 1).has_value());
@@ -1094,7 +1264,7 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     ASSERT_EQ(turns.Count, 1u);
     EXPECT_EQ(turns.Serials.Values[0], host.Serial());
     EXPECT_EQ(turns.Rotations.Values[0], turn.Mapping.Rotation);
-    EXPECT_EQ(turns.AimRotations.Values[0], turn.Mapping.Rotation) << "unless it is told of another";
+    EXPECT_EQ(turns.AimTurnsInFrame.Values[0], turn.Mapping.Rotation) << "unless it is told of another";
 
     RigidRelocation tilting = turn;
     tilting.Mapping.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 1.0f);
@@ -1102,9 +1272,9 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     const float yaw = host.Yaw();
     ASSERT_EQ(RelocateEntity(world, host.Pawn, tilting).Outcome, RelocationOutcome::Relocated);
     EXPECT_EQ(turns.Rotations.Values[1], tilting.Mapping.Rotation);
-    EXPECT_EQ(turns.AimRotations.Values[1], *tilting.AimRotation);
+    EXPECT_EQ(turns.AimTurnsInFrame.Values[1], *tilting.AimRotation);
     EXPECT_NEAR(host.Yaw(), yaw + 0.5f, 1e-6f) << "the look turns by its own";
-    EXPECT_EQ(host.Reader().TryGetResource<FrameRelocations>()->All().back().AimRotation, *tilting.AimRotation);
+    EXPECT_EQ(host.Reader().TryGetResource<FrameRelocations>()->All().back().AimTurnInFrame, *tilting.AimRotation);
 }
 
 TEST(CommandsAcrossARelocation, TheAuthorityCarriesAnAimThroughTheRelocationsItMissed)
@@ -1195,7 +1365,7 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
         for (std::uint32_t serial = 1; serial <= most; ++serial)
         {
             const Quatf& turn = turns[serial - 1];
-            RecordRelocationTurn(all, serial, { .Rotation = turn, .AimRotation = turn });
+            RecordRelocationTurn(all, serial, { .Rotation = turn, .AimTurnInFrame = turn });
             if (serial <= hostAt)
                 (void)RelocateEntity(host.Entities(), host.Pawn,
                                      RigidRelocation{ .Mapping = Transform3f{ Vec3d::Zero(), turn, Vec3d::One() } });
@@ -1267,7 +1437,7 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
         else
             EXPECT_GT(at.X, 39.0f) << "tick " << tick << " drew the hall's side before it";
         EXPECT_EQ(presented->With.Serial.Value, tick < 16 ? 0u : 1u) << tick;
-        const float yaw = YawAboutWorldUp(presented->Pose.Value.Rotation);
+        const float yaw = YawOfRotation(presented->Pose.Value.Rotation);
         EXPECT_NEAR(yaw, presented->With.Serial.Value == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u);

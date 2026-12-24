@@ -123,7 +123,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `navigation.crossing_exit` | `agent: entity` | `vector3` | Where the agent's centre stands at the end of the crossing it is making by ability. |
 | `navigation.crossing_release` | `agent: entity` | `vector3` | Where along its rope the agent lets go to drop onto the exit. |
 | `navigation.crossing_start` | `agent: entity` | `vector3` | Where the agent's centre stands to begin the crossing it is making by ability. |
-| `navigation.failure` | `agent: entity` | `choice(none, no_zone, zone_unavailable, profile_unavailable, start_off_navigation, destination_off_navigation, destination_in_other_zone, no_path, search_limit_reached, route_too_long, target_lost, stuck, traversal_failed, traversal_unsupported, taken_over_by_input)` | Why the agent's latest order failed; none while it has not. |
+| `navigation.failure` | `agent: entity` | `choice(none, no_zone, zone_unavailable, profile_unavailable, start_off_navigation, destination_off_navigation, destination_in_other_zone, no_path, search_limit_reached, route_too_long, target_lost, stuck, traversal_failed, traversal_unsupported, taken_over_by_input, not_along_world_up)` | Why the agent's latest order failed; none while it has not. |
 | `navigation.order_over` | `agent: entity` | `bool` | Whether the agent has no order under way: it arrived, failed, was cancelled or was never given one. |
 | `navigation.phase` | `agent: entity` | `choice(idle, planning, moving, traversing, holding, arrived, failed, cancelled, held_at_zone_edge)` | Where the agent's latest order stands. |
 | `navigation.remaining` | `agent: entity` | `float` | Metres of route the agent still has to walk; unavailable until its latest order is planned. |

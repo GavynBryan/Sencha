@@ -2,6 +2,7 @@
 
 #include <movement/LocomotionMode.h>
 #include <movement/components/HeldMotion.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 
 #include <algorithm>
@@ -14,9 +15,12 @@ namespace
         state.Velocity = frame.MapVector(state.Velocity);
     }
 
-    void TurnWishDir(MovementIntent& intent, const RelocationFrame& frame)
+    // Turned with the body, in the frame the wish is measured in.
+    void TurnWishDir(void*, World& world, EntityId entity, const RelocationFrame& frame)
     {
-        intent.WishDir = frame.MapPoseVector(intent.WishDir);
+        MovementIntent& intent = *world.TryGet<MovementIntent>(entity);
+        const Quatf bodyTurn = TurnInFrame(GravityFrameOf(world, entity), frame.PoseMapping.Rotation);
+        intent.WishDir = bodyTurn.RotateVector(intent.WishDir);
     }
 
     void TurnBursts(MotionBursts& bursts, const RelocationFrame& frame)
@@ -86,7 +90,7 @@ void RegisterMovementRelocation(World& world)
 {
     SetRelocationRule<KinematicState>(world, RelocationRuleKind::Maps,
                                       &RelocateValue<KinematicState, &TurnKinematicState>);
-    SetRelocationRule<MovementIntent>(world, RelocationRuleKind::Maps, &RelocateValue<MovementIntent, &TurnWishDir>);
+    SetRelocationRule<MovementIntent>(world, RelocationRuleKind::Maps, &TurnWishDir);
     SetRelocationRule<MotionBursts>(world, RelocationRuleKind::Maps, &RelocateValue<MotionBursts, &TurnBursts>);
     SetRelocationRule<MotionImpulse>(world, RelocationRuleKind::Maps, &RelocateValue<MotionImpulse, &TurnImpulse>);
     SetRelocationRule<MotionAxisOverride>(world, RelocationRuleKind::Maps,

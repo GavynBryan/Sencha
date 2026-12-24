@@ -16,6 +16,6 @@ VerbAdmission GravityOperations::Set(const VerbInvocation& invocation, EntityId 
         return VerbAdmission::InvalidArguments;
     const GravityFrameCause cause{ .Name = "entity.gravity.set", .Source = invocation.Instigator,
                                    .Tick = Clock->TimeOfTick(invocation.Tick).TickIndex };
-    return SetGravityFrame(*Entities, target, ShortestTurnFromUp(up / length), cause) ? VerbAdmission::Accepted
-                                                                                : VerbAdmission::Refused;
+    return SetGravityAndTurnBody(*Entities, target, ShortestTurnFromUp(up / length), cause) ? VerbAdmission::Accepted
+                                                                                            : VerbAdmission::Refused;
 }

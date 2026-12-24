@@ -25,6 +25,7 @@
 #include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/PresentationPose.h>
@@ -446,6 +447,7 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
     if (!Entities->IsRegistered<CharacterMoverLink>())
         return true;
 
+    const Vec3d up = UpOf(*Entities, state.Instigator);
     const std::array<EntityId, 1> ignored{ state.Instigator };
     const PhysicsQueryFilter touching{ .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = true };
     PhysicsQueries(*Host.Physics)
@@ -460,7 +462,7 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
         const Vec3d point = root + direction * along;
         const Vec3d away = pose->Value.Position - point;
         Strike(line, state, authored.Kind, target, point,
-               away.SqrMagnitude() > 1.0e-6f ? away.Normalized() : direction.Cross(Vec3d::Up()).Normalized(), now);
+               away.SqrMagnitude() > 1.0e-6f ? away.Normalized() : direction.Cross(up).Normalized(), now);
     }
     return true;
 }
@@ -521,7 +523,7 @@ void ContactLineSystem::Remove(EntityId line, std::uint64_t tick)
 Vec3d ContactLineRoot(const World& world, const ContactLineState& state)
 {
     const Aim aim = AimOf(world, state.Instigator);
-    const Vec3d level = aim.Direction.Cross(Vec3d::Up());
+    const Vec3d level = aim.Direction.Cross(UpOf(world, state.Instigator));
     if (state.Offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
         return aim.Origin;
     const Vec3d right = level.Normalized();

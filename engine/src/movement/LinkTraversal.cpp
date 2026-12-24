@@ -19,7 +19,6 @@
 #include <physics/components/CharacterController.h>
 #include <world/SimulationAuthority.h>
 #include <world/GravityFrame.h>
-#include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/CrossingAdmission.h>
@@ -153,12 +152,12 @@ namespace
     }
 
     // Where the capsule stands up: at `landing`, or moved to the nearest place beside the exit with room.
-    // A link that keeps world up stands nothing up, so it moves nothing.
+    // A link that keeps the character's up stands nothing up, so it moves nothing.
     Vec3d StandingRoomFrom(const CharacterMoverPool* movers, const CapsuleSweep& sweep, const ApertureFrame& exit,
                            const Transform3f& mapping, const Vec3d& landing,
                            const std::optional<StaticCollisionSource>& around)
     {
-        if (KeepsWorldUp(mapping.Rotation) || movers == nullptr || !around)
+        if (KeepsUp(mapping.Rotation, sweep.Up) || movers == nullptr || !around)
             return landing;
         return NearestRoomToStandUp(movers->Physics(), sweep.Entity, sweep.Shape, exit, sweep.Up, landing, *around)
             .value_or(landing);
@@ -172,12 +171,13 @@ namespace
                                                  + entry.Normal * -ApertureSignedDistance(entry, sweep.Centre) });
     }
 
-    // Turns about world up by the change in the yaw of the look, and moves by where the capsule stood up.
+    // Turns about the character's own up by the change in the yaw of its look, and moves by where the capsule stood up.
     Transform3f PoseMappingFor(const World& world, EntityId entity, const Vec3d& centre, const Transform3f& mapping,
                                const Quatf& aimRotation, const Vec3d& stoodUp = Vec3d::Zero())
     {
-        Transform3f pose =
-            PoseMappingAbout(mapping, centre, TurnedLook(LookOf(world, entity), aimRotation).YawChange);
+        const Quatf lookTurn = TurnInFrame(GravityFrameOf(world, entity), aimRotation);
+        Transform3f pose = PoseMappingAbout(mapping, centre, TurnedLook(LookOf(world, entity), lookTurn).YawChange,
+                                            UpOf(world, entity));
         pose.Position += stoodUp;
         return pose;
     }
@@ -196,8 +196,7 @@ namespace
         const ApertureFrame& entry = *entered.Frame;
         const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
         LinkArrival arrival{ .Mapping = MappingFrom(link, entered.Side), .Zone = ExitZone(link, entered.Side) };
-        // Where someone looks is measured about world up, whichever way they stand.
-        arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entry.Normal, WorldGravityOf(world).Up);
+        arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entry.Normal, sweep.Up);
         const Vec3d carried = arrival.Mapping.TransformPoint(sweep.Centre);
         const float ahead = ApertureSignedDistance(exit, carried);
         const Vec3d landing = carried + exit.Normal * std::max(0.0f, ApertureTolerance::ExitSeparation - ahead);
@@ -447,7 +446,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
                               .Shape = *shape,
                               .From = from,
                               .Centre = to,
-                              .Up = GravityOf(world, entity).Up,
+                              .Up = UpOf(world, entity),
                               .WishDir = wishDir };
     const SensedAperture sensed = SenseAperture(*links, crossing, sweep);
     if (crossing.Phase == CrossingPhase::Clear && sensed.Sight.Contact == ApertureContact::Apart)
@@ -498,7 +497,7 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
                          .Zone = ExitZone(*entered.Link, entered.Side),
                          .SweepFraction = tickFraction };
     arrival.AimRotation =
-        AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, WorldGravityOf(reader).Up);
+        AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, UpOf(reader, character));
     arrival.PoseMapping =
         PoseMappingFor(reader, character, placed->Value.Position, arrival.Mapping, arrival.AimRotation);
     arrival.Centre = arrival.Mapping.TransformPoint(placed->Value.Position);

@@ -22,7 +22,7 @@ struct RigidRelocation
     Transform3f Mapping = Transform3f::Identity();
     // Velocity goes through Mapping, the body through PoseMapping, which keeps it standing.
     std::optional<Transform3f> PoseMapping{};
-    // What turns an aim; Mapping's rotation unless given (docs/gameplay/relocation.md, "Aim").
+    // What turns an aim, in the world; Mapping's rotation unless given (docs/gameplay/relocation.md, "Aim").
     std::optional<Quatf> AimRotation{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
@@ -77,10 +77,13 @@ struct FrameRelocation
     Transform3f Mapping = Transform3f::Identity();
     // What its pose went through: Mapping, unless it was kept standing.
     Transform3f PoseMapping = Transform3f::Identity();
-    // What turned its aim.
-    Quatf AimRotation = Quatf::Identity();
+    // What turned its aim, measured in its own gravity frame.
+    Quatf AimTurnInFrame = Quatf::Identity();
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
+    // The root's own up: whether the mapping tilts the body is asked about it. No default, so leaving it out is a
+    // compile warning, which the presets make an error.
+    Vec3d Up;
     float TickFraction = 0.0f;
     // Written by Record: the ticks the clock has run once the capture that takes this pose is made.
     std::uint64_t Tick = 0;
