@@ -6,7 +6,9 @@
 #include <camera/PresentedFrame.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
+#include <core/console/LimitCVars.h>
 #include <core/logging/LoggingProvider.h>
+#include <core/logging/ReachedLimits.h>
 #include <ecs/World.h>
 #include <particles/ParticleRuntime.h>
 #include <render/PresentationSettings.h>
@@ -41,28 +43,6 @@ std::uint32_t RegisterLimit(ConsoleRegistry& console, const char* name, std::uin
         .Max = maximum,
     });
     return static_cast<std::uint32_t>(ReadCVarInt(&console, name, fallback));
-}
-
-// A limit read every frame, so a change takes effect on the next.
-void RegisterLiveLimit(ConsoleRegistry& console, const char* name, std::uint32_t& limit, double maximum,
-                       const char* help)
-{
-    (void)console.RegisterCVar({
-        .Name = name,
-        .Owner = "engine",
-        .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(limit),
-        .CurrentValue = static_cast<std::int64_t>(limit),
-        .Flags = CVarFlags::None,
-        .Help = help,
-        .Source = { "engine" },
-        .Min = 0.0,
-        .Max = maximum,
-        .OnChange = [&limit](const CVarChangeContext& ctx) {
-            limit = static_cast<std::uint32_t>(std::get<std::int64_t>(ctx.NewValue));
-        },
-    });
-    limit = static_cast<std::uint32_t>(ReadCVarInt(&console, name, limit));
 }
 } // namespace
 
@@ -141,12 +121,7 @@ void AppendLinkedViewers(LinkedViewSelection& selection, std::span<const Resolve
 void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
 {
     const std::string linkedLimit = std::format("the linked states an effect holds ({})", kMaxLinkedParticleStates);
-    const struct
-    {
-        std::uint32_t Refused;
-        std::string_view Limit;
-        std::string_view What;
-    } limits[] = {
+    const ReachedLimit limits[] = {
         { stats.RefusedParticles, "particles.capacity", "particles refused" },
         { stats.RefusedEffects, "particles.max_effects", "effects refused" },
         { stats.RefusedRequests, "particles.max_spawn_requests", "requests refused" },
@@ -159,14 +134,7 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
           "particles expired at an aperture or anchor paths not laid through a link" },
     };
     static_assert(std::size(limits) == std::tuple_size_v<decltype(Refusals)>);
-    for (std::size_t index = 0; index < Refusals.size(); ++index)
-    {
-        if (limits[index].Refused > 0 && Refusals[index].Record() && Log != nullptr)
-            Log->Warn("{} reached: {} {} this frame; until it frees", limits[index].Limit, limits[index].Refused,
-                      limits[index].What);
-        if (const auto ended = Refusals[index].EndPeriod(); ended.has_value() && Log != nullptr)
-            Log->Info("{} no longer refusing, after {} frames", limits[index].Limit, ended->Periods);
-    }
+    LogReachedLimits(limits, Refusals, Log);
 }
 
 ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, DataAssetCache& effects,
