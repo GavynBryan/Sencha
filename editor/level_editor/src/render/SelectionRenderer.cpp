@@ -9,7 +9,6 @@
 #include "editmodes/ManipulatorSession.h"
 #include "meshedit/MeshEditService.h"
 #include "overlay/EditorOverlayState.h"
-#include "viewport/ViewportProjection.h"
 
 #include <algorithm>
 #include <array>
@@ -525,7 +524,7 @@ void SelectionRenderer::AppendVertexSquare(std::vector<EditorLineSegment>& segme
                                            const Vec4& color,
                                            float widthPx) const
 {
-    const float half = ViewportProjection(viewport).WorldSizeForPixels(position, EditorTheme::VertexDotPixels) * 0.5f;
+    const float half = viewport.Projection().WorldSizeForPixels(position, EditorTheme::VertexDotPixels) * 0.5f;
     Vec3d right;
     Vec3d up;
     ViewBasis(viewport, right, up);

@@ -16,14 +16,6 @@ void SetError(std::string* error, std::string message)
         *error = std::move(message);
 }
 
-std::optional<ApertureFrame> CookedFrame(const AuthoredApertureCookInput* aperture)
-{
-    if (aperture == nullptr
-        || CheckApertureFrame(aperture->Transform, aperture->Aperture.HalfExtents) != ApertureFrameFault::None)
-        return std::nullopt;
-    return MakeApertureFrame(aperture->Transform, aperture->Aperture.HalfExtents);
-}
-
 } // namespace
 
 const AuthoredApertureCookInput* FindAuthoredAperture(std::span<const AuthoredApertureCookInput> apertures,
@@ -35,6 +27,16 @@ const AuthoredApertureCookInput* FindAuthoredAperture(std::span<const AuthoredAp
         if (aperture.Id == id)
             return &aperture;
     return nullptr;
+}
+
+std::optional<ApertureFrame> AuthoredApertureFrame(std::span<const AuthoredApertureCookInput> apertures,
+                                                   PersistentEntityId id)
+{
+    const AuthoredApertureCookInput* aperture = FindAuthoredAperture(apertures, id);
+    if (aperture == nullptr
+        || CheckApertureFrame(aperture->Transform, aperture->Aperture.HalfExtents) != ApertureFrameFault::None)
+        return std::nullopt;
+    return MakeApertureFrame(aperture->Transform, aperture->Aperture.HalfExtents);
 }
 
 bool CookWorldTopology(WorldPartitionManifest& manifest,
@@ -160,8 +162,8 @@ bool CookWorldTopology(WorldPartitionManifest& manifest,
         endpointB.Side = DockSide::B;
         if (spatial)
         {
-            const std::optional<ApertureFrame> frameA = CookedFrame(FindAuthoredAperture(apertures, link.EndpointA.Target));
-            const std::optional<ApertureFrame> frameB = CookedFrame(FindAuthoredAperture(apertures, link.EndpointB.Target));
+            const std::optional<ApertureFrame> frameA = AuthoredApertureFrame(apertures, link.EndpointA.Target);
+            const std::optional<ApertureFrame> frameB = AuthoredApertureFrame(apertures, link.EndpointB.Target);
             if (frameA.has_value() && frameB.has_value())
             {
                 endpointA.Aperture = frameA;

@@ -31,7 +31,11 @@ that stops early publishes empty views rather than last frame's.
 2. **`CpuScope::Extraction`.** `StraddlingMeshTable::Build`: the meshes reaching
    through an opening, which every view and the caster gather draw as two clipped
    halves instead of whole ([straddling-meshes.md](straddling-meshes.md)); one
-   resource lookup when there are no links. Then
+   resource lookup when there are no links. Then, under
+   `CpuScope::DecalMarks`, `DecalMarks::Update` ages the marks play has left,
+   lets go of those whose time or receiver is gone and cuts the new ones, whose
+   slots the pipeline writes ([decals.md](decals.md#marks)); every view draws
+   from the result. Then
    `RenderExtractionSystem::Extract` over the
    visible partitions into the main view's queue, then `RenderQueue::Sort`.
    Extraction over a set of partitions draws what stands in their zones: it also

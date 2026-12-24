@@ -7,6 +7,7 @@
 #include "mesh_material.glsli"
 #include "lighting.glsli"
 #include "mesh_clip_fragment.glsli"
+#include "reflection_sampling.glsli"
 
 layout(location = 0) out vec4 outColor;
 
@@ -24,6 +25,7 @@ const uint DEBUG_OVERDRAW = 11u;
 const uint DEBUG_BAKED_DIRECT = 12u;
 const uint DEBUG_LIGHTMAP_TEXELS = 13u;
 const uint DEBUG_BAKED_AO = 14u;
+const uint DEBUG_REFLECTIONS = 15u;
 
 vec3 HeatColor(float value)
 {
@@ -108,6 +110,17 @@ void main()
             ? 1.0
             : texture(BindlessTextures[pushData.AoTextureIndex], inLightmapUv).r;
         outColor = vec4(vec3(ao), 1.0);
+        return;
+    }
+
+    if (frame.DebugView == DEBUG_REFLECTIONS)
+    {
+        // The room's picture laid back over the room: it lines up with the walls, and what moves is
+        // missing from it. Black where no volume has a picture.
+        uint volume = ReflectionVolumeAt(inWorldPos);
+        outColor = vec4(volume == frame.ReflectionVolumeCount
+                            ? vec3(0.0)
+                            : SampleReflectionToward(frame.ReflectionVolumes[volume], inWorldPos), 1.0);
         return;
     }
 

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "editmodes/AffordanceHandleMath.h"
-
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionManifest.h>
@@ -28,16 +26,6 @@ inline void SwapWorldDockSides(WorldDock& dock, Transform3f& transform)
     dock.Directions = ReversedDirections(dock.Directions);
     transform.Rotation = transform.Rotation
         * Quatf::FromAxisAngle(Vec3d::Up(), pi);
-}
-
-// A bounded-plane edge edit is stored as center + half extents. Moving its
-// center by half the dragged-edge delta preserves the opposite physical edge.
-inline void ApplyWorldDockPlaneResize(WorldDock& dock, Transform3f& transform,
-                                      Vec2d localCenterOffset,
-                                      Vec2d halfExtents)
-{
-    AffordanceHandleMath::ShiftRectangleCentre(transform, localCenterOffset);
-    dock.HalfExtents = halfExtents;
 }
 
 // Coarse editor suggestion only. Overlap is legal, so every containing AABB is

@@ -11,7 +11,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Spot shadow slots | 8 | `kMaxSpotShadows` | `MAX_SPOT_SHADOWS` |
 | Point shadow slots | 4 | `kMaxPointShadows` | `MAX_POINT_SHADOWS` |
 | Point cube faces | 6 | `kPointShadowFaceCount` | implicit |
-| Active probe volumes | 8 | `kMaxActiveProbeVolumes` | `MAX_PROBE_VOLUMES` |
+| Active probe volumes | 8; one more waits for a slot, drawn with the hemispheric fallback until then (`WorldProbeResidency`, `presentation_tests`) | `kMaxActiveProbeVolumes` | `MAX_PROBE_VOLUMES` |
 | Probe volumes per zone file | 65536; the cook refuses to write more, and the loader to read more | `kMaxVolumes` (`ProbeVolumeFormat.cpp`) | |
 | Probe SH channels | 3 | `kProbeVolumeChannelCount` | `PROBE_VOLUME_CHANNELS` |
 | Bindless sampled images | 1024 | `VulkanDescriptorCache::kBindlessImageCapacity` | `BindlessTextures[1024]` |
@@ -24,7 +24,11 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Shadow softness clamp | 0.5 to 4.0 texels | `kSpotShadowSoftnessMin/MaxTexels` | clamped again in GLSL |
 | Light images per view | 8 | `kMaxLightImages` | `mesh_view.glsli` `MAX_LIGHT_IMAGES` |
 | Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
-| View UBO size | 7680 bytes | `sizeof(MeshViewUniforms)`, asserted | |
+| Reflection volumes with a cube | 8, those nearest the eye; the rest look as with no volume and are counted by `VolumesWithoutSlot` | `kMaxReflectionCubes`, tested by `ReflectionCaptureSchedule.TheNearestEightHaveCubesAndTheRestAreCounted` | |
+| Reflection images | one cube array of 128 x 128 RGBA16F, 6 MiB, a working cube of 0.75 MiB, and one face's colour and depth, held from the first picture taken; none in a game without reflection volumes | `kReflectionCubeExtent`, `kMaxReflectionCubes`; surfaces reflect no room when they cannot be made, logged once | |
+| Faces of a room's picture drawn in a frame | 1, live, 0 to 6 | `render.reflections.faces_per_frame`. Put off, counted in `reflection_faces_put_off_count` and logged at each end, when the main view and the faces do not both fit the frame scratch or a shadow was dropped: `ViewScratch.ViewsBesideTheMainViewFitWholeOrNotAtAll` | |
+| How far a reflection volume's picture sees | 200 m; a zone further off puts no picture out of date | `kReflectionReach`, tested by `ReflectedContent.StaysAsItIsWhenThePictureWould` | |
+| View UBO size | 8064 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Any push constant block | 128 bytes, Vulkan's guaranteed `maxPushConstantsSize`, and all that many AMD and Intel devices offer | `kGuaranteedPushConstantBytes` (`graphics/vulkan/PushConstantLimit.h`). `ShaderPairPipeline` (under `BufferlessPass`, both particle passes, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediatePipeline`) and `FullscreenPass` refuse a larger block at `Setup`, log an error and draw nothing; a pass that builds its own layout asserts its block against it | every `layout(push_constant)` block |
@@ -93,7 +97,7 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | How far a wave moves a fluid's surface | 0.25 m up or down | `kFluidWaveReach` (`render/EngineMaterialShaders.h`), `WAVE_REACH` in `sencha_fluid_surface.vert.glsl` | held at that | not counted: it is a look | `FluidVolumeCookTest.TheSurfacesBoundsHoldItsWaves` |
 | Pushes on fluids kept | 64, for half a second | `FluidImpulses::kCapacity`, `kKeptSeconds`, fixed | the weakest goes | not counted, as above | `FluidImpulses.PastItsCapacityTheWeakestGoes` |
 | Linked-view surfaces per record | 16 (`kMaxOpeningCuts`) of 64 bytes: 1 KiB in the World pool, whose floor is 401 KiB (400 KiB of instances) | `EngineGraphicsConfig::ScratchWorldFloorBytes` | past the floor surfaces take shared bytes; a record whose surfaces cannot be given scratch, or whose pipeline did not build, draws none and leaves holes | `linked_surfaces_missing_count`; logged once at each end of a run of frames with missing surfaces | `LinkedViewFeatures.SurfacesThatAreNotDrawnAreCountedAndLoggedOnceAtEachEnd`, `LinkedViewScratch.OptionalWorkThatFillsTheSliceLeavesTheSurfacesTheirRoom` |
-| Main view-uniform floor | 64 KiB, eight 7680-byte blocks with their worst padding: each queue of a view takes one for its opaque items and its decals, and one for its blended items | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that does not fit beside the main view sheds its particles and decals, then, if what the main view cannot be drawn without would be unservable, is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
+| Main view-uniform floor | 72 KiB, eight 8064-byte blocks with their worst padding: each queue of a view takes one for its opaque items and its decals, and one for its blended items | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that does not fit beside the main view sheds its particles and decals, then, if what the main view cannot be drawn without would be unservable, is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
 view take what the main view left of `render.particles.max_instances`; the rest
@@ -117,11 +121,13 @@ refuses and counts past itself; see
 
 | Limit | Default | Set by | Past it | Counted in | Tested by |
 |---|---|---|---|---|---|
-| Decal instances | none of their own: 80 bytes each of the frame scratch's shared space, 1279 KiB at the default slice, about 16,000 of them in all the views together when nothing else asks for it | structural (`ScratchTag::DecalInstanceData`, Optional pool) | the highest orders go first. The opaque world, blended meshes such as glass, and linked views lose nothing to a decal: opaque meshes and links' surfaces are served before decals, decals leave the room their view's blended meshes need, and a linked view short of room sheds its own decals and particles and is not dropped for the main view's. Billboard particles draw after decals from the same space, so they can lose to them. Kyusu's viewports share one slice, and each keeps room only for its own blended meshes | `decals_dropped_count`, `RenderFrameHealth::DecalsDropped`; logged once at each end of a run of frames that lost some | `DecalsThatFit.StopWhereTheBlendedItemsRoomBegins`, `LinkedViewScratch.DecalsPastTheSliceCostNoView`; windowed: `DecalScratch.DecalsLostToAFullScratchCostNoLink` |
-| Triangles kept in main memory for decals to be cut from | 32 MiB for every loaded mesh together, about 400,000 triangles | `decals.max_receiver_bytes`, live from the next mesh loaded, 0 to 1 GiB | a mesh that does not fit keeps none until it is loaded again, and no decal can be cut from it while the game runs; it draws the same, and decals cooked into a level are untouched. Meshes are served in the order they load | not in the capture: a loaded mesh either has them or has not (`StaticMeshCache::Triangles`); logged when the first is refused, naming it, and with how many were when no refused mesh is left | `StaticMeshCacheTest.TrianglesAreKeptAtTheLimitAndRefusedOneByteUnderIt`, `.RefusalsAreLoggedOnceAtEachEnd` |
+| Decal instances | none of their own: 80 bytes each of the frame scratch's shared space, 1279 KiB at the default slice, about 16,000 of them in all the views together when nothing else asks for it | structural (`ScratchTag::DecalInstanceData`, Optional pool) | the highest orders go first. The opaque world, blended meshes such as glass, and linked views lose nothing to a decal: opaque meshes and links' surfaces are served before decals, decals leave the room their view's blended meshes need, and a linked view short of room sheds its own decals and particles and is not dropped for the main view's. Billboard particles draw after decals from the same space, so they can lose to them. Kyusu's viewports share one slice, and each keeps room only for its own blended meshes | `decals_dropped_count`, `RenderFrameHealth::DecalsDropped`; logged by the renderer once at each end of a run of frames that lost some, whether a game's views, a Kyusu viewport, a thumbnail or a preview lost them | `DecalsThatFit.StopWhereTheBlendedItemsRoomBegins`, `LinkedViewScratch.DecalsPastTheSliceCostNoView`; windowed: `DecalScratch.DecalsLostToAFullScratchCostNoLink` |
+| Triangles kept in main memory for decals to be cut from | 32 MiB for every loaded mesh together, about 400,000 triangles | `decals.max_receiver_bytes`, live from the next mesh loaded, 0 to 1 GiB | a mesh that does not fit keeps none until it is loaded again, and no decal can be cut from it while the game runs or shown on it in Kyusu; it draws the same, and decals cooked into a level are untouched. Meshes are served in the order they load | not in the capture: a loaded mesh either has them or has not (`StaticMeshCache::Triangles`); logged when the first is refused, naming it, and with how many were when no refused mesh is left | `StaticMeshCacheTest.TrianglesAreKeptAtTheLimitAndRefusedOneByteUnderIt`, `.RefusalsAreLoggedOnceAtEachEnd` |
 | Runs of one decal material, at one order on one surface, that one mesh draws | 32: decals next to each other in the document that share a material are one run | `kMaxMeshSections` (`assets/static_mesh/MeshGeometry.h`), fixed | the cook makes another mesh for the rest. All are drawn, but which of the two meshes lies on top is not promised | warning `decal.crowded_order` at every cook of the level | `DecalCookTest.RunsOfMaterialsPastAMeshsSectionsGoToASecondMeshWithAWarning` |
+| Decals that one lies over at one place | 3, which with it is the four layers measured below | `kMostDecalsUnderOne` (`document/DecalCrowding.h`), fixed, Kyusu only | nothing is refused or left out | a warning in Kyusu's problem list, naming the decal | `DecalCrowding.OneOverThreeOthersIsWithinWhatIsMeasuredAndOneOverFourIsNot` |
+| Triangles Kyusu keeps of brushes, for decals to be cut from | none: they follow the brushes in the open documents, at the 50 to 85 bytes a triangle below, about 1 KiB for a box | structural (`BrushBakedMesh::Triangles`), Kyusu only | nothing to exceed: each goes with its brush's baked mesh | `BrushBakeCache::RecordCount` | |
 
-No number of overlapping layers is refused: a designer pays for them in time. Each decal
+No number of overlapping layers is refused: a designer pays for them in time, and Kyusu warns past the four measured. Each decal
 lights its pixels again, so the cost follows the pixels covered and not the number of decals.
 
 | Decals over a wall that fills the view | Opaque pass, GPU | Against the bare wall | Spread of the five runs | Recording it, CPU |
@@ -161,6 +167,40 @@ The default holds that level more than a hundred times over and the whole game t
 meant to load, as the third row is. Measured 2026-12-23, compiled with -O2, from copies of the cooked meshes given to
 `StaticMeshAssetLoader` with and without a cache; no level was opened, because a process that draws nothing loads no mesh.
 Each time is the best of 41.
+
+### Marks
+
+What [play leaves on surfaces](decals.md#marks). A piece is what a mark puts on one section of one thing, and is one draw. The
+machine that presents holds them; a server holds none. Each run of frames that reaches a limit is logged once at each end, with how
+many marks it cost (`DecalMarkReport`); it ends after 600 frames with room.
+
+| Limit | Default | Set by | Why that | Past it | Counted in | Tested by |
+|---|---|---|---|---|---|---|
+| Living pieces | 768 | `decals.max_pieces`, 0 to 8192, live, though a run counts no higher than it started with, for the slots are made then | the cost below | the oldest marks go at once, whole; a mark with more pieces than the setting is not left, and counted with them | `decal_mark_pieces_count`; logged | `DecalMarkLimits.PastTheMostPiecesTheOldestGoes`, `DecalMarks.TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarted` |
+| Marks in one pile: on one thing, with centres nearer than half the smaller one's width | 4 | `decals.max_overlap`, 0 to 64, live | the four layers measured under [Decals](#decals) | the oldest of that pile goes | logged | `DecalMarkLimits.PastTheMostOverlapTheOldestOfThatPileGoes`, `DecalMarks.OnesHalfTheSmallersWidthApartDoNotCountAsAPile` |
+| New pieces in a frame | 64 | `kMostNewDecalPieces`, fixed | bounds the cutting and writing of a frame, and the slots kept for frames under way | the rest wait for the next frame, in the order they were left | `decal_marks_waiting_count` | `DecalMarkLimits.PastAFramesShareTheRestWaitForTheNext`, `.FramesWithNoImageMakeNewOnesWaitAndLoseNone` |
+| Marks waiting | 128 | `kMostWaitingMarks`, fixed | two frames' share; a mark that lands later than that is late | the new one is refused, and `Leave` says so | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostWaitingOneIsRefused` |
+| Pieces in one mark | 4, of 32 vertices and 96 indices each | `kMostPiecesInMark`, `kDecalSlotVertices`, `kDecalSlotIndices`, fixed | a hole on a flat wall is one; one round a corner between two things, two to four | the mark is refused: it lies on a surface too detailed for its size | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostPiecesInAMarkItIsRefused`, `DecalPieces.OnePieceTooManyRefusesItAll` |
+| Slots | 768 + 64 for each frame in flight, 2 KiB each: 1.75 MiB with two frames, 2 MiB with four | structural (`DecalSlotsFor`), made once, at the first frame | a slot given up may be drawn from until its frame retires | cannot run out while frames begin. While none does, new marks wait as above | none | `DecalSlotPool.ThereAreEnoughForEveryFrameToReplaceItsWholeShare`, `DecalMarkLimits.ACrowdOfThemDyingMakesNoNewOneWait` |
+
+A mark drawn is an instance like a placed decal's, so past the frame scratch the newest marks are lost first, then placed decals, and
+nothing else is. A linked view short of scratch loses all its decals and marks at once.
+
+Measured 2026-12-24 with the `profile` preset (Release, `-O3`), validation off, on an RTX 4060 laptop at 1920x1052: `render_host`
+showing `golden_linked_views` with 768 pieces on one wall (`render_host.marks crowd`), against the same view without them. Medians of
+the last 400 of 900 uncapped frames, over five runs of each, taken in turn. No frame counted dropped, waiting or refused work.
+Other programs kept the machine at a load average of 7 to 8. A second set of five agrees within 0.02 ms in the main view.
+
+| Added by 768 pieces, ms | CPU | GPU |
+|---|---|---|
+| In the main view | 0.15: `Extract/Meshes` 0.06, `Record/ForwardOpaque` 0.07, `Extract/DecalMarks` 0.02 | 0.08 |
+| ...and 1,509 more through eight linked views | 0.69: `Extract/LinkedViews` 0.43, all recording 0.18, the rest as above | 0.11 |
+
+So a piece costs about 0.2 µs of CPU and 0.1 µs of GPU in the main view, where the budget was 0.5 and 1 ms for them all, and each
+stays a draw of its own. Integrated graphics has not been measured.
+
+Finding the point a mark lies on (`MeshTriangles::NearestFacing`) took 3.5 µs in the worst mesh tried, 20,000 triangles under
+an uneven scale, so a frame's 64 marks spend at most about 0.2 ms there.
 
 ## Device floor
 
@@ -248,8 +288,8 @@ every per-frame uniform on one that exposes a non-coherent host-visible type.
 ### Undefined image contents are not "whatever, it gets cleared"
 
 A freshly created depth target that is sampled before any view has rendered into
-it reads differently on different drivers. `LightBindings::ParkDepthImage`
-clears the atlas and cube pool to the far plane and parks them in the sampled
+it reads differently on different drivers. `LightBindings::CreateCleared`
+clears the atlas and cube pool to the far plane and leaves them in the sampled
 layout at creation, precisely so a frame with zero shadow views still samples
 defined memory.
 
@@ -335,7 +375,7 @@ under 12 ms. These are the numbers the counters are read against.
 | Probe sampling added fragment cost | <= 0.3 ms full screen (measured 0.04 to 0.06 on a 4060) |
 | Shadow memory | 20 MiB fixed |
 | Probe memory per zone, default density | <= 2 MiB (typical room around 50 KiB) |
-| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 7680 bytes, one block per half of a view's queue that draws |
+| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 8064 bytes, one block per half of a view's queue that draws |
 | Frame scratch slice | 3 MiB by default, with per-consumer floors (`vulkan-backend.md`, Frame scratch) |
 | CPU extraction (meshes + lights + casters) at 5k queue items | <= 1.2 ms |
 | Caster table diff, 3k casters, on-change slots resident | <= 0.10 ms |

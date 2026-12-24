@@ -2,6 +2,7 @@
 
 #include <abilities/CueOccurrence.h>
 #include <authored/VerbBindingData.h>
+#include <gameplay_tags/TagRows.h>
 
 #include <algorithm>
 #include <format>
@@ -94,6 +95,7 @@ bool SurfaceRows(const JsonValue& cue, const std::string& key, std::vector<CueSu
         errors.push_back(std::format("{}.by_surface: a list", key));
         return false;
     }
+    std::vector<std::string_view> above;
     bool ok = true;
     for (std::size_t i = 0; i < rows->AsArray().size(); ++i)
     {
@@ -106,13 +108,15 @@ bool SurfaceRows(const JsonValue& cue, const std::string& key, std::vector<CueSu
             ok = false;
             continue;
         }
-        if (!out.empty() && out.back().Surface.empty())
+        const std::string_view tag = surface != nullptr ? std::string_view(surface->AsString()) : std::string_view{};
+        if (const std::string why = WhyTagRowNeverCounts(above, tag); !why.empty())
         {
-            errors.push_back(std::format("{}: never reached, as the row before it names no surface", rowKey));
-            return false;
+            errors.push_back(std::format("{}: {}", rowKey, why));
+            ok = false;
         }
+        above.push_back(tag);
         CueSurfaceRow& read = out.emplace_back();
-        read.Surface = Text(row, "surface");
+        read.Surface = tag;
         ok = Bindings(row, "once", "verb", rowKey, read.Once, dependencies, errors) && ok;
     }
     return ok;

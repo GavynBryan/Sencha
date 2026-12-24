@@ -26,10 +26,6 @@ concept IsDataType = requires {
 // Where an asset's data sits in its file, for the paths errors name.
 inline constexpr std::string_view kDataTypeAssetPath = "$.data";
 
-// Empty when `data` satisfies `schema`, otherwise its problems with their paths
-// below `at`.
-[[nodiscard]] std::string CheckDataTypeValue(const JsonValue& data, const DataSchema& schema, std::string_view at);
-
 template<IsDataType T>
 [[nodiscard]] DataSchema DataTypeSchema()
 {
@@ -50,20 +46,7 @@ template<IsDataType T>
                                 std::vector<AssetRef>* dependencies = nullptr,
                                 std::string_view at = kDataTypeAssetPath)
 {
-    error = CheckDataTypeValue(data, DataTypeSchema<T>(), at);
-    if (!error.empty())
-        return false;
-    out = T{};
-    AuthoredDataReading reading;
-    reading.Path = std::string(at);
-    if (!AuthoredValueTraits<T>::ReadData(data, out, reading))
-    {
-        error = std::move(reading.Error);
-        return false;
-    }
-    if (dependencies != nullptr)
-        *dependencies = std::move(reading.Dependencies);
-    return true;
+    return CheckAndReadAuthoredData(data, out, error, at, dependencies);
 }
 
 template<IsDataType T>

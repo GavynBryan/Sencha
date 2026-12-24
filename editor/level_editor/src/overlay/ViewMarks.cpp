@@ -6,23 +6,26 @@
 #include "viewport/MarqueeState.h"
 #include "viewport/ViewportButtonMath.h"
 #include "viewport/ViewportDialPlacement.h"
-#include "viewport/ViewportProjection.h"
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace
 {
 // Where a world label's text starts, relative to the point it names.
 const Vec2d kLabelOffset(4.0f, -6.0f);
-constexpr float kKnobPixels = 8.0f;
+constexpr float kDialKnobPixels = 8.0f;
+constexpr float kKnobPixels = 6.0f;
+constexpr float kHotKnobPixels = 12.0f;
 // A caption or tooltip line, centred on a point: wide enough for a sentence.
 constexpr float kLineWidth = 320.0f;
 constexpr float kLineHeight = 16.0f;
 
 // The line of text centred on `centre`, its bottom at `bottom`.
-Rect2d LineAbove(float centre, float bottom, float scale)
+Rect2d LineEndingAt(float centre, float bottom, float scale)
 {
     return Rect2d(centre - kLineWidth * scale * 0.5f, bottom - kLineHeight * scale, kLineWidth * scale,
                   kLineHeight * scale);
@@ -49,32 +52,46 @@ Rect2d Centred(Vec2d at, float size)
 {
     return Rect2d(at.X - size * 0.5f, at.Y - size * 0.5f, size, size);
 }
+
+std::optional<Vec2d> PixelInView(const PixelProjection& view, const Vec3d& world)
+{
+    const std::optional<ProjectedPoint> at = view.WorldToPixel(world);
+    return at && view.Region().Contains(at->Pixel) ? std::optional(at->Pixel) : std::nullopt;
+}
+
+void AppendLabel(const PixelProjection& view, const Vec3d& world, std::string text, const Vec4& color,
+                 std::vector<ViewMark>& out, float clearance = 0.0f)
+{
+    if (const std::optional<Vec2d> at = PixelInView(view, world))
+        out.push_back({ .Kind = ViewMarkKind::Label,
+                        .Rect = Rect2d(*at + kLabelOffset + Vec2d(clearance, 0.0f), Vec2d{}),
+                        .Text = std::move(text), .Color = color });
+}
+
+void AppendHandleMarks(const HandleMarks& marks, const PixelProjection& view, float scale, std::vector<ViewMark>& out)
+{
+    for (const HandleMarks::Readout& readout : marks.Readouts)
+        AppendLabel(view, readout.World, readout.Text, EditorTheme::DialRimHot, out, kHotKnobPixels * scale * 0.5f);
+    for (const HandleMarks::Knob& knob : marks.Knobs)
+        if (const std::optional<Vec2d> at = PixelInView(view, knob.World))
+            out.push_back({ .Kind = ViewMarkKind::Knob,
+                            .Rect = Centred(*at, scale * (knob.Hot ? kHotKnobPixels : kKnobPixels)),
+                            .Hot = knob.Hot });
+}
 } // namespace
 
 void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marquee, const EditorViewport& viewport,
                      float scale, std::vector<ViewMark>& out)
 {
-    const ViewportProjection projection(viewport);
-    const auto inRegion = [&](Vec2d px) {
-        return px.X >= viewport.RegionMin.X && px.X <= viewport.RegionMax.X && px.Y >= viewport.RegionMin.Y
-            && px.Y <= viewport.RegionMax.Y;
-    };
-    const auto label = [&](Vec3d world, std::string text, Vec4 color) {
-        const std::optional<ProjectedPoint> p = projection.WorldToPixel(world);
-        if (p.has_value() && inRegion(p->Pixel))
-            out.push_back({ .Kind = ViewMarkKind::Label, .Rect = Rect2d(p->Pixel + kLabelOffset, Vec2d{}),
-                            .Text = std::move(text), .Color = color });
-    };
+    const PixelProjection projection = viewport.Projection();
 
     const int hiddenAxis = HiddenAxis(viewport);
     for (const LabelRequest& request : overlay.Labels)
         if (hiddenAxis < 0 || request.Axis != hiddenAxis)
-            label(request.World, request.Text, request.Color);
-    for (const LabelRequest& request : overlay.Handles.Values)
-        label(request.World, request.Text, request.Color);
+            AppendLabel(projection, request.World, request.Text, request.Color, out);
 
     if (!overlay.Hover.Measure.empty())
-        label(overlay.Hover.MeasureAnchor, overlay.Hover.Measure, EditorTheme::HoverEligible);
+        AppendLabel(projection, overlay.Hover.MeasureAnchor, overlay.Hover.Measure, EditorTheme::HoverEligible, out);
 
     if (overlay.Readout.Active() && overlay.Readout.Viewport == viewport.Id)
     {
@@ -91,23 +108,16 @@ void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marq
     {
         if (!ShownIn(handle.Viewport, viewport))
             continue;
-        const std::optional<ProjectedPoint> p = projection.WorldToPixel(handle.World);
-        if (p.has_value() && inRegion(p->Pixel))
+        if (const std::optional<Vec2d> at = PixelInView(projection, handle.World))
             out.push_back({ .Kind = ViewMarkKind::Handle,
-                            .Rect = Centred(p->Pixel, std::max(4.0f, handle.SizePixels)),
+                            .Rect = Centred(*at, std::max(4.0f, handle.SizePixels)),
                             .Color = handle.Fill,
                             .Border = handle.Border });
     }
 
-    for (const PropertyKnobRequest& knob : overlay.Handles.Knobs)
-    {
-        if (!ShownIn(knob.Viewport, viewport))
-            continue;
-        if (const std::optional<ProjectedPoint> p = projection.WorldToPixel(knob.World); p.has_value() && inRegion(p->Pixel))
-            out.push_back({ .Kind = ViewMarkKind::Knob,
-                            .Rect = Centred(p->Pixel, kKnobPixels * scale * (knob.Hot ? 1.5f : 0.75f)),
-                            .Hot = knob.Hot });
-    }
+    for (const HandleMarks& marks : overlay.Handles)
+        if (marks.Viewport == viewport.Id)
+            AppendHandleMarks(marks, projection, scale, out);
 
     for (const ViewportDialRequest& request : overlay.ViewportDials)
     {
@@ -118,7 +128,7 @@ void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marq
         if (!placement.Visible)
             continue;
         if (const std::optional<ProjectedPoint> knob = projection.WorldToPixel(placement.PointAt(request.Angle)))
-            out.push_back({ .Kind = ViewMarkKind::Knob, .Rect = Centred(knob->Pixel, kKnobPixels * scale),
+            out.push_back({ .Kind = ViewMarkKind::Knob, .Rect = Centred(knob->Pixel, kDialKnobPixels * scale),
                             .Hot = request.Hot });
     }
 
@@ -151,14 +161,14 @@ void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marq
                             .Enabled = button.Enabled });
             if (hot && !button.Tooltip.empty())
                 out.push_back({ .Kind = ViewMarkKind::Tooltip,
-                                .Rect = LineAbove(rect.Center().X, rect.Max().Y + (kLineHeight + 6.0f) * scale, scale),
+                                .Rect = LineEndingAt(rect.Center().X, rect.Max().Y + (kLineHeight + 6.0f) * scale, scale),
                                 .Text = button.Tooltip });
         }
         if (request.Caption.has_value())
         {
             const Vec2d centre = row.CaptionCenter(request.Caption->FirstButton, request.Caption->LastButton);
             out.push_back({ .Kind = ViewMarkKind::Caption,
-                            .Rect = LineAbove(centre.X, centre.Y, scale),
+                            .Rect = LineEndingAt(centre.X, centre.Y, scale),
                             .Text = request.Caption->Text,
                             .Color = EditorTheme::DimensionLabel });
         }
@@ -166,10 +176,9 @@ void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marq
 
     for (const MarkerRequest& marker : overlay.Markers)
     {
-        const std::optional<ProjectedPoint> p = projection.WorldToPixel(marker.World);
-        if (p.has_value() && inRegion(p->Pixel))
+        if (const std::optional<Vec2d> at = PixelInView(projection, marker.World))
             out.push_back({ .Kind = ViewMarkKind::Marker,
-                            .Rect = Centred(p->Pixel, EditorTheme::MarkerPixels),
+                            .Rect = Centred(*at, EditorTheme::MarkerPixels),
                             .Icon = marker.Icon,
                             .Hot = marker.Selected });
     }

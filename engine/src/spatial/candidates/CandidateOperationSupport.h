@@ -112,39 +112,30 @@ namespace candidate_operation
         float Spacing = 1.0f;
         int Steps = 0;
     };
+    // How far a row reaches either side of the center, in spacings; negative for a row outside the radius.
+    [[nodiscard]] int GridRowReach(const GridExtent& grid, int row);
+
     // "radius" and "spacing": finite, spacing positive, and at most
     // kMaxGeneratorSteps spacings from the center to the rim.
     [[nodiscard]] GridExtent ReadGridExtent(const JsonValue& arguments, std::string_view subject,
                                             std::vector<std::string>& errors);
+    // Refuses a grid of more points than the evaluation may consider: a run would stop part of the way across it.
+    void CheckGridFits(const GridExtent& grid, const CandidatePrepareContext& context, std::string_view subject,
+                       std::vector<std::string>& errors);
 
     // Every grid offset within the radius, row-major from -x -z, each charged
     // as a generation attempt. Stops when attempts run out or `visit` says so.
     template<typename Visit>
     void ForEachGridOffset(CandidateRun& run, const GridExtent& grid, Visit&& visit)
     {
-        const float radiusSquared = grid.Radius * grid.Radius;
-        const auto inside = [&](int x, float dz) {
-            const float dx = static_cast<float>(x) * grid.Spacing;
-            return dx * dx + dz * dz <= radiusSquared;
-        };
         for (int z = -grid.Steps; z <= grid.Steps; ++z)
         {
-            const float dz = static_cast<float>(z) * grid.Spacing;
-            if (!inside(0, dz))
-                continue;
-            // The row's half-chord in closed form, nudged to agree exactly with
-            // `inside`, so the walk costs what it visits.
-            const float chord = std::sqrt(std::max(radiusSquared - dz * dz, 0.0f)) / grid.Spacing;
-            int reach = std::min(static_cast<int>(chord), grid.Steps);
-            while (reach > 0 && !inside(reach, dz))
-                --reach;
-            while (reach < grid.Steps && inside(reach + 1, dz))
-                ++reach;
+            const int reach = GridRowReach(grid, z);
             for (int x = -reach; x <= reach; ++x)
             {
                 if (!run.ChargeGenerationAttempt())
                     return;
-                if (!visit(Vec3d(static_cast<float>(x) * grid.Spacing, 0.0f, dz)))
+                if (!visit(Vec3d(static_cast<float>(x) * grid.Spacing, 0.0f, static_cast<float>(z) * grid.Spacing)))
                     return;
             }
         }

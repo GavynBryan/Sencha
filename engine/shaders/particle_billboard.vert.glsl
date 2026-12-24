@@ -58,15 +58,12 @@ const float kShineThrough = 0.35;
 
 vec3 LightFrom(GpuLight light, vec3 corner, vec3 normal, vec3 fromEye)
 {
-    const vec3 toLight = light.PositionRange.xyz - corner;
-    const float distanceToLight = length(toLight);
-    const vec3 lightDirection = toLight / max(distanceToLight, 1e-4);
-    const float behind = max(dot(fromEye, lightDirection), 0.0);
+    const ArrivingLight arriving = LightArriving(light, corner);
+    const float behind = max(dot(fromEye, arriving.Toward), 0.0);
     const float behindSquared = behind * behind;
-    const float taken = WrappedDiffuse(dot(normal, lightDirection), kLitWrap)
+    const float taken = WrappedDiffuse(dot(normal, arriving.Toward), kLitWrap)
                       + kShineThrough * behindSquared * behindSquared;
-    return light.ColorIntensity.rgb
-         * (light.ColorIntensity.w * LightAttenuation(light, lightDirection, distanceToLight) * taken);
+    return arriving.Radiance * taken;
 }
 
 // The ambient hemisphere and every light, without shadows, at a corner.

@@ -216,6 +216,13 @@ inline constexpr float kStraddlingRootReach = 2.5f;
         && InsideApertureRectangle(frame, ApertureCoordinates(frame, point), reach);
 }
 
+// Whether `point` lies across the rectangle, no farther than `depth` from the plane on either side.
+[[nodiscard]] inline bool PointWithinApertureDepth(const ApertureFrame& frame, const Vec3d& point, float depth)
+{
+    return std::abs(ApertureSignedDistance(frame, point)) <= depth
+        && InsideApertureRectangle(frame, ApertureCoordinates(frame, point));
+}
+
 // Whether `local` placed by `pose` reaches behind the plane through the rectangle:
 // its section by the plane meets the rectangle, or, lying wholly behind the plane,
 // its shadow along the normal does.
@@ -268,3 +275,15 @@ struct ApertureCrossing
 // a linear or angular velocity with Rotation.RotateVector, an orientation by
 // composing Rotation on its left.
 [[nodiscard]] Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exit);
+// The same either way through.
+[[nodiscard]] bool ApertureMappingKeepsWorldUp(const ApertureFrame& entry, const ApertureFrame& exit);
+
+// The same rectangle where a rigid mapping puts it.
+[[nodiscard]] inline ApertureFrame CarriedAperture(const Transform3f& mapping, ApertureFrame frame)
+{
+    frame.Origin = mapping.TransformPoint(frame.Origin);
+    frame.Normal = mapping.Rotation.RotateVector(frame.Normal);
+    frame.Right = mapping.Rotation.RotateVector(frame.Right);
+    frame.Up = mapping.Rotation.RotateVector(frame.Up);
+    return frame;
+}

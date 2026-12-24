@@ -2,9 +2,11 @@
 
 #include "SeatScene.h"
 
+#include <controller/Aim.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/CharacterTickStep.h>
 #include <time/ActorTime.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 
 #include <gtest/gtest.h>
@@ -117,11 +119,11 @@ TEST(Seat, TheLookGoesRoundWithTheCar)
     scene.Entities().TryGet<LookOrientation>(scene.Driver)->Yaw += 0.5f;
     scene.Stick = Vec2d(1.0f, 0.15f); // any faster and it rolls over
     float turned = 0.0f;
-    float before = YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation);
+    float before = YawOfRotation(scene.PoseOf(scene.Car).Rotation);
     for (int tick = 0; tick < 1600; ++tick)
     {
         scene.Tick();
-        const float now = YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation);
+        const float now = YawOfRotation(scene.PoseOf(scene.Car).Rotation);
         turned += std::remainder(now - before, 2.0f * kPi);
         before = now;
     }
@@ -316,7 +318,7 @@ TEST(Seat, ABodyThatFollowsNoAimFacesAsTheSeatDoesAndStaysUpright)
     scene.Tick();
     const Quatf turned = scene.Reader().TryGet<LocalTransform>(rider)->Value.Rotation;
     EXPECT_NEAR(turned.RotateVector(Vec3d::Up()).Y, 1.0f, 1e-5f);
-    EXPECT_NEAR(YawAboutWorldUp(turned), YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation), 1e-3f);
+    EXPECT_NEAR(YawOfRotation(turned), YawOfRotation(scene.PoseOf(scene.Car).Rotation), 1e-3f);
 }
 
 TEST(Seat, OneWhoIsGoneLeavesTheSeatFreeAndTheCarParked)
@@ -459,4 +461,17 @@ TEST(Seat, OneWhoseSeatIsNotHereYetWaitsAndMayGetUp)
     scene.Tick();
     EXPECT_TRUE(scene.IsOnFoot(waiting));
     EXPECT_TRUE(scene.IsOnFoot(scene.Driver)) << "one that was sat in is gone, not late";
+}
+
+TEST(Seat, OneWhoseGravityIsTurnedAboutUpLooksTheWayTheSeatFacesWhenTheySit)
+{
+    SeatScene scene;
+    scene.ParkACar();
+    const EntityId player = scene.Player(Vec3d(-3.0f, 0.0f, 0.0f));
+    ASSERT_TRUE(SetGravityFrame(scene.Entities(), player, Quatf::FromAxisAngle(Vec3d::Up(), 1.1f), { "test" }));
+    scene.Tick(2);
+    ASSERT_TRUE(scene.Enter(player, scene.Driving).Accepted());
+    const Vec3d ahead =
+        ComposeWorldTransform(scene.Reader(), scene.Driving).Rotation.RotateVector(Vec3d::Forward());
+    EXPECT_LT((AimOf(scene.Reader(), player).Direction - ahead).Magnitude(), 1.0e-3f);
 }

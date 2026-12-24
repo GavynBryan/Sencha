@@ -4,6 +4,7 @@
 
 #include <assets/cook/AmbientOcclusionBake.h>
 #include <math/spatial/TriangleBvh.h>
+#include <math/geometry/3d/EvenDirections.h>
 #include <assets/cook/ProbeBake.h>
 
 #include <gtest/gtest.h>
@@ -30,7 +31,7 @@ float EvaluateAboveFloor(const std::vector<Triangle3d>& extra,
     TriangleBvh bvh;
     bvh.Build(std::move(triangles));
 
-    const std::vector<Vec3d> rayTable = BuildProbeRayTable(128);
+    const std::vector<Vec3d> rayTable = EvenDirections(128);
     AmbientOcclusionBakeParams params;
     params.MaxDistance = maxDistance;
     params.RayTable = rayTable;

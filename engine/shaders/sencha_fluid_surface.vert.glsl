@@ -7,11 +7,13 @@
 #include "mesh_vertex.glsli"
 #include "fluid_surface.glsli"
 #include "fluid_ripples.glsli"
+#include "light_reach.glsli"
 
 // Metres the eye is over the level top, below 0 under it.
 layout(location = 7) flat out float outEyeAbove;
 // How the swell leans the surface, to add to its unit normal.
 layout(location = 8) out vec3 outSwellLean;
+layout(location = 9) out vec3 outCornerDiffuse;
 
 // kFluidWaveReach in render/EngineMaterialShaders.h: the bounds it is culled by allow no more.
 const float WAVE_REACH = 0.25;
@@ -58,6 +60,24 @@ float ReachAt(vec3 position, vec3 up, float eyeAbove)
     return mix(besideEye, WAVE_REACH, smoothstep(SETTLED_WITHIN, FREE_FROM, across));
 }
 
+// What falls on the surface from every light that is lit at its corners.
+vec3 CornerDiffuse(vec3 position, vec3 normal)
+{
+    vec3 diffuse = vec3(0.0);
+    uint count = min(frame.LightCount, MAX_LIGHTS);
+    for (uint i = 0u; i < count; ++i)
+    {
+        GpuLight light = frame.Lights[i];
+        CONTINUE_UNLESS_LIGHT_LIVE(light, false);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(light, position)
+        if (!IsLitAtCorners(light))
+            continue;
+        ArrivingLight arriving = LightArriving(light, position);
+        diffuse += arriving.Radiance * WrappedDiffuse(dot(normal, arriving.Toward), 0.0);
+    }
+    return diffuse;
+}
+
 void main()
 {
     mat4 world = InstanceWorld();
@@ -69,5 +89,7 @@ void main()
     outSwellLean = swell.Lean;
     float reach = ReachAt(level, up, outEyeAbove);
     float height = clamp(swell.Height + HeightOfRipples(level), -reach, reach);
-    WriteMeshVertex(vec4(level + up * height, 1.0));
+    vec3 position = level + up * height;
+    outCornerDiffuse = CornerDiffuse(position, normalize(up + swell.Lean));
+    WriteMeshVertex(vec4(position, 1.0));
 }

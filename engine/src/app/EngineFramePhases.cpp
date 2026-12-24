@@ -920,6 +920,7 @@ void Engine::RegisterSimulationFramePhases()
         }
         engine.LevelChanges().Advance();
         engine.Saves().Advance();
+        engine.Level().SettleMissingOccupants();
     });
 
     driver.Register(FramePhase::ScheduleTicks, [&engine, &config](PhaseContext& ctx) {

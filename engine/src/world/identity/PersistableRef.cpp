@@ -1,5 +1,6 @@
 #include <world/identity/PersistableRef.h>
 
+#include <ecs/EntityText.h>
 #include <ecs/World.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -35,6 +36,15 @@ EntityId ResolvePersistableRef(const World& world, const PersistableRef& ref)
 void RefreshPersistableRef(const World& world, PersistableRef& ref)
 {
     ref.Entity = ResolvePersistableRef(world, ref);
+}
+
+std::string EntityNameForLog(const World& world, EntityId entity)
+{
+    if (const PersistentEntityId id = PersistableRefOf(world, entity).Target; id.IsValid())
+        return PersistentEntityIdToString(id);
+    std::string name;
+    AppendEntityText(name, entity);
+    return name;
 }
 
 bool SceneFieldCodec<PersistableRef>::Save(IWriteArchive& archive, std::string_view key, const PersistableRef& value,

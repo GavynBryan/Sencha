@@ -86,9 +86,9 @@ namespace
 
 TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits& limits)
 {
-    if (KeepsWorldUp(rotation))
+    if (KeepsOwnUp(rotation))
     {
-        const float yaw = YawAboutWorldUp(rotation);
+        const float yaw = YawOfRotation(rotation);
         return { { aim.Yaw + yaw, std::clamp(aim.Pitch, limits.Min, limits.Max) }, yaw };
     }
     const Quatf pointed = rotation * Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f);

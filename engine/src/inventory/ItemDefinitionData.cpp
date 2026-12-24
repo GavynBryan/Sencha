@@ -6,6 +6,7 @@
 #include <abilities/AbilityRegistry.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredDataRead.h>
 #include <core/assets/AssetRefCodec.h>
 #include <core/json/JsonValue.h>
 #include <ecs/World.h>
@@ -97,7 +98,7 @@ namespace
 
         DataFieldSchema grant = MakeOptionalDataField(DataFieldKind::Record, "grant", "Grant");
         grant.Children = { MakeDataField(DataFieldKind::StableKey, "key", "Key"),
-                           AbilityGrantParametersSchema("parameters", "Parameters") };
+                           AuthoredParameterValuesField("parameters", "Parameters") };
 
         DataFieldSchema value = MakeDataField(DataFieldKind::Record, "value", "Value", "Exactly one of these.");
         value.Editor.Widget = "compact";
@@ -295,10 +296,10 @@ namespace
                 if (key == nullptr || !key->IsString() || key->AsString().empty())
                     return Refused(at + ".key A grant is named by its key.");
                 ItemGrantParameters parameters{ .Key = key->AsString(), .Parameters = {} };
-                std::vector<AbilityDiagnostic> problems;
+                std::string problem;
                 if (const JsonValue* list = entry.Find("parameters");
-                    list != nullptr && !ParseAbilityGrantParameters(*list, at + ".parameters", parameters.Parameters, problems))
-                    return Refused(std::format("{} {}", problems.front().Path, problems.front().Message));
+                    list != nullptr && !CheckAndReadAuthoredData(*list, parameters.Parameters, problem, at + ".parameters"))
+                    return Refused(std::move(problem));
                 value->GrantParameters.push_back(std::move(parameters));
             }
         if (const JsonValue* properties = data.Find("properties"); properties != nullptr && properties->IsArray())

@@ -1,9 +1,9 @@
 #include "TranslateManipulator.h"
 
-#include "GizmoMath.h"
 #include "ManipulatorTargets.h"
 #include "SelectionPivot.h"
 #include "EditorTheme.h"
+#include "handles/GizmoMath.h"
 #include "meshedit/ElementGeometry.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshEditService.h"
@@ -13,9 +13,9 @@
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/ElementSnap.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/geometry/3d/Ray3d.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <array>
@@ -58,7 +58,7 @@ float AxisLength(const EditorViewport& viewport, Vec3d pivot)
 {
     // Screen-constant: the gizmo is the same on-screen length at any zoom/distance,
     // in both ortho and perspective. (P4 visual pass.)
-    return ViewportProjection(viewport).WorldSizeForPixels(pivot, EditorTheme::GizmoAxisPixels);
+    return viewport.Projection().WorldSizeForPixels(pivot, EditorTheme::GizmoAxisPixels);
 }
 
 // Tolerance for "already on the grid lattice", as a fraction of the spacing.
@@ -403,7 +403,7 @@ private:
     bool UpdateDelta(ToolContext& ctx, const EditorViewport& viewport, Vec2d pos)
     {
         const std::optional<double> s =
-            GizmoMath::ClosestAxisParam(Pivot, AxisDir, ViewportProjection(viewport).RayThroughPixel(pos));
+            GizmoMath::ClosestAxisParam(Pivot, AxisDir, viewport.Projection().RayThroughPixel(pos));
         if (!s.has_value())
             return false;
         const GridPlane grid = viewport.GetGrid(ctx.Grid);
@@ -484,7 +484,7 @@ private:
     bool UpdateDelta(ToolContext& ctx, const EditorViewport& viewport, Vec2d pos)
     {
         const std::optional<Vec3d> hit = GizmoMath::RayPlanePoint(
-            ViewportProjection(viewport).RayThroughPixel(pos), Pivot, Normal);
+            viewport.Projection().RayThroughPixel(pos), Pivot, Normal);
         if (!hit.has_value())
             return false;
 
@@ -624,7 +624,7 @@ void TranslateManipulator::BuildVisual(const ManipulatorContext& ctx,
             right = viewport.Camera.GetRightVector();
             up = viewport.Camera.GetUpVector();
         }
-        const float half = ViewportProjection(viewport).WorldSizeForPixels(*pivot, kCenterBoxPixels) * 0.5f;
+        const float half = viewport.Projection().WorldSizeForPixels(*pivot, kCenterBoxPixels) * 0.5f;
         const Vec4 color = (hoveredPart == kCenterPart) ? EditorTheme::Hover : EditorTheme::Handle;
         const std::array<Vec3d, 4> corners = {
             *pivot + right * half + up * half,
@@ -645,7 +645,7 @@ int TranslateManipulator::HitTest(const ManipulatorContext& ctx,
     if (!pivot.has_value())
         return 0;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const std::optional<ProjectedPoint> origin = projection.WorldToPixel(*pivot);
     if (!origin.has_value())
         return 0;
@@ -661,7 +661,7 @@ int TranslateManipulator::HitTest(const ManipulatorContext& ctx,
         if (!end.has_value())
             continue;
         const float pixels =
-            ViewportProjection::DistancePointToSegment(screenPos, origin->Pixel, end->Pixel);
+            std::sqrt(SqrDistanceToSegment(screenPos, origin->Pixel, end->Pixel));
         if (pixels <= bestPixels)
         {
             bestPixels = pixels;
@@ -701,7 +701,7 @@ std::unique_ptr<IInteraction> TranslateManipulator::BeginDrag(
     Vec3d planeNormal{};
     if (part == kCenterPart)
     {
-        const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(screenPos);
+        const Ray3d ray = viewport.Projection().RayThroughPixel(screenPos);
         planeNormal = ray.Direction;
         planeStart = GizmoMath::RayPlanePoint(ray, *pivot, planeNormal);
         if (!planeStart.has_value())
@@ -710,7 +710,7 @@ std::unique_ptr<IInteraction> TranslateManipulator::BeginDrag(
     else
     {
         startParam = GizmoMath::ClosestAxisParam(
-            *pivot, axisDir, ViewportProjection(viewport).RayThroughPixel(screenPos));
+            *pivot, axisDir, viewport.Projection().RayThroughPixel(screenPos));
         if (!startParam.has_value())
             return nullptr;
     }

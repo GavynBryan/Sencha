@@ -67,3 +67,11 @@ bool CompileAuthoredQueryCall(const AuthoredQueryRegistry& registry,
     }
     return ok;
 }
+
+std::optional<std::string_view> AskerArgumentOf(const AuthoredQueryDefinition& query)
+{
+    const auto asker = std::ranges::find_if(query.Arguments.Children, [](const DataFieldSchema& argument) {
+        return argument.Kind == DataFieldKind::Entity && argument.Required;
+    });
+    return asker != query.Arguments.Children.end() ? std::optional<std::string_view>(asker->Key) : std::nullopt;
+}

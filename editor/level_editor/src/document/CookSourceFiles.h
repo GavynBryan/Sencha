@@ -12,10 +12,12 @@
 #include <string_view>
 #include <unordered_map>
 
+class AssetRegistry;
 class LoggingProvider;
 
-// The meshes and materials of one content root and the engine's, each read from disk once. One table serves a
-// whole cook, every zone of a world included. Owner thread only.
+// The meshes and materials a cook reads, each read once: a mesh from the file its asset record names, a material
+// from the content root or the engine's. One table serves a whole cook, every zone of a world included.
+// Owner thread only.
 class CookSourceFiles
 {
 public:
@@ -24,7 +26,8 @@ public:
     [[nodiscard]] const std::filesystem::path& Root() const { return AssetsRoot; }
 
     // Null for one that cannot be read, which is logged.
-    [[nodiscard]] std::shared_ptr<const MeshGeometry> FindMesh(std::string_view assetPath);
+    [[nodiscard]] std::shared_ptr<const MeshGeometry> FindMesh(const AssetRegistry& registry,
+                                                               std::string_view assetPath);
 
     // Null for one that cannot be read.
     [[nodiscard]] const MaterialDescription* FindMaterial(const AssetRef& material);

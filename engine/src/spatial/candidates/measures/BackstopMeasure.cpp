@@ -70,7 +70,7 @@ namespace candidate_operation
                                  "meet the level within the reach; 0 when it meets something first or nothing at all.";
         definition.Arguments = Record({ SlotField("slot", "Through"), FloatField("reach", "Reach", 18.0, 0.0),
                                         FloatField("lift", "Lift", 1.3, 0.0) });
-        definition.Cost = CandidateCostClass::Geometric;
+        definition.Cost = CandidateCostClass::Physics;
         definition.Value = CandidateValueKind::UnitInterval;
         definition.AppliesTo = CandidateAppliesTo::Any;
         definition.Prepare = PrepareBackstop;

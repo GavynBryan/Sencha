@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <numeric>
+#include <optional>
 #include <tuple>
 
 uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
@@ -125,7 +126,9 @@ namespace
 // Whether two items differ only in what each instance carries.
 bool DrawTogether(const RenderQueueItem& a, const RenderQueueItem& b)
 {
-    return a.Pipeline == b.Pipeline
+    return !a.Mark.has_value()
+        && !b.Mark.has_value()
+        && a.Pipeline == b.Pipeline
         && a.Mesh == b.Mesh
         && a.SkinnedMesh == b.SkinnedMesh
         && a.PoseSlot == b.PoseSlot
@@ -158,16 +161,65 @@ void RenderQueue::Sort()
     SortDecals();
 }
 
+namespace
+{
+// Of two decals that overlap, the one with the higher lies on top: marks over placed ones.
+std::pair<bool, std::int64_t> HeightAmongDecals(const RenderQueueItem& item)
+{
+    return item.Mark.has_value() ? std::pair(true, std::int64_t{ item.Mark->LandingOrder })
+                                 : std::pair(false, std::int64_t{ item.DecalOrder });
+}
+} // namespace
+
 void RenderQueue::SortDecals()
 {
     DecalOrderIndices.resize(DecalItems.size());
     std::iota(DecalOrderIndices.begin(), DecalOrderIndices.end(), 0u);
     const auto placement = [this](uint32_t index) {
         const RenderQueueItem& item = DecalItems[index];
-        return std::tuple(item.DecalOrder, SlotIndex(item.Mesh), SlotIndex(item.SkinnedMesh), item.SectionIndex, index);
+        return std::tuple(HeightAmongDecals(item), SlotIndex(item.Mesh), SlotIndex(item.SkinnedMesh), item.SectionIndex,
+                          index);
     };
     std::ranges::sort(DecalOrderIndices, {}, placement);
     MergeNeighboursIntoRuns(DecalItems, DecalOrderIndices, DecalRunList);
+}
+
+namespace
+{
+// The queue whose next decal is lowest, the first of those alike; none when every decal is taken.
+std::optional<uint32_t> QueueOfLowestDecal(std::span<const SortedMeshLayer> queues, std::span<const uint32_t> taken)
+{
+    std::optional<uint32_t> lowest;
+    const auto nextHeight = [&](uint32_t queue) {
+        return HeightAmongDecals(queues[queue].Items[queues[queue].Order[taken[queue]]]);
+    };
+    for (uint32_t queue = 0; queue < queues.size(); ++queue)
+        if (taken[queue] < queues[queue].Order.size()
+            && (!lowest.has_value() || nextHeight(queue) < nextHeight(*lowest)))
+            lowest = queue;
+    return lowest;
+}
+} // namespace
+
+void OrderDecalsOfQueues(std::span<const SortedMeshLayer> queues, std::vector<DecalStretch>& stretches,
+                         std::vector<uint32_t>& taken)
+{
+    stretches.clear();
+    taken.assign(queues.size(), 0);
+    while (const std::optional<uint32_t> queue = QueueOfLowestDecal(queues, taken))
+    {
+        if (stretches.empty() || stretches.back().Queue != *queue)
+            stretches.push_back({ .Queue = *queue, .First = taken[*queue], .Count = 0 });
+        ++stretches.back().Count;
+        ++taken[*queue];
+    }
+}
+
+RenderQueueRun PartOfRunWithin(const RenderQueueRun& run, uint32_t first, uint32_t count)
+{
+    const uint32_t begin = std::max(run.First, first);
+    const uint32_t end = std::min(run.First + run.Count, first + count);
+    return { .First = begin, .Count = end > begin ? end - begin : 0 };
 }
 
 void RenderQueue::SortOpaque()

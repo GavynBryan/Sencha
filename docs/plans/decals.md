@@ -287,7 +287,36 @@ Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time
   under it moves; only decals whose surface changed are clipped again; live and cooked triangles
   agree.
 
-### D7. Marks
+**Built in two parts, D6a and D6b.** Showing decals and placing them do not need each other, and each is a review of its own.
+
+#### D6a. Live decals in the viewports (merged)
+
+The live view, the one order over both queues, the log of lost decals, the warning, and the one walk. Tests: a decal
+follows whatever becomes of its surface; only those that changed are clipped again; live and cooked triangles agree.
+
+**As built, six things differ from the text above, or were left open by it:**
+
+1. **`decal_order` was wrong in the pass and not in Kyusu.** `MeshForwardPass::DrawOpaqueThenDecals` promised that a later queue's
+   decals cover an earlier one's. It now draws the decals of all its queues in one order, so when scratch runs short the highest orders of all of them go.
+2. **The renderer logs lost decals, not the mesh feature.** Every host's features draw from one frame scratch through one
+   `Renderer`, so one report there covers the game, viewports, thumbnails and previews, once.
+3. **The rules left the cook.** What a decal lies on, and how cuts become meshes, are shared functions; the cook and
+   the live view each supply the surfaces.
+4. **Brush triangles are a `MeshTriangles`,** kept with the brush's baked mesh, and not a `TriangleBvh`.
+5. **The warning is judged by boxes,** and not by triangles, at more than three others at one place: four layers are what D2 and D3 measured. It
+   is not the cook's `decal.crowded_order`, which is about sections and not cost.
+6. **Changing a decal marks the compiled view out of date.** Moving a placed mesh still does not, as before.
+
+#### D6b. The placing tool (merged)
+
+Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and focus loss while dragging.
+
+**As built:** there is no decal tool. Decal is a kind of the Entity tool, and what is special about placing one is a row of data
+([placement.md](../editor/placement.md#what-a-component-asks-for)). The decal about to be placed is one more in the live view's
+list. A decal material dropped on a surface places a decal. A brush that a negative scale mirrors now reports its faces as looking out, so
+a decal on one does too. **Removes:** the collider's and the world dock's own copies of a handle drag's preview, commit and cancel.
+
+### D7. Marks (built)
 
 - `decal.mark`, a data asset: material, picture variants in a grid, size range, depth, roll,
   lifetime, fade. `DecalMarks`, and marks drawn with their receiver. A console command leaves
@@ -306,6 +335,19 @@ Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time
   of CPU and 1 ms of GPU at 1920x1080 on the development machine. Each piece is one draw. Over
   budget, this ticket also gathers indices per frame so neighbours share a draw, and moves
   opacity to the vertices so fading ones can.
+
+**As built, these things differ from the text above, or were left open by it:**
+
+1. **The slots are two buffers,** one of vertices and one of indices, as every mesh has, and not one for both.
+2. **They are made at the first frame,** for what `decals.max_pieces` says then, so a game's own setting is in before memory is taken.
+3. **A character struck in the body takes nothing.** A target with a skinned mesh whose bounds hold the point drops the mark, rather than
+   putting it on the armour or the wall near it.
+4. **`decals.max_pieces` may be lower than what one mark needs.** That mark is not left, and counts as one that went for want of room.
+5. **More went than was listed.** The particle system's own code for a live limit and for logging one at each end is now shared
+   (`RegisterLiveLimit`, `LogReachedLimits`), and four rules about what takes a decal came to the engine from Kyusu instead of being written again.
+
+**Measured:** 0.15 ms of CPU and 0.08 ms of GPU for 768 pieces in the main view, so pieces are not gathered into shared draws and
+opacity stays with the instance. The table, and the cost through portals, is in `docs/renderer/constraints.md`, "Marks".
 
 ### D8. Marks from play
 

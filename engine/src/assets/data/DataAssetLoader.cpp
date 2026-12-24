@@ -39,13 +39,12 @@ AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetC
     const std::optional<JsonValue> root = JsonParse(text, &jsonError);
     if (!root.has_value())
     {
-        staging.Error = std::format("data JSON parse error at {}: {}",
-                                    jsonError.Position, jsonError.Message);
+        staging.Error = std::format("'{}': data JSON parse error at {}: {}", record.Path, jsonError.Position,
+                                    jsonError.Message);
         return staging;
     }
     AssetStaging staged = StageRoot(record, *root, catalog);
-    // The error may name only another file, so name the asset being loaded too.
-    if (!staged.Error.empty() && !staged.Sources.empty())
+    if (!staged.Error.empty())
         staged.Error = std::format("'{}': {}", record.Path, staged.Error);
     return staged;
 }
@@ -62,7 +61,7 @@ AssetStaging DataAssetLoader::StageRoot(const AssetRecord& record, const JsonVal
     }
     if (IsAbstractDataDefinition(root))
     {
-        staging.Error = std::format("'{}' is abstract; extend or include it", record.Path);
+        staging.Error = "it is abstract; extend or include it";
         return staging;
     }
     DataSourceScope files([&catalog](std::string_view path) {

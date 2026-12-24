@@ -180,7 +180,8 @@ Shared shell (`editor/common/src/`):
 | `commands/` | Generic undo/redo infrastructure (`CommandStack`, `CompositeCommand`). | `ICommand` |
 | `selection/` | Multi-element selection model (`SelectionService`, `SelectionContext`, `SelectableRef`). | -- |
 | `tools/` | Tool framework (`ToolRegistry`, `ToolContext`). | `ITool` |
-| `interaction/` | Drag-interaction host (`InteractionHost`). | `IInteraction` |
+| `interaction/` | Drag-interaction host (`InteractionHost`), and one edit of a value with a live preview (`IValueEditTransaction`). | `IInteraction`, `IValueEditTransaction` |
+| `handles/` | A value dragged where it stands on an object: `ValueHandles` draws, picks and drags the handles its owner offers, each a key, a `HandleShape` and an edit to begin, and ends a change on every interruption; `HandleShapes` holds the kinds and their math; `HandleMarks` is what one view draws; `GizmoMath` is the drag math the transform gizmos share. It knows no document, scene or entity. | `HandleShape` |
 | `input/` | Generic input primitives (`InputRouter` handler chain + pointer capture, `KeymapFile`). | router handlers |
 | `properties/` | The toolkit-free property model: `PropertyNode` trees (key, descriptor, value as text, how the value reads when it means nothing to a person, children; no rows), `IPropertySource` (begin/preview/commit/cancel mapped onto a document's own transaction; an asset's candidates and an entity reference's choices asked when a picker opens) and `PropertyEditSession` (the one edit in flight, ended by any interruption). `EntityReferenceProperty` is a reference to another entity: its value its target's persistent identity as text, empty reading as the field's own none ("The world", "Empty"), with `clear` and, where its target is loaded, `select`. The level's source is `authoring/ComponentPropertySource`. | inspectors, cards, drawers |
 | `observers/` | `WeakObserverList`: subscribers held for as long as they keep their token. | selection, resources, problems |
@@ -196,8 +197,8 @@ Shared shell (`editor/common/src/`):
 | `ui/` | The theme palette (`EditorUiStyle`, loaded from `editor/themes/*.json` by `EditorThemeFile`) and its stylesheet (`AuthoredThemeStyleSheet`), the display scale choice (`UiScaleChoice`), material thumbnails as host images, and the wheel's screen (`RadialMenuScreen`). | a palette entry; an SVG in `editor/ui/icons/` |
 | `icons/` | `IconId`, the leaf enum a tool or control names an icon by. | -- |
 | `workspaces/` | The workspace model: `IWorkspace`, the `WorkspaceKind` row, `WorkspaceHost` (open, close, activate, window placement, requests at the frame boundary; headless-tested), and `ExplorerTable` (a workspace's explorers as rows: each its action, its entry and its paging and choosing). | a row in `WorkspaceKinds.cpp` |
-| `render/` | Display-driven offscreen target lifetime (`DisplayLedger`, `DisplayedTargets`), publishing a target as a host image (`TargetImagePublish`), a workspace's feature attached and detached (`AttachRenderFeature`, `DetachRenderFeature`), the overlay pipelines every workspace draws with (`EditorWideLinePipeline` and its `EditorLineSegment`, built on the engine's `ImmediatePipeline`), `LineShapes` (wire shapes, and the engine's debug line shapes as strokes), `DetachRenderFeature`. | -- |
-| `viewport/` | `ViewportId`. | -- |
+| `render/` | Display-driven offscreen target lifetime (`DisplayLedger`, `DisplayedTargets`), publishing a target as a host image (`TargetImagePublish`), a workspace's feature attached and detached (`AttachRenderFeature`, `DetachRenderFeature`), the overlay pipelines every workspace draws with (`EditorWideLinePipeline` and its `EditorLineSegment`, built on the engine's `ImmediatePipeline`), `LineShapes` (wire shapes: boxes, arcs, a sphere or capsule at any turn; and the engine's debug line shapes as strokes), `DetachRenderFeature`. | -- |
+| `viewport/` | `ViewportId`; `PixelProjection`, the one way a world point becomes a pixel and a pixel a ray, for a camera seen through a rectangle of the window; `OrbitCamera`. | -- |
 | `project/` | Project descriptor + resolution + mounting + spawning (`Project`, `ProjectArgs`, `ProjectContentMount`, `ProcessLaunch`, `MaterialLibrary`); the project's files as content (`ProjectFiles`, `AssetQuery`, `ReferenceIndex`), every file stating its id (`AssetAdoption`), and moving, copying, trashing and importing them as journal steps (`ProjectFileSteps`, which open documents follow). | a step kind in `ProjectFileSteps` |
 
 Level editor (`editor/level_editor/src/`):
@@ -546,14 +547,20 @@ firewall above.
   click and be chosen from by the next one (`RadialMenuGesture::Clicked`): the
   shell runs the Shelf's tile and NEW wheels so, each on a router of its own.
   A wheel's screen is open only while its wheel is up.
-- A handle on the object: a row in `workspace/PropertyHandles`'s rule table
-  (component, field, kind). A Radius is a ring facing each view with a knob to
-  drag; a Turn is an angle about the entity's up, from its right; a Slide is a
-  distance along its up; a Scroll changes its number while the wheel turns over
-  the object. A field its component's adapter does not show
-  (`IEditorComponentAdapter::ShowsField`) has no handle. All edit through the component property source, so a drag previews live and
-  commits as one step and every interruption cancels it; the marks go in the
-  overlay's `Handles` layer, which no tool writes.
+- A handle on a level object: for one number a component's field holds, a row in
+  `workspace/PropertyHandles`'s rule table (component, field, and the function
+  that puts it in the world as a `HandleShape`), edited through the component
+  property source; a field its component's adapter does not show
+  (`IEditorComponentAdapter::ShowsField`) has no handle. For a shape the fields
+  alone do not give, the adapter's `Handles`, as a collider's radius and ends
+  are (`authoring/ColliderHandles`). Either way `common/handles/ValueHandles`
+  runs the drag, and the marks go in the overlay's `Handles`, which no tool
+  writes.
+- A handle in another workspace: a `ValueHandles` given the views it shows in
+  and the handles there are now, whose `Publish` returns each view's marks and
+  whose `OnInput` joins the workspace's router. A new way of laying a number out
+  in the world is a struct in `common/handles/HandleShapes`, added to
+  `HandleShape`.
 - A viewport visual: a render feature/pass in `level_editor/src/render/`, added in
   `LevelWorkspace::BuildViewportRendering`. A tool's world strokes go through
   `EditorOverlayState` (segments, dials, the drag readout), drawn into each view

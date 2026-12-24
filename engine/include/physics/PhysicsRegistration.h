@@ -9,6 +9,7 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/PhysicsJoint.h>
 #include <physics/components/RigidBody.h>
+#include <physics/components/SensorFilter.h>
 #include <physics/components/Vehicle.h>
 #include <physics/components/VehicleWheelVisual.h>
 #include <world/ComponentSet.h>
@@ -45,6 +46,7 @@ using PhysicsComponents = ComponentSet<
     RigidBody,
     CharacterController,
     HitRegion,
+    SensorFilter,
     FluidVolume,
     PhysicsJoint,
     Vehicle,

@@ -69,15 +69,13 @@ FluidSurface FluidSurfaceOf(const EditorScene& scene, EntityId volume, const Bru
     surface.Faces = LevelTopOf(*evaluated, *world, surface.Up, levelDefault);
     if (surface.Faces.empty())
         return { .Refusal = "its top is not level, and the surface of a fluid always is" };
-    if (const FluidVolume* fluid = components.TryGetIfRegistered<FluidVolume>(volume))
-        surface.Cell = CellFor(surface.Faces, surface.ToWorld, fluid->SurfaceCell);
+    surface.Cell = CellFor(surface.Faces, surface.ToWorld, components.TryGet<FluidVolume>(volume)->SurfaceCell);
     return surface;
 }
 
 std::vector<CookFace> CutFluidSurface(const FluidSurface& surface)
 {
-    return surface.Cell > 0.0f ? CutIntoCells(surface.Faces, surface.ToWorld, surface.Up, surface.Cell)
-                               : surface.Faces;
+    return CutIntoCells(surface.Faces, surface.ToWorld, surface.Up, surface.Cell);
 }
 
 Aabb3d BoundsWithWaves(const FluidSurface& surface)

@@ -26,6 +26,8 @@ class GameplayTagRegistry;
 struct CandidatePrepareContext
 {
     std::span<const std::string> SlotNames;
+    // What `limits` lets one run's generators consider.
+    std::uint32_t GenerationAttempts = 0;
 
     // Slot 0 is the querier, named "querier".
     [[nodiscard]] std::optional<std::uint8_t> FindSlot(std::string_view name) const;

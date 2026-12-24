@@ -84,6 +84,8 @@ inline constexpr Vec4 DocumentGround{ 0.00335f, 0.00478f, 0.0075f, 1.0f };
 // selected volume's bake will place (violet, distinct from zone/component blues).
 inline constexpr Vec4 IrradianceVolume{ 0.72f, 0.45f, 0.95f, 1.0f };
 inline constexpr Vec4 IrradianceProbePoint{ 0.85f, 0.68f, 1.0f, 1.0f };
+// A reflection volume's box, and where a selected one pictures its room from.
+inline constexpr Vec4 ReflectionVolume{ 0.35f, 0.85f, 0.9f, 1.0f };
 // Streaming preview: zone bounds tinted by the live demand state around the
 // preview focus (which keeps the Selection accent).
 inline constexpr Vec4 PreviewDemanded{ 0.3f, 0.9f, 0.4f, 1.0f };
@@ -132,7 +134,7 @@ inline constexpr Vec4 SoftEdgeWireframe{ 0.35f, 0.95f, 0.5f, 1.0f };
 // reads as the brushes' red.
 inline constexpr Vec4 CompiledWireframe{ 1.0f, 0.7f, 0.2f, 1.0f };
 
-// Screen-constant sizes (pixels), resolved to world via ViewportProjection.
+// Screen-constant sizes (pixels), resolved to world via PixelProjection.
 inline constexpr float GizmoAxisPixels = 90.0f;
 inline constexpr float VertexDotPixels = 7.0f;
 inline constexpr float HandlePixels = 8.0f;

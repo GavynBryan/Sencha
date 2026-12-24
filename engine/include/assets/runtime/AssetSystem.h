@@ -137,6 +137,8 @@ public:
     // when the staging failed, the kind cannot reload or the asset is not
     // resident; a failed staging is recorded and leaves what is resident as it is.
     [[nodiscard]] bool Reload(AssetStaging&& staged);
+    // How many reloads have succeeded: what has to notice one compares it with the count it last saw.
+    [[nodiscard]] std::uint64_t ReloadCount() const { return Reloads; }
 
     // The staged-load surface (Decision C), exposed for async drivers: the
     // preloader stages through StageAsync and commits at the drain point.
@@ -180,4 +182,5 @@ private:
     std::vector<LoadFailure> Failures;
     std::uint64_t FailuresVersion = 0;
     std::uint64_t RetriedAtRevision = 0;
+    std::uint64_t Reloads = 0;
 };

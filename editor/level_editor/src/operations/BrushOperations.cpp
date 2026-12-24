@@ -278,11 +278,18 @@ namespace
     bool Over(const FaceElement& face, const Vec3d& point)
     {
         const Vec3d onPlane = point - face.Normal * face.Normal.Dot(point - face.Corners.front());
+        // To one side of every edge: which side follows the loop's winding, and a mirrored brush's runs the other way.
+        constexpr float kOnTheEdge = 1e-3f;
+        bool isLeftOfOne = false;
+        bool isRightOfOne = false;
         for (std::size_t i = 0; i < face.Corners.size(); ++i)
-            if ((face.Corners[(i + 1) % face.Corners.size()] - face.Corners[i]).Cross(onPlane - face.Corners[i]).Dot(face.Normal)
-                < -1e-3f)
-                return false;
-        return true;
+        {
+            const Vec3d edge = face.Corners[(i + 1) % face.Corners.size()] - face.Corners[i];
+            const float side = edge.Cross(onPlane - face.Corners[i]).Dot(face.Normal);
+            isLeftOfOne = isLeftOfOne || side > kOnTheEdge;
+            isRightOfOne = isRightOfOne || side < -kOnTheEdge;
+        }
+        return !(isLeftOfOne && isRightOfOne);
     }
 
     // The face of `brush` that `at` lies on or just off, nearest first.

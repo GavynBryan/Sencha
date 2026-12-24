@@ -63,6 +63,44 @@ namespace
         return valid;
     }
 
+    bool CheckNumberField(const JsonValue& value,
+                          const DataFieldSchema& field,
+                          std::string_view path,
+                          const DataValueRules& rules,
+                          std::vector<DataValidationError>& errors)
+    {
+        if (rules.NumbersNameParameters && DataParameterName(value) != nullptr)
+            return true;
+        const bool whole = field.Kind == DataFieldKind::Int;
+        if (value.IsNumber() && (!whole || IsExactInteger(value.AsNumber())))
+            return CheckNumber(value.AsNumber(), field, path, errors);
+        AddError(errors, path, whole ? "expected an integer a 64-bit value can hold exactly" : "expected number");
+        return false;
+    }
+
+    // Refuses a member no child describes, or keeps it as it is where the record is open.
+    bool TakeUndescribedMembers(const JsonValue& record,
+                                const DataFieldSchema& field,
+                                std::string_view path,
+                                const DataValueRules& rules,
+                                JsonValue::Object* out,
+                                std::vector<DataValidationError>& errors)
+    {
+        bool valid = true;
+        for (const auto& [key, member] : record.AsObject())
+        {
+            if (FindChild(field, key) != nullptr)
+                continue;
+            if (field.OpenMembers && out != nullptr)
+                out->emplace_back(key, member);
+            if (field.OpenMembers || rules.AllowUnknownFields)
+                continue;
+            AddError(errors, ChildPath(path, key), "unknown field");
+            valid = false;
+        }
+        return valid;
+    }
+
     // An array of records whose elements carry a StableKey: no two may share one.
     bool KeysUnique(const JsonValue& array,
                     const DataFieldSchema& element,
@@ -139,6 +177,24 @@ namespace
     }
 }
 
+bool DataPathIsUnder(std::string_view path, std::string_view ancestor)
+{
+    if (!path.starts_with(ancestor))
+        return false;
+    if (path.size() == ancestor.size())
+        return true;
+    const char next = path[ancestor.size()];
+    return next == '.' || next == '[' || next == '{';
+}
+
+const std::string* DataParameterName(const JsonValue& value)
+{
+    if (!value.IsObject() || value.Size() != 1)
+        return nullptr;
+    const JsonValue* key = value.Find("param");
+    return key != nullptr && key->IsString() ? &key->AsString() : nullptr;
+}
+
 bool NormalizeDataValue(const JsonValue* value,
                         const DataFieldSchema& field,
                         std::string_view path,
@@ -174,22 +230,8 @@ bool NormalizeDataValue(const JsonValue* value,
         break;
 
     case DataFieldKind::Int:
-        if (!value->IsNumber() || !IsExactInteger(value->AsNumber()))
-        {
-            AddError(errors, path, "expected an integer a 64-bit value can hold exactly");
-            return false;
-        }
-        if (!CheckNumber(value->AsNumber(), field, path, errors))
-            return false;
-        break;
-
     case DataFieldKind::Float:
-        if (!value->IsNumber())
-        {
-            AddError(errors, path, "expected number");
-            return false;
-        }
-        if (!CheckNumber(value->AsNumber(), field, path, errors))
+        if (!CheckNumberField(*value, field, path, rules, errors))
             return false;
         break;
 
@@ -272,18 +314,7 @@ bool NormalizeDataValue(const JsonValue* value,
             if (out != nullptr)
                 members.emplace_back(child.Key, std::move(member));
         }
-        if (!rules.AllowUnknownFields)
-        {
-            for (const auto& [key, unused] : value->AsObject())
-            {
-                (void)unused;
-                if (FindChild(field, key) == nullptr)
-                {
-                    AddError(errors, ChildPath(path, key), "unknown field");
-                    valid = false;
-                }
-            }
-        }
+        valid = TakeUndescribedMembers(*value, field, path, rules, out != nullptr ? &members : nullptr, errors) && valid;
         if (!valid)
             return false;
         if (out != nullptr)
@@ -436,6 +467,7 @@ bool ValidateDataAgainstSchema(const JsonValue& value,
     const size_t errorCount = errors.size();
     DataValueRules rules;
     rules.AllowUnknownFields = schema.AllowUnknownFields;
+    rules.NumbersNameParameters = schema.NumbersNameParameters;
     rules.RequireMembers = mode == DataValidationMode::Complete;
     const bool valid = NormalizeDataValue(&value, schema.Root, "$", rules, nullptr, errors);
     return valid && errors.size() == errorCount;

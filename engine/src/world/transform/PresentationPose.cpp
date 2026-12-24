@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
@@ -20,6 +21,11 @@ float BlendFraction(double alpha)
 bool DrawnBeforeCrossing(const WorldTransformHistory& history, float t)
 {
     return history.State == HistoryState::Crossing && t < history.CrossedAt;
+}
+
+Vec3d UpBeforeCrossing(const WorldTransformHistory& history, const Vec3d& upNow)
+{
+    return history.CrossingTurn.Conjugate().RotateVector(upNow);
 }
 
 // A snap is drawn once the capture closing its tick takes the new pose.
@@ -92,6 +98,19 @@ Transform3f InheritedPresentationOffset(const World& world, EntityId child, Enti
     return offset != nullptr ? offset->Value : Transform3f::Identity();
 }
 
+// The history that decides `entity`'s pose: its own, or that of the nearest thing it hangs from.
+const WorldTransformHistory* NearestHistory(const World& world, EntityId entity)
+{
+    for (int depth = 0; depth <= kMaxPresentationDepth && entity.IsValid() && world.IsAlive(entity); ++depth)
+    {
+        if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity))
+            return history;
+        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
+        entity = parent != nullptr ? parent->Entity : EntityId{};
+    }
+    return nullptr;
+}
+
 PresentationSample SampleAt(const World& world, EntityId entity, double alpha, PoseResolver resolve, int depth)
 {
     if (!entity.IsValid() || !world.IsAlive(entity))
@@ -151,15 +170,13 @@ PresentationSample PlacedSampleOf(const World& world, EntityId entity, double al
 
 bool IsDrawnLeaning(const World& world, EntityId entity)
 {
-    for (int depth = 0; depth <= kMaxPresentationDepth && entity.IsValid() && world.IsAlive(entity); ++depth)
-    {
-        // The nearest history decides the pose of everything below it.
-        if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity))
-            return history->Stance == DrawnStance::Righting && !history->Lean.IsSettled();
-        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
-        entity = parent != nullptr ? parent->Entity : EntityId{};
-    }
-    return false;
+    const WorldTransformHistory* history = NearestHistory(world, entity);
+    return history != nullptr && history->Stance == DrawnStance::Righting && !history->Lean.IsSettled();
+}
+
+bool StandsStill(const World& world, EntityId entity)
+{
+    return NearestHistory(world, entity) == nullptr;
 }
 
 EntityId PresentationRootOf(const World& world, EntityId entity)
@@ -187,9 +204,12 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
     if (history->State == HistoryState::SnappingCounted)
     {
         const RelocationSerial* serial = world.TryGetIfRegistered<RelocationSerial>(entity);
-        return serial != nullptr && !KeepsWorldUp(serial->LeanTurn);
+        return serial != nullptr && !KeepsOwnUp(serial->LeanTurn);
     }
-    return DrawnBeforeCrossing(*history, BlendFraction(alpha)) && !KeepsWorldUp(history->CrossingRotation);
+    if (!DrawnBeforeCrossing(*history, BlendFraction(alpha)))
+        return false;
+    return NeedsRighting(history->CrossingRotation, history->CrossingTurn,
+                         UpBeforeCrossing(*history, UpOf(world, entity)));
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

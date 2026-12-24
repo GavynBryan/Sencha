@@ -3,6 +3,7 @@
 #include <authored/VerbDispatcher.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <gameplay_tags/TagRows.h>
 #include <physics/PhysicsQueries.h>
 
 #include <algorithm>
@@ -39,7 +40,7 @@ void CuePresenter::OnSurface(std::span<const std::vector<CuePresentationLibrary:
     for (const std::vector<CuePresentationLibrary::SurfaceRow>& rows : lists)
     {
         const auto row = std::ranges::find_if(rows, [&](const CuePresentationLibrary::SurfaceRow& each) {
-            return !each.Surface.IsValid() || tags.IsDescendantOf(kind, each.Surface);
+            return TagRowAnswers(tags, each.Surface, kind);
         });
         if (row != rows.end())
             Run(row->Once, occurrence);

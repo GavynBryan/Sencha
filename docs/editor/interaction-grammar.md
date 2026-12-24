@@ -233,12 +233,19 @@ are never offered.
 
 **Handles** put a selected object's spatial values on it: a size is a ring
 facing each view with a knob to drag, small at rest and larger with the pointer
-near; an angle — a spot light's cone, a camera's field of view — is the pair of
-edges it opens about the object's forward axis, with a knob on one edge; a turn
+near; an angle — a spot light's cone, a camera's field of view, how far a swing
+and twist joint leans — is the pair of edges it opens about its axis, with a
+knob on one edge; a turn
 about the object's up, as a hinge's limit is, is the line it reaches with a knob at
-its end; a place along the object's up is a knob on it; a
+its end; a place along the object's up is a knob on it; a capsule has a knob on each end,
+which moves that end alone, and one on its side; a
 number with no place of its own changes by scrolling over the object.
-The value shows beside the handle only while it changes (`PropertyHandles`).
+The value shows beside the handle only with the pointer on it or while it changes.
+Letting go keeps the change as one step; a click that never moved keeps nothing.
+Escape, the window losing focus, undo and the selection moving on put it back.
+An angle seen along its own plane, as a cone looked down into is, follows the
+pointer by holding the edge's end; a length along an axis has no knob in a view
+straight down that axis (`common/handles/HandleShapes`).
 
 A workspace whose properties *are* its content (a data asset, a material, an
 animation lens) shows its card whenever something is selected. The Level's

@@ -119,6 +119,7 @@ struct FieldQueryFacts
     std::string Type;        // qualified member type
     std::string Label;
     std::string Description;
+    std::string Units;
     unsigned Line = 0;
 };
 
@@ -191,6 +192,7 @@ struct MethodFacts
     std::string Description;
     std::string Category;
     std::string ResultType;      // a query's qualified return type
+    std::string Units;           // of a query's answer
     std::string ReturnType;
     VerbReturn Returns = VerbReturn::Admission;
     std::string ResultKey;
@@ -235,12 +237,14 @@ struct EventFieldFacts
     std::string AssetKind;   // SENCHA_ASSET's AssetType enumerator
     std::string DataSubtype; // SENCHA_DATA_ASSET's expression
     bool GameplayTag = false;
+    bool StableKey = false;
+    bool KeyDeclaredElsewhere = false;
     bool Optional = false;
     bool Inline = false;
     bool HasDefault = false;
     unsigned Line = 0;
 
-    bool References() const { return !AssetKind.empty() || !DataSubtype.empty() || GameplayTag; }
+    bool References() const { return !AssetKind.empty() || !DataSubtype.empty() || GameplayTag || StableKey; }
 };
 
 struct EventFacts
@@ -550,6 +554,7 @@ private:
             if (Split(text, "sencha.field=", value))            { out.Name = value; tagged = true; }
             else if (Split(text, "sencha.query=", value))       { query.Query = value; queried = true; }
             else if (Split(text, "sencha.description=", value)) query.Description = value;
+            else if (Split(text, "sencha.units=", value))       query.Units = value;
             else if (Split(text, "sencha.asset=", value))       BindAsset(field, out, "AsAsset(AssetType::" + value + ", AssetArity::Single)");
             else if (Split(text, "sencha.asset_list=", value))  BindAsset(field, out, "AsAsset(AssetType::" + value + ", AssetArity::List)");
             else if (Split(text, "sencha.data_asset=", value))  BindAsset(field, out, "AsDataAsset(" + value + ")");
@@ -592,6 +597,12 @@ private:
                 }
             }
             facts.Queries.push_back(query);
+        }
+        else if (!query.Units.empty())
+        {
+            Error(field->getLocation(),
+                  "SENCHA_UNITS on member '" + field->getNameAsString() + "' of component '" + facts.Type
+                      + "' are its query's, and it has no SENCHA_QUERY");
         }
         else if (!query.Description.empty())
         {
@@ -656,8 +667,8 @@ private:
     static bool IsMemberOnlyAnnotation(llvm::StringRef text)
     {
         return text.starts_with("sencha.min=") || text.starts_with("sencha.max=") || text.starts_with("sencha.range=")
-            || text.starts_with("sencha.units=") || text.starts_with("sencha.step=") || text == "sencha.gameplay_tag"
-            || text == "sencha.inline";
+            || text.starts_with("sencha.step=") || text == "sencha.gameplay_tag"
+            || text == "sencha.stable_key" || text == "sencha.inline";
     }
 
     // A member refers to one asset in one way; a second binding is a mistake,
@@ -746,6 +757,8 @@ private:
         else if (Split(text, "sencha.asset=", value))        { out.AssetKind = value; ++marks.References; }
         else if (Split(text, "sencha.data_asset=", value))   { out.DataSubtype = value; ++marks.References; }
         else if (text == "sencha.gameplay_tag")              { out.GameplayTag = true; ++marks.References; }
+        else if (text == "sencha.stable_key")                { out.StableKey = true; ++marks.References; }
+        else if (text == "sencha.declared_key")              { out.StableKey = out.KeyDeclaredElsewhere = true; ++marks.References; }
         else if (text == "sencha.optional")                  out.Optional = true;
         else if (text == "sencha.inline")                    { out.Inline = true; marks.Tagged = true; }
         else if (Split(text, "sencha.range=", value))
@@ -773,8 +786,8 @@ private:
                   member + " is SENCHA_INLINE and carries a field's annotations; its own fields carry them");
         }
         if (marks.References > 1)
-            Error(field->getLocation(), member + " names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET and "
-                                                 "SENCHA_GAMEPLAY_TAG");
+            Error(field->getLocation(), member + " names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, "
+                                                 "SENCHA_GAMEPLAY_TAG, SENCHA_STABLE_KEY and SENCHA_DECLARED_KEY");
         if (marks.Range && out.Max.empty())
             Error(field->getLocation(), member + " has a SENCHA_RANGE without a maximum");
         if (marks.Range && marks.Bounds != 0)
@@ -783,8 +796,8 @@ private:
         if (marks.References != 0 && !IsTextLeaf(field->getType()))
         {
             Error(field->getLocation(),
-                  member + " names an asset, a data asset or a gameplay tag but has type "
-                      + TypeName(field->getType()) + "; a reference is held as std::string, or a list or "
+                  member + " names an asset, a data asset, a gameplay tag or a stable key but has type "
+                      + TypeName(field->getType()) + "; a name is held as std::string, or a list or "
                       "optional of it");
         }
     }
@@ -907,6 +920,7 @@ private:
                 else if (Split(text, "sencha.result=", value))           facts.ResultKey = value;
                 else if (Split(text, "sencha.result_component=", value)) facts.ResultComponent = value;
                 else if (Split(text, "sencha.refuses=", value))          facts.Refuses = value;
+                else if (Split(text, "sencha.units=", value))            facts.Units = value;
                 else if (text == "sencha.cosmetic")                      facts.Cosmetic = true;
                 else if (text == "sencha.completes")                     facts.Completes = true;
                 else Error(method->getLocation(), "unknown method annotation '" + text.str() + "'");
@@ -1060,6 +1074,11 @@ private:
             Error(method->getLocation(),
                   what + ": SENCHA_COSMETIC, SENCHA_PREDICTION, SENCHA_COMPLETES and SENCHA_RESULT describe "
                   "a verb or a lease");
+            return false;
+        }
+        if (!facts.Units.empty() && facts.Role != MethodRole::Query)
+        {
+            Error(method->getLocation(), what + ": SENCHA_UNITS on a method are of a query's answer");
             return false;
         }
         if (facts.Completes && facts.Role != MethodRole::Lease)
@@ -1861,9 +1880,11 @@ void EmitVerb(std::ostream& out, const ProviderFacts& provider, const MethodFact
         << "    }\n";
 }
 
-void EmitQueryResult(std::ostream& out, const std::string& type)
+void EmitQueryResult(std::ostream& out, const std::string& type, const std::string& units)
 {
     out << "        AuthoredQueryResultTraits<" << type << ">::Describe(definition.Result);\n";
+    if (!units.empty())
+        out << "        definition.Result.Units = " << Literal(units) << ";\n";
 }
 
 void EmitQuery(std::ostream& out, const ProviderFacts& provider, const MethodFacts& method)
@@ -1874,7 +1895,7 @@ void EmitQuery(std::ostream& out, const ProviderFacts& provider, const MethodFac
     EmitPresentation(out, method.Label, method.Description, method.Category);
     for (const ParamFacts& param : method.Params)
         EmitArgumentSchema(out, param, "definition.Arguments");
-    EmitQueryResult(out, method.ResultType);
+    EmitQueryResult(out, method.ResultType, method.Units);
     out << "        return definition;\n    }\n";
 
     out << "\n    static AuthoredQueryStatus Evaluate_" << method.Method << "(const " << provider.Type
@@ -1991,7 +2012,7 @@ void EmitComponentQueries(std::ostream& out, const ComponentFacts& component,
         EmitPresentation(out, query.Label, query.Description, "");
         out << "        DescribeAuthoredComponentTarget<" << component.QualifiedType
             << ">(definition.Arguments);\n";
-        EmitQueryResult(out, query.Type);
+        EmitQueryResult(out, query.Type, query.Units);
         out << "        return definition;\n    }\n";
     }
     out << "\n    static constexpr std::tuple FieldQueries{\n";
@@ -2057,7 +2078,7 @@ void EmitRecordMemberAsserts(std::ostream& out, const RecordFacts& record, const
     if (field.References())
     {
         EmitBoundAssert(out, "IsAuthoredDataText<" + field.Type + ">()", where,
-                        what + " names an asset, a data asset or a tag, so it is held as std::string");
+                        what + " names an asset, a data asset, a tag or a key, so it is held as std::string");
     }
     if (!field.Min.empty() && !field.Max.empty())
     {
@@ -2094,6 +2115,13 @@ void EmitRecordMemberReference(std::ostream& out, const EventFieldFacts& field)
     if (field.GameplayTag)
     {
         out << "            leaf.Kind = DataFieldKind::GameplayTag;\n";
+        return;
+    }
+    if (field.StableKey)
+    {
+        out << "            leaf.Kind = DataFieldKind::StableKey;\n";
+        if (field.KeyDeclaredElsewhere)
+            out << "            leaf.Reference.KeyDeclaredElsewhere = true;\n";
         return;
     }
     if (!field.AssetKind.empty())

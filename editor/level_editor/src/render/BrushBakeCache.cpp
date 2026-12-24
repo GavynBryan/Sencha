@@ -5,6 +5,7 @@
 
 #include <assets/cook/BrushGeometryCook.h> // CollectMaterialOrder, BakeBrushFacesToStaticMesh
 #include <assets/static_mesh/MeshGeometry.h>
+#include <assets/static_mesh/MeshTriangles.h>
 #include <core/hash/Fnv1a.h>
 
 #include <algorithm>
@@ -101,7 +102,12 @@ BrushBakedMesh BrushBakeCache::BakeOne(const BrushEvaluatedMesh& mesh,
 {
     BrushBakedMesh baked;
     if (mesh.Mesh != nullptr)
-        baked = BakeFaces(CollectBrushGeometry(*mesh.Mesh, Transform3f::Identity(), levelDefault).Faces);
+    {
+        MeshGeometry geometry;
+        baked = BakeFacesInto(CollectBrushGeometry(*mesh.Mesh, Transform3f::Identity(), levelDefault).Faces, geometry);
+        if (baked.Handle.IsValid())
+            baked.Triangles = std::make_shared<const MeshTriangles>(geometry);
+    }
     baked.Signature = mesh.Signature;
     baked.ContentHash = mesh.Signature ^ (defaultHash * 0x9E3779B97F4A7C15ull);
     return baked;
@@ -109,21 +115,24 @@ BrushBakedMesh BrushBakeCache::BakeOne(const BrushEvaluatedMesh& mesh,
 
 BrushBakedMesh BrushBakeCache::BakeFaces(std::span<const CookFace> faces)
 {
+    MeshGeometry geometry;
+    return BakeFacesInto(faces, geometry);
+}
+
+BrushBakedMesh BrushBakeCache::BakeFacesInto(std::span<const CookFace> faces, MeshGeometry& geometry)
+{
     BrushBakedMesh baked;
     if (faces.empty())
         return baked;
 
     const std::vector<AssetRef> order = CollectMaterialOrder(faces);
-    MeshGeometry meshGeometry;
-    if (!BakeBrushFacesToStaticMesh(faces, order, meshGeometry))
+    if (!BakeBrushFacesToStaticMesh(faces, order, geometry))
         return baked;
 
-    baked.Handle = Callbacks.Bake(meshGeometry);
-    ++Bakes;
-    ++BrushWorkCounters::Frame().Bakes;
+    baked.Handle = BakeMesh(geometry);
     if (!baked.Handle.IsValid())
         return baked;
-    baked.LocalBounds = meshGeometry.LocalBounds;
+    baked.LocalBounds = geometry.LocalBounds;
     baked.SlotMaterials.reserve(order.size());
     for (const AssetRef& ref : order)
         baked.SlotMaterials.push_back(Callbacks.Lease(ref));
@@ -135,11 +144,22 @@ void BrushBakeCache::Release(const BrushBakedMesh& baked)
     for (const MaterialHandle material : baked.SlotMaterials)
         if (material.IsValid())
             Callbacks.Release(material);
-    if (baked.Handle.IsValid())
-    {
-        Callbacks.Destroy(baked.Handle);
-        ++Destroys;
-    }
+    DestroyMesh(baked.Handle);
+}
+
+StaticMeshHandle BrushBakeCache::BakeMesh(const MeshGeometry& geometry)
+{
+    ++Bakes;
+    ++BrushWorkCounters::Frame().Bakes;
+    return Callbacks.Bake(geometry);
+}
+
+void BrushBakeCache::DestroyMesh(StaticMeshHandle mesh)
+{
+    if (!mesh.IsValid())
+        return;
+    Callbacks.Destroy(mesh);
+    ++Destroys;
 }
 
 void BrushBakeCache::Sweep(std::span<const RegistryId> openRegistries,

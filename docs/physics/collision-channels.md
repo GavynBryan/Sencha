@@ -94,7 +94,8 @@ declare`.
   A query given no `PhysicsQueryFilter` strikes every body. The authored queries
   (`physics.trace`, `physics.overlap`, `physics.clear_path`) take no channel yet
   (`docs/deferred.md`, "Authored physics queries on a channel").
-- **A sensor** senses what it meets and what meets it.
+- **A sensor** senses what it meets and what meets it. To choose by gameplay tag instead, give it a
+  `SensorFilter` (`docs/physics/sensor-overlaps.md`).
 - **The static source** (`docs/physics/rigid-bodies.md`, "Static collision") is a separate
   choice: which static geometry, not which channels.
 - **When.** A body's filter is fixed when it is built, like its shape

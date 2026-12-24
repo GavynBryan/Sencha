@@ -7,6 +7,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/AuthoredApi.h>
 #include <authored/WorldVocabulary.h>
+#include <controller/Aim.h>
 #include <controller/LocalLookFollowSystem.h>
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
@@ -22,6 +23,7 @@
 #include <pawn/PawnStreamingSystem.h>
 #include <pawn/PawnVerbs.h>
 #include <pawn/PlayerStart.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 
 #include <cstdint>
@@ -45,7 +47,7 @@ PawnKit::PawnKit(Engine& engine, Logger& log)
           engine.World().Entities(), engine.Spawns(), log,
           [this](const World& world, EntityId participant) { return ChooseSpawn(world, participant); },
           [&engine](EntityId participant, EntityId body) { return engine.AssignParticipantBody(participant, body); },
-          [this](World& world, EntityId participant, EntityId root) { Prepare(world, participant, root); })
+          [this](World& world, const SpawnedParticipantBody& body) { Prepare(world, body); })
 {
 }
 
@@ -79,13 +81,15 @@ std::optional<ParticipantBodySpawnRequest> PawnKit::ChooseSpawn(const World& wor
         return std::nullopt;
     }
 
+    const ArrivalPointPlace start = PlayerStartPlace(world, Log);
     // Two players a peer apart do not arrive inside each other.
-    Vec3d spawn = PlayerStartPosition(world, Log);
-    spawn.X += 2.0f * static_cast<float>(PeerOf(world, participant));
+    const Vec3d besideTheStart(2.0f * static_cast<float>(PeerOf(world, participant)), 0.0f, 0.0f);
 
     ParticipantBodySpawnRequest request;
     request.ScenePath = settings->PlayerPawn;
-    request.Root.Position = spawn;
+    request.Root = start.Place;
+    request.Root.Position += FrameToWorld(start.Frame, besideTheStart);
+    request.Frame = start.Frame;
     request.Partition = PersistentStoragePartition;
     return request;
 }
@@ -135,12 +139,14 @@ void PawnKit::Close()
     SettingsAsset.Reset();
 }
 
-// A peer instantiates the same prefab rather than being handed loose components.
-void PawnKit::Prepare(World& world, EntityId participant, EntityId root)
+void PawnKit::Prepare(World& world, const SpawnedParticipantBody& body)
 {
-    if (!NameNetSpawnPrefabOf(world, root))
+    if (body.Facing)
+        FaceYaw(world, body.Root, *body.Facing);
+    // A peer instantiates the same prefab rather than being handed loose components.
+    if (!NameNetSpawnPrefabOf(world, body.Root))
         Log.Warn("a player's body has no prefab identity; peers will see its state and no body");
-    const std::uint32_t peer = PeerOf(world, participant);
+    const std::uint32_t peer = PeerOf(world, body.Participant);
     if (peer == kNetAuthorityPeer)
         Log.Info("spawned a pawn for the player at this machine (pawn prefab)");
     else
@@ -165,7 +171,7 @@ PawnKit& AddPawnKit(Engine& engine)
     World& world = engine.World().Entities();
     world.SetResource(PawnKitAdded{});
     PawnKit& kit = engine.Services().Add<PawnKit>(engine, engine.Logging().GetLogger<PawnKit>());
-    engine.Services().Add<PawnOperations>(world);
+    engine.Services().Add<PawnOperations>(world, engine.Runtime().GetSimulationClock());
     engine.Participants().ProvideBody = [&kit](World&, EntityId participant) {
         kit.RequestBody(participant);
         return EntityId{};

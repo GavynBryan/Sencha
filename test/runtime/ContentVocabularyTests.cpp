@@ -23,6 +23,7 @@
 #include <equipment/EquipmentKit.h>
 #include <inventory/InventoryKit.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 
 #include <gtest/gtest.h>
 
@@ -215,6 +216,32 @@ TEST(ContentVocabulary, AReloadedEffectIsRedefinedUnderTheSameId)
     ASSERT_TRUE(errors.empty()) << errors.front();
     EXPECT_EQ(world.Effects().Find("asset://b/hit.sdata"), hit) << "every reference to the effect still means it";
     EXPECT_FLOAT_EQ(world.Effects().Get(hit)->Modifiers[0].Magnitude, -40.0f);
+    ReleaseContentVocabulary(world.Entities);
+}
+
+TEST(ContentVocabulary, WhatASurfaceDoesToSoundIsHeardAgainAfterAReload)
+{
+    Content content;
+    content.Write("a/surfaces.tags.sdata", R"({ "type": "gameplay.tag_declarations", "version": 1,
+        "data": { "tags": [ "Surface.Carpet" ] } })");
+    content.Write("b/sound.sdata", R"({ "type": "acoustic.materials", "version": 1,
+        "data": { "surfaces": [ { "surface": "Surface.Carpet", "absorbs": 0.5 } ] } })");
+    content.Scan();
+    VocabularyWorld world;
+    std::vector<std::string> errors;
+    EXPECT_FALSE(world.Entities.HasResource<AcousticMaterials>());
+    DeclareContentVocabulary(content.Assets, world.Entities, ContentVocabularyReload::Watch, errors);
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    const GameplayTagId carpet = world.Entities.GetResource<GameplayTagRegistry>().FindTag("Surface.Carpet");
+    EXPECT_FLOAT_EQ(AcousticMaterialsOf(world.Entities).Of(carpet).Absorbs, 0.5f);
+
+    const DataAssetTypeRegistration* type = content.Assets.DataTypes.Find(kAcousticMaterialsType);
+    ASSERT_NE(type, nullptr);
+    const DataAssetCompileResult thicker = type->Compile(*JsonParse(R"({ "surfaces": [ { "surface": "Surface.Carpet", "absorbs": 0.7 } ] })"));
+    ASSERT_TRUE(thicker.IsValid()) << thicker.Error;
+    ASSERT_TRUE(content.Assets.DataAssets.ReloadInPlace("asset://b/sound.sdata", kAcousticMaterialsType, thicker.Value));
+    RefreshContentVocabulary(content.Assets, world.Entities, errors);
+    EXPECT_FLOAT_EQ(AcousticMaterialsOf(world.Entities).Of(carpet).Absorbs, 0.7f);
     ReleaseContentVocabulary(world.Entities);
 }
 

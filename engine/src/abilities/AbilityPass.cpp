@@ -176,33 +176,27 @@ AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const Ability
     return AbilityRefusal::None;
 }
 
-int AbilityPass::TryStart(const AbilityActor& actor, const AbilityGrant& grant, AbilityActivationKey key,
-                          std::uint8_t triggerAction, EntityId instigator)
+AbilityStart AbilityPass::Refuse(EntityId actor, const AbilityActivationKey& key, AbilityRefusal refusal,
+                                 std::uint16_t failing)
+{
+    Trace({ .Actor = actor, .Key = key, .Event = AbilityTraceEvent::Refused, .Refusal = refusal, .Element = failing });
+    return { .Refusal = refusal };
+}
+
+AbilityStart AbilityPass::TryStart(const AbilityActor& actor, const AbilityGrant& grant, AbilityActivationKey key,
+                                   std::uint8_t triggerAction, EntityId instigator)
 {
     if (Predicting && Abilities != nullptr && Abilities->Get(grant.Ability) != nullptr
         && Abilities->Get(grant.Ability)->Prediction == AbilityPredictionLevel::None)
-        return -1;
+        return {};
     std::uint16_t failing = kAbilityNoCondition;
-    const AbilityRefusal refusal = CanActivate(actor, grant, failing);
-    if (refusal != AbilityRefusal::None)
-    {
-        Trace({ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Refused, .Refusal = refusal,
-                .Element = failing });
-        return -1;
-    }
+    if (const AbilityRefusal refusal = CanActivate(actor, grant, failing); refusal != AbilityRefusal::None)
+        return Refuse(actor.Entity, key, refusal, failing);
     if (Predicting && (Journal == nullptr || Journal->Full()))
-    {
-        Trace({ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Refused,
-                .Refusal = AbilityRefusal::PredictionFull });
-        return -1;
-    }
+        return Refuse(actor.Entity, key, AbilityRefusal::PredictionFull);
     const int claimed = ClaimSlot(actor);
     if (claimed < 0)
-    {
-        Trace({ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Refused,
-                .Refusal = AbilityRefusal::Capacity });
-        return -1;
-    }
+        return Refuse(actor.Entity, key, AbilityRefusal::Capacity);
     const auto slot = static_cast<std::size_t>(claimed);
     const AbilityDefinition& definition = *Abilities->Get(grant.Ability);
 
@@ -227,7 +221,7 @@ int AbilityPass::TryStart(const AbilityActor& actor, const AbilityGrant& grant, 
     if (!Commit(actor, slot, definition, definition.StartGroups).Paid)
     {
         End(actor, slot, AbilityEndReason::CommitFailed);
-        return -1;
+        return { .Refusal = AbilityRefusal::CostFailed };
     }
     if (definition.Cooldown && definition.Cooldown->Start == AbilityCooldownStart::OnStart)
         StartCooldown(actor, slot, definition);
@@ -265,7 +259,7 @@ int AbilityPass::TryStart(const AbilityActor& actor, const AbilityGrant& grant, 
 
     EnterPhase(actor, slot, definition, 0);
     Run(actor, slot);
-    return claimed;
+    return { .Slot = claimed };
 }
 
 void AbilityPass::EnterPhase(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,

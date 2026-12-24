@@ -1,8 +1,7 @@
 #pragma once
 
-#include "ViewportMath.h"
-
 #include <math/Vec.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <cmath>
@@ -59,7 +58,7 @@ struct Placement
 // properties panel still has the numeric control either way.
 //
 // `worldPerPixel` is the world size of one pixel at the centre, which the caller
-// takes from ViewportProjection::WorldSizeForPixels(centre, 1).
+// takes from PixelProjection::WorldSizeForPixels(centre, 1).
 [[nodiscard]] inline Placement Place(Vec3d center, Vec3d axisU, Vec3d axisV, Vec3d viewDirection,
                                      float boxSemiMinor, float worldPerPixel, float scale)
 {
@@ -116,9 +115,7 @@ struct Placement
     {
         if (!rim[i].has_value() || !rim[i + 1].has_value())
             continue;
-        const float distance = ViewportMath::DistancePointToSegment(
-            Vec2d{ cursor.X, cursor.Y }, Vec2d{ rim[i]->X, rim[i]->Y },
-            Vec2d{ rim[i + 1]->X, rim[i + 1]->Y });
+        const float distance = std::sqrt(SqrDistanceToSegment(cursor, *rim[i], *rim[i + 1]));
         if (!best.has_value() || distance < *best)
             best = distance;
     }

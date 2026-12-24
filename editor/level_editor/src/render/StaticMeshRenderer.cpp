@@ -1,15 +1,14 @@
 #include "StaticMeshRenderer.h"
 
 #include "document/EditorScene.h"
+#include "document/RecordedMesh.h"
 
-#include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetRegistry.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/logging/LoggingProvider.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -36,10 +35,7 @@ const MeshGeometry* StaticMeshRenderer::GeometryFor(const std::string& assetPath
             record != nullptr && record->Content != nullptr)
         {
             std::string error;
-            std::vector<std::byte> bytes;
-            if (!ReadAssetBytes(*record, bytes))
-                error = "its file could not be read";
-            if (!error.empty() || !LoadMeshFromBytes(bytes, geometry, &error))
+            if (!ReadRecordedMesh(record, geometry, error))
                 Log->Error("could not read mesh '{}': {}", assetPath, error);
             PruneInvalidIndices(assetPath, geometry);
         }

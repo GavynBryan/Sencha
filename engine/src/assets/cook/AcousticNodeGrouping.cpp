@@ -57,10 +57,14 @@ namespace
     {
         std::uint32_t A = 0;
         std::uint32_t B = 0;
-        float Area = 0.0f;
+        float Area = 0.0f;        // that is open
+        float PartedArea = 0.0f;  // that a parting stands in
         float Openness = 0.0f;  // its area against the size of the smaller region
         float Seen = 0.0f;      // the share of tried pairs that see each other
         double SeenVolume = 0.0;  // of both regions, when Seen was measured
+
+        // A parting that leaves most of the border open, as a door in the middle of a room does, parts nothing.
+        [[nodiscard]] bool IsParted() const { return PartedArea > Area; }
     };
 
     struct Merge
@@ -84,7 +88,11 @@ namespace
                 region.VolumeUpTo.push_back(before + graph.Points[point].Volume);
             }
             for (const AirJoin& join : graph.Joins)
-                Borders.push_back({ .A = pieceOfPoint[join.A], .B = pieceOfPoint[join.B], .Area = join.Area });
+            {
+                const bool open = join.Parting == kNoParting;
+                Borders.push_back({ .A = pieceOfPoint[join.A], .B = pieceOfPoint[join.B],
+                                    .Area = open ? join.Area : 0.0f, .PartedArea = open ? 0.0f : join.Area });
+            }
             RenewBorders();
         }
 
@@ -103,7 +111,7 @@ namespace
                     border.SeenVolume = volume;
                 });
                 const auto rank = [](const Border& border) { return border.Seen * std::min(border.Openness, 1.0f); };
-                const auto may = [](const Border& border) { return border.Seen >= kSeenShare; };
+                const auto may = [](const Border& border) { return !border.IsParted() && border.Seen >= kSeenShare; };
                 if (!MergeAcross(ChooseMerges(rank, may)))
                     return;
             }
@@ -115,8 +123,9 @@ namespace
             const auto rank = [](const Border& border) { return std::pair(border.Openness, border.Area); };
             const auto may = [this](const Border& border)
             {
-                return border.Openness >= kOpenBorder
-                    || std::min(Regions[border.A].Volume(), Regions[border.B].Volume()) < kSmallestPlace;
+                return !border.IsParted()
+                    && (border.Openness >= kOpenBorder
+                        || std::min(Regions[border.A].Volume(), Regions[border.B].Volume()) < kSmallestPlace);
             };
             while (MergeAcross(ChooseMerges(rank, may)))
                 continue;
@@ -209,9 +218,11 @@ namespace
                 }
                 // What was measured over more of the two regions stands for both.
                 const float area = Borders[kept - 1].Area + border.Area;
+                const float partedArea = Borders[kept - 1].PartedArea + border.PartedArea;
                 if (border.SeenVolume > Borders[kept - 1].SeenVolume)
                     Borders[kept - 1] = border;
                 Borders[kept - 1].Area = area;
+                Borders[kept - 1].PartedArea = partedArea;
             }
             Borders.resize(kept);
             for (Border& border : Borders)

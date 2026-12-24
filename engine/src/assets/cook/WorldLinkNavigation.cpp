@@ -1,7 +1,6 @@
 #include <assets/cook/WorldLinkNavigation.h>
 
 #include <math/geometry/3d/ApertureFrame.h>
-#include <math/geometry/3d/RigidMapping.h>
 #include <navigation/NavLinkComponent.h>
 #include <navigation/NavTraversal.h>
 #include <zone/WorldConnectionComponents.h>
@@ -30,7 +29,7 @@ std::vector<NavLinkRecord> WorldLinkNavLinks(const ZoneHeader& zone)
         const LinkEndpoint* b = EndOf(zone, a.Id, DockSide::B);
         if (b == nullptr || !b->Aperture || !IsValidApertureFrame(*a.Aperture) || !IsValidApertureFrame(*b->Aperture)
             || !ApertureExtentsMatch(a.Aperture->HalfExtents, b->Aperture->HalfExtents)
-            || !KeepsWorldUp(ApertureMapping(*a.Aperture, *b->Aperture).Rotation))
+            || !ApertureMappingKeepsWorldUp(*a.Aperture, *b->Aperture))
             continue;
         for (const DockSide entered : { DockSide::A, DockSide::B })
         {

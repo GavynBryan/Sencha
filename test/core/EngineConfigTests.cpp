@@ -87,7 +87,7 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
         },
         "audio": {
             "buses": [
-                { "name": "Sfx", "maxVoices": 8, "volume": 0.75 },
+                { "name": "Sfx", "maxVoices": 8, "volume": 0.75, "rings": true },
                 { "name": "Steps", "parent": "Sfx", "lowPassHz": 900, "sliderLabel": "Footsteps" }
             ]
         }
@@ -131,6 +131,8 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
     EXPECT_EQ(loaded->Audio.Buses[0].Name, "Sfx");
     EXPECT_FLOAT_EQ(loaded->Audio.Buses[0].Volume, 0.75f);
     EXPECT_EQ(loaded->Audio.Buses[1].Parent, "Sfx");
+    EXPECT_TRUE(loaded->Audio.Buses[0].Rings);
+    EXPECT_FALSE(loaded->Audio.Buses[1].Rings);
     EXPECT_FLOAT_EQ(loaded->Audio.Buses[1].LowPassHz, 900.0f);
     EXPECT_EQ(loaded->Audio.Buses[1].SliderLabel, "Footsteps");
 
@@ -175,7 +177,7 @@ TEST(EngineConfig, AnAudioBusFieldThatMakesNoSenseIsNamedInTheError)
 {
     const std::pair<const char*, const char*> cases[] = {
         { "lowPassHz", "0" }, { "lowPassHz", "\"low\"" }, { "volume", "\"loud\"" },
-        { "muted", "1" },     { "parent", "2" },          { "sliderLabel", "true" },
+        { "muted", "1" },     { "rings", "1" },           { "parent", "2" },          { "sliderLabel", "true" },
     };
     for (const auto& [key, value] : cases)
     {

@@ -11,9 +11,11 @@
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -72,6 +74,9 @@ void CollectAuthoredApertures(const EditorDocument& zoneDocument, ZoneId zone,
 // world keeps links: a link in a world belongs in the world scene.
 void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, const WorldPartitionManifest& manifest,
                             std::vector<ContentRiskRecord>& records);
+
+// The ids of the links these records hold an error for. No game is cooked with one.
+[[nodiscard]] std::set<std::uint64_t> RefusedLinks(std::span<const ContentRiskRecord> records);
 
 // Whether `manifest` holds one zone: a link there joins two of its apertures,
 // and a demand edge has no other zone to stream.

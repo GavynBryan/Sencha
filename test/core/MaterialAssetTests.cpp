@@ -203,6 +203,21 @@ TEST(MaterialCacheOwnership, ReleasingMaterialReleasesOwnedTextures)
     EXPECT_EQ(textures.Detached, 2);
 }
 
+TEST(MaterialCacheOwnership, NamesTheTexturesAMaterialHoldsUntilItIsLetGo)
+{
+    CountingLifetimeOwner textures;
+    MaterialCache materials;
+    std::vector<TextureCacheHandle> owned;
+    owned.emplace_back(&textures, TextureHandle{ 4 }, TextureCacheHandle::NoAttach);
+    const MaterialHandle handle =
+        materials.Register("asset://materials/test/held.smat", Material{}, std::move(owned));
+
+    ASSERT_EQ(materials.TexturesHeldBy(handle).size(), 1u);
+    EXPECT_EQ(materials.TexturesHeldBy(handle)[0].GetToken(), TextureHandle{ 4 });
+    materials.Destroy(handle);
+    EXPECT_TRUE(materials.TexturesHeldBy(handle).empty());
+}
+
 TEST(MaterialCacheOwnership, DuplicateRegisterReleasesIncomingTextures)
 {
     CountingLifetimeOwner textures;

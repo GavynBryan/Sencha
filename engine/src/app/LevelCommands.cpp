@@ -16,14 +16,6 @@
 
 namespace
 {
-[[nodiscard]] ConsoleResult Usage(std::string text)
-{
-    ConsoleResult result;
-    result.Status = ConsoleStatus::InvalidArguments;
-    result.Error(std::move(text));
-    return result;
-}
-
 [[nodiscard]] LevelChangeRequest FreshTravelTo(LevelReference level)
 {
     return LevelChangeRequest::Travel(std::move(level), LevelMemory::Authored);
@@ -80,7 +72,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
         .Callback = [&engine](ConsoleExecutionContext&,
                                         std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: map <path>");
+                return ConsoleResult::WrongArguments("usage: map <path>");
             return ChangeLevel(engine, FreshTravelTo(LevelReference{ .Kind = LevelKind::Scene, .Name = args[0] }));
         },
     });
@@ -95,7 +87,8 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                                         std::span<const std::string> args) {
             std::string problem;
             std::optional<LevelChangeRequest> request = WorldTravelFor(args, problem);
-            return request.has_value() ? ChangeLevel(engine, std::move(*request)) : Usage(std::move(problem));
+            return request.has_value() ? ChangeLevel(engine, std::move(*request))
+                                       : ConsoleResult::WrongArguments(std::move(problem));
         },
     });
 
@@ -108,10 +101,10 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
         .Callback = [&engine](ConsoleExecutionContext&,
                               std::span<const std::string> args) {
             if (args.size() != 1)
-                return Usage("usage: zone <16-hex zone id>");
+                return ConsoleResult::WrongArguments("usage: zone <16-hex zone id>");
             std::string problem;
             const std::optional<ZoneId> zone = ParseZoneArgument(args[0], problem);
-            return zone.has_value() ? engine.Level().FocusZone(*zone) : Usage(std::move(problem));
+            return zone.has_value() ? engine.Level().FocusZone(*zone) : ConsoleResult::WrongArguments(std::move(problem));
         },
     });
 
@@ -138,7 +131,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                               std::span<const std::string> args) {
             ConsoleResult result;
             if (args.size() != 1 && args.size() != 4)
-                return Usage("usage: scene.spawn <asset://...smap> [x y z]");
+                return ConsoleResult::WrongArguments("usage: scene.spawn <asset://...smap> [x y z]");
             Transform3f root = Transform3f::Identity();
             if (args.size() == 4)
             {
@@ -149,7 +142,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                 }
                 catch (const std::exception&)
                 {
-                    return Usage("scene.spawn: position must be three numbers");
+                    return ConsoleResult::WrongArguments("scene.spawn: position must be three numbers");
                 }
             }
             const SceneSpawnId id = engine.Spawns().RequestSpawn(args[0], root);
@@ -170,7 +163,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                               std::span<const std::string> args) {
             ConsoleResult result;
             if (args.size() != 1)
-                return Usage("usage: scene.despawn <spawn id>");
+                return ConsoleResult::WrongArguments("usage: scene.despawn <spawn id>");
             SceneSpawnId id{};
             try
             {
@@ -178,7 +171,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
             }
             catch (const std::exception&)
             {
-                return Usage("scene.despawn: id must be a number");
+                return ConsoleResult::WrongArguments("scene.despawn: id must be a number");
             }
             if (engine.Spawns().RequestDespawn(id))
                 result.Info("despawn queued");

@@ -132,6 +132,40 @@ namespace candidate_operation
         return grid;
     }
 
+    int GridRowReach(const GridExtent& grid, int row)
+    {
+        const float radiusSquared = grid.Radius * grid.Radius;
+        const float dz = static_cast<float>(row) * grid.Spacing;
+        const auto inside = [&](int x) {
+            const float dx = static_cast<float>(x) * grid.Spacing;
+            return dx * dx + dz * dz <= radiusSquared;
+        };
+        if (!inside(0))
+            return -1;
+        // The half-chord in closed form, nudged to agree exactly with `inside`.
+        const float chord = std::sqrt(std::max(radiusSquared - dz * dz, 0.0f)) / grid.Spacing;
+        int reach = std::min(static_cast<int>(chord), grid.Steps);
+        while (reach > 0 && !inside(reach))
+            --reach;
+        while (reach < grid.Steps && inside(reach + 1))
+            ++reach;
+        return reach;
+    }
+
+    void CheckGridFits(const GridExtent& grid, const CandidatePrepareContext& context, std::string_view subject,
+                       std::vector<std::string>& errors)
+    {
+        std::uint64_t points = 0;
+        for (int row = -grid.Steps; row <= grid.Steps; ++row)
+        {
+            const int reach = GridRowReach(grid, row);
+            points += reach >= 0 ? 2u * static_cast<std::uint64_t>(reach) + 1u : 0u;
+        }
+        if (points > context.GenerationAttempts)
+            errors.push_back(std::format("{}: radius {} at spacing {} is {} points, and limits.generation_attempts is {}",
+                                         subject, grid.Radius, grid.Spacing, points, context.GenerationAttempts));
+    }
+
     std::optional<std::uint8_t> ReadSlot(const JsonValue& arguments,
                                          std::string_view key,
                                          std::string_view fallback,

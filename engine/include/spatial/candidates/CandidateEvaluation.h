@@ -1,14 +1,17 @@
 #pragma once
 
 #include <assets/data/DataAssetHandle.h>
+#include <authored/AuthoredQueryCall.h>
 #include <authored/BindingDependencyStamp.h>
 #include <spatial/candidates/CandidateEvaluationDesc.h>
 
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class DataAssetCache;
@@ -18,6 +21,14 @@ class DataAssetCache;
 class CandidateEvaluation
 {
 public:
+    // A query that fills one of the slots, and the arguments that take whoever asks it.
+    struct SlotQuery
+    {
+        std::uint8_t Slot = 0;
+        AuthoredQueryCall Call;
+        std::vector<std::size_t> AskerSlots;
+    };
+
     struct BoundGenerator
     {
         CandidateGeneratorHandle Handle;
@@ -38,6 +49,7 @@ public:
     [[nodiscard]] std::optional<std::uint8_t> FindSlot(std::string_view name) const;
 
     [[nodiscard]] std::span<const CandidateSlotDesc> Slots() const { return Slots_; }
+    [[nodiscard]] std::span<const SlotQuery> SlotQueries() const { return SlotQueries_; }
     [[nodiscard]] std::span<const BoundGenerator> Generators() const { return Generators_; }
     [[nodiscard]] std::span<const BoundCriterion> Criteria() const { return Criteria_; }
     [[nodiscard]] const CandidateSelection& Selection() const { return Selection_; }
@@ -52,6 +64,7 @@ private:
 
     std::string Name_;
     std::vector<CandidateSlotDesc> Slots_;
+    std::vector<SlotQuery> SlotQueries_;
     std::vector<BoundGenerator> Generators_;
     std::vector<BoundCriterion> Criteria_;
     CandidateSelection Selection_;
@@ -70,6 +83,15 @@ private:
 class CandidateEvaluationBinding
 {
 public:
+    CandidateEvaluationBinding() = default;
+    // With `given` in place of the defaults of the parameters it names.
+    explicit CandidateEvaluationBinding(std::vector<AuthoredParameterValue> given)
+        : Given(std::move(given))
+    {
+    }
+
+    [[nodiscard]] std::span<const AuthoredParameterValue> GivenParameters() const { return Given; }
+
     bool BindFrom(const DataAssetCache& cache,
                   DataAssetHandle asset,
                   const CandidateCatalogs& catalogs,
@@ -94,5 +116,6 @@ private:
     CatalogStamp Generators;
     CatalogStamp Queries;
     TagVocabularyStamp Tags;
+    std::vector<AuthoredParameterValue> Given;
     std::optional<CandidateEvaluation> Bound;
 };

@@ -17,15 +17,20 @@
 class DataAssetCache;
 class GameplayTagRegistry;
 
-struct SelectionConsideration
+// One query with its arguments. A table asks each once a run, however many considerations read it.
+struct SelectionQuestion
 {
-    SelectionSource Source = SelectionSource::Input;
-    std::uint8_t Input = 0;
+    std::string Query;
     AuthoredQueryCall Call;
     // Argument slots the table's entities fill, beside the entity each takes.
     std::vector<std::size_t> EntitySlots;
     std::vector<std::uint8_t> Entities;
+};
 
+struct SelectionConsideration
+{
+    // Which of the table's questions it reads.
+    std::uint32_t Question = 0;
     ConsiderationRule Rule;
 };
 
@@ -42,7 +47,7 @@ class SelectionTable
 public:
     [[nodiscard]] std::string_view Name() const { return Name_; }
     [[nodiscard]] std::span<const std::string> Entities() const { return Entities_; }
-    [[nodiscard]] std::span<const std::string> Inputs() const { return Inputs_; }
+    [[nodiscard]] std::span<const SelectionQuestion> Questions() const { return Questions_; }
     [[nodiscard]] std::span<const SelectionOption> Options() const { return Options_; }
     [[nodiscard]] float SwitchMargin() const { return SwitchMargin_; }
     [[nodiscard]] SelectionMode Mode() const { return Mode_; }
@@ -51,7 +56,6 @@ public:
     [[nodiscard]] const GameplayTagQuery* Interrupt() const { return HasInterrupt ? &Interrupt_ : nullptr; }
 
     [[nodiscard]] std::optional<std::uint8_t> FindEntity(std::string_view name) const;
-    [[nodiscard]] std::optional<std::uint8_t> FindInput(std::string_view name) const;
     [[nodiscard]] std::optional<std::uint32_t> FindOption(std::string_view name) const;
 
 private:
@@ -60,7 +64,7 @@ private:
 
     std::string Name_;
     std::vector<std::string> Entities_;
-    std::vector<std::string> Inputs_;
+    std::vector<SelectionQuestion> Questions_;
     std::vector<SelectionOption> Options_;
     float SwitchMargin_ = 0.0f;
     SelectionMode Mode_ = SelectionMode::Best;
