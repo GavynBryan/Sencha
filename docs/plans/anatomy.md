@@ -9,7 +9,8 @@ A second reviewer read it against the code, then its author did; what changed is
 
 **A player sees**
 
-1. A killed enemy goes limp from the pose it was in, carrying the speed it had. It slides down stairs, hangs over ledges and pushes loose props.
+1. A killed enemy goes limp from the pose it was in, carrying the speed it had. It slides down
+   stairs, hangs over ledges and pushes loose props.
 2. Characters walk through bodies on the floor. Shots still hit them.
 3. A body that reaches a portal goes through it whole.
 4. A shot strikes what is drawn. The Praying Man's head is where his head is, mid-lunge included.
