@@ -300,17 +300,20 @@ Each enemy names in its exits what its gates only implied.
 - A state is left only for one that has something to do. So a Soldier with no search to take yet goes
   on to its firing place for up to 2 s more, where it used to stand still.
 - An exit that cuts a tactic short can undo what the tactic was for. The Soldier first left its
-  gathering when contact went stale, never counted as gathered, and lost the player in 15 crowd
-  fights of 25 where the old one lost it in 6. It now finishes. Five fights a map did not show it;
-  a crowd takes twenty-five.
+  gathering when contact went stale, and never counted as gathered. It now finishes, as the old one
+  did. Cut short, the crowd lost the player in 17 fights of 45 against 10, which may be chance.
+- The same start does not always replay the same fight, most likely because background work lands on
+  another tick when the machine is busy. So old and new are recorded side by side, in one batch, from
+  25 or more starts that differ. Two batches recorded apart showed a loss that was not there.
 - Over 25 new starts a map, old and new agree: the crowd is lost as rarely, a hidden player is found
   after 13 s, and the squad spreads as wide. One hunt in 30 never found the player, and none of the
   old one's 30: too few to tell apart.
 - What a tactic is held for, and the margin to switch, start again in a new state. So a Soldier backing
-  away as it sees the player turns to fire at once, where it used to finish its 1.5 s.
-- Found, and older than this: a Soldier waits 4 s for its squad, but the count starts again with each
-  walk to the gathering place, so one in six waits longer, up to half a minute. It is fixed on its
-  own, before 4.5.
+  away as it sees the player may turn to fire at once, where it used to finish its 1.5 s.
+- Found, and older than this: a Soldier was to wait 4 s for its squad, but the count started again
+  with each walk to the gathering place, so about one in five waited longer, up to half a minute. The
+  count is now the time in the state, and no wait passes 4.3 s. Side by side over 45 starts, the crowd
+  lost the player in 10 fights with it and 14 without.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
