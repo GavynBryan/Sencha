@@ -134,11 +134,12 @@ A verb step has an exit for each refusal reason it cares about; Pulse's entity i
 with no exit is recorded and the flow goes on, as a response does today; a step can also be set to end its
 flow, as a response's `on_failure: stop` does.
 
-A hold ends in one of three ways: **let go, completed or failed**. It fails when it is refused or cannot start,
-and a hold step has exits for that as a verb does. Failing is not completing. A wait for a hold to complete goes
-on if the hold failed, and the console and the history say so, so a wave whose scene is broken never pays its
-reward. A hold refused because its entity is not loaded is taken when the entity is there again. So is one whose
-entity's zone unloads while it is held.
+A hold is **held, waiting, completed or failed**. It is waiting while the entity it is on is not loaded, and is
+taken when the entity is there again; so is one whose entity's zone unloads while it is held. It fails when it
+is refused for any other reason, or when what it started turns out not to work. A hold step has an exit for
+failing. Failing is not completing: a wait for a hold to complete that has no such exit keeps waiting, and the
+console and the history say what for. So a wave whose scene is broken never pays its reward, and a fight that
+gives its wave a failed exit can still open the gate.
 
 Conditions combine with "all", "any" and "not", and compare any two values: a query with a setting, a
 counter with a variable. That is not a formula. It is where the line sits.
@@ -187,15 +188,17 @@ by slot or by variable, can be missing in three ways, and there is one rule for 
 
 | The entity is | A question about it | A verb on it | "Is it gone?" |
 |---|---|---|---|
-| in a zone that is not loaded | has no answer, so a wait goes on | refused | no |
-| destroyed | has no answer | refused | yes |
-| never given (an optional slot) | has no answer | refused | yes |
+| in a zone that is not loaded | is not known, so a wait goes on | refused | no |
+| destroyed | is not known | refused | yes |
+| never given (an optional slot) | is not known | refused | yes |
 
-Telling the first row from the second needs a record nothing keeps today: `PersistentEntityIndex` knows only
-live entities, and `ZoneStateStore::IsRecordedDestroyed` needs the zone. So a slot, and a variable given an
-entity with a persistent identity, keep that entity's zone beside its identity. An entity is destroyed when its
-zone is loaded and has no such entity, or when the zone's record says so. A run-time entity with no persistent
-identity is destroyed once its handle is dead.
+An entity counts as destroyed only when it was here and ended while its zone stayed, or when a record says it
+was destroyed. Not finding it is not enough: it may
+have moved to a zone that is not loaded, or still be landing after a load, as a player's body and a spawn kept
+with its zone do. `ZoneStateStore` has the records, by zone, and knows what moved. One lookup from an identity to
+"here", "destroyed" or "not here" puts them behind one question, and a slot or variable keeps the zone it was
+last seen in to ask it with. A run-time entity with no persistent identity is destroyed once its handle is dead,
+since nothing can bring it back.
 
 Slots are entity references in the component's schema, so prefab copies follow them. Response
 bindings do not manage that today (`docs/deferred.md`, "A response binding naming another member of
@@ -214,8 +217,10 @@ sensor is the case that will catch people: after a load it does not report someo
 it (`docs/physics/sensor-overlaps.md`, "Across a load"). "The player is in the arena" must be a fact.
 
 A fact can also be unknown for a moment. After a load a sensor waits for the bodies it held, which land some
-frames after its zone. Until then "how many are in it" has **no answer**, not zero, or loading would leave the
-fight by its "nobody is here" exit. No answer is never yes, and "not" does not make it yes.
+frames after its zone. Until then "how many are in it" is **not known**, which is not zero, or loading would leave
+the fight by its "nobody is here" exit. A condition on what is not known does not pass, and neither does "not" of
+it. That is different from a question that does not apply: "is it carrying something", asked of an entity that
+cannot carry, is a plain no, and "not" makes it yes, as abilities rely on today.
 
 ### 7. One kind of cancel
 
@@ -235,7 +240,8 @@ an instant verb stays locked if the fight is cancelled; one held shut opens.
 - Only the authority runs graphs. Clients see results through replication, and one-shot sounds and
   effects through the existing cosmetic relay. Graphs are never predicted.
 - Graphs run in order of their persistent identity, which a load does not change as it changes entity
-  handles, and flows in the order they started. Random choices are seeded from the
+  handles, and flows in the order they started. A graph on a spawned entity with no such identity runs after
+  those, in entity order; no save holds it. Random choices are seeded from the
   graph's persistent identity and a count kept with it.
 
 ### 9. Saving, streaming and edits
@@ -249,7 +255,7 @@ an instant verb stays locked if the fight is cancelled; one held shut opens.
     through with its place in it;
   - the place of each "in order" and "shuffled" choice, and the count random choices are seeded from;
   - the variables;
-  - each hold, and whether it is held, completed or failed.
+  - each hold, and whether it is held, waiting, completed or failed.
 - Holds are taken again on load. One that had completed is not, and stays completed for a later wait.
 - **What a graph spawns is held.** Run-time enemies are not saved unless marked
   (`docs/gameplay/saves.md`, "What a zone gained"). A wave spawned by an ordinary verb would be gone
@@ -365,6 +371,9 @@ fixed numbers. Everyone gets the full set, and a comparison of any two values.
 What only an ability knows (an attribute, a local, its phase's ticks, its trigger) becomes a value the ability
 supplies, and the condition on it an ordinary comparison. `SelectionRun` also asks queries, for enemies, but
 answers with a score; it is not a condition and stays.
+Conditions gain a third result, not known, which passes through all, any and not. It comes only from an entity
+that is not there, as section 5 says, or from a query that says it cannot know yet. No ability or response can meet either today,
+so what they mean does not change.
 *Debt removed:* the second evaluator, and with it the reason for `AbilityPass::Holds` (complexity 35) and
 `AbilityPass::Number` (19) in the baseline. Settles "Testing a choice in a response's condition".
 
@@ -418,9 +427,11 @@ clears them. Time left is written one way, for both. Settles that part of "Syste
 | `scene.spawn_hold` | lease, completes | Spawns a scene at an entity. Over when nobody it spawned is left, counting those still loading. Letting go removes them. If it cannot load it has failed, which is not completing. Uses `SceneSpawnService` |
 | `scene.spawn` | instant | Spawns a scene that stays, marked `KeptWithZone` so its zone saves it. `scene.spawned` tells whoever asked which entity it is. The console command `scene.spawn` already has this name; one of them changes |
 | `joint.motor_hold` | lease | Drives a joint while held, over its authored motor and never written into it, since `PhysicsJoint` is saved |
-| `sensor.occupants` | query | How many things carrying a tag are in a sensor now. No answer until its first sample, and while it waits for bodies after a load |
+| `sensor.occupants` | query | How many things carrying a tag are in a sensor now. Not known until its first sample, and while it waits for bodies after a load |
 | `navigation.arrived`, `navigation.failed` | events | An order ended |
 
+Asking a provider about a hold answers yes or no today (`VerbDispatcher::LeaseHolds`), so "failed" has nowhere to
+go. It becomes held, completed or failed, for every provider.
 *Debt removed:* each provider's own way of ending a dead holder's holds becomes one. Settles "One holder-death
 rule for lease providers" and the navigation events entry.
 
@@ -430,7 +441,8 @@ rule for lease providers" and the navigation events entry.
 different slots and settings; the timed puzzle; the storm. No C++ for any of them. If one needs it, the
 engine is wrong and is fixed before the editor starts.
 *Debt removed:* the switch in `use_playground` opens its gate by destroying it. It moves a gate instead. Clients see a destroyed gate today, and a moved one only after Stage 4 of
-`docs/plans/physics-overhaul.md`; if that has not landed, this part waits for it in `docs/deferred.md`.
+`docs/plans/physics-overhaul.md`; if that has not landed, this part waits for it in `docs/deferred.md`, and the ticket names the
+game's own C++ that its graphs replace before it starts.
 *Tests:* played through headless; dying, leaving by a portal, and loading in every state.
 
 ### The engine again

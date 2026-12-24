@@ -756,8 +756,8 @@ heuristic, and they stay out of scope.
 
 ### 6.5 Gameplay conditions: verified state and integration point
 
-- **A condition can be authored on a response or an ability, and read by neither
-  analysis nor anything else.**
+- **A condition can be authored on a response or an ability. The runtime reads it;
+  spatial analysis does not.**
   - A response's `conditions` and an ability's `activation` test tags, components
     and query answers as data (`docs/gameplay/responses.md`,
     `docs/gameplay/abilitykit.md`).
