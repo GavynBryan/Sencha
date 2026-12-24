@@ -1121,6 +1121,27 @@ TEST(GoldenImage, ADecalOnTheFarSideOfALinkShowsThroughIt)
                  .ExtraArgs = "+set render_host.link head_on +set render_host.decals far_room" });
 }
 
+TEST(GoldenImage, MarksPileFadeAndEndWithTheirWall)
+{
+    CheckScene({ .Name = "marks_wall", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.marks wall +set render_host.camera.pose 3.4,1.9,7,0,0" });
+}
+
+TEST(GoldenImage, MarksOnAMoverHalfwayThroughALinkAreCutWithIt)
+{
+    CheckScene({ .Name = "marks_crate", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_head_on +set render_host.marks crate "
+                              "+set render_host.camera.pose 2,2.6,4.9,66,-28" });
+}
+
+TEST(GoldenImage, MarksOnAMoverHalfwayThroughALinkAreCutWithItByDiscarding)
+{
+    CheckScene({ .Name = "marks_crate_discard", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_head_on +set render_host.marks crate "
+                              "+set render_host.camera.pose 2,2.6,4.9,66,-28",
+                 .Environment = "SENCHA_CLIP_DISTANCE=0" });
+}
+
 // A slice that leaves optional work nothing: the decals go, the wall, the link and its view do not.
 TEST(DecalScratch, DecalsLostToAFullScratchCostNoLink)
 {

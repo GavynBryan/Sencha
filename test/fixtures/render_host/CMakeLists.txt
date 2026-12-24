@@ -11,7 +11,7 @@ endfunction()
 render_host_shader(golden_displace.frag.glsl kGoldenDisplaceFragSpv)
 render_host_shader(golden_params_emit.frag.glsl kGoldenParamsEmitFragSpv)
 
-add_library(render_host MODULE RenderHostGame.cpp DecalFigure.cpp ${_render_host_shader_headers})
+add_library(render_host MODULE RenderHostGame.cpp DecalFigure.cpp MarkFigure.cpp ${_render_host_shader_headers})
 target_link_libraries(render_host PRIVATE engine)
 target_include_directories(render_host PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 sencha_warnings(render_host)

@@ -1,4 +1,5 @@
 #include "DecalFigure.h"
+#include "MarkFigure.h"
 
 #include <app/Engine.h>
 #include <app/GameContexts.h>
@@ -7,6 +8,7 @@
 #include <app/RuntimeContent.h>
 #include <assets/data/DataAssetLease.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <assets/static_mesh/MeshTriangles.h>
 #include <assets/static_mesh/StaticMeshPrimitives.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
@@ -903,8 +905,8 @@ struct LinkFigureSystem
         }
         if (!Figure.CubeMesh.IsValid())
         {
-            Figure.CubeMesh =
-                assets.StaticMeshes->CreateFromData("render_host/figure_cube", StaticMeshPrimitives::BuildCube(1.0f));
+            const MeshGeometry cube = StaticMeshPrimitives::BuildCube(1.0f);
+            Figure.CubeMesh = assets.StaticMeshes->CreateFromData("render_host/figure_cube", cube, MeshTriangles(cube));
             Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
         }
         world.AddComponent<StaticMeshComponent>(
@@ -1175,6 +1177,31 @@ public:
         });
 
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.marks",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "Marks left on golden_linked_views once it is resident: wall, crowd, or crate with "
+                    "render_host.link straddle_head_on. Empty leaves none.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Marks.Name = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.marks.kind",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = Marks.KindPath,
+            .CurrentValue = Marks.KindPath,
+            .Flags = CVarFlags::Transient,
+            .Help = "The decal.mark asset render_host.marks leaves.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Marks.KindPath = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.link.lights",
             .Owner = "render_host",
             .Type = CVarType::Int,
@@ -1263,6 +1290,7 @@ public:
         ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
         ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Camera, Links, Origin);
         ctx.Schedule.Register<DecalFigureSystem>(GetEngine(), Decals);
+        ctx.Schedule.Register<MarkFigureSystem>(GetEngine(), Marks, Links.Entities);
     }
 
     void OnShutdown(GameShutdownContext&) override
@@ -1271,6 +1299,7 @@ public:
             GetEngine().Graphics().MainRenderer.GetUiTextures().WithdrawHostImage(Picture.Image);
         Picture.Texture.Reset();
         Particles.Effect.reset();
+        Marks.Kind.reset();
         World& world = GetEngine().World().Entities();
         for (std::vector<EntityId>* placed : { &Links.Entities, &Decals.Entities })
         {
@@ -1309,6 +1338,7 @@ private:
     ParticleFigure Particles;
     LinkFigure Links;
     DecalFigure Decals;
+    MarkFigure Marks;
     HostPicture Picture;
 };
 
