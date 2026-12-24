@@ -4013,6 +4013,17 @@ picture is taken. Nothing shows one yet. No save, wire or cooked format changes,
 
 ## v220
 
+**Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
+`query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
+inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and
+the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY` and names them in its content.
+`DecisionAgents::Services` loses `Physics`. New queries: fifteen `decision.*`, and `attribute.fraction`
+(`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
+query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
+authored forms change with no conversion, and both are cooked again; no save or wire format changes.
+
+## v221
+
 **A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
 `PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
 changes, and a scene without the component is as it was.

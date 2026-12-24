@@ -3,19 +3,18 @@
 #include <core/containers/BoundedRing.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
-#include <spatial/candidates/CandidateTypes.h>
 
-#include <span>
 #include <vector>
 
-// The places each group has reached lately. A group keeps its last 32.
+// The places each group has reached lately, as a World resource the decision pass
+// keeps and decision.visited_places reads. A group keeps its last 32.
 class VisitedPlaces
 {
 public:
-    void Record(GameplayTagId group, const Vec3d& place, double now);
-    // Those of the last half minute; valid until the next call.
-    [[nodiscard]] std::span<const CandidatePoint> Recent(GameplayTagId group, double now);
-    void Clear() { Groups.clear(); }
+    void Advance(float elapsed) { Now += elapsed; }
+    void Record(GameplayTagId group, const Vec3d& place);
+    // Those of the last half minute, oldest first.
+    [[nodiscard]] std::vector<Vec3d> Recent(GameplayTagId group) const;
 
 private:
     struct Visit
@@ -31,5 +30,5 @@ private:
     };
 
     std::vector<GroupVisits> Groups;
-    std::vector<CandidatePoint> Points;
+    double Now = 0.0;
 };

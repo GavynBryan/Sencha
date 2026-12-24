@@ -1,7 +1,5 @@
 #include "DecisionBindings.h"
 
-#include "DecisionSlots.h"
-
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityRegistry.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -19,28 +17,12 @@
 #include <format>
 #include <utility>
 
-namespace
-{
-    [[nodiscard]] bool ReadsOnlySuppliedInputs(const SelectionOption& option, const BoundDecisionProfile& bound)
-    {
-        return std::ranges::none_of(option.Considerations, [&](const SelectionConsideration& consideration) {
-            return consideration.Source == SelectionSource::Input && bound.Inputs[consideration.Input] == nullptr;
-        });
-    }
-}
-
 DecisionBindings::DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
-                                   const DecisionSlots& slots, const CandidateScratch& places)
+                                   const CandidateScratch& places)
     : Use(services)
     , Hooks(hooks)
-    , Slots(slots)
     , PlaceScratch(places)
 {
-}
-
-void DecisionBindings::RegisterInput(std::string name, DecisionInput input)
-{
-    Inputs.insert_or_assign(std::move(name), std::move(input));
 }
 
 void DecisionBindings::BeginPass()
@@ -106,7 +88,6 @@ void DecisionBindings::Refresh(const World& world, BoundDecisionProfile& bound)
 
 void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table)
 {
-    ResolveInputs(bound, table);
     ResolveEntities(bound, table);
     bound.Hostile = ResolveTag(world, table, "is hostile to", bound.Profile.Hostile);
     bound.Options.clear();
@@ -119,20 +100,6 @@ void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, 
     AddPlaces(bound.Profile);
     if (Hooks.Bound)
         Hooks.Bound(bound.Profile);
-}
-
-void DecisionBindings::ResolveInputs(BoundDecisionProfile& bound, const SelectionTable& table) const
-{
-    bound.Inputs.clear();
-    for (const std::string& name : table.Inputs())
-    {
-        const auto found = Inputs.find(name);
-        bound.Inputs.push_back(found != Inputs.end() ? &found->second : nullptr);
-        if (found == Inputs.end())
-            Report(std::format("Decision table '{}' reads input '{}', which the game does not supply; an option that "
-                               "reads it is never chosen",
-                               table.Name(), name));
-    }
 }
 
 void DecisionBindings::ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const
@@ -163,7 +130,7 @@ BoundDecisionOption DecisionBindings::ResolveOption(const World& world, const Bo
     }
     const std::string& claim = out.Plan->Claim.Tag;
     out.ClaimTag = ResolveTag(world, table, std::format("option '{}' claims", option.Name), claim);
-    out.Usable = (claim.empty() || out.ClaimTag.IsValid()) && ReadsOnlySuppliedInputs(option, bound);
+    out.Usable = claim.empty() || out.ClaimTag.IsValid();
     return out;
 }
 
@@ -244,16 +211,10 @@ void DecisionBindings::ReportPlace(const BoundPlace& place) const
         Report(std::format("Decision place '{}' did not bind: {}", place.Path, JoinText(Errors, "; ")));
         return;
     }
-    std::size_t filled = 0;
     // Slot 0 is the querier, which the evaluator fills.
     for (const CandidateSlotDesc& slot : evaluation->Slots().subspan(1))
-        if (Slots.HasSlot(slot.Name))
-            ++filled;
-        else
-            Report(std::format("Decision place '{}' has slot '{}', which nothing fills", place.Path, slot.Name));
-    if (filled > DecisionSlots::kMaxBound)
-        Report(std::format("Decision place '{}' has {} slots to fill and an agent fills at most {}; the rest stay empty",
-                           place.Path, filled, DecisionSlots::kMaxBound));
+        if (slot.Query.empty())
+            Report(std::format("Decision place '{}' has slot '{}', which names no query to fill it", place.Path, slot.Name));
     if (!CandidateEvaluator::Fits(*evaluation, PlaceScratch))
         Report(std::format("Decision place '{}' never runs: it asks for more than the {} candidates, {} criteria and {} "
                            "reachable regions a place run holds",
