@@ -14,6 +14,9 @@ struct SceneViewDraws
     std::uint32_t FlatSurfaces = 0;
 };
 
+// Passed as `record` for a view that has none, one no other view of the frame shows.
+inline constexpr std::size_t kNoRenderRecord = SIZE_MAX;
+
 // The part of a scene one of its features draws, recorded for any view's record
 // (`record`, kMainRenderView for the main view) inside a scope the caller opened.
 // The feature records the main view this way, and the linked view feature each

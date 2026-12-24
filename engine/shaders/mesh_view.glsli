@@ -6,6 +6,7 @@ const uint MAX_LIGHT_IMAGES = 8u;
 const uint MAX_SPOT_SHADOWS = 8u;
 const uint MAX_POINT_SHADOWS = 4u;
 const uint MAX_PROBE_VOLUMES = 8u;
+const uint MAX_REFLECTION_VOLUMES = 8u;
 const uint MAX_OPENING_CUTS = 16u;
 const uint PROBE_VOLUME_CHANNELS = 3u;
 
@@ -70,6 +71,14 @@ struct GpuProbeVolume
     vec4 UvwMax;
 };
 
+// A room's box, and which of ReflectionCubes pictures the room from CapturePoint.
+struct GpuReflectionVolume
+{
+    vec4 BoxMinSlot;
+    vec4 BoxMaxWeight; // w: from 0 as the picture fades in to 1
+    vec4 CapturePoint; // w unused
+};
+
 layout(set = 0, binding = 0) uniform MeshView
 {
     mat4 EyeRelativeViewProjection; // takes a world position less ViewPositionTime.xyz
@@ -97,7 +106,7 @@ layout(set = 0, binding = 0) uniform MeshView
     uint PointShadowPad2;
     GpuPointShadow PointShadows[MAX_POINT_SHADOWS];
     uint ProbeVolumeCount;
-    uint ProbePad0;
+    uint ReflectionVolumeCount;
     uint ProbePad1;
     uint ProbePad2;
     GpuProbeVolume ProbeVolumes[MAX_PROBE_VOLUMES];
@@ -107,6 +116,7 @@ layout(set = 0, binding = 0) uniform MeshView
     uint FluidRippleIndex; // the waves on fluids near the eye; 0xFFFFFFFF while there are none
     vec4 FluidRippleU;     // a world point's place in it, from 0 to 1, is its product with these
     vec4 FluidRippleV;
+    GpuReflectionVolume ReflectionVolumes[MAX_REFLECTION_VOLUMES];
     GpuLightImage LightImages[MAX_LIGHT_IMAGES];
     OpeningCut OpeningCuts[MAX_OPENING_CUTS];
 } frame;

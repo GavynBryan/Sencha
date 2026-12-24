@@ -33,7 +33,8 @@ public:
 	// residency, queue items, draw calls, composite and flat draws, particles
 	// dropped from them), the LinkedViews GPU scope and its extraction CPU scope.
 	// 18: decals dropped (decals_dropped_count, and the decal instances' scratch columns).
-	static constexpr std::uint32_t kSchemaVersion = 18;
+	// 19: reflections (volumes without a cube, faces drawn and put off), their GPU scope and extraction CPU scope.
+	static constexpr std::uint32_t kSchemaVersion = 19;
 
 	struct FrameRecord
 	{

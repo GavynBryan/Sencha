@@ -192,8 +192,8 @@ That ordering is load-bearing twice over:
    atlas and cube pool are written before the forward pass samples them.
 
 If the shadow feature is absent (the material editor, for example), the forward
-pass still works: `LightBindings::Setup` binds tiny dummy depth images cleared
-to 1.0, so comparison samples read fully lit.
+pass still works: `LightBindings::Setup` binds single-texel depth images
+cleared to the far plane, so comparison samples read fully lit.
 
 ## Editor reuse
 

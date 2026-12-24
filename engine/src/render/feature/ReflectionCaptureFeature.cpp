@@ -1,0 +1,109 @@
+#include <render/feature/ReflectionCaptureFeature.h>
+
+#include <core/logging/LoggingProvider.h>
+#include <graphics/GpuFrameScratch.h>
+#include <graphics/RenderFrameHealth.h>
+#include <profiling/RenderStats.h>
+#include <render/ViewScratchNeeds.h>
+#include <render/pass/LightBindings.h>
+
+ReflectionCaptureFeature::ReflectionCaptureFeature(ReflectionCaptureFrame& captures, const RenderViewFrame& main,
+                                                   std::shared_ptr<LightBindings> bindings)
+    : Captures(captures)
+    , Main(main)
+    , Bindings(std::move(bindings))
+{
+}
+
+bool ReflectionCaptureFeature::Setup(const RenderFeatureServices& services)
+{
+    Scratch = services.Scratch;
+    Instrumentation = services.Instrumentation;
+    Health = services.Backend->Health;
+    Log = services.Logging != nullptr ? &services.Logging->GetLogger<ReflectionCaptureFeature>() : nullptr;
+    Recorder.Setup(*services.Backend);
+    // The bindings' cubes are new and empty. Not on teardown: the pipeline that owns the frame may be gone by then.
+    Captures = {};
+    return true;
+}
+
+void ReflectionCaptureFeature::MakeImages()
+{
+    if (Images != ImageState::NotMade)
+        return;
+    Images = Recorder.CreateImages() && Bindings->CreateReflectionCubes() ? ImageState::Ready : ImageState::Failed;
+    if (Images == ImageState::Failed && Log != nullptr)
+        Log->Warn("The images reflections are pictured in could not be made; surfaces reflect no room");
+}
+
+bool ReflectionCaptureFeature::CanDrawFaces() const
+{
+    // The shadows of this frame may not be whole, and a picture of them would stay until something else changed.
+    if (Health->ShadowCastersDropped != 0 || Scratch->GetFailedAllocationCount() != 0)
+        return false;
+    const std::uint64_t alignment = Scratch->GetUniformAlignment();
+    const std::size_t mostSurfaces = Main.FlatApertures.size() + kMaxLinkedViews;
+    return FitsBesideMainView(Scratch->Room(), ScratchNeedsOf(Main, mostSurfaces, alignment), Captures.Faces(),
+                              alignment);
+}
+
+void ReflectionCaptureFeature::OnDraw(const RenderFrame& frame)
+{
+    const auto faces = static_cast<std::uint32_t>(Captures.Faces().size());
+    if (faces > 0)
+        MakeImages();
+    if (faces == 0 || Images == ImageState::Failed)
+        return Publish(0, 0);
+    if (!CanDrawFaces())
+        return Publish(0, faces);
+
+    BeginGpuScope(frame, GpuScope::Reflections);
+    RecordFaces(frame);
+    EndGpuScope(frame, GpuScope::Reflections);
+    Publish(faces, 0);
+}
+
+void ReflectionCaptureFeature::RecordFaces(const RenderFrame& frame)
+{
+    const ReflectionCaptureJob job = *Captures.Schedule.Job();
+    std::uint32_t cubeFace = job.FirstFace;
+    for (const RenderViewFrame& face : Captures.Faces())
+        Recorder.RecordFace(*frame.Backend, cubeFace++, [&](const FrameContext& context) {
+            RenderFrame inner = frame;
+            inner.Backend = &context;
+            RecordContent(inner, face);
+        });
+    if (job.CompletesThePicture())
+        Recorder.CopyCubeTo(frame.Backend->Cmd, Bindings->GetReflectionCubesImage(), job.Slot * kReflectionCubeFaces);
+    Captures.Schedule.ConfirmFacesDrawn();
+}
+
+void ReflectionCaptureFeature::RecordContent(const RenderFrame& frame, const RenderViewFrame& face)
+{
+    SceneViewDraws draws;
+    for (ISceneViewContent* content : Content)
+        content->RecordView(frame, kNoRenderRecord, face, draws);
+}
+
+void ReflectionCaptureFeature::Publish(std::uint32_t drawn, std::uint32_t putOff)
+{
+    const RepeatedFailureLog::Report report = PutOffLog.EndPeriod(putOff);
+    if (Log != nullptr)
+    {
+        if (report.Started)
+            Log->Warn("Reflections wait: the frame has no scratch left over for their pictures, or dropped shadows "
+                      "they would show; counting until they are drawn");
+        if (report.Ended.has_value())
+            Log->Info("Reflections are drawn again after {} frames of waiting", report.Ended->Periods);
+    }
+    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
+        return;
+    Instrumentation->Stats->ReflectionFacesDrawn = drawn;
+    Instrumentation->Stats->ReflectionFacesPutOff = putOff;
+}
+
+void ReflectionCaptureFeature::Teardown()
+{
+    Recorder.Teardown();
+    Images = ImageState::NotMade;
+}
