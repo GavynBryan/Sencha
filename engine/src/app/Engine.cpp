@@ -31,6 +31,7 @@
 #include <ui/UiService.h>
 #endif
 #include <app/ContentCommands.h>
+#include <app/DecalMarkCommands.h>
 #include <app/Engine.h>
 #include <attach/Attachment.h>
 #include <render/MeshOverrideSystem.h>
@@ -1463,6 +1464,7 @@ int Engine::Run(Game& game)
     RegisterLevelCommands(console, *this);
     RegisterSavedGameCommands(console, *this);
     RegisterContentCommands(console, *this);
+    RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
 
