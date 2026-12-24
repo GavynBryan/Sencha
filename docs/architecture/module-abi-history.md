@@ -4252,8 +4252,17 @@ did. No save, wire, scene or cooked format changes. The render capture's schema 
 ## v240
 
 **How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
-times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}` and `decision.running_tactic {tag}`. A
-game that kept a timer of its own for a rest between attacks can drop it. A relocated agent keeps its clocks.
+times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}`
+and `decision.running_tactic {tag}`. A game that kept a timer of its own for a rest between attacks can drop it. A relocated
+agent keeps its clocks.
+
+An agent holds a claim for as long as the option it covers runs. It let go when it chose another, even if that one then
+found nowhere to go and the first ran on, so a second agent could take the place. `DecisionAgent` loses `ClaimOption`;
+`ClaimBoard` gains `CanTake` and `MoveTo`.
+
+`CompileAuthoredQueryCall` takes the World's `GameplayTagRegistry`, so a selection table, a candidate slot and a candidate
+measure can ask a query about a tag, written `{ "tag": "<name>" }` as a verb's argument is. All three refused one before.
+`CompileAuthoredTag` (`authored/AuthoredTag.h`) resolves it for them and for verbs.
 
 `line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
 air. No save, wire, scene or cooked format changes.

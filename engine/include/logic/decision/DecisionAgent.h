@@ -66,9 +66,6 @@ DecisionAgent
     float SecondsSinceSeen = 1000.0f;
     // Since its target's own eyes last saw it.
     float SecondsUnseenByTarget = 1000.0f;
-
-    // The option whose claim it holds a place in.
-    std::uint32_t ClaimOption = kNoDecisionOption;
 };
 
 static_assert(std::is_trivially_copyable_v<DecisionAgent>);

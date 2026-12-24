@@ -26,7 +26,8 @@ The engine owns:
 - **The facts any agent reads.** The `decision.*` queries (below) answer what a
   rule or a place asks about the agent and its target.
 - **Running an option.** This covers claims within the agent's group, ruling
-  out an option that cannot run (below) or whose claim is full, and cancelling the
+  out an option that cannot run (below) or whose claim is full (an agent holds a claim for as
+  long as the option it covers runs, never while it only waits to run it), and cancelling the
   old ability and activating the new one. A pass walks the World for each group's
   members once, when something first asks, so a crowd deciding on one tick
   walks it once per group, not once per agent and option. Only members in the
@@ -61,7 +62,7 @@ ability ends.
 ## The component
 
 `DecisionAgent` holds what the loop tracks: its clock, state, target, chosen option,
-running ability, destination, ruled-out options, last contact and claim. It is
+running ability, destination, ruled-out options and last contact. It is
 the authority's and rebuilt each run but for its engagement: `engaged`,
 `contact_position`, `contact_velocity`, `contact_facing` and
 `seconds_since_contact` are run-time fields a save keeps

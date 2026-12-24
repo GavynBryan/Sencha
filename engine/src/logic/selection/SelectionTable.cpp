@@ -26,7 +26,7 @@ namespace
 
     // The query `desc` asks, bound; the querier asks for itself unless `desc` says who asks.
     bool BindQuestion(const SelectionConsiderationDesc& desc, const AuthoredQueryRegistry* queries,
-                      SelectionQuestion& out, std::string_view subject, std::vector<std::string>& errors)
+                      const GameplayTagRegistry* tags, SelectionQuestion& out, std::string_view subject, std::vector<std::string>& errors)
     {
         if (queries == nullptr)
         {
@@ -48,8 +48,8 @@ namespace
             out.Entities.push_back(0);
         }
         out.EntitySlots.resize(arguments.size());
-        return CompileAuthoredQueryCall(*queries, desc.Query, desc.Constants, arguments, out.EntitySlots, subject,
-                                        out.Call, errors);
+        return CompileAuthoredQueryCall(*queries, tags, desc.Query, desc.Constants, arguments, out.EntitySlots,
+                                        subject, out.Call, errors);
     }
 
     // What the rule needs of the answer: a number, and a curve unless it is already 0 or 1.
@@ -101,7 +101,7 @@ namespace
     }
 
     bool BindOption(const SelectionOptionDesc& desc, std::string_view subject, const AuthoredQueryRegistry* queries,
-                    std::vector<SelectionQuestion>& questions, SelectionOption& out, std::vector<std::string>& errors)
+                    const GameplayTagRegistry* tags, std::vector<SelectionQuestion>& questions, SelectionOption& out, std::vector<std::string>& errors)
     {
         out.Name = desc.Name;
         out.CommitSeconds = desc.CommitSeconds;
@@ -111,7 +111,7 @@ namespace
             const SelectionConsiderationDesc& consideration = desc.Considerations[index];
             const std::string where = std::format("{} consideration {}", subject, index);
             SelectionQuestion question;
-            if (!BindQuestion(consideration, queries, question, where, errors)
+            if (!BindQuestion(consideration, queries, tags, question, where, errors)
                 || !RuleFitsAnswer(consideration, queries->Get(question.Call.Query.Slot)->Result.Kind, where, errors))
             {
                 ok = false;
@@ -152,7 +152,8 @@ bool BindSelectionTable(const SelectionTableDesc& desc, const AuthoredQueryRegis
     for (std::size_t index = 0; index < desc.Options.size(); ++index)
     {
         const std::string subject = std::format("option {} '{}'", index, desc.Options[index].Name);
-        ok = BindOption(desc.Options[index], subject, queries, bound.Questions_, bound.Options_.emplace_back(), errors) && ok;
+        ok = BindOption(desc.Options[index], subject, queries, tags, bound.Questions_, bound.Options_.emplace_back(), errors)
+            && ok;
     }
 
     if (!ok)

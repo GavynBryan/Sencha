@@ -51,7 +51,7 @@ namespace candidate_operation
             }
             AuthoredQueryBound bound;
             const std::string_view entityArgument = authored.EntityArgument;
-            const bool ok = CompileAuthoredQueryCall(*environment.Queries, authored.Query, authored.Constants,
+            const bool ok = CompileAuthoredQueryCall(*environment.Queries, environment.Tags, authored.Query, authored.Constants,
                                                      std::span(&entityArgument, 1), std::span(&bound.EntitySlot, 1),
                                                      subject, bound.Call, errors);
             if (bound.Call.Query.IsValid()
