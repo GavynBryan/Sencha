@@ -3,8 +3,6 @@
 #include <attributes/AttributeSet.h>
 #include <ecs/World.h>
 #include <physics/PhysicsQueries.h>
-#include <physics/components/CharacterMoverLink.h>
-#include <physics/components/RigidBody.h>
 
 #include <array>
 
@@ -15,15 +13,11 @@ namespace
 constexpr float kBeyondMargin = 0.3f;
 }
 
-bool IsLevelGeometry(const World& world, EntityId entity)
+bool StruckLevel(const World& world, const RaycastHit& hit)
 {
-    if (!world.IsAlive(entity))
-        return true;
-    if (world.HasComponent<AttributeSet>(entity)
-        || (world.IsRegistered<CharacterMoverLink>() && world.HasComponent<CharacterMoverLink>(entity)))
+    if (!hit.Hit)
         return false;
-    const RigidBody* body = world.IsRegistered<RigidBody>() ? world.TryGet<RigidBody>(entity) : nullptr;
-    return body == nullptr || body->Motion == BodyMotion::Static;
+    return !world.IsAlive(hit.Entity) || (hit.OnStaticBody && !world.HasComponent<AttributeSet>(hit.Entity));
 }
 
 bool LevelBacksShot(const World& world, const PhysicsQueries& physics, EntityId shooter, const Vec3d& from,
@@ -34,5 +28,5 @@ bool LevelBacksShot(const World& world, const PhysicsQueries& physics, EntityId 
         .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = false, .Collision = kShotQuery
     };
     const RaycastHit hit = physics.Raycast(from, direction, reach, filter);
-    return hit.Hit && hit.Distance >= distance - kBeyondMargin && IsLevelGeometry(world, hit.Entity);
+    return hit.Distance >= distance - kBeyondMargin && StruckLevel(world, hit);
 }

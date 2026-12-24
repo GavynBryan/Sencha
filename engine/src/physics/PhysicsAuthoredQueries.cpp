@@ -8,47 +8,61 @@
 
 namespace
 {
-    PhysicsQueryFilter Filter(const std::optional<EntityId>& ignore)
+    std::span<const EntityId> Ignored(const std::optional<EntityId>& ignore)
     {
-        return PhysicsQueryFilter{ .IncludeTriggers = true,
-                                   .IgnoreEntities = ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{} };
+        return ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{};
     }
+}
 
+CollisionFilter PhysicsQueryOperations::FilterOf(const std::optional<CollisionProfileId>& profile) const
+{
+    return CollisionProfilesOf(Entities).FilterOr(profile.value_or(CollisionProfileId{}), kAnyQuery);
 }
 
 std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Vec3d direction, float range,
-                                                                std::optional<EntityId> ignore) const
+                                                                std::optional<EntityId> ignore,
+                                                                std::optional<CollisionProfileId> profile) const
 {
     if (direction.SqrMagnitude() == 0.0)
         return std::nullopt;
+    const PhysicsQueryFilter filter{ .IncludeTriggers = true,
+                                     .IgnoreEntities = Ignored(ignore),
+                                     .Collision = FilterOf(profile) };
     const LinkedRaycastHit traced = RaycastThroughLinks(Physics, ActiveLinksOf(Entities), Sets, origin,
-                                                        direction.Normalized(), range, Filter(ignore));
+                                                        direction.Normalized(), range, filter);
     const RaycastHit& hit = traced.Hit;
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
                                .Point = hit.Point,
                                .Normal = hit.Normal,
                                .Link = hit.Hit && traced.Through ? traced.Through->Link : EntityId{},
-                               .SurfaceKind = hit.SurfaceKind };
+                               .SurfaceKind = hit.SurfaceKind,
+                               .Region = hit.Region };
 }
 
-std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radius, std::optional<EntityId> ignore) const
+std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radius, std::optional<EntityId> ignore,
+                                                      std::optional<CollisionProfileId> profile) const
 {
     std::vector<EntityId> entities;
-    Physics.OverlapShape(CollisionShape::MakeSphere(radius), position, Quatf::Identity(), entities, Filter(ignore));
+    const PhysicsQueryFilter filter{ .IncludeTriggers = true,
+                                     .IgnoreEntities = Ignored(ignore),
+                                     .Collision = FilterOf(profile) };
+    Physics.OverlapShape(CollisionShape::MakeSphere(radius), position, Quatf::Identity(), entities, filter);
     return entities;
 }
 
 bool PhysicsQueryOperations::ClearPath(Vec3d from, Vec3d to, float radius, float height,
-                                       std::optional<EntityId> ignore) const
+                                       std::optional<EntityId> ignore,
+                                       std::optional<CollisionProfileId> profile) const
 {
     const Vec3d delta = to - from;
     const float length = delta.Magnitude();
     if (length < 1.0e-4f)
         return true;
     const PhysicsQueryFilter filter{ .IncludeTriggers = false,
-                                     .IgnoreEntities = ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{},
-                                     .IncludeCharacters = false };
+                                     .IgnoreEntities = Ignored(ignore),
+                                     .IncludeCharacters = false,
+                                     .Collision = FilterOf(profile) };
     const Vec3d direction = delta / length;
     constexpr float kLineEndInset = 0.25f;
     if (radius > 0.0f)

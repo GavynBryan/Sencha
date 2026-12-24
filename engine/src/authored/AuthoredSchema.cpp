@@ -183,6 +183,13 @@ void ValidateAuthoredField(const DataFieldSchema& field,
     }
 }
 
+bool AuthoredFieldTakes(const DataFieldSchema& expected, const DataFieldSchema& produced)
+{
+    const DataFieldSchema& a = UnwrapDataField(expected);
+    const DataFieldSchema& b = UnwrapDataField(produced);
+    return a.Kind == b.Kind && (a.Kind != DataFieldKind::Vector || a.VectorLength == b.VectorLength);
+}
+
 bool AuthoredContractsMatch(const DataFieldSchema& left, const DataFieldSchema& right)
 {
     if (left.Key != right.Key || left.Kind != right.Kind || left.Required != right.Required

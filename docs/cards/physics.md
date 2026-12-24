@@ -15,6 +15,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
 - Vehicles, `Vehicle` and the `VehicleControls` that drive it (`engine/include/physics/components/Vehicle.h`, `docs/physics/vehicles.md`), and the definition it names, `VehicleDefinition` (`engine/include/physics/VehicleDefinition.h`).
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
+- Bodies made of parts, `BodyOfPartsDesc` (`engine/include/physics/BodyParts.h`, `docs/physics/rigid-bodies.md`, "A body made of parts"): nothing in the engine makes one yet (`docs/plans/anatomy.md`, B4).
 - Zone collision geometry, `AttachZoneCollision` (`engine/include/physics/ZoneCollision.h`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
 
@@ -35,6 +36,9 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`): turns this tick's overlap sample into enter, stay and exit occurrences.
 - `BodyContactListener::EndStep` (`engine/src/physics/BodyContactListener.cpp:251`): turns the contacts a step found into one began, persisted or ended event per pair.
 - `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies meet by channel (`docs/physics/collision-channels.md`), which pass through each other and which local collision set a body meets, before it looks for contacts.
+- `PhysicsWorld::SetCollisionFilter` (`engine/src/physics/PhysicsWorld.cpp`): the one way what a living body meets changes, a character's movement included.
+- `PhysicsWorld::PlaceBodyOfParts` (`engine/src/physics/BodyParts.cpp`): poses a body made of parts for queries, and wakes nothing.
+- `StruckLevel` (`engine/src/physics/LevelGeometry.cpp`): whether what a query struck is the level, asked of the hit.
 - `AddJoint` (`engine/src/physics/PhysicsJoints.cpp`): the one way every kind of joint is checked, made and held (`docs/physics/rigid-bodies.md`, "Joints").
 - `FaultOf` (`engine/src/physics/JointFaults.cpp`): what makes a joint's description one of no joint, asked by the facade, the binding and Kyusu.
 - `ApplyVehicleControls` (`engine/src/physics/PhysicsVehicles.cpp`): the one way a vehicle is driven; `PedalsFor` (`engine/src/physics/DrivenVehicle.cpp`) decides whether throttle drives or brakes.
@@ -56,6 +60,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Contact events do not depend on the order bodies were made in: `BodyContactEvents.TheirOrderDoesNotDependOnTheOrderBodiesWereMadeIn` (`test/physics/BodyContactEventTests.cpp`).
 - An excluded pair parts at once, asleep or not: `ExclusionAtRest.ExcludingAPairLetsItFallThroughInTheNextStep` (`test/physics/BodyPairExclusionTests.cpp`).
 - A body that reuses a removed one's id inherits no exclusion: `BodyPairExclusion.ALaterBodyWithTheSameIdInheritsNoPair` (`test/physics/BodyPairExclusionTests.cpp`).
+- What sleeps beside a body made of parts sleeps on while it moves: `BodyOfParts.WhatSleepsBesideItSleepsOn` (`test/physics/BodyOfPartsTests.cpp`).
+- A body back on its default channels costs its pairs nothing: `CollisionFilterChange.BackToItsDefaultItCostsThePairsNothingAgain` (`test/physics/CollisionFilterChangeTests.cpp`).
 - A change of the static geometry a body meets acts in the next step, asleep or not: `StaticCollisionAtRest.AChangeActsInTheNextStep` (`test/physics/BodyStaticCollisionTests.cpp`).
 - Removing one joint does not change how the rest are solved: `EveryJoint.AnothersRemovalDoesNotChangeHowTheRestAreSolved` (`test/physics/JointRuleTests.cpp`).
 - A joint at rest does not break on the load of an earlier step: `EveryJoint.ASleepingLoadedJointDoesNotBreak` (`test/physics/JointRuleTests.cpp`).

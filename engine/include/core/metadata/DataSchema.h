@@ -209,7 +209,12 @@ struct DataValueRules
                                       JsonValue* out,
                                       std::vector<DataValidationError>& errors);
 
+// What an optional wraps, or the field itself.
 [[nodiscard]] const DataFieldSchema* UnwrapDataField(const DataFieldSchema* field);
+[[nodiscard]] const DataFieldSchema& UnwrapDataField(const DataFieldSchema& field);
+
+[[nodiscard]] bool IsVector3Field(const DataFieldSchema& field);
+[[nodiscard]] bool IsNumberKind(DataFieldKind kind);
 
 [[nodiscard]] const DataFieldSchema* DataFieldElement(const DataFieldSchema& field);
 

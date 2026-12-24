@@ -13,6 +13,7 @@ const char* AuthoredQueryStatusName(AuthoredQueryStatus status)
     case AuthoredQueryStatus::Unbound: return "no implementation";
     case AuthoredQueryStatus::Stale: return "stale";
     case AuthoredQueryStatus::InvalidResult: return "invalid result";
+    case AuthoredQueryStatus::NotYetKnown: return "not yet known";
     }
     return "unknown";
 }

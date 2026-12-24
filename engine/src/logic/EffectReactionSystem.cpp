@@ -90,11 +90,7 @@ namespace
         shake.KeyId = MakeVerbBindingKey(shake.Key);
         shake.VerbName = "camera.shake";
         for (const char* argument : { "profile", "scale", "subject", "seed" })
-        {
-            shake.Inputs.emplace_back(argument);
-            shake.Arguments.push_back(
-                { .Key = argument, .Source = VerbArgumentSource::Input, .Literal = {}, .Text = argument });
-        }
+            shake.TakeAsInput(argument);
         CompiledVerbBinding compiled;
         std::vector<std::string> errors;
         if (!CompileVerbBinding(shake, { .Verbs = &verbs }, compiled, errors))

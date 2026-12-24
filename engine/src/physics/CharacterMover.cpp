@@ -118,7 +118,7 @@ struct CharacterMoverImpl
     // The backend removes the character's body with it and tells nobody.
     ~CharacterMoverImpl()
     {
-        (void)Scene->PairFilters.Forget(Body());
+        Scene->PairFilters.Forget(Body());
         Scene->Characters.Forget(Body());
         Scene->Images.SetOpeningOfCharacter(Body(), nullptr);
     }
@@ -128,13 +128,20 @@ struct CharacterMoverImpl
         return Character != nullptr ? FromJph(Character->GetInnerBodyID()) : PhysicsBodyId{};
     }
 
+    // Its body's, so that one call changes what strikes it and what stops it.
+    [[nodiscard]] CollisionFilter Collision() const
+    {
+        const JPH::Body* const body = BodyOf(*Scene, Body());
+        return body != nullptr ? CollisionOf(body->GetCollisionGroup()) : CollisionWithoutBody;
+    }
+
     PhysicsWorldImpl* Scene;
     JPH::Ref<CapsuleCharacter> Character;
     CharacterContacts Contacts;
     float StepHeight = 0.35f;
     float GroundSnapDistance = 0.25f;
     Vec3d SensorPosition{};
-    CollisionFilter Collision;
+    CollisionFilter CollisionWithoutBody; // for a character the full world refused a body
     // It was put somewhere or made another size, so what it last touched is not what it touches.
     bool Placed = false;
 };
@@ -145,7 +152,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     Impl->StepHeight = std::max(0.0f, config.StepHeight);
     Impl->GroundSnapDistance = std::max(0.0f, config.GroundSnapDistance);
     Impl->SensorPosition = position;
-    Impl->Collision = config.Collision;
+    Impl->CollisionWithoutBody = config.Collision;
 
     const float radius = config.Radius;
     const float cylinderHalfHeight = std::max(0.0f, config.Height * 0.5f - radius);
@@ -196,7 +203,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     const JPH::DefaultBroadPhaseLayerFilter broadPhase =
         system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character);
     const StaticCollisionLayerFilter layers(characterLayers, request.StaticCollision);
-    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, *Impl->Scene, Impl->Body(),
+    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision(), *Impl->Scene, Impl->Body(),
                                  FromJphR(character.GetPosition()));
 
     Impl->Contacts.ListenTo(character);
@@ -318,6 +325,6 @@ void CharacterMover::ObserveSensors(EntityId entity, SensorOverlaps& observation
     const Vec3d position = GetPosition();
     if (Impl->Scene->SensorCount != 0)
         ObserveSensorShape(Impl->Scene->System, *character.GetShape(), character.GetCenterOfMassTransform(),
-                           position - Impl->SensorPosition, { entity, Impl->Collision }, observations);
+                           position - Impl->SensorPosition, { entity, Impl->Collision() }, observations);
     Impl->SensorPosition = position;
 }

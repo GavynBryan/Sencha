@@ -16,6 +16,8 @@ enum class AuthoredQueryStatus : std::uint8_t
     Stale,
     // The implementation's answer violates its own declared result.
     InvalidResult,
+    // There is an answer, but it cannot be told yet: ask again later.
+    NotYetKnown,
 };
 
 [[nodiscard]] const char* AuthoredQueryStatusName(AuthoredQueryStatus status);

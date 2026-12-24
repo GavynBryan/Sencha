@@ -3,6 +3,7 @@
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <attributes/AttributeRegistry.h>
+#include <authored/AuthoredComparison.h>
 #include <authored/AuthoredLiteral.h>
 #include <authored/AuthoredArgumentMatch.h>
 #include <authored/AuthoredQueryRegistry.h>
@@ -40,14 +41,9 @@ namespace
         return declared.Kind == AbilityOpKind::Commit;
     }
 
-    const DataFieldSchema& Unwrapped(const DataFieldSchema& field)
-    {
-        return field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
-    }
-
     bool Fits(Shape shape, const DataFieldSchema& expected)
     {
-        const DataFieldSchema& field = Unwrapped(expected);
+        const DataFieldSchema& field = UnwrapDataField(expected);
         switch (field.Kind)
         {
         case DataFieldKind::Bool: return shape == Shape::Bool;
@@ -153,11 +149,11 @@ namespace
             Out.CancelTags = Tags(Declared.CancelTags, "$.data.cancel_tags");
             Costs();
             for (const AbilityConditionDecl& condition : Declared.Activation)
-                Out.Activation.push_back(Condition(condition, nullptr));
+                Out.Activation.push_back(Condition(condition));
             for (const AbilityConditionDecl& condition : Declared.Continuation)
-                Out.Continuation.push_back(Condition(condition, nullptr));
+                Out.Continuation.push_back(Condition(condition));
             for (const AbilityConditionDecl& condition : Declared.CancelOn)
-                Out.CancelOn.push_back(Condition(condition, nullptr));
+                Out.CancelOn.push_back(Condition(condition));
             Phases();
         }
 
@@ -362,21 +358,71 @@ namespace
             return std::nullopt;
         }
 
-        // A value for a field of `expected`'s kind; a constant compiles against it.
-        bool Value(const AbilityValueDecl& declared, const DataFieldSchema& expected, std::string_view key,
-                   const std::string& path, AbilityValue& out)
+        // The kind of field a value that is not a constant would fill; none for a whole hit or a list.
+        std::optional<DataFieldSchema> FieldOf(const AbilityValueDecl& value) const
         {
-            out.Source = declared.Source;
-            out.Port = declared.Port;
-            out.Field = declared.Field;
-            out.As = Unwrapped(expected).Kind;
-            if (declared.Source == AbilityValueSource::Local)
-                if (const auto found = LocalIndex.find(declared.Local); found != LocalIndex.end())
-                    out.Local = found->second;
-            if (declared.Source == AbilityValueSource::Parameter)
+            const std::optional<Shape> shape = ShapeOf(value);
+            if (!shape)
+                return std::nullopt;
+            DataFieldSchema field;
+            switch (*shape)
+            {
+            case Shape::Bool: field.Kind = DataFieldKind::Bool; break;
+            case Shape::Number: field.Kind = DataFieldKind::Float; break;
+            case Shape::Vector: field.Kind = DataFieldKind::Vector; break;
+            case Shape::Entity: field.Kind = DataFieldKind::Entity; break;
+            case Shape::Text: field.Kind = DataFieldKind::String; break;
+            case Shape::Tag: field.Kind = DataFieldKind::GameplayTag; break;
+            case Shape::Hit:
+            case Shape::Entities: return std::nullopt;
+            }
+            return field;
+        }
+
+        std::uint16_t Input(const AbilityInput& input)
+        {
+            auto found = std::ranges::find(Out.Inputs, input);
+            if (found == Out.Inputs.end())
+            {
+                Out.Inputs.push_back(input);
+                found = Out.Inputs.end() - 1;
+            }
+            return static_cast<std::uint16_t>(found - Out.Inputs.begin());
+        }
+
+        std::uint8_t LocalSlot(const std::string& key) const
+        {
+            const auto found = LocalIndex.find(key);
+            return found != LocalIndex.end() ? found->second : kAbilityNoLocal;
+        }
+
+        AbilityInput InputFor(const AbilityValueDecl& declared, DataFieldKind as) const
+        {
+            AbilityInput input;
+            input.As = as;
+            switch (declared.Source)
+            {
+            case AbilityValueSource::Port: input.Port = declared.Port; break;
+            case AbilityValueSource::Local:
+                input.Kind = AbilityInputKind::Local;
+                input.Local = LocalSlot(declared.Local);
+                input.Field = declared.Field;
+                break;
+            case AbilityValueSource::Parameter:
+                input.Kind = AbilityInputKind::Parameter;
                 if (const auto found = std::ranges::find(Declared.Parameters, declared.Parameter, &AuthoredParameter::Key);
                     found != Declared.Parameters.end())
-                    out.Parameter = static_cast<std::uint8_t>(found - Declared.Parameters.begin());
+                    input.Parameter = static_cast<std::uint8_t>(found - Declared.Parameters.begin());
+                break;
+            case AbilityValueSource::Constant: break;
+            }
+            return input;
+        }
+
+        // A value for a field of `expected`'s kind; a constant compiles against it.
+        bool Value(const AbilityValueDecl& declared, const DataFieldSchema& expected, std::string_view key,
+                   const std::string& path, CompiledAuthoredValue& out)
+        {
             if (declared.Source == AbilityValueSource::Constant)
             {
                 std::vector<std::string> errors;
@@ -389,6 +435,7 @@ namespace
                 }
                 return true;
             }
+            out = CompiledInputValue(Input(InputFor(declared, UnwrapDataField(expected).Kind)));
             const std::optional<Shape> shape = ShapeOf(declared);
             if (!shape || !Fits(*shape, expected))
             {
@@ -410,9 +457,10 @@ namespace
                 || (op.When->Kind == AbilityConditionKind::All && std::ranges::any_of(op.When->Children, matches));
         }
 
-        std::vector<AbilityValue> OperationArguments(std::string_view operation, const DataFieldSchema& declaredArguments,
-                                                     const std::vector<AbilityArgumentDecl>& arguments,
-                                                     std::string_view key, const std::string& path)
+        std::vector<CompiledAuthoredValue> OperationArguments(std::string_view operation,
+                                                              const DataFieldSchema& declaredArguments,
+                                                              const std::vector<AbilityArgumentDecl>& arguments,
+                                                              std::string_view key, const std::string& path)
         {
             std::vector<std::string_view> names;
             for (const AbilityArgumentDecl& argument : arguments)
@@ -422,11 +470,11 @@ namespace
             for (const std::string_view name : undeclared)
                 Error("schema", key, path + ".arguments." + std::string(name),
                       std::format("'{}' takes no argument '{}'", operation, name));
-            std::vector<AbilityValue> values;
+            std::vector<CompiledAuthoredValue> values;
             for (const AuthoredArgumentSlot& slot : slots)
             {
                 const DataFieldSchema& field = *slot.Field;
-                AbilityValue value;
+                CompiledAuthoredValue value;
                 std::vector<std::string> errors;
                 if (slot.Given)
                     (void)Value(arguments[*slot.Given].Value, field, key, path + ".arguments." + field.Key, value);
@@ -438,101 +486,176 @@ namespace
             return values;
         }
 
-        const AuthoredQueryDefinition* FindQuery(const std::string& name, std::string_view key, const std::string& path,
-                                                 AuthoredQueryHandle& handle)
+        // A question with its arguments; null, reported, when there is no such query.
+        const AuthoredQueryDefinition* Asked(const std::string& name, const std::vector<AbilityArgumentDecl>& arguments,
+                                             std::string_view key, const std::string& path, CompiledAuthoredValue& out)
         {
-            handle = Env.Queries != nullptr ? Env.Queries->Resolve(name) : AuthoredQueryHandle{};
-            const AuthoredQueryDefinition* query = handle.Slot.IsValid() ? Env.Queries->Get(handle.Slot) : nullptr;
+            out.Source = AuthoredValueSource::Query;
+            out.Query = Env.Queries != nullptr ? Env.Queries->Resolve(name) : AuthoredQueryHandle{};
+            const AuthoredQueryDefinition* query = out.Query.Slot.IsValid() ? Env.Queries->Get(out.Query.Slot) : nullptr;
             if (query == nullptr)
                 Error("query_unknown", key, path, std::format("no query '{}'", name));
+            else
+                out.Arguments = OperationArguments(query->Name, query->Arguments, arguments, key, path);
             return query;
         }
 
-        std::uint16_t Condition(const AbilityConditionDecl& declared, const AbilityOpDecl* op)
+        // Holds when the comparison does, of what `subject` reads.
+        void CompareWith(const AbilityConditionDecl& declared, CompiledAuthoredValue subject, const DataFieldSchema& field,
+                         CompiledAuthoredCondition& out)
         {
-            AbilityCondition condition;
+            out.Subject = std::move(subject);
+            const AuthoredCompare compare = declared.Compare.value_or(AuthoredCompare::Equals);
+            const DataFieldSchema with = AuthoredComparandOf(field);
+            if (const std::string_view refusal = AuthoredComparisonRefusal(field, compare, with); !refusal.empty())
+            {
+                Error("schema", declared.Key, declared.Path, std::string(refusal));
+                return;
+            }
+            CompiledAuthoredComparison& comparison = out.Comparisons.emplace_back();
+            comparison.Compare = compare;
+            (void)Value(declared.Value, with, declared.Key, declared.Path, comparison.With);
+        }
+
+        // Holds when the yes-or-no `subject` reads is `expected`.
+        static void IsTrue(CompiledAuthoredValue subject, bool expected, CompiledAuthoredCondition& out)
+        {
+            out.Subject = std::move(subject);
+            out.Comparisons.emplace_back().With.Constant = AuthoredValue::Bool(expected);
+        }
+
+        CompiledAuthoredValue Reads(const AbilityInput& input) { return CompiledInputValue(Input(input)); }
+
+        std::vector<CompiledAuthoredValue> TagParameters(const std::vector<std::string>& names)
+        {
+            std::vector<CompiledAuthoredValue> tags;
+            for (const std::uint8_t parameter : ParameterIndices(names))
+                tags.push_back(Reads({ .Kind = AbilityInputKind::Parameter, .Parameter = parameter }));
+            return tags;
+        }
+
+        void TagsCondition(const AbilityConditionDecl& declared, CompiledAuthoredCondition& out)
+        {
+            out.Kind = AuthoredConditionKind::Entity;
+            out.Subject = Reads({ .Port = AbilityPort::Actor, .As = DataFieldKind::Entity });
+            out.Tags = TagQuery(declared.Tags, declared.Key, declared.Path);
+            out.HasTags = true;
+            out.Carries = TagParameters(declared.ParameterAll);
+            out.Lacks = TagParameters(declared.ParameterNone);
+        }
+
+        void AttributeCondition(const AbilityConditionDecl& declared, CompiledAuthoredCondition& out)
+        {
+            const AttributeId attribute = Env.Attributes != nullptr ? Env.Attributes->FindAttribute(declared.Name)
+                                                                    : AttributeId{};
+            if (!attribute.IsValid())
+                Error("attribute_unknown", declared.Key, declared.Path, std::format("no attribute '{}'", declared.Name));
+            CompareWith(declared, Reads({ .Kind = AbilityInputKind::Attribute, .Attribute = attribute }),
+                        FieldFor(AbilityLocalType::Float), out);
+        }
+
+        void EntityCondition(const AbilityConditionDecl& declared, CompiledAuthoredCondition& out)
+        {
+            out.Kind = AuthoredConditionKind::Entity;
+            const bool entity = Value(declared.Subject, FieldFor(AbilityLocalType::Entity), declared.Key, declared.Path,
+                                      out.Subject);
+            if (entity && declared.Subject.Source == AbilityValueSource::Local)
+                out.Subject = LocalIfSet(declared.Subject, DataFieldKind::Entity);
+            for (const std::string& identity : declared.Components)
+            {
+                const ComponentId component = Env.Components != nullptr
+                    ? Env.Components->GetComponentIdByType(MakeComponentTypeId(identity))
+                    : InvalidComponentId;
+                if (component == InvalidComponentId)
+                    Error("component_unknown", declared.Key, declared.Path,
+                          std::format("no component '{}' is registered", identity));
+                else
+                    out.Components.push_back(component);
+            }
+            out.HasTags = !declared.Tags.Empty();
+            if (out.HasTags)
+                out.Tags = TagQuery(declared.Tags, declared.Key, declared.Path);
+        }
+
+        void QueryCondition(const AbilityConditionDecl& declared, CompiledAuthoredCondition& out)
+        {
+            CompiledAuthoredValue asked;
+            const AuthoredQueryDefinition* query = Asked(declared.Name, declared.Arguments, declared.Key, declared.Path, asked);
+            if (query == nullptr)
+                return;
+            if (declared.Compare)
+                CompareWith(declared, std::move(asked), query->Result, out);
+            else if (query->Result.Kind == DataFieldKind::Bool)
+                IsTrue(std::move(asked), true, out);
+            else
+                Error("schema", declared.Key, declared.Path,
+                      std::format("'{}' answers no yes-or-no, so it is a condition only when compared", declared.Name));
+        }
+
+        void CompareCondition(const AbilityConditionDecl& declared, CompiledAuthoredCondition& out)
+        {
+            const std::optional<DataFieldSchema> field = FieldOf(declared.Subject);
+            if (!field)
+            {
+                Error("local_type", declared.Key, declared.Path, "'of' is not a value that can be compared");
+                return;
+            }
+            CompareWith(declared,
+                        declared.Subject.Source == AbilityValueSource::Local
+                            ? LocalIfSet(declared.Subject, field->Kind)
+                            : Reads(InputFor(declared.Subject, field->Kind)),
+                        *field, out);
+        }
+
+        // A local a condition asks about: unset, it is nothing rather than zero.
+        CompiledAuthoredValue LocalIfSet(const AbilityValueDecl& local, DataFieldKind as)
+        {
+            AbilityInput input = InputFor(local, as);
+            input.Kind = AbilityInputKind::LocalIfSet;
+            return Reads(input);
+        }
+
+        CompiledAuthoredValue AskedOfLocal(AbilityInputKind kind, const AbilityValueDecl& local)
+        {
+            return Reads({ .Kind = kind, .Local = LocalSlot(local.Local) });
+        }
+
+        std::uint16_t Condition(const AbilityConditionDecl& declared)
+        {
+            const DataFieldSchema number = FieldFor(AbilityLocalType::Float);
+            CompiledAuthoredCondition condition;
             condition.Key = declared.Key;
-            condition.Kind = declared.Kind;
-            condition.Compare = declared.Compare;
-            condition.Held = declared.Held;
-            DataFieldSchema number;
-            number.Kind = DataFieldKind::Float;
             switch (declared.Kind)
             {
-            case AbilityConditionKind::Tags:
-                condition.Tags = TagQuery(declared.Tags, declared.Key, declared.Path);
-                condition.HasTags = true;
-                condition.ParameterAll = ParameterIndices(declared.ParameterAll);
-                condition.ParameterNone = ParameterIndices(declared.ParameterNone);
-                break;
-            case AbilityConditionKind::Attribute:
-                condition.Attribute = Env.Attributes != nullptr ? Env.Attributes->FindAttribute(declared.Name)
-                                                                : AttributeId{};
-                if (!condition.Attribute.IsValid())
-                    Error("attribute_unknown", declared.Key, declared.Path,
-                          std::format("no attribute '{}'", declared.Name));
-                (void)Value(declared.Value, number, declared.Key, declared.Path, condition.Value);
-                break;
+            case AbilityConditionKind::Tags: TagsCondition(declared, condition); break;
+            case AbilityConditionKind::Attribute: AttributeCondition(declared, condition); break;
             case AbilityConditionKind::Local:
+                CompareWith(declared, LocalIfSet(declared.Subject, number.Kind), number, condition);
+                break;
             case AbilityConditionKind::PhaseTicks:
+                CompareWith(declared, Reads({ .Port = AbilityPort::PhaseTicks }), number, condition);
+                break;
             case AbilityConditionKind::Pulse:
-                (void)Value(declared.Value, number, declared.Key, declared.Path, condition.Value);
-                if (declared.Kind == AbilityConditionKind::Local)
-                {
-                    condition.Subject.Source = AbilityValueSource::Local;
-                    if (const auto found = LocalIndex.find(declared.Subject.Local); found != LocalIndex.end())
-                        condition.Subject.Local = found->second;
-                }
+                CompareWith(declared, Reads({ .Port = AbilityPort::Pulse }), number, condition);
                 break;
             case AbilityConditionKind::Hit:
+                IsTrue(AskedOfLocal(AbilityInputKind::Struck, declared.Subject), true, condition);
+                break;
             case AbilityConditionKind::TargetLost:
-                condition.Subject.Source = AbilityValueSource::Local;
-                if (const auto found = LocalIndex.find(declared.Subject.Local); found != LocalIndex.end())
-                    condition.Subject.Local = found->second;
-                break;
-            case AbilityConditionKind::Entity:
-            {
-                DataFieldSchema entity;
-                entity.Kind = DataFieldKind::Entity;
-                (void)Value(declared.Subject, entity, declared.Key, declared.Path, condition.Subject);
-                for (const std::string& identity : declared.Components)
-                {
-                    const ComponentId component = Env.Components != nullptr
-                        ? Env.Components->GetComponentIdByType(MakeComponentTypeId(identity))
-                        : InvalidComponentId;
-                    if (component == InvalidComponentId)
-                        Error("component_unknown", declared.Key, declared.Path,
-                              std::format("no component '{}' is registered", identity));
-                    else
-                        condition.Components.push_back(component);
-                }
-                if (!declared.Tags.Empty())
-                {
-                    condition.Tags = TagQuery(declared.Tags, declared.Key, declared.Path);
-                    condition.HasTags = true;
-                }
-                break;
-            }
-            case AbilityConditionKind::Query:
-                if (const AuthoredQueryDefinition* query = FindQuery(declared.Name, declared.Key, declared.Path,
-                                                                     condition.Query))
-                {
-                    if (query->Result.Kind != DataFieldKind::Bool)
-                        Error("schema", declared.Key, declared.Path,
-                              std::format("'{}' answers no yes-or-no, so it is not a condition", declared.Name));
-                    condition.Arguments =
-                        OperationArguments(query->Name, query->Arguments, declared.Arguments, declared.Key, declared.Path);
-                }
+                IsTrue(AskedOfLocal(AbilityInputKind::TargetLost, declared.Subject), true, condition);
                 break;
             case AbilityConditionKind::Input:
+                IsTrue(Reads({ .Kind = AbilityInputKind::TriggerHeld }), declared.Held, condition);
                 break;
-            case AbilityConditionKind::All:
-            case AbilityConditionKind::Any:
-            case AbilityConditionKind::Not:
-                for (const AbilityConditionDecl& child : declared.Children)
-                    condition.Children.push_back(Condition(child, op));
-                break;
+            case AbilityConditionKind::Entity: EntityCondition(declared, condition); break;
+            case AbilityConditionKind::Query: QueryCondition(declared, condition); break;
+            case AbilityConditionKind::Compare: CompareCondition(declared, condition); break;
+            case AbilityConditionKind::All: condition.Kind = AuthoredConditionKind::All; break;
+            case AbilityConditionKind::Any: condition.Kind = AuthoredConditionKind::Any; break;
+            case AbilityConditionKind::Not: condition.Kind = AuthoredConditionKind::Not; break;
             }
+            for (const AbilityConditionDecl& child : declared.Children)
+                condition.Children.push_back(Condition(child));
             Out.Conditions.push_back(std::move(condition));
             return static_cast<std::uint16_t>(Out.Conditions.size() - 1);
         }
@@ -558,19 +681,10 @@ namespace
             desc.VerbName = declared.Operation;
             for (const AbilityArgumentDecl& argument : declared.Arguments)
             {
-                VerbBindingArgument bound;
                 if (argument.Value.Source == AbilityValueSource::Constant)
-                {
-                    bound = argument.Value.Constant;
-                }
+                    desc.Give(argument.Name, argument.Value.Constant);
                 else
-                {
-                    bound.Source = VerbArgumentSource::Input;
-                    bound.Text = argument.Name;
-                    desc.Inputs.push_back(argument.Name);
-                }
-                bound.Key = argument.Name;
-                desc.Arguments.push_back(std::move(bound));
+                    desc.TakeAsInput(argument.Name);
             }
             std::vector<std::string> errors;
             if (!CompileVerbBinding(desc, Env.Verbs, op.Binding, errors))
@@ -583,15 +697,15 @@ namespace
             for (const VerbCompiledInput& input : op.Binding.Inputs)
             {
                 const auto argument = std::ranges::find(declared.Arguments, input.Name, &AbilityArgumentDecl::Name);
-                AbilityValue value;
+                CompiledAuthoredValue value;
                 for (const VerbInputDestination& destination : input.Destinations)
                 {
                     const std::string path = declared.Path + ".arguments." + input.Name;
                     (void)Value(argument->Value, destination.Expected, declared.Key, path, value);
-                    const std::string& identity = Unwrapped(destination.Expected).Reference.ComponentIdentity;
+                    const std::string& identity = UnwrapDataField(destination.Expected).Reference.ComponentIdentity;
                     const bool fromLocal = argument->Value.Source == AbilityValueSource::Local
                         || argument->Value.Port == AbilityPort::Target || argument->Value.Port == AbilityPort::Source;
-                    if (!identity.empty() && fromLocal && Unwrapped(destination.Expected).Kind == DataFieldKind::Entity
+                    if (!identity.empty() && fromLocal && UnwrapDataField(destination.Expected).Kind == DataFieldKind::Entity
                         && !Guarded(declared, argument->Value, identity))
                         Error("unguarded_recipient", declared.Key, path,
                               std::format("'{}' must have {}; add an 'entity' guard on it with has: [\"{}\"]",
@@ -608,7 +722,7 @@ namespace
             op.Kind = declared.Kind;
             op.ForActivation = declared.ForActivation;
             if (declared.When)
-                op.When = Condition(*declared.When, &declared);
+                op.When = Condition(*declared.When);
             if (!declared.Targets.empty())
                 if (const auto found = LocalIndex.find(declared.Targets); found != LocalIndex.end())
                     op.Targets = found->second;
@@ -623,11 +737,9 @@ namespace
                 BindOperation(declared, op);
                 break;
             case AbilityOpKind::Query:
-                if (const AuthoredQueryDefinition* query = FindQuery(declared.Operation, declared.Key, declared.Path,
-                                                                     op.Query))
+                if (const AuthoredQueryDefinition* query = Asked(declared.Operation, declared.Arguments, declared.Key,
+                                                                 declared.Path, op.From))
                 {
-                    op.Arguments =
-                        OperationArguments(query->Name, query->Arguments, declared.Arguments, declared.Key, declared.Path);
                     const std::optional<AbilityLocalType> answer = LocalTypeFor(query->Result, &op.HitFields);
                     const AbilityLocalType* into = LocalType(declared.Local);
                     const auto numeric = [](AbilityLocalType type) {
@@ -651,17 +763,10 @@ namespace
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);
                 if (declared.At)
                 {
-                    AbilityValue at;
-                    at.Source = declared.At->Source;
-                    at.Port = declared.At->Port;
-                    at.Field = declared.At->Field;
-                    at.As = DataFieldKind::Vector;
-                    if (const auto found = LocalIndex.find(declared.At->Local); found != LocalIndex.end())
-                        at.Local = found->second;
+                    op.At = Reads(InputFor(*declared.At, DataFieldKind::Vector));
                     const std::optional<Shape> shape = ShapeOf(*declared.At);
                     if (!shape || (*shape != Shape::Vector && *shape != Shape::Hit))
                         Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
-                    op.At = std::move(at);
                 }
                 break;
             }
@@ -714,7 +819,7 @@ namespace
                     if (const GameplayTagId cue = Tag(present.Cue, present.Key, declared.Path); cue.IsValid())
                         phase.Present.push_back(cue);
                 for (const AbilityConditionDecl& condition : declared.Continue)
-                    phase.Continue.push_back(Condition(condition, nullptr));
+                    phase.Continue.push_back(Condition(condition));
                 for (const AbilityTransitionDecl& declaredTransition : declared.Then)
                 {
                     AbilityTransition transition;
@@ -722,7 +827,7 @@ namespace
                     transition.Trigger = declaredTransition.Trigger;
                     transition.Ticks = declaredTransition.Ticks;
                     if (declaredTransition.When)
-                        transition.When = Condition(*declaredTransition.When, nullptr);
+                        transition.When = Condition(*declaredTransition.When);
                     if (const auto to = index.find(declaredTransition.To); to != index.end())
                         transition.To = to->second;
                     if (transition.Trigger == AbilityTransitionTrigger::Complete && !HoldsCompleting(phase))

@@ -204,6 +204,29 @@ struct Pair : Room
 };
 } // namespace
 
+TEST(CharactersMeet, OneWhoseChannelsChangeIsWalkedThroughFromThenOn)
+{
+    Room room;
+    Walker stands(room.World, Vec3d(0.0f, kMiddle, 0.0f), 1);
+    Walker walks(room.World, Vec3d(-2.0f, kMiddle, 0.0f), 2);
+    const auto walkForASecond = [&] {
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            room.World.Step(kDt);
+            stands.Move(Vec3d::Zero());
+            walks.Move(Vec3d(4.0f, 0.0f, 0.0f));
+        }
+    };
+    walkForASecond();
+    EXPECT_LT(walks.At().X, -kApart + 0.05f);
+    room.World.SetCollisionFilter(stands.Mover.Body(),
+                                  { .Is = kCharacterCollision.Is,
+                                    .Meets = kCharacterCollision.Meets & ~CollisionChannels::Character });
+    walkForASecond();
+    EXPECT_GT(walks.At().X, kApart);
+    EXPECT_NEAR(stands.At().Y, kMiddle, 0.03f) << "the ground still holds it";
+}
+
 TEST(CharactersMeet, OneStandsOnAnothersHead)
 {
     for (const bool topFirst : { true, false })

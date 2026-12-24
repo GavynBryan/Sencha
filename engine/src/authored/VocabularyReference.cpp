@@ -121,8 +121,7 @@ namespace
     {
         const bool hasDefault = !std::holds_alternative<std::monostate>(field.Default);
         const bool optional = field.Kind == DataFieldKind::Optional || (!field.Required && !hasDefault);
-        const DataFieldSchema& value =
-            field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
+        const DataFieldSchema& value = UnwrapDataField(field);
         std::string text = std::format("{}{}: {}", field.Key, optional ? "?" : "", TypeText(field));
         if (hasDefault)
             text += " = " + DefaultText(field.Default);

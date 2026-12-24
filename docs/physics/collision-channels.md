@@ -24,13 +24,15 @@ There are 32, one bit each. Bits 0 to 7 are the engine's and 8 to 31, 24 of them
 
 ## Profiles
 
-A profile is a named filter. The engine has three, which a body that names none takes:
+A profile is a named filter. The engine has five. A body that names none takes one of the first three:
 
 | Profile | Meets | Taken by |
 |---|---|---|
 | World | all but World | a collider that does not move, a sensor included |
 | Prop | all | a collider with a kinematic or dynamic `RigidBody` |
 | Character | all | a `CharacterController` |
+| Shot | all | an authored query that asks as a shot (`kShotQuery`) |
+| Sight | all | an authored query that asks as an eye (`kSightQuery`) |
 
 "All" here is the engine's five channels and every channel a game adds, so a game's own
 profiles decide alone what its channels meet.
@@ -91,29 +93,41 @@ declare`.
 - **Queries** default to `kAnyQuery`, on and meeting every channel: it strikes anything that
   meets anything. `kShotQuery` and `kSightQuery` are on one channel and meet all, so the body
   alone decides. `IncludeTriggers`, `IncludeCharacters` and the static source apply as well.
-  A query given no `PhysicsQueryFilter` strikes every body. The authored queries
-  (`physics.trace`, `physics.overlap`, `physics.clear_path`) take no channel yet
-  (`docs/deferred.md`, "Authored physics queries on a channel").
+  A query given no `PhysicsQueryFilter` strikes every body.
+- **Authored queries** (`physics.trace`, `physics.overlap`, `physics.clear_path`) take a `profile` by
+  name, one of the engine's or the content's, and ask as `kAnyQuery` without it. A name nobody declared
+  answers `InvalidArguments`. `physics.clear_path` leaves characters out whatever it asks as.
 - **A sensor** senses what it meets and what meets it. To choose by gameplay tag instead, give it a
   `SensorFilter` (`docs/physics/sensor-overlaps.md`).
 - **The static source** (`docs/physics/rigid-bodies.md`, "Static collision") is a separate
   choice: which static geometry, not which channels.
-- **When.** A body's filter is fixed when it is built, like its shape
-  (`docs/deferred.md`, "Runtime collider configuration reconciliation").
+- **A body made of parts** (`docs/physics/rigid-bodies.md`, "A body made of parts") is on Character and
+  meets Shot alone unless told otherwise (`kShotTargetCollision`), so shots strike it and sight does not.
+- **When.** `PhysicsWorld::SetCollisionFilter` changes a body's filter while it lives, for the next step
+  or query on. It wakes the body and what may rest on it, so a crate asleep on a floor that stops meeting
+  props falls. A body the step does not collide, a character's capsule or one made of parts, wakes
+  nothing. Setting what it already has does nothing. An image through a link takes the change at once.
+- **A character** is its body's filter: `SetCollisionFilter` on `CharacterMover::Body` changes what
+  strikes it, what stops it and what senses it together. A mover made again, as when its zone comes back,
+  has the filter of `CharacterController.Profile`.
+- **Editing the component** changes nothing on a body already made (`docs/deferred.md`, "Runtime
+  collider configuration reconciliation").
 
 Every default profile meets Shot and Sight, so naming those channels changed nothing.
 
 ## How the step decides
 
 Object layers stay the coarse first test (`LayersPair`, `PhysicsLayers.h`): static never
-meets static, and in the step the body a character carries meets nothing. Other characters meet it as they move. Channels narrow what layers pair
-and never add to it.
+meets static, and in the step a character's capsule meets nothing. Other characters meet it as they
+move. Channels narrow what layers pair and never add to it.
 
 A body's two masks are the two ids of its Jolt `CollisionGroup`, which every body has.
 The rule is asked by a pair filter, which a body has only while it has something to say
 (`docs/physics/rigid-bodies.md`, "Pairs that pass through each other"), and masks other than
-its motion's default are something to say. One filter is enough to ask for both bodies. Two
-bodies without one are not asked and collide as their layers pair, which is right only
+its motion's default are something to say. A character's capsule and a body made of parts never have one for their channels, as the
+step asks nothing of them. Back on the default it drops the filter, unless it has
+another reason for one; `PhysicsWorld::PairFilterCount` says how many have one. One filter is
+enough to ask for both bodies. Two bodies without one are not asked and collide as their layers pair, which is right only
 because the defaults meet wherever layers pair. `PhysicsLayers.h` asserts that at compile
 time against the live table, and `CollisionChannelTable` against the table as it stood
 before channels.

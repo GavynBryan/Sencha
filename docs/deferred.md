@@ -80,16 +80,16 @@ do the work and delete the entry.
   body near an aperture that does not meet Character, such as a clip for props or shots
   (physics overhaul Stage 3). Pass the character's filter into the query then.
 
-## Authored physics queries on a channel
+## Channels of the static collision around a link
 
-- **What:** `physics.trace`, `physics.overlap` and `physics.clear_path` ask on every
-  channel. An ability cannot say that its trace is a shot.
-- **Where:** `Filter` in `engine/src/physics/PhysicsAuthoredQueries.cpp`.
-- **Impact:** none while every body meets Shot. An authored trace would strike a body that
-  native shots pass.
-- **Trigger:** the first body that does not meet Shot in a game whose abilities trace, such
-  as a clip for characters (physics overhaul Stage 3). Give the queries a collision
-  profile argument.
+- **What:** the triangles of a link's local collision sets keep whose they are and what they are made of, but
+  not the channels of the body they came from. A set is on World and meets all but World. A prop that a wall lets
+  through is stopped by that wall while the prop is at a link beside it.
+- **Where:** `PhysicsWorld::CollectStaticTriangles` and `LocalCollisionSets::MakeSet`.
+- **Why not now:** a set is one body and channels are a body's, so a side needs a set for each filter
+  among its walls, and a crossing body has to name several.
+- **Trigger:** a wall within a link's reach whose collision profile is not World's, such as a barrier for characters
+  alone, or one that `SetCollisionFilter` switches while the game runs.
 
 ## Runtime collider configuration reconciliation
 
@@ -98,7 +98,10 @@ do the work and delete the entry.
   body, and `CharacterMoverPool` captures `CharacterController.Profile` with the
   mover. Value edits do not recreate or update either, even if a structural
   change causes another reconciliation pass. Only kinematic pose and dynamic
-  gravity scale have live push contracts today. The entity's scale is read
+  gravity scale have live push contracts today. For the profile the
+  physics half is done: `PhysicsWorld::SetCollisionFilter` changes a body's, a
+  character's included, and wakes what must move. What is left is a binding that
+  notices an edited `Profile` and calls it. The entity's scale is read
   into the shape (`ScaledCollisionShape`) at the same moment, so a resident
   entity rescaled at runtime keeps the body it was built with, and a
   `RigidBody` added to an entity whose static body already exists leaves it
@@ -3340,16 +3343,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
-
-## Testing a choice in a response's condition
-
-- **What:** an event's payload can carry a choice, as `carry.ended`'s `reason` does, and a response can
-  pass it to a command. No condition can test it, so a binding answers every reason alike.
-- **Where:** the condition kinds of `engine/src/logic/ResponseSet.cpp`; `docs/gameplay/responses.md`.
-- **Impact:** a prop cannot play one sound when it is wrenched away and another when a portal parts it
-  from its carrier, unless a verb of the game's makes the choice.
-- **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
-  that compares a choice port with one of its choices.
 
 ## Friction of a brush
 

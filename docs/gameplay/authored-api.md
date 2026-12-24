@@ -172,6 +172,9 @@ Some types go one way only:
   the argument as invalid, and nothing is reserved. A search that should find
   nothing for an undeclared definition takes `AuthoredDataRef` instead
   (`inventory.count`, `.entry`, `.total`).
+- **A registered name.** An id whose vocabulary registers names in the World, such as
+  `CollisionProfileId`, is written as the name and found the same way (the physics
+  queries' `profile`).
 - **A tag query.** `GameplayTagQueryNames` is an argument written as a record of
   optional `all`, `any` and `none` lists of tag names, resolved where it runs
   (`effect.remove`'s `kinds`).
@@ -642,6 +645,8 @@ and observational. The implementation receives a `const` target.
   or a number that is not finite is `InvalidResult`: a defect in the provider,
   never blamed on the caller, and never passed through.
 - **Other outcomes.** `Unavailable` (the question does not apply here),
+  `NotYetKnown` (it applies, and what would answer it is not here yet: a
+  sensor that has not sampled, an entity still loading),
   `Unbound` (nothing answers, or what does was bound against an older
   contract) and `Stale` (the handle belongs to another catalog or an older
   contract). A condition never has to read `false` as "this entity has no
@@ -649,6 +654,44 @@ and observational. The implementation receives a `const` target.
 
 An implementation that throws propagates the exception to the caller and
 leaves the dispatcher usable.
+
+## Values and conditions
+
+Content that reads values, tests conditions and invokes verbs with them compiles
+to one form (`authored/AuthoredCondition.h`), and one type answers it:
+`AuthoredEvaluator` (`authored/AuthoredEvaluator.h`). Responses and abilities
+each keep their own JSON and their own compiler, and share everything after that.
+
+- **Values.** A constant, an input, or a query with arguments that are values
+  too. `Member` takes one member of a record, `Frame` turns a vector out of an
+  entity's frame, `Scale` multiplies a number or a vector.
+- **Inputs.** What a producer alone knows, offered by index through
+  `AuthoredInputs`: a response's ports and earlier results; an ability's ports,
+  parameters, locals, attributes and trigger. A new producer implements that one
+  function and gets every condition.
+- **Placed entities.** A constant that names a placed entity is whichever entity
+  carries the identity at the moment it is read.
+- **Conditions.** A comparison of a value with others, an entity by its
+  components and tags, a tag by a tag query, and all, any and not of those. They
+  stand in one table and name each other by index.
+- **Comparing.** Numbers compare as doubles, in any of six ways. True or false,
+  text, a choice, a tag and an entity are only equal or not. A compiler refuses
+  any other pair (`AuthoredComparisonRefusal`).
+
+A condition answers yes, no or not known.
+
+| What is read | The condition | `not` of it |
+|---|---|---|
+| A value the comparison fits | yes | no |
+| Nothing: a query that is `Unavailable`, a local that is unset | no | yes |
+| Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, a query asked of a placed entity that is not here | not known | not known |
+| A query that could not be asked: arguments it refuses, nobody to answer it, an answer it did not declare | not known | not known |
+| A condition its World could not resolve | not known | not known |
+
+Only yes passes. "All" is not known when no part is no and one is not known;
+"any", when no part is yes and one is not known. A placed entity that is not
+here is known to be none of those that are, so comparing with it is a plain no
+for `equals` and yes for `not_equals`.
 
 ## Events
 

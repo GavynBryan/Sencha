@@ -1,11 +1,9 @@
 #pragma once
 
 #include "properties/PropertyNode.h"
+#include "vocabulary/VerbSequenceVocabulary.h"
 
-#include <authored/AuthoredQueryRegistry.h>
-#include <authored/VerbRegistry.h>
 #include <core/json/JsonValue.h>
-#include <logic/VerbSequence.h>
 
 #include <optional>
 #include <span>
@@ -16,16 +14,6 @@
 // An authored verb sequence as properties laid out from the vocabulary, and the
 // new sequence each edit makes. Pure over JSON, so any holder of a sequence
 // edits it alike; keys are listed in docs/gameplay/responses.md, "Inspector keys".
-struct VerbSequenceVocabulary
-{
-    const VerbRegistry* Verbs = nullptr;
-    const AuthoredQueryRegistry* Queries = nullptr;
-    std::span<const SequencePort> Ports;
-    // The entity port a new command or condition starts aimed at -- whoever
-    // caused the occurrence; empty for the first entity port.
-    std::string_view StartingPort;
-};
-
 [[nodiscard]] std::vector<PropertyNode> VerbSequenceRows(const JsonValue& sequence,
                                                          const VerbSequenceVocabulary& vocabulary,
                                                          std::span<const std::string> problems);

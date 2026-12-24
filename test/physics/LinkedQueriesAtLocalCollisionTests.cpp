@@ -99,6 +99,7 @@ TEST(LinkedQueriesAtLocalCollision, ARayIntoAFlushWallsApertureStrikesTheFarSide
     EXPECT_NEAR(traced.Hit.Normal.X, 1.0f, 1e-3f);
     EXPECT_NEAR(traced.Hit.Distance, 5.0f + 1.5f, 1e-3f);
     EXPECT_FALSE(traced.Hit.Carried);
+    EXPECT_TRUE(traced.Hit.OnStaticBody) << "a set is as still as what it copies";
 }
 
 TEST(LinkedQueriesAtLocalCollision, AFarLegLeavesTheExitsReachForTheLevelsGeometry)

@@ -1,17 +1,14 @@
 #pragma once
 
+#include "AbilityActor.h"
+#include "AbilityInputs.h"
+
 #include <abilities/AbilityDefinition.h>
-#include <abilities/AbilityGrants.h>
-#include <abilities/AbilityActivations.h>
-#include <abilities/AbilityLocals.h>
 #include <abilities/AbilitySystem.h>
 #include <abilities/AbilityTrace.h>
-#include <abilities/ActiveAbilities.h>
+#include <authored/AuthoredEvaluator.h>
 #include <authored/AuthoredValue.h>
 #include <ecs/World.h>
-#include <gameplay_tags/GameplayTagContainer.h>
-#include <input/InputActionState.h>
-#include <time/ActorTime.h>
 #include <time/FrameClock.h>
 
 #include <abilities/AbilityCostProviders.h>
@@ -23,39 +20,9 @@
 #include <vector>
 
 class AbilityPredictionJournal;
-struct AbilityParameterValue;
 class AbilityRegistry;
 class AttributeRegistry;
 class GameplayTagRegistry;
-
-// One actor's components, fetched again at every use: an operation an ability
-// invokes may change the actor's archetype, and a pointer held across it would
-// dangle.
-struct AbilityActor
-{
-    World* Entities = nullptr;
-    EntityId Entity;
-    InputActionView Input;
-    InputActionSourceId Source = kLocalInputActionSource;
-    AbilityActivations* Activations = nullptr;
-    const AbilityGrantLists* GrantLists = nullptr;
-
-    [[nodiscard]] ActiveAbilities& Active() const { return *Entities->TryGet<ActiveAbilities>(Entity); }
-    [[nodiscard]] AbilityRecord& Record(std::size_t slot) const { return Activations->Record(Active(), slot); }
-    [[nodiscard]] AbilityRecordLocals& Locals(std::size_t slot) const { return Activations->Locals(Active(), slot); }
-    [[nodiscard]] const AbilityGrants* GrantRow() const
-    {
-        return static_cast<const World&>(*Entities).TryGet<AbilityGrants>(Entity);
-    }
-    [[nodiscard]] std::span<const AbilityGrant> Grants() const
-    {
-        const AbilityGrants* grants = GrantRow();
-        return grants != nullptr ? GrantLists->Read(grants->Entries) : std::span<const AbilityGrant>{};
-    }
-    [[nodiscard]] const AbilityGrant* Grant(AbilityGrantId id) const { return FindAbilityGrant(Grants(), id); }
-    [[nodiscard]] GameplayTagContainer* Tags() const { return Entities->TryGet<GameplayTagContainer>(Entity); }
-    [[nodiscard]] bool Alive() const { return Entities->IsAlive(Entity); }
-};
 
 // How many cues one op has logged at one target this tick: the next one's ordinal.
 struct AbilityCueEmission
@@ -77,8 +44,8 @@ struct AbilityCostBatch
 // What one pass reuses from the last, as a World resource.
 struct AbilityPassBuffers
 {
-    std::vector<AuthoredValue> Inputs;
-    AuthoredValue Answer;
+    AuthoredEvaluator Evaluator;
+    AuthoredValue Scratch;
     std::vector<EffectCostRow> EffectCosts;
     std::vector<AuthoredValue> CostArguments;
     std::vector<AbilityCostRow> CostRows;
@@ -145,29 +112,14 @@ public:
     void Trace(AbilityTraceRecord record);
 
 private:
-    // Conditions and values (AbilityConditions.cpp).
-    [[nodiscard]] bool Holds(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
+    // What an ability's values read for one record, or for a grant that has none yet.
+    [[nodiscard]] AbilityInputs InputsOf(const AbilityActor& actor, std::size_t slot,
+                                         const AbilityDefinition& definition) const;
+    [[nodiscard]] AuthoredReadContext Reading(const AbilityInputs& inputs) const;
+    [[nodiscard]] bool Passes(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                              std::uint16_t condition);
     [[nodiscard]] bool AllHold(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                                const std::vector<std::uint16_t>& conditions, std::uint16_t& failing);
-    void Evaluate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                  const AbilityValue& value, AuthoredValue& out);
-    [[nodiscard]] AuthoredValue ParameterValue(const AbilityActor& actor, std::size_t slot,
-                                               const AbilityDefinition& definition, const AbilityValue& value) const;
-    [[nodiscard]] static AuthoredValue LocalValue(const AbilityActor& actor, std::size_t slot,
-                                                  const AbilityDefinition& definition, const AbilityValue& value);
-    [[nodiscard]] double Number(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                                const AbilityValue& value);
-    [[nodiscard]] EntityId EntityOf(const AbilityActor& actor, std::size_t slot, const AbilityValue& value) const;
-    [[nodiscard]] const AbilityGrant* GrantOf(const AbilityActor& actor, std::size_t slot) const;
-    // What the grant entry gives `parameter`; null when there is no entry to read.
-    [[nodiscard]] const AbilityParameterValue* ParameterOf(const AbilityActor& actor, std::size_t slot,
-                                                           std::uint8_t parameter) const;
-    // The condition's own tags, then the tags its parameters name.
-    [[nodiscard]] bool TagsHold(const AbilityActor& actor, std::size_t slot, const AbilityCondition& condition) const;
-    [[nodiscard]] std::uint64_t PhaseTicks(const AbilityActor& actor, const AbilityRecord& record,
-                                           const AbilityDefinition& definition) const;
-    [[nodiscard]] std::uint64_t ClockOf(const AbilityActor& actor, AbilityTimeDomain domain) const;
 
     // Costs (AbilityCommit.cpp).
     [[nodiscard]] AbilityCommitResult CheckCosts(const AbilityActor& actor, std::size_t slot,
@@ -196,6 +148,10 @@ private:
                  std::uint16_t index);
     bool GoesOnAfterInvoke(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
                            std::uint16_t index);
+    VerbAnswer AcquireHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                           const AuthoredReadContext& reading, std::uint16_t index);
+    bool KeepsHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
+                   std::uint16_t index);
     void Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
     // Where a cue happened, as its `at` value says.
     struct CuePlace
@@ -212,7 +168,7 @@ private:
     [[nodiscard]] bool Predicts(const AbilityDefinition& definition, const AbilityOp& op) const;
     [[nodiscard]] LeaseOwner OwnerOf(const AbilityActor& actor, std::size_t slot, std::uint8_t op) const;
     void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, std::uint8_t local,
-               const AuthoredValue& answer, bool answered, const AbilityHitLayout& hit = {});
+               const AuthoredValue* answer, const AbilityHitLayout& hit = {});
     int ClaimSlot(const AbilityActor& actor);
     [[nodiscard]] std::uint8_t NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op,
                                               EntityId target);
@@ -229,13 +185,13 @@ private:
     AbilityTrace* History = nullptr;
     AbilityPredictionJournal* Journal = nullptr;
 
-    // The op being run with `targets`, and its current element.
+    // Both are what InputsOf hands on for a port to read. The element an op with `targets` is on:
     EntityId Target;
-    // Valid only while a grant is admitted, before it has a record.
+    // The grant being admitted, which has no record yet:
     AbilityGrant Admitting{};
     // Borrowed from the World's AbilityPassBuffers, so a warm pass allocates nothing.
-    std::vector<AuthoredValue>& Inputs;
-    AuthoredValue& Answer;
+    AuthoredEvaluator& Evaluator;
+    AuthoredValue& Scratch;
     std::vector<EffectCostRow>& EffectCosts;
     std::vector<AuthoredValue>& CostArguments;
     std::vector<AbilityCostRow>& CostRows;

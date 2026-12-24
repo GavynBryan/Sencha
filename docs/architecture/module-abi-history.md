@@ -4251,6 +4251,35 @@ did. No save, wire, scene or cooked format changes. The render capture's schema 
 
 ## v240
 
+**A body can be made of parts, and a shot names the one it struck.** `PhysicsWorld` gains `AddBodyOfParts` and
+`PlaceBodyOfParts` (`physics/BodyParts.h`), `SetCollisionFilter`, which changes what a living body meets, and
+`PairFilterCount`. A character moves and is sensed by its body's filter. `RaycastHit` and `ShapeSweepHit` gain `Region` and
+`OnStaticBody`. `IsLevelGeometry(world, entity)` is `StruckLevel(world, hit)`, asked of the body struck: one that moves is
+not the level whatever its entity carries.
+
+`physics.trace`, `physics.overlap` and `physics.clear_path` take an optional `profile`, `physics.trace` answers `region`, and
+the engine declares the profiles `Shot` and `Sight`, so content that declares either name with another filter is reported and
+keeps the engine's. `PhysicsQueryOperations::Trace`, `Overlap` and `ClearPath` take it last, with a default. An authored method
+may take any id whose vocabulary registers names. No save, wire, scene or cooked format changes.
+
+## v241
+
+**One evaluator reads every authored value and answers every condition.** `AuthoredEvaluator`
+(`authored/AuthoredEvaluator.h`) takes the place of what `VerbSequenceRunner` and `AbilityPass` each had.
+`CompiledSequenceValue`, `CompiledSequenceCondition`, `AbilityValue` and `AbilityCondition` are `CompiledAuthoredValue` and
+`CompiledAuthoredCondition`, `AbilityCompare` is `AuthoredCompare`, and `AbilityDefinition` gains `Inputs`, the list its
+values and conditions read by index. `AuthoredQueryStatus` gains `NotYetKnown`. `CompileAuthoredConstant` takes a placed
+entity. `UnwrappedField` and `AuthoredElementOf` are `UnwrapDataField`, in `core/metadata/DataSchema.h`, and
+`SequencePortFits` is `AuthoredFieldTakes` of a `SequencePortField`. A response's conditions gain `value` with a comparison,
+`all`, `any` and `not`, and an ability's gain `compare`. Content that reads means what it did, but for two things: `not` of
+a query that could not be asked no longer passes, and an ability's activation reads its actor's real `time.scale` and has no
+phase or pulse where it read zero. What does not read is reported as before and no longer lets more run: a condition was
+dropped and is now one that never passes, a binding with a member it does not have, or one that does not read, answers
+nothing, a `require` takes only its own members, and a command fails in its turn. No save, wire, scene or cooked format
+changes.
+
+## v242
+
 **What a link does to who goes through it is asked in one place.** `StancePast` (`movement/StancePastLink.h`) says which way is
 down for somebody past a link and where they look, and `RelocationThrough` (`zone/CrossingAdmission.h`) what the link does to
 whatever goes through it, its gravity included. The rule of a link that tilts who arrives is `LinkRule::ArrivesTilted`, with the others.

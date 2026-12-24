@@ -112,9 +112,6 @@ private:
 // Kind, range and enum choice. The one place values and schemas are related.
 [[nodiscard]] bool AuthoredValueSatisfiesField(const AuthoredValue& value, const DataFieldSchema& field);
 
-// The field a present value has to satisfy: what an optional wraps, or the field itself.
-[[nodiscard]] const DataFieldSchema& AuthoredElementOf(const DataFieldSchema& field);
-
 // Values indexed by their field's position in the declaring record.
 // Copying one over another keeps the storage it has, so a reused pack stops allocating once warmed.
 class AuthoredArguments
