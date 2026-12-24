@@ -123,6 +123,11 @@ struct RenderStats
     std::uint32_t ParticleMeshDrawCalls = 0;
     std::uint64_t ParticleMeshUploadBytes = 0;
 
+    // Marks play has left: pieces alive, whether seen or not, marks waiting to land, and marks refused this frame.
+    std::uint32_t DecalMarkPieces = 0;
+    std::uint32_t DecalMarksWaiting = 0;
+    std::uint32_t DecalMarksRefused = 0;
+
     // Linked views; what each counts is in docs/renderer/linked-views.md,
     // "Counters". Queue items and draw calls are totals over the views drawn.
     std::uint32_t LinkedViewsRequested = 0;
@@ -148,6 +153,11 @@ struct RenderStats
     std::uint32_t LinkedViewFallbackDraws = 0;
     // Particles in a linked view past what the main view left of the budget.
     std::uint32_t ParticlesDroppedFromLinkedViews = 0;
+
+    // Pictures of rooms: docs/renderer/reflections.md, "Counters".
+    std::uint32_t ReflectionVolumesWithoutCube = 0;
+    std::uint32_t ReflectionFacesDrawn = 0;
+    std::uint32_t ReflectionFacesPutOff = 0;
 
     // Lights carried through links, over every view: docs/renderer/linked-lights.md, "Counters".
     std::uint32_t LightImageCandidates = 0;

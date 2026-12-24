@@ -4,6 +4,7 @@
 #include <ecs/ArchetypeSignature.h>
 #include <ecs/ComponentId.h>
 #include <ecs/ComponentTraits.h>
+#include <ecs/ComponentIdTable.h>
 #include <ecs/ComponentTypeId.h>
 #include <ecs/EntityId.h>
 #include <ecs/EntityRegistry.h>
@@ -108,10 +109,9 @@ public:
         constexpr bool hasOnAdd    = !std::is_empty_v<T> && ComponentHasOnAdd<T>;
         constexpr bool hasOnRemove = !std::is_empty_v<T> && ComponentHasOnRemove<T>;
 
-        auto it = TypeToId.find(key);
-        if (it != TypeToId.end())
+        if (const ComponentId registered = IdByType.Find(key); registered != InvalidComponentId)
         {
-            [[maybe_unused]] const ComponentMeta& existing = ComponentMetas[it->second];
+            [[maybe_unused]] const ComponentMeta& existing = ComponentMetas[registered];
             assert(existing.Size == size && existing.Alignment == align
                    && existing.IsTag == std::is_empty_v<T>
                    && "ComponentTypeId collision: same stable name, different storage layout.");
@@ -120,14 +120,14 @@ public:
             assert((existing.OnAddHook != nullptr) == hasOnAdd
                    && (existing.OnRemoveHook != nullptr) == hasOnRemove
                    && "Component registered twice with different lifecycle hooks.");
-            return it->second;
+            return registered;
         }
 
         assert(NextComponentId < static_cast<ComponentId>(MaxComponents)
                && "Component budget (256) exceeded.");
 
         const ComponentId id = NextComponentId++;
-        TypeToId[key] = id;
+        IdByType.Insert(key, id);
 
         ComponentMeta meta{};
         meta.Id        = id;
@@ -170,8 +170,8 @@ public:
         return IsRegistered(ResolveComponentTypeId<T>());
     }
 
-    ComponentId GetComponentIdByType(ComponentTypeId type) const;
-    bool IsRegistered(ComponentTypeId type) const;
+    ComponentId GetComponentIdByType(ComponentTypeId type) const { return IdByType.Find(type); }
+    bool IsRegistered(ComponentTypeId type) const { return IdByType.Find(type) != InvalidComponentId; }
 
     EntityId CreateEntity(StoragePartitionId partition = StoragePartitionId::Default());
 
@@ -229,6 +229,7 @@ public:
     template <typename T>
     T* TryGet(EntityId entity)
     {
+        static_assert(!std::is_empty_v<T>, "a tag has no value to get: ask HasComponent");
         if (!Entities.IsAlive(entity)) return nullptr;
         const ComponentId id = GetComponentIdByType(ResolveComponentTypeId<T>());
         if (id == InvalidComponentId) return nullptr;
@@ -238,6 +239,7 @@ public:
     template <typename T>
     const T* TryGet(EntityId entity) const
     {
+        static_assert(!std::is_empty_v<T>, "a tag has no value to get: ask HasComponent");
         if (!Entities.IsAlive(entity)) return nullptr;
         const ComponentId id = GetComponentIdByType(ResolveComponentTypeId<T>());
         if (id == InvalidComponentId) return nullptr;
@@ -534,7 +536,7 @@ private:
     std::unordered_map<ArchetypeSignature, uint32_t, SigHash> SignatureToArchetype;
 
     std::vector<ComponentMeta>                       ComponentMetas;
-    std::unordered_map<ComponentTypeId, ComponentId> TypeToId;
+    ComponentIdTable IdByType;
     ComponentId NextComponentId = 0;
 
     ResourceStore Resources;

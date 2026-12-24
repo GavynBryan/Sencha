@@ -63,8 +63,8 @@ private:
     LoggingProvider& logging);
 
 // Cooks every zone of a saved world through the file-based level cook and
-// writes the cooked world manifest (.cooked/worlds/<world>.sworld.json): the
-// authored records plus each zone's cooked scene path and the content hash the
+// writes the cooked world manifest (.cooked/worlds/<world>.swmap): the
+// authored records plus a reference to each zone's cooked scene and the content hash the
 // cooked cache keyed that zone's cook by. Cooks saved
 // files only (no live-snapshot path): refuses, naming the zones, when any zone
 // document is dirty or any scene ref resolves to no file. Adds no cook

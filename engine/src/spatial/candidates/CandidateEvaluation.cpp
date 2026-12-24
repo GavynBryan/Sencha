@@ -1,5 +1,7 @@
 #include <spatial/candidates/CandidateEvaluation.h>
 
+#include "CandidateSlotQueries.h"
+
 #include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredQueryRegistry.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
@@ -54,6 +56,16 @@ bool BindCandidateEvaluation(const CandidateEvaluationDesc& desc,
     bound.Budgets_ = desc.Budgets;
 
     bool ok = true;
+    for (std::size_t index = 0; index < desc.Slots.size(); ++index)
+    {
+        if (desc.Slots[index].Query.empty())
+            continue;
+        std::optional<CandidateEvaluation::SlotQuery> query =
+            BindSlotQuery(desc.Slots[index], static_cast<std::uint8_t>(index), environment.Queries, errors);
+        ok = ok && query.has_value();
+        if (query)
+            bound.SlotQueries_.push_back(std::move(*query));
+    }
     for (std::size_t index = 0; index < desc.Generators.size(); ++index)
     {
         const CandidateGeneratorStep& step = desc.Generators[index];
@@ -107,6 +119,13 @@ bool CandidateEvaluationBinding::BindFrom(const DataAssetCache& cache,
     {
         errors.push_back(std::format("'{}' is not a resident candidate evaluation", cache.GetName(asset)));
         return false;
+    }
+    CandidateEvaluationDesc given;
+    if (!Given.empty())
+    {
+        if (!CompileCandidateEvaluationDesc(*desc->Authored, catalogs, given, errors, Given))
+            return false;
+        desc = &given;
     }
     CandidateEvaluation evaluation;
     if (!BindCandidateEvaluation(*desc, catalogs, environment, evaluation, errors))

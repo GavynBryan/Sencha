@@ -1,28 +1,12 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
+#include <logic/decision/DecisionAction.h>
+#include <logic/decision/DecisionState.h>
 
-#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
-
-// A place an option needs within the agent's group. Its capacity is Count, or
-// Share of the group if that is more.
-struct SENCHA_RECORD DecisionClaim
-{
-    SENCHA_FIELD("tag") SENCHA_LABEL("Claim") SENCHA_TOOLTIP("Which claim.") SENCHA_GAMEPLAY_TAG
-    std::string Tag{};
-
-    SENCHA_FIELD("count") SENCHA_LABEL("Count") SENCHA_TOOLTIP("Places the claim holds.") SENCHA_OPTIONAL
-    std::uint32_t Count = 1;
-
-    SENCHA_FIELD("share") SENCHA_LABEL("Share") SENCHA_TOOLTIP("Places as a share of the group, when that is more.")
-    SENCHA_MIN(0) SENCHA_OPTIONAL
-    float Share = 0.0f;
-
-    bool operator==(const DecisionClaim&) const = default;
-};
 
 // How an agent carries out one of its table's options. A game's option record
 // holds it SENCHA_INLINE, beside what the game keeps per option.
@@ -31,58 +15,46 @@ struct SENCHA_RECORD DecisionOptionPlan
     SENCHA_FIELD("option") SENCHA_LABEL("Option") SENCHA_TOOLTIP("The table option this plan carries out.")
     std::string Option{};
 
-    // The agent must be granted it.
-    SENCHA_FIELD("ability") SENCHA_LABEL("Ability") SENCHA_TOOLTIP("The ability the option runs.")
-    SENCHA_DATA_ASSET("ability.definition")
-    std::string Ability{};
+    SENCHA_INLINE
+    DecisionAction Action{};
 
-    SENCHA_FIELD("position") SENCHA_LABEL("Position") SENCHA_TOOLTIP("Chooses where the option goes.")
-    SENCHA_DATA_ASSET("candidates.evaluation") SENCHA_OPTIONAL
-    std::string Position{};
-
-    SENCHA_FIELD("to_last_seen") SENCHA_LABEL("To last seen") SENCHA_TOOLTIP("Goes where the target was last known to be.")
-    SENCHA_OPTIONAL
-    bool ToLastSeen = false;
-
-    SENCHA_FIELD("reposition_distance") SENCHA_LABEL("Reposition distance")
-    SENCHA_TOOLTIP("Metres the target may move before the place is chosen again.") SENCHA_MIN(0) SENCHA_OPTIONAL
-    float RepositionDistance = 4.0f;
-
-    SENCHA_FIELD("position_seconds") SENCHA_LABEL("Position seconds")
-    SENCHA_TOOLTIP("Seconds before the place is chosen again regardless.") SENCHA_MIN(0) SENCHA_OPTIONAL
-    float PositionSeconds = 8.0f;
-
-    SENCHA_FIELD("replace_on_arrival") SENCHA_LABEL("Replace on arrival")
-    SENCHA_TOOLTIP("A place reached is spent: the option chooses its next one.") SENCHA_OPTIONAL
-    bool ReplaceOnArrival = false;
-
-    // An empty tag is none.
-    SENCHA_FIELD("claim") SENCHA_LABEL("Claim")
-    SENCHA_TOOLTIP("A place the option needs in a claim within the agent's group.") SENCHA_OPTIONAL
-    DecisionClaim Claim{};
-
-    SENCHA_FIELD("marks_visited") SENCHA_LABEL("Marks visited")
-    SENCHA_TOOLTIP("What the option's place reaches is recorded for the group as visited.") SENCHA_OPTIONAL
-    bool MarksVisited = false;
-
-    SENCHA_FIELD("commits") SENCHA_LABEL("Commits")
-    SENCHA_TOOLTIP("Once begun, nothing else is considered until its ability ends.") SENCHA_OPTIONAL
-    bool Commits = false;
-
-    static std::string Finish(DecisionOptionPlan& plan);
     bool operator==(const DecisionOptionPlan&) const = default;
 };
 
-// What an agent decides with. A game's profile holds it SENCHA_INLINE and fills
-// Options from its own option records, with DecisionProfile::AddOption.
+// What an agent decides with: states and the exits between them, a list of tactics, or a
+// selection table whose options the game plans. A game's profile holds it SENCHA_INLINE, and
+// with a table fills Options from its own option records with AddOption.
 struct SENCHA_RECORD DecisionProfile
 {
     SENCHA_FIELD("hostile") SENCHA_LABEL("Hostile") SENCHA_TOOLTIP("Subjects carrying this tag are targets.")
     SENCHA_GAMEPLAY_TAG
     std::string Hostile{};
 
-    SENCHA_FIELD("table") SENCHA_LABEL("Table") SENCHA_TOOLTIP("Where the options come from.")
-    SENCHA_DATA_ASSET("selection.table")
+    SENCHA_FIELD("name") SENCHA_LABEL("Name") SENCHA_TOOLTIP("What logs call it.") SENCHA_OPTIONAL
+    std::string Name{};
+
+    SENCHA_FIELD("tactics") SENCHA_LABEL("Tactics") SENCHA_TOOLTIP("What it chooses among. The best score wins.")
+    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    std::vector<DecisionTacticUse> Tactics{};
+
+    SENCHA_FIELD("switch_margin") SENCHA_LABEL("Switch margin")
+    SENCHA_TOOLTIP("How much more another tactic must score to replace the current one.") SENCHA_MIN(0) SENCHA_OPTIONAL
+    float SwitchMargin = 0.0f;
+
+    SENCHA_FIELD("start") SENCHA_LABEL("Start") SENCHA_TOOLTIP("The state it starts in; the first listed when empty.")
+    SENCHA_OPTIONAL
+    std::string Start{};
+
+    SENCHA_FIELD("from_any_state") SENCHA_LABEL("From any state")
+    SENCHA_TOOLTIP("Exits every state has, looked at before its own.") SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    std::vector<DecisionExit> FromAnyState{};
+
+    SENCHA_FIELD("states") SENCHA_LABEL("States")
+    SENCHA_TOOLTIP("The situations it can be in, in place of one list of tactics.") SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    std::vector<DecisionState> States{};
+
+    SENCHA_FIELD("table") SENCHA_LABEL("Table") SENCHA_TOOLTIP("Where the options come from, in place of tactics.")
+    SENCHA_DATA_ASSET("selection.table") SENCHA_OPTIONAL
     std::string Table{};
 
     SENCHA_FIELD("decision_seconds") SENCHA_LABEL("Decision interval") SENCHA_TOOLTIP("Seconds between decisions.")
@@ -96,8 +68,11 @@ struct SENCHA_RECORD DecisionProfile
     std::vector<DecisionOptionPlan> Options{};
 
     [[nodiscard]] const DecisionOptionPlan* PlanFor(std::string_view option) const;
-    // Empty, or why the plan cannot join: its option already has one.
+    // Empty, or why the plan cannot join: there is no table, or its option already has a plan.
     [[nodiscard]] std::string AddOption(const DecisionOptionPlan& plan);
+    [[nodiscard]] const DecisionState* FindState(std::string_view name) const;
+    // Refuses all but one of states, tactics and a table, and an exit to a state it does not have.
+    static std::string Finish(DecisionProfile& profile);
     bool operator==(const DecisionProfile&) const = default;
 };
 

@@ -22,12 +22,17 @@ struct SENCHA_RECORD MixChange
     SENCHA_TOOLTIP("Cuts what is above this. 800 is about right for under water.")
     SENCHA_UNITS("Hz") SENCHA_RANGE(20, 20000) SENCHA_OPTIONAL
     float LowPassHz = kUnfilteredHz;
+
+    SENCHA_FIELD("waver") SENCHA_LABEL("Waver")
+    SENCHA_TOOLTIP("Its pitch drifts slowly this far up and down. A quarter to a half is about right for under water.")
+    SENCHA_UNITS("semitones") SENCHA_RANGE(0, 12) SENCHA_OPTIONAL
+    float WaverSemitones = 0.0f;
 };
 
 // A change to the mix for as long as something holds it. Docs: docs/audio/mix-states.md.
 struct SENCHA_DATA_TYPE("mix.state", 1)
        SENCHA_LABEL("Mix state")
-       SENCHA_DESCRIPTION("A temporary change to the mix: which buses are quieter or muffled, and how fast.")
+       SENCHA_DESCRIPTION("A temporary change to the mix: which buses are quieter, muffled or wavering, and how fast.")
 MixState
 {
     SENCHA_FIELD("changes") SENCHA_LABEL("Changes") SENCHA_TOOLTIP("What it does, one for each bus.")

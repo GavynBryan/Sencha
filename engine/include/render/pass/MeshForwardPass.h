@@ -1,5 +1,6 @@
 #pragma once
 
+class DecalMarkBuffers;
 struct GraphicsPipelineDesc;
 struct RenderFrameHealth;
 
@@ -104,6 +105,8 @@ public:
     // feature. Null (or not Ready) draws skinned items at rest -- the
     // pre-pose behavior, and the fallback when a dispatch was skipped.
     void SetSkinnedPoses(const SkinnedPoseFrameData* poses) { Poses = poses; }
+    // The slots marks draw from. Null for a host that leaves none.
+    void SetDecalMarks(const DecalMarkBuffers* marks) { Marks = marks; }
     // The frame's rings on fluids. Null for a host that shows none.
     void SetFluidRipples(const FluidRippleMap* ripples) { Ripples = ripples; }
 
@@ -143,8 +146,8 @@ public:
     };
 
     // Each binds all it draws with, so whatever records between them is free to bind its own.
-    // Every queue's opaque items, then every queue's decals: a later queue's decals cover an earlier
-    // queue's, whatever their DecalOrder. The blended items go over all of it.
+    // Every queue's opaque items, then the decals of all the queues in one order (OrderDecalsOfQueues). The blended
+    // items go over all of it.
     DrawStats DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues);
     DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
     // Both, for a host that draws its whole scene in one scope.
@@ -162,8 +165,10 @@ public:
     void Teardown();
 
 private:
-    void DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted,
-                  std::optional<VkDeviceSize> viewUniforms);
+    // `count` entries of the layer's order, from `first`.
+    void DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted, uint32_t first,
+                  std::size_t count, std::optional<VkDeviceSize> viewUniforms);
+    void DrawDecalsOf(const FrameContext& frame, std::span<const DrawContext> queues);
     // Binds all that one layer of a queue draws with, `order` over `items`. How many of them the
     // frame scratch carried: draws past that have no instance data to read, and zero draws nothing.
     [[nodiscard]] uint32_t BeginLayer(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer,
@@ -216,6 +221,15 @@ private:
                                               std::span<const RenderQueueItem> items,
                                               std::span<const uint32_t> order);
     void BindFrameState(const FrameContext& frame, VkDeviceSize uniformOffset);
+    struct ItemGeometry
+    {
+        BufferHandle Vertices;
+        BufferHandle Indices;
+        uint32_t IndexOffset = 0;
+        uint32_t IndexCount = 0;
+    };
+    // None when what the item draws is not resident.
+    [[nodiscard]] std::optional<ItemGeometry> GeometryOf(const DrawContext& ctx, const RenderQueueItem& item) const;
     void RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item, MeshLayer layer,
                     uint32_t firstInstance, uint32_t instanceCount);
     [[nodiscard]] VkPipeline SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
@@ -233,6 +247,7 @@ private:
     VulkanShaderCache* Shaders = nullptr;
     LightBindings* Bindings = nullptr;
     const SkinnedPoseFrameData* Poses = nullptr;
+    const DecalMarkBuffers* Marks = nullptr;
     const FluidRippleMap* Ripples = nullptr;
     VkDevice Device = VK_NULL_HANDLE;
 
@@ -359,6 +374,10 @@ private:
     // One per queue of the DrawOpaqueThenDecals being recorded: a queue's decals draw with the block its
     // opaque items did. Kept so a frame allocates nothing.
     std::vector<std::optional<VkDeviceSize>> ViewUniformsByQueue;
+    // How those queues' decals follow one another, and what working that out reads; kept for the same reason.
+    std::vector<SortedMeshLayer> DecalsByQueue;
+    std::vector<DecalStretch> DecalStretches;
+    std::vector<uint32_t> DecalsTaken;
     // Frame scratch those queues' decals leave free, for the blended items drawn after them.
     ScratchNeed RoomKeptForBlended{};
     // The DrawOpaqueThenDecals or DrawBlended being recorded.

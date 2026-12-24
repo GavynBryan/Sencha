@@ -225,8 +225,7 @@ reported as partial.
 **Built.** Every staged asset load reads what its record carries, and one ordered set
 of mounts decides which record that is. `IAssetSource`, `AssetRecord::FilePath` and
 first-registration-wins are gone, and `app` and Kyusu mount in the same order. The
-directory scan stays until P05, and `LoadedLevel` finds its world manifest in the last
-mounted root until P04.
+directory scan stays until P05.
 No format states `Overrides` yet; P05's manifest does.
 
 ### P18. The Vulkan loader is opened when graphics start
@@ -272,23 +271,29 @@ What this ticket said that did not hold:
   so it called old scenes current. Every published format's version is in it now.
 - A zone's collision shape was never released when the zone went. It is now.
 
-`LoadedLevel` finds its world manifest by path until P04.
-
 ### P04. World manifests through the mount table
 
-- **Establishes:** a world and its zone scenes load with no file path.
-- **Read first:** `engine/src/app/LoadedLevel.cpp`,
-  `engine/include/zone/WorldPartitionManifest.h`,
-  `editor/level_editor/src/document/WorldCook.cpp`.
-- **Work:** `AssetType::World`; asset references in `WorldPartitionManifest` in place of
-  `.cooked/…` strings; a `"version"` field in `.sworld`.
-- **Removes:** `LoadedLevel::CookedRoot()`, `CookedRefToAssetPath`, the
-  `is_regular_file` probe in `IsCooked`, the rule that only the first root can hold a
-  world.
-- **Gate:** the zone streaming test runs against in-memory content with no disk
-  access.
-- **Guidance:** a mod must be able to add a world. Test a world held by the second
-  mount.
+**Built.** A cooked world is an asset, `asset://worlds/<name>.swmap`, found in whichever
+mount holds it, and names its scenes by asset reference (`docs/assets/pipeline.md`, "The
+cooked world"). A world streams with every file of it in memory and none on disk
+(`test/level_cook/WorldFromMemoryTests.cpp`), from any of three mounts.
+
+What this ticket said that did not hold:
+
+- The authored `.sworld` already had a version, `format_version`. The cooked file had
+  none of its own, and has one now. It is also no longer JSON on disk under a double
+  extension, so the scan can tell it from an authored world by its extension.
+- A world scene's light probes were baked and never loaded. They load now.
+- A world scene's navigation was baked and never loaded, and nothing could have used it.
+  It is no longer baked.
+
+What later tickets should know:
+
+- **P05:** a `.swmap` is in no cook index. The content manifest has to list it.
+- **P14:** a world's zone scenes lie at paths that name their content. A mod that
+  replaces one zone replaces the `.swmap` that names it, so two mods that each change a
+  zone of one world conflict as whole worlds.
+- **Web:** `LoadWorld` reads the world and its world scene on the owner thread.
 
 ### P05. Content manifest
 

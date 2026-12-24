@@ -67,6 +67,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "SkinnedMesh",                          0x1EE6CB7FBD7486D6ull },
     { "ZoneLightmap",                         0xC85ECD44D42C5D5Dull },
     { "IrradianceVolume",                     0xB477A83303BC3F19ull },
+    { "ReflectionVolume",                     0x8E05C64F460E6116ull },
     { "PointLight",                           0x6A79ACB9CBC5CDDBull },
     { "SpotLight",                            0x553229AC9C575AC7ull },
     { "AudioSource",                          0x917CF03FFE5623A4ull },
@@ -135,10 +136,14 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.net_spawn_prefab",              0x83F9926C441E229Bull },
     { "sencha.net_participant_identity",      0xE57E247501B6AB85ull },
     { "SoundBlocker",                         0x477635D61118FCBEull },
+    { "AcousticRoom",                         0xAD66A623E847B1B1ull },
+    { "AcousticEdge",                         0x162138D610C1DABBull },
 };
 
 constexpr FrozenSerializer kFrozenSerializers[] = {
     { "AbilityGrants",       0xED200FDB07495669ull, MakeFourCC('A','B','G','R'), 0x2BD2B28870E6133Aull },
+    { "AcousticEdge",        0x162138D610C1DABBull, MakeFourCC('A','C','E','D'), 0x6074171723AECDE3ull },
+    { "AcousticRoom",        0xAD66A623E847B1B1ull, MakeFourCC('A','C','R','M'), 0xCFE9963A169AB4D4ull },
     { "AimOrigin",           0x15FDEA7DFC8BE3DDull, MakeFourCC('A','I','M','O'), 0x9EC0B639A8AFC9ACull },
     { "AimFacing",           0xA70764228D1A908Dull, MakeFourCC('A','I','M','F'), 0x141188942D7459D8ull },
     { "AppliedEffects",      0xE27A50938E1A35B3ull, MakeFourCC('A','E','F','X'), 0x129283A64B3BC0A4ull },
@@ -157,6 +162,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "GameplayTags",        0x8AD70174123D7D06ull, MakeFourCC('G','T','A','G'), 0x8CAB70CB062B6AF0ull },
     { "GravityFrame",        0x05A704BE9AC6CFC7ull, MakeFourCC('G','R','V','F'), 0x23D5D49BC00D2CAEull },
     { "IrradianceVolume",    0xB477A83303BC3F19ull, MakeFourCC('I','R','V','L'), 0x6225092380EBD0DAull },
+    { "ReflectionVolume",    0x8E05C64F460E6116ull, MakeFourCC('R','F','V','L'), 0x635550ABC699ABA3ull },
     { "KinematicState",      0x912794F991AC3D64ull, MakeFourCC('K','N','S','T'), 0xA1549DC738487EA1ull },
     { "LookOrientation",     0x457DFC612E50E277ull, MakeFourCC('L','O','O','K'), 0x42326AC66D25F127ull },
     { "MovementTuning",      0xF266148A7AF04584ull, MakeFourCC('M','T','U','N'), 0x0F4870543AA7BA87ull },
@@ -178,7 +184,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "VehicleState",        0x72F72F12F4FB89B2ull, MakeFourCC('V','S','T','A'), 0x1C41C21D1B202840ull },
     { "VehicleWheelVisual",  0x318F23F452E47C81ull, MakeFourCC('V','W','H','L'), 0x12C7EC934F47185Aull },
     { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xF9881A248F4095E0ull },
-    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xED11AEB429063365ull },
+    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0x0A2818974F236429ull },
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
@@ -216,8 +222,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move added
-// SupportState's surface friction, which a replay on slippery ground starts from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xBCDA92D3E3076AFAULL;
+// RelocationTurns' bits, by which an owner's view knows which links to come upright from.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x4F2DC4A518DC8FA6ULL;
 
 struct EngineVocabulary
 {

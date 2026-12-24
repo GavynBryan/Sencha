@@ -115,6 +115,7 @@ public:
                                           SENCHA_ARG("subject") SENCHA_LABEL("Subject") EntityId subject) const;
 
     SENCHA_QUERY("perception.seconds_since_seen")
+    SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds since seen")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Seconds since the observer last sensed the subject.")
@@ -122,6 +123,7 @@ public:
                                           SENCHA_ARG("subject") SENCHA_LABEL("Subject") EntityId subject) const;
 
     SENCHA_QUERY("perception.seconds_tracked")
+    SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds tracked")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Seconds the observer has sensed the subject without a lapse.")

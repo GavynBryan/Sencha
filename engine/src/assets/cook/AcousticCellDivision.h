@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Triangle3d.h>
 #include <spatial/acoustic/AcousticCells.h>
 
@@ -19,6 +20,8 @@ struct DividedCells
 };
 
 // Halves cells until each holds no surface, or one flat wall from side to side, or is
-// `smallestCell` across. Stops a size earlier rather than pass `maxCells`.
-[[nodiscard]] DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, const Aabb3d& zone,
+// `smallestCell` across. Those a parting goes through are halved to the smallest. Stops a size earlier rather
+// than pass `maxCells`.
+[[nodiscard]] DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces,
+                                                std::span<const ApertureFrame> partings, const Aabb3d& zone,
                                                 float smallestCell, std::uint32_t maxCells, JobSystem* jobs);

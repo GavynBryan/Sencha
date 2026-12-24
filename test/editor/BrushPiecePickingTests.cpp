@@ -7,7 +7,6 @@
 #include "brush/BrushEvaluation.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/Picking.h"
-#include "viewport/ViewportProjection.h"
 
 #include <algorithm>
 
@@ -28,7 +27,7 @@ protected:
 
     [[nodiscard]] static Vec2d PixelOf(const EditorViewport& viewport, Vec3d world)
     {
-        const std::optional<ProjectedPoint> p = ViewportProjection(viewport).WorldToPixel(world);
+        const std::optional<ProjectedPoint> p = viewport.Projection().WorldToPixel(world);
         EXPECT_TRUE(p.has_value());
         return p.has_value() ? p->Pixel : Vec2d{};
     }

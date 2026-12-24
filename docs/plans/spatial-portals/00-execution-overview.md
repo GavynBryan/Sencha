@@ -80,7 +80,7 @@ the suite is corrected in the same change.
 - Cutting the drawn wall. Collision is cut around an aperture (D6); what the player
   sees there is the composite surface.
 - Character traversal of links that change which way is up (deferred, section 9).
-- Sight and hearing through a link for AI (deferred, section 9).
+- Sight through a link for AI (deferred, section 9).
 - Cross-zone navigation through a link. It waits on the cross-zone planner
   (`docs/deferred.md`, "Cross-zone orders").
 
@@ -376,7 +376,7 @@ Each is added to `docs/deferred.md` by the stage that creates it.
 
 | Deferred | Created by | Trigger |
 |---|---|---|
-| Sight and hearing through a link | Stage 6 | The first authored encounter that needs an agent to perceive through one. |
+| Sight through a link | Stage 6 | The first authored encounter that needs an agent to see through one. |
 | Runtime open and close of a link | Stage 1 | The first content that gates a link. Generalise `DockGateBinding` to links, not a second gate. |
 | Cross-zone navigation through a link | Stage 6 | The cross-zone planner. Links have positions from Stage 1. |
 | Linked views in Kyusu viewports | Stage 4 | The first level whose layout cannot be judged from the aperture overlay and PIE. |

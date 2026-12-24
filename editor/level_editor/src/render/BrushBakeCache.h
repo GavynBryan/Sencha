@@ -12,12 +12,14 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <span>
 #include <unordered_map>
 #include <vector>
 
 struct CookFace;
 struct MeshGeometry;
+class MeshTriangles;
 
 //=============================================================================
 // BrushBakeCache — GPU residency for evaluated brush meshes, one baked static
@@ -53,6 +55,8 @@ struct BrushBakedMesh
     // Signature folded with the resolved default material: what the baked
     // triangles and their materials are, for the lightmap-stale digest.
     std::uint64_t               ContentHash = 0;
+    // What decals are cut from; a brush's only, null when nothing was baked.
+    std::shared_ptr<const MeshTriangles> Triangles;
 };
 
 struct BrushBakedRecord
@@ -107,6 +111,10 @@ public:
     [[nodiscard]] BrushBakedMesh BakeFaces(std::span<const CookFace> faces);
     void Release(const BrushBakedMesh& baked);
 
+    // A mesh already built, whose materials the caller keeps alive. The caller gives it back with DestroyMesh.
+    [[nodiscard]] StaticMeshHandle BakeMesh(const MeshGeometry& geometry);
+    void DestroyMesh(StaticMeshHandle mesh);
+
     [[nodiscard]] std::size_t BakeCount() const { return Bakes; }     // meshes baked so far
     [[nodiscard]] std::size_t DestroyCount() const { return Destroys; }
     [[nodiscard]] std::size_t RecordCount() const { return Records.size(); }
@@ -119,6 +127,8 @@ private:
 
     void Reconcile(BrushBakedRecord& record, const BrushEvaluated& evaluated,
                    const AssetRef& levelDefault, std::uint64_t defaultHash);
+    // `geometry` receives what was baked.
+    BrushBakedMesh BakeFacesInto(std::span<const CookFace> faces, MeshGeometry& geometry);
     BrushBakedMesh BakeOne(const BrushEvaluatedMesh& mesh, const AssetRef& levelDefault,
                            std::uint64_t defaultHash);
 

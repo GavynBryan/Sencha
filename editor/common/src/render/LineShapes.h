@@ -2,6 +2,7 @@
 
 #include "render/EditorLineSegment.h"
 
+#include <math/Quat.h>
 #include <math/geometry/3d/Aabb3d.h>
 
 #include <span>
@@ -13,12 +14,28 @@ struct DebugLine;
 // and stage that outlines one.
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx);
+void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
+                    const Vec4& color, float widthPx);
 
-// A capsule standing upright about `centre`, `height` tall end to end: a ring at
-// its waist and at each cap's base, four lines down its sides, and an arc over
-// each cap.
-void AppendCapsuleEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, float radius, float height,
-                        const Vec4& color, float widthPx);
+// Zero radians along `Zero` and a quarter turn along `Quarter`, both unit length.
+struct WireCircle
+{
+    Vec3d Centre;
+    Vec3d Zero;
+    Vec3d Quarter;
+    float Radius = 0.0f;
+};
+
+inline constexpr int kWireCircleSegments = 32;
+
+// Round `circle` from `from` to `to`, in radians.
+void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,
+               const Vec4& color, float widthPx, int segmentsPerTurn = kWireCircleSegments);
+
+// A capsule along the up of `turn`, its caps' centres `halfHeight` from
+// `centre`; with no height, a sphere as three great circles.
+void AppendCapsuleEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, float radius,
+                        float halfHeight, const Vec4& color, float widthPx);
 
 // A square grid on the horizontal plane through `centre`, `halfSize` from its
 // middle to each side, a line every `spacing`.

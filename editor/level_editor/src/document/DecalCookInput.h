@@ -1,16 +1,16 @@
 #pragma once
 
+#include "DecalPlacement.h"
+#include "DecalReceiver.h"
+
 #include <assets/static_mesh/MeshGeometry.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/EntityId.h>
-#include <math/geometry/3d/Transform3d.h>
-#include <render/DecalClip.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -29,20 +29,15 @@ struct PlacedDecal
 {
     std::string Label;
     AssetRef Material;
-    DecalBox Box;
-    std::int32_t Order = 0;
-    // The one mesh it lies on, by its place in DecalCookInput::Meshes. Without one it lies on all that stands still.
-    std::optional<std::size_t> OnlyOnMesh;
+    DecalPlacement Placement;
 };
 
 // A placed mesh a decal may lie on.
 struct DecalMesh
 {
     std::uint32_t SceneEntityIndex = UINT32_MAX;
-    Transform3f ToWorld = Transform3f::Identity();
     std::shared_ptr<const MeshGeometry> Geometry;
-    std::uint32_t Sections = 0; // that take decals, one bit each
-    bool StandsStill = true;
+    DecalReceiver Receiver;
 };
 
 struct DecalCookInput

@@ -213,7 +213,7 @@ namespace
             Capture();
             Step(Fall);
             Entities.TryGet<WorldTransform>(Held)->Value.Position += Fall;
-            Transform3f upright = PoseMappingAbout(Mapping, Start + Fall, Yaw);
+            Transform3f upright = PoseMappingAbout(Mapping, Start + Fall, Yaw, Vec3d::Up());
             upright.Position += StoodUp;
             EXPECT_EQ(RelocateEntity(Entities, Walker, RigidRelocation{ .Mapping = Mapping,
                                                                         .PoseMapping = upright,
@@ -264,7 +264,7 @@ TEST(TransformHistoryRelocation, ATiltedCrossingAndAnUprightOneInOneTickCompose)
     world.Step(step);
     const Transform3f tilted{ Vec3d(0.0f, 9.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Backward(), 1.0f), Vec3d::One() };
     const Vec3d stoodUp(0.0f, 0.3f, 0.0f);
-    Transform3f upright = PoseMappingAbout(tilted, step, 0.5f);
+    Transform3f upright = PoseMappingAbout(tilted, step, 0.5f, Vec3d::Up());
     upright.Position += stoodUp;
     (void)RelocateEntity(world.Entities, world.Walker,
                          RigidRelocation{ .Mapping = tilted, .PoseMapping = upright, .TickFraction = 0.2f });

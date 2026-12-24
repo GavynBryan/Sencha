@@ -40,17 +40,17 @@ constexpr const char* kFixtureJson = R"({
     { "id": "00000000000000a1", "name": "Hub", "region": "00000000000000b1",
       "scene": "levels/hub.sscene",
       "bounds": { "min": [-8, 0, -8], "max": [8, 4, 8] },
-      "cooked_scene": "levels/hub.smap",
+      "cooked_scene": "asset://levels/hub.smap",
       "content_hash": "00000000000000d1" },
     { "id": "00000000000000a2", "name": "Hallway", "region": "00000000000000b1",
       "scene": "levels/hallway.sscene",
       "bounds": { "min": [9, 0, -2], "max": [20, 4, 2] },
-      "cooked_scene": "levels/hallway.smap",
+      "cooked_scene": "asset://levels/hallway.smap",
       "content_hash": "00000000000000d2" },
     { "id": "00000000000000a3", "name": "Arena", "region": "00000000000000b1",
       "scene": "levels/arena.sscene",
       "bounds": { "min": [21, 0, -8], "max": [40, 8, 8] },
-      "cooked_scene": "levels/arena.smap",
+      "cooked_scene": "asset://levels/arena.smap",
       "content_hash": "00000000000000d3" }
   ],
   "transitions": [
@@ -198,7 +198,7 @@ protected:
 TEST_F(WorldPartitionRuntimeTest, LoadManifestRefusesUncookedZones)
 {
     WorldPartitionManifest manifest = FixtureManifest();
-    manifest.Zones[1].CookedSceneRef.clear();
+    manifest.Zones[1].CookedSceneRef = {};
 
     std::string error;
     EXPECT_FALSE(Partition.LoadManifest(std::move(manifest), &error));

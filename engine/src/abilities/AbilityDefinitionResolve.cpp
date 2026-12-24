@@ -1,5 +1,6 @@
 #include <abilities/AbilityDefinitionResolve.h>
 
+#include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <attributes/AttributeRegistry.h>
 #include <authored/AuthoredLiteral.h>
@@ -286,7 +287,7 @@ namespace
         {
             std::vector<std::uint8_t> indices;
             for (const std::string& name : names)
-                if (const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
+                if (const auto found = std::ranges::find(Declared.Parameters, name, &AuthoredParameter::Key);
                     found != Declared.Parameters.end())
                     indices.push_back(static_cast<std::uint8_t>(found - Declared.Parameters.begin()));
             return indices;
@@ -295,21 +296,24 @@ namespace
         // A tag parameter's default names a tag this World declares.
         void ParameterDefaults()
         {
-            for (const AbilityParameterDecl& parameter : Declared.Parameters)
-                if (parameter.Type == AbilityParameterType::Tag && !parameter.DefaultText.empty())
-                    (void)Tag(parameter.DefaultText, parameter.Key, parameter.Path + ".default_text");
+            for (std::size_t i = 0; i < Declared.Parameters.size(); ++i)
+            {
+                const AuthoredParameter& parameter = Declared.Parameters[i];
+                if (parameter.Type == AuthoredParameterType::Tag && !parameter.DefaultText.empty())
+                    (void)Tag(parameter.DefaultText, parameter.Key, AbilityParameterPath(i) + ".default_text");
+            }
         }
 
         std::optional<Shape> ParameterShape(const std::string& key) const
         {
-            const auto found = std::ranges::find(Declared.Parameters, key, &AbilityParameterDecl::Key);
+            const auto found = std::ranges::find(Declared.Parameters, key, &AuthoredParameter::Key);
             if (found == Declared.Parameters.end())
                 return std::nullopt;
             switch (found->Type)
             {
-            case AbilityParameterType::Number: return Shape::Number;
-            case AbilityParameterType::String: return Shape::Text;
-            case AbilityParameterType::Tag: return Shape::Tag;
+            case AuthoredParameterType::Number: return Shape::Number;
+            case AuthoredParameterType::String: return Shape::Text;
+            case AuthoredParameterType::Tag: return Shape::Tag;
             }
             return std::nullopt;
         }
@@ -370,7 +374,7 @@ namespace
                 if (const auto found = LocalIndex.find(declared.Local); found != LocalIndex.end())
                     out.Local = found->second;
             if (declared.Source == AbilityValueSource::Parameter)
-                if (const auto found = std::ranges::find(Declared.Parameters, declared.Parameter, &AbilityParameterDecl::Key);
+                if (const auto found = std::ranges::find(Declared.Parameters, declared.Parameter, &AuthoredParameter::Key);
                     found != Declared.Parameters.end())
                     out.Parameter = static_cast<std::uint8_t>(found - Declared.Parameters.begin());
             if (declared.Source == AbilityValueSource::Constant)

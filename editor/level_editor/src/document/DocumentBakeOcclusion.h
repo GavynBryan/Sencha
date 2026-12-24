@@ -3,12 +3,12 @@
 #include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "DocumentCookSnapshot.h"
-#include "SectionsByMaterial.h"
 
 #include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <render/SectionsByMaterial.h>
 
 #include <algorithm>
 #include <span>

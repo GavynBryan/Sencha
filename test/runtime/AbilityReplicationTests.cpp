@@ -1204,7 +1204,7 @@ TEST_F(AbilityReplication, GrantsThatDifferInAParameterAreToldApartOnTheClient)
     ASSERT_EQ(grants.size(), 1u);
     const AbilityGrantEntry* arrived = clientEntries.Find(grants[0].Entry);
     ASSERT_NE(arrived, nullptr);
-    EXPECT_EQ(arrived->Parameters, (std::vector<AbilityGrantParameter>{ { "power", 14.0 } }));
+    EXPECT_EQ(arrived->Parameters, (std::vector<AuthoredParameterValue>{ { "power", 14.0 } }));
 }
 
 TEST_F(AbilityReplication, ATransientGrantReachesItsOwnerAndLeavesWithItsActivation)
@@ -1280,7 +1280,7 @@ TEST_F(AbilityReplication, TwoRingsResolveToTheirOwnEntriesAndRingsOnTheOwner)
         ASSERT_NE(grant, grants.end()) << "each ring is its own grant's source";
         const AbilityGrantEntry* entry = entries.Find(grant->Entry);
         ASSERT_NE(entry, nullptr) << "bound, not held unbound";
-        EXPECT_EQ(entry->Parameters, (std::vector<AbilityGrantParameter>{ { "power", i == 0 ? 10.0 : 14.0 } }));
+        EXPECT_EQ(entry->Parameters, (std::vector<AuthoredParameterValue>{ { "power", i == 0 ? 10.0 : 14.0 } }));
     }
 }
 

@@ -56,7 +56,7 @@ void BeginDepth(VkCommandBuffer cmd, VkImage depth, VkFormat depthFormat)
     transition.SrcStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
                         | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
     transition.DstStage = transition.SrcStage;
-    transition.SrcAccess = 0;
+    transition.SrcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     transition.DstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
                          | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     transition.AspectMask = hasStencil

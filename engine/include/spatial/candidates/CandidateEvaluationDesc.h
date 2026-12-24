@@ -1,5 +1,6 @@
 #pragma once
 
+#include <authored/AuthoredParameters.h>
 #include <spatial/candidates/CandidateCatalogs.h>
 #include <core/json/JsonValue.h>
 #include <core/metadata/DataSchema.h>
@@ -7,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,9 @@ struct CandidateSlotDesc
 {
     std::string Name;
     bool Required = true;
+    // The authored query whose places fill it, asked for the querier each run; empty when only the caller fills it.
+    std::string Query{};
+    JsonValue Constants{};
 };
 
 struct CandidateGeneratorStep
@@ -78,13 +83,19 @@ struct CandidateEvaluationDesc
     std::vector<CandidateCriterion> Criteria;
     CandidateSelection Selection;
     CandidateBudgets Budgets;
+    // What it declares, and the data it was compiled from, so whoever gives its
+    // parameters other values can compile it again with them.
+    std::vector<AuthoredParameter> Parameters;
+    std::shared_ptr<const JsonValue> Authored;
 };
 
-// Collects every problem before returning false.
+// Collects every problem before returning false. A parameter not in `given` takes
+// its default.
 [[nodiscard]] bool CompileCandidateEvaluationDesc(const JsonValue& data,
                                                   const CandidateCatalogs& catalogs,
                                                   CandidateEvaluationDesc& out,
-                                                  std::vector<std::string>& errors);
+                                                  std::vector<std::string>& errors,
+                                                  std::span<const AuthoredParameterValue> given = {});
 
 // The authored envelope. Operation arguments are checked against each
 // operation's own schema at compile, so the envelope admits any members there.

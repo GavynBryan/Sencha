@@ -5,6 +5,8 @@
 #include <ecs/EntityId.h>
 #include <world/serialization/SceneFieldCodec.h>
 
+#include <string>
+
 class World;
 
 struct PersistableRef
@@ -21,6 +23,9 @@ struct PersistableRef
 [[nodiscard]] PersistableRef PersistableRefOf(const World& world, EntityId entity);
 [[nodiscard]] EntityId ResolvePersistableRef(const World& world, const PersistableRef& ref);
 void RefreshPersistableRef(const World& world, PersistableRef& ref);
+
+// What a log calls an entity: its persistent id where it has one, which a person can find again in a scene or save.
+[[nodiscard]] std::string EntityNameForLog(const World& world, EntityId entity);
 
 template <>
 struct SceneFieldCodec<PersistableRef>

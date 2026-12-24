@@ -36,7 +36,11 @@ struct RenderLightSet
     std::uint32_t PointShadowCount = 0;
     PointShadowView PointShadows[kMaxPointShadows];
     std::uint32_t ProbeVolumeCount = 0;
+    // A point takes the first that covers it.
     GpuProbeVolume ProbeVolumes[kMaxActiveProbeVolumes];
+    std::uint32_t ReflectionVolumeCount = 0;
+    // Of several that hold a point the first counts.
+    GpuReflectionVolume ReflectionVolumes[kMaxReflectionCubes];
     // Lights carried through links; they take no slot in Lights.
     std::uint32_t LightImageCount = 0;
     GpuLightImage LightImages[kMaxLightImages];
@@ -50,6 +54,7 @@ struct RenderLightSet
         SpotShadowCount = 0;
         PointShadowCount = 0;
         ProbeVolumeCount = 0;
+        ReflectionVolumeCount = 0;
         LightImageCount = 0;
         LightImagesMayAppear = false;
     }
@@ -59,6 +64,14 @@ struct RenderLightSet
         if (ProbeVolumeCount >= kMaxActiveProbeVolumes)
             return false;
         ProbeVolumes[ProbeVolumeCount++] = volume;
+        return true;
+    }
+
+    bool AddReflectionVolume(const GpuReflectionVolume& volume)
+    {
+        if (ReflectionVolumeCount >= kMaxReflectionCubes)
+            return false;
+        ReflectionVolumes[ReflectionVolumeCount++] = volume;
         return true;
     }
 

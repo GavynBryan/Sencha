@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -25,12 +26,15 @@ struct AcousticRoute
     Vec3d LastPoint;   // where it last turns, seen from the other end
     std::uint32_t FirstTurn = 0;  // of those AcousticWalk::TurnsOf gives
     std::uint32_t TurnCount = 0;
+    bool PassesLink = false;  // through a world link, so Metres can be less than the straight line
 };
 
 // One turn of a route, at an opening. AcousticQuery can count more against a route than its turns.
 struct AcousticTurn
 {
     Vec3d Position;
+    Vec3d ContinuesFrom;  // Position, but at a world link where it comes out of the other end
+    std::optional<Vec3d> LinkExitNormal;  // at a world link, the way its other end faces
     AcousticLoss Loss;
     float Area = 0.0f;  // square metres open there
     std::uint32_t Rectangle = 0;  // the AcousticWay's
@@ -56,12 +60,13 @@ public:
     enum class Reach : std::uint8_t
     {
         Everywhere,
-        MostMetres,  // some openings are farther than kMostMetres
+        MostMetres,  // some openings are farther than it was to go
         MostNodes,   // and some were left when kMostNodes had been reached
     };
 
-    // `zones` is only read, and must outlast every call up to the next StandAt.
-    void StandAt(const AcousticZones& zones, const Vec3d& position);
+    // `zones` is only read, and must outlast every call up to the next StandAt. With less than kMostMetres to go it
+    // costs less, and no opening farther than that is gone through.
+    void StandAt(const AcousticZones& zones, const Vec3d& position, float mostMetres = kMostMetres);
     // Walks again from the same position if a zone has come or gone, or an opening is blocked much more or
     // less. After a zone has, this or StandAt comes before FindPlaces, RoutesTo and TurnsOf.
     void FollowZones();
@@ -73,11 +78,15 @@ public:
     [[nodiscard]] std::span<const AcousticPlace> Places() const { return Roots; }
     [[nodiscard]] Reach Reached() const { return Stopped; }
     [[nodiscard]] std::size_t LegCount() const { return Legs.size(); }
+    [[nodiscard]] bool PassesLinks() const { return !LinkExits.empty(); }
+    // No route through a world link is shorter, give or take kStride. Infinite when the walk passes none.
+    [[nodiscard]] float LeastMetresByLinkTo(const Vec3d& position) const;
 
     // As Places, for any position.
     void FindPlaces(const Vec3d& position, std::vector<AcousticPlace>& places) const;
 
-    // The routes to `position` in `places`, the shortest first; none to a place of the walk's own.
+    // The routes to `position` in `places`, the shortest first; to a place of the walk's own only those through
+    // a world link.
     // Good until the next call.
     [[nodiscard]] std::span<const AcousticRoute> RoutesTo(const Vec3d& position, std::span<const AcousticPlace> places);
 
@@ -112,7 +121,15 @@ private:
         std::uint32_t FirstOpening = 0;  // that the route left the first node by: the number of its first way
         AcousticPlace To = 0;
         std::uint32_t NextTo = kNoAcousticLeg;  // another leg that ends in the same place
+        bool PassesLink = false;                // this one or one before it
         Passage Start;
+    };
+
+    // Where the walk comes out of a world link, and how far that is at the least.
+    struct LinkExit
+    {
+        ApertureFrame Frame;
+        float Metres = 0.0f;
     };
 
     enum class Next : std::uint8_t
@@ -132,11 +149,14 @@ private:
                                              Next next);
     [[nodiscard]] bool HasEveryZone() const;
     [[nodiscard]] bool KnowsEveryOpening() const;
-    [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position);
+    [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position, float mostMetres);
     void FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const;
+    [[nodiscard]] AcousticPlace PlaceOf(ZoneId zone, std::uint32_t node) const;
+    [[nodiscard]] AcousticPlace OnItsSideOfBlockers(const Vec3d& position, AcousticPlace place) const;
     void NumberPlaces();
     void WalkOut();
     void SetOut(AcousticPlace root);
+    void NoteLinkExit(const Leg& leg);
     void GoOn(std::uint32_t leg);
     void Offer(const Leg& leg);
     // Whether the leg is worth going on from: false when the way has as many as it keeps.
@@ -153,6 +173,7 @@ private:
     std::uint64_t BlockingVersion = 0;
     Vec3d Standing;
     Vec3d WalkedFrom;
+    float WalksMetres = kMostMetres;
     Reach Stopped = Reach::Everywhere;
 
     std::vector<ZoneInWalk> Slots;  // in order of Id
@@ -162,6 +183,7 @@ private:
     std::vector<std::uint32_t> LegsTo;  // for each place, the first leg that ends in it
     std::vector<std::array<std::uint32_t, kMostRoutes>> FirstOpeningsBy;  // for each way, those of the legs through it
     std::uint32_t PlacesReached = 0;
+    std::vector<LinkExit> LinkExits;
 
     std::vector<AcousticPlace> PlacesNow;
     std::vector<Candidate> Nearest;

@@ -8,17 +8,17 @@ namespace
     // Mirrors the shader: uvw = worldPos * scale + bias.
     Vec3d HeaderUvw(const GpuProbeVolume& header, const Vec3d& world)
     {
-        return Vec3d(world.X * header.ScaleChannelBase.X + header.BiasPriority.X,
-                     world.Y * header.ScaleChannelBase.Y + header.BiasPriority.Y,
-                     world.Z * header.ScaleChannelBase.Z + header.BiasPriority.Z);
+        return Vec3d(world.X * header.ScaleChannelBase.X + header.Bias.X,
+                     world.Y * header.ScaleChannelBase.Y + header.Bias.Y,
+                     world.Z * header.ScaleChannelBase.Z + header.Bias.Z);
     }
 
     bool HeaderCovers(const GpuProbeVolume& header, const Vec3d& world)
     {
         const Vec3d uvw = HeaderUvw(header, world);
-        return uvw.X >= header.UvwMinVolume.X && uvw.X <= header.UvwMaxStableIndex.X
-            && uvw.Y >= header.UvwMinVolume.Y && uvw.Y <= header.UvwMaxStableIndex.Y
-            && uvw.Z >= header.UvwMinVolume.Z && uvw.Z <= header.UvwMaxStableIndex.Z;
+        return uvw.X >= header.UvwMin.X && uvw.X <= header.UvwMax.X
+            && uvw.Y >= header.UvwMin.Y && uvw.Y <= header.UvwMax.Y
+            && uvw.Z >= header.UvwMin.Z && uvw.Z <= header.UvwMax.Z;
     }
 
     // Mirrors the rasterizer: a pixel's position is a weighted sum of its triangle's corners, each term rounded.
@@ -48,7 +48,7 @@ TEST(ProbeVolumeHeader, MapsLatticeCornersToTexelCenters)
     grid.DimsY = 3;
     grid.DimsZ = 4;
 
-    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 7, 2, 3);
+    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 3);
 
     const Vec3d atOrigin = HeaderUvw(header, grid.Origin);
     EXPECT_NEAR(atOrigin.X, 0.5f / 5.0f, 1e-6f);
@@ -89,7 +89,7 @@ TEST_P(ProbeVolumeEdge, CoversEveryPixelOfASurfaceLyingOnItFarFromTheOrigin)
         grid.DimsX = 9;
         grid.DimsY = 5;
         grid.DimsZ = 7;
-        const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0, 0, 0);
+        const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0);
 
         const Vec3d low = grid.PointPosition(0, 0, 0);
         const Vec3d high = grid.PointPosition(8, 4, 6);
@@ -109,7 +109,7 @@ TEST_P(ProbeVolumeEdge, EndsInsideAThinWallOnItsEdge)
     GridTransform3d grid;
     grid.CellSize = CellSize;
     grid.DimsX = grid.DimsY = grid.DimsZ = 5;
-    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0, 0, 0);
+    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0);
 
     constexpr float kThinWall = 0.02f;
     const Vec3d middle = grid.PointPosition(2, 2, 2);
@@ -126,7 +126,7 @@ TEST_P(ProbeVolumeEdge, EndsInsideAThinWallOnItsEdge)
     }
 }
 
-TEST(ProbeVolumeHeader, CarriesSelectionFieldsAndChannelBase)
+TEST(ProbeVolumeHeader, NamesTheFirstOfItsSlotsTextures)
 {
     GridTransform3d grid;
     grid.Origin = Vec3d(0.0f, 0.0f, 0.0f);
@@ -135,14 +135,10 @@ TEST(ProbeVolumeHeader, CarriesSelectionFieldsAndChannelBase)
     grid.DimsY = 3;
     grid.DimsZ = 3;
 
-    const GpuProbeVolume header = MakeGpuProbeVolume(grid, -2, 5, 4);
+    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 4);
 
     // Slot 4 begins at binding element 12 (three channel textures per slot).
     EXPECT_FLOAT_EQ(header.ScaleChannelBase.W, 12.0f);
-    EXPECT_FLOAT_EQ(header.BiasPriority.W, -2.0f);
-    EXPECT_FLOAT_EQ(header.UvwMaxStableIndex.W, 5.0f);
-    // 3 points per axis at cell 1 span a 2x2x2 world box.
-    EXPECT_FLOAT_EQ(header.UvwMinVolume.W, 8.0f);
 }
 
 TEST(ProbeVolumeHeader, LightSetCapsProbeVolumes)
@@ -152,7 +148,7 @@ TEST(ProbeVolumeHeader, LightSetCapsProbeVolumes)
 
     GridTransform3d grid;
     grid.DimsX = grid.DimsY = grid.DimsZ = 2;
-    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0, 0, 0);
+    const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0);
 
     for (std::uint32_t i = 0; i < kMaxActiveProbeVolumes; ++i)
         EXPECT_TRUE(lights.AddProbeVolume(header));

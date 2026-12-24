@@ -80,9 +80,9 @@ TEST_F(AffordanceBuildCostTest, WorkScalesWithAffordanceAuthorsNotRegisteredComp
     const std::size_t serializers = EditorSceneSerializers().Entries().size();
     EXPECT_GT(serializers, adapters);
     EXPECT_LT(authors, adapters) << "every adapter is in the per-entity loop";
-    // World docks, world links, link apertures, responses, colliders and joints:
-    // each costs a visible entity one archetype check.
-    EXPECT_LE(authors, 6u) << "affordance authors grew; re-check the per-entity inner loop";
+    // World docks, world links, link apertures, responses, colliders, joints and
+    // decals: each costs a visible entity one archetype check.
+    EXPECT_LE(authors, 7u) << "affordance authors grew; re-check the per-entity inner loop";
 }
 
 TEST_F(AffordanceBuildCostTest, BuildingIsProportionalToVisibleEntities)

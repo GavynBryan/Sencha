@@ -12,8 +12,10 @@ struct BusLevel
 {
     float Gain = 1.0f;
     float LowPassHz = kUnfilteredHz;
+    float Pitch = 1.0f;
+    float RoomShare = 0.0f; // what the room hears of a sound on it, before the level of the bus that rings
 };
 
-// Gains multiply down the tree, a muted bus silences those under it, and the lowest low
+// Gains and pitches multiply down the tree, a muted bus silences those under it, and the lowest low
 // pass wins. One level per bus, in order, each parent being before its children.
 void ComputeBusLevels(std::span<const AudioBus> buses, float masterGain, std::vector<BusLevel>& levels);

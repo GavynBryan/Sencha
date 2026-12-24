@@ -1,13 +1,12 @@
 #include "BoundsManipulator.h"
 
-#include "GizmoMath.h"
 #include "EditorTheme.h"
 #include "brush/BrushBounds.h"
+#include "handles/GizmoMath.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshEditService.h"
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/spatial/GridPlane.h>
 
@@ -184,7 +183,7 @@ private:
     std::optional<BrushMesh> Compute(ToolContext& ctx, EditorViewport& viewport,
                                      const PointerEvent& pointer, bool validate) const
     {
-        const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(pointer.Position);
+        const Ray3d ray = viewport.Projection().RayThroughPixel(pointer.Position);
         const Vec3d axisDir = Axes[static_cast<std::size_t>(H.Axis)];
         const std::optional<double> s =
             GizmoMath::ClosestAxisParam(FramePoint(Axes, H.Center), axisDir, ray);
@@ -254,7 +253,7 @@ void BoundsManipulator::BuildVisual(const ManipulatorContext& ctx,
     for (const auto& e : edges)
         out.Lines.push_back({ .A = c[e[0]], .B = c[e[1]], .Color = EditorTheme::BoundsBox });
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const Vec3d center = FramePoint(ctx.Axes, (r.Min + r.Max) * 0.5f);
     const float dash = projection.WorldSizeForPixels(center, kDashPixels);
 
@@ -279,7 +278,7 @@ int BoundsManipulator::HitTest(const ManipulatorContext& ctx,
     if (!Resolve(ctx, r))
         return 0;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const std::array<FaceHandle, 6> handles = BuildHandles(r.Min, r.Max);
 
     int best = 0;

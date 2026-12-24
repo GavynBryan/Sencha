@@ -4,9 +4,9 @@ A decal is geometry: the surface's own triangles, clipped to the decal's box. Th
 the surface and keep its normals and lightmap coordinates, so they are lit as the surface under them is.
 
 **Today** a level can hold placed decals, which its cook cuts out of what they lie on, and a decal can be
-modelled into a mesh. Kyusu edits a placed decal as it does any component, and shows it only in the cooked level: it has no
-tool for one yet. Loaded meshes already keep the triangles that marks will be cut from, and nothing makes a mark while the
-game runs yet. The approved design of both is [docs/plans/decals.md](../plans/decals.md).
+modelled into a mesh. Kyusu's Entity tool places them, and shows each at once on what it lies on. While the game runs, marks
+are cut out of what is struck: bullet holes, scorches, splats. So far only a console command leaves one; weapons and
+particles are next in [docs/plans/decals.md](../plans/decals.md).
 
 ## Decal materials
 
@@ -16,7 +16,7 @@ colour's, covers them all, the glow included: where it is 0 the wall is untouche
 its alpha.
 
 - **Order.** `StaticMesh`'s `decal_order` says which of two that overlap lies on top, the higher. Give two
-  that overlap different orders. At one order the tie goes to where their meshes stand in the mesh cache, then to
+  that overlap different orders. It holds between everything a view draws, brushes and placed meshes alike. At one order the tie goes to where their meshes stand in the mesh cache, then to
   which came first: it does not change as the camera moves, but can when a level loads again. Never by distance.
 - **When it draws.** After every opaque surface of the view and before anything transparent, so glass in front
   of a decal covers it. It writes no depth.
@@ -53,6 +53,15 @@ with a mesh lies on that mesh only, moving or not, which is how a crate gets its
 entities; the nearest mesh above it counts. Only opaque sections take one: not grates, glass or other decals, not a
 surface its material's shader moves, not a hidden section and not a skinned mesh. A decal hidden in Kyusu is not cooked.
 
+**A new one** placed or added in Kyusu gets the order one above the highest it overlaps, 0 where it overlaps none
+(`OrderAbove`, `document/DecalCrowding.h`, judged by the boxes that the warning on crowded decals uses). One placed on
+something physics moves is made its child (`DecalParentOn`).
+
+These rules are in one place, for the cook and for Kyusu: `VisibleDecalsOf` and `FaultOf`
+(`document/DecalPlacement.h`), `MayLieOn` and `MeshesOfDecals` (`document/DecalReceiver.h`). Marks share those that hold for
+them too: `IsMovedByPhysics` (`physics/MovedByPhysics.h`), and `TakesDecals` and `SectionsThatTakeDecals`
+(`render/TakesDecals.h`) for a material and for a mesh.
+
 **What the cook makes** (`document/DecalCook.h`). For each cell of brushes or placed mesh, and each order, one mesh of the
 pieces `ClipToDecalBox` cuts out of it, drawn by a `StaticMesh` entity that casts no shadow and blocks no baked light. The
 component itself is not in the cooked level, so the game knows nothing of it. The pieces are cut after the lightmap is laid
@@ -72,6 +81,68 @@ A decal does not reach into another zone: each zone's cook sees its own surfaces
 
 Baked light ignores a normal map, so where every light on a surface is baked, a decal's relief does not show,
 as a wall's own does not.
+
+## In Kyusu's viewports
+
+`LiveDecals` (`editor/level_editor/src/render/LiveDecals.h`) cuts the open document's decals out of what its solid view draws, by
+the functions the cook uses, so what is seen is what will be cooked (`LiveDecalTest.WhatIsShownOn...` and
+`WhatIsCookedOnCleanedBrushes...`). A change to a decal, or to what it lies on, shows in the same frame, with no cook.
+
+| On | Its triangles are | Drawn with |
+|---|---|---|
+| A brush | kept by `BrushBakeCache` when it bakes the brush | the brushes, so only where a view shows them solid |
+| A placed mesh | those the mesh cache keeps (below) | the placed meshes, in every view |
+
+A decal about to be placed is shown among them, in no document ([placement.md](../editor/placement.md#a-decal-shows-on-the-wall-itself)).
+
+**What is searched.** A tree over the decals' world bounds is built and every brush piece and placed mesh is asked of it
+once, which gives each decal the surfaces near it. This is done only in a frame where the brushes, a decal's box or a placed
+mesh's bounds changed; other frames use the lists again.
+
+**What is cut again.** Each frame the decals are compared with the frame before, and with them, for each decal, the near surfaces
+its box meets: where they stand, their triangles, which sections take decals, and whether they stand still. A decal is
+cut only when something in that list changed, once a frame at most. A surface's meshes are made again only when one of its decals was cut.
+`LiveDecals::ClipCount` counts, and the tests read it.
+
+**What it costs.** An idle frame searches and cuts nothing, so the decals' part of it grows with the decals and the surfaces near
+them. A frame in which a brush, a decal's box or a placed mesh's bounds changes also walks every brush piece and placed mesh, which
+grows with the level; dragging a decal is such a frame. Milliseconds of CPU for `SceneRenderQueueBuilder::Build`, 4,096 brushes and
+200 placed meshes:
+
+| Frame | Without the decal code | No decals | 200 decals | Decals cut |
+|---|---|---|---|---|
+| Idle | 41 | 40 | 52 | 0 |
+| A wall without a decal dragged | 55 | 57 | 64 | 0 |
+| A wall with one decal dragged | 61 | 59 | 65 | 1 |
+| One decal dragged | | | 54 | 1 |
+| Every decal dragged | | | 66 | 200 |
+
+Each is the lowest, over six runs, of a run's median frame (60 to 240 frames), on one core of a Core i7-13620H in the unoptimised `dev` build.
+The machine was busy and runs differed by 30 % and more, so read no difference of a few milliseconds from these. "Without
+the decal code" is the same build with `SceneRenderQueueBuilder::Build` collecting no decals. An optimised build has not
+been measured. `LiveDecalBench` writes a run when `SENCHA_LIVE_DECAL_BENCH_OUT` names a file.
+
+The bench stands a fake in for the upload to the GPU, so the table holds none of it. In the game each new layer mesh makes
+two uploads, its vertices and its indices, and each waits for the GPU (`StaticMeshCache::Create`,
+`VulkanBufferService::StagedUpload`), as a dragged brush's mesh does. What one `BakeMesh` costs on a device is not measured.
+
+**Where the view and the cook differ:**
+
+- A cook that removes hidden faces drops what another brush covers, and may split a wall into other triangles. What can be seen of a decal is the same.
+- A placed mesh past `decals.max_receiver_bytes` keeps no triangles, so its decals are not shown. They are cooked all the same.
+- A brush or mesh hidden in Kyusu shows no decals. The cook leaves the brush out too, but cooks the mesh, with its decals.
+- The compiled view shows the cooked decals and none of these. Changing a decal marks that view out of date.
+
+**Ghosts, drafts and scene pictures** are documents of their own through the same `SceneRenderQueueBuilder`, so each shows the
+decals that lie on what it holds. A prefab's decal meant for the wall it will be placed on lies on nothing in the ghost
+and appears once it is placed. A ghost that moves has its own few decals cut again each frame.
+
+**Too many layers.** A decal that lies over more than three others at one place is a warning in the problem list
+(`document/DecalCrowding.h`): with it that is five layers, and four is the most whose cost is measured
+([constraints.md](constraints.md#decals)). It is judged by the decals' boxes at 64 places over the picture. Only
+decals that are drawn count, and two hung from different meshes never count against each other, as they share no surface.
+The cook's `decal.crowded_order` is another rule: it is about how many materials one mesh can hold at one order, and says
+that the order is uncertain, not that it is slow.
 
 ## The clip
 
@@ -99,6 +170,78 @@ and bounds out, both in the surface's own space.
 
 The polygon clip under it is `ClipConvexPolygonWithoutSliversInto`
 (`math/geometry/3d/ConvexPolygonClip.h`), which also cuts a fluid's surface into cells.
+
+`ClipMeshToDecalBox` is the same for a mesh that keeps its triangles, and looks only at those near the box.
+
+## Marks
+
+A mark is what play leaves on a surface. `DecalMarks` (`render/decal_marks/DecalMarks.h`) holds them all, as a World resource on
+a machine that presents. They are looks only: never replicated, never saved, and gone when the level changes.
+
+### A kind of mark
+
+A `decal.mark` data asset (`DecalMarkDefinition.h`) says what one looks like:
+
+| Field | Meaning | Unless set |
+|---|---|---|
+| `material` | The picture: a material whose alpha mode is `decal` | needed |
+| `columns`, `rows` | The pictures in the material's textures, in a grid. Each mark takes one of them at random. Leave a clear border round each, or the smaller mipmaps mix neighbours | 1, 1 |
+| `smallest`, `largest` | The side of the picture, metres. Each mark is somewhere between | 0.1, 0.1 |
+| `depth` | How deep it reaches, metres: half in front of the point struck and half behind. A splat that should go round a corner needs more | 0.1 |
+| `roll` | Turned at random by up to this many degrees either way. 0 keeps the picture upright | 180 |
+| `lifetime` | Seconds before it begins to fade. 0 keeps it until it makes room for a newer one | 0 |
+| `fade` | Seconds it takes to go after that | 0 |
+
+`LeaveDecalMark` leaves one at a point with a normal, on a target if one was struck. Picture, size and roll come from the seed
+alone, so machines given the same seed show the same mark. `decals.leave <asset>` in the console leaves one where the player looks.
+
+### What one lands on
+
+A mark waits until the next extraction, which finds what takes it (`MarkReceivers.h`):
+
+- **With a target**, only the target and what hangs from it, whether physics moves them or not, so the wall behind a crate stays clean.
+  It stays clean too when the shot destroys the crate before the mark lands.
+  The point struck is where the thing was a moment ago, so the box moves to the nearest point of it that faces the same
+  way, a metre off at most, and keeps the direction it was struck from. Half way through a link, the thing has two places, and the box goes to the nearer.
+- **Without one**, or on a target that has no mesh, everything at the point that physics does not move. One walk of the still
+  meshes serves all the marks of a frame.
+- **On a character**, nothing. A point inside a skinned mesh's bounds struck the character, and the mark is dropped rather than
+  put on the armour or the wall near it. What the character carries outside those bounds takes marks.
+
+Which sections take one is the rule for placed decals. A mark may lie on several sections and several things.
+
+### When one goes
+
+Whichever comes first: its lifetime and fade end; a newer one needs its room; or **any** thing it lies on is destroyed, or has its
+mesh reloaded or exchanged. That covers a zone unloading, and a crate carried to another zone keeps its marks. Its age runs on
+`PresentationTime::SimulationSeconds`, the clock of particles, so a pause stops it.
+
+Hiding a section hides the marks on it until it shows again. A change of its material does not touch them.
+
+### How it is drawn
+
+A mark is one to four **pieces**. A piece lies on one section of one thing and has at most 32 vertices and 96 indices
+(`CutIntoPieces`). `EmitMarkPieces` puts a piece in the queue right after the mesh it lies on, with that mesh's place, clip plane and lightmap,
+so a mark goes wherever the mesh is drawn: in a linked view, on both halves of a crate in a portal, cut where the wall is.
+Each piece is culled by its own bounds, and is one draw. It never goes into an outline. Nor is it in the pictures
+[reflections](reflections.md) are made of, which are taken once and show only what stands still.
+
+Marks draw over every placed decal, a newer one over an older. Opacity scales the alpha of the material, which covers its glow as well.
+
+### Slots
+
+`DecalMarkBuffers` is a vertex and an index buffer that the CPU writes and the GPU reads in place, cut into slots of one piece each, 2 KiB. Any
+slot can be given up at any time, so nothing waits for an older mark to go.
+
+A frame that the GPU has not finished may still draw from a slot given up, so `DecalSlotPool` hands it out again only when the
+newest frame begun by then has finished. Marks are updated in extraction, before the frame's own number is known, so that is the frame
+before. With F frames in flight the slot comes back F - 1 extractions later. If N pieces land and N go in each frame, L living ones
+and N (F - 1) given up are in use, and the pool has L + N F: a new piece never waits for a slot.
+
+When the window gives no image to draw to, frames are extracted and none begins, so no slot comes back. New marks then wait with
+those past a frame's share.
+
+The limits are in [constraints.md](constraints.md#marks).
 
 ## The triangles a mesh keeps
 
@@ -130,7 +273,8 @@ names the mesh, and the log says when no refused mesh is left and how many there
 
 `test/render_golden/GoldenImageTests.cpp` draws these. The first five and `decal_overdraw` are decals placed in the level
 `golden_decals`, under its baked light. The three on links are laid by the test's host
-(`test/fixtures/render_host/DecalFigure.cpp`), for it lays their links and walls too.
+(`test/fixtures/render_host/DecalFigure.cpp`), for it lays their links and walls too. The marks are left by it as well
+(`MarkFigure.cpp`).
 
 - `decal_room`: a sign on a wall with grime running down over its end, grime wrapped round the corner of a
   pier, two dents that are mostly normal map, and a crate with a sign on its side. Grime under the sign means the order is lost; a
@@ -150,7 +294,16 @@ names the mesh, and the log says when no refused mesh is left and how many there
 - `decal_far_out`: a sign across the side of an opening in a tilted wall 2 km from the origin. Stripes in it mean
   the depth bias does not cover the rounding of positions that far out.
 - `decal_through_link`: `linked_head_on` with a sign on the far room's back wall.
+- `marks_wall`: dents left by play beside a link's opening: a pile of three with the newest and smallest on top, one half faded
+  and one nearly gone, one that ends at the wall's edge. A pile in another order means marks sort by something other than
+  their age; five as dark as one another, that opacity does not reach the shader.
+- `marks_crate`, `marks_crate_discard`: `linked_straddle_head_on`'s crate with five dents, two of them over the line
+  where the opening's plane cuts it. A dent that stops at that line, or hangs in the air past it, was not cut with its crate. The
+  second is drawn without clip distances.
 - `decal_overdraw`: `decal_room` in the overdraw view: brighter where a decal covers the wall, and brighter again where
   two do.
 - `editor_decal`: Kyusu's viewports of a thin brush that wears the sign, on a placed block. The block is drawn
   from a later queue; a block without a sign means each queue drew its own decals.
+- `editor_live_decals`: placed decals in Kyusu's viewport, with no cook: a sign on a wall with grime over its end, grime round
+  the corner of a pier, a tilted sign on a block. At the lower left a sheet painted with the sign stands before a block with grime of a lower
+  order. Grime over that sign means decals of the placed meshes cover those of the brushes whatever their order.

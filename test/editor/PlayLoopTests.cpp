@@ -13,17 +13,22 @@
 #include "workspace/SpawnedPrefabChecks.h"
 
 #include <assets/runtime/RuntimeAssets.h>
+#include <core/assets/AssetContent.h>
+#include <core/assets/AssetRecord.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <projectile/Projectile.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldPartitionIds.h>
+#include <zone/WorldPartitionManifest.h>
 #include <render/PointLightComponent.h>
 
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -501,7 +506,7 @@ TEST_F(PlayLoopTest, AWorldIsCookedWithWhatItCanLoadAndLaunchedFromItsZone)
     EXPECT_EQ(Launched[0].Level.Kind, LevelKind::World);
     EXPECT_EQ(Launched[0].Level.Name, "range");
     EXPECT_EQ(Launched[0].Zone, zone);
-    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.sworld.json"));
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.swmap"));
     EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/prefabs/lamp.smap"));
     EXPECT_EQ(PlayArguments(Launched[0]), (std::vector<std::string>{ "+world", "range", ZoneIdToString(zone) }));
 }
@@ -606,6 +611,33 @@ TEST_F(PlayLoopTest, AWorldsPublishedAcousticsSayWhichRevisionOfTheOpenZoneTheyC
     EXPECT_EQ(Cook.FocusPublication()->AcousticsRevision, World.FocusDocument().Revision());
 }
 
+TEST_F(PlayLoopTest, ACookedWorldIsServedByTheRunningEditorAsItWasLastCooked)
+{
+    Write("materials/dev/gray.smat", "{}");
+    World.NewWorld("Range");
+    World.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    fs::create_directories(AssetsDir() / "worlds");
+    ASSERT_TRUE(World.SaveWorldAs((AssetsDir() / "worlds/range.sworld").generic_string()));
+
+    const auto playAndReadZoneCount = [&]() -> std::size_t {
+        EXPECT_TRUE(Play()) << StoppedMessage();
+        Pump();
+        const AssetRecord* record = Assets.Registry.FindByPath("asset://worlds/range.swmap");
+        std::vector<std::byte> bytes;
+        WorldPartitionManifest served;
+        if (record == nullptr || !ReadAssetBytes(*record, bytes) || !DecodeCookedWorld(bytes, served, nullptr))
+            return 0;
+        for (const ZoneHeader& zone : served.Zones)
+            EXPECT_NE(Assets.Registry.Find(zone.CookedSceneRef), nullptr) << zone.CookedSceneRef.Path;
+        return served.Zones.size();
+    };
+    EXPECT_EQ(playAndReadZoneCount(), 1u);
+
+    (void)World.AddZone(World.Manifest().Graphs[0].Id, "Second");
+    ASSERT_TRUE(World.SaveWorld());
+    EXPECT_EQ(playAndReadZoneCount(), 2u);
+}
+
 TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)
 {
     Write("materials/dev/gray.smat", "{}");
@@ -622,7 +654,7 @@ TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)
     fs::permissions(worldFile, fs::perms::owner_read | fs::perms::owner_write);
     ASSERT_TRUE(played) << StoppedMessage();
     ASSERT_EQ(Launched.size(), 1u) << StoppedMessage();
-    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.sworld.json"));
+    EXPECT_TRUE(fs::exists(AssetsDir() / ".cooked/worlds/range.swmap"));
 }
 
 TEST_F(PlayLoopTest, AScenePlacedAsAZoneIsCookedByItsWorldAlone)

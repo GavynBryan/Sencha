@@ -14,9 +14,10 @@ namespace
         state.Velocity = frame.MapVector(state.Velocity);
     }
 
-    void TurnWishDir(MovementIntent& intent, const RelocationFrame& frame)
+    void TurnWishDir(void*, World& world, EntityId entity, const RelocationFrame& frame)
     {
-        intent.WishDir = frame.MapPoseVector(intent.WishDir);
+        MovementIntent& intent = *world.TryGet<MovementIntent>(entity);
+        intent.WishDir = frame.TurnsOf(entity).Body.RotateVector(intent.WishDir);
     }
 
     void TurnBursts(MotionBursts& bursts, const RelocationFrame& frame)
@@ -86,7 +87,7 @@ void RegisterMovementRelocation(World& world)
 {
     SetRelocationRule<KinematicState>(world, RelocationRuleKind::Maps,
                                       &RelocateValue<KinematicState, &TurnKinematicState>);
-    SetRelocationRule<MovementIntent>(world, RelocationRuleKind::Maps, &RelocateValue<MovementIntent, &TurnWishDir>);
+    SetRelocationRule<MovementIntent>(world, RelocationRuleKind::Maps, &TurnWishDir);
     SetRelocationRule<MotionBursts>(world, RelocationRuleKind::Maps, &RelocateValue<MotionBursts, &TurnBursts>);
     SetRelocationRule<MotionImpulse>(world, RelocationRuleKind::Maps, &RelocateValue<MotionImpulse, &TurnImpulse>);
     SetRelocationRule<MotionAxisOverride>(world, RelocationRuleKind::Maps,

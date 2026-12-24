@@ -389,7 +389,10 @@ spawn (`ParticipantBodySpawns`) takes it: the spawn stands at the save's
 arrival point, found by its persistent id, or where the body stood when the save names none
 (the game's spawn when the save names neither in a form this build reads),
 the patch is composed over the prefab's root before import, and the root gets
-its saved id once published. Every level change clears `RestoredBodies` before
+its saved id once published. A body put at an arrival point falls the way that point says
+(`docs/gameplay/pawn-kit.md`), whatever gravity it was saved under. It stands along that up and faces the way the
+point is turned, however the point leans. One put back where it stood keeps its own gravity.
+Every level change clears `RestoredBodies` before
 the restore's sections run, and a failed change clears it again, so a body a
 failed or replaced restore left behind is never given to a later spawn.
 
@@ -421,7 +424,9 @@ logged and that component is left out, so it follows the prefab or is missing
 from the record; a body whose prefab cannot be resolved is logged and not
 saved. Grants made at run time by `ability.grant` are
 part of the patch and come back as requested grants with their source, so
-`ability.revoke` still takes them; tags given with
+`ability.revoke` still takes them; one whose ability asset has since been
+deleted is dropped with a warning (`docs/gameplay/abilitykit.md`, "Grants and
+input"); tags given with
 `tags.grant` are the container's baseline and come back; lasting effects come
 back with their time left in a game that keeps level state ("Lasting
 effects").
@@ -915,7 +920,7 @@ stays parsed while it is away, since that state is not in the blob. The known li
 | `changed` | count, then each id and its patch as JSON text, members in key order |
 | `held` | count, then each record's id and its components as JSON text |
 | `gained` | count, then each member as a length, a form name and a payload: `whole` and `from_source` members by id, after any member of a form this build does not make |
-| `occupied` | count, then each sensor's id and its occupant's id, sorted; a pair is forgotten with its sensor |
+| `occupied` | count, then each sensor's id and its occupant's id, sorted; an occupant that will not be back is 0; a pair is forgotten with its sensor |
 
 A list whose name this build does not know is kept as bytes and written back.
 A known list at a newer version than this build reads makes the file one a

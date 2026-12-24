@@ -2,11 +2,10 @@
 
 #include "AffordanceHandleMath.h"
 #include "EditorTheme.h"
-#include "GizmoMath.h"
 #include "authoring/EditorComponentAdapter.h"
+#include "handles/GizmoMath.h"
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/spatial/GridPlane.h>
 
@@ -135,7 +134,7 @@ private:
     std::optional<Aabb3d> Compute(ToolContext& context, EditorViewport& viewport,
                                   const PointerEvent& pointer) const
     {
-        const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(pointer.Position);
+        const Ray3d ray = viewport.Projection().RayThroughPixel(pointer.Position);
         const auto parameter = GizmoMath::ClosestAxisParam(H.World, H.WorldAxis, ray);
         if (!parameter)
             return std::nullopt;
@@ -180,7 +179,7 @@ private:
         ToolContext& context, EditorViewport& viewport,
         const PointerEvent& pointer) const
     {
-        const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(pointer.Position);
+        const Ray3d ray = viewport.Projection().RayThroughPixel(pointer.Position);
         const auto parameter = GizmoMath::ClosestAxisParam(H.World, H.WorldAxis, ray);
         if (!parameter)
             return std::nullopt;
@@ -223,7 +222,7 @@ void AffordanceManipulator::BuildVisual(const ManipulatorContext& context,
     ViewportAffordanceOutput affordances;
     context.Affordances->Build(affordances);
     const std::vector<AffordanceHandle> handles = BuildHandles(affordances);
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     for (std::size_t i = 0; i < handles.size(); ++i)
     {
         const Vec4 color = static_cast<int>(i) + 1 == hoveredPart
@@ -243,7 +242,7 @@ int AffordanceManipulator::HitTest(const ManipulatorContext& context,
     ViewportAffordanceOutput affordances;
     context.Affordances->Build(affordances);
     const std::vector<AffordanceHandle> handles = BuildHandles(affordances);
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     int best = 0;
     float bestDistance = kHitPixels;
     for (std::size_t i = 0; i < handles.size(); ++i)

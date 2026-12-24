@@ -34,6 +34,8 @@ struct ResponseCurve
     float High = 1.0f;
     float PreferredLow = 0.0f;
     float PreferredHigh = 0.0f;
+
+    bool operator==(const ResponseCurve&) const = default;
 };
 
 [[nodiscard]] float EvaluateResponseCurve(const ResponseCurve& curve, float value);

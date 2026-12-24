@@ -23,6 +23,8 @@ public:
     const EditorViewport* Active() const;
     EditorViewport* Find(ViewportId id);
     const EditorViewport* Find(ViewportId id) const;
+    // The view that looks along `orientation`.
+    [[nodiscard]] const EditorViewport* FindFacing(ViewportOrientation orientation) const;
     std::span<ViewportStorage> All();
     std::span<const ViewportStorage> All() const;
     ViewportId Add(ViewportOrientation orientation);

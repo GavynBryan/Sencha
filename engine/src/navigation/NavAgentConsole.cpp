@@ -37,14 +37,6 @@ namespace
         return error == std::errc{} && end == text.data() + text.size() ? std::optional<float>(value) : std::nullopt;
     }
 
-    ConsoleResult RefuseArguments(std::string message)
-    {
-        ConsoleResult result;
-        result.Status = ConsoleStatus::InvalidArguments;
-        result.Error(std::move(message));
-        return result;
-    }
-
     ConsoleResult ReportIssuedRequest(std::string_view agent, NavRequestId request)
     {
         ConsoleResult result;
@@ -89,7 +81,7 @@ void RegisterNavigationAgentConsole(ConsoleRegistry& console, World& world)
         .Callback = [&world](ConsoleExecutionContext&, std::span<const std::string> args) {
             const std::optional<EntityId> agent = args.empty() ? std::nullopt : ParseAgentArgument(world, args[0]);
             if (!agent)
-                return RefuseArguments("name an agent as index:generation; nav.agent.list lists them");
+                return ConsoleResult::WrongArguments("name an agent as index:generation; nav.agent.list lists them");
             NavDestination destination;
             if (args.size() == 2)
             {
@@ -98,7 +90,7 @@ void RegisterNavigationAgentConsole(ConsoleRegistry& console, World& world)
                     ? std::as_const(world).TryGet<WorldTransform>(*subject)
                     : nullptr;
                 if (pose == nullptr)
-                    return RefuseArguments(std::format("'{}' is not somewhere an agent can go", args[1]));
+                    return ConsoleResult::WrongArguments(std::format("'{}' is not somewhere an agent can go", args[1]));
                 destination = NavDestination::AtPoint(pose->Value.Position);
             }
             else if (args.size() == 4)
@@ -107,11 +99,11 @@ void RegisterNavigationAgentConsole(ConsoleRegistry& console, World& world)
                 const std::optional<float> y = ParseCoordinate(args[2]);
                 const std::optional<float> z = ParseCoordinate(args[3]);
                 if (!x || !y || !z)
-                    return RefuseArguments("a point is three numbers");
+                    return ConsoleResult::WrongArguments("a point is three numbers");
                 destination = NavDestination::AtPoint(Vec3d(*x, *y, *z));
             }
             else
-                return RefuseArguments("nav.agent.goto <agent> <x> <y> <z>, or nav.agent.goto <agent> me");
+                return ConsoleResult::WrongArguments("nav.agent.goto <agent> <x> <y> <z>, or nav.agent.goto <agent> me");
             return ReportIssuedRequest(args[0], RequestNavigation(world, *agent, destination));
         },
     });
@@ -126,7 +118,7 @@ void RegisterNavigationAgentConsole(ConsoleRegistry& console, World& world)
             const std::optional<EntityId> agent = args.size() == 2 ? ParseAgentArgument(world, args[0]) : std::nullopt;
             const std::optional<EntityId> subject = args.size() == 2 ? ParseSubjectArgument(world, args[1]) : std::nullopt;
             if (!agent || !subject)
-                return RefuseArguments("nav.agent.follow <agent> <entity|me>, entities as index:generation");
+                return ConsoleResult::WrongArguments("nav.agent.follow <agent> <entity|me>, entities as index:generation");
             return ReportIssuedRequest(args[0], RequestNavigation(world, *agent, NavDestination::AtEntity(*subject, true)));
         },
     });
@@ -140,7 +132,7 @@ void RegisterNavigationAgentConsole(ConsoleRegistry& console, World& world)
         .Callback = [&world](ConsoleExecutionContext&, std::span<const std::string> args) {
             const std::optional<EntityId> agent = args.size() == 1 ? ParseAgentArgument(world, args[0]) : std::nullopt;
             if (!agent)
-                return RefuseArguments("name an agent as index:generation; nav.agent.list lists them");
+                return ConsoleResult::WrongArguments("name an agent as index:generation; nav.agent.list lists them");
             return ReportIssuedRequest(args[0], CancelNavigation(world, *agent));
         },
     });

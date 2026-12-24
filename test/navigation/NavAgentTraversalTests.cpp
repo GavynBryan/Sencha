@@ -5,6 +5,7 @@
 
 #include <navigation/NavLinkState.h>
 #include <navigation/NavTraversal.h>
+#include <world/GravityFrame.h>
 
 #include <gtest/gtest.h>
 
@@ -220,4 +221,17 @@ TEST(NavAgentTraversal, ACrossingByAbilityWithNoAbilityNamedFails)
     (void)harness.GoTo(agent, Vec3d(18.0f, 0.0f, 5.0f));
     ASSERT_TRUE(harness.StepUntil([&] { return harness.HasEnded(agent); }, 60 * 20));
     EXPECT_EQ(harness.Progress(agent).Failure, NavAgentFailure::TraversalFailed);
+}
+
+// An executor steers in the World, whichever way the agent's frame is turned about up.
+TEST(NavAgentTraversal, AnAgentWhoseFrameIsTurnedAboutUpJumpsTheGap)
+{
+    NavAgentHarness harness(TwoIslands(), JumpLink());
+    ASSERT_TRUE(RegisterNavTraversal(harness.Entities(), harness.Tag("navigation.traversal.jump"), kNavJumpAcross));
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f), { "navigation.traversal.jump" });
+    ASSERT_TRUE(SetGravityFrame(harness.Entities(), agent, Quatf::FromAxisAngle(Vec3d::Up(), 1.9f), { "test" }));
+    (void)harness.GoTo(agent, Vec3d(18.0f, 0.0f, 5.0f));
+    ASSERT_TRUE(harness.StepUntil([&] { return harness.HasEnded(agent); }, 60 * 30));
+    EXPECT_EQ(harness.Progress(agent).Phase, NavAgentPhase::Arrived);
+    EXPECT_NEAR(harness.Position(agent).Z, 5.0f, 0.3f) << "straight across";
 }

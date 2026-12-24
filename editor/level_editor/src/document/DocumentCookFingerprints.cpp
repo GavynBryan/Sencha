@@ -2,12 +2,12 @@
 
 #include "CellArtifactCook.h"
 #include "CookGraph.h"
-#include "SectionsByMaterial.h"
 
 #include <assets/cook/CookFingerprint.h>
 #include <core/hash/ContentHash.h>
 #include <core/json/JsonStringify.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <render/SectionsByMaterial.h>
 #include <render/ZoneLightmapComponent.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -168,22 +168,25 @@ namespace
         fingerprint.AddU64("decal_count", input.Decals.size());
         for (const PlacedDecal& decal : input.Decals)
         {
+            const DecalPlacement& placement = decal.Placement;
+            const auto onlyOn = std::ranges::find(input.Meshes, placement.OnlyOnMesh,
+                                                  [](const DecalMesh& mesh) { return mesh.Receiver.PlacedMesh; });
             fingerprint.AddString("material", decal.Material.Path)
-                .AddU32("order", static_cast<std::uint32_t>(decal.Order))
-                .AddU64("only_on", decal.OnlyOnMesh.value_or(input.Meshes.size()));
-            AddVec3(fingerprint, "center", decal.Box.Center);
-            AddQuat(fingerprint, "rotation", decal.Box.Rotation);
-            AddVec3(fingerprint, "size", decal.Box.Size);
-            fingerprint.AddFloat("largest_facing_angle", decal.Box.LargestFacingAngle);
+                .AddU32("order", static_cast<std::uint32_t>(placement.Order))
+                .AddU64("only_on", static_cast<std::uint64_t>(onlyOn - input.Meshes.begin()));
+            AddVec3(fingerprint, "center", placement.Box.Center);
+            AddQuat(fingerprint, "rotation", placement.Box.Rotation);
+            AddVec3(fingerprint, "size", placement.Box.Size);
+            fingerprint.AddFloat("largest_facing_angle", placement.Box.LargestFacingAngle);
         }
         for (const DecalMesh& mesh : input.Meshes)
         {
             fingerprint.AddU32("entity", mesh.SceneEntityIndex)
-                .AddU32("sections", mesh.Sections)
-                .AddBool("stands_still", mesh.StandsStill);
-            AddVec3(fingerprint, "position", mesh.ToWorld.Position);
-            AddQuat(fingerprint, "rotation", mesh.ToWorld.Rotation);
-            AddVec3(fingerprint, "scale", mesh.ToWorld.Scale);
+                .AddU32("sections", mesh.Receiver.Sections)
+                .AddBool("stands_still", !mesh.Receiver.MovedByPhysics);
+            AddVec3(fingerprint, "position", mesh.Receiver.ToWorld.Position);
+            AddQuat(fingerprint, "rotation", mesh.Receiver.ToWorld.Rotation);
+            AddVec3(fingerprint, "scale", mesh.Receiver.ToWorld.Scale);
             AddMeshBytes(fingerprint, *mesh.Geometry);
         }
         for (const std::string& material : input.BrushMaterialsThatTakeNoDecals)
@@ -297,8 +300,8 @@ namespace
     {
         if (!snapshot.Acoustics.has_value())
             return 0;
-        const StaticCollisionGeometry& solid = snapshot.Solid;
         const AcousticCookInput& input = *snapshot.Acoustics;
+        const StaticCollisionGeometry& solid = input.Solid;
         CookFingerprint fingerprint("acoustics", 1);
         fingerprint.AddU32("sacoustic", formatVersion)
             .AddFloat("smallest_cell", input.Params.SmallestCell)
@@ -312,6 +315,8 @@ namespace
         AddVec3(fingerprint, "zone_max", input.Zone.Max);
         for (const std::string& surface : solid.Surfaces)
             fingerprint.AddString("surface", surface);
+        if (!input.Partings.empty())
+            fingerprint.AddU64("partings", HashBytes64(std::as_bytes(std::span(input.Partings))));
         return fingerprint.Value();
     }
 

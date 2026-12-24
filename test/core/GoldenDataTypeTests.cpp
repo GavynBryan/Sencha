@@ -46,7 +46,8 @@ constexpr std::string_view kEverything = R"({
     "next": "asset://data/calm.sdata",
     "sky": "clear",
     "wind": [1, 0, 0],
-    "regions": [ { "region": "body.head", "scale": 2 }, { "region": "body.legs", "scale": 0.5 } ],
+    "regions": [ { "key": "head", "region": "body.head", "scale": 2 },
+                 { "key": "legs", "region": "body.legs", "scale": 0.5 } ],
     "gust": { "attack": 0.1 },
     "attack": 1,
     "release": 2
@@ -113,6 +114,8 @@ TEST(GeneratedDataType, NamesItselfAndDescribesEveryMember)
     const DataFieldSchema& element = regions->Children.front();
     ASSERT_NE(Child(element, "region"), nullptr);
     EXPECT_EQ(Child(element, "region")->Kind, DataFieldKind::GameplayTag);
+    ASSERT_NE(Child(element, "key"), nullptr);
+    EXPECT_EQ(Child(element, "key")->Kind, DataFieldKind::StableKey);
     ASSERT_NE(Child(element, "scale"), nullptr);
     EXPECT_EQ(Child(element, "scale")->Numeric.Minimum, 0.0);
     EXPECT_EQ(Child(element, "scale")->Numeric.Maximum, 4.0);
@@ -194,7 +197,7 @@ TEST(GeneratedDataType, RefusesWhatTheSchemaRefusesNamingTheMember)
               std::string::npos)
         << "a count below its minimum was not named";
     EXPECT_NE(refused(R"({ "name": "x", "backdrop": "asset://textures/sky.png",
-                          "regions": [ { "region": "a", "scale": 9 } ] })").find("$.data.regions[0].scale"),
+                          "regions": [ { "key": "a", "region": "a", "scale": 9 } ] })").find("$.data.regions[0].scale"),
               std::string::npos)
         << "a nested value above its maximum was not named";
     EXPECT_NE(refused(R"({ "name": "x", "backdrop": "asset://textures/sky.png", "attack": -1 })").find("$.data.attack"),

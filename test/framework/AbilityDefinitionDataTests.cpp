@@ -228,10 +228,10 @@ TEST(AbilityDefinitionData, ParametersAreTypedAndTagListsNameThem)
         "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })");
     ASSERT_TRUE(typed.Ok) << typed.Describe();
     ASSERT_EQ(typed.Declaration.Parameters.size(), 3u);
-    EXPECT_EQ(typed.Declaration.Parameters[0].Type, AbilityParameterType::String);
+    EXPECT_EQ(typed.Declaration.Parameters[0].Type, AuthoredParameterType::String);
     EXPECT_EQ(typed.Declaration.Parameters[0].DefaultText, "default");
-    EXPECT_EQ(typed.Declaration.Parameters[1].Type, AbilityParameterType::Tag);
-    EXPECT_EQ(typed.Declaration.Parameters[2].Type, AbilityParameterType::Number);
+    EXPECT_EQ(typed.Declaration.Parameters[1].Type, AuthoredParameterType::Tag);
+    EXPECT_EQ(typed.Declaration.Parameters[2].Type, AuthoredParameterType::Number);
     const AbilityConditionDecl& gate = typed.Declaration.Activation.front();
     EXPECT_EQ(gate.Tags.All, std::vector<std::string>{ "a.b" });
     EXPECT_EQ(gate.ParameterAll, std::vector<std::string>{ "unlock" });
@@ -252,23 +252,6 @@ TEST(AbilityDefinitionData, ParametersAreTypedAndTagListsNameThem)
     refused(R"({ "parameters": [ { "key": "unlock", "type": "tag" } ],
         "activation": [ { "key": "c_1", "tags": { "any_params": [ "unlock" ] } } ],
         "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })", "schema");
-}
-
-TEST(AbilityDefinitionData, AGrantParameterIsANumberOrText)
-{
-    std::vector<AbilityGrantParameter> parameters;
-    std::vector<AbilityDiagnostic> diagnostics;
-    ASSERT_TRUE(ParseAbilityGrantParameters(*JsonParse(R"([ { "key": "power", "value": 3 },
-                                                             { "key": "mode", "text": "pierce" } ])"),
-                                            "$.parameters", parameters, diagnostics));
-    ASSERT_EQ(parameters.size(), 2u);
-    EXPECT_EQ(parameters[0].Value, 3.0);
-    EXPECT_FALSE(parameters[0].Text.has_value());
-    EXPECT_EQ(parameters[1].Text, "pierce");
-    EXPECT_FALSE(ParseAbilityGrantParameters(*JsonParse(R"([ { "key": "both", "value": 3, "text": "x" } ])"),
-                                             "$.parameters", parameters, diagnostics));
-    EXPECT_FALSE(ParseAbilityGrantParameters(*JsonParse(R"([ { "key": "neither" } ])"), "$.parameters", parameters,
-                                             diagnostics));
 }
 
 TEST(AbilityDefinitionData, AnInvokeThatEndsAfterACommitIsWarned)

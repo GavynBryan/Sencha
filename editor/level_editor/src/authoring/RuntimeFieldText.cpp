@@ -302,6 +302,14 @@ std::string RuntimeFieldLabel(const RuntimeField& field)
     return HumanizeSchemaName(field.Name);
 }
 
+std::vector<DataEnumChoice> RuntimeFieldChoices(const RuntimeField& field)
+{
+    std::vector<DataEnumChoice> choices;
+    for (const EnumOption& option : field.Enum)
+        choices.push_back({ std::string(option.Name), std::string(option.Display), std::string(option.Tooltip) });
+    return choices;
+}
+
 bool IsRuntimeFieldEditable(const RuntimeField& field)
 {
     // An asset handle is refcounted and session-local, so it never travels as

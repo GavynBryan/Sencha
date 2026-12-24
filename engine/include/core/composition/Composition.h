@@ -73,7 +73,6 @@ struct CompositionLayerInput
 namespace CompositionDetail
 {
     [[nodiscard]] std::string_view ParentPath(std::string_view path);
-    [[nodiscard]] bool IsUnder(std::string_view path, std::string_view ancestor);
 
     template <typename V>
     class Composer
@@ -200,7 +199,7 @@ namespace CompositionDetail
             for (const Conflict& conflict : Conflicts)
             {
                 const bool resolved = std::ranges::any_of(LocalWrites, [&](const std::string& written) {
-                    return IsUnder(conflict.Path, written);
+                    return DataPathIsUnder(conflict.Path, written);
                 });
                 if (resolved)
                     continue;
@@ -266,13 +265,13 @@ namespace CompositionDetail
                     if (!T::Equal(earlier.Value, value))
                         Conflicts.push_back({ path, earlier.Asset, std::string(CurrentAsset) });
                 }
-                else if (IsUnder(path, written))
+                else if (DataPathIsUnder(path, written))
                 {
                     if (const V* within = MemberAt(earlier.Value, std::string_view(path).substr(written.size()));
                         within != nullptr && !T::Equal(*within, value))
                         Conflicts.push_back({ path, earlier.Asset, std::string(CurrentAsset) });
                 }
-                else if (IsUnder(written, path))
+                else if (DataPathIsUnder(written, path))
                 {
                     if (const V* within = MemberAt(value, std::string_view(written).substr(path.size()));
                         within != nullptr && !T::Equal(*within, earlier.Value))
@@ -479,7 +478,7 @@ namespace CompositionDetail
         {
             if (!Policy.Provenance)
                 return;
-            std::erase_if(Report.Provenance, [&](const auto& entry) { return IsUnder(entry.first, path); });
+            std::erase_if(Report.Provenance, [&](const auto& entry) { return DataPathIsUnder(entry.first, path); });
         }
 
         const CompositionPolicy& Policy;

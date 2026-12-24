@@ -2,7 +2,7 @@
 // dock in a floor is a one-way drop, a gate shuts its dock for the sure walk,
 // and the template world's walk turns on an authored jump link.
 
-#include "NavigationSettingsFixture.h"
+#include "../support/NavigationSettingsFixture.h"
 
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
@@ -126,9 +126,11 @@ namespace
         // A link from an aperture on the upper floor, facing the walk's start,
         // to one standing on the basement floor.
         LinkId Link(std::uint32_t directions, float basementPitch = 0.0f,
-                    float minimumExitRise = WorldLink{}.MinimumExitRise)
+                    float minimumExitRise = WorldLink{}.MinimumExitRise,
+                    LinkGravity gravity = LinkGravity::Preserved)
         {
             WorldLink link;
+            link.Gravity = gravity;
             link.MinimumExitRise = minimumExitRise;
             link.Id = World.MintLinkId();
             link.ZoneA = Upper;
@@ -291,6 +293,21 @@ namespace
     {
         (void)Link(DockDirectionAToB, 90.0f, 0.5f);
         EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "unreached");
+    }
+
+    TEST_F(WorldReachabilityTest, ALinkThatWouldStandAWalkerOnAWallIsUnconsidered)
+    {
+        const LinkId link = Link(DockDirectionAToB, 90.0f, 1.0f, LinkGravity::Carried);
+        const JsonValue down = Ok("world.reachable", std::string(kDown) + "}");
+        EXPECT_EQ(Outcome(down), "unreached");
+        ASSERT_EQ(down.Find("unconsidered")->AsArray().size(), 1u);
+        EXPECT_EQ(down.Find("unconsidered")->AsArray()[0].AsString(), LinkIdToString(link));
+    }
+
+    TEST_F(WorldReachabilityTest, AnUprightLinkThatCarriesGravityIsWalkedAsAnyOther)
+    {
+        (void)Link(DockDirectionAToB, 0.0f, 1.0f, LinkGravity::Carried);
+        EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "reached");
     }
 
     TEST_F(WorldReachabilityTest, NoRiseIsNeededOutOfAWall)
