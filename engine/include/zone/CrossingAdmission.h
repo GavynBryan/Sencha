@@ -13,6 +13,7 @@
 #include <span>
 
 class World;
+struct ResolvedLink;
 struct ResolvedLinkEnd;
 struct ZoneCrossingRow;
 
@@ -61,6 +62,11 @@ struct CrossingAdmission
 // (zone/DisplacedEntities.h).
 void RecordStandingZone(World& world, std::span<const EntityId> group, const CrossingEnd& entered,
                         const CrossingAdmission& admitted);
+
+// What `link`, entered at `entered`, does to whatever goes through it: the link's mapping and, for a link that carries
+// gravity, that the traveller's gravity goes along. A character on a link that preserves gravity must also be kept
+// standing, which movement/LinkTraversal.cpp does.
+[[nodiscard]] RigidRelocation RelocationThrough(const World& world, const ResolvedLink& link, DockSide entered);
 
 // Every link crossing relocates through this, so none skips the records: the zone it
 // stands in, and the exit of an end letting no traveller in (zone/RecentLinkExits.h).

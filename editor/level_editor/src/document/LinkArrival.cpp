@@ -2,10 +2,9 @@
 
 #include "document/LinkAuthoring.h"
 
-#include <controller/LookOrientation.h>
-#include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/ShortestTurnFromUp.h>
+#include <movement/StancePastLink.h>
 #include <physics/components/CharacterController.h>
 #include <world/GravityFrame.h>
 #include <zone/WorldConnectionComponents.h>
@@ -15,13 +14,6 @@
 
 namespace
 {
-// Which way is down for somebody, and the heading they walk along in their own axes.
-struct Stance
-{
-    GravityFrame Gravity;
-    float Yaw = 0.0f;
-};
-
 bool LiesInACeiling(const ApertureFrame& opening, const Vec3d& up)
 {
     return opening.Normal.Dot(up) <= -ApertureTolerance::FacesUp;
@@ -40,27 +32,15 @@ float YawWalkingInto(const ApertureFrame& entry, const GravityFrame& gravity)
     return YawOfDirection(WorldToFrame(gravity, heading));
 }
 
-// Follows UpPast and RelocationKeepingUp in movement/LinkTraversal.cpp, which cannot be called without a live entity.
-// LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough holds this to them.
-Stance PastTheLink(const WorldLink& link, const ApertureFrame& entry, const ApertureFrame& exit, const Stance& before)
-{
-    const Quatf turn = ApertureMapping(entry, exit).Rotation;
-    if (link.Gravity == LinkGravity::Carried)
-        return { CarriedGravityFrame(before.Gravity, turn), before.Yaw };
-    const Quatf aimTurn = AimRotationThrough(turn, entry.Normal, UpOf(before.Gravity));
-    const TurnedAim look =
-        TurnedLook(LookOrientation{ .Yaw = before.Yaw }, TurnInFrame(before.Gravity, aimTurn));
-    return { before.Gravity, look.Aim.Yaw };
-}
-
 // A link does not say how somebody stood going in. They stood by the World's down, but for an opening in a ceiling
 // that would leave them on something too steep to be a floor: only somebody already on a wall walks into that.
-Stance StanceOnArrival(const WorldLink& link, const ApertureFrame& entry, const ApertureFrame& exit)
+StancePastLink StanceOnArrival(const WorldLink& link, const ApertureFrame& entry, const ApertureFrame& exit)
 {
+    const Quatf turn = ApertureMapping(entry, exit).Rotation;
     const auto arrivalOfOneWhoStoodBy = [&](const GravityFrame& gravity) {
-        return PastTheLink(link, entry, exit, { gravity, YawWalkingInto(entry, gravity) });
+        return StancePast(link.Gravity, turn, entry.Normal, gravity, { .Yaw = YawWalkingInto(entry, gravity) });
     };
-    const Stance stoodByTheWorldsDown = arrivalOfOneWhoStoodBy(GravityFrame{});
+    const StancePastLink stoodByTheWorldsDown = arrivalOfOneWhoStoodBy(GravityFrame{});
     const bool entryIsInACeiling = LiesInACeiling(entry, Vec3d::Up());
     const bool leftTooSteepForAFloor = UpOf(stoodByTheWorldsDown.Gravity).Y < ApertureTolerance::FacesUp;
     if (!entryIsInACeiling || !leftTooSteepForAFloor)
@@ -115,9 +95,9 @@ std::optional<ExpectedArrival> ExpectedArrivalAt(const WorldLink& link, const Li
     if (!LetsTravellerOut(end, link.Directions))
         return std::nullopt;
     const ApertureFrame& exit = ends.At(end);
-    const Stance stance = StanceOnArrival(link, ends.At(OtherSide(end)), exit);
+    const StancePastLink stance = StanceOnArrival(link, ends.At(OtherSide(end)), exit);
     const Vec3d up = UpOf(stance.Gravity);
     return ExpectedArrival{ .Pose = Transform3f{ CentreJustOutside(exit, up, person),
-                                                 StandingRotation(stance.Gravity, stance.Yaw), Vec3d::One() },
+                                                 StandingRotation(stance.Gravity, stance.Look.Aim.Yaw), Vec3d::One() },
                             .Ground = GroundUnder(up) };
 }

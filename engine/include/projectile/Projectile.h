@@ -36,8 +36,8 @@ Projectile
 
     SENCHA_FIELD("gravity_scale")
     SENCHA_LABEL("Gravity")
-    SENCHA_TOOLTIP("How much of the world's gravity pulls it down: zero flies straight, one falls as a "
-                   "dropped stone does.")
+    SENCHA_TOOLTIP("How much of the world's gravity pulls it towards the floor of whoever launched it: zero "
+                   "flies straight, one falls as a dropped stone does.")
     float GravityScale = 0.0f;
 
     SENCHA_FIELD("radius")
