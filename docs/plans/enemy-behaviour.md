@@ -360,6 +360,10 @@ Each enemy names in its exits what its gates only implied.
 - A chain ran 21 m because a throw still in the air when a ride or a leap began stuck afterwards, and nothing
   drew it home. `line.retract` now takes one still in the air too.
 - The near and wide search are one place file with parameters.
+- Two things it does differently on purpose. With its chain stuck and a player rushing it while there is an
+  opening, it leaps clear and does not ride in: the old table scored both alike and took the first listed.
+  And a target within 3 m of it that it cannot throw at is too close to press, so it goes on taking an angle
+  after 8 s where it once stood still.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.

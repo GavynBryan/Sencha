@@ -225,7 +225,7 @@ stops, and decides again on its clock.
 An agent given another profile, or an edit of the one it has, moves to it at its next decision, even
 from an ability that commits. It keeps its state where the new one has a state of that name, or else
 begins in the start state. It goes on with what it runs where the new one has that by the same name,
-with the same ability and claim.
+with the same ability and claim, and is stopped otherwise.
 
 A profile has at most 16 states, and at most 16 exits from each and from any state; one with more is
 refused when it loads.

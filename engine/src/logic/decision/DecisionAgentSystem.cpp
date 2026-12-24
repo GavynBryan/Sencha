@@ -471,13 +471,16 @@ struct DecisionAgents::State
     }
 
     // Given another profile, or an edit of the one it had, it keeps its state and what it runs where the new one has
-    // them by the same names.
+    // them by the same names, and stops what the new one does not have.
     void MoveToProfile(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionProfile& from,
                        const BoundDecisionProfile& to)
     {
         StopWaiting(self);
         (void)NoteEnded(world, self, agent, from);
-        agent.Option = FindSameOption(from, to, agent.Option);
+        const std::uint32_t option = FindSameOption(from, to, agent.Option);
+        if (option == kNoDecisionOption && agent.Running.IsValid())
+            Stop(world, self, agent);
+        agent.Option = option;
         agent.PlaceOption = FindSameOption(from, to, agent.PlaceOption);
         agent.State = FindSameState(from.Graph, to.Graph, agent.State);
         agent.Unavailable = 0;
