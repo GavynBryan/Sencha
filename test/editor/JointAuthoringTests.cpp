@@ -2,14 +2,10 @@
 // its kind has, its ends picked from what has a collider, its limits dragged, and what
 // is wrong with it said.
 
-#include "WorkspaceFixture.h"
+#include "ObjectHandlesFixture.h"
 
-#include "authoring/ComponentPropertySource.h"
 #include "authoring/EntityMarkers.h"
 #include "authoring/PlaceIcons.h"
-#include "input/InputRouter.h"
-#include "viewport/EditorViewport.h"
-#include "workspace/PropertyHandles.h"
 
 #include <math/Angle.h>
 #include <physics/components/Collider.h>
@@ -19,6 +15,7 @@
 #include <zone/WorldConnectionComponents.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,12 +25,12 @@
 
 namespace
 {
-class JointAuthoringTest : public WorkspaceTest
+class JointAuthoringTest : public ObjectHandlesTest
 {
 protected:
     void SetUp() override
     {
-        WorkspaceTest::SetUp();
+        ObjectHandlesTest::SetUp();
         Frame = Solid(Vec3d(-0.5f, 1.0f, 0.0f), std::nullopt);
         Door = Solid(Vec3d(0.5f, 1.0f, 0.0f), BodyMotion::Dynamic);
         Joint = Scene().CreateEntity(Vec3d(0.0f, 1.0f, 0.0f));
@@ -86,6 +83,15 @@ protected:
         return std::ranges::find(rows, row) != rows.end();
     }
 
+    bool IsDrawn(const Vec3d& from, const Vec3d& to)
+    {
+        ViewportAffordanceOutput output;
+        Workspace.Affordances->Build(output);
+        return std::ranges::any_of(output.Lines, [&](const EditorLineSegment& line) {
+            return (line.A - from).Magnitude() < 1e-3f && (line.B - to).Magnitude() < 1e-3f;
+        });
+    }
+
     std::vector<std::string> Problems() { return ProblemsWith(Scene(), Joint); }
 
     std::vector<std::string> ProblemsWith(EditorScene& scene, EntityId joint)
@@ -101,8 +107,6 @@ protected:
     EntityId Frame{};
     EntityId Door{};
     EntityId Joint{};
-    ComponentPropertySource Inspector{ Workspace.World, Workspace.Selection, Commands,
-                                       Workspace.Affordances->Registry() };
 };
 
 bool Says(const std::vector<std::string>& problems, std::string_view text)
@@ -295,71 +299,84 @@ TEST_F(JointAuthoringTest, AnEndThatWasDeletedIsSaidAndOneInNoZoneAtAllIsToo)
 
 TEST_F(JointAuthoringTest, ItIsDrawnWithItsAxisItsLimitsAndALineToEachEnd)
 {
-    const auto drawn = [&](const Vec3d& from, const Vec3d& to) {
-        ViewportAffordanceOutput output;
-        Workspace.Affordances->Build(output);
-        return std::ranges::any_of(output.Lines, [&](const EditorLineSegment& line) {
-            return (line.A - from).Magnitude() < 1e-3f && (line.B - to).Magnitude() < 1e-3f;
-        });
-    };
     const Vec3d at(0.0f, 1.0f, 0.0f);
-    EXPECT_TRUE(drawn(at, Vec3d(-0.5f, 1.0f, 0.0f)));
-    EXPECT_TRUE(drawn(at, Vec3d(0.5f, 1.0f, 0.0f)));
-    EXPECT_TRUE(drawn(at - Vec3d::Up() * 0.5f, at + Vec3d::Up() * 0.5f)) << "the axis";
+    EXPECT_TRUE(IsDrawn(at, Vec3d(-0.5f, 1.0f, 0.0f)));
+    EXPECT_TRUE(IsDrawn(at, Vec3d(0.5f, 1.0f, 0.0f)));
+    EXPECT_TRUE(IsDrawn(at - Vec3d::Up() * 0.5f, at + Vec3d::Up() * 0.5f)) << "the axis";
 
     PhysicsJoint joint = Made();
     joint.MinAngle = 0.0f;
     joint.MaxAngle = ToRadians(90.0f);
     Edit(joint);
-    EXPECT_TRUE(drawn(at, at + Vec3d(0.0f, 0.0f, -0.5f))) << "a quarter turn about up leads from right to forward";
+    EXPECT_TRUE(IsDrawn(at, at + Vec3d(0.0f, 0.0f, -0.5f))) << "a quarter turn about up leads from right to forward";
 
     joint.Kind = JointKind::Pulley;
     Edit(joint);
-    EXPECT_TRUE(drawn(at, Vec3d(2.0f, 1.0f, 0.0f))) << "from wheel to wheel";
-    EXPECT_TRUE(drawn(Vec3d(2.0f, 1.0f, 0.0f), Vec3d(0.5f, 1.0f, 0.0f)));
+    EXPECT_TRUE(IsDrawn(at, Vec3d(2.0f, 1.0f, 0.0f))) << "from wheel to wheel";
+    EXPECT_TRUE(IsDrawn(Vec3d(2.0f, 1.0f, 0.0f), Vec3d(0.5f, 1.0f, 0.0f)));
 }
 
 TEST_F(JointAuthoringTest, ALimitIsDraggedOnItsOwnSideOfZero)
 {
-    PropertyHandles handles{ Workspace, Inspector };
-    InputRouter router;
-    router.AddHandler([&](const InputEvent& e, PointerCapture& capture) { return handles.OnInput(e, capture); });
-    for (const std::unique_ptr<EditorViewport>& viewport : Workspace.Layout.All())
-        viewport->RegionMin = viewport->RegionMax = Vec2d{};
-    EditorViewport& view = *Workspace.Layout.All()[0];
-    view.RegionMax = Vec2d(400.0f, 400.0f);
-    const auto pixel = [&](const Vec3d& world) { return view.Projection().WorldToPixel(world)->Pixel; };
-    const auto drag = [&](const Vec3d& from, const Vec3d& to) {
-        (void)router.Route(PointerDownEvent{ .Position = pixel(from), .Button = MouseButton::Left, .Modifiers = {}, .Viewport = view.Id });
-        (void)router.Route(PointerMoveEvent{ .Position = pixel(to), .Delta = {}, .Modifiers = {}, .Viewport = view.Id });
-        (void)router.Route(PointerUpEvent{ .Position = pixel(to), .Button = MouseButton::Left, .Modifiers = {}, .Viewport = view.Id });
-    };
-    const auto knobs = [&] {
-        handles.Publish();
-        return Workspace.Interaction.Overlay.Handles.Knobs;
-    };
     const Vec3d at(0.0f, 1.0f, 0.0f);
 
-    view.ApplyOrientation(ViewportOrientation::Top);
     PhysicsJoint joint = Made();
     joint.MinAngle = 0.0f;
     joint.MaxAngle = ToRadians(90.0f);
     Edit(joint);
-    ASSERT_EQ(knobs().size(), 2u) << "a hinge's two, and none of a slider's";
-    drag(knobs()[1].World, at + Vec3d(1.0f, 0.0f, -1.0f));
+    ASSERT_EQ(Shown().Knobs.size(), 2u) << "a hinge's two, and none of a slider's";
+    Drag(Shown().Knobs[1].World, at + Vec3d(1.0f, 0.0f, -1.0f));
     EXPECT_NEAR(ToDegrees(Made().MaxAngle), 45.0f, 1.0f);
-    drag(knobs()[1].World, at + Vec3d(1.0f, 0.0f, 0.5f));
+    Drag(Shown().Knobs[1].World, at + Vec3d(1.0f, 0.0f, 0.5f));
     EXPECT_FLOAT_EQ(Made().MaxAngle, 0.0f) << "never below zero";
-    drag(knobs()[0].World, at + Vec3d(0.0f, 0.0f, 1.0f));
+    Drag(Shown().Knobs[0].World, at + Vec3d(0.0f, 0.0f, 1.0f));
     EXPECT_NEAR(ToDegrees(Made().MinAngle), -90.0f, 1.0f);
     Commands.Undo();
     EXPECT_FLOAT_EQ(Made().MinAngle, 0.0f);
 
-    view.ApplyOrientation(ViewportOrientation::Front);
+    See(ViewportOrientation::Front);
     joint.Kind = JointKind::Slider;
     joint.MaxPosition = 1.0f;
     Edit(joint);
-    ASSERT_EQ(knobs().size(), 2u);
-    drag(knobs()[1].World, at + Vec3d(0.3f, 2.5f, 0.0f));
+    ASSERT_EQ(Shown().Knobs.size(), 2u);
+    Drag(Shown().Knobs[1].World, at + Vec3d(0.3f, 2.5f, 0.0f));
     EXPECT_NEAR(Made().MaxPosition, 2.5f, 0.05f);
+}
+
+TEST_F(JointAuthoringTest, ASwingAndTwistsConeIsDrawnAndItsRimSetsHowFarItLeans)
+{
+    const Vec3d at(0.0f, 1.0f, 0.0f);
+    PhysicsJoint joint = Made();
+    joint.Kind = JointKind::SwingTwist;
+    joint.MaxSwing = ToRadians(30.0f);
+    Edit(joint);
+    // Half a metre of cone leaning toward `side`.
+    const auto rim = [&](float degrees, const Vec3d& side) {
+        return at + (Vec3d::Up() * std::cos(ToRadians(degrees)) + side * std::sin(ToRadians(degrees))) * 0.5f;
+    };
+    for (const Vec3d side : { Vec3d::Right(), -Vec3d::Right(), Vec3d::Forward(), -Vec3d::Forward() })
+        EXPECT_TRUE(IsDrawn(at, rim(30.0f, side)));
+
+    // From the side, then from above, looking down into it.
+    for (const ViewportOrientation orientation : { ViewportOrientation::Front, ViewportOrientation::Top })
+    {
+        See(orientation);
+        const HandleMarks marks = Shown();
+        ASSERT_EQ(marks.Knobs.size(), 1u) << "a cone's one, and none of a hinge's";
+        const Vec3d knob = marks.Knobs[0].World;
+        const Vec3d side = (knob - at - Vec3d::Up() * (knob - at).Y).Normalized();
+        EXPECT_LT((knob - rim(30.0f, side)).Magnitude(), 1e-3f) << "the knob is on the rim that is drawn";
+        Drag(knob, rim(60.0f, side));
+        EXPECT_NEAR(ToDegrees(Made().MaxSwing), 60.0f, 1.0f);
+        EXPECT_TRUE(IsDrawn(at, rim(ToDegrees(Made().MaxSwing), Vec3d::Right())));
+        Commands.Undo();
+        EXPECT_FLOAT_EQ(Made().MaxSwing, joint.MaxSwing) << "one step";
+        EXPECT_FALSE(Commands.CanUndo());
+    }
+
+    See(ViewportOrientation::Front);
+    DragTo(Shown().Knobs[0].World, rim(120.0f, Vec3d::Right()));
+    EXPECT_GT(ToDegrees(Made().MaxSwing), 90.0f) << "past flat";
+    Escape();
+    EXPECT_FLOAT_EQ(Made().MaxSwing, joint.MaxSwing);
 }

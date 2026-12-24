@@ -1,7 +1,8 @@
 #include "authoring/ColliderEditorAdapter.h"
 
 #include "EditorTheme.h"
-#include "authoring/AffordanceStrokes.h"
+#include "authoring/ColliderHandles.h"
+#include "authoring/ColliderShapeTransaction.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
@@ -10,6 +11,7 @@
 #include "document/commands/RawComponentRemoveCommand.h"
 #include "document/commands/ValueCommand.h"
 #include "properties/SettingProperties.h"
+#include "render/LineShapes.h"
 
 #include <ecs/World.h>
 #include <physics/CollisionProfiles.h>
@@ -28,7 +30,6 @@
 #include <cmath>
 #include <cstring>
 #include <format>
-#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -136,15 +137,6 @@ std::optional<Vec3d> ParseSize(std::string_view value)
     return size && size->X > 0.0f && size->Y > 0.0f && size->Z > 0.0f ? size : std::nullopt;
 }
 
-// A capsule keeps its height: the caps grow into the middle.
-CollisionShape WithRadius(CollisionShape shape, float radius)
-{
-    if (shape.Type == CollisionShapeType::Capsule)
-        shape.HalfHeight = std::max(shape.HalfHeight + shape.Radius - radius, 0.0f);
-    shape.Radius = radius;
-    return shape;
-}
-
 PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::string_view value)
 {
     if (key == "shape")
@@ -167,7 +159,7 @@ PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::s
         const std::optional<double> radius = ParseNumber(value, kSmallest);
         if (!radius)
             return PropertyEditResult::Refused;
-        shape = WithRadius(shape, static_cast<float>(*radius));
+        shape = WithRadiusInLevel(shape, Vec3d::One(), static_cast<float>(*radius));
     }
     else if (key == "height" && shape.Type == CollisionShapeType::Capsule)
     {
@@ -188,99 +180,38 @@ PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::s
     return PropertyEditResult::Applied;
 }
 
-// Where the body holds the shape: the entity's position and turn, and the
-// shape grown by the entity's scale exactly as the runtime grows it.
-void DrawShape(const Transform3f& entity, const Collider& collider, Vec4 colour, ViewportAffordanceOutput& output)
+void AppendBoxOutline(const PlacedCollisionShape& box, Vec4 colour, std::vector<EditorLineSegment>& lines)
 {
-    const CollisionShape shape = ScaledCollisionShape(collider.Shape, entity.Scale);
-    const Quatf turn = entity.Rotation * shape.Orientation;
-    const Vec3d centre = entity.Position + entity.Rotation.RotateVector(shape.Center);
-    const Vec3d x = turn.RotateVector(Vec3d(1.0f, 0.0f, 0.0f));
-    const Vec3d y = turn.RotateVector(Vec3d(0.0f, 1.0f, 0.0f));
-    const Vec3d z = turn.RotateVector(Vec3d(0.0f, 0.0f, 1.0f));
-    constexpr float kPi = std::numbers::pi_v<float>;
-    switch (shape.Type)
-    {
-    case CollisionShapeType::Box:
-    {
-        const Vec3d h = shape.HalfExtents;
-        const auto corner = [&](int i) {
-            return centre + x * ((i & 1) ? h.X : -h.X) + y * ((i & 2) ? h.Y : -h.Y) + z * ((i & 4) ? h.Z : -h.Z);
-        };
-        for (int i = 0; i < 8; ++i)
-            for (int bit : { 1, 2, 4 })
-                if ((i & bit) == 0)
-                    AppendLine(output, corner(i), corner(i | bit), colour);
-        break;
-    }
-    case CollisionShapeType::Sphere:
-        AppendArc(output, centre, x, y, shape.Radius, 0.0f, 2.0f * kPi, colour);
-        AppendArc(output, centre, y, z, shape.Radius, 0.0f, 2.0f * kPi, colour);
-        AppendArc(output, centre, z, x, shape.Radius, 0.0f, 2.0f * kPi, colour);
-        break;
-    case CollisionShapeType::Capsule:
-    {
-        const Vec3d top = centre + y * shape.HalfHeight;
-        const Vec3d bottom = centre - y * shape.HalfHeight;
-        AppendArc(output, top, x, z, shape.Radius, 0.0f, 2.0f * kPi, colour);
-        AppendArc(output, bottom, x, z, shape.Radius, 0.0f, 2.0f * kPi, colour);
-        for (const Vec3d side : { x, -x, z, -z })
-            AppendLine(output, top + side * shape.Radius, bottom + side * shape.Radius, colour);
-        AppendArc(output, top, x, y, shape.Radius, 0.0f, kPi, colour);
-        AppendArc(output, top, z, y, shape.Radius, 0.0f, kPi, colour);
-        AppendArc(output, bottom, x, y, shape.Radius, kPi, 2.0f * kPi, colour);
-        AppendArc(output, bottom, z, y, shape.Radius, kPi, 2.0f * kPi, colour);
-        break;
-    }
-    }
+    const Vec3d half = box.Shape.HalfExtents;
+    const auto corner = [&](int i) {
+        return box.Centre
+            + box.Turn.RotateVector(Vec3d((i & 1) ? half.X : -half.X, (i & 2) ? half.Y : -half.Y,
+                                          (i & 4) ? half.Z : -half.Z));
+    };
+    for (int i = 0; i < 8; ++i)
+        for (int bit : { 1, 2, 4 })
+            if ((i & bit) == 0)
+                lines.push_back({ corner(i), corner(i | bit), colour, EditorTheme::OverlayLinePixels });
 }
 
-void Apply(EditorComponentContext& context, const Collider& collider)
+void AppendColliderOutline(const PlacedCollisionShape& placed, Vec4 colour, std::vector<EditorLineSegment>& lines)
 {
-    context.Scene.SetComponent(context.Entity, collider);
+    if (placed.Shape.Type == CollisionShapeType::Box)
+        AppendBoxOutline(placed, colour, lines);
+    else
+        AppendCapsuleEdges(lines, placed.Centre, placed.Turn, placed.Shape.Radius,
+                           placed.Shape.Type == CollisionShapeType::Capsule ? placed.Shape.HalfHeight : 0.0f, colour,
+                           EditorTheme::OverlayLinePixels);
 }
 
-// A box's handles: the box in its own frame, placed by the entity (its scale
-// included) and the shape's centre and turn, so a handle tracks the face it
-// stands on and a drag of one face keeps the opposite one where it was.
-class ColliderBoxTransaction final : public IValueEditTransaction<Aabb3d>
+// `bounds` is in the box's own frame, so a drag of one face keeps the opposite one where it was.
+CollisionShape BoxFilling(CollisionShape before, const Aabb3d& bounds)
 {
-public:
-    ColliderBoxTransaction(EditorComponentContext context, Collider before)
-        : Context(context), Before(before) {}
-
-    void Preview(const Aabb3d& value) override { Apply(Context, After(value)); }
-
-    void Commit(const Aabb3d& value) override
-    {
-        const Collider after = After(value);
-        Apply(Context, Before);
-        if (after.Shape == Before.Shape)
-            return;
-        Context.Commands.Execute(std::make_unique<ValueCommand<Collider>>(
-            Before, after,
-            [&scene = Context.Scene, entity = Context.Entity](const Collider& collider) {
-                scene.SetComponent(entity, collider);
-            },
-            Context.Document));
-    }
-
-    void Cancel() override { Apply(Context, Before); }
-
-private:
-    [[nodiscard]] Collider After(const Aabb3d& value) const
-    {
-        Collider after = Before;
-        const Vec3d half = value.HalfExtent();
-        after.Shape.HalfExtents = Vec3d(std::max(half.X, kSmallest), std::max(half.Y, kSmallest),
-                                        std::max(half.Z, kSmallest));
-        after.Shape.Center = Before.Shape.Center + Before.Shape.Orientation.RotateVector(value.Center());
-        return after;
-    }
-
-    EditorComponentContext Context;
-    Collider Before;
-};
+    const Vec3d half = bounds.HalfExtent();
+    before.HalfExtents = Vec3d(std::max(half.X, kSmallest), std::max(half.Y, kSmallest), std::max(half.Z, kSmallest));
+    before.Center += before.Orientation.RotateVector(bounds.Center());
+    return before;
+}
 
 class ColliderEditorAdapter final : public IEditorComponentAdapter
 {
@@ -300,7 +231,7 @@ public:
         Vec4 colour = collider->IsTrigger ? EditorTheme::VolumeEdge : EditorTheme::ColliderEdge;
         if (!context.Selected)
             colour.W = 0.45f;
-        DrawShape(context.Transform, *collider, colour, output);
+        AppendColliderOutline(PlaceCollisionShape(collider->Shape, context.Transform), colour, output.Lines);
         if (!context.Selected || collider->Shape.Type != CollisionShapeType::Box)
             return;
 
@@ -312,9 +243,16 @@ public:
             .LocalToWorld = frame,
             .Value = Aabb3d::FromCenterHalfExtent(Vec3d::Zero(), shape.HalfExtents),
             .BeginEdit = [context, before = *collider] {
-                return std::make_unique<ColliderBoxTransaction>(context, before);
+                return std::make_unique<ColliderShapeTransaction<Aabb3d>>(context, before, BoxFilling);
             },
         });
+    }
+
+    std::vector<ValueHandle> Handles(const EditorComponentContext& context) const override
+    {
+        const Collider* collider = ColliderOf(context.Scene, context.Entity);
+        return collider != nullptr && !collider->Mesh.IsValid() ? ColliderHandles(context, *collider)
+                                                                : std::vector<ValueHandle>{};
     }
 
     bool AuthorsInspectorRows() const override { return true; }

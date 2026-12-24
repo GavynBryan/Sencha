@@ -1,0 +1,268 @@
+#include "handles/HandleShapes.h"
+
+#include "handles/GizmoMath.h"
+#include "render/LineShapes.h"
+#include "ui/EditorUiStyle.h"
+#include "viewport/PixelProjection.h"
+
+#include <math/Angle.h>
+#include <math/geometry/3d/UnitOr.h>
+
+#include <algorithm>
+#include <cmath>
+#include <concepts>
+#include <format>
+#include <numbers>
+
+namespace
+{
+constexpr float kStrokePixels = 1.0f;
+constexpr int kRingSegments = 64;
+constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
+// Design pixels an angle with no length of its own draws its edges.
+constexpr float kEdgeDp = 96.0f;
+// Where a fan's arc sits along its edges.
+constexpr float kArcAlongEdge = 0.35f;
+// A lower limit's knob stands nearer than an upper one's, so two at zero are both in reach.
+constexpr float kLowerTurnReach = 0.75f;
+// The sine of the least angle at which a view of a plane, or of an axis, can be dragged in.
+constexpr float kLeastTilt = 0.25f;
+
+template <typename Shape>
+concept HasKnob = requires(const Shape& shape, const PixelProjection& view) { shape.Knob(view); };
+
+template <typename Shape>
+concept MeasuresAnAngle = std::same_as<Shape, AngleFan> || std::same_as<Shape, TurnLimit>;
+
+Vec3d AcrossTheView(const Vec3d& axis, const PixelProjection& view)
+{
+    return UnitOr(axis.Cross(view.Forward()), view.Right());
+}
+
+bool SeenEndOn(const Vec3d& axis, const PixelProjection& view)
+{
+    return axis.Cross(view.Forward()).Magnitude() < kLeastTilt;
+}
+
+float EdgeOnScreen(const Vec3d& at, const PixelProjection& view)
+{
+    return view.WorldSizeForPixels(at, EditorUi::Px(kEdgeDp));
+}
+
+// Where the line an AxisDistance's knob slides along starts.
+Vec3d SlideOrigin(const AxisDistance& slide, const PixelProjection& view)
+{
+    return slide.Origin + slide.Beside * view.WorldSizeForPixels(slide.Origin, EditorUi::Px(1.0f));
+}
+
+// An AngleFan as one view draws it.
+struct OpenedFan
+{
+    Vec3d Apex;
+    Vec3d Axis;
+    Vec3d Across;
+    float HalfRadians = 0.0f;
+    float Length = 0.0f;
+
+    OpenedFan(const AngleFan& fan, const PixelProjection& view)
+        : Apex(fan.Apex)
+        , Axis(fan.Axis)
+        , Across(fan.Across.value_or(AcrossTheView(fan.Axis, view)))
+        , HalfRadians(ToRadians(fan.Measure == FanMeasure::EdgeToEdge ? fan.Value * 0.5f : fan.Value))
+        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : EdgeOnScreen(fan.Apex, view))
+    {
+    }
+
+    [[nodiscard]] Vec3d Rim(float side) const
+    {
+        const float radians = HalfRadians * side;
+        return Apex + (Axis * std::cos(radians) + Across * std::sin(radians)) * Length;
+    }
+};
+
+// Where the ray meets the sphere the fan's edges end on, on the knob's side of
+// it; the sphere's outline when the ray passes it by.
+Vec3d OnRimSphere(const Ray3d& ray, const Vec3d& centre, float radius, const Vec3d& knob)
+{
+    const Vec3d closest = ray.Origin + ray.Direction * (centre - ray.Origin).Dot(ray.Direction);
+    const Vec3d out = closest - centre;
+    const float depthSquared = radius * radius - out.SqrMagnitude();
+    if (depthSquared <= 0.0f)
+        return centre + out.Normalized() * radius;
+    const Vec3d depth = ray.Direction * std::sqrt(depthSquared);
+    return (knob - closest).Dot(ray.Direction) < 0.0f ? closest - depth : closest + depth;
+}
+
+// A view along the fan's plane has no crossing worth reading, so the pointer is
+// taken to hold the edge's end instead.
+std::optional<Vec3d> PointerOnFan(const OpenedFan& fan, const Vec3d& knob, const Ray3d& ray)
+{
+    const Vec3d normal = fan.Axis.Cross(fan.Across);
+    if (std::abs(ray.Direction.Dot(normal)) < kLeastTilt)
+        return OnRimSphere(ray, fan.Apex, fan.Length, knob);
+    return GizmoMath::RayPlanePoint(ray, fan.Apex, normal);
+}
+} // namespace
+
+std::optional<Vec3d> RadiusRing::Knob(const PixelProjection& view) const
+{
+    return Centre + view.Right() * Value;
+}
+
+void RadiusRing::AppendStrokes(const PixelProjection& view, const Vec4& colour,
+                               std::vector<EditorLineSegment>& out) const
+{
+    AppendArc(out, { .Centre = Centre, .Zero = view.Right(), .Quarter = view.Up(), .Radius = Value }, 0.0f, kFullTurn,
+              colour, kStrokePixels, kRingSegments);
+}
+
+std::optional<float> RadiusRing::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    const std::optional<ProjectedPoint> centre = view.WorldToPixel(Centre);
+    if (!centre)
+        return std::nullopt;
+    return std::max(Smallest, (pointer - centre->Pixel).Magnitude() * view.WorldSizeForPixels(Centre, 1.0f));
+}
+
+std::optional<Vec3d> AxisRadius::Knob(const PixelProjection& view) const
+{
+    return Centre + AcrossTheView(Axis, view) * Value;
+}
+
+void AxisRadius::AppendStrokes(const PixelProjection& view, const Vec4& colour,
+                               std::vector<EditorLineSegment>& out) const
+{
+    out.push_back({ Centre, Centre + AcrossTheView(Axis, view) * Value, colour, kStrokePixels });
+}
+
+std::optional<float> AxisRadius::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    if (SeenEndOn(Axis, view))
+        return RadiusRing{ .Centre = Centre, .Value = Value, .Smallest = Smallest }.ValueAt(view, pointer);
+    const std::optional<double> out =
+        GizmoMath::ClosestAxisParam(Centre, AcrossTheView(Axis, view), view.RayThroughPixel(pointer));
+    if (!out)
+        return std::nullopt;
+    return std::max(Smallest, std::abs(static_cast<float>(*out)));
+}
+
+std::optional<Vec3d> AngleFan::Knob(const PixelProjection& view) const
+{
+    return OpenedFan(*this, view).Rim(Side);
+}
+
+void AngleFan::AppendStrokes(const PixelProjection& view, const Vec4& colour,
+                             std::vector<EditorLineSegment>& out) const
+{
+    const OpenedFan fan(*this, view);
+    out.push_back({ fan.Apex, fan.Rim(1.0f), colour, kStrokePixels });
+    out.push_back({ fan.Apex, fan.Rim(-1.0f), colour, kStrokePixels });
+    AppendArc(out,
+              { .Centre = fan.Apex, .Zero = fan.Axis, .Quarter = fan.Across, .Radius = fan.Length * kArcAlongEdge },
+              -fan.HalfRadians, fan.HalfRadians, colour, kStrokePixels, kRingSegments);
+}
+
+std::optional<float> AngleFan::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    const OpenedFan fan(*this, view);
+    const std::optional<Vec3d> at = PointerOnFan(fan, fan.Rim(Side), view.RayThroughPixel(pointer));
+    if (!at)
+        return std::nullopt;
+    const Vec3d offset = *at - Apex;
+    const float along = offset.Dot(Axis);
+    const float across = Across ? std::abs(offset.Dot(*Across)) : (offset - Axis * along).Magnitude();
+    const float degrees = ToDegrees(std::atan2(across, along));
+    return std::clamp(Measure == FanMeasure::EdgeToEdge ? degrees * 2.0f : degrees, Smallest, Largest);
+}
+
+std::optional<Vec3d> TurnLimit::Knob(const PixelProjection& view) const
+{
+    const float reach = EdgeOnScreen(Centre, view) * (Side < 0.0f ? kLowerTurnReach : 1.0f);
+    const float radians = ToRadians(Value);
+    return Centre + (Zero * std::cos(radians) + Axis.Cross(Zero) * std::sin(radians)) * reach;
+}
+
+void TurnLimit::AppendStrokes(const PixelProjection& view, const Vec4& colour,
+                              std::vector<EditorLineSegment>& out) const
+{
+    out.push_back({ Centre, *Knob(view), colour, kStrokePixels });
+}
+
+std::optional<float> TurnLimit::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    const std::optional<double> angle =
+        GizmoMath::AngleOnPlane(view.RayThroughPixel(pointer), Centre, Axis, Zero, Axis.Cross(Zero));
+    if (!angle)
+        return std::nullopt;
+    const float outward = Side * ToDegrees(static_cast<float>(*angle));
+    // Past half a turn the far limit holds rather than zero.
+    return Side * (outward < -90.0f ? 180.0f : std::max(0.0f, outward));
+}
+
+std::optional<Vec3d> AxisDistance::Knob(const PixelProjection& view) const
+{
+    if (SeenEndOn(Axis, view))
+        return std::nullopt;
+    return SlideOrigin(*this, view) + Axis * Value;
+}
+
+void AxisDistance::AppendStrokes(const PixelProjection& view, const Vec4& colour,
+                                 std::vector<EditorLineSegment>& out) const
+{
+    if (const std::optional<Vec3d> knob = Knob(view))
+        out.push_back({ Origin + Axis * Value, *knob, colour, kStrokePixels });
+}
+
+std::optional<float> AxisDistance::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    const std::optional<double> along =
+        GizmoMath::ClosestAxisParam(SlideOrigin(*this, view), Axis, view.RayThroughPixel(pointer));
+    if (!along)
+        return std::nullopt;
+    return std::clamp(static_cast<float>(*along), Smallest, Largest);
+}
+
+std::optional<Vec3d> HandleKnobPoint(const HandleShape& shape, const PixelProjection& view)
+{
+    return std::visit(
+        [&]<typename Shape>(const Shape& kind) -> std::optional<Vec3d> {
+            if constexpr (HasKnob<Shape>)
+                return kind.Knob(view);
+            else
+                return std::nullopt;
+        },
+        shape);
+}
+
+void AppendHandleStrokes(const HandleShape& shape, const PixelProjection& view, const Vec4& colour,
+                         std::vector<EditorLineSegment>& out)
+{
+    std::visit(
+        [&]<typename Shape>(const Shape& kind) {
+            if constexpr (HasKnob<Shape>)
+                kind.AppendStrokes(view, colour, out);
+        },
+        shape);
+}
+
+std::optional<float> HandleValueAt(const HandleShape& shape, const PixelProjection& view, Vec2d pointer)
+{
+    return std::visit(
+        [&]<typename Shape>(const Shape& kind) -> std::optional<float> {
+            if constexpr (HasKnob<Shape>)
+                return kind.ValueAt(view, pointer);
+            else
+                return std::nullopt;
+        },
+        shape);
+}
+
+std::string HandleReadoutText(std::string_view label, const HandleShape& shape)
+{
+    return std::visit(
+        [&]<typename Shape>(const Shape& kind) {
+            return MeasuresAnAngle<Shape> ? std::format("{}  {:.1f}\xC2\xB0", label, kind.Value)
+                                          : std::format("{}  {:.2f}", label, kind.Value);
+        },
+        shape);
+}

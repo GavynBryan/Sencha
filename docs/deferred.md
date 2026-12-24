@@ -3310,15 +3310,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
-  set as numbers. Nothing in the view drags them, and a swing and twist joint's cone is not
-  drawn.
-- **Where:** the rule table in `editor/level_editor/src/workspace/PropertyHandles.cpp`, whose
-  kinds each set one number, and `DrawLimits` in
-  `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
+  set as numbers. Nothing in the view drags them.
+- **Where:** `editor/common/src/handles/HandleShapes.h`, whose kinds each hold one number, and
+  `JointEditorAdapter`, which would offer a point's handle through `IEditorComponentAdapter::Handles`.
 - **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
   slowly.
-- **Trigger:** a level with more than a few pulleys. Give the table a kind that drags a point. The
-  chain tool sets its own tie's points, so it did not need this.
+- **Trigger:** a level with more than a few pulleys. A point is three numbers, so it needs an edit
+  of a `Vec3d` beside `ValueHandle`'s of a `float`. The chain tool sets its own tie's points, so it
+  did not need this.
 
 ## A joint whose end was moved before it was seen
 
