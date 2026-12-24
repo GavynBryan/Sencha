@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
-#include <string>
 #include <vector>
 
 class PhysicsWorld;
@@ -62,6 +61,3 @@ void OrderRecordsBySaveIdentity(const World& world, PhysicsWorld& simulation, co
         made.push_back({ record.Entity, record.Constraint });
     OrderBySaveIdentity(world, simulation, made);
 }
-
-// What a log calls an entity: its persistent id where it has one.
-[[nodiscard]] std::string NameForLog(const World& world, EntityId entity);

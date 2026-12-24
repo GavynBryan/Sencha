@@ -337,8 +337,8 @@ them, inside a document the caller reads.
 
 ### Parameters
 
-A definition can leave values to whoever uses it. Abilities and candidate
-evaluations both do, through `authored/AuthoredParameters.h`:
+A definition can leave values to whoever uses it. Abilities, candidate
+evaluations and tactics do, through `authored/AuthoredParameters.h`:
 
 - The definition **declares** them: `[ { "key", "type", "default" } ]`, where `type`
   is `number` (when left out), `string` or `tag`, and a string or tag has
@@ -349,10 +349,15 @@ evaluations both do, through `authored/AuthoredParameters.h`:
 
 A key nobody declared and a value of the wrong kind are reported. An ability
 reads its parameters as it runs, since each grant has its own. A definition that
-compiles to constants calls `FillAuthoredParameters` first, which answers the
-document with the values in place and where each went, so an error can name the
-parameter an author would change. A schema with `NumbersNameParameters` accepts a
-reference wherever a number goes; Kyusu shows it by name.
+compiles to constants calls `CheckAndFillAuthoredParameters` first. It checks the
+document as authored, fills it in and checks it again, and answers where each value
+went, so an error can name the parameter an author would change. A schema with
+`NumbersNameParameters` accepts a reference wherever a number goes; Kyusu shows it by
+name.
+
+A record whose members someone else names, such as a rule's `arguments`, which are its
+query's, sets `DataFieldSchema::OpenMembers`: it takes any member, and whoever reads it
+checks them. Around it an unknown key is still an error.
 
 ## Catalogs
 

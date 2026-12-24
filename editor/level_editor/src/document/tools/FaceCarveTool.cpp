@@ -12,6 +12,7 @@
 #include "brush/BrushValidation.h"
 #include "brush/CarveSurround.h"
 #include "commands/CommandStack.h"
+#include "handles/GizmoMath.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshElements.h"
 #include "meshedit/MeshEditService.h"
@@ -22,10 +23,8 @@
 #include "viewport/EditorViewport.h"
 #include "viewport/GridFrame.h"
 #include "viewport/Picking.h"
-#include "editmodes/GizmoMath.h"
 #include "viewport/ViewportButtonMath.h"
 #include "viewport/ViewportDialPlacement.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/Angle.h>
 
@@ -473,7 +472,7 @@ CarveHandleHit FaceCarveTool::HandleUnderCursor(const EditorViewport& viewport, 
     if (Phase == FaceCarvePhase::Idle || !PreviewValid || !TargetEntity.IsValid())
         return hit;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     float bestPixels = std::numeric_limits<float>::max();
     // Nearest in pixels wins. An exact tie falls to whichever was offered first,
     // which is a rule for determinism and not a preference between handles.
@@ -540,7 +539,7 @@ void FaceCarveTool::DragOrientation(ToolContext& ctx, const EditorViewport& view
     const std::optional<ViewportDial::Placement> dial = Dial(viewport);
     if (!dial.has_value())
         return;
-    const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(pos);
+    const Ray3d ray = viewport.Projection().RayThroughPixel(pos);
     const std::optional<double> angle = GizmoMath::AngleOnPlane(
         ray, dial->Center, dial->AxisU.Cross(dial->AxisV), dial->AxisU, dial->AxisV);
     if (!angle.has_value())
@@ -1070,7 +1069,7 @@ int FaceCarveTool::ButtonUnderCursor(const EditorViewport& viewport, Vec2d pos) 
     const Vec2d corners[4] = {
         boxMin, Vec2d{ boxMax.X, boxMin.Y }, boxMax, Vec2d{ boxMin.X, boxMax.Y }
     };
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     std::vector<std::optional<Vec2d>> anchors;
     anchors.reserve(4);
     for (const Vec2d& corner : corners)

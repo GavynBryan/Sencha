@@ -47,8 +47,8 @@ namespace
 std::string DescribeDecision(const DecisionRecord& record)
 {
     const SelectionTable* table = record.Profile != nullptr ? record.Profile->BoundTable() : nullptr;
-    std::string text = table != nullptr ? std::format("table '{}': {}\n", table->Name(), record.Note)
-                                        : "its decision table does not bind\n";
+    std::string text = table != nullptr ? std::format("{}: {}\n", DecisionProfileText(record.Profile->Profile), record.Note)
+                                        : "what it decides with does not bind\n";
     if (table != nullptr)
         text += DescribeSelectionTrace(record.Trace, *table);
     if (!record.Refused.empty())

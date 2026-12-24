@@ -4051,6 +4051,26 @@ table, is left out where it was refused. No save, wire, scene or cooked format c
 
 ## v224
 
+**A saved grant whose ability was deleted is dropped.** A requested grant (`"kind": "request"`) whose ability nothing
+defines and no mounted content root has is left out when it loads, with a warning; an authored grant is kept as it was.
+`world/identity/PersistableRef.h` gains `EntityNameForLog`, which the physics bindings kept to themselves as `NameForLog`.
+No save, wire, scene or cooked format changes.
+
+## v225
+
+**An enemy may list tactics.** `DecisionProfile` gains `Name`, `Tactics` (`DecisionTacticUse`) and `SwitchMargin`, and its
+`table` may be left out: it chooses from one or the other. New asset type `decision.tactic` (`DecisionTactic`), and
+`DecisionRule`, a selection table's consideration read into a record. What an option does moves out of
+`DecisionOptionPlan` into `DecisionAction`, held as `Action`, which also has `Tags`; the file's keys stay where they were.
+`DecisionHooks::OptionEnded` and `OptionChosen` are given a `DecisionOption` (its name and tags) in place of the name, and
+`DecisionAgents::OptionName` is `OptionAt`. New: `DataFieldSchema::OpenMembers`, `CheckAndFillAuthoredParameters`,
+`CompileSelectionConsideration` and `MakeSelectionConsiderationField`. A key that `selection.table` or
+`candidates.evaluation` does not know is now an error, where it was ignored; a query's or operation's own arguments are
+checked as before. A selection table's score of weight 0 is checked with the rest when the table binds, so it needs its
+curve. No save, wire or scene format changes.
+
+## v226
+
 **A character looks, aims, faces and crosses a doorway along its own up.** A link still leaves which way that is as it
 was. `LookOrientation`'s yaw and pitch are measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a
 system that turns either into a direction of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,

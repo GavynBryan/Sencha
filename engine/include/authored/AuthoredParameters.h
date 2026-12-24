@@ -99,6 +99,13 @@ struct AuthoredParameterFill
                                           std::span<const AuthoredParameterValue> given, AuthoredParameterFill& out,
                                           std::vector<std::string>& errors);
 
+// Checks `data` as `schema` has it authored, reads the `parameters` it declares, fills them
+// in, and checks it again, where a number must be a number.
+[[nodiscard]] bool CheckAndFillAuthoredParameters(const JsonValue& data, DataSchema schema,
+                                                  std::span<const AuthoredParameterValue> given,
+                                                  std::vector<AuthoredParameter>& declared, AuthoredParameterFill& out,
+                                                  std::vector<std::string>& errors);
+
 // " (set by 'a', 'b')" for the parameters used at `path` or below it, so an error
 // names what an author would change; empty when there are none.
 [[nodiscard]] std::string AuthoredParametersSettingText(std::span<const AuthoredParameterUse> uses, std::string_view path);

@@ -1,20 +1,20 @@
 #include "RotateManipulator.h"
 
-#include "GizmoMath.h"
 #include "ManipulatorTargets.h"
 #include "meshedit/MeshElements.h"
 #include "SelectionPivot.h"
 #include "EditorTheme.h"
+#include "handles/GizmoMath.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshEditService.h"
 #include "overlay/EditorOverlayState.h"
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/Angle.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/Ray3d.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <array>
@@ -57,7 +57,7 @@ void RingBasis(const ManipulatorContext& ctx, int part, Vec3d& u, Vec3d& v)
 
 float RingRadius(const EditorViewport& viewport, Vec3d pivot)
 {
-    return ViewportProjection(viewport).WorldSizeForPixels(pivot, kRingPixels);
+    return viewport.Projection().WorldSizeForPixels(pivot, kRingPixels);
 }
 
 // The point the rings sit on: the grid origin while grid editing, otherwise the
@@ -401,7 +401,7 @@ public:
 private:
     bool UpdateAngle(const EditorViewport& viewport, Vec2d pos)
     {
-        const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(pos);
+        const Ray3d ray = viewport.Projection().RayThroughPixel(pos);
         const std::optional<double> angle = GizmoMath::AngleOnPlane(ray, Pivot, Axis, U, V);
         if (!angle.has_value())
             return false;
@@ -486,7 +486,7 @@ int RotateManipulator::HitTest(const ManipulatorContext& ctx,
     if (!pivot.has_value())
         return 0;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const float radius = RingRadius(viewport, *pivot);
     const std::array<int, 3> axes = { 1, 2, 3 };
 
@@ -507,7 +507,7 @@ int RotateManipulator::HitTest(const ManipulatorContext& ctx,
             const std::optional<ProjectedPoint> cur = projection.WorldToPixel(world);
             if (prev.has_value() && cur.has_value())
                 ringMin = std::min(ringMin,
-                                   ViewportProjection::DistancePointToSegment(screenPos, prev->Pixel, cur->Pixel));
+                                   std::sqrt(SqrDistanceToSegment(screenPos, prev->Pixel, cur->Pixel)));
             prev = cur;
         }
         if (ringMin <= bestPixels)
@@ -538,7 +538,7 @@ std::unique_ptr<IInteraction> RotateManipulator::BeginDrag(
     Vec3d u;
     Vec3d v;
     RingBasis(ctx, part, u, v);
-    const Ray3d ray = ViewportProjection(viewport).RayThroughPixel(screenPos);
+    const Ray3d ray = viewport.Projection().RayThroughPixel(screenPos);
     const double startAngle = GizmoMath::AngleOnPlane(ray, *pivot, axis, u, v).value_or(0.0);
 
     // Grid-edit retargets the ring to the grid frame. Otherwise Shift turns the

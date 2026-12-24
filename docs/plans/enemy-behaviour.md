@@ -241,6 +241,17 @@ searches where only numbers differ.
 by the code that compiles a table now. For the length of this step it may still name a table.
 *Removes:* nothing yet.
 
+*As built, where it differs:*
+
+- A tactic declares `parameters`, as places and abilities do, instead of a separate list of
+  settings and of what is fixed. What an agent may change is what the tactic declares: a claim's
+  share or a refresh time is changed through a parameter, not by writing the claim again.
+- A tactic that is missing or broken stops its whole agent deciding, with the reason, as a table
+  that does not bind does. An enemy never fights half understood.
+- `score` with an expected yes or no, and the near and wide searches as shared tactics, come with
+  the first enemy that uses them, in 4.4.
+- 4.8 was done here: a misspelled key would otherwise have been silent in one more kind of file.
+
 **4.3 States and exits**, as above, with the trace. An exit to a state that is not there, a state
 nothing leads to, a state that can be stuck with nothing to do, and a condition on a time shorter
 than the gap between decisions are reported by name.
@@ -267,7 +278,7 @@ asset of its own. The scorer stays as it is.
 
 **4.8 A misspelled key is an error.** `arguments` and `entities` may hold any key, so the whole
 file has to be let off; the leave moves to those two fields.
-*Removes:* `AllowUnknownFields` on both schemas.
+*Removes:* `AllowUnknownFields` on both schemas. Done with 4.2.
 
 **Changes the enemy file format and the interface for games.** Old files are converted, and 4.7
 leaves no second reader behind.

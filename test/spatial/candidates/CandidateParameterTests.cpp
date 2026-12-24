@@ -85,6 +85,15 @@ TEST(CandidateParameters, ACriterionThatWeighsNothingIsStillChecked)
                   "'nobody' names no slot");
 }
 
+TEST(CandidateEvaluationDesc, AMisspelledKeyIsRefusedByPath)
+{
+    ExpectRefused(Compile(R"({ "critera": [], "generators": [ { "generator": "candidates.generator.ring",
+                                                               "arguments": { "outer_radius": 3 } } ] })"),
+                  "$.critera");
+    ExpectRefused(Compile(R"({ "generators": [ { "generator": "candidates.generator.ring", "argments": { "outer_radius": 3 } } ] })"),
+                  "$.generators[0].argments");
+}
+
 TEST(CandidateParameters, AnErrorNamesTheParametersThatSetTheStep)
 {
     ExpectRefused(Compile(kRing, { { .Key = "nearest", .Value = 8.0 } }),
