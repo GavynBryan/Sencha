@@ -109,7 +109,8 @@ Particle runtime limits, all cvars, the first four fixed at startup:
 whole blocks), `particles.block_size` (32), `particles.max_effects` (1024),
 `particles.max_spawn_requests` (256), `particles.max_step` (0.1 s, live),
 `particles.max_collision_rays` (1024 cosmetic collision rays per frame, about 0.7 ms on the benchmark machine, live,
-shared fairly) and `particles.max_contact_effects` (32 per frame, live). The
+shared fairly), `particles.max_contact_effects` (32 per frame, live) and
+`particles.max_contact_marks` (32 per frame, live; see [Marks](#marks)). The
 level of detail's `particles.pause_unseen` (on) and
 `particles.far_distance_scale` (1) are live settings, not limits: they skip
 steps and thin emission and refuse nothing. Each
@@ -176,12 +177,21 @@ many marks it cost (`DecalMarkReport`); it ends after 600 frames with room.
 
 | Limit | Default | Set by | Why that | Past it | Counted in | Tested by |
 |---|---|---|---|---|---|---|
-| Living pieces | 768 | `decals.max_pieces`, 0 to 8192, live, though a run counts no higher than it started with, for the slots are made then | the cost below | the oldest marks go at once, whole; a mark with more pieces than the setting is not left, and counted with them | `decal_mark_pieces_count`; logged | `DecalMarkLimits.PastTheMostPiecesTheOldestGoes`, `DecalMarks.TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarted` |
-| Marks in one pile: on one thing, with centres nearer than half the smaller one's width | 4 | `decals.max_overlap`, 0 to 64, live | the four layers measured under [Decals](#decals) | the oldest of that pile goes | logged | `DecalMarkLimits.PastTheMostOverlapTheOldestOfThatPileGoes`, `DecalMarks.OnesHalfTheSmallersWidthApartDoNotCountAsAPile` |
-| New pieces in a frame | 64 | `kMostNewDecalPieces`, fixed | bounds the cutting and writing of a frame, and the slots kept for frames under way | the rest wait for the next frame, in the order they were left | `decal_marks_waiting_count` | `DecalMarkLimits.PastAFramesShareTheRestWaitForTheNext`, `.FramesWithNoImageMakeNewOnesWaitAndLoseNone` |
-| Marks waiting | 128 | `kMostWaitingMarks`, fixed | two frames' share; a mark that lands later than that is late | the new one is refused, and `Leave` says so | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostWaitingOneIsRefused` |
+| Living pieces | 768 | `decals.max_pieces`, 0 to 8192, live, though a run counts no higher than it started with, for the slots are made then | the cost below | the oldest marks go at once, whole, those particles left before any other; a mark with more pieces than the setting is not left, and counted with them | `decal_mark_pieces_count`; logged | `DecalMarkLimits.PastTheMostPiecesTheOldestGoes`, `DecalMarks.TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarted` |
+| Marks in one pile: on one thing, with centres nearer than half the smaller one's width | 4 | `decals.max_overlap`, 0 to 64, live | the four layers measured under [Decals](#decals) | the oldest of that pile goes, one that particles left before any other | logged | `DecalMarkLimits.PastTheMostOverlapTheOldestOfThatPileGoes`, `DecalMarks.OnesHalfTheSmallersWidthApartDoNotCountAsAPile` |
+| New pieces in a frame | 64 | `kMostNewDecalPieces`, fixed | bounds the cutting and writing of a frame, and the slots kept for frames under way | the rest wait for the next frame, in the order they were left, those of particles last | `decal_marks_waiting_count` | `DecalMarkLimits.PastAFramesShareTheRestWaitForTheNext`, `.FramesWithNoImageMakeNewOnesWaitAndLoseNone` |
+| Marks waiting | 128 | `kMostWaitingMarks`, fixed | two frames' share; a mark that lands later than that is late | the new one is refused, and `Leave` says so; but one not of particles takes the place of the newest of theirs | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostWaitingOneIsRefused` |
 | Pieces in one mark | 4, of 32 vertices and 96 indices each | `kMostPiecesInMark`, `kDecalSlotVertices`, `kDecalSlotIndices`, fixed | a hole on a flat wall is one; one round a corner between two things, two to four | the mark is refused: it lies on a surface too detailed for its size | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostPiecesInAMarkItIsRefused`, `DecalPieces.OnePieceTooManyRefusesItAll` |
 | Slots | 768 + 64 for each frame in flight, 2 KiB each: 1.75 MiB with two frames, 2 MiB with four | structural (`DecalSlotsFor`), made once, at the first frame | a slot given up may be drawn from until its frame retires | cannot run out while frames begin. While none does, new marks wait as above | none | `DecalSlotPool.ThereAreEnoughForEveryFrameToReplaceItsWholeShare`, `DecalMarkLimits.ACrowdOfThemDyingMakesNoNewOneWait` |
+| Marks from particles in a frame | 32, for every emitter together | `particles.max_contact_marks`, live, 0 to 4096 | half of the 64 pieces that may land in a frame | the rest are refused; contact effects have a number of their own, so neither uses up the other's | `particle_contact_marks_refused_count`; logged | `ParticleContactMarks.MarksAndEffectsEachStopAtTheirOwnLimit` |
+
+**Particles' marks are the optional work here, and degrade first.** Their own limit bounds what a frame's contacts ask for. Under the
+shared limits each row's rule is the same ([decals.md](decals.md#which-gives-way)): a mark from particles takes room only from
+others of its kind and gives its own to any. So however many strike, a weapon's hole lands in the frame it would have
+landed in and stays as long as it would have (`ParticleContactMarks.ABurstOfThemCostsAWeaponNoneOfItsHoles`,
+`DecalMarkLimits.OptionalOnesLiveOnlyInTheRoomWantedOnesLeave`, `.OptionalOnesOverAWantedOneLeaveIt`,
+`.AWantedOneWaitsBehindNoOptionalOne`). Making room looks through the living marks once for each that goes, as the pile's limit
+always did.
 
 A mark drawn is an instance like a placed decal's, so past the frame scratch the newest marks are lost first, then placed decals, and
 nothing else is. A linked view short of scratch loses all its decals and marks at once.

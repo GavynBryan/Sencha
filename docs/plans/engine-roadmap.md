@@ -114,7 +114,7 @@ Absent. This list is the roadmap's backlog:
   lands, ImGui is debug and editor only.
 - Navigation: core in progress (`docs/plans/navigation-core.md`); no Kyusu tooling yet.
   AI: none. Save games: none. Localization: none.
-- Rendering: no decals, no skybox, no probe GI; the post chain runs registered effects
+- Rendering: no skybox, no probe GI; the post chain runs registered effects
   with bloom and nothing else (`docs/renderer/post-effects.md`). Blended materials
   draw sorted back to front in `MeshForwardPass`, and CPU particles (Phase 1,
   `docs/particles/runtime.md`) draw after them. (Spot and
@@ -169,7 +169,7 @@ the designer editor loop (prefab assets, placement palette, asset browser, the f
 batch of face-carve-class tools, collision and navigation view modes, play-from-here,
 autosave, the validation dashboard).
 
-Explicitly not v1.0, each recorded with a revisit trigger in Section 11: GI, decals,
+Explicitly not v1.0, each recorded with a revisit trigger in Section 11: GI,
 cinematics, full localization (string tables only in v1.0), game-module hot reload, the
 hierarchical cross-zone planner, the sampling profiler, a second RHI or platform beyond
 Windows.
@@ -185,7 +185,7 @@ green including the determinism gate.
 
 ### v2.0: a small studio ships bigger, prettier, faster
 
-In: baked GI, decals, the full post stack, GPU particles, point and spot shadows,
+In: baked GI, the full post stack, GPU particles, point and spot shadows,
 cinematics/sequencer, visibility and vista proxies, the full earned set of participation
 tiers, the hierarchical cross-zone planner, a grown AI substrate, full localization,
 game-module hot reload, the sampling profiler, mature memory tracking, content version
@@ -395,7 +395,10 @@ split is also what keeps the second-RHI decision cheap to revisit (Section 11).
    investigation triggers in [`docs/particles/runtime.md`](../particles/runtime.md)
    ("GPU simulation") are met.
 
-7. **Decals (v2.0).**
+7. **Decals (shipped, ahead of v2.0).** Placed decals are cut out of the level's surfaces when it is
+   cooked, and marks out of whatever is struck while the game runs: from a cue by the kind of surface, from a
+   response, and from particles where they land ([`docs/renderer/decals.md`](../renderer/decals.md)). What was left
+   out, and what would make it due, is in [`docs/plans/decals.md`](decals.md).
 
 8. **GI (v2.0 baked, v3.0 dynamic at scale).** Explicitly not v1.0; hemispheric ambient
    remains the indirect stand-in. Trigger in Section 11. The accepted design is the

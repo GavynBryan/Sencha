@@ -5,8 +5,8 @@ the surface and keep its normals and lightmap coordinates, so they are lit as th
 
 **Today** a level can hold placed decals, which its cook cuts out of what they lie on, and a decal can be
 modelled into a mesh. Kyusu's Entity tool places them, and shows each at once on what it lies on. While the game runs, marks
-are cut out of what is struck: bullet holes, scorches, splats. So far only a console command leaves one; weapons and
-particles are next in [docs/plans/decals.md](../plans/decals.md).
+are cut out of what is struck: bullet holes, scorches, splats. A cue, a response, a particle that strikes something, and a
+console command each leave one.
 
 ## Decal materials
 
@@ -231,6 +231,12 @@ do. What another player sees when the thing struck is not on their machine, or s
 [responses.md](../gameplay/responses.md#what-another-machine-can-be-told-of). On something that spins, or moves metres between
 two snapshots, another machine's mark may be on another face than the shooter's.
 
+### Marks from particles
+
+A particle emitter that collides names a `decal.mark` as its `contact_mark`, and its particles leave one where they strike
+([particles/runtime.md](../particles/runtime.md#contact-marks)). The fps template has two: scorches from
+the sparks of a bolt (`marks/scorch.sdata`) and drops of blood (`marks/blood.sdata`).
+
 ### What one lands on
 
 A mark waits until the next extraction, which finds what takes it (`MarkReceivers.h`):
@@ -248,11 +254,24 @@ Which sections take one is the rule for placed decals. A mark may lie on several
 
 ### When one goes
 
-Whichever comes first: its lifetime and fade end; a newer one needs its room; or **any** thing it lies on is destroyed, or has its
+Whichever comes first: its lifetime and fade end; a newer one needs its room ([which gives way](#which-gives-way)); or **any** thing it lies on is destroyed, or has its
 mesh reloaded or exchanged. That covers a zone unloading, and a crate carried to another zone keeps its marks. Its age runs on
 `PresentationTime::SimulationSeconds`, the clock of particles, so a pause stops it.
 
 Hiding a section hides the marks on it until it shows again. A change of its material does not touch them.
+
+### Which gives way
+
+A mark is `Wanted` or `Optional` (`DecalMarkPriority`). What content asks for by itself, such as a weapon's hole, is wanted. What
+particles leave is optional, for a burst of them leaves dozens that nobody would miss. Where there is no room for all, in the
+queue, among the living or in a pile, one rule holds:
+
+- a **wanted** mark takes the room of the oldest optional one, and of the oldest wanted one only when no optional one is left;
+- an **optional** mark takes only the room of another optional one. Where wanted ones hold all of it, it is not left.
+
+Wanted marks also land first when more wait than a frame may land. So a hole looks and lasts the same whether or not sparks fly round
+it. The other side of it: once wanted marks that never fade fill `decals.max_pieces`, particles leave none. Give marks a
+lifetime.
 
 ### How it is drawn
 
