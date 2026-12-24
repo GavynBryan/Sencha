@@ -130,9 +130,14 @@ namespace
         return (static_cast<std::uint64_t>(self.Index) << 32) ^ (agent.Decisions * 0x9E3779B97F4A7C15ull);
     }
 
-    bool TargetMovedPast(const DecisionOptionPlan& plan, const ObservationMemoryEntry* target, const Vec3d& chosenFor)
+    bool TargetMovedPast(const DecisionAction& action, const ObservationMemoryEntry* target, const Vec3d& chosenFor)
     {
-        return target != nullptr && (target->Position - chosenFor).Magnitude() > plan.RepositionDistance;
+        return target != nullptr && (target->Position - chosenFor).Magnitude() > action.RepositionDistance;
+    }
+
+    [[nodiscard]] DecisionOption ToldToGame(const BoundDecisionOption& option)
+    {
+        return { .Name = option.Name, .Tags = option.Tags };
     }
 
     // A chosen place stops being worth anything once the target has moved far
@@ -141,10 +146,10 @@ namespace
     bool PlaceStale(const BoundDecisionProfile& runtime, const DecisionAgent& agent, const ObservationMemoryEntry* target,
                     const Vec3d& position)
     {
-        const DecisionOptionPlan* plan = agent.HasDestination ? runtime.PlanOf(agent.PlaceOption) : nullptr;
-        return plan == nullptr || agent.DestinationSeconds > plan->PositionSeconds
-            || (plan->ReplaceOnArrival && FlatDistance(agent.Destination, position) <= kArrivedMetres)
-            || TargetMovedPast(*plan, target, agent.DestinationTarget);
+        const DecisionAction* placed = agent.HasDestination ? runtime.ActionOf(agent.PlaceOption) : nullptr;
+        return placed == nullptr || agent.DestinationSeconds > placed->PositionSeconds
+            || (placed->ReplaceOnArrival && FlatDistance(agent.Destination, position) <= kArrivedMetres)
+            || TargetMovedPast(*placed, target, agent.DestinationTarget);
     }
 }
 
@@ -233,11 +238,11 @@ struct DecisionAgents::State
         std::optional<CandidateRunResult> Run;
     };
 
-    PlaceChoice ChoosePlace(World& world, EntityId self, const DecisionAgent& agent, const DecisionOptionPlan& plan,
+    PlaceChoice ChoosePlace(World& world, EntityId self, const DecisionAgent& agent, const DecisionAction& action,
                             std::uint64_t tick, DecisionRecord& record)
     {
         CandidateEvaluator* candidates = Use.Candidates ? Use.Candidates() : nullptr;
-        const CandidateEvaluation* evaluation = candidates != nullptr ? Bindings.BindPlace(world, plan) : nullptr;
+        const CandidateEvaluation* evaluation = candidates != nullptr ? Bindings.BindPlace(world, action) : nullptr;
         if (evaluation == nullptr)
             return {};
         const CandidateTraceLevel level = Drawing ? CandidateTraceLevel::Full : CandidateTraceLevel::Summary;
@@ -293,9 +298,9 @@ struct DecisionAgents::State
         return static_cast<std::uint32_t>(MembersOf(world, Group).size());
     }
 
-    std::uint32_t ClaimCapacityFor(const World& world, const DecisionOptionPlan& plan)
+    std::uint32_t ClaimCapacityFor(const World& world, const DecisionClaim& claim)
     {
-        return ClaimCapacity(plan.Claim.Count, plan.Claim.Share, GroupSize(world));
+        return ClaimCapacity(claim.Count, claim.Share, GroupSize(world));
     }
 
     void ReleaseClaim(World& world, EntityId self, DecisionAgent& agent)
@@ -322,7 +327,7 @@ struct DecisionAgents::State
             }
             const GameplayTagId claim = candidate.ClaimTag;
             if (claim.IsValid() && Group.IsValid() && board != nullptr && !board->Holds(world, Group, claim, self)
-                && board->Count(world, Group, claim) >= ClaimCapacityFor(world, *candidate.Plan))
+                && board->Count(world, Group, claim) >= ClaimCapacityFor(world, candidate.Action->Claim))
                 unavailable |= Bit(index);
         }
         return unavailable;
@@ -359,11 +364,10 @@ struct DecisionAgents::State
         Group = GroupOf(world, self);
         if (Hooks.Prepare)
             Hooks.Prepare(world, self, agent, target, position);
-        const SelectionTable& table = *runtime.BoundTable();
         if (agent.Option < runtime.Options.size() && agent.Running.IsValid() && !IsAbilityLive(world, self, agent.Running))
         {
             if (Hooks.OptionEnded)
-                Hooks.OptionEnded(world, self, table.Options()[agent.Option].Name);
+                Hooks.OptionEnded(world, self, ToldToGame(runtime.Options[agent.Option]));
             agent.Option = kNoDecisionOption;
             agent.Running = {};
         }
@@ -381,7 +385,7 @@ struct DecisionAgents::State
         ClaimBoard* claims = world.TryGetResource<ClaimBoard>();
         if (!claim.IsValid() || !Group.IsValid() || claims == nullptr)
             return true;
-        if (!claims->Take(world, Group, claim, LeaseOwner{ self, kClaimKey }, ClaimCapacityFor(world, *option.Plan)))
+        if (!claims->Take(world, Group, claim, LeaseOwner{ self, kClaimKey }, ClaimCapacityFor(world, option.Action->Claim)))
             return false;
         agent.ClaimOption = index;
         return true;
@@ -410,12 +414,12 @@ struct DecisionAgents::State
         if (asked == nullptr || asked->Running != refusal.Ability || IsAbilityLive(world, refusal.Actor, refusal.Ability))
             return;
         const BoundDecisionProfile* runtime = Bindings.Find(ProfileOf(world, refusal.Actor));
-        const DecisionOptionPlan* plan = runtime != nullptr ? runtime->PlanOf(asked->Option) : nullptr;
-        if (plan == nullptr)
+        if (runtime == nullptr || runtime->ActionOf(asked->Option) == nullptr)
             return;
+        const BoundDecisionOption& option = runtime->Options[asked->Option];
         DecisionRecord& record = RecordFor(refusal.Actor);
         record.Profile = runtime;
-        record.Refused = std::format("{} could not start: {}", plan->Option, AbilityRefusalName(refusal.Reason));
+        record.Refused = std::format("{} could not start: {}", option.Name, AbilityRefusalName(refusal.Reason));
         DecisionAgent& agent = *world.TryGet<DecisionAgent>(refusal.Actor);
         RuleOut(agent, *runtime, agent.Option);
         const bool ranBefore = agent.OptionSeconds > 0.0f;
@@ -425,7 +429,7 @@ struct DecisionAgents::State
         agent.Option = kNoDecisionOption;
         agent.Running = {};
         if (ranBefore && Hooks.OptionEnded)
-            Hooks.OptionEnded(world, refusal.Actor, plan->Option);
+            Hooks.OptionEnded(world, refusal.Actor, ToldToGame(option));
     }
 
     // False when the option must wait: for the tick's budget, or for somewhere to go.
@@ -433,8 +437,7 @@ struct DecisionAgents::State
                const ObservationMemoryEntry* target, const Vec3d& position, std::uint64_t tick, std::uint32_t budget,
                DecisionRecord& record)
     {
-        const SelectionTable& table = *runtime.BoundTable();
-        const DecisionOptionPlan& plan = *runtime.Options[index].Plan;
+        const BoundDecisionOption& option = runtime.Options[index];
         if (WeighedThisTick >= budget)
         {
             ++Spent.PlaceWaits;
@@ -443,17 +446,17 @@ struct DecisionAgents::State
             record.Note = "waiting for a position run";
             return false;
         }
-        const DecisionOptionPlan* placed = agent.HasDestination ? runtime.PlanOf(agent.PlaceOption) : nullptr;
+        const DecisionAction* placed = agent.HasDestination ? runtime.ActionOf(agent.PlaceOption) : nullptr;
         if (placed != nullptr && placed->MarksVisited && FlatDistance(agent.Destination, position) <= kVisitedMetres)
             world.GetResource<VisitedPlaces>().Record(Group, agent.Destination);
-        const PlaceChoice choice = ChoosePlace(world, self, agent, plan, tick, record);
+        const PlaceChoice choice = ChoosePlace(world, self, agent, *option.Action, tick, record);
         WeighedThisTick += choice.Run ? choice.Run->Weighed : 0u;
         if (!choice.Place)
         {
             if (choice.Run)
                 record.LastFailedPlaces = record.Places;
             RuleOut(agent, runtime, index);
-            record.Note = std::format("{} found nowhere to go: {}", table.Options()[index].Name,
+            record.Note = std::format("{} found nowhere to go: {}", option.Name,
                                       choice.Run ? CandidateRunStatusName(choice.Run->Status) : "its place evaluation cannot run");
             return false;
         }
@@ -477,40 +480,39 @@ struct DecisionAgents::State
     }
 
     void Execute(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionOption& option, std::uint32_t index,
-                 std::string_view name, bool changed, DecisionRecord& record)
+                 bool changed, DecisionRecord& record)
     {
         if (agent.Running.IsValid())
             Request(world, AbilityRequestKind::Cancel, self, agent.Running);
         if (Hooks.OptionChosen)
-            Hooks.OptionChosen(world, self, name, changed);
+            Hooks.OptionChosen(world, self, ToldToGame(option), changed);
         Request(world, AbilityRequestKind::Activate, self, option.Ability);
         agent.Running = option.Ability;
         if (changed)
             agent.OptionSeconds = 0.0f;
         agent.Option = index;
-        record.Note = std::format("{} {}", changed ? "chose" : "moved", name);
+        record.Note = std::format("{} {}", changed ? "chose" : "moved", option.Name);
     }
 
     void Act(World& world, EntityId self, DecisionAgent& agent, BoundDecisionProfile& runtime, std::uint32_t index,
              const ObservationMemoryEntry* target, const Vec3d& position, std::uint64_t tick, std::uint32_t budget,
              DecisionRecord& record)
     {
-        const std::string& name = runtime.BoundTable()->Options()[index].Name;
         BoundDecisionOption& option = runtime.Options[index];
-        const DecisionOptionPlan& plan = *option.Plan;
+        const DecisionAction& action = *option.Action;
         const bool changed = index != agent.Option;
-        if (!changed && (plan.Position.empty() || !PlaceStale(runtime, agent, target, position)))
+        if (!changed && (action.Position.empty() || !PlaceStale(runtime, agent, target, position)))
         {
-            record.Note = "holding " + name;
+            record.Note = "holding " + option.Name;
             return;
         }
         if (changed && !TakeClaim(world, self, agent, option, index))
         {
             agent.UntilDecision = 0.0f;
-            record.Note = std::format("{} is fully claimed", name);
+            record.Note = std::format("{} is fully claimed", option.Name);
             return;
         }
-        if (!plan.Position.empty())
+        if (!action.Position.empty())
         {
             if (WaitsFor(self, index))
             {
@@ -520,9 +522,9 @@ struct DecisionAgents::State
             if (!Place(world, self, agent, runtime, index, target, position, tick, budget, record))
                 return;
         }
-        else if (plan.ToLastSeen)
+        else if (action.ToLastSeen)
             GoToLastSeen(agent, target);
-        Execute(world, self, agent, option, index, name, changed, record);
+        Execute(world, self, agent, option, index, changed, record);
     }
 
     void Decide(World& world, const DecidingAgent& due, std::uint64_t tick, std::uint32_t budget)
@@ -586,7 +588,7 @@ struct DecisionAgents::State
         if (const ObservationMemoryEntry* known = FindRemembered(memory, agent.Target))
             UpdateContact(agent, *known, world, entity);
         const BoundDecisionProfile* resolved = Bindings.Find(ProfileOf(world, entity));
-        const DecisionOptionPlan* underway = resolved != nullptr ? resolved->PlanOf(agent.Option) : nullptr;
+        const DecisionAction* underway = resolved != nullptr ? resolved->ActionOf(agent.Option) : nullptr;
         const bool committed = underway != nullptr && underway->Commits && IsAbilityLive(world, entity, agent.Running);
         const bool mayDecide = !frozen && turn == DecisionTurn::Decide && !committed;
         return LiveAgent{ .Agent = seen, .MayDecide = mayDecide, .Ready = mayDecide && agent.UntilDecision <= 0.0f };
@@ -644,12 +646,12 @@ struct DecisionAgents::State
     bool StillWantsPlace(const World& world, const PlaceWaiter& waiter, const LiveAgent& seen)
     {
         const BoundDecisionProfile* runtime = Bindings.Find(ProfileOf(world, waiter.Entity));
-        const DecisionOptionPlan* plan = runtime != nullptr ? runtime->PlanOf(waiter.Option) : nullptr;
-        if (plan == nullptr || (seen.Agent.Agent->Unavailable & Bit(waiter.Option)) != 0)
+        const DecisionAction* action = runtime != nullptr ? runtime->ActionOf(waiter.Option) : nullptr;
+        if (action == nullptr || (seen.Agent.Agent->Unavailable & Bit(waiter.Option)) != 0)
             return false;
         const ObservationMemoryEntry* target = ChooseTarget(world, *runtime, *seen.Agent.Memory, seen.Agent.Position);
         const EntityId chosen = target != nullptr ? target->Subject : EntityId{};
-        return chosen == waiter.Target && !TargetMovedPast(*plan, target, waiter.TargetAt);
+        return chosen == waiter.Target && !TargetMovedPast(*action, target, waiter.TargetAt);
     }
 
     // Drops waiters the pass did not see or whose choice no longer stands; those
@@ -770,12 +772,10 @@ bool DecisionAgents::HasBound(const DecisionProfile& profile) const
     return Impl->Bindings.Find(&profile) != nullptr;
 }
 
-std::string_view DecisionAgents::OptionName(const World& world, const DecisionProfile& profile, std::uint32_t option)
+DecisionOption DecisionAgents::OptionAt(const World& world, const DecisionProfile& profile, std::uint32_t option)
 {
     const BoundDecisionProfile* runtime = Impl->Bindings.Bind(world, &profile);
-    const SelectionTable* table = runtime != nullptr ? runtime->BoundTable() : nullptr;
-    return table != nullptr && option < table->Options().size() ? std::string_view(table->Options()[option].Name)
-                                                                : std::string_view{};
+    return runtime != nullptr && option < runtime->Options.size() ? ToldToGame(runtime->Options[option]) : DecisionOption{};
 }
 
 std::span<const EntityId> DecisionAgents::GroupMembers(const World& world, GameplayTagId group)

@@ -1,7 +1,5 @@
 #include <spatial/candidates/CandidateEvaluationDesc.h>
 
-#include <authored/AuthoredDataRead.h>
-
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -256,42 +254,11 @@ namespace
         budgets.GenerationAttempts = CountOr(*limits, "generation_attempts", budgets.GenerationAttempts);
     }
 
-    // Checks `data` as authored, then again with its parameters filled in, where a number must be a number.
-    bool FillParameters(const JsonValue& data, std::span<const AuthoredParameterValue> given,
-                        std::vector<AuthoredParameter>& declared, AuthoredParameterFill& filled,
-                        std::vector<std::string>& errors)
+    // What the operation or query takes, which it checks for itself.
+    [[nodiscard]] DataFieldSchema ArgumentsField()
     {
-        DataSchema schema = MakeCandidateEvaluationSchema();
-        std::vector<DataValidationError> problems;
-        if (!ValidateDataAgainstSchema(data, schema, problems))
-        {
-            errors.push_back(FormatDataValidationErrors(problems));
-            return false;
-        }
-        if (const JsonValue* parameters = data.Find("parameters"))
-        {
-            std::string problem;
-            if (!CheckAndReadAuthoredData(*parameters, declared, problem, "$.parameters"))
-            {
-                errors.push_back(std::move(problem));
-                return false;
-            }
-        }
-        if (!FillAuthoredParameters(data, declared, given, filled, errors))
-            return false;
-        schema.NumbersNameParameters = false;
-        if (ValidateDataAgainstSchema(filled.Document, schema, problems))
-            return true;
-        for (DataValidationError& problem : problems)
-            problem.Message += AuthoredParametersSettingText(filled.Uses, problem.Path);
-        errors.push_back(FormatDataValidationErrors(problems));
-        return false;
-    }
-
-    [[nodiscard]] DataFieldSchema OpenRecord(std::string key, std::string displayName)
-    {
-        DataFieldSchema field = MakeDataField(DataFieldKind::Record, std::move(key), std::move(displayName));
-        field.Required = false;
+        DataFieldSchema field = MakeOptionalDataField(DataFieldKind::Record, "arguments", "Arguments");
+        field.OpenMembers = true;
         return field;
     }
 
@@ -313,7 +280,7 @@ bool CompileCandidateEvaluationDesc(const JsonValue& data,
 {
     out = CandidateEvaluationDesc{};
     AuthoredParameterFill filled;
-    if (!FillParameters(data, given, out.Parameters, filled, errors))
+    if (!CheckAndFillAuthoredParameters(data, MakeCandidateEvaluationSchema(), given, out.Parameters, filled, errors))
         return false;
     out.Authored = std::make_shared<const JsonValue>(data);
     const JsonValue& document = filled.Document;
@@ -342,24 +309,24 @@ DataSchema MakeCandidateEvaluationSchema()
     slot.Children.push_back(std::move(required));
     slot.Children.push_back(MakeOptionalDataField(DataFieldKind::String, "query", "Query",
                                                   "The authored query whose places fill it."));
-    slot.Children.push_back(OpenRecord("arguments", "Arguments"));
+    slot.Children.push_back(ArgumentsField());
 
     DataFieldSchema generator = MakeDataField(DataFieldKind::Record, "generator", "Generator");
     generator.Children.push_back(MakeDataField(DataFieldKind::String, "generator", "Generator",
                                                "A candidates.generator.* operation."));
-    generator.Children.push_back(OpenRecord("arguments", "Arguments"));
+    generator.Children.push_back(ArgumentsField());
 
     DataFieldSchema criterion = MakeDataField(DataFieldKind::Record, "criterion", "Criterion");
     criterion.Children.push_back(MakeDataField(DataFieldKind::String, "measure", "Measure",
                                                "A candidates.measure.* operation."));
-    criterion.Children.push_back(OpenRecord("arguments", "Arguments"));
+    criterion.Children.push_back(ArgumentsField());
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score unmeasured candidates instead of rejecting them."))
         criterion.Children.push_back(std::move(field));
 
     DataFieldSchema mode = MakeDataField(DataFieldKind::Enum, "mode", "Mode");
     for (const SelectionName& named : kSelectionNames)
         mode.EnumChoices.push_back(DataEnumChoice{ std::string(named.Name), std::string(named.Name), {} });
-    DataFieldSchema selection = OpenRecord("selection", "Selection");
+    DataFieldSchema selection = MakeOptionalDataField(DataFieldKind::Record, "selection", "Selection");
     selection.Children.push_back(std::move(mode));
     DataFieldSchema count = MakeOptionalDataField(DataFieldKind::Int, "count", "Count");
     count.Numeric.Minimum = 1.0;
@@ -368,7 +335,7 @@ DataSchema MakeCandidateEvaluationSchema()
     bandWidth.Numeric.Minimum = 0.0;
     selection.Children.push_back(std::move(bandWidth));
 
-    DataFieldSchema limits = OpenRecord("limits", "Limits");
+    DataFieldSchema limits = MakeOptionalDataField(DataFieldKind::Record, "limits", "Limits");
     for (const char* key : { "candidates", "exact_nav_searches", "raycasts", "reachable_regions",
                              "generation_attempts" })
     {
@@ -397,7 +364,6 @@ DataSchema MakeCandidateEvaluationSchema()
     schema.DisplayName = "Candidate evaluation";
     schema.Description = "Which places or entities qualify for a question, and how they rank.";
     schema.Root = std::move(root);
-    schema.AllowUnknownFields = true;
     schema.NumbersNameParameters = true;
     return schema;
 }

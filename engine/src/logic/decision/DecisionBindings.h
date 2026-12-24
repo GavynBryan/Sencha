@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LeasedBinding.h"
+#include "TacticTable.h"
 
 #include <abilities/AbilityId.h>
 #include <gameplay_tags/GameplayTagId.h>
@@ -10,6 +11,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,13 +25,17 @@ enum class DecisionEntityRole : std::uint8_t
     None,
 };
 
-// One option of a table and what its profile carries it out with.
+// One option an agent chooses among and what its profile carries it out with.
 struct BoundDecisionOption
 {
-    const DecisionOptionPlan* Plan = nullptr;
-    AbilityId Ability;
-    GameplayTagId ClaimTag;
-    // It has a plan, and all it claims exists. One that is not sound is never chosen.
+    std::string Name{};
+    // None for a table's option the profile has no plan for.
+    std::optional<DecisionAction> Action{};
+    AbilityId Ability{};
+    GameplayTagId ClaimTag{};
+    // What the game knows it by.
+    std::vector<GameplayTagId> Tags{};
+    // It has an action, and all it claims exists. One that is not sound is never chosen.
     bool Usable = false;
     bool WarnedNotGranted = false;
 };
@@ -38,20 +44,28 @@ struct BoundDecisionProfile
 {
     // A copy, found by content: a profile loaded again can sit at a freed one's address.
     DecisionProfile Profile;
+    // The profile fills one of these: the table it names, or the one its tactics make.
     LeasedBinding<SelectionTableDesc, SelectionTableBinding> Table;
+    TacticTable Tactics;
     bool WarnedBlind = false;
     GameplayTagId Hostile;
     std::vector<DecisionEntityRole> Entities;
     std::vector<BoundDecisionOption> Options;
 
     // Null when the table last failed to bind.
-    [[nodiscard]] const SelectionTable* BoundTable() const { return Table.Get().Table(); }
-    // Null for no option, or one the profile has no plan for.
-    [[nodiscard]] const DecisionOptionPlan* PlanOf(std::uint32_t option) const
+    [[nodiscard]] const SelectionTable* BoundTable() const
     {
-        return option < Options.size() ? Options[option].Plan : nullptr;
+        return Profile.Tactics.empty() ? Table.Get().Table() : Tactics.Table();
+    }
+    // Null for no option, or one the profile has no plan for.
+    [[nodiscard]] const DecisionAction* ActionOf(std::uint32_t option) const
+    {
+        return option < Options.size() && Options[option].Action ? &*Options[option].Action : nullptr;
     }
 };
+
+// "Decision profile 'soldier'", or "Decision profile for table 'asset://...'" when it has no name.
+[[nodiscard]] std::string DecisionProfileText(const DecisionProfile& profile);
 
 // Binds what decision profiles name -- tables, inputs, tags, abilities, place
 // evaluations -- into the World, and logs what does not fit together, each fault
@@ -68,12 +82,12 @@ public:
     void BeginPass();
     void EndPass();
 
-    // Null while the profile's table is not loaded or does not bind.
+    // Null while the profile's table or one of its tactics is not loaded or does not bind.
     [[nodiscard]] BoundDecisionProfile* Bind(const World& world, const DecisionProfile* profile);
     // Null until Bind has been asked for it.
     [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile);
-    // The plan's position with its parameters given. Null while the evaluation is not loaded or does not bind.
-    [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, const DecisionOptionPlan& plan);
+    // The action's position with its parameters given. Null while the evaluation is not loaded or does not bind.
+    [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, const DecisionAction& action);
     // Whether `agent` holds the option's ability; the first of a profile's agents that does not is logged.
     [[nodiscard]] bool IsGranted(const World& world, EntityId agent, BoundDecisionProfile& profile,
                                  std::uint32_t option) const;
@@ -104,12 +118,13 @@ private:
     void Refresh(const World& world, BoundDecisionProfile& bound);
     void Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table);
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;
-    [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const BoundDecisionProfile& bound,
-                                                    const SelectionTable& table, const SelectionOption& option) const;
-    [[nodiscard]] GameplayTagId ResolveTag(const World& world, const SelectionTable& table, std::string_view what,
+    [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const DecisionProfile& profile,
+                                                    std::string name, const DecisionAction* action) const;
+    void ReportUnusedPlans(const DecisionProfile& profile, const SelectionTable& table) const;
+    [[nodiscard]] GameplayTagId ResolveTag(const World& world, const DecisionProfile& profile, std::string_view what,
                                            std::string_view tag) const;
-    [[nodiscard]] BoundPlace* FindPlace(const DecisionOptionPlan& plan);
-    void AddPlaces(const DecisionProfile& profile);
+    [[nodiscard]] BoundPlace* FindPlace(const DecisionAction& action);
+    void AddPlace(const DecisionAction& action);
     void ReportPlace(const BoundPlace& place) const;
     void Report(std::string message) const;
 

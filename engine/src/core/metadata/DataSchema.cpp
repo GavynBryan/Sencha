@@ -78,6 +78,29 @@ namespace
         return false;
     }
 
+    // Refuses a member no child describes, or keeps it as it is where the record is open.
+    bool TakeUndescribedMembers(const JsonValue& record,
+                                const DataFieldSchema& field,
+                                std::string_view path,
+                                const DataValueRules& rules,
+                                JsonValue::Object* out,
+                                std::vector<DataValidationError>& errors)
+    {
+        bool valid = true;
+        for (const auto& [key, member] : record.AsObject())
+        {
+            if (FindChild(field, key) != nullptr)
+                continue;
+            if (field.OpenMembers && out != nullptr)
+                out->emplace_back(key, member);
+            if (field.OpenMembers || rules.AllowUnknownFields)
+                continue;
+            AddError(errors, ChildPath(path, key), "unknown field");
+            valid = false;
+        }
+        return valid;
+    }
+
     // An array of records whose elements carry a StableKey: no two may share one.
     bool KeysUnique(const JsonValue& array,
                     const DataFieldSchema& element,
@@ -291,18 +314,7 @@ bool NormalizeDataValue(const JsonValue* value,
             if (out != nullptr)
                 members.emplace_back(child.Key, std::move(member));
         }
-        if (!rules.AllowUnknownFields)
-        {
-            for (const auto& [key, unused] : value->AsObject())
-            {
-                (void)unused;
-                if (FindChild(field, key) == nullptr)
-                {
-                    AddError(errors, ChildPath(path, key), "unknown field");
-                    valid = false;
-                }
-            }
-        }
+        valid = TakeUndescribedMembers(*value, field, path, rules, out != nullptr ? &members : nullptr, errors) && valid;
         if (!valid)
             return false;
         if (out != nullptr)
