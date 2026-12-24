@@ -569,7 +569,7 @@ is proportional to total resident content.
 
 ## Counters
 
-`RenderStats`, capture schema 18: `linked_openings_closed_count`, `linked_surfaces_missing_count`, `linked_views_requested_count`, `_drawn_count`,
+`RenderStats`, capture schema 20: `linked_openings_closed_count`, `linked_surfaces_missing_count`, `linked_views_requested_count`, `_drawn_count`,
 `_dropped_count`, `_depth_limited_count`, `_below_area_count`,
 `linked_view_target_pixels_count`, `_drawn_pixels_count` (the scissor pixels the
 drawn views cover, the work they cost), `_target_bytes`,

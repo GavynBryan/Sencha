@@ -44,6 +44,7 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Identity | `FrameIndex` | the engine, at push time |
 | Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` that `DrawOpaqueThenDecals` and `DrawBlended` return |
 | Decals | `DecalsDropped` | `Renderer::DrawFrameScheduled`, from `RenderFrameHealth` |
+| Marks | `DecalMarkPieces`, `DecalMarksWaiting`, `DecalMarksRefused` | `DefaultRenderPipeline::UpdateDecalMarks`, from `DecalMarkStats` |
 | Skinning | `SkinnedFirstPose`, `SkinnedRefreshed`, `SkinnedHeld`, `SkinnedAwaitingFirstPose`, `SkinnedBindFallback`, `SkinnedPoseFailures`, `PosedBuffers`, `PosedBufferBytes` | `SkinnedPoseRenderFeature::OnDraw` |
 | Lights | `LightsVisible`, `LightsDroppedAtCap`, `ShadowCastingLights` | `DefaultRenderPipeline::PublishExtractionStats` |
 | Shadow pass | `ShadowViewsRendered`, `PointShadowFacesRendered`, `ShadowCasterDraws`, `ShadowCastersTested`, `ShadowCastersVisible`, `ShadowCastersDropped`, `ShadowInstanceRuns` | `ShadowRenderFeature::OnDraw` |
@@ -114,6 +115,7 @@ per-frame string work exists anywhere.
 | `UiUpdate`, `UiExtract` | authored UI layout and recording |
 | `ParticleSimulate` | the last particle update, measured in presentation update and reported at extraction |
 | `ParticleExtract` | culling, ordering and deriving the visible particles: quads, ribbon joints and mesh instances |
+| `DecalMarks` | ageing the marks play has left, cutting new ones out of what they land on, and writing their slots |
 | `LinkedViewExtraction` | choosing the frame's linked views and extracting each: queue, lights, particles; the lights links carry into every view |
 
 A scope that did not run reads `-1`, not `0`: "not measured" and "measured as

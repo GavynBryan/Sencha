@@ -316,7 +316,7 @@ Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and f
 list. A decal material dropped on a surface places a decal. A brush that a negative scale mirrors now reports its faces as looking out, so
 a decal on one does too. **Removes:** the collider's and the world dock's own copies of a handle drag's preview, commit and cancel.
 
-### D7. Marks
+### D7. Marks (built)
 
 - `decal.mark`, a data asset: material, picture variants in a grid, size range, depth, roll,
   lifetime, fade. `DecalMarks`, and marks drawn with their receiver. A console command leaves
@@ -335,6 +335,19 @@ a decal on one does too. **Removes:** the collider's and the world dock's own co
   of CPU and 1 ms of GPU at 1920x1080 on the development machine. Each piece is one draw. Over
   budget, this ticket also gathers indices per frame so neighbours share a draw, and moves
   opacity to the vertices so fading ones can.
+
+**As built, these things differ from the text above, or were left open by it:**
+
+1. **The slots are two buffers,** one of vertices and one of indices, as every mesh has, and not one for both.
+2. **They are made at the first frame,** for what `decals.max_pieces` says then, so a game's own setting is in before memory is taken.
+3. **A character struck in the body takes nothing.** A target with a skinned mesh whose bounds hold the point drops the mark, rather than
+   putting it on the armour or the wall near it.
+4. **A mark can wait on nothing but its turn.** `decals.max_pieces` lowered under what one mark needs refuses that mark, as one too detailed.
+5. **More went than was listed.** The particle system's own code for a live limit and for logging one at each end is now shared
+   (`RegisterLiveLimit`, `LogReachedLimits`), and four rules about what takes a decal came to the engine from Kyusu instead of being written again.
+
+**Measured:** 0.15 ms of CPU and 0.08 ms of GPU for 768 pieces in the main view, so pieces are not gathered into shared draws and
+opacity stays with the instance. The table, and the cost through portals, is in `docs/renderer/constraints.md`, "Marks".
 
 ### D8. Marks from play
 

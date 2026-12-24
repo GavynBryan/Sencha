@@ -4107,3 +4107,14 @@ weighs an option when asked of it and chooses among a `SelectionGroup`; `WholeTa
 
 **A material's textures can be asked for.** `MaterialCache::TexturesHeldBy` is new, and Kyusu starts a decal in its
 picture's proportions with it. No save, wire, scene or cooked format changes.
+
+## v230
+
+**Play can leave marks on surfaces.** `DecalMarks` is a World resource on a machine that presents, with `DecalMarkDefinition`
+(the data type `decal.mark`) and `LeaveDecalMark` beside it in `render/decal_marks/`. `RenderQueueItem::Mark`,
+`RenderExtractCaches::Marks`, `EmitMarkPieces`, `CpuScope::DecalMarks` and three counts in `RenderStats` draw and measure them, and
+the constructor of `MeshRenderFeature` takes the marks' buffers last. `RenderExtractionSystem` lost the `Extract` that took each cache on its own;
+the one that takes `RenderExtractCaches` is left. `CachedQuery::In` takes a const World where the query only reads.
+`SectionsByMaterial.h`, `SectionsThatTakeDecals`, `ClipMeshToDecalBox` and `MovedByPhysics` came to the engine from Kyusu.
+`RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
+data asset. Render captures are schema 20.

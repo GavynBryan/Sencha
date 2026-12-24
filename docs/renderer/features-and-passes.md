@@ -228,6 +228,7 @@ A `RenderQueueItem` is one section of one mesh instance:
 | `CameraDepth` | view-space depth of the bounds center, positive forward |
 | `Pass` | `ShaderPassId`, which of the queue's three lists `RenderQueue::Add` puts the item in |
 | `DecalOrder` | which of two decals that overlap lies on top; read of decals only |
+| `Mark` | set for a piece of a mark: the slot it draws from, its age and its opacity. It lies on `Mesh` and `SectionIndex` and draws neither. Marks lie over all other decals, and none shares a draw ([decals.md](decals.md#marks)) |
 | `Pipeline` | `OpaquePipelineId`, derived from the material by `SelectOpaquePipeline` |
 | `LightmapTextureIndex`, `AoTextureIndex` | bindless slots of the owning zone's baked planes, or `UINT32_MAX` |
 | `LightmapScaleBias` | per-instance remap of lightmap UVs into the atlas rect |
