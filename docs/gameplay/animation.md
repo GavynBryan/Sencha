@@ -329,7 +329,7 @@ a remote pawn -- cannot be an ordinary request, since only the authority and a
 predicting client write those. A rig layer declared `presentation: true` is
 request-keyed by a second set, `AnimPresentationRequests`, which holds an ordinary
 `AnimRequestSet` and is written by the cosmetic `anim.present` verb wherever
-something presents a pose, on that machine alone: it has no codec, no journal
+a machine draws, on that machine alone: it has no codec, no journal
 and no prediction, and the authority's set never sees it. `AnimLayerRequests`
 names the set each layer reads, so content resolution, slot-row predicates and
 event attribution on a presentation layer read only what was presented, and

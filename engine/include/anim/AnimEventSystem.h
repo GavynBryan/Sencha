@@ -79,7 +79,7 @@ struct AnimEventGates
 {
     // Gameplay events: only a World with simulation authority.
     bool Authority = true;
-    // Cosmetic events: only a World that presents a pose.
+    // Cosmetic events: only a World on a machine that draws.
     bool Presents = true;
 };
 

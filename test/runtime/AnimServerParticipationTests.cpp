@@ -1,4 +1,4 @@
-// A machine that presents no pose runs animation only for rigs whose binding cannot
+// A machine that does not draw runs animation only for rigs whose binding cannot
 // rule out reaching gameplay.
 
 #include "AnimFlowFixture.h"

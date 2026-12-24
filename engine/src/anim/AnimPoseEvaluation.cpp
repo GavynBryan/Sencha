@@ -125,7 +125,7 @@ namespace
     }
 
     // Decays from what the layer showed, now and a tick ago, to what now plays. Returns
-    // the farthest any joint has to move, however far it turns.
+    // how far the joint that moves farthest has to go, its turning not counted.
     float StartInertialization(const AnimPoseInput& input, const AnimLayerPlayback& incoming, float seconds,
                                AnimLayerPose& layer, std::span<AnimJointOffset> offsets, AnimPoseScratch& scratch)
     {
