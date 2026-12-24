@@ -4007,6 +4007,12 @@ whose occupant will not be back, with an occupant id of 0. No other save, wire, 
 
 ## v219
 
+**A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
+registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
+picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
+
+## v220
+
 **Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
 `query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
 inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and

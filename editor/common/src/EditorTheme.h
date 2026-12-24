@@ -84,6 +84,8 @@ inline constexpr Vec4 DocumentGround{ 0.00335f, 0.00478f, 0.0075f, 1.0f };
 // selected volume's bake will place (violet, distinct from zone/component blues).
 inline constexpr Vec4 IrradianceVolume{ 0.72f, 0.45f, 0.95f, 1.0f };
 inline constexpr Vec4 IrradianceProbePoint{ 0.85f, 0.68f, 1.0f, 1.0f };
+// A reflection volume's box, and where a selected one pictures its room from.
+inline constexpr Vec4 ReflectionVolume{ 0.35f, 0.85f, 0.9f, 1.0f };
 // Streaming preview: zone bounds tinted by the live demand state around the
 // preview focus (which keeps the Selection accent).
 inline constexpr Vec4 PreviewDemanded{ 0.3f, 0.9f, 0.4f, 1.0f };
