@@ -51,6 +51,7 @@ Read in this order on a first pass.
 | [lighting.md](lighting.md) | Light components, extraction and selection, GPU packing, the shading equation, style cvars |
 | [shadows.md](shadows.md) | Atlas allocation, the residency arbiter, update policies, caster diff invalidation, sampling and bias |
 | [baked-lighting.md](baked-lighting.md) | Lightmap atlas, AO plane, probe volumes, zone-scoped residency, shader sampling |
+| [reflections.md](reflections.md) | Reflection volumes, and when the picture of a room is taken |
 | [resources.md](resources.md) | Meshes, materials, material sets, textures, bindless slots, ref-counting and hot reload |
 | [presentation-settings.md](presentation-settings.md) | Bloom and the looks to come, authored in game, world, graph and scene layers and resolved at the play zone |
 | [mesh-overrides.md](mesh-overrides.md) | Reversible hides and material substitutions from independent writers, and how extraction applies them |

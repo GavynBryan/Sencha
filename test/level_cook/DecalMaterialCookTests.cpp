@@ -12,8 +12,8 @@
 #include "document/DocumentCookSnapshot.h"
 #include "document/EntityLabel.h"
 #include "document/LinkCook.h"
-#include "document/SectionsByMaterial.h"
 
+#include <render/SectionsByMaterial.h>
 #include <gtest/gtest.h>
 
 #include <optional>

@@ -56,3 +56,4 @@ inline void RegisterWorldComponents(ComponentRegistrar& registrar)
 }
 
 void RegisterWorldRelocation(World& world);
+void RegisterGravityFrameRelocation(World& world);

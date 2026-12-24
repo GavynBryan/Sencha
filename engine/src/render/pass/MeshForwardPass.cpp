@@ -16,6 +16,7 @@
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
 #include <render/ViewScratchNeeds.h>
+#include <render/decal_marks/DecalMarkBuffers.h>
 #include <shaders/kMeshForwardFragClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesSpv.h>
@@ -155,8 +156,10 @@ namespace
                                         const TargetTextureTable& targets)
     {
         MeshPushConstants push{};
+        // A decal's glow is scaled by its alpha as its colour is, so a fading mark loses both together.
+        const float opacity = item.Mark.has_value() ? item.Mark->Opacity : 1.0f;
         push.BaseColor = Vec4{ material.BaseColor.X * tint.X, material.BaseColor.Y * tint.Y,
-                               material.BaseColor.Z * tint.Z, material.BaseColor.W * tint.W };
+                               material.BaseColor.Z * tint.Z, material.BaseColor.W * tint.W * opacity };
         push.EmissiveFactor = Vec4(material.EmissiveFactor.X, material.EmissiveFactor.Y,
                                    material.EmissiveFactor.Z, material.EmissiveStrength);
         push.NormalScale = material.NormalScale;
@@ -641,26 +644,6 @@ void MeshForwardPass::BindFrameState(const FrameContext& frame, VkDeviceSize uni
                             2, 1, &lightingSet, 0, nullptr);
 }
 
-namespace
-{
-// A posed skinned item draws from the buffer the pre-skin dispatch wrote;
-// everything else (and a skinned item whose pose was not produced this
-// frame) draws its resident vertices. The posed buffer holds the same
-// StaticMeshVertex layout at the same stride, so nothing else changes.
-BufferHandle ResolveVertexBuffer(const RenderQueueItem& item,
-                                 const GpuStaticMesh& mesh,
-                                 const SkinnedPoseFrameData* poses)
-{
-    if (poses != nullptr && item.PoseSlot != UINT32_MAX
-        && item.PoseSlot < poses->PosedBuffers.size()
-        && poses->PosedBuffers[item.PoseSlot].IsValid())
-    {
-        return poses->PosedBuffers[item.PoseSlot];
-    }
-    return mesh.VertexBuffer;
-}
-} // namespace
-
 // Outline and debug views show the surface, so they ignore blending and material shaders.
 VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                            const Material& material, const RenderQueueItem& item, MeshLayer layer)
@@ -749,14 +732,37 @@ void MeshForwardPass::ReleaseMaterialShaderFamilies()
     MaterialShaderFamilies.clear();
 }
 
-void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item,
-                                 MeshLayer layer, uint32_t firstInstance, uint32_t instanceCount)
+std::optional<MeshForwardPass::ItemGeometry> MeshForwardPass::GeometryOf(const DrawContext& ctx,
+                                                                         const RenderQueueItem& item) const
 {
+    if (item.Mark.has_value())
+    {
+        if (Marks == nullptr || !Marks->IsValid())
+            return std::nullopt;
+        return ItemGeometry{ .Vertices = Marks->Vertices(),
+                             .Indices = Marks->Indices(),
+                             .IndexOffset = DecalMarkBuffers::FirstIndexOf(item.Mark->Slot),
+                             .IndexCount = item.Mark->IndexCount };
+    }
     const GpuStaticMesh* mesh = item.SkinnedMesh.IsValid()
         ? (ctx.SkinnedMeshes != nullptr ? ctx.SkinnedMeshes->Get(item.SkinnedMesh) : nullptr)
         : ctx.Meshes.Get(item.Mesh);
+    if (mesh == nullptr || item.SectionIndex >= mesh->Sections.size())
+        return std::nullopt;
+    const StaticMeshSection& section = mesh->Sections[item.SectionIndex];
+    const BufferHandle posed = Poses != nullptr ? Poses->PosedVerticesOf(item.PoseSlot) : BufferHandle{};
+    return ItemGeometry{ .Vertices = posed.IsValid() ? posed : mesh->VertexBuffer,
+                         .Indices = mesh->IndexBuffer,
+                         .IndexOffset = section.IndexOffset,
+                         .IndexCount = section.IndexCount };
+}
+
+void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item,
+                                 MeshLayer layer, uint32_t firstInstance, uint32_t instanceCount)
+{
+    const std::optional<ItemGeometry> geometry = GeometryOf(ctx, item);
     const Material* material = ctx.Materials.Get(item.Material);
-    if (mesh == nullptr || material == nullptr || item.SectionIndex >= mesh->Sections.size())
+    if (!geometry.has_value() || material == nullptr)
         return;
     const VkPipeline pipeline = SelectPipeline(frame, ctx.Materials.Shaders(), *material, item, layer);
     if (pipeline == VK_NULL_HANDLE)
@@ -767,13 +773,12 @@ void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& c
     vkCmdPushConstants(frame.Cmd, PipelineLayout, kPushStages, 0, sizeof(push), &push);
     ++Stats.MaterialSwitches;
 
-    const StaticMeshSection& section = mesh->Sections[item.SectionIndex];
     MeshDrawCommand draw{};
     draw.Pipeline = pipeline;
-    draw.VertexBuffer = Buffers->GetBuffer(ResolveVertexBuffer(item, *mesh, Poses));
-    draw.IndexBuffer = Buffers->GetBuffer(mesh->IndexBuffer);
-    draw.IndexCount = section.IndexCount;
-    draw.IndexOffset = section.IndexOffset;
+    draw.VertexBuffer = Buffers->GetBuffer(geometry->Vertices);
+    draw.IndexBuffer = Buffers->GetBuffer(geometry->Indices);
+    draw.IndexCount = geometry->IndexCount;
+    draw.IndexOffset = geometry->IndexOffset;
     draw.InstanceCount = instanceCount;
     draw.FirstInstance = firstInstance;
     Submitter.Submit(frame.Cmd, draw);
@@ -848,14 +853,36 @@ MeshForwardPass::DrawStats MeshForwardPass::FinishRecording()
 }
 
 void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted,
-                               std::optional<VkDeviceSize> viewUniforms)
+                               uint32_t first, std::size_t count, std::optional<VkDeviceSize> viewUniforms)
 {
-    const uint32_t streamed = BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order, viewUniforms);
-    for (const RenderQueueRun& run : sorted.Runs)
+    const uint32_t streamed =
+        BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order.subspan(first, count), viewUniforms);
+    if (streamed == 0)
+        return;
+    const auto endsBefore = [first](const RenderQueueRun& run) { return run.First + run.Count <= first; };
+    const std::size_t end = first + streamed;
+    for (auto run = std::ranges::partition_point(sorted.Runs, endsBefore);
+         run != sorted.Runs.end() && run->First < end; ++run)
     {
-        if (run.First < streamed)
-            RecordItem(frame, ctx, sorted.Items[sorted.Order[run.First]], sorted.Layer, run.First,
-                       std::min(run.Count, streamed - run.First));
+        const RenderQueueRun drawn = PartOfRunWithin(*run, first, streamed);
+        RecordItem(frame, ctx, sorted.Items[sorted.Order[drawn.First]], sorted.Layer, drawn.First - first, drawn.Count);
+    }
+}
+
+void MeshForwardPass::DrawDecalsOf(const FrameContext& frame, std::span<const DrawContext> queues)
+{
+    DecalsByQueue.clear();
+    for (const DrawContext& queue : queues)
+        DecalsByQueue.push_back(queue.Queue.SortedDecals());
+    OrderDecalsOfQueues(DecalsByQueue, DecalStretches, DecalsTaken);
+    for (const DecalStretch& stretch : DecalStretches)
+    {
+        const DrawContext& queue = queues[stretch.Queue];
+        if (!DrawsDecals(queue.Lights))
+            continue;
+        ActivateQueue(queue);
+        DrawRuns(frame, queue, DecalsByQueue[stretch.Queue], stretch.First, stretch.Count,
+                 ViewUniformsByQueue[stretch.Queue]);
     }
 }
 
@@ -898,15 +925,10 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameCont
         ActivateQueue(queue);
         const bool drawsAny = !queue.Queue.Opaque().empty() || !queue.Queue.Decals().empty();
         ViewUniformsByQueue.push_back(drawsAny ? UploadViewUniforms(frame, queue) : std::nullopt);
-        DrawRuns(frame, queue, queue.Queue.SortedOpaque(), ViewUniformsByQueue.back());
+        const SortedMeshLayer opaque = queue.Queue.SortedOpaque();
+        DrawRuns(frame, queue, opaque, 0, opaque.Order.size(), ViewUniformsByQueue.back());
     }
-    for (std::size_t index = 0; index < queues.size(); ++index)
-    {
-        if (!DrawsDecals(queues[index].Lights))
-            continue;
-        ActivateQueue(queues[index]);
-        DrawRuns(frame, queues[index], queues[index].Queue.SortedDecals(), ViewUniformsByQueue[index]);
-    }
+    DrawDecalsOf(frame, queues);
     return FinishRecording();
 }
 

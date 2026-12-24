@@ -4,7 +4,7 @@
 
 #include "actions/ContextMenuModel.h"
 
-#include <spatial/acoustic/AcousticQuery.h>
+#include <core/config/AudioConfig.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <ecs/ComponentTypeId.h>
@@ -25,6 +25,7 @@
 #include "editmodes/TransformModeMenuModel.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelDocumentSource.h"
+#include "workspace/DecalCrowdingProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
 #include "prompts/DocumentPrompts.h"
 #include "project/MaterialLibrary.h"
@@ -32,7 +33,6 @@
 #include "viewport/ViewDividerDrag.h"
 #include "viewport/ViewportArrangement.h"
 #include "project/Project.h"
-#include "project/PublishedAcoustics.h"
 #include "workspaces/IWorkspace.h"
 
 #include <memory>
@@ -41,6 +41,7 @@
 #include <vector>
 
 class MaterialThumbnailCache;
+class LevelHearing;
 class LevelViewSurface;
 class CookTransport;
 class ModuleComponents;
@@ -148,12 +149,8 @@ private:
     void BuildDocument();
     void BuildOperations();
     void BuildPlayLoop();
-    // Draws the open level's cooked acoustics while they are switched on, and says when they are not to be trusted.
-    void ShowAcoustics();
-    // Marks how each selected object is heard from where the views listen.
-    void ShowHearing();
-    // Posts a note that has changed since `last`, which it becomes.
-    void SayWhenNew(std::string note, NoticeTone tone, std::string& last);
+    void BuildHearing();
+    void UpdateHearing(double seconds);
     void BuildFileActions();
     void OfferDocumentActions();
     // The selection's verbs and properties, its handles, and the explorers.
@@ -166,7 +163,7 @@ private:
     void BuildViewportRendering();
     void BuildUi();
 
-    void ProcessFrame();
+    void ProcessFrame(double seconds);
     // Runs `proceed` once the open level's changes are saved or discarded, as
     // the author chooses; at once when it has none.
     void AfterSettlingChanges(std::function<void()> proceed);
@@ -253,6 +250,7 @@ private:
     std::unique_ptr<ModuleComponents> Module;
 
     ProjectDescriptor* Project = nullptr;
+    EngineAudioConfig GameAudio;
     // Pictures of content files, shared with every workspace.
     AssetPictures& Pictures;
     // Its studio pictures scenes for everyone while it is open.
@@ -261,11 +259,9 @@ private:
     // Declared last so they are torn down before the state they reference.
     // Cooking and the play it feeds, and what their cooks found wrong in prefabs.
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
-    std::unique_ptr<PublishedAcoustics> Acoustics;
-    std::string                         AcousticsNote; // the last one said
-    std::string                         HearingNote;   // the last one said
-    AcousticQuery                       Hearing;
+    std::unique_ptr<LevelHearing>       Hearing;
     SpawnedPrefabChecks SpawnChecks;
+    DecalCrowdingProblems DecalCrowding;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;
     std::unique_ptr<DocumentFileActions> Files;

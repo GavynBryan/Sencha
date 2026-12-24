@@ -56,6 +56,17 @@ TEST(BusLevels, ATemporaryChangeIsOverTheGamesOwnAndReachesThoseUnderIt)
     EXPECT_FLOAT_EQ(levels[2].Gain, 1.0f);
 }
 
+TEST(BusLevels, AWaveringBusTakesThoseUnderItAlong)
+{
+    std::vector<AudioBus> buses = Tree();
+    buses[0].ChangePitch = 1.5f;
+    buses[1].ChangePitch = 0.5f;
+    const std::vector<BusLevel> levels = LevelsOf(buses);
+    EXPECT_FLOAT_EQ(levels[0].Pitch, 1.5f);
+    EXPECT_FLOAT_EQ(levels[1].Pitch, 0.75f);
+    EXPECT_FLOAT_EQ(levels[2].Pitch, 1.0f);
+}
+
 TEST(BusLevels, TwoVolumesBelowZeroAreSilenceAndNotAGain)
 {
     std::vector<AudioBus> buses = Tree();
@@ -74,4 +85,17 @@ TEST(BusLevels, AVolumeThatIsNotANumberIsSilence)
     buses[0].Volume = std::numeric_limits<float>::quiet_NaN();
     EXPECT_EQ(LevelsOf(buses)[1].Gain, 0.0f);
     EXPECT_EQ(LevelsOf(Tree(), std::numeric_limits<float>::quiet_NaN())[2].Gain, 0.0f);
+}
+
+TEST(BusLevels, TheRoomHearsWhatIsOnTheBusThatRingsAndUnderIt)
+{
+    std::vector<AudioBus> buses = Tree();
+    buses[0].Rings = true;
+    const std::vector<BusLevel> levels = LevelsOf(buses);
+    EXPECT_FLOAT_EQ(levels[0].RoomShare, 1.0f) << "its own volume is for what comes back";
+    EXPECT_FLOAT_EQ(levels[1].RoomShare, 0.5f);
+    EXPECT_EQ(levels[2].RoomShare, 0.0f);
+
+    buses[1].Muted = true;
+    EXPECT_EQ(LevelsOf(buses)[1].RoomShare, 0.0f);
 }

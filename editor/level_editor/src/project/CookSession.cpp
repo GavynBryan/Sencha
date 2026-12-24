@@ -15,7 +15,6 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 #include <core/logging/Logger.h>
-#include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldPartitionManifest.h>
@@ -95,23 +94,6 @@ struct CookSession::SharedState
 
 namespace
 {
-    // Every scene a world cook published, mounted as a level cook's is.
-    void MountWorldCook(const std::filesystem::path& assetsRoot, RuntimeAssets& assets,
-                        const std::filesystem::path& manifestPath)
-    {
-        const std::optional<JsonValue> json = JsonParseFile(manifestPath);
-        const std::optional<WorldPartitionManifest> manifest =
-            json ? ReadWorldPartitionManifest(*json, nullptr) : std::nullopt;
-        if (!manifest)
-            return;
-        const ContentRootPaths root = ResolveContentRoot(assetsRoot);
-        if (!manifest->CookedWorldSceneRef.empty())
-            MountCookedScene(root, assets, assetsRoot / manifest->CookedWorldSceneRef);
-        for (const ZoneHeader& zone : manifest->Zones)
-            if (!zone.CookedSceneRef.empty())
-                MountCookedScene(root, assets, assetsRoot / zone.CookedSceneRef);
-    }
-
     LightingCookParams ReadLightingParams(const ConsoleRegistry& console)
     {
         const auto read = [&console](const char* name, double fallback) {
@@ -254,10 +236,10 @@ CookSession::Work CookSession::CollectWorld(WorldDocument& world, const Document
         WorldCookInput value = std::move(inputBox->value());
         inputBox->reset();
         auto result = std::make_shared<WorldCookResult>(ExecuteWorldCook(std::move(value), assetsRoot, logging));
-        return [result, revisions, stem, assetsRoot, assets](SharedState& state) {
+        return [result, revisions, stem, assetsRoot, assets, &logging](SharedState& state) {
             if (!result->Success)
                 return result->Error;
-            MountWorldCook(assetsRoot, *assets, result->CookedManifestPath);
+            MountCookedWorld(assetsRoot, *assets, stem, logging);
             state.RecordPublished(stem, revisions);
             return std::string{};
         };
@@ -561,7 +543,8 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
         publishedKey = std::filesystem::path(std::string(World_.WorldPath())).stem().string();
         found.Scene = WorldCookScenePath(assetsRoot, publishedKey,
                                          World_.IsWorldSceneFocused() ? std::nullopt
-                                                                      : std::optional<ZoneId>(World_.FocusZone()));
+                                                                      : std::optional<ZoneId>(World_.FocusZone()),
+                                         Logging);
     }
     else
     {

@@ -15,7 +15,7 @@ inline constexpr float kMinFluidSurfaceCell = 0.1f;
 inline constexpr float kMaxFluidSurfaceCell = 4.0f;
 
 // How wide the cells of these faces, in a frame `toWorld` places, can be where `asked` is asked for:
-// wider where that would make too many of them. 0 or less, which asks for none, is 0.
+// wider where that would make too many of them.
 [[nodiscard]] float CellFor(std::span<const CookFace> faces, const Transform3f& toWorld, float asked);
 
 // Whether faces cut where they were still lie on the grid once moved by `offset`.

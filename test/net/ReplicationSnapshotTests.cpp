@@ -3783,9 +3783,9 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     EXPECT_EQ(turns.Count, 2u);
     EXPECT_EQ(turns.Serials.Values[1], 2u);
     EXPECT_EQ(turns.Rotations.Values[0], kQuarterTurn.Mapping.Rotation);
-    EXPECT_EQ(turns.AimRotations.Values[0], kQuarterTurn.Mapping.Rotation);
+    EXPECT_EQ(turns.AimTurnsInFrame.Values[0], kQuarterTurn.Mapping.Rotation);
     EXPECT_EQ(turns.Rotations.Values[1], kTiltedTurn.Mapping.Rotation);
-    EXPECT_EQ(turns.AimRotations.Values[1], *kTiltedTurn.AimRotation);
+    EXPECT_EQ(turns.AimTurnsInFrame.Values[1], *kTiltedTurn.AimRotation);
     const LinkCrossing crossing = ShadowOf<LinkCrossing>(prediction);
     EXPECT_EQ(crossing.Link, LinkId{ 0xe1 });
     EXPECT_EQ(crossing.Entered, DockSide::B);

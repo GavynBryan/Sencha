@@ -144,6 +144,12 @@ struct SkinnedPoseFrameData
         return found != Index.end() && found->first == key ? found->second : UINT32_MAX;
     }
 
+    // Invalid for an instance no pose was produced for this frame, which draws its rest vertices.
+    [[nodiscard]] BufferHandle PosedVerticesOf(std::uint32_t slot) const
+    {
+        return slot < PosedBuffers.size() ? PosedBuffers[slot] : BufferHandle{};
+    }
+
     void Reset()
     {
         Instances.clear();

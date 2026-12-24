@@ -2,6 +2,7 @@
 
 #include <assets/data/DataAssetHandle.h>
 #include <audio/AudioVoice.h>
+#include <audio/ListenerRoom.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -84,6 +85,7 @@ private:
     };
 
     [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
+    void FollowListener(const Transform3f& listener);
     // Again each frame, so a change made while the game runs is heard at once.
     void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
@@ -93,12 +95,13 @@ private:
     // Whether it has a place, near enough to hear with nothing in the way.
     [[nodiscard]] bool CanBeMuffled(const PlayingSound& playing) const;
     [[nodiscard]] SoundPlacement PlacementOf(const PlayingSound& playing) const;
+    [[nodiscard]] const AcousticZones& ZonesOf(const World& world) const;
     // Before asking about any sound: the zones or the listener may have changed.
     void StandAtListener(const World& world);
     // What is in the way of one near enough to hear. The first answer holds at once, and it moves to a later one.
-    void AskWhatIsInTheWay(PlayingSound& playing);
+    void AskWhatIsInTheWay(PlayingSound& playing, const AcousticMaterials& materials);
     // Asks about those just come near enough, and then about some of the rest in turn.
-    void AskAboutAll();
+    void AskAboutAll(const AcousticMaterials& materials);
     // Invalid when there is room. Nothing when all there are matter as much: loops, or
     // sounds in reach while the new one is not.
     [[nodiscard]] std::optional<VoiceId> VoiceToReplace(const PlayingSound& starting, std::uint32_t mostAtOnce) const;
@@ -114,6 +117,7 @@ private:
     std::unordered_map<DataAssetHandle, SoundHistory> LastPlayed;
     std::optional<Transform3f> Listener;
     AcousticQuery Acoustics;
+    ListenerRoom Room;
     const AcousticZones NoZones; // for a world that has none
     std::size_t LastAsked = 0; // of those playing
     double PresentationAlpha = 0.0;

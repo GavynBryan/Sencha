@@ -212,6 +212,12 @@ no link in view neither records anything. Both hold their backend type by value,
 licensed in `cmake/CheckRenderIsolation.cmake`; the Offscreen one is also a pass
 driver for `MeshForwardPass`.
 
+### `ReflectionCaptureFeature` (Offscreen)
+
+Draws the faces extraction chose of one room's picture, after the shadows and the linked views, and copies the
+picture into its slot when it is whole ([reflections.md](reflections.md)). It draws the sky and then
+`MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`.
+
 ## `RenderQueue`
 
 `engine/include/render/RenderQueue.h`. Transient per-frame draw list. Reset at
@@ -228,6 +234,7 @@ A `RenderQueueItem` is one section of one mesh instance:
 | `CameraDepth` | view-space depth of the bounds center, positive forward |
 | `Pass` | `ShaderPassId`, which of the queue's three lists `RenderQueue::Add` puts the item in |
 | `DecalOrder` | which of two decals that overlap lies on top; read of decals only |
+| `Mark` | set for a piece of a mark: the slot it draws from, its age and its opacity. It lies on `Mesh` and `SectionIndex` and draws neither. Marks lie over all other decals, and none shares a draw ([decals.md](decals.md#marks)) |
 | `Pipeline` | `OpaquePipelineId`, derived from the material by `SelectOpaquePipeline` |
 | `LightmapTextureIndex`, `AoTextureIndex` | bindless slots of the owning zone's baked planes, or `UINT32_MAX` |
 | `LightmapScaleBias` | per-instance remap of lightmap UVs into the atlas rect |
@@ -273,14 +280,16 @@ blended in the order they are given.
 
 | Call | Draws |
 |---|---|
-| `DrawOpaqueThenDecals(frame, queues)` | every queue's opaque items, then every queue's decals |
+| `DrawOpaqueThenDecals(frame, queues)` | every queue's opaque items, then the decals of all of them by `DecalOrder` |
 | `DrawBlended(frame, queue)` | one queue's blended items, farthest first |
 | `Draw(frame, queues)` | both, for a view with nothing between them |
 
 `DrawOpaqueThenDecals` takes all the queues of a view because a decal drawn with its own queue would be painted
-over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. A later queue's decals
-cover an earlier queue's, whatever their `DecalOrder`. A
-queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
+over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. `OrderDecalsOfQueues`
+puts the decals of all of them in one order by `DecalOrder`, so a decal means the same whichever queue its surface is in; at one
+`DecalOrder` a later queue's lies over an earlier one's. The pass draws each stretch of neighbours from one queue with an
+instance upload of its own, so a view of one queue, as the game's is, draws all its decals in one. When frame scratch runs short, the
+highest orders of all the queues go first. A queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
 scratch that the queues' blended items, which ask for theirs later, do not need.
 
 ### Pipeline variants
@@ -371,7 +380,8 @@ plane (`InstanceWorldWithClipPlane`, [straddling-meshes.md](straddling-meshes.md
 ```
 DrawOpaqueThenDecals(frame, queues)
   for each queue: its opaque layer                    (uploads and keeps the queue's view uniforms)
-  for each queue: its decal layer                     (binds the uniforms its opaque layer kept)
+  for each stretch of OrderDecalsOfQueues:            (binds the uniforms its queue's opaque layer kept)
+      that part of its queue's decal layer
 
 one layer of one queue
   bail if the pipeline layout is null or the depth format is undefined
@@ -432,7 +442,7 @@ passes white; the editor uses it to dim context zones.
 
 ### Frame uniform block
 
-`MeshViewUniforms` (`render/MeshViewUniforms.h`), 7680 bytes, uploaded once per **view** into scratch and
+`MeshViewUniforms` (`render/MeshViewUniforms.h`), 8064 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
 `DrawOpaqueThenDecals` uploads one for each queue and `DrawBlended` another, and the editor issues several
 queues per frame -- one per viewport, plus one per context zone. A four-viewport
@@ -458,9 +468,29 @@ scene's depth. Layout is asserted field by field in `MeshViewUpload.cpp` and mir
 | 5024 | `PointShadowCount` |  |
 | 5040 | `PointShadows[4]` | `GpuPointShadow`, 32 bytes each |
 | 5168 | `ProbeVolumeCount` |  |
+| 5172 | `ReflectionVolumeCount` |  |
 | 5184 | `ProbeVolumes[8]` | `GpuProbeVolume`, 64 bytes each |
 | 5696 | `DebugView` | always present in the struct, written only in profiling builds |
-| 5712 | `LightImages[8]` | `GpuLightImage`, 112 bytes each; last, and only the view's own are uploaded ([linked-lights.md](linked-lights.md)) |
+| 5712 | `ReflectionVolumes[8]` | `GpuReflectionVolume`, 48 bytes each ([reflections.md](reflections.md)) |
+| 6096 | `LightImages[8]` | `GpuLightImage`, 112 bytes each; last, and only the view's own are uploaded ([linked-lights.md](linked-lights.md)) |
+
+### The lighting set
+
+Set 2, owned by `LightBindings`. Every forward pipeline binds it.
+
+| Binding | Holds | Until then |
+|---|---|---|
+| 0 | the spot shadow atlas, compared | lit everywhere |
+| 1 | the point shadow cubes, compared | lit everywhere |
+| 2 | the probe volumes, three textures each | no light |
+| 3 | the reflection cubes, eight of 128 x 128 | black |
+| 4, 5 | the atlas and the cubes again, not compared, for the debug views of profiling builds | as 0 and 1 |
+
+No binding is partially bound, so each names an image at all times: a single cleared texel until its own is
+made, and then its own, which is cleared too before anything is drawn into it (`CreateCleared`). Nothing samples undefined memory. The
+atlas and the point cubes are made by `ShadowRenderFeature::Setup`. The reflection cubes are made by the first
+frame that draws a picture, so a game without reflection volumes holds none. Bindings 2 and 3 are written while
+frames that hold the set are in flight, and are update-after-bind for it.
 
 ## `ShadowDepthPass`
 

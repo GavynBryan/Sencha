@@ -547,20 +547,6 @@ do the work and delete the entry.
   share a name but not their rules, or the authored-UI hot reload work touching
   how blobs are named.
 
-## Upright placements snapped on a slope
-
-- **What:** with snapping on, an upright placement on a ramp, or on a fixed ball
-  or capsule, keeps the height the pointer met while it snaps to the side, so it
-  can float above the surface or sink into it. One that aligns to the surface is
-  moved back onto it.
-- **Where:** `SiteStandingOn`
-  (`editor/level_editor/src/document/placement/PlacementResolver.cpp`) calls
-  `MovedBackOntoSurface` only for the aligned stance.
-- **Why not now:** it changes where existing placements and chain ends land, which
-  is the owner's choice.
-- **Trigger:** the owner asking for it, or the next change to how upright
-  placements snap.
-
 ## A trigger pulled and released inside one frame
 
 - **What:** a gamepad trigger bound as a button is judged against its threshold
@@ -766,8 +752,8 @@ do the work and delete the entry.
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
-  `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
+- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`,
+  `LightWalk` and `JumpExecutionSystem`.
 - **Impact:** the same few lines in six places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
@@ -2123,17 +2109,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
 
-## Sight and hearing through a link
+## Sight through a link
 
-- **What:** sight is a range and cone check and one straight ray; hearing is
-  straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it.
+- **What:** sight is a range and cone check and one straight ray, so an observer standing in front of an
+  aperture is unaware of a target seen through it. Hearing follows links.
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
-- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
-  `engine/src/perception/HearingScan.cpp`; plan
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`); plan
   `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
-- **Trigger:** the first authored encounter that needs an agent to perceive
+- **Trigger:** the first authored encounter that needs an agent to see
   through a link. Then test the target's image carried through the mapping
   (`ApertureMapping` from the observer's side) for links near the observer
   only, its line checked with `RaycastThroughLinks`, and record the observation
@@ -2224,13 +2208,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Two crossings missed in one correction
 
-- **What:** a client that missed two crossings of links that tilt world up is corrected through both
-  between two ticks. Its body is drawn at the old place until the next one, one serial behind the
-  newest, so `ViewRighting` takes it to be past the first, and the lean from that starts a frame or
-  two early. `IsDrawnBeforeTiltingCrossing` asks only about the newest.
+- **What:** a client that missed two crossings is corrected through both between two ticks. Its body is drawn at the
+  old place until the next one, and `IsDrawnBeforeTiltingCrossing` asks only about the newest. After a link that tilts
+  them and then one that does not, a first-person camera does not hold its pitch.
+- **What a player sees:** nothing when no frame is drawn between the correction and the next tick, and nothing wrong from
+  that tick on. A frame drawn between them shows the old place pitched by what the first link turned the look's pitch
+  by: much from an opening in a floor, nothing from one in a wall.
+  `CameraRighting.WaitingAfterATiltAndThenAnOrdinaryLinkTheOldPlaceIsSeenPitchedByTheTilt` holds it to that.
 - **Where:** `SampleAt` (`engine/src/world/transform/PresentationPose.cpp`), which knows a drawn pose is
   before the latest jump and not how many jumps it is before. `WorldTransformHistory` would have to
-  keep the serial it was last captured under.
+  keep the serial it was last captured under, which `PutBackLive` (`PawnStateReplay.cpp`) knows where it asks for the snap.
 - **Trigger:** links near enough together to cross two within a round trip, seen to jump.
 
 ## Links judged against the default character
@@ -2562,20 +2549,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Decals left by particle contacts
 
-- **What:** a particle contact leaves no mark. Decal materials draw
-  (`docs/renderer/decals.md`), but nothing makes a mark while the game runs yet
-  (`docs/plans/decals.md`), and particles must not grow a way of their own. No
-  contact record is kept for a future consumer either: nothing would read it.
+- **What:** a particle contact leaves no mark. `LeaveDecalMark` leaves one
+  (`docs/renderer/decals.md`, "Marks"), and nothing calls it for a contact. No
+  contact record is kept for that either: nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
   (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands, once marks
-  exist.
-- **Trigger:** marks landing. The
-  particle side is then an authored `contact_decal` per emitter (as
-  `contact_effect` is), turned into a bounded per-frame request on whatever queue
-  that decal system reads, with the same per-update limit and refusal counting
-  as contact effects.
+- **Consumer:** a blood, scorch or wet mark where a spray lands.
+- **Trigger:** met. It is the last ticket of `docs/plans/decals.md`: an authored
+  `contact_mark` per emitter (as `contact_effect` is), with a per-update limit
+  of its own and the same refusal counting as contact effects.
 
 ## Contact effects in Hoshi's preview
 
@@ -3257,51 +3240,52 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Looking along one's own up
-
-- **What:** someone standing on a wall still looks, aims, faces and is drawn as the World stands. Forward goes
-  along the wall by the yaw of a look measured about world up. `AimOf`, `AimFacing` and the templates' steering
-  turn about world up; animation facts and root motion read the body's world rotation; the orbit
-  camera keeps the World's. A thrown line's hand offset and its
-  fallback direction are level in the World. Steering gives a wish by the look's yaw, and a replayed command's wish is
-  turned by the change in that yaw. Every link still turns the look and the wish about world up, so an ordinary doorway
-  crossed while on a wall turns the view as for someone on the floor, and the wish with it. A frame
-  turned only about world up is not applied yet (`IntentInWorld`), since the look the wish came from does not turn.
-- **Where:** `controller/Aim.cpp`, `AimFacingSystem.cpp`, `MovementAnimFacts.cpp`, `LinkTraversal.cpp` (`AimRotationThrough`,
-  `PoseMappingFor`, `StandingRoomFrom`), `MovementRelocation.cpp`, `engine/src/movement/IntentInWorld.cpp`,
-  `SteerAlong.cpp`, `ContactLineSystem.cpp`, and the look in `PawnStateReplay.cpp`.
-- **Trigger:** the next step of 16B, "look, aim, facing and relocation in the frame"
-  (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). `IntentInWorld` then turns by the whole frame.
-- **Consumer:** links that carry gravity.
-
-## Links that carry gravity
-
-- **What:** no link changes which way is down for who goes through it. Only the console sets a frame.
-- **Where:** `WorldLink` (`zone/WorldConnectionComponents.h`), `LinkTraversal.cpp`.
-- **Trigger:** the last step of 16B, after the look follows the frame.
-- **Consumer:** the doorway from floor to wall.
-
 ## Things that fall the World's way beside someone who does not
 
 - **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
-  floor, a seat it leaves puts it out upright, and an orbit camera circles world up. Rigid bodies have no gravity
-  of their own.
-- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `OrbitCameraSystem.cpp`, `carry/BodyCarrySystem.cpp`,
+  floor, and a seat it leaves puts it out upright. What it carries is held upright to
+  the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
+  own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
+  with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
+- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a level lets a player
-  onto a wall.
+  Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
+  floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
+- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
+  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
 - **Consumer:** links that carry gravity, in a game.
+
+## A gravity frame changed in place
+
+- **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
+  link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
+- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
+  `ViewRighting` ease what a crossing leaves and would ease this.
+- **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
+  console does, and a return to a start.
+- **Consumer:** that feature.
 
 ## Navigation on tilted ground
 
-- **What:** an agent whose up is not the World's is not refused a route. Its route lies on the World's floors
-  and its wish is written in world axes, which its frame then turns, so it walks astray.
-- **Where:** `NavAgentSystem.cpp`, `NavTraversal.cpp`, `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing,
-  which stands a hunter along world up.
-- **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity:
-  refuse the route by name first. A frame on an agent's prefab counts.
+- **What:** an agent whose up is not the World's is refused every order (`NavAgentFailure::NotAlongWorldUp`), since
+  a route lies on the World's floors.
+- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`,
+  `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
+- **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity.
+  A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.
+
+## Room to walk, not only to fit
+
+- **What:** `CharacterHasRoomAt` says whether a capsule fits, less `ApertureTolerance::CapsuleRoom` at each end, and
+  adds none of the skin the mover needs clear above and below to walk. Rising from a crouch asks for it on top
+  (`HasRoomToRise`). Coming out of a link, out of a seat and out of the water onto a ledge do not, so under a
+  ceiling less than 4 cm higher than the character each could leave them standing and unable to walk.
+- **Where:** `movement/CharacterRoom.cpp`; `LinkTraversal.cpp`, `SwimLocomotion.cpp` and `RoomToStepOut` ask it.
+- **Trigger:** a level with a ceiling that close to a character's height at one of those places. Then
+  `CharacterRoom` answers "room to walk" itself and the crouch uses it.
+- **Consumer:** that level.
 
 ## Swimming on a wall
 
@@ -3311,15 +3295,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp`; the surface is `FluidQuery.cpp`'s, along world up.
 - **Trigger:** the first level with water that someone standing on a wall can reach.
 - **Consumer:** that level.
-
-## A saved body's gravity where it comes back
-
-- **What:** a save keeps a body's `GravityFrame`, and a restore puts the body at the arrival point the
-  save names. Someone who saved while standing on a wall would stand at that point still falling to the wall.
-- **Where:** the body patch in `docs/gameplay/saves.md`; `GravityFrame` is `SENCHA_SAVED`.
-- **Trigger:** when something in play sets a frame: decide it with the rule for spawning, which gives a body
-  its start's frame.
-- **Consumer:** saving in a level with links that carry gravity.
 
 ## A vehicle in the viewport
 
@@ -3334,15 +3309,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
-  set as numbers. Nothing in the view drags them, and a swing and twist joint's cone is not
-  drawn.
-- **Where:** the rule table in `editor/level_editor/src/workspace/PropertyHandles.cpp`, whose
-  kinds each set one number, and `DrawLimits` in
-  `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
+  set as numbers. Nothing in the view drags them.
+- **Where:** `editor/common/src/handles/HandleShapes.h`, whose kinds each hold one number, and
+  `JointEditorAdapter`, which would offer a point's handle through `IEditorComponentAdapter::Handles`.
 - **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
   slowly.
-- **Trigger:** a level with more than a few pulleys. Give the table a kind that drags a point. The
-  chain tool sets its own tie's points, so it did not need this.
+- **Trigger:** a level with more than a few pulleys. A point is three numbers, so it needs an edit
+  of a `Vec3d` beside `ValueHandle`'s of a `float`. The chain tool sets its own tie's points, so it
+  did not need this.
 
 ## A joint whose end was moved before it was seen
 
@@ -3477,21 +3451,33 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a designer picks one, or the next change to how a content root is mounted.
 - **Consumer:** every asset field in Kyusu.
 
-## Placed meshes as walls to sound
+## Two worlds of one name in different folders
 
-- **What:** the acoustic bake reads the brushes a level collides with. A placed
-  mesh with a collider is an entity, so sound passes it as if it were air.
-- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
-  `CollectStaticCollisionGeometry`.
-- **Trigger:** a level whose walls or floors are placed meshes. The bake then
-  takes the colliders of those that never move, as navigation will need to.
+- **What:** a world is cooked to `asset://worlds/<name>.swmap`, by its file's name alone, so `north/hall.sworld` and
+  `south/hall.sworld` in one project are cooked to the same file and the later cook replaces the earlier.
+- **Where:** `CookWorld` (`editor/level_editor/src/document/WorldCook.cpp`), which takes the stem of the world's file.
+- **Impact:** the game loads whichever was cooked last. A mod's world of a name the game also uses replaces the
+  game's, which may be meant.
+- **Fix:** name a cooked world by its path in the project, as a scene is. `CookedAssetOf` already takes a name with
+  folders in it. The world a game asks for by name then changes, so P14 decides it with the mount rules.
+- **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
+- **Consumer:** mods that add a world.
+
+## The acoustic bake on more than one thread
+
+- **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
+  one, but no step of the document cook has any to give.
+- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
+  workers. A hall with 400 placed crates takes 4.4 s.
+- **Consumer:** every bake step of the document cook.
 
 ## Acoustics of a world's own scene
 
-- **What:** what a world places outside every zone is baked and never loaded,
-  and is no wall to the zones around it.
-- **Where:** `DocumentAcousticCook.cpp` and `AcousticZones`, which is keyed by
-  zone.
+- **What:** what a world places outside every zone has no acoustics, and is no
+  wall to the zones around it.
+- **Where:** `CollectWorldCookInput` (`WorldCook.cpp`), which leaves the step out
+  of a world scene's cook, and `AcousticZones`, which is keyed by zone.
 - **Trigger:** a world that puts walls in its own scene. Either its solids join
   each zone's halo, or `AcousticZones` holds one more.
 
@@ -3504,21 +3490,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** up to 9 seconds on the template's levels in a Debug build.
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
-
-## Old copies of a world's zones
-
-- **What:** each cook of a world publishes a changed zone in a new file and
-  leaves the last one, so `_world-generations/` grows with every edit, and a
-  packaged game carries every copy. Opening a project clears what other cooks
-  leave behind and passes these over. So it does the files of a deleted world.
-- **Where:** `ClearAndHoldCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
-  `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
-- **Fix:** read each cooked world, keep what its scenes reach and what the index
-  records for them, and delete the rest of that world's folder. A world that
-  cannot be read is skipped.
-- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
-  a world names its scenes.
-- **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
 
 ## Thresholds relative to another attribute or held by one entity
 
@@ -3541,6 +3512,24 @@ described in `docs/navigation/runtime.md`, "Agents".
   the lightmap.
 - **Consumer:** that profile's user: a designer who recooks geometry and keeps the light.
 
+## Marks on skinned characters
+
+- **What:** a mark that strikes a character is dropped. Its geometry would have to be posed with the skin: clipped out of the
+  mesh at rest, at the place on it that the pose brought under the point, with the joints of the vertices it was cut between.
+  "Struck the character" is judged by the skinned mesh's bounds at rest, so a mark on a shield held against the chest is
+  dropped with them, and a hand reached far out of them is not known to be the character.
+- **Where:** `FindMeshesOfTarget` and `IsInsideSkinnedMesh` (`engine/src/render/decal_marks/MarkReceivers.cpp`). `MeshTriangles` keeps no joints.
+- **Consumer:** blood or damage on a body.
+- **Trigger:** the first game that wants it.
+
+## Marks that survive their zone unloading, or a save
+
+- **What:** a mark goes when what it lies on is destroyed, so a room that streams out and in again is clean, and so is a loaded save.
+- **Where:** `DecalMarks::RemoveMarksPastTheirTime` (`engine/src/render/decal_marks/DecalMarks.cpp`). What would be kept is
+  `DecalMarkPlace` and the asset, with the target's persistent id: the geometry is cut again from those.
+- **Consumer:** a game where returning to a room should show what happened there.
+- **Trigger:** the first such game.
+
 ## Placed decals of a prop hidden while the game runs
 
 - **What:** a placed decal on a mesh cooks to a mesh entity of its own, the mesh's child, with its own
@@ -3557,21 +3546,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
 
-## Saved-game tests that a busy machine can fail
-
-- **What:** a test's script runs at the end of a frame, and on a busy machine the
-  frame that spawns a body has ticked it once by then. Two tests that expect one
-  that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
-  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`. So does
-  `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
-  restored speed after the ticks of that frame.
-- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
-- **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
-- **Fix:** let a script hold the simulation from the moment a body appears, so
-  what it reads and saves is from before the first tick.
-- **Trigger:** the next change to these tests or to how `RunFps` drives a game.
-- **Consumer:** every session that runs `template_tests` beside other work.
-
 ## Joining zones' acoustics off the owner thread
 
 - **What:** a zone that attaches is joined to its neighbours at once, on the
@@ -3585,29 +3559,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   its docks.
 - **Consumer:** zone streaming in worlds with wide open borders.
 
-## A door part way along a passage
-
-- **What:** the bake parts air where rooms meet, so a doorway through more than about
-  a metre of wall, or a corridor, has openings only at its ends. A `SoundBlocker` that
-  shuts it anywhere else stands in no opening and muffles nothing.
-- **Where:** the nodes and openings of `engine/src/assets/cook/AcousticBake.cpp`, which
-  is given the level's geometry and no entities.
-- **Fix:** have the cook part the air at each authored `SoundBlocker` that shuts a
-  passage where it is placed, and make its cooked result part of the cook's key.
-- **Trigger:** the first change after stage 15 of `docs/plans/audio.md` merges, before
-  stage 16, which measures rooms by the same nodes.
-- **Consumer:** bunkers and corridors with doors.
-
 ## Walking again for a door far away
 
 - **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
   that opens where a listener cannot hear it still has that listener's walk made again.
 - **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
-- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
-  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
-- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
-  is decided how they share them.
-- **Consumer:** hearing.
+- **Fix:** walk again only for a rectangle within reach of the walk. Two walks are kept: the
+  player's, about 0.02 ms in nine furnished rooms and 3 ms at the most, and that of the last sound
+  characters heard. Characters keep none of their own.
+- **Trigger:** more than one walk kept for the length of a room or longer, or a level whose doors
+  are measured to have the player's made again on most frames.
+- **Consumer:** several players' ears on one machine.
 
 ## Doors in Kyusu's Listen From Here
 
@@ -3632,5 +3594,79 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** read the cooked world once, put every zone it names with the docks
   `WorldPartitionIndex` gives, and name the open zone by its own id.
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
-  world names its scenes.
+  world names its scenes. Give it the links between zones then too (`LinksWithinFocus` finds those within one).
 - **Consumer:** designers of worlds split into zones.
+
+## Walking behind a world link with a doorway at its exit
+
+- **What:** a listener who crosses the middle behind a free-standing aperture hears a sound past a doorway 0.3 m from
+  the far aperture jump by up to 9 dB, and its highs by 17. From 2 m on it is 0.3 dB or less.
+- **Where:** `LeastRound` (`engine/src/spatial/acoustic/WayCrossing.cpp`). The shortest way round goes from one edge to
+  the other there, and the doorway's turn is counted from it.
+- **Fix:** keep a place on each side for the next opening to be turned from, in place of one.
+- **Trigger:** a level with a free-standing link and a doorway within a metre of its exit.
+- **Consumer:** sound through links.
+
+## A door in front of a world link
+
+- **What:** a `SoundBlocker` right in front of a world link's aperture does not muffle what comes through the link. One in
+  a doorway or at the mouth of a niche that the aperture lies behind does, since the acoustic bake has an opening there.
+- **Where:** `SoundBlockerSystem` (`engine/src/spatial/acoustic/SoundBlockerSystem.cpp`) passes over an `AcousticWay`
+  that has a `Mapping`. A link has a front at each end, and `BlockedRectangle` holds one place and one loss.
+- **Trigger:** the first level that shuts a door or draws a curtain against a link. First settle how a link is shut
+  ("Opening and closing a world link at run time"): one that its gate closes is not active, and then lets no sound
+  through as it is. A curtain is left, which takes a loss for each end, added up.
+- **Consumer:** levels that shut a portal off.
+
+## Hearing a sound definition that no object plays
+
+- **What:** Hear Selected plays the sounds of selected objects. A sound definition open in the
+  data editor, or picked in the Shelf, cannot be heard without placing an object that plays it.
+- **Where:** `SoundAudition` (`editor/level_editor/src/hearing/`) needs a definition and a place,
+  not a level. `SoundAudition` is in the level editor, which the data editor may not include.
+- **Fix:** move `SoundAudition` to `editor/common`, and give the data editor a play action for
+  a definition, heard from beside it with nothing in the way.
+- **Trigger:** the first game authoring its own sound definitions in Kyusu.
+- **Consumer:** Loss Function's weapon and footstep sounds.
+
+## Ringing of a room the listener is not in
+
+- **What:** sounds ring in the listener's room only. A rifle fired in a hangar, heard from the
+  open ground outside it, has no ringing, and starts to ring as the listener steps in.
+- **Where:** `SoundPlayer::Update` (`engine/src/audio/SoundPlayer.cpp`) measures one room, and
+  `RoomEffect` (`engine/src/audio/mix/RoomEffect.h`) is one.
+- **Fix:** measure the room of the loudest sound that comes from another one, and give the mixer
+  a second `RoomEffect` for it, heard from the opening the sound comes by. How two rooms share
+  many sounds is undecided until somebody has listened to one.
+- **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
+- **Consumer:** Loss Function's open areas with halls beside them.
+
+## A decal or cut-out material from a second content root
+
+- **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
+  a material of another one is not found, so its decals are left out and its cut-out faces block light as if solid.
+  Meshes are read as the registry knows them and do not have this fault.
+- **Where:** `CookSourceFiles::FileOf` (`editor/level_editor/src/document/CookSourceFiles.cpp`). Reading materials
+  through their asset records too would remove it and the `SourceRoots` member.
+- **Why not now:** `FindMaterial` also serves cooks that have no registry; what those should read is a decision of its own.
+- **Trigger:** a project with a second content root that holds a decal or cut-out material, or the next change to how a
+  cook finds materials.
+
+## Baked light on a mesh stretched unevenly
+
+- **What:** the light bake turns a placed mesh's normals with the placement's matrix, which is wrong when its scale
+  differs from axis to axis: the baked light then falls as if the surface leaned another way.
+- **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
+- **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
+- **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
+
+## Deleting an object while one of its values is being dragged
+
+- **What:** pressing Delete with the mouse still down on a handle deletes the object with the value half dragged, so
+  undoing the delete brings it back with that value and no step for it. Any command run over an open preview does this.
+- **Where:** `CommandStack::Execute` (`editor/common/src/commands/CommandStack.cpp`) leaves a pending edit open, as its
+  header says, and `ValueHandles` lets keys through mid-drag so that undo and save still work.
+- **Why not now:** the brush, face carve and bridge tools share that contract, and which of them rely on running a
+  command under their own preview has to be found first.
+- **Trigger:** the next change to the pending-edit contract, or anybody meeting it.
+- **Consumer:** every handle and tool that previews.

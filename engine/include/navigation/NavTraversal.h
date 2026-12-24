@@ -39,7 +39,7 @@ struct NavTraversalFrame
     float AgentSeconds = 0.0f;
     // The build profile's height, the vertical tolerance for being somewhere.
     float Height = 1.8f;
-    // The agent's intent this tick; an executor steers through this alone.
+    // The agent's intent this tick, its WishDir in world space; an executor steers through this alone.
     MovementIntent& Intent;
     // Zero when the crossing begins; the executor's own between ticks.
     std::uint32_t& Memory;

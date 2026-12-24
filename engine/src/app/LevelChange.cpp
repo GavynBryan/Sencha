@@ -5,9 +5,11 @@
 #include <components/ActiveCameraService.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/ClearResources.h>
 #include <ecs/World.h>
 #include <net/NetSession.h>
 #include <particles/ParticleRuntime.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <participant/ParticipantControl.h>
 #include <participant/ParticipantLifecycle.h>
 #include <participant_spawn/RestoredBodies.h>
@@ -117,12 +119,7 @@ void LevelChange::Commit()
     ForgetFor(world, request);
     if (RestoredBodies* restored = world.TryGetResource<RestoredBodies>())
         *restored = RestoredBodies{};
-    if (PendingReferences* pending = world.TryGetResource<PendingReferences>())
-        pending->Clear();
-    if (GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>())
-        spawning->Clear();
-    if (ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>())
-        particles->Clear();
+    ClearResources<PendingReferences, GainedSpawnRequests, ParticleRuntime, DecalMarks>(world);
     if (ActiveCameraService* cameras = world.TryGetResource<ActiveCameraService>();
         cameras != nullptr && !world.IsAlive(cameras->GetActive()))
     {
@@ -168,6 +165,22 @@ void LevelChange::Advance()
         Current = LevelChangeStatus::BodiesRestored;
 }
 
+bool LevelChange::UnderWay() const
+{
+    switch (Current)
+    {
+    case LevelChangeStatus::Pending:
+    case LevelChangeStatus::Loading:
+    case LevelChangeStatus::Resident:
+        return true;
+    case LevelChangeStatus::Idle:
+    case LevelChangeStatus::BodiesRestored:
+    case LevelChangeStatus::Failed:
+        return false;
+    }
+    return false;
+}
+
 bool LevelChange::Forgets(const LevelChangeRequest& request, const std::optional<LevelReference>& leaving)
 {
     switch (request.Kind())
@@ -203,6 +216,10 @@ void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request)
 
 bool LevelChange::BodiesArrived(const World& world) const
 {
+    // Not Local itself: a game that makes its own body never takes it.
+    if (const RestoredBodies* restored = world.TryGetResource<RestoredBodies>();
+        restored != nullptr && restored->LocalSpawn.IsValid())
+        return false;
     for (const EntityId participant : Released)
     {
         if (!world.IsAlive(participant))

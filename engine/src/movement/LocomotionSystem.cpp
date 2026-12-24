@@ -10,6 +10,24 @@
 
 #include <utility>
 
+namespace
+{
+    struct FallAndIntentInWorld
+    {
+        Gravity Fall;
+        MovementIntent Intent;
+    };
+
+    // Asks about the whole turn: a frame turned only about up leaves the fall as it is and still turns the wish.
+    FallAndIntentInWorld TakenIntoWorld(const Gravity& worldGravity, const MovementIntent& intent,
+                                        const GravityFrame& frame)
+    {
+        if (TurnsNothing(frame))
+            return { worldGravity, intent };
+        return { GravityIn(worldGravity, frame), IntentInWorld(intent, frame) };
+    }
+}
+
 void LocomotionSystem::Step(World& world, float dt)
 {
     StepImpl(world, nullptr, dt);
@@ -45,21 +63,20 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
 
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const GravityFrame frame = frames.empty() ? GravityFrame{} : frames[i];
-            const Gravity gravity = GravityIn(worldGravity, frame);
+            const FallAndIntentInWorld inWorld = TakenIntoWorld(worldGravity, intents[i], GravityFrameAt(frames, i));
             const LocomotionStepFn step = modes->StepOf(movements[i].Mode);
             if (step == nullptr)
             {
                 // No mode answers for it, so it stands along its own up.
-                outputs[i].UpAxis = gravity.Up;
+                outputs[i].UpAxis = inWorld.Fall.Up;
                 continue;
             }
             outputs[i] = RunLocomotionStep(step, world, view.Entity(i),
                                            LocomotionStepInput{ .Motion = kinematics[i],
                                                                 .Support = supports[i],
-                                                                .Intent = IntentInWorld(intents[i], frame),
+                                                                .Intent = inWorld.Intent,
                                                                 .Tuning = tunings[i],
-                                                                .Fall = gravity,
+                                                                .Fall = inWorld.Fall,
                                                                 .Movers = movers,
                                                                 .DeltaSeconds = dt });
         }

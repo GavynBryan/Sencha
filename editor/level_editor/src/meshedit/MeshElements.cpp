@@ -53,7 +53,9 @@ std::optional<FaceElement> BuildFace(const BrushMesh& mesh,
     if (!element.Corners.empty())
         center = center * (1.0f / static_cast<float>(element.Corners.size()));
     element.Center = center;
-    element.Normal = WorldFaceNormal(element.Corners);
+    // A mirroring scale turns the loop over, and the face still looks out of the brush.
+    const bool isMirrored = transform.Scale.X * transform.Scale.Y * transform.Scale.Z < 0.0f;
+    element.Normal = WorldFaceNormal(element.Corners) * (isMirrored ? -1.0f : 1.0f);
     return element;
 }
 

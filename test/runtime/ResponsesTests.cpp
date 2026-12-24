@@ -39,8 +39,11 @@
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/SensorOverlaps.h>
+#include <physics/components/CharacterController.h>
+#include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/PhysicsJoint.h>
+#include <physics/components/SensorFilter.h>
 #include <world/relocation/Relocation.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
@@ -320,6 +323,8 @@ constexpr std::string_view kRecordActivator = R"({"commands": [
     {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})";
 constexpr std::string_view kRecordSelf = R"({"commands": [
     {"verb": "test.record", "arguments": {"target": {"port": "self"}}}]})";
+constexpr std::string_view kSecondSelf = R"({"commands": [
+    {"verb": "test.second", "arguments": {"target": {"port": "self"}}}]})";
 constexpr std::string_view kRecordInstigator = R"({"commands": [
     {"verb": "test.record", "arguments": {"target": {"port": "instigator"}}}]})";
 
@@ -337,8 +342,7 @@ protected:
         registrar.Add<PersistentIdComponent>();
         registrar.Add<Held>();
         registrar.Add<Counter>();
-        registrar.Add<PhysicsJoint>();
-        registrar.Add<PhysicsBodyLink>();
+        RegisterPhysicsComponents(registrar);
         WorldState.AddResource<PersistentEntityIndex>();
         (void)InstallHeldRecords(WorldState);
         ZoneState = &WorldState.AddResource<ZoneStateStore>();
@@ -586,6 +590,74 @@ TEST_F(ResponsesFixture, EnterRunsTheSequenceAtThePassAfterTheSampleWithProvenan
     Step({ { volume, activator } });
     Step({ { volume, activator } });
     EXPECT_EQ(Calls.size(), 1u);
+}
+
+TEST_F(ResponsesFixture, AnExitAnswersForOccupantsThatAreGone)
+{
+    const EntityId volume = PlaceSensor(kSensorExitEvent, kRecordSelf);
+    const EntityId destroyed = WorldState.CreateEntity();
+    Step({ { volume, destroyed } });
+    WorldState.DestroyEntity(destroyed);
+    Step({});
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, volume);
+
+    Overlaps->Seed({ volume, EntityId{} });
+    Overlaps->Begin();
+    Overlaps->ResumeIf([](SensorPair) { return true; });
+    ASSERT_TRUE(Overlaps->Commit(TickIndex));
+    Tick();
+    EXPECT_EQ(Calls.size(), 2u) << "an exit with no activator was not answered";
+}
+
+// The level this is for: a counter up on Enter and down on Exit, where who is counted can be destroyed inside.
+TEST_F(ResponsesFixture, AFilteredCounterReturnsToNothingWhenWhoItCountsIsDestroyedInside)
+{
+    const EntityId volume =
+        Place(Bindings({ Binding("in", kSensorEnterEvent, kRecordSelf), Binding("out", kSensorExitEvent, kSecondSelf) }));
+    WorldState.AddComponent<LocalTransform>(volume, LocalTransform{});
+    WorldState.AddComponent<Collider>(volume, Collider{ .IsTrigger = true });
+    WorldState.AddComponent<SensorFilter>(volume, SensorFilter{ .Only = Red });
+    const auto stand = [&](bool isRed) {
+        const EntityId entity = WorldState.CreateEntity();
+        GameplayTagContainer tags;
+        if (isRed)
+            tags.Grant(Red);
+        WorldState.AddComponent<GameplayTagContainer>(entity, tags);
+        WorldState.AddComponent<LocalTransform>(entity, LocalTransform{});
+        WorldState.AddComponent<CharacterController>(entity, CharacterController{});
+        return entity;
+    };
+    EngineSchedule steps;
+    RegisterPhysics(steps);
+    steps.Init();
+    const auto stepThenPass = [&] {
+        PhysicsContext physics{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
+        steps.RunPhysics(physics);
+        Tick();
+    };
+    const EntityId red = stand(true);
+    const EntityId other = stand(false);
+    stepThenPass();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Verb, "test.record");
+    WorldState.DestroyEntity(other);
+    WorldState.DestroyEntity(red);
+    stepThenPass();
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[1].Verb, "test.second");
+    steps.Shutdown();
+}
+
+TEST_F(ResponsesFixture, PairsRefusedPastTheCapacityAreWarnedOfOnce)
+{
+    std::vector<SensorSeed> seeds;
+    for (std::uint64_t index = 0; index <= Overlaps->Capacity(); ++index)
+        seeds.push_back({ PersistentEntityId{ 1 }, PersistentEntityId{ index + 2 } });
+    Overlaps->Await(seeds);
+    Tick();
+    Tick();
+    EXPECT_EQ(Lines->Count("1 occupied sensor pairs were past the capacity"), 1u);
 }
 
 TEST_F(ResponsesFixture, AFastCrossingStillEntersAndExits)

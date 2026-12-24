@@ -13,6 +13,7 @@
 #include <core/assets/AssetPath.h>
 #include <core/io/FileBytes.h>
 #include <project/CookProfile.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -55,7 +56,7 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
 
     ProbeBakeParams probeParams = params.Probe;
     probeParams.Shading = params.Shading;
-    const std::vector<Vec3d> rayTable = BuildProbeRayTable(params.ProbeRayCount);
+    const std::vector<Vec3d> rayTable = EvenDirections(params.ProbeRayCount);
 
     ProbeVolumeFile probeFile;
     for (std::size_t i = 0; i < snapshot.ProbeVolumes.size(); ++i)

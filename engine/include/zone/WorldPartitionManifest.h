@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <core/assets/AssetId.h>
+#include <core/assets/AssetRef.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <render/PresentationSettings.h>
@@ -122,12 +123,10 @@ struct ZoneHeader
 
     // Cooked-manifest-only fields; zero/empty in authored manifests. The world cook
     // fills them; the runtime loading policy consumes them.
-    std::string CookedSceneRef{};
+    AssetRef    CookedSceneRef{};
     uint64_t    CookedContentHash = 0;
     std::vector<DockEndpoint> Docks{};
     std::vector<LinkEndpoint> Links{};
-
-    friend bool operator==(const ZoneHeader&, const ZoneHeader&) = default;
 };
 
 struct TransitionRecord
@@ -159,7 +158,7 @@ struct WorldPartitionManifest
     // Cooked-manifest-only, the ZoneHeader pair's world-scene counterpart:
     // zero/empty in authored manifests, filled by the world cook, consumed by
     // the runtime's world-start load.
-    std::string CookedWorldSceneRef;
+    AssetRef    CookedWorldSceneRef;
     uint64_t    CookedWorldContentHash = 0;
     // The world's layer, between the game's and a graph's.
     PresentationSettingsLayer Presentation;
@@ -168,8 +167,6 @@ struct WorldPartitionManifest
     std::vector<TransitionRecord> Transitions;
     std::vector<DockDebugRecord> DockDebugMap;
     std::vector<LinkDebugRecord> LinkDebugMap;
-
-    friend bool operator==(const WorldPartitionManifest&, const WorldPartitionManifest&) = default;
 };
 
 // Strict on identity and enums, tolerant on unknown keys (ignored, for forward

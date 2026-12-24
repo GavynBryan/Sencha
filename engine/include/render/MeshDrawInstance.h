@@ -16,6 +16,8 @@
 #include <span>
 
 class RenderQueue;
+struct DecalMarkDraw;
+struct Frustum;
 
 //=============================================================================
 // MeshDrawInstance
@@ -89,3 +91,8 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
                                std::span<const MaterialHandle> slotMaterials,
                                const MaterialCache& materials,
                                RenderQueue& queue);
+
+// Appends an item for each piece of a mark on `instance` that `view` sees, drawn as the section it lies on is:
+// at its place, clipped as it is, and not at all where `instance.SectionMask` hides it.
+void EmitMarkPieces(const MeshDrawInstance& instance, const GpuStaticMesh& mesh, std::span<const DecalMarkDraw> pieces,
+                    const MaterialCache& materials, const Frustum& view, RenderQueue& queue);

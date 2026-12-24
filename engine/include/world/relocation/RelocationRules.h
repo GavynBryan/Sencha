@@ -4,10 +4,20 @@
 #include <ecs/EntityId.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <world/GravityFrameChanges.h>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
+
+// What a relocation does to a look and to a wish, which are measured in their owner's own gravity frame.
+struct TurnsInFrame
+{
+    Quatf Aim = Quatf::Identity();
+    // As the body turned.
+    Quatf Body = Quatf::Identity();
+};
 
 struct RelocationFrame
 {
@@ -15,19 +25,23 @@ struct RelocationFrame
     Transform3f Mapping = Transform3f::Identity();
     // What poses go through: Mapping unless the RigidRelocation gave a PoseMapping.
     Transform3f PoseMapping = Transform3f::Identity();
-    // What turns aims: Mapping's rotation unless the RigidRelocation gave an AimRotation.
-    Quatf AimRotation = Quatf::Identity();
     Transform3f RootBefore = Transform3f::Identity();
     float TickFraction = 0.0f;
+    // Set where each member's gravity goes through Mapping with it.
+    std::optional<GravityFrameCause> GravityCarriedBy{};
     // Root first.
     std::span<const EntityId> Group;
+    // Of each of Group, in its order, worked out before any rule turned a gravity frame.
+    std::span<const TurnsInFrame> Turns{};
 
     [[nodiscard]] Vec3d MapPoint(const Vec3d& point) const { return Mapping.TransformPoint(point); }
     [[nodiscard]] Vec3d MapVector(const Vec3d& vector) const { return Mapping.Rotation.RotateVector(vector); }
     [[nodiscard]] Transform3f MapPose(const Transform3f& pose) const { return PoseMapping * pose; }
     [[nodiscard]] Vec3d MapPosePoint(const Vec3d& point) const { return PoseMapping.TransformPoint(point); }
-    // For a direction that belongs to the body, not to the world: its up axis and its wished heading.
+    // For a direction that belongs to the body, not to the world: its up axis.
     [[nodiscard]] Vec3d MapPoseVector(const Vec3d& vector) const { return PoseMapping.Rotation.RotateVector(vector); }
+    // Of a member of Group. Turns nothing for a placement.
+    [[nodiscard]] TurnsInFrame TurnsOf(EntityId member) const;
 };
 
 enum class RelocationRuleKind : std::uint8_t

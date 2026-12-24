@@ -92,7 +92,7 @@ struct DocumentCookSnapshot
     std::vector<BakeDirectLight> BakeLights;
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;
-    std::vector<ProbeHaloZone> Halo; // without their Solids, which Acoustics has what it needs of
+    std::vector<ProbeHaloZone> Halo; // without their Solids and Partings, which Acoustics has what it needs of
     std::vector<LinkedBakeHalo> LinkedHalos;
 
     // Navigation inputs, collected only when the navigation step runs. Settings

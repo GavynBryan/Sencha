@@ -31,6 +31,7 @@
 #include <ui/UiService.h>
 #endif
 #include <app/ContentCommands.h>
+#include <app/DecalMarkCommands.h>
 #include <app/Engine.h>
 #include <attach/Attachment.h>
 #include <render/MeshOverrideSystem.h>
@@ -38,6 +39,7 @@
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/EngineMaterialShaders.h>
+#include <render/decal_marks/DecalMarkCVars.h>
 #include <render/post/EnginePostEffects.h>
 
 #include <app/EngineBuildIdentity.h>
@@ -96,6 +98,8 @@
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
 #include <seat/SeatSystem.h>
+#include <spatial/acoustic/AcousticLinkSystem.h>
+#include <spatial/acoustic/AcousticVolumeSystem.h>
 #include <spatial/acoustic/SoundBlockerSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
@@ -1460,6 +1464,7 @@ int Engine::Run(Game& game)
     RegisterLevelCommands(console, *this);
     RegisterSavedGameCommands(console, *this);
     RegisterContentCommands(console, *this);
+    RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
 
@@ -1551,6 +1556,8 @@ int Engine::Run(Game& game)
     // Before the game's hook, so a consumer orders itself after it.
     EngineSystems.Register<ResolvedLinksSystem>(*RuntimeWorldState, &ConsoleState->Registry(),
                                                 &LoggingState.GetLogger<ResolvedLinksSystem>());
+    EngineSystems.Register<AcousticLinkSystem>();
+    EngineSystems.After<AcousticLinkSystem, ResolvedLinksSystem>();
     EngineSystems.Register<GravityFrameLinesSystem>(ConsoleState->Registry());
 
     if (PresentsAWindow(Configuration))
@@ -1586,6 +1593,7 @@ int Engine::Run(Game& game)
     // scans has an empty frame, which answers Unavailable.
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
+    VocabularyBindings->BindAttributes(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
     VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
@@ -1690,6 +1698,7 @@ int Engine::Run(Game& game)
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
             EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
+        EngineSystems.Register<AcousticVolumeSystem>();
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
@@ -1725,6 +1734,7 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
             RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
+            RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(), Graphics().Frames.GetFramesInFlight());
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),

@@ -18,6 +18,7 @@
 #include "document/EntityBranches.h"
 #include "document/EntityNameComponent.h"
 #include "document/LinkAuthoring.h"
+#include "document/PlacedAcousticLinks.h"
 #include "document/WorldDocument.h"
 #include "document/commands/DeleteEntityCommand.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
@@ -302,6 +303,18 @@ TEST_F(LinkEditorCommandTest, ASameZonePairNamesItsTwoAperturesApart)
     EXPECT_NE(scene.GetRegistry().Components.TryGet<EntityNameComponent>(a)->Value.View(),
               scene.GetRegistry().Components.TryGet<EntityNameComponent>(b)->Value.View());
     EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty()) << "a link may join one zone to itself";
+}
+
+TEST_F(LinkEditorCommandTest, SoundPassesAWorldScenesLinkWithinTheZoneInFocus)
+{
+    Stack.Execute(MakePlaceLinkCommand(World, Site(Room, { -10, 2, 0 }), Site(Room, { -4, 2, 0 }), WorldLink{},
+                                       &Selection).Command);
+    PlacePair();
+    World.Revalidate();
+    Focus(Room);
+    EXPECT_EQ(LinksWithinFocus(World, Room).size(), 1u) << "not the one that leads to the hall";
+    Focus(Hall);
+    EXPECT_TRUE(LinksWithinFocus(World, Hall).empty());
 }
 
 TEST_F(LinkEditorCommandTest, SwappingTurnsEndsZonesAndDirectionsTogether)
@@ -737,6 +750,60 @@ TEST_F(LinkEditorCommandTest, TheMinimumRiseIsOneUndoableStepWhereAnEndLiesInAFl
     ASSERT_EQ(adapter->SetInspectorValue(context, "directions", "B to A"), PropertyEditResult::Applied);
     const std::vector<PropertyNode> oneWay = adapter->InspectorNodes(context);
     EXPECT_TRUE(FindProperty(oneWay, "minimum_exit_rise")->Descriptor.ReadOnly) << "nobody comes out of the floor";
+}
+
+TEST_F(LinkEditorCommandTest, GravityOnArrivalIsAChoiceAndOneUndoableStep)
+{
+    const PlacedLink placed = PlacePair();
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeWorldLinkEditorAdapter();
+    EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = adapter->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "gravity");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->Descriptor.Kind, PropertyKind::Choice);
+    EXPECT_EQ(row->Descriptor.Label, "Gravity on Arrival");
+    EXPECT_EQ(row->Descriptor.Choices, (std::vector<std::string>{ "World stays down", "Turns with the doorway" }));
+    EXPECT_NE(row->Descriptor.Tooltip.find("walk out onto a wall"), std::string::npos);
+    EXPECT_EQ(row->Value, "World stays down") << "what a new link does";
+
+    ASSERT_EQ(adapter->SetInspectorValue(context, "gravity", "Turns with the doorway"), PropertyEditResult::Applied);
+    EXPECT_EQ(LinkKnownBy(placed.Link)->Gravity, LinkGravity::Carried);
+    EXPECT_EQ(FindProperty(adapter->InspectorNodes(context), "gravity")->Value, "Turns with the doorway");
+    EXPECT_EQ(adapter->SetInspectorValue(context, "gravity", "sideways"), PropertyEditResult::Refused);
+    Stack.Undo();
+    EXPECT_EQ(LinkKnownBy(placed.Link)->Gravity, LinkGravity::Preserved);
+    Stack.Redo();
+    EXPECT_EQ(LinkKnownBy(placed.Link)->Gravity, LinkGravity::Carried);
+}
+
+TEST_F(LinkEditorCommandTest, AGravityNoOptionHasIsShownAsNoChoiceMade)
+{
+    const PlacedLink placed = PlacePair();
+    EditorScene& scene = WorldScene().GetScene();
+    scene.GetRegistry().Components.TryGet<WorldLink>(scene.EntityWithPersistentId(placed.Link))->Gravity =
+        static_cast<LinkGravity>(7);
+    const EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = MakeWorldLinkEditorAdapter()->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "gravity");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->Descriptor.Choices.size(), 2u);
+    EXPECT_EQ(row->Value, "");
+}
+
+TEST_F(LinkEditorCommandTest, TheMinimumRiseIsShutWithAReasonWhereGravityTurnsWithTheDoorway)
+{
+    LinkApertureSite inTheFloor = Site(Hall, { 10, 0, 0 });
+    inTheFloor.Frame.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f));
+    WorldLink carrying;
+    carrying.Gravity = LinkGravity::Carried;
+    PlacedLink placed = MakePlaceLinkCommand(World, Site(Room, { -10, 2, 0 }), inTheFloor, carrying, &Selection);
+    Stack.Execute(std::move(placed.Command));
+    EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = MakeWorldLinkEditorAdapter()->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "minimum_exit_rise");
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->Descriptor.ReadOnly);
+    EXPECT_TRUE(row->Descriptor.Tooltip.starts_with("Gravity turns with the doorway"));
 }
 
 TEST_F(LinkEditorCommandTest, TheMinimumRiseIsShutWithAReasonWhereNoEndLiesInAFloor)

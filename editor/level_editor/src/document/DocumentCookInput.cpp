@@ -7,7 +7,6 @@
 #include "EditorDocument.h"
 #include "PlacedComponents.h"
 #include "PlacedMeshes.h"
-#include "SectionsByMaterial.h"
 
 #include <core/assets/AssetPath.h>
 #include <assets/runtime/AssetSystem.h>
@@ -15,10 +14,12 @@
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
+#include <physics/PhysicsTypes.h>
 #include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
+#include <render/SectionsByMaterial.h>
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>
@@ -31,6 +32,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -47,6 +49,8 @@
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
 #include "document/FluidSurfaceGrid.h"
+#include "document/PlacedSensors.h"
+#include "document/UnmovingColliders.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -186,11 +190,7 @@ Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
 // to; every other brush is only geometry in the cells and the collision.
 bool StaysAnEntity(const EditorDocument& document, EntityId entity)
 {
-    const World& world = document.GetRegistry().Components;
-    if (document.GetScene().TryGetBrush(entity) == nullptr)
-        return true;
-    return world.IsRegistered<VolumeSensor>() && world.HasComponent<VolumeSensor>(entity)
-        && document.GetScene().IsEntityEffectivelyVisible(entity);
+    return document.GetScene().TryGetBrush(entity) == nullptr || CooksToSensor(document.GetScene(), entity);
 }
 
 JsonValue BuildPassthroughScene(const EditorDocument& document,
@@ -224,7 +224,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
         if (document.GetScene().TryGetBrush(entity) != nullptr)
         {
             std::string reason;
-            sensor = CookVolumeSensor(document.GetScene(), entity, reason);
+            sensor = CookVolumeSensor(document.GetScene(), entity, BrushEvaluationPolicy::Cook(), reason);
             if (!sensor)
             {
                 refused.push_back(std::format("sensor volume '{}' cannot cook: {}", EntityLabel(document, entity),
@@ -464,15 +464,35 @@ namespace
             halo.push_back({ .ContentHash = zone.ContentHash,
                              .Bounds = zone.Bounds,
                              .Triangles = zone.Triangles,
-                             .Solids = {} });
+                             .Solids = {},
+                             .Partings = {} });
         return halo;
     }
 
-    void CollectSolids(std::span<const ProbeHaloZone> neighbours, bool forAcoustics, DocumentCookSnapshot& snapshot)
+    CookDiagnostic PropSurfaceLeftOut(const std::string& surface)
+    {
+        return { .Severity = CookDiagnosticSeverity::Warning,
+                 .Source = CookDiagnosticSource::Document,
+                 .Rule = "acoustics.surfaces.too_many",
+                 .Message = std::format("the level uses more than {} surfaces: '{}', which only placed colliders are "
+                                        "made of, stops sound as something of no surface does",
+                                        kMaxSurfacesOfMesh - 1, surface) };
+    }
+
+    void CollectSolids(const EditorDocument& document, std::span<const ProbeHaloZone> neighbours, bool forAcoustics,
+                       DocumentCookSnapshot& snapshot)
     {
         snapshot.Solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
-        if (forAcoustics)
-            snapshot.Acoustics = CollectAcousticCookInput(snapshot.Solid, neighbours);
+        if (!forAcoustics)
+            return;
+        StaticCollisionGeometry wallsToSound = snapshot.Solid;
+        for (const UnmovingCollider& collider : CollectUnmovingColliders(document))
+            AppendSolid(wallsToSound, collider.Corners, collider.Surface);
+        // The brushes' own come first, and the collision cook warns of those.
+        for (const std::string& surface :
+             wallsToSound.SurfacesLeftOut | std::views::drop(std::ssize(snapshot.Solid.SurfacesLeftOut)))
+            snapshot.AuthoringDiagnostics.push_back(PropSurfaceLeftOut(surface));
+        snapshot.Acoustics = CollectAcousticCookInput(std::move(wallsToSound), neighbours, CollectPartings(document));
     }
 
     CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
@@ -544,6 +564,11 @@ namespace
     }
 }
 
+const CookProfile& SelectedCookProfile(const DocumentCookOptions& options)
+{
+    return options.Profile != nullptr ? *options.Profile : BuiltInCookProfiles().front();
+}
+
 namespace
 {
 AssetId IdStatedByFileOf(const EditorDocument& document)
@@ -602,9 +627,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     DocumentCookRequest& request = data->Request;
     DocumentCookSnapshot& snapshot = data->Snapshot;
 
-    request.Profile = options.Profile != nullptr
-        ? *options.Profile
-        : BuiltInCookProfiles().front();
+    request.Profile = SelectedCookProfile(options);
     request.Graph = ResolveDocumentCookGraph(request.Profile);
     if (!request.Graph.Valid)
         return fail("invalid cook profile: " + request.Graph.Error);
@@ -686,6 +709,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
     snapshot.BrushFaceDecalMaterialPaths = DecalMaterialsOnBrushFaces(snapshot.Brushes.Render, files);
     WarnOfBrushesPaintedWithDecals(document, files, snapshot.AuthoringDiagnostics);
+    WarnOfMisplacedSensorComponents(document, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())
@@ -725,7 +749,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
             return fail("placed mesh is missing from passthrough scene");
         placement.SceneEntityIndex = found->second;
     }
-    CollectSolids(fromWorld.Zones, selectAcoustics, snapshot);
+    CollectSolids(document, fromWorld.Zones, selectAcoustics, snapshot);
 
     return DocumentCookInput(std::move(data));
 }
@@ -758,6 +782,10 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& f
     const auto isSolid = [](const CookFace&) { return true; };
     zone.Triangles = TrianglesOfFaces(brushes.Render, occludes);
     zone.Solids = TrianglesOfFaces(brushes.CollisionBrushes(), isSolid);
+    for (const UnmovingCollider& collider : CollectUnmovingColliders(document))
+        for (std::size_t i = 0; i + 2 < collider.Corners.size(); i += 3)
+            zone.Solids.push_back({ collider.Corners[i], collider.Corners[i + 1], collider.Corners[i + 2] });
+    zone.Partings = CollectPartings(document);
     for (const LightmapPlacement& placement : placements)
         GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, zone.Triangles);
 

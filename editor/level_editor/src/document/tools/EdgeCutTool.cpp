@@ -19,9 +19,9 @@
 #include "viewport/EditorViewport.h"
 #include "viewport/GridSettings.h"
 #include "viewport/Picking.h"
-#include "viewport/ViewportProjection.h"
 
 #include <SDL3/SDL_keycode.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <cmath>
@@ -37,7 +37,7 @@ namespace
 // the a, b convention the cut ops use.
 float CursorPositionOnEdge(const EditorViewport& viewport, Vec2d pos, Vec3d a, Vec3d b)
 {
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const std::optional<ProjectedPoint> pa = projection.WorldToPixel(a);
     const std::optional<ProjectedPoint> pb = projection.WorldToPixel(b);
     if (!pa.has_value() || !pb.has_value())
@@ -83,7 +83,7 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> NearestFaceEdge(
     if (loop.size() < 2)
         return std::nullopt;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     float best = std::numeric_limits<float>::max();
     std::pair<std::uint32_t, std::uint32_t> result{ loop[0], loop[1] };
     for (std::size_t i = 0; i < loop.size(); ++i)
@@ -96,7 +96,7 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> NearestFaceEdge(
             projection.WorldToPixel(transform.TransformPoint(mesh.Vertices[vb].Position));
         if (!pa.has_value() || !pb.has_value())
             continue;
-        const float pixels = ViewportProjection::DistancePointToSegment(cursor, pa->Pixel, pb->Pixel);
+        const float pixels = std::sqrt(SqrDistanceToSegment(cursor, pa->Pixel, pb->Pixel));
         if (pixels < best)
         {
             best = pixels;

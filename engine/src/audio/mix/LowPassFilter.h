@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 // Two-pole low pass (Butterworth, 12 dB an octave) as a state-variable filter,
 // which stays stable while its cutoff moves.
 class LowPassFilter
@@ -25,10 +27,15 @@ public:
         const float low = Low + coefficient * band;
         Band = 2.0f * band - Band;
         Low = 2.0f * low - Low;
+        // In silence they would shrink into numbers too small for the processor to be quick with.
+        if (std::abs(Band) < kNothing && std::abs(Low) < kNothing)
+            Settle(0.0f);
         return low;
     }
 
 private:
+    static constexpr float kNothing = 1.0e-15f;
+
     float Band = 0.0f;
     float Low = 0.0f;
 };

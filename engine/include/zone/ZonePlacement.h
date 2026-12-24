@@ -11,6 +11,7 @@
 
 class World;
 class WorldPartitionRuntime;
+struct ZoneHeader;
 
 // World resource LoadedLevel installs.
 struct ZonePlacement
@@ -24,6 +25,9 @@ struct ZonePlacement
     std::function<std::optional<FocusSourceId>(EntityId subject)> SourceFollowing;
     // Every entity a held focus source follows, replacing what `out` held.
     std::function<void(std::vector<EntityId>& out)> FocusSubjects;
+    // What the manifest says of the zone held in a storage partition. Null in a scene level, and for the
+    // persistent partition.
+    std::function<const ZoneHeader*(StoragePartitionId)> ZoneHeldIn{};
     // The loaded world's partition, its manifest and the docks and links indexed
     // from it; null in a scene level.
     std::function<const WorldPartitionRuntime*()> Topology;

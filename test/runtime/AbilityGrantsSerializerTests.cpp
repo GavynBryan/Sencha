@@ -1,6 +1,7 @@
 // A scene's grants name abilities by asset and grants by stable key, and survive a
 // save and a load with their binding overrides, whatever the loading World knows.
 
+#include "CapturedLog.h"
 #include "GeneratedVerbCall.h"
 #include <abilities/AbilityRegistry.h>
 #include <abilities/AbilityGrantEntries.h>
@@ -8,7 +9,10 @@
 #include <abilities/AbilityGrantsSerializer.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityVerbs.h>
+#include <assets/runtime/AssetSystem.h>
 #include <authored/AuthoredValue.h>
+#include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
@@ -98,7 +102,7 @@ TEST(AbilityGrantsSerializer, AGrantKeepsItsParametersThroughASaveAndLoad)
         { "key": "g_fireball", "ability": "asset://abilities/fireball.sdata", "parameters": [ { "key": "power", "value": 14 }, { "key": "arc", "value": 0.5 }, { "key": "school", "text": "fire" } ] } ] })")));
     ASSERT_EQ(first.Grants().Count, 1u);
     EXPECT_EQ(first.Entry(0).Parameters,
-              (std::vector<AbilityGrantParameter>{ { "arc", 0.5 }, { "power", 14.0 }, { .Key = "school", .Text = "fire" } }))
+              (std::vector<AuthoredParameterValue>{ { "arc", 0.5 }, { "power", 14.0 }, { .Key = "school", .Text = "fire" } }))
         << "by name, whatever order they were written in, a number or text";
 
     GrantsScene second;
@@ -201,6 +205,85 @@ TEST(AbilityGrantsSerializer, ARequestedGrantsSourceIsFoundAgainAfterASaveAndLoa
     ASSERT_TRUE(second.Load(first.Save()));
     ASSERT_EQ(second.Held().size(), 1u);
     EXPECT_EQ(ResolvePersistableRef(second.Scene.Components, second.Held()[0].Source), restored);
+}
+
+namespace
+{
+// A save loading where content is mounted: primary.sdata is there, missing.sdata was deleted.
+struct MountedGrantsScene : GrantsScene
+{
+    const CapturedLog& Log = Logging.AddSink<CapturedLog>();
+    AssetRegistry Content{ Logging };
+    AssetSystem Assets{ Logging, Content };
+    PersistentEntityId ActorId{ 0x5eed };
+
+    MountedGrantsScene()
+    {
+        Context.Assets = &Assets;
+        EXPECT_TRUE(Content.Register(AssetRecord{ .Type = AssetType::Data,
+                                                  .SourceKind = AssetSourceKind::File,
+                                                  .Path = "asset://abilities/primary.sdata",
+                                                  .Content = LooseFile("primary.sdata") }));
+        Scene.Components.AddComponent<PersistentIdComponent>(Actor, PersistentIdComponent{ ActorId });
+    }
+
+    [[nodiscard]] std::vector<std::string> Keys()
+    {
+        std::vector<std::string> keys;
+        for (std::size_t i = 0; i < Held().size(); ++i)
+            keys.push_back(Entry(i).Key);
+        return keys;
+    }
+};
+}
+
+TEST(AbilityGrantsSerializer, ARequestedGrantOfADeletedAbilityIsDroppedWithOneWarning)
+{
+    MountedGrantsScene scene;
+    ASSERT_TRUE(scene.Load(*JsonParse(R"({ "grants": [
+        { "key": "authored", "ability": "asset://abilities/primary.sdata" },
+        { "key": "gone", "ability": "asset://abilities/missing.sdata", "kind": "request" },
+        { "key": "unlocked", "ability": "asset://abilities/primary.sdata", "kind": "request" } ] })")))
+        << "the rest of the entity loads";
+
+    EXPECT_EQ(scene.Keys(), (std::vector<std::string>{ "authored", "unlocked" }));
+    EXPECT_EQ(scene.Held()[1].Kind, AbilityGrantKind::Request) << "a requested grant whose ability is there still loads";
+    const std::vector<std::string> warnings = scene.Log.Warnings();
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("asset://abilities/missing.sdata"), std::string::npos) << warnings[0];
+    EXPECT_NE(warnings[0].find(PersistentEntityIdToString(scene.ActorId)), std::string::npos) << warnings[0];
+
+    const JsonValue saved = scene.Save();
+    EXPECT_EQ(saved.Find("grants")->AsArray().size(), 2u) << "a later save does not write it back";
+}
+
+TEST(AbilityGrantsSerializer, AnAuthoredGrantOfAMissingAbilityIsLeftAsItIs)
+{
+    MountedGrantsScene scene;
+    ASSERT_TRUE(scene.Load(*JsonParse(R"({ "grants": [
+        { "key": "authored", "ability": "asset://abilities/missing.sdata" } ] })")));
+    ASSERT_EQ(scene.Keys(), std::vector<std::string>{ "authored" });
+    EXPECT_EQ(scene.Scene.Components.GetResource<AbilityRegistry>().GetName(scene.Held()[0].Ability),
+              "asset://abilities/missing.sdata");
+    EXPECT_TRUE(scene.Log.Warnings().empty());
+}
+
+TEST(AbilityGrantsSerializer, ARequestedGrantOfAnAbilityDefinedWithoutAnAssetStillLoads)
+{
+    MountedGrantsScene scene;
+    (void)scene.Scene.Components.GetResource<AbilityRegistry>().Define("asset://abilities/made_in_code.sdata", {});
+    ASSERT_TRUE(scene.Load(*JsonParse(R"({ "grants": [
+        { "key": "unlocked", "ability": "asset://abilities/made_in_code.sdata", "kind": "request" } ] })")));
+    EXPECT_EQ(scene.Keys(), std::vector<std::string>{ "unlocked" });
+    EXPECT_TRUE(scene.Log.Warnings().empty());
+}
+
+TEST(AbilityGrantsSerializer, ARequestedGrantIsKeptWhenNoAssetSystemCanSayItIsGone)
+{
+    GrantsScene scene;
+    ASSERT_TRUE(scene.Load(*JsonParse(R"({ "grants": [
+        { "key": "unlocked", "ability": "asset://abilities/missing.sdata", "kind": "request" } ] })")));
+    EXPECT_EQ(scene.Held().size(), 1u);
 }
 
 TEST(AbilityGrantsSerializer, FortyGrantsRoundTripInOrder)

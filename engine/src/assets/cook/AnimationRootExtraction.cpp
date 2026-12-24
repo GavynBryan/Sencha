@@ -121,7 +121,7 @@ bool ExtractAnimationRootMotion(AnimationClipData& clip, const SkeletonData& ske
     const Vec3d start = TranslationAt(translation, rest.BindTranslation, times.front());
     const Quat<float> startTurn = RotationAt(rotation, rest.BindRotation, times.front()).Inverse();
     const auto headingAt = [&](const Quat<float>& orientation, float near) {
-        return Unwrap(YawAboutWorldUp(orientation * startTurn), near);
+        return Unwrap(YawOfRotation(orientation * startTurn), near);
     };
 
     AnimationRootCurve curve;

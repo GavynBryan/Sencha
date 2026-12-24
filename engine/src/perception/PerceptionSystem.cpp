@@ -162,14 +162,9 @@ const SightStats& PerceptionSystem::LastSightStats() const
     return Impl->Stats;
 }
 
-std::uint32_t PerceptionSystem::LastStimuli() const
+const HearingStats& PerceptionSystem::LastHearingStats() const
 {
-    return Impl->Heard.Stimuli;
-}
-
-std::uint32_t PerceptionSystem::LastHeard() const
-{
-    return Impl->Heard.Heard;
+    return Impl->Heard;
 }
 
 void PerceptionSystem::SelectObserver(EntityId observer)

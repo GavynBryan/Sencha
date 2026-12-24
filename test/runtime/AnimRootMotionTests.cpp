@@ -3,6 +3,7 @@
 // and a replayed tick is carried as the authority carried it.
 
 #include "AnimRigFixture.h"
+#include "../support/TurnedUps.h"
 
 #include <abilities/AbilityKit.h>
 #include <anim/AnimPoseSystem.h>
@@ -31,6 +32,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
@@ -639,4 +641,30 @@ TEST(AnimRootMotion, AHastenedCharacterTurnsAsFarAsTheCurve)
                               .TryGet<LocalTransform>(hastened.Character)
                               ->Value.Rotation.RotateVector(Vec3d{ 0.0f, 0.0f, -1.0f });
     EXPECT_NEAR(forward.X, -1.0f, 1e-3f) << "a quarter turn, not two";
+}
+
+// The clip's travel lies across the ground of whoever it carries, and its turn is about their up.
+TEST(AnimRootMotion, OnAWallTheTravelLiesAlongTheWallAsItDoesAlongTheFloor)
+{
+    RootMotionFixture carried(false);
+    carried.StepTo(30);
+    ASSERT_TRUE(carried.Dash().Accepted());
+    carried.StepTo(40);
+    const auto sampled = [&] {
+        RootMotionSample sample;
+        EXPECT_TRUE(SampleAnimRootMotion(carried.Entities, carried.Character, 45, AnimRigFixture::kTick, sample));
+        return sample;
+    };
+    const RootMotionSample floor = sampled();
+    ASSERT_GT(floor.PlanarVelocity.Magnitude(), 1.0f);
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        SCOPED_TRACE(turn.Name);
+        ASSERT_TRUE(SetGravityAndTurnBody(carried.Entities, carried.Character, turn.Rotation, { "test" }));
+        const RootMotionSample wall = sampled();
+        const GravityFrame frame = GravityFrameOf(carried.Entities, carried.Character);
+        EXPECT_LT((wall.PlanarVelocity - FrameToWorld(frame, floor.PlanarVelocity)).Magnitude(), 1.0e-4f);
+        EXPECT_NEAR(wall.PlanarVelocity.Dot(UpOf(frame)), 0.0f, 1.0e-4f);
+        EXPECT_EQ(wall.TurnRadians, floor.TurnRadians);
+    }
 }

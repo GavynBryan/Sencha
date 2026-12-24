@@ -3,10 +3,22 @@
 #include "document/DocumentSerialization.h"
 
 #include <app/Game.h>
+#include <app/GameContexts.h>
+#include <core/config/EngineConfig.h>
 #include <world/ComponentRegistrar.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <span>
+#include <utility>
+
+EngineAudioConfig AudioConfigOf(Game* module)
+{
+    EngineConfig config;
+    GameConfigureContext context{ config };
+    if (module != nullptr)
+        module->OnConfigure(context);
+    return std::move(config.Audio);
+}
 
 ModuleComponents::ModuleComponents(Game* module)
 {

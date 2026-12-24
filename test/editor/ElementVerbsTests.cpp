@@ -20,6 +20,8 @@
 #include <gtest/gtest.h>
 
 #include <physics/components/FluidVolume.h>
+#include <spatial/acoustic/AcousticEdge.h>
+#include <spatial/acoustic/AcousticRoom.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
@@ -102,6 +104,21 @@ TEST_F(ElementVerbsTest, ABrushBecomesAFluidVolumeInOneUndoableStep)
     Workspace.Commands.Undo();
     EXPECT_FALSE(entities.HasComponent<BrushVolume>(brush));
     EXPECT_FALSE(entities.HasComponent<FluidVolume>(brush));
+}
+
+TEST_F(ElementVerbsTest, ABrushIsMadeAnAcousticRoomAndAnEdgeBesides)
+{
+    const EntityId brush = AddBrush({ 0, 0, 0 });
+    SelectEntity(brush);
+    const World& entities = Scene().GetRegistry().Components;
+    ASSERT_TRUE(Stack.Invoke("brush.acoustic_room"));
+    EXPECT_TRUE(entities.HasComponent<BrushVolume>(brush));
+    EXPECT_TRUE(entities.HasComponent<VolumeSensor>(brush));
+    EXPECT_TRUE(entities.HasComponent<AcousticRoom>(brush));
+    EXPECT_FALSE(entities.HasComponent<AcousticEdge>(brush));
+    ASSERT_TRUE(Stack.Invoke("brush.acoustic_edge"));
+    EXPECT_TRUE(entities.HasComponent<AcousticEdge>(brush));
+    EXPECT_TRUE(entities.HasComponent<AcousticRoom>(brush));
 }
 
 TEST_F(ElementVerbsTest, EachElementKindOffersItsOwnVerbs)

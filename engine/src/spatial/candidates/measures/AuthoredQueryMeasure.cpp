@@ -105,12 +105,7 @@ namespace candidate_operation
             }
 
             AuthoredArguments& arguments = run.QueryArguments();
-            arguments.Resize(bound.Call.Arguments.Size());
-            for (std::size_t slot = 0; slot < bound.Call.Arguments.Size(); ++slot)
-            {
-                if (slot != bound.EntitySlot)
-                    arguments.Set(slot, bound.Call.Arguments.At(slot));
-            }
+            arguments = bound.Call.Arguments;
             AuthoredValue& answer = run.QueryAnswer();
             for (const std::uint32_t row : rows)
             {

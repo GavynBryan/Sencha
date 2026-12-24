@@ -10,7 +10,6 @@
 #include "EditorTheme.h"
 #include "tools/ToolRegistry.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 #include "workspace/BrushManipulationSink.h"
 #include "workspace/WorkspaceInteractionRuntime.h"
 
@@ -67,7 +66,7 @@ protected:
 
     [[nodiscard]] static Vec2d PixelOf(const EditorViewport& viewport, Vec3d world)
     {
-        const std::optional<ProjectedPoint> p = ViewportProjection(viewport).WorldToPixel(world);
+        const std::optional<ProjectedPoint> p = viewport.Projection().WorldToPixel(world);
         EXPECT_TRUE(p.has_value());
         return p.has_value() ? p->Pixel : Vec2d{};
     }

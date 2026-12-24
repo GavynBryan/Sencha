@@ -60,7 +60,9 @@ its own camera entity in the persistent partition and places it every frame at
 a fixed boom behind a pivot above the driven body. The look action (`LookInputBinding`) turns the
 orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
 is the body, so effects for that player reach the boom. `OrbitSteeringSystem` reads the orbit's yaw
-back out of one resource, so the two agree.
+back out of one resource, so the two agree. The orbit's yaw, its pitch and the pivot's height are measured in the
+body's gravity frame, so on a wall it circles the body's own up, and the stick pushes along the wall the way the
+picture has it.
 
 The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
 end. A wall or a crate in the way shortens it at once, and it comes back out
@@ -70,14 +72,15 @@ At a world link (`docs/zone/links.md`, "Cameras"), the boom is a line of sight
 continued through the first aperture it enters, so just after the body crosses,
 the camera stands on the side it came from and looks through the aperture at
 it; as the body walks on the boom stops reaching back and the camera follows it
-over. After a link that tilts world up the boom eases upright rather than turning at once
+over. After a link that tilts the body the boom eases upright rather than turning at once
 (below, "On a boom"). When the body's `RelocationSerial` changes, the orbit's yaw and pitch turn as the
 body's own aim would (`FollowRelocations`), read from the body's
 `RelocationTurns` when it carries them and otherwise from the frame's
 `FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
 takes the turn at the head of its tick, and the camera draws the boom in the
-yaw of the serial the body is drawn after (`DrawnOrbitAim`), so neither waits
-for the other. A boom passing beside an aperture's rectangle stops at the wall
+yaw of the serial the body is drawn after (`DrawnOrbitAim`), and in the gravity frame of that serial
+(`DrawnOrbitFrame`), so neither waits for the other and a body still drawn before a link that took its gravity
+along has its camera about its old up. A boom passing beside an aperture's rectangle stops at the wall
 around it. The continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
@@ -229,7 +232,7 @@ no ramp from the camera before it.
 
 ### Righting
 
-A character that crosses a link that tilts world up comes out standing
+A character that crosses a link that tilts its own up comes out standing
 (`docs/zone/links.md`, "Crossing upright"), so the view its camera is placed in turns
 over at the plane. `ViewRighting` (`camera/CameraRightingState.h`) draws the view
 where the link carried it and eases it to the placed one. No content starts it. What is
@@ -262,13 +265,16 @@ camera logged once when a run of such frames starts and once when it ends
   with the last it followed. A crossing recorded in
   `FrameRelocations` is read from its record, and counted from the moment in the tick it
   happened, so the curve is the same at any frame rate. One a client had not predicted has
-  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`), and the count starts
-  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial. For a rig another
+  no record: the turn comes from the owner's `RelocationTurns` (`TurnRecordAt`), and the count starts
+  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial. Until the tick after the
+  correction the rig is drawn where it was, however many crossings it was told of, so none of them starts before then.
+  For a rig another
   machine moves both come from the frame's `MirroredCrossing`, counted from the tick that first draws it past.
   Of several crossings in one frame, each starts from the rotation the one before left the rig at.
   A crossing told of does not say what that was: an upright link turned the rig as it turned the
   world, and a tilted one makes up the rest of the way to where the rig is found next.
-  A link that keeps world up starts nothing; one crossed while a view is still righting
+  A link that keeps the rig's own up starts nothing, nor does one that takes its gravity along (`docs/zone/links.md`, "Carrying
+  gravity"): the rig turns whole and the view with it. Either crossed while a view is still righting
   carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing
   here knows of an aim or its limits. The difference is taken off the first place drawn

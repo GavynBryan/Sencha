@@ -86,9 +86,9 @@ public:
     // Drops the transient state without rebuilding the stack.
     void ClearTransient();
 
-    // Cancels whatever the active tool is mid-gesture. No-op before the first
-    // Rebuild.
-    void CancelActiveTool();
+    // Cancels the drag in flight and whatever the active tool is mid-gesture,
+    // while the document they edit is alive. No-op before the first Rebuild.
+    void CancelGestures();
 
     // Resolves the active tool's staged state ahead of a save or cook, each tool
     // deciding whether that means committing or reverting. No-op before the

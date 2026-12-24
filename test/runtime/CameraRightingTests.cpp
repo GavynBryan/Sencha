@@ -318,34 +318,6 @@ TEST(CameraRighting, AViewPlacedOnAnotherRigDropsIt)
 
 namespace
 {
-// What a snapshot and its reconcile leave of a crossing made elsewhere: the pose, the aim, the serial
-// and the turn, no record, and a history that takes the new pose at the next capture.
-void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation)
-{
-    World& world = traveller.Entities();
-    if (!world.HasComponent<RelocationTurns>(traveller.Pawn))
-    {
-        world.AddComponent(traveller.Pawn, RelocationTurns{});
-        StartRelocationTurns(world, traveller.Pawn);
-    }
-    LookOrientation& look = *world.TryGet<LookOrientation>(traveller.Pawn);
-    const TurnedAim turned = TurnedLook(look, aimRotation);
-    const Quatf before = Quatf::FromAxisAngle(Vec3d::Up(), look.Yaw);
-    LocalTransform& local = *world.TryGet<LocalTransform>(traveller.Pawn);
-    local.Value.Position = mapping.TransformPoint(local.Value.Position);
-    local.Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), turned.Aim.Yaw);
-    world.TryGet<WorldTransform>(traveller.Pawn)->Value = local.Value;
-    ApplyLook(look, turned.Aim.Yaw, turned.Aim.Pitch);
-    if (!world.HasComponent<RelocationSerial>(traveller.Pawn))
-        world.AddComponent(traveller.Pawn, RelocationSerial{});
-    RelocationSerial& told = *world.TryGet<RelocationSerial>(traveller.Pawn);
-    const std::uint32_t serial = ++told.Value;
-    told.LeanTurn = local.Value.Rotation.Conjugate() * mapping.Rotation * before;
-    RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
-                         { .Rotation = mapping.Rotation, .AimRotation = aimRotation });
-    RequestTransformHistorySnapForSerial(world, traveller.Pawn);
-}
-
 void ReconcileThrough(Traveller& traveller, const Transform3f& mapping)
 {
     ReconcileThroughWithAim(traveller, mapping, mapping.Rotation);
@@ -562,6 +534,51 @@ TEST(CameraRighting, BothCrossingsToldOfInOneFrameAreCarried)
             const PresentedView after = traveller.Draw(1.0);
             ExpectSameView(after.Pose, mappings[1] * (mappings[0] * before.Pose), 2e-3f, 2e-3f);
         }
+}
+
+// Between a correction and the next tick the body is drawn where it was, one serial behind the newest crossing, which
+// says it is past every one before that.
+TEST(CameraRighting, AFrameDrawnBeforeTheTickThatFollowsACorrectionChangesNothingAfterIt)
+{
+    const Quatf links[] = { Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Quatf::FromPitchYawRoll(-0.7f, 2.0f, 2.8f),
+                            Quatf::FromAxisAngle(Vec3d::Up(), 1.0f), Quatf::FromAxisAngle(Vec3d::Up(), -2.4f) };
+    for (std::size_t first = 0; first < std::size(links); ++first)
+        for (std::size_t second = 0; second < std::size(links); ++second)
+            for (const int drawnWaiting : { 1, 3 })
+            {
+                SCOPED_TRACE(::testing::Message() << "link " << first << ", then link " << second << ", " << drawnWaiting);
+                const Transform3f mappings[] = { Transform3f{ Vec3d(3.0f, 0.0f, 1.0f), links[first], Vec3d::One() },
+                                                 Transform3f{ Vec3d(-2.0f, 4.0f, 1.0f), links[second], Vec3d::One() } };
+                Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+                traveller.Tick();
+                const PresentedView before = traveller.Draw(1.0);
+                for (const Transform3f& mapping : mappings)
+                    ReconcileThrough(traveller, mapping);
+                for (int frame = 0; frame < drawnWaiting; ++frame)
+                {
+                    (void)traveller.Draw(1.0);
+                    EXPECT_TRUE(traveller.Lean().IsSettled()) << "nothing to come upright from yet";
+                }
+                CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+                const PresentedView after = traveller.Draw(1.0);
+                ExpectSameView(after.Pose, mappings[1] * (mappings[0] * before.Pose), 2e-3f, 2e-3f);
+            }
+}
+
+// docs/deferred.md, "Two crossings missed in one correction": only the newest is asked whether the pitch is held.
+TEST(CameraRighting, WaitingAfterATiltAndThenAnOrdinaryLinkTheOldPlaceIsSeenPitchedByTheTilt)
+{
+    Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+    traveller.Tick();
+    const PresentedView before = traveller.Draw(1.0);
+    ReconcileThrough(traveller, { Vec3d(3.0f, 0.0f, 1.0f), Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Vec3d::One() });
+    ReconcileThrough(traveller, { Vec3d(-2.0f, 4.0f, 1.0f), Quatf::FromAxisAngle(Vec3d::Up(), 1.0f), Vec3d::One() });
+    const float pitched = traveller.Look().Pitch + 0.5f;
+    ASSERT_GT(std::abs(pitched), 0.3f);
+    const PresentedView waiting = traveller.Draw(1.0);
+    EXPECT_EQ(waiting.Pose.Position, before.Pose.Position);
+    EXPECT_LT(AngleBetween(waiting.Pose.Rotation, before.Pose.Rotation * Quatf::FromAxisAngle(Vec3d::Right(), pitched)),
+              1.0e-3f);
 }
 
 // As many as the turns an owner is sent go back, and twice what a view holds: those it is drawn past take no room.

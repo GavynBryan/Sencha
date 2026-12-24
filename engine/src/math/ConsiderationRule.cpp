@@ -13,9 +13,9 @@ namespace
                       std::string_view subject, std::vector<std::string>& errors)
     {
         rule.Weight = static_cast<float>(score.NumberOr("weight", 1.0));
-        if (!(rule.Weight > 0.0f) || !std::isfinite(rule.Weight))
+        if (!(rule.Weight >= 0.0f) || !std::isfinite(rule.Weight))
         {
-            errors.push_back(std::format("{}: a score weight is positive and finite", subject));
+            errors.push_back(std::format("{}: a score weight is finite and at least 0", subject));
             return false;
         }
         if (const JsonValue* curve = score.Find("curve"))

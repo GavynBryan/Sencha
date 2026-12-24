@@ -17,6 +17,8 @@
 struct SENCHA_COMPONENT("decal")
        SENCHA_SCHEMA("decal")
        SENCHA_SCENE_CHUNK("DECL")
+       SENCHA_PLACEABLE("Decal")
+       SENCHA_PLACE_ICON("texture")
 Decal
 {
     SENCHA_FIELD("material")

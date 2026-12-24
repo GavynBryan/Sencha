@@ -2,23 +2,29 @@
 
 #include "CookArtifactTransaction.h"
 #include "CookSourceFiles.h"
+#include "DocumentPublication.h"
 #include "EditorDocument.h"
 #include "LinkCook.h"
+#include "NavigationCookInput.h"
 #include "PublishedCook.h"
 #include "WorldDocument.h"
 
+#include "scene_source/SceneSourcePaths.h"
+
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/LinkedLightTransport.h>
-#include <core/json/JsonStringify.h>
+#include <core/assets/AssetPath.h>
+#include <core/hash/ContentHash.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldTopologyCook.h>
 
 #include <algorithm>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -56,9 +62,61 @@ bool ValidateGateBindings(const Registry& registry,
     return true;
 }
 
+// A route and a sound's way are looked for within a zone, and a world scene is in none
+// (docs/navigation/runtime.md, docs/audio/acoustic-bake.md).
+CookProfile WithoutWhatOnlyAZoneUses(CookProfile profile)
+{
+    for (const std::string_view family : { CookOutputFamilies::Navigation, CookOutputFamilies::Acoustics })
+    {
+        std::erase_if(profile.OutputPolicies, [&](const CookOutputPolicy& policy) { return policy.Family == family; });
+        profile.OutputPolicies.push_back({ std::string(family), CookOutputDisposition::Withdraw });
+    }
+    return profile;
+}
+
+void WarnOfWhatAWorldSceneCannotCarry(const EditorDocument& scene, std::string_view sceneRef, Logger& log)
+{
+    if (!scene.GetPresentation().IsEmpty())
+        log.Warn("CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
+                 "carry; set them on the world instead", sceneRef);
+    if (!CollectNavLinks(scene).empty())
+        log.Warn("CookWorld: world scene '{}' has navigation links, which no route can use from there; "
+                 "put each in the zone it stands in", sceneRef);
+}
+
 std::vector<std::filesystem::path> ContentRootsOf(const WorldDocument& world, const std::filesystem::path& assetsRoot)
 {
     return world.ContentRoots().empty() ? std::vector{ assetsRoot } : world.ContentRoots();
+}
+
+// Records that `published` is the .swmap of the world at `sourceRel`, so it goes when that source does. No other world
+// can still say so. One authored outside the content has no such name, and stays.
+bool StageWorldEntry(const std::filesystem::path& assetsRoot, const std::string& sourceRel, AssetId sourceId,
+                     const std::filesystem::path& published, std::uint64_t contentHash,
+                     CookArtifactTransaction& publication)
+{
+    const std::filesystem::path cooked = ResolveContentRoot(assetsRoot).Cooked;
+    const std::filesystem::path indexFile = cooked / kCookedCacheIndexFileName;
+    const std::string name = published.lexically_relative(cooked).generic_string();
+    const std::string target = std::filesystem::path(name).replace_extension().generic_string();
+    CookedCacheIndex index;
+    (void)CookedCacheIndex::LoadFromFile(indexFile.generic_string(), index); // cold cache is fine
+    std::vector<CookedEntryKey> replaced;
+    for (const auto& [key, entry] : index.Entries())
+        if (key.Target == target)
+            replaced.push_back(key);
+    for (const CookedEntryKey& key : replaced)
+        index.Erase(key);
+    if (!sourceRel.empty())
+        index.Put({ .SourceRelPath = sourceRel,
+                    .Target = target,
+                    .InputFingerprint = contentHash,
+                    .Artifacts = { { .Path = AssetPathOf(name),
+                                     .FileRelPath = published.lexically_relative(assetsRoot).generic_string(),
+                                     .Type = AssetType::World,
+                                     .ContentHash = contentHash } },
+                    .SourceId = sourceId });
+    return StageCookedIndex(index, indexFile, publication);
 }
 
 } // namespace
@@ -76,6 +134,7 @@ struct WorldCookInput::Data
 
     WorldPartitionManifest Manifest;
     std::string WorldStem;
+    std::string SourceRel;
     std::vector<Document> Documents;
     std::size_t LinkedHaloCount = 0;
 };
@@ -144,6 +203,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     data->WorldStem = fs::path(std::string(world.WorldPath())).stem().string();
 
     const std::vector<fs::path> contentRoots = ContentRootsOf(world, assetsRoot);
+    data->SourceRel = ContentRelativePath(MakeSceneSourcePath(contentRoots, fs::path(std::string(world.WorldPath()))));
     std::vector<fs::path> scenePaths;
     std::vector<std::unique_ptr<EditorDocument>> documents;
     std::vector<ProbeHaloZone> halos;
@@ -234,12 +294,11 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         if (std::string loadError; !LoadDocumentForCook(document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: could not load world scene '"
                 + scenePath.generic_string() + "': " + loadError);
-        if (!document.GetPresentation().IsEmpty())
-            logging.GetLogger<WorldDocument>().Warn(
-                "CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
-                "carry; set them on the world instead", data->Manifest.WorldSceneRef);
+        WarnOfWhatAWorldSceneCannotCarry(document, data->Manifest.WorldSceneRef, logging.GetLogger<WorldDocument>());
         std::string inputError;
         DocumentCookOptions documentOptions = options;
+        const CookProfile profile = WithoutWhatOnlyAZoneUses(SelectedCookProfile(options));
+        documentOptions.Profile = &profile;
         documentOptions.OutputNamespace = generations + "world_scene";
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             document, files, cellSize, logging, assets, lightmapParams,
@@ -310,8 +369,11 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         }
 
         std::error_code ec;
-        const std::string sceneRef = fs::relative(
-            cookedDocument.CookedScenePath, assetsRoot, ec).generic_string();
+        const AssetRef sceneRef{
+            .Type = AssetType::Scene,
+            .Path = AssetPathOf(fs::relative(cookedDocument.CookedScenePath,
+                                             ResolveContentRoot(assetsRoot).Cooked, ec).generic_string()),
+        };
         if (document.ZoneIndex != static_cast<std::size_t>(-1))
         {
             ZoneHeader& zone = cooked.Zones[document.ZoneIndex];
@@ -325,20 +387,12 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         }
     }
 
-    const fs::path manifestPath = assetsRoot / ".cooked/worlds"
-        / (input.Input->WorldStem + ".sworld.json");
+    const fs::path manifestPath = CookedWorldPath(assetsRoot, input.Input->WorldStem);
     CookArtifactTransaction publication(assetsRoot,
         "worlds/" + input.Input->WorldStem);
-    std::ofstream file(publication.Stage(manifestPath),
-                       std::ios::binary | std::ios::trunc);
-    if (!file.is_open())
-    {
-        result.Error = "CookWorld: cannot stage '" + manifestPath.generic_string() + "'";
-        return result;
-    }
-    file << JsonStringify(WriteWorldPartitionManifest(cooked), true);
-    file.close();
-    if (!file.good())
+    const std::vector<std::byte> encoded = EncodeCookedWorld(cooked);
+    if (!StageWorldEntry(assetsRoot, input.Input->SourceRel, cooked.Id, manifestPath, HashBytes64(encoded), publication)
+        || !WriteFileBytes(publication.Stage(manifestPath), encoded))
     {
         result.Error = "CookWorld: write failed for '" + manifestPath.generic_string() + "'";
         return result;

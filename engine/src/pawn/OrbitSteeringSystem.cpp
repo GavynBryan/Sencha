@@ -9,7 +9,7 @@
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <input/InputActionSource.h>
 #include <input/InputActionState.h>
-#include <math/Quat.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementTags.h>
 #include <net/PawnCommandCapture.h>
@@ -18,9 +18,9 @@
 #include <pawn/MovementInputBinding.h>
 #include <pawn/OrbitCameraSystem.h>
 #include <pawn/PawnSteeringSystem.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
-#include <cmath>
 #include <cstdint>
 
 AimAngles SteeringAimOf(const OrbitCameraState& orbit)
@@ -32,8 +32,7 @@ float FacingYawFor(const Vec3d& wish, float current)
 {
     if (wish.SqrMagnitude() < 1e-6f)
         return current;
-    // Forward is -Z in this engine's frame, so a wish along it is yaw zero.
-    return std::atan2(-wish.X, -wish.Z);
+    return YawOfDirection(wish);
 }
 
 void OrbitSteeringSystem::Order(SystemOrder& order)
@@ -73,6 +72,7 @@ void OrbitSteeringSystem::FixedLogic(FixedLogicContext& ctx)
         auto intents = view.template Write<MovementIntent>();
         auto transforms = view.template Write<LocalTransform>();
         const auto entityTags = view.template Read<GameplayTagContainer>();
+        const auto frames = view.template TryRead<GravityFrame>();
         for (std::uint32_t index = 0; index < view.Count(); ++index)
         {
             if (!entityTags[index].HasExact(tags->Controlled))
@@ -88,11 +88,9 @@ void OrbitSteeringSystem::FixedLogic(FixedLogicContext& ctx)
             // The body faces where it runs. Its current yaw is read back from
             // its own rotation, so a body left alone keeps facing where it
             // stopped.
-            const Vec3d facing =
-                transforms[index].Value.Rotation.RotateVector(Vec3d::Forward());
-            const float current = std::atan2(-facing.X, -facing.Z);
-            transforms[index].Value.Rotation =
-                Quatf::FromAxisAngle(Vec3d::Up(), FacingYawFor(intents[index].WishDir, current));
+            const GravityFrame frame = GravityFrameAt(frames, index);
+            Quatf& body = transforms[index].Value.Rotation;
+            body = StandingRotation(frame, FacingYawFor(intents[index].WishDir, StandingYaw(frame, body)));
         }
     });
 }

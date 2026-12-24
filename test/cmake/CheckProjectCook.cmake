@@ -47,7 +47,7 @@ endif()
 file(REMOVE "${WORK}/assets/levels/broken.sscene")
 
 run_cook(0)
-if(NOT EXISTS "${cooked}/worlds/traversal3.sworld.json")
+if(NOT EXISTS "${cooked}/worlds/traversal3.swmap")
     message(FATAL_ERROR "cooking everything left out the world:\n${output}")
 endif()
 

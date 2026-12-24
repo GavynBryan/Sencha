@@ -102,13 +102,8 @@ void StraddlingMeshTable::CollectRootsNearOpenings(const World& world, const Sto
     if (visible.Contains(PersistentStoragePartition))
         Walked.Add(PersistentStoragePartition);
 
-    if (LastWorld != &world || !Roots.has_value())
-    {
-        Roots.emplace(world);
-        LastWorld = &world;
-    }
     CollectDisplacedInto(world, Walked, Displaced);
-    Roots->ForEachChunkIn(Walked, [&](auto& view) {
+    Roots.In(world).ForEachChunkIn(Walked, [&](auto& view) {
         const auto histories = view.template Read<WorldTransformHistory>();
         Displaced.ForEachRowDrawn(view, [&](std::uint32_t i) {
             const EntityId root = view.Entity(i);

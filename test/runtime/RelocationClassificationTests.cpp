@@ -30,8 +30,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.kept_with_zone",
     "sencha.relocation_serial",
     "sencha.relocation_turns",
-    // Every mapping leaves the traveller falling as it did.
-    "sencha.gravity_frame",
     // Tags and rates with no place in them.
     "sencha.crosses_zones",
     "sencha.zone_hunt",
@@ -41,6 +39,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.arrival_point",
     "sencha.link_aperture",
     "IrradianceVolume",
+    "ReflectionVolume",
     "World Dock",
     "sencha.aim_origin",
     "HearingSensor",
@@ -74,6 +73,8 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "AudioCaption",
     "MusicSource",
     "SoundBlocker",
+    "AcousticRoom",
+    "AcousticEdge",
     "sencha.particle_emitter",
     "World Link",
     "Dock Gate Binding",
@@ -86,6 +87,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.camera_bob",
     "sencha.camera_tilt",
     "sencha.physics.collider",
+    "sencha.sensor_filter",
     "sencha.fluid_volume",
     "sencha.physics.character_controller",
     "sencha.physics.vehicle",

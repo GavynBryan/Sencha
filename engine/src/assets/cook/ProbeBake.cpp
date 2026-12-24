@@ -143,27 +143,6 @@ namespace
     }
 }
 
-std::vector<Vec3d> BuildProbeRayTable(std::uint32_t count)
-{
-    // Spherical Fibonacci spiral: near-uniform over the sphere, closed-form,
-    // no randomness. Computed in double so the table is platform-stable.
-    const double goldenAngle =
-        std::numbers::pi * (3.0 - std::sqrt(5.0));
-    std::vector<Vec3d> table;
-    table.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i)
-    {
-        const double z = 1.0 - 2.0 * (static_cast<double>(i) + 0.5)
-                                   / static_cast<double>(count);
-        const double radius = std::sqrt(std::max(0.0, 1.0 - z * z));
-        const double angle = goldenAngle * static_cast<double>(i);
-        table.push_back(Vec3d(static_cast<float>(radius * std::cos(angle)),
-                              static_cast<float>(z),
-                              static_cast<float>(radius * std::sin(angle))));
-    }
-    return table;
-}
-
 ProbeShL1 ProjectHemisphericAmbientSh(const Vec3d& sky, const Vec3d& ground)
 {
     // L(d) = mean + halfDiff * d.y projects analytically: the constant term

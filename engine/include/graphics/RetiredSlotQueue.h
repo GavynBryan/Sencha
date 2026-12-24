@@ -4,8 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
-#include <vector>
 
 //=============================================================================
 // RetiredSlotQueue
@@ -39,7 +39,7 @@ public:
         if (Entries.empty() || !retirement.IsRetired(Entries.front().Stamp))
             return std::nullopt;
         const std::uint32_t slot = Entries.front().Slot;
-        Entries.erase(Entries.begin());
+        Entries.pop_front();
         return slot;
     }
 
@@ -56,5 +56,5 @@ private:
         std::uint64_t Stamp = 0;
     };
 
-    std::vector<Entry> Entries;
+    std::deque<Entry> Entries;
 };
