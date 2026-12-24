@@ -12,14 +12,41 @@
 
 namespace
 {
-    EntityId NearestAncestorWithMesh(const EditorDocument& document, EntityId entity)
+    // `entity` itself, or the nearest thing above it that has one.
+    EntityId NearestWithMesh(const EditorDocument& document, EntityId entity)
     {
         const World& world = document.GetRegistry().Components;
-        EntityId above = document.GetScene().GetParent(entity);
-        while (above.IsValid() && world.TryGetIfRegistered<StaticMeshComponent>(above) == nullptr)
-            above = document.GetScene().GetParent(above);
-        return above;
+        while (entity.IsValid() && world.TryGetIfRegistered<StaticMeshComponent>(entity) == nullptr)
+            entity = document.GetScene().GetParent(entity);
+        return entity;
     }
+}
+
+DecalPlacement DecalPlacementOf(const EditorDocument& document, EntityId entity, const Decal& decal,
+                                const Transform3f& toWorld)
+{
+    DecalPlacement placed = DecalPlacementUnder(document, document.GetScene().GetParent(entity), decal, toWorld);
+    placed.Entity = entity;
+    placed.MovedByPhysics = IsMovedByPhysics(document, entity);
+    return placed;
+}
+
+DecalPlacement DecalPlacementUnder(const EditorDocument& document, EntityId parent, const Decal& decal,
+                                   const Transform3f& toWorld)
+{
+    return { .Entity = {},
+             .Material = decal.Material,
+             .Box = DecalBoxOf(decal, toWorld),
+             .Order = decal.Order,
+             .OnlyOnMesh = NearestWithMesh(document, parent),
+             .MovedByPhysics = IsMovedByPhysics(document, parent) };
+}
+
+EntityId DecalParentOn(const EditorDocument& document, EntityId landedOn)
+{
+    // A brush is part of the level whatever its components say.
+    const bool standsStill = document.GetScene().HasBrushBody(landedOn) || !IsMovedByPhysics(document, landedOn);
+    return standsStill ? EntityId{} : landedOn;
 }
 
 std::vector<DecalPlacement> VisibleDecalsOf(const EditorDocument& document)
@@ -27,12 +54,7 @@ std::vector<DecalPlacement> VisibleDecalsOf(const EditorDocument& document)
     std::vector<DecalPlacement> decals;
     ForEachPlacedComponent<Decal>(document, [&](EntityId entity, const Decal& decal, const Transform3f& toWorld) {
         if (document.GetScene().IsEntityEffectivelyVisible(entity))
-            decals.push_back({ .Entity = entity,
-                               .Material = decal.Material,
-                               .Box = DecalBoxOf(decal, toWorld),
-                               .Order = decal.Order,
-                               .OnlyOnMesh = NearestAncestorWithMesh(document, entity),
-                               .MovedByPhysics = IsMovedByPhysics(document, entity) });
+            decals.push_back(DecalPlacementOf(document, entity, decal, toWorld));
     });
     return decals;
 }

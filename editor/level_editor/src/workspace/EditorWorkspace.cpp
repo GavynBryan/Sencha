@@ -19,6 +19,7 @@
 #include "authoring/BrushModifierEditorAdapter.h"
 
 #include "authoring/ColliderEditorAdapter.h"
+#include "authoring/DecalEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
 #include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/LinkEditorAdapters.h"
@@ -147,7 +148,7 @@ void EditorWorkspace::BuildInteractionState()
 
 void EditorWorkspace::CancelOpenEdits()
 {
-    Interaction.CancelActiveTool();
+    Interaction.CancelGestures();
     // Every preview stages state in a document: the bridge owns an entity in the
     // scene it was begun in, the element edit holds the pre-edit meshes. Cancel
     // them (rather than dropping the stack under them) so the staged state is
@@ -221,6 +222,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeImmersionEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());
     Affordances->Registry().Register(MakeJointEditorAdapter());
+    Affordances->Registry().Register(MakeDecalEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)

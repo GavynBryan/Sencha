@@ -62,9 +62,9 @@ void AppendPlacementMarks(const PlacementSession& session, float gridSpacing, Ed
     }
     const float reach = std::max(0.25f, gridSpacing * 0.5f);
     const Vec3d at = pending->Site.Point;
-    const Vec3d facing = pending->Placement.Rotation.RotateVector(Vec3d::Forward());
-    const Vec3d side = pending->Placement.Rotation.RotateVector(Vec3d::Right());
     const Vec3d up = pending->Site.Up;
+    const Vec3d facing = pending->Site.FacingAt(pending->Yaw);
+    const Vec3d side = facing.Cross(up);
     const Vec3d tip = at + facing * (reach * 2.0f);
     const Vec3d heel = tip - facing * (reach * 0.5f);
 

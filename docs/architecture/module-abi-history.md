@@ -4102,3 +4102,8 @@ New query `decision.state_seconds`. `SENCHA_UNITS` may stand on a query, for its
 `logic/selection/SelectionEvaluator.h` is `SelectionRun.h`, and `SelectionEvaluator::Evaluate` is `SelectionRun`, which
 weighs an option when asked of it and chooses among a `SelectionGroup`; `WholeTable` is the group of every option.
 `SelectionMode` gains `First`, and `DescribeSelectionTrace` takes a group. No save, wire, scene or cooked format changes.
+
+## v228
+
+**A material's textures can be asked for.** `MaterialCache::TexturesHeldBy` is new, and Kyusu starts a decal in its
+picture's proportions with it. No save, wire, scene or cooked format changes.
