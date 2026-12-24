@@ -334,15 +334,21 @@ drag, a changed setting and an undo at once, and it is never picked: a click goe
 says the same in words under **Gravity on Arrival**: "Whoever comes out stands on a wall.", with one sentence for
 each end where the two differ. A link with an error, or with an end in a zone that is not open, shows neither.
 
-`ArrivalThrough` (`document/LinkArrival.h`) works both out with the functions a crossing uses:
+`ExpectedArrivalAt` (`document/LinkArrival.h`) works both out with the functions a crossing uses:
 `ApertureMapping`, `CarriedGravityFrame`, `AimRotationThrough` and `TurnedLook`. `LinkArrival.*` (editor
 tests) sends a real character through the same links and compares its up and its facing. The figure's
 place is a drawing and not where a crossing puts a centre: its feet are on the lowest edge of the opening, or over the
 middle of one that lies in their floor.
 
+What they stand on is worked out in the same place, as one of four: the floor or the ceiling where it lies within about
+10 degrees of level, a wall where it lies as near upright, and otherwise a slope (`TiltOf`, as for a face a link is
+made on). The sentence words that, and the warning about a floor that tilts asks whether it is the floor.
+
 A link does not store how somebody stood going in, so it is taken that they stood by the World's down. The exception is
-an opening in a ceiling whose link would tilt someone who stood so: only somebody already on a wall
-walks into that, so they are taken to stand along the opening's own up. So the red doorway of
+an opening in a ceiling whose link would leave someone who stood so on something steeper than the 45 degrees a floor may
+lie at (`ApertureTolerance::FacesUp`): only somebody already on a wall walks into that, so they are taken to stand along
+the opening's own up. A floor joined to a ceiling hung a degree off level is no such link, and shows them on a floor that
+leans by the degree. So the red doorway of
 `carried_doorway` shows its arrivals standing on the blue wall, and the yellow one shows them back on the floor. A link
 that leaves gravity as it was, or keeps world up, tilts nobody, so whoever comes up out of a floor through one
 from a ceiling is shown upright.
@@ -370,7 +376,8 @@ link outside its host, `JudgeAuthoredLinks`, `CookWorldTopology`, each zone's
 ### Validation
 
 Link records are sorted by link id, then rule. They are followed by the
-unlinked-aperture warnings, sorted by aperture id.
+unlinked-aperture warnings, sorted by aperture id, and those by the
+`partition.link.arrives_tilted` warnings, sorted by link id, then end.
 
 | Rule | Severity | Fires when |
 |---|---|---|
@@ -382,7 +389,7 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.extents_differ` | error | the two half extents differ by more than `MatchingExtents` |
 | `partition.link.exit_rise_invalid` | error | `MinimumExitRise` is negative or not a finite number, on a link whose two apertures are valid |
 | `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, the link does not carry gravity, and the minimum rise is under half the default character's height plus 5 cm, `RiseToReachRim` ("Coming up out of a floor") |
-| `partition.link.arrives_tilted` | warning | the link goes both ways, and somebody by the World's down who falls into an end that lies in a floor comes out tilted, which only a link that carries gravity does ("Carrying gravity", "From the other end"). Judged by `JudgeAuthoredLinks` (`document/LinkCook.h`), which Kyusu and both cooks call |
+| `partition.link.arrives_tilted` | warning | the link goes both ways, and somebody by the World's down who falls into an end that lies in a floor comes out standing on a wall, a ceiling or a slope, which only a link that carries gravity does ("Carrying gravity", "From the other end"). Judged by `JudgeAuthoredLinks` (`document/LinkCook.h`), which Kyusu, `world.reachable` and both cooks call |
 | `partition.link.zone_mismatch` | error | `ZoneA` or `ZoneB` is not the zone holding the aperture |
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
@@ -1400,6 +1407,6 @@ enters, from in front of it only, then lands one step in front of the other
 aperture. An end that lies in a floor is landed at only when the link's minimum rise
 clears its rim for the navigation profile's height (`RiseClearsRim`), and one that carries gravity has no rise. The walk works
 within a zone and between two. The result lists links crossed under `links`.
-Demand-only links, links `ValidateAuthoredLinks` rejects, and links that carry gravity and
+Demand-only links, links `JudgeAuthoredLinks` finds an error in, and links that carry gravity and
 tilt world up, which stand a walker on a wall no navigation covers, are listed under
 `unconsidered`.

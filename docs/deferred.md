@@ -2209,8 +2209,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   warning (`partition.link.exit_rise_too_low`) for 1.8 m. The figure Kyusu draws
   where somebody arrives is that character's size too. `world.reachable` already reads the
   height of the navigation profile it is asked about.
-- **Where:** `kDefaultCharacter` and `kDefaultCharacterHeight` (`editor/level_editor/src/document/LinkCook.h`),
-  passed to `ArrivalThrough` (`document/LinkArrival.h`) and `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+- **Where:** `kDefaultCharacter` (`editor/level_editor/src/document/LinkCook.h`), passed to `ExpectedArrivalAt`
+  (`document/LinkArrival.h`) and, for its height, by `JudgeAuthoredLinks` (`document/LinkCook.cpp`) to
+  `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
@@ -2221,8 +2222,11 @@ described in `docs/navigation/runtime.md`, "Agents".
   and `LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough` fails when they part.
 - **Where:** `UpPast`, `ArrivalThrough` and `RelocationKeepingUp` (`engine/src/movement/LinkTraversal.cpp`);
   `PastTheLink` (`editor/level_editor/src/document/LinkArrival.cpp`). One public function over a frame and a yaw would
-  serve both, and a new public header changes the module fingerprint.
+  serve both, and a new public header changes the module fingerprint. The name of the rule that warns of a link that
+  tilts, `kArrivesTilted` (`document/LinkCook.h`), sits in the editor and not with the others in `LinkRule`
+  (`zone/WorldLinkValidation.h`) for the same reason, and moves with it.
 - **Trigger:** the next change to the module ABI that touches link traversal, or a third behaviour in `LinkGravity`.
+  The next stage, 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), meets it: do this there.
 - **Consumer:** Kyusu's figure of who arrives.
 
 ## A thin shelf just in front of a tilted exit
