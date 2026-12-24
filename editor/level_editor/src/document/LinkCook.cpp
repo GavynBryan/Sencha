@@ -3,6 +3,7 @@
 #include "document/CookSourceFiles.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/LinkArrival.h"
 
 #include <assets/cook/WorldLinkNavigation.h>
 #include <core/logging/Logger.h>
@@ -134,7 +135,49 @@ std::vector<std::vector<LinkedBakeHalo>> BuildLinkedBakeHalos(const WorldPartiti
     return byZone;
 }
 
+// An end that lies in a floor, which somebody standing round it falls into and comes out of the other end tilted.
+void ReportFloorsThatTilt(const WorldLink& link, const LinkEndFrames& ends, std::vector<ContentRiskRecord>& records)
+{
+    for (const DockSide entered : { DockSide::A, DockSide::B })
+    {
+        const bool inAFloor = ApertureFacesUp(entered == DockSide::A ? ends.A : ends.B, Vec3d::Up());
+        const std::optional<LinkArrival> arrival = ArrivalThrough(link, ends, entered, kDefaultCharacter);
+        if (!inAFloor || !arrival || arrival->Up == Vec3d::Up())
+            continue;
+        records.push_back({
+            .Severity = ContentRiskSeverity::Warning,
+            .Kind = ContentRiskSourceKind::Link,
+            .SourceId = link.Id.Value,
+            .RuleId = std::string(kArrivesTilted),
+            .Message = std::format("link {} goes both ways and turns gravity with the doorway, and end {} lies in a "
+                                   "floor: somebody on that floor falls in and comes out falling towards a wall or the "
+                                   "ceiling. Give the link one direction where that is not wanted",
+                                   LinkIdToString(link.Id), entered == DockSide::A ? "A" : "B"),
+        });
+    }
+}
+
 } // namespace
+
+std::vector<ContentRiskRecord> JudgeAuthoredLinks(const WorldPartitionManifest& manifest,
+                                                  std::span<const AuthoredDockCookInput> docks,
+                                                  std::span<const AuthoredLinkCookInput> links,
+                                                  std::span<const AuthoredApertureCookInput> apertures,
+                                                  std::span<const ZoneId> collectedZones)
+{
+    std::vector<ContentRiskRecord> records =
+        ValidateAuthoredLinks(manifest, docks, links, apertures, collectedZones, kDefaultCharacterHeight);
+    const std::set<std::uint64_t> refused = RefusedLinks(records);
+    for (const AuthoredLinkCookInput& input : links)
+    {
+        const WorldLink& link = input.Link;
+        const std::optional<ApertureFrame> a = AuthoredApertureFrame(apertures, link.EndpointA.Target);
+        const std::optional<ApertureFrame> b = AuthoredApertureFrame(apertures, link.EndpointB.Target);
+        if (a && b && link.Directions == DockDirectionBoth && !refused.contains(link.Id.Value))
+            ReportFloorsThatTilt(link, { *a, *b }, records);
+    }
+    return records;
+}
 
 std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
                                              const EditorDocument& linkHost,
@@ -184,7 +227,7 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
         CollectAuthoredApertures(*zones[zoneIndex].Document, zoneIds.back(), apertures);
     }
     for (const ContentRiskRecord& record :
-         ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds, kDefaultCharacterHeight))
+         JudgeAuthoredLinks(manifest, docks, links, apertures, zoneIds))
     {
         if (record.Severity == ContentRiskSeverity::Error)
             return fail(record.RuleId + ": " + record.Message);

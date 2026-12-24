@@ -18,10 +18,12 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
-// The height links are judged against until a game names its own character (docs/deferred.md).
-inline constexpr float kDefaultCharacterHeight = CharacterController{}.Height;
+// Who links are judged and drawn for until a game names its own character (docs/deferred.md).
+inline constexpr CharacterController kDefaultCharacter{};
+inline constexpr float kDefaultCharacterHeight = kDefaultCharacter.Height;
 
 class EditorDocument;
 class LoggingProvider;
@@ -77,6 +79,17 @@ void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, con
 
 // The ids of the links these records hold an error for. No game is cooked with one.
 [[nodiscard]] std::set<std::uint64_t> RefusedLinks(std::span<const ContentRiskRecord> records);
+
+// The rule of a link both ways that tilts whoever falls into its end in a floor.
+inline constexpr std::string_view kArrivesTilted = "partition.link.arrives_tilted";
+
+// ValidateAuthoredLinks for the default character, and for each link it finds no error in, whether it carries
+// somebody off their feet (kArrivesTilted). docs/zone/links.md, "Validation".
+[[nodiscard]] std::vector<ContentRiskRecord> JudgeAuthoredLinks(const WorldPartitionManifest& manifest,
+                                                                std::span<const AuthoredDockCookInput> docks,
+                                                                std::span<const AuthoredLinkCookInput> links,
+                                                                std::span<const AuthoredApertureCookInput> apertures,
+                                                                std::span<const ZoneId> collectedZones);
 
 // Whether `manifest` holds one zone: a link there joins two of its apertures,
 // and a demand edge has no other zone to stream.
