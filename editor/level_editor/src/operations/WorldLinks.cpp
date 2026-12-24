@@ -17,6 +17,7 @@
 #include <core/metadata/RuntimeSchema.h>
 #include <zone/WorldConnectionComponents.h>
 
+#include <cassert>
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,10 +57,23 @@ namespace
     DataFieldSchema GravityParameter()
     {
         const RuntimeField& field = WorldLinkField("gravity");
-        std::vector<DataEnumChoice> choices;
-        for (const EnumOption& option : field.Enum)
-            choices.push_back({ std::string(option.Name), std::string(option.Display), std::string(option.Tooltip) });
-        return DataField::Enum("gravity", {}, std::string(field.Tooltip), std::move(choices), false);
+        return DataField::Enum("gravity", {}, std::string(field.Tooltip), RuntimeFieldChoices(field), false);
+    }
+
+    WorldLink SettingsIn(const JsonValue& arguments)
+    {
+        WorldLink settings;
+        if (const JsonValue* directions = arguments.Find("directions"); directions != nullptr)
+            settings.Directions = DirectionsNamed(directions->AsString());
+        if (const JsonValue* rise = arguments.Find("minimum_exit_rise"); rise != nullptr)
+            settings.MinimumExitRise = static_cast<float>(rise->AsNumber());
+        if (const JsonValue* gravity = arguments.Find("gravity"); gravity != nullptr)
+        {
+            [[maybe_unused]] const bool isGravity =
+                ParseRuntimeField(WorldLinkField("gravity"), gravity->AsString(), &settings);
+            assert(isGravity && "the parameter's schema refuses any other name");
+        }
+        return settings;
     }
 
     EditorOperationEntry PlaceLink(LevelTarget& level)
@@ -124,13 +138,7 @@ namespace
             if (a->Document == b->Document && a->Entity == b->Entity && a->Face == b->Face)
                 return EditorOperationOutcome::Refused("link.same_face", "a link joins two different faces");
 
-            WorldLink settings;
-            if (const JsonValue* directions = arguments.Find("directions"); directions != nullptr)
-                settings.Directions = DirectionsNamed(directions->AsString());
-            if (const JsonValue* rise = arguments.Find("minimum_exit_rise"); rise != nullptr)
-                settings.MinimumExitRise = static_cast<float>(rise->AsNumber());
-            if (const JsonValue* gravity = arguments.Find("gravity"); gravity != nullptr)
-                (void)ParseRuntimeField(WorldLinkField("gravity"), gravity->AsString(), &settings);
+            const WorldLink settings = SettingsIn(arguments);
             PersistentEntityId link, apertureA, apertureB;
             EditorDocument& host = world.LinkHostDocument();
             EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {

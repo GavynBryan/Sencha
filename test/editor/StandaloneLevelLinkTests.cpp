@@ -259,6 +259,22 @@ TEST_F(StandaloneLevelLinkTest, PlaceAtWritesTheLinkIntoTheLevel)
     EXPECT_TRUE(Links().empty());
 }
 
+TEST_F(StandaloneLevelLinkTest, PlaceAtRefusesAGravityItDoesNotKnow)
+{
+    const std::string near = PersistentEntityIdToString(Scene().PersistentIdOf(AddWall({ -10, 0, 0 }, 1.2f, 2.4f)));
+    const std::string far = PersistentEntityIdToString(Scene().PersistentIdOf(AddWall({ 10, 0, 0 }, 1.2f, 2.4f)));
+    LevelTarget level{ World, Stack };
+    EditorOperations operations;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
+    const JsonValue answer =
+        operations.Invoke("link.place_at", *JsonParse(R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")"
+                                                      + far + R"(", "face_b": "west", "gravity": "sideways"})"));
+    EXPECT_EQ(answer.Find("status")->AsString(), "error") << JsonStringify(answer);
+    EXPECT_EQ(answer.Find("code")->AsString(), "operation.invalid_arguments") << JsonStringify(answer);
+    EXPECT_TRUE(Links().empty());
+}
+
 TEST_F(StandaloneLevelLinkTest, ResizingOneApertureResizesItsPartner)
 {
     const PlacedLink placed = PlacePair();

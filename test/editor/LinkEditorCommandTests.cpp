@@ -776,6 +776,19 @@ TEST_F(LinkEditorCommandTest, GravityOnArrivalIsAChoiceAndOneUndoableStep)
     EXPECT_EQ(LinkKnownBy(placed.Link)->Gravity, LinkGravity::Carried);
 }
 
+TEST_F(LinkEditorCommandTest, AGravityNoOptionHasIsShownAsNoChoiceMade)
+{
+    const PlacedLink placed = PlacePair();
+    const EntityId link = WorldScene().GetScene().EntityWithPersistentId(placed.Link);
+    WorldScene().GetRegistry().Components.TryGet<WorldLink>(link)->Gravity = static_cast<LinkGravity>(7);
+    const EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = MakeWorldLinkEditorAdapter()->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "gravity");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->Descriptor.Choices.size(), 2u);
+    EXPECT_EQ(row->Value, "");
+}
+
 TEST_F(LinkEditorCommandTest, TheMinimumRiseIsShutWithAReasonWhereGravityTurnsWithTheDoorway)
 {
     LinkApertureSite inTheFloor = Site(Hall, { 10, 0, 0 });

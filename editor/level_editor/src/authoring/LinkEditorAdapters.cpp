@@ -25,6 +25,8 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -542,12 +544,13 @@ private:
     static PropertyNode GravityRow(const WorldLink& link)
     {
         const RuntimeField& field = WorldLinkField(kGravity);
-        std::vector<std::string_view> choices;
-        for (const EnumOption& option : field.Enum)
-            choices.push_back(option.Display);
-        const auto chosen = std::ranges::find(field.Enum, static_cast<std::int64_t>(link.Gravity), &EnumOption::Value);
-        return ChoiceProperty(std::string(kGravity), RuntimeFieldLabel(field), choices,
-                              static_cast<std::size_t>(chosen - field.Enum.begin()), std::string(field.Tooltip));
+        const std::vector<DataEnumChoice> choices = RuntimeFieldChoices(field);
+        std::vector<std::string_view> names(choices.size());
+        std::ranges::transform(choices, names.begin(), &DataEnumChoice::DisplayName);
+        const auto chosen = std::ranges::find(choices, FormatRuntimeField(field, &link), &DataEnumChoice::Value);
+        // Past the last for a value no option has, which the row shows as no choice made.
+        return ChoiceProperty(std::string(kGravity), RuntimeFieldLabel(field), names,
+                              static_cast<std::size_t>(chosen - choices.begin()), std::string(field.Tooltip));
     }
 
     static bool MayComeUpOutOfAFloor(WorldDocument& world, const WorldLink& link, DockSide side)
@@ -561,28 +564,27 @@ private:
         return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
     }
 
-    // Empty where it has one.
-    static std::string_view WhyRiseHasNoEffect(WorldDocument& world, const WorldLink& link)
+    static std::optional<std::string_view> WhyRiseHasNoEffect(WorldDocument& world, const WorldLink& link)
     {
-        if (link.Gravity == LinkGravity::Carried)
-            return "Gravity turns with the doorway, so this has no effect. ";
+        if (!HelpsOutOfAFloor(link))
+            return "Gravity turns with the doorway, so this has no effect.";
         if (!MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B))
-            return "Nothing comes up out of a floor through this link, so this has no effect. ";
-        return {};
+            return "Nothing comes up out of a floor through this link, so this has no effect.";
+        return std::nullopt;
     }
 
     static PropertyNode MinimumExitRiseRow(WorldDocument& world, const WorldLink& link)
     {
         const RuntimeField& field = WorldLinkField(kMinimumExitRise);
-        const std::string_view whyInert = WhyRiseHasNoEffect(world, link);
-        const std::string tooltip = std::string(whyInert).append(field.Tooltip);
+        const std::optional<std::string_view> whyInert = WhyRiseHasNoEffect(world, link);
+        const std::string tooltip = whyInert ? std::format("{} {}", *whyInert, field.Tooltip) : std::string(field.Tooltip);
         return PropertyNode{ .Key = std::string(kMinimumExitRise),
                              .Descriptor = { .Kind = PropertyKind::Number,
                                              .Label = RuntimeFieldLabel(field),
                                              .Tooltip = tooltip,
                                              .Min = 0.0,
                                              .Step = 0.05,
-                                             .ReadOnly = !whyInert.empty() },
+                                             .ReadOnly = whyInert.has_value() },
                              .Value = NumberText(link.MinimumExitRise) };
     }
 
