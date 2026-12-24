@@ -55,6 +55,7 @@
 #include <limits>
 #include <map>
 
+#include <math/LargestAxis.h>
 #include <math/geometry/3d/Aabb3d.h>
 
 #include <memory>
@@ -641,8 +642,7 @@ void EditorWorkspace::SetSelectedBrushOrigin(OriginAnchor anchor)
             // grid-addressable afterwards. A brush turned off the world axes
             // has no grid to be addressable on, so its corner is taken exactly.
             const auto onWorldAxis = [&](Vec3d axis) {
-                const Vec3d turned = transform->Rotation.RotateVector(axis);
-                return std::max({ std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z) }) > 1.0f - 1.0e-6f;
+                return LargestAxis(transform->Rotation.RotateVector(axis)) > 1.0f - 1.0e-6f;
             };
             if (anchor == OriginAnchor::BoundsMinCorner && onWorldAxis({ 1, 0, 0 }) && onWorldAxis({ 0, 1, 0 }))
             {

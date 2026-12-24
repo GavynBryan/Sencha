@@ -22,6 +22,8 @@ struct Aabb3d
 	Vec3d Size() const;
 	Vec3d HalfExtent() const;
 	Vec3d Extent() const;
+	// From the origin to the box's farthest corner.
+	float ReachFromOrigin() const;
 	bool Contains(const Vec3d& point) const;
 	bool Intersects(const Aabb3d& other) const;
 	// Whether the boxes share interior volume: boxes that only touch do not.
