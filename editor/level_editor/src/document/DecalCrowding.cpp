@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <optional>
 #include <utility>
 
 namespace
@@ -19,15 +21,17 @@ namespace
             && std::abs(local.Z) <= box.Size.Z * 0.5f + depth;
     }
 
-    // Decals hung from two different meshes lie on one each, so never on each other.
-    bool MayShareASurface(const DecalPlacement& a, const DecalPlacement& b)
-    {
-        return !a.OnlyOnMesh.IsValid() || !b.OnlyOnMesh.IsValid() || a.OnlyOnMesh == b.OnlyOnMesh;
-    }
-
     Vec3d FacingOf(const DecalBox& box)
     {
         return box.Rotation.RotateVector(Vec3d(0, 0, 1));
+    }
+
+    // Not those hung from two different meshes, which lie on one each, nor those on the two sides of a thin wall.
+    bool MayLieOnEachOther(const DecalPlacement& a, const DecalPlacement& b)
+    {
+        const bool mayShareASurface =
+            !a.OnlyOnMesh.IsValid() || !b.OnlyOnMesh.IsValid() || a.OnlyOnMesh == b.OnlyOnMesh;
+        return mayShareASurface && FacingOf(a.Box).Dot(FacingOf(b.Box)) > 0.0f;
     }
 
     std::size_t MostAtOnePlace(const DecalBox& over, std::span<const DecalBox* const> under)
@@ -44,6 +48,15 @@ namespace
                 most = std::max(most, static_cast<std::size_t>(covering));
             }
         return most;
+    }
+
+    // Asked both ways, as a small decal can lie between the places tried over a large one.
+    bool Overlap(const DecalPlacement& a, const DecalPlacement& b)
+    {
+        const DecalBox* const boxA = &a.Box;
+        const DecalBox* const boxB = &b.Box;
+        return MayLieOnEachOther(a, b)
+            && (MostAtOnePlace(a.Box, { &boxB, 1 }) != 0 || MostAtOnePlace(b.Box, { &boxA, 1 }) != 0);
     }
 }
 
@@ -63,8 +76,7 @@ std::vector<CrowdedDecal> CrowdedDecalsOf(std::span<const DecalPlacement> decals
         std::vector<const DecalBox*> under;
         byPlace.VisitMeeting(items[i].Bounds, [&](std::uint32_t j) {
             const DecalPlacement& other = decals[j];
-            if (std::pair(other.Order, j) < std::pair(over.Order, i) && MayShareASurface(over, other)
-                && FacingOf(other.Box).Dot(FacingOf(over.Box)) > 0.0f)
+            if (std::pair(other.Order, j) < std::pair(over.Order, i) && MayLieOnEachOther(over, other))
                 under.push_back(&other.Box);
         });
         const std::size_t most = under.size() > kMostDecalsUnderOne ? MostAtOnePlace(over.Box, under) : 0;
@@ -72,4 +84,14 @@ std::vector<CrowdedDecal> CrowdedDecalsOf(std::span<const DecalPlacement> decals
             crowded.push_back({ .Entity = over.Entity, .Under = most });
     }
     return crowded;
+}
+
+std::int32_t OrderAbove(const DecalPlacement& decal, std::span<const DecalPlacement> others)
+{
+    constexpr std::int32_t kHighest = std::numeric_limits<std::int32_t>::max();
+    std::optional<std::int32_t> highest;
+    for (const DecalPlacement& other : others)
+        if (Overlap(decal, other))
+            highest = std::max(highest.value_or(other.Order), other.Order);
+    return highest.has_value() ? std::min(*highest, kHighest - 1) + 1 : 0;
 }

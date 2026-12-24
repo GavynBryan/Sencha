@@ -5,7 +5,11 @@
 
 #include "../support/FarPlaces.h"
 
+#include "commands/ICommand.h"
+#include "document/placement/PlacementCommand.h"
 #include "document/BrushComponents.h"
+#include "selection/SelectionContext.h"
+#include "selection/SelectionService.h"
 
 #include <physics/components/RigidBody.h>
 
@@ -111,9 +115,9 @@ protected:
         return shown;
     }
 
-    std::vector<DecalTriangle> Shown()
+    std::vector<DecalTriangle> Shown(const PendingPlacement* pending = nullptr)
     {
-        BuildView();
+        BuildView(pending);
         std::vector<DecalTriangle> shown = ShownIn(View.BrushQueue());
         const std::vector<DecalTriangle> onMeshes = ShownIn(View.MeshQueue());
         shown.insert(shown.end(), onMeshes.begin(), onMeshes.end());
@@ -431,4 +435,44 @@ TEST_F(LiveDecalTest, LeavingTheCompiledViewOfALevelWithoutBrushesShowsNothingOf
     View.SetLightmapPreviewEnabled(false);
     BuildView();
     EXPECT_TRUE(View.BrushQueue().Opaque().empty());
+}
+
+TEST_F(LiveDecalTest, OneAboutToBePlacedIsShownWithoutMakingTheCompiledViewStale)
+{
+    Wall();
+    PlaceDecal(Facing({}));
+    LoadCompiledView();
+    PendingPlacement pending{ .Subject = { .Key = "decal", .HeldAssetPath = kSticker.Path },
+                              .Placement = Facing({ 2, 0, 0 }) };
+    const std::size_t placed = ShownIn(View.BrushQueue()).size();
+    View.Build(Document, nullptr, &pending);
+    EXPECT_GT(ShownIn(View.BrushQueue()).size(), placed);
+    EXPECT_FALSE(View.LightmapPreviewStale());
+
+    pending.Refusal = "no";
+    View.Build(Document, nullptr, &pending);
+    EXPECT_EQ(ShownIn(View.BrushQueue()).size(), placed) << "one refused is not shown";
+}
+
+TEST_F(LiveDecalTest, OneAboutToBePlacedOnAMovingMeshIsShownOnThatAloneAsItWillLie)
+{
+    Document.SetAssetEnvironment(DecalLevelTest::Assets);
+    Wall();
+    const EntityId crate = Panel(Facing({ 0, 0, 0.05f }));
+    Document.GetScene().GetRegistry().Components.AddComponent(crate, RigidBody{ .Motion = BodyMotion::Dynamic });
+    const PendingPlacement pending{ .Subject = { .Key = "decal", .HeldAssetPath = kSticker.Path },
+                                    .LandedOn = crate,
+                                    .Placement = Facing({ 0.25f, 0.25f, 0.05f }) };
+    const std::vector<DecalTriangle> before = Shown(&pending);
+    ASSERT_FALSE(before.empty());
+    EXPECT_TRUE(View.BrushQueue().Decals().empty()) << "the wall behind it takes none";
+
+    ASSERT_EQ(PlacementRefusal(pending.Subject, crate, Document), "");
+    SelectionContext selected;
+    SelectionService selection{ selected };
+    MakePlacementCommand(pending, Document, selection)->Execute();
+    const std::vector<DecalTriangle> placed = Shown();
+    ASSERT_EQ(placed.size(), before.size());
+    for (std::size_t i = 0; i < placed.size(); ++i)
+        EXPECT_TRUE(SameTriangle(placed[i], before[i]));
 }

@@ -10,6 +10,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -133,4 +135,37 @@ TEST_F(DecalCrowdingProblemsTest, ADecalThatIsNotDrawnIsNoPartOfAPile)
     (void)Stain(Registered(MaterialAlphaMode::Opaque, "plain"));
     DecalCrowdingProblems check;
     EXPECT_TRUE(check.Problems(Workspace.ActiveDocument(), {}, Materials).empty());
+}
+
+TEST(DecalOrderAbove, OneOverTheHighestItOverlapsAndZeroOverNone)
+{
+    const DecalPlacement added = At(9, {});
+    EXPECT_EQ(OrderAbove(added, {}), 0);
+    std::vector<DecalPlacement> others{ At(0, { 5, 0, 0 }, { 1, 1, 0.25f }, 40) };
+    EXPECT_EQ(OrderAbove(added, others), 0) << "that one is beside it";
+    others.push_back(At(1, { 0.5f, 0, 0 }, { 1, 1, 0.25f }, -3));
+    EXPECT_EQ(OrderAbove(added, others), -2);
+    others.push_back(At(2, { 0, 0.5f, 0 }, { 1, 1, 0.25f }, 7));
+    EXPECT_EQ(OrderAbove(added, others), 8);
+    others.push_back(At(3, {}, { 1, 1, 0.25f }, std::numeric_limits<std::int32_t>::max()));
+    EXPECT_EQ(OrderAbove(added, others), std::numeric_limits<std::int32_t>::max());
+}
+
+TEST(DecalOrderAbove, ATinyOneUnderAWideOneIsOverlapped)
+{
+    const DecalPlacement speck = At(0, { 0.03f, 0.03f, 0 }, { 0.02f, 0.02f, 0.25f }, 4);
+    EXPECT_EQ(OrderAbove(At(9, {}, { 8, 8, 0.25f }), { &speck, 1 }), 5);
+}
+
+TEST(DecalOrderAbove, OnesOnTheOtherSideOfAThinWallOrHungFromAnotherMeshDoNotCount)
+{
+    DecalPlacement behind = At(0, {}, { 1, 1, 0.25f }, 4);
+    behind.Box.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), std::numbers::pi_v<float>);
+    EXPECT_EQ(OrderAbove(At(9, {}), { &behind, 1 }), 0);
+
+    DecalPlacement onOneMesh = At(0, {}, { 1, 1, 0.25f }, 4);
+    DecalPlacement onAnother = At(9, {});
+    onOneMesh.OnlyOnMesh = { 100, 1 };
+    onAnother.OnlyOnMesh = { 101, 1 };
+    EXPECT_EQ(OrderAbove(onAnother, { &onOneMesh, 1 }), 0);
 }
