@@ -30,6 +30,7 @@ struct TacticClocks
     // What began never ran: its clocks go on as if it had not.
     void Withdraw();
     [[nodiscard]] float SecondsSince(GameplayTagId tag) const;
+    [[nodiscard]] bool IsRunning(GameplayTagId tag) const;
 };
 
 static_assert(std::is_trivially_copyable_v<TacticClocks>);

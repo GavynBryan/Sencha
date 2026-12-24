@@ -88,7 +88,7 @@ from where its target is now, and each is unavailable on an entity with no
 | `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
 | `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
 | `position_quality`, `option_seconds`, `state_seconds` | the score of the place it holds, 0 once stale; how long its option has run; how long it has been in its state |
-| `seconds_since_tactic {tag}` | since a tactic carrying one of its `tags` last ended, so a need can ask for a rest between leaps or attacks |
+| `running_tactic {tag}`, `seconds_since_tactic {tag}` | whether it runs a tactic with that one of its `tags`; since one last ended, so a need can ask for a rest between leaps or attacks |
 
 `attribute.fraction` answers how much of an attribute is left (its `max_attribute`
 says what bounds it), and `perception.seconds_tracked` how long it has kept a subject.

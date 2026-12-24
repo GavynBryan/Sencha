@@ -161,6 +161,12 @@ std::optional<float> DecisionQueries::OptionSeconds(EntityId agent) const
     return decision != nullptr ? std::optional(decision->OptionSeconds) : std::nullopt;
 }
 
+std::optional<bool> DecisionQueries::RunningTactic(EntityId agent, GameplayTagId tag) const
+{
+    const DecisionAgent* decision = AgentOf(*Entities, agent);
+    return decision != nullptr ? std::optional(decision->SinceTactics.IsRunning(tag)) : std::nullopt;
+}
+
 std::optional<float> DecisionQueries::SecondsSinceTactic(EntityId agent, GameplayTagId tag) const
 {
     const DecisionAgent* decision = AgentOf(*Entities, agent);

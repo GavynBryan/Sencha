@@ -268,7 +268,7 @@ than the gap between decisions are reported by name.
   whose conditions may never hold is not: that cannot be known from the file.
 - `on: "done"` is also taken when something else ends the ability, such as a stagger.
 - What a state's tactics ask of the time in it is answered as if the enemy were there already.
-- `seconds_since_left` comes with the Threader in 4.6, the first that needs it.
+- `seconds_since_left` came with the Threader in 4.6, the first that needed it, as `decision.seconds_since_tactic`.
 
 **4.4 to 4.6 The enemies move**, one merge each: Soldier, Praying Man, Threader. Before each,
 twenty recorded arena fights; after, twenty more. Compared: time in each option, time to first
@@ -340,6 +340,23 @@ Each enemy names in its exits what its gates only implied.
 - The `mixed` arena passed though nobody in it ever noticed the player. The player now drops among
   them, and must be noticed by all four and hurt. In that minute some Praying Men die by the
   enemies' own attacks: a Soldier's round hurts whoever is in its way, and no tactic asks who that is.
+
+*The Threader, as built (4.6):*
+
+- Five states: `fight`, `press`, `climb`, `chained` and `search`. That nearly everything it does needs its
+  chain free was a gate on nine of its fourteen options; it is now `chained`, which it enters from any state.
+- It enters `chained` once its chain is stuck and no throw is under way (`decision.running_tactic`). The old
+  throw was held for its second, but a new state ends that, so its end was cut off and the other Threader
+  threw too: two at once in 8 fights of 25. Waiting 0.2 s instead was wrong for a throw that sticks after the
+  Threader has turned to something else.
+- `hold_chain` was to be mended before the comparison. It no longer has a score to mend: `chained` takes the
+  first it can.
+- A rest between leaps is `decision.seconds_since_tactic`, which times the last tactic with a tag. It is by
+  tag and not by state, as planned, because one rest covers three tactics in three states. The game's own
+  timers of leaps and of attacks are gone, and a component with them.
+- A chain ran 21 m because a throw still in the air when a ride or a leap began stuck afterwards, and nothing
+  drew it home. `line.retract` now takes one still in the air too.
+- The near and wide search are one place file with parameters.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.

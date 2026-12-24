@@ -118,6 +118,13 @@ public:
     SENCHA_DESCRIPTION("Seconds the agent has held its current option.")
     std::optional<float> OptionSeconds(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
+    SENCHA_QUERY("decision.running_tactic")
+    SENCHA_LABEL("Running tactic")
+    SENCHA_CATEGORY("Decision")
+    SENCHA_DESCRIPTION("Whether the agent is running a tactic carrying the tag.")
+    std::optional<bool> RunningTactic(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
+                                      SENCHA_ARG("tag") SENCHA_LABEL("Tag") GameplayTagId tag) const;
+
     SENCHA_QUERY("decision.seconds_since_tactic")
     SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds since tactic")

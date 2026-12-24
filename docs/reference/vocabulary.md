@@ -97,6 +97,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `decision.option_seconds` | `agent: entity` | `float (s)` | Seconds the agent has held its current option. |
 | `decision.position_quality` | `agent: entity` | `float` | What the place the agent goes to scored when it was chosen; 0 with none, or once it is stale. |
 | `decision.predicted_position` | `agent: entity`<br>`seconds: float = 1.2 [0 ..] (s)` | `vector3` | Where the target will be in the seconds if it keeps going, stopping at walls and ledges. |
+| `decision.running_tactic` | `agent: entity`<br>`tag: tag` | `bool` | Whether the agent is running a tactic carrying the tag. |
 | `decision.seconds_since_contact` | `agent: entity` | `float (s)` | Seconds since the agent last knew where its target was; unavailable until it has known. |
 | `decision.seconds_since_tactic` | `agent: entity`<br>`tag: tag` | `float (s)` | Seconds since a tactic carrying the tag last ended; 1000 if none has, or while one runs, so its own start cannot rule it out. |
 | `decision.seconds_unseen_by_target` | `agent: entity` | `float (s)` | Seconds since the agent's target last saw it. |

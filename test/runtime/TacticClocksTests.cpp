@@ -24,7 +24,7 @@ namespace
 
         AttackingAgent()
         {
-            Attack = Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.attack");
+            Attack = Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.attack").value_or(GameplayTagId{});
             Profile.Options[0].Action.Tags = { "test.attack" };
             Self = Agent();
         }
@@ -40,7 +40,9 @@ TEST(TacticClocks, ATagCountsFromTheEndOfTheTacticThatCarriedIt)
     clocks.Begin(kLeapingAttack);
     clocks.Advance(2.0f);
     EXPECT_EQ(clocks.SecondsSince(kLeap), kNeverSeconds) << "its own start ruled it out";
+    EXPECT_TRUE(clocks.IsRunning(kAttack));
     clocks.End();
+    EXPECT_FALSE(clocks.IsRunning(kAttack));
     EXPECT_EQ(clocks.SecondsSince(kLeap), 0.0f);
     clocks.Advance(0.5f);
     clocks.Begin({ &kAttack, 1 });
@@ -86,6 +88,7 @@ TEST(TacticClocks, AnAgentCountsFromWhenItTurnedToSomethingElse)
     world.StepWithAbilities(60);
     ASSERT_EQ(world.StateOf(world.Self).Option, 0u) << world.Agents->Describe(world.Self);
     EXPECT_EQ(world.SinceAttack(), kNeverSeconds);
+    EXPECT_TRUE(world.Decisions.RunningTactic(world.Self, world.Attack).value_or(false));
     world.Mood.Eager = 0.0f;
     world.StepWithAbilities(60);
     ASSERT_EQ(world.StateOf(world.Self).Option, 1u) << world.Agents->Describe(world.Self);

@@ -44,3 +44,8 @@ float TacticClocks::SecondsSince(GameplayTagId tag) const
     const Clock* clock = std::ranges::find(Clocks, tag, &Clock::Tag);
     return clock != std::end(Clocks) && tag.IsValid() && !clock->Running ? clock->SinceEnded : kNeverSeconds;
 }
+
+bool TacticClocks::IsRunning(GameplayTagId tag) const
+{
+    return std::ranges::any_of(Clocks, [&](const Clock& clock) { return clock.Running && clock.Tag == tag; });
+}
