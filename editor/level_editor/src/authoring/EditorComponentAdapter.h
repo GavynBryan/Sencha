@@ -38,7 +38,6 @@ struct EditorViewport;
 
 struct AabbEditTarget
 {
-    uint64_t Key = 0;
     Transform3f LocalToWorld;
     Aabb3d Value;
     std::function<std::unique_ptr<IValueEditTransaction<Aabb3d>>()> BeginEdit;
@@ -54,7 +53,6 @@ struct RectangleEditValue
 
 struct RectEditTarget
 {
-    uint64_t Key = 0;
     Transform3f LocalToWorld;
     Vec2d HalfExtents;
     std::function<std::unique_ptr<IValueEditTransaction<RectangleEditValue>>()> BeginEdit;

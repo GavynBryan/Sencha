@@ -47,6 +47,23 @@
 #include <utility>
 #include "document/DocumentSerialization.h"
 
+namespace
+{
+    std::uint64_t HashOfDecals(std::span<const DecalPlacement> decals)
+    {
+        std::uint64_t hash = kFnv1aOffsetBasis;
+        for (const DecalPlacement& decal : decals)
+        {
+            HashFnv1aValue(hash, decal.Material.ToToken());
+            HashFnv1aValue(hash, decal.Box);
+            HashFnv1aValue(hash, decal.Order);
+            HashFnv1aValue(hash, decal.OnlyOnMesh);
+            HashFnv1aValue(hash, decal.MovedByPhysics);
+        }
+        return hash;
+    }
+}
+
 SceneRenderQueueBuilder::SceneRenderQueueBuilder(AssetSystem& assets,
                                                  BrushBakeCache& bakes,
                                                  StaticMeshCache& meshes,
@@ -66,18 +83,21 @@ SceneRenderQueueBuilder::SceneRenderQueueBuilder(AssetSystem& assets,
     , Log(logging.GetLogger<SceneRenderQueueBuilder>())
     , FluidSurfaces(bakes)
     , Decals(bakes, meshes, materials)
+    , NextDecal(assets)
 {
 }
 
 SceneRenderQueueBuilder::~SceneRenderQueueBuilder() = default;
 
-void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame* outlines)
+void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame* outlines,
+                                    const PendingPlacement* pending)
 {
     const EditorScene& scene = document.GetScene();
     const bool changed = Draws.Refresh(scene, Bakes, document.GetDefaultMaterial());
     const bool surfacesChanged = FluidSurfaces.Refresh(scene, document.GetDefaultMaterial());
     const bool brushesChanged = changed || surfacesChanged || EmittedVersion != Draws.Version();
-    const std::vector<DecalPlacement> decals = VisibleDecalsOf(document);
+    std::vector<DecalPlacement> decals = VisibleDecalsOf(document);
+    const std::uint64_t decalsHash = HashOfDecals(decals); // of the document, so without the pending one
     if (brushesChanged)
         RebuildBrushCasters(document);
     if (CompiledViewShowing())
@@ -93,6 +113,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
     else
     {
         BuildMeshQueue(document, outlines);
+        NextDecal.AddTo(decals, pending, document);
         const bool brushDecalsChanged = Decals.Refresh(document, decals, Draws, ShownMeshes);
         Decals.EmitOnPlacedMeshes(PlacedMeshes);
         PlacedMeshes.Sort();
@@ -119,16 +140,6 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
                 HashFnv1aValue(probeVolumesHash, transform->Position);
                 HashFnv1aValue(probeVolumesHash, volume);
             });
-    }
-
-    uint64_t decalsHash = kFnv1aOffsetBasis;
-    for (const DecalPlacement& decal : decals)
-    {
-        HashFnv1aValue(decalsHash, decal.Material.ToToken());
-        HashFnv1aValue(decalsHash, decal.Box);
-        HashFnv1aValue(decalsHash, decal.Order);
-        HashFnv1aValue(decalsHash, decal.OnlyOnMesh);
-        HashFnv1aValue(decalsHash, decal.MovedByPhysics);
     }
 
     CurrentDocHash = Draws.ContentDigest() ^ (LightsHash * 0x9E3779B97F4A7C15ull)

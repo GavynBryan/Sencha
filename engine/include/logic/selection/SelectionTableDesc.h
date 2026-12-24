@@ -22,6 +22,8 @@ enum class SelectionMode : std::uint8_t
 {
     Best,
     PickFromBand,
+    // The first that qualifies, in authored order, whatever the scores.
+    First,
 };
 
 // A query argument that takes one of the table's entities rather than a constant.

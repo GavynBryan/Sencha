@@ -191,3 +191,16 @@ TEST_F(PlacementResolver, TheGridIsNoSurfaceToStandOutFrom)
     ASSERT_TRUE(offIt.has_value());
     EXPECT_EQ(*offIt, UprightSite(Vec3d(5.0f, 0.0f, 5.0f)));
 }
+
+TEST_F(PlacementSessionTest, WhatLiesOnASurfaceTurnsAboutItsNormalWithItsBackToIt)
+{
+    const PlacementSite wall = SiteOnSurface(Vec3d(1.0f, 2.0f, 3.0f), Vec3d::Right());
+    const auto poseAt = [&](float yaw) {
+        Session.Aim({ .What = PlacementSubject::Kind::Entity, .Key = "decal" }, wall, yaw, Document);
+        return Session.Pending()->Placement.Rotation;
+    };
+    EXPECT_LT((poseAt(0.0f).RotateVector(Vec3d(0, 0, 1)) - Vec3d::Right()).Magnitude(), 1e-5f);
+    EXPECT_LT((poseAt(0.0f).RotateVector(Vec3d::Up()) - Vec3d::Up()).Magnitude(), 1e-5f);
+    EXPECT_LT((poseAt(1.0f).RotateVector(Vec3d(0, 0, 1)) - Vec3d::Right()).Magnitude(), 1e-5f);
+    EXPECT_LT((poseAt(1.0f).RotateVector(Vec3d::Up()) - wall.FacingAt(1.0f)).Magnitude(), 1e-5f);
+}

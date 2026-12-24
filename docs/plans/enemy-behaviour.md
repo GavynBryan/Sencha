@@ -257,6 +257,19 @@ nothing leads to, a state that can be stuck with nothing to do, and a condition 
 than the gap between decisions are reported by name.
 *Removes:* nothing yet; it is proven with tests before any enemy moves.
 
+*As built, where it differs:*
+
+- A profile with one list of tactics may leave out `states`: it is one state it never leaves.
+- An exit that leads to its own state, one with neither `when` nor `on`, a state with no tactics,
+  and a preference in a state that chooses the `first`, are refused when the file loads.
+- A tactic carries on into the next state when what it does there is the same (ability, place, claim,
+  tags); what it needs may differ.
+- "Can be stuck" is reported where every tactic has needs and no exit leads out. A state with exits
+  whose conditions may never hold is not: that cannot be known from the file.
+- `on: "done"` is also taken when something else ends the ability, such as a stagger.
+- What a state's tactics ask of the time in it is answered as if the enemy were there already.
+- `seconds_since_left` comes with the Threader in 4.6, the first that needs it.
+
 **4.4 to 4.6 The enemies move**, one merge each: Soldier, Praying Man, Threader. Before each,
 twenty recorded arena fights; after, twenty more. Compared: time in each option, time to first
 contact, hits landed, how the fight ended. A difference is explained or fixed. The Threader's
@@ -274,6 +287,9 @@ Each enemy names in its exits what its gates only implied.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
+An edit of a tactic's own file that changes its ability or claim also reaches an enemy running it:
+today the enemy goes on with the old one until it next switches, and only an edit of the enemy's file
+is followed at once.
 *Removes:* the join by name between two files, and with it a kind of error step 1 had to report.
 
 **4.8 A misspelled key is an error.** `arguments` and `entities` may hold any key, so the whole

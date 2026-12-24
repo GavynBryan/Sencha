@@ -10,6 +10,7 @@
 #include <type_traits>
 
 inline constexpr std::uint32_t kNoDecisionOption = std::numeric_limits<std::uint32_t>::max();
+inline constexpr std::uint32_t kNoDecisionState = std::numeric_limits<std::uint32_t>::max();
 
 // What an entity that chooses its own options is doing and knows: its clock, its
 // target, the option it chose and the ability running it, where that option sent
@@ -25,6 +26,10 @@ DecisionAgent
     bool Started = false;
     float UntilDecision = 0.0f;
     std::uint32_t Decisions = 0;
+
+    // Which of its profile's states it is in: none until it first decides, and then its start.
+    std::uint32_t State = kNoDecisionState;
+    float StateSeconds = 0.0f;
 
     EntityId Target;
     std::uint32_t Option = kNoDecisionOption;

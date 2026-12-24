@@ -112,6 +112,7 @@ public:
                    SENCHA_ARG("level") SENCHA_RANGE(0, 10) std::int32_t level) const;
 
     SENCHA_QUERY("test.torch.burn_time")
+    SENCHA_UNITS("s")
     std::optional<double> BurnTime(SENCHA_TARGET("torch", GoldenTorch) EntityId torch) const;
 
     SENCHA_VERB("test.torch.light")
