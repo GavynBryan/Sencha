@@ -4,7 +4,6 @@
 
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
-#include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <cstdlib>
@@ -24,11 +23,10 @@ TEST(ContentImport, Generate)
         GTEST_SKIP() << "set SENCHA_CONTENT_IMPORT_ROOT to import a content root";
 
     LoggingProvider logging;
-    AssetRegistry registry(logging);
     ContentImporterSet importers;
 
     ImportOnDemandStats stats{};
-    const bool ok = ImportAssetsOnDemand(root, importers.Registry(), registry, logging, &stats);
+    const bool ok = ImportAssetsOnDemand(root, importers.Registry(), logging, &stats);
 
     EXPECT_TRUE(ok) << "import reported a failure over '" << root << "'";
     EXPECT_EQ(stats.Failed, 0u);

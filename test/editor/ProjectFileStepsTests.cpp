@@ -1,6 +1,8 @@
 #include "documents/DocumentSourceSet.h"
+#include "project/ContentRootListing.h"
 #include "project/ProjectContentMount.h"
 #include "project/ProjectFileSteps.h"
+#include "../support/CookedContent.h"
 
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/CookedCache.h>
@@ -306,9 +308,7 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
     RuntimeAssets assets(logging, serializers);
     const ContentImporterSet importers;
     const ContentRootPaths paths = ResolveContentRoot(project.Root);
-    ScanContentRoot(paths, assets);
-    ASSERT_TRUE(ImportAssetsOnDemand(project.Root.string(), importers.Registry(), assets.Registry, logging));
-    RegisterCookedContent(paths, assets);
+    ASSERT_TRUE(ImportAndMount(project.Root.string(), importers.Registry(), assets.Registry, logging));
     ASSERT_TRUE(assets.Registry.Contains("asset://t/checker.png"));
 
     DocumentSourceSet journal;
@@ -316,6 +316,11 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
                            { .Changed = [&](const ProjectFileChange& change) {
                                MountProjectFileChange(change, assets, importers.Registry(), logging);
                            } });
+    ContentRootListing listing(assets.Registry, { project.Root }, logging);
+    const auto aGameFinds = [&](std::string_view path) {
+        listing.Update();
+        return MountedByAGame(project.Root, logging).Contains(path);
+    };
     const auto indexed = [&](std::string_view source) {
         CookedCacheIndex index;
         return CookedCacheIndex::LoadFromFile((paths.Cooked / kCookedCacheIndexFileName).string(), index)
@@ -328,12 +333,16 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
     EXPECT_EQ(assets.Registry.FindByPath("asset://t/ground/checker.png")->Id, AssetIdOfPath("asset://t/checker.png"));
     EXPECT_FALSE(indexed("t/checker.png"));
     EXPECT_TRUE(indexed("t/ground/checker.png"));
+    EXPECT_FALSE(aGameFinds("asset://t/checker.png"));
+    EXPECT_TRUE(aGameFinds("asset://t/ground/checker.png"));
 
     ASSERT_EQ(steps.Trash("asset://m/stone.smat"), "");
     EXPECT_FALSE(assets.Registry.Contains("asset://m/stone.smat"));
+    EXPECT_FALSE(aGameFinds("asset://m/stone.smat"));
 
     journal.Undo();
     EXPECT_TRUE(assets.Registry.Contains("asset://m/stone.smat"));
+    EXPECT_TRUE(aGameFinds("asset://m/stone.smat"));
     journal.Undo();
     EXPECT_FALSE(assets.Registry.Contains("asset://t/ground/checker.png"));
     ASSERT_NE(assets.Registry.FindByPath("asset://t/checker.png"), nullptr);

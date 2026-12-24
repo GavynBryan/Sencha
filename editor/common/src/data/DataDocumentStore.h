@@ -115,6 +115,8 @@ private:
     [[nodiscard]] std::optional<std::size_t> IndexOf(const DataDocument& document) const;
     [[nodiscard]] bool CloseDocument(std::size_t index, DirtyDisposition disposition, std::string& error);
     DataDocument* Adopt(std::unique_ptr<DataDocument> document);
+    // The registry's record of a document whose file was just written or read.
+    void RegisterFile(const DataDocument& document);
     [[nodiscard]] std::optional<DataDefinitionStaging> StageCurrent(std::string_view virtualPath, bool provenance) const;
     void Recompose(DataDocument& document);
     void RecomposeDependentsOf(const std::filesystem::path& file);

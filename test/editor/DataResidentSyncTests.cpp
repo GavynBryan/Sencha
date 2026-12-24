@@ -3,6 +3,7 @@
 
 #include "data/DataDocument.h"
 #include "data/DataResidentSync.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <assets/runtime/RuntimeAssets.h>

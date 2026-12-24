@@ -59,7 +59,7 @@ struct AnimationDocuments : testing::Test
     // A clip as a cook leaves it, so its events can be authored beside its source.
     void CookedClip(const char* path, const char* cooked)
     {
-        ASSERT_TRUE(Project.Assets->Registry.RegisterOrVerify(
+        ASSERT_TRUE(Project.Assets->Registry.RegisterOrUpdate(
             AssetRecord{ .Type = AssetType::AnimationClip,
                          .SourceKind = AssetSourceKind::Procedural,
                          .Path = path,

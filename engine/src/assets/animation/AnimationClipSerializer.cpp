@@ -214,7 +214,7 @@ bool LoadSanimFromBytes(std::span<const std::byte> bytes,
         SetError(error, "sanim: missing or invalid magic");
         return false;
     }
-    if (!cursor.Read(version) || version < 1 || version > kSanimFormatVersion)
+    if (!cursor.Read(version) || version < kSanimOldestReadVersion || version > kSanimFormatVersion)
     {
         SetError(error, "sanim: unsupported container version");
         return false;

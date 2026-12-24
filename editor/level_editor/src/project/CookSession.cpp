@@ -9,6 +9,7 @@
 #include "document/WorldDocument.h"
 #include "project/Project.h"
 
+#include <assets/cook/ContentManifestCook.h>
 #include <core/assets/AssetPath.h>
 #include <assets/runtime/ContentMount.h>
 #include <core/console/CVarRead.h>
@@ -334,6 +335,17 @@ void CookSession::Fail(const std::string& unit, std::string reason)
     State->Failures.push_back({ .Unit = unit, .Reason = std::move(reason) });
 }
 
+// Each cook lists the root it wrote into. A game mounts every root the project has.
+void CookSession::ListContentRoots()
+{
+    if (Project_ == nullptr)
+        return;
+    for (const std::filesystem::path& root : Project_->ContentRootPaths())
+        if (std::error_code ec; std::filesystem::is_directory(root, ec)
+            && !RefreshContentManifest(root, Logging.GetLogger<CookSession>()))
+            Fail(root.generic_string(), "its content manifest could not be written");
+}
+
 void CookSession::CollectNext()
 {
     std::string name;
@@ -350,7 +362,10 @@ void CookSession::CollectNext()
         name = unit.Name;
     }
     if (!work)
+    {
+        ListContentRoots();
         return State->Conclude();
+    }
 
     // A cook can outlive the session that started it, and the project whose
     // assets it would mount; its result then goes nowhere.

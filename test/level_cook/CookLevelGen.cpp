@@ -14,6 +14,8 @@
 
 #include <app/GeneratedRegistration.h>
 
+#include <assets/cook/ContentManifestCook.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/ConsoleLogSink.h>
@@ -50,7 +52,8 @@ TEST(CookLevel, Generate)
     // round-trips as a path without a GPU to hold the geometry.
     RuntimeAssets assets(logging, EditorSceneSerializers(),
                          RuntimeAssets::ReferenceOnly{});
-    (void)ScanAssetsDirectory(root, assets.Registry, assets.Assets.Kinds());
+    ASSERT_TRUE(RefreshContentManifest(root, logging.GetLogger<RuntimeAssets>()));
+    (void)MountContentRoot(ResolveContentRoot(root), assets);
 
     std::string_view remaining(levels);
     while (!remaining.empty())

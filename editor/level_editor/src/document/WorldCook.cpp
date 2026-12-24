@@ -11,6 +11,7 @@
 
 #include "scene_source/SceneSourcePaths.h"
 
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <core/assets/AssetPath.h>
@@ -401,6 +402,11 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
     if (!publication.Commit(&publishError))
     {
         result.Error = "CookWorld: " + publishError;
+        return result;
+    }
+    if (!RefreshContentManifest(assetsRoot, logging.GetLogger<WorldDocument>()))
+    {
+        result.Error = "CookWorld: the content manifest could not be written";
         return result;
     }
 

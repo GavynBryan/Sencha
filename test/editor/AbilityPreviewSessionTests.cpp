@@ -9,6 +9,7 @@
 #include "authoring/AbilityPreviewSession.h"
 #include "authoring/AbilityRecipes.h"
 #include "authoring/AbilityStageStrokes.h"
+#include "../support/LooseContent.h"
 
 #include <abilities/AbilityDefinition.h>
 #include <abilities/AbilityRegistry.h>

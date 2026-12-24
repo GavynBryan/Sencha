@@ -3,7 +3,7 @@
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
 
-#include <assets/data/DataAssetSubtype.h>
+#include <assets/cook/AssetFiles.h>
 #include <assets/data/DataDefinitionStaging.h>
 #include <assets/data/DataSourceScope.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -74,8 +74,13 @@ DataDocument* DataDocumentStore::Create(std::string_view subtype, const std::fil
     Validate(*document);
     if (!document->Save(&error))
         return nullptr;
-    (void)RegisterAssetFile(virtualPath, file, Assets.Registry, Assets.Assets.Kinds());
+    RegisterFile(*document);
     return Adopt(std::move(document));
+}
+
+void DataDocumentStore::RegisterFile(const DataDocument& document)
+{
+    (void)RegisterAssetFile(document.VirtualPath(), document.FilePath(), Assets.Registry, Assets.Assets.Kinds());
 }
 
 void DataDocumentStore::Hold(const DataDocument& document)
@@ -194,9 +199,7 @@ std::string DataDocumentStore::SubtypeOf(std::string_view virtualPath) const
     if (const DataDocument* open = Find(virtualPath))
         return open->Subtype();
     const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
-    return record != nullptr && record->Type == AssetType::Data
-        ? PeekDataAssetSubtype(*record)
-        : std::string();
+    return record != nullptr ? record->Data.Subtype : std::string();
 }
 
 bool DataDocumentStore::IsAbstract(std::string_view virtualPath) const
@@ -204,8 +207,7 @@ bool DataDocumentStore::IsAbstract(std::string_view virtualPath) const
     if (const DataDocument* open = Find(virtualPath))
         return IsAbstractDataDefinition(open->Root());
     const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
-    return record != nullptr && record->Type == AssetType::Data
-        && PeekDataAssetEnvelope(*record).Abstract;
+    return record != nullptr && record->Data.Abstract;
 }
 
 std::optional<JsonValue> DataDocumentStore::CurrentRoot(std::string_view virtualPath) const
@@ -367,7 +369,7 @@ DocumentSaveResult DataDocumentStore::SaveDocument(std::string_view key)
     if (!saved)
         return { {}, document->IsExternallyModified() ? DocumentSaveStatus::Conflict : DocumentSaveStatus::Failed,
                  std::move(error) };
-    (void)RegisterAssetFile(document->VirtualPath(), document->FilePath(), Assets.Registry, Assets.Assets.Kinds());
+    RegisterFile(*document);
     return { {}, document->IsSemanticallyValid() ? DocumentSaveStatus::Saved : DocumentSaveStatus::SavedWithProblems,
              {} };
 }
@@ -380,11 +382,14 @@ bool DataDocumentStore::SettleDocument(std::string_view key, ConflictChoice choi
         error = "That document is not open.";
         return false;
     }
-    if (choice == ConflictChoice::KeepMine)
-        return document->SaveOverFile(&error);
-    if (!document->AdoptFileVersion(Assets.DataTypes, Assets.DataSchemas, &error))
+    const bool settled = choice == ConflictChoice::KeepMine
+        ? document->SaveOverFile(&error)
+        : document->AdoptFileVersion(Assets.DataTypes, Assets.DataSchemas, &error);
+    if (!settled)
         return false;
-    Changed(*document);
+    RegisterFile(*document);
+    if (choice != ConflictChoice::KeepMine)
+        Changed(*document);
     return true;
 }
 
@@ -425,7 +430,10 @@ ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path&
         // Taken as one step, so the version before it is an undo away.
         std::string error;
         if (document.AdoptFileVersion(Assets.DataTypes, Assets.DataSchemas, &error))
+        {
+            RegisterFile(document);
             Changed(document);
+        }
         return ExternalChange::Adopted;
     }
     RecomposeDependentsOf(file);

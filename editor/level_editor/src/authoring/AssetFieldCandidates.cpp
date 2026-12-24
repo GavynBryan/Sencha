@@ -1,6 +1,5 @@
 #include "AssetFieldCandidates.h"
 
-#include <assets/data/DataAssetSubtype.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/metadata/RuntimeSchema.h>
 
@@ -23,10 +22,7 @@ std::vector<AssetFieldCandidate> FindAssetFieldCandidates(
     std::erase_if(entries, [&](const AssetFieldCandidate& entry)
     {
         const AssetRecord* record = catalog.FindByPath(entry.Path);
-        if (record == nullptr)
-            return true;
-        const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(*record);
-        return peek.Subtype != field.DataSubtype || peek.Abstract;
+        return record == nullptr || record->Data.Subtype != field.DataSubtype || record->Data.Abstract;
     });
     return entries;
 }

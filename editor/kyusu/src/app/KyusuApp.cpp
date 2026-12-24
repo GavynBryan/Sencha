@@ -832,7 +832,7 @@ void KyusuApp::UpdateShells()
         EditorUi::UiScale = ChooseUiScale(preferences.Scale, primary->GetDisplayScale());
     Theme->Update(GetEngine().TryUi());
     if (Session != nullptr)
-        Session->UpdatePictures();
+        Session->Update();
     LoadProblems.Update(GetEngine().Content().Assets().Assets);
     if (MainWindowShell != nullptr)
         MainWindowShell->Update(now, preferences);

@@ -1,11 +1,45 @@
 #include <assets/runtime/ContentMount.h>
 
 #include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetPath.h>
+#include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
+#include <core/assets/ContentManifest.h>
+#include <core/assets/LooseFile.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
+#include <core/logging/LoggingProvider.h>
 
-#include <string>
+#include <utility>
+
+namespace
+{
+    std::vector<ContentManifestEntry> ReadManifest(const ContentRootPaths& root, std::string& error)
+    {
+        std::vector<ContentManifestEntry> entries;
+        std::vector<std::byte> bytes;
+        if (!ReadFileBytes(root.Cooked / kContentManifestFileName, bytes))
+            error = "it has no content manifest; cook the project, or open it in Kyusu";
+        else
+            (void)DecodeContentManifest(bytes, entries, &error);
+        return entries;
+    }
+
+    AssetRecord RecordOf(ContentManifestEntry entry, const ContentRootPaths& root, ContentMountId mount)
+    {
+        AssetRecord record;
+        record.Type = entry.Type;
+        record.SourceKind = AssetSourceKind::File;
+        record.Path = std::move(entry.Path);
+        record.Content = LooseFile(root.Authored / entry.Blob);
+        record.Id = entry.Id;
+        record.ContentHash = entry.ContentHash;
+        record.Mount = mount;
+        record.Overrides = entry.Overrides;
+        record.Data = std::move(entry.Data);
+        return record;
+    }
+}
 
 ContentRootPaths ResolveContentRoot(const std::filesystem::path& root)
 {
@@ -15,42 +49,40 @@ ContentRootPaths ResolveContentRoot(const std::filesystem::path& root)
     };
 }
 
-void ScanContentRoot(const ContentRootPaths& root, RuntimeAssets& assets)
+ContentMountResult MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets)
 {
-    (void)assets.Registry.AddMount(root.Authored);
-    ScanAssetsDirectory(
-        root.Authored.string(), assets.Registry, assets.Assets.Kinds());
-    ScanAssetsDirectory(
-        root.Cooked.string(), assets.Registry, assets.Assets.Kinds());
+    return MountContentRoot(root, assets.Registry, assets.Assets.Kinds(), assets.Logging);
 }
 
-void RegisterCookedContent(const ContentRootPaths& root, RuntimeAssets& assets)
+ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry& registry,
+                                    const AssetKindRegistry& kinds, LoggingProvider& logging)
 {
-    RegisterCookedAssets(root.Authored.string(), assets.Registry);
-}
-
-void MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets)
-{
-    ScanContentRoot(root, assets);
-    RegisterCookedContent(root, assets);
-}
-
-void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file)
-{
-    std::error_code ec;
-    const std::filesystem::path relative = std::filesystem::relative(file, root.Cooked, ec);
-    if (ec || relative.empty())
-        return; // the cache went away under the cook: nothing to resolve
-    const std::string path = AssetPathOf(relative.generic_string());
-    const AssetRecord* record = assets.Registry.FindInMount(path, assets.Registry.MountHolding(root.Authored));
-    if (record == nullptr)
+    Logger& log = logging.GetLogger<ContentManifestEntry>();
+    const ContentMountId mount = registry.AddMount(root.Authored);
+    ContentMountResult result;
+    std::vector<ContentManifestEntry> entries = ReadManifest(root, result.Error);
+    if (!result.Error.empty())
     {
-        (void)RegisterAssetFile(path, file, assets.Registry, assets.Assets.Kinds());
-        return;
+        log.Error("cannot mount '{}': {}", root.Authored.generic_string(), result.Error);
+        return result;
     }
-    if (record != assets.Registry.FindByPath(path) || !assets.Assets.IsResident(path, record->Type))
-        return; // nothing holds what this file says
-    if (IAssetStager* stager = assets.Assets.LoaderFor(record->Type); stager != nullptr)
-        (void)assets.Assets.Reload(
-            stager->LoadStaged(*record, *assets.Assets.CatalogSnapshot()));
+
+    for (ContentManifestEntry& entry : entries)
+    {
+        const AssetKindRegistration* kind = kinds.Find(entry.Type);
+        if (kind == nullptr)
+            continue;
+        const bool readable = kind->Reads.Reads(entry.Format);
+        const std::string path = entry.Path;
+        if (!registry.RegisterOrUpdate(RecordOf(std::move(entry), root, mount)))
+            continue;
+        ++result.Assets;
+        if (!readable)
+            result.Unreadable.push_back(path);
+    }
+    if (!result.Unreadable.empty())
+        log.Error("'{}' has {} assets in a format this build does not read, '{}' first; cook the project again",
+                  root.Authored.generic_string(), result.Unreadable.size(), result.Unreadable.front());
+    log.Info("mounted '{}' ({} assets)", root.Authored.generic_string(), result.Assets);
+    return result;
 }

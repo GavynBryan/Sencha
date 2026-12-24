@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <assets/ui/UiPackage.h>

@@ -14,6 +14,7 @@
 #include "data/JsonObjectEdit.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/PropertySheet.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <effects/EffectDefinitionData.h>

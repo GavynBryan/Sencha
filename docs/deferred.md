@@ -476,7 +476,7 @@ do the work and delete the entry.
   Ctrl+Z can bring it back, and nothing ever empties that folder. Leaving the
   journal (closing Kyusu) leaves the files there for good.
 - **Where:** `editor/common/src/project/ProjectFileSteps.cpp` (`Trash`);
-  `.trash` is a hidden folder (`IsHiddenContentFolder`), so no scan, import or
+  `.trash` is a hidden folder (`VisitContentFiles`), so no cook, import or
   watcher sees it.
 - **Trigger:** a project whose trash is a felt size, or a person asking where
   trashed files went. Then the trash empties what no journal step can reach
@@ -3445,17 +3445,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
 - **Consumer:** anyone authoring a level in Kyusu.
 
-## Cooked files listed as assets of their own
+## Data assets are parsed when a game loads them
 
-- **What:** a content root's `.cooked` folder is scanned like the root itself, so a file the cook left there is listed
-  under its own name beside the asset it was cooked from: `tone.wav.sclip` beside `tone.wav`. A field that takes the
-  kind can be offered both. Found by reading, not seen in Kyusu.
-- **Where:** `ScanContentRoot` (`engine/src/assets/runtime/ContentMount.cpp`), which scans `root.Cooked`.
-- **Impact:** a level that names the cook's file breaks when the cook changes what it calls it.
-- **Fix:** find what relies on the scan (a map cooked with no source beside it, for one), then list only what
-  no source accounts for.
-- **Trigger:** a designer picks one, or the next change to how a content root is mounted.
-- **Consumer:** every asset field in Kyusu.
+- **What:** a `.sdata` ships as the JSON it was authored in. The game parses it, composes it over what it extends and
+  checks it against its schema each time it loads one. The cook could do that once and publish the result.
+- **Where:** `StageDataDefinition` (`engine/include/assets/data/DataDefinitionStaging.h`), and `ListContent`
+  (`engine/src/assets/cook/ContentManifestCook.cpp`), which lists the authored file as it is.
+- **Why not now:** a compiled form is a new cooked format for every data type, and a mod's `"extends": "super"` (P13)
+  still has to compose when the game runs, so its shape waits for that ticket.
+- **Trigger:** cold data parse and compile takes over 50 ms on a real game.
+- **Consumer:** that game's start and its zone loads.
 
 ## Two worlds of one name in different folders
 

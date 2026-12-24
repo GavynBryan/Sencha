@@ -10,6 +10,7 @@
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include "../support/LooseContent.h"
 
 #include <gtest/gtest.h>
 
@@ -62,7 +63,7 @@ struct AnimationTestProject
             joint.InverseBind = Mat4::Identity();
             data.Joints.push_back(joint);
         }
-        EXPECT_TRUE(Assets->Registry.RegisterOrVerify(
+        EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(
             AssetRecord{ .Type = AssetType::Skeleton, .SourceKind = AssetSourceKind::Procedural, .Path = path }));
         (void)Assets->Skeletons.Register(path, std::move(data));
         Leases.push_back(Assets->Assets.TryAcquireLease(path, AssetType::Skeleton));
@@ -70,7 +71,7 @@ struct AnimationTestProject
 
     void Clip(const char* path, const char* skeleton, float seconds = 1.0f)
     {
-        EXPECT_TRUE(Assets->Registry.RegisterOrVerify(
+        EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(
             AssetRecord{ .Type = AssetType::AnimationClip, .SourceKind = AssetSourceKind::Procedural, .Path = path }));
         AnimationClipData clip;
         clip.DurationSeconds = seconds;

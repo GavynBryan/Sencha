@@ -127,9 +127,9 @@ reproduces the load-bearing sequence explicitly.
 A project (`.senchaproj`, `ProjectDescriptor` in `common/src/project/`) names
 the game module and the content roots. Editors resolve it via `--project
 <path>` argv first, then the `SENCHA_PROJECT` env var (`ProjectArgs`), and
-mount every content root (authored scan + `.cooked` overlay + on-demand texture
-cook + asset id map) through `ProjectContentMount`, the same resolution the
-runtime uses. The Project workspace starts Kyusu on a chosen project with
+mount every content root through `ProjectContentMount`: import what changed, which
+writes the root's content manifest, then the same `MountContentRoot` the runtime
+uses. The Project workspace starts Kyusu on a chosen project with
 `--project` via `ProcessLaunch`; the same helper drives PIE's out-of-process
 player.
 
