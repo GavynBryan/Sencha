@@ -1,0 +1,37 @@
+#pragma once
+
+#include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredApiDefinition.h>
+#include <ecs/EntityId.h>
+
+#include <optional>
+#include <string_view>
+
+class World;
+
+// What content reads of an entity's attributes (AttributeSet).
+class AttributeQueries
+{
+public:
+    explicit AttributeQueries(const World& entities)
+        : Entities(entities)
+    {
+    }
+
+    SENCHA_QUERY("attribute.fraction")
+    SENCHA_LABEL("Attribute fraction")
+    SENCHA_CATEGORY("Attribute")
+    SENCHA_DESCRIPTION("An attribute as a share, 0 to 1, of the attribute declared to bound it, as Health is of MaxHealth; "
+                       "unavailable without both.")
+    std::optional<float> Fraction(SENCHA_ARG("target") SENCHA_LABEL("Target") EntityId target,
+                                  SENCHA_ARG("attribute") SENCHA_LABEL("Attribute") std::string_view attribute) const;
+
+    [[nodiscard]] const World& AuthoredWorld() const { return Entities; }
+
+private:
+    const World& Entities;
+};
+
+#if !defined(SENCHA_CODEGEN)
+#  include <attributes/AttributeQueries.sencha.h>
+#endif

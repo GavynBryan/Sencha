@@ -17,14 +17,6 @@ inline constexpr std::string_view kSelectionTableTypeName = "selection.table";
 inline constexpr std::uint32_t kMaxSelectionOptions = 64;
 inline constexpr std::uint32_t kMaxSelectionConsiderations = 32;
 
-enum class SelectionSource : std::uint8_t
-{
-    // A number the caller supplies in the table's input order.
-    Input,
-    // An authored query whose numeric answer is the value.
-    Query,
-};
-
 enum class SelectionMode : std::uint8_t
 {
     Best,
@@ -40,9 +32,9 @@ struct SelectionEntityArgument
 
 struct SelectionConsiderationDesc
 {
-    SelectionSource Source = SelectionSource::Input;
-    std::uint8_t Input = 0;
+    // An authored query whose numeric answer is the value.
     std::string Query;
+    // The querier takes the query's asker argument when nothing here does.
     std::vector<SelectionEntityArgument> EntityArguments;
     JsonValue Constants;
 
@@ -62,7 +54,6 @@ struct SelectionTableDesc
     std::string Name;
     // Index 0 is the querier; authored entities follow in authored order.
     std::vector<std::string> Entities;
-    std::vector<std::string> Inputs;
     std::vector<SelectionOptionDesc> Options;
     // Another option replaces the current one only when it scores this much more.
     float SwitchMargin = 0.0f;

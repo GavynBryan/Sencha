@@ -142,6 +142,8 @@ struct AssetRef
     {
         return Type != AssetType::Unknown && (Id.IsValid() || !Path.empty());
     }
+
+    friend bool operator==(const AssetRef&, const AssetRef&) = default;
 };
 
 // Whether two references name the same asset: by id when both carry one,

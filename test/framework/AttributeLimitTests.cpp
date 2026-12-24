@@ -1,4 +1,5 @@
 #include <attributes/AttributeDeclarations.h>
+#include <attributes/AttributeQueries.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeResolve.h>
 #include <attributes/AttributeSet.h>
@@ -629,4 +630,19 @@ TEST_F(AttributeLimits, ACrossingTheQueueRefusesIsOfferedAgainAtTheNextSettle)
     AnnounceAttributeCrossings(world, Tick(), events, nullptr);
     (void)events.Drain(3);
     EXPECT_EQ(heard.Crossings.size(), 2u);
+}
+
+TEST_F(AttributeLimits, AnAttributesFractionIsItsShareOfWhatBoundsIt)
+{
+    const AttributeQueries queries(world);
+    const EntityId actor = Actor(30.0f, 120.0f);
+    EXPECT_FLOAT_EQ(queries.Fraction(actor, "Health").value_or(-1.0f), 0.25f);
+    Set(actor).CurrentPtr(maximum)[0] = 0.0f;
+    EXPECT_FLOAT_EQ(queries.Fraction(actor, "Health").value_or(-1.0f), 0.0f);
+
+    EXPECT_FALSE(queries.Fraction(actor, "MaxHealth").has_value()) << "nothing bounds it";
+    EXPECT_FALSE(queries.Fraction(actor, "Helath").has_value());
+    (void)Set(actor).Remove(maximum);
+    EXPECT_FALSE(queries.Fraction(actor, "Health").has_value()) << "it does not carry its bound";
+    EXPECT_FALSE(queries.Fraction(world.CreateEntity(), "Health").has_value());
 }

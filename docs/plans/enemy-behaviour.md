@@ -207,6 +207,18 @@ for the order just given.
 
 **Changes the interface between the engine and a game.** Loss Function moves in the same change.
 
+*As built, where it differs:*
+
+- Slots are filled by queries too, so there is one list and no separate declaration of slots.
+- `perception.seconds_tracked` already answers `seconds_tracked`, so `decision.*` does not repeat it.
+- `state_seconds` and `seconds_since_left` wait for step 4, there being no states yet, and so does
+  removing the Threader's own leap timer.
+- A rule that asks what nothing declares stops its whole table from binding, where before only its
+  option was ruled out. The error names the option. In exchange a table never runs half understood.
+- Loss Function gathers an enemy's allies when a rule first asks about them, once a decision, not for
+  the whole group once a tick. Deciding for 256 took as long as before in the optimised build: Fact
+  Soldier 1.28 ms both times, Praying Man 1.12 before and 1.10 after, Threader 0.97 both times.
+
 ### Step 4: states and tactics
 
 **4.1 Settings on a place.** A place evaluation declares settings, and a rule's numbers may name
@@ -231,6 +243,13 @@ twenty recorded arena fights; after, twenty more. Compared: time in each option,
 contact, hits landed, how the fight ended. A difference is explained or fixed. The Threader's
 `hold_chain` reads a yes or no as if it were seconds, so it always scores 0.4; it is fixed on its
 own, before the comparison.
+
+Three more things about the Threader go with that, all older than step 3. Riding one chain leaves
+its other stuck chain out, past its leash: one has run 21 m where 18 is the most, and the ride should
+let go of it. That fails the `pressure` smoke now and then. The `dodge` smoke fails about one run in
+three on a busy machine, since a level that lands a tick later is another fight; it needs a bound
+that holds for all of them. And a comparison must vary when the level lands, not only when the
+enemies first decide.
 *Removes:* the 79 gates, and scores of 1.0 that exist only to win.
 Each enemy names in its exits what its gates only implied.
 
