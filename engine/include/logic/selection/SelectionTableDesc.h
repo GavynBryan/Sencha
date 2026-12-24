@@ -6,6 +6,7 @@
 #include <math/ConsiderationRule.h>
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,6 +29,8 @@ struct SelectionEntityArgument
 {
     std::string Argument;
     std::uint8_t Entity = 0;
+
+    bool operator==(const SelectionEntityArgument&) const = default;
 };
 
 struct SelectionConsiderationDesc
@@ -39,6 +42,8 @@ struct SelectionConsiderationDesc
     JsonValue Constants;
 
     ConsiderationRule Rule;
+
+    bool operator==(const SelectionConsiderationDesc& other) const;
 };
 
 struct SelectionOptionDesc
@@ -62,6 +67,13 @@ struct SelectionTableDesc
     // Tags on the querier that end a commitment early.
     GameplayTagQueryNames Interrupt;
 };
+
+// Reads one consideration that MakeSelectionConsiderationField's schema accepted. It may
+// ask about `entities` by name; index 0 is the querier.
+[[nodiscard]] bool CompileSelectionConsideration(const JsonValue& step, std::span<const std::string> entities,
+                                                 SelectionConsiderationDesc& out, std::string_view subject,
+                                                 std::vector<std::string>& errors);
+[[nodiscard]] DataFieldSchema MakeSelectionConsiderationField();
 
 // Collects every problem before returning false.
 [[nodiscard]] bool CompileSelectionTableDesc(const JsonValue& data, SelectionTableDesc& out,

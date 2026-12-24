@@ -57,8 +57,8 @@ TEST(DecisionAgents, AProfileLoadedAgainAtTheSameAddressIsDecidedByAfresh)
     world.Step(60);
     ASSERT_EQ(world.Entities.TryGet<DecisionAgent>(agent)->Running, world.Act) << world.Agents->Describe(agent);
 
-    world.Profile.Options = { DecisionOptionPlan{ .Option = "act", .Ability = std::string(kIdleAbility) },
-                              DecisionOptionPlan{ .Option = "idle", .Ability = std::string(kActAbility) } };
+    world.Profile.Options = { DecisionOptionPlan{ .Option = "act", .Action = { .Ability = std::string(kIdleAbility) } },
+                              DecisionOptionPlan{ .Option = "idle", .Action = { .Ability = std::string(kActAbility) } } };
     const EntityId another = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.Entities.TryGet<DecisionAgent>(another)->Running, world.Idle) << world.Agents->Describe(another);
@@ -99,7 +99,7 @@ namespace
     void FollowLastSeen(DecisionAgentWorld& world)
     {
         world.Profile.Hostile = "test.hostile";
-        world.Profile.Options[0].ToLastSeen = true;
+        world.Profile.Options[0].Action.ToLastSeen = true;
     }
 }
 
@@ -147,43 +147,13 @@ TEST(DecisionAgents, AnAgentIdleWhenSavedIsIdleAfterALoad)
 
 namespace
 {
-    constexpr std::string_view kSquad = "test.squad";
-
     // "act" holds a place in a claim sized to `share` of the squad.
     void ClaimAct(DecisionAgentWorld& world, float share)
     {
         GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
-        (void)tags.RegisterTag(kSquad);
         (void)tags.RegisterTag("test.claim.act");
         world.Entities.AddResource<ClaimBoard>();
-        world.Profile.Options[0].Claim = { .Tag = "test.claim.act", .Count = 0, .Share = share };
-    }
-
-    void JoinSquad(DecisionAgentWorld& world, EntityId entity)
-    {
-        if (!world.Entities.HasComponent<GameplayTagContainer>(entity))
-            world.Entities.AddComponent<GameplayTagContainer>(entity, GameplayTagContainer{});
-        const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
-        (void)world.Entities.TryGet<GameplayTagContainer>(entity)->Grant(squad);
-    }
-
-    std::vector<EntityId> SquadAgents(DecisionAgentWorld& world, int count)
-    {
-        std::vector<EntityId> agents;
-        for (int i = 0; i < count; ++i)
-        {
-            const EntityId agent = agents.emplace_back(world.Agent());
-            JoinSquad(world, agent);
-            world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = kSquad });
-        }
-        return agents;
-    }
-
-    int Acting(DecisionAgentWorld& world, std::span<const EntityId> agents)
-    {
-        return static_cast<int>(std::ranges::count_if(agents, [&](EntityId agent) {
-            return std::as_const(world.Entities).TryGet<DecisionAgent>(agent)->Option == 0u;
-        }));
+        world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.act", .Count = 0, .Share = share };
     }
 }
 
@@ -275,8 +245,8 @@ TEST(DecisionAgents, OptionsSharingAPlaceEachGiveItsParametersTheirOwnValues)
                           "arguments": { "points_per_ring": 1, "outer_radius": { "param": "away" }, "project": false } } ],
         "selection": { "mode": "best" } })");
     world.Profile.DecisionSeconds = 0.0f;
-    DecisionOptionPlan& act = world.Profile.Options[0];
-    DecisionOptionPlan& idle = world.Profile.Options[1];
+    DecisionAction& act = world.Profile.Options[0].Action;
+    DecisionAction& idle = world.Profile.Options[1].Action;
     idle.Position = act.Position;
     act.PositionParameters = { { .Key = "away", .Value = 6.0 } };
     const EntityId agent = world.Agent();
@@ -294,7 +264,7 @@ TEST(DecisionAgents, AParameterThePlaceDoesNotDeclareIsReportedWithThePlace)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced();
-    world.Profile.Options[0].PositionParameters = { { .Key = "away", .Value = 6.0 } };
+    world.Profile.Options[0].Action.PositionParameters = { { .Key = "away", .Value = 6.0 } };
     const EntityId agent = world.Agent();
     world.Step(3);
     EXPECT_FALSE(world.StateOf(agent).HasDestination);
@@ -349,9 +319,9 @@ TEST(DecisionAgents, AgentsWhoseProfileComesLateDecideAStaggerApart)
 TEST(DecisionAgents, AnOptionIsNamedFromTheProfileAtAnAddressAsItIsNow)
 {
     DecisionAgentWorld world;
-    EXPECT_EQ(world.Agents->OptionName(world.Entities, world.Profile, 0), "act");
+    EXPECT_EQ(world.Agents->OptionAt(world.Entities, world.Profile, 0).Name, "act");
     world.Profile.Table = "asset://data/test/nowhere.sdata";
-    EXPECT_EQ(world.Agents->OptionName(world.Entities, world.Profile, 0), "") << "found by what it holds, not by where it is";
+    EXPECT_EQ(world.Agents->OptionAt(world.Entities, world.Profile, 0).Name, "") << "found by what it holds, not by where it is";
 }
 
 TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAtOnceThenAStaggerApart)
@@ -413,7 +383,7 @@ namespace
         const AbilityId strike = world.Entities.GetResource<AbilityRegistry>().Define(kStrike, AbilityDefinition{});
         world.Granted.push_back(strike);
         world.Profile.Options.insert(world.Profile.Options.begin(),
-                                     DecisionOptionPlan{ .Option = "strike", .Ability = std::string(kStrike) });
+                                     DecisionOptionPlan{ .Option = "strike", .Action = { .Ability = std::string(kStrike) } });
         return strike;
     }
 
@@ -583,7 +553,7 @@ TEST(DecisionAgents, APlaceAMemberReachedIsItsWholeGroupsForHalfAMinute)
     (void)world.Entities.GetResource<GameplayTagRegistry>().RegisterTag(kSquad);
     world.ActWherePlaced();
     world.Profile.DecisionSeconds = 0.0f;
-    world.Profile.Options[0].MarksVisited = true;
+    world.Profile.Options[0].Action.MarksVisited = true;
     const std::vector<EntityId> squad = SquadAgents(world, 2);
     world.LeftAlone = { squad[1] };
     EXPECT_TRUE(world.Decisions.Visited(squad[1])->empty());

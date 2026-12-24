@@ -18,6 +18,8 @@ struct ValueBounds
     [[nodiscard]] bool Admits(double value) const { return value >= Min && value <= Max; }
 
     [[nodiscard]] static ValueBounds Exactly(double value) { return { value, value }; }
+
+    bool operator==(const ValueBounds&) const = default;
 };
 
 // Reads {min, max} or {expect}; a bound left out is open.

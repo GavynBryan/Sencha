@@ -37,7 +37,7 @@ TEST(DecisionContent, AnOptionWhoseAbilityItsAgentIsNotGrantedIsRuledOutAndRepor
 TEST(DecisionContent, AnOptionWhoseAbilityIsNotDefinedIsReportedAsThat)
 {
     DecisionAgentWorld world;
-    world.Profile.Options[0].Ability = "asset://abilities/test/atc.sdata";
+    world.Profile.Options[0].Action.Ability = "asset://abilities/test/atc.sdata";
     const EntityId agent = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);
@@ -134,7 +134,7 @@ TEST(DecisionContent, AnOptionWhoseClaimIsNoTagIsRuledOutAndReported)
 {
     DecisionAgentWorld world;
     world.Entities.AddResource<ClaimBoard>();
-    world.Profile.Options[0].Claim = { .Tag = "test.claim.atc", .Count = 1 };
+    world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.atc", .Count = 1 };
     const EntityId agent = world.Agent();
     world.Step(30);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle)
@@ -154,7 +154,7 @@ TEST(DecisionContent, AHostileThatIsNoTagIsReported)
 TEST(DecisionContent, APlanForNoOptionOfTheTableIsReported)
 {
     DecisionAgentWorld world;
-    world.Profile.Options.push_back(DecisionOptionPlan{ .Option = "atc", .Ability = std::string(kActAbility) });
+    world.Profile.Options.push_back(DecisionOptionPlan{ .Option = "atc", .Action = { .Ability = std::string(kActAbility) } });
     (void)world.Agent();
     world.Step(30);
     EXPECT_EQ(world.Log.Count(LogLevel::Error, "'atc'"), 1u);
@@ -202,7 +202,7 @@ TEST(DecisionContent, APlaceThatIsAnotherTypeOfFileIsReportedOnce)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced();
-    world.Profile.Options[0].Position = std::string(kDecisionTablePath);
+    world.Profile.Options[0].Action.Position = std::string(kDecisionTablePath);
     const EntityId agent = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);

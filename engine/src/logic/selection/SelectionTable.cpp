@@ -117,7 +117,8 @@ namespace
                 ok = false;
                 continue;
             }
-            out.Considerations.push_back({ FindOrAddQuestion(questions, std::move(question)), consideration.Rule });
+            if (!consideration.Rule.WeighsNothing())
+                out.Considerations.push_back({ FindOrAddQuestion(questions, std::move(question)), consideration.Rule });
         }
         return ok;
     }

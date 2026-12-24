@@ -31,6 +31,12 @@ namespace
     }
 }
 
+std::string DecisionProfileText(const DecisionProfile& profile)
+{
+    return profile.Name.empty() ? std::format("Decision profile for table '{}'", profile.Table)
+                                : std::format("Decision profile '{}'", profile.Name);
+}
+
 DecisionBindings::DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
                                    const CandidateScratch& places)
     : Use(services)
@@ -77,7 +83,10 @@ BoundDecisionProfile* DecisionBindings::Bind(const World& world, const DecisionP
     {
         BoundDecisionProfile& bound = *Profiles.emplace_back(std::make_unique<BoundDecisionProfile>());
         bound.Profile = *profile;
-        bound.Table = { profile->Table, kSelectionTableTypeName };
+        if (profile->Tactics.empty())
+            bound.Table = { profile->Table, kSelectionTableTypeName };
+        else
+            bound.Tactics = TacticTable(*profile);
         matched = &Matches.emplace_back(profile, &bound);
     }
     BoundDecisionProfile& bound = *matched->Bound;
@@ -90,30 +99,45 @@ void DecisionBindings::Refresh(const World& world, BoundDecisionProfile& bound)
 {
     Errors.clear();
     const AuthoredQueryRegistry* queries = Use.Queries != nullptr ? &Use.Queries->Registry() : nullptr;
-    const LeasedBindingStep step =
-        bound.Table.Update(*Use.Assets, queries, world.TryGetResource<GameplayTagRegistry>(), Errors);
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    const LeasedBindingStep step = bound.Profile.Tactics.empty()
+        ? bound.Table.Update(*Use.Assets, Errors, queries, tags)
+        : bound.Tactics.Update(*Use.Assets, queries, tags, Errors);
     if (step != LeasedBindingStep::Rebound)
         return;
     if (const SelectionTable* table = bound.BoundTable())
         Resolve(world, bound, *table);
     else
-        Report(std::format("Decision table '{}' did not bind: {}", bound.Profile.Table, JoinText(Errors, "; ")));
+        Report(std::format("{} did not bind: {}", DecisionProfileText(bound.Profile), JoinText(Errors, "; ")));
 }
 
 void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table)
 {
+    const DecisionProfile& profile = bound.Profile;
     ResolveEntities(bound, table);
-    bound.Hostile = ResolveTag(world, table, "is hostile to", bound.Profile.Hostile);
+    bound.Hostile = ResolveTag(world, profile, "is hostile to", profile.Hostile);
     bound.Options.clear();
     for (const SelectionOption& option : table.Options())
-        bound.Options.push_back(ResolveOption(world, bound, table, option));
-    for (const DecisionOptionPlan& plan : bound.Profile.Options)
-        if (!table.FindOption(plan.Option))
-            Report(std::format("Decision profile for table '{}' plans option '{}', which the table does not have",
-                               table.Name(), plan.Option));
-    AddPlaces(bound.Profile);
+    {
+        const DecisionOptionPlan* plan = profile.PlanFor(option.Name);
+        const DecisionAction* action = !profile.Tactics.empty() ? &bound.Tactics.ActionOf(bound.Options.size())
+                                       : plan != nullptr        ? &plan->Action
+                                                                : nullptr;
+        bound.Options.push_back(ResolveOption(world, profile, option.Name, action));
+        if (action != nullptr)
+            AddPlace(*action);
+    }
+    ReportUnusedPlans(profile, table);
     if (Hooks.Bound)
-        Hooks.Bound(bound.Profile);
+        Hooks.Bound(profile);
+}
+
+void DecisionBindings::ReportUnusedPlans(const DecisionProfile& profile, const SelectionTable& table) const
+{
+    for (const DecisionOptionPlan& plan : profile.Options)
+        if (!table.FindOption(plan.Option))
+            Report(std::format("{} plans option '{}', which the table does not have", DecisionProfileText(profile),
+                               plan.Option));
 }
 
 void DecisionBindings::ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const
@@ -121,34 +145,37 @@ void DecisionBindings::ResolveEntities(BoundDecisionProfile& bound, const Select
     bound.Entities.clear();
     for (const std::string& name : table.Entities())
     {
-        const DecisionEntityRole role = name == "querier" ? DecisionEntityRole::Self
-                                      : name == "target"  ? DecisionEntityRole::Target
-                                                          : DecisionEntityRole::None;
+        const DecisionEntityRole role = name == kDecisionEntities[0] ? DecisionEntityRole::Self
+                                      : name == kDecisionEntities[1] ? DecisionEntityRole::Target
+                                                                     : DecisionEntityRole::None;
         bound.Entities.push_back(role);
         if (role == DecisionEntityRole::None)
-            Report(std::format("Decision table '{}' names entity '{}'; a deciding agent supplies "
-                               "only 'querier' and 'target'",
-                               table.Name(), name));
+            Report(std::format("{} asks about entity '{}'; a deciding agent supplies only '{}' and '{}'",
+                               DecisionProfileText(bound.Profile), name, kDecisionEntities[0], kDecisionEntities[1]));
     }
 }
 
-BoundDecisionOption DecisionBindings::ResolveOption(const World& world, const BoundDecisionProfile& bound,
-                                                    const SelectionTable& table, const SelectionOption& option) const
+BoundDecisionOption DecisionBindings::ResolveOption(const World& world, const DecisionProfile& profile, std::string name,
+                                                    const DecisionAction* action) const
 {
-    BoundDecisionOption out;
-    out.Plan = bound.Profile.PlanFor(option.Name);
-    if (out.Plan == nullptr)
+    BoundDecisionOption out{ .Name = std::move(name) };
+    if (action == nullptr)
     {
-        Report(std::format("Decision table '{}' option '{}' has no plan in its profile", table.Name(), option.Name));
+        Report(std::format("{} has no plan for the table's option '{}'", DecisionProfileText(profile), out.Name));
         return out;
     }
-    const std::string& claim = out.Plan->Claim.Tag;
-    out.ClaimTag = ResolveTag(world, table, std::format("option '{}' claims", option.Name), claim);
+    out.Action = *action;
+    const std::string& claim = action->Claim.Tag;
+    out.ClaimTag = ResolveTag(world, profile, std::format("option '{}' claims", out.Name), claim);
     out.Usable = claim.empty() || out.ClaimTag.IsValid();
+    for (const std::string& tag : action->Tags)
+        if (const GameplayTagId found = ResolveTag(world, profile, std::format("option '{}' is tagged", out.Name), tag);
+            found.IsValid())
+            out.Tags.push_back(found);
     return out;
 }
 
-GameplayTagId DecisionBindings::ResolveTag(const World& world, const SelectionTable& table, std::string_view what,
+GameplayTagId DecisionBindings::ResolveTag(const World& world, const DecisionProfile& profile, std::string_view what,
                                            std::string_view tag) const
 {
     if (tag.empty())
@@ -156,8 +183,7 @@ GameplayTagId DecisionBindings::ResolveTag(const World& world, const SelectionTa
     const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
     const GameplayTagId found = tags != nullptr ? tags->FindTag(tag) : GameplayTagId{};
     if (!found.IsValid())
-        Report(std::format("Decision profile for table '{}' {} '{}', which is not a registered gameplay tag", table.Name(),
-                           what, tag));
+        Report(std::format("{} {} '{}', which is not a registered gameplay tag", DecisionProfileText(profile), what, tag));
     return found;
 }
 
@@ -167,13 +193,12 @@ bool DecisionBindings::IsGranted(const World& world, EntityId agent, BoundDecisi
     BoundDecisionOption& bound = profile.Options[option];
     if (!bound.Ability.IsValid())
         if (const AbilityRegistry* abilities = world.TryGetResource<AbilityRegistry>())
-            bound.Ability = abilities->Find(bound.Plan->Ability);
+            bound.Ability = abilities->Find(bound.Action->Ability);
     if (IsAbilityGranted(world, agent, bound.Ability))
         return true;
     if (!bound.WarnedNotGranted && Use.Log != nullptr)
-        Use.Log->Warn("Decision profile for table '{}' runs option '{}' by '{}', which {}; the option is not chosen until "
-                      "it is",
-                      profile.Profile.Table, bound.Plan->Option, bound.Plan->Ability,
+        Use.Log->Warn("{} runs option '{}' by '{}', which {}; the option is not chosen until it is",
+                      DecisionProfileText(profile.Profile), bound.Name, bound.Action->Ability,
                       bound.Ability.IsValid() ? "its agent is not granted" : "is not a defined ability");
     bound.WarnedNotGranted = true;
     return false;
@@ -189,38 +214,36 @@ void DecisionBindings::WarnIfBlindToHostile(const World& world, EntityId agent, 
         return;
     profile.WarnedBlind = true;
     if (Use.Log != nullptr)
-        Use.Log->Warn("Decision profile for table '{}' is hostile to {}, but the sight sensor of its agent looks only "
-                      "for {}, so it never sees a target",
-                      profile.Profile.Table, tags->GetName(profile.Hostile), tags->GetName(sight->LooksFor));
+        Use.Log->Warn("{} is hostile to {}, but the sight sensor of its agent looks only for {}, so it never sees a target",
+                      DecisionProfileText(profile.Profile), tags->GetName(profile.Hostile), tags->GetName(sight->LooksFor));
 }
 
-DecisionBindings::BoundPlace* DecisionBindings::FindPlace(const DecisionOptionPlan& plan)
+DecisionBindings::BoundPlace* DecisionBindings::FindPlace(const DecisionAction& action)
 {
     const auto place = std::ranges::find_if(Places, [&](const BoundPlace& bound) {
-        return bound.Path == plan.Position
-            && std::ranges::equal(bound.Evaluation.Get().GivenParameters(), plan.PositionParameters);
+        return bound.Path == action.Position
+            && std::ranges::equal(bound.Evaluation.Get().GivenParameters(), action.PositionParameters);
     });
     return place != Places.end() ? &*place : nullptr;
 }
 
-void DecisionBindings::AddPlaces(const DecisionProfile& profile)
+void DecisionBindings::AddPlace(const DecisionAction& action)
 {
-    for (const DecisionOptionPlan& plan : profile.Options)
-        if (!plan.Position.empty() && FindPlace(plan) == nullptr)
-            Places.push_back(BoundPlace{ .Path = plan.Position,
-                                         .Evaluation = { plan.Position, kCandidateEvaluationTypeName,
-                                                         CandidateEvaluationBinding(plan.PositionParameters) } });
+    if (!action.Position.empty() && FindPlace(action) == nullptr)
+        Places.push_back(BoundPlace{ .Path = action.Position,
+                                     .Evaluation = { action.Position, kCandidateEvaluationTypeName,
+                                                     CandidateEvaluationBinding(action.PositionParameters) } });
 }
 
-const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, const DecisionOptionPlan& plan)
+const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, const DecisionAction& action)
 {
-    BoundPlace* place = FindPlace(plan);
+    BoundPlace* place = FindPlace(action);
     if (place == nullptr)
         return nullptr;
     Errors.clear();
     const CandidateBindEnvironment environment{ world.TryGetResource<GameplayTagRegistry>(),
                                                 Use.Queries != nullptr ? &Use.Queries->Registry() : nullptr };
-    if (place->Evaluation.Update(*Use.Assets, Use.Assets->CandidateOperations, environment, Errors)
+    if (place->Evaluation.Update(*Use.Assets, Errors, Use.Assets->CandidateOperations, environment)
         == LeasedBindingStep::Rebound)
         ReportPlace(*place);
     const CandidateEvaluation* evaluation = place->Evaluation.Get().Evaluation();
