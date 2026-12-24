@@ -32,9 +32,9 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return SameUp(rotation.RotateVector(up), up);
 }
 
-// Whether a body that stood along `up` and turned by `bodyTurn` stands otherwise than `mapping` carried it. Not so for
-// one carried whole, or one whose up the mapping keeps or took along.
-[[nodiscard]] inline bool KeptStanding(const Quatf& mapping, const Quatf& bodyTurn, const Vec3d& up)
+// Whether what is drawn of a body that stood along `up` must come upright: `mapping` carried it to one up, and
+// `bodyTurn` stood it along another.
+[[nodiscard]] inline bool NeedsRighting(const Quatf& mapping, const Quatf& bodyTurn, const Vec3d& up)
 {
     return !SameUp(mapping.RotateVector(up), bodyTurn.RotateVector(up));
 }

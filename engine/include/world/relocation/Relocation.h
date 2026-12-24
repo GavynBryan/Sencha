@@ -129,7 +129,7 @@ public:
     }
     void SetTicksRun(std::uint64_t ticks) { TicksRun = ticks; }
     // The index of the tick under way.
-    [[nodiscard]] std::uint64_t TicksRunSoFar() const { return TicksRun; }
+    [[nodiscard]] std::uint64_t CurrentTick() const { return TicksRun; }
     // A prediction replay drops the relocations it re-derived.
     void DropAfter(std::size_t count)
     {
@@ -155,7 +155,7 @@ private:
 [[nodiscard]] TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSeconds);
 
 // A body carried whole, as a crate is or a character whose gravity went along, has nothing to come upright from.
-[[nodiscard]] bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation);
+[[nodiscard]] bool NeedsRighting(const FrameRelocation& relocation);
 
 void RecordMirroredCrossing(World& world, const MirroredCrossing& crossing);
 

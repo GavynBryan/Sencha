@@ -13,6 +13,9 @@ namespace
     {
         std::copy(std::begin(ring.Values) + 1, std::end(ring.Values), std::begin(ring.Values));
     }
+
+    // Of a ring with a bit for each entry, the oldest lowest.
+    void DropOldest(std::uint32_t& bits) { bits >>= 1; }
 }
 
 void StartRelocationTurns(World& world, EntityId entity)
@@ -30,14 +33,14 @@ void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Re
         DropOldest(turns.Serials);
         DropOldest(turns.Rotations);
         DropOldest(turns.AimTurnsInFrame);
-        turns.KeptStanding >>= 1;
+        DropOldest(turns.NeedsRightingBits);
         --turns.Count;
     }
     turns.Serials.Values[turns.Count] = serial;
     turns.Rotations.Values[turns.Count] = turn.Rotation;
     turns.AimTurnsInFrame.Values[turns.Count] = turn.AimTurnInFrame;
-    if (turn.KeptStanding)
-        turns.KeptStanding |= 1u << turns.Count;
+    if (turn.NeedsRighting)
+        turns.NeedsRightingBits |= 1u << turns.Count;
     ++turns.Count;
 }
 
@@ -55,12 +58,12 @@ std::optional<Quatf> AimTurnBetween(const RelocationTurns& turns, std::uint32_t 
     return turn;
 }
 
-std::optional<RelocationTurnRecord> TurnAt(const RelocationTurns& turns, std::uint32_t serial)
+std::optional<RelocationTurnRecord> TurnRecordAt(const RelocationTurns& turns, std::uint32_t serial)
 {
     for (std::uint32_t index = 0; index < std::min<std::uint32_t>(turns.Count, kRelocationTurnDepth); ++index)
         if (turns.Serials.Values[index] == serial)
             return RelocationTurnRecord{ .Rotation = turns.Rotations.Values[index],
                                          .AimTurnInFrame = turns.AimTurnsInFrame.Values[index],
-                                         .KeptStanding = (turns.KeptStanding >> index & 1u) != 0 };
+                                         .NeedsRighting = ((turns.NeedsRightingBits >> index) & 1u) != 0 };
     return std::nullopt;
 }

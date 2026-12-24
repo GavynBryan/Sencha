@@ -14,16 +14,16 @@
 
 namespace
 {
-std::optional<RelocationTurnRecord> CrossingToldOf(const World& world, EntityId rig, std::uint32_t serial)
+std::optional<RelocationTurnRecord> TurnRecordToldOf(const World& world, EntityId rig, std::uint32_t serial)
 {
     const RelocationTurns* turns = world.TryGetIfRegistered<RelocationTurns>(rig);
-    return turns != nullptr ? TurnAt(*turns, serial) : std::nullopt;
+    return turns != nullptr ? TurnRecordAt(*turns, serial) : std::nullopt;
 }
 
-// Where a crossing told of as `serial` that kept the rig standing left it turned: from there the links told of
-// next that carried it whole turn it to where the frame's next recorded crossing found it, or to where it is drawn.
-Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
-                             const Quatf& drawnRotation)
+// How the crossing told of as `serial`, which the view is righted after, stood the rig up: from there the links told
+// of next that need no righting turn it to where the frame's next recorded crossing found it, or to where it is drawn.
+Quatf RigRotationStoodUpBy(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
+                           const Quatf& drawnRotation)
 {
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
     Quatf turnedSince = Quatf::Identity();
@@ -31,10 +31,10 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
     {
         if (const FrameRelocation* record = relocations != nullptr ? relocations->Find(rig, later) : nullptr)
             return turnedSince.Conjugate() * record->Before.Rotation;
-        const std::optional<RelocationTurnRecord> told = CrossingToldOf(world, rig, later);
+        const std::optional<RelocationTurnRecord> told = TurnRecordToldOf(world, rig, later);
         if (!told)
             break;
-        if (!told->KeptStanding)
+        if (!told->NeedsRighting)
             turnedSince = told->Rotation * turnedSince;
     }
     return turnedSince.Conjugate() * drawnRotation;
@@ -43,18 +43,16 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
 // A crossing told of comes with no time, so it starts at `now`, the first frame the rig is drawn past it. None
 // for a serial that was no crossing.
 std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std::uint32_t serial,
-                                          const Quatf& rigRotationBefore, const Quatf& rigRotationAfterTilted,
-                                          double now)
+                                          const Quatf& rigRotationBefore, const Quatf& rigRotationStoodUp, double now)
 {
-    const std::optional<RelocationTurnRecord> told = CrossingToldOf(world, rig, serial);
+    const std::optional<RelocationTurnRecord> told = TurnRecordToldOf(world, rig, serial);
     if (!told)
         return std::nullopt;
-    const Quatf rigTurn =
-        told->KeptStanding ? rigRotationAfterTilted * rigRotationBefore.Conjugate() : told->Rotation;
+    const Quatf rigTurn = told->NeedsRighting ? rigRotationStoodUp * rigRotationBefore.Conjugate() : told->Rotation;
     return TimedCrossing{ .Crossing = { .BodyRotationBefore = rigRotationBefore,
                                         .MappingRotation = told->Rotation,
                                         .BodyTurn = rigTurn,
-                                        .KeptStanding = told->KeptStanding },
+                                        .NeedsRighting = told->NeedsRighting },
                           .Time = now,
                           .Serial = serial };
 }
@@ -71,7 +69,7 @@ std::optional<TimedCrossing> CrossingBehind(const World& world, const FrameReloc
             relocations != nullptr ? relocations->FindMirrored(view.Rig, serial) : nullptr)
         return TimedCrossingOf(*mirrored, now.TickSeconds);
     return ToldCrossing(world, view.Rig, serial, rigRotationBefore,
-                        RigRotationAfterTilted(world, view.Rig, serial, view.Serial, rigRotationDrawn), now.Seconds());
+                        RigRotationStoodUpBy(world, view.Rig, serial, view.Serial, rigRotationDrawn), now.Seconds());
 }
 } // namespace
 

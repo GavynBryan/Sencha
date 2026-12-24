@@ -30,7 +30,6 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
-#include <utility>
 
 namespace
 {
@@ -66,13 +65,14 @@ namespace
 void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId body)
 {
     const std::uint32_t serial = RelocationSerialOf(world, body);
-    const GravityFrame frameBefore = std::exchange(orbit.Frame, GravityFrameOf(world, body));
+    const GravityFrame frameBefore = orbit.FrameLastFollowed;
+    orbit.FrameLastFollowed = GravityFrameOf(world, body);
     if (body != orbit.Followed)
     {
         orbit.Followed = body;
         orbit.FollowedSerial = serial;
         orbit.LastTurn = {};
-        orbit.FrameBefore = orbit.Frame;
+        orbit.FrameBeforeLastRelocation = orbit.FrameLastFollowed;
         return;
     }
     if (serial == orbit.FollowedSerial)
@@ -85,7 +85,7 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
     orbit.Yaw = after.Yaw;
     orbit.Pitch = after.Pitch;
     orbit.LastTurn = { after.Yaw - before.Yaw, after.Pitch - before.Pitch };
-    orbit.FrameBefore = frameBefore;
+    orbit.FrameBeforeLastRelocation = frameBefore;
     orbit.FollowedSerial = serial;
 }
 
@@ -99,7 +99,7 @@ AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial
 GravityFrame DrawnOrbitFrame(const OrbitCameraState& orbit, const World& world, EntityId body,
                              std::uint32_t drawnSerial)
 {
-    return drawnSerial == orbit.FollowedSerial ? GravityFrameOf(world, body) : orbit.FrameBefore;
+    return drawnSerial == orbit.FollowedSerial ? GravityFrameOf(world, body) : orbit.FrameBeforeLastRelocation;
 }
 
 Transform3f OrbitBoom(const GravityFrame& frame, const Vec3d& pivot, const AimAngles& aim)

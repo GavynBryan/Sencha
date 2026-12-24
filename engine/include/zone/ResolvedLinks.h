@@ -36,7 +36,7 @@ struct ResolvedLink
     std::uint32_t Directions = DockDirectionBoth;
     bool Upright = false;
     bool CarriesLiveLight = false;
-    float MinimumExitRise = WorldLink{}.MinimumExitRise;
+    float ExitRise = ExitRiseOf(WorldLink{});
     LinkGravity Gravity = LinkGravity::Preserved;
     StoragePartitionId PartitionA{};
     StoragePartitionId PartitionB{};

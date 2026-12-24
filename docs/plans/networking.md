@@ -649,7 +649,7 @@ no migration; this list is what each version changed.
 | 20 | An ability can end because something it invoked was refused (`AbilityEndReason::InvokeRefused`). |
 | 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). A record says which components it introduces, and leaves out their runs at the default (section 6.3). |
 | 22 | The owner is told how rough the ground under it is (`SupportState`). |
-| 23 | `RelocationTurns` also says which relocations left the body standing otherwise than the link carried it (`KeptStanding`). |
+| 23 | `RelocationTurns` also says after which relocations what is drawn of the body needs righting (`NeedsRightingBits`). |
 
 ---
 

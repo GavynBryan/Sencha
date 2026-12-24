@@ -16,7 +16,7 @@ struct TurnsInFrame
 {
     Quatf Aim = Quatf::Identity();
     // As the body turned.
-    Quatf Pose = Quatf::Identity();
+    Quatf Body = Quatf::Identity();
 };
 
 struct RelocationFrame
@@ -40,7 +40,7 @@ struct RelocationFrame
     [[nodiscard]] Vec3d MapPosePoint(const Vec3d& point) const { return PoseMapping.TransformPoint(point); }
     // For a direction that belongs to the body, not to the world: its up axis.
     [[nodiscard]] Vec3d MapPoseVector(const Vec3d& vector) const { return PoseMapping.Rotation.RotateVector(vector); }
-    // Turns nothing for a placement.
+    // Of a member of Group. Turns nothing for a placement.
     [[nodiscard]] TurnsInFrame TurnsOf(EntityId member) const;
 };
 

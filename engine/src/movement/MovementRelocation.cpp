@@ -17,7 +17,7 @@ namespace
     void TurnWishDir(void*, World& world, EntityId entity, const RelocationFrame& frame)
     {
         MovementIntent& intent = *world.TryGet<MovementIntent>(entity);
-        intent.WishDir = frame.TurnsOf(entity).Pose.RotateVector(intent.WishDir);
+        intent.WishDir = frame.TurnsOf(entity).Body.RotateVector(intent.WishDir);
     }
 
     void TurnBursts(MotionBursts& bursts, const RelocationFrame& frame)

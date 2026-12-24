@@ -387,9 +387,9 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.AToB = ApertureMapping(a.Frame, b.Frame);
                 resolved.BToA = InverseRigidMapping(resolved.AToB);
                 resolved.Directions = value.Directions;
-                resolved.Upright = KeepsWorldUp(resolved.AToB.Rotation);
+                resolved.Upright = ApertureMappingKeepsWorldUp(a.Frame, b.Frame);
                 resolved.CarriesLiveLight = value.CarriesLiveLight;
-                resolved.MinimumExitRise = value.MinimumExitRise;
+                resolved.ExitRise = ExitRiseOf(value);
                 resolved.Gravity = value.Gravity;
                 resolved.PartitionA = runtime.FindZone(value.ZoneA)->Partition;
                 resolved.PartitionB = runtime.FindZone(value.ZoneB)->Partition;

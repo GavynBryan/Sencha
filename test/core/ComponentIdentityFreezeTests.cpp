@@ -222,8 +222,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move added
-// SupportState's surface friction, which a replay on slippery ground starts from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xDD0EDA1B10416DBDULL;
+// RelocationTurns' bits, by which an owner's view knows which links to come upright from.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x4F2DC4A518DC8FA6ULL;
 
 struct EngineVocabulary
 {

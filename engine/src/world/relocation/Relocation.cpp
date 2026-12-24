@@ -70,7 +70,7 @@ namespace
             && world.HasComponent<GravityFrame>(member);
     }
 
-    // A body whose gravity goes along turns exactly as its stored frame does, which rounding takes off the mapping's.
+    // Storing a frame snaps it, so a body whose gravity goes along turns by the snapped turn and not the mapping's.
     Transform3f PoseMappingOf(const World& world, EntityId root, const Vec3d& rootPosition,
                               const RigidRelocation& relocation)
     {
@@ -83,13 +83,14 @@ namespace
     }
 
     // Nothing measured in a frame turns in it when the frame itself goes along.
-    TurnsInFrame TurnsOf(const World& world, EntityId member, const RigidRelocation& relocation, const Quatf& bodyTurn)
+    TurnsInFrame TurnsInOwnFrame(const World& world, EntityId member, const RigidRelocation& relocation,
+                                 const Quatf& bodyTurn)
     {
         if (TakesGravityAlong(world, member, relocation))
             return {};
         const GravityFrame frame = GravityFrameOf(world, member);
         return { .Aim = TurnInFrame(frame, relocation.AimRotation.value_or(relocation.Mapping.Rotation)),
-                 .Pose = TurnInFrame(frame, bodyTurn) };
+                 .Body = TurnInFrame(frame, bodyTurn) };
     }
 
     // The root comes first.
@@ -99,13 +100,13 @@ namespace
         const Vec3d up = UpOf(world, root);
         std::vector<FrameRelocation> records;
         records.reserve(frame.Group.size());
-        for (const EntityId member : frame.Group)
-            records.push_back(FrameRelocation{ .Entity = member,
+        for (std::size_t index = 0; index < frame.Group.size(); ++index)
+            records.push_back(FrameRelocation{ .Entity = frame.Group[index],
                                                .Root = root,
                                                .Mapping = frame.Mapping,
                                                .PoseMapping = frame.PoseMapping,
-                                               .AimTurnInFrame = frame.TurnsOf(member).Aim,
-                                               .Before = ComposeWorldTransform(world, member),
+                                               .AimTurnInFrame = frame.Turns[index].Aim,
+                                               .Before = ComposeWorldTransform(world, frame.Group[index]),
                                                .Up = up,
                                                .TickFraction = frame.TickFraction });
         return records;
@@ -117,17 +118,16 @@ namespace
         return { .BodyRotationBefore = relocation.Before.Rotation,
                  .MappingRotation = relocation.Mapping.Rotation,
                  .BodyTurn = relocation.PoseMapping.Rotation,
-                 .KeptStanding = WasKeptStandingThroughTiltedLink(relocation),
+                 .NeedsRighting = NeedsRighting(relocation),
                  .BodyShift = relocation.PoseMapping.TransformPoint(position)
                      - relocation.Mapping.TransformPoint(position) };
     }
 
     // What a machine told of the crossing leans the body by.
-    Quatf LeanTurnOf(const FrameRelocation& relocation)
+    Quatf LeanTurnOf(const BodyCrossing& crossing)
     {
-        return WasKeptStandingThroughTiltedLink(relocation)
-            ? LeanAfterCrossing(BodyCrossingOf(relocation), Transform3f::Identity(), PoseLean{}).Turn
-            : Quatf::Identity();
+        return crossing.NeedsRighting ? LeanAfterCrossing(crossing, Transform3f::Identity(), PoseLean{}).Turn
+                                      : Quatf::Identity();
     }
 
     std::uint32_t AdvanceSerial(World& world, EntityId entity, const Quatf& leanTurn)
@@ -148,15 +148,15 @@ namespace
         FrameRelocations& record = EnsureFrameRelocations(world);
         for (FrameRelocation& moved : records)
         {
+            const BodyCrossing crossing = BodyCrossingOf(moved);
             // What is below the root leans with it.
-            const Quatf leanTurn = moved.Entity == moved.Root ? LeanTurnOf(moved) : Quatf::Identity();
+            const Quatf leanTurn = moved.Entity == moved.Root ? LeanTurnOf(crossing) : Quatf::Identity();
             moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity, leanTurn) : 0;
-            if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
-                                                                               : nullptr)
-                RecordRelocationTurn(*turns, moved.Serial,
+            if (std::as_const(world).TryGetIfRegistered<RelocationTurns>(moved.Entity) != nullptr)
+                RecordRelocationTurn(*world.TryGet<RelocationTurns>(moved.Entity), moved.Serial,
                                      { .Rotation = moved.Mapping.Rotation,
                                        .AimTurnInFrame = moved.AimTurnInFrame,
-                                       .KeptStanding = WasKeptStandingThroughTiltedLink(moved) });
+                                       .NeedsRighting = crossing.NeedsRighting });
             record.Record(moved);
         }
     }
@@ -182,7 +182,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     const Transform3f poseMapping = PoseMappingOf(world, root, rootBefore.Position, relocation);
     std::vector<TurnsInFrame> turns(group.size());
     std::ranges::transform(group, turns.begin(), [&](EntityId member) {
-        return TurnsOf(world, member, relocation, poseMapping.Rotation);
+        return TurnsInOwnFrame(world, member, relocation, poseMapping.Rotation);
     });
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
                                  .PoseMapping = poseMapping,
@@ -242,9 +242,9 @@ const MirroredCrossing* FrameRelocations::FindMirrored(EntityId entity, std::uin
     return FindSerialOf(MirroredEntries, entity, serial);
 }
 
-bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation)
+bool NeedsRighting(const FrameRelocation& relocation)
 {
-    return KeptStanding(relocation.Mapping.Rotation, relocation.PoseMapping.Rotation, relocation.Up);
+    return NeedsRighting(relocation.Mapping.Rotation, relocation.PoseMapping.Rotation, relocation.Up);
 }
 
 TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds)
@@ -263,7 +263,7 @@ TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSecon
     return { .Crossing = { .BodyRotationBefore = crossing.RotationBefore,
                            .MappingRotation = (carried * undoBefore).Normalized(),
                            .BodyTurn = (crossing.RotationAfter * undoBefore).Normalized(),
-                           .KeptStanding = !KeepsOwnUp(crossing.LeanTurn) },
+                           .NeedsRighting = !KeepsOwnUp(crossing.LeanTurn) },
              .Time = static_cast<double>(crossing.Tick) * tickSeconds,
              .Serial = crossing.Serial };
 }
@@ -271,6 +271,7 @@ TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSecon
 TurnsInFrame RelocationFrame::TurnsOf(EntityId member) const
 {
     const auto at = static_cast<std::size_t>(std::ranges::find(Group, member) - Group.begin());
+    assert((Turns.empty() || at < Turns.size()) && "only what the relocation moves is turned by it");
     return at < Turns.size() ? Turns[at] : TurnsInFrame{};
 }
 

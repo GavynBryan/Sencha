@@ -306,7 +306,7 @@ inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& map
     RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
                          { .Rotation = mapping.Rotation,
                            .AimTurnInFrame = lookTurn,
-                           .KeptStanding = KeptStanding(mapping.Rotation, local.Value.Rotation * before.Conjugate(), UpOf(frame)) });
+                           .NeedsRighting = NeedsRighting(mapping.Rotation, local.Value.Rotation * before.Conjugate(), UpOf(frame)) });
     RequestTransformHistorySnapForSerial(world, traveller.Pawn);
 }
 

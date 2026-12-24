@@ -127,6 +127,14 @@ WorldLink
     LinkGravity Gravity = LinkGravity::Preserved;
 };
 
+// Whether MinimumExitRise has a use: to someone whose gravity is carried, an exit in a floor is no floor.
+[[nodiscard]] constexpr bool HelpsOutOfAFloor(const WorldLink& link) { return link.Gravity != LinkGravity::Carried; }
+// In metres, zero where the link gives no help.
+[[nodiscard]] constexpr float ExitRiseOf(const WorldLink& link)
+{
+    return HelpsOutOfAFloor(link) ? link.MinimumExitRise : 0.0f;
+}
+
 // One end of a link: the entity's transform is the frame, its forward the front.
 struct SENCHA_COMPONENT("sencha.link_aperture")
        SENCHA_SCHEMA("LinkAperture")

@@ -149,15 +149,15 @@ namespace
         return CentreReachedPlane(other.Sight.Contact) || touchesOtherOnceClear ? other : own;
     }
 
-    // Where the capsule stands up along the up it keeps: at `landing`, or moved to the nearest place beside the exit
-    // with room. One that already stands as the link carried it is moved nowhere.
+    // Where the capsule stands past the exit: at `landing` if it stands as it was carried. One stood up along another
+    // up may reach into something there, so it goes to the nearest place beside the exit with room.
     Vec3d StandingRoomFrom(const CharacterMoverPool* movers, const CapsuleSweep& sweep, const ApertureFrame& exit,
-                           const Vec3d& upCarried, const Vec3d& upThere, const Vec3d& landing,
+                           const Vec3d& upIfCarriedWhole, const Vec3d& upPastTheLink, const Vec3d& landing,
                            const std::optional<StaticCollisionSource>& around)
     {
-        if (SameUp(upCarried, upThere) || movers == nullptr || !around)
+        if (SameUp(upIfCarriedWhole, upPastTheLink) || movers == nullptr || !around)
             return landing;
-        return NearestRoomToStandUp(movers->Physics(), sweep.Entity, sweep.Shape, exit, sweep.Up, landing, *around)
+        return NearestRoomToStandUp(movers->Physics(), sweep.Entity, sweep.Shape, exit, upPastTheLink, landing, *around)
             .value_or(landing);
     }
 
@@ -171,8 +171,9 @@ namespace
 
     // The up it has stays: the body turns about it by the change in the yaw of the look, and moves by where the capsule
     // stood up.
-    RigidRelocation KeepingItsUp(const World& world, EntityId entity, const Vec3d& centre, const Transform3f& mapping,
-                                 const Vec3d& entryNormal, const Vec3d& stoodUp = Vec3d::Zero())
+    RigidRelocation RelocationKeepingUp(const World& world, EntityId entity, const Vec3d& centre,
+                                        const Transform3f& mapping, const Vec3d& entryNormal,
+                                        const Vec3d& stoodUp = Vec3d::Zero())
     {
         const Vec3d up = UpOf(world, entity);
         const Quatf aimRotation = AimRotationThrough(mapping.Rotation, entryNormal, up);
@@ -182,12 +183,13 @@ namespace
         return { .Mapping = mapping, .PoseMapping = pose, .AimRotation = aimRotation };
     }
 
-    // Its up goes through the link with it.
-    RigidRelocation TakingItsUpAlong(const World& world, const ResolvedLink& link, const Transform3f& mapping)
+    RigidRelocation RelocationTakingGravityAlong(const World& world, const ResolvedLink& link,
+                                                 const Transform3f& mapping)
     {
         const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
-        const std::uint64_t tick = relocations != nullptr ? relocations->TicksRunSoFar() : 0;
-        return { .Mapping = mapping, .GravityCarriedBy = GravityFrameCause{ .Name = "link", .Source = link.Link, .Tick = tick } };
+        const std::uint64_t tick = relocations != nullptr ? relocations->CurrentTick() : 0;
+        return { .Mapping = mapping,
+                 .GravityCarriedBy = GravityFrameCause{ .Name = "link", .Source = link.Link, .Tick = tick } };
     }
 
     // Which way the character stands past the link.
@@ -212,14 +214,14 @@ namespace
         const ApertureFrame& entry = *entered.Frame;
         const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
         const Transform3f& mapping = MappingFrom(link, entered.Side);
-        const Vec3d upThere = UpPast(world, link, mapping, sweep);
+        const Vec3d upPastTheLink = UpPast(world, link, mapping, sweep);
         LinkArrival arrival{ .Zone = ExitZone(link, entered.Side) };
         const Vec3d carried = mapping.TransformPoint(sweep.Centre);
         const float ahead = ApertureSignedDistance(exit, carried);
         const Vec3d landing = carried + exit.Normal * std::max(0.0f, ApertureTolerance::ExitSeparation - ahead);
         const std::optional<StaticCollisionSource> around =
             StaticCollisionAt(movers, link.Id, OtherSide(entered.Side));
-        arrival.Centre = StandingRoomFrom(movers, sweep, exit, mapping.Rotation.RotateVector(sweep.Up), upThere,
+        arrival.Centre = StandingRoomFrom(movers, sweep, exit, mapping.Rotation.RotateVector(sweep.Up), upPastTheLink,
                                           landing, around);
         Vec3d stoodUp = arrival.Centre - landing;
 
@@ -231,19 +233,14 @@ namespace
             arrival.StoppedAtSecondAperture = true;
             stoodUp = Vec3d::Zero();
         }
-        if (link.Gravity == LinkGravity::Carried)
-        {
-            arrival.Relocation = TakingItsUpAlong(world, link, mapping);
-        }
-        else
-        {
-            arrival.Relocation = KeepingItsUp(world, sweep.Entity, sweep.Centre, mapping, entry.Normal, stoodUp);
-            arrival.RiseOutOfFloor = ApertureFacesUp(exit, sweep.Up) ? link.MinimumExitRise : 0.0f;
-        }
+        arrival.Relocation = link.Gravity == LinkGravity::Carried
+            ? RelocationTakingGravityAlong(world, link, mapping)
+            : RelocationKeepingUp(world, sweep.Entity, sweep.Centre, mapping, entry.Normal, stoodUp);
+        arrival.RiseOutOfFloor = ApertureFacesUp(exit, sweep.Up) ? link.ExitRise : 0.0f;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
-            || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, upThere, arrival.Centre,
-                                                *around));
+            || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, upPastTheLink,
+                                              arrival.Centre, *around));
         // The centre as it was before standing up, which is drawn after the plane.
         arrival.SweepFraction =
             FractionAtLinkedPlanes(entry, exit, sweep.From, arrival.Centre - stoodUp, crossed.Fraction);
@@ -512,10 +509,11 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
     if (admitted.Refusal != CrossingRefusal::None)
         return false;
 
-    // It keeps its up whatever the link does, as what it rides falls to the World's floor past any link.
+    // Whoever is carried by what they ride keeps their up, whatever the link's Gravity says: the ride falls to the
+    // World's floor past any link.
     const Transform3f& mapping = MappingFrom(*entered.Link, entered.Side);
     const LinkArrival arrival{
-        .Relocation = KeepingItsUp(reader, character, placed->Value.Position, mapping, entered.Frame->Normal),
+        .Relocation = RelocationKeepingUp(reader, character, placed->Value.Position, mapping, entered.Frame->Normal),
         .Zone = ExitZone(*entered.Link, entered.Side),
         .Centre = mapping.TransformPoint(placed->Value.Position),
         .SweepFraction = tickFraction,

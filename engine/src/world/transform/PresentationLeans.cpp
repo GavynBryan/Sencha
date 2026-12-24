@@ -36,12 +36,13 @@ std::span<const FrameRelocation> FirstGroupOf(std::span<const FrameRelocation> r
     return { relocations.begin(), next };
 }
 
-bool AnyKeptStandingThroughTiltedLink(const World& world)
+bool AnyNeedsRighting(const World& world)
 {
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
     return relocations != nullptr
         && (!relocations->Mirrored().empty()
-            || std::ranges::any_of(relocations->All(), WasKeptStandingThroughTiltedLink));
+            || std::ranges::any_of(relocations->All(),
+                                   [](const FrameRelocation& relocation) { return NeedsRighting(relocation); }));
 }
 
 // `body`'s crossing as it was that of a part placed at `partOnBody`.
@@ -113,7 +114,7 @@ void PresentationLeans::WriteLean(World& world, RightedBody& body, const Present
 void PresentationLeans::FollowRelocated(World& world, std::span<const FrameRelocation> group,
                                         const PresentationTime& now, double duration)
 {
-    if (WasKeptStandingThroughTiltedLink(group.front()))
+    if (NeedsRighting(group.front()))
     {
         std::vector<EntityId> members(group.size());
         std::ranges::transform(group, members.begin(), &FrameRelocation::Entity);
@@ -229,7 +230,7 @@ void AdvancePresentationLeans(World& world, const PresentationTime& now, double 
     PresentationLeans* leans = world.TryGetResource<PresentationLeans>();
     if (leans == nullptr)
     {
-        if (!(duration > 0.0) || !AnyKeptStandingThroughTiltedLink(world))
+        if (!(duration > 0.0) || !AnyNeedsRighting(world))
             return;
         leans = &world.AddResource<PresentationLeans>();
     }

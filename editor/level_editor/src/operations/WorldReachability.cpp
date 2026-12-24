@@ -16,7 +16,6 @@
 #include <navigation/NavigationQuery.h>
 #include <math/MinimumRise.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <math/geometry/3d/RigidMapping.h>
 #include <navigation/tooling/NavMeshSnapshot.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
@@ -69,7 +68,7 @@ namespace
         Transform3f FrameB{};
         Vec2d Half{};
         std::uint32_t Directions = DockDirectionBoth;
-        float MinimumExitRise = 0.0f;
+        float ExitRise = 0.0f;
         bool Gated = false;
 
         [[nodiscard]] ZoneId Zone(Side side) const { return side == Side::A ? A : B; }
@@ -121,13 +120,6 @@ namespace
         }
     };
 
-    bool TiltsWorldUp(const AuthoredApertureCookInput& entry, const AuthoredApertureCookInput& exit)
-    {
-        const ApertureFrame in = MakeApertureFrame(entry.Transform, entry.Aperture.HalfExtents);
-        const ApertureFrame out = MakeApertureFrame(exit.Transform, exit.Aperture.HalfExtents);
-        return !KeepsWorldUp(ApertureMapping(in, out).Rotation);
-    }
-
     std::optional<Connection> LinkCrossing(const WorldLink& link, std::span<const AuthoredApertureCookInput> apertures,
                                            const std::set<std::uint64_t>& rejected)
     {
@@ -135,13 +127,17 @@ namespace
         const AuthoredApertureCookInput* b = FindAuthoredAperture(apertures, link.EndpointB.Target);
         if (a == nullptr || b == nullptr || rejected.contains(link.Id.Value))
             return std::nullopt;
-        const bool carriesGravity = link.Gravity == LinkGravity::Carried;
-        if (carriesGravity && TiltsWorldUp(*a, *b))
+        const auto frameOf = [](const AuthoredApertureCookInput& end) {
+            return MakeApertureFrame(end.Transform, end.Aperture.HalfExtents);
+        };
+        const bool standsWalkerOffTheFloor =
+            link.Gravity == LinkGravity::Carried && !ApertureMappingKeepsWorldUp(frameOf(*a), frameOf(*b));
+        if (standsWalkerOffTheFloor)
             return std::nullopt;
         return Connection{ .Link = link.Id, .Name = LinkIdToString(link.Id), .A = link.ZoneA, .B = link.ZoneB,
                            .FrameA = a->Transform, .FrameB = b->Transform, .Half = a->Aperture.HalfExtents,
                            .Directions = link.Directions,
-                           .MinimumExitRise = carriesGravity ? 0.0f : link.MinimumExitRise };
+                           .ExitRise = ExitRiseOf(link) };
     }
 
     std::optional<WorldGraph> BuildGraph(WorldDocument& world, const JsonValue& arguments, EditorOperationOutcome& refusal)
@@ -282,7 +278,7 @@ namespace
                                        Side side, bool possible)
     {
         if (connection.Link.IsValid()
-            && !RiseClearsRim(connection.Facing(side), connection.MinimumExitRise, zone.Navigation->ProfileHeight()))
+            && !RiseClearsRim(connection.Facing(side), connection.ExitRise, zone.Navigation->ProfileHeight()))
             return std::nullopt;
         return NavApertureLanding(zone.Navigation->Navigation, context,
                                   zone.Navigation->Request(Capabilities(zone, possible)), connection.Facing(side));

@@ -40,9 +40,9 @@ struct OrbitCameraState
     EntityId Followed;
     std::uint32_t FollowedSerial = 0;
     AimAngles LastTurn;
-    // The body's gravity frame when it was last followed, and before the last change of serial.
-    GravityFrame Frame;
-    GravityFrame FrameBefore;
+    // The body's gravity frame at the last look, and at the look before its last change of serial.
+    GravityFrame FrameLastFollowed;
+    GravityFrame FrameBeforeLastRelocation;
 };
 
 // Turns the orbit by each relocation `body` made since it last looked, so held

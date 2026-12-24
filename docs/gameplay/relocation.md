@@ -234,8 +234,8 @@ characters, with the yaw change of the look. A character with no look is read as
 looking level along its body (`LookOf`), so a wall turns it as it turns everyone. A
 projectile or a prop has none, and every one of its poses goes through `Mapping`.
 
-Whether a body came out standing otherwise than the mapping carried it is one question, `KeptStanding(mapping,
-bodyTurn, up)` (`RigidMapping.h`): is the up the mapping carries another than the up the body has after its own turn. It is so for
+Whether what is drawn of a body must come upright after a mapping is one question, `NeedsRighting(mapping,
+bodyTurn, up)` (`RigidMapping.h`): is the up the mapping carried it to another than the up its own turn stood it along. It is so for
 an upright traveller through a link that tilts them, and not so for a crate, for a link that keeps their up, or for a traveller
 whose gravity went along. The record, the ring, the lean and the hold on the pitch all go by it.
 
@@ -257,7 +257,7 @@ what turned it (`LastGravityFrameChange`). A world link that carries gravity giv
 - the frame of each member that has one becomes `CarriedGravityFrame(frame, Mapping.Rotation)`, through
   `SetGravityFrame`;
 - the root's body turns exactly as its stored frame did, about where `Mapping` takes its centre. That is
-  `Mapping`'s rotation but for what storing a frame rounds off, up to 0.26 degrees;
+  `Mapping`'s rotation but for what storing a frame rounds off, up to 0.25 degrees;
 - the look and the wish of a member that has a frame are not touched: they are measured in what turned.
   A member without one is turned by `Mapping` as ever;
 - velocities go through `Mapping`, points and poses as above.
@@ -479,13 +479,13 @@ the first such consumer (`docs/particles/runtime.md`, "Jumps").
 A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the
 rotations of the entity's last `kRelocationTurnDepth` (8) relocations,
 keyed by the serial each one advanced to. Each has two: the mapping's own, in the world, and what it turned an
-aim by, in the entity's gravity frame ("Aim" above). Beside them is a bit for each, whether it left the body standing otherwise than
-the mapping carried it (`KeptStanding`). An owner corrected through a crossing it missed has no other way to tell a
+aim by, in the entity's gravity frame ("Aim" above). Beside them is a bit for each, whether what is drawn of the body needs
+righting after it (`NeedsRightingBits`). An owner corrected through a crossing it missed has no other way to tell a
 link that tilted it from one that took its gravity along, once a second crossing hides how the first left it. Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
-turned the world by that entry's own rotation (`TurnAt`, read by the camera's righting, `ViewRighting`). A
+turned the world by that entry's own rotation (`TurnRecordAt`, read by the camera's righting, `ViewRighting`). A
 serial with no entry turned nothing, as a placement does. `AimTurnBetween` composes what turned an
 aim from one serial to a later one, and its conjugate takes an aim back, at any tilt. It answers nothing
 for a serial older than the floor, which an eviction raises, or for one the
@@ -599,7 +599,7 @@ same bits with the setting at zero.
 of this machine alone, reads the frame's `FrameRelocations` once, at the top of
 `FramePhase::Update`, before anything reads a drawn pose. A process that presents nothing, as a
 headless server, does not run it. A record whose `PoseMapping` turns
-otherwise than its `Mapping`, by the root's up (`KeptStanding`, `FrameRelocation::Up`), starts one for each member of
+otherwise than its `Mapping`, by the root's up (`NeedsRighting`, `FrameRelocation::Up`), starts one for each member of
 the group that carries `WorldTransformHistory`. A crate or a bolt goes through whole, so it has
 nothing to come upright from, though its own two mappings differ by the hair that clears the
 exit's plane. An upright link starts nothing, nor does one that takes gravity along, and either crossed mid-ease carries what is left. A

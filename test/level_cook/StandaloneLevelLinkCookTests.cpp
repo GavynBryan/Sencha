@@ -296,7 +296,8 @@ TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkKeepsItsSettingsAndKeepsA
     const ResolvedLink* door = world.GetResource<ResolvedLinks>().Find(kDoor);
     ASSERT_NE(door, nullptr);
     EXPECT_TRUE(door->CarriesLiveLight) << "the cook carried the authored choice";
-    EXPECT_EQ(door->MinimumExitRise, 1.25f);
+    EXPECT_EQ(world.TryGet<WorldLink>(door->Link)->MinimumExitRise, 1.25f);
+    EXPECT_EQ(door->ExitRise, 0.0f) << "which has no use where gravity is carried";
     EXPECT_EQ(door->Gravity, LinkGravity::Carried);
     ASSERT_TRUE(world.IsRegistered<PersistentIdComponent>());
     ASSERT_NE(world.TryGet<PersistentIdComponent>(door->Link), nullptr) << "the cook gave the link an id";

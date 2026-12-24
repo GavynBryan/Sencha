@@ -29,9 +29,9 @@ struct BodyCrossing
     Quatf MappingRotation = Quatf::Identity();
     // What turned the body's rotation in crossing: the mapping's, unless the body was kept standing.
     Quatf BodyTurn = Quatf::Identity();
-    // KeptStanding (math/geometry/3d/RigidMapping.h): only then does what is drawn on the body come upright.
-    // No default, as FrameRelocation::Up.
-    bool KeptStanding;
+    // Whether what is drawn on the body comes upright (NeedsRighting, math/geometry/3d/RigidMapping.h). No default, so
+    // that leaving it out is a compile warning, which the presets make an error.
+    bool NeedsRighting;
     // How far standing up moved the body compared with the mapping alone.
     Vec3d BodyShift = Vec3d::Zero();
 };
@@ -101,7 +101,7 @@ private:
         std::uint32_t Serial = 0;
     };
 
-    [[nodiscard]] static Easing CarriedAlong(const Easing& easing, const TimedCrossing& crossed);
+    [[nodiscard]] static Easing MappedThrough(const Easing& easing, const TimedCrossing& crossed);
     [[nodiscard]] std::span<const Easing> InWaiting() const { return std::span(Waiting).first(WaitingCount); }
     [[nodiscard]] bool Wait(const Easing& easing, std::uint32_t drawnSerial);
     void EaseFromTheLastCrossingPassed(std::uint32_t drawnSerial, const Quatf& placedTurn);

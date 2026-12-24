@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <type_traits>
 
@@ -71,12 +72,13 @@ RelocationTurns
     SENCHA_OWNER_ONLY
     std::uint32_t Count = 0;
 
-    // Bit `n` is set where entry `n` left the body standing otherwise than the link carried it, so its view came
-    // upright. Clear where the link kept its up, or turned its gravity with it.
-    SENCHA_FIELD("kept_standing")
+    // Bit `n` is entry `n`'s RelocationTurnRecord::NeedsRighting.
+    SENCHA_FIELD("needs_righting")
     SENCHA_OWNER_ONLY
-    std::uint32_t KeptStanding = 0;
+    std::uint32_t NeedsRightingBits = 0;
 };
+
+static_assert(kRelocationTurnDepth <= std::numeric_limits<std::uint32_t>::digits, "each entry has a bit of its own");
 
 static_assert(std::is_trivially_copyable_v<RelocationTurns>);
 
@@ -89,7 +91,8 @@ struct RelocationTurnRecord
     Quatf Rotation = Quatf::Identity();
     // What turned an aim: Rotation, or less of its tilt, in the entity's own gravity frame.
     Quatf AimTurnInFrame = Quatf::Identity();
-    bool KeptStanding = false;
+    // NeedsRighting (math/geometry/3d/RigidMapping.h) of the body it carried.
+    bool NeedsRighting = false;
 };
 
 void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurnRecord& turn);
@@ -100,7 +103,7 @@ void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Re
 
 // The relocation that advanced the entity to `serial`, its rotation the identity for a link that only
 // moves. Nothing for a serial a placement made, or one older than the turns kept.
-[[nodiscard]] std::optional<RelocationTurnRecord> TurnAt(const RelocationTurns& turns, std::uint32_t serial);
+[[nodiscard]] std::optional<RelocationTurnRecord> TurnRecordAt(const RelocationTurns& turns, std::uint32_t serial);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <world/relocation/RelocationTurns.sencha.h>
