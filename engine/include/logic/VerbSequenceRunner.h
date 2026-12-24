@@ -1,5 +1,6 @@
 #pragma once
 
+#include <authored/AuthoredEvaluator.h>
 #include <authored/VerbDispatcher.h>
 #include <logic/VerbSequence.h>
 
@@ -50,17 +51,10 @@ public:
     SequenceOutcome Run(const CompiledVerbSequence& sequence, const SequenceRun& run);
 
 private:
-    [[nodiscard]] VerbAnswer Invoke(const CompiledSequenceCommand& command, const SequenceRun& run);
-    [[nodiscard]] bool HoldsCondition(const CompiledSequenceCondition& condition, const SequenceRun& run,
-                                      std::uint32_t depth);
-    [[nodiscard]] bool Read(const CompiledSequenceValue& value, const SequenceRun& run, std::uint32_t depth,
-                            AuthoredValue& out);
-    [[nodiscard]] bool Ask(const AuthoredQueryHandle& query, std::span<const CompiledSequenceValue> arguments,
-                           const SequenceRun& run, std::uint32_t depth, AuthoredValue& answer);
+    [[nodiscard]] VerbAnswer Invoke(const CompiledSequenceCommand& command, const AuthoredReadContext& context,
+                                    const SequenceRun& run);
 
-    std::vector<AuthoredValue> Inputs;
+    AuthoredEvaluator Evaluator;
     // What the commands named, for the run under way: absent until a command answers.
     std::vector<AuthoredValue> Results;
-    // One argument pack per query nesting depth, kept between runs.
-    std::vector<std::vector<AuthoredValue>> QueryArguments;
 };

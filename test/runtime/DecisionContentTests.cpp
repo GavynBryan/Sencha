@@ -97,11 +97,14 @@ TEST(DecisionContent, AnOptionRefusedAStartInANewPlaceEndsOnce)
     DecisionAgentWorld world;
     LetIdleStart(world);
     const GameplayTagId tired = *world.Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.tired");
-    AbilityCondition rested;
+    CompiledAuthoredCondition rested;
+    rested.Kind = AuthoredConditionKind::Entity;
+    rested.Subject = CompiledInputValue(0);
     rested.HasTags = true;
     rested.Tags.AddNone(tired);
     AbilityDefinition act;
     act.Phases.emplace_back();
+    act.Inputs = { AbilityInput{ .Port = AbilityPort::Actor } };
     act.Conditions = { rested };
     act.Activation = { 0 };
     (void)world.Entities.GetResource<AbilityRegistry>().Define(kActAbility, act);

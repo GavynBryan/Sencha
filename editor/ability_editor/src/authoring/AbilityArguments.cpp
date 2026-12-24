@@ -37,12 +37,6 @@ std::string_view SourceName(AbilityArgumentSource source)
     return {};
 }
 
-
-bool Numeric(DataFieldKind kind)
-{
-    return kind == DataFieldKind::Int || kind == DataFieldKind::Float;
-}
-
 // Every local as it can be named, a hit's fields beside it.
 std::vector<std::pair<std::string, JsonValue>> LocalChoices(const JsonValue& data)
 {
@@ -89,9 +83,9 @@ std::string LocalText(const JsonValue& data, const JsonValue& argument)
 
 JsonValue DefaultPort(const DataFieldSchema& field)
 {
-    const DataFieldKind kind = UnwrappedField(field).Kind;
+    const DataFieldKind kind = UnwrapDataField(field).Kind;
     const std::string_view port = kind == DataFieldKind::Vector ? "aim.origin"
-                                : Numeric(kind)                 ? "phase.progress"
+                                : IsNumberKind(kind)            ? "phase.progress"
                                                                 : "actor";
     return JsonValue(JsonValue::Object{ { "port", JsonValue(std::string(port)) } });
 }
@@ -146,15 +140,15 @@ std::vector<AbilityArgumentSource> AbilityArgumentSources(const DataFieldSchema&
     std::vector<AbilityArgumentSource> sources;
     if (!field.Required)
         sources.push_back(AbilityArgumentSource::Unset);
-    const DataFieldKind kind = UnwrappedField(field).Kind;
+    const DataFieldKind kind = UnwrapDataField(field).Kind;
     if (kind != DataFieldKind::Entity)
         sources.push_back(AbilityArgumentSource::Constant);
-    if (kind == DataFieldKind::Entity || kind == DataFieldKind::Vector || kind == DataFieldKind::Bool || Numeric(kind))
+    if (kind == DataFieldKind::Entity || kind == DataFieldKind::Vector || kind == DataFieldKind::Bool || IsNumberKind(kind))
     {
         sources.push_back(AbilityArgumentSource::Port);
         sources.push_back(AbilityArgumentSource::Local);
     }
-    if (Numeric(kind))
+    if (IsNumberKind(kind))
         sources.push_back(AbilityArgumentSource::Parameter);
     return sources;
 }
@@ -244,7 +238,7 @@ std::vector<PropertyNode> AbilityArgumentProperties::Nodes() const
         else if (source == AbilityArgumentSource::Constant)
         {
             PropertyNode constant = TextProperty(valueKey, "Value", AuthoredConstantText(*argument));
-            const DataFieldSchema& shown = UnwrappedField(field);
+            const DataFieldSchema& shown = UnwrapDataField(field);
             if (shown.Kind == DataFieldKind::DataAssetRef)
             {
                 constant.Descriptor.Kind = PropertyKind::Asset;
@@ -357,10 +351,10 @@ std::vector<std::string> AbilityArgumentProperties::Candidates(std::string_view 
     if (!parsed || parsed->Source || contract == nullptr)
         return {};
     const auto field = std::ranges::find(contract->Children, parsed->Name, &DataFieldSchema::Key);
-    if (field == contract->Children.end() || UnwrappedField(*field).Kind != DataFieldKind::DataAssetRef)
+    if (field == contract->Children.end() || UnwrapDataField(*field).Kind != DataFieldKind::DataAssetRef)
         return {};
     std::vector<std::string> paths;
-    for (const ProjectFile& file : Workbench.FilesOf(UnwrappedField(*field).Reference.DataSubtype))
+    for (const ProjectFile& file : Workbench.FilesOf(UnwrapDataField(*field).Reference.DataSubtype))
         paths.push_back(file.AssetPath);
     return paths;
 }

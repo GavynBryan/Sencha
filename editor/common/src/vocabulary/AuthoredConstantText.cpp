@@ -5,14 +5,6 @@
 
 #include <format>
 
-namespace
-{
-bool Numeric(DataFieldKind kind)
-{
-    return kind == DataFieldKind::Int || kind == DataFieldKind::Float;
-}
-} // namespace
-
 std::string AuthoredConstantText(const JsonValue& argument)
 {
     const JsonValue* held = argument.IsObject() ? FindMember(argument, "const") : &argument;
@@ -39,12 +31,13 @@ std::string AuthoredConstantText(const JsonValue& argument)
 
 JsonValue DefaultAuthoredConstant(const DataFieldSchema& field)
 {
-    const DataFieldKind kind = UnwrappedField(field).Kind;
-    if (Numeric(kind))
+    const DataFieldKind kind = UnwrapDataField(field).Kind;
+    if (IsNumberKind(kind))
         return *AuthoredConstantFromText(field, "0");
     if (kind == DataFieldKind::Bool)
         return *AuthoredConstantFromText(field, "false");
     if (kind == DataFieldKind::Vector)
-        return *AuthoredConstantFromText(field, UnwrappedField(field).Editor.Widget == "direction" ? "0, 0, 1" : "0, 0, 0");
-    return *AuthoredConstantFromText(field, "");
+        return *AuthoredConstantFromText(field, UnwrapDataField(field).Editor.Widget == "direction" ? "0, 0, 1" : "0, 0, 0");
+    const std::vector<DataEnumChoice>& choices = UnwrapDataField(field).EnumChoices;
+    return *AuthoredConstantFromText(field, choices.empty() ? std::string_view() : choices.front().Value);
 }

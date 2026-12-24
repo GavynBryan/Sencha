@@ -25,15 +25,6 @@ namespace
     template<typename E>
     using Named = AbilityNamed<E>;
 
-    constexpr std::array<Named<AbilityCompare>, 6> kCompares{ {
-        { "at_least", AbilityCompare::AtLeast },
-        { "at_most", AbilityCompare::AtMost },
-        { "above", AbilityCompare::Above },
-        { "below", AbilityCompare::Below },
-        { "equals", AbilityCompare::Equals },
-        { "not_equals", AbilityCompare::NotEquals },
-    } };
-
     constexpr std::array<Named<AbilityTimeDomain>, 2> kDomains{ {
         { "actor", AbilityTimeDomain::Actor },
         { "simulation", AbilityTimeDomain::Simulation },
@@ -80,7 +71,7 @@ namespace
         { "cue", AbilityOpKind::Cue },
     } };
 
-    constexpr std::array<Named<AbilityConditionKind>, 13> kConditionKinds{ {
+    constexpr std::array<Named<AbilityConditionKind>, 14> kConditionKinds{ {
         { "tags", AbilityConditionKind::Tags },
         { "attribute", AbilityConditionKind::Attribute },
         { "local", AbilityConditionKind::Local },
@@ -94,6 +85,7 @@ namespace
         { "any", AbilityConditionKind::Any },
         { "not", AbilityConditionKind::Not },
         { "target_lost", AbilityConditionKind::TargetLost },
+        { "compare", AbilityConditionKind::Compare },
     } };
 
     std::size_t SlotsOf(AbilityLocalType type)
@@ -130,7 +122,7 @@ namespace
 
         // Fields an element does not know are mistakes worth naming: a misspelled
         // list would otherwise be silently empty.
-        void CheckFields(const JsonValue& object, std::initializer_list<std::string_view> known, std::string_view key,
+        void CheckFields(const JsonValue& object, const std::vector<std::string_view>& known, std::string_view key,
                          const std::string& path)
         {
             if (!object.IsObject())
@@ -357,8 +349,8 @@ namespace
         // A comparison: exactly one of the comparison keys, holding a number or a value.
         void Comparison(const JsonValue& object, AbilityConditionDecl& out, const std::string& path)
         {
-            const Named<AbilityCompare>* chosen = nullptr;
-            for (const Named<AbilityCompare>& compare : kCompares)
+            const AuthoredCompareName* chosen = nullptr;
+            for (const AuthoredCompareName& compare : kAuthoredCompareNames)
             {
                 if (object.Find(compare.Name) == nullptr)
                     continue;
@@ -375,6 +367,130 @@ namespace
             (void)Value(*object.Find(chosen->Name), out.Key, path + "." + std::string(chosen->Name), out.Value);
         }
 
+        // `extra` and the comparison keys, and nothing else.
+        void CheckComparedFields(const JsonValue& body, std::vector<std::string_view> extra, std::string_view key,
+                                 const std::string& path)
+        {
+            for (const AuthoredCompareName& compare : kAuthoredCompareNames)
+                extra.push_back(compare.Name);
+            CheckFields(body, extra, key, path);
+        }
+
+        void ComparedNumber(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            CheckComparedFields(body, {}, out.Key, path);
+            Comparison(body, out, path);
+        }
+
+        void ComparedAttribute(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            CheckComparedFields(body, { "name" }, out.Key, path);
+            out.Name = Text(body, "name", out.Key, path, true);
+            Comparison(body, out, path);
+        }
+
+        void ComparedLocal(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            CheckComparedFields(body, { "of" }, out.Key, path);
+            out.Subject.Source = AbilityValueSource::Local;
+            out.Subject.Local = Text(body, "of", out.Key, path, true);
+            Comparison(body, out, path);
+        }
+
+        void ComparedValue(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            CheckComparedFields(body, { "of" }, out.Key, path);
+            const JsonValue* of = body.Find("of");
+            if (of == nullptr)
+                Error("schema", out.Key, path, "a comparison names the value it compares ('of')");
+            else if (Value(*of, out.Key, path + ".of", out.Subject) && out.Subject.Source == AbilityValueSource::Constant)
+                Error("schema", out.Key, path + ".of", "'of' is a port, a local or a parameter; compare it with a constant");
+            Comparison(body, out, path);
+        }
+
+        void NamedLocal(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            if (!body.IsString() || body.AsString().empty())
+            {
+                Error("schema", out.Key, path,
+                      out.Kind == AbilityConditionKind::Hit ? "a hit condition names a hit local"
+                                                            : "a lost target names the local holding it");
+                return;
+            }
+            out.Subject.Source = AbilityValueSource::Local;
+            out.Subject.Local = body.AsString();
+        }
+
+        void EntityCondition(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            CheckFields(body, { "of", "has", "tags" }, out.Key, path);
+            if (const JsonValue* of = body.Find("of"))
+                (void)Value(*of, out.Key, path + ".of", out.Subject);
+            else
+                Error("schema", out.Key, path, "an entity condition names the entity it checks ('of')");
+            out.Components = Names(body, "has", out.Key, path);
+            if (const JsonValue* tags = body.Find("tags"))
+                out.Tags = TagQuery(*tags, out.Key, path + ".tags");
+        }
+
+        void InputCondition(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            if (!body.IsString() || (body.AsString() != "held" && body.AsString() != "not_held"))
+                Error("schema", out.Key, path, "an input condition is 'held' or 'not_held'");
+            else
+                out.Held = body.AsString() == "held";
+        }
+
+        void QueryCondition(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            CheckComparedFields(body, { "name", "arguments" }, out.Key, path);
+            out.Name = Text(body, "name", out.Key, path, true);
+            out.Arguments = Arguments(body, out.Key, path);
+            const bool compared = std::ranges::any_of(kAuthoredCompareNames, [&](const AuthoredCompareName& compare) {
+                return body.Find(compare.Name) != nullptr;
+            });
+            if (compared)
+                Comparison(body, out, path);
+        }
+
+        void Child(const JsonValue& body, const std::string& path, std::size_t depth, AbilityConditionDecl& out)
+        {
+            AbilityConditionDecl child;
+            if (Condition(body, path, depth, child))
+                out.Children.push_back(std::move(child));
+        }
+
+        void Group(const JsonValue& body, AbilityConditionDecl& out, const std::string& path, std::size_t depth)
+        {
+            if (depth + 1 >= kAbilityConditionDepth)
+                Error("capacity", out.Key, path, std::format("conditions nest at most {} deep", kAbilityConditionDepth));
+            else if (out.Kind == AbilityConditionKind::Not)
+                Child(body, path, depth + 1, out);
+            else if (!body.IsArray() || body.AsArray().empty())
+                Error("schema", out.Key, path, "a list of conditions");
+            else
+                for (std::size_t i = 0; i < body.AsArray().size(); ++i)
+                    Child(body.AsArray()[i], std::format("{}[{}]", path, i), depth + 1, out);
+        }
+
+        const Named<AbilityConditionKind>* ConditionKindOf(const JsonValue& value, std::string_view key,
+                                                           const std::string& path)
+        {
+            const Named<AbilityConditionKind>* kind = nullptr;
+            for (const auto& candidate : kConditionKinds)
+            {
+                if (value.Find(candidate.Name) == nullptr)
+                    continue;
+                if (kind != nullptr)
+                    Error("schema", key, path, "a condition has exactly one kind");
+                kind = &candidate;
+            }
+            if (kind == nullptr)
+                Error("schema", key, path, "a condition names its kind: tags, attribute, local, hit, entity, "
+                                           "phase_ticks, pulse, input, query, compare, target_lost, all, any or not");
+            return kind;
+        }
+
         bool Condition(const JsonValue& value, const std::string& path, std::size_t depth, AbilityConditionDecl& out)
         {
             if (!value.IsObject())
@@ -384,111 +500,29 @@ namespace
             }
             out.Path = path;
             out.Key = Key(value, path);
-            const Named<AbilityConditionKind>* kind = nullptr;
-            for (const auto& candidate : kConditionKinds)
-            {
-                if (value.Find(candidate.Name) == nullptr)
-                    continue;
-                if (kind != nullptr)
-                    Error("schema", out.Key, path, "a condition has exactly one kind");
-                kind = &candidate;
-            }
+            const Named<AbilityConditionKind>* kind = ConditionKindOf(value, out.Key, path);
             if (kind == nullptr)
-            {
-                Error("schema", out.Key, path, "a condition names its kind: tags, attribute, local, hit, entity, "
-                                               "phase_ticks, pulse, input, query, all, any or not");
                 return false;
-            }
             CheckFields(value, { "key", kind->Name }, out.Key, path);
             out.Kind = kind->Value;
             const JsonValue& body = *value.Find(kind->Name);
             const std::string bodyPath = path + "." + std::string(kind->Name);
             switch (out.Kind)
             {
-            case AbilityConditionKind::Tags:
-                out.Tags = ConditionTags(body, out, bodyPath);
-                break;
-            case AbilityConditionKind::Attribute:
-                CheckFields(body, { "name", "at_least", "at_most", "above", "below", "equals", "not_equals" }, out.Key,
-                            bodyPath);
-                out.Name = Text(body, "name", out.Key, bodyPath, true);
-                Comparison(body, out, bodyPath);
-                break;
-            case AbilityConditionKind::Local:
-                CheckFields(body, { "of", "at_least", "at_most", "above", "below", "equals", "not_equals" }, out.Key,
-                            bodyPath);
-                out.Subject.Source = AbilityValueSource::Local;
-                out.Subject.Local = Text(body, "of", out.Key, bodyPath, true);
-                Comparison(body, out, bodyPath);
-                break;
+            case AbilityConditionKind::Tags: out.Tags = ConditionTags(body, out, bodyPath); break;
+            case AbilityConditionKind::Attribute: ComparedAttribute(body, out, bodyPath); break;
+            case AbilityConditionKind::Local: ComparedLocal(body, out, bodyPath); break;
             case AbilityConditionKind::Hit:
-            case AbilityConditionKind::TargetLost:
-                if (!body.IsString() || body.AsString().empty())
-                    Error("schema", out.Key, bodyPath,
-                          out.Kind == AbilityConditionKind::Hit ? "a hit condition names a hit local"
-                                                                : "a lost target names the local holding it");
-                else
-                {
-                    out.Subject.Source = AbilityValueSource::Local;
-                    out.Subject.Local = body.AsString();
-                }
-                break;
-            case AbilityConditionKind::Entity:
-                CheckFields(body, { "of", "has", "tags" }, out.Key, bodyPath);
-                if (const JsonValue* of = body.Find("of"))
-                    (void)Value(*of, out.Key, bodyPath + ".of", out.Subject);
-                else
-                    Error("schema", out.Key, bodyPath, "an entity condition names the entity it checks ('of')");
-                out.Components = Names(body, "has", out.Key, bodyPath);
-                if (const JsonValue* tags = body.Find("tags"))
-                    out.Tags = TagQuery(*tags, out.Key, bodyPath + ".tags");
-                break;
+            case AbilityConditionKind::TargetLost: NamedLocal(body, out, bodyPath); break;
+            case AbilityConditionKind::Entity: EntityCondition(body, out, bodyPath); break;
             case AbilityConditionKind::PhaseTicks:
-            case AbilityConditionKind::Pulse:
-                CheckFields(body, { "at_least", "at_most", "above", "below", "equals", "not_equals" }, out.Key, bodyPath);
-                Comparison(body, out, bodyPath);
-                break;
-            case AbilityConditionKind::Input:
-                if (!body.IsString() || (body.AsString() != "held" && body.AsString() != "not_held"))
-                    Error("schema", out.Key, bodyPath, "an input condition is 'held' or 'not_held'");
-                else
-                    out.Held = body.AsString() == "held";
-                break;
-            case AbilityConditionKind::Query:
-                CheckFields(body, { "name", "arguments" }, out.Key, bodyPath);
-                out.Name = Text(body, "name", out.Key, bodyPath, true);
-                out.Arguments = Arguments(body, out.Key, bodyPath);
-                break;
+            case AbilityConditionKind::Pulse: ComparedNumber(body, out, bodyPath); break;
+            case AbilityConditionKind::Input: InputCondition(body, out, bodyPath); break;
+            case AbilityConditionKind::Query: QueryCondition(body, out, bodyPath); break;
+            case AbilityConditionKind::Compare: ComparedValue(body, out, bodyPath); break;
             case AbilityConditionKind::All:
             case AbilityConditionKind::Any:
-            case AbilityConditionKind::Not:
-            {
-                if (depth + 1 >= kAbilityConditionDepth)
-                {
-                    Error("capacity", out.Key, bodyPath,
-                          std::format("conditions nest at most {} deep", kAbilityConditionDepth));
-                    break;
-                }
-                if (out.Kind == AbilityConditionKind::Not)
-                {
-                    AbilityConditionDecl child;
-                    if (Condition(body, bodyPath, depth + 1, child))
-                        out.Children.push_back(std::move(child));
-                    break;
-                }
-                if (!body.IsArray() || body.AsArray().empty())
-                {
-                    Error("schema", out.Key, bodyPath, "a list of conditions");
-                    break;
-                }
-                for (std::size_t i = 0; i < body.AsArray().size(); ++i)
-                {
-                    AbilityConditionDecl child;
-                    if (Condition(body.AsArray()[i], std::format("{}[{}]", bodyPath, i), depth + 1, child))
-                        out.Children.push_back(std::move(child));
-                }
-                break;
-            }
+            case AbilityConditionKind::Not: Group(body, out, bodyPath, depth); break;
             }
             return true;
         }
@@ -1057,7 +1091,7 @@ namespace
                 {
                     Unique(resources, resource.Key, resource.Path, "cost resources");
                     for (const AbilityArgumentDecl& argument : resource.Arguments)
-                        CheckValue(argument.Value, resource.Key, resource.Path + ".arguments." + argument.Name, nullptr,
+                        CheckGiven(argument.Value, resource.Key, resource.Path + ".arguments." + argument.Name, nullptr,
                                    "an argument");
                 }
             }
@@ -1108,8 +1142,9 @@ namespace
             return std::ranges::any_of(when->Children, matches);
         }
 
-        void CheckValue(const AbilityValueDecl& value, const std::string& key, const std::string& path,
-                        const AbilityOpDecl* op, std::string_view role)
+        // Whether what a value names is there, and of a kind it can be read as.
+        bool CheckReadable(const AbilityValueDecl& value, const std::string& key, const std::string& path,
+                           const AbilityOpDecl* op)
         {
             if (value.Source == AbilityValueSource::Port && value.Port == AbilityPort::Target
                 && (op == nullptr || op->Targets.empty()))
@@ -1119,20 +1154,28 @@ namespace
                        == Declared.Parameters.end())
                 Report.Error("param_unknown", key, path, std::format("no parameter '{}'", value.Parameter));
             if (value.Source != AbilityValueSource::Local)
-                return;
+                return true;
             const AbilityLocalType* type = TypeOf(value.Local);
             if (type == nullptr)
             {
                 Report.Error("local_unknown", key, path, std::format("no local '{}'", value.Local));
-                return;
+                return false;
             }
             if (value.Field != AbilityHitField::None && *type != AbilityLocalType::Hit)
                 Report.Error("local_type", key, path, std::format("'{}' is not a hit, so it has no fields", value.Local));
             if (*type == AbilityLocalType::Entities)
                 Report.Error("local_type", key, path,
                              std::format("'{}' is an entity list, which an op reaches through 'targets'", value.Local));
-            if (op == nullptr)
+            return true;
+        }
+
+        // An op acts on what it is given, so a value that may be missing is guarded by its condition.
+        void CheckGiven(const AbilityValueDecl& value, const std::string& key, const std::string& path,
+                        const AbilityOpDecl* op, std::string_view role)
+        {
+            if (!CheckReadable(value, key, path, op) || op == nullptr || value.Source != AbilityValueSource::Local)
                 return;
+            const AbilityLocalType* type = TypeOf(value.Local);
             if (*type == AbilityLocalType::Hit
                 && (value.Field == AbilityHitField::Point || value.Field == AbilityHitField::Normal
                     || value.Field == AbilityHitField::None))
@@ -1194,6 +1237,21 @@ namespace
                              std::format("'{}' is not a number to compare", condition.Subject.Local));
         }
 
+        void CheckEntitySubject(const AbilityConditionDecl& condition, const AbilityOpDecl* op)
+        {
+            if (condition.Subject.Source == AbilityValueSource::Port)
+                (void)CheckReadable(condition.Subject, condition.Key, condition.Path, op);
+            if (condition.Subject.Source != AbilityValueSource::Local)
+                return;
+            const AbilityLocalType* type = TypeOf(condition.Subject.Local);
+            if (type == nullptr)
+                Report.Error("local_unknown", condition.Key, condition.Path,
+                             std::format("no local '{}'", condition.Subject.Local));
+            else if (!IsEntityFromLocal(condition.Subject, type))
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' does not hold an entity", condition.Subject.Local));
+        }
+
         void CheckCondition(const AbilityConditionDecl& condition, const AbilityOpDecl* op)
         {
             switch (condition.Kind)
@@ -1201,34 +1259,23 @@ namespace
             case AbilityConditionKind::Local:
             case AbilityConditionKind::Hit:
             case AbilityConditionKind::TargetLost: CheckLocalSubject(condition); break;
-            case AbilityConditionKind::Entity:
-                if (condition.Subject.Source == AbilityValueSource::Local)
-                {
-                    const AbilityLocalType* type = TypeOf(condition.Subject.Local);
-                    if (type == nullptr)
-                        Report.Error("local_unknown", condition.Key, condition.Path,
-                                     std::format("no local '{}'", condition.Subject.Local));
-                    else if (!IsEntityFromLocal(condition.Subject, type))
-                        Report.Error("local_type", condition.Key, condition.Path,
-                                     std::format("'{}' does not hold an entity", condition.Subject.Local));
-                }
-                else if (condition.Subject.Source == AbilityValueSource::Port)
-                    CheckValue(condition.Subject, condition.Key, condition.Path, op, "the entity");
-                break;
+            case AbilityConditionKind::Entity: CheckEntitySubject(condition, op); break;
             case AbilityConditionKind::PhaseTicks:
             case AbilityConditionKind::Pulse:
                 if (Phase == nullptr)
                     Report.Error("schema", condition.Key, condition.Path,
                                  "phase ticks and pulses are a phase's; this condition is outside one");
                 break;
+            case AbilityConditionKind::Compare:
+                (void)CheckReadable(condition.Subject, condition.Key, condition.Path, op);
+                break;
             case AbilityConditionKind::Tags: CheckTagParameters(condition); break;
             default:
                 break;
             }
-            if (condition.Value.Source == AbilityValueSource::Local)
-                CheckValue(condition.Value, condition.Key, condition.Path, nullptr, "the comparison");
+            (void)CheckReadable(condition.Value, condition.Key, condition.Path, op);
             for (const AbilityArgumentDecl& argument : condition.Arguments)
-                CheckValue(argument.Value, condition.Key, condition.Path + ".arguments." + argument.Name, op,
+                CheckGiven(argument.Value, condition.Key, condition.Path + ".arguments." + argument.Name, op,
                            "'" + argument.Name + "'");
             for (const AbilityConditionDecl& child : condition.Children)
                 CheckCondition(child, op);
@@ -1250,7 +1297,7 @@ namespace
                                  std::format("'{}' is not an entities local", op.Targets));
             }
             for (const AbilityArgumentDecl& argument : op.Arguments)
-                CheckValue(argument.Value, op.Key, op.Path + ".arguments." + argument.Name, &op,
+                CheckGiven(argument.Value, op.Key, op.Path + ".arguments." + argument.Name, &op,
                            "'" + argument.Name + "'");
             switch (op.Kind)
             {
@@ -1260,7 +1307,7 @@ namespace
                     Report.Error("local_unknown", op.Key, op.Path, std::format("no local '{}'", op.Local));
                 if (op.Kind == AbilityOpKind::Set)
                 {
-                    CheckValue(op.From, op.Key, op.Path + ".from", &op, "the value");
+                    CheckGiven(op.From, op.Key, op.Path + ".from", &op, "the value");
                     const AbilityLocalType* type = TypeOf(op.Local);
                     if (type != nullptr && (*type == AbilityLocalType::Hit || *type == AbilityLocalType::Entities))
                         Report.Error("local_type", op.Key, op.Path,
@@ -1296,7 +1343,7 @@ namespace
                 break;
             case AbilityOpKind::Cue:
                 if (op.At)
-                    CheckValue(*op.At, op.Key, op.Path + ".at", &op, "the cue's place");
+                    CheckGiven(*op.At, op.Key, op.Path + ".at", &op, "the cue's place");
                 break;
             default:
                 break;

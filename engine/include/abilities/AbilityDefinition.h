@@ -3,14 +3,11 @@
 #include <abilities/AbilityCostProviders.h>
 #include <abilities/AbilityDeclaration.h>
 #include <attributes/AttributeId.h>
-#include <authored/AuthoredQueryId.h>
-#include <authored/AuthoredValue.h>
+#include <authored/AuthoredCondition.h>
 #include <authored/VerbBinding.h>
 #include <core/metadata/DataSchema.h>
-#include <ecs/ComponentId.h>
 #include <effects/EffectId.h>
 #include <gameplay_tags/GameplayTagId.h>
-#include <gameplay_tags/GameplayTagQuery.h>
 
 #include <cstdint>
 #include <optional>
@@ -26,37 +23,37 @@ inline constexpr std::uint8_t kAbilityEndPhase = 0xFF;
 inline constexpr std::uint8_t kAbilityNoLocal = 0xFF;
 inline constexpr std::uint8_t kAbilityNoParameter = 0xFF;
 
-struct AbilityValue
+enum class AbilityInputKind : std::uint8_t
 {
-    AbilityValueSource Source = AbilityValueSource::Constant;
-    AuthoredValue Constant;
+    Port,
+    Parameter,
+    // A local, zero or no entity while it is unset.
+    Local,
+    // A local, nothing while it is unset or its hit struck nothing.
+    LocalIfSet,
+    Attribute,
+    // Whether a hit local struck something.
+    Struck,
+    // Whether the entity a local named has ended.
+    TargetLost,
+    // Whether the input that started the activation is held.
+    TriggerHeld,
+};
+
+// One thing an ability's values and conditions read, by its index in
+// AbilityDefinition::Inputs. AbilityInputs answers it for one activation.
+struct AbilityInput
+{
+    AbilityInputKind Kind = AbilityInputKind::Port;
     AbilityPort Port = AbilityPort::Actor;
     std::uint8_t Local = kAbilityNoLocal;
     AbilityHitField Field = AbilityHitField::None;
     std::uint8_t Parameter = kAbilityNoParameter;
+    AttributeId Attribute{};
     // The kind a number is handed on as: what the field it feeds declares.
     DataFieldKind As = DataFieldKind::Float;
-};
 
-struct AbilityCondition
-{
-    std::string Key;
-    AbilityConditionKind Kind = AbilityConditionKind::Tags;
-    GameplayTagQuery Tags;
-    bool HasTags = false;
-    // Tags: indices of tag parameters the actor must carry, and must not.
-    std::vector<std::uint8_t> ParameterAll{};
-    std::vector<std::uint8_t> ParameterNone{};
-    AttributeId Attribute;
-    AbilityCompare Compare = AbilityCompare::AtLeast;
-    AbilityValue Value;
-    AbilityValue Subject;
-    std::vector<ComponentId> Components;
-    bool Held = true;
-    AuthoredQueryHandle Query;
-    // One per argument the query declares, in its order.
-    std::vector<AbilityValue> Arguments;
-    std::vector<std::uint16_t> Children;
+    friend bool operator==(const AbilityInput&, const AbilityInput&) = default;
 };
 
 // Where a query's answer holds each member of a hit, found by name when it resolved.
@@ -75,23 +72,20 @@ struct AbilityOp
     std::uint16_t When = kAbilityNoCondition;
     // Invoke, Lease: the binding, and one value per binding input in its order.
     CompiledVerbBinding Binding;
-    std::vector<AbilityValue> Inputs;
+    std::vector<CompiledAuthoredValue> Inputs;
     std::uint8_t Targets = kAbilityNoLocal;
     // Lease: held until the activation ends, not until its phase does.
     bool ForActivation = false;
-    // Query: one value per declared argument.
-    AuthoredQueryHandle Query;
-    std::vector<AbilityValue> Arguments;
-    // Query: the local written, and where a hit's members are in the answer. Set: the local set.
+    // Query, Set: the local written, from `From`; and where a hit's members are in a query's answer.
     std::uint8_t Local = kAbilityNoLocal;
     AbilityHitLayout HitFields;
-    AbilityValue From;
+    CompiledAuthoredValue From;
     // Commit: a bit per cost group.
     std::uint8_t Groups = 0;
     // Commit, Invoke: a refusal ends the activation.
     bool EndsOnFail = false;
     GameplayTagId Cue;
-    std::optional<AbilityValue> At;
+    std::optional<CompiledAuthoredValue> At;
     // A cue run by a phase's pulse, which the pulse count carries, rather than a
     // discrete one the cue log does.
     bool Pulsed = false;
@@ -128,7 +122,7 @@ struct AbilityCostResource
 {
     std::string Key;
     AbilityCostProviderHandle Provider;
-    std::vector<AbilityValue> Arguments;
+    std::vector<CompiledAuthoredValue> Arguments;
 };
 
 struct AbilityCostGroup
@@ -154,7 +148,8 @@ struct AbilityDefinition
     std::string DisplayName;
     // What a grant inherits; still names, resolved per grant by the binding table.
     std::optional<AbilityBindingDecl> InputDefault;
-    std::vector<AbilityCondition> Conditions;
+    std::vector<AbilityInput> Inputs;
+    std::vector<CompiledAuthoredCondition> Conditions;
     std::vector<std::uint16_t> Activation;
     std::vector<std::uint16_t> Continuation;
     std::vector<std::uint16_t> CancelOn;
