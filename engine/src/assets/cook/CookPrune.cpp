@@ -1,7 +1,7 @@
 #include <assets/cook/CookPrune.h>
 
 #include <assets/cook/CookedCache.h>
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 
 #include <algorithm>
 #include <set>

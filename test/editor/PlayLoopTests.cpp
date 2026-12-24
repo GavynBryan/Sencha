@@ -25,6 +25,7 @@
 #include <zone/WorldPartitionManifest.h>
 #include <render/PointLightComponent.h>
 
+#include "../support/CookedContent.h"
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -284,6 +285,25 @@ TEST_F(PlayLoopTest, AnUpToDateProjectCooksNothing)
     Pump();
     ASSERT_EQ(Launched.size(), 2u) << StoppedMessage();
     EXPECT_EQ(CookedFiles(), cooked) << "every scene was already up to date, so nothing was written";
+}
+
+// Nothing is cooked for it, and the game looks for no file that is not listed.
+TEST_F(PlayLoopTest, AFileAddedByHandIsFoundByTheNextGame)
+{
+    const fs::path sharedRoot = Dir / "shared";
+    fs::create_directories(sharedRoot);
+    Project.ContentRoots.push_back(sharedRoot.string());
+    AuthorScene("levels/range.sscene", 5.0f);
+    Open("levels/range.sscene");
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    Write("materials/brick.smat", R"({"version": 2})");
+    std::ofstream(sharedRoot / "stone.smat") << R"({"version": 2})";
+    ASSERT_TRUE(Play()) << StoppedMessage();
+    Pump();
+    ASSERT_EQ(Launched.size(), 2u) << StoppedMessage();
+    EXPECT_TRUE(MountedByAGame(AssetsDir(), Logging).Contains("asset://materials/brick.smat"));
+    EXPECT_TRUE(MountedByAGame(sharedRoot, Logging).Contains("asset://stone.smat")) << "no scene is cooked into it";
 }
 
 TEST_F(PlayLoopTest, WithAPrefabOpenPlayLaunchesTheLevelLastOpen)

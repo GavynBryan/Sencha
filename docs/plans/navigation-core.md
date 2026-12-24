@@ -201,7 +201,7 @@ in section 4.
   - `areas`: an ordered list of area tag names. Index 0 is implicitly
     `navigation.area.default`. At most 63 entries.
 - The cook finds the project's single `navigation.settings` asset through
-  the asset registry, using `PeekDataAssetSubtype`.
+  the asset registry, by the data type its record states.
   - None: the navigation step emits an `Info` diagnostic and publishes no
     product.
   - More than one: an error.

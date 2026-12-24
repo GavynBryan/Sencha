@@ -1,7 +1,5 @@
 #include "project/MaterialLibrary.h"
 
-#include <core/logging/LoggingProvider.h>
-
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -40,7 +38,6 @@ namespace
         }
 
         std::filesystem::path Base;
-        LoggingProvider Logging;
     };
 }
 
@@ -51,7 +48,7 @@ TEST_F(MaterialLibraryTest, ScansAllRootsIntoOneSortedList)
         MakeRoot("dlc", { "materials/stone/wall.smat" }),
     };
 
-    MaterialLibrary library(Logging);
+    MaterialLibrary library;
     library.Rescan(roots);
 
     const auto& materials = library.Materials();
@@ -71,7 +68,7 @@ TEST_F(MaterialLibraryTest, DuplicateRelativePathsListOnce)
         MakeRoot("b", { "materials/shared.smat" }),
     };
 
-    MaterialLibrary library(Logging);
+    MaterialLibrary library;
     library.Rescan(roots);
     ASSERT_EQ(library.Materials().size(), 1u);
     EXPECT_EQ(library.Materials()[0].Path, "asset://materials/shared.smat");
@@ -81,7 +78,7 @@ TEST_F(MaterialLibraryTest, RescanWithOwnRootsIsStable)
 {
     const std::vector<std::string> roots{ MakeRoot("core", { "materials/a.smat" }) };
 
-    MaterialLibrary library(Logging);
+    MaterialLibrary library;
     library.Rescan(roots);
     ASSERT_EQ(library.Materials().size(), 1u);
 
@@ -99,7 +96,7 @@ TEST_F(MaterialLibraryTest, MissingAndEmptyRootsContributeNothing)
         (Base / "does_not_exist").string(),
     };
 
-    MaterialLibrary library(Logging);
+    MaterialLibrary library;
     library.Rescan(roots);
     EXPECT_TRUE(library.Materials().empty());
 }

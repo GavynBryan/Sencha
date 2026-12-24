@@ -2,6 +2,7 @@
 #include "../support/CookedWorld.h"
 #include "../support/NavigationSettingsFixture.h"
 #include "../support/ReadBytes.h"
+#include "../support/LooseContent.h"
 
 #include <gtest/gtest.h>
 
@@ -17,10 +18,12 @@
 #include "document/commands/MoveEntitiesToZoneCommand.h"
 
 #include <assets/probes/ProbeVolumeFormat.h>
+#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <assets/static_mesh/MeshGeometry.h>
 #include <assets/static_mesh/MeshSerializer.h>
 #include <assets/texture/TextureLoader.h>
+#include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -142,6 +145,13 @@ TEST_F(WorldCookTest, CooksTwoZoneWorldToCookedManifest)
         }
         EXPECT_EQ(manifest.Zones[0].Id, first);
         EXPECT_EQ(manifest.Zones[1].Id, second);
+
+        // What a game finds of it, which looks nowhere but in the content manifest.
+        AssetRegistry game(Logging);
+        ASSERT_EQ(MountContentRoot(ResolveContentRoot(Root), game, BuiltinAssetKindRegistry(), Logging).Error, "");
+        EXPECT_NE(game.FindByPath("asset://worlds/test.swmap"), nullptr);
+        for (const ZoneHeader& zone : manifest.Zones)
+            EXPECT_NE(game.FindByPath(zone.CookedSceneRef.Path), nullptr) << zone.CookedSceneRef.Path;
     }
 }
 

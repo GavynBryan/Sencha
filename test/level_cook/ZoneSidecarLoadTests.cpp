@@ -11,6 +11,7 @@
 
 #include <app/Engine.h>
 #include <app/LoadedLevel.h>
+#include <assets/cook/ContentManifestCook.h>
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
@@ -269,6 +270,8 @@ TEST_F(ZoneSidecarLoadTest, AWorldScenesCollisionWaitsForPhysics)
 TEST_F(ZoneSidecarLoadTest, EveryFailedLoadIsLogged)
 {
     WriteText(".cooked/levels/broken.smap", "not a scene");
+    LoggingProvider logging;
+    ASSERT_TRUE(RefreshContentManifest(Root, logging.GetLogger<ZoneSidecarLoadTest>()));
 
     CapturedLog* log = nullptr;
     std::size_t logged = 0;

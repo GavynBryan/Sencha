@@ -11,6 +11,7 @@
 // docs/assets/pipeline.md.
 
 inline constexpr uint32_t kSanimFormatVersion = 3;
+inline constexpr uint32_t kSanimOldestReadVersion = 1;
 
 // Writes `clip` as a .sanim container. Returns false (and reports via
 // `error`) when the clip fails ValidateAnimationClipData.

@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
-#include <assets/data/DataAssetSubtype.h>
 #include <assets/data/DataDefinitionStaging.h>
 #include <assets/cook/AssetImporter.h>
 #include <assets/hotreload/AssetHotReloader.h>
@@ -160,9 +160,8 @@ TEST(DataDefinitionComposition, AnAbstractDefinitionNeverLoadsAsAValueOrIsListed
 
     const AssetRecord* record = content.Assets.Registry.FindByPath("asset://effects/armor_base.sdata");
     ASSERT_NE(record, nullptr);
-    const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(*record);
-    EXPECT_EQ(peek.Subtype, kEffectDefinitionType);
-    EXPECT_TRUE(peek.Abstract);
+    EXPECT_EQ(record->Data.Subtype, kEffectDefinitionType);
+    EXPECT_TRUE(record->Data.Abstract);
 }
 
 TEST(DataDefinitionComposition, AFragmentAddsToAKeyedListAndDisagreeingFragmentsAreAnError)

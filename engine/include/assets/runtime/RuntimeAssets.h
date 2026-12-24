@@ -78,6 +78,7 @@ struct RuntimeAssets
     using SkinnedMeshReferenceStore =
         AssetReferenceStore<SkinnedMeshHandle, AssetType::SkinnedMesh>;
 
+    LoggingProvider& Logging;
     AssetRegistry Registry;
     std::unique_ptr<TextureCache> Textures;
     MaterialCache Materials;
