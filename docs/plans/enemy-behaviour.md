@@ -301,7 +301,7 @@ Each enemy names in its exits what its gates only implied.
   on to its firing place for up to 2 s more, where it used to stand still.
 - An exit that cuts a tactic short can undo what the tactic was for. The Soldier first left its
   gathering when contact went stale, and never counted as gathered. It now finishes, as the old one
-  did. Cut short, the crowd lost the player in 17 fights of 45 against 10, which may be chance.
+  mostly did. Cut short, the crowd lost the player in 17 fights of 45 against 10, which may be chance.
 - The same start does not always replay the same fight, most likely because background work lands on
   another tick when the machine is busy. So old and new are recorded side by side, in one batch, from
   25 or more starts that differ. Two batches recorded apart showed a loss that was not there.
@@ -312,7 +312,7 @@ Each enemy names in its exits what its gates only implied.
   away as it sees the player may turn to fire at once, where it used to finish its 1.5 s.
 - Found, and older than this: a Soldier was to wait 4 s for its squad, but the count started again
   with each walk to the gathering place, so about one in five waited longer, up to half a minute. The
-  count is now the time in the state, and no wait passes 4.3 s. Side by side over 45 starts, the crowd
+  count is now the time in the state, and none passed 4.3 s in 45 fights. Side by side over 45 starts, the crowd
   lost the player in 10 fights with it and 14 without.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
