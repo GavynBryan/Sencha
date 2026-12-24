@@ -151,7 +151,7 @@ void WarnOfLinkEndsThatTiltWhoFallsIn(const WorldLink& link, const LinkEndFrames
                 .Severity = ContentRiskSeverity::Warning,
                 .Kind = ContentRiskSourceKind::Link,
                 .SourceId = link.Id.Value,
-                .RuleId = std::string(kArrivesTilted),
+                .RuleId = std::string(LinkRule::ArrivesTilted),
                 .Message = std::format("link {} goes both ways and turns gravity with the doorway, and end {} lies in "
                                        "a floor: somebody on that floor falls in and comes out standing on {}. Give "
                                        "the link one direction where that is not wanted",

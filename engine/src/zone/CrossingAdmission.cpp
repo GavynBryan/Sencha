@@ -134,6 +134,19 @@ void RecordStandingZone(World& world, std::span<const EntityId> group, const Cro
     (void)displaced->Record(world, group, entered.ExitZone, *entered.ExitPartition);
 }
 
+RigidRelocation RelocationThrough(const World& world, const ResolvedLink& link, DockSide entered)
+{
+    RigidRelocation relocation{ .Mapping = MappingFrom(link, entered) };
+    if (link.Gravity == LinkGravity::Carried)
+    {
+        const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+        relocation.GravityCarriedBy = GravityFrameCause{ .Name = "link",
+                                                         .Source = link.Link,
+                                                         .Tick = relocations != nullptr ? relocations->CurrentTick() : 0 };
+    }
+    return relocation;
+}
+
 RelocationResult RelocateThroughLink(World& world, EntityId root, const RigidRelocation& relocation,
                                      const CrossingEnd& entered, const CrossingAdmission& admitted)
 {
