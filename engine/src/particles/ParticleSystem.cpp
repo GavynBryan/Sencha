@@ -174,8 +174,7 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
     limits.SpawnRequests = RegisterLimit(console, "particles.max_spawn_requests", defaults.SpawnRequests, 65536.0,
                                          "The most vfx.emit requests one frame admits. Past it, vfx.emit answers "
                                          "QueueFull. Set before startup.");
-    if (!world.HasResource<ParticleRuntime>())
-        world.AddResource<ParticleRuntime>(limits);
+    world.EnsureResource<ParticleRuntime>(limits);
 
     ParticleSystem& system = schedule.Register<ParticleSystem>(effects, &logging.GetLogger<ParticleSystem>(), &console, sources);
     (void)console.RegisterCVar({

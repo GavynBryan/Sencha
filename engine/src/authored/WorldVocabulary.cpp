@@ -15,10 +15,8 @@ VerbRegistry& InstallVerbRegistry(World& world)
 void InstallAuthoredVocabulary(World& world)
 {
     (void)InstallVerbRegistry(world);
-    if (world.TryGetResource<AuthoredQueryRegistry>() == nullptr)
-        world.AddResource<AuthoredQueryRegistry>();
-    if (world.TryGetResource<AuthoredEventRegistry>() == nullptr)
-        world.AddResource<AuthoredEventRegistry>();
+    world.EnsureResource<AuthoredQueryRegistry>();
+    world.EnsureResource<AuthoredEventRegistry>();
 }
 
 AuthoredQueryRegistry* FindAuthoredQueryRegistry(World& world)

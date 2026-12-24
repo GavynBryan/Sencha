@@ -44,8 +44,7 @@ namespace
     {
         GameplayTagRegistry& tagReg = world.GetResource<GameplayTagRegistry>();
         const MovementTags tags = RegisterMovementTags(tagReg);
-        if (!world.HasResource<MovementTags>())
-            world.AddResource<MovementTags>(tags);
+        world.EnsureResource<MovementTags>(tags);
         return world.GetResource<MovementTags>();
     }
 }
@@ -70,9 +69,7 @@ void InstallMovementVocabulary(World& world)
     // air behavior is a difference in resolved coefficients, not in archetype; swim
     // moves in every direction. A game adds its own modes through the same registry.
     GameplayTagRegistry& tagRegistry = world.GetResource<GameplayTagRegistry>();
-    LocomotionModeRegistry& modes = world.HasResource<LocomotionModeRegistry>()
-        ? world.GetResource<LocomotionModeRegistry>()
-        : world.AddResource<LocomotionModeRegistry>(tagRegistry);
+    LocomotionModeRegistry& modes = world.EnsureResource<LocomotionModeRegistry>(tagRegistry);
     if (!modes.FreeMode().IsValid())
         (void)modes.RegisterFree();
     if (!modes.SwimMode().IsValid())
@@ -106,8 +103,7 @@ void RegisterDefaultMovementAbilities(World& world)
     MovementDefs defs;
     defs.MoveSpeed = attrReg.RegisterAttribute("MoveSpeed", 0.0f, 100.0f, kDefaultMoveSpeed);
 
-    if (!world.HasResource<MovementDefs>())
-        world.AddResource<MovementDefs>(defs);
+    world.EnsureResource<MovementDefs>(defs);
 }
 
 void RegisterMovement(World& world)

@@ -138,7 +138,7 @@ std::span<const AttributeCrossing> SettleAttributes(World& world, const StorageP
         return existing != nullptr ? std::span<const AttributeCrossing>(existing->Crossings) : std::span<const AttributeCrossing>{};
     }
 
-    AttributeWatch& watch = existing != nullptr ? *existing : world.AddResource<AttributeWatch>();
+    AttributeWatch& watch = world.EnsureResource<AttributeWatch>();
     watch.Crossings.clear();
     CompareWatched(world, partitions, *registry, watch);
     Forget(world, partitions, watch);

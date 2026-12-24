@@ -112,8 +112,7 @@ void ResponseMemory::Clear()
 
 ResponseMemory& ResponseMemoryOf(World& world)
 {
-    ResponseMemory* memory = world.TryGetResource<ResponseMemory>();
-    return memory != nullptr ? *memory : world.AddResource<ResponseMemory>();
+    return world.EnsureResource<ResponseMemory>();
 }
 
 SavedResponseMemory SaveResponseMemory(const World& world, EntityId entity, std::uint64_t keyHash)

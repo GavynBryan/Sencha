@@ -6,8 +6,7 @@
 
 LogicGraphProgress& LogicGraphProgressOf(World& world)
 {
-    LogicGraphProgress* progress = world.TryGetResource<LogicGraphProgress>();
-    return progress != nullptr ? *progress : world.AddResource<LogicGraphProgress>();
+    return world.EnsureResource<LogicGraphProgress>();
 }
 
 std::optional<JsonValue> SavedLogicGraphProgress(const World& world, EntityId entity)

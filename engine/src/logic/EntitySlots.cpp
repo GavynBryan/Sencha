@@ -62,8 +62,7 @@ void EntitySlotStore::CollectHolders(EntityId entity, PersistentEntityId identit
 
 EntitySlotStore& EntitySlotStoreOf(World& world)
 {
-    EntitySlotStore* store = world.TryGetResource<EntitySlotStore>();
-    return store != nullptr ? *store : world.AddResource<EntitySlotStore>();
+    return world.EnsureResource<EntitySlotStore>();
 }
 
 void ComponentTraits<EntitySlots>::OnAdd(EntitySlots& slots, World& world, EntityId holder)

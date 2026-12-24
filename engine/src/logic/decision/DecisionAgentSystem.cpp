@@ -874,8 +874,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
         return;
     const auto started = std::chrono::steady_clock::now();
     const float elapsed = static_cast<float>(ctx.Time.DeltaSeconds);
-    if (!world.HasResource<VisitedPlaces>())
-        world.AddResource<VisitedPlaces>();
+    world.EnsureResource<VisitedPlaces>();
     world.GetResource<VisitedPlaces>().Advance(elapsed);
     state.WeighedThisTick = 0;
     state.Drawing = settings.Drawing;

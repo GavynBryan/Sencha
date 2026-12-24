@@ -807,7 +807,7 @@ void SeedOccupancy(World& world, const ZoneStateStore& store, ZoneStateScope sco
     if (pairs.empty())
         return;
     SensorOverlaps& overlaps =
-        world.HasResource<SensorOverlaps>() ? world.GetResource<SensorOverlaps>() : world.AddResource<SensorOverlaps>();
+        world.EnsureResource<SensorOverlaps>();
     overlaps.ForgetAwaitedIf([&](const SensorSeed& seed) {
         return std::ranges::any_of(pairs, [&](const SensorSeed& pair) { return pair.Sensor == seed.Sensor; });
     });

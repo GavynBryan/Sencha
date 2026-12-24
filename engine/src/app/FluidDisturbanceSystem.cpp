@@ -160,8 +160,7 @@ void FluidDisturbanceSystem::Disturb(World& world, const MovingThing& moving, st
         const std::optional<FluidSample> fluid = FluidAt(world, PhysicsQueries(*Physics), level, made->Point);
         if (!fluid)
             continue;
-        if (!world.HasResource<FluidImpulses>())
-            world.AddResource<FluidImpulses>();
+        world.EnsureResource<FluidImpulses>();
         world.GetResource<FluidImpulses>().Add({ .Centre = made->Point,
                                                  .Radius = moving.Motion.Radius,
                                                  .Strength = made->Strength,

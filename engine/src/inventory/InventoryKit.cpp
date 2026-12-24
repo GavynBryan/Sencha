@@ -18,8 +18,7 @@ void RegisterInventoryComponents(ComponentRegistrar& registrar)
 
 void InstallInventoryVocabulary(World& world)
 {
-    if (!world.HasResource<ItemRegistry>())
-        world.AddResource<ItemRegistry>();
+    world.EnsureResource<ItemRegistry>();
     DeclareItemCostProvider(world);
 }
 

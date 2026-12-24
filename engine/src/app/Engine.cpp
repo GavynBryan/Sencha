@@ -859,9 +859,7 @@ void Engine::PublishSimulationAuthority()
     if (RuntimeWorldState == nullptr)
         return;
     ::World& entities = RuntimeWorldState->Entities();
-    SimulationAuthority& fact = entities.HasResource<SimulationAuthority>()
-        ? entities.GetResource<SimulationAuthority>()
-        : entities.AddResource<SimulationAuthority>();
+    SimulationAuthority& fact = entities.EnsureResource<SimulationAuthority>();
     fact.Authoritative = NetState == nullptr || NetState->Role() != NetSessionRole::Client;
     fact.TickOffset = !fact.Authoritative && NetClockState.HasEstimate() ? NetClockState.Offset() : 0;
 
@@ -1418,8 +1416,7 @@ int Engine::Run(Game& game)
         RegisterAuthoredEventCVars();
         // Authoritative until a session says otherwise, which is the answer
         // for every process a session never touches.
-        if (!entities.HasResource<SimulationAuthority>())
-            entities.AddResource<SimulationAuthority>();
+        entities.EnsureResource<SimulationAuthority>();
     }
 
     // The content stack, before the game exists as far as content is concerned:

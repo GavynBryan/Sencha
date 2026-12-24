@@ -30,8 +30,7 @@ void ComponentTraits<LogicGraph>::OnRemove(const LogicGraph& graph, World& world
 
 LogicGraphPlacements& LogicGraphPlacementsOf(World& world)
 {
-    LogicGraphPlacements* placements = world.TryGetResource<LogicGraphPlacements>();
-    return placements != nullptr ? *placements : world.AddResource<LogicGraphPlacements>();
+    return world.EnsureResource<LogicGraphPlacements>();
 }
 
 std::span<const AuthoredParameterValue> LogicGraphSettingsOf(const World& world, const LogicGraph& graph)

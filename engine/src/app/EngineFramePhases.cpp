@@ -913,8 +913,7 @@ void Engine::RegisterSimulationFramePhases()
             displaced->ReportRefusals(displacedLog);
         if (RecentLinkExits* exits = entities.TryGetResource<RecentLinkExits>())
             exits->ReportRefusals(exitsLog);
-        FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
-                                                                          : entities.AddResource<FocusPartitions>();
+        FocusPartitions& focus = entities.EnsureResource<FocusPartitions>();
         if (hunted != nullptr)
             hunted->FocusPartitions(runtimeWorld, focus.Partitions);
         else

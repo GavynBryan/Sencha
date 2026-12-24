@@ -73,8 +73,7 @@ std::vector<std::string> DeclareEffectGrants(World& world, EffectId effect,
         else
             refused.push_back(std::format("grant '{}' {}", grant.Key, AbilityGrantEntryRefusalText(refusal)));
     }
-    AbilityEffectGrants& table = world.HasResource<AbilityEffectGrants>() ? world.GetResource<AbilityEffectGrants>()
-                                                                          : world.AddResource<AbilityEffectGrants>();
+    AbilityEffectGrants& table = world.EnsureResource<AbilityEffectGrants>();
     table.Set(effect, std::move(granted));
     return refused;
 }
@@ -147,7 +146,6 @@ namespace
 
 void InstallAbilityGrantAdmission(World& world)
 {
-    if (!world.HasResource<AbilityGrantReservations>())
-        world.AddResource<AbilityGrantReservations>();
+    world.EnsureResource<AbilityGrantReservations>();
     world.SetResource(EffectApplicationAdmission{ .Admit = &AdmitGrantingEffect, .Applied = &ReserveEffectGrants });
 }

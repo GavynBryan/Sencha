@@ -451,8 +451,7 @@ void TransformPropagationSystem::Propagate(
         return;
     }
 
-    if (!Target.HasResource<PropagationOrderCache>())
-        Target.AddResource<PropagationOrderCache>();
+    Target.EnsureResource<PropagationOrderCache>();
 
     PropagationOrderCache& cache = Target.GetResource<PropagationOrderCache>();
 

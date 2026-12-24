@@ -52,8 +52,7 @@ namespace
 
     FrameRelocations& EnsureFrameRelocations(World& world)
     {
-        FrameRelocations* record = world.TryGetResource<FrameRelocations>();
-        return record != nullptr ? *record : world.AddResource<FrameRelocations>();
+        return world.EnsureResource<FrameRelocations>();
     }
 
     template <typename Record>

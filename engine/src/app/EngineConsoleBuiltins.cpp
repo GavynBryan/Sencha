@@ -655,9 +655,7 @@ namespace EngineConsoleBuiltins
                 .Min = 0.01,
                 .Max = 10.0,
                 .OnChange = [world](const CVarChangeContext& ctx) {
-                    LookSensitivity& sensitivity = world->HasResource<LookSensitivity>()
-                        ? world->GetResource<LookSensitivity>()
-                        : world->AddResource<LookSensitivity>();
+                    LookSensitivity& sensitivity = world->EnsureResource<LookSensitivity>();
                     sensitivity.Scale = static_cast<float>(std::get<double>(ctx.NewValue));
                 },
             });
