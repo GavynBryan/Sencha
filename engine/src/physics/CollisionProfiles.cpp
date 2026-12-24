@@ -8,7 +8,11 @@
 
 CollisionProfiles::CollisionProfiles()
     : Channels{ "World", "Prop", "Character", "Shot", "Sight", {}, {}, {} }
-    , Entries{ { "World", kWorldCollision }, { "Prop", kPropCollision }, { "Character", kCharacterCollision } }
+    , Entries{ { "World", kWorldCollision },
+               { "Prop", kPropCollision },
+               { "Character", kCharacterCollision },
+               { "Shot", kShotQuery },
+               { "Sight", kSightQuery } }
 {
 }
 

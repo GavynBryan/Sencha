@@ -98,6 +98,19 @@ AuthoredQueryStatus EvaluateReady(const Readiness& readiness, std::span<const Au
     return AuthoredQueryStatus::Value;
 }
 
+AuthoredQueryStatus EvaluateLevel(const Readiness&, std::span<const AuthoredValue>, AuthoredValue& result)
+{
+    result = AuthoredValue::Int(3);
+    return AuthoredQueryStatus::Value;
+}
+
+AuthoredQueryStatus EvaluateIsZero(const Readiness&, std::span<const AuthoredValue> arguments, AuthoredValue& result)
+{
+    double number = 0.0;
+    result = AuthoredValue::Bool(arguments[0].TryGetFloat(number) && number == 0.0);
+    return AuthoredQueryStatus::Value;
+}
+
 // A hit answered with its members out of the usual order and one more among them.
 AuthoredQueryStatus EvaluateProbe(const Readiness&, std::span<const AuthoredValue>, AuthoredValue& result)
 {
@@ -190,6 +203,15 @@ protected:
             ready.Name = "test.ready";
             ready.Result.Kind = DataFieldKind::Bool;
             (void)queries.Declare(std::move(ready));
+            AuthoredQueryDefinition level;
+            level.Name = "test.level";
+            level.Result.Kind = DataFieldKind::Int;
+            (void)queries.Declare(std::move(level));
+            AuthoredQueryDefinition isZero;
+            isZero.Name = "test.is_zero";
+            isZero.Arguments.Children.push_back(MakeDataField(DataFieldKind::Float, "number", "Number"));
+            isZero.Result.Kind = DataFieldKind::Bool;
+            (void)queries.Declare(std::move(isZero));
             AuthoredQueryDefinition probe;
             probe.Name = "test.probe";
             probe.Result.Kind = DataFieldKind::Record;
@@ -218,6 +240,8 @@ protected:
         Generated.push_back(BindAuthoredApi(Verbs.get(), nullptr, Effects));
         Generated.push_back(BindAuthoredApi(Verbs.get(), nullptr, AbilityVerbs));
         QueryTokens.push_back(Queries->Bind<&EvaluateReady>(Queries->Registry().Find("test.ready"), std::as_const(Ready)));
+        QueryTokens.push_back(Queries->Bind<&EvaluateLevel>(Queries->Registry().Find("test.level"), std::as_const(Ready)));
+        QueryTokens.push_back(Queries->Bind<&EvaluateIsZero>(Queries->Registry().Find("test.is_zero"), std::as_const(Ready)));
         QueryTokens.push_back(Queries->Bind<&EvaluateProbe>(Queries->Registry().Find("test.probe"), std::as_const(Ready)));
         Generated.push_back(BindAuthoredApi(nullptr, Queries.get(), Traces));
         Host = AbilityHost{ .Verbs = Verbs.get(), .Queries = Queries.get() };
@@ -995,6 +1019,46 @@ TEST_F(AbilityRuntime, AStartCostReadsTheGrantsParameterAtAdmission)
     EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
 }
 
+TEST_F(AbilityRuntime, ACostWithAnArgumentThatHasNoValueIsNotPaid)
+{
+    DeclareCounters();
+    const AbilityId sip = Define("asset://abilities/early_sip.sdata", R"({
+        "locals": [ { "key": "l_doses", "type": "int" } ],
+        "costs": [ { "key": "g_start", "when": "start",
+                     "resources": [ { "key": "r_dose", "provider": "test.counter",
+                                      "arguments": { "holder": { "port": "actor" }, "count": { "local": "l_doses" } } } ] } ],
+        "phases": [ { "key": "p_sip", "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    const EntityId actor = Actor();
+    Grant(actor, sip);
+    Entities.GetResource<Counters>().Held[actor] = 5;
+    Entities.GetResource<AbilityRequestQueue>().Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = sip });
+    Step();
+    EXPECT_EQ(Entities.GetResource<Counters>().Checks, 0u) << "the provider is not asked about a missing number";
+    ASSERT_FALSE(Traced(AbilityTraceEvent::Refused).empty());
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
+}
+
+TEST_F(AbilityRuntime, AnActivationReadsItsActorsTimeScaleAndNoPhaseYet)
+{
+    for (const char* port : { "time.scale", "phase.ticks", "phase.progress", "pulse" })
+    {
+        SCOPED_TRACE(port);
+        Marks.Values.clear();
+        const AbilityId gated = Define(std::string("asset://abilities/") + port + ".sdata",
+                                       std::string(R"({
+            "activation": [ { "key": "c_gate", "not": { "key": "c_low", "compare": { "of": { "port": ")")
+                                           + port + R"(" }, "below": 0.5 } } } ],
+            "phases": [ { "key": "p_fire",
+                "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } } ],
+                "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+        const EntityId actor = Actor();
+        Grant(actor, gated);
+        Entities.GetResource<AbilityRequestQueue>().Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = gated });
+        Step();
+        EXPECT_EQ(Marks.Values.size(), 1u) << "it was read as zero";
+    }
+}
+
 namespace
 {
 bool TranslateQuiver(const World&, const AbilityCostRow& row, std::vector<AuthoredValue>& arguments)
@@ -1089,6 +1153,37 @@ TEST_F(AbilityRuntime, ASpendThroughATranslatingProviderFailsItsGroup)
     Step();
     EXPECT_EQ(LiveRecord(actor, sling), nullptr);
     EXPECT_EQ(Entities.GetResource<Counters>().Held[actor], 5);
+    ASSERT_FALSE(Traced(AbilityTraceEvent::Refused).empty());
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
+}
+
+TEST_F(AbilityRuntime, ATranslatedCostWithAnArgumentThatHasNoValueIsNotPaid)
+{
+    DeclareCounters();
+    int translated = 0;
+    {
+        static int* asked = nullptr;
+        asked = &translated;
+        AbilityCostProviderDefinition quiver = Quiver("test.quiver", "test.counter");
+        quiver.Translate = [](const World& world, const AbilityCostRow& row, std::vector<AuthoredValue>& arguments) {
+            ++*asked;
+            return TranslateQuiver(world, row, arguments);
+        };
+        AbilityCostProviderRegistrationScope scope(Entities.GetResource<AbilityCostProviderCatalog>(), "test.quiver");
+        ASSERT_TRUE(scope.Declare(std::move(quiver)));
+        ASSERT_TRUE(scope.Commit());
+    }
+    const AbilityId draw = Define("asset://abilities/early_draw.sdata", R"({
+        "locals": [ { "key": "l_bearer", "type": "entity" } ],
+        "costs": [ { "key": "g_start", "when": "start",
+                     "resources": [ { "key": "r_draw", "provider": "test.quiver",
+                                      "arguments": { "bearer": { "local": "l_bearer" } } } ] } ],
+        "phases": [ { "key": "p_draw", "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    const EntityId actor = Actor();
+    Grant(actor, draw);
+    Entities.GetResource<AbilityRequestQueue>().Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = draw });
+    Step();
+    EXPECT_EQ(translated, 0);
     ASSERT_FALSE(Traced(AbilityTraceEvent::Refused).empty());
     EXPECT_EQ(Traced(AbilityTraceEvent::Refused).back().Refusal, AbilityRefusal::CostFailed);
 }
@@ -1220,6 +1315,74 @@ TEST_F(AbilityRuntime, AModuleQueryGatesAnAbilityAndAModuleLeaseIsHeldAndRelease
     EXPECT_EQ(Held.Calls[2].second, Held.Calls[1].second) << "the newest hold is let go first";
     EXPECT_EQ(Held.Calls[3].second, Held.Calls[0].second);
     EXPECT_NE(Held.Calls[0].second, Held.Calls[1].second) << "each op holds under its own key";
+}
+
+TEST_F(AbilityRuntime, AConditionComparesAnyValueWithAnother)
+{
+    // Each gates an ability granted with power 14, on a trigger press, with no hit yet.
+    const std::pair<const char*, bool> rows[] = {
+        { R"("compare": { "of": { "param": "power" }, "at_least": 14 })", true },
+        { R"("compare": { "of": { "param": "power" }, "above": { "param": "floor" } })", true },
+        { R"("compare": { "of": { "param": "floor" }, "above": { "param": "power" } })", false },
+        { R"("compare": { "of": { "param": "mode" }, "equals": { "tag": "Mode.Alt" } })", true },
+        { R"("compare": { "of": { "param": "mode" }, "not_equals": { "tag": "Mode.Alt" } })", false },
+        { R"("compare": { "of": { "port": "actor" }, "equals": { "port": "instigator" } })", true },
+        { R"("query": { "name": "test.level", "at_least": 3 })", true },
+        { R"("query": { "name": "test.level", "above": { "param": "power" } })", false },
+        { R"("not": { "key": "c_in", "query": { "name": "test.level", "above": { "param": "power" } } })", true },
+    };
+    for (const auto& [condition, passes] : rows)
+    {
+        SCOPED_TRACE(condition);
+        const AbilityId gated = Define("asset://abilities/compared.sdata", std::string(R"({
+            "input_default": { "action": "Input.PrimaryFire" },
+            "parameters": [ { "key": "power", "default": 5 }, { "key": "floor", "default": 10 }, { "key": "mode", "type": "tag" } ],
+            "activation": [ { "key": "c_gate", )") + condition + R"( } ],
+            "phases": [ { "key": "p_fire",
+                "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } } ],
+                "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+        const EntityId actor = Actor();
+        (void)GrantAbility(Entities, actor, gated, AbilityGrantKind::Authored,
+                           Entities.GetResource<AbilityGrantEntries>().Intern(
+                               { .Key = "g", .Ability = gated, .Override = {},
+                                 .Parameters = { { "power", 14.0 }, { .Key = "mode", .Text = "Mode.Alt" } } }));
+        Marks.Values.clear();
+        Step({ Press(kFire), Release(kFire) });
+        EXPECT_EQ(Marks.Values.size(), passes ? 1u : 0u);
+        Entities.DestroyEntity(actor);
+    }
+}
+
+TEST_F(AbilityRuntime, ALocalIsNoNumberBeforeItsActivationStarts)
+{
+    const AbilityId gated = Define("asset://abilities/early.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_count", "type": "int" } ],
+        "activation": [ { "key": "c_gate", "not": { "key": "c_zero",
+            "query": { "name": "test.is_zero", "arguments": { "number": { "local": "l_count" } } } } } ],
+        "phases": [ { "key": "p_fire",
+            "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    Grant(Actor(), gated);
+
+    Step({ Press(kFire), Release(kFire) });
+
+    EXPECT_EQ(Marks.Values.size(), 1u) << "it was asked about as zero";
+}
+
+TEST_F(AbilityRuntime, AComparisonThatCouldNeverHoldIsRefusedWhenItResolves)
+{
+    for (const char* condition : { R"("compare": { "of": { "port": "actor" }, "above": { "port": "target" } })",
+                                   R"("compare": { "of": { "port": "actor" }, "equals": 3 })",
+                                   R"("compare": { "of": 3, "equals": 3 })", R"("compare": { "equals": 3 })",
+                                   R"("query": { "name": "test.level" })", R"("query": { "name": "test.ready", "above": 0 })" })
+    {
+        SCOPED_TRACE(condition);
+        EXPECT_FALSE(TryDefine("asset://abilities/refused.sdata", std::string(R"({
+            "input_default": { "action": "Input.PrimaryFire" },
+            "activation": [ { "key": "c_gate", )") + condition + R"( } ],
+            "phases": [ { "key": "p_fire", "then": [ { "key": "t_end", "to": "end" } ] } ] })"));
+    }
 }
 
 TEST_F(AbilityRuntime, AHoldForTheActivationOutlivesItsPhase)
@@ -2129,6 +2292,27 @@ TEST_F(AbilityRuntime, ASourceHandedToAnOperationNeedsAGuard)
                                            MakeAbilityResolveEnvironment(Entities), definition, diagnostics));
     EXPECT_TRUE(std::ranges::any_of(diagnostics, [](const AbilityDiagnostic& d) { return d.Code == "unguarded_recipient"; }))
         << Describe(diagnostics);
+}
+
+TEST_F(AbilityRuntime, TheTargetIsComparedOnlyInAnOperationThatVisitsTargets)
+{
+    const auto declares = [](std::string_view activation, std::string_view when) {
+        const std::optional<JsonValue> data = JsonParse(std::format(R"({{
+            "locals": [ {{ "key": "l_near", "type": "entities" }} ],
+            "activation": [ {} ],
+            "phases": [ {{ "key": "p_go",
+                "enter": [ {{ "key": "o_mark", "op": "invoke", "verb": "test.mark", "targets": "l_near" {} }} ],
+                "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})", activation, when));
+        AbilityDeclaration declaration;
+        std::vector<AssetRef> dependencies;
+        std::vector<AbilityDiagnostic> diagnostics;
+        EXPECT_TRUE(data.has_value());
+        return data && CompileAbilityDeclaration(*data, declaration, dependencies, diagnostics);
+    };
+    EXPECT_TRUE(declares("", R"(, "when": { "key": "w", "compare": { "of": { "port": "target" }, "not_equals": { "port": "actor" } } })"));
+    EXPECT_TRUE(declares("", R"(, "when": { "key": "w", "compare": { "of": { "port": "actor" }, "not_equals": { "port": "target" } } })"));
+    EXPECT_FALSE(declares(R"({ "key": "c", "compare": { "of": { "port": "actor" }, "equals": { "port": "target" } } })", ""));
+    EXPECT_FALSE(declares(R"({ "key": "c", "compare": { "of": { "port": "target" }, "equals": { "port": "actor" } } })", ""));
 }
 
 TEST_F(AbilityRuntime, AStaleTargetSkipsClosed)

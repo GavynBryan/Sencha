@@ -13,6 +13,7 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
+#include <physics/BodyParts.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsContacts.h>
@@ -157,6 +158,15 @@ public:
     // seconds, at the velocity that covers it. Any other body is set there.
     void MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt);
 
+    // A kinematic body for queries to strike, that the step does not collide, that senses nothing and wakes nothing.
+    // Characters stop at it only if its channels meet theirs, and a query that leaves characters out leaves it out.
+    // Refused, with an assert, for parts FaultOf finds fault with.
+    [[nodiscard]] PhysicsBodyId AddBodyOfParts(const BodyOfPartsDesc& desc);
+    // The body and every part of it, at once, for the queries from here on. `places` has one for each part, in the
+    // body's space and in the order it was made from; a scale scales the part.
+    void PlaceBodyOfParts(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation,
+                          std::span<const Transform3f> places);
+
     [[nodiscard]] Vec3d GetLinearVelocity(PhysicsBodyId id) const;
     void SetLinearVelocity(PhysicsBodyId id, const Vec3d& velocity);
 
@@ -239,6 +249,11 @@ public:
 
     // On no channel for a body not in the world.
     [[nodiscard]] CollisionFilter GetCollisionFilter(PhysicsBodyId id) const;
+    // From the next step or query on. A change wakes the body and what rests on it. On CharacterMover::Body it is what
+    // the character's own movement meets too.
+    void SetCollisionFilter(PhysicsBodyId id, CollisionFilter collision);
+    // The bodies whose pairs the step asks about, past their layers.
+    [[nodiscard]] uint32_t PairFilterCount() const;
 
     // BodyDesc::IsFollowed, as the body was made with.
     [[nodiscard]] bool IsFollowed(PhysicsBodyId id) const;

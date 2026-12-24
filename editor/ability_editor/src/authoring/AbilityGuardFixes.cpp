@@ -32,9 +32,7 @@ std::string Identity(const JsonValue& op, std::string_view path, const Vocabular
     const auto field = std::ranges::find(contract->Children, argument, &DataFieldSchema::Key);
     if (field == contract->Children.end())
         return {};
-    const DataFieldSchema& shown =
-        field->Kind == DataFieldKind::Optional && field->Children.size() == 1 ? field->Children.front() : *field;
-    return shown.Reference.ComponentIdentity;
+    return UnwrapDataField(*field).Reference.ComponentIdentity;
 }
 } // namespace
 

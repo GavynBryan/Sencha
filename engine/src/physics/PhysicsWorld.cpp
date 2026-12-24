@@ -30,6 +30,16 @@
 #include <cmath>
 #include <utility>
 
+PhysicsBodyId PhysicsWorldImpl::CreateBody(const JPH::BodyCreationSettings& settings, JPH::EActivation activation)
+{
+    const PhysicsBodyId id = FromJph(System.GetBodyInterface().CreateAndAddBody(settings, activation));
+    if (id.IsValid())
+        PairFilters.NoteChannels(id);
+    else
+        ++CapacityFailures.BodiesRefused;
+    return id;
+}
+
 PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(JPH::Constraint& backend, uint32_t priority,
                                                      HeldConstraint constraint)
 {
@@ -299,10 +309,10 @@ void AddChassisStandingOn(const PhysicsWorldImpl& impl, PhysicsBodyId body, std:
                 standing.push_back(ChassisOf(**vehicle));
 }
 
-// What may rest on a body, and hang in the air once it has gone.
+// What may rest on a body, and would hang in the air if it went and nothing woke it.
 struct Resting
 {
-    std::vector<PhysicsBodyId> Named{}; // through a rule of its own or on its wheels, so it may be well clear
+    std::vector<PhysicsBodyId> Named{}; // those that named it as their set, and vehicles whose wheels are on it
     std::optional<JPH::AABox> Within{};
 };
 
@@ -320,14 +330,25 @@ void Wake(PhysicsWorldImpl& impl, const Resting& resting)
         WakeWithin(impl, *resting.Within);
 }
 
-// None for a sensor, which carries nothing, and a local collision set, which only those that named it meet.
+// Where what rests on it may be. None for what nothing in the step can rest on, and for a local collision set, whose
+// bodies are known by naming it.
 std::optional<JPH::AABox> SolidBounds(const PhysicsWorldImpl& impl, PhysicsBodyId id)
 {
     const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), ToJph(id));
-    if (!lock.Succeeded() || lock.GetBody().IsSensor()
-        || lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::LocalCollision)
+    if (!lock.Succeeded() || lock.GetBody().IsSensor())
+        return std::nullopt;
+    const JPH::ObjectLayer layer = lock.GetBody().GetObjectLayer();
+    if (layer == PhysicsObjectLayers::LocalCollision || IsPassedByMovingBodies(layer))
         return std::nullopt;
     return lock.GetBody().GetWorldSpaceBounds();
+}
+
+Resting RestingOn(const PhysicsWorldImpl& impl, PhysicsBodyId id)
+{
+    Resting resting{ .Named = impl.PairFilters.BodiesNaming(id), .Within = SolidBounds(impl, id) };
+    if (resting.Within)
+        AddChassisStandingOn(impl, id, resting.Named);
+    return resting;
 }
 
 // A negative friction or speed limit is meaningless to the backend.
@@ -409,9 +430,7 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mFriction = AtLeastZero(desc.Friction);
     settings.mRestitution = desc.Restitution;
     settings.mEnhancedInternalEdgeRemoval = DropsSeamContacts(desc, *shape);
-    const CollisionFilter kindDefault = DefaultCollisionFilter(desc.Motion);
-    const CollisionFilter collision = desc.Collision.value_or(kindDefault);
-    settings.mCollisionGroup = GroupOf(collision);
+    settings.mCollisionGroup = GroupOf(desc.Collision.value_or(DefaultCollisionFilter(desc.Motion)));
     if (desc.Motion == BodyMotion::Dynamic && desc.Mass > 0.0f)
     {
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
@@ -422,16 +441,10 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
         ? JPH::EActivation::DontActivate
         : JPH::EActivation::Activate;
 
-    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
-    const JPH::BodyID id = bodies.CreateAndAddBody(settings, activation);
-    if (id.IsInvalid())
-    {
-        ++Impl->CapacityFailures.BodiesRefused;
-        return PhysicsBodyId{};
-    }
-    Impl->PairFilters.NoteChannels(FromJph(id), collision, kindDefault);
-    NoteBody(*Impl, desc, FromJph(id));
-    return FromJph(id);
+    const PhysicsBodyId id = Impl->CreateBody(settings, activation);
+    if (id.IsValid())
+        NoteBody(*Impl, desc, id);
+    return id;
 }
 
 void PhysicsWorld::RemoveBody(PhysicsBodyId id)
@@ -447,8 +460,8 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->LinkContacts.Forget(id);
     std::erase_if(Impl->InOpenings, [id](const BodyInOpening& opening) { return opening.Body == id; });
     Impl->Images.RemoveOf(id);
-    Resting resting{ .Named = Impl->PairFilters.Forget(id) };
-    AddChassisStandingOn(*Impl, id, resting.Named);
+    const Resting resting = RestingOn(*Impl, id);
+    Impl->PairFilters.Forget(id);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
@@ -460,9 +473,6 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
             if (lock.GetBody().IsSensor()
                 && lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Trigger)
                 --Impl->SensorCount;
-            // Only the bodies that named a local collision set can rest on it.
-            if (lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision)
-                resting.Within = lock.GetBody().GetWorldSpaceBounds();
             if (lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor())
                 RecordStaticChange(*Impl, lock.GetBody().GetWorldSpaceBounds());
         }
@@ -473,6 +483,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->TriangleSources.erase(id.Value);
     Impl->SurfaceKinds.erase(id.Value);
     Impl->Followed.erase(id);
+    Impl->PartsOfBodies.erase(id);
     Impl->Contacts.SetReports(id, false);
     Wake(*Impl, resting);
 }
@@ -495,9 +506,7 @@ BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
 
 void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
 {
-    Resting resting{ .Within = SolidBounds(*Impl, id) };
-    if (resting.Within)
-        AddChassisStandingOn(*Impl, id, resting.Named);
+    const Resting resting = RestingOn(*Impl, id);
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     bodies.SetPositionAndRotation(ToJph(id), ToJphR(position), ToJph(rotation), JPH::EActivation::Activate);
     Wake(*Impl, resting);
@@ -810,6 +819,19 @@ CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const
 {
     const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
     return lock.Succeeded() ? CollisionOf(lock.GetBody().GetCollisionGroup()) : CollisionFilter{};
+}
+
+void PhysicsWorld::SetCollisionFilter(PhysicsBodyId id, CollisionFilter collision)
+{
+    if (!Impl->PairFilters.SetChannels(id, collision))
+        return;
+    Impl->Images.UpdateOf(id);
+    Wake(*Impl, RestingOn(*Impl, id));
+}
+
+uint32_t PhysicsWorld::PairFilterCount() const
+{
+    return static_cast<uint32_t>(Impl->PairFilters.Count());
 }
 
 namespace

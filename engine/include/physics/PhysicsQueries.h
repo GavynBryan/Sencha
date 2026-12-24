@@ -38,6 +38,8 @@ struct RaycastHit
     // and Normal are where it was struck.
     std::optional<LocalCollisionKey> SticksOutOf{};
     GameplayTagId SurfaceKind{}; // what was struck is made of; none where nothing says
+    GameplayTagId Region{};      // of the part struck, on a body made of parts (BodyParts.h)
+    bool OnStaticBody = false;   // what was struck never moves
 };
 
 struct ShapeSweepHit
@@ -49,6 +51,8 @@ struct ShapeSweepHit
     Vec3d Normal = Vec3d::Zero();
     bool Carried = false;
     GameplayTagId SurfaceKind{};
+    GameplayTagId Region{};
+    bool OnStaticBody = false;
 };
 
 // What a filtered query passes through. Ignoring the caster keeps a trace from
@@ -57,7 +61,7 @@ struct PhysicsQueryFilter
 {
     bool IncludeTriggers = false;
     std::span<const EntityId> IgnoreEntities{};
-    // A character's body, which queries strike and nothing collides with.
+    // A character's capsule and a body made of parts, which queries strike and the step does not collide.
     bool IncludeCharacters = true;
     StaticCollisionSource StaticCollision{};
     CollisionFilter Collision = kAnyQuery;

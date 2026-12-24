@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "build": "release-codegen",
+  "metrics": [
+    { "name": "bodies_of_parts.256x18.moves_median", "unit": "ms", "value": 0.178549 },
+    { "name": "bodies_of_parts.256x18.moves_p95", "unit": "ms", "value": 0.216743 },
+    { "name": "bodies_of_parts.256x18.rays_256_median", "unit": "ms", "value": 0.169585 },
+    { "name": "bodies_of_parts.256x18.step_median", "unit": "ms", "value": 0.017653 }
+  ]
+}

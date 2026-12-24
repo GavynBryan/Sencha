@@ -14,6 +14,15 @@
 #include <algorithm>
 #include <cassert>
 
+namespace
+{
+bool AsksIfTargetIsLost(const AbilityDefinition& definition, std::uint16_t condition)
+{
+    const std::uint16_t input = definition.Conditions[condition].Subject.Input;
+    return input < definition.Inputs.size() && definition.Inputs[input].Kind == AbilityInputKind::TargetLost;
+}
+} // namespace
+
 AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const AbilityHost& host, const FixedSimTime& now,
                          std::uint32_t stepBudget, std::uint32_t lingerTicks, bool predicting)
     : Entities(world)
@@ -27,8 +36,8 @@ AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const Abilit
     , Attributes(world.TryGetResource<AttributeRegistry>())
     , History(world.TryGetResource<AbilityTrace>())
     , Journal(predicting ? world.TryGetResource<AbilityPredictionJournal>() : nullptr)
-    , Inputs(buffers.Inputs)
-    , Answer(buffers.Answer)
+    , Evaluator(buffers.Evaluator)
+    , Scratch(buffers.Scratch)
     , EffectCosts(buffers.EffectCosts)
     , CostArguments(buffers.CostArguments)
     , CostRows(buffers.CostRows)
@@ -40,6 +49,34 @@ AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const Abilit
     , StartTags(buffers.StartTags)
 {
     Emitted.clear();
+}
+
+AbilityInputs AbilityPass::InputsOf(const AbilityActor& actor, std::size_t slot,
+                                    const AbilityDefinition& definition) const
+{
+    return AbilityInputs(actor, slot, definition, Now, Admitting, Target);
+}
+
+AuthoredReadContext AbilityPass::Reading(const AbilityInputs& inputs) const
+{
+    return { .Entities = Entities, .Queries = Host.Queries, .Tags = TagRegistry, .Inputs = inputs };
+}
+
+bool AbilityPass::Passes(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
+                        std::uint16_t condition)
+{
+    const AbilityInputs inputs = InputsOf(actor, slot, definition);
+    return Evaluator.Answer(definition.Conditions, condition, Reading(inputs)) == ConditionAnswer::Yes;
+}
+
+bool AbilityPass::AllHold(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
+                          const std::vector<std::uint16_t>& conditions, std::uint16_t& failing)
+{
+    const AbilityInputs inputs = InputsOf(actor, slot, definition);
+    const std::optional<std::uint16_t> unmet =
+        Evaluator.FirstUnmet(definition.Conditions, conditions, Reading(inputs));
+    failing = unmet.value_or(failing);
+    return !unmet;
 }
 
 std::uint8_t AbilityPass::NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op, EntityId target)
@@ -268,7 +305,7 @@ void AbilityPass::EnterPhase(const AbilityActor& actor, std::size_t slot, const 
     const AbilityPhase& entered = definition.Phases[phase];
     AbilityRecord& record = actor.Record(slot);
     record.Phase = phase;
-    record.PhaseStart = ClockOf(actor, entered.Domain);
+    record.PhaseStart = AbilityClock(actor, entered.Domain, Now);
     record.Pulse = 0;
     record.NextPulse = entered.PulseFirstOnEntry ? 0 : entered.PulseEvery;
 
@@ -336,7 +373,7 @@ void AbilityPass::Run(const AbilityActor& actor, std::size_t slot)
         if (definition == nullptr)
             return;
         const AbilityPhase& phase = definition->Phases[actor.Record(slot).Phase];
-        const std::uint64_t ticks = PhaseTicks(actor, actor.Record(slot), *definition);
+        const std::uint64_t ticks = AbilityPhaseTicks(actor, actor.Record(slot), *definition, Now);
 
         const AbilityTransition* chosen = nullptr;
         std::uint16_t chosenIndex = 0;
@@ -349,7 +386,7 @@ void AbilityPass::Run(const AbilityActor& actor, std::size_t slot)
                 || (transition.Trigger == AbilityTransitionTrigger::Complete && HoldsCompleted(actor, slot));
             if (!triggered)
                 continue;
-            if (transition.When != kAbilityNoCondition && !Holds(actor, slot, *definition, transition.When))
+            if (transition.When != kAbilityNoCondition && !Passes(actor, slot, *definition, transition.When))
                 continue;
             chosen = &transition;
             chosenIndex = static_cast<std::uint16_t>(t);
@@ -433,7 +470,7 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
     const AbilityActivationKey key = actor.Record(slot).Key;
     if (op.Targets == kAbilityNoLocal)
     {
-        if (op.When != kAbilityNoCondition && !Holds(actor, slot, definition, op.When))
+        if (op.When != kAbilityNoCondition && !Passes(actor, slot, definition, op.When))
         {
             Trace({ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Skipped, .Element = index });
             return true;
@@ -450,7 +487,7 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
     {
         Target = targets[i];
         const bool stale = !Entities.IsAlive(Target);
-        if (stale || (op.When != kAbilityNoCondition && !Holds(actor, slot, definition, op.When)))
+        if (stale || (op.When != kAbilityNoCondition && !Passes(actor, slot, definition, op.When)))
         {
             Trace({ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Skipped,
                     .Answer = stale ? VerbAdmission::UnresolvedReference : VerbAdmission::Accepted, .Element = index });
@@ -478,6 +515,35 @@ bool AbilityPass::GoesOnAfterInvoke(const AbilityActor& actor, std::size_t slot,
     return false;
 }
 
+VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                                    const AuthoredReadContext& reading, std::uint16_t index)
+{
+    if (Host.Verbs == nullptr)
+        return VerbAdmission::Unavailable;
+    const AbilityRecord& record = actor.Record(slot);
+    if (record.LeaseCount == kAbilityRecordLeaseCapacity)
+        return VerbAdmission::QueueFull;
+    const VerbInvocationSource source{ .Producer = actor.Entity, .Instigator = record.Instigator, .Tick = Now.TickIndex };
+    return Evaluator.AcquireLease(*Host.Verbs, op.Binding, op.Inputs, reading,
+                                  OwnerOf(actor, slot, static_cast<std::uint8_t>(index)), source);
+}
+
+// A hold the record took is noted on it; one refused ends the activation.
+bool AbilityPass::KeepsHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
+                            std::uint16_t index)
+{
+    if (!Live(actor, slot))
+        return false;
+    if (!answer.Accepted())
+    {
+        End(actor, slot, AbilityEndReason::LeaseRefused, index);
+        return false;
+    }
+    AbilityRecord& holder = actor.Record(slot);
+    holder.Leases[holder.LeaseCount++] = AbilityHeldLease{ op.Binding.Verb, static_cast<std::uint8_t>(index) };
+    return true;
+}
+
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                           std::uint16_t index)
 {
@@ -488,11 +554,8 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
     AbilityTraceRecord traced{ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Operated,
                                .Phase = record.Phase, .Element = index };
 
-    const auto fill = [&](const std::vector<AbilityValue>& values) {
-        Inputs.resize(values.size());
-        for (std::size_t i = 0; i < values.size(); ++i)
-            Evaluate(actor, slot, definition, values[i], Inputs[i]);
-    };
+    const AbilityInputs inputs = InputsOf(actor, slot, definition);
+    const AuthoredReadContext reading = Reading(inputs);
 
     if ((op.Kind == AbilityOpKind::Invoke || op.Kind == AbilityOpKind::Lease) && !Predicts(definition, op))
     {
@@ -505,45 +568,25 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
     switch (op.Kind)
     {
     case AbilityOpKind::Invoke:
-        fill(op.Inputs);
-        traced.Answer = Host.Verbs != nullptr ? AnswerOf(Host.Verbs->Invoke(op.Binding, Inputs, source))
-                                              : VerbAdmission::Unavailable;
+        traced.Answer = Host.Verbs != nullptr
+            ? Evaluator.Invoke(*Host.Verbs, op.Binding, op.Inputs, reading, source)
+            : VerbAnswer(VerbAdmission::Unavailable);
         Trace(traced);
         return GoesOnAfterInvoke(actor, slot, op, traced.Answer, index);
     case AbilityOpKind::Lease:
-    {
-        fill(op.Inputs);
-        const LeaseOwner owner = OwnerOf(actor, slot, static_cast<std::uint8_t>(index));
-        traced.Answer = Host.Verbs == nullptr ? VerbAdmission::Unavailable
-                      : actor.Record(slot).LeaseCount == kAbilityRecordLeaseCapacity
-                          ? VerbAdmission::QueueFull
-                          : AnswerOf(Host.Verbs->AcquireLease(op.Binding, Inputs, owner, source));
+        traced.Answer = AcquireHold(actor, slot, op, reading, index);
         Trace(traced);
-        if (!Live(actor, slot))
-            return false;
-        if (!traced.Answer.Accepted())
-        {
-            End(actor, slot, AbilityEndReason::LeaseRefused, index);
-            return false;
-        }
-        AbilityRecord& holder = actor.Record(slot);
-        holder.Leases[holder.LeaseCount++] = AbilityHeldLease{ op.Binding.Verb, static_cast<std::uint8_t>(index) };
-        return true;
-    }
+        return KeepsHold(actor, slot, op, traced.Answer, index);
     case AbilityOpKind::Query:
     {
-        fill(op.Arguments);
-        const AuthoredQueryStatus status = Host.Queries != nullptr
-            ? Host.Queries->Evaluate(op.Query, Inputs, Answer)
-            : AuthoredQueryStatus::Unbound;
-        Write(actor, slot, definition, op.Local, Answer, status == AuthoredQueryStatus::Value, op.HitFields);
-        traced.Answer = status == AuthoredQueryStatus::Value ? VerbAdmission::Accepted : VerbAdmission::Unavailable;
+        const bool answered = Evaluator.Read(op.From, reading, Scratch);
+        Write(actor, slot, definition, op.Local, answered ? &Scratch : nullptr, op.HitFields);
+        traced.Answer = answered ? VerbAdmission::Accepted : VerbAdmission::Unavailable;
         Trace(traced);
         return Live(actor, slot);
     }
     case AbilityOpKind::Set:
-        Evaluate(actor, slot, definition, op.From, Answer);
-        Write(actor, slot, definition, op.Local, Answer, true);
+        Write(actor, slot, definition, op.Local, Evaluator.Read(op.From, reading, Scratch) ? &Scratch : nullptr);
         return true;
     case AbilityOpKind::Commit:
         if (Commit(actor, slot, definition, op.Groups).Paid || !op.EndsOnFail)
@@ -555,11 +598,8 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
         traced.Event = AbilityTraceEvent::Cue;
         traced.Cue = op.Cue;
         CuePlace place;
-        if (op.At)
-        {
-            Evaluate(actor, slot, definition, *op.At, Answer);
-            place = PlaceOf(Answer);
-        }
+        if (op.At && Evaluator.Read(*op.At, reading, Scratch))
+            place = PlaceOf(Scratch);
         traced.At = place.Point;
         AbilityRecord& running = actor.Record(slot);
         if (op.Pulsed)
@@ -583,7 +623,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
 }
 
 void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                        std::uint8_t local, const AuthoredValue& answer, bool answered, const AbilityHitLayout& hit)
+                        std::uint8_t local, const AuthoredValue* found, const AbilityHitLayout& hit)
 {
     if (local == kAbilityNoLocal)
         return;
@@ -593,8 +633,9 @@ void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const Abili
     const AbilityLocalType type = definition.Locals[local].Type;
     if (type == AbilityLocalType::Entities)
         locals.EntityCount = 0;
-    if (!answered)
+    if (found == nullptr)
         return;
+    const AuthoredValue& answer = *found;
 
     const auto vector = [](const AuthoredValue& from, Vec3d& to) { return AuthoredValueTraits<Vec3d>::Decode(from, to); };
     bool truth = false;
@@ -707,9 +748,9 @@ void AbilityPass::Sweep(const AbilityActor& actor)
         }
         for (const std::uint16_t trigger : definition->CancelOn)
         {
-            if (Holds(actor, slot, *definition, trigger))
+            if (Passes(actor, slot, *definition, trigger))
             {
-                const bool lost = definition->Conditions[trigger].Kind == AbilityConditionKind::TargetLost;
+                const bool lost = AsksIfTargetIsLost(*definition, trigger);
                 End(actor, slot, lost ? AbilityEndReason::TargetLost : AbilityEndReason::CancelTriggered, trigger);
                 break;
             }
@@ -728,7 +769,7 @@ void AbilityPass::Advance(const AbilityActor& actor)
             continue;
         const AbilityPhase& phase = definition->Phases[actor.Record(slot).Phase];
         for (std::uint32_t pulses = 0; phase.Pulses && pulses < StepBudget && Live(actor, slot)
-             && PhaseTicks(actor, actor.Record(slot), *definition) >= actor.Record(slot).NextPulse;
+             && AbilityPhaseTicks(actor, actor.Record(slot), *definition, Now) >= actor.Record(slot).NextPulse;
              ++pulses)
             Pulse(actor, slot, *definition);
         Run(actor, slot);

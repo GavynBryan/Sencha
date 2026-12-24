@@ -181,4 +181,9 @@ TEST(AbilityConditionText, AGuardReadsAsWhatItChecks)
     EXPECT_EQ(text(R"({ "tags": { "all": ["A.B"], "none": ["C"] } })"), "has A.B; not C");
     EXPECT_EQ(text(R"({ "attribute": { "name": "Energy", "above": 0 } })"), "Energy > 0");
     EXPECT_EQ(text(R"({ "not": { "input": "held" } })"), "not (input held)");
+    EXPECT_EQ(text(R"({ "query": { "name": "carry.carrying" } })"), "query carry.carrying");
+    EXPECT_EQ(text(R"({ "query": { "name": "navigation.remaining", "below": { "param": "reach" } } })"),
+              "query navigation.remaining < reach");
+    EXPECT_EQ(text(R"({ "compare": { "of": { "param": "mode" }, "not_equals": { "tag": "Mode.Alt" } } })"),
+              "mode \xE2\x89\xA0 Mode.Alt");
 }

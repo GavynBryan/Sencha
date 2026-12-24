@@ -84,6 +84,10 @@ struct VerbBindingDesc
     std::vector<std::string> Inputs;
 
     std::vector<VerbBindingArgument> Arguments;
+
+    void Give(std::string argument, VerbBindingArgument constant);
+    // The producer fills `argument`, through an input of the same name.
+    void TakeAsInput(const std::string& argument);
 };
 
 // The compiled value of one `authored.bindings` .sdata. Contains no verb ids,

@@ -42,6 +42,7 @@
 #include "LinkImages.h"
 #include "PhysicsLayers.h"
 #include "PoseDriver.h"
+#include "PosedParts.h"
 
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
 // asserts rather than grows, which would surface here as a clear failure.
@@ -121,6 +122,7 @@ struct PhysicsWorldImpl
     // BodyDesc::SurfaceKind of each body given one, by body id, until it is removed.
     std::unordered_map<uint32_t, GameplayTagId> SurfaceKinds;
     std::unordered_set<PhysicsBodyId> Followed; // BodyDesc::IsFollowed
+    std::unordered_map<PhysicsBodyId, PosedParts> PartsOfBodies;
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;
@@ -144,6 +146,8 @@ struct PhysicsWorldImpl
         InBox.mHits.reserve(kInBoxAtFirst);
     }
 
+    // Counted as refused, and not valid, when the world is full.
+    [[nodiscard]] PhysicsBodyId CreateBody(const JPH::BodyCreationSettings& settings, JPH::EActivation activation);
     // Solved from the next step on, lowest priority first.
     PhysicsConstraintId HoldConstraint(JPH::Constraint& backend, uint32_t priority, HeldConstraint constraint);
     void ReleaseConstraint(uint32_t index);

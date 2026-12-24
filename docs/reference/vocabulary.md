@@ -138,9 +138,9 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `perception.seconds_tracked` | `observer: entity`<br>`subject: entity` | `float (s)` | Seconds the observer has sensed the subject without a lapse. |
 | `perception.sees` | `observer: entity`<br>`subject: entity` | `bool` | Whether the observer saw the subject this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `perception.sees_tagged` | `observer: entity`<br>`tag: tag` | `bool` | Whether the observer saw anything carrying the tag, or a tag beneath it, this tick, by sight alone. Unavailable when its sight scan did not finish. |
-| `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
-| `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity` | `array of entity` | Every entity whose body overlaps a sphere. |
-| `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity, surface: tag}` | The first body a ray strikes, through a world link for one hop. |
+| `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity`<br>`profile?: string` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
+| `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity`<br>`profile?: string` | `array of entity` | Every entity whose body overlaps a sphere. |
+| `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity`<br>`profile?: string` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity, surface: tag, region: tag}` | The first body a ray strikes, through a world link for one hop. |
 | `seat.seated` | `occupant: entity` | `bool` | Whether it sits in a seat. |
 | `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
 | `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |

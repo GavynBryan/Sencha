@@ -60,10 +60,7 @@ namespace
     {
         // An optional's input is a value for the thing it wraps; a document
         // cannot send "absent", it simply does not raise the action.
-        const DataFieldSchema& expected =
-            field.Kind == DataFieldKind::Optional && field.Children.size() == 1
-            ? field.Children.front()
-            : field;
+        const DataFieldSchema& expected = UnwrapDataField(field);
 
         switch (expected.Kind)
         {

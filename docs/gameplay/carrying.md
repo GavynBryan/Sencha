@@ -177,8 +177,8 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
 - **Links** are crossed, and a carry ends at one only as "Through a link" says.
-- **`reason`** can be passed to a command, and no response condition can test it yet
-  (`docs/deferred.md`, "Testing a choice in a response's condition").
+- **`reason`** can be passed to a command, or compared in a condition:
+  `{ "value": { "port": "reason" }, "equals": { "const": "parted" } }`.
 
 ## Through a link
 
