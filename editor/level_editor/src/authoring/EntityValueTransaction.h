@@ -25,7 +25,9 @@ public:
         , Document(context.Document)
         , Before(std::move(before))
         , StateFrom(stateFrom)
-        , Write([&scene = context.Scene, id = context.Scene.PersistentIdOf(context.Entity), write](const State& state) {
+        , Scene(context.Scene)
+        , Edited(context.Scene.PersistentIdOf(context.Entity))
+        , Write([&scene = context.Scene, id = Edited, write](const State& state) {
             if (const EntityId entity = scene.EntityWithPersistentId(id); entity.IsValid())
                 write(scene, entity, state);
         })
@@ -38,7 +40,7 @@ public:
     {
         Cancel();
         State after = StateFrom(Before, dragged);
-        if (after != Before)
+        if (after != Before && Scene.EntityWithPersistentId(Edited).IsValid())
             Commands.Execute(std::make_unique<ValueCommand<State>>(Before, std::move(after), Write, Document));
     }
 
@@ -49,5 +51,7 @@ private:
     EditorDocument& Document;
     State Before;
     StateFromFn StateFrom;
+    EditorScene& Scene;
+    PersistentEntityId Edited;
     std::function<void(const State&)> Write;
 };

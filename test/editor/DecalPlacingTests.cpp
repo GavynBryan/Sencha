@@ -16,6 +16,7 @@
 #include <math/Angle.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -101,6 +102,11 @@ protected:
     [[nodiscard]] EntityId Selected() { return Workspace.Selection.GetPrimarySelection().Entity; }
     [[nodiscard]] Decal& DecalOf(EntityId entity) { return *Scene().GetRegistry().Components.TryGet<Decal>(entity); }
     [[nodiscard]] Transform3f PoseOf(EntityId entity) { return *Scene().TryGetLocalTransform(entity); }
+    [[nodiscard]] Transform3f StandsAt(EntityId entity)
+    {
+        NextFrame();
+        return *Scene().TryGetWorldTransform(entity);
+    }
     [[nodiscard]] std::vector<DecalPlacement> Placed()
     {
         NextFrame();
@@ -117,7 +123,7 @@ protected:
     // Takes hold of the selected decal's handle at `from` in its own frame, and drags it `along` in the world.
     void DragHandle(Vec3d from, Vec3d along)
     {
-        const Vec3d handle = PoseOf(Selected()).TransformPoint(from);
+        const Vec3d handle = StandsAt(Selected()).TransformPoint(from);
         Move(handle);
         Press(handle);
         ASSERT_TRUE(Workspace.Interaction.Interactions.IsActive()) << "no handle there";
@@ -127,7 +133,7 @@ protected:
     // The middle of the picture's right edge for `side` 1, and of its left for -1.
     [[nodiscard]] Vec3d EdgeOf(EntityId entity, float side)
     {
-        const DecalBox box = DecalBoxOf(DecalOf(entity), PoseOf(entity));
+        const DecalBox box = DecalBoxOf(DecalOf(entity), StandsAt(entity));
         return box.Center + box.Rotation.RotateVector(Vec3d::Right()) * (side * box.Size.X * 0.5f);
     }
 
@@ -370,7 +376,8 @@ TEST_F(DecalPlacingTest, ADraggedEdgeMovesAndTheOppositeOneStays)
     };
     for (const auto& [at, turn, scale] : { Case{ kOnWall, 0.0f, Vec3d::One() },
                                            Case{ kOnWall + Vec3d::Right(), 35.0f, Vec3d::One() },
-                                           Case{ kOnWall - Vec3d::Right(), -20.0f, Vec3d(2.0f, 0.5f, 1.0f) } })
+                                           Case{ kOnWall - Vec3d::Right(), -20.0f, Vec3d(2.0f, 0.5f, 1.0f) },
+                                           Case{ kOnWall + Vec3d::Up(), 10.0f, Vec3d(-1.5f, 1.0f, 1.0f) } })
     {
         SCOPED_TRACE(std::format("turned {} and scaled {} by {}", turn, scale.X, scale.Y));
         ASSERT_TRUE(Tools().Activate("place"));
@@ -388,8 +395,8 @@ TEST_F(DecalPlacingTest, ADraggedEdgeMovesAndTheOppositeOneStays)
         const Vec3d right = pose.Rotation.RotateVector(Vec3d::Right());
         const Vec3d opposite = EdgeOf(entity, -1.0f);
         const Vec3d dragged = EdgeOf(entity, 1.0f);
-        DragHandle(Vec3d(0.5f, 0.0f, 0.0f), right * 0.75f);
-        Release(at + right * (0.5f * scale.X + 0.75f));
+        DragHandle(Vec3d(std::copysign(0.5f, scale.X), 0.0f, 0.0f), right * 0.75f);
+        Release(dragged + right * 0.75f);
         ASSERT_TRUE(Commands.CanUndo());
         EXPECT_LT((EdgeOf(entity, 1.0f) - (dragged + right * 0.75f)).Magnitude(), 0.01f);
         EXPECT_LT((EdgeOf(entity, -1.0f) - opposite).Magnitude(), 1e-3f);
@@ -402,18 +409,82 @@ TEST_F(DecalPlacingTest, ADraggedEdgeMovesAndTheOppositeOneStays)
     }
 }
 
-TEST_F(DecalPlacingTest, ItsDepthGrowsBothWaysAboutTheSurface)
+TEST_F(DecalPlacingTest, UnderAnUnevenOrMirroredParentTheOppositeEdgeStaysToo)
 {
     Workspace.Grid.SnapEnabled = false;
-    Click(kOnFloor);
-    const EntityId entity = Selected();
-    const Transform3f pose = PoseOf(entity);
-    ASSERT_TRUE(Tools().Activate("select"));
+    for (const auto& [at, parentScale] : { std::pair(kOnWall, Vec3d(2.0f, 1.0f, 1.0f)),
+                                           std::pair(kOnWall + Vec3d::Right(), Vec3d(-1.0f, 1.0f, 1.0f)),
+                                           std::pair(kOnWall - Vec3d::Right(), Vec3d(1.0f, -2.0f, 1.0f)) })
+    {
+        SCOPED_TRACE(std::format("parent scaled {} by {}", parentScale.X, parentScale.Y));
+        ASSERT_TRUE(Tools().Activate("place"));
+        Click(at);
+        const EntityId entity = Selected();
+        ASSERT_TRUE(entity.IsValid());
+        Transform3f parentPose = Transform3f::Translation(at);
+        parentPose.Scale = parentScale;
+        const EntityId parent = Scene().CreateEntity(parentPose, "Parent");
+        ASSERT_TRUE(Scene().SetParent(entity, parent));
+        Transform3f turned = Transform3f::Identity();
+        turned.Rotation = Quatf::FromAxisAngle(Vec3d(0, 0, 1), ToRadians(90.0f));
+        Scene().SetTransform(entity, turned);
+        NextFrame();
+        ASSERT_TRUE(Tools().Activate("select"));
+
+        const Transform3f stood = StandsAt(entity);
+        const Vec3d held = stood.TransformPoint(Vec3d(-0.5f, 0.0f, 0.0f));
+        const Vec3d dragged = stood.TransformPoint(Vec3d(0.5f, 0.0f, 0.0f));
+        const Vec3d along = (dragged - held).Normalized() * 0.5f;
+        DragHandle(Vec3d(0.5f, 0.0f, 0.0f), along);
+        Release(dragged + along);
+        const Transform3f stands = StandsAt(entity);
+        const float half = DecalOf(entity).Size.X * 0.5f;
+        EXPECT_LT((stands.TransformPoint(Vec3d(-half, 0.0f, 0.0f)) - held).Magnitude(), 1e-3f);
+        EXPECT_LT((stands.TransformPoint(Vec3d(half, 0.0f, 0.0f)) - (dragged + along)).Magnitude(), 0.01f);
+        Scene().DestroyEntity(entity);
+        Scene().DestroyEntity(parent);
+        Workspace.Selection.ClearSelection();
+    }
+}
+
+TEST_F(DecalPlacingTest, EitherDepthHandleGrowsItBothWaysAboutTheSurface)
+{
+    Workspace.Grid.SnapEnabled = false;
+    Workspace.Layout.Find(View)->Camera.Position = Vec3d(0.0f, 3.5f, 6.0f);
+    const EntityId shelf = AddBrush(Vec3d(0.0f, 2.0f, 0.0f), Vec3d(1.0f, 0.02f, 1.0f));
+    NextFrame();
     const float half = Decal{}.Depth * 0.5f;
-    DragHandle(Vec3d(0.0f, 0.0f, half), Vec3d(0.0f, 0.5f, 0.0f));
-    Release(pose.Position + Vec3d(0.0f, half + 0.5f, 0.0f));
-    EXPECT_NEAR(DecalOf(entity).Depth, 2.0f * (half + 0.5f), 0.02f);
-    EXPECT_TRUE(SameBits(PoseOf(entity), pose)) << "it left the surface";
+    for (const float side : { 1.0f, -1.0f })
+    {
+        SCOPED_TRACE(side > 0.0f ? "the one in front" : "the one behind");
+        ASSERT_TRUE(Tools().Activate("place"));
+        Click(Vec3d(side * 0.5f, 2.02f, 0.0f));
+        const EntityId entity = Selected();
+        ASSERT_TRUE(entity.IsValid());
+        const Transform3f pose = PoseOf(entity);
+        ASSERT_TRUE(Tools().Activate("select"));
+        Scene().SetEntityVisible(shelf, false);
+        DragHandle(Vec3d(0.0f, 0.0f, side * half), Vec3d(0.0f, side * 0.5f, 0.0f));
+        Release(pose.Position + Vec3d(0.0f, side * (half + 0.5f), 0.0f));
+        EXPECT_NEAR(DecalOf(entity).Depth, 2.0f * (half + 0.5f), 0.02f);
+        EXPECT_TRUE(SameBits(PoseOf(entity), pose)) << "it left the surface";
+        Scene().SetEntityVisible(shelf, true);
+        Scene().DestroyEntity(entity);
+        Workspace.Selection.ClearSelection();
+        NextFrame();
+    }
+}
+
+TEST_F(DecalPlacingTest, LettingGoOfAHandleOfOneThatIsGoneIsNoStep)
+{
+    Click(kOnWall);
+    const EntityId entity = Selected();
+    ASSERT_TRUE(Tools().Activate("select"));
+    Commands.Clear();
+    DragHandle(Vec3d(0.5f, 0.0f, 0.0f), Vec3d(1.0f, 0.0f, 0.0f));
+    Scene().DestroyEntity(entity);
+    Release(kOnWall + Vec3d(1.5f, 0.0f, 0.0f));
+    EXPECT_FALSE(Commands.CanUndo());
 }
 
 TEST_F(DecalPlacingTest, PlacingAndResizingAreAStepEachThroughUndoAndRedo)

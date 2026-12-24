@@ -17,6 +17,7 @@ struct DecalExtent
     Vec2d Size;
     float Depth = 0.0f;
     Transform3f Local;
+    Transform3f Parent; // where Local is within; no drag changes it
 
     bool operator==(const DecalExtent&) const = default;
 };
@@ -28,6 +29,7 @@ Aabb3d BoxOf(const DecalExtent& extent)
 }
 
 // The picture's edges move one at a time. The depth stays centred on the wall, so both its faces follow the one dragged.
+// A parent's uneven scale stretches along the world place of a turned decal's edges, so its centre moves there.
 DecalExtent ExtentFilling(const DecalExtent& before, const Aabb3d& box)
 {
     const Aabb3d was = BoxOf(before);
@@ -36,7 +38,8 @@ DecalExtent ExtentFilling(const DecalExtent& before, const Aabb3d& box)
     DecalExtent after = before;
     after.Size = Vec2d(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y);
     after.Depth = std::max(2.0f * reach, static_cast<float>(AffordanceHandleMath::MinimumThickness));
-    after.Local.Position = before.Local.TransformPoint(Vec3d(centre.X, centre.Y, 0.0f));
+    const Transform3f toWorld = before.Parent * before.Local;
+    after.Local.Position = before.Parent.InverseTransformPoint(toWorld.TransformPoint(Vec3d(centre.X, centre.Y, 0.0f)));
     return after;
 }
 
@@ -66,7 +69,8 @@ public:
         const DecalBox box = DecalBoxOf(*decal, context.Transform);
         AppendBox(output, box.Center, box.Rotation, box.Size * 0.5f, EditorTheme::Selection);
 
-        const DecalExtent before{ decal->Size, decal->Depth, *local };
+        const Transform3f* parent = context.Scene.TryGetWorldTransform(context.Scene.GetParent(context.Entity));
+        const DecalExtent before{ decal->Size, decal->Depth, *local, parent != nullptr ? *parent : Transform3f{} };
         output.Aabbs.push_back(AabbEditTarget{
             .LocalToWorld = context.Transform,
             .Value = BoxOf(before),
