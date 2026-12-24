@@ -19,7 +19,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: foundation.
 ## 4. Central decisions
 
 - `Frustum::IntersectsAabb` (`engine/include/math/geometry/3d/Frustum.h:25`): decides whether a box can be on screen, which is the render culling test.
-- `ClipConvexPolygon` (`engine/src/math/geometry/3d/Aabb3d.cpp:104`): decides which part of a convex polygon lies inside a box.
+- `ClipConvexPolygon` (`engine/src/math/geometry/3d/Aabb3d.cpp:122`): decides which part of a convex polygon lies inside a box.
 - `EvaluateResponseCurve` (`engine/include/math/ResponseCurve.h:39`): maps an input in 0..1 through an authored curve shape.
 
 ## 5. Invariants
@@ -37,7 +37,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: foundation.
 ## 6. Size
 
 - 3,454 lines in 37 files.
-- CCN 16 `ReadResponseCurve` (`engine/src/math/ResponseCurve.cpp:78`); CCN 12 `ClipConvexPolygon` (`engine/src/math/geometry/3d/Aabb3d.cpp:104`); CCN 7 `TransformAabb` (`engine/src/math/geometry/3d/AabbTransform.cpp:3`).
+- CCN 16 `ReadResponseCurve` (`engine/src/math/ResponseCurve.cpp:78`); CCN 12 `ClipConvexPolygon` (`engine/src/math/geometry/3d/Aabb3d.cpp:122`).
 
 ## 7. Docs that contradict the code
 

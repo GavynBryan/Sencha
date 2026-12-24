@@ -465,8 +465,8 @@ void AnimEventSystem::RunImpl(World& world, const StoragePartitionSet* partition
         auto cursors = view.template Write<AnimEventCursor>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const AnimBoundRig* rig = resolver.Resolve(rigs[i].Rig);
-            if (rig == nullptr || !rig->Valid || !compositions[i].Plays)
+            const AnimBoundRig* rig = compositions[i].Plays ? resolver.Resolve(rigs[i].Rig) : nullptr;
+            if (rig == nullptr || !rig->Valid)
                 continue;
             const EntityId entity = view.Entity(i);
             const World& reader = world;

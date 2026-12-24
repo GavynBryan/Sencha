@@ -1,5 +1,6 @@
-// Records what extracting a crowd of posed characters costs the owner thread, by how
-// many of them stand in view. Env-gated: SENCHA_SKINNED_EXTRACTION_BENCH_OUT names the file.
+// Records what extracting a crowd of posed characters costs the owner thread, by how many
+// of them stand in view, and what bounding a mesh's joints costs as it loads.
+// Env-gated: SENCHA_SKINNED_EXTRACTION_BENCH_OUT names the file.
 
 #include "BenchRecorder.h"
 #include "LinkedViewTestScene.h"
@@ -72,6 +73,24 @@ void Measure(Bench::Recorder& recorder, std::size_t inView)
     recorder.Record(std::format("skinned_extraction.characters_{}.in_view_{}", kCharacters, inView), "ms",
                     Bench::Median(samples));
 }
+
+// What a mesh pays once, as it loads, for the boxes its joints are bounded by.
+void MeasureJointBoxes(Bench::Recorder& recorder)
+{
+    constexpr std::size_t kVertices = 20000;
+    SkinnedBody body = BranchingBody();
+    for (std::size_t v = 0; body.Vertices.size() < kVertices; ++v)
+        body.AddVertex(body.Vertices[v].Position, { .Joints = { 1, 2, 3, 4 }, .Weights = { 85, 70, 60, 40 } });
+    std::vector<double> samples;
+    for (int load = 0; load < 100; ++load)
+    {
+        const auto start = Bench::Clock::now();
+        const std::vector<SkinnedJointBox> boxes = body.JointBoxes();
+        samples.push_back(Bench::MillisecondsSince(start));
+        ASSERT_EQ(boxes.size(), kJoints);
+    }
+    recorder.Record(std::format("skinned_mesh.joint_boxes.vertices_{}", kVertices), "ms", Bench::Median(samples));
+}
 }
 
 TEST(SkinnedExtractionBench, Generate)
@@ -85,5 +104,6 @@ TEST(SkinnedExtractionBench, Generate)
     Bench::Recorder recorder;
     for (const std::size_t inView : { std::size_t{ 0 }, std::size_t{ 32 }, kCharacters })
         Measure(recorder, inView);
+    MeasureJointBoxes(recorder);
     ASSERT_TRUE(recorder.WriteJson(json)) << "cannot write " << json.generic_string();
 }

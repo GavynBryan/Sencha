@@ -805,8 +805,8 @@ void AnimContentSystem::ResolveImpl(World& world, const StoragePartitionSet* par
         auto reports = view.template Write<AnimRequestReport>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const AnimBoundRig* rig = resolver.Resolve(rigs[i].Rig);
-            if (rig == nullptr || !rig->Valid || !compositions[i].Plays)
+            const AnimBoundRig* rig = compositions[i].Plays ? resolver.Resolve(rigs[i].Rig) : nullptr;
+            if (rig == nullptr || !rig->Valid)
                 continue;
             const EntityId entity = view.Entity(i);
             // Facts and selection are optional: a Prop carries neither.
