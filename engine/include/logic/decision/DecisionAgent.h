@@ -57,6 +57,8 @@ DecisionAgent
     float SecondsSinceContact = 0.0f;
     // Since its own eyes last saw its target.
     float SecondsSinceSeen = 1000.0f;
+    // Since its target's own eyes last saw it.
+    float SecondsUnseenByTarget = 1000.0f;
 
     // The option whose claim it holds a place in.
     std::uint32_t ClaimOption = kNoDecisionOption;

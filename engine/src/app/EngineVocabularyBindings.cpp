@@ -4,6 +4,7 @@
 #include <abilities/AbilityVerbs.h>
 #include <anim/AnimRequestVerbs.h>
 #include <attach/AttachmentVerbs.h>
+#include <attributes/AttributeQueries.h>
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
@@ -59,6 +60,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Perception(std::make_unique<PerceptionOperations>(entities))
     , Claims(std::make_unique<ClaimOperations>(entities))
     , Decisions(std::make_unique<DecisionQueries>(entities))
+    , Attributes(std::make_unique<AttributeQueries>(entities))
 {
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Animation));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Effects));
@@ -116,6 +118,11 @@ void EngineVocabularyBindings::BindPerception(AuthoredQueryDispatcher& queries)
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Decisions));
 }
 
+void EngineVocabularyBindings::BindAttributes(AuthoredQueryDispatcher& queries)
+{
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *Attributes));
+}
+
 void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)
 {
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Navigation));
@@ -151,6 +158,7 @@ void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, Resp
 void EngineVocabularyBindings::BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
                                            const LocalCollisionSets* sets)
 {
+    Decisions->PredictThrough(physics);
     Physics = std::make_unique<PhysicsQueryOperations>(physics, Entities, sets);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Physics));
 }

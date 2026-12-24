@@ -12,11 +12,9 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 class CandidateScratch;
-class DecisionSlots;
 
 enum class DecisionEntityRole : std::uint8_t
 {
@@ -31,7 +29,7 @@ struct BoundDecisionOption
     const DecisionOptionPlan* Plan = nullptr;
     AbilityId Ability;
     GameplayTagId ClaimTag;
-    // It has a plan, and all it reads and claims exists. One that is not sound is never chosen.
+    // It has a plan, and all it claims exists. One that is not sound is never chosen.
     bool Usable = false;
     bool WarnedNotGranted = false;
 };
@@ -43,8 +41,6 @@ struct BoundDecisionProfile
     LeasedBinding<SelectionTableDesc, SelectionTableBinding> Table;
     bool WarnedBlind = false;
     GameplayTagId Hostile;
-    // In the table's order; an input nothing supplies is null.
-    std::vector<const DecisionInput*> Inputs;
     std::vector<DecisionEntityRole> Entities;
     std::vector<BoundDecisionOption> Options;
 
@@ -64,10 +60,8 @@ class DecisionBindings
 {
 public:
     // Reads each of these for as long as it lives. A place evaluation must fit `places`.
-    DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks, const DecisionSlots& slots,
+    DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
                      const CandidateScratch& places);
-
-    void RegisterInput(std::string name, DecisionInput input);
 
     // Finding a profile's binding compares every field, so during a pass each is found once and remembered by the
     // profile's address. Outside one, where assets reload, nothing is remembered.
@@ -109,7 +103,6 @@ private:
     [[nodiscard]] MatchedProfile* Match(const DecisionProfile& profile);
     void Refresh(const World& world, BoundDecisionProfile& bound);
     void Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table);
-    void ResolveInputs(BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;
     [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const BoundDecisionProfile& bound,
                                                     const SelectionTable& table, const SelectionOption& option) const;
@@ -121,9 +114,7 @@ private:
 
     const DecisionAgents::Services& Use;
     const DecisionHooks& Hooks;
-    const DecisionSlots& Slots;
     const CandidateScratch& PlaceScratch;
-    std::unordered_map<std::string, DecisionInput> Inputs;
     std::vector<std::unique_ptr<BoundDecisionProfile>> Profiles;
     std::vector<MatchedProfile> Matches;
     bool InPass = false;

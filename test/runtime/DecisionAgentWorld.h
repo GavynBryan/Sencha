@@ -11,6 +11,8 @@
 #include <abilities/AbilitySystem.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <authored/AuthoredApi.h>
+#include <authored/AuthoredQueryDispatcher.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
 #include <core/config/EngineConfig.h>
@@ -20,6 +22,7 @@
 #include <ecs/WorldComponentSchema.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/decision/DecisionAgentSystem.h>
+#include <logic/decision/DecisionVocabulary.h>
 #include <logic/selection/SelectionTableData.h>
 #include <navigation/NavAgent.h>
 #include <perception/ObservationMemory.h>
@@ -46,16 +49,40 @@ inline constexpr std::string_view kActAbility = "asset://abilities/test/act.sdat
 inline constexpr std::string_view kIdleAbility = "asset://abilities/test/idle.sdata";
 
 inline constexpr std::string_view kActOrIdleTable = R"({
-    "name": "choose", "inputs": ["eager"],
+    "name": "choose",
     "options": [
-        { "name": "act", "considerations": [ { "input": "eager", "require": { "min": 1 } } ] },
+        { "name": "act", "considerations": [ { "query": "test.eager", "require": { "min": 1 } } ] },
         { "name": "idle" } ] })";
 
 inline constexpr std::uint32_t kWhereItStandsWeighs = kCandidateRunStart + 1;
 inline constexpr std::string_view kWhereItStands = R"({
-    "slots": [{ "name": "self" }],
-    "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
+    "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "querier" } }],
     "selection": { "mode": "best" } })";
+
+// What the tables read of an agent beside the decision.* queries: numbers the test sets, the same for all.
+struct TestMood
+{
+    float Eager = 1.0f;
+    float Near = 0.0f;
+
+    template<float TestMood::* Number>
+    static AuthoredQueryStatus Read(const TestMood& self, std::span<const AuthoredValue>, AuthoredValue& result)
+    {
+        result = AuthoredValue::Float(self.*Number);
+        return AuthoredQueryStatus::Value;
+    }
+
+    static AuthoredQueryDefinition Describe(std::string name)
+    {
+        AuthoredQueryDefinition definition;
+        definition.Name = std::move(name);
+        DataFieldSchema& agent = definition.Arguments.Children.emplace_back();
+        agent.Key = "agent";
+        agent.Kind = DataFieldKind::Entity;
+        definition.Result.Kind = DataFieldKind::Float;
+        return definition;
+    }
+};
 
 inline WorldComponentSchema SealedEmptySchema()
 {
@@ -81,8 +108,13 @@ struct DecisionAgentWorld
     WorldComponentSchema PlaceSchema = SealedEmptySchema();
     std::optional<RuntimeWorld> PlaceRuntime;
     std::optional<CandidateEvaluator> Places;
+    TestMood Mood;
+    AuthoredQueryRegistry Queries;
+    DecisionQueries Decisions{ Entities };
+    std::optional<AuthoredQueryDispatcher> Dispatcher;
+    std::vector<AuthoredQueryBindingToken> Asked;
+    std::optional<AuthoredApiBindings> DecisionsAsked;
     std::optional<DecisionAgents> Agents;
-    float Eager = 1.0f;
     std::uint64_t Tick = 0;
     // How many runs of kWhereItStands a tick may start.
     std::uint32_t PlaceRuns = 4;
@@ -118,8 +150,10 @@ struct DecisionAgentWorld
         Profile.Table = std::string(kDecisionTablePath);
         Profile.Options = { DecisionOptionPlan{ .Option = "act", .Ability = std::string(kActAbility) },
                             DecisionOptionPlan{ .Option = "idle", .Ability = std::string(kIdleAbility) } };
+        BindQueries();
         Agents.emplace(
             DecisionAgents::Services{ .Assets = &Assets,
+                                      .Queries = &*Dispatcher,
                                       .Candidates = [this] { return Places ? &*Places : nullptr; },
                                       .Log = &Logging.GetLogger<DecisionAgents>() },
             DecisionHooks{ .ProfileOf = [this](const World&, EntityId) { return ProfileLoaded ? &Profile : nullptr; },
@@ -131,7 +165,6 @@ struct DecisionAgentWorld
                            .OptionEnded = [this](World&, EntityId, std::string_view option) {
                                Ended.emplace_back(option);
                            } });
-        Agents->RegisterInput("eager", [this](const DecisionMoment&) { return Eager; });
     }
 
     ~DecisionAgentWorld()
@@ -218,6 +251,19 @@ struct DecisionAgentWorld
     }
 
 private:
+    void BindQueries()
+    {
+        AuthoredQueryRegistrationScope scope(Queries, "test");
+        (void)scope.Declare(TestMood::Describe("test.eager"));
+        (void)scope.Declare(TestMood::Describe("test.near"));
+        DeclareAuthoredApi<DecisionQueries>(nullptr, &scope);
+        EXPECT_TRUE(scope.Commit());
+        Dispatcher.emplace(Queries);
+        Asked.push_back(Dispatcher->Bind<&TestMood::Read<&TestMood::Eager>>(Queries.Find("test.eager"), Mood));
+        Asked.push_back(Dispatcher->Bind<&TestMood::Read<&TestMood::Near>>(Queries.Find("test.near"), Mood));
+        DecisionsAsked.emplace(BindAuthoredApi(nullptr, &*Dispatcher, Decisions));
+    }
+
     void Decide()
     {
         FixedLogicContext ctx{ .Config = Config, .Runtime = Loop, .Time = FixedSimTime{ .TickIndex = ++Tick },

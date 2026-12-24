@@ -25,6 +25,9 @@ struct CandidateSlotDesc
 {
     std::string Name;
     bool Required = true;
+    // The authored query whose places fill it, asked for the querier each run; empty when only the caller fills it.
+    std::string Query{};
+    JsonValue Constants{};
 };
 
 struct CandidateGeneratorStep

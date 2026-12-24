@@ -9,24 +9,24 @@ namespace
     constexpr double kRecentSeconds = 30.0;
 }
 
-void VisitedPlaces::Record(GameplayTagId group, const Vec3d& place, double now)
+void VisitedPlaces::Record(GameplayTagId group, const Vec3d& place)
 {
     if (!group.IsValid())
         return;
     auto found = std::ranges::find(Groups, group, &GroupVisits::Group);
     if (found == Groups.end())
         found = Groups.insert(Groups.end(), GroupVisits{ .Group = group, .Visits = BoundedRing<Visit>(kMaxVisits) });
-    found->Visits.Push(Visit{ .Place = place, .When = now });
+    found->Visits.Push(Visit{ .Place = place, .When = Now });
 }
 
-std::span<const CandidatePoint> VisitedPlaces::Recent(GameplayTagId group, double now)
+std::vector<Vec3d> VisitedPlaces::Recent(GameplayTagId group) const
 {
-    Points.clear();
+    std::vector<Vec3d> places;
     const auto found = std::ranges::find(Groups, group, &GroupVisits::Group);
     if (group.IsValid() && found != Groups.end())
         found->Visits.ForEach([&](const Visit& visit) {
-            if (now - visit.When < kRecentSeconds)
-                Points.push_back(CandidatePoint{ .Position = visit.Place });
+            if (Now - visit.When < kRecentSeconds)
+                places.push_back(visit.Place);
         });
-    return Points;
+    return places;
 }
