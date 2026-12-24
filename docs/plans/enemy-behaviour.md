@@ -243,6 +243,13 @@ twenty recorded arena fights; after, twenty more. Compared: time in each option,
 contact, hits landed, how the fight ended. A difference is explained or fixed. The Threader's
 `hold_chain` reads a yes or no as if it were seconds, so it always scores 0.4; it is fixed on its
 own, before the comparison.
+
+Three more things about the Threader go with that, all older than step 3. Riding one chain leaves
+its other stuck chain out, past its leash: one has run 21 m where 18 is the most, and the ride should
+let go of it. That fails the `pressure` smoke now and then. The `dodge` smoke fails about one run in
+three on a busy machine, since a level that lands a tick later is another fight; it needs a bound
+that holds for all of them. And a comparison must vary when the level lands, not only when the
+enemies first decide.
 *Removes:* the 79 gates, and scores of 1.0 that exist only to win.
 Each enemy names in its exits what its gates only implied.
 
