@@ -34,12 +34,22 @@ bool ReadScope(const JsonValue& value, ResponseCooldownScope& out)
     return true;
 }
 
-// One binding's members; a malformed member is reported and its default kept,
-// so the rest of the binding still reads.
+void ReadFlag(const JsonValue& value, std::string_view where, std::string_view member, bool& out,
+              std::vector<std::string>& errors)
+{
+    if (value.IsBool())
+        out = value.AsBool();
+    else
+        errors.push_back(std::format("{}: '{}' is true or false", where, member));
+}
+
+// One binding's members. Any that is not understood is reported, and the binding then answers nothing: it may
+// have been what held the rest back.
 void ReadBinding(const std::string& key, const JsonValue& authored, VerbSequenceStore& sequences,
                  ResponseBindingDesc& out, std::vector<std::string>& errors)
 {
     const std::string where = std::format("binding '{}'", key);
+    const std::size_t reported = errors.size();
     out.Key = key;
     out.KeyHash = ResponseKeyHash(key);
     out.DefinitionHash = HashText(JsonStringify(authored));
@@ -59,14 +69,13 @@ void ReadBinding(const std::string& key, const JsonValue& authored, VerbSequence
             else
                 errors.push_back(std::format("{}: 'on' names a declared event", where));
         }
-        else if (member == "enabled" || member == "once")
+        else if (member == "enabled")
         {
-            if (!value.IsBool())
-                errors.push_back(std::format("{}: '{}' is true or false", where, member));
-            else if (member == "enabled")
-                out.StartsEnabled = value.AsBool();
-            else
-                out.Once = value.AsBool();
+            ReadFlag(value, where, member, out.StartsEnabled, errors);
+        }
+        else if (member == "once")
+        {
+            ReadFlag(value, where, member, out.Once, errors);
         }
         else if (member == "cooldown")
         {
@@ -92,6 +101,8 @@ void ReadBinding(const std::string& key, const JsonValue& authored, VerbSequence
     if (authored.Find("on") == nullptr)
         errors.push_back(std::format("{}: 'on' names the declared event it answers", where));
     out.Sequence = sequences.Intern(sequence, out.On);
+    if (errors.size() != reported)
+        out.On.clear();
 }
 } // namespace
 

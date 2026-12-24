@@ -119,7 +119,8 @@ void VerbSequenceStore::PortsFor(std::span<const SequencePort> fixed, const Worl
     for (std::size_t i = 0; i < names.size(); ++i)
     {
         const DataFieldSchema& field = definition->Payload.Children[i];
-        out.push_back(SequencePort{ .Name = names[i], .Kind = field.Kind, .VectorLength = field.VectorLength });
+        out.push_back(SequencePort{ .Name = names[i], .Kind = field.Kind, .VectorLength = field.VectorLength,
+                                    .Choices = field.EnumChoices });
     }
 }
 

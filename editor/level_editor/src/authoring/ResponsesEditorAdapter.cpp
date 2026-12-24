@@ -9,7 +9,6 @@
 #include "document/commands/ValueCommand.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
-#include "vocabulary/AuthoredConstantText.h"
 #include "vocabulary/VerbSequenceRows.h"
 
 #include <authored/AuthoredEventRegistry.h>
@@ -443,10 +442,10 @@ private:
             return;
         for (const DataFieldSchema& field : verb->Arguments.Children)
         {
-            const DataFieldSchema& shown = UnwrappedField(field);
+            const DataFieldSchema& shown = UnwrapDataField(field);
             const JsonValue* argument = FindMember(*arguments, field.Key);
             const JsonValue* constant = argument != nullptr ? FindMember(*argument, "const") : nullptr;
-            if (shown.Kind != DataFieldKind::Vector || shown.VectorLength != 3 || constant == nullptr
+            if (!IsVector3Field(shown) || constant == nullptr
                 || !constant->IsArray() || constant->AsArray().size() != 3)
                 continue;
             const auto& parts = constant->AsArray();

@@ -32,11 +32,6 @@ std::string Label(const DataFieldSchema& field)
     return field.Units.empty() ? DataFieldDisplayName(field) : std::format("{} ({})", DataFieldDisplayName(field), field.Units);
 }
 
-const DataFieldSchema& Unwrapped(const DataFieldSchema& field)
-{
-    return *UnwrapDataField(&field);
-}
-
 // The field `path` names, read from the schema alone (not unwrapped).
 const DataFieldSchema* FieldAt(const DataFieldSchema& root, std::string_view path)
 {
@@ -46,7 +41,7 @@ const DataFieldSchema* FieldAt(const DataFieldSchema& root, std::string_view pat
     const DataFieldSchema* field = &root;
     for (const DataPathStep& step : *steps)
     {
-        const DataFieldSchema& reading = Unwrapped(*field);
+        const DataFieldSchema& reading = UnwrapDataField(*field);
         field = step.Kind == DataPathStepKind::Member ? FindChild(reading, step.Key)
               : reading.Kind == DataFieldKind::Array  ? DataFieldElement(reading)
                                                       : nullptr;
@@ -274,7 +269,7 @@ public:
         PropertyNode node;
         node.Key = path;
         node.Descriptor.Kind = KindOf(field);
-        if (field.Kind == DataFieldKind::Vector && field.VectorLength == 3 && field.Editor.Widget == "color")
+        if (IsVector3Field(field) && field.Editor.Widget == "color")
             node.Descriptor.Kind = PropertyKind::Color;
         node.Descriptor.Label = std::move(label);
         Describe(node, field);
@@ -302,7 +297,7 @@ public:
 private:
     static void Leaf(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field)
     {
-        const bool number = field.Kind == DataFieldKind::Int || field.Kind == DataFieldKind::Float;
+        const bool number = IsNumberKind(field.Kind);
         if (const std::string* parameter = number ? DataParameterName(value) : nullptr)
         {
             node.Descriptor.Kind = PropertyKind::Text;
@@ -473,7 +468,7 @@ PropertyEditResult RemoveComposed(JsonValue& data, const DataFieldSchema& root, 
     const std::string& name = steps->back().Key;
     if (holder.Value->IsArray())
     {
-        const JsonValue* element = FindKeyedElement(*holder.Value, Unwrapped(*holder.Field), name);
+        const JsonValue* element = FindKeyedElement(*holder.Value, UnwrapDataField(*holder.Field), name);
         if (element == nullptr)
             return PropertyEditResult::Gone;
         const auto index = static_cast<std::size_t>(element - holder.Value->AsArray().data());
@@ -497,7 +492,7 @@ std::optional<std::string_view> RenamedElement(std::string_view path, const Data
         return std::nullopt;
     const std::optional<std::string_view> list = DataPathParent(*element);
     const DataFieldSchema* field = list ? FieldAt(root, *list) : nullptr;
-    const DataFieldSchema* key = field != nullptr ? ArrayMergeKey(Unwrapped(*field)) : nullptr;
+    const DataFieldSchema* key = field != nullptr ? ArrayMergeKey(UnwrapDataField(*field)) : nullptr;
     if (key == nullptr || key->Key != steps->back().Key)
         return std::nullopt;
     return element;
@@ -530,11 +525,11 @@ std::vector<PropertyNode> DataProperties::Nodes() const
         const std::optional<std::string_view> parent = DataPathParent(scope);
         const DataFieldSchema* list = parent ? FieldAt(schema->Root, *parent) : nullptr;
         const DataPathStep& last = steps->back();
-        std::string label = Label(Unwrapped(*field));
+        std::string label = Label(UnwrapDataField(*field));
         if (list != nullptr && last.Kind == DataPathStepKind::Index)
-            label = ElementLabel(Unwrapped(*list), *value, NumberedLabel(Unwrapped(*list), last.Index));
+            label = ElementLabel(UnwrapDataField(*list), *value, NumberedLabel(UnwrapDataField(*list), last.Index));
         else if (list != nullptr && last.Kind == DataPathStepKind::Keyed)
-            label = ElementLabel(Unwrapped(*list), *value, last.Key);
+            label = ElementLabel(UnwrapDataField(*list), *value, last.Key);
         layout.Field(nodes, *value, *field, scope, std::move(label));
     }
     else
@@ -636,10 +631,10 @@ PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string
                         : PropertyEditResult::Refused;
                 }, DataEdit::Preview);
     return Change(key, [this, value](JsonValue& held, const DataFieldSchema& field) {
-        std::optional<JsonValue> parsed = Parse(value, Unwrapped(field));
+        std::optional<JsonValue> parsed = Parse(value, UnwrapDataField(field));
         if (!parsed.has_value())
             return false;
-        const DataFieldKind kind = Unwrapped(field).Kind;
+        const DataFieldKind kind = UnwrapDataField(field).Kind;
         // A reference chosen by its path is written with its asset's id.
         if ((kind == DataFieldKind::AssetRef || kind == DataFieldKind::DataAssetRef) && !value.empty())
             parsed = AssetRefToJson(Documents.Store().Current(AssetRef{ .Path = std::string(value) }));
@@ -680,9 +675,9 @@ std::vector<std::string> DataProperties::Candidates(std::string_view key) const
         if (std::optional<std::vector<std::string>> own = authoring->Candidates(key, *data))
             return *own;
     const DataFieldSchema* field = FieldAt(schema->Root, key);
-    if (field == nullptr || Unwrapped(*field).Kind != DataFieldKind::DataAssetRef)
+    if (field == nullptr || UnwrapDataField(*field).Kind != DataFieldKind::DataAssetRef)
         return {};
-    return Documents.Store().DataAssetPaths(Unwrapped(*field).Reference.DataSubtype);
+    return Documents.Store().DataAssetPaths(UnwrapDataField(*field).Reference.DataSubtype);
 }
 
 PropertyEditResult DataProperties::Act(std::string_view key, std::string_view verb, std::string_view choice)
@@ -735,7 +730,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         }, DataEdit::Step);
     if (verb == "add")
         return Change(key, [choice](JsonValue& held, const DataFieldSchema& described) {
-            const DataFieldSchema& field = Unwrapped(described);
+            const DataFieldSchema& field = UnwrapDataField(described);
             if (field.Kind == DataFieldKind::Array)
             {
                 const DataFieldSchema* element = DataFieldElement(field);
@@ -782,7 +777,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         if (step.Kind != DataPathStepKind::Index)
             return false;
         if (verb == "duplicate")
-            return DuplicateDataArrayElement(held, Unwrapped(described), step.Index) == DataArrayEditResult::Applied;
+            return DuplicateDataArrayElement(held, UnwrapDataField(described), step.Index) == DataArrayEditResult::Applied;
         if (verb == "delete")
             return DeleteDataArrayElement(held, step.Index) == DataArrayEditResult::Applied;
         if (const int places = MoveVerbPlaces(verb); places != 0)

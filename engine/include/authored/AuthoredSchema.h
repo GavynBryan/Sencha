@@ -27,3 +27,6 @@ void ValidateAuthoredField(const DataFieldSchema& field,
 // target component.
 [[nodiscard]] bool AuthoredContractsMatch(const DataFieldSchema& left,
                                           const DataFieldSchema& right);
+
+// Whether a value of the kind `produced` describes is one `expected` takes; its bounds are not asked.
+[[nodiscard]] bool AuthoredFieldTakes(const DataFieldSchema& expected, const DataFieldSchema& produced);
