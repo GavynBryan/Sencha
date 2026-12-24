@@ -68,7 +68,7 @@ namespace
         Transform3f FrameB{};
         Vec2d Half{};
         std::uint32_t Directions = DockDirectionBoth;
-        float MinimumExitRise = 0.0f;
+        float ExitRise = 0.0f;
         bool Gated = false;
 
         [[nodiscard]] ZoneId Zone(Side side) const { return side == Side::A ? A : B; }
@@ -108,8 +108,8 @@ namespace
         std::vector<ZoneWalk> Zones;
         std::vector<Connection> Connections;
         std::vector<std::string> Unknown;
-        // World links travel cannot use: demand edges with no apertures, and links
-        // validation rejects.
+        // World links travel cannot use: demand edges with no apertures, links
+        // validation rejects, and links that would stand a walker off the World's floors.
         std::vector<std::string> Unconsidered;
         std::string Profile;
 
@@ -127,9 +127,17 @@ namespace
         const AuthoredApertureCookInput* b = FindAuthoredAperture(apertures, link.EndpointB.Target);
         if (a == nullptr || b == nullptr || rejected.contains(link.Id.Value))
             return std::nullopt;
+        const auto frameOf = [](const AuthoredApertureCookInput& end) {
+            return MakeApertureFrame(end.Transform, end.Aperture.HalfExtents);
+        };
+        const bool standsWalkerOffTheFloor =
+            link.Gravity == LinkGravity::Carried && !ApertureMappingKeepsWorldUp(frameOf(*a), frameOf(*b));
+        if (standsWalkerOffTheFloor)
+            return std::nullopt;
         return Connection{ .Link = link.Id, .Name = LinkIdToString(link.Id), .A = link.ZoneA, .B = link.ZoneB,
                            .FrameA = a->Transform, .FrameB = b->Transform, .Half = a->Aperture.HalfExtents,
-                           .Directions = link.Directions, .MinimumExitRise = link.MinimumExitRise };
+                           .Directions = link.Directions,
+                           .ExitRise = ExitRiseOf(link) };
     }
 
     std::optional<WorldGraph> BuildGraph(WorldDocument& world, const JsonValue& arguments, EditorOperationOutcome& refusal)
@@ -270,7 +278,7 @@ namespace
                                        Side side, bool possible)
     {
         if (connection.Link.IsValid()
-            && !RiseClearsRim(connection.Facing(side), connection.MinimumExitRise, zone.Navigation->ProfileHeight()))
+            && !RiseClearsRim(connection.Facing(side), connection.ExitRise, zone.Navigation->ProfileHeight()))
             return std::nullopt;
         return NavApertureLanding(zone.Navigation->Navigation, context,
                                   zone.Navigation->Request(Capabilities(zone, possible)), connection.Facing(side));
@@ -455,8 +463,8 @@ namespace
             "where it puts you, so a dock in a floor is a drop. A gated dock counts as shut in the sure walk unless "
             "assumed open. A world link with two apertures is walked the same way, in at the front of one and out "
             "at the front of the other, within a zone or between two, but not out of a floor when the link's minimum "
-            "rise does not clear its edge; a link with no apertures, or one the world's validation rejects, is "
-            "listed as unconsidered. Opens every zone.";
+            "rise does not clear its edge; a link with no apertures, one the world's validation rejects, or one that "
+            "stands whoever comes out on a wall or a ceiling, is listed as unconsidered. Opens every zone.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, Parameters({
             DataField::Vector("from", {}, "world position"), DataField::Vector("to", {}, "world position") }));
         entry.Definition.Result = DataField::Record({}, {}, {}, {

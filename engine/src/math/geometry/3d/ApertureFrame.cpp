@@ -315,3 +315,8 @@ Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exi
     const Quatf rotation = (BasisRotation(exit) * halfTurnAboutUp * BasisRotation(entry).Conjugate()).Normalized();
     return Transform3f{ exit.Origin - rotation.RotateVector(entry.Origin), rotation, Vec3d::One() };
 }
+
+bool ApertureMappingKeepsWorldUp(const ApertureFrame& entry, const ApertureFrame& exit)
+{
+    return KeepsWorldUp(ApertureMapping(entry, exit).Rotation);
+}

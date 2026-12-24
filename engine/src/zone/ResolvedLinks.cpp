@@ -2,6 +2,7 @@
 
 #include <ecs/Query.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistableRef.h>
 #include <world/transform/DerivedTransform.h>
@@ -389,7 +390,8 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.Directions = value.Directions;
                 resolved.Upright = KeepsWorldUp(resolved.AToB.Rotation);
                 resolved.CarriesLiveLight = value.CarriesLiveLight;
-                resolved.MinimumExitRise = value.MinimumExitRise;
+                resolved.ExitRise = ExitRiseOf(value);
+                resolved.Gravity = value.Gravity;
                 resolved.PartitionA = runtime.FindZone(value.ZoneA)->Partition;
                 resolved.PartitionB = runtime.FindZone(value.ZoneB)->Partition;
             }

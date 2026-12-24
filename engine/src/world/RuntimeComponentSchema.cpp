@@ -133,6 +133,7 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
 void RegisterEngineRelocation(World& world)
 {
     RegisterWorldRelocation(world);
+    RegisterGravityFrameRelocation(world);
     RegisterNavigationRelocation(world);
     RegisterPhysicsRelocation(world);
     RegisterMovementRelocation(world);

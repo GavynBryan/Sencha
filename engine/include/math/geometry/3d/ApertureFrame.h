@@ -275,6 +275,8 @@ struct ApertureCrossing
 // a linear or angular velocity with Rotation.RotateVector, an orientation by
 // composing Rotation on its left.
 [[nodiscard]] Transform3f ApertureMapping(const ApertureFrame& entry, const ApertureFrame& exit);
+// The same either way through.
+[[nodiscard]] bool ApertureMappingKeepsWorldUp(const ApertureFrame& entry, const ApertureFrame& exit);
 
 // The same rectangle where a rigid mapping puts it.
 [[nodiscard]] inline ApertureFrame CarriedAperture(const Transform3f& mapping, ApertureFrame frame)

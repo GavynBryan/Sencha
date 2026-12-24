@@ -648,6 +648,8 @@ no migration; this list is what each version changed.
 | 19 | A relocation serial carries the turn its crossing leaned the body by (`RelocationSerial::LeanTurn`, section 7.5). |
 | 20 | An ability can end because something it invoked was refused (`AbilityEndReason::InvokeRefused`). |
 | 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). A record says which components it introduces, and leaves out their runs at the default (section 6.3). |
+| 22 | The owner is told how rough the ground under it is (`SupportState`). |
+| 23 | `RelocationTurns` also says after which relocations what is drawn of the body needs righting (`NeedsRightingBits`). |
 
 ---
 
@@ -1548,7 +1550,8 @@ run after it, or the reverse, would steer the wrong way. Each
 keeps `RelocationTurns`, a ring of its last `kRelocationTurnDepth` (8)
 relocations' rotations, keyed by serial. Each has two: the mapping's own, and what it turned an
 aim by, which for a link entered by a wall or a slope has less tilt (`docs/gameplay/relocation.md`,
-"Aim"). Commands and replays use the second, `AimTurnBetween`. The ring is replicated to
+"Aim"). Through a link that takes the pawn's gravity along the second is the identity, so a command needs no turning whichever
+machine crossed first. Commands and replays use the second, `AimTurnBetween`. The ring is replicated to
 the owner and derived from `NetOwner`.
 
 - **On the wire.** A record names the newest serial the authority had
@@ -1582,14 +1585,14 @@ the owner and derived from `NetOwner`.
   ring, a serial advanced with no turn recorded, counts as no turn. That is
   right for a placement, which turns nothing.
 
-Protocol 16 gave the ring its second rotation. Protocol 15 moved the ring from yaws to rotations, so
+Protocol 23 gave each entry the bit that tells an owner's view whether to come upright from it. Protocol 16 gave the ring its second rotation. Protocol 15 moved the ring from yaws to rotations, so
 a tilted crossing needs nothing
 of its own. Protocol 13 added the serial: each record carries a presence bit, and
 32 bits of serial when the serial is nonzero.
 
 `RelocationTurns` is derived on every owned entity and travels as its bytes.
 An introduction leaves out what is at its default (section 6.3), without which
-an owner would be sent an empty ring, 296 bytes, with every entity it owns.
+an owner would be sent an empty ring, 300 bytes, with every entity it owns.
 
 ---
 

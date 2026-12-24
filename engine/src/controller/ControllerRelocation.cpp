@@ -1,7 +1,6 @@
 #include <controller/ControllerComponentRegistration.h>
 
 #include <controller/LookOrientation.h>
-#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 
 namespace
@@ -9,7 +8,7 @@ namespace
     void TurnLook(void*, World& world, EntityId entity, const RelocationFrame& frame)
     {
         LookOrientation& look = *world.TryGet<LookOrientation>(entity);
-        const AimAngles turned = TurnedLook(look, TurnInFrame(GravityFrameOf(world, entity), frame.AimRotation)).Aim;
+        const AimAngles turned = TurnedLook(look, frame.TurnsOf(entity).Aim).Aim;
         ApplyLook(look, turned.Yaw, turned.Pitch);
     }
 }

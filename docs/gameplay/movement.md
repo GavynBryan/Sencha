@@ -283,6 +283,9 @@ A body's rotation is its frame followed by a yaw (`StandingRotation`). One syste
 The last is not turned every tick by anything, so what changes its frame turns it: `SetGravityAndTurnBody` keeps the way
 it faces in its own axes. A scene that authors a frame on such a body authors its rotation to match.
 
+A link that carries gravity turns the frame and the body in one relocation (`docs/zone/links.md`, "Carrying gravity"), within
+a step of the tick: the next step already falls the new way.
+
 A new body starts in the frame of the arrival point it is put at, standing along it
 (`docs/gameplay/pawn-kit.md`). `PlaceEntity` moves one and leaves its frame as it was.
 
