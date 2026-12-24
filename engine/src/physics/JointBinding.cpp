@@ -11,6 +11,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
@@ -321,7 +322,7 @@ void JointBinding::Refuse(const World& world, Record& record, JointFault fault)
         return;
     record.Fault = fault;
     if (Log != nullptr)
-        Log->Error("Joint {} is not made. {}", NameForLog(world, record.Entity), DescribeJointFault(fault));
+        Log->Error("Joint {} is not made. {}", EntityNameForLog(world, record.Entity), DescribeJointFault(fault));
 }
 
 void JointBinding::HoldApart(Record& record)

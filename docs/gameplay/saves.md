@@ -421,7 +421,9 @@ logged and that component is left out, so it follows the prefab or is missing
 from the record; a body whose prefab cannot be resolved is logged and not
 saved. Grants made at run time by `ability.grant` are
 part of the patch and come back as requested grants with their source, so
-`ability.revoke` still takes them; tags given with
+`ability.revoke` still takes them; one whose ability asset has since been
+deleted is dropped with a warning (`docs/gameplay/abilitykit.md`, "Grants and
+input"); tags given with
 `tags.grant` are the container's baseline and come back; lasting effects come
 back with their time left in a game that keeps level state ("Lasting
 effects").

@@ -4051,6 +4051,13 @@ table, is left out where it was refused. No save, wire, scene or cooked format c
 
 ## v224
 
+**A saved grant whose ability was deleted is dropped.** A requested grant (`"kind": "request"`) whose ability nothing
+defines and no mounted content root has is left out when it loads, with a warning; an authored grant is kept as it was.
+`world/identity/PersistableRef.h` gains `EntityNameForLog`, which the physics bindings kept to themselves as `NameForLog`.
+No save, wire, scene or cooked format changes.
+
+## v225
+
 **An enemy may list tactics.** `DecisionProfile` gains `Name`, `Tactics` (`DecisionTacticUse`) and `SwitchMargin`, and its
 `table` may be left out: it chooses from one or the other. New asset type `decision.tactic` (`DecisionTactic`), and
 `DecisionRule`, a selection table's consideration read into a record. What an option does moves out of
