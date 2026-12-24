@@ -3887,3 +3887,12 @@ along at the body's speed before. `CharacterController` gains `Mass` and `PushSt
 `CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
 values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
 are cooked again. No save, scene or wire format changes.
+
+## v206
+
+**Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
+through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool
+sets for one that is seated. `CharacterMoverPool::Drive` moves only what `IsSimulatedHere`, so on a
+client another player is where the authority says and no longer held where they appeared. A
+game that wants characters to pass through each other gives them a profile that does not meet `Character`. No save, scene,
+wire or cooked format changes.

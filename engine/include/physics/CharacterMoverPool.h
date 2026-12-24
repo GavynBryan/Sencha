@@ -128,6 +128,8 @@ private:
     bool Ready(const World& world) const;
     bool ReadyToDrive(const World& world) const;
     State& EnsureState(World& world);
+    // One that sits is in nobody's way, and one that is not simulated here is met where its transform is.
+    void SettleThoseNotDriven(World& world);
     // The one place a character is swept and its results written back. Drive
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.

@@ -665,6 +665,33 @@ characters, optimized, on one pinned core.
 cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
 looked for once a tick.
 
+## Characters and characters
+
+Characters are in each other's way. Two who meet stop or slide along each other, and neither moves the other. A
+character's move meets the body another carries for queries (`CharacterMover::Body`), as the channels of the two allow, so
+a pair that is excluded and an opening between them hold here too. `CharacterBodies` knows whose body it is.
+
+- **Letting some through.** A collision profile on the `Character` channel that does not meet it passes through every
+  character. A game with teams gives each a channel of its own, and one with crowds that find their own way
+  gives them one too, as nothing steers them around each other (`docs/physics/collision-channels.md`).
+- **On a head.** One can stand on another as on any ground, no steeper than its slope limit. It goes where that one goes,
+  a tick or two later. A round head is no floor: what stands near its edge slides off.
+- **Under one.** Whoever stands on a character does not hold it down, so it can jump, stand up or ride a lift with them.
+- **In one place.** Two who overlap, after a teleport or standing up, are moved apart by the first of them to move.
+- **Seated.** One that sits (`CharacterMoverSuspended`) is in nobody's way until it gets up.
+- **Order.** Each moves in turn against the others where they then stand. Of two who reach one spot in the same tick, the
+  first to move has it.
+- **Times of their own.** Each goes in its own time against the other where it stands, and carries what is on its head at
+  the speed it crosses the world.
+
+**On a client** the authority moves everyone but the pawn this machine predicts (`IsSimulatedHere`,
+`world/SimulationTimeline.h`), and `CharacterMoverPool::Drive` puts their movers where their transforms are. The player meets them there, which is where the authority had
+them a little ago, so two who run into each other are both corrected. There a player is not taken along on another's head,
+and is held down by one on their own, until the authority says otherwise.
+
+**Limits.** A character that is part way through a link is met only on the side its middle is on. A blow counts another
+character behind the one it strikes as a wall.
+
 ## Images through a link
 
 A character and a query look for bodies in one place, so a body that reaches behind its opening has an image where the
@@ -692,7 +719,7 @@ image behind the far end. `OpeningThatCuts` (`StaticCollisionFilter.h`) gives th
 A hit on an image names the body's entity and surface. The place and the normal are where it was struck.
 `RaycastHit::SticksOutOf` names the end of the link it sticks out of, for whoever then has to find the body.
 
-**Pushing it.** An image has no velocity and never wakes. `LinkImageContacts`, a listener on the character, answers for
+**Pushing it.** An image has no velocity and never wakes. `CharacterContacts`, a listener on the character, answers for
 it: the character feels the body's velocity turned through the link, so it rides the body, and its push and its weight
 go to the body turned back. The push is the backend's own, nine tenths of the difference in speed
 within the character's strength, once for each part it touches in a move.

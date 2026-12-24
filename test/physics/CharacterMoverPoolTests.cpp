@@ -13,7 +13,10 @@
 #include <movement/components/MovementTuning.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <time/ActorTime.h>
+#include <world/SimulationAuthority.h>
+#include <world/SimulationTimeline.h>
 #include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 
@@ -619,4 +622,87 @@ TEST(CharacterMoverPool, ACharactersBodyIsStruckByQueriesAndCollidesWithNothing)
     for (int index = 0; index < 120; ++index)
         physics.Step(kFixedDt);
     EXPECT_LT(physics.GetBodyTransform(ball).Position.Y, 1.0f) << "it fell through the character onto the floor";
+}
+
+namespace
+{
+// Two characters a metre apart on a floor, of which the first walks at the second.
+struct TwoCharacters
+{
+    TwoCharacters()
+        : Pool(Physics)
+    {
+        AddStaticFloor(Physics);
+        SetUpPhysics(Entities);
+        Walker = SpawnCharacter(Entities, Vec3d(-1.0f, 1.42f, 0.0f));
+        Other = SpawnCharacter(Entities, Vec3d(0.0f, 1.42f, 0.0f));
+        Pool.Reconcile(Entities, ActivePartitions());
+    }
+
+    void Tick()
+    {
+        for (const EntityId entity : { Walker, Other })
+        {
+            StepLocomotion(Entities, entity);
+            MotionRequest& request = *Entities.TryGet<MotionRequest>(entity);
+            request.Velocity.X = entity == Walker ? 3.0f : 0.0f;
+        }
+        Pool.Reconcile(Entities, ActivePartitions());
+        Pool.Drive(Entities, ActivePartitions(), kFixedDt);
+    }
+
+    [[nodiscard]] Vec3d At(EntityId entity) const { return Entities.TryGet<LocalTransform>(entity)->Value.Position; }
+    [[nodiscard]] Vec3d BodyAt(EntityId entity) const
+    {
+        return Physics.GetBodyTransform(Pool.BodyOf(Entities, entity)).Position;
+    }
+
+    PhysicsWorld Physics;
+    World Entities;
+    CharacterMoverPool Pool;
+    EntityId Walker;
+    EntityId Other;
+};
+} // namespace
+
+TEST(CharacterMoverPool, OneWhoIsPlacedBySomethingElseIsInNobodysWay)
+{
+    for (const bool sits : { false, true })
+    {
+        TwoCharacters scene;
+        if (sits)
+            scene.Entities.AddComponent<CharacterMoverSuspended>(scene.Other);
+        for (int tick = 0; tick < 60; ++tick)
+            scene.Tick();
+        EXPECT_NEAR(scene.At(scene.Walker).X, sits ? 2.0f : -0.6f, 0.06f) << sits;
+        EXPECT_NEAR(scene.At(scene.Other).X, 0.0f, 0.001f) << sits;
+    }
+}
+
+// As on a client, where another player is drawn where the authority has them.
+TEST(CharacterMoverPool, OneMovedByAnotherMachineIsMetWhereThatMachineHasIt)
+{
+    TwoCharacters scene;
+    scene.Entities.SetResource(SimulationAuthority{ .Authoritative = false });
+    scene.Entities.SetResource(PredictedSimulation{ .Entity = scene.Walker });
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        const Vec3d told(2.0f, 1.42f, 0.05f * static_cast<float>(tick));
+        scene.Entities.TryGet<LocalTransform>(scene.Other)->Value.Position = told;
+        scene.Tick();
+        EXPECT_EQ(scene.At(scene.Other), told) << "this machine moves it nowhere";
+        const Vec3d overItsSkin(0.0f, CharacterController{}.SkinWidth, 0.0f);
+        EXPECT_LT(Vec3d::Distance(scene.BodyAt(scene.Other), told + overItsSkin), 0.001f);
+    }
+    EXPECT_NEAR(scene.At(scene.Walker).X, 2.0f, 0.06f) << "nobody stands where it was first";
+
+    // Sitting down and getting up there is nothing its mover is asked to do.
+    scene.Entities.AddComponent<CharacterMoverSuspended>(scene.Other);
+    scene.Tick();
+    scene.Entities.RemoveComponent<CharacterMoverSuspended>(scene.Other);
+    (void)scene.Pool.SetPosition(scene.Entities, scene.Walker, Vec3d(-1.0f, 1.42f, 0.0f));
+    scene.Entities.TryGet<LocalTransform>(scene.Other)->Value.Position = Vec3d(0.0f, 1.42f, 0.0f);
+    for (int tick = 0; tick < 60; ++tick)
+        scene.Tick();
+    EXPECT_NEAR(scene.At(scene.Walker).X, -0.6f, 0.06f) << "it is in the way again";
 }

@@ -102,7 +102,7 @@ void LinkImages::Place(const Image& image)
     bodies.SetPositionAndRotationWhenChanged(id, pose.Position, pose.Rotation, JPH::EActivation::DontActivate);
 }
 
-// It never wakes, so the step does not move it, and it has no velocity of its own (LinkImageContacts.h).
+// It never wakes, so the step does not move it, and it has no velocity of its own (CharacterContacts.h).
 std::optional<LinkImages::Image> LinkImages::Make(const BodyInOpening& source)
 {
     const JPH::Body& real = *BodyOf(World, source.Body);

@@ -572,8 +572,8 @@ TEST(LinkTraversalBulkPass, ARecessBehindTheApertureIsStillCrossed)
     }
 }
 
-// Several characters through the door at once, each at its own offset and
-// pace: the order Drive meets them in changes no position.
+// Several characters through the door at once, each at its own offset and pace: the order Drive meets them in changes no
+// position. They pass through each other: of two who meet, the first to move has the spot.
 TEST(LinkTraversalBulkPass, SeveralStraddlersEndWhereTheyWouldInAnyDriveOrder)
 {
     const std::vector<Vec3d> starts{ { -0.6f, 1.0f, -2.0f }, { 0.0f, 1.0f, -1.2f }, { 0.4f, 1.0f, -2.6f },
@@ -587,6 +587,11 @@ TEST(LinkTraversalBulkPass, SeveralStraddlersEndWhereTheyWouldInAnyDriveOrder)
             const std::size_t index = reversed ? starts.size() - 1 - made : made;
             walkers[index] = fx.Character(starts[index], PersistentStoragePartition);
         }
+        World& world = fx.Runtime.Entities();
+        fx.Movers.Reconcile(world, fx.Partitions);
+        for (const EntityId a : walkers)
+            for (const EntityId b : walkers)
+                fx.Physics.ExcludePair(fx.Movers.BodyOf(world, a), fx.Movers.BodyOf(world, b));
         std::vector<std::vector<Vec3d>> paths(starts.size());
         for (int tick = 0; tick < 150; ++tick)
         {

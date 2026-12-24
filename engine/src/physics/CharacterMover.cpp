@@ -1,8 +1,8 @@
 #include <physics/CharacterMover.h>
 
 #include "CharacterBlows.h"
+#include "CharacterContacts.h"
 #include "HitSource.h"
-#include "LinkImageContacts.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
 #include "StaticCollisionFilter.h"
@@ -110,13 +110,17 @@ struct CharacterMoverImpl
 {
     explicit CharacterMoverImpl(PhysicsWorldImpl& scene)
         : Scene(&scene)
-        , ImageContacts(scene)
+        , Contacts(scene)
     {
     }
     CharacterMoverImpl(const CharacterMoverImpl&) = delete;
     CharacterMoverImpl& operator=(const CharacterMoverImpl&) = delete;
     // The backend removes the character's body with it and tells nobody.
-    ~CharacterMoverImpl() { (void)Scene->PairFilters.Forget(Body()); }
+    ~CharacterMoverImpl()
+    {
+        (void)Scene->PairFilters.Forget(Body());
+        Scene->Characters.Forget(Body());
+    }
 
     [[nodiscard]] PhysicsBodyId Body() const
     {
@@ -125,7 +129,7 @@ struct CharacterMoverImpl
 
     PhysicsWorldImpl* Scene;
     JPH::Ref<CapsuleCharacter> Character;
-    LinkImageContacts ImageContacts;
+    CharacterContacts Contacts;
     float StepHeight = 0.35f;
     float GroundSnapDistance = 0.25f;
     Vec3d SensorPosition{};
@@ -162,8 +166,11 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
     else
+    {
         Impl->Scene->System.GetBodyInterface().SetCollisionGroup(Impl->Character->GetInnerBodyID(),
                                                                  GroupOf(config.Collision));
+        Impl->Scene->Characters.Add(Impl->Body(), *Impl->Character);
+    }
 }
 
 CharacterMover::~CharacterMover() = default;
@@ -191,7 +198,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, *Impl->Scene, Impl->Body(),
                                  FromJphR(character.GetPosition()));
 
-    Impl->ImageContacts.ListenTo(character);
+    Impl->Contacts.ListenTo(character);
     if (std::exchange(Impl->Placed, false))
         character.RefreshContacts(broadPhase, layers, bodies, {}, Impl->Scene->Temp);
     const Vec3d wanted = request.Velocity - up * FallOntoSlowedGround(character, request, up, gravity);
@@ -213,7 +220,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
-    Impl->ImageContacts.BeginMove(request.DeltaSeconds);
+    Impl->Contacts.BeginMove(request.DeltaSeconds);
     character.ExtendedUpdate(
         request.DeltaSeconds,
         ToJph(gravity),
@@ -223,13 +230,14 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         bodies,
         {},
         Impl->Scene->Temp);
-    Impl->ImageContacts.EndMove(character, ToJph(gravity));
+    Impl->Contacts.EndMove(character, ToJph(gravity));
 
     CharacterMoveResult result;
     result.Position = FromJphR(character.GetPosition());
     // The achieved velocity, not the requested one: sliding off a slope or
     // hitting a ceiling is exactly what the caller needs to see.
     result.Velocity = FromJph(character.GetLinearVelocity());
+    Impl->Scene->Characters.NoteMove(Impl->Body(), result.Velocity * request.TimeScale);
 
     result.Support.Kind = ClassifySupport(character);
     if (result.Support.Kind != CharacterSupportKind::None)
@@ -275,6 +283,11 @@ void CharacterMover::StandAlong(const Vec3d& up)
     Impl->Character->SetUp(ToJph(up));
     Impl->Character->SetRotation(ToJph(ShortestTurnFromUp(up)));
     Impl->Placed = true;
+}
+
+void CharacterMover::SetAside(bool aside)
+{
+    Impl->Scene->Characters.SetAside(Impl->Body(), aside);
 }
 
 void CharacterMover::SetCapsule(float radius, float halfSegment)

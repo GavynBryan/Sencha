@@ -23,6 +23,7 @@
 #include <physics/components/CharacterMoverLink.h>
 #include <physics/components/CharacterMoverSuspended.h>
 #include <world/GravityFrame.h>
+#include <world/SimulationTimeline.h>
 #include <world/WorldGravity.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
@@ -386,6 +387,21 @@ CharacterSweep CharacterMoverPool::Sweep(
     return CharacterSweep{ .From = from, .To = result.Position };
 }
 
+void CharacterMoverPool::SettleThoseNotDriven(World& world)
+{
+    const World& reader = world;
+    for (State::Slot& slot : S->Slots)
+    {
+        if (!slot.Mover)
+            continue;
+        const bool sits = reader.HasComponent<CharacterMoverSuspended>(slot.Owner);
+        slot.Mover->SetAside(sits);
+        const LocalTransform* placed = reader.TryGet<LocalTransform>(slot.Owner);
+        if (!sits && placed != nullptr && !IsSimulatedHere(reader, slot.Owner))
+            (void)RestorePosition(world, slot.Owner, placed->Value.Position);
+    }
+}
+
 void CharacterMoverPool::Drive(
     World& world,
     const StoragePartitionSet& partitions,
@@ -394,6 +410,7 @@ void CharacterMoverPool::Drive(
     if (!ReadyToDrive(world) || !S)
         return;
 
+    SettleThoseNotDriven(world);
     State& state = *S;
     if (!state.DriveQuery)
         state.DriveQuery.emplace(world);
@@ -410,6 +427,8 @@ void CharacterMoverPool::Drive(
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
             const EntityId entity = view.Entity(index);
+            if (!IsSimulatedHere(world, entity))
+                continue;
             CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], { .Seconds = dt },
                                          gravityStrength, kinematics[index], supports[index], transforms[index]);
             if (RecordingSweeps)
