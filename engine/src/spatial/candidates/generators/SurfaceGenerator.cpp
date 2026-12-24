@@ -66,7 +66,7 @@ namespace candidate_operation
                     const float yaw = ToRadians(360.0f * static_cast<float>(ray) / static_cast<float>(surface.Rays));
                     const Vec3d direction(std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw));
                     const RaycastHit hit = physics->Raycast(origin, direction, surface.Reach, filter);
-                    if (!hit.Hit || !IsLevelGeometry(run.Entities(), hit.Entity) || std::abs(hit.Normal.Y) > surface.MostSlope)
+                    if (!StruckLevel(run.Entities(), hit) || std::abs(hit.Normal.Y) > surface.MostSlope)
                     {
                         run.CountDroppedAtGeneration();
                         continue;

@@ -564,6 +564,39 @@ TEST_F(ProjectileFixture, WhatItStrikesHearsProjectileHitWithItsKind)
     EXPECT_EQ(Calls.front().Target, Shooter);
 }
 
+// By the body it met: a dropped prop of an entity that says nothing of moving is no wall.
+TEST_F(ProjectileFixture, ItStopsAgainstTheLevelOnlyWhereWhatItMetNeverMovesNorIsHurt)
+{
+    const Vec3d half(0.5f, 0.5f, 0.5f);
+    (void)Box(Vec3d(3.0f, 0.0f, 0.0f), half, false);
+    (void)Box(Vec3d(0.0f, 0.0f, 3.0f), half, true);
+    BodyDesc limp;
+    limp.Shape = CollisionShape::MakeBox(half);
+    limp.Position = Vec3d(-3.0f, 0.0f, 0.0f);
+    limp.Motion = BodyMotion::Dynamic;
+    limp.UserData = PackEntity(WorldState.CreateEntity());
+    (void)Physics.AddBody(limp);
+
+    for (const float radius : { 0.1f, 0.0f })
+    {
+        SCOPED_TRACE(radius);
+        Bolt([radius](Projectile& p) { p.Radius = radius; });
+        const auto stopTowards = [this](const Vec3d& direction) {
+            const EntityId bolt = Launch(direction);
+            for (int tick = 0; tick < 6; ++tick)
+            {
+                Tick();
+                if (const ProjectileStop* const stop = WorldState.GetResource<ProjectileStops>().Find(bolt))
+                    return std::optional(stop->Kind);
+            }
+            return std::optional<ProjectileStopKind>{};
+        };
+        EXPECT_EQ(stopTowards(Vec3d(1.0f, 0.0f, 0.0f)), ProjectileStopKind::Level);
+        EXPECT_EQ(stopTowards(Vec3d(0.0f, 0.0f, 1.0f)), ProjectileStopKind::Struck) << "it can be hurt";
+        EXPECT_EQ(stopTowards(Vec3d(-1.0f, 0.0f, 0.0f)), ProjectileStopKind::Struck) << "it moves";
+    }
+}
+
 TEST_F(ProjectileFixture, AStrikeNamesWhatItsTargetIsMadeOf)
 {
     const GameplayTagId metal = *Tags->RegisterTag("Test.Surface.Metal");

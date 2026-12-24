@@ -5,11 +5,11 @@
 
 class PhysicsQueries;
 class World;
+struct RaycastHit;
 
-// Whether a body a query struck is the level: the world's static collision,
-// something nothing moves or hurts. Level collision belongs to an entity of its own
-// with a collider and nothing else, so having no entity does not identify it.
-[[nodiscard]] bool IsLevelGeometry(const World& world, EntityId entity);
+// Whether what a query struck is the level: a body that never moves, or one no entity
+// owns, and nothing that can be hurt.
+[[nodiscard]] bool StruckLevel(const World& world, const RaycastHit& hit);
 
 // Whether a shot along `direction` that misses a target `distance` away goes on to strike
 // the level within `reach` of where it was fired. Characters do not stop it.
