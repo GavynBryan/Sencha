@@ -335,7 +335,7 @@ void CookSession::Fail(const std::string& unit, std::string reason)
     State->Failures.push_back({ .Unit = unit, .Reason = std::move(reason) });
 }
 
-// A scene that was up to date lists nothing, and what changed may be a file no scene is cooked from.
+// Each cook lists the root it wrote into. A game mounts every root the project has.
 void CookSession::ListContentRoots()
 {
     if (Project_ == nullptr)

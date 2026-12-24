@@ -213,6 +213,7 @@ TEST(AssetHotReloader, AnEditedDataAssetIsListedAsWhatItNowSays)
     AsyncTaskQueue tasks(0);
     AssetHotReloader(logging, assets.Assets, assets.Registry, importers, tasks, root.Str()).ReloadSource("a.sdata");
     EXPECT_TRUE(assets.Registry.FindByPath("asset://a.sdata")->Data.Abstract);
+    EXPECT_TRUE(MountedByAGame(root.Path(), logging).FindByPath("asset://a.sdata")->Data.Abstract) << "the next game";
 }
 
 TEST(ReimportOneSource, FailsCleanlyForUnknownExtension)
