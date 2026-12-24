@@ -2220,12 +2220,28 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** the cook, Kyusu's validation and the sheet's rows ask whether a link's minimum
   rise brings a character's feet to the rim of an exit in a floor for the default
   `CharacterController` height, 1.8 m. A game whose character is another height gets the
-  warning (`partition.link.exit_rise_too_low`) for 1.8 m. `world.reachable` already reads the
+  warning (`partition.link.exit_rise_too_low`) for 1.8 m. The figure Kyusu draws
+  where somebody arrives is that character's size too. `world.reachable` already reads the
   height of the navigation profile it is asked about.
-- **Where:** `kDefaultCharacterHeight` (`editor/level_editor/src/document/LinkCook.h`),
-  passed to `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+- **Where:** `kDefaultCharacter` (`editor/level_editor/src/document/LinkCook.h`), passed to `ExpectedArrivalAt`
+  (`document/LinkArrival.h`) and, for its height, by `JudgeAuthoredLinks` (`document/LinkCook.cpp`) to
+  `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
+
+## What a crossing makes of a stance, chosen twice
+
+- **What:** which way somebody stands and faces past a link is chosen by the link's `Gravity` in the engine, inside a
+  relocation of a live entity, and again in Kyusu, which has no entity. Both call the same functions for each choice,
+  and `LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough` fails when they part.
+- **Where:** `UpPast`, `ArrivalThrough` and `RelocationKeepingUp` (`engine/src/movement/LinkTraversal.cpp`);
+  `PastTheLink` (`editor/level_editor/src/document/LinkArrival.cpp`). One public function over a frame and a yaw would
+  serve both, and a new public header changes the module fingerprint. The name of the rule that warns of a link that
+  tilts, `kArrivesTilted` (`document/LinkCook.h`), sits in the editor and not with the others in `LinkRule`
+  (`zone/WorldLinkValidation.h`) for the same reason, and moves with it.
+- **Trigger:** the next change to the module ABI that touches link traversal, or a third behaviour in `LinkGravity`.
+  The next stage, 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), meets it: do this there.
+- **Consumer:** Kyusu's figure of who arrives.
 
 ## A thin shelf just in front of a tilted exit
 
