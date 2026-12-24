@@ -4264,14 +4264,16 @@ may take any id whose vocabulary registers names. No save, wire, scene or cooked
 
 ## v241
 
-**One evaluator reads every authored value and answers every condition.** `AuthoredEvaluator` (`authored/AuthoredEvaluator.h`)
-takes the place of what `VerbSequenceRunner` and `AbilityPass` each had. `CompiledSequenceValue`,
-`CompiledSequenceCondition`, `AbilityValue` and `AbilityCondition` are `CompiledAuthoredValue` and
+**One evaluator reads every authored value and answers every condition.** `AuthoredEvaluator`
+(`authored/AuthoredEvaluator.h`) takes the place of what `VerbSequenceRunner` and `AbilityPass` each had.
+`CompiledSequenceValue`, `CompiledSequenceCondition`, `AbilityValue` and `AbilityCondition` are `CompiledAuthoredValue` and
 `CompiledAuthoredCondition`, `AbilityCompare` is `AuthoredCompare`, and `AbilityDefinition` gains `Inputs`, the list its
 values and conditions read by index. `AuthoredQueryStatus` gains `NotYetKnown`. `CompileAuthoredConstant` takes a placed
 entity. `UnwrappedField` and `AuthoredElementOf` are `UnwrapDataField`, in `core/metadata/DataSchema.h`, and
 `SequencePortFits` is `AuthoredFieldTakes` of a `SequencePortField`. A response's conditions gain `value` with a comparison,
-`all`, `any` and `not`, and an ability's gain `compare`. Content that reads means what it did. What does not
-read is reported as before and no longer lets more run: a condition was dropped and is now one that never passes, a binding
-with a member it does not have answers nothing, and a command fails in its turn. No save, wire, scene or cooked
-format changes.
+`all`, `any` and `not`, and an ability's gain `compare`. Content that reads means what it did, but for two things: `not` of
+a query that could not be asked no longer passes, and an ability's activation reads its actor's real `time.scale` and has no
+phase or pulse where it read zero. What does not read is reported as before and no longer lets more run: a condition was
+dropped and is now one that never passes, a binding with a member it does not have, or one that does not read, answers
+nothing, a `require` takes only its own members, and a command fails in its turn. No save, wire, scene or cooked format
+changes.

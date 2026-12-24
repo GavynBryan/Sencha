@@ -131,7 +131,7 @@ struct SequenceCommandDesc
     SequenceFailurePolicy OnFailure = SequenceFailurePolicy::Continue;
     // What its verb's result is called for the rest of the run; empty when unnamed.
     std::string As;
-    // False when written wrongly: it fails in its turn, and stops the run unless it says to continue.
+    // False when written wrongly: it fails in its turn, under `OnFailure`, which is Stop when that cannot be told.
     bool Readable = true;
 };
 

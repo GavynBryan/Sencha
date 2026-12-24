@@ -163,17 +163,18 @@ What is written wrongly is reported, and never lets more run than was meant:
 - **A binding** with a member it does not have, or one that does not read,
   answers nothing.
 - **A command** fails in its turn. The commands after it run unless its
-  `on_failure` is `stop`, or it cannot be told what that was meant to be.
+  `on_failure` is `stop`, that does not read, or the command has a member no
+  command has, which may be that one misspelled.
 
 ### Query conditions
 
 `{"query": "<name>", "arguments": {...}, "require": {"min", "max"}}` holds when
-the answer lies within the bounds, inclusive; a missing bound is open. A true or
-false answer reads as 1 or 0, and `"expect": true` is shorthand for
-`"require": {"expect": true}`, the default for those. A query that answers a
-number has to say its bounds. The `require` block is the one selection tables
-use (`math/ValueBounds.h`), and numbers compare as doubles, exactly for any
-integer a query can answer below 2^53.
+the answer lies within the bounds, inclusive; a missing bound is open, and with
+neither any answer will do. A true or false answer reads as 1 or 0, and
+`"expect": true` is shorthand for `"require": {"expect": true}`, the default
+for those. A query that answers a number has to say its bounds. The `require`
+block is the one selection tables use (`math/ValueBounds.h`), and numbers
+compare as doubles, exactly for any integer a query can answer below 2^53.
 
 A query's argument can be another query's answer, at most eight deep
 (`kAuthoredQueryDepth`); a deeper one is refused when it compiles.

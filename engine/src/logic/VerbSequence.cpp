@@ -263,9 +263,7 @@ bool ReadExpectation(const JsonValue& authored, std::string_view where, Sequence
     }
     out.RequireAuthored = expect != nullptr || require != nullptr;
     if (require != nullptr)
-        return (!require->IsObject()
-                || OnlyMembers(*require, { "min", "max", "expect" }, std::format("{} 'require'", where), errors))
-            && ReadValueBounds(*require, out.Require, where, errors);
+        return ReadValueBounds(*require, out.Require, where, errors);
     if (expect == nullptr)
         return true;
     if (!expect->IsBool())
