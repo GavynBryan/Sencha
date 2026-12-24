@@ -3,8 +3,10 @@
 #include "DrawnBetweenTicks.h"
 #include "EntityPose.h"
 
+#include <algorithm>
 #include <cassert>
-#include <cmath>
+#include <optional>
+#include <utility>
 
 #include <ecs/CommandBuffer.h>
 #include <ecs/Query.h>
@@ -64,7 +66,142 @@ void PullDynamicState(const PhysicsWorld& simulation, const World& world, Entity
     body.Asleep = !awake;
 }
 
+// All that a body is made from but where it is and how it moves.
+struct BodySource
+{
+    Collider Volume;
+    std::optional<RigidBody> Body{};
+    Vec3d Scale = Vec3d::One();
+    CollisionFilter Collision{};
+
+    [[nodiscard]] BodyMotion Motion() const { return Body ? Body->Motion : BodyMotion::Static; }
+    friend bool operator==(const BodySource&, const BodySource&) = default;
+};
+
+BodySource SourceOf(const World& world, EntityId entity)
+{
+    BodySource source{ .Volume = *world.TryGet<Collider>(entity), .Scale = PlaceOf(world, entity).Scale };
+    if (const RigidBody* body = world.TryGet<RigidBody>(entity))
+    {
+        source.Body = *body;
+        // The body's state, and what only the fluid reads.
+        source.Body->LinearVelocity = Vec3d::Zero();
+        source.Body->AngularVelocity = Vec3d::Zero();
+        source.Body->Asleep = false;
+        source.Body->Buoyancy = kDefaultBodyBuoyancy;
+    }
+    source.Collision =
+        CollisionProfilesOf(world).FilterOr(source.Volume.Profile, DefaultCollisionFilter(source.Motion()));
+    return source;
+}
+
+// Whether `made` differs from `wanted` only in what ApplySettings sets.
+bool CanKeepBody(BodySource made, const BodySource& wanted)
+{
+    made.Volume.Friction = wanted.Volume.Friction;
+    made.Volume.Restitution = wanted.Volume.Restitution;
+    made.Volume.Profile = wanted.Volume.Profile;
+    made.Collision = wanted.Collision;
+    if (made.Body && wanted.Body)
+    {
+        made.Body->GravityScale = wanted.Body->GravityScale;
+        made.Body->MotionQuality = wanted.Body->MotionQuality;
+    }
+    return made == wanted;
+}
+
+void ApplySettings(PhysicsWorld& simulation, PhysicsBodyId id, const BodySource& made, const BodySource& wanted)
+{
+    simulation.SetFriction(id, wanted.Volume.Friction);
+    simulation.SetRestitution(id, wanted.Volume.Restitution);
+    simulation.SetCollisionFilter(id, wanted.Collision);
+    if (wanted.Motion() != BodyMotion::Dynamic)
+        return;
+    simulation.SetMotionQuality(id, wanted.Body->MotionQuality);
+    simulation.SetGravityScale(id, wanted.Body->GravityScale);
+    if (made.Body->GravityScale != wanted.Body->GravityScale)
+        simulation.WakeBody(id);
+}
+
+struct BodyStart
+{
+    BodyTransform Pose;
+    Vec3d LinearVelocity = Vec3d::Zero();
+    Vec3d AngularVelocity = Vec3d::Zero();
+    bool Asleep = false;
+};
+
+BodyStart StartOfEntity(const World& world, EntityId entity)
+{
+    BodyStart start{ .Pose = ReadPose(world, entity) };
+    const RigidBody* body = world.TryGet<RigidBody>(entity);
+    if (body == nullptr)
+        return start;
+    start.Asleep = body->Asleep;
+    if (body->Motion == BodyMotion::Dynamic && !body->Asleep)
+    {
+        start.LinearVelocity = body->LinearVelocity;
+        start.AngularVelocity = body->AngularVelocity;
+    }
+    return start;
+}
+
+BodyStart StartOfBody(const PhysicsWorld& simulation, PhysicsBodyId id)
+{
+    return { .Pose = simulation.GetBodyTransform(id),
+             .LinearVelocity = simulation.GetLinearVelocity(id),
+             .AngularVelocity = simulation.GetAngularVelocity(id) };
+}
+
+PhysicsBodyId AddBody(PhysicsWorld& simulation, EntityId entity, const BodySource& source, const BodyStart& start)
+{
+    const Collider& collider = source.Volume;
+    const BodyMotion motion = source.Motion();
+
+    BodyDesc desc;
+    // The body carries no scale; its shape takes the entity's instead.
+    desc.Shape = ScaledCollisionShape(collider.Shape, source.Scale);
+    desc.MeshShape = collider.Mesh;
+    desc.Position = start.Pose.Position;
+    desc.Rotation = start.Pose.Rotation;
+    desc.Motion = motion;
+    desc.Layer = DeriveLayer(motion, collider.IsTrigger);
+    desc.IsTrigger = collider.IsTrigger;
+    desc.Collision = source.Collision;
+    desc.Friction = collider.Friction;
+    desc.Restitution = collider.Restitution;
+    desc.SurfaceKind = collider.SurfaceKind;
+    desc.UserData = PackEntity(entity);
+    desc.StartAsleep = start.Asleep;
+    if (source.Body)
+    {
+        desc.Mass = source.Body->Mass;
+        desc.GravityScale = source.Body->GravityScale;
+        desc.LinearDamping = source.Body->LinearDamping;
+        desc.AngularDamping = source.Body->AngularDamping;
+        desc.MotionQuality = source.Body->MotionQuality;
+        desc.MaxSpeed = source.Body->MaxSpeed;
+        desc.CenterOfMassOffset =
+            Transform3f({}, Quatf::Identity(), source.Scale).TransformVector(source.Body->CenterOfMassOffset);
+    }
+
+    const PhysicsBodyId id = simulation.AddBody(desc);
+    if (id.IsValid() && motion != BodyMotion::Static && !start.Asleep)
+    {
+        simulation.SetLinearVelocity(id, start.LinearVelocity);
+        simulation.SetAngularVelocity(id, start.AngularVelocity);
+    }
+    return id;
+}
+
 } // namespace
+
+struct RigidBodyBinding::BodyRecord
+{
+    EntityId Entity;
+    PhysicsBodyId Body;
+    BodySource Made;
+};
 
 struct RigidBodyBinding::SceneState
 {
@@ -73,7 +210,13 @@ struct RigidBodyBinding::SceneState
         , KinematicPush(world)
         , DynamicPull(world)
         , SensorPush(world)
+        , Colliders(world)
+        , ChangedColliders(world)
+        , ChangedBodies(world)
+        , ChangedPlaces(world)
     {
+        if (world.IsRegistered<WorldTransform>())
+            ChangedWorldPlaces.emplace(world);
     }
 
     CommandBuffer Commands;
@@ -82,7 +225,16 @@ struct RigidBodyBinding::SceneState
     Query<Write<LocalTransform>, Write<RigidBody>, Read<PhysicsBodyLink>>
         DynamicPull;
     Query<Read<LocalTransform>, Read<Collider>, Read<PhysicsBodyLink>> SensorPush;
+    Query<With<Collider>> Colliders;
+    Query<Changed<Collider>> ChangedColliders;
+    Query<Changed<RigidBody>, With<PhysicsBodyLink>> ChangedBodies;
+    Query<Changed<LocalTransform>, With<PhysicsBodyLink>> ChangedPlaces;
+    std::optional<Query<Changed<WorldTransform>, With<PhysicsBodyLink>>> ChangedWorldPlaces;
     StoragePartitionSet ActivePartitions;
+    uint32_t LastFrame = 0;
+    bool Refused = false; // a body made again, by the backend
+    std::vector<EntityId> Touched; // scratch
+    std::vector<BodyRecord> New;   // scratch
 };
 
 RigidBodyBinding::RigidBodyBinding(PhysicsWorld& world)
@@ -111,133 +263,136 @@ RigidBodyBinding::SceneState& RigidBodyBinding::EnsureState(World& world)
     return *State;
 }
 
-void RigidBodyBinding::CaptureDynamicState(
-    World& world,
-    const BodyRecord& record)
+size_t RigidBodyBinding::BodyCount() const
 {
-    if (!world.IsAlive(record.Entity))
-        return;
-
-    RigidBody* body = world.TryGet<RigidBody>(record.Entity);
-    LocalTransform* transform =
-        world.TryGet<LocalTransform>(record.Entity);
-    if (body == nullptr || transform == nullptr
-        || body->Motion != BodyMotion::Dynamic)
-    {
-        return;
-    }
-
-    PullDynamicState(*Simulation, world, record.Entity, record.Body, *transform, *body);
+    return Owned.size();
 }
 
-void RigidBodyBinding::Reconcile(
-    World& world,
-    SceneState& state,
-    const StoragePartitionSet& partitions)
+// Every one is captured before any goes: removing a floor wakes what rests on it.
+template <typename Leaves>
+void RigidBodyBinding::ReleaseWhere(World& world, const Leaves& leaves)
 {
-    ++ReconcileCount;
-    const World& readOnly = world;
-    const CollisionProfiles& profiles = CollisionProfilesOf(readOnly);
-
-    readOnly.ForEachComponent<Collider>(
-        [&](EntityId entity, const Collider& collider)
+    const auto firstLeaving =
+        std::stable_partition(Owned.begin(), Owned.end(), [&](const BodyRecord& record) { return !leaves(record); });
+    for (auto record = firstLeaving; record != Owned.end(); ++record)
     {
-        if (!partitions.Contains(world.GetEntityPartition(entity))
-            || world.HasComponent<PhysicsBodyLink>(entity))
-        {
-            return;
-        }
-
-        const RigidBody* body = readOnly.TryGet<RigidBody>(entity);
-        const BodyMotion motion = body != nullptr
-            ? body->Motion
-            : BodyMotion::Static;
-        const Transform3f place = PlaceOf(readOnly, entity);
-
-        BodyDesc desc;
-        // The body carries no scale; its shape takes the entity's instead, read once here.
-        desc.Shape = ScaledCollisionShape(collider.Shape, place.Scale);
-        desc.MeshShape = collider.Mesh;
-        desc.Position = place.Position;
-        desc.Rotation = place.Rotation;
-        desc.Motion = motion;
-        desc.Layer = DeriveLayer(motion, collider.IsTrigger);
-        desc.IsTrigger = collider.IsTrigger;
-        desc.Collision = profiles.FilterOr(collider.Profile, DefaultCollisionFilter(motion));
-        desc.Friction = collider.Friction;
-        desc.Restitution = collider.Restitution;
-        desc.SurfaceKind = collider.SurfaceKind;
-        desc.Mass = body != nullptr ? body->Mass : 1.0f;
-        desc.UserData = PackEntity(entity);
-        if (body != nullptr)
-        {
-            desc.GravityScale = body->GravityScale;
-            desc.LinearDamping = body->LinearDamping;
-            desc.AngularDamping = body->AngularDamping;
-            desc.StartAsleep = body->Asleep;
-            desc.MotionQuality = body->MotionQuality;
-            desc.MaxSpeed = body->MaxSpeed;
-            desc.CenterOfMassOffset = Transform3f({}, Quatf::Identity(), place.Scale).TransformVector(body->CenterOfMassOffset);
-        }
-
-        const PhysicsBodyId id = Simulation->AddBody(desc);
-        if (!id.IsValid())
-            return;
-
-        Owned.push_back(BodyRecord{ entity, id });
-        ++BodySetChanges;
-        if (motion == BodyMotion::Dynamic && !body->Asleep)
-        {
-            Simulation->SetLinearVelocity(
-                id,
-                body->LinearVelocity);
-            Simulation->SetAngularVelocity(
-                id,
-                body->AngularVelocity);
-        }
-        state.Commands.AddComponent<PhysicsBodyLink>(
-            entity,
-            PhysicsBodyLink{ id });
-        DrawWhatMoves(world, state.Commands, entity, motion);
-    });
-
-    const auto leaving = [&](const BodyRecord& record) {
-        const bool alive = world.IsAlive(record.Entity);
-        return !alive || !world.HasComponent<Collider>(record.Entity)
-            || !partitions.Contains(world.GetEntityPartition(record.Entity));
-    };
-    for (const BodyRecord& record : Owned)
-        if (leaving(record))
-            CaptureDynamicState(world, record);
-    for (size_t index = 0; index < Owned.size();)
-    {
-        const BodyRecord record = Owned[index];
-        const bool alive = world.IsAlive(record.Entity);
-        if (leaving(record))
-        {
-            Simulation->RemoveBody(record.Body);
-            if (alive
-                && world.HasComponent<PhysicsBodyLink>(record.Entity))
-            {
-                state.Commands.RemoveComponent<PhysicsBodyLink>(
-                    record.Entity);
-            }
-            Owned[index] = Owned.back();
-            Owned.pop_back();
-            ++BodySetChanges;
+        if (!record->Body.IsValid() || !world.IsAlive(record->Entity))
             continue;
-        }
-        ++index;
+        RigidBody* body = world.TryGet<RigidBody>(record->Entity);
+        LocalTransform* transform = world.TryGet<LocalTransform>(record->Entity);
+        if (body != nullptr && transform != nullptr && body->Motion == BodyMotion::Dynamic)
+            PullDynamicState(*Simulation, world, record->Entity, record->Body, *transform, *body);
     }
-
-    state.Commands.Flush();
-    state.ActivePartitions = partitions;
+    for (auto record = firstLeaving; record != Owned.end(); ++record)
+    {
+        Simulation->RemoveBody(record->Body);
+        ++BodySetChanges;
+        if (world.IsAlive(record->Entity) && world.HasComponent<PhysicsBodyLink>(record->Entity))
+            State->Commands.RemoveComponent<PhysicsBodyLink>(record->Entity);
+    }
+    Owned.erase(firstLeaving, Owned.end());
 }
 
-void RigidBodyBinding::SyncToPhysics(
-    World& world,
-    const StoragePartitionSet& partitions,
-    float dt)
+void RigidBodyBinding::CollectColliders(const StoragePartitionSet& partitions)
+{
+    State->Touched.clear();
+    State->Colliders.ForEachChunkIn(partitions, [&](auto& view) {
+        for (uint32_t row = 0; row < view.Count(); ++row)
+            State->Touched.push_back(view.Entity(row));
+    });
+}
+
+void RigidBodyBinding::CollectChanged(const StoragePartitionSet& partitions)
+{
+    State->Touched.clear();
+    // What was written in the frame of the last sync may have been written after it.
+    const uint32_t reference = State->LastFrame - 1;
+    const auto collect = [&](auto& query) {
+        query.ForEachChunkIn(
+            partitions,
+            [&](auto& view) {
+                for (uint32_t row = 0; row < view.Count(); ++row)
+                    State->Touched.push_back(view.Entity(row));
+            },
+            reference);
+    };
+    collect(State->ChangedColliders);
+    collect(State->ChangedBodies);
+    collect(State->ChangedPlaces);
+    if (State->ChangedWorldPlaces)
+        collect(*State->ChangedWorldPlaces);
+}
+
+void RigidBodyBinding::MatchTouched(World& world)
+{
+    std::vector<EntityId>& touched = State->Touched;
+    std::ranges::sort(touched);
+    const auto again = std::ranges::unique(touched);
+    touched.erase(again.begin(), again.end());
+
+    auto record = Owned.begin();
+    for (const EntityId entity : touched)
+    {
+        record = std::ranges::lower_bound(record, Owned.end(), entity, {}, &BodyRecord::Entity);
+        if (record != Owned.end() && record->Entity == entity)
+            MatchBody(world, *record);
+        else
+            MakeBody(world, entity);
+    }
+    if (!State->New.empty())
+    {
+        Owned.insert(Owned.end(), State->New.begin(), State->New.end());
+        State->New.clear();
+        std::ranges::sort(Owned, {}, &BodyRecord::Entity);
+    }
+}
+
+void RigidBodyBinding::MakeBody(const World& world, EntityId entity)
+{
+    const BodySource source = SourceOf(world, entity);
+    const PhysicsBodyId id = AddBody(*Simulation, entity, source, StartOfEntity(world, entity));
+    if (!id.IsValid())
+        return;
+    ++BodySetChanges;
+    State->New.push_back({ entity, id, source });
+    State->Commands.AddComponent<PhysicsBodyLink>(entity, PhysicsBodyLink{ id });
+    DrawWhatMoves(world, State->Commands, entity, source.Motion());
+}
+
+void RigidBodyBinding::MatchBody(World& world, BodyRecord& record)
+{
+    const BodySource wanted = SourceOf(world, record.Entity);
+    if (record.Made == wanted)
+        return;
+    const BodySource made = std::exchange(record.Made, wanted);
+    if (CanKeepBody(made, wanted))
+        ApplySettings(*Simulation, record.Body, made, wanted);
+    else
+        MakeAgain(world, record, made.Motion());
+}
+
+// A body that goes on moving the same way goes on from where it was; any other starts from its entity.
+void RigidBodyBinding::MakeAgain(World& world, BodyRecord& record, BodyMotion before)
+{
+    const BodyMotion motion = record.Made.Motion();
+    const BodyStart start = motion == before && motion != BodyMotion::Static
+        ? StartOfBody(*Simulation, record.Body)
+        : StartOfEntity(world, record.Entity);
+    Simulation->RemoveBody(record.Body);
+    record.Body = AddBody(*Simulation, record.Entity, record.Made, start);
+    ++BodySetChanges;
+    if (!record.Body.IsValid())
+    {
+        State->Refused = true;
+        return;
+    }
+    world.TryGet<PhysicsBodyLink>(record.Entity)->Body = record.Body;
+    DrawWhatMoves(world, State->Commands, record.Entity, motion);
+    if (!record.Made.Volume.IsTrigger)
+        Simulation->WakeBodiesNear(Simulation->GetWorldBounds(record.Body));
+}
+
+void RigidBodyBinding::SyncBodies(World& world, const StoragePartitionSet& partitions)
 {
     assert(!(world.IsRegistered<Collider>()
              && !world.IsRegistered<PhysicsBodyLink>())
@@ -246,18 +401,42 @@ void RigidBodyBinding::SyncToPhysics(
     if (!Ready(world))
         return;
 
-    // Bodies exist only for entities in the active set, so only that set's
-    // structural churn can change what needs binding. A spawn or despawn in a
-    // dormant zone leaves this scan skipped. The version is re-read after
-    // Reconcile because Reconcile's own PhysicsBodyLink writes bump it.
+    // Bodies exist only for entities in the active set, so only that set's structural churn can
+    // change which there are. A spawn or despawn in a dormant zone leaves the full pass skipped.
     SceneState& state = EnsureState(world);
-    if (world.StructuralVersion(partitions) != LastStructuralVersion
-        || !(state.ActivePartitions == partitions))
-    {
-        Reconcile(world, state, partitions);
-        LastStructuralVersion = world.StructuralVersion(partitions);
-    }
+    const bool structural =
+        world.StructuralVersion(partitions) != LastStructuralVersion || !(state.ActivePartitions == partitions);
+    if (structural)
+        ++ReconcileCount;
+    // A world whose frames nobody counts cannot say what was written.
+    if (structural || state.LastFrame == 0)
+        CollectColliders(partitions);
+    else
+        CollectChanged(partitions);
+    MatchTouched(world);
+    if (std::exchange(state.Refused, false) || structural)
+        ReleaseWhere(world, [&](const BodyRecord& record) {
+            return !record.Body.IsValid() || !world.IsAlive(record.Entity)
+                || !world.HasComponent<Collider>(record.Entity)
+                || !partitions.Contains(world.GetEntityPartition(record.Entity));
+        });
+    state.Commands.Flush();
+    state.ActivePartitions = partitions;
+    state.LastFrame = world.CurrentFrame();
+    // Re-read, as linking a body adds a component.
+    LastStructuralVersion = world.StructuralVersion(partitions);
+}
 
+void RigidBodyBinding::SyncToPhysics(
+    World& world,
+    const StoragePartitionSet& partitions,
+    float dt)
+{
+    SyncBodies(world, partitions);
+    if (!Ready(world))
+        return;
+
+    SceneState& state = *State;
     const World& readOnly = world;
     state.KinematicPush.ForEachChunkIn(partitions, [&](auto& view)
     {
@@ -274,19 +453,6 @@ void RigidBodyBinding::SyncToPhysics(
                     Simulation->TeleportBody(links[index].Body, wanted.Position, wanted.Rotation);
                 else
                     Simulation->MoveKinematicBody(links[index].Body, wanted.Position, wanted.Rotation, dt);
-            }
-            else if (bodies[index].Motion == BodyMotion::Dynamic)
-            {
-                const float applied =
-                    Simulation->GetGravityScale(links[index].Body);
-                if (std::abs(applied - bodies[index].GravityScale)
-                    > 1e-6f)
-                {
-                    Simulation->SetGravityScale(
-                        links[index].Body,
-                        bodies[index].GravityScale);
-                    Simulation->WakeBody(links[index].Body);
-                }
             }
         }
     });
@@ -346,33 +512,17 @@ void RigidBodyBinding::EvictPartition(
         return;
 
     SceneState& state = EnsureState(world);
-    const auto inPartition = [&](const BodyRecord& record) {
+    ReleaseWhere(world, [&](const BodyRecord& record) {
         return world.IsAlive(record.Entity) && world.GetEntityPartition(record.Entity) == partition;
-    };
-    for (const BodyRecord& record : Owned)
-        if (inPartition(record))
-            CaptureDynamicState(world, record);
-    for (size_t index = 0; index < Owned.size();)
-    {
-        const BodyRecord record = Owned[index];
-        if (!inPartition(record))
-        {
-            ++index;
-            continue;
-        }
-
-        Simulation->RemoveBody(record.Body);
-        if (world.HasComponent<PhysicsBodyLink>(record.Entity))
-        {
-            state.Commands.RemoveComponent<PhysicsBodyLink>(
-                record.Entity);
-        }
-        Owned[index] = Owned.back();
-        Owned.pop_back();
-        ++BodySetChanges;
-    }
+    });
     state.Commands.Flush();
     LastStructuralVersion = synced ? world.StructuralVersion(state.ActivePartitions) : kReconcileDue;
+}
+
+const StoragePartitionSet& RigidBodyBinding::HeldPartitions() const
+{
+    static const StoragePartitionSet none;
+    return State != nullptr ? State->ActivePartitions : none;
 }
 
 bool RigidBodyBinding::HoldsBodiesOf(StoragePartitionId partition) const
@@ -388,20 +538,7 @@ void RigidBodyBinding::EvictAll(World& world)
         return;
 
     SceneState& state = EnsureState(world);
-    for (const BodyRecord& record : Owned)
-        CaptureDynamicState(world, record);
-    for (const BodyRecord& record : Owned)
-    {
-        Simulation->RemoveBody(record.Body);
-        if (world.IsAlive(record.Entity)
-            && world.HasComponent<PhysicsBodyLink>(record.Entity))
-        {
-            state.Commands.RemoveComponent<PhysicsBodyLink>(
-                record.Entity);
-        }
-    }
-    Owned.clear();
-    ++BodySetChanges;
+    ReleaseWhere(world, [](const BodyRecord&) { return true; });
     state.Commands.Flush();
     state.ActivePartitions.Clear();
     LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);

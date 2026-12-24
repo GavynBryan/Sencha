@@ -89,6 +89,7 @@ struct CharacterMoverPool::State
     explicit State(World& world)
         : Commands(world)
         , PendingQuery(world)
+        , ChangedControllers(world)
     {
     }
 
@@ -106,6 +107,8 @@ struct CharacterMoverPool::State
     // archetype-level form of the per-entity presence test, so an already-bound
     // controller costs nothing to skip.
     Query<Read<CharacterController>, Without<CharacterMoverLink>> PendingQuery;
+    Query<Read<CharacterController>, Read<CharacterMoverLink>, Changed<CharacterController>> ChangedControllers;
+    uint32_t LastFrame = 0;
     // The motor consumes the composed request and publishes the facts the
     // movement pipeline reads next tick.
     //
@@ -214,6 +217,30 @@ CharacterMoverPool::State& CharacterMoverPool::EnsureState(World& world)
     return *S;
 }
 
+void CharacterMoverPool::ApplyChangedProfiles(const World& world, const StoragePartitionSet& partitions)
+{
+    const CollisionProfiles& profiles = CollisionProfilesOf(world);
+    // What was written in the frame of the last look may have been written after it.
+    const uint32_t reference = S->LastFrame > 0 ? S->LastFrame - 1 : 0;
+    S->ChangedControllers.ForEachChunkIn(
+        partitions,
+        [&](auto& view) {
+            const auto controllers = view.template Read<CharacterController>();
+            const auto links = view.template Read<CharacterMoverLink>();
+            for (uint32_t row = 0; row < view.Count(); ++row)
+            {
+                State::Slot& slot = S->Slots[links[row].MoverSlot];
+                const CollisionProfileId profile = controllers[row].Profile;
+                if (slot.Owner != view.Entity(row) || !slot.Mover || slot.Shape.Profile == profile)
+                    continue;
+                slot.Shape.Profile = profile;
+                Simulation->SetCollisionFilter(slot.Mover->Body(), profiles.FilterOr(profile, kCharacterCollision));
+            }
+        },
+        reference);
+    S->LastFrame = world.CurrentFrame();
+}
+
 void CharacterMoverPool::Reconcile(
     World& world,
     const StoragePartitionSet& partitions)
@@ -224,6 +251,7 @@ void CharacterMoverPool::Reconcile(
     // Movers exist only for controllers in the active set, so only that set's
     // structural churn can change what needs a mover.
     State& state = EnsureState(world);
+    ApplyChangedProfiles(world, partitions);
     if (world.StructuralVersion(partitions) == LastStructuralVersion
         && state.ActivePartitions == partitions)
     {

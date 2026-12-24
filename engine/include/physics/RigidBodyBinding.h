@@ -37,6 +37,9 @@ public:
     RigidBodyBinding(const RigidBodyBinding&) = delete;
     RigidBodyBinding& operator=(const RigidBodyBinding&) = delete;
 
+    // Makes, changes and removes bodies until they match the partitions' colliders. SyncToPhysics
+    // begins with it; call it alone for what reads bodies between ticks.
+    void SyncBodies(World& world, const StoragePartitionSet& partitions);
     // `dt` is the step this feeds: a kinematic body moves to its entity's pose
     // over it, unless the entity was placed there this tick.
     void SyncToPhysics(
@@ -55,7 +58,9 @@ public:
         StoragePartitionId partition);
     void EvictAll(World& world);
 
-    [[nodiscard]] size_t BodyCount() const { return Owned.size(); }
+    [[nodiscard]] size_t BodyCount() const;
+    // The partitions whose colliders have bodies here: the last sync's, less those evicted since.
+    [[nodiscard]] const StoragePartitionSet& HeldPartitions() const;
     // Whether the last sync gave the partition's colliders their bodies and it has not been evicted since.
     [[nodiscard]] bool HoldsBodiesOf(StoragePartitionId partition) const;
     // Changes whenever a body is made or removed here, and not otherwise.
@@ -66,26 +71,22 @@ public:
     }
 
 private:
-    struct BodyRecord
-    {
-        EntityId Entity;
-        PhysicsBodyId Body;
-    };
-
+    struct BodyRecord;
     struct SceneState;
 
     bool Ready(const World& world) const;
     SceneState& EnsureState(World& world);
-    void Reconcile(
-        World& world,
-        SceneState& state,
-        const StoragePartitionSet& partitions);
-    void CaptureDynamicState(
-        World& world,
-        const BodyRecord& record);
+    void CollectColliders(const StoragePartitionSet& partitions);
+    void CollectChanged(const StoragePartitionSet& partitions);
+    void MatchTouched(World& world);
+    void MakeBody(const World& world, EntityId entity);
+    void MatchBody(World& world, BodyRecord& record);
+    void MakeAgain(World& world, BodyRecord& record, BodyMotion before);
+    template <typename Leaves>
+    void ReleaseWhere(World& world, const Leaves& leaves);
 
     PhysicsWorld* Simulation;
-    std::vector<BodyRecord> Owned;
+    std::vector<BodyRecord> Owned; // by entity
     std::unique_ptr<SceneState> State;
     uint64_t LastStructuralVersion = 0;
     uint64_t ReconcileCount = 0;

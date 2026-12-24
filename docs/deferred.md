@@ -91,35 +91,14 @@ do the work and delete the entry.
 - **Trigger:** a wall within a link's reach whose collision profile is not World's, such as a barrier for characters
   alone, or one that `SetCollisionFilter` switches while the game runs.
 
-## Runtime collider configuration reconciliation
+## Live edits of a character's capsule
 
-- **What:** `RigidBodyBinding` captures `Collider.Shape`, `Mesh`, `IsTrigger`,
-  `Profile`, derived collision layer, and most `RigidBody` configuration when creating a
-  body, and `CharacterMoverPool` captures `CharacterController.Profile` with the
-  mover. Value edits do not recreate or update either, even if a structural
-  change causes another reconciliation pass. Only kinematic pose and dynamic
-  gravity scale have live push contracts today. For the profile the
-  physics half is done: `PhysicsWorld::SetCollisionFilter` changes a body's, a
-  character's included, and wakes what must move. What is left is a binding that
-  notices an edited `Profile` and calls it. The entity's scale is read
-  into the shape (`ScaledCollisionShape`) at the same moment, so a resident
-  entity rescaled at runtime keeps the body it was built with, and a
-  `RigidBody` added to an entity whose static body already exists leaves it
-  static.
-- **Where:** `engine/src/physics/RigidBodyBinding.cpp` (`Reconcile`,
-  `SyncToPhysics`), `engine/include/physics/components/Collider.h`.
-- **Impact:** changing `IsTrigger` on a resident entity is unsupported; the ECS
-  value and Jolt sensor/layer can disagree. Configuration supplied before binding
-  a fresh simulation is honored. This observation PR does not promise live collider
-  editing and must not add a sensor-specific body recreation path.
-- **Trigger:** the first runtime collider configuration edit or live Kyusu
-  physics hot reload. Implement generic configuration reconciliation in
-  `RigidBodyBinding`: retain the applied configuration per owned body, detect
-  changed collider/body configuration with cached changed queries, update or
-  recreate through the existing binding owner, preserve supported dynamic state,
-  refresh dependent constraints and invalidate observation pairs without synthetic
-  teardown exits. Cover shape,
-  sensor/layer, motion, mass, mesh ownership, scale, and residency together.
+- **What:** `CharacterMoverPool` reads `CharacterController`'s radius, slope limit, step height, ground snap,
+  skin, mass and push strength when it makes the mover. An edited `Profile` is followed, and a crouch changes the
+  height through `CharacterMoverPool::SetHeight`; an edit of anything else does nothing until the mover is made again.
+- **Where:** `CharacterMoverPool::ApplyChangedProfiles` in `engine/src/physics/CharacterMoverPool.cpp`.
+- **Trigger:** the first effect or tool that writes one of those on a character in play. A wider capsule may not
+  fit where it stands, so whether it waits, as a rise from a crouch does, or is pushed out has to be chosen then.
 
 ## Animation decision log depth
 

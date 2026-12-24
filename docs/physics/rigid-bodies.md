@@ -14,7 +14,7 @@ body that moves:
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
 | `motion_quality` | `swept` (the default) or `discrete`; see "Motion quality" |
-| `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. Read when the body is made, as the damping is |
+| `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. An edit makes the body again ("Editing a live body") |
 | `buoyancy` | how a dynamic body behaves in fluid: above 1 it floats, below 1 it sinks, 0.8 by default (`docs/physics/fluid-volumes.md`, "What it does to a body") |
 
 Every field has a default, so a level authors only what it changes:
@@ -186,9 +186,7 @@ moving, a stack that starts settled. After every step it pulls each awake
 dynamic body's pose, velocities and sleep back into `LocalTransform` and
 `RigidBody`, and it captures the same when a body is removed for a zone that
 leaves physics. A body built again from the component therefore carries on
-where it was. Damping, motion quality, friction and restitution are read when
-the body is created; gravity scale is pushed every step, so a run-time edit
-acts on the next tick.
+where it was.
 
 - **Sleep.** A body the backend puts to sleep has its last pose, zero
   velocities and `asleep` pulled once; while it sleeps the pull leaves its
@@ -206,6 +204,29 @@ acts on the next tick.
   `LocalTransform` composes to where the body is, as every other child's does.
 - Kinematic and static bodies are pushed from the entity's world transform and
   never pulled ("Kinematic bodies" below).
+
+## Editing a live body
+
+Write the component. `RigidBodyBinding::SyncBodies` keeps what each body was made from and compares it with
+the entity's `Collider`, `RigidBody` and world scale whenever one of them was written, so an edit acts on the next tick.
+
+- **Set on the living body:** friction, restitution, collision profile, gravity scale and motion quality. A
+  different gravity scale or profile wakes it.
+- **Made again:** for everything else, which is shape, mesh, sensor or solid, surface, motion, mass, centre of
+  mass, damping, speed limit and scale. A field added to either component is in this group until `CanKeepBody` and
+  `ApplySettings` say otherwise, so a forgotten one costs a rebuild and is never ignored.
+
+A body made again has a new `PhysicsBodyId`, so take the id from `PhysicsBodyLink` each tick. If it moves the
+same way as before it goes on from its own pose and velocities. If its motion changed it starts from its entity.
+It wakes, and so does what is against it, both as it was and as it is. Joints and vehicles are tied to the new body
+in the same tick, and local collision near a static one is built again. A sensor keeps its pairs. Something carried is
+let go. A shape the backend refuses leaves the entity without a body until the collider is written again.
+
+The velocities and `asleep` are the body's state and not a setting: writing them on a live dynamic body does nothing.
+Push it instead. A static body that is not a sensor does not follow its transform; move it through `PlaceEntity`.
+
+A client replays its pawn as it applies a snapshot, before any tick. `PhysicsStepSystem::SyncBodiesBetweenTicks`
+runs first, so the replayed ticks meet the colliders the snapshot brought.
 
 ## Drawn between ticks
 
