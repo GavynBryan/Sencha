@@ -78,18 +78,21 @@ struct BodySource
     friend bool operator==(const BodySource&, const BodySource&) = default;
 };
 
+// Without the body's state, and what only the fluid reads.
+RigidBody SettingsOf(RigidBody body)
+{
+    body.LinearVelocity = Vec3d::Zero();
+    body.AngularVelocity = Vec3d::Zero();
+    body.Asleep = false;
+    body.Buoyancy = kDefaultBodyBuoyancy;
+    return body;
+}
+
 BodySource SourceOf(const World& world, EntityId entity)
 {
     BodySource source{ .Volume = *world.TryGet<Collider>(entity), .Scale = PlaceOf(world, entity).Scale };
     if (const RigidBody* body = world.TryGet<RigidBody>(entity))
-    {
-        source.Body = *body;
-        // The body's state, and what only the fluid reads.
-        source.Body->LinearVelocity = Vec3d::Zero();
-        source.Body->AngularVelocity = Vec3d::Zero();
-        source.Body->Asleep = false;
-        source.Body->Buoyancy = kDefaultBodyBuoyancy;
-    }
+        source.Body = SettingsOf(*body);
     source.Collision =
         CollisionProfilesOf(world).FilterOr(source.Volume.Profile, DefaultCollisionFilter(source.Motion()));
     return source;
@@ -211,8 +214,8 @@ struct RigidBodyBinding::SceneState
         , DynamicPull(world)
         , SensorPush(world)
         , Colliders(world)
+        , Moving(world)
         , ChangedColliders(world)
-        , ChangedBodies(world)
         , ChangedPlaces(world)
     {
         if (world.IsRegistered<WorldTransform>())
@@ -226,10 +229,10 @@ struct RigidBodyBinding::SceneState
         DynamicPull;
     Query<Read<LocalTransform>, Read<Collider>, Read<PhysicsBodyLink>> SensorPush;
     Query<With<Collider>> Colliders;
+    Query<Read<Collider>, Read<RigidBody>, With<PhysicsBodyLink>> Moving;
     Query<Changed<Collider>> ChangedColliders;
-    Query<Changed<RigidBody>, With<PhysicsBodyLink>> ChangedBodies;
-    Query<Changed<LocalTransform>, With<PhysicsBodyLink>> ChangedPlaces;
-    std::optional<Query<Changed<WorldTransform>, With<PhysicsBodyLink>>> ChangedWorldPlaces;
+    Query<Changed<LocalTransform>, With<PhysicsBodyLink>, Without<RigidBody>> ChangedPlaces;
+    std::optional<Query<Changed<WorldTransform>, With<PhysicsBodyLink>, Without<RigidBody>>> ChangedWorldPlaces;
     StoragePartitionSet ActivePartitions;
     uint32_t LastFrame = 0;
     bool Refused = false; // a body made again, by the backend
@@ -317,10 +320,38 @@ void RigidBodyBinding::CollectChanged(const StoragePartitionSet& partitions)
             reference);
     };
     collect(State->ChangedColliders);
-    collect(State->ChangedBodies);
     collect(State->ChangedPlaces);
     if (State->ChangedWorldPlaces)
         collect(*State->ChangedWorldPlaces);
+    CollectChangedMoving(partitions);
+}
+
+// The pull writes these every step, so a write says nothing and their values are compared.
+void RigidBodyBinding::CollectChangedMoving(const StoragePartitionSet& partitions)
+{
+    auto record = Owned.begin();
+    State->Moving.ForEachChunkIn(partitions, [&](auto& view) {
+        const auto colliders = view.template Read<Collider>();
+        const auto bodies = view.template Read<RigidBody>();
+        const auto locals = view.template TryRead<LocalTransform>();
+        const auto worlds = view.template TryRead<WorldTransform>();
+        for (uint32_t row = 0; row < view.Count(); ++row)
+        {
+            const EntityId entity = view.Entity(row);
+            // Neighbours in a chunk are mostly neighbours here.
+            if (record == Owned.end() || record->Entity != entity)
+                record = std::ranges::lower_bound(Owned, entity, {}, &BodyRecord::Entity);
+            if (record == Owned.end() || record->Entity != entity)
+                continue;
+            const Vec3d scale = !worlds.empty() ? worlds[row].Value.Scale
+                : !locals.empty()              ? locals[row].Value.Scale
+                                               : Vec3d::One();
+            const BodySource& made = record->Made;
+            if (made.Volume != colliders[row] || made.Scale != scale || made.Body != SettingsOf(bodies[row]))
+                State->Touched.push_back(entity);
+            ++record;
+        }
+    });
 }
 
 void RigidBodyBinding::MatchTouched(World& world)

@@ -208,7 +208,8 @@ where it was.
 ## Editing a live body
 
 Write the component. `RigidBodyBinding::SyncBodies` keeps what each body was made from and compares it with
-the entity's `Collider`, `RigidBody` and world scale whenever one of them was written, so an edit acts on the next tick.
+the entity's `Collider`, `RigidBody` and world scale before each step, so an edit acts on the next tick. An entity
+with no `RigidBody` is looked at only when something was written near it; one with a `RigidBody` is compared every step.
 
 - **Set on the living body:** friction, restitution, collision profile, gravity scale and motion quality. A
   different gravity scale or profile wakes it.

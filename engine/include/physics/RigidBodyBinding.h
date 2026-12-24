@@ -78,6 +78,7 @@ private:
     SceneState& EnsureState(World& world);
     void CollectColliders(const StoragePartitionSet& partitions);
     void CollectChanged(const StoragePartitionSet& partitions);
+    void CollectChangedMoving(const StoragePartitionSet& partitions);
     void MatchTouched(World& world);
     void MakeBody(const World& world, EntityId entity);
     void MatchBody(World& world, BodyRecord& record);

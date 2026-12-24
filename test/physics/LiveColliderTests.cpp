@@ -120,6 +120,17 @@ TEST(LiveCollider, ASettledCrateFollowsAFloorThatShrinksAndGrows)
     EXPECT_NEAR(HeightOf(scene, crate), 0.8f, 0.03f) << "the entity's scale";
 }
 
+TEST(LiveCollider, AMovingBodyTakesItsEntitysNewScale)
+{
+    Scene scene;
+    (void)scene.Solid(Scene::At(Vec3d::Zero()), kSlab, std::nullopt);
+    const EntityId crate = scene.Crate(Vec3d(0.0f, 1.0f, 0.0f));
+    scene.Tick(5);
+    scene.Entities().TryGet<LocalTransform>(crate)->Value.Scale = Vec3d(2.0f, 2.0f, 2.0f);
+    scene.Tick();
+    EXPECT_NEAR(scene.Simulation().GetLocalBounds(scene.BodyOf(crate)).Max.Y, 1.0f, 0.01f);
+}
+
 TEST(LiveCollider, AFloorMadeASensorLetsWhatRestsOnItFallAndSensesIt)
 {
     Scene scene;
