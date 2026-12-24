@@ -4,7 +4,7 @@
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredValueDesc.h>
 #include <ecs/EntityId.h>
-#include <gameplay_tags/GameplayTag.h>
+#include <gameplay_tags/GameplayTagId.h>
 
 #include <string_view>
 
