@@ -23,7 +23,9 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/CharacterController.h>
+#include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <physics/components/Collider.h>
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
@@ -361,6 +363,46 @@ TEST(PawnStateReplay, ReachesWhereTheLiveTicksReachedInAWorldWithItsOwnGravity)
     EXPECT_NEAR(liveAndReplayed(3.0f), -3.0f * static_cast<float>(kTicks) * kDt, 1.0e-4f);
     EXPECT_NEAR(liveAndReplayed(WorldGravity{}.Strength), -WorldGravity{}.Strength * static_cast<float>(kTicks) * kDt,
                 1.0e-4f);
+}
+
+// A collider the authority changed is what the replayed ticks collide with, before any tick has stepped.
+TEST(PawnStateReplay, LandsOnAFloorThatChangedInTheSameSnapshot)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kTicks = PawnCommandRing::kDepth - 4;
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+    const auto slab = [](float halfHeight) {
+        return Collider{ CollisionShape::MakeBox(Vec3d(50.0f, halfHeight, 50.0f)) };
+    };
+    const auto placeSlab = [&](Machine& machine, float halfHeight) {
+        const EntityId entity = machine.Entities.CreateEntity();
+        machine.Entities.AddComponent<LocalTransform>(entity, LocalTransform{});
+        machine.Entities.AddComponent<Collider>(entity, slab(halfHeight));
+        return entity;
+    };
+
+    Machine live;
+    RigidBodyBinding liveBodies(live.Physics);
+    (void)placeSlab(live, 0.8f);
+    liveBodies.SyncBodies(live.Entities, ActivePartitions());
+    for (const PawnCommandTick& record : script)
+        live.Tick(record.Intent);
+
+    Machine client;
+    RigidBodyBinding clientBodies(client.Physics);
+    client.Entities.AdvanceFrame();
+    const EntityId floor = placeSlab(client, 0.6f);
+    clientBodies.SyncBodies(client.Entities, ActivePartitions());
+    ClientPrediction prediction = PredictingPawn(client);
+    ShadowPawn(prediction, client, client.Pawn);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+
+    client.Entities.AdvanceFrame();
+    *client.Entities.TryGet<Collider>(floor) = slab(0.8f);
+    clientBodies.SyncBodies(client.Entities, ActivePartitions());
+    EXPECT_EQ(ReplayPawnState(RequestFor(client, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+    EXPECT_EQ(client.Position(), live.Position());
 }
 
 // The authority's copy is of the pawn as it stood, or part of the way down, and the pawn it is put back on is

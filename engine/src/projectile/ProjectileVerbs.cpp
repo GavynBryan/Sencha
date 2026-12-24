@@ -4,40 +4,10 @@
 #include <controller/Aim.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
-#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileSystem.h>
 
 #include <string>
 #include <utility>
-
-void DeclareProjectileVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegistrationScope& events)
-{
-    DeclareAuthoredApi<ProjectileOperations>(&verbs, nullptr);
-
-    AuthoredEventDefinition hit;
-    hit.Name = std::string(kProjectileHitEvent);
-    hit.DisplayName = "Struck by projectile";
-    hit.Description = "A projectile struck this entity directly. Splash is not a strike.";
-    hit.Category = "Projectiles";
-    hit.Payload.Children.push_back(
-        MakeDataField(DataFieldKind::Entity, "instigator", "Instigator", "Who launched it."));
-    hit.Payload.Children.push_back(
-        MakeDataField(DataFieldKind::Entity, "projectile", "Projectile", "What struck, while it lasts."));
-    hit.Payload.Children.push_back(
-        MakeDataField(DataFieldKind::GameplayTag, "kind", "Kind", "The projectile's hit kind."));
-    DataFieldSchema point = MakeDataField(DataFieldKind::Vector, "point", "Point", "Where it struck.");
-    point.VectorLength = 3;
-    hit.Payload.Children.push_back(std::move(point));
-    DataFieldSchema normal = MakeDataField(DataFieldKind::Vector, "normal", "Normal", "The struck surface's normal.");
-    normal.VectorLength = 3;
-    hit.Payload.Children.push_back(std::move(normal));
-    hit.Payload.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "region", "Region",
-                                                 "The struck entity's hit region; none when it has none there."));
-    hit.Payload.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "surface", "Surface",
-                                                 "What it is made of where it was struck; none when nothing says."));
-    hit.Instigator = "instigator";
-    (void)events.Declare(std::move(hit));
-}
 
 VerbAdmission ProjectileOperations::Launch(const VerbInvocation& invocation, EntityId instigator,
                                           const AssetRef& projectile, std::optional<Vec3d> origin,

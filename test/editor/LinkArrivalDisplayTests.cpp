@@ -22,6 +22,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <zone/WorldConnectionComponents.h>
+#include <zone/WorldLinkValidation.h>
 
 #include <algorithm>
 #include <cctype>
@@ -157,7 +158,7 @@ protected:
 
     std::size_t TiltingFloors()
     {
-        return static_cast<std::size_t>(std::ranges::count(World.ValidationRecords(), kArrivesTilted,
+        return static_cast<std::size_t>(std::ranges::count(World.ValidationRecords(), LinkRule::ArrivesTilted,
                                                            &ContentRiskRecord::RuleId));
     }
 

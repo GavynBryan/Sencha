@@ -340,6 +340,10 @@ An ability is content: an `ability.definition` data asset
   must hold to start, what must keep holding, and what ends a running activation.
   A `target_lost` condition holds once the entity an `entity` or `hit` local named
   has ended; as a `cancel_on` entry it ends the activation `TargetLost`.
+  `"compare": { "of": <value>, "at_least": <value> }` sets any port, local or
+  parameter against another or a constant, and a `query` condition may carry a
+  comparison of its answer. What a condition means is shared with responses
+  (`docs/gameplay/authored-api.md`, "Values and conditions").
 - **Phases.** Each has `enter` ops, an optional `while` pulse (`every` ticks),
   `hold` leases acquired on entry and released on exit, `exit` ops (run on a
   transition, never on a cancel), `present` cues, phase-scoped `continue`

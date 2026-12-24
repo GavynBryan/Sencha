@@ -14,7 +14,7 @@ body that moves:
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
 | `motion_quality` | `swept` (the default) or `discrete`; see "Motion quality" |
-| `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. Read when the body is made, as the damping is |
+| `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. An edit makes the body again ("Editing a live body") |
 | `buoyancy` | how a dynamic body behaves in fluid: above 1 it floats, below 1 it sinks, 0.8 by default (`docs/physics/fluid-volumes.md`, "What it does to a body") |
 
 Every field has a default, so a level authors only what it changes:
@@ -91,12 +91,13 @@ strength").
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
 entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
-one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
-since a turn about up needs a zero and a direction has none on the ceiling
+one, owed by `CharacterMovement`. A projectile is given one when its up is not the World's; nothing else is. A direction
+alone would not do, since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
-(`docs/gameplay/movement.md`, "Standing along one's own up"). Rigid bodies, projectiles and particles are
+(`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
+(`docs/gameplay/projectiles.md`, "Which way it falls"). Rigid bodies and particles are
 still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
@@ -108,9 +109,12 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   back on the floor may carry a turn about it.
 - **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
-  included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
-  prediction's correction, on another tick; and loading, which stores what a scene or a save says as
-  `SetGravityFrame` would and fails on a rotation it would refuse.
+  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches;
+  replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
+  a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), and what a
+  link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
+  falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
 - **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
   `FrameToWorld` takes a direction or a rotation out of them and `WorldToFrame` puts one in. `TurnInFrame` says how
   a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
@@ -141,7 +145,7 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
   draws a line up from each entity whose gravity is not the World's.
 
-It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
+It is 16 bytes on whatever has one. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
 
 ### A frame's rounding
@@ -186,9 +190,7 @@ moving, a stack that starts settled. After every step it pulls each awake
 dynamic body's pose, velocities and sleep back into `LocalTransform` and
 `RigidBody`, and it captures the same when a body is removed for a zone that
 leaves physics. A body built again from the component therefore carries on
-where it was. Damping, motion quality, friction and restitution are read when
-the body is created; gravity scale is pushed every step, so a run-time edit
-acts on the next tick.
+where it was.
 
 - **Sleep.** A body the backend puts to sleep has its last pose, zero
   velocities and `asleep` pulled once; while it sleeps the pull leaves its
@@ -206,6 +208,30 @@ acts on the next tick.
   `LocalTransform` composes to where the body is, as every other child's does.
 - Kinematic and static bodies are pushed from the entity's world transform and
   never pulled ("Kinematic bodies" below).
+
+## Editing a live body
+
+Write the component. `RigidBodyBinding::SyncBodies` keeps what each body was made from and compares it with
+the entity's `Collider`, `RigidBody` and world scale before each step, so an edit acts on the next tick. An entity
+with no `RigidBody` is looked at only when something was written near it; one with a `RigidBody` is compared every step.
+
+- **Set on the living body:** friction, restitution, collision profile, gravity scale and motion quality. A
+  different gravity scale or profile wakes it.
+- **Made again:** for everything else, which is shape, mesh, sensor or solid, surface, motion, mass, centre of
+  mass, damping, speed limit and scale. A field added to either component is in this group until `CanKeepBody` and
+  `ApplySettings` say otherwise, so a forgotten one costs a rebuild and is never ignored.
+
+A body made again has a new `PhysicsBodyId`, so take the id from `PhysicsBodyLink` each tick. If it moves the
+same way as before it goes on from its own pose and velocities. If its motion changed it starts from its entity.
+It wakes, and so does what is against it, both as it was and as it is. Joints and vehicles are tied to the new body
+in the same tick, and local collision near a static one is built again. A sensor keeps its pairs. Something carried is
+let go. A shape the backend refuses leaves the entity without a body until the collider is written again.
+
+The velocities and `asleep` are the body's state and not a setting: writing them on a live dynamic body does nothing.
+Push it instead. A static body that is not a sensor does not follow its transform; move it through `PlaceEntity`.
+
+A client replays its pawn as it applies a snapshot, before any tick. `PhysicsStepSystem::SyncBodiesBetweenTicks`
+runs first, so the replayed ticks meet the colliders the snapshot brought.
 
 ## Drawn between ticks
 

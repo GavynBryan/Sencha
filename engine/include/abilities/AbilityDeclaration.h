@@ -1,5 +1,6 @@
 #pragma once
 
+#include <authored/AuthoredComparison.h>
 #include <authored/AuthoredParameters.h>
 #include <authored/VerbBinding.h>
 #include <gameplay_tags/GameplayTagQueryNames.h>
@@ -91,16 +92,6 @@ struct AbilityArgumentDecl
 
 using AbilityTagQueryDecl = GameplayTagQueryNames;
 
-enum class AbilityCompare : std::uint8_t
-{
-    AtLeast,
-    AtMost,
-    Above,
-    Below,
-    Equals,
-    NotEquals,
-};
-
 enum class AbilityConditionKind : std::uint8_t
 {
     Tags,
@@ -117,6 +108,8 @@ enum class AbilityConditionKind : std::uint8_t
     Not,
     // The entity an entity or hit local named has ended.
     TargetLost,
+    // Any value set against another.
+    Compare,
 };
 
 struct AbilityConditionDecl
@@ -131,10 +124,10 @@ struct AbilityConditionDecl
     std::vector<std::string> ParameterNone{};
     // Attribute: the attribute. Query: the query.
     std::string Name;
-    // Attribute, Local, PhaseTicks, Pulse.
-    AbilityCompare Compare = AbilityCompare::AtLeast;
+    // Attribute, Local, PhaseTicks, Pulse, Compare, and a Query that says one.
+    std::optional<AuthoredCompare> Compare;
     AbilityValueDecl Value;
-    // Local, Hit, TargetLost: the local. Entity: the entity.
+    // Local, Hit, TargetLost: the local. Entity: the entity. Compare: the value compared.
     AbilityValueDecl Subject;
     // Entity: component identities it must carry.
     std::vector<std::string> Components;

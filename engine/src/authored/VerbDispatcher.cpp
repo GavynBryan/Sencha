@@ -253,7 +253,7 @@ bool VerbDispatcher::LeaseHolds(VerbId lease, const LeaseOwner& owner)
 
 bool VerbDispatcher::HoldsDeclaredSubtype(const DataFieldSchema& field, const AuthoredValue& input) const
 {
-    const DataFieldSchema& expected = AuthoredElementOf(field);
+    const DataFieldSchema& expected = UnwrapDataField(field);
     const AssetRef* reference = nullptr;
     if (expected.Kind != DataFieldKind::DataAssetRef || expected.Reference.DataSubtype.empty()
         || !input.TryGetDataAsset(reference))

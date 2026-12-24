@@ -4264,6 +4264,59 @@ may take any id whose vocabulary registers names. No save, wire, scene or cooked
 
 ## v241
 
+**One evaluator reads every authored value and answers every condition.** `AuthoredEvaluator`
+(`authored/AuthoredEvaluator.h`) takes the place of what `VerbSequenceRunner` and `AbilityPass` each had.
+`CompiledSequenceValue`, `CompiledSequenceCondition`, `AbilityValue` and `AbilityCondition` are `CompiledAuthoredValue` and
+`CompiledAuthoredCondition`, `AbilityCompare` is `AuthoredCompare`, and `AbilityDefinition` gains `Inputs`, the list its
+values and conditions read by index. `AuthoredQueryStatus` gains `NotYetKnown`. `CompileAuthoredConstant` takes a placed
+entity. `UnwrappedField` and `AuthoredElementOf` are `UnwrapDataField`, in `core/metadata/DataSchema.h`, and
+`SequencePortFits` is `AuthoredFieldTakes` of a `SequencePortField`. A response's conditions gain `value` with a comparison,
+`all`, `any` and `not`, and an ability's gain `compare`. Content that reads means what it did, but for two things: `not` of
+a query that could not be asked no longer passes, and an ability's activation reads its actor's real `time.scale` and has no
+phase or pulse where it read zero. What does not read is reported as before and no longer lets more run: a condition was
+dropped and is now one that never passes, a binding with a member it does not have, or one that does not read, answers
+nothing, a `require` takes only its own members, and a command fails in its turn. No save, wire, scene or cooked format
+changes.
+
+## v242
+
+**What a link does to who goes through it is asked in one place.** `StancePast` (`movement/StancePastLink.h`) says which way is
+down for somebody past a link and where they look, and `RelocationThrough` (`zone/CrossingAdmission.h`) what the link does to
+whatever goes through it, its gravity included. The rule of a link that tilts who arrives is `LinkRule::ArrivesTilted`, with the others.
+
+**A shot falls the way whoever fired it falls.** A `GravityFrame` is no longer only on characters: `InheritGravityFrame` gives a
+copy to what something launches and `EnsureGravityFrameForTilt` one to what a relocation takes the gravity of, both only where up
+is not the World's. A relocation given `GravityCarriedBy` may therefore add a component to its root. No save, wire, scene or
+cooked format changes: `GravityFrame` was already saved and sent, for any entity that has one.
+
+## v243
+
+**Verb relays are gone, and an engine event is an annotated struct.** `VerbRelay`, `VerbRelaySystem`,
+`VerbRelayBindingStore`, `VerbRelayAuthoring` and their serializer are removed: a relay's one binding is a response,
+`ResponsesSystem::Deliver` of a declared event in place of `VerbRelaySystem::Activate`. `AssetType::Script` is removed and
+its number, 7, is not given out again; `AssetTypeFromNumber` reads a stored one.
+
+`SENCHA_EVENT_INSTIGATOR` names the field of an event that is who is responsible, an event's members take `SENCHA_TOOLTIP`,
+and `DeclareAuthoredEvent<E>` declares one in a scope already held. The functions that declared the engine's events by hand
+are gone, `DeclareCounterVocabulary` and `DeclareInteractUseVocabulary` among them. `AttributeCrossed::Fell` is `Direction`,
+a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. `kAuthoredEventName<E>` is an event's name,
+in place of a constant for each, such as `kAttributeCrossedEvent`. The names, fields and choices content uses
+are as they were; `counter.changed` states the range its value always had.
+
+A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
+templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or
+cooked format changes.
+
+## v244
+
+**An edited collider reaches its body.** Writing a `Collider`, a `RigidBody` or a scale on an entity that has a body acts
+on the next tick: the body is changed, or made again with a new `PhysicsBodyId`. A character follows its
+`CharacterController.Profile`. `RigidBodyBinding` gains `SyncBodies` and `HeldPartitions`, and `PhysicsStepSystem`
+`SyncBodiesBetweenTicks`, which a client runs before it replays its pawn. `Collider` and `RigidBody` compare with `==`.
+A game that wrote one of these and relied on nothing happening will see it happen. No save, wire, scene or cooked format changes.
+
+## v245
+
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a strike's
 effects and delivers `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and scales the
 region struck. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches.

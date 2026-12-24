@@ -157,7 +157,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 |---|---|---|---|---|
 | `attribute.crossed` | — | `attribute: string`<br>`threshold: float`<br>`before: float`<br>`after: float`<br>`direction: choice(fell, rose)`<br>`instigator: entity` | instigator | One of this entity's attributes passed a threshold its declaration names. |
 | `carry.ended` | — | `carrier: entity`<br>`body: entity`<br>`reason: choice(too_far, parted, gone)` | — | This was carried, or was carrying, and the body was let go without being dropped. |
-| `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
+| `counter.changed` | — | `name: tag`<br>`value: int [-2147483648 .. 2147483647]`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
 | `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |

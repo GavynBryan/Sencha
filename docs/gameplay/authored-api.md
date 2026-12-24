@@ -1,7 +1,7 @@
 # Exposing gameplay to authored content
 
 A game exposes three kinds of contract to authored content — level logic, UI
-bindings, relays, and the logic graphs that come next (`docs/plans/kairo.md`):
+bindings, and the logic graphs that come next (`docs/plans/kairo.md`):
 
 - a **verb** is an operation content may request: `door.open`;
 - a **query** is a question content may ask about the simulation now:
@@ -85,8 +85,9 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_RESULT(key[, C])` | verb | The result a `VerbResult<T, E>` answers, by its key; `C` is the component an entity result is expected to carry. |
 | `SENCHA_QUERY(id)` | const method | A question content may ask. |
 | `SENCHA_QUERY(name)` | component member | Readable as `<component identity>.<name>`. |
-| `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload. |
+| `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload, each with an optional `SENCHA_LABEL` and `SENCHA_TOOLTIP`. |
 | `SENCHA_EVENT_SOURCE(C)` | event | The component a source entity is expected to carry. |
+| `SENCHA_EVENT_INSTIGATOR(key)` | event | The key of the `EntityId` field that is who is responsible. Commands answering the event carry it as their instigator, and an instigator's cooldown is kept by it. |
 | `SENCHA_RECORD` | struct | A result answered whole, or a record inside a data type: its `SENCHA_FIELD` members are the record's. |
 | `SENCHA_DATA_TYPE(name, version)` | struct | A structured-data asset type (see "Data types"). |
 | `SENCHA_OPTIONAL` | data member | May be left out of the file; it then keeps its initialiser. |
@@ -646,6 +647,8 @@ and observational. The implementation receives a `const` target.
   or a number that is not finite is `InvalidResult`: a defect in the provider,
   never blamed on the caller, and never passed through.
 - **Other outcomes.** `Unavailable` (the question does not apply here),
+  `NotYetKnown` (it applies, and what would answer it is not here yet: a
+  sensor that has not sampled, an entity still loading),
   `Unbound` (nothing answers, or what does was bound against an older
   contract) and `Stale` (the handle belongs to another catalog or an older
   contract). A condition never has to read `false` as "this entity has no
@@ -653,6 +656,44 @@ and observational. The implementation receives a `const` target.
 
 An implementation that throws propagates the exception to the caller and
 leaves the dispatcher usable.
+
+## Values and conditions
+
+Content that reads values, tests conditions and invokes verbs with them compiles
+to one form (`authored/AuthoredCondition.h`), and one type answers it:
+`AuthoredEvaluator` (`authored/AuthoredEvaluator.h`). Responses and abilities
+each keep their own JSON and their own compiler, and share everything after that.
+
+- **Values.** A constant, an input, or a query with arguments that are values
+  too. `Member` takes one member of a record, `Frame` turns a vector out of an
+  entity's frame, `Scale` multiplies a number or a vector.
+- **Inputs.** What a producer alone knows, offered by index through
+  `AuthoredInputs`: a response's ports and earlier results; an ability's ports,
+  parameters, locals, attributes and trigger. A new producer implements that one
+  function and gets every condition.
+- **Placed entities.** A constant that names a placed entity is whichever entity
+  carries the identity at the moment it is read.
+- **Conditions.** A comparison of a value with others, an entity by its
+  components and tags, a tag by a tag query, and all, any and not of those. They
+  stand in one table and name each other by index.
+- **Comparing.** Numbers compare as doubles, in any of six ways. True or false,
+  text, a choice, a tag and an entity are only equal or not. A compiler refuses
+  any other pair (`AuthoredComparisonRefusal`).
+
+A condition answers yes, no or not known.
+
+| What is read | The condition | `not` of it |
+|---|---|---|
+| A value the comparison fits | yes | no |
+| Nothing: a query that is `Unavailable`, a local that is unset | no | yes |
+| Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, a query asked of a placed entity that is not here | not known | not known |
+| A query that could not be asked: arguments it refuses, nobody to answer it, an answer it did not declare | not known | not known |
+| A condition its World could not resolve | not known | not known |
+
+Only yes passes. "All" is not known when no part is no and one is not known;
+"any", when no part is yes and one is not known. A placed entity that is not
+here is known to be none of those that are, so comparing with it is a plain no
+for `equals` and yes for `not_equals`.
 
 ## Events
 

@@ -514,3 +514,96 @@ TEST(CarriedCrossing, ALookAndAWishDoNotDependOnWhenTheGravityRuleRuns)
         EXPECT_EQ(cross(false), cross(true));
     }
 }
+
+namespace
+{
+// Something loose that a link carries: a root without a gravity frame, and a child on it.
+struct LooseGroup
+{
+    LooseGroup()
+    {
+        World& world = Entities();
+        const Transform3f pose{ Vec3d(2.0f, 1.0f, -3.0f), Quatf::FromAxisAngle(Vec3d::Up(), 0.7f), Vec3d::One() };
+        Root = world.CreateEntity();
+        world.AddComponent(Root, LocalTransform{ pose });
+        world.AddComponent(Root, WorldTransform{ pose });
+        world.AddComponent(Root, LookOrientation{ .Yaw = kAim.Yaw, .Pitch = kAim.Pitch });
+        Child = HangOn(world, Root, { Vec3d(0.0f, 0.5f, 0.0f), Quatf::Identity(), Vec3d::One() });
+    }
+
+    World& Entities() { return Zones.Entities(); }
+    bool HasFrame(EntityId entity) { return Entities().HasComponent<GravityFrame>(entity); }
+
+    RelocationOutcome CarryThroughATurn(const Quatf& turn)
+    {
+        return RelocateEntity(Entities(), Root,
+                              { .Mapping = { Vec3d(40.0f, 5.0f, 0.0f), turn, Vec3d::One() },
+                                .GravityCarriedBy = GravityFrameCause{ .Name = "test" } })
+            .Outcome;
+    }
+
+    static constexpr AimAngles kAim{ 0.4f, -0.3f };
+    LinkedZones Zones;
+    EntityId Root;
+    EntityId Child;
+};
+} // namespace
+
+TEST(CarriedCrossing, ATurnThatTiltsGivesALooseRootAFrameAndItsChildNone)
+{
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        SCOPED_TRACE(turn.Name);
+        LooseGroup loose;
+        ASSERT_EQ(loose.CarryThroughATurn(turn.Rotation), RelocationOutcome::Relocated);
+        ASSERT_TRUE(loose.HasFrame(loose.Root));
+        EXPECT_TRUE(SameFrameBytes(GravityFrameOf(loose.Entities(), loose.Root), CarriedGravityFrame({}, turn.Rotation)));
+        EXPECT_FALSE(loose.HasFrame(loose.Child));
+    }
+}
+
+TEST(CarriedCrossing, ATurnAboutTheWorldsUpGivesALooseGroupNoFrame)
+{
+    const Quatf tiltThatStoringAFrameTakesOff = TurnedByDegrees(0.2f, 0.0f, 0.0f);
+    for (const Quatf& turn : { Quatf::Identity(), TurnedByDegrees(0.0f, 33.0f, 0.0f), TurnedByDegrees(0.0f, 180.0f, 0.0f),
+                               tiltThatStoringAFrameTakesOff })
+    {
+        SCOPED_TRACE(turn);
+        LooseGroup loose;
+        ASSERT_EQ(loose.CarryThroughATurn(turn), RelocationOutcome::Relocated);
+        EXPECT_FALSE(loose.HasFrame(loose.Root));
+        EXPECT_FALSE(loose.HasFrame(loose.Child));
+    }
+}
+
+TEST(CarriedCrossing, ALooseGroupThatIsRefusedIsGivenNoFrame)
+{
+    LooseGroup loose;
+    RefuseRelocation<LookOrientation>(loose.Entities());
+    ASSERT_EQ(loose.CarryThroughATurn(TurnsOntoWallsAndCeiling().front().Rotation), RelocationOutcome::Refused);
+    EXPECT_FALSE(loose.HasFrame(loose.Root));
+}
+
+// The turn is a hair off a wall, which storing a frame takes off, so a body turned by the mapping would show.
+TEST(CarriedCrossing, AFrameGivenForATurnCountsInThatTurnAsOneItHadAlready)
+{
+    for (const TurnedUp& wall : TurnsOntoWallsAndCeiling())
+    {
+        SCOPED_TRACE(wall.Name);
+        const Quatf hairOffTheWall = LeaningOff(wall.Rotation, 0.7f, 0.4f, 0.2);
+        LooseGroup given;
+        LooseGroup had;
+        had.Entities().AddComponent(had.Root, GravityFrame{});
+        ASSERT_EQ(given.CarryThroughATurn(hairOffTheWall), RelocationOutcome::Relocated);
+        ASSERT_EQ(had.CarryThroughATurn(hairOffTheWall), RelocationOutcome::Relocated);
+
+        const World& world = given.Entities();
+        const Quatf body = world.TryGet<LocalTransform>(given.Root)->Value.Rotation;
+        EXPECT_EQ(body, std::as_const(had.Entities()).TryGet<LocalTransform>(had.Root)->Value.Rotation);
+        const Quatf bodyThroughTheMapping = hairOffTheWall * Quatf::FromAxisAngle(Vec3d::Up(), 0.7f);
+        EXPECT_GT(AngleBetween(body, bodyThroughTheMapping), 3.0e-3f) << "the hair is taken off the body too";
+        EXPECT_EQ(world.TryGet<LookOrientation>(given.Root)->Yaw, LooseGroup::kAim.Yaw);
+        EXPECT_EQ(world.TryGet<LookOrientation>(given.Root)->Pitch, LooseGroup::kAim.Pitch);
+        EXPECT_EQ(world.GetResource<FrameRelocations>().All().front().AimTurnInFrame, Quatf::Identity());
+    }
+}

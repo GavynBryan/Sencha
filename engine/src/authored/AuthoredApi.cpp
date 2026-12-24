@@ -18,12 +18,6 @@ void AuthoredVocabularyScope::DeclareQuery(AuthoredQueryDefinition definition)
         (void)Queries->Declare(std::move(definition));
 }
 
-void AuthoredVocabularyScope::DeclareEvent(AuthoredEventDefinition definition)
-{
-    if (Events)
-        (void)Events->Declare(std::move(definition));
-}
-
 bool AuthoredVocabularyScope::Commit()
 {
     if (!Verbs || !Queries || !Events)
