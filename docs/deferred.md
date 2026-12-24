@@ -83,7 +83,7 @@ do the work and delete the entry.
 ## Channels of the static collision around a link
 
 - **What:** the triangles of a link's local collision sets keep whose they are and what they are made of, but
-  not the channels of the body they came from. A set is on World and meets everything. A prop that a wall lets
+  not the channels of the body they came from. A set is on World and meets all but World. A prop that a wall lets
   through is stopped by that wall while the prop is at a link beside it.
 - **Where:** `PhysicsWorld::CollectStaticTriangles` and `LocalCollisionSets::MakeSet`.
 - **Why not now:** a set is one body and channels are a body's, so a side needs a set for each filter
