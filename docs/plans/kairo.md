@@ -198,7 +198,8 @@ have moved to a zone that is not loaded, or still be landing after a load, as a 
 with its zone do. `ZoneStateStore` has the records, by zone, and knows what moved. One lookup from an identity to
 "here", "destroyed" or "not here" puts them behind one question, and a slot or variable keeps the zone it was
 last seen in to ask it with. A run-time entity with no persistent identity is destroyed once its handle is dead,
-since nothing can bring it back.
+since nothing can bring it back. A slot or variable that has seen its entity destroyed saves that, since no record
+outside a zone's own does.
 
 Slots are entity references in the component's schema, so prefab copies follow them. Response
 bindings do not manage that today (`docs/deferred.md`, "A response binding naming another member of
@@ -241,7 +242,7 @@ an instant verb stays locked if the fight is cancelled; one held shut opens.
   effects through the existing cosmetic relay. Graphs are never predicted.
 - Graphs run in order of their persistent identity, which a load does not change as it changes entity
   handles, and flows in the order they started. A graph on a spawned entity with no such identity runs after
-  those, in entity order; no save holds it. Random choices are seeded from the
+  those, in entity order, and is seeded from the order it started in; no save holds it. Random choices are seeded from the
   graph's persistent identity and a count kept with it.
 
 ### 9. Saving, streaming and edits
@@ -371,9 +372,10 @@ fixed numbers. Everyone gets the full set, and a comparison of any two values.
 What only an ability knows (an attribute, a local, its phase's ticks, its trigger) becomes a value the ability
 supplies, and the condition on it an ordinary comparison. `SelectionRun` also asks queries, for enemies, but
 answers with a score; it is not a condition and stays.
-Conditions gain a third result, not known, which passes through all, any and not. It comes only from an entity
-that is not there, as section 5 says, or from a query that says it cannot know yet. No ability or response can meet either today,
-so what they mean does not change.
+Conditions gain a third result, not known, which passes through all, any and not. It comes only from a query that
+says it cannot know yet, or from a value its source says is not known, as a graph's slot will when its entity is
+not there. An ability's local that is unset or names an entity that has ended stays a plain no, which "not" turns
+into yes, so existing abilities and responses mean what they did.
 *Debt removed:* the second evaluator, and with it the reason for `AbilityPass::Holds` (complexity 35) and
 `AbilityPass::Number` (19) in the baseline. Settles "Testing a choice in a response's condition".
 
