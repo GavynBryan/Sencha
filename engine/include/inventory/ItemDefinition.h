@@ -39,7 +39,7 @@ struct ItemEquipEffect
 struct ItemGrantParameters
 {
     std::string Key;
-    std::vector<AbilityGrantParameter> Parameters;
+    std::vector<AuthoredParameterValue> Parameters;
 
     friend bool operator==(const ItemGrantParameters&, const ItemGrantParameters&) = default;
 };

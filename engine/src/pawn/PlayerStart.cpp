@@ -48,17 +48,17 @@ PlayerStarts FindPlayerStarts(const World& world, std::optional<StoragePartition
     return starts;
 }
 
-Vec3d PlayerStartPosition(const World& world, Logger& log)
+Transform3f PlayerStartPlace(const World& world, Logger& log)
 {
     const PlayerStarts starts = FindPlayerStarts(world);
     if (!starts.First.has_value())
     {
         log.Warn("no arrival point tagged {} in the loaded content; spawning at the default position",
                  kPlayerStartTag);
-        return kDefaultPlayerStart;
+        return Transform3f{ kDefaultPlayerStart, Quatf::Identity(), Vec3d::One() };
     }
     if (starts.Count > 1)
         log.Warn("{} arrival points are tagged {}; using the one with the lowest persistent id", starts.Count,
                  kPlayerStartTag);
-    return starts.First->Place.Position;
+    return starts.First->Place;
 }

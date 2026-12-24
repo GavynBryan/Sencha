@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredParameters.h>
 
 #include <cstdint>
 #include <string>
@@ -39,6 +40,11 @@ struct SENCHA_RECORD DecisionOptionPlan
     SENCHA_FIELD("position") SENCHA_LABEL("Position") SENCHA_TOOLTIP("Chooses where the option goes.")
     SENCHA_DATA_ASSET("candidates.evaluation") SENCHA_OPTIONAL
     std::string Position{};
+
+    SENCHA_FIELD("position_parameters") SENCHA_LABEL("Position parameters")
+    SENCHA_TOOLTIP("What the option gives the position's parameters, in place of their defaults.")
+    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    std::vector<AuthoredParameterValue> PositionParameters{};
 
     SENCHA_FIELD("to_last_seen") SENCHA_LABEL("To last seen") SENCHA_TOOLTIP("Goes where the target was last known to be.")
     SENCHA_OPTIONAL

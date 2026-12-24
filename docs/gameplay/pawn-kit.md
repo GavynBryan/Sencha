@@ -56,8 +56,11 @@ With no `player_pawn`, nobody gets a body and the log says so.
 Function ship a Player Start prefab (`prefabs/player_start.sscene`) that is
 exactly that; place it from the shelf. A level with none spawns at (0, 2, 0)
 with a warning. A level with several uses the one with the lowest persistent
-id, also with a warning. Peers after the first stand 2 m apart along x. Only
-the position is used, not the facing.
+id, also with a warning. Peers after the first stand 2 m apart along x. The
+player faces the way the start is turned about world up, aim and body both; a
+start tilted any other way still stands the player upright. A peer's own
+machine does not learn the facing yet: its aim is owner-local, so it starts at
+the prefab's and its first command turns the authority's copy back.
 
 **When.** Not before the play zone has arrived. A player admitted earlier gets
 a body when it does, and a request still in flight when the zone leaves is
@@ -99,5 +102,6 @@ Frame order, where the systems share a frame step:
 ## Verbs
 
 `pawn.return_to_start target=<character>` puts a character on the start of its
-own zone (any start, if its zone has none) and stops it. Refused when there is
-no start, or the character is dead or not placed.
+own zone (any start, if its zone has none), turns it to the start's facing and
+stops it. A remote peer's view does not turn with it, as at spawn. Refused when there is no start, or the character is dead or not
+placed.

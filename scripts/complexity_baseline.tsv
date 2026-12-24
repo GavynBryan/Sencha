@@ -49,7 +49,7 @@
 49	editor/common/src/data/DataProperties.cpp	DataProperties::Act
 21	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
 22	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
-21	editor/common/src/data/DataProperties.cpp	Layout::Field
+16	editor/common/src/data/DataProperties.cpp	Layout::Field
 19	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text
@@ -254,7 +254,7 @@
 34	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
-35	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
+31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 26	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
@@ -395,7 +395,7 @@
 27	engine/src/core/json/JsonEquals.cpp	JsonEquals
 19	engine/src/core/json/JsonParser.cpp	Parser::ParseStringRaw
 22	engine/src/core/json/JsonStringify.cpp	StringifyValue
-68	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
+64	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
 23	engine/src/debug/NavAgentPanel.cpp	NavAgentPanel::DrawContents
 25	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::DrawContents
 43	engine/src/ecs/CommandBuffer.cpp	CommandBuffer::Flush

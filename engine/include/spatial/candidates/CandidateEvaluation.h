@@ -8,8 +8,10 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class DataAssetCache;
@@ -81,6 +83,15 @@ private:
 class CandidateEvaluationBinding
 {
 public:
+    CandidateEvaluationBinding() = default;
+    // With `given` in place of the defaults of the parameters it names.
+    explicit CandidateEvaluationBinding(std::vector<AuthoredParameterValue> given)
+        : Given(std::move(given))
+    {
+    }
+
+    [[nodiscard]] std::span<const AuthoredParameterValue> GivenParameters() const { return Given; }
+
     bool BindFrom(const DataAssetCache& cache,
                   DataAssetHandle asset,
                   const CandidateCatalogs& catalogs,
@@ -105,5 +116,6 @@ private:
     CatalogStamp Generators;
     CatalogStamp Queries;
     TagVocabularyStamp Tags;
+    std::vector<AuthoredParameterValue> Given;
     std::optional<CandidateEvaluation> Bound;
 };

@@ -120,6 +120,13 @@ bool CandidateEvaluationBinding::BindFrom(const DataAssetCache& cache,
         errors.push_back(std::format("'{}' is not a resident candidate evaluation", cache.GetName(asset)));
         return false;
     }
+    CandidateEvaluationDesc given;
+    if (!Given.empty())
+    {
+        if (!CompileCandidateEvaluationDesc(*desc->Authored, catalogs, given, errors, Given))
+            return false;
+        desc = &given;
+    }
     CandidateEvaluation evaluation;
     if (!BindCandidateEvaluation(*desc, catalogs, environment, evaluation, errors))
         return false;

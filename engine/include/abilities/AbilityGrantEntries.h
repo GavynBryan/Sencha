@@ -21,7 +21,7 @@ struct AbilityGrantEntry
     std::string Key;
     AbilityId Ability;
     AbilityBindingDecl Override;
-    std::vector<AbilityGrantParameter> Parameters{};
+    std::vector<AuthoredParameterValue> Parameters{};
 
     friend bool operator==(const AbilityGrantEntry&, const AbilityGrantEntry&) = default;
 };

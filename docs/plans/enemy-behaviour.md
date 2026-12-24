@@ -229,6 +229,14 @@ grid with more points than the place may weigh, are reported against the setting
 *Removes:* the Soldier's flank and firing positions become one file, and so do the near and wide
 searches where only numbers differ.
 
+*As built, where it differs:*
+
+- They are called parameters, as abilities already call them, and are written the same way: declared
+  under `parameters`, used as `{ "param": key }`, given as `position_parameters`.
+- The near and wide searches stay two files until 4.2. Eight numbers differ, and all three enemies
+  search both ways, so today each enemy would have to repeat them. A shared tactic will hold them once.
+- An item's text for an ability's parameter did not replace the text its effect gave. It does now.
+
 **4.2 Tactics, and one file per enemy.** A profile may list tactics with their scoring, compiled
 by the code that compiles a table now. For the length of this step it may still name a table.
 *Removes:* nothing yet.
@@ -323,7 +331,7 @@ damage or death does, or making a new kind of projectile, still happens outside 
 |---|---|---|
 | States in an enemy | 16 | the file does not load, and says so |
 | Exits from a state, and from any state | 16 each | the same |
-| Settings on a place | 16 | the same |
+| Parameters on a place | 16 | the same |
 | Tactics in an enemy | 64, as options today | the same |
 | Place runs a tick | 1800 places looked at, as decision-agent.md counts them | agents wait in line, as today, and the wait is counted |
 
