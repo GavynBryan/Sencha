@@ -4188,6 +4188,16 @@ left out for such an entity; a verb that names one in any other argument is not 
 
 ## v235
 
+**A body that moves into a character strikes it by mass.** The two exchange momentum, where the character was carried
+along at the body's speed before. `CharacterController` gains `Mass` and `PushStrength` (`mass`, `push_strength`), and
+`CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`. `CharacterMoverPool::Step` takes a
+`CharacterTime`, which holds the seconds it took before and that scale. `PhysicsWorld` gains `CharacterBlows`, a list of
+`CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
+values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
+are cooked again. No save, scene or wire format changes.
+
+## v236
+
 **A game mounts a content root by reading one file.** `.cooked/manifest.sidx` lists every asset of the root, and the cook
 writes it (`docs/assets/architecture.md`, "The content manifest"). `MountContentRoot(root, assets)` is called as before, returns
 a `ContentMountResult`, and mounts nothing from a root that has no manifest: a test that mounts files nobody cooked calls

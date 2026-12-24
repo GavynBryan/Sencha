@@ -31,6 +31,13 @@ struct CharacterSweep
     Vec3d To = Vec3d::Zero();
 };
 
+// How long one step of a character is.
+struct CharacterTime
+{
+    float Seconds = 0.0f; // of its own time
+    float Scale = 1.0f;   // its own seconds to one of the world's: below one it is slowed
+};
+
 // Whether the aperture refuses the character for a reason every machine works out alike,
 // so the level's floor there stays closed to it (docs/zone/links.md, "Openings in a floor").
 using ApertureClosedToFn = bool (*)(const World& world, EntityId character, LocalCollisionKey aperture);
@@ -69,10 +76,10 @@ public:
     // live tick uses rather than through an approximation of it -- two rulebooks
     // for one character is the divergence it exists to remove.
     //
-    // Safe to call repeatedly outside the physics step: characters carry no
-    // broadphase presence, so a sweep sees static geometry and nothing else.
+    // Safe to call repeatedly outside the physics step. What moves stands still
+    // between the calls, but a character still pushes it and is struck by it.
     [[nodiscard]] bool Step(World& world, EntityId entity,
-                            const MotionRequest& request, float dt,
+                            const MotionRequest& request, CharacterTime time,
                             CharacterSweep* swept = nullptr);
 
     // While on, Drive records every sweep it makes until the caller clears them;
@@ -125,7 +132,7 @@ private:
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.
     CharacterSweep Sweep(const World& world, EntityId entity, uint32_t slot, const MotionRequest& request,
-                         float dt, float gravityStrength, KinematicState& kinematics, SupportState& support,
+                         CharacterTime time, float gravityStrength, KinematicState& kinematics, SupportState& support,
                          LocalTransform& transform);
     [[nodiscard]] LocalCollisionChoice ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
                                                              const MotionRequest& request, const Vec3d& up,
