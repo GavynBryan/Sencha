@@ -10,6 +10,7 @@
 #include <physics/components/CharacterController.h>
 #include <world/transform/TransformComponents.h>
 
+#include <algorithm>
 #include <optional>
 
 namespace
@@ -61,7 +62,8 @@ AbilityStage AbilityStageOf(const AbilityPreviewSession& session, std::uint64_t 
     const Aim aim = last != nullptr ? Aim{ last->AimOrigin, last->AimDirection } : AimOf(*world, session.Fixture());
     AppendFloorGrid(out, Vec3d(pose.Position.X, 0.0f, pose.Position.Z), kFloorHalfSize, kFloorSpacing,
                     EditorTheme::AbilityFloor, kFloorWidth);
-    AppendCapsuleEdges(out, pose.Position, capsule->Radius, capsule->Height, EditorTheme::AbilityPawn, kShapeWidth);
+    AppendCapsuleEdges(out, pose.Position, Quatf::Identity(), capsule->Radius,
+                       std::max(0.0f, capsule->Height * 0.5f - capsule->Radius), EditorTheme::AbilityPawn, kShapeWidth);
     out.push_back({ aim.Origin, aim.Origin + aim.Direction * kAimLength, EditorTheme::AbilityAim, kShapeWidth });
     stage.Bounds.ExpandToInclude(pose.Position - feet);
     stage.Bounds.ExpandToInclude(pose.Position + feet);

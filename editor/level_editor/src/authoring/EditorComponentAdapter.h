@@ -3,6 +3,8 @@
 #include "authoring/EntityMarkers.h"
 #include "commands/ICommand.h"
 #include "authoring/EntityReferences.h"
+#include "handles/ValueHandles.h"
+#include "interaction/IValueEditTransaction.h"
 #include "overlay/EditorOverlayState.h"
 #include "properties/PropertySource.h"
 #include <graphics/vulkan/ColoredVertexPipelines.h>
@@ -33,15 +35,6 @@ class SelectionService;
 class WorldDocument;
 struct GridSettings;
 struct EditorViewport;
-
-template <typename T>
-struct IValueEditTransaction
-{
-    virtual void Preview(const T& value) = 0;
-    virtual void Commit(const T& value) = 0;
-    virtual void Cancel() = 0;
-    virtual ~IValueEditTransaction() = default;
-};
 
 struct AabbEditTarget
 {
@@ -135,6 +128,10 @@ public:
     [[nodiscard]] virtual bool AuthorsViewportAffordances() const { return false; }
     virtual void BuildViewport(const EditorComponentContext&,
                                ViewportAffordanceOutput&) const {}
+
+    // Handles this component puts on the one entity selected, in a shape its
+    // fields alone do not give; keys are the adapter's own.
+    [[nodiscard]] virtual std::vector<ValueHandle> Handles(const EditorComponentContext&) const { return {}; }
 
     // This component's properties, in place of the generic field-driven ones,
     // keyed within the component: what each holds, what it can be set to, and

@@ -9,6 +9,7 @@
 #include "document/JointAuthoring.h"
 #include "document/WorldDocument.h"
 #include "properties/SettingProperties.h"
+#include "render/LineShapes.h"
 
 #include <math/Angle.h>
 #include <physics/components/PhysicsJoint.h>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,7 +33,6 @@ constexpr std::string_view kMotorTarget = "motor_target";
 // Metres.
 constexpr float kAxisHalfLength = 0.5f;
 constexpr float kAnchorMark = 0.08f;
-constexpr float kLimitRadius = 0.5f;
 constexpr float kTrackTick = 0.1f;
 
 constexpr std::uint32_t Bit(JointKind kind)
@@ -113,6 +114,18 @@ void DrawFrame(ViewportAffordanceOutput& output, const Transform3f& pose, JointK
         AppendArrow(output, at - pose.Up() * kAxisHalfLength, at + pose.Up() * kAxisHalfLength, pose.Right(), colour);
 }
 
+// The cone the joint may lean in, as a rim and four lines from its point.
+void DrawSwing(ViewportAffordanceOutput& output, const Transform3f& pose, float swing, Vec4 colour)
+{
+    const WireCircle rim{ .Centre = pose.Position + pose.Up() * (std::cos(swing) * kJointLimitRadius),
+                          .Zero = pose.Right(),
+                          .Quarter = pose.Up().Cross(pose.Right()),
+                          .Radius = std::sin(swing) * kJointLimitRadius };
+    AppendArc(output.Lines, rim, 0.0f, 2.0f * std::numbers::pi_v<float>, colour, EditorTheme::OverlayLinePixels);
+    for (const Vec3d side : { rim.Zero, -rim.Zero, rim.Quarter, -rim.Quarter })
+        AppendLine(output, pose.Position, rim.Centre + side * rim.Radius, colour);
+}
+
 void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const PhysicsJoint& joint, Vec4 colour)
 {
     const Vec3d at = pose.Position;
@@ -121,9 +134,11 @@ void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const
     if (joint.Kind == JointKind::Hinge)
     {
         const Vec3d quarter = up.Cross(right);
-        AppendArc(output, at, right, quarter, kLimitRadius, joint.MinAngle, joint.MaxAngle, colour);
+        AppendArc(output.Lines, { at, right, quarter, kJointLimitRadius }, joint.MinAngle, joint.MaxAngle, colour,
+                  EditorTheme::OverlayLinePixels);
         for (const float angle : { joint.MinAngle, 0.0f, joint.MaxAngle })
-            AppendLine(output, at, at + (right * std::cos(angle) + quarter * std::sin(angle)) * kLimitRadius, colour);
+            AppendLine(output, at, at + (right * std::cos(angle) + quarter * std::sin(angle)) * kJointLimitRadius,
+                       colour);
     }
     if (joint.Kind == JointKind::Slider)
     {
@@ -131,6 +146,8 @@ void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const
         for (const float position : { joint.MinPosition, joint.MaxPosition })
             AppendLine(output, at + up * position - right * kTrackTick, at + up * position + right * kTrackTick, colour);
     }
+    if (joint.Kind == JointKind::SwingTwist)
+        DrawSwing(output, pose, joint.MaxSwing, colour);
 }
 
 Vec3d TiePoint(const Transform3f& joint, const PlacedJointEnd& end, const Vec3d& offset)

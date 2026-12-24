@@ -3,13 +3,12 @@
 #include "document/placement/PlacementCommand.h"
 #include "document/placement/PlacementSession.h"
 #include "document/placement/PlacementTurn.h"
-#include "editmodes/GizmoMath.h"
+#include "handles/GizmoMath.h"
 #include "overlay/EditorOverlayState.h"
 #include "tools/ToolContext.h"
 #include "ui/EditorUiStyle.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/GridSettings.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/Angle.h>
 
@@ -33,7 +32,7 @@ void PlaceTurnInteraction::OnPointerMove(ToolContext& ctx, EditorViewport& viewp
     const PendingPlacement* pending = ctx.Placement.Pending();
     if (pending == nullptr)
         return;
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const std::optional<PlacementTurn::Aim> aim =
         PlacementTurn::FacingToward(pending->Site, projection.RayThroughPixel(pointer.Position),
                                     projection.WorldSizeForPixels(pending->Site.Point, EditorUi::Px(kHoldPixels)));

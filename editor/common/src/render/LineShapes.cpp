@@ -2,63 +2,69 @@
 
 #include <debug/DebugLines.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
 #include <utility>
 
-namespace
-{
-constexpr int kRingSegments = 24;
-
-void AppendRing(std::vector<EditorLineSegment>& segments, const Vec3d& centre, float radius, const Vec4& color,
-                float widthPx)
-{
-    const auto at = [&](int step) {
-        const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(step) / kRingSegments;
-        return centre + Vec3d(std::cos(angle) * radius, 0.0f, std::sin(angle) * radius);
-    };
-    for (int step = 0; step < kRingSegments; ++step)
-        segments.push_back({ at(step), at(step + 1), color, widthPx });
-}
-}
-
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx)
 {
-    const Vec3d& lo = box.Min;
-    const Vec3d& hi = box.Max;
-    const std::array<Vec3d, 8> corners = {
-        Vec3d{ lo.X, lo.Y, lo.Z }, Vec3d{ hi.X, lo.Y, lo.Z },
-        Vec3d{ hi.X, lo.Y, hi.Z }, Vec3d{ lo.X, lo.Y, hi.Z },
-        Vec3d{ lo.X, hi.Y, lo.Z }, Vec3d{ hi.X, hi.Y, lo.Z },
-        Vec3d{ hi.X, hi.Y, hi.Z }, Vec3d{ lo.X, hi.Y, hi.Z },
-    };
-    static constexpr std::array<std::pair<int, int>, 12> kEdges = { {
-        { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 },
-        { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 },
-        { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
-    } };
-    for (const auto& [a, b] : kEdges)
-        segments.push_back({ corners[static_cast<std::size_t>(a)], corners[static_cast<std::size_t>(b)], color,
-                             widthPx });
+    AppendBoxEdges(segments, box.Center(), Quatf::Identity(), box.HalfExtent(), color, widthPx);
 }
 
-void AppendCapsuleEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, float radius, float height,
-                        const Vec4& color, float widthPx)
+void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
+                    const Vec4& color, float widthPx)
 {
-    const float side = std::max(0.0f, height * 0.5f - radius);
-    const Vec3d up(0.0f, side, 0.0f);
-    const Vec3d top(0.0f, side + radius, 0.0f);
-    AppendRing(segments, centre, radius, color, widthPx);
-    AppendRing(segments, centre + up, radius, color, widthPx);
-    AppendRing(segments, centre - up, radius, color, widthPx);
-    for (const Vec3d& out : { Vec3d(radius, 0.0f, 0.0f), Vec3d(-radius, 0.0f, 0.0f), Vec3d(0.0f, 0.0f, radius),
-                              Vec3d(0.0f, 0.0f, -radius) })
+    // Each bit of a corner's number is the side of one axis it is on, so an edge changes one bit.
+    const auto corner = [&](int sides) {
+        return centre + turn.RotateVector(Vec3d((sides & 1) ? half.X : -half.X, (sides & 2) ? half.Y : -half.Y,
+                                                (sides & 4) ? half.Z : -half.Z));
+    };
+    for (int from = 0; from < 8; ++from)
+        for (const int axis : { 1, 2, 4 })
+            if ((from & axis) == 0)
+                segments.push_back({ corner(from), corner(from | axis), color, widthPx });
+}
+
+void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,
+               const Vec4& color, float widthPx, int segmentsPerTurn)
+{
+    const auto at = [&](float radians) {
+        return circle.Centre + (circle.Zero * std::cos(radians) + circle.Quarter * std::sin(radians)) * circle.Radius;
+    };
+    const float turns = (to - from) / (2.0f * std::numbers::pi_v<float>);
+    const int steps = std::max(2, static_cast<int>(std::ceil(static_cast<float>(segmentsPerTurn) * turns)));
+    Vec3d last = at(from);
+    for (int i = 1; i <= steps; ++i)
     {
-        segments.push_back({ centre - up + out, centre + up + out, color, widthPx });
-        segments.push_back({ centre + up + out, centre + top, color, widthPx });
-        segments.push_back({ centre - up + out, centre - top, color, widthPx });
+        const Vec3d next = at(from + (to - from) * static_cast<float>(i) / static_cast<float>(steps));
+        segments.push_back({ last, next, color, widthPx });
+        last = next;
     }
+}
+
+void AppendCapsuleEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, float radius,
+                        float halfHeight, const Vec4& color, float widthPx)
+{
+    constexpr float kHalfTurn = std::numbers::pi_v<float>;
+    const Vec3d x = turn.RotateVector(Vec3d(1.0f, 0.0f, 0.0f));
+    const Vec3d up = turn.RotateVector(Vec3d(0.0f, 1.0f, 0.0f));
+    const Vec3d z = turn.RotateVector(Vec3d(0.0f, 0.0f, 1.0f));
+    const Vec3d top = centre + up * halfHeight;
+    const Vec3d bottom = centre - up * halfHeight;
+
+    AppendArc(segments, { top, x, z, radius }, 0.0f, 2.0f * kHalfTurn, color, widthPx);
+    for (const Vec3d& side : { x, z })
+    {
+        AppendArc(segments, { top, side, up, radius }, 0.0f, kHalfTurn, color, widthPx);
+        AppendArc(segments, { bottom, side, up, radius }, kHalfTurn, 2.0f * kHalfTurn, color, widthPx);
+    }
+    if (halfHeight <= 0.0f)
+        return;
+    AppendArc(segments, { bottom, x, z, radius }, 0.0f, 2.0f * kHalfTurn, color, widthPx);
+    for (const Vec3d& side : { x, -x, z, -z })
+        segments.push_back({ top + side * radius, bottom + side * radius, color, widthPx });
 }
 
 void AppendFloorGrid(std::vector<EditorLineSegment>& segments, const Vec3d& centre, float halfSize, float spacing,
