@@ -48,6 +48,7 @@ namespace FpsApproachWalk
         float StickX = 0.0f;
         float StickY = 0.0f;
         bool Jump = false;
+        bool Fire = false;
     };
 
     struct Approach
@@ -85,11 +86,13 @@ namespace FpsApproachWalk
         static const InputControl a = *ParseInputControl("key.a");
         static const InputControl d = *ParseInputControl("key.d");
         static const InputControl space = *ParseInputControl("key.space");
+        static const InputControl trigger = *ParseInputControl("mouse.left");
         input.SetButton(w, hands.Forward);
         input.SetButton(s, hands.Back);
         input.SetButton(a, hands.Left);
         input.SetButton(d, hands.Right);
         input.SetButton(space, hands.Jump);
+        input.SetButton(trigger, hands.Fire);
         input.GamepadConnected = true;
         // Stick up reads negative; the profile inverts it into forward.
         input.GamepadAxes[static_cast<std::size_t>(GamepadAxis::LeftX)] = hands.StickX;
