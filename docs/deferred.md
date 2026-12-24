@@ -3626,22 +3626,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
 - **Consumer:** Loss Function's open areas with halls beside them.
 
-## Conditions on an occupant that is gone
-
-- **What:** a `sensor.exit` binding with a condition about its activator does nothing when
-  the activator was destroyed, unloaded or not brought back by a load, since a dead entity
-  has no tags. A plate that counts only characters up on Enter does not count a destroyed
-  one down, and goes up by one each time such an occupant's own zone unloads and returns
-  while the plate's stays. A cooldown by instigator treats all that came back as nobody as
-  one instigator, so of several such exits in its time only one runs.
-- **Where:** `ResponsesSystem::Observe`, `RunQueue` and `Cooling`
-  (`engine/src/logic/ResponsesSystem.cpp`); the Exit itself is published by `SensorOverlaps`.
-- **Undecided:** whether an Exit answers with the conditions its Enter met, which has to be
-  remembered per binding and saved, or a sensor filters what it senses at all.
-- **Trigger:** a level that counts or holds something open by who is inside, where they
-  can be destroyed inside or come from another zone.
-- **Consumer:** plates and doors that answer to the player or to one kind of enemy.
-
 ## A decal or cut-out material from a second content root
 
 - **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;

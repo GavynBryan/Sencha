@@ -1,6 +1,6 @@
 #include <perception/ObservationMemorySystem.h>
 
-#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/EntityMatch.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <perception/ObservationSharing.h>
 #include <perception/PerceptionFrame.h>
@@ -151,8 +151,7 @@ bool ObservationPreference::Holds(const World& world, const GameplayTagRegistry*
     Answer& answer = Answers[subject.Index];
     if (answer.Stamp != Stamp || answer.Generation != subject.Generation || answer.Prefer != prefer)
     {
-        const GameplayTagContainer* held = world.TryGet<GameplayTagContainer>(subject);
-        answer = { Stamp, subject.Generation, prefer, held != nullptr && held->HasDescendantOf(*tags, prefer) };
+        answer = { Stamp, subject.Generation, prefer, EntityHoldsTag(world, subject, prefer, *tags) };
     }
     return answer.Holds;
 }

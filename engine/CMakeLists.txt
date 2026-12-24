@@ -92,6 +92,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/PhysicsBodyLink.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/PhysicsJoint.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/RigidBody.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/SensorFilter.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/Vehicle.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleControls.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleState.h"
