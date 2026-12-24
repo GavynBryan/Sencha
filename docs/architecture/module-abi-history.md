@@ -4010,3 +4010,8 @@ whose occupant will not be back, with an occupant id of 0. No other save, wire, 
 **A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
 registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
 picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.
+
+## v226
+
+**A material's textures can be asked for.** `MaterialCache::TexturesHeldBy` is new, and Kyusu starts a decal in its
+picture's proportions with it. No save, wire, scene or cooked format changes.
