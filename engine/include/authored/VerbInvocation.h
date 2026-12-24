@@ -119,7 +119,7 @@ struct VerbInvocation
     InvocationId Parent;
 
     // Diagnostic attribution: which authored record, and which entity the
-    // request came through -- a relay, a screen's owner. An operation's target
+    // request came through -- a responding entity, a screen's owner. An operation's target
     // is a typed argument, never this.
     VerbBindingKey Binding;
     EntityId Producer;

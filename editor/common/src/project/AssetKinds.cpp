@@ -5,8 +5,8 @@
 
 namespace
 {
-constexpr std::array<std::string_view, 8> kCategories = { "Materials", "Textures", "Scenes", "Data",
-                                                          "Models",    "UI",       "Scripts", "Other" };
+constexpr std::array<std::string_view, 7> kCategories = { "Materials", "Textures", "Scenes", "Data",
+                                                          "Models",    "UI",       "Other" };
 
 struct KindRow
 {
@@ -29,7 +29,6 @@ constexpr KindRow kKinds[] = {
     { ".skmesh", "Models", "Skinned Mesh", IconId::Model },
     { ".rml", "UI", "UI Document", IconId::Document },
     { ".rcss", "UI", "UI Style", IconId::Document },
-    { ".t", "Scripts", "Script", IconId::Document },
 };
 
 // "movement.profile" -> "Movement Profile".

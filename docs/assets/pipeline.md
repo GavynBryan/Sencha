@@ -713,8 +713,9 @@ with or shortly after the cook step.
   its own hot-reload path, and its consumers are render-internal. Forcing it
   through `AssetSystem` buys uniformity nobody asked for. Revisit only if
   gameplay-authored shaders (material graphs) ever become a product goal.
-- `AssetType::Script` is an enum value with no machinery, kept for a scripting
-  language that was cancelled. Ticket 2 of `docs/plans/kairo.md` removes it.
+- `AssetType` number 7 was a scripting language's, cancelled before it had any
+  machinery. Cooked UI packages and network messages carry the numbers, so 7 is
+  not given to another kind.
 
 ### G. Lifetime under streaming churn — refcounts now, measure before caching
 

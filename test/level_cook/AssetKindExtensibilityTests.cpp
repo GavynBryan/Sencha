@@ -1,4 +1,4 @@
-// An asset kind the engine has never heard of, brought by a module: a stager,
+// An asset kind the front door was built without, brought by a module: a stager,
 // a cache, and one registration on the front door. Everything downstream --
 // the load, the component that owns the reference, the scene that persists
 // it, the editor field that edits it -- has to work without a central edit.
@@ -45,9 +45,9 @@
 
 namespace
 {
-    using ScriptHandle = Handle<struct ScriptHandleTag>;
+    using RouteHandle = Handle<struct RouteHandleTag>;
 
-    struct ScriptEntry
+    struct RouteEntry
     {
         std::string Source;
         std::uint32_t Generation = 0;
@@ -58,16 +58,16 @@ namespace
 
     // The whole of a module's cache: the generic pool does residency and
     // reference counting, the module says what an entry holds.
-    class ScriptCache final
-        : public AssetCache<ScriptCache, ScriptHandle, ScriptEntry, AssetType::Script>
+    class RouteCache final
+        : public AssetCache<RouteCache, RouteHandle, RouteEntry, AssetType::Navigation>
     {
     public:
-        ScriptCache() { ReserveNullSlot(); }
-        ~ScriptCache() override { FreeAllEntries(); }
+        RouteCache() { ReserveNullSlot(); }
+        ~RouteCache() override { FreeAllEntries(); }
 
-        ScriptHandle Insert(std::string_view path, std::string source)
+        RouteHandle Insert(std::string_view path, std::string source)
         {
-            ScriptEntry entry;
+            RouteEntry entry;
             entry.Source = std::move(source);
             entry.Alive = true;
             return AllocNamedHandle(path, std::move(entry));
@@ -75,20 +75,20 @@ namespace
 
         std::uint32_t ReferencesTo(std::string_view path) const
         {
-            const ScriptEntry* entry = Resolve(FindRegisteredHandle(path));
+            const RouteEntry* entry = Resolve(FindRegisteredHandle(path));
             return entry ? entry->RefCount : 0;
         }
 
     private:
-        friend class AssetCache<ScriptCache, ScriptHandle, ScriptEntry, AssetType::Script>;
+        friend class AssetCache<RouteCache, RouteHandle, RouteEntry, AssetType::Navigation>;
 
-        void OnFree(ScriptEntry& entry) { entry.Alive = false; }
-        bool IsEntryLive(const ScriptEntry& entry) const { return entry.Alive; }
+        void OnFree(RouteEntry& entry) { entry.Alive = false; }
+        bool IsEntryLive(const RouteEntry& entry) const { return entry.Alive; }
     };
 
     // Decoding is not under test; the record's own path stands in for the
     // bytes a real stager would read from the byte source.
-    class ScriptStager final : public IAssetStager
+    class RouteStager final : public IAssetStager
     {
     public:
         AssetStaging LoadStaged(const AssetRecord& record, const AssetCatalog&) override
@@ -100,40 +100,40 @@ namespace
         }
     };
 
-    struct ScriptBinding
+    struct RouteBinding
     {
-        ScriptHandle Script;
+        RouteHandle Route;
     };
 
-    constexpr std::string_view kPatrol = "asset://scripts/patrol.sscript";
-    constexpr std::string_view kIdle = "asset://scripts/idle.sscript";
+    constexpr std::string_view kPatrol = "asset://routes/patrol.sroute";
+    constexpr std::string_view kIdle = "asset://routes/idle.sroute";
 
     AssetFieldValue Value(std::string_view path)
     {
         AssetFieldValue value;
-        value.Refs.push_back(AssetRef{ .Type = AssetType::Script, .Path = std::string(path) });
+        value.Refs.push_back(AssetRef{ .Type = AssetType::Navigation, .Path = std::string(path) });
         return value;
     }
 }
 
 template <>
-struct TypeSchema<ScriptBinding>
+struct TypeSchema<RouteBinding>
 {
-    static constexpr std::string_view Name = "test.script_binding";
-    static constexpr std::uint32_t SceneChunkId = MakeFourCC('T', 'S', 'C', 'R');
+    static constexpr std::string_view Name = "test.route_binding";
+    static constexpr std::uint32_t SceneChunkId = MakeFourCC('T', 'R', 'T', 'E');
 
     static auto Fields()
     {
         return std::tuple{
-            MakeField("script", &ScriptBinding::Script).AsAsset(AssetType::Script),
+            MakeField("route", &RouteBinding::Route).AsAsset(AssetType::Navigation),
         };
     }
 };
 
-SENCHA_DECLARE_COMPONENT_TYPE(ScriptBinding, "test.script_binding");
+SENCHA_DECLARE_COMPONENT_TYPE(RouteBinding, "test.route_binding");
 
 template <>
-struct ComponentTraits<ScriptBinding> : SchemaAssetOwnership<ScriptBinding>
+struct ComponentTraits<RouteBinding> : SchemaAssetOwnership<RouteBinding>
 {
 };
 
@@ -145,23 +145,23 @@ namespace
         void SetUp() override
         {
             AssetKindRegistration kind;
-            kind.Type = AssetType::Script;
-            kind.Name = "Script";
-            kind.RuntimeExtensions = { ".sscript" };
+            kind.Type = AssetType::Navigation;
+            kind.Name = "Route";
+            kind.RuntimeExtensions = { ".sroute" };
             kind.Stager = &Stager;
-            kind.Store = &Scripts;
+            kind.Store = &Routes;
             kind.Commit = [this](AssetStaging&& staged)
             {
-                const ScriptHandle handle = Scripts.Insert(
+                const RouteHandle handle = Routes.Insert(
                     staged.Record.Path, std::any_cast<std::string>(std::move(staged.Payload)));
-                return AssetLease::Adopt(AssetType::Script, Scripts, handle.ToToken());
+                return AssetLease::Adopt(AssetType::Navigation, Routes, handle.ToToken());
             };
             ASSERT_TRUE(Assets.Kinds().Register(std::move(kind)));
 
             for (std::string_view path : { kPatrol, kIdle })
             {
                 AssetRecord record;
-                record.Type = AssetType::Script;
+                record.Type = AssetType::Navigation;
                 record.SourceKind = AssetSourceKind::File;
                 record.Path = std::string(path);
                 record.Content = LooseFile(std::string(path));
@@ -169,23 +169,23 @@ namespace
             }
 
             ComponentRegistrar registrar(Scene.Components);
-            registrar.Add<ScriptBinding>();
-            RegisterComponent<ScriptBinding>(Serializers);
+            registrar.Add<RouteBinding>();
+            RegisterComponent<RouteBinding>(Serializers);
             Scene.Components.SetResource(Assets.Stores());
         }
 
         EntityId TheOnlyEntity()
         {
             EntityId found{};
-            Scene.Components.ForEachComponent<ScriptBinding>(
-                [&](EntityId entity, const ScriptBinding&) { found = entity; });
+            Scene.Components.ForEachComponent<RouteBinding>(
+                [&](EntityId entity, const RouteBinding&) { found = entity; });
             return found;
         }
 
         LoggingProvider Logging;
         AssetRegistry Registry_{ Logging };
-        ScriptStager Stager;
-        ScriptCache Scripts;
+        RouteStager Stager;
+        RouteCache Routes;
         AssetSystem Assets{ Logging, Registry_ };
         ComponentSerializerRegistry Serializers;
         Registry Scene;
@@ -194,19 +194,19 @@ namespace
 
 TEST_F(AssetKindExtensibility, TheFrontDoorLoadsAKindItWasBuiltWithout)
 {
-    EXPECT_TRUE(Assets.HasStore(AssetType::Script));
-    EXPECT_EQ(Assets.Stores().Find(AssetType::Script, AssetArity::Single), &Scripts);
+    EXPECT_TRUE(Assets.HasStore(AssetType::Navigation));
+    EXPECT_EQ(Assets.Stores().Find(AssetType::Navigation, AssetArity::Single), &Routes);
 
     {
-        const AssetLease lease = Assets.LoadLease(kPatrol, AssetType::Script);
+        const AssetLease lease = Assets.LoadLease(kPatrol, AssetType::Navigation);
         ASSERT_TRUE(lease.IsValid());
-        EXPECT_EQ(Scripts.ReferencesTo(kPatrol), 1u);
-        EXPECT_EQ(Assets.GetPathForLease(AssetType::Script, lease.OpaqueToken()), kPatrol);
+        EXPECT_EQ(Routes.ReferencesTo(kPatrol), 1u);
+        EXPECT_EQ(Assets.GetPathForLease(AssetType::Navigation, lease.OpaqueToken()), kPatrol);
 
-        const AssetLease again = Assets.LoadLease(kPatrol, AssetType::Script);
-        EXPECT_EQ(Scripts.ReferencesTo(kPatrol), 2u) << "a resident path is shared, not re-staged";
+        const AssetLease again = Assets.LoadLease(kPatrol, AssetType::Navigation);
+        EXPECT_EQ(Routes.ReferencesTo(kPatrol), 2u) << "a resident path is shared, not re-staged";
     }
-    EXPECT_FALSE(Scripts.IsResident(kPatrol));
+    EXPECT_FALSE(Routes.IsResident(kPatrol));
 }
 
 TEST_F(AssetKindExtensibility, ASceneLoadedComponentOwnsTheReference)
@@ -214,7 +214,7 @@ TEST_F(AssetKindExtensibility, ASceneLoadedComponentOwnsTheReference)
     const auto parsed = JsonParse(R"({
         "version": 1,
         "entities": [
-            { "components": { "test.script_binding": { "script": "asset://scripts/patrol.sscript" } } }
+            { "components": { "test.route_binding": { "route": "asset://routes/patrol.sroute" } } }
         ]
     })");
     ASSERT_TRUE(parsed.has_value());
@@ -222,48 +222,48 @@ TEST_F(AssetKindExtensibility, ASceneLoadedComponentOwnsTheReference)
     SceneSerializationContext context(Logging, &Assets);
     ASSERT_TRUE(LoadSceneJson(*parsed, Scene, Serializers, context));
 
-    EXPECT_EQ(Scripts.ReferencesTo(kPatrol), 1u)
+    EXPECT_EQ(Routes.ReferencesTo(kPatrol), 1u)
         << "the load's own reference was handed to the component, not kept beside it";
 
     Scene.Components.DestroyEntity(TheOnlyEntity());
-    EXPECT_FALSE(Scripts.IsResident(kPatrol));
+    EXPECT_FALSE(Routes.IsResident(kPatrol));
 }
 
-TEST_F(AssetKindExtensibility, ASavedSceneNamesTheScriptBack)
+TEST_F(AssetKindExtensibility, ASavedSceneNamesTheRouteBack)
 {
     const EntityId entity = Scene.Components.CreateEntity();
     {
-        AssetLease loaded = Assets.LoadLease(kPatrol, AssetType::Script);
+        AssetLease loaded = Assets.LoadLease(kPatrol, AssetType::Navigation);
         ASSERT_TRUE(loaded.IsValid());
-        Scene.Components.AddComponent(entity, ScriptBinding{ ScriptHandle::FromToken(loaded.OpaqueToken()) });
+        Scene.Components.AddComponent(entity, RouteBinding{ RouteHandle::FromToken(loaded.OpaqueToken()) });
     }
-    EXPECT_EQ(Scripts.ReferencesTo(kPatrol), 1u);
+    EXPECT_EQ(Routes.ReferencesTo(kPatrol), 1u);
 
     SceneSerializationContext context(Logging, &Assets);
     const JsonValue saved = SaveSceneJson(Scene, Serializers, context);
 
     const JsonValue* binding = saved.Find("entities")->AsArray().at(0)
-        .Find("components")->Find("test.script_binding");
+        .Find("components")->Find("test.route_binding");
     ASSERT_NE(binding, nullptr);
-    const std::optional<AssetRef> written = AssetRefFromJson(*binding->Find("script"));
+    const std::optional<AssetRef> written = AssetRefFromJson(*binding->Find("route"));
     ASSERT_TRUE(written.has_value());
     EXPECT_EQ(written->Path, kPatrol);
 }
 
 TEST_F(AssetKindExtensibility, TheEditorEditsTheFieldLikeAnyOther)
 {
-    ScriptHandle field{};
+    RouteHandle field{};
 
-    ApplyAssetField(Assets, AssetType::Script, AssetArity::Single, &field, Value(kPatrol));
-    EXPECT_EQ(Scripts.ReferencesTo(kPatrol), 1u);
-    EXPECT_EQ(ReadAssetField(Assets, AssetType::Script, AssetArity::Single, &field).Refs.at(0).Path,
+    ApplyAssetField(Assets, AssetType::Navigation, AssetArity::Single, &field, Value(kPatrol));
+    EXPECT_EQ(Routes.ReferencesTo(kPatrol), 1u);
+    EXPECT_EQ(ReadAssetField(Assets, AssetType::Navigation, AssetArity::Single, &field).Refs.at(0).Path,
               kPatrol);
 
-    ApplyAssetField(Assets, AssetType::Script, AssetArity::Single, &field, Value(kIdle));
-    EXPECT_FALSE(Scripts.IsResident(kPatrol));
-    EXPECT_EQ(Scripts.ReferencesTo(kIdle), 1u);
+    ApplyAssetField(Assets, AssetType::Navigation, AssetArity::Single, &field, Value(kIdle));
+    EXPECT_FALSE(Routes.IsResident(kPatrol));
+    EXPECT_EQ(Routes.ReferencesTo(kIdle), 1u);
 
-    ApplyAssetField(Assets, AssetType::Script, AssetArity::Single, &field, AssetFieldValue{});
+    ApplyAssetField(Assets, AssetType::Navigation, AssetArity::Single, &field, AssetFieldValue{});
     EXPECT_FALSE(field.IsValid());
-    EXPECT_FALSE(Scripts.IsResident(kIdle));
+    EXPECT_FALSE(Routes.IsResident(kIdle));
 }

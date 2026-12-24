@@ -77,6 +77,10 @@ concept HasAuthoredEventDefinition = requires {
     AuthoredApiDefinition<E>::DescribeEvent();
 };
 
+// What content calls the event E.
+template<typename E>
+inline constexpr std::string_view kAuthoredEventName = AuthoredApiDefinition<E>::EventName;
+
 // Declared by SENCHA_COMPONENT or SENCHA_DECLARE_COMPONENT_TYPE. A TypeSchema
 // alone does not make a type a component.
 template<typename C>

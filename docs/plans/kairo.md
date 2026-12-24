@@ -1,7 +1,7 @@
 # Kairo: logic graphs
 
 Date: 2026-12-24. Status: design approved 2026-12-24. The tickets and the review changed the design in
-places. Nothing is built.
+places. A ticket that is built says so.
 Scope: authored logic that takes time and involves several entities: a lock-in fight, a puzzle room,
 a lift ride, a boss's phases, a storm.
 
@@ -385,6 +385,7 @@ response does the same. The Arena template is the only user; it moves to a respo
 *Debt removed:* a whole second mechanism: component, serializer, store and system, about 750 lines; and
 `AssetType::Script`, an asset kind for a cancelled language. `AssetKindExtensibilityTests` proves with it that a
 kind can be added from outside, and keeps proving that with another; the number 7 stays reserved. Settles "Retiring verb relays".
+*Done.* An event names its instigator with `SENCHA_EVENT_INSTIGATOR`, so the engine's own are generated too.
 
 **3. Delivery reaches whoever is listening.** Encoding an occurrence and queueing it leaves
 `ResponsesSystem`. Responses and graphs both listen, to one entity or to an event from anywhere. What nobody

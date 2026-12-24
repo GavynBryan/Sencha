@@ -19,6 +19,7 @@
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 #include <physics/components/Collider.h>
 
 #include <algorithm>
@@ -74,7 +75,7 @@ JsonValue BindingsOf(const World& world, EntityId entity, bool levelTrigger)
     if (!levelTrigger)
         return EmptyResponseBindings();
     return JsonValue(JsonValue::Object{
-        { "enter", JsonValue(JsonValue::Object{ { "on", JsonValue(std::string(kSensorEnterEvent)) },
+        { "enter", JsonValue(JsonValue::Object{ { "on", JsonValue(std::string(kAuthoredEventName<SensorEntered>)) },
                                                 { "sequence", EmptyVerbSequence() } }) } });
 }
 

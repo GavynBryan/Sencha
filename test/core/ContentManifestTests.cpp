@@ -60,6 +60,19 @@ TEST(ContentManifest, RefusesEveryTruncationAndEveryChangedByte)
     }
 }
 
+TEST(ContentManifest, RefusesAKindNoAssetHas)
+{
+    std::vector<ContentManifestEntry> listed = TwoAssets();
+    std::vector<ContentManifestEntry> read;
+    std::string error;
+    for (const std::uint16_t number : { std::uint16_t{ 7 }, std::uint16_t{ 0xffff } })
+    {
+        listed[0].Type = static_cast<AssetType>(number);
+        EXPECT_FALSE(DecodeContentManifest(EncodeContentManifest(listed), read, &error)) << number;
+        EXPECT_TRUE(read.empty()) << number;
+    }
+}
+
 TEST(ContentManifest, OneOfAnotherVersionSaysToCookAgain)
 {
     std::vector<std::byte> bytes = EncodeContentManifest(TwoAssets());

@@ -42,6 +42,7 @@
 #include <physics/components/HitRegion.h>
 #include <physics/components/CharacterController.h>
 #include <projectile/Projectile.h>
+#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
@@ -128,7 +129,8 @@ protected:
             record.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "target", "Target"));
             (void)scope.Declare(std::move(record));
             DeclareResponseVocabulary(scope, events);
-            DeclareProjectileVocabulary(scope, events);
+            DeclareAuthoredApi<ProjectileOperations>(&scope, nullptr);
+            DeclareAuthoredEvent<ProjectileHit>(events);
             ASSERT_TRUE(CommitTogether(scope, events));
             AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "test");
             AuthoredQueryDefinition scale;

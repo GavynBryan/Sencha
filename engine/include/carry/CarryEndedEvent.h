@@ -1,16 +1,12 @@
 #pragma once
 
+#include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
-#include <authored/AuthoredEventRegistry.h>
-#include <authored/AuthoredValue.h>
 #include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
 
 #include <array>
 #include <cstdint>
-#include <string_view>
-
-inline constexpr std::string_view kCarryEndedEvent = "carry.ended";
 
 enum class CarryEnd : std::uint8_t
 {
@@ -30,18 +26,28 @@ struct EnumSchema<CarryEnd>
 };
 
 // Delivered to the body and to the carrier when a carry ends without `carry.drop`.
-struct CarryEnded
+struct SENCHA_EVENT("carry.ended")
+       SENCHA_LABEL("Carry ended")
+       SENCHA_CATEGORY("Physics")
+       SENCHA_DESCRIPTION("This was carried, or was carrying, and the body was let go without being dropped.")
+CarryEnded
 {
+    SENCHA_FIELD("carrier")
+    SENCHA_LABEL("Carrier")
+    SENCHA_TOOLTIP("Who carried it; none when they are gone.")
     EntityId Carrier{};
+
+    SENCHA_FIELD("body")
+    SENCHA_LABEL("Body")
+    SENCHA_TOOLTIP("What was carried; none when it is gone.")
     EntityId Body{};
+
+    SENCHA_FIELD("reason")
+    SENCHA_LABEL("Reason")
+    SENCHA_TOOLTIP("Why it ended.")
     CarryEnd Reason = CarryEnd::TooFar;
 };
 
-template <>
-struct AuthoredApiDefinition<CarryEnded>
-{
-    static constexpr std::string_view EventName = kCarryEndedEvent;
-    static void Encode(const CarryEnded& event, AuthoredArguments& payload);
-};
-
-void DeclareCarryEndedEvent(AuthoredEventRegistrationScope& events);
+#if !defined(SENCHA_CODEGEN)
+#  include <carry/CarryEndedEvent.sencha.h>
+#endif

@@ -362,9 +362,7 @@ No mapping to a destination that no longer resolves is ever applied.
 ### 3.10 Authored event
 
 A committed crossing delivers a `link.crossed` event with the instigator to both
-aperture entities through `ResponsesSystem`. Stage 3 declared it by hand, as every
-engine response event is: the annotated path cannot name an event's instigator yet
-(`docs/deferred.md`, "Marking an event's instigator by annotation"). The catalog
+aperture entities through `ResponsesSystem`. The catalog
 regenerates `docs/reference/vocabulary.md` either way.
 
 ### 3.11 Counters and debug draw
