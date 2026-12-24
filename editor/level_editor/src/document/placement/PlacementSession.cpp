@@ -1,5 +1,6 @@
 #include "PlacementSession.h"
 
+#include "ComponentPlacing.h"
 #include "PlacementCommand.h"
 
 #include <utility>
@@ -82,5 +83,5 @@ void PlacementSession::Clear()
 void PlacementSession::Pose(float yaw)
 {
     Placement.Yaw = NormalizedYaw(yaw);
-    Placement.Placement = PlacementTransform(Placement.Site, Placement.Yaw);
+    Placement.Placement = PlacementTransform(Placement.Site, Placement.Yaw, PlacingOf(Placement.Subject.Key).Pose);
 }

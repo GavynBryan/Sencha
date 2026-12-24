@@ -4,6 +4,7 @@
 #include "BrushDrawSet.h"
 #include "FluidSurfaceDraws.h"
 #include "LiveDecals.h"
+#include "PendingDecal.h"
 
 #include <ecs/EntityId.h>
 #include <math/Mat.h>
@@ -31,6 +32,7 @@ class StaticMeshCache;
 class MaterialSetCache;
 class TextureCache;
 class LoggingProvider;
+struct PendingPlacement;
 struct SkinnedMeshComponent;
 struct StaticMeshComponent;
 class Logger;
@@ -89,8 +91,10 @@ public:
     // baked only when a distinct mesh's content is new to the cache (an idle
     // frame, a Count drag, or a transform edit uploads nothing); placements and
     // placed-mesh items are re-emitted each call.
-    // `outlines`, when given, also receives the sections of the entities it names.
-    void Build(const EditorDocument& document, OutlineFrame* outlines = nullptr);
+    // `outlines`, when given, also receives the sections of the entities it names. A decal `pending` shows among the
+    // placed ones.
+    void Build(const EditorDocument& document, OutlineFrame* outlines = nullptr,
+               const PendingPlacement* pending = nullptr);
 
     // Scores the gathered shadow candidates against the given origin (the
     // focus viewport's camera) and emits residency requests, score descending
@@ -200,6 +204,7 @@ private:
     // Drawn with the brushes: a viewport that shows them solid shows these.
     FluidSurfaceDraws FluidSurfaces;
     LiveDecals Decals;
+    PendingDecal NextDecal;
     std::vector<ShownMesh> ShownMeshes; // this frame's static ones, which decals may lie on
     std::optional<std::uint64_t> EmittedVersion; // of Draws; none when the brush queue holds something else
     ShadowCasterSet BrushCasters;                 // retained; bulk-copied into SceneCasters each frame

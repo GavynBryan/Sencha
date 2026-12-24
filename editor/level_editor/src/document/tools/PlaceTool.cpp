@@ -25,7 +25,7 @@ namespace
 {
 constexpr std::array<std::string_view, 3> kTurnSteps = { "15", "45", "90" };
 constexpr std::array<float, 3> kTurnStepDegrees = { 15.0f, 45.0f, 90.0f };
-constexpr ResourceRole kRoles[] = { { .Role = "Prefab", .Type = AssetType::Scene, .Primary = true } };
+constexpr ResourceRole kPrefab[] = { { .Role = "Prefab", .Type = AssetType::Scene, .Primary = true } };
 
 } // namespace
 
@@ -33,9 +33,7 @@ ITool::Shortcut PlaceTool::GetShortcut() const { return { SDLK_P, {} }; }
 
 std::span<const ResourceRole> PlaceTool::Resources() const
 {
-    if (Chosen.Source != PlaceSource::Prefab)
-        return {};
-    return kRoles;
+    return Chosen.Source == PlaceSource::Prefab ? std::span<const ResourceRole>(kPrefab) : Placing().PlacedWith;
 }
 
 void PlaceTool::RefreshKinds() const
@@ -76,9 +74,14 @@ int PlaceTool::GetActiveVariant(const ToolContext&) const
 void PlaceTool::SelectVariant(ToolContext& ctx, std::size_t index)
 {
     RefreshKinds();
+    const PlacementPose posedBefore = Placing().Pose;
     if (index < Kinds.size())
         Chosen = Kinds[index].What;
-    Reaim(ctx);
+    // A site found for the other pose may be no place for this one: the next move finds its own.
+    if (Placing().Pose == posedBefore)
+        Reaim(ctx);
+    else
+        ctx.Placement.Withdraw();
 }
 
 const std::string* PlaceTool::ChosenLabel() const
@@ -99,7 +102,13 @@ std::optional<PlacementSubject> PlaceTool::Subject(const ToolContext& ctx) const
     case PlaceSource::Empty:
         return PlacementSubject{ .What = PlacementSubject::Kind::Entity, .Key = {} };
     case PlaceSource::Component:
-        return PlacementSubject{ .What = PlacementSubject::Kind::Entity, .Key = Chosen.ComponentKey };
+    {
+        const std::span<const ResourceRole> placedWith = Placing().PlacedWith;
+        return PlacementSubject{ .What = PlacementSubject::Kind::Entity,
+                                 .Key = Chosen.ComponentKey,
+                                 .InHand = placedWith.empty() ? std::string{}
+                                                              : ctx.Resources.Active(placedWith.front().Type).Path };
+    }
     }
     return std::nullopt;
 }
@@ -127,7 +136,7 @@ void PlaceTool::OnCancel(ToolContext& ctx)
 
 void PlaceTool::OnResourceChanged(ToolContext& ctx, AssetType type)
 {
-    if (type == AssetType::Scene)
+    if (std::ranges::find(Resources(), type, &ResourceRole::Type) != Resources().end())
         Reaim(ctx);
 }
 
@@ -175,13 +184,18 @@ std::unique_ptr<IInteraction> PlaceTool::TakeHandedGesture(ToolContext& ctx)
 
 std::vector<PropertyNode> PlaceTool::Parameters(const ToolContext&) const
 {
-    return { NumberProperty("yaw", "Yaw", std::round(ToDegrees(RestingYaw)), 0.0, 359.0, 1.0,
-                            "Degrees the next placement turns about its up axis; dragging from the spot turns it"),
-             ChoiceProperty("turn_step", "Turn step", kTurnSteps, TurnStep,
-                            "Degrees a drag turns by between stops while snapping is on"),
-             ToggleProperty("align_to_surface", "Align to surface", Stance == PlacementStance::OutFromSurface,
-                            "Stands it out from the wall, ceiling or slope under the pointer. Off, it stands upright "
-                            "on everything") };
+    std::vector<PropertyNode> parameters{
+        NumberProperty("yaw", "Yaw", std::round(ToDegrees(RestingYaw)), 0.0, 359.0, 1.0,
+                       "Degrees the next placement turns about its up axis; dragging from the spot turns it"),
+        ChoiceProperty("turn_step", "Turn step", kTurnSteps, TurnStep,
+                       "Degrees a drag turns by between stops while snapping is on")
+    };
+    if (!LiesOnSurface())
+        parameters.push_back(
+            ToggleProperty("align_to_surface", "Align to surface", Stance == PlacementStance::OutFromSurface,
+                           "Stands it out from the wall, ceiling or slope under the pointer. Off, it stands upright "
+                           "on everything"));
+    return parameters;
 }
 
 PropertyEditResult PlaceTool::SetParameter(ToolContext& ctx, std::string_view key, std::string_view value)
@@ -203,7 +217,7 @@ PropertyEditResult PlaceTool::SetParameter(ToolContext& ctx, std::string_view ke
         TurnStep = *choice;
         return PropertyEditResult::Applied;
     }
-    if (key == "align_to_surface")
+    if (key == "align_to_surface" && !LiesOnSurface())
     {
         const std::optional<bool> on = ParseToggle(value);
         if (!on.has_value())
@@ -228,7 +242,9 @@ std::string PlaceTool::Hint(const ToolContext& ctx) const
     if (const std::string* label = ChosenLabel(); label != nullptr && Chosen.Source != PlaceSource::Prefab)
     {
         const bool vowel = std::string_view("AEIOU").find(label->front()) != std::string_view::npos;
-        return std::format("Click to place {} {}, or drag to turn it", vowel ? "an" : "a", *label);
+        const std::string named = std::format("{} {}", vowel ? "an" : "a", *label);
+        return LiesOnSurface() && pending == nullptr ? std::format("Point at a surface to place {}", named)
+                                                     : std::format("Click to place {}, or drag to turn it", named);
     }
     return "Click to place, or drag to turn it";
 }

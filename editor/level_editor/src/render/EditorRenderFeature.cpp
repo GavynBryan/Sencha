@@ -5,6 +5,7 @@
 
 #include "PreviewBuffer.h"
 
+#include "document/placement/PlacementSession.h"
 #include "document/EditorDocument.h"
 #include "document/FocusPresentation.h"
 #include "document/EditorScene.h"
@@ -413,7 +414,8 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
         World.FocusDocument().GetScene().SetInteractiveEvaluationPolicy(previewPolicy);
         World.FocusDocument().GetScene().RefreshDerivedTransforms();
         BuildSelectionOutlines();
-        QueueBuilder->Build(World.FocusDocument(), SelectionOutlines.IsEmpty() ? nullptr : &SelectionOutlines);
+        QueueBuilder->Build(World.FocusDocument(), SelectionOutlines.IsEmpty() ? nullptr : &SelectionOutlines,
+                            Placement.Pending());
         SelectionOutlines.Finish(Mat4::Identity());
         if (Ghost)
         {

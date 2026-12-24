@@ -22,17 +22,23 @@ namespace
     }
 }
 
+DecalPlacement DecalPlacedAt(const EditorDocument& document, EntityId entity, const Decal& decal,
+                             const Transform3f& toWorld)
+{
+    return { .Entity = entity,
+             .Material = decal.Material,
+             .Box = DecalBoxOf(decal, toWorld),
+             .Order = decal.Order,
+             .OnlyOnMesh = NearestAncestorWithMesh(document, entity),
+             .MovedByPhysics = IsMovedByPhysics(document, entity) };
+}
+
 std::vector<DecalPlacement> VisibleDecalsOf(const EditorDocument& document)
 {
     std::vector<DecalPlacement> decals;
     ForEachPlacedComponent<Decal>(document, [&](EntityId entity, const Decal& decal, const Transform3f& toWorld) {
         if (document.GetScene().IsEntityEffectivelyVisible(entity))
-            decals.push_back({ .Entity = entity,
-                               .Material = decal.Material,
-                               .Box = DecalBoxOf(decal, toWorld),
-                               .Order = decal.Order,
-                               .OnlyOnMesh = NearestAncestorWithMesh(document, entity),
-                               .MovedByPhysics = IsMovedByPhysics(document, entity) });
+            decals.push_back(DecalPlacedAt(document, entity, decal, toWorld));
     });
     return decals;
 }

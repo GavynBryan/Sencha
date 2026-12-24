@@ -66,12 +66,14 @@ SceneRenderQueueBuilder::SceneRenderQueueBuilder(AssetSystem& assets,
     , Log(logging.GetLogger<SceneRenderQueueBuilder>())
     , FluidSurfaces(bakes)
     , Decals(bakes, meshes, materials)
+    , NextDecal(assets)
 {
 }
 
 SceneRenderQueueBuilder::~SceneRenderQueueBuilder() = default;
 
-void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame* outlines)
+void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame* outlines,
+                                    const PendingPlacement* pending)
 {
     const EditorScene& scene = document.GetScene();
     const bool changed = Draws.Refresh(scene, Bakes, document.GetDefaultMaterial());
@@ -93,7 +95,10 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
     else
     {
         BuildMeshQueue(document, outlines);
-        const bool brushDecalsChanged = Decals.Refresh(document, decals, Draws, ShownMeshes);
+        std::vector<DecalPlacement> shown = decals;
+        if (const std::optional<DecalPlacement> next = NextDecal.Of(pending, document))
+            shown.push_back(*next);
+        const bool brushDecalsChanged = Decals.Refresh(document, shown, Draws, ShownMeshes);
         Decals.EmitOnPlacedMeshes(PlacedMeshes);
         PlacedMeshes.Sort();
         if (brushesChanged || brushDecalsChanged)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <math/geometry/3d/Transform3d.h>
 #include <render/DecalClip.h>
 #include <render/Material.h>
 
@@ -10,6 +11,7 @@
 
 class EditorDocument;
 class MaterialCache;
+struct Decal;
 
 // A visible decal of a level, for the cook and the solid view alike: docs/renderer/decals.md, "Placed decals".
 struct DecalPlacement
@@ -35,6 +37,10 @@ enum class DecalFault : std::uint8_t
     EmptyBox,
     MovesWithoutAMesh,
 };
+
+// `decal` on `entity`, or on none yet, standing at `toWorld`.
+[[nodiscard]] DecalPlacement DecalPlacedAt(const EditorDocument& document, EntityId entity, const Decal& decal,
+                                           const Transform3f& toWorld);
 
 // In document order.
 [[nodiscard]] std::vector<DecalPlacement> VisibleDecalsOf(const EditorDocument& document);

@@ -19,6 +19,13 @@ enum class PlacementStance : std::uint8_t
     OutFromSurface, // along the surface's normal
 };
 
+// Which way the thing placed faces the surface it lands on.
+enum class PlacementPose : std::uint8_t
+{
+    Standing,       // its up along the surface's, its forward along the facing
+    LyingOnSurface, // its back against the surface, its up along the facing
+};
+
 // Where a placement lands and the frame it turns in. Up and Facing (its
 // direction at yaw zero) are unit and perpendicular; a yaw turns it about Up,
 // from Facing toward Side.
@@ -69,11 +76,13 @@ struct PlacementSite
     return yaw >= kTurn ? 0.0f : yaw;
 }
 
-// The transform a placement is written with: its root at the site, local up
-// along the site's Up, local forward along Facing turned by `yaw`, unscaled.
-[[nodiscard]] inline Transform3f PlacementTransform(const PlacementSite& site, float yaw)
+// The transform a placement is written with: its root at the site, unscaled, posed about Facing turned by `yaw`.
+[[nodiscard]] inline Transform3f PlacementTransform(const PlacementSite& site, float yaw,
+                                                    PlacementPose pose = PlacementPose::Standing)
 {
-    const Quatf frame = Quatf::FromBasis(site.Facing.Cross(site.Up), site.Up, -site.Facing);
+    const Vec3d right = site.Facing.Cross(site.Up);
+    const Quatf frame = pose == PlacementPose::Standing ? Quatf::FromBasis(right, site.Up, -site.Facing)
+                                                        : Quatf::FromBasis(right, site.Facing, site.Up);
     Transform3f placement = Transform3f::Identity();
     placement.Position = site.Point;
     placement.Rotation = Quatf::FromAxisAngle(site.Up, yaw) * frame;

@@ -4,6 +4,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EntitySnapshot.h"
+#include "document/placement/ComponentPlacing.h"
 #include "selection/SelectableRef.h"
 #include "selection/SelectionService.h"
 
@@ -15,7 +16,7 @@
 #include <utility>
 
 // Makes one new entity as one step, selecting it: carrying one placeable
-// component at its defaults (a light, a player start) and named after it; with
+// component as it starts there (a light, a decal) and named after it; with
 // no component key, empty and named Entity; or as a snapshot a recipe built,
 // selected only when given a selection. The first execute builds it; a redo
 // restores what that built, its identity included, and an undo finds it by
@@ -24,8 +25,9 @@ class PlaceEntityCommand final : public ICommand
 {
 public:
     PlaceEntityCommand(std::string componentKey, Transform3f placement, EditorDocument& document,
-                       SelectionService& selection)
+                       SelectionService& selection, std::string inHand = {})
         : ComponentKey(std::move(componentKey))
+        , InHand(std::move(inHand))
         , Placement(placement)
         , Document(document)
         , Selection(&selection)
@@ -83,13 +85,16 @@ private:
             return {};
 
         const EntityId entity = scene.CreateEntity(Placement, serializer->Placement().Label);
-        const std::vector<std::byte> defaults = serializer->DefaultBytes();
-        world.AddComponentRaw(entity, component, defaults.size() == meta->Size ? defaults.data() : nullptr,
-                              meta->Size);
+        std::vector<std::byte> start = serializer->DefaultBytes();
+        const ComponentPlacing& placing = PlacingOf(ComponentKey);
+        const AssetLease heldUntilAdded =
+            placing.Start != nullptr ? placing.Start(Document, InHand, Placement, start) : AssetLease{};
+        world.AddComponentRaw(entity, component, start.size() == meta->Size ? start.data() : nullptr, meta->Size);
         return entity;
     }
 
     std::string ComponentKey;
+    std::string InHand;
     Transform3f Placement = Transform3f::Identity();
     EditorDocument& Document;
     SelectionService* Selection = nullptr;

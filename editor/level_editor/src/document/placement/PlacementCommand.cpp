@@ -1,6 +1,7 @@
 #include "PlacementCommand.h"
 
 #include "ChainBuild.h"
+#include "ComponentPlacing.h"
 #include "PlacementSession.h"
 
 #include "commands/CommandStack.h"
@@ -36,7 +37,8 @@ std::string PlacementRefusal(const PlacementSubject& subject, EditorDocument& do
     const IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(subject.Key);
     if (serializer == nullptr || serializer->Placement().Label.empty())
         return "'" + subject.Key + "' is not a component that places on its own";
-    return {};
+    const ComponentPlacing& placing = PlacingOf(subject.Key);
+    return placing.Refusal != nullptr ? placing.Refusal(subject.InHand, document) : std::string{};
 }
 
 std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, EditorDocument& document,
@@ -56,7 +58,8 @@ std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, 
                 return PlaceScene(source, at, into, recorder);
             },
             document, selection);
-    return std::make_unique<PlaceEntityCommand>(pending.Subject.Key, pending.Placement, document, selection);
+    return std::make_unique<PlaceEntityCommand>(pending.Subject.Key, pending.Placement, document, selection,
+                                                pending.Subject.InHand);
 }
 
 std::optional<PendingPlacement> PlacePending(PlacementSession& session, EditorDocument& document,

@@ -5,6 +5,7 @@
 
 #include "../support/FarPlaces.h"
 
+#include "document/placement/PendingPlacement.h"
 #include "document/BrushComponents.h"
 
 #include <physics/components/RigidBody.h>
@@ -431,4 +432,21 @@ TEST_F(LiveDecalTest, LeavingTheCompiledViewOfALevelWithoutBrushesShowsNothingOf
     View.SetLightmapPreviewEnabled(false);
     BuildView();
     EXPECT_TRUE(View.BrushQueue().Opaque().empty());
+}
+
+TEST_F(LiveDecalTest, OneAboutToBePlacedIsShownWithoutMakingTheCompiledViewStale)
+{
+    Wall();
+    PlaceDecal(Facing({}));
+    LoadCompiledView();
+    PendingPlacement pending{ .Subject = { .Key = "decal", .InHand = kSticker.Path },
+                              .Placement = Facing({ 2, 0, 0 }) };
+    const std::size_t placed = ShownIn(View.BrushQueue()).size();
+    View.Build(Document, nullptr, &pending);
+    EXPECT_GT(ShownIn(View.BrushQueue()).size(), placed);
+    EXPECT_FALSE(View.LightmapPreviewStale());
+
+    pending.Refusal = "no";
+    View.Build(Document, nullptr, &pending);
+    EXPECT_EQ(ShownIn(View.BrushQueue()).size(), placed) << "one refused is not shown";
 }
