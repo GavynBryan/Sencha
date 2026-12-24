@@ -3,6 +3,7 @@
 #include <core/identity/Id.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <zone/ContentRiskRecord.h>
 #include <zone/WorldConnectionComponents.h>
@@ -27,6 +28,9 @@ struct ApertureClaim;
 
 // Which aperture is end A: references, zones and directions turn together.
 void SwapWorldLinkEnds(WorldLink& link);
+
+// 'A' or 'B', as sheets and messages name an end.
+[[nodiscard]] char LetterOfLinkEnd(DockSide end);
 
 // The schema's field of that name on a link, whose label and tooltip every place that shows it reads.
 [[nodiscard]] const RuntimeField& WorldLinkField(std::string_view name);
@@ -129,3 +133,5 @@ struct ApertureValue
 // The aperture as it stands in the scene, a drag's preview included. None where there is no aperture.
 [[nodiscard]] std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId entity);
 [[nodiscard]] std::optional<ApertureValue> ApertureValueOf(const LinkEnd& end);
+// The same as the game places it. None also for one CheckApertureFrame refuses.
+[[nodiscard]] std::optional<ApertureFrame> ApertureFrameOf(const LinkEnd& end);

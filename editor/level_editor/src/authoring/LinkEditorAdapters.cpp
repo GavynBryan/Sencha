@@ -553,9 +553,10 @@ private:
         const PersistentEntityId target = isA ? link.EndpointA.Target : link.EndpointB.Target;
         if (!target.IsValid() || !LetsTravellerOut(side, link.Directions))
             return false;
-        const auto aperture = ApertureValueOf(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
-        const bool endIsUnknown = !aperture.has_value();
-        return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->Frame, aperture->HalfExtents), Vec3d::Up());
+        const std::optional<ApertureFrame> exit =
+            ApertureFrameOf(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
+        const bool endIsUnknown = !exit.has_value();
+        return endIsUnknown || ApertureFacesUp(*exit, Vec3d::Up());
     }
 
     static std::optional<std::string_view> WhyRiseHasNoEffect(WorldDocument& world, const WorldLink& link)

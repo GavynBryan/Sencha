@@ -68,10 +68,11 @@ std::optional<Vec3d> TopOfFloorOrCeiling(const FaceElement& face, const Vec3d& n
     return along ? EdgeNearestTo(face, normal, *along) : std::nullopt;
 }
 
-std::optional<Vec3d> TopOf(const FaceElement& face, FaceTilt tilt, const Vec3d& normal, const std::optional<Vec3d>& hint)
+std::optional<Vec3d> TopOf(const FaceElement& face, FaceTilt tilt, const Vec3d& normal,
+                           const std::optional<Vec3d>& hint)
 {
     return tilt == FaceTilt::FloorOrCeiling ? TopOfFloorOrCeiling(face, normal, hint)
-                                        : DirectionInFace(Vec3d::Up(), normal);
+                                            : DirectionInFace(Vec3d::Up(), normal);
 }
 
 // The aperture's front looks into the air, or the link is entered from behind and carries no one.
@@ -117,6 +118,11 @@ LinkFace ExtentInBasis(std::span<const Vec3d> corners, const FaceBasis& basis)
     return extent;
 }
 } // namespace
+
+char LetterOfLinkEnd(DockSide end)
+{
+    return end == DockSide::A ? 'A' : 'B';
+}
 
 const RuntimeField& WorldLinkField(std::string_view name)
 {
@@ -240,4 +246,12 @@ std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId 
 std::optional<ApertureValue> ApertureValueOf(const LinkEnd& end)
 {
     return end.Loaded() ? ApertureValueOf(end.Document->GetScene(), end.Entity) : std::nullopt;
+}
+
+std::optional<ApertureFrame> ApertureFrameOf(const LinkEnd& end)
+{
+    const std::optional<ApertureValue> aperture = ApertureValueOf(end);
+    if (!aperture || CheckApertureFrame(aperture->Frame, aperture->HalfExtents) != ApertureFrameFault::None)
+        return std::nullopt;
+    return MakeApertureFrame(aperture->Frame, aperture->HalfExtents);
 }
