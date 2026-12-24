@@ -17,12 +17,18 @@ DecalMarks::DecalMarks(std::uint32_t framesInFlight)
 
 bool DecalMarks::Leave(DecalMarkRequest request)
 {
+    const bool isOptional = request.Priority == DecalMarkPriority::Optional;
     if (Waiting.size() >= kMostWaitingMarks)
     {
         ++RefusedSinceUpdate;
-        return false;
+        if (isOptional || Waiting.back().Priority == DecalMarkPriority::Wanted)
+            return false;
+        Waiting.pop_back();
     }
-    Waiting.push_back(std::move(request));
+    const auto place = isOptional
+        ? Waiting.end()
+        : std::ranges::find(Waiting, DecalMarkPriority::Optional, &DecalMarkRequest::Priority);
+    Waiting.insert(place, std::move(request));
     return true;
 }
 
@@ -104,12 +110,35 @@ void DecalMarks::RemoveMarksPastTheirTime(const MarkSurroundings& around)
     });
 }
 
+bool DecalMarks::GivesWayTo(const Mark& mark, const Mark& landing)
+{
+    return landing.Priority == DecalMarkPriority::Wanted || mark.Priority == DecalMarkPriority::Optional;
+}
+
+template <typename Predicate>
+std::deque<DecalMarks::Mark>::iterator DecalMarks::FirstToMakeRoom(Predicate&& isAmong)
+{
+    const auto optional = std::ranges::find_if(Marks, [&](const Mark& mark) {
+        return mark.Priority == DecalMarkPriority::Optional && isAmong(mark);
+    });
+    return optional != Marks.end() ? optional : std::ranges::find_if(Marks, isAmong);
+}
+
+bool DecalMarks::CanMakeRoomFor(const Mark& landing) const
+{
+    std::size_t staying = 0;
+    for (const Mark& mark : Marks)
+        staying += GivesWayTo(mark, landing) ? 0 : mark.Pieces.size();
+    return staying + landing.Pieces.size() <= MostLivingPieces();
+}
+
 void DecalMarks::MakeRoomFor(std::size_t pieces)
 {
     while (!Marks.empty() && PieceCount + pieces > MostLivingPieces())
     {
-        GiveUpSlotsOf(Marks.front(), Clock);
-        Marks.pop_front();
+        const auto mark = FirstToMakeRoom([](const Mark&) { return true; });
+        GiveUpSlotsOf(*mark, Clock);
+        Marks.erase(mark);
         ++Stats.WentForRoom;
     }
 }
@@ -125,20 +154,22 @@ bool DecalMarks::LieOverOneAnother(const Mark& one, const Mark& other)
     });
 }
 
+bool DecalMarks::CanMakeRoomInPile(const Mark& landing) const
+{
+    const auto staying = std::ranges::count_if(
+        Marks, [&](const Mark& mark) { return !GivesWayTo(mark, landing) && LieOverOneAnother(landing, mark); });
+    return staying == 0 || static_cast<std::size_t>(staying) < MaxOverlap;
+}
+
 void DecalMarks::MakeRoomInPile(const Mark& landing)
 {
     const auto isInPile = [&](const Mark& mark) { return LieOverOneAnother(landing, mark); };
-    std::size_t pile = 1 + static_cast<std::size_t>(std::ranges::count_if(Marks, isInPile));
-    for (auto mark = Marks.begin(); mark != Marks.end() && pile > MaxOverlap;)
+    auto under = static_cast<std::size_t>(std::ranges::count_if(Marks, isInPile));
+    for (; under > 0 && under + 1 > MaxOverlap; --under)
     {
-        if (!isInPile(*mark))
-        {
-            ++mark;
-            continue;
-        }
+        const auto mark = FirstToMakeRoom(isInPile);
         GiveUpSlotsOf(*mark, Clock);
-        mark = Marks.erase(mark);
-        --pile;
+        Marks.erase(mark);
         ++Stats.WentFromPile;
     }
 }
@@ -219,25 +250,33 @@ DecalMarks::CutMark DecalMarks::CutOutOf(const MarkSurroundings& around, const D
 
 void DecalMarks::Land(DecalMarkRequest& request, CutMark cut)
 {
-    const bool mayLive = cut.Pieces.size() <= MostLivingPieces();
-    if (cut.TooDetailed)
-        ++Stats.RefusedDetailed;
-    else if (cut.Pieces.empty())
-        ++Stats.FoundNothing;
-    else if (!mayLive)
-        ++Stats.WentForRoom;
-    if (cut.Pieces.empty() || !mayLive)
+    if (cut.Pieces.empty())
+    {
+        ++(cut.TooDetailed ? Stats.RefusedDetailed : Stats.FoundNothing);
         return;
+    }
 
     constexpr double never = std::numeric_limits<double>::infinity();
     const double livesFor = static_cast<double>(request.LifetimeSeconds) + static_cast<double>(request.FadeSeconds)
         - static_cast<double>(request.AgeSeconds);
-    Mark mark{ .LandingOrder = ++LastLandingOrder,
+    Mark mark{ .LandingOrder = 0, // once it is certain to land
                .Material = std::move(request.Material),
                .Width = request.Box.Size.X,
                .GoneAt = request.LifetimeSeconds != 0.0f ? Now + livesFor : never,
                .FadeSeconds = request.FadeSeconds,
+               .Priority = request.Priority,
                .Pieces = std::move(cut.Pieces) };
+    if (!CanMakeRoomFor(mark))
+    {
+        ++Stats.WentForRoom;
+        return;
+    }
+    if (!CanMakeRoomInPile(mark))
+    {
+        ++Stats.WentFromPile;
+        return;
+    }
+    mark.LandingOrder = ++LastLandingOrder;
     MakeRoomInPile(mark);
     MakeRoomFor(mark.Pieces.size());
     for (std::size_t i = 0; i < mark.Pieces.size(); ++i)

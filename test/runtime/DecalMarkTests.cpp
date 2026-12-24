@@ -386,6 +386,88 @@ TEST_P(DecalMarkLimits, PastTheMostWaitingOneIsRefused)
     EXPECT_EQ(scene.Marks.LivingMarks(), kMostWaitingMarks);
 }
 
+TEST_P(DecalMarkLimits, OptionalOnesLiveOnlyInTheRoomWantedOnesLeave)
+{
+    DecalMarkScene scene(GetParam());
+    scene.Marks.MaxPieces = 10;
+    scene.PlaceWall();
+    scene.FillWall(8);
+    const Vec3d older = DecalMarkScene::Apart(20);
+    const Vec3d newer = DecalMarkScene::Apart(21);
+    const Vec3d newest = DecalMarkScene::Apart(22);
+    ASSERT_TRUE(scene.Marks.Leave(scene.OptionalHoleAt(older)));
+    ASSERT_TRUE(scene.Marks.Leave(scene.OptionalHoleAt(newer)));
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().WentForRoom, 0u) << "ten fit";
+
+    ASSERT_TRUE(scene.Marks.Leave(scene.OptionalHoleAt(newest)));
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().WentForRoom, 1u);
+    EXPECT_FALSE(AnyIsAt(scene.Drawn(), OnWall(older))) << "the oldest optional one, though eight wanted ones are older";
+    EXPECT_TRUE(AnyIsAt(scene.Drawn(), OnWall(newest)));
+
+    for (std::size_t wanted = 8; wanted < 10; ++wanted)
+        ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(DecalMarkScene::Apart(wanted))));
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().WentForRoom, 2u);
+    ASSERT_TRUE(scene.Marks.Leave(scene.OptionalHoleAt(newest)));
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().Landed, 0u) << "wanted ones fill it";
+    EXPECT_EQ(scene.Marks.LastUpdate().WentForRoom, 1u);
+    for (std::size_t wanted = 0; wanted < 10; ++wanted)
+        EXPECT_TRUE(AnyIsAt(scene.Drawn(), OnWall(DecalMarkScene::Apart(wanted)))) << wanted;
+
+    ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(newest)));
+    scene.Frame();
+    EXPECT_FALSE(AnyIsAt(scene.Drawn(), OnWall(DecalMarkScene::Apart(0)))) << "among wanted ones the oldest goes";
+}
+
+TEST_P(DecalMarkLimits, OptionalOnesOverAWantedOneLeaveIt)
+{
+    DecalMarkScene scene(GetParam());
+    scene.Marks.MaxOverlap = 2;
+    const EntityId wall = scene.PlaceWall();
+    const auto landingOrders = [&] {
+        std::vector<std::uint32_t> orders;
+        for (const DecalMarkDraw& draw : scene.Marks.On(wall))
+            orders.push_back(draw.LandingOrder);
+        std::ranges::sort(orders);
+        return orders;
+    };
+    const auto leave = [&](DecalMarkRequest hole) {
+        ASSERT_TRUE(scene.Marks.Leave(std::move(hole)));
+        scene.Frame();
+    };
+    leave(scene.HoleAt(Vec3d::Zero()));
+    leave(scene.OptionalHoleAt(Vec3d::Zero()));
+    leave(scene.OptionalHoleAt(Vec3d::Zero()));
+    EXPECT_EQ(landingOrders(), (std::vector<std::uint32_t>{ 1, 3 })) << "the older optional one went";
+
+    leave(scene.HoleAt(Vec3d::Zero()));
+    EXPECT_EQ(landingOrders(), (std::vector<std::uint32_t>{ 1, 4 }));
+    leave(scene.OptionalHoleAt(Vec3d::Zero()));
+    EXPECT_EQ(scene.Marks.LastUpdate().WentFromPile, 1u);
+    EXPECT_EQ(landingOrders(), (std::vector<std::uint32_t>{ 1, 4 })) << "the pile is all wanted ones";
+}
+
+TEST_P(DecalMarkLimits, AWantedOneWaitsBehindNoOptionalOne)
+{
+    DecalMarkScene scene(GetParam());
+    scene.PlaceWall();
+    for (std::size_t mark = 0; mark < kMostWaitingMarks; ++mark)
+        ASSERT_TRUE(scene.Marks.Leave(scene.OptionalHoleAt(DecalMarkScene::Apart(mark))));
+    EXPECT_FALSE(scene.Marks.Leave(scene.OptionalHoleAt(Vec3d::Zero())));
+
+    const Vec3d shot = DecalMarkScene::Apart(kMostWaitingMarks);
+    ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(shot))) << "an optional one gives up its place in the queue";
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().RefusedWaiting, 2u);
+    EXPECT_TRUE(AnyIsAt(scene.Drawn(), OnWall(shot))) << "and it is among the frame's share at once";
+    EXPECT_EQ(scene.Marks.LastUpdate().Landed, kMostNewDecalPieces);
+    scene.LandAll();
+    EXPECT_EQ(scene.Marks.LivingMarks(), kMostWaitingMarks);
+}
+
 TEST_P(DecalMarkLimits, PastTheMostPiecesInAMarkItIsRefused)
 {
     constexpr int kFlakesInSlot = kDecalSlotVertices / 3;
