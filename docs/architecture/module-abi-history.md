@@ -4110,6 +4110,21 @@ picture's proportions with it. No save, wire, scene or cooked format changes.
 
 ## v229
 
+**A room's picture is taken.** The view block grows to 8064 bytes: `RenderLightSet` and `MeshViewUniforms` gain
+`ReflectionVolumes`, and `EngineGraphicsConfig::ScratchViewFloorBytes` is 72 KiB. The reflection cubes are binding 3 of the
+lighting set, and the uncompared shadow maps of profiling builds move to 4 and 5.
+
+`DefaultRenderPipeline` gains `ExtractReflections` and `InvalidateReflections` and changes size, as do `RenderStats` and
+`AssetSystem`, which gains `ReloadCount`. `ZonePlacement` gains `ZoneHeldIn`, `RenderExtractionSystem` `ExtractStill`,
+`ShadowResidency` `RenderedSpotSlotOf` and `RenderedPointSlotOf` (`RenderedShadowSlot`), and `PresentationPose.h` `StandsStill`.
+`ReflectionCaptureFeature`, `ReflectionCaptureExtraction` and `FitsBesideMainView` are new. `MakeLinkedViewScopeDesc` and
+`MakeLinkedViewPassContext` are `MakeSceneViewScopeDesc` and `MakeSceneViewPassContext` in `SceneViewScope.h`, and
+`kProbeVolumeEdgeMargin` is `kVolumeEdgeMargin`. New: the cvar `render.reflections.faces_per_frame`, the command
+`render.reflections.invalidate`, the debug view `reflections`, a GPU scope, a CPU scope and three counters.
+No save, wire, scene or cooked format changes. Render captures are schema 19.
+
+## v230
+
 **A pose can be asked for by the simulation, with or without a window.** `AnimPoseConsumer` is
 `AnimDrawnPoseConsumer`, posed where the machine draws, beside the new `AnimSimulatedPoseConsumer`, posed on every machine.
 `AnimPosePool::Slot` holds two `AnimTickPoses`, `Simulated` and `WithPresentation`, in place of `Current`, `Previous`,

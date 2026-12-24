@@ -177,7 +177,7 @@ Points worth knowing:
 
 - The order of precedence is the same every frame, so the winning volume cannot flicker
   between frames or reloads.
-- A volume covers its lattice and `kProbeVolumeEdgeMargin` (1 cm) past it. A volume is
+- A volume covers its lattice and `kVolumeEdgeMargin` (1 cm) past it. A volume is
   usually fitted to a room, so walls, floors and ceilings lie exactly on its edge, and
   rounding in a pixel's position would otherwise put neighbouring pixels on either side
   of it and speckle the surface. That error is about 1 mm at 4 km from the origin and

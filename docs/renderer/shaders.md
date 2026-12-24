@@ -39,6 +39,7 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `scene_behind.glsli` | include | that along the eye's ray, and the scene's colour, for a material shader |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
 | `probe_sampling.glsli` | include | probe volume selection and SH evaluation |
+| `reflection_sampling.glsli` | include | which reflection volume holds a point, and what its picture shows of it |
 | `tonemap.glsli` | include | exposure and the shoulder curve, included only by `output_present.frag` |
 | `display_encode.glsli` | include | the sRGB encode for a target the hardware does not encode |
 

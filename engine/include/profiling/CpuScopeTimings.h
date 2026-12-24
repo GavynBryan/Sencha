@@ -47,6 +47,8 @@ enum class CpuScope : std::uint8_t
     ParticleCollide,
     // Choosing the frame's linked views and extracting each: queue, lights, particles.
     LinkedViewExtraction,
+    // Finding and hashing the reflection volumes, and extracting the faces the frame draws.
+    ReflectionExtraction,
     Count
 };
 

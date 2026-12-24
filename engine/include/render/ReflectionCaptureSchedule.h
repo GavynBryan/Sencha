@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/geometry/3d/Aabb3d.h>
+#include <render/LightGpuTypes.h>
 #include <render/RenderEntityKey.h>
 
 #include <array>
@@ -8,9 +9,6 @@
 #include <optional>
 #include <span>
 #include <vector>
-
-inline constexpr std::uint32_t kMaxReflectionCubes = 8;
-inline constexpr std::uint32_t kReflectionCubeFaces = 6;
 
 struct PlacedReflectionVolume
 {

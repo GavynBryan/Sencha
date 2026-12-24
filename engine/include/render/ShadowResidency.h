@@ -106,6 +106,9 @@ public:
     {
         return PointRendered[slot];
     }
+    // The slot whose shadow `light` casts, asked for this frame or not. None before it is first drawn whole.
+    [[nodiscard]] std::optional<RenderedShadowSlot> RenderedSpotSlotOf(RenderEntityKey light) const;
+    [[nodiscard]] std::optional<RenderedShadowSlot> RenderedPointSlotOf(RenderEntityKey light) const;
     [[nodiscard]] SpotShadowSlotInfo SlotInfo(std::uint32_t slot) const;
     [[nodiscard]] PointShadowSlotInfo PointSlotInfo(std::uint32_t slot) const;
     [[nodiscard]] const ShadowFrameStats& FrameStats() const { return Stats; }
