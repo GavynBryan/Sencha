@@ -360,7 +360,7 @@ TEST_P(CarryThroughLinkTurned, WhatSticksOutOfTheDoorwayIsTakenUpByThatHalf)
     const float eye = CarryScene::kStand + CarryScene::kEye;
     scene.Look(scene.Carrier, 0.0f, std::atan2(middle.Y - eye, kAhead - 0.15f));
     scene.Tick(2);
-    ASSERT_EQ(scene.Simulation().LinkImageCount(), 1u);
+    ASSERT_EQ(scene.Simulation().LinkImageCount(), 2u) << "of the crate and of the carrier";
     ASSERT_TRUE(scene.Verbs.Take(scene.Carrier, scene.Body, 1.0f).Answer().Accepted());
     scene.Tick(120);
     EXPECT_TRUE(scene.IsHeld(scene.Carrier));

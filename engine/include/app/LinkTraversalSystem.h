@@ -63,8 +63,8 @@ public:
 
     // The bulk pass's recorded sweeps, judged one character at a time.
     void CrossRecordedSweeps();
-    // Has the physics step look for bodies at the ends of every link, resolved or waiting.
-    void WatchBodies();
+    // Has the physics step look for bodies and characters at the ends of every link, resolved or waiting.
+    void WatchApertures();
     // The dynamic bodies the last step took through an aperture.
     void CrossBodies();
     // Crossings recorded since the last drain, acted on; a host that steps

@@ -576,24 +576,13 @@ do the work and delete the entry.
   the character's, which is in its own. A blow is settled in the world's time
   (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
   moves it at 5 m/s of its own time: 10 m/s at twice the speed.
-- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Where:** `CharacterMover::Move`, `CharacterContacts::Push` and `EndMove`.
 - **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
   one too slowly. Standing on what moves is right: locomotion scales that itself.
 - **Trigger:** the first content that hastens a character near loose bodies. The listener
   every character already may have can give the backend each body's velocity in the
   character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
   turned back.
-
-## Dilated characters meeting characters
-
-- **What:** the AbilityKit plan's actor-time interactions include two characters at
-  different scales colliding (`CharactersAtDifferentScalesCollideConsistently`). It does
-  not happen at any scale today: the character mover sets up no
-  character-versus-character collision, so characters pass through each other.
-- **Where:** `engine/src/physics/CharacterMover.cpp` (`CharacterMover::Move`, the
-  `CharacterVirtual` settings) and `test/runtime/ActorTimeInteractionTests.cpp`.
-- **Trigger:** character-versus-character collision (physics overhaul, step 4b); the
-  test is written with that change, against dilated characters as well as undilated ones.
 
 ## Ending an ability on an authored event
 
@@ -623,12 +612,32 @@ do the work and delete the entry.
 - **Trigger:** the first HUD that shows a predicted pawn's ammo or energy, which is
   what reads the overlay.
 
+## Shots at the half of a character past a link
+
+- **What:** the half of a character that sticks out of the far end of a link is met by other characters and by nothing
+  else: a shot, a sight line or a beam aimed at it there passes through. Aimed through the link, it strikes.
+- **Where:** `QueriedLayers` (`engine/src/physics/PhysicsQueries.cpp`) leaves out the images of characters. One that is
+  struck has its hit regions at the near end, so `HitRegionResolver` needs the point carried back through the link
+  (`RaycastHit::SticksOutOf` names it), and a filter with `IncludeCharacters` off has to know such an image.
+- **Why not now:** a character is half way for a few ticks, and nothing has asked for it.
+- **Trigger:** a game where one can hide half way through an opening.
+
+## Agents that steer around each other
+
+- **What:** a navigation agent steers for its route alone. Two that walk at each other stop, and a crowd on crossing
+  routes jams: of 64 agents in the determinism scenario 9 arrived, where over 48 do when they pass through each other.
+  Content gives them a collision profile that does (`docs/physics/collision-channels.md`, "Profiles").
+- **Where:** `NavAgentSystem`'s steering (`engine/src/navigation/`).
+- **Why not now:** no content needs a crowd that keeps its distance.
+- **Trigger:** enemies or companions that must not overlap each other.
+
 ## Locomotion facts for a pawn this machine only receives
 
 - **What:** a remote pawn's locomotion animation reads facts its machine is not
   sent: velocity and support state are owner-only fields of `KinematicState` and
   `SupportState`, and only tags declared `replicate_to_all` reach it. Its
-  locomotion selection therefore runs on stale facts (plan D18). Ability cues,
+  locomotion selection therefore runs on stale facts (plan D18), and on no ground, as no
+  mover of this machine moves it. Ability cues,
   presentation animation and authoritative animation requests do reach it, and are
   what AbilityKit's remote acceptance covers; remote locomotion quality is not
   claimed.

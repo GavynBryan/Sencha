@@ -11,10 +11,13 @@
 
 #include <physics/PhysicsTypes.h>
 
+#include <array>
+#include <cstdint>
+
 // Object layers: one per CollisionLayer, same ordinal so conversion is a cast, then
-// CharacterBody, which a character carries for queries to strike and pairs with nothing,
-// MovingAtLocalCollision, a Moving body that meets sets in place of Static, and LinkImage,
-// which characters and queries alone meet (LinkImages.h).
+// CharacterBody, which a character carries for queries to strike and other characters to meet,
+// MovingAtLocalCollision, a Moving body that meets sets in place of Static, LinkImage,
+// which characters and queries alone meet, and CharacterImage, which characters alone do (LinkImages.h).
 namespace PhysicsObjectLayers
 {
     static constexpr JPH::ObjectLayer Static = 0;
@@ -25,7 +28,8 @@ namespace PhysicsObjectLayers
     static constexpr JPH::ObjectLayer CharacterBody = 5;
     static constexpr JPH::ObjectLayer MovingAtLocalCollision = 6;
     static constexpr JPH::ObjectLayer LinkImage = 7;
-    static constexpr JPH::ObjectLayer Count = 8;
+    static constexpr JPH::ObjectLayer CharacterImage = 8;
+    static constexpr JPH::ObjectLayer Count = 9;
 }
 
 constexpr bool IsMovingLayer(JPH::ObjectLayer layer)
@@ -33,10 +37,21 @@ constexpr bool IsMovingLayer(JPH::ObjectLayer layer)
     return layer == PhysicsObjectLayers::Moving || layer == PhysicsObjectLayers::MovingAtLocalCollision;
 }
 
+constexpr bool IsImageLayer(JPH::ObjectLayer layer)
+{
+    return layer == PhysicsObjectLayers::LinkImage || layer == PhysicsObjectLayers::CharacterImage;
+}
+
+// Of the body a character carries, or an image of one.
+constexpr bool IsOfCharacter(JPH::ObjectLayer layer)
+{
+    return layer == PhysicsObjectLayers::CharacterBody || layer == PhysicsObjectLayers::CharacterImage;
+}
+
 // Of a body that moving bodies pass through, there for characters or queries alone.
 constexpr bool IsPassedByMovingBodies(JPH::ObjectLayer layer)
 {
-    return layer == PhysicsObjectLayers::CharacterBody || layer == PhysicsObjectLayers::LinkImage;
+    return IsOfCharacter(layer) || IsImageLayer(layer);
 }
 
 class MovingLayersOnly final : public JPH::ObjectLayerFilter
@@ -58,41 +73,61 @@ inline JPH::ObjectLayer ToObjectLayer(CollisionLayer layer)
     return static_cast<JPH::ObjectLayer>(layer);
 }
 
-// Which object layers test against each other. Symmetric. Static never pairs
-// with Static; Trigger reports overlaps with the things that can enter it.
+constexpr uint32_t LayerBit(JPH::ObjectLayer layer) { return 1u << layer; }
+
+inline constexpr uint32_t kMovingLayerBits =
+    LayerBit(PhysicsObjectLayers::Moving) | LayerBit(PhysicsObjectLayers::MovingAtLocalCollision);
+
+// Which object layers each one tests against, by layer. Trigger reports overlaps with the things that can enter it.
+// One that is added names here all that it meets.
+inline constexpr std::array<uint32_t, PhysicsObjectLayers::Count> kLayersMet = {
+    // Static
+    LayerBit(PhysicsObjectLayers::Moving) | LayerBit(PhysicsObjectLayers::Character),
+    // Moving
+    kMovingLayerBits | LayerBit(PhysicsObjectLayers::Static) | LayerBit(PhysicsObjectLayers::Character)
+        | LayerBit(PhysicsObjectLayers::Trigger),
+    // Character
+    kMovingLayerBits | LayerBit(PhysicsObjectLayers::Static) | LayerBit(PhysicsObjectLayers::Trigger)
+        | LayerBit(PhysicsObjectLayers::CharacterBody) | LayerBit(PhysicsObjectLayers::LinkImage)
+        | LayerBit(PhysicsObjectLayers::CharacterImage),
+    // Trigger
+    kMovingLayerBits | LayerBit(PhysicsObjectLayers::Character),
+    // LocalCollision
+    LayerBit(PhysicsObjectLayers::MovingAtLocalCollision),
+    // CharacterBody
+    LayerBit(PhysicsObjectLayers::Character),
+    // MovingAtLocalCollision
+    kMovingLayerBits | LayerBit(PhysicsObjectLayers::Character) | LayerBit(PhysicsObjectLayers::Trigger)
+        | LayerBit(PhysicsObjectLayers::LocalCollision),
+    // LinkImage
+    LayerBit(PhysicsObjectLayers::Character),
+    // CharacterImage
+    LayerBit(PhysicsObjectLayers::Character),
+};
+
 constexpr bool LayersPair(JPH::ObjectLayer a, JPH::ObjectLayer b)
 {
-    switch (a)
-    {
-    case PhysicsObjectLayers::Static:
-        return b == PhysicsObjectLayers::Moving || b == PhysicsObjectLayers::Character;
-    case PhysicsObjectLayers::Moving:
-        return !IsPassedByMovingBodies(b) && b != PhysicsObjectLayers::LocalCollision;
-    case PhysicsObjectLayers::Character:
-        return b == PhysicsObjectLayers::Static || IsMovingLayer(b) || b == PhysicsObjectLayers::Trigger
-            || b == PhysicsObjectLayers::LinkImage;
-    case PhysicsObjectLayers::Trigger:
-        return IsMovingLayer(b) || b == PhysicsObjectLayers::Character;
-    case PhysicsObjectLayers::LocalCollision:
-        return b == PhysicsObjectLayers::MovingAtLocalCollision;
-    case PhysicsObjectLayers::MovingAtLocalCollision:
-        return !IsPassedByMovingBodies(b) && b != PhysicsObjectLayers::Static;
-    case PhysicsObjectLayers::LinkImage:
-        return b == PhysicsObjectLayers::Character;
-    default:
-        return false;
-    }
+    return (kLayersMet[a] & LayerBit(b)) != 0;
 }
 
-consteval bool OnlyCharactersMeetLinkImages()
+consteval bool LayersPairBothWays()
 {
-    for (JPH::ObjectLayer layer = 0; layer < PhysicsObjectLayers::Count; ++layer)
-        if (LayersPair(layer, PhysicsObjectLayers::LinkImage) != (layer == PhysicsObjectLayers::Character)
-            || LayersPair(PhysicsObjectLayers::LinkImage, layer) != (layer == PhysicsObjectLayers::Character))
+    for (JPH::ObjectLayer a = 0; a < PhysicsObjectLayers::Count; ++a)
+        for (JPH::ObjectLayer b = 0; b < PhysicsObjectLayers::Count; ++b)
+            if (LayersPair(a, b) != LayersPair(b, a))
+                return false;
+    return true;
+}
+static_assert(LayersPairBothWays(), "one layer meets another that does not meet it");
+
+consteval bool OnlyCharactersMeetImages()
+{
+    for (JPH::ObjectLayer image = 0; image < PhysicsObjectLayers::Count; ++image)
+        if (IsImageLayer(image) && kLayersMet[image] != LayerBit(PhysicsObjectLayers::Character))
             return false;
     return true;
 }
-static_assert(OnlyCharactersMeetLinkImages(), "the solver, the sensors and the wheels of vehicles must not meet one");
+static_assert(OnlyCharactersMeetImages(), "the solver, the sensors and the wheels of vehicles must not meet one");
 
 class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter
 {
@@ -117,6 +152,7 @@ inline constexpr LayerDefault kLayerDefaults[] = {
     { PhysicsObjectLayers::CharacterBody, kCharacterCollision },
     { PhysicsObjectLayers::MovingAtLocalCollision, kPropCollision },
     { PhysicsObjectLayers::LinkImage, kPropCollision },
+    { PhysicsObjectLayers::CharacterImage, kCharacterCollision },
 };
 
 consteval bool DefaultsCoverEveryLayer()
@@ -159,6 +195,7 @@ public:
         case PhysicsObjectLayers::Character:
         case PhysicsObjectLayers::CharacterBody:
         case PhysicsObjectLayers::LinkImage:
+        case PhysicsObjectLayers::CharacterImage:
             return PhysicsBroadPhaseLayers::Moving;
         default:
             return PhysicsBroadPhaseLayers::NonMoving;

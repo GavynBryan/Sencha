@@ -4227,3 +4227,14 @@ format versions this build reads, which `RegisterAssetKind` takes from the loade
 A skinned mesh is culled by its pose: `SkinnedMeshCache::CreateFromData` takes the skeleton's data, `Adopt` takes joint
 boxes, `StraddlingMeshTable::Build` takes `RenderExtractCaches`, `MatchSkinnedPose` is in
 `render/extract/SkinnedMeshPose.h`, and `PosedWorldBounds` is gone. `MarkSurroundings` gains `Skeletons`. No save, wire, scene or cooked format changes.
+
+## v238
+
+**Characters are in each other's way.** They stop, slide along each other and can stand on each other, where they passed
+through before: `kCharacterCollision` meets the `Character` channel. `CharacterMover` gains `SetAside`, which the pool
+sets for one that is seated. `CharacterMoverPool::Drive` moves only what `IsSimulatedHere`, so on a
+client another player is where the authority says and no longer held where they appeared. They meet through a link too:
+`CharacterMoverPool` gains `Watch`, which `LinkTraversalSystem` gives the apertures (`WatchApertures`, before
+`WatchBodies`), `CharacterMover` gains `StandAtOpening`, and `KeyedAperture` is in `physics/BodyInOpening.h`. A
+game that wants characters to pass through each other gives them a profile that does not meet `Character`. No save, scene,
+wire or cooked format changes.

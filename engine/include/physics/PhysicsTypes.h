@@ -156,7 +156,7 @@ inline constexpr CollisionFilter kPropCollision{
 };
 inline constexpr CollisionFilter kCharacterCollision{
     .Is = CollisionChannels::Character,
-    .Meets = kPropCollision.Meets & ~CollisionChannels::Character,
+    .Meets = kPropCollision.Meets,
 };
 
 // A query answers to the body's side alone: what meets the channel it is on.
