@@ -68,7 +68,7 @@ the authority's and rebuilt each run but for its engagement: `engaged`,
 (`docs/gameplay/saves.md`, "Characters and actors"), so a loaded agent starts
 its clock and its first state again and chooses from what it last knew; its target is found again
 by perception. Nothing else of it is saved. A relocated agent forgets the
-place it left (`ForgetDecisionPlace`, its relocation rule): its claim is let go
+place it left (`ForgetDecisionPlace`, its relocation rule), but not how long ago it did what: its claim is let go
 and it starts again in its first state with no target, destination or contact, its running option
 left to end on its own (`docs/gameplay/relocation.md`). A game usually provisions it
 from its own component with `DerivedComponents`, so it arrives with the entity
@@ -88,6 +88,7 @@ from where its target is now, and each is unavailable on an entity with no
 | `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
 | `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
 | `position_quality`, `option_seconds`, `state_seconds` | the score of the place it holds, 0 once stale; how long its option has run; how long it has been in its state |
+| `seconds_since_tactic {tag}` | since a tactic carrying one of its `tags` last ended, so a need can ask for a rest between leaps or attacks |
 
 `attribute.fraction` answers how much of an attribute is left (its `max_attribute`
 says what bounds it), and `perception.seconds_tracked` how long it has kept a subject.
@@ -154,7 +155,8 @@ The agent's file lists the tactics it may choose, and says for each when it want
 - **`hold_for`** keeps it that many seconds once chosen. `switch_margin` is how much better
   another must score to replace it; a table has its own.
 - **`tags`** are what the game knows it by, given to `OptionEnded` and `OptionChosen`. A
-  game counts attacks by a tag, not by a list of names.
+  game counts attacks by a tag, not by a list of names. `decision.seconds_since_tactic` times each,
+  up to eight over all the tactics of a profile (`kMostTacticTags`).
 
 The tactics become the selection table of `selection.md` when the profile binds: an option
 for each, in the order listed, asking its needs and then its preferences. So a listed tactic is the
@@ -295,6 +297,7 @@ one that names a tactic its state does not list, is an error when the file loads
 | a need or an exit's condition on a time (a query whose answer is in seconds, `"s"`) that holds for less than `decision_seconds` | warning | runs, but the moment can fall between two decisions |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
 | one of its `tags` that is not a registered gameplay tag | error | runs without the tag |
+| more than eight different `tags` over a profile's tactics | error, with how many | runs, but of the tags the one ended longest ago is forgotten, and reads as never |
 | an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
 | a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
 | a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |

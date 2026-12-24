@@ -3,6 +3,7 @@
 #include <abilities/AbilityId.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
+#include <logic/decision/TacticClocks.h>
 #include <math/Vec.h>
 
 #include <cstdint>
@@ -35,6 +36,7 @@ DecisionAgent
     std::uint32_t Option = kNoDecisionOption;
     float OptionSeconds = 0.0f;
     AbilityId Running;
+    TacticClocks SinceTactics;
 
     bool HasDestination = false;
     Vec3d Destination = Vec3d::Zero();

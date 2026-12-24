@@ -102,6 +102,7 @@ namespace
     {
         agent.StateSeconds += elapsed;
         agent.OptionSeconds += elapsed;
+        agent.SinceTactics.Advance(elapsed);
         agent.DestinationSeconds += elapsed;
         agent.SecondsSinceContact += elapsed;
         agent.SecondsSinceSeen += elapsed;
@@ -426,6 +427,7 @@ struct DecisionAgents::State
     {
         if (Hooks.Stopped)
             Hooks.Stopped(world, self);
+        agent.SinceTactics.End();
         if (agent.Running.IsValid())
             Request(world, AbilityRequestKind::Cancel, self, agent.Running);
         agent.Running = {};
@@ -440,6 +442,7 @@ struct DecisionAgents::State
         if (!AbilityEnded(world, self, agent, runtime))
             return std::nullopt;
         const std::uint32_t ended = agent.Option;
+        agent.SinceTactics.End();
         if (Hooks.OptionEnded)
             Hooks.OptionEnded(world, self, ToldToGame(runtime.Options[ended]));
         agent.Option = kNoDecisionOption;
@@ -566,7 +569,13 @@ struct DecisionAgents::State
         agent.PlaceOption = kNoDecisionOption;
         agent.Option = kNoDecisionOption;
         agent.Running = {};
-        if (ranBefore && Hooks.OptionEnded)
+        if (!ranBefore)
+        {
+            agent.SinceTactics.Withdraw();
+            return;
+        }
+        agent.SinceTactics.End();
+        if (Hooks.OptionEnded)
             Hooks.OptionEnded(world, refusal.Actor, ToldToGame(option));
     }
 
@@ -627,7 +636,11 @@ struct DecisionAgents::State
         Request(world, AbilityRequestKind::Activate, self, option.Ability);
         agent.Running = option.Ability;
         if (changed)
+        {
             agent.OptionSeconds = 0.0f;
+            agent.SinceTactics.End();
+            agent.SinceTactics.Begin(option.Tags);
+        }
         agent.Option = index;
         record.Note = std::format("{} {}", changed ? "chose" : "moved", option.Name);
     }
@@ -976,7 +989,9 @@ void ForgetDecisionPlace(World& world, EntityId agent)
         board->ReleaseAll(LeaseOwner{ agent, kClaimKey });
     const std::uint32_t option = decisions->Option;
     const AbilityId running = decisions->Running;
+    const TacticClocks sinceTactics = decisions->SinceTactics;
     *decisions = DecisionAgent{};
+    decisions->SinceTactics = sinceTactics;
     decisions->Option = option;
     decisions->Running = running;
 }

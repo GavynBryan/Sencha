@@ -3,6 +3,7 @@
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <ecs/EntityId.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <spatial/candidates/CandidatePoint.h>
 
@@ -116,6 +117,14 @@ public:
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Seconds the agent has held its current option.")
     std::optional<float> OptionSeconds(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
+
+    SENCHA_QUERY("decision.seconds_since_tactic")
+    SENCHA_UNITS("s")
+    SENCHA_LABEL("Seconds since tactic")
+    SENCHA_CATEGORY("Decision")
+    SENCHA_DESCRIPTION("Seconds since a tactic carrying the tag last ended; 1000 if none has, or while one runs, so its own start cannot rule it out.")
+    std::optional<float> SecondsSinceTactic(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
+                                            SENCHA_ARG("tag") SENCHA_LABEL("Tag") GameplayTagId tag) const;
 
     SENCHA_QUERY("decision.state_seconds")
     SENCHA_UNITS("s")
