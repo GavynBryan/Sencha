@@ -3610,3 +3610,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   command under their own preview has to be found first.
 - **Trigger:** the next change to the pending-edit contract, or anybody meeting it.
 - **Consumer:** every handle and tool that previews.
+
+## Layer changes that can still jump
+
+- **What:** found by reading, not reproduced. A layer that inertializes to nothing stops at once; one that crossfades
+  to nothing fades to the bind pose and then drops out. An additive layer changing content takes the new content's
+  first frame as its reference at once. A crossfade begun during a crossfade starts from the later content alone, not
+  from the mix that was showing. Inertializing carries no difference in joint scale.
+- **Where:** `StartLayerBlend`, `PoseLayer`, `SampleLayerReference` and `AnimInertializeJoint`
+  (`engine/src/anim/AnimPoseEvaluation.cpp`).
+- **Fix:** a test for each that fails first. Going to nothing should fade the layer's weight; the mix showing when a
+  crossfade is interrupted is what `StartInertialization` already samples.
+- **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
+- **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.

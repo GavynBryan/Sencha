@@ -14,7 +14,7 @@ class AnimPoseInputs
 public:
     AnimPoseInputs(World& world, AnimRigBindings& bindings, const AnimClock& clock, double tickSeconds);
 
-    // Everything but the slot. No skeleton in its sources while its rig has nothing to pose.
+    // The slot is left for the caller to assign. Has no skeleton while its rig has nothing to pose.
     [[nodiscard]] AnimPoseInput Of(EntityId entity, const AnimRig& rig, const AnimContentState& content,
                                    AnimPoseState& state);
 

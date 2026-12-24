@@ -456,7 +456,6 @@ std::uint32_t RenderExtractionSystem::RegisterSkinnedPose(
                       caches.Skeletons->GetName(skinnedMeshes.GetSkeletonHandle(renderer.Mesh)));
         break;
     case SkinnedPoseMatch::Posed:
-        // The bounds that let this mesh through built the same pose; it is read again here.
         BuildSkinningPalette(*pose.Skeleton, pose.Slot->PresentedModel(*pose.Skeleton, static_cast<float>(poseAlpha)),
                              PaletteScratch);
         std::copy(PaletteScratch.begin(), PaletteScratch.end(),
