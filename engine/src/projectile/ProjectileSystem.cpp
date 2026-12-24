@@ -503,8 +503,6 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const V
             continue;
         }
 
-        // Asked before the strike, whose effects may end what was met.
-        const bool level = IsLevelGeometry(world, contact->Entity);
         const bool passes = contact->Entity.IsValid() && definition.Definition.PassesThrough.IsValid() && [&] {
             const GameplayTagContainer* tags =
                 std::as_const(world).TryGet<GameplayTagContainer>(contact->Entity);
@@ -522,7 +520,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const V
         }
         ended = true;
         endNormal = contact->Normal;
-        stop = level ? ProjectileStopKind::Level : ProjectileStopKind::Struck;
+        stop = contact->Level ? ProjectileStopKind::Level : ProjectileStopKind::Struck;
         Splash(state, definition, instigator, position, endNormal, now);
     }
 
@@ -593,7 +591,9 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                           .Distance = std::clamp(sweep.Hit.Fraction, 0.0f, 1.0f) * distance,
                           .Point = sweep.Hit.Point,
                           .Normal = sweep.Hit.Normal,
-                          .SurfaceKind = sweep.Hit.SurfaceKind };
+                          .SurfaceKind = sweep.Hit.SurfaceKind,
+                          .Region = sweep.Hit.Region,
+                          .OnStaticBody = sweep.Hit.OnStaticBody };
     }
     else
     {
@@ -615,6 +615,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                              .Point = hit.Point,
                              .Normal = hit.Normal,
                              .SurfaceKind = hit.SurfaceKind,
+                             .Level = StruckLevel(*Entities, hit),
                              .From = resumed,
                              .Direction = heading };
     }

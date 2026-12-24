@@ -310,6 +310,23 @@ struct AuthoredValueTraits<Id>
     }
 };
 
+// A name one of the World's vocabularies registers, as content spells it; one it does not hold refuses.
+template<IsNamedIdField Id>
+    requires(NamedIdField<Id>::Kind == NamedIdKind::RegisteredName)
+struct AuthoredValueTraits<Id>
+{
+    static void Describe(DataFieldSchema& field) { field.Kind = DataFieldKind::String; }
+
+    static bool DecodeIn(const World& world, const AuthoredValue& value, Id& out)
+    {
+        std::string_view name;
+        if (!value.TryGetString(name))
+            return false;
+        out = Id{ NamedIdField<Id>::Vocabulary().Find(world, name) };
+        return out.IsValid();
+    }
+};
+
 // Floating-point only: an integer vector would narrow the double components.
 template<int N, typename T>
     requires(N >= 2 && N <= 4 && (std::same_as<T, float> || std::same_as<T, double>))

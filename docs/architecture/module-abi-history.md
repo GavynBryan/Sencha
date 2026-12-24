@@ -4248,3 +4248,16 @@ wire or cooked format changes.
 **Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
 `LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
 did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
+
+## v240
+
+**A body can be made of parts, and a shot names the one it struck.** `PhysicsWorld` gains `AddBodyOfParts` and
+`PlaceBodyOfParts` (`physics/BodyParts.h`), `SetCollisionFilter`, which changes what a living body meets, and
+`PairFilterCount`. A character moves and is sensed by its body's filter. `RaycastHit` and `ShapeSweepHit` gain `Region` and
+`OnStaticBody`. `IsLevelGeometry(world, entity)` is `StruckLevel(world, hit)`, asked of the body struck: one that moves is
+not the level whatever its entity carries.
+
+`physics.trace`, `physics.overlap` and `physics.clear_path` take an optional `profile`, `physics.trace` answers `region`, and
+the engine declares the profiles `Shot` and `Sight`, so content that declares either name with another filter is reported and
+keeps the engine's. `PhysicsQueryOperations::Trace`, `Overlap` and `ClearPath` take it last, with a default. An authored method
+may take any id whose vocabulary registers names. No save, wire, scene or cooked format changes.

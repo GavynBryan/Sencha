@@ -274,18 +274,41 @@ TEST(LinkedPhysicsQueries, TheAuthoredTraceAnswersThroughALinkAndNamesIt)
     AuthoredLinkedRange range;
     ASSERT_EQ(range.Zones.Links().Active().size(), 1u);
     const AuthoredValue arguments[] = { Vector(Vec3d(0.0f, 1.0f, -5.0f)), Vector(Vec3d(0.0f, 0.0f, 1.0f)),
-                                        AuthoredValue::Float(20.0), {} };
+                                        AuthoredValue::Float(20.0), {}, {} };
     AuthoredValue result;
     ASSERT_EQ(range.Dispatcher.Evaluate(range.Registry.Resolve(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace),
                                         arguments, result),
               AuthoredQueryStatus::Value);
-    ASSERT_EQ(result.Children().size(), 6u);
+    ASSERT_EQ(result.Children().size(), 7u);
     EntityId struck;
     EntityId link;
     ASSERT_TRUE(result.Children()[1].TryGetEntity(struck));
     ASSERT_TRUE(result.Children()[4].TryGetEntity(link));
     EXPECT_EQ(struck, kFarTarget);
     EXPECT_EQ(link, range.Zones.Links().Active()[0].Link);
+}
+
+TEST(LinkedPhysicsQueries, AHitThroughALinkNamesTheRegionStruck)
+{
+    constexpr GameplayTagId kKnee{ 21 };
+    LinkedRange range;
+    const BodyPart knee[] = { { .Shape = CollisionShape::MakeSphere(0.2f), .Region = kKnee } };
+    ASSERT_TRUE(range.Physics
+                    .AddBodyOfParts({ .Parts = knee, .Position = Vec3d(37.0f, 1.0f, 0.0f),
+                                      .UserData = PackEntity(kNearTarget) })
+                    .IsValid());
+    const PhysicsQueries queries(range.Physics);
+    const Vec3d from(0.0f, 1.0f, -5.0f);
+    const Vec3d ahead(0.0f, 0.0f, 1.0f);
+    const LinkedRaycastHit ray = RaycastThroughLinks(queries, range.Links, nullptr, from, ahead, 20.0f, kEverything);
+    ASSERT_TRUE(ray.Through.has_value());
+    EXPECT_EQ(ray.Hit.Entity, kNearTarget);
+    EXPECT_EQ(ray.Hit.Region, kKnee);
+    const LinkedSweepHit swept = SweepShapeThroughLinks(queries, range.Links, nullptr, CollisionShape::MakeSphere(0.1f),
+                                                        from, Quatf::Identity(), ahead, 20.0f, kEverything);
+    ASSERT_TRUE(swept.Through.has_value());
+    EXPECT_EQ(swept.Hit.Entity, kNearTarget);
+    EXPECT_EQ(swept.Hit.Region, kKnee);
 }
 
 TEST(LinkedPhysicsQueries, TheAuthoredClearPathDoesNotContinueThroughALink)
