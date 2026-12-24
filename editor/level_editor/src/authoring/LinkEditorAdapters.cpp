@@ -38,6 +38,7 @@ constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
 constexpr std::string_view kCarriesLiveLight = "carries_live_light";
 constexpr std::string_view kMinimumExitRise = "minimum_exit_rise";
+constexpr std::string_view kGravity = "gravity";
 constexpr float kSmallestHalfExtent = 0.025f;
 // Metres the front arrow reaches out of an aperture.
 constexpr float kFrontArrow = 1.0f;
@@ -393,6 +394,7 @@ public:
         group.Children.push_back(std::move(id));
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
+        group.Children.push_back(GravityRow(*link));
         group.Children.push_back(MinimumExitRiseRow(context.World, *link));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
@@ -441,6 +443,8 @@ public:
             understood = SetIfParsed(after.CarriesLiveLight, ParseToggle(value));
         else if (key == kMinimumExitRise)
             understood = SetIfParsed(after.MinimumExitRise, ParseRise(value));
+        else if (key == kGravity)
+            understood = ParseRuntimeField(WorldLinkField(kGravity), value, &after);
         else if (key == "zone_a" || key == "zone_b")
             understood = SetIfParsed(key == "zone_a" ? after.ZoneA : after.ZoneB,
                                 ZoneDisplayedAs(context.World.Manifest(), value));
@@ -535,6 +539,17 @@ private:
                               std::string(field.Tooltip));
     }
 
+    static PropertyNode GravityRow(const WorldLink& link)
+    {
+        const RuntimeField& field = WorldLinkField(kGravity);
+        std::vector<std::string_view> choices;
+        for (const EnumOption& option : field.Enum)
+            choices.push_back(option.Display);
+        const auto chosen = std::ranges::find(field.Enum, static_cast<std::int64_t>(link.Gravity), &EnumOption::Value);
+        return ChoiceProperty(std::string(kGravity), RuntimeFieldLabel(field), choices,
+                              static_cast<std::size_t>(chosen - field.Enum.begin()), std::string(field.Tooltip));
+    }
+
     static bool MayComeUpOutOfAFloor(WorldDocument& world, const WorldLink& link, DockSide side)
     {
         const bool isA = side == DockSide::A;
@@ -546,21 +561,28 @@ private:
         return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
     }
 
+    // Empty where it has one.
+    static std::string_view WhyRiseHasNoEffect(WorldDocument& world, const WorldLink& link)
+    {
+        if (link.Gravity == LinkGravity::Carried)
+            return "Gravity turns with the doorway, so this has no effect. ";
+        if (!MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B))
+            return "Nothing comes up out of a floor through this link, so this has no effect. ";
+        return {};
+    }
+
     static PropertyNode MinimumExitRiseRow(WorldDocument& world, const WorldLink& link)
     {
         const RuntimeField& field = WorldLinkField(kMinimumExitRise);
-        const bool inert =
-            !MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B);
-        std::string tooltip(field.Tooltip);
-        if (inert)
-            tooltip = "Nothing comes up out of a floor through this link, so this has no effect. " + tooltip;
+        const std::string_view whyInert = WhyRiseHasNoEffect(world, link);
+        const std::string tooltip = std::string(whyInert).append(field.Tooltip);
         return PropertyNode{ .Key = std::string(kMinimumExitRise),
                              .Descriptor = { .Kind = PropertyKind::Number,
                                              .Label = RuntimeFieldLabel(field),
-                                             .Tooltip = std::move(tooltip),
+                                             .Tooltip = tooltip,
                                              .Min = 0.0,
                                              .Step = 0.05,
-                                             .ReadOnly = inert },
+                                             .ReadOnly = !whyInert.empty() },
                              .Value = NumberText(link.MinimumExitRise) };
     }
 

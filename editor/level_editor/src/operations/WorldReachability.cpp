@@ -16,6 +16,7 @@
 #include <navigation/NavigationQuery.h>
 #include <math/MinimumRise.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <navigation/tooling/NavMeshSnapshot.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
@@ -108,8 +109,8 @@ namespace
         std::vector<ZoneWalk> Zones;
         std::vector<Connection> Connections;
         std::vector<std::string> Unknown;
-        // World links travel cannot use: demand edges with no apertures, and links
-        // validation rejects.
+        // World links travel cannot use: demand edges with no apertures, links
+        // validation rejects, and links that would stand a walker off the World's floors.
         std::vector<std::string> Unconsidered;
         std::string Profile;
 
@@ -120,6 +121,13 @@ namespace
         }
     };
 
+    bool TiltsWorldUp(const AuthoredApertureCookInput& entry, const AuthoredApertureCookInput& exit)
+    {
+        const ApertureFrame in = MakeApertureFrame(entry.Transform, entry.Aperture.HalfExtents);
+        const ApertureFrame out = MakeApertureFrame(exit.Transform, exit.Aperture.HalfExtents);
+        return !KeepsWorldUp(ApertureMapping(in, out).Rotation);
+    }
+
     std::optional<Connection> LinkCrossing(const WorldLink& link, std::span<const AuthoredApertureCookInput> apertures,
                                            const std::set<std::uint64_t>& rejected)
     {
@@ -127,9 +135,13 @@ namespace
         const AuthoredApertureCookInput* b = FindAuthoredAperture(apertures, link.EndpointB.Target);
         if (a == nullptr || b == nullptr || rejected.contains(link.Id.Value))
             return std::nullopt;
+        const bool carriesGravity = link.Gravity == LinkGravity::Carried;
+        if (carriesGravity && TiltsWorldUp(*a, *b))
+            return std::nullopt;
         return Connection{ .Link = link.Id, .Name = LinkIdToString(link.Id), .A = link.ZoneA, .B = link.ZoneB,
                            .FrameA = a->Transform, .FrameB = b->Transform, .Half = a->Aperture.HalfExtents,
-                           .Directions = link.Directions, .MinimumExitRise = link.MinimumExitRise };
+                           .Directions = link.Directions,
+                           .MinimumExitRise = carriesGravity ? 0.0f : link.MinimumExitRise };
     }
 
     std::optional<WorldGraph> BuildGraph(WorldDocument& world, const JsonValue& arguments, EditorOperationOutcome& refusal)
@@ -455,8 +467,8 @@ namespace
             "where it puts you, so a dock in a floor is a drop. A gated dock counts as shut in the sure walk unless "
             "assumed open. A world link with two apertures is walked the same way, in at the front of one and out "
             "at the front of the other, within a zone or between two, but not out of a floor when the link's minimum "
-            "rise does not clear its edge; a link with no apertures, or one the world's validation rejects, is "
-            "listed as unconsidered. Opens every zone.";
+            "rise does not clear its edge; a link with no apertures, one the world's validation rejects, or one that "
+            "stands whoever comes out on a wall or a ceiling, is listed as unconsidered. Opens every zone.";
         entry.Definition.Parameters = DataField::Record({}, {}, {}, Parameters({
             DataField::Vector("from", {}, "world position"), DataField::Vector("to", {}, "world position") }));
         entry.Definition.Result = DataField::Record({}, {}, {}, {

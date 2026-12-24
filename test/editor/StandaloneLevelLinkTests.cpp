@@ -246,13 +246,14 @@ TEST_F(StandaloneLevelLinkTest, PlaceAtWritesTheLinkIntoTheLevel)
         "link.place_at",
         *JsonParse(R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")"
                    + PersistentEntityIdToString(Scene().PersistentIdOf(far))
-                   + R"(", "face_b": "west", "directions": "a_to_b", "minimum_exit_rise": 1.5})"));
+                   + R"(", "face_b": "west", "directions": "a_to_b", "minimum_exit_rise": 1.5, "gravity": "carried"})"));
     ASSERT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
     EXPECT_TRUE(answer.Find("data")->Find("problems")->AsArray().empty()) << JsonStringify(answer);
     ASSERT_EQ(Links().size(), 1u);
     EXPECT_EQ(Links().front()->ZoneA, kSceneLevelZone);
     EXPECT_EQ(Links().front()->Directions, DockDirectionAToB);
     EXPECT_EQ(Links().front()->MinimumExitRise, 1.5f);
+    EXPECT_EQ(Links().front()->Gravity, LinkGravity::Carried);
     EXPECT_EQ(Apertures(), 2u);
     Stack.Undo();
     EXPECT_TRUE(Links().empty());

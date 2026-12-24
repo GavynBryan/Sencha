@@ -390,6 +390,7 @@ void ResolvedLinks::Rebuild(RuntimeWorld& runtime)
                 resolved.Upright = KeepsWorldUp(resolved.AToB.Rotation);
                 resolved.CarriesLiveLight = value.CarriesLiveLight;
                 resolved.MinimumExitRise = value.MinimumExitRise;
+                resolved.Gravity = value.Gravity;
                 resolved.PartitionA = runtime.FindZone(value.ZoneA)->Partition;
                 resolved.PartitionB = runtime.FindZone(value.ZoneB)->Partition;
             }

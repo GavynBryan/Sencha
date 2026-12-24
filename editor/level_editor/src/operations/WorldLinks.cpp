@@ -5,6 +5,7 @@
 #include "LevelJson.h"
 #include "LevelTarget.h"
 #include "WorldZones.h"
+#include "authoring/RuntimeFieldText.h"
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -52,6 +53,15 @@ namespace
                                       + " was ignored: only a floor or ceiling takes it, and not along its normal" });
     }
 
+    DataFieldSchema GravityParameter()
+    {
+        const RuntimeField& field = WorldLinkField("gravity");
+        std::vector<DataEnumChoice> choices;
+        for (const EnumOption& option : field.Enum)
+            choices.push_back({ std::string(option.Name), std::string(option.Display), std::string(option.Tooltip) });
+        return DataField::Enum("gravity", {}, std::string(field.Tooltip), std::move(choices), false);
+    }
+
     EditorOperationEntry PlaceLink(LevelTarget& level)
     {
         EditorOperationEntry entry;
@@ -87,6 +97,7 @@ namespace
                             false),
             DataField::OptionalNumber("minimum_exit_rise", {}, std::string(WorldLinkField("minimum_exit_rise").Tooltip),
                                       WorldLink{}.MinimumExitRise, 0.0),
+            GravityParameter(),
         });
         entry.Definition.Result = MutationResultSchema({
             EntityNameSchema("link", "the link, in the world scene or the level"),
@@ -118,6 +129,8 @@ namespace
                 settings.Directions = DirectionsNamed(directions->AsString());
             if (const JsonValue* rise = arguments.Find("minimum_exit_rise"); rise != nullptr)
                 settings.MinimumExitRise = static_cast<float>(rise->AsNumber());
+            if (const JsonValue* gravity = arguments.Find("gravity"); gravity != nullptr)
+                (void)ParseRuntimeField(WorldLinkField("gravity"), gravity->AsString(), &settings);
             PersistentEntityId link, apertureA, apertureB;
             EditorDocument& host = world.LinkHostDocument();
             EditorOperationOutcome outcome = level.RunAcrossDocuments([&] {

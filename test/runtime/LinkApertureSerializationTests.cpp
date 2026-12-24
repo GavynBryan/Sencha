@@ -1,7 +1,7 @@
 // LinkAperture and WorldLink's endpoints in a scene: they round trip, a
 // default aperture is the documented size, a world link written before
 // links had endpoints reads as a demand-only link, and one written before
-// links carried live light or a minimum rise carries none and has the default.
+// links carried live light, a minimum rise or gravity has their defaults.
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -59,6 +59,7 @@ TEST(LinkApertureSerialization, ApertureAndEndpointsRoundTrip)
     link.EndpointB.Target = PersistentEntityId{ 0x20 };
     link.CarriesLiveLight = true;
     link.MinimumExitRise = 1.75f;
+    link.Gravity = LinkGravity::Carried;
     source.Components.AddComponent(linkEntity, link);
 
     const auto parsed = JsonParse(JsonStringify(SaveSceneJson(source, serializers), true));
@@ -77,6 +78,7 @@ TEST(LinkApertureSerialization, ApertureAndEndpointsRoundTrip)
     EXPECT_EQ(readLink->EndpointB.Target, PersistentEntityId{ 0x20 });
     EXPECT_TRUE(readLink->CarriesLiveLight);
     EXPECT_EQ(readLink->MinimumExitRise, 1.75f);
+    EXPECT_EQ(readLink->Gravity, LinkGravity::Carried);
     EXPECT_FALSE(readLink->EndpointA.Entity.IsValid()) << "a scene holds the persistent id, never a live entity";
 }
 
@@ -165,4 +167,5 @@ TEST(LinkApertureSerialization, AWorldLinkWrittenBeforeItsSettingsLoadsWithTheir
     EXPECT_EQ(link->EndpointB.Target, PersistentEntityId{ 0x20 });
     EXPECT_FALSE(link->CarriesLiveLight);
     EXPECT_EQ(link->MinimumExitRise, 1.0f);
+    EXPECT_EQ(link->Gravity, LinkGravity::Preserved);
 }
