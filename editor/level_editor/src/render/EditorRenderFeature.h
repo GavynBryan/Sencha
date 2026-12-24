@@ -10,7 +10,7 @@
 #include "render/EditorWideLinePipeline.h"
 #include "viewport/EditorViewport.h"
 #include "GpuGridRenderer.h"
-#include "IrradianceVolumeRenderer.h"
+#include "LightingVolumeRenderer.h"
 #include "VolumeRenderer.h"
 #include "render/ViewportPostEffects.h"
 #include "render/ViewportTargetCache.h"
@@ -334,7 +334,7 @@ private:
     ZoneBoundsRenderer     ZoneBounds;
     ZoneGraphRenderer      ZoneGraph;
     std::shared_ptr<const std::vector<EditorLineSegment>> AcousticLines;
-    IrradianceVolumeRenderer IrradianceVolumes;
+    LightingVolumeRenderer LightingVolumes;
     AffordanceRenderer     Affordances;
     AnnotationStrokeRenderer Annotations;
     // Create-drag preview overlay; runs in every viewport (not a body strategy).
