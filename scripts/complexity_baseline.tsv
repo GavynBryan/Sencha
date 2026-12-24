@@ -100,7 +100,6 @@
 35	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::ActOnComponents
 73	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
 19	editor/level_editor/src/authoring/EquipmentStateEditorAdapter.cpp	EquipmentStateEditorAdapter::SetInspectorValue
-19	editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp	ResponsesEditorAdapter::SetInspectorValue
 16	editor/level_editor/src/authoring/RuntimeFieldText.cpp	FormatRuntimeField
 27	editor/level_editor/src/authoring/RuntimeFieldText.cpp	ParseRuntimeField
 31	editor/level_editor/src/brush/BrushBoxFit.cpp	FitOrientedBox
@@ -358,7 +357,7 @@
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
-39	engine/src/authored/AuthoredValue.cpp	AuthoredValueSatisfiesField
+36	engine/src/authored/AuthoredValue.cpp	AuthoredValueSatisfiesField
 31	engine/src/authored/AuthoredValueText.cpp	AuthoredValueText
 30	engine/src/authored/VerbBindingCompiler.cpp	CompileReference
 21	engine/src/authored/VerbBindingCompiler.cpp	CompileVerbBinding
@@ -421,9 +420,6 @@
 63	engine/src/inventory/ItemDefinitionData.cpp	Compile
 20	engine/src/inventory/ItemDefinitionData.cpp	ReadProperty
 43	engine/src/inventory/ItemDefinitionData.cpp	ResolveItemDeclaration
-16	engine/src/logic/ResponseSet.cpp	ReadBinding
-19	engine/src/logic/ResponsesSystem.cpp	ResponsesSystem::Judge
-24	engine/src/logic/ResponsesSystem.cpp	ResponsesSystem::RunQueue
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl

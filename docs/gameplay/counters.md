@@ -76,9 +76,10 @@ keys it under its new name, and undoing puts it back under the old.
 ## Native code
 
 `CounterValue(world, name, holder)` reads one; `FindCounter` gives its entity.
-`counter.changed {name, value, holder}` is published to the World's
-`AuthoredEventDispatcher` whenever a verb changes a counter, with the holder as
-its source, so a HUD can subscribe to every counter or to one body's. A value
+`counter.changed {name, value, holder}` is announced whenever a verb changes a
+counter, at its holder, or at no entity when it is the world's. So a HUD can
+subscribe to every counter or to one body's, and a gate elsewhere can answer it
+with a binding from anywhere (`docs/gameplay/responses.md`, "The scene form"). A value
 that did not change announces nothing; unsetting announces zero. A client is
 not sent the event: it reads `counter.value`, or watches its holder's revision
 in `HeldRecordIndex`.

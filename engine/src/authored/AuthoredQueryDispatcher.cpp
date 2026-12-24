@@ -104,14 +104,8 @@ AuthoredQueryStatus AuthoredQueryDispatcher::Evaluate(const AuthoredQueryHandle&
     if (implementation == nullptr || implementation->Revision != query.Contract)
         return AuthoredQueryStatus::Unbound;
 
-    const std::vector<DataFieldSchema>& declared = definition.Arguments.Children;
-    if (arguments.size() != declared.size())
+    if (!AuthoredValuesSatisfyFields(arguments, definition.Arguments.Children))
         return AuthoredQueryStatus::InvalidArguments;
-    for (std::size_t index = 0; index < declared.size(); ++index)
-    {
-        if (!AuthoredValueSatisfiesField(arguments[index], declared[index]))
-            return AuthoredQueryStatus::InvalidArguments;
-    }
 
     // A local, so an answer that fails the check never reaches the caller.
     AuthoredValue answer;

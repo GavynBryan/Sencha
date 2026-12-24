@@ -10,6 +10,7 @@
 #include <effects/EffectLifetimeSystem.h>
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
 #include <movement/FootfallSystem.h>
 #include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
@@ -1525,12 +1526,16 @@ int Engine::Run(Game& game)
     RegisterInputSystems(EngineSystems, ContentState->Assets().DataAssets, LoggingState,
                          &RuntimeLoop.GetDiscontinuityBus());
     // Responses are the engine's too: a scene whose entities carry them runs them in a
-    // process whose game registered nothing, and a game's own systems deliver
-    // to them through Schedule().Get<ResponsesSystem>(). With nothing waiting
-    // and no sensor sample to read, a tick costs a resource lookup.
-    (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(), RuntimeLoop.GetSimulationClock(),
-                                  *VerbDispatcherState, QueryDispatcherState.get(), &ContentState->Assets().Registry,
-                                  &ContentState->Assets().DataAssets, console.Registry(), LoggingState);
+    // process whose game registered nothing.
+    (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(),
+                                  ResponsesSystem::Services{ .Clock = RuntimeLoop.GetSimulationClock(),
+                                                             .Verbs = *VerbDispatcherState,
+                                                             .Events = *EventDispatcherState,
+                                                             .Queries = QueryDispatcherState.get(),
+                                                             .Assets = &ContentState->Assets().Registry,
+                                                             .DataAssets = &ContentState->Assets().DataAssets },
+                                  console.Registry(), LoggingState);
+    (void)RegisterSensorEventSystem(EngineSystems, RuntimeWorldState->Entities(), *EventDispatcherState, LoggingState);
     if (ReadsBackAction(Configuration))
     {
         EngineSystems.Register<PauseInputSystem>(PauseStateInstance, BackRouterInstance);
@@ -1636,19 +1641,18 @@ int Engine::Run(Game& game)
             const BodyCarrySystem& carries = EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
-                                           .Responses = EngineSystems.Get<ResponsesSystem>() });
+                                           .Events = EventDispatcherState.get() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
             VocabularyBindings->BindCarrying(physics->GetSimulation(), carries, *VerbDispatcherState,
                                              *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
-            {
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState,
+                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *EventDispatcherState,
+                                                    *VerbDispatcherState,
                                                     physics->GetCharacterMovers().LocalCollision());
-                EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
-                EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
-            }
+            EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *EventDispatcherState);
+            EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             // Projectiles fly through the physics the game registered, so a game
             // without physics launches none. After the ability pass, which is
             // where most launches come from, so a projectile flies on the tick it
@@ -1660,7 +1664,7 @@ int Engine::Run(Game& game)
                                             .LocalCollision = physics->GetCharacterMovers().LocalCollision(),
                                             .Prefabs = NetPrefabState.get(),
                                             .Assets = &ContentState->Assets().Assets,
-                                            .Responses = EngineSystems.Get<ResponsesSystem>(),
+                                            .Events = EventDispatcherState.get(),
                                             .Clock = &NetClockState,
                                             .Interpolation = &InterpolationState,
                                             .Console = &console.Registry(),
@@ -1680,7 +1684,7 @@ int Engine::Run(Game& game)
                 ContactLineSystem::Services{ .Physics = &physics->GetSimulation(),
                                              .Prefabs = NetPrefabState.get(),
                                              .Projectiles = &projectiles,
-                                             .Responses = EngineSystems.Get<ResponsesSystem>() });
+                                             .Events = EventDispatcherState.get() });
             EngineSystems.After<ContactLineSystem, ProjectileSystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
@@ -1693,7 +1697,7 @@ int Engine::Run(Game& game)
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
                                                                        EngineSystems.Get<BodyCarrySystem>());
-        traversal.Responses = EngineSystems.Get<ResponsesSystem>();
+        traversal.Events = EventDispatcherState.get();
         traversal.Streaming = [this] { return WorldStreaming(); };
         traversal.Console = &console.Registry();
         traversal.Log = &LoggingState.GetLogger<LinkTraversalSystem>();

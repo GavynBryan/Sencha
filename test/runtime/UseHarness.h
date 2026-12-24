@@ -16,6 +16,7 @@
 #include <app/EngineVocabularyBindings.h>
 #include <app/GameContexts.h>
 #include <assets/data/DataAssetCache.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/AuthoredValueTraits.h>
 #include <authored/VerbDispatcher.h>
@@ -148,6 +149,7 @@ struct UseHarness
     RuntimeWorld Runtime{ Schema };
     InputActionRegistry Actions;
     std::unique_ptr<VerbDispatcher> Verbs;
+    std::unique_ptr<AuthoredEventDispatcher> Events;
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
     std::unique_ptr<EngineVocabularyBindings> Bindings;
     EngineSchedule Schedule;
@@ -202,14 +204,22 @@ struct UseHarness
 
         RegisterPhysics(Schedule);
         RegisterAbilityKitSystems(Schedule, AbilityHost{ .Verbs = Verbs.get(), .Queries = Queries.get() });
-        Pass = &RegisterResponsesSystem(Schedule, world, Loop.GetSimulationClock(), *Verbs, Queries.get(),
-                                             nullptr, &DataAssets, Console.Registry(), Logging);
-        Carry = &Schedule.Register<BodyCarrySystem>(BodyCarrySystem::Services{ .Physics = &Physics(), .Responses = Pass });
+        Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(world),
+                                                           Logging.GetLogger<AuthoredEventDispatcher>());
+        Pass = &RegisterResponsesSystem(Schedule, world,
+                                        { .Clock = Loop.GetSimulationClock(),
+                                          .Verbs = *Verbs,
+                                          .Events = *Events,
+                                          .Queries = Queries.get(),
+                                          .DataAssets = &DataAssets },
+                                        Console.Registry(), Logging);
+        Carry = &Schedule.Register<BodyCarrySystem>(
+            BodyCarrySystem::Services{ .Physics = &Physics(), .Events = Events.get() });
         Schedule.After<PhysicsStepSystem, BodyCarrySystem>();
         Schedule.Init();
         Bindings->BindCarrying(Physics(), *Carry, *Verbs, *Queries);
         Bindings->BindPhysics(Physics(), *Queries);
-        Bindings->BindInteraction(Physics(), *Pass, *Verbs);
+        Bindings->BindInteraction(Physics(), *Pass, *Events, *Verbs);
 
         Pawn = MakePawn(setup);
     }

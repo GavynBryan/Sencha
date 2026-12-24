@@ -1,15 +1,15 @@
 #pragma once
 
+class AuthoredEventDispatcher;
 class JointBinding;
-class ResponsesSystem;
 struct PhysicsContext;
 
 class JointBreakSystem
 {
 public:
-    JointBreakSystem(const JointBinding& joints, ResponsesSystem& responses)
+    JointBreakSystem(const JointBinding& joints, AuthoredEventDispatcher& events)
         : Joints(joints)
-        , Responses(responses)
+        , Events(events)
     {
     }
 
@@ -17,5 +17,5 @@ public:
 
 private:
     const JointBinding& Joints;
-    ResponsesSystem& Responses;
+    AuthoredEventDispatcher& Events;
 };

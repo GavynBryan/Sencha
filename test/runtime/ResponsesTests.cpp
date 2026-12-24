@@ -9,6 +9,7 @@
 #include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredCondition.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/CosmeticVerbLog.h>
 #include <authored/VerbDispatcher.h>
@@ -35,6 +36,7 @@
 #include <logic/Responses.h>
 #include <logic/ResponsesSerializer.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
 #include <logic/SensorEvents.h>
 #include <physics/JointBinding.h>
 #include <physics/JointBrokenEvent.h>
@@ -71,11 +73,11 @@
 #include <string_view>
 #include <vector>
 
-// Entities answering occurrences delivered at them, through their own bindings,
-// at a pass of a later tick. Sensor samples are published straight into
-// SensorOverlaps, as the physics step would, and native occurrences are
-// delivered as a game system would, so each contract is seen without a body or
-// a weapon in the way.
+// Entities answering what is announced at them, at an entity they name, or
+// anywhere, through their own bindings, at a pass of a later tick. Sensor
+// samples are written straight into SensorOverlaps, as the physics step would,
+// and native events are announced as a game system would, so each contract is
+// seen without a body or a weapon in the way.
 
 namespace
 {
@@ -207,13 +209,13 @@ public:
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         EntityId target;
-        if (System == nullptr || !invocation.Arguments->TryGetEntity(0, target))
+        if (Events == nullptr || !invocation.Arguments->TryGetEntity(0, target))
             return VerbAdmission::InvalidArguments;
-        (void)System->Deliver(target, TestStruck{ invocation.Producer, Attack, {} });
+        (void)Events->Announce(target, TestStruck{ invocation.Producer, Attack, {} });
         return VerbAdmission::Accepted;
     }
 
-    ResponsesSystem* System = nullptr;
+    AuthoredEventDispatcher* Events = nullptr;
     GameplayTagId Attack;
 };
 
@@ -410,6 +412,7 @@ protected:
             DeclareAuthoredEvent<LinkCrossed>(events);
             DeclareAuthoredEvent<JointBroken>(events);
             DeclareAuthoredEvent<AttributeCrossed>(events);
+            DeclareAuthoredEvent<CounterChanged>(events);
             (void)events.Declare(StruckEvent());
             AuthoredEventDefinition used;
             used.Name = "test.used";
@@ -474,9 +477,13 @@ protected:
 
         Overlaps = &WorldState.AddResource<SensorOverlaps>();
         Logic.Add(StoragePartitionId::Default());
-        System = &RegisterResponsesSystem(Schedule, WorldState, Loop, *Dispatcher, Queries.get(), nullptr, nullptr,
-                                          Console, Logging);
-        Strike.System = System;
+        Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(WorldState),
+                                                           Logging.GetLogger<AuthoredEventDispatcher>());
+        System = &RegisterResponsesSystem(
+            Schedule, WorldState,
+            { .Clock = Loop, .Verbs = *Dispatcher, .Events = *Events, .Queries = Queries.get() }, Console, Logging);
+        (void)RegisterSensorEventSystem(Schedule, WorldState, *Events, Logging);
+        Strike.Events = Events.get();
         Strike.Attack = Charge;
         Schedule.Init();
     }
@@ -506,6 +513,21 @@ protected:
                          StoragePartitionId partition = StoragePartitionId::Default())
     {
         return Place(Bindings({ Binding("b", on, sequence, policy) }), partition);
+    }
+
+    // How many responses will run for it.
+    template <HasAuthoredEvent E>
+    std::uint32_t Announce(EntityId at, const E& event)
+    {
+        return Events->Announce(at, event).Admitted;
+    }
+
+    // As a placed entity, which another's binding can name.
+    EntityId PlaceNamed(PersistentEntityId identity)
+    {
+        const EntityId entity = WorldState.CreateEntity();
+        WorldState.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ identity });
+        return entity;
     }
 
     const Responses& StateOf(EntityId entity) { return *WorldState.TryGet<Responses>(entity); }
@@ -596,6 +618,7 @@ protected:
     GameplayTagId Default;
     VerbRegistry* Verbs = nullptr;
     std::unique_ptr<VerbDispatcher> Dispatcher;
+    std::unique_ptr<AuthoredEventDispatcher> Events;
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
     std::vector<RecordedCall> Calls;
     std::unique_ptr<RecordingOperation> Record;
@@ -973,9 +996,9 @@ TEST_F(ResponsesFixture, AValueIsComparedWithAConstantOrWithAnotherValue)
         const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
         Tick();
         Calls.clear();
-        ASSERT_TRUE(System->Deliver(prop, TestParted{ "dropped", 2.0 }));
+        ASSERT_TRUE(Announce(prop, TestParted{ "dropped", 2.0 }));
         Tick();
-        ASSERT_TRUE(System->Deliver(prop, TestParted{ "torn", 6.0 }));
+        ASSERT_TRUE(Announce(prop, TestParted{ "torn", 6.0 }));
         Tick();
 
         EXPECT_TRUE(definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(prop).Set).front().Sequence).empty());
@@ -1031,7 +1054,7 @@ TEST_F(ResponsesFixture, AConditionThatCouldNeverHoldIsRefusedWhenItCompiles)
                 + R"(], "commands": [{"verb": "test.record", "arguments": {"target": {"port": "self"}}}]})") }));
         Tick();
         Calls.clear();
-        (void)System->Deliver(prop, TestParted{ "torn", 6.0 });
+        (void)Announce(prop, TestParted{ "torn", 6.0 });
         Tick();
 
         EXPECT_TRUE(Calls.empty());
@@ -1219,7 +1242,7 @@ TEST_F(ResponsesFixture, AClientRunsNothing)
     const EntityId activator = WorldState.CreateEntity();
 
     Step({ { volume, activator } });
-    EXPECT_EQ(System->Deliver(target, TestStruck{ activator, Charge, {} }), 0u) << "a client admitted a delivery";
+    EXPECT_EQ(Announce(target, TestStruck{ activator, Charge, {} }), 0u) << "a client admitted an announcement";
     Tick();
     EXPECT_TRUE(Calls.empty());
     EXPECT_EQ(System->Pending(), 0u);
@@ -1470,10 +1493,10 @@ TEST_F(ResponsesFixture, AZoneThatUnloadsTakesItsWaitingActivationsWithIt)
 }
 
 // ---------------------------------------------------------------------------
-// Targeted delivery: any native producer, through the same machinery.
+// Events announced at an entity: any native producer, through the same machinery.
 // ---------------------------------------------------------------------------
 
-TEST_F(ResponsesFixture, DeliverRunsOnlyTheSubjectsBindingsWithTheEventsPorts)
+TEST_F(ResponsesFixture, AnAnnouncementRunsOnlyTheBindingsOfWhereItHappenedWithTheEventsPorts)
 {
     const std::string bindings = Bindings({ Binding("hit", "test.struck", R"({"commands": [
         {"verb": "test.record", "arguments": {"target": {"port": "self"}, "direction": {"port": "point"}}}]})") });
@@ -1482,10 +1505,10 @@ TEST_F(ResponsesFixture, DeliverRunsOnlyTheSubjectsBindingsWithTheEventsPorts)
     const EntityId shooter = WorldState.CreateEntity();
 
     Tick();
-    EXPECT_EQ(System->Deliver(struck, TestStruck{ shooter, Charge, Vec3d(1.0f, 2.0f, 3.0f) }), 1u);
+    EXPECT_EQ(Announce(struck, TestStruck{ shooter, Charge, Vec3d(1.0f, 2.0f, 3.0f) }), 1u);
     Tick();
 
-    ASSERT_EQ(Calls.size(), 1u) << "a delivery reached an entity it was not delivered to";
+    ASSERT_EQ(Calls.size(), 1u) << "an entity answered for what happened at another";
     EXPECT_EQ(Calls[0].Target, struck);
     EXPECT_EQ(Calls[0].Producer, struck) << "the response's provenance is the entity it ran on";
     EXPECT_EQ(Calls[0].Instigator, shooter) << "the event's declared instigator";
@@ -1499,7 +1522,7 @@ TEST_F(ResponsesFixture, AnAttributeCrossingIsAnsweredWithWhoeverStruckAsInstiga
     const EntityId shooter = WorldState.CreateEntity();
 
     Tick();
-    EXPECT_EQ(System->Deliver(struck, AttributeCrossed{ .Attribute = "Health", .Threshold = 0.0f, .Before = 20.0f,
+    EXPECT_EQ(Announce(struck, AttributeCrossed{ .Attribute = "Health", .Threshold = 0.0f, .Before = 20.0f,
                                                         .After = 0.0f, .Direction = ThresholdDirection::Fell, .Instigator = shooter }),
               1u);
     Tick();
@@ -1518,7 +1541,7 @@ TEST_F(ResponsesFixture, ALinkCrossingIsAnsweredAtBothAperturesWithTheCharacterA
     const EntityId walker = WorldState.CreateEntity();
 
     Tick();
-    DeliverLinkCrossed(*System, link, walker);
+    AnnounceLinkCrossed(*Events, link, walker);
     Tick();
 
     ASSERT_EQ(Calls.size(), 2u);
@@ -1541,7 +1564,7 @@ TEST_F(ResponsesFixture, AJointThatBreaksTellsItsOwnResponsesOnceAndNamesItsEnds
 
     PhysicsWorld simulation;
     JointBinding joints(simulation);
-    JointBreakSystem breaks(joints, *System);
+    JointBreakSystem breaks(joints, *Events);
     const auto step = [&] {
         PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
         joints.SyncToPhysics(WorldState, Logic, 0);
@@ -1581,7 +1604,7 @@ TEST_F(ResponsesFixture, AJointTheStepBreaksTellsItsResponsesOnce)
         joint, PhysicsJoint{ .Kind = JointKind::Fixed, .B = { crate, {} }, .BreakForce = 1.0f });
 
     JointBinding joints(simulation);
-    JointBreakSystem breaks(joints, *System);
+    JointBreakSystem breaks(joints, *Events);
     for (int tick = 0; tick < 10; ++tick)
     {
         PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
@@ -1613,7 +1636,7 @@ TEST_F(ResponsesFixture, AJointAPortalPartsTellsItsResponsesOnce)
 
     PhysicsWorld simulation;
     JointBinding joints(simulation);
-    JointBreakSystem breaks(joints, *System);
+    JointBreakSystem breaks(joints, *Events);
     const auto step = [&] {
         PhysicsContext context{ Config, Runtime, { 0.1, TickIndex }, WorldState, Logic, nullptr };
         joints.SyncToPhysics(WorldState, Logic, 0);
@@ -1645,9 +1668,9 @@ TEST_F(ResponsesFixture, AnOccurrenceRunsAtTheNextTicksPassWhicheverSideOfThePas
     // Before the pass, in tick N.
     Advance();
     const std::uint64_t before = TickIndex;
-    ASSERT_EQ(System->Deliver(struck, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(struck, TestStruck{ shooter, Charge, {} }), 1u);
     RunPass();
-    EXPECT_TRUE(Calls.empty()) << "an occurrence ran in the pass of the tick it was delivered in";
+    EXPECT_TRUE(Calls.empty()) << "an occurrence ran in the pass of the tick it was announced in";
     Tick();
     ASSERT_EQ(Calls.size(), 1u);
     EXPECT_EQ(Calls[0].Tick, before + 1);
@@ -1655,27 +1678,48 @@ TEST_F(ResponsesFixture, AnOccurrenceRunsAtTheNextTicksPassWhicheverSideOfThePas
     // After the pass, in tick N.
     Calls.clear();
     const std::uint64_t after = TickIndex;
-    ASSERT_EQ(System->Deliver(struck, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(struck, TestStruck{ shooter, Charge, {} }), 1u);
     Tick();
     ASSERT_EQ(Calls.size(), 1u);
     EXPECT_EQ(Calls[0].Tick, after + 1);
 }
 
-TEST_F(ResponsesFixture, AnEntityWithoutResponsesCostsAValidityCheckAndOneBit)
+TEST_F(ResponsesFixture, OccurrencesThatWaitKeepTheirOwnPayloadsWhereSeveralBindingsAnswerOne)
+{
+    const EntityId first = WorldState.CreateEntity();
+    const EntityId second = WorldState.CreateEntity();
+    const EntityId twice = Place(Bindings({ Binding("a", "test.struck", kRecordInstigator),
+                                            Binding("b", "test.struck", kRecordInstigator) }));
+    const EntityId once = Place(Bindings({ Binding("a", "test.struck", kRecordInstigator) }));
+
+    // Announced ahead of this tick's pass, so every one of them waits through it.
+    Advance();
+    ASSERT_EQ(Announce(twice, TestStruck{ first, Charge, {} }), 2u);
+    ASSERT_EQ(Announce(once, TestStruck{ second, Charge, {} }), 1u);
+    RunPass();
+    ASSERT_TRUE(Calls.empty());
+    Tick();
+
+    ASSERT_EQ(Calls.size(), 3u);
+    EXPECT_EQ(Calls[0].Target, first);
+    EXPECT_EQ(Calls[1].Target, first);
+    EXPECT_EQ(Calls[2].Target, second);
+}
+
+TEST_F(ResponsesFixture, WhatNobodyAnswersIsNeitherEncodedNorQueued)
 {
     const EntityId wall = WorldState.CreateEntity();
     const EntityId other = Place(Bindings({ Binding("used", "test.used", kRecordSelf) }));
     const EntityId shooter = WorldState.CreateEntity();
 
-    EXPECT_EQ(System->Deliver(EntityId{}, TestStruck{ shooter, Charge, {} }), 0u);
-    EXPECT_EQ(System->Deliver(wall, TestStruck{ shooter, Charge, {} }), 0u);
-    EXPECT_EQ(System->Stats().Delivered, 0u) << "a delivery to an entity without responses went past the bit";
-    EXPECT_EQ(System->Stats().Encoded, 0u);
+    EXPECT_EQ(Announce(EntityId{}, TestStruck{ shooter, Charge, {} }), 0u);
+    EXPECT_EQ(Announce(wall, TestStruck{ shooter, Charge, {} }), 0u);
+    EXPECT_EQ(System->Stats().Offered, 0u);
 
-    // Responses, but none to this event: no encoding, nothing queued.
-    EXPECT_EQ(System->Deliver(other, TestStruck{ shooter, Charge, {} }), 0u);
-    EXPECT_EQ(System->Stats().Delivered, 1u);
-    EXPECT_EQ(System->Stats().Encoded, 0u);
+    // Responses, but none to this event.
+    EXPECT_EQ(Announce(other, TestStruck{ shooter, Charge, {} }), 0u);
+    EXPECT_EQ(System->Stats().Offered, 1u);
+    EXPECT_EQ(Events->EncodedCount(), 0u);
     EXPECT_EQ(System->Pending(), 0u);
 }
 
@@ -1693,15 +1737,15 @@ TEST_F(ResponsesFixture, AnEntityAnswersSeveralOccurrencesEachWithItsOwnPolicy)
     }));
     const EntityId player = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ player, Default, {} }), 1u);
-    ASSERT_EQ(System->Deliver(switchEntity, TestUsed{ player }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ player, Default, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestUsed{ player }), 1u);
     Step({ { switchEntity, player } });
     ASSERT_EQ(Calls.size(), 2u) << "the default shot failed its condition; use and walk ran";
     EXPECT_EQ(Calls[0].Verb, "test.second");
     EXPECT_EQ(Calls[1].Target, player);
 
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ player, Charge, {} }), 1u);
-    ASSERT_EQ(System->Deliver(switchEntity, TestUsed{ player }), 0u) << "use admitted while cooling";
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ player, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestUsed{ player }), 0u) << "use admitted while cooling";
     Tick();
     ASSERT_EQ(Calls.size(), 3u);
     EXPECT_EQ(Calls[2].Target, switchEntity);
@@ -1712,7 +1756,7 @@ TEST_F(ResponsesFixture, AnEntityAnswersSeveralOccurrencesEachWithItsOwnPolicy)
     const int shot = FindResponseBinding(set, ResponseKeyHash("shot"));
     ASSERT_GE(shot, 0);
     EXPECT_EQ(StateOf(switchEntity).Consumed, 1u << shot);
-    EXPECT_EQ(System->Deliver(switchEntity, TestStruck{ player, Charge, {} }), 0u);
+    EXPECT_EQ(Announce(switchEntity, TestStruck{ player, Charge, {} }), 0u);
 }
 
 TEST_F(ResponsesFixture, TwoOccurrencesBeforeThePassRunAOnceBindingOnce)
@@ -1722,8 +1766,8 @@ TEST_F(ResponsesFixture, TwoOccurrencesBeforeThePassRunAOnceBindingOnce)
     const EntityId a = WorldState.CreateEntity();
     const EntityId b = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ a, Charge, {} }), 1u);
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ b, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ a, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ b, Charge, {} }), 1u);
     Tick();
 
     EXPECT_EQ(Calls.size(), 1u) << "two projectiles in one tick ran a once binding twice";
@@ -1743,9 +1787,9 @@ TEST_F(ResponsesFixture, AFailingConditionLeavesAOnceBindingForTheNextOccurrence
     const EntityId weak = WorldState.CreateEntity();
     const EntityId strong = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ weak, Default, {} }), 1u);
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ strong, Strong, {} }), 1u);
-    ASSERT_EQ(System->Deliver(switchEntity, TestStruck{ strong, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ weak, Default, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ strong, Strong, {} }), 1u);
+    ASSERT_EQ(Announce(switchEntity, TestStruck{ strong, Charge, {} }), 1u);
     Tick();
 
     ASSERT_EQ(Calls.size(), 1u);
@@ -1757,16 +1801,16 @@ TEST_F(ResponsesFixture, AnOccurrenceWaitingOutACooldownIsHeldBackWhenItRuns)
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf, R"("cooldown": 0.5)") }));
     const EntityId shooter = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 1u);
-    ASSERT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
     Tick();
     EXPECT_EQ(Calls.size(), 1u) << "the second admitted occurrence ran inside the first's cooldown";
     EXPECT_EQ(System->Pending(), 0u);
 
-    ASSERT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 0u) << "admitted while cooling";
+    ASSERT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 0u) << "admitted while cooling";
     for (int i = 0; i < 5; ++i)
         Tick();
-    ASSERT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
     Tick();
     EXPECT_EQ(Calls.size(), 2u);
 }
@@ -1777,7 +1821,7 @@ TEST_F(ResponsesFixture, ATagConditionNeedsATagPortAndKnownTags)
         Binding("wrong_port", "test.struck", R"({"conditions": [{"tag": "instigator", "tags": {"any": ["Test.Red"]}}]})"),
         Binding("no_tag", "test.struck", R"({"conditions": [{"tag": "attack", "tags": {"any": ["Test.Nothing"]}}]})"),
     }));
-    ASSERT_EQ(System->Deliver(target, TestStruck{ target, Charge, {} }), 2u);
+    ASSERT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 2u);
     Tick();
 
     EXPECT_EQ(System->Stats().Gated, 2u) << "a condition that did not compile held";
@@ -1805,8 +1849,8 @@ TEST_F(ResponsesFixture, ADestroyedRecipientStillRunsWhatItCaptured)
     const EntityId wall = WorldState.CreateEntity();
 
     // The producer delivers, then ends the entity in the same tick.
-    ASSERT_EQ(System->Deliver(barrel, TestStruck{ wall, Charge, {} }), 1u);
-    ASSERT_EQ(System->Deliver(barrel, TestStruck{ wall, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(barrel, TestStruck{ wall, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(barrel, TestStruck{ wall, Charge, {} }), 1u);
     WorldState.DestroyEntity(barrel);
     Tick();
 
@@ -1824,7 +1868,7 @@ TEST_F(ResponsesFixture, AResponseInADetachedZoneIsAbandonedNotRunAsTerminal)
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }), zone);
     const EntityId shooter = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
     Residency(ZoneResidencyChangeKind::Detaching, zone);
     WorldState.DestroyEntity(target);
     Logic.Remove(zone);
@@ -1833,7 +1877,7 @@ TEST_F(ResponsesFixture, AResponseInADetachedZoneIsAbandonedNotRunAsTerminal)
     EXPECT_TRUE(Calls.empty()) << "a zone that streamed out ran its entity's responses";
 }
 
-TEST_F(ResponsesFixture, AReactionThatDeliversRunsItsChainOneLinkPerPass)
+TEST_F(ResponsesFixture, AReactionThatAnnouncesRunsItsChainOneLinkPerPass)
 {
     // The first's response records itself, then strikes whoever struck it.
     const EntityId first = Place(Bindings({ Binding("hit", "test.struck", R"({"commands": [
@@ -1841,7 +1885,7 @@ TEST_F(ResponsesFixture, AReactionThatDeliversRunsItsChainOneLinkPerPass)
         {"verb": "test.strike", "arguments": {"target": {"port": "instigator"}}}]})") }));
     const EntityId second = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }));
 
-    ASSERT_EQ(System->Deliver(first, TestStruck{ second, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(first, TestStruck{ second, Charge, {} }), 1u);
     Tick();
     ASSERT_EQ(Calls.size(), 1u) << "a reaction's reaction ran inside it";
     EXPECT_EQ(Calls[0].Target, first);
@@ -1857,9 +1901,11 @@ TEST_F(ResponsesFixture, AFullQueueRefusesAndCountsAndKeepsWhatItAdmitted)
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }));
     const EntityId shooter = WorldState.CreateEntity();
 
-    EXPECT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 1u);
-    EXPECT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 1u);
-    EXPECT_EQ(System->Deliver(target, TestStruck{ shooter, Charge, {} }), 0u);
+    EXPECT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
+    EXPECT_EQ(Announce(target, TestStruck{ shooter, Charge, {} }), 1u);
+    const AuthoredEventReceipt full = Events->Announce(target, TestStruck{ shooter, Charge, {} });
+    EXPECT_EQ(full.Admitted, 0u);
+    EXPECT_EQ(full.NoRoom, 1u);
     EXPECT_EQ(System->Stats().Refused, 1u);
     Tick();
     EXPECT_EQ(Calls.size(), 2u);
@@ -1868,9 +1914,211 @@ TEST_F(ResponsesFixture, AFullQueueRefusesAndCountsAndKeepsWhatItAdmitted)
 TEST_F(ResponsesFixture, APayloadItsDeclarationRefusesIsNotAdmitted)
 {
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }));
-    EXPECT_EQ(System->Deliver(target, TestMisstruck{ target }), 0u);
-    EXPECT_EQ(System->Stats().InvalidPayloads, 1u);
+    EXPECT_EQ(Events->Announce(target, TestMisstruck{ target }).Outcome, AuthoredAnnounceOutcome::Refused);
     EXPECT_EQ(System->Pending(), 0u);
+}
+
+// ---------------------------------------------------------------------------
+// Listening elsewhere: a binding's "from".
+// ---------------------------------------------------------------------------
+
+namespace
+{
+constexpr std::string_view kRecordSource = R"({"commands": [
+    {"verb": "test.record", "arguments": {"target": {"port": "source"}}}]})";
+constexpr std::string_view kFromAnywhere = R"("from": "anywhere")";
+
+std::string FromEntity(PersistentEntityId identity)
+{
+    return "\"from\": {\"entity\": \"" + PersistentEntityIdToString(identity) + "\"}";
+}
+}
+
+TEST_F(ResponsesFixture, ABindingFromAnywhereAnswersWhatHappensAtAnyEntityAndIsToldWhich)
+{
+    const EntityId alarm = Place(Bindings({ Binding("any", "test.struck", kRecordSource, kFromAnywhere) }));
+    const EntityId wall = WorldState.CreateEntity();
+    const EntityId shooter = WorldState.CreateEntity();
+
+    EXPECT_EQ(Announce(wall, TestStruck{ shooter, Charge, {} }), 1u);
+    EXPECT_EQ(Announce(alarm, TestStruck{ shooter, Charge, {} }), 1u) << "once, at itself as anywhere else";
+    EXPECT_EQ(Announce(EntityId{}, TestStruck{ shooter, Charge, {} }), 1u) << "what happens at no entity is anywhere";
+    EXPECT_EQ(Announce(wall, TestUsed{ shooter }), 0u);
+    Tick();
+
+    ASSERT_EQ(Calls.size(), 3u);
+    EXPECT_EQ(Calls[0].Target, wall);
+    EXPECT_EQ(Calls[0].Producer, alarm);
+    EXPECT_EQ(Calls[0].Instigator, shooter);
+    EXPECT_EQ(Calls[1].Target, alarm);
+    EXPECT_FALSE(Calls[2].Target.IsValid());
+}
+
+TEST_F(ResponsesFixture, ABindingFromAnEntityAnswersOnlyWhatHappensAtIt)
+{
+    const PersistentEntityId leverName{ 0x51 };
+    const EntityId door =
+        Place(Bindings({ Binding("open", "test.used", kRecordSource, FromEntity(leverName)),
+                         Binding("own", "test.used", kSecondSelf) }));
+    const EntityId other = PlaceNamed(PersistentEntityId{ 0x52 });
+    const EntityId user = WorldState.CreateEntity();
+
+    EXPECT_EQ(Announce(other, TestUsed{ user }), 0u);
+    // Named before it exists, as one in a zone still to load is.
+    const EntityId lever = PlaceNamed(leverName);
+    EXPECT_EQ(Announce(lever, TestUsed{ user }), 1u);
+    Tick();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, lever);
+    EXPECT_EQ(Calls[0].Producer, door);
+
+    EXPECT_EQ(Announce(door, TestUsed{ user }), 1u);
+    Tick();
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[1].Verb, "test.second") << "at itself, only its own binding answers";
+}
+
+TEST_F(ResponsesFixture, SeveralListenersAnswerInEntityOrderWhateverOrderTheyBeganIn)
+{
+    const std::string listening = Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) });
+    const std::string quiet = Bindings({ Binding("own", "test.used", kRecordSelf) });
+    const EntityId first = Place(quiet);
+    const EntityId second = Place(listening);
+    const EntityId third = Place(listening);
+    ASSERT_TRUE(SetResponseBindings(WorldState, first, Json(listening)));
+
+    EXPECT_EQ(Announce(third, TestUsed{ first }), 3u);
+    Tick();
+    ASSERT_EQ(Calls.size(), 3u);
+    EXPECT_EQ(Calls[0].Target, first);
+    EXPECT_EQ(Calls[1].Target, second);
+    EXPECT_EQ(Calls[2].Target, third);
+}
+
+TEST_F(ResponsesFixture, OneHappeningWithTwoEndsIsAnsweredOnceByWhoListensAnywhere)
+{
+    const EntityId alarm = Place(Bindings({ Binding("any", "link.crossed", kRecordSource, kFromAnywhere) }));
+    const PersistentEntityId farName{ 0x61 };
+    const EntityId lamp = Place(Bindings({ Binding("far", "link.crossed", kRecordSource, FromEntity(farName)) }));
+    ResolvedLink link;
+    link.ApertureA = WorldState.CreateEntity();
+    link.ApertureB = PlaceNamed(farName);
+
+    AnnounceLinkCrossed(*Events, link, WorldState.CreateEntity());
+    Tick();
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[0].Producer, alarm);
+    EXPECT_EQ(Calls[0].Target, link.ApertureA);
+    EXPECT_EQ(Calls[1].Producer, lamp);
+    EXPECT_EQ(Calls[1].Target, link.ApertureB);
+}
+
+TEST_F(ResponsesFixture, AnEntityStopsListeningWhenItEndsOrItsBindingsNoLongerSaySo)
+{
+    const std::string listening = Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) });
+    const EntityId ends = Place(listening);
+    const EntityId changes = Place(listening);
+    const EntityId loses = Place(listening);
+    const EntityId user = WorldState.CreateEntity();
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 3u);
+
+    WorldState.DestroyEntity(ends);
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 2u);
+    ASSERT_TRUE(SetResponseBindings(WorldState, changes, Json(Bindings({ Binding("own", "test.used", kRecordSelf) }))));
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 1u);
+    WorldState.RemoveComponent<Responses>(loses);
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 0u);
+    ASSERT_TRUE(SetResponseBindings(WorldState, changes, Json(listening)));
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 1u);
+}
+
+TEST_F(ResponsesFixture, AListenerInAZoneThatRunsNoLogicHearsNothingUntilItDoes)
+{
+    const StoragePartitionId zone = WorldState.CreateStoragePartition();
+    ASSERT_TRUE(zone.IsValid());
+    (void)Place(Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) }), zone);
+    const EntityId user = WorldState.CreateEntity();
+    const auto runsLogic = [&](bool before, bool now) {
+        ZoneResidencyChange change;
+        change.Kind = ZoneResidencyChangeKind::ParticipationChanged;
+        change.Zone = ZoneId{ 1 };
+        change.Partition = zone;
+        change.Previous.Logic = before;
+        change.Current.Logic = now;
+        ZoneResidencyContext residency{ .Config = Config, .Entities = WorldState, .Changes = { &change, 1 } };
+        Schedule.RunZoneResidency(residency);
+    };
+
+    runsLogic(true, false);
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 0u);
+    EXPECT_EQ(System->Pending(), 0u);
+    runsLogic(false, true);
+    EXPECT_EQ(Announce(user, TestUsed{ user }), 1u);
+}
+
+TEST_F(ResponsesFixture, AFromThatIsNotUnderstoodIsReportedAndItsBindingAnswersNothing)
+{
+    for (const char* from : { R"("from": "everywhere")", R"("from": {"entity": "the lever"})", R"("from": {})" })
+    {
+        const EntityId target = Place(Bindings({ Binding("b", "test.used", kRecordSelf, from) }));
+        const std::span<const std::string> diagnostics =
+            ResponseDefinitionsOf(WorldState).Sets.Diagnostics(StateOf(target).Set);
+        ASSERT_FALSE(diagnostics.empty()) << from;
+        EXPECT_NE(diagnostics[0].find("'from' is"), std::string::npos) << diagnostics[0];
+        EXPECT_EQ(Announce(target, TestUsed{ target }), 0u) << from;
+    }
+}
+
+TEST_F(ResponsesFixture, AnEventFieldThatAPortHidesIsReported)
+{
+    {
+        AuthoredEventDefinition fired;
+        fired.Name = "test.fired";
+        fired.Payload.Children.push_back(MakeDataField(DataFieldKind::Entity, "source", "Source"));
+        AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "game");
+        (void)events.Declare(std::move(fired));
+        ASSERT_TRUE(events.Commit());
+    }
+    const EntityId target = Place(Bindings({ Binding("b", "test.fired", kRecordSource) }));
+    ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
+    const VerbSequenceKey sequence = definitions.Sets.Bindings(StateOf(target).Set).front().Sequence;
+    (void)definitions.Sequences.Resolve(sequence, WorldState, nullptr, nullptr);
+    ASSERT_EQ(definitions.Sequences.Diagnostics(sequence).size(), 1u);
+    EXPECT_NE(definitions.Sequences.Diagnostics(sequence)[0].find("named 'source'"), std::string::npos);
+}
+
+TEST_F(ResponsesFixture, AvailabilityCountsWhoListensAtTheEntityByNameAndNotWhoListensAnywhere)
+{
+    const PersistentEntityId leverName{ 0x71 };
+    const EntityId lever = PlaceNamed(leverName);
+    const EntityId user = WorldState.CreateEntity();
+    (void)Place(Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) }));
+    EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Unanswered);
+
+    const EntityId door = Place(Bindings({ Binding("open", "test.used", kRecordSelf, FromEntity(leverName)) }));
+    EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Available);
+    ASSERT_EQ(SetEnabled(door, "open", false), VerbAdmission::Accepted);
+    EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Blocked);
+    EXPECT_EQ(System->Pending(), 0u);
+    EXPECT_EQ(Events->OccurrencesHeld(), 0u);
+}
+
+// The level this is for: a door elsewhere that opens once enough are counted.
+TEST_F(ResponsesFixture, ACounterElsewhereReachingAValueIsAnsweredOnce)
+{
+    const EntityId door = Place(Bindings({ Binding("open", "counter.changed", R"({
+        "conditions": [{"value": {"port": "value"}, "at_least": {"const": 3}}],
+        "commands": [{"verb": "test.record", "arguments": {"target": {"port": "self"}}}]})",
+                                                   R"("from": "anywhere", "once": true)") }));
+    const GameplayTagId coins = *Tags->RegisterTag("Test.Coins");
+    const EntityId holder = WorldState.CreateEntity();
+    for (const std::int64_t value : { 1, 2, 3, 4 })
+    {
+        (void)Announce(holder, CounterChanged{ .Name = coins, .Value = value });
+        Tick();
+        EXPECT_EQ(Calls.size(), value < 3 ? 0u : 1u) << value;
+    }
+    EXPECT_EQ(Calls[0].Producer, door);
 }
 
 // ---------------------------------------------------------------------------
@@ -1881,7 +2129,7 @@ TEST_F(ResponsesFixture, ASetChangeKeepsStateByKeyAndResetsAChangedBinding)
 {
     const std::string kept = Binding("kept", "test.struck", kRecordSelf, R"("once": true)");
     const EntityId target = Place(Bindings({ Binding("changed", "test.used", kRecordSelf), kept }));
-    ASSERT_EQ(System->Deliver(target, TestStruck{ target, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 1u);
     Tick();
     ASSERT_EQ(SetEnabled(target, "changed", false), VerbAdmission::Accepted);
 
@@ -1903,11 +2151,11 @@ TEST_F(ResponsesFixture, AChangedEventDeclarationAbandonsWhatWasCapturedAndRecom
 {
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", R"({"commands": [
         {"verb": "test.record", "arguments": {"target": {"port": "self"}, "amount": {"port": "distance"}}}]})") }));
-    ASSERT_EQ(System->Deliver(target, TestStruck{ target, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 1u);
     Tick();
     EXPECT_EQ(System->Stats().Failed, 1u) << "a port the event did not declare read as something";
 
-    ASSERT_EQ(System->Deliver(target, TestStruck{ target, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 1u);
     {
         AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "test");
         (void)events.Declare(StruckEvent(true));
@@ -1933,7 +2181,7 @@ TEST_F(ResponsesFixture, AnUndeclaredEventIsReportedAndItsBindingNeverMatches)
     const std::span<const std::string> diagnostics = definitions.Sets.Diagnostics(StateOf(target).Set);
     ASSERT_EQ(diagnostics.size(), 1u);
     EXPECT_NE(diagnostics[0].find("test.nothing"), std::string::npos);
-    EXPECT_EQ(System->Deliver(target, TestStruck{ target, Charge, {} }), 0u);
+    EXPECT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 0u);
 }
 
 TEST_F(ResponsesFixture, ASavedFormWritesConsumedAndDisabledBindingsAndReadsThemBack)
@@ -1942,7 +2190,7 @@ TEST_F(ResponsesFixture, ASavedFormWritesConsumedAndDisabledBindingsAndReadsThem
                                             Binding("use", "test.used", kRecordSelf),
                                             Binding("idle", "test.used", kRecordInstigator) });
     const EntityId placed = Place(bindings);
-    ASSERT_EQ(System->Deliver(placed, TestStruck{ placed, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(placed, TestStruck{ placed, Charge, {} }), 1u);
     Tick();
     ASSERT_EQ(SetEnabled(placed, "use", false), VerbAdmission::Accepted);
     const Responses before = StateOf(placed);
@@ -2017,7 +2265,7 @@ TEST_F(ResponsesFixture, ASensorResponseAndANativeOccurrenceRunThroughTheSamePas
     const EntityId walker = WorldState.CreateEntity();
     const EntityId shooter = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(entity, TestStruck{ shooter, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(entity, TestStruck{ shooter, Charge, {} }), 1u);
     Step({ { entity, walker } });
 
     ASSERT_EQ(Calls.size(), 2u);
@@ -2075,8 +2323,8 @@ TEST_F(ResponsesFixture, ARefusedCommandIsLoggedOnceByItsReasonAndAnAcceptedOneN
 
     for (int i = 0; i < 3; ++i)
     {
-        ASSERT_EQ(System->Deliver(pickup, TestUsed{ user }), 1u);
-        ASSERT_EQ(System->Deliver(recorder, TestUsed{ user }), 1u);
+        ASSERT_EQ(Announce(pickup, TestUsed{ user }), 1u);
+        ASSERT_EQ(Announce(recorder, TestUsed{ user }), 1u);
         Tick();
     }
 
@@ -2096,7 +2344,7 @@ TEST_F(ResponsesFixture, TheRefusalLogHoldsABoundedSetAndSaysOnceThatItStopped)
 
     for (std::size_t i = 0; i < refusing.size(); ++i)
     {
-        ASSERT_EQ(System->Deliver(refusing[i], TestUsed{ user }), 1u);
+        ASSERT_EQ(Announce(refusing[i], TestUsed{ user }), 1u);
         if (i % 100 == 99 || i + 1 == refusing.size())
             Tick();
     }
@@ -2113,12 +2361,12 @@ TEST_F(ResponsesFixture, TheRefusalLogIsForgottenWhenAZoneDetachesAndCanBeTurned
     const EntityId refusing = Place(Bindings({ Binding("b", "test.used", kRefuseSelf) }));
     const EntityId user = WorldState.CreateEntity();
 
-    ASSERT_EQ(System->Deliver(refusing, TestUsed{ user }), 1u);
+    ASSERT_EQ(Announce(refusing, TestUsed{ user }), 1u);
     Tick();
     ASSERT_EQ(Written().size(), 1u);
 
     Residency(ZoneResidencyChangeKind::Detaching, StoragePartitionId{ 7 });
-    ASSERT_EQ(System->Deliver(refusing, TestUsed{ user }), 1u);
+    ASSERT_EQ(Announce(refusing, TestUsed{ user }), 1u);
     Tick();
     EXPECT_EQ(Written().size(), 2u) << "a refusal from before the zone left kept the next one quiet";
 
@@ -2126,7 +2374,7 @@ TEST_F(ResponsesFixture, TheRefusalLogIsForgottenWhenAZoneDetachesAndCanBeTurned
         Console.SetCVarFromString("logic.responses.log_refusals", "false", { "console" }, ConsolePhase::EngineReady)
             .Succeeded());
     Residency(ZoneResidencyChangeKind::Detaching, StoragePartitionId{ 7 });
-    ASSERT_EQ(System->Deliver(refusing, TestUsed{ user }), 1u);
+    ASSERT_EQ(Announce(refusing, TestUsed{ user }), 1u);
     Tick();
     EXPECT_EQ(Written().size(), 2u);
     EXPECT_EQ(System->Stats().Failed, 3u);
@@ -2209,7 +2457,7 @@ TEST_F(ResponsesResultFixture, ATakeThenAnEquipWearsWhatTheTakeAnswered)
 
     for (int i = 0; i < 2; ++i)
     {
-        ASSERT_EQ(System->Deliver(pickup, TestUsed{ user }), 1u);
+        ASSERT_EQ(Announce(pickup, TestUsed{ user }), 1u);
         Tick();
     }
 
@@ -2226,13 +2474,13 @@ TEST_F(ResponsesResultFixture, AnEquipWithNoResultToReadFailsNamingTheArgument)
     System->SetLogRefusals(true);
     const EntityId pickup = Place(Bindings({ Binding("take", "test.used", kTakeThenEquip) }));
     const EntityId user = WorldState.CreateEntity();
-    ASSERT_EQ(System->Deliver(pickup, TestUsed{ user }), 1u);
+    ASSERT_EQ(Announce(pickup, TestUsed{ user }), 1u);
     Tick();
     Taking.Answers = false;
-    ASSERT_EQ(System->Deliver(pickup, TestUsed{ user }), 1u);
+    ASSERT_EQ(Announce(pickup, TestUsed{ user }), 1u);
     Tick();
     Taking.Refuse = true;
-    ASSERT_EQ(System->Deliver(pickup, TestUsed{ user }), 1u);
+    ASSERT_EQ(Announce(pickup, TestUsed{ user }), 1u);
     Tick();
 
     EXPECT_EQ(Equipping.Worn.size(), 1u) << "the equip ran without a result to read";
@@ -2256,7 +2504,7 @@ TEST_F(ResponsesResultFixture, AResultIsRefusedWhenItCannotBeRead)
         {"verb": "test.take", "as": "taken", "arguments": {"pickup": {"port": "self"}}}]})") }));
     const EntityId user = WorldState.CreateEntity();
     for (const EntityId entity : { undeclared, unknown, mismatched, twice })
-        ASSERT_EQ(System->Deliver(entity, TestUsed{ user }), 1u);
+        ASSERT_EQ(Announce(entity, TestUsed{ user }), 1u);
     Tick();
 
     const auto says = [&](EntityId entity, std::string_view text) {

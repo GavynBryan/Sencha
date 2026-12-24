@@ -45,7 +45,7 @@ TEST(InteractUse, LookingAtNothingFindsNothingAndUsesNothing)
     EXPECT_FALSE(harness.Candidate().Target.IsValid());
     harness.Use();
     EXPECT_TRUE(harness.Marks.empty());
-    EXPECT_EQ(harness.Pass->Stats().Delivered, 0u);
+    EXPECT_EQ(harness.Pass->Stats().Offered, 0u);
 }
 
 TEST(InteractUse, AWallInFrontOfATerminalIsWhatTheRayStrikes)
@@ -84,7 +84,7 @@ TEST(InteractUse, SomethingBeyondTheReachIsNotACandidate)
     EXPECT_TRUE(harness.Marks.empty());
 }
 
-TEST(InteractUse, FindingACandidateDeliversNothing)
+TEST(InteractUse, FindingACandidateAnnouncesNothing)
 {
     UseHarness harness;
     const TerminalAndSwitch scene(harness);
@@ -93,9 +93,8 @@ TEST(InteractUse, FindingACandidateDeliversNothing)
     harness.Steps(2);
 
     const ResponsesSystem::Counters& stats = harness.Pass->Stats();
-    EXPECT_EQ(stats.Delivered, 0u);
+    EXPECT_EQ(stats.Offered, 0u);
     EXPECT_EQ(stats.Admitted, 0u);
-    EXPECT_EQ(stats.Encoded, 0u);
     EXPECT_EQ(harness.Pass->Pending(), 0u);
     EXPECT_TRUE(harness.Marks.empty());
 }
