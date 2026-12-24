@@ -313,8 +313,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
-    if (!world.HasComponent<NetReplicated>(root))
-        world.AddComponent<NetReplicated>(root, NetReplicated{});
+    MarkReplicated(world, root);
     NameNetSpawnPrefab(world, root, launch.Prefab);
 
     ++LaunchCount;
@@ -397,8 +396,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
         return false;
     motion->Definition = *index;
     flight->LaunchTick = tick;
-    if (!world.HasComponent<NetReplicated>(projectile))
-        world.AddComponent<NetReplicated>(projectile, NetReplicated{});
+    MarkReplicated(world, projectile);
     NameNetSpawnPrefab(world, projectile, prefab);
     return true;
 }

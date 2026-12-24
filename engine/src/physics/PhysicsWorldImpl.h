@@ -23,6 +23,7 @@
 #include <cfloat>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 
@@ -119,6 +120,7 @@ struct PhysicsWorldImpl
     std::unordered_map<uint32_t, std::vector<TriangleSource>> TriangleSources;
     // BodyDesc::SurfaceKind of each body given one, by body id, until it is removed.
     std::unordered_map<uint32_t, GameplayTagId> SurfaceKinds;
+    std::unordered_set<PhysicsBodyId> Followed; // BodyDesc::IsFollowed
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;

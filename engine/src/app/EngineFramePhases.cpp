@@ -748,6 +748,7 @@ void Engine::RegisterNetFramePhases()
         if (session->Role() == NetSessionRole::Host)
         {
             ::World& world = engine.World().Entities();
+            engine.BodiesShared.Share(world, log);
             const ReplicationRuntime::ZoneScopeStats accounts =
                 engine.Replication().PublishZoneAccounts(*session, engine.World());
             if (accounts.BytesQueued > 0)

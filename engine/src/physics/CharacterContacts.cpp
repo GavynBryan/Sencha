@@ -24,7 +24,8 @@ CharacterContacts::CharacterContacts(PhysicsWorldImpl& world)
 
 void CharacterContacts::ListenTo(JPH::CharacterVirtual& character)
 {
-    character.SetListener(World.Images.Count() > 0 || World.Characters.Count() > 1 ? this : nullptr);
+    const bool hasAnswers = World.Images.Count() > 0 || World.Characters.Count() > 1 || !World.Followed.empty();
+    character.SetListener(hasAnswers ? this : nullptr);
 }
 
 void CharacterContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec3Arg gravity)
@@ -39,11 +40,23 @@ void CharacterContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec
                                               character.GetGroundPosition());
 }
 
+bool CharacterContacts::IsFollowedBesideFeet(const JPH::CharacterVirtual& character, PhysicsBodyId met) const
+{
+    const bool isUnderFeet = character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround
+        && FromJph(character.GetGroundBodyID()) == met;
+    return !isUnderFeet && World.Followed.contains(World.Images.RealBody(met));
+}
+
 void CharacterContacts::OnAdjustBodyVelocity(const JPH::CharacterVirtual* character, const JPH::Body& body,
                                              JPH::Vec3& linear, JPH::Vec3& angular)
 {
     const PhysicsBodyId id = FromJph(body.GetID());
-    if (World.Images.SourceOf(id) != nullptr)
+    if (IsFollowedBesideFeet(*character, id))
+    {
+        linear = JPH::Vec3::sZero();
+        angular = JPH::Vec3::sZero();
+    }
+    else if (World.Images.SourceOf(id) != nullptr)
     {
         const BodyAsMet met(World, body.GetID());
         linear = met.LinearVelocity();

@@ -383,8 +383,8 @@ bool ApplyMovedRecord(World& world, EntityId entity, const MovedGainedMember& me
         local->Value = member.Place;
     else
         world.AddComponent<LocalTransform>(entity, LocalTransform{ member.Place });
-    if (member.Replicated && world.IsRegistered<NetReplicated>() && !world.HasComponent<NetReplicated>(entity))
-        world.AddComponent<NetReplicated>(entity);
+    if (member.Replicated)
+        MarkReplicated(world, entity);
     return true;
 }
 

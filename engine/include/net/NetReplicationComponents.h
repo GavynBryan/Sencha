@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <type_traits>
 
+class World;
+
 //=============================================================================
 // Replication components
 //
@@ -36,6 +38,9 @@ struct SENCHA_COMPONENT("sencha.net_replicated") NetReplicated
 
 static_assert(std::is_empty_v<NetReplicated>,
               "NetReplicated is a tag: presence is its whole meaning");
+
+// Marks a live entity, once. Nothing in a World that knows no replication. Structural: not from inside a query.
+void MarkReplicated(World& world, EntityId entity);
 
 //-----------------------------------------------------------------------------
 // NetOwner

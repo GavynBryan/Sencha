@@ -20,6 +20,7 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <time/ActorTime.h>
+#include <world/SimulationAuthority.h>
 #include <world/RuntimeWorld.h>
 #include <world/WorldGravity.h>
 #include <world/relocation/RelocationSerial.h>
@@ -34,8 +35,6 @@
 
 namespace
 {
-// Metres between a carrier and what it let go before they meet again.
-constexpr float kApart = 0.02f;
 // Metres per second toward where it is held at which a body that is far from it is still on its way.
 constexpr float kComing = 0.3f;
 
@@ -197,6 +196,7 @@ BodyCarrySystem::BodyCarrySystem(const Services& services)
     : Simulation(services.Physics)
     , Movers(services.Movers)
     , Responses(services.Responses)
+    , PassThrough(*services.Physics, services.Movers)
 {
 }
 
@@ -231,26 +231,44 @@ void BodyCarrySystem::Physics(PhysicsContext& ctx)
     // Nothing moves in no time, and a target's speed is its travel over the step.
     if (!(dt > 0.0f))
         return;
-    FollowMovers(ctx);
-    MeetAgainWhenApart(world);
-    // First, so that every hold left is still the one its carrier asks for.
-    EndHolds(world, dt);
-    SettleClaims(world);
-    BeginHolds(world, dt);
-    for (Hold& hold : Holds)
-        Drive(world, hold, dt);
+    if (IsSimulationAuthority(world))
+    {
+        // First, so that every hold left is still the one its carrier asks for.
+        EndHolds(world, dt);
+        SettleClaims(world);
+        BeginHolds(world, dt);
+        for (Hold& hold : Holds)
+            Drive(world, hold, dt);
+    }
+    else
+        LetGoOfAll();
+    LetCarriersPassThrough(ctx);
 }
 
-// A mover made since the last tick is excluded before anything sweeps it, which the movement after
-// this tick's step would otherwise do first.
-void BodyCarrySystem::FollowMovers(PhysicsContext& ctx)
+// The authority holds what is carried, and here it is followed.
+void BodyCarrySystem::LetGoOfAll()
 {
-    if (Holds.empty() && Overlapping.empty())
+    for (const Hold& hold : Holds)
+        Simulation->RemoveConstraint(hold.Constraint);
+    Holds.clear();
+}
+
+void BodyCarrySystem::LetCarriersPassThrough(PhysicsContext& ctx)
+{
+    const World& world = ctx.Entities;
+    Carried.clear();
+    world.ForEachComponent<BodyCarry>([&](EntityId carrier, const BodyCarry& carry) {
+        const EntityId body = ResolvePersistableRef(world, carry.Body);
+        if (const PhysicsBodyLink* link = body.IsValid() ? world.TryGetIfRegistered<PhysicsBodyLink>(body) : nullptr)
+            Carried.push_back({ carrier, link->Body });
+    });
+    if (Carried.empty() && PassThrough.IsEmpty())
         return;
-    if (Movers != nullptr && ctx.Entities.IsRegistered<CharacterController>())
+    // A mover made since the last tick is let through before anything sweeps it, which the movement after this tick's
+    // step would otherwise do first.
+    if (Movers != nullptr && world.IsRegistered<CharacterController>())
         Movers->Reconcile(ctx.Entities, ctx.Partitions);
-    for (Hold& hold : Holds)
-        PassThrough(ctx.Entities, hold);
+    PassThrough.Update(world, Carried);
 }
 
 // What every component names, with the ones that cannot stand ended: carries that can never begin, a
@@ -294,7 +312,7 @@ void BodyCarrySystem::EndHolds(World& world, float dt)
     std::erase_if(Holds, [&](Hold& hold) {
         if (world.IsAlive(hold.Carrier) && !StillAsked(world, hold))
         {
-            Release(hold);
+            Simulation->RemoveConstraint(hold.Constraint);
             return true;
         }
         const std::optional<CarryEnd> reason = WhyEnded(world, hold, dt);
@@ -399,7 +417,6 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
 
 void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
 {
-    PassThrough(world, hold);
     const Aim aim = AimOf(world, hold.Carrier);
     const float arm = (hold.Target.Position - aim.Origin).Magnitude();
     const float weight =
@@ -496,7 +513,7 @@ void BodyCarrySystem::Hold::TransformCarrierSpace(const Transform3f& mapping)
 
 void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)
 {
-    Release(hold);
+    Simulation->RemoveConstraint(hold.Constraint);
     Tell(world, hold.Carrier, hold.Body, reason);
 }
 
@@ -513,51 +530,6 @@ void BodyCarrySystem::Tell(World& world, EntityId carrier, EntityId body, CarryE
     for (const EntityId told : { ended.Carrier, ended.Body })
         if (told.IsValid())
             (void)Responses->Deliver(told, ended);
-}
-
-void BodyCarrySystem::Release(const Hold& hold)
-{
-    Simulation->RemoveConstraint(hold.Constraint);
-    Overlapping.push_back({ hold.Carrier, hold.CarrierPhysics, hold.BodyPhysics });
-}
-
-// The carrier's own body is made again when its shape changes, and the new one meets everything.
-void BodyCarrySystem::PassThrough(const World& world, Hold& hold)
-{
-    const PhysicsBodyId carrier = PhysicsOf(world, hold.Carrier);
-    if (carrier == hold.CarrierPhysics)
-        return;
-    hold.CarrierPhysics = carrier;
-    if (carrier.IsValid())
-        Simulation->ExcludePair(carrier, hold.BodyPhysics, PairExclusion::Carried);
-}
-
-void BodyCarrySystem::MeetAgainWhenApart(const World& world)
-{
-    std::erase_if(Overlapping, [&](Passing& pair) {
-        if (std::ranges::any_of(Holds, [&](const Hold& hold) {
-                return hold.Carrier == pair.Carrier && hold.BodyPhysics == pair.Body;
-            }))
-            return true; // Taken up again.
-        if (const PhysicsBodyId now = PhysicsOf(world, pair.Carrier); now.IsValid() && now != pair.CarrierPhysics)
-        {
-            pair.CarrierPhysics = now;
-            Simulation->ExcludePair(now, pair.Body, PairExclusion::Carried);
-        }
-        if (Simulation->AreWithin(pair.CarrierPhysics, pair.Body, kApart))
-            return false;
-        Simulation->IncludePair(pair.CarrierPhysics, pair.Body, PairExclusion::Carried);
-        return true;
-    });
-}
-
-PhysicsBodyId BodyCarrySystem::PhysicsOf(const World& world, EntityId carrier) const
-{
-    if (const PhysicsBodyId mover = Movers != nullptr ? Movers->BodyOf(world, carrier) : PhysicsBodyId{};
-        mover.IsValid())
-        return mover;
-    const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(carrier);
-    return link != nullptr ? link->Body : PhysicsBodyId{};
 }
 
 CarryReach BodyCarrySystem::ReachOf(const World& world, EntityId carrier, EntityId body) const

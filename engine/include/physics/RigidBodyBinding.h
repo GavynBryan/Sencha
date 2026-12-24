@@ -70,6 +70,16 @@ private:
     {
         EntityId Entity;
         PhysicsBodyId Body;
+        bool Followed = false; // when it was made (physics/BodyFollowing.h)
+    };
+
+    // What decides which bodies are followed here.
+    struct Hands
+    {
+        bool HasAuthority = true;
+        EntityId Predicted{};
+
+        friend bool operator==(const Hands&, const Hands&) = default;
     };
 
     struct SceneState;
@@ -80,14 +90,23 @@ private:
         World& world,
         SceneState& state,
         const StoragePartitionSet& partitions);
+    // Each body that is moved to where its entity is.
+    void PushBodies(const World& readOnly, SceneState& state, const StoragePartitionSet& partitions, float dt);
+    // Each sensor that stands still, for one whose entity was set elsewhere.
+    void PushSensors(const World& readOnly, SceneState& state, const StoragePartitionSet& partitions);
     void CaptureDynamicState(
         World& world,
         const BodyRecord& record);
+    template <typename Predicate>
+    void LetGoWhere(World& world, SceneState& state, const Predicate& goes);
+    // A body is made again when this machine starts or stops simulating it. Whether any was let go of for that.
+    bool LetGoOfThoseInOtherHands(World& world, SceneState& state);
 
     PhysicsWorld* Simulation;
     std::vector<BodyRecord> Owned;
     std::unique_ptr<SceneState> State;
     uint64_t LastStructuralVersion = 0;
+    Hands LastHands{};
     uint64_t ReconcileCount = 0;
     uint64_t BodySetChanges = 0;
 };

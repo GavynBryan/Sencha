@@ -4248,3 +4248,13 @@ wire or cooked format changes.
 **Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
 `LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
 did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
+
+## v240
+
+**A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
+(`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
+`MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
+`BodyDesc` gains `IsFollowed`, `PhysicsWorld` the same question of a body, and `CollectDynamicBodies` is
+`CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
+and not how (`BodyCarryWire`), and `CarriedPairs` is new. `MarkReplicated` (`net/NetReplicationComponents.h`) is the
+one way to mark an entity to be sent. Net protocol 24. No save, scene or cooked format changes.
