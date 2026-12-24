@@ -161,6 +161,12 @@ TEST(RigidBodyBinding, AScaledPrimitiveKeepsItsKind)
     EXPECT_FLOAT_EQ(capsule.Radius, 1.0f);
     EXPECT_FLOAT_EQ(capsule.HalfHeight, 3.0f);
 
+    CollisionShape tilted = CollisionShape::MakeCapsule(0.5f, 1.0f);
+    tilted.Orientation = Quatf::FromAxisAngle(Vec3d(0, 0, 1), 0.78539816f);
+    const CollisionShape doubled = ScaledCollisionShape(tilted, Vec3d(2.0f, 2.0f, 2.0f));
+    EXPECT_NEAR(doubled.Radius, 1.0f, 1e-4f) << "twice the size is twice every length, however it is turned";
+    EXPECT_NEAR(doubled.HalfHeight, 2.0f, 1e-4f);
+
     EXPECT_EQ(ScaledCollisionShape(box, Vec3d::One()), box);
 }
 

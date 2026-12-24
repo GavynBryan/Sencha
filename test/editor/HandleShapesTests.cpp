@@ -63,6 +63,8 @@ TEST(HandleShapes, ThePointerOnAKnobMeansTheValueItStandsFor)
     };
     const std::vector<PixelProjection> views = Views();
     for (std::size_t s = 0; s < std::size(shapes); ++s)
+    {
+        int read = 0;
         for (std::size_t v = 0; v < views.size(); ++v)
         {
             SCOPED_TRACE("shape " + std::to_string(s) + " in view " + std::to_string(v));
@@ -77,11 +79,30 @@ TEST(HandleShapes, ThePointerOnAKnobMeansTheValueItStandsFor)
                 EXPECT_TRUE(std::holds_alternative<TurnLimit>(shapes[s]));
                 continue;
             }
+            ++read;
             EXPECT_NEAR(*value, ValueOf(shapes[s]), std::abs(ValueOf(shapes[s])) * 0.03f);
             std::vector<EditorLineSegment> strokes;
             AppendHandleStrokes(shapes[s], views[v], Vec4{}, strokes);
             EXPECT_FALSE(strokes.empty());
         }
+        EXPECT_GE(read, 3) << "shape " << s << " can be dragged in most views";
+    }
+}
+
+TEST(HandleShapes, AConeSeenFromItsOpenEndComesBackFromFlat)
+{
+    const PixelProjection above = Looking(0.0f, kQuarterTurn);
+    AngleFan lean{ .Apex = kAt, .Axis = -above.Forward(), .Across = std::nullopt, .EdgeLength = 1.0f, .Value = 60.0f,
+                   .Largest = 180.0f };
+    const auto dragTo = [&](float fromApex) {
+        const Vec3d out = (*lean.Knob(above) - kAt).Normalized();
+        const Vec3d flat = (out - lean.Axis * out.Dot(lean.Axis)).Normalized();
+        lean.Value = *lean.ValueAt(above, above.WorldToPixel(kAt + flat * fromApex)->Pixel);
+    };
+    dragTo(1.5f);
+    ASSERT_NEAR(lean.Value, 90.0f, 12.0f) << "past the rim is as flat as it goes";
+    dragTo(0.5f);
+    EXPECT_LT(lean.Value, 45.0f);
 }
 
 TEST(HandleShapes, AConesTwoAnglesInPlanesOfTheirOwnAreSetApart)

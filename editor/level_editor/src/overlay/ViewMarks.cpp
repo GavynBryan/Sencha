@@ -18,6 +18,7 @@ namespace
 // Where a world label's text starts, relative to the point it names.
 const Vec2d kLabelOffset(4.0f, -6.0f);
 constexpr float kKnobPixels = 8.0f;
+constexpr float kHotKnobPixels = 12.0f;
 // A caption or tooltip line, centred on a point: wide enough for a sentence.
 constexpr float kLineWidth = 320.0f;
 constexpr float kLineHeight = 16.0f;
@@ -58,21 +59,22 @@ std::optional<Vec2d> PixelInView(const PixelProjection& view, const Vec3d& world
 }
 
 void AppendLabel(const PixelProjection& view, const Vec3d& world, std::string text, const Vec4& color,
-                 std::vector<ViewMark>& out)
+                 std::vector<ViewMark>& out, float clearance = 0.0f)
 {
     if (const std::optional<Vec2d> at = PixelInView(view, world))
-        out.push_back({ .Kind = ViewMarkKind::Label, .Rect = Rect2d(*at + kLabelOffset, Vec2d{}),
+        out.push_back({ .Kind = ViewMarkKind::Label,
+                        .Rect = Rect2d(*at + kLabelOffset + Vec2d(clearance, 0.0f), Vec2d{}),
                         .Text = std::move(text), .Color = color });
 }
 
 void AppendHandleMarks(const HandleMarks& marks, const PixelProjection& view, float scale, std::vector<ViewMark>& out)
 {
     for (const HandleMarks::Readout& readout : marks.Readouts)
-        AppendLabel(view, readout.World, readout.Text, EditorTheme::DialRimHot, out);
+        AppendLabel(view, readout.World, readout.Text, EditorTheme::DialRimHot, out, kHotKnobPixels * scale * 0.5f);
     for (const HandleMarks::Knob& knob : marks.Knobs)
         if (const std::optional<Vec2d> at = PixelInView(view, knob.World))
             out.push_back({ .Kind = ViewMarkKind::Knob,
-                            .Rect = Centred(*at, kKnobPixels * scale * (knob.Hot ? 1.5f : 0.75f)),
+                            .Rect = Centred(*at, scale * (knob.Hot ? kHotKnobPixels : kKnobPixels * 0.75f)),
                             .Hot = knob.Hot });
 }
 } // namespace

@@ -113,3 +113,22 @@ TEST(ViewMarks, AHotButtonSaysWhatItDoes)
     ASSERT_NE(hot, marks.end());
     EXPECT_EQ(hot->Icon, IconId::Cancel);
 }
+
+TEST(ViewMarks, AValueStartsClearOfTheKnobBeingDragged)
+{
+    const EditorViewport view = TopView(ViewportId{ 1 }, Vec2d{});
+    EditorOverlayState overlay;
+    overlay.Handles.push_back({ .Viewport = view.Id, .Strokes = {}, .Knobs = { { .World = Vec3d{}, .Hot = true } },
+                                .Readouts = { { .World = Vec3d{}, .Text = "Radius  1.00" } } });
+
+    for (const float scale : { 1.0f, 2.0f })
+    {
+        std::vector<ViewMark> marks;
+        AppendViewMarks(overlay, MarqueeState{}, view, scale, marks);
+        const auto knob = std::ranges::find(marks, ViewMarkKind::Knob, &ViewMark::Kind);
+        const auto value = std::ranges::find(marks, ViewMarkKind::Label, &ViewMark::Kind);
+        ASSERT_NE(knob, marks.end());
+        ASSERT_NE(value, marks.end());
+        EXPECT_GT(value->Rect.Position.X, knob->Rect.Max().X) << "at interface scale " << scale;
+    }
+}

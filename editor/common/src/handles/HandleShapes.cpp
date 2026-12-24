@@ -27,6 +27,7 @@ constexpr float kArcAlongEdge = 0.35f;
 constexpr float kLowerTurnReach = 0.75f;
 // The sine of the least angle at which a view of a plane, or of an axis, can be dragged in.
 constexpr float kLeastTilt = 0.25f;
+constexpr float kOutlineSlack = 1e-3f;
 
 template <typename Shape>
 concept HasKnob = requires(const Shape& shape, const PixelProjection& view) { shape.Knob(view); };
@@ -90,7 +91,9 @@ Vec3d OnRimSphere(const Ray3d& ray, const Vec3d& centre, float radius, const Vec
     if (depthSquared <= 0.0f)
         return centre + out.Normalized() * radius;
     const Vec3d depth = ray.Direction * std::sqrt(depthSquared);
-    return (knob - closest).Dot(ray.Direction) < 0.0f ? closest - depth : closest + depth;
+    // A knob on the outline is on neither side but for rounding: the near one is what is seen.
+    const bool behind = (knob - closest).Dot(ray.Direction) > radius * kOutlineSlack;
+    return behind ? closest + depth : closest - depth;
 }
 
 // A view along the fan's plane has no crossing worth reading, so the pointer is

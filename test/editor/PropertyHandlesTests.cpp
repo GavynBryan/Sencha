@@ -78,6 +78,27 @@ TEST_F(PropertyHandlesTest, EscapePutsAnUnfinishedDragBack)
     EXPECT_FALSE(Commands.CanUndo());
 }
 
+TEST_F(PropertyHandlesTest, UndoMidDragPutsTheValueBackAndEndsTheDrag)
+{
+    Handles.Publish();
+    DragTo(Vec3d(4.0f, 0.0f, 0.0f), Vec3d(8.0f, 0.0f, 0.0f));
+    ASSERT_GT(Lit().Range, 7.0f);
+    Commands.Undo();
+    EXPECT_FLOAT_EQ(Lit().Range, 4.0f);
+    Move(Vec3d(9.0f, 0.0f, 0.0f));
+    EXPECT_FLOAT_EQ(Lit().Range, 4.0f) << "the pointer still down changed it again";
+    Release(Vec3d(9.0f, 0.0f, 0.0f));
+    EXPECT_FLOAT_EQ(Lit().Range, 4.0f);
+    EXPECT_FALSE(Commands.CanUndo());
+}
+
+TEST_F(PropertyHandlesTest, AHiddenObjectShowsNoHandles)
+{
+    ASSERT_EQ(Shown().Knobs.size(), 1u);
+    Scene().SetEntityVisible(Light, false);
+    EXPECT_TRUE(Shown().Knobs.empty());
+}
+
 TEST_F(PropertyHandlesTest, ScrollingOverTheLightChangesItsIntensityAsOneStepOnceTheWheelRests)
 {
     const float before = Lit().Intensity;

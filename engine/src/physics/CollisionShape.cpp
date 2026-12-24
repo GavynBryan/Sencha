@@ -72,11 +72,12 @@ CollisionShape ScaledCollisionShape(const CollisionShape& shape, const Vec3d& sc
 
     CollisionShape scaled = shape;
     scaled.Center = Vec3d(shape.Center.X * scale.X, shape.Center.Y * scale.Y, shape.Center.Z * scale.Z);
-    // The scale as the shape's own axes see it.
-    const Vec3d turned = shape.Orientation == Quatf::Identity()
-        ? magnitude
-        : shape.Orientation.Inverse().RotateVector(magnitude);
-    const Vec3d own(std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z));
+    const auto stretchAlong = [&](const Vec3d& axis) {
+        const Vec3d along = shape.Orientation.RotateVector(axis);
+        return Vec3d(along.X * scale.X, along.Y * scale.Y, along.Z * scale.Z).Magnitude();
+    };
+    const Vec3d own(stretchAlong(Vec3d(1.0f, 0.0f, 0.0f)), stretchAlong(Vec3d(0.0f, 1.0f, 0.0f)),
+                    stretchAlong(Vec3d(0.0f, 0.0f, 1.0f)));
     switch (shape.Type)
     {
     case CollisionShapeType::Box:

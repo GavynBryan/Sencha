@@ -14,7 +14,7 @@
 
 // A collider's shape changed by a handle whose value is a `Value`: every
 // preview is worked out from the shape as it was, and an undo while one shows
-// puts that back.
+// puts that back and ends the edit.
 template <typename Value>
 class ColliderShapeTransaction final : public IValueEditTransaction<Value>
 {
@@ -27,7 +27,9 @@ public:
 
     void Preview(const Value& value) override
     {
-        if (Now != Phase::Shown)
+        if (Now == Phase::Undone)
+            return;
+        if (Now == Phase::Unshown)
             Context.Commands.OpenPendingEdit([this] { PutBack(Phase::Undone); });
         Now = Phase::Shown;
         Context.Scene.SetComponent(Context.Entity, After(value));

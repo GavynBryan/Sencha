@@ -3642,3 +3642,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
 - **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
 - **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
+
+## Deleting an object while one of its values is being dragged
+
+- **What:** pressing Delete with the mouse still down on a handle deletes the object with the value half dragged, so
+  undoing the delete brings it back with that value and no step for it. Any command run over an open preview does this.
+- **Where:** `CommandStack::Execute` (`editor/common/src/commands/CommandStack.cpp`) leaves a pending edit open, as its
+  header says, and `ValueHandles` lets keys through mid-drag so that undo and save still work.
+- **Why not now:** the brush, face carve and bridge tools share that contract, and which of them rely on running a
+  command under their own preview has to be found first.
+- **Trigger:** the next change to the pending-edit contract, or anybody meeting it.
+- **Consumer:** every handle and tool that previews.

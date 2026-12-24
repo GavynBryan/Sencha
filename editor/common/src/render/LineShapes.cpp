@@ -10,22 +10,21 @@
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx)
 {
-    const Vec3d& lo = box.Min;
-    const Vec3d& hi = box.Max;
-    const std::array<Vec3d, 8> corners = {
-        Vec3d{ lo.X, lo.Y, lo.Z }, Vec3d{ hi.X, lo.Y, lo.Z },
-        Vec3d{ hi.X, lo.Y, hi.Z }, Vec3d{ lo.X, lo.Y, hi.Z },
-        Vec3d{ lo.X, hi.Y, lo.Z }, Vec3d{ hi.X, hi.Y, lo.Z },
-        Vec3d{ hi.X, hi.Y, hi.Z }, Vec3d{ lo.X, hi.Y, hi.Z },
+    AppendBoxEdges(segments, box.Center(), Quatf::Identity(), box.HalfExtent(), color, widthPx);
+}
+
+void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
+                    const Vec4& color, float widthPx)
+{
+    // Each bit of a corner's number is the side of one axis it is on, so an edge changes one bit.
+    const auto corner = [&](int sides) {
+        return centre + turn.RotateVector(Vec3d((sides & 1) ? half.X : -half.X, (sides & 2) ? half.Y : -half.Y,
+                                                (sides & 4) ? half.Z : -half.Z));
     };
-    static constexpr std::array<std::pair<int, int>, 12> kEdges = { {
-        { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 },
-        { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 },
-        { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
-    } };
-    for (const auto& [a, b] : kEdges)
-        segments.push_back({ corners[static_cast<std::size_t>(a)], corners[static_cast<std::size_t>(b)], color,
-                             widthPx });
+    for (int from = 0; from < 8; ++from)
+        for (const int axis : { 1, 2, 4 })
+            if ((from & axis) == 0)
+                segments.push_back({ corner(from), corner(from | axis), color, widthPx });
 }
 
 void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,

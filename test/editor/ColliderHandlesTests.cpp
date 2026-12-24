@@ -180,6 +180,8 @@ TEST_F(ColliderHandlesTest, EveryInterruptionPutsAnUnfinishedDragBack)
         ASSERT_GT(Authored().HalfHeight, capsule.HalfHeight) << "previewed as it is dragged";
         interrupt();
         EXPECT_EQ(Authored(), capsule);
+        Move(to + Vec3d(0.0f, 1.0f, 0.0f));
+        EXPECT_EQ(Authored(), capsule) << "the pointer still down changed it again";
         Release(to);
         EXPECT_EQ(Authored(), capsule) << "letting go afterwards kept it";
         EXPECT_FALSE(Commands.CanUndo());

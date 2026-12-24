@@ -180,24 +180,11 @@ PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::s
     return PropertyEditResult::Applied;
 }
 
-void AppendBoxOutline(const PlacedCollisionShape& box, Vec4 colour, std::vector<EditorLineSegment>& lines)
-{
-    const Vec3d half = box.Shape.HalfExtents;
-    const auto corner = [&](int i) {
-        return box.Centre
-            + box.Turn.RotateVector(Vec3d((i & 1) ? half.X : -half.X, (i & 2) ? half.Y : -half.Y,
-                                          (i & 4) ? half.Z : -half.Z));
-    };
-    for (int i = 0; i < 8; ++i)
-        for (int bit : { 1, 2, 4 })
-            if ((i & bit) == 0)
-                lines.push_back({ corner(i), corner(i | bit), colour, EditorTheme::OverlayLinePixels });
-}
-
 void AppendColliderOutline(const PlacedCollisionShape& placed, Vec4 colour, std::vector<EditorLineSegment>& lines)
 {
     if (placed.Shape.Type == CollisionShapeType::Box)
-        AppendBoxOutline(placed, colour, lines);
+        AppendBoxEdges(lines, placed.Centre, placed.Turn, placed.Shape.HalfExtents, colour,
+                       EditorTheme::OverlayLinePixels);
     else
         AppendCapsuleEdges(lines, placed.Centre, placed.Turn, placed.Shape.Radius,
                            placed.Shape.Type == CollisionShapeType::Capsule ? placed.Shape.HalfHeight : 0.0f, colour,

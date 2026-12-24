@@ -93,34 +93,56 @@ const RuntimeField* FieldNamed(const IComponentSerializer& serializer, std::stri
     return found != fields.end() ? &*found : nullptr;
 }
 
-// A property edited as its sheet's row is, its value as the row's text.
+// A property edited as its sheet's row is, its value as the row's text; an undo
+// while a preview shows puts it back and ends the edit.
 class PropertyTransaction final : public IValueEditTransaction<float>
 {
 public:
+    explicit PropertyTransaction(const CommandStack& commands) : Commands(commands) {}
+
     [[nodiscard]] static std::unique_ptr<PropertyTransaction> Begin(ComponentPropertySource& source,
+                                                                    const CommandStack& commands,
                                                                     const std::string& key)
     {
-        auto edit = std::make_unique<PropertyTransaction>();
+        auto edit = std::make_unique<PropertyTransaction>(commands);
         return edit->Session.Begin(source, key) ? std::move(edit) : nullptr;
     }
 
-    void Preview(const float& value) override { (void)Session.Preview(Text(value)); }
-    void Commit(const float& value) override { (void)Session.Commit(Text(value)); }
+    void Preview(const float& value) override
+    {
+        EndIfUndone();
+        if (Session.Preview(Text(value)) == PropertyEditResult::Applied)
+            Previewed = true;
+    }
+    void Commit(const float& value) override
+    {
+        EndIfUndone();
+        (void)Session.Commit(Text(value));
+    }
     void Cancel() override { Session.Cancel(); }
 
 private:
     static std::string Text(float value) { return std::format("{:.2f}", value); }
 
+    // A preview holds the stack's pending edit until something undoes it.
+    void EndIfUndone()
+    {
+        if (Previewed && !Commands.HasPendingEdit())
+            Session.Cancel();
+    }
+
+    const CommandStack& Commands;
     PropertyEditSession Session;
+    bool Previewed = false;
 };
 } // namespace
 
 PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySource& components)
     : Workspace(workspace)
     , Components(components)
-    , Shown([this] { return Views(); }, [this] { return Offered(); })
-    , Pending(workspace.RegisterPendingEdit({ [this] { return Shown.IsChanging(); }, [this] { Shown.Finish(); },
-                                              [this] { Shown.Cancel(); } }))
+    , Dragged([this] { return Views(); }, [this] { return Offered(); })
+    , Pending(workspace.RegisterPendingEdit({ [this] { return Dragged.IsChanging(); }, [this] { Dragged.Finish(); },
+                                              [this] { Dragged.Cancel(); } }))
 {
     for (const PropertyHandleRule& rule : kRules)
     {
@@ -139,7 +161,7 @@ PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySo
 
 void PropertyHandles::Publish()
 {
-    Workspace.Interaction.Overlay.Handles = Shown.Publish();
+    Workspace.Interaction.Overlay.Handles = Dragged.Publish();
 }
 
 std::vector<HandleView> PropertyHandles::Views() const
@@ -157,8 +179,9 @@ std::vector<ValueHandle> PropertyHandles::Offered() const
     const EntityId entity = Components.Entity();
     if (Workspace.Selection.GetSelection().size() != 1 || !entity.IsValid())
         return handles;
-    const Transform3f* object = Workspace.World.FocusDocument().GetScene().TryGetWorldTransform(entity);
-    if (object == nullptr)
+    const EditorScene& scene = Workspace.World.FocusDocument().GetScene();
+    const Transform3f* object = scene.TryGetWorldTransform(entity);
+    if (object == nullptr || !scene.IsEntityEffectivelyVisible(entity))
         return handles;
     AppendFieldHandles(entity, *object, handles);
     AppendAdapterHandles(entity, *object, handles);
@@ -185,8 +208,8 @@ void PropertyHandles::AppendFieldHandles(EntityId entity, const Transform3f& obj
                             .Shape = rule.Rule->Place(object, { .Value = static_cast<float>(*value),
                                                                .Reach = static_cast<float>(reach),
                                                                .Side = rule.Rule->Side }),
-                            .BeginEdit = [&source = Components, key = rule.Key] {
-                                return PropertyTransaction::Begin(source, key);
+                            .BeginEdit = [&source = Components, &commands = Workspace.Commands, key = rule.Key] {
+                                return PropertyTransaction::Begin(source, commands, key);
                             } });
     }
 }
@@ -196,8 +219,6 @@ void PropertyHandles::AppendAdapterHandles(EntityId entity, const Transform3f& o
 {
     EditorDocument& document = Workspace.World.FocusDocument();
     EditorScene& scene = document.GetScene();
-    if (!scene.IsEntityEffectivelyVisible(entity))
-        return;
     const EditorComponentContext context{ .World = Workspace.World, .Document = document, .Scene = scene,
                                           .Commands = Workspace.Commands, .Entity = entity, .Transform = object,
                                           .Selected = true };

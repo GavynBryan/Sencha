@@ -14,6 +14,8 @@ struct DebugLine;
 // and stage that outlines one.
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx);
+void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
+                    const Vec4& color, float widthPx);
 
 // Zero radians along `Zero` and a quarter turn along `Quarter`, both unit length.
 struct WireCircle
