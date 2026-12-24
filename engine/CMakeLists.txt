@@ -902,8 +902,15 @@ endif()
 unset(sencha_jolt_character_source)
 unset(sencha_jolt_character_file)
 target_link_libraries(sencha_engine PRIVATE Jolt)
-# Engine maths that feeds the step must not fuse a multiply-add another compiler would not.
-target_compile_options(sencha_engine PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
+# How maths is compiled where its result must be the same everywhere: in the engine, which
+# feeds the step, and in the cook, which bakes for it. The instruction sets are the step's,
+# and no multiply-add is fused that another compiler would not fuse.
+function(sencha_engine_arithmetic target)
+    target_compile_options(${target} PRIVATE
+        $<TARGET_PROPERTY:Jolt,INTERFACE_COMPILE_OPTIONS>
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
+endfunction()
+sencha_engine_arithmetic(sencha_engine)
 
 # Recast/Detour: the navigation backend (docs/plans/navigation-core.md). Recast
 # builds navmesh tiles in the cook and, for localized rebuilds, at runtime;

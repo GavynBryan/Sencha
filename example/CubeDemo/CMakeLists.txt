@@ -14,7 +14,7 @@ sencha_utf8_code_page(CubeDemo)
 # Stage 1). Authored assets (.smat, textures) are committed under assets/
 # and copied next to the binary.
 add_executable(GenerateCubeDemoAssets GenerateCubeDemoAssets.cpp)
-target_link_libraries(GenerateCubeDemoAssets PRIVATE engine)
+target_link_libraries(GenerateCubeDemoAssets PRIVATE sencha::cook)
 sencha_warnings(GenerateCubeDemoAssets)
 sencha_utf8_code_page(GenerateCubeDemoAssets)
 

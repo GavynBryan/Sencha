@@ -73,6 +73,7 @@ target_include_directories(sencha_cook SYSTEM PRIVATE
     "${cgltf_SOURCE_DIR}"
     "${mikktspace_SOURCE_DIR}"
     "${nanosvg_SOURCE_DIR}/src")
+sencha_engine_arithmetic(sencha_cook)
 sencha_warnings(sencha_cook)
 
 # What a game's own tests link beside sencha::engine and GoogleTest, which the game
