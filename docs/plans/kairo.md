@@ -456,7 +456,9 @@ game's own C++ that its graphs replace before it starts.
 
 **9. Every machine sees it.** After 8, so that holds have settled before abilities' presentation is
 moved. Abilities already do this: each machine follows the replicated state and holds the sounds and lights
-itself. That part leaves `AbilityPresentationSystem` and serves graphs too.
+itself. That part leaves `AbilityPresentationSystem` and serves graphs too. A machine that is not the authority
+then knows the state each graph is in, so its own Use prompt counts what that state waits for, as the authority's does
+from ticket 5.
 *Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21) and
 `Presenter::Record` (17) from the baseline.
 *Depends on:* a gate moved by a joint shows on clients only after Stage 4 of

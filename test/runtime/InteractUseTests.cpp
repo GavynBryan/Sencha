@@ -99,6 +99,23 @@ TEST(InteractUse, FindingACandidateAnnouncesNothing)
     EXPECT_TRUE(harness.Marks.empty());
 }
 
+TEST(InteractUse, AGraphThatWaitsToBeUsedIsACandidateAndItsUseIsAccepted)
+{
+    UseHarness harness;
+    const EntityId lever = harness.GraphOn(harness.Ahead(0.0f, 2.0f), R"({"states": [
+        {"key": "up", "exits": [{"key": "pulled", "on_event": "interact.use", "to": "down"}]},
+        {"key": "down", "steps": [{"key": "begin", "on_enter": true, "next": "mark"},
+            {"key": "mark", "verb": "test.mark", "arguments": {"value": 4}}]}]})");
+    harness.Steps(2);
+
+    EXPECT_EQ(harness.Candidate().Target, lever);
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Available);
+    harness.Use();
+    EXPECT_EQ(harness.Values(), (std::vector<double>{ 4 }));
+    EXPECT_EQ(harness.Candidate().Availability.Readiness, AuthoredEventReadiness::Blocked)
+        << "it listens for a use in its other state";
+}
+
 TEST(InteractUse, HoldingUseIsOneUse)
 {
     UseHarness harness;

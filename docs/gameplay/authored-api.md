@@ -655,6 +655,8 @@ attribute.list [entity]   every attribute, with its base and current value
 ```
 
 The entity is read as the verb command reads one and is `@me` when left out.
+`graph.waiting [entity]` and `graph.history [entity]` say the same of logic graphs
+(`docs/gameplay/logic-graphs.md`), and of every graph when no entity is given.
 There is no command to grant, revoke or change: `verb ability.grant`, `verb
 ability.revoke` and `verb effect.apply` already do that.
 

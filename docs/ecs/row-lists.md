@@ -6,8 +6,9 @@ World resource. The row holds a handle and whatever it needs without the list
 (a count, the next id to mint). An entity pays for what its list holds, not for
 the longest list any entity may have.
 
-Three components use it: `AbilityGrants` (`AbilityGrantLists`),
-`EquipmentState` (`EquipmentRecordLists`) and `EntitySlots` (`EntitySlotLists`).
+Four components use it: `AbilityGrants` (`AbilityGrantLists`),
+`EquipmentState` (`EquipmentRecordLists`), `EntitySlots` (`EntitySlotLists`) and
+`LogicGraph` (`LogicGraphSettingLists`, its settings).
 
 ## Why not a fixed array on the row
 
@@ -29,8 +30,8 @@ at all. Raising the number raises what every row pays.
 - **A value built outside a row is unreferenced until it is placed.**
   `ListPool::Make` returns a list no row references. Adding or replacing the
   component retains it. One that is never placed (a load that failed after
-  building its value) is freed by `DropUnreferenced`, which the ability pass and
-  the equipment pass call each tick.
+  building its value) is freed by `DropUnreferenced`, which the ability pass, the
+  equipment pass and `LogicGraphSystem` call each tick.
 - **Freed lists are kept for reuse** up to `SpareRetention`'s limit (the larger
   of 64 and a quarter of those live), with the storage they grew; the rest go
   back to the allocator. A warm pool allocates nothing.

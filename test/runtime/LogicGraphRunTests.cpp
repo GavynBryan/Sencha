@@ -1,0 +1,568 @@
+#include "AllocationCounter.h"
+#include "RunningLogicGraphs.h"
+
+// What a logic graph does as the ticks go by.
+
+namespace
+{
+using Lines = std::vector<std::string>;
+
+// One state "only" that begins at `begin` as it is entered.
+std::string OneState(std::string_view steps, std::string_view more = {})
+{
+    return std::format(R"({{"slots": [{{"key": "door", "optional": true}}, {{"key": "doors", "most": 8, "optional": true}}],
+        {} "states": [{{"key": "only", "steps": [{{"key": "begin", "on_enter": true, "next": "first"}}, {}]}}]}})",
+                       more, steps);
+}
+
+std::string Open(std::string_view key, double amount, std::string_view next = {})
+{
+    return std::format(R"({{"key": "{}", "verb": "test.open", "arguments": {{"target": {{"port": "self"}}, "amount": {}}}{}}})",
+                       key, amount, next.empty() ? std::string() : std::format(R"(, "next": "{}")", next));
+}
+
+std::string Lamp(std::string_view key, double amount)
+{
+    return std::format(R"({{"key": "{}", "hold": "test.lamp", "arguments": {{"target": {{"port": "self"}}, "amount": {}}}}})",
+                       key, amount);
+}
+} // namespace
+
+TEST(LogicGraphRun, WaitsForAsLongAsItSaysAndGoesOn)
+{
+    RunningLogicGraphs world;
+    (void)world.Place(OneState(Open("first", 1, "pause") + R"(, {"key": "pause", "wait": 0.3, "next": "then"}, )" + Open("then", 2)));
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1 }));
+    world.Tick(2);
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1 }));
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 2 }));
+    world.Tick(20);
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 2 })) << "a flow that has ended does not come round";
+}
+
+TEST(LogicGraphRun, AWaitNeverPassesInTheTickItIsReached)
+{
+    RunningLogicGraphs world;
+    (void)world.Place(OneState(
+        R"({"key": "first", "wait": 0, "next": "until"},
+           {"key": "until", "wait_until": [{"query": "test.ready"}], "next": "then"}, )" + Open("then", 1)));
+    world.Tick(2);
+    EXPECT_TRUE(world.Doors.Opened.empty()) << "what it waits for was so already";
+    world.Tick();
+    EXPECT_EQ(world.Doors.Opened.size(), 1u);
+}
+
+TEST(LogicGraphRun, AnEventGoesOnInTheNextTickAndEachOneCounts)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "wait_for": "logic.signalled", "next": "count"}, )" + Open("count", 1, "first")));
+    EXPECT_EQ(world.Signal(gate), 0u) << "it has not started";
+    world.Tick();
+    EXPECT_EQ(world.Signal(gate), 1u);
+    EXPECT_TRUE(world.Doors.Opened.empty());
+    world.Tick();
+    EXPECT_EQ(world.Doors.Opened.size(), 1u);
+
+    EXPECT_EQ(world.Signal(gate) + world.Signal(gate) + world.Signal(gate), 3u);
+    world.Tick();
+    EXPECT_EQ(world.Doors.Opened.size(), 4u) << "three in one tick are three";
+    world.Tick(3);
+    EXPECT_EQ(world.Doors.Opened.size(), 4u) << "and none is acted on twice";
+}
+
+TEST(LogicGraphRun, AStartThatIsRunningLetsItsEventPassOrBeginsAgain)
+{
+    const auto opened = [](std::string_view ifRunning) {
+        RunningLogicGraphs world;
+        const EntityId gate = world.Place(std::format(
+            R"({{"states": [{{"key": "only", "steps": [
+                {{"key": "on", "on_signal": "Test.Red", "if_running": "{}", "next": "say"}}, {},
+                {{"key": "pause", "wait": 0.5, "next": "after"}}, {}]}}]}})",
+            ifRunning, Open("say", 1, "pause"), Open("after", 2)));
+        world.Tick();
+        (void)world.Signal(gate);
+        world.Tick(3);
+        (void)world.Signal(gate);
+        world.Tick(5);
+        std::vector<double> before = world.Amounts();
+        world.Tick(5);
+        before.push_back(-1);
+        for (const double amount : world.Amounts())
+            before.push_back(amount);
+        return before;
+    };
+    EXPECT_EQ(opened("ignore"), (std::vector<double>{ 1, 2, -1, 1, 2 }));
+    EXPECT_EQ(opened("restart"), (std::vector<double>{ 1, 1, -1, 1, 1, 2 }));
+}
+
+TEST(LogicGraphRun, TakesTheFirstExitThatIsOpenAndHearsNothingFromBeforeItsState)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(R"({"states": [
+        {"key": "one", "exits": [
+            {"key": "blue", "on_event": "logic.signalled", "with": {"signal": {"tag": "Lift.Stop"}}, "to": "three"},
+            {"key": "red", "on_event": "logic.signalled", "with": {"signal": {"tag": "Test.Red"}}, "to": "two"}]},
+        {"key": "two", "exits": [{"key": "back", "on_event": "logic.signalled", "to": "one"}]},
+        {"key": "three"}]})");
+    world.Tick();
+    EXPECT_EQ(world.StateOf(gate), "one");
+    (void)world.Signal(gate, "Test.Red");
+    (void)world.Signal(gate, "Test.Red");
+    world.Tick();
+    EXPECT_EQ(world.StateOf(gate), "two");
+    world.Tick();
+    EXPECT_EQ(world.StateOf(gate), "two") << "the second came before it was in this state";
+    (void)world.Signal(gate);
+    world.Tick();
+    (void)world.Signal(gate, "Test.Red");
+    (void)world.Signal(gate, "Lift.Stop");
+    world.Tick();
+    EXPECT_EQ(world.StateOf(gate), "three") << "by the order of the exits, not of what happened";
+}
+
+TEST(LogicGraphRun, KeepsWhatTwoStatesBothHoldAndLetsTheRestGo)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(std::format(
+        R"({{"states": [
+            {{"key": "one", "holds": [{}, {}], "exits": [{{"key": "on", "on_event": "logic.signalled", "to": "two"}}]}},
+            {{"key": "two", "holds": [{}, {}], "exits": [{{"key": "done", "on_event": "logic.signalled", "end": true}}]}}]}})",
+        Lamp("same", 1), Lamp("old", 2), Lamp("new", 3), Lamp("still", 1)));
+    world.Tick();
+    EXPECT_EQ(world.Lamps.TimesTaken, 2u);
+    (void)world.Signal(gate);
+    world.Tick();
+    ASSERT_EQ(world.StateOf(gate), "two");
+    EXPECT_EQ(world.Lamps.TimesTaken, 3u) << "the lamp both hold never went out";
+    EXPECT_EQ(world.Lamps.TimesLetGo, 1u);
+    EXPECT_EQ(world.Lamps.Held.size(), 2u);
+    (void)world.Signal(gate);
+    world.Tick();
+    EXPECT_EQ(world.StateOf(gate), "ended");
+    EXPECT_TRUE(world.Lamps.Held.empty());
+    EXPECT_EQ(world.Verbs->LeasesHeld(), 0u);
+}
+
+TEST(LogicGraphRun, WhatHasOnePlacePassesFromAStateToTheNext)
+{
+    RunningLogicGraphs world;
+    world.Lamps.OnePlace = true;
+    const EntityId gate = world.Place(std::format(
+        R"({{"states": [
+            {{"key": "one", "holds": [{}], "exits": [{{"key": "on", "on_event": "logic.signalled", "to": "two"}}]}},
+            {{"key": "two", "holds": [{}]}}]}})",
+        Lamp("mine", 1), Lamp("mine_too", 2)));
+    world.Tick();
+    (void)world.Signal(gate);
+    world.Tick();
+    ASSERT_EQ(world.Lamps.Held.size(), 1u) << "the first let go before the second asked";
+    EXPECT_EQ(world.Lamps.Held.front().Amount, 2.0);
+}
+
+TEST(LogicGraphRun, WaitsForWhatItHoldsToCompleteOrFail)
+{
+    for (const auto& [stands, says] : { std::pair{ LeaseStanding::Completed, 1.0 }, std::pair{ LeaseStanding::Failed, 2.0 } })
+    {
+        RunningLogicGraphs world;
+        const EntityId gate = world.Place(OneState(
+            R"({"key": "first", "hold": "test.task", "arguments": {"target": {"port": "self"}}, "next": "gone"},
+               {"key": "gone", "wait_hold": "first", "next": "well", "failed": "badly"}, )" + Open("well", 1) + ", " + Open("badly", 2)));
+        world.Tick(5);
+        EXPECT_EQ(world.Tasks.Targets(), (std::vector<EntityId>{ gate }));
+        EXPECT_TRUE(world.Doors.Opened.empty());
+        world.Tasks.SetAll(stands);
+        world.Tick();
+        EXPECT_EQ(world.Amounts(), (std::vector<double>{ says }));
+        EXPECT_EQ(world.Tasks.Held.size(), 1u) << "it is held until the state ends all the same";
+    }
+}
+
+TEST(LogicGraphRun, AHoldThatIsRefusedGoesTheWayOfFailed)
+{
+    RunningLogicGraphs world;
+    world.Tasks.Answer = VerbAdmission::Refused;
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "hold": "test.task", "arguments": {"target": {"port": "self"}}, "next": "well", "failed": "badly"}, )"
+        + Open("well", 1) + ", " + Open("badly", 2)));
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2 }));
+    EXPECT_TRUE(std::ranges::any_of(world.DidOn(gate), [](const std::string& line) {
+        return line.starts_with("first (test.task)") && line.contains("refused");
+    }));
+}
+
+TEST(LogicGraphRun, AHoldEndsWithTheStepItIsHeldUntil)
+{
+    RunningLogicGraphs world;
+    (void)world.Place(OneState(
+        R"({"key": "first", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}, "until": "pause", "next": "pause"},
+           {"key": "pause", "wait": 0.2, "next": "after"}, {"key": "after", "wait": 9})"));
+    world.Tick(2);
+    EXPECT_EQ(world.Lamps.Held.size(), 1u);
+    world.Tick();
+    EXPECT_TRUE(world.Lamps.Held.empty());
+}
+
+TEST(LogicGraphRun, StartsEachOfAListTogetherOrInTurn)
+{
+    const std::string_view each = R"({{"key": "first", "for_each": "doors", "as": "one", "in_turn": {}, "do": "open", "next": "all"}},
+        {{"key": "open", "verb": "test.open", "arguments": {{"target": {{"result": "one"}}, "amount": 1}}, "next": "pause"}},
+        {{"key": "pause", "wait": 0.1}}, {})";
+    for (const bool inTurn : { false, true })
+    {
+        RunningLogicGraphs world;
+        const std::array doors{ world.Entities.CreateEntity(), world.Entities.CreateEntity(), world.Entities.CreateEntity() };
+        (void)world.Place(OneState(std::vformat(each, std::make_format_args(inTurn, Open("all", 9)))),
+                          { SlotGiven("doors", { doors[0], doors[1], doors[2] }) });
+        world.Tick();
+        EXPECT_EQ(world.Doors.Opened.size(), inTurn ? 1u : 3u);
+        world.Tick(inTurn ? 3 : 1);
+        ASSERT_EQ(world.Doors.Opened.size(), 4u);
+        for (std::size_t i = 0; i < doors.size(); ++i)
+            EXPECT_EQ(world.Doors.Opened[i].Target, doors[i]);
+        EXPECT_EQ(world.Doors.Opened[3].Amount, 9.0) << "once every one has ended";
+    }
+}
+
+TEST(LogicGraphRun, TheFirstToEndCancelsTheOthersAndWhatTheyHold)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "first_of": [{"do": "told", "then": "won"}, {"do": "lit", "then": "lost"}]},
+           {"key": "told", "wait_for": "logic.signalled"},
+           {"key": "lit", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}, "next": "late"},
+           {"key": "late", "wait": 1}, )" + Open("won", 1) + ", " + Open("lost", 2)));
+    world.Tick(3);
+    EXPECT_EQ(world.Lamps.Held.size(), 1u);
+    (void)world.Signal(gate);
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1 }));
+    EXPECT_TRUE(world.Lamps.Held.empty());
+    world.Tick(20);
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1 }));
+}
+
+TEST(LogicGraphRun, RunsAnotherGraphWholeWithSlotsAndSettingsOfItsOwn)
+{
+    RunningLogicGraphs world;
+    ASSERT_EQ(world.Load("asset://graphs/inner.sdata", R"({
+        "parameters": [{"key": "amount", "default": 1}], "slots": [{"key": "target"}],
+        "states": [{"key": "one", "steps": [
+            {"key": "begin", "on_enter": true, "next": "pause"}, {"key": "pause", "wait": 0.1, "next": "open"},
+            {"key": "open", "verb": "test.open", "arguments": {"target": {"slot": "target"}, "amount": {"param": "amount"}}, "next": "end"},
+            {"key": "end", "end": true}]}]})"), "");
+    const EntityId door = world.Entities.CreateEntity();
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "all_of": ["near", "far"], "next": "again"},
+           {"key": "near", "graph": {"data": "asset://graphs/inner.sdata"}, "slots": {"target": {"slot": "door"}}},
+           {"key": "far", "graph": {"data": "asset://graphs/inner.sdata"}, "slots": {"target": {"port": "self"}},
+            "parameters": [{"key": "amount", "value": 5}]},
+           {"key": "again", "wait": 0, "next": "first"})"), { SlotGiven("door", { door }) });
+    world.Tick(2);
+    ASSERT_EQ(world.Doors.Opened.size(), 2u);
+    EXPECT_EQ(world.Doors.Opened[0].Target, door);
+    EXPECT_EQ(world.Doors.Opened[1].Target, gate);
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 5 }));
+    world.Tick(3);
+    EXPECT_EQ(world.Doors.Opened.size(), 4u) << "it can be run again once it has ended";
+}
+
+TEST(LogicGraphRun, AConditionThatCannotBeToldGoesItsOwnWay)
+{
+    RunningLogicGraphs world;
+    world.Doors.Known = AuthoredQueryStatus::Unavailable;
+    (void)world.Place(OneState(
+        R"({"key": "first", "if": [{"query": "test.ready"}], "then": "yes", "else": "no", "unknown": "ask"}, )"
+        + Open("yes", 1) + ", " + Open("no", 2)
+        + R"(, {"key": "ask", "wait_until": [{"query": "test.ready"}], "next": "told"}, )" + Open("told", 3)));
+    world.Tick(4);
+    EXPECT_TRUE(world.Doors.Opened.empty());
+    world.Doors.Known = AuthoredQueryStatus::Value;
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 3 }));
+}
+
+TEST(LogicGraphRun, SeesWhatIsAwayAndTakesItsHoldOnceItComes)
+{
+    RunningLogicGraphs world;
+    const std::string held = OneState(
+        R"({"key": "first", "hold": "test.lamp", "arguments": {"target": {"slot": "door"}}, "next": "well", "failed": "badly"}, )"
+        + Open("well", 1) + ", " + Open("badly", 2));
+    (void)world.Place(held, { SlotNamed("door", { 0x77 }) });
+    world.Tick(3);
+    EXPECT_TRUE(world.Lamps.Held.empty());
+    const EntityId door = world.Named(0x77);
+    world.Tick();
+    EXPECT_EQ(world.Lamps.Targets(), (std::vector<EntityId>{ door }));
+
+    // Its zone goes, and comes back with another handle.
+    {
+        const PersistentEntityIndex::Leaving leaving(&world.Entities.GetResource<PersistentEntityIndex>());
+        world.Entities.DestroyEntity(door);
+    }
+    world.Tick();
+    EXPECT_TRUE(world.Lamps.Held.empty());
+    const EntityId back = world.Named(0x77);
+    world.Tick();
+    EXPECT_EQ(world.Lamps.Targets(), (std::vector<EntityId>{ back }));
+
+    world.Entities.DestroyEntity(back);
+    (void)world.Place(held, { SlotNamed("door", { 0x77 }) });
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 2 })) << "one that has ended is not waited for";
+}
+
+TEST(LogicGraphRun, ReportsASlotThatIsNeededAndNotGiven)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(R"({"slots": [{"key": "door"}], "states": [{"key": "one"}]})");
+    world.Tick(3);
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "slot 'door' is not given"), 1);
+    EXPECT_TRUE(world.Log.Count("slot 'door' is not given") > 0);
+    SetEntitySlots(world.Entities, gate, std::array{ SlotGiven("door", { gate, gate }) });
+    world.Tick(3);
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "slot 'door' is given more than it takes"), 1);
+}
+
+TEST(LogicGraphRun, TwoThatSignalEachOtherEndTheSameWhicheverRunsFirst)
+{
+    // Each tells the other and counts what it is told, for as long as it is told.
+    const auto play = [](std::uint64_t first, std::uint64_t second) {
+        RunningLogicGraphs world;
+        const auto tells = [](double amount) {
+            return OneState(R"({"key": "first", "signal": "Test.Red", "at": {"slot": "door"}, "next": "told"},
+                {"key": "told", "wait_for": "logic.signalled", "next": "count"}, )" + Open("count", amount, "first"));
+        };
+        (void)world.Place(tells(1), { SlotNamed("door", { second }) }, first);
+        (void)world.Place(tells(2), { SlotNamed("door", { first }) }, second);
+        std::vector<std::vector<double>> ticks;
+        for (int i = 0; i < 6; ++i)
+        {
+            world.Doors.Opened.clear();
+            world.Tick();
+            std::ranges::sort(ticks.emplace_back(world.Amounts()));
+        }
+        return ticks;
+    };
+    const auto oneFirst = play(0x10, 0x20);
+    EXPECT_EQ(oneFirst, play(0x20, 0x10));
+    EXPECT_EQ(oneFirst[1], (std::vector<double>{ 1, 2 })) << "each hears the other in the tick after";
+}
+
+TEST(LogicGraphRun, TheSameHappeningsInTwoWorldsLeadToTheSame)
+{
+    const auto play = [] {
+        RunningLogicGraphs world;
+        std::vector<EntityId> gates;
+        for (std::uint64_t i = 0; i < 6; ++i)
+            gates.push_back(world.Place(OneState(
+                R"({"key": "first", "wait": {"between": [0.1, 0.9]}, "next": "which"},
+                   {"key": "which", "choose": "shuffled", "options": [{"do": "a"}, {"do": "b"}, {"do": "first"}]}, )"
+                + Open("a", 1, "first") + ", " + Open("b", 2, "first")), {}, 0x90 - i));
+        std::vector<Lines> did;
+        world.Tick(60);
+        for (const EntityId gate : gates)
+            did.push_back(world.DidOn(gate));
+        return did;
+    };
+    const std::vector<Lines> once = play();
+    EXPECT_EQ(once, play());
+    EXPECT_NE(once[0], once[1]) << "each draws from its own seed";
+}
+
+TEST(LogicGraphSystem, GraphsWhoseTurnDoesNotComeRunFirstNextTickWithTheirEventsKept)
+{
+    RunningLogicGraphs world;
+    const std::string counts = OneState(
+        R"({"key": "first", "wait_for": "logic.signalled", "next": "count"}, )" + Open("count", 1, "first"));
+    std::vector<EntityId> gates;
+    for (std::uint64_t i = 1; i <= 3; ++i)
+        gates.push_back(world.Place(counts, {}, i));
+    world.Tick();
+    world.System->SetStepBudget(1);
+    for (const EntityId gate : gates)
+        EXPECT_EQ(world.Signal(gate), 1u);
+    const auto opened = [&] {
+        std::vector<EntityId> targets;
+        for (const TestOpened& door : world.Doors.Opened)
+            targets.push_back(door.Target);
+        return targets;
+    };
+    world.Tick();
+    EXPECT_EQ(opened(), (std::vector<EntityId>{ gates[0] }));
+    EXPECT_EQ(world.System->Counters().PutOff, 2u);
+    EXPECT_TRUE(world.Log.Count("logic.graphs.step_budget") > 0);
+    world.Tick();
+    EXPECT_EQ(opened(), (std::vector<EntityId>{ gates[0], gates[1] })) << "those that waited go before the first";
+    world.Tick();
+    EXPECT_EQ(opened(), gates);
+    world.System->SetStepBudget(LogicGraphSystem::kStepBudget);
+    world.Tick(2);
+    EXPECT_TRUE(world.Log.Count("every graph has its turn again; 3 turns were put off") > 0);
+}
+
+TEST(LogicGraphSystem, RefusesAnEventItHasNoRoomForAndTellsWhoeverAnnouncedIt)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "wait_for": "logic.signalled", "next": "count"}, )" + Open("count", 1, "first")));
+    world.Tick();
+    world.System->SetEventCapacity(2);
+    EXPECT_EQ(world.Signal(gate) + world.Signal(gate), 2u);
+    const AuthoredEventReceipt full = world.Events->Announce(gate, LogicSignalled{ .Signal = world.Tags.FindTag("Test.Red") });
+    EXPECT_EQ(full.Admitted, 0u);
+    EXPECT_EQ(full.NoRoom, 1u);
+    world.Tick();
+    EXPECT_EQ(world.Doors.Opened.size(), 2u);
+    EXPECT_EQ(world.System->Counters().EventsRefused, 1u);
+    EXPECT_EQ(world.Signal(gate), 1u) << "there is room again";
+}
+
+TEST(LogicGraphSystem, OneThatSleepsKeepsItsHoldsAndDoesNotRunItsWaitsDown)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}, "next": "pause"},
+           {"key": "pause", "wait": 0.3, "next": "then"}, )" + Open("then", 1)));
+    world.Tick(2);
+    const StoragePartitionSet awake = std::exchange(world.Awake, {});
+    world.Tick(20);
+    EXPECT_EQ(world.Lamps.Held.size(), 1u);
+    EXPECT_EQ(world.StateOf(gate), "only");
+    world.Awake = awake;
+    world.Tick();
+    EXPECT_TRUE(world.Doors.Opened.empty());
+    world.Tick();
+    EXPECT_EQ(world.Doors.Opened.size(), 1u);
+}
+
+TEST(LogicGraphSystem, LetsGoWhenItIsTakenOffAndWhereItIsNotTheAuthority)
+{
+    RunningLogicGraphs world;
+    const std::string lit = std::format(R"({{"states": [{{"key": "one", "holds": [{}]}}]}})", Lamp("lamp", 1));
+    const EntityId gate = world.Place(lit);
+    const EntityId other = world.Place(lit);
+    world.Tick();
+    EXPECT_EQ(world.Lamps.Held.size(), 2u);
+    world.Entities.RemoveComponent<LogicGraph>(gate);
+    world.Tick();
+    EXPECT_EQ(world.Lamps.Targets(), (std::vector<EntityId>{ other }));
+    EXPECT_EQ(world.System->RunOf(gate), nullptr);
+
+    world.Entities.SetResource(SimulationAuthority{ .Authoritative = false });
+    world.Tick();
+    EXPECT_TRUE(world.Lamps.Held.empty());
+    EXPECT_EQ(world.Signal(other), 0u);
+    world.Entities.SetResource(SimulationAuthority{ .Authoritative = true });
+    world.Tick();
+    EXPECT_EQ(world.Lamps.Targets(), (std::vector<EntityId>{ other }));
+}
+
+TEST(LogicGraphSystem, TwoPlacementsOfOneGraphHaveTheirOwnSettings)
+{
+    RunningLogicGraphs world;
+    ASSERT_EQ(world.Load("asset://graphs/shared.sdata", R"({"parameters": [{"key": "amount", "default": 1}],
+        "states": [{"key": "one", "steps": [{"key": "begin", "on_enter": true, "next": "open"},
+            {"key": "open", "verb": "test.open", "arguments": {"target": {"port": "self"}, "amount": {"param": "amount"}}}]}]})"),
+              "");
+    AuthoredParameterValue seven;
+    seven.Key = "amount";
+    seven.Value = 7.0;
+    (void)world.PlaceLoaded("asset://graphs/shared.sdata", {}, 1);
+    (void)world.PlaceLoaded("asset://graphs/shared.sdata", {}, 2, { &seven, 1 });
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 7 }));
+}
+
+TEST(LogicGraphSystem, AnEditedGraphGoesOnWhereItWasOrStartsAgainWhenItsWiresChanged)
+{
+    RunningLogicGraphs world;
+    const auto graph = [](double amount, std::string_view more = {}) {
+        return OneState(R"({"key": "first", "wait_for": "logic.signalled", "next": "say"}, )" + Open("say", amount, "first")
+                        + std::string(more));
+    };
+    ASSERT_EQ(world.Load("asset://graphs/edited.sdata", graph(1)), "");
+    const EntityId gate = world.PlaceLoaded("asset://graphs/edited.sdata");
+    world.Tick();
+    ASSERT_EQ(world.Load("asset://graphs/edited.sdata", graph(2)), "");
+    (void)world.Signal(gate);
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2 })) << "with what it says now, and nothing missed";
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 1);
+
+    ASSERT_EQ(world.Load("asset://graphs/edited.sdata",
+                         graph(3, R"(, {"key": "also", "on_signal": "Lift.Stop"})")), "");
+    world.Tick();
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 2);
+    EXPECT_TRUE(world.Log.Count("starts again") > 0);
+}
+
+TEST(LogicGraphSystem, SaysWhoWouldAnswerAnEventNow)
+{
+    RunningLogicGraphs world;
+    const EntityId button = world.Named(0x31);
+    const EntityId wall = world.Named(0x32);
+    const EntityId gate = world.Place(R"({"slots": [{"key": "button"}], "states": [
+        {"key": "shut", "exits": [
+            {"key": "pressed", "on_event": "logic.signalled", "at": {"slot": "button"}, "when": [{"query": "test.ready"}], "to": "open"},
+            {"key": "alarm", "on_event": "counter.changed", "anywhere": true, "to": "open"}]},
+        {"key": "open"}]})", { SlotNamed("button", { 0x31 }) });
+    world.Tick();
+    const auto answer = [&](EntityId at) {
+        return world.Events->Availability(at, LogicSignalled{ .Signal = world.Tags.FindTag("Test.Red") }).Readiness;
+    };
+    EXPECT_EQ(answer(button), AuthoredEventReadiness::Available);
+    EXPECT_EQ(answer(wall), AuthoredEventReadiness::Unanswered);
+    EXPECT_EQ(answer(gate), AuthoredEventReadiness::Unanswered) << "it listens at the button, not at itself";
+    EXPECT_EQ(world.Events->Availability(wall, CounterChanged{}).Readiness, AuthoredEventReadiness::Unanswered)
+        << "whoever listens anywhere says nothing of this place";
+    world.Doors.Ready = false;
+    EXPECT_EQ(answer(button), AuthoredEventReadiness::Blocked);
+    world.Doors.Ready = true;
+    EXPECT_EQ(world.Signal(button), 1u);
+    world.Tick();
+    ASSERT_EQ(world.StateOf(gate), "open");
+    EXPECT_EQ(answer(button), AuthoredEventReadiness::Blocked) << "another state of it would";
+    EXPECT_EQ(world.Events->OccurrencesHeld(), 0u);
+}
+
+TEST(LogicGraphSystem, SaysWhatEachIsWaitingFor)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    const EntityId gate = world.Place(R"({"slots": [{"key": "door"}], "states": [{"key": "shut",
+        "exits": [{"key": "ready", "when": [{"query": "test.ready"}], "end": true}],
+        "holds": [{"key": "lamp", "hold": "test.lamp", "arguments": {"target": {"slot": "door"}}}],
+        "steps": [{"key": "begin", "on_enter": true, "next": "pause"}, {"key": "pause", "wait": 2}]}]})",
+                                      { SlotNamed("door", { 0x99 }) });
+    (void)world.Place(OneState(R"({"key": "first", "wait": 1})"));
+    world.Tick(6);
+    const std::vector<std::string> lines = world.System->DescribeWaiting(gate);
+    ASSERT_EQ(lines.size(), 5u);
+    EXPECT_EQ(lines[1], "  is in state shut");
+    EXPECT_EQ(lines[2], "  leaves shut by 'ready' when condition 1: no;");
+    EXPECT_EQ(lines[3], "  pause waits 1.50 s more");
+    EXPECT_EQ(lines[4], "  lamp (test.lamp) waits for what it is on to be here");
+    EXPECT_GT(world.System->DescribeWaiting().size(), lines.size());
+}
+
+TEST(LogicGraphSystem, ASteadyTickAllocatesNothing)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    for (int i = 0; i < 8; ++i)
+        (void)world.Place(std::format(
+            R"({{"variables": [{{"key": "n", "type": "number", "starts": 1}}], "states": [{{"key": "one", "holds": [{}],
+                "exits": [{{"key": "ready", "when": [{{"query": "test.ready"}}], "end": true}}],
+                "steps": [{{"key": "begin", "on_enter": true, "next": "pause"}}, {{"key": "pause", "wait": 0.2, "next": "set"}},
+                    {{"key": "set", "set": "n", "to": 2, "next": "pause"}},
+                    {{"key": "told", "on_signal": "Test.Red", "next": "wait"}}, {{"key": "wait", "wait": 1}}]}}]}})",
+            Lamp("lamp", 1)));
+    world.Tick(50);
+    const std::size_t before = AllocationCount();
+    world.Tick(50);
+    EXPECT_EQ(AllocationCount() - before, 0u);
+}

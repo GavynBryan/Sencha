@@ -144,6 +144,9 @@ private:
                 const std::vector<std::uint16_t>& ops);
     bool RunOp(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                std::uint16_t index);
+    // Where it was given.
+    Vec3d GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, const AuthoredReadContext& reading,
+                  std::uint16_t index);
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
     bool GoesOnAfter(const AbilityActor& actor, std::size_t slot, VerbAnswer answer, AbilityEndReason refused,

@@ -521,6 +521,28 @@ VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot,
                                   AbilityLeaseKeys(actor.Entity, record).Owner(index), source);
 }
 
+Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                           const AuthoredReadContext& reading, std::uint16_t index)
+{
+    CuePlace place;
+    if (op.At && Evaluator.Read(*op.At, reading, Scratch))
+        place = PlaceOf(Scratch);
+    AbilityRecord& running = actor.Record(slot);
+    if (op.Pulsed)
+    {
+        running.LastPoint = place.Point;
+        running.LastNormal = place.Normal;
+        running.LastTarget = place.Target;
+    }
+    else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
+                                             : Entities.TryGet<AbilityCueLog>(actor.Entity))
+        (void)AppendAbilityCue(*log, { .Cue = op.Cue, .Activation = running.Identity, .Op = index,
+                                       .Tick = Now.TickIndex, .Point = place.Point, .Normal = place.Normal,
+                                       .Target = place.Target,
+                                       .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, place.Target) });
+    return place.Point;
+}
+
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                           std::uint16_t index)
 {
@@ -572,30 +594,11 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
         End(actor, slot, AbilityEndReason::CommitFailed, index);
         return false;
     case AbilityOpKind::Cue:
-    {
         traced.Event = AbilityTraceEvent::Cue;
         traced.Cue = op.Cue;
-        CuePlace place;
-        if (op.At && Evaluator.Read(*op.At, reading, Scratch))
-            place = PlaceOf(Scratch);
-        traced.At = place.Point;
-        AbilityRecord& running = actor.Record(slot);
-        if (op.Pulsed)
-        {
-            running.LastPoint = place.Point;
-            running.LastNormal = place.Normal;
-            running.LastTarget = place.Target;
-        }
-        else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
-                                                 : Entities.TryGet<AbilityCueLog>(actor.Entity))
-            (void)AppendAbilityCue(*log, { .Cue = op.Cue, .Activation = running.Identity, .Op = index,
-                                           .Tick = Now.TickIndex, .Point = place.Point, .Normal = place.Normal,
-                                           .Target = place.Target,
-                                           .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index,
-                                                                     place.Target) });
+        traced.At = GiveCue(actor, slot, op, reading, index);
         Trace(traced);
         return true;
-    }
     }
     return true;
 }

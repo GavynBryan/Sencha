@@ -479,15 +479,16 @@ and conditions mean what they mean for any binding.
 
 ### Availability
 
-`ResponsesSystem::Availability(subject, occurrence)` asks whether a subject's
-responses would answer an event now, without announcing it: nothing is
-queued, counted or changed, and it evaluates with its own runner and ports, so
-it is safe from inside a running response. The bindings that listen to the
+`AuthoredEventDispatcher::Availability(subject, event)` asks whether anything
+would answer an event at a subject now, without announcing it: responses, and a
+logic graph that waits for it (`docs/gameplay/logic-graphs.md`). Nothing is
+queued, counted or changed, and responses evaluate it with a runner and ports of
+their own, so it is safe from inside a running response. The bindings that listen to the
 subject by name, or have it in the slot they listen to, are its responses too; those that listen anywhere are not, or an
 alarm that hears every use would make every wall usable. `FindUseCandidate`
 (`logic/InteractUse.h`) is the verb's own lookup with that answer attached: what
 a press would reach for, for a prompt to name. The answer has three levels --
-`Unanswered` (no binding answers: not a candidate), `Blocked`, `Available` --
+`Unanswered` (nothing answers: not a candidate), `Blocked`, `Available` --
 and says whether runtime state was part of it:
 
 | | Disabled, consumed, cooldown | Conditions | `Available` means |

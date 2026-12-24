@@ -16,6 +16,7 @@
 #include <app/EngineVocabularyBindings.h>
 #include <app/GameContexts.h>
 #include <assets/data/DataAssetCache.h>
+#include <assets/data/DataAssetTypeRegistry.h>
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/AuthoredValueTraits.h>
@@ -38,6 +39,9 @@
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/graph/LogicGraph.h>
+#include <logic/graph/LogicGraphDesc.h>
+#include <logic/graph/LogicGraphSystem.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
@@ -142,6 +146,8 @@ struct UseHarness
 {
     EngineConfig Config;
     RuntimeFrameLoop Loop;
+    DataAssetTypeRegistry DataTypes;
+    DataSchemaRegistry DataSchemas;
     DataAssetCache DataAssets;
     ConsoleService Console;
     LoggingProvider Logging;
@@ -213,6 +219,14 @@ struct UseHarness
                                           .Queries = Queries.get(),
                                           .DataAssets = &DataAssets },
                                         Console.Registry(), Logging);
+        RegisterLogicGraphData(DataTypes, DataSchemas);
+        (void)RegisterLogicGraphSystem(Schedule, world,
+                                       { .Clock = Loop.GetSimulationClock(),
+                                         .Verbs = *Verbs,
+                                         .Events = *Events,
+                                         .Queries = Queries.get(),
+                                         .DataAssets = &DataAssets },
+                                       Console.Registry(), Logging);
         Carry = &Schedule.Register<BodyCarrySystem>(
             BodyCarrySystem::Services{ .Physics = &Physics(), .Events = Events.get() });
         Schedule.After<PhysicsStepSystem, BodyCarrySystem>();
@@ -306,6 +320,20 @@ struct UseHarness
         const std::optional<JsonValue> parsed = JsonParse(bindings);
         EXPECT_TRUE(parsed && SetResponseBindings(world, usable, *parsed)) << bindings;
         return usable;
+    }
+
+    // A wall that runs `graph`.
+    EntityId GraphOn(Vec3d at, std::string_view graph)
+    {
+        const EntityId entity = Wall(at, Vec3d(0.2f, 0.2f, 0.2f));
+        const std::optional<JsonValue> data = JsonParse(graph);
+        EXPECT_TRUE(data.has_value()) << graph;
+        DataAssetCompileResult read = DataTypes.Find(kLogicGraphType)->Compile(*data);
+        EXPECT_NE(read.Value, nullptr) << read.Error;
+        const DataAssetHandle asset =
+            DataAssets.Register("asset://graphs/used.sdata", std::string(kLogicGraphType), read.Value);
+        Entities().AddComponent<LogicGraph>(entity, LogicGraph{ .Graph = asset });
+        return entity;
     }
 
     EntityId Wall(Vec3d at, Vec3d halfExtents)
