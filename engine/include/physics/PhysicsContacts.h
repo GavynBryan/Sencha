@@ -37,7 +37,7 @@ struct ContactEvent
     BodyContact Contact;
     ContactTransition Transition = ContactTransition::Began;
     // Newton seconds along the normal, estimated before the solver runs as if nothing
-    // else touched either body. Not what the solver applied.
+    // else touched either body. Through a link it is what the solver applied.
     float EstimatedImpulse = 0.0f;
 };
 

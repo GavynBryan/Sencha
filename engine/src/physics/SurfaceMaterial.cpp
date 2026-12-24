@@ -77,10 +77,11 @@ BodySurface SurfaceAt(const JPH::Body& body, const JPH::SubShapeID& part)
 
 BodySurface SurfaceAt(const PhysicsWorldImpl& world, const JPH::Body& body, const JPH::SubShapeID& part)
 {
-    BodySurface surface = SurfaceAt(body, part);
+    const PhysicsBodyId real = world.Images.RealBody(FromJph(body.GetID()));
+    BodySurface surface = SurfaceAt(*BodyOf(world, real), part);
     if (surface.Kind.IsValid())
         return surface;
-    if (const auto ofBody = world.SurfaceKinds.find(body.GetID().GetIndexAndSequenceNumber());
+    if (const auto ofBody = world.SurfaceKinds.find(real.Value);
         ofBody != world.SurfaceKinds.end())
         surface.Kind = ofBody->second;
     return surface;

@@ -1188,6 +1188,16 @@ judges each sweep:
   for good, so this is for a doorway with nothing in it, and for a far zone that is not
   there yet.
 
+The part of a body that is through an opening is solid to the bodies that move there. A crate stands on one that pokes up
+through a floor, a lift lowers a stack through one, and what is thrown at an opening strikes what waits behind it. The
+physics step holds the two real bodies apart through the link's mapping, in one contact that both
+feel in the same step (`docs/physics/rigid-bodies.md`, "Contacts through a link"). `KeyedAperture::Exit` tells the step where
+each watched aperture leads.
+
+It is solid to characters too, who are stopped by it, stand on it and push it, and rays, sweeps and overlaps strike it
+where it is drawn. They meet an image of the body there, which the step keeps (`docs/physics/rigid-bodies.md`, "Images
+through a link"). What is behind either wall is not there for them: they pass it.
+
 Nothing about a body in an opening is saved or sent. One loaded halfway through an
 opening finds it again from where it stands.
 
@@ -1210,12 +1220,11 @@ What does not cross yet:
 - A body that a joint, a driven pose to a place in the world or a parent holds meets the
   aperture as a wall. So does a car that tows. One that is picked up while it stands in an opening is put in
   front.
-- Between the near side and the far side of one opening, moving things do not meet: a
-  crate halfway through passes through what moves on the far side until it has crossed, and
-  may come out overlapping it.
+- A few contacts between bodies are not made: a body with itself, two that stick out of the far ends of two links, and a
+  vehicle's wheels (`docs/deferred.md`, "Contacts a link does not make").
 
 `world.links.traversal` prints how many bodies stand in an opening, crossed, were put in
-front and were held, by reason (`BodyCrossingStats`).
+front and were held, by reason (`BodyCrossingStats`), and how many contacts there are through links.
 
 With no link resolved nothing is looked for. Otherwise each step costs one box query of the
 broad phase for each watched aperture, and for each dynamic body it finds the choice a
@@ -1229,6 +1238,9 @@ character's sweep makes. Optimized, with one link and crates in front of its ope
 
 That is under 1.5 microseconds a crate, asleep or not, as a body asleep in an opening is
 still looked at. `docs/physics/benchmarks/body-crossing.json` is one run;
+What the crates touch through the link is on top of that, about 2.5 microseconds a pair
+(`docs/physics/rigid-bodies.md`, "Contacts through a link"), and a quarter of one for the image of each that reaches
+through ("Images through a link" there).
 `SENCHA_BODY_CROSSING_BENCH_OUT` names the file `physics_tests
 --gtest_filter=BodyCrossingBench.Generate` writes.
 

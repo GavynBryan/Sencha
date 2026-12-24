@@ -4161,6 +4161,21 @@ relocations what is drawn of its body needs righting.
 
 ## v232
 
+**Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
+fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
+`BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
+link is the impulse the solver applied. No save, scene, wire or cooked format changes.
+
+## v233
+
+**Characters and queries meet the half of a body that is through a link.** `PhysicsWorld` gains `BodyCameThrough`,
+which `BodiesAtApertures::CameOutOf` calls, and `LinkImageCount`; what `SetBodiesInOpenings` is told now stands until it
+is told again. `RaycastHit` gains `SticksOutOf`, which `CarryReachOf` reads, and changes size. A character is stopped
+by that half, stands on it and pushes it, a query strikes it, and a query passes the half behind the near wall, which
+it struck before. No save, scene, wire or cooked format changes.
+
+## v234
+
 **A game mounts a content root by reading one file.** `.cooked/manifest.sidx` lists every asset of the root, and the cook
 writes it (`docs/assets/architecture.md`, "The content manifest"). `MountContentRoot(root, assets)` is called as before, returns
 a `ContentMountResult`, and mounts nothing from a root that has no manifest: a test that mounts files nobody cooked calls
