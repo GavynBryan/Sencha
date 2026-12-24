@@ -4248,3 +4248,12 @@ wire or cooked format changes.
 **Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
 `LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
 did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
+
+## v240
+
+**How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
+times the last tactic with each of its `tags`, and rules read it with the new query `decision.seconds_since_tactic {tag}`. A
+game that kept a timer of its own for a rest between attacks can drop it. A relocated agent keeps its clocks.
+
+`line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
+air. No save, wire, scene or cooked format changes.
