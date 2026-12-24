@@ -91,12 +91,13 @@ strength").
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
 entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
-one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
-since a turn about up needs a zero and a direction has none on the ceiling
+one, owed by `CharacterMovement`. A projectile is given one when its up is not the World's; nothing else is. A direction
+alone would not do, since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
-(`docs/gameplay/movement.md`, "Standing along one's own up"). Rigid bodies, projectiles and particles are
+(`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
+(`docs/gameplay/projectiles.md`, "Which way it falls"). Rigid bodies and particles are
 still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
@@ -108,9 +109,12 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   back on the floor may carry a turn about it.
 - **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
-  included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
-  prediction's correction, on another tick; and loading, which stores what a scene or a save says as
-  `SetGravityFrame` would and fails on a rotation it would refuse.
+  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches;
+  replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
+  a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), and what a
+  link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
+  falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
 - **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
   `FrameToWorld` takes a direction or a rotation out of them and `WorldToFrame` puts one in. `TurnInFrame` says how
   a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
@@ -141,7 +145,7 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
   draws a line up from each entity whose gravity is not the World's.
 
-It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
+It is 16 bytes on whatever has one. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
 
 ### A frame's rounding

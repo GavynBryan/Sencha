@@ -2242,19 +2242,21 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
-## What a crossing makes of a stance, chosen twice
+## A muzzle on the other side of an opening from its owner
 
-- **What:** which way somebody stands and faces past a link is chosen by the link's `Gravity` in the engine, inside a
-  relocation of a live entity, and again in Kyusu, which has no entity. Both call the same functions for each choice,
-  and `LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough` fails when they part.
-- **Where:** `UpPast`, `ArrivalThrough` and `RelocationKeepingUp` (`engine/src/movement/LinkTraversal.cpp`);
-  `PastTheLink` (`editor/level_editor/src/document/LinkArrival.cpp`). One public function over a frame and a yaw would
-  serve both, and a new public header changes the module fingerprint. The name of the rule that warns of a link that
-  tilts, `kArrivesTilted` (`document/LinkCook.h`), sits in the editor and not with the others in `LinkRule`
-  (`zone/WorldLinkValidation.h`) for the same reason, and moves with it.
-- **Trigger:** the next change to the module ABI that touches link traversal, or a third behaviour in `LinkGravity`.
-  The next stage, 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), meets it: do this there.
-- **Consumer:** Kyusu's figure of who arrives.
+- **What:** a character goes through a link when the middle of their body does, and their eye or the end of what they hold
+  may be up to about a metre ahead of it or behind. A shot fired in those ticks starts behind the plane of the opening, on
+  its owner's side of the link. Its gravity is right there, but it is not taken through, and it meets what is behind the
+  opening. Where the opening is set flat on a wall with an inside, as a box or a hull has, it strikes that wall at the
+  muzzle. A zone's cooked collision is a mesh, which has none: a shot with a radius flies on out of the wall, and one
+  without strikes the first face it comes to, from within.
+- **What a player sees:** going in, a shot in the tick or two before they are through goes nowhere, or on behind the wall
+  and not out of the other end. Coming out, a shot with a radius flies as it should from a cooked wall, and one without
+  is lost at the opening. A slow walk with a long weapon does it for longer.
+- **Where:** `ProjectileSystem::Launch` (`engine/src/projectile/ProjectileSystem.cpp`), which takes the origin as given.
+  `ContinueThroughLinks` from the middle of the owner to the muzzle would find the opening, for a shot and for a trace alike.
+- **Trigger:** a weapon whose muzzle stands well ahead of its owner's middle, or a player who sees a shot lost so.
+- **Consumer:** weapons fired while going through a link.
 
 ## A thin shelf just in front of a tilted exit
 
@@ -3245,12 +3247,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
-  floor, and a seat it leaves puts it out upright. What it carries is held upright to
-  the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
+- **What:** the loose objects a character on a wall drops, throws or carries, and the particles it gives off, fall to
+  the World's floor, and a seat it leaves puts it out upright. Its shots fall its own way. What it carries is held
+  upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
+- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
