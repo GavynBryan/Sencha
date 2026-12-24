@@ -1,8 +1,8 @@
 #pragma once
 
+#include <math/LargestAxis.h>
 #include <math/Vec.h>
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -16,5 +16,5 @@
 // The same on the farthest axis of any position within `reach` metres of `position`.
 [[nodiscard]] inline float PositionSpacing(const Vec3d& position, float reach = 0.0f)
 {
-    return StoredNumberSpacing(std::max({ std::abs(position.X), std::abs(position.Y), std::abs(position.Z) }) + reach);
+    return StoredNumberSpacing(LargestAxis(position) + reach);
 }

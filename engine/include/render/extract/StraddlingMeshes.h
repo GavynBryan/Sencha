@@ -19,9 +19,8 @@
 #include <vector>
 
 class RecentLinkExits;
-class SkinnedMeshCache;
-class StaticMeshCache;
 class World;
+struct RenderExtractCaches;
 struct ResolvedLink;
 
 // One mesh reaching through an opening it stands in front of, drawn as two halves:
@@ -55,7 +54,7 @@ public:
     // `active` is ActiveLinksOf(world) and `visible` the frame's visibility
     // partitions. With no active link it clears the table and returns.
     void Build(const World& world, std::span<const ResolvedLink> active, const StoragePartitionSet& visible,
-               const StaticMeshCache& meshes, const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha);
+               const RenderExtractCaches& caches, double interpolationAlpha);
 
     [[nodiscard]] std::span<const StraddlingMesh> Entries() const { return Entries_; }
     [[nodiscard]] bool Empty() const { return Entries_.empty(); }
@@ -88,8 +87,7 @@ private:
     // `at` is where the point it crosses by is drawn.
     void ConsiderRoot(EntityId root, const Vec3d& at, const RecentLinkExits* exits);
     void CollectGroups(const World& world);
-    void ClassifyMeshes(const World& world, const StaticMeshCache& meshes, const SkinnedMeshCache* skinnedMeshes,
-                        double interpolationAlpha);
+    void ClassifyMeshes(const World& world, const RenderExtractCaches& caches, double interpolationAlpha);
 
     std::vector<StraddlingMesh> Entries_;
     bool LinksActive_ = false;

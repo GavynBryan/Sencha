@@ -48,9 +48,9 @@ namespace
             Slot->Shape(2, 2, true);
             Slot->LayerPose(0)[0].Position = Vec3d(2.0f, 0.0f, 0.0f);
             Slot->LayerPose(1)[1].Position = Vec3d(5.0f, 0.0f, 0.0f);
-            Slot->Current[0].Position = Vec3d(2.0f, 0.0f, 0.0f);
-            Slot->Current[1].Position = Vec3d(5.0f, 0.0f, 0.0f);
-            Slot->HasCurrent = true;
+            Slot->Simulated.Current[0].Position = Vec3d(2.0f, 0.0f, 0.0f);
+            Slot->Simulated.Current[1].Position = Vec3d(5.0f, 0.0f, 0.0f);
+            Slot->Simulated.HasCurrent = true;
             for (AnimLayerPose& layer : Slot->LayerStates)
                 layer.Playing.Content = 0;
         }
@@ -69,7 +69,7 @@ TEST(AnimationLayerDisplay, WithEveryLayerShownItIsThePosePassesOwnPose)
 {
     DisplayFixture fx;
     // Mark the composed pose so it can be told apart from a recomposition.
-    fx.Slot->Current[0].Position.Y = 7.0f;
+    fx.Slot->Simulated.Current[0].Position.Y = 7.0f;
     const std::vector<Transform3f> pose = fx.Shown({});
     ASSERT_EQ(pose.size(), 2u);
     EXPECT_FLOAT_EQ(pose[0].Position.Y, 7.0f);
@@ -96,6 +96,6 @@ TEST(AnimationLayerDisplay, MuteAndSoloRecomposeWithoutTouchingThePass)
     EXPECT_FLOAT_EQ(pose[1].Position.X, 0.0f);
 
     // What the pass keeps is unchanged.
-    EXPECT_FLOAT_EQ(fx.Slot->Current[1].Position.X, 5.0f);
+    EXPECT_FLOAT_EQ(fx.Slot->Simulated.Current[1].Position.X, 5.0f);
     EXPECT_FLOAT_EQ(fx.Slot->LayerPose(1)[1].Position.X, 5.0f);
 }

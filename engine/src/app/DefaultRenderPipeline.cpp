@@ -399,6 +399,7 @@ void DefaultRenderPipeline::UpdateDecalMarks(World& world, double seconds, CpuSc
                         .Materials = *Materials,
                         .MaterialSets = *MaterialSets,
                         .SkinnedMeshes = SkinnedMeshes,
+                        .Skeletons = Skeletons,
                         .Straddling = Straddling.Entries() },
                       seconds, Frames->GetRetirement());
         MarkBuffers.EnsureSlots(marks->SlotCount());
@@ -587,7 +588,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::Extraction);
-        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, *Meshes, SkinnedMeshes, ctx.Presentation.Alpha);
+        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, ExtractCachesFor(world), ctx.Presentation.Alpha);
     }
     UpdateDecalMarks(world, ctx.Presentation.SimulationSeconds, scopes);
     {

@@ -25,13 +25,13 @@ std::string BlendingNow(const AnimationPreviewSession& session, const AnimPosePo
     std::string text = session.TagName(layer.Playing.Behavior);
     if (layer.Fading)
     {
-        const float elapsed = static_cast<float>(static_cast<double>(slot.Tick - layer.FadeStartTick) * dt);
+        const float elapsed = static_cast<float>(static_cast<double>(slot.Simulated.Tick - layer.FadeStartTick) * dt);
         text += std::format(", crossfading from {} {:.0f} / {:.0f} ms", session.TagName(layer.FadingOut.Behavior),
                             elapsed * 1000.0f, std::max(layer.FadeInSeconds, layer.FadeOutSeconds) * 1000.0f);
     }
     if (layer.Offsetting)
     {
-        const float elapsed = static_cast<float>(static_cast<double>(slot.Tick - layer.OffsetStartTick) * dt);
+        const float elapsed = static_cast<float>(static_cast<double>(slot.Simulated.Tick - layer.OffsetStartTick) * dt);
         const float remaining = AnimOffsetRemaining(
             std::span<const AnimJointOffset>(slot.Offsets).subspan(l * slot.Joints, slot.Joints), elapsed);
         text += std::format(", inertializing {:.0f} / {:.0f} ms, {:.3f} left", elapsed * 1000.0f,

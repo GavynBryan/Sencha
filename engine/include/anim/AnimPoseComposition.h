@@ -20,7 +20,10 @@ struct AnimPoseLayer
     std::span<const std::uint8_t> Mask;
 };
 
-// One local transform per joint: bind, then each layer in order. O(layers x joints).
+// Each layer in order over `pose`, one local transform per joint. O(layers x joints).
+void AddAnimPoseLayers(std::span<const AnimPoseLayer> layers, std::span<Transform3f> pose);
+
+// The bind pose with `layers` over it.
 void ComposeAnimPose(const SkeletonData& skeleton, std::span<const AnimPoseLayer> layers,
                      std::vector<Transform3f>& out);
 

@@ -62,3 +62,18 @@ TEST(LineShapes, ACapsuleWithNoHeightIsASphereAndNoLineIsDrawnTwice)
         }
     }
 }
+
+TEST(LineShapes, ABoxsEdgesEndExactlyOnItsCorners)
+{
+    const Aabb3d box = Aabb3d::FromMinMax(Vec3d(-0.1f, 0.3f, 7.7f), Vec3d(1.3f, 1000.1f, 7.9f));
+    std::vector<EditorLineSegment> edges;
+    AppendBoxEdges(edges, box, Vec4{}, 1.0f);
+    ASSERT_EQ(edges.size(), 12u);
+    for (const EditorLineSegment& edge : edges)
+        for (const Vec3d& end : { edge.A, edge.B })
+        {
+            EXPECT_TRUE(end.X == box.Min.X || end.X == box.Max.X);
+            EXPECT_TRUE(end.Y == box.Min.Y || end.Y == box.Max.Y);
+            EXPECT_TRUE(end.Z == box.Min.Z || end.Z == box.Max.Z);
+        }
+}

@@ -4,8 +4,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 ## 1. Frame phases
 
-- `Simulate` (FixedLogic lane): five systems in order, from `AnimRigCompositionSystem` (`engine/src/anim/AnimationRegistration.cpp:217`) to `AnimEventSystem` (`engine/src/anim/AnimationRegistration.cpp:221`).
-- `Simulate` (PostFixed lane): `AnimPoseSystem` (`engine/src/anim/AnimationRegistration.cpp:239`) samples poses only when the host presents.
+- `Simulate` (FixedLogic lane): five systems in order, from `AnimRigCompositionSystem` (`engine/src/anim/AnimationRegistration.cpp:218`) to `AnimEventSystem` (`engine/src/anim/AnimationRegistration.cpp:222`).
+- `Simulate` (PostFixed lane): `AnimPoseSystem` (`engine/src/anim/AnimationRegistration.cpp:239`) makes the pose the simulation reads; `AnimPresentationPoseSystem` (`engine/src/anim/AnimationRegistration.cpp:242`) adds presentation layers to a copy where the host draws.
 - `RegisterAnimationSystems` (`engine/src/app/Engine.cpp:1443`) is the engine's call site.
 
 ## 2. Inputs
@@ -34,6 +34,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A cosmetic event cannot bind a gameplay verb: `AnimEventBinding.ACosmeticEventCannotBindAGameplayVerb` (`test/runtime/AnimEventTests.cpp`).
 - A client never originates gameplay events: `AnimReplication.AClientNeverOriginatesGameplayEvents` (`test/runtime/AnimReplicationTests.cpp`).
 - A correction is absorbed without rewinding history: `AnimReplication.ACorrectionIsAbsorbedWithoutRewindingHistory` (`test/runtime/AnimReplicationTests.cpp`).
+- The simulated pose is the same with a window and without: `AnimSimulatedPose.IsTheSameWithAWindowAndWithoutForAnyWorkerCount` (`test/runtime/AnimSimulatedPoseTests.cpp`).
 - A pose slot belongs only to the entity it was assigned to: `AnimPose.APoseSlotIsOnlyTheEntitysItWasAssignedTo` (`test/runtime/AnimPoseTests.cpp`).
 - An inertialized offset decays from what was shown to rest: `AnimInertialization.AnOffsetDecaysFromWhatWasShownToRest` (`test/runtime/AnimPoseTests.cpp`).
 

@@ -6,6 +6,7 @@
 #include <anim/AnimFactGatherSystem.h>
 #include <anim/AnimFactProviders.h>
 #include <anim/AnimPoseSystem.h>
+#include <anim/AnimPresentationPoseSystem.h>
 #include <anim/AnimRequestJournal.h>
 #include <anim/AnimRootMotionSource.h>
 #include <anim/AnimRig.h>
@@ -214,11 +215,11 @@ void RegisterAnimationConsole(ConsoleRegistry& console, World& world)
 void RegisterAnimationSystems(EngineSchedule& schedule, LoggingProvider* logging, const AnimationHost& host)
 {
     // Every rigged entity carries what its rig needs before anything reads it.
-    schedule.Register<AnimRigCompositionSystem>(host.PresentsPose, logging);
-    schedule.Register<AnimFactGatherSystem>(host.PresentsPose);
-    schedule.Register<AnimSelectSystem>(host.PresentsPose);
-    schedule.Register<AnimContentSystem>(host.PresentsPose, logging);
-    AnimEventSystem& eventSystem = schedule.Register<AnimEventSystem>(host.Verbs, host.PresentsPose, logging);
+    schedule.Register<AnimRigCompositionSystem>(host.MachineDraws, logging);
+    schedule.Register<AnimFactGatherSystem>();
+    schedule.Register<AnimSelectSystem>();
+    schedule.Register<AnimContentSystem>(logging);
+    AnimEventSystem& eventSystem = schedule.Register<AnimEventSystem>(host.Verbs, host.MachineDraws, logging);
     // Selection reads this tick's facts; resolution reads this tick's winners;
     // events cross the content time resolution just advanced.
     schedule.After<AnimFactGatherSystem, AnimRigCompositionSystem>();
@@ -233,10 +234,14 @@ void RegisterAnimationSystems(EngineSchedule& schedule, LoggingProvider* logging
     if (schedule.Get<AbilitySystem>() != nullptr)
         schedule.After<AnimSelectSystem, AbilitySystem>();
 
-    // Posing runs in the post-fixed phase, after movement has moved what it
-    // poses; nothing in the fixed phase reads it.
-    if (host.PresentsPose)
-        schedule.Register<AnimPoseSystem>(host.Jobs);
+    // Posing runs in the post-fixed phase, after movement has moved what it poses.
+    // A step that changes the simulated pose registers between these two.
+    schedule.Register<AnimPoseSystem>(host.Jobs);
+    if (host.MachineDraws)
+    {
+        schedule.Register<AnimPresentationPoseSystem>(host.Jobs);
+        schedule.After<AnimPresentationPoseSystem, AnimPoseSystem>();
+    }
 
     if (host.Console != nullptr)
     {

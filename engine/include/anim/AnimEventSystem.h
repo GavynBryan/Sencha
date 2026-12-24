@@ -9,6 +9,7 @@
 #include <anim/AnimRequestSet.h>
 #include <anim/AnimRig.h>
 #include <anim/AnimRigBinding.h>
+#include <anim/AnimRigComposition.h>
 #include <anim/AnimSelectorState.h>
 #include <ecs/Query.h>
 
@@ -78,7 +79,7 @@ struct AnimEventGates
 {
     // Gameplay events: only a World with simulation authority.
     bool Authority = true;
-    // Cosmetic events: only a World that presents a pose.
+    // Cosmetic events: only a World on a machine that draws.
     bool Presents = true;
 };
 
@@ -122,5 +123,6 @@ private:
     // starts rather than every tick it lasts.
     bool Overflowing = false;
     const World* LastWorld = nullptr;
-    std::optional<Query<Read<AnimRig>, Read<AnimContentState>, Write<AnimEventCursor>>> EventQuery;
+    std::optional<Query<Read<AnimRig>, Read<AnimRigComposition>, Read<AnimContentState>, Write<AnimEventCursor>>>
+        EventQuery;
 };

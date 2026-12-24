@@ -564,7 +564,7 @@ void AnimSelectSystem::SelectImpl(World& world, const StoragePartitionSet* parti
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
             const AnimBoundRig* rig = resolver.Resolve(rigs[i].Rig);
-            if (rig == nullptr || !rig->Valid || rig->Selectors.empty() || !ShouldRunAnimationLogic(PresentsPose, *rig))
+            if (rig == nullptr || !rig->Valid || rig->Selectors.empty())
                 continue;
             const EntityId entity = view.Entity(i);
             const AnimTick now = clock.For(entity);
@@ -611,28 +611,22 @@ void AnimSelectSystem::SelectImpl(World& world, const StoragePartitionSet* parti
             ++EvaluatedCount;
         }
     };
-    const auto run = [&](auto& query, auto&& fn) {
-        if (partitions != nullptr)
-            query.ForEachChunkIn(*partitions, fn);
-        else
-            query.ForEachChunk(fn);
-    };
     if (world.IsRegistered<AnimFacts>())
     {
         if (!SmallQuery.has_value())
             SmallQuery.emplace(world);
-        run(*SmallQuery, [&](auto& view) { visit.template operator()<AnimFacts>(view); });
+        SmallQuery->ForEachChunkIn(partitions, [&](auto& view) { visit.template operator()<AnimFacts>(view); });
     }
     if (world.IsRegistered<AnimFactsLarge>())
     {
         if (!LargeQuery.has_value())
             LargeQuery.emplace(world);
-        run(*LargeQuery, [&](auto& view) { visit.template operator()<AnimFactsLarge>(view); });
+        LargeQuery->ForEachChunkIn(partitions, [&](auto& view) { visit.template operator()<AnimFactsLarge>(view); });
     }
     if (world.IsRegistered<AnimFacts>() && world.IsRegistered<AnimFactsLarge>())
     {
         if (!FactlessQuery.has_value())
             FactlessQuery.emplace(world);
-        run(*FactlessQuery, [&](auto& view) { visit.template operator()<void>(view); });
+        FactlessQuery->ForEachChunkIn(partitions, [&](auto& view) { visit.template operator()<void>(view); });
     }
 }
