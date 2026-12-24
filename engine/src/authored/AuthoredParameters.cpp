@@ -1,5 +1,7 @@
 #include <authored/AuthoredParameters.h>
 
+#include <authored/AuthoredDataRead.h>
+
 #include <algorithm>
 #include <format>
 #include <utility>
@@ -130,6 +132,36 @@ bool FillAuthoredParameters(const JsonValue& document, std::span<const AuthoredP
     out = AuthoredParameterFill{};
     out.Document = Filler(declared, given, out, errors).Filled(document, "$");
     return errors.size() == before;
+}
+
+bool CheckAndFillAuthoredParameters(const JsonValue& data, DataSchema schema, std::span<const AuthoredParameterValue> given,
+                                    std::vector<AuthoredParameter>& declared, AuthoredParameterFill& out,
+                                    std::vector<std::string>& errors)
+{
+    std::vector<DataValidationError> problems;
+    if (!ValidateDataAgainstSchema(data, schema, problems))
+    {
+        errors.push_back(FormatDataValidationErrors(problems));
+        return false;
+    }
+    if (const JsonValue* parameters = data.Find("parameters"))
+    {
+        std::string problem;
+        if (!CheckAndReadAuthoredData(*parameters, declared, problem, "$.parameters"))
+        {
+            errors.push_back(std::move(problem));
+            return false;
+        }
+    }
+    if (!FillAuthoredParameters(data, declared, given, out, errors))
+        return false;
+    schema.NumbersNameParameters = false;
+    if (ValidateDataAgainstSchema(out.Document, schema, problems))
+        return true;
+    for (DataValidationError& problem : problems)
+        problem.Message += AuthoredParametersSettingText(out.Uses, problem.Path);
+    errors.push_back(FormatDataValidationErrors(problems));
+    return false;
 }
 
 std::string AuthoredParametersSettingText(std::span<const AuthoredParameterUse> uses, std::string_view path)

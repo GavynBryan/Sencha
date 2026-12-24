@@ -48,12 +48,20 @@ struct DecisionPlace
     float Score = 0.0f;
 };
 
+// An option as the game's hooks hear of it, for as long as the hook runs.
+struct DecisionOption
+{
+    std::string_view Name;
+    // The gameplay tags its tactic, or its plan, carries.
+    std::span<const GameplayTagId> Tags;
+};
+
 // What the game adds to a decision. Each is optional.
 struct DecisionHooks
 {
     // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
-    // A profile's table bound, or bound again: what the game prepares per profile.
+    // A profile's table or tactics bound, or bound again: what the game prepares per profile.
     std::function<void(const DecisionProfile&)> Bound{};
     // Every tick before its clocks run: the game's own clocks, and whether it decides.
     std::function<DecisionTurn(World&, EntityId, float elapsed)> Turn{};
@@ -63,10 +71,10 @@ struct DecisionHooks
     std::function<void(World&, EntityId, DecisionAgent&, const ObservationMemoryEntry* target, const Vec3d& position)>
         Prepare{};
     // The ability of the option it was running has ended.
-    std::function<void(World&, EntityId, std::string_view option)> OptionEnded{};
+    std::function<void(World&, EntityId, const DecisionOption& option)> OptionEnded{};
     // It chose an option, or chose a new place for the one it holds. An option refused its first start never
     // ends: another choice follows, or Stopped.
-    std::function<void(World&, EntityId, std::string_view option, bool changed)> OptionChosen{};
+    std::function<void(World&, EntityId, const DecisionOption& option, bool changed)> OptionChosen{};
     // Nothing qualified, so it stopped.
     std::function<void(World&, EntityId)> Stopped{};
 };
@@ -97,9 +105,9 @@ struct DecisionRunSettings
 };
 
 // Decides for every DecisionAgent on its own clock, on the authority: a target
-// from memory, an option from the profile's selection table, a place for it, and
+// from memory, an option from the profile's tactics or table, a place for it, and
 // its ability requested by name. The game owns the system that calls Run, and
-// supplies hooks for what it adds; its tables and places read authored queries. docs/gameplay/decision-agent.md.
+// supplies hooks for what it adds; its rules and places read authored queries. docs/gameplay/decision-agent.md.
 class DecisionAgents
 {
 public:
@@ -123,11 +131,11 @@ public:
     // Releases every asset lease; decisions resume once the next tick binds again.
     void Close();
 
-    // Whether a decision has bound the profile's table yet.
+    // Whether a decision has bound the profile yet.
     [[nodiscard]] bool HasBound(const DecisionProfile& profile) const;
-    // The option's name in the profile's table, binding the table first if no
-    // decision has; empty when it does not bind or has no such option.
-    [[nodiscard]] std::string_view OptionName(const World& world, const DecisionProfile& profile, std::uint32_t option);
+    // An option by its index, binding the profile first if no decision has;
+    // nameless when it does not bind or has no such option.
+    [[nodiscard]] DecisionOption OptionAt(const World& world, const DecisionProfile& profile, std::uint32_t option);
     // The group an agent decides with: its ObservationSharing group.
     [[nodiscard]] static GameplayTagId GroupOf(const World& world, EntityId agent);
     // The group's members in identity order as this pass found them, walking the

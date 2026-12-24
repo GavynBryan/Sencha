@@ -135,6 +135,8 @@ struct DataFieldSchema
 
     std::string MergeKey;
     DataMergePolicy MergePolicy = DataMergePolicy::Override;
+    // Record: it may hold members no child describes, for its reader to check.
+    bool OpenMembers = false;
     // Array: the most elements it may hold.
     std::optional<uint32_t> MaxElements;
 

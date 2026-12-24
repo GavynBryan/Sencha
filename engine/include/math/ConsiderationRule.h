@@ -36,6 +36,8 @@ struct ConsiderationRule
     [[nodiscard]] float Output(float value) const;
     // A score of weight 0 changes no choice, so whoever compiled it leaves it out.
     [[nodiscard]] bool WeighsNothing() const { return Mode == ConsiderationMode::Score && Weight == 0.0f; }
+
+    bool operator==(const ConsiderationRule&) const = default;
 };
 
 // Reads the `require`, `score` and `unmeasured` members of `step`. A score

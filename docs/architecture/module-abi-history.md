@@ -4048,3 +4048,16 @@ and `AuthoredParameterValuesField`, and `CheckDataTypeValue` becomes `CheckAutho
 `DataParameterName`. `CompositionDetail::IsUnder` becomes `DataPathIsUnder`. `CandidatePrepareContext` gains
 `GenerationAttempts`: a grid of more points than that no longer compiles. A score of weight 0, here or in a selection
 table, is left out where it was refused. No save, wire, scene or cooked format changes.
+
+## v224
+
+**An enemy may list tactics.** `DecisionProfile` gains `Name`, `Tactics` (`DecisionTacticUse`) and `SwitchMargin`, and its
+`table` may be left out: it chooses from one or the other. New asset type `decision.tactic` (`DecisionTactic`), and
+`DecisionRule`, a selection table's consideration read into a record. What an option does moves out of
+`DecisionOptionPlan` into `DecisionAction`, held as `Action`, which also has `Tags`; the file's keys stay where they were.
+`DecisionHooks::OptionEnded` and `OptionChosen` are given a `DecisionOption` (its name and tags) in place of the name, and
+`DecisionAgents::OptionName` is `OptionAt`. New: `DataFieldSchema::OpenMembers`, `CheckAndFillAuthoredParameters`,
+`CompileSelectionConsideration` and `MakeSelectionConsiderationField`. A key that `selection.table` or
+`candidates.evaluation` does not know is now an error, where it was ignored; a query's or operation's own arguments are
+checked as before. A selection table's score of weight 0 is checked with the rest when the table binds, so it needs its
+curve. No save, wire or scene format changes.

@@ -16,14 +16,15 @@
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
 #include <core/config/EngineConfig.h>
+#include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
+#include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/decision/DecisionAgentSystem.h>
 #include <logic/decision/DecisionVocabulary.h>
-#include <logic/selection/SelectionTableData.h>
 #include <navigation/NavAgent.h>
 #include <perception/ObservationMemory.h>
 #include <perception/ObservationSharing.h>
@@ -39,14 +40,18 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 inline constexpr std::string_view kDecisionTablePath = "asset://data/test/choose.sdata";
 inline constexpr std::string_view kDecisionPlacePath = "asset://data/test/here.sdata";
 inline constexpr std::string_view kActAbility = "asset://abilities/test/act.sdata";
 inline constexpr std::string_view kIdleAbility = "asset://abilities/test/idle.sdata";
+
+inline constexpr std::string_view kSquad = "test.squad";
 
 inline constexpr std::string_view kActOrIdleTable = R"({
     "name": "choose",
@@ -99,6 +104,7 @@ struct DecisionAgentWorld
     RuntimeAssets Assets{ Logging, Serializers, RuntimeAssets::ReferenceOnly{} };
     std::filesystem::path TableFile;
     std::filesystem::path PlaceFile;
+    std::vector<std::filesystem::path> OtherFiles;
     EngineConfig Config;
     RuntimeFrameLoop Loop;
     World Entities;
@@ -128,7 +134,6 @@ struct DecisionAgentWorld
 
     explicit DecisionAgentWorld(std::string_view table = kActOrIdleTable)
     {
-        RegisterSelectionTableData(Assets.DataTypes, Assets.DataSchemas);
         TableFile = TemporaryFile(".sdata");
         PlaceFile = TemporaryFile(".here.sdata");
         WriteTable(table);
@@ -146,10 +151,11 @@ struct DecisionAgentWorld
         Idle = abilities.Define(kIdleAbility, AbilityDefinition{});
         Granted = { Act, Idle };
         (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.hostile");
+        (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag(kSquad);
 
         Profile.Table = std::string(kDecisionTablePath);
-        Profile.Options = { DecisionOptionPlan{ .Option = "act", .Ability = std::string(kActAbility) },
-                            DecisionOptionPlan{ .Option = "idle", .Ability = std::string(kIdleAbility) } };
+        Profile.Options = { DecisionOptionPlan{ .Option = "act", .Action = { .Ability = std::string(kActAbility) } },
+                            DecisionOptionPlan{ .Option = "idle", .Action = { .Ability = std::string(kIdleAbility) } } };
         BindQueries();
         Agents.emplace(
             DecisionAgents::Services{ .Assets = &Assets,
@@ -162,8 +168,8 @@ struct DecisionAgentWorld
                                    return DecisionTurn::Skip;
                                return HoldEveryone ? DecisionTurn::Hold : DecisionTurn::Decide;
                            },
-                           .OptionEnded = [this](World&, EntityId, std::string_view option) {
-                               Ended.emplace_back(option);
+                           .OptionEnded = [this](World&, EntityId, const DecisionOption& option) {
+                               Ended.emplace_back(option.Name);
                            } });
     }
 
@@ -172,6 +178,8 @@ struct DecisionAgentWorld
         std::error_code ec;
         std::filesystem::remove(TableFile, ec);
         std::filesystem::remove(PlaceFile, ec);
+        for (const std::filesystem::path& file : OtherFiles)
+            std::filesystem::remove(file, ec);
     }
 
     static std::filesystem::path TemporaryFile(std::string_view extension)
@@ -199,13 +207,35 @@ struct DecisionAgentWorld
                                                   << "}";
     }
 
+    void AddDataFile(std::string_view path, std::string_view type, std::string_view data)
+    {
+        const std::filesystem::path& file =
+            OtherFiles.emplace_back(TemporaryFile("." + std::to_string(OtherFiles.size()) + ".sdata"));
+        std::ofstream(file, std::ios::trunc) << R"({"type":")" << type << R"(","version":1,"data":)" << data << "}";
+        RegisterDataFile(path, file);
+    }
+
+    // As a saved edit of the file reaches a running game.
+    void EditTactic(std::string_view path, std::string_view tactic)
+    {
+        const DataAssetCompileResult compiled = Assets.DataTypes.Find("decision.tactic")->Compile(*JsonParse(tactic));
+        ASSERT_TRUE(compiled.IsValid()) << compiled.Error;
+        ASSERT_TRUE(Assets.DataAssets.ReloadInPlace(path, "decision.tactic", compiled.Value));
+    }
+
     // "act" goes where `evaluation` says, a place spent on arrival, so it wants a place run every decision.
     void ActWherePlaced(std::string_view evaluation = kWhereItStands)
     {
+        RunPlaces(evaluation);
+        Profile.Options[0].Action.Position = std::string(kDecisionPlacePath);
+        Profile.Options[0].Action.ReplaceOnArrival = true;
+    }
+
+    // kDecisionPlacePath holds `evaluation`, and there is something to run it.
+    void RunPlaces(std::string_view evaluation)
+    {
         WritePlace(evaluation);
         RegisterDataFile(kDecisionPlacePath, PlaceFile);
-        Profile.Options[0].Position = std::string(kDecisionPlacePath);
-        Profile.Options[0].ReplaceOnArrival = true;
         PlaceRuntime.emplace(PlaceSchema);
         Places.emplace(*PlaceRuntime, Assets.CandidateOperations);
     }
@@ -271,3 +301,30 @@ private:
         Agents->Run(ctx, DecisionRunSettings{ .PlaceWork = PlaceRuns * kWhereItStandsWeighs });
     }
 };
+
+inline void JoinSquad(DecisionAgentWorld& world, EntityId entity)
+{
+    if (!world.Entities.HasComponent<GameplayTagContainer>(entity))
+        world.Entities.AddComponent<GameplayTagContainer>(entity, GameplayTagContainer{});
+    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
+    (void)world.Entities.TryGet<GameplayTagContainer>(entity)->Grant(squad);
+}
+
+inline std::vector<EntityId> SquadAgents(DecisionAgentWorld& world, int count)
+{
+    std::vector<EntityId> agents;
+    for (int i = 0; i < count; ++i)
+    {
+        const EntityId agent = agents.emplace_back(world.Agent());
+        JoinSquad(world, agent);
+        world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = kSquad });
+    }
+    return agents;
+}
+
+inline int Acting(DecisionAgentWorld& world, std::span<const EntityId> agents)
+{
+    return static_cast<int>(std::ranges::count_if(agents, [&](EntityId agent) {
+        return std::as_const(world.Entities).TryGet<DecisionAgent>(agent)->Option == 0u;
+    }));
+}

@@ -160,15 +160,37 @@ TEST(SelectionTable, CompileRejectsWhatItCannotResolve)
     EXPECT_NE(errors.front().find("'nobody' is not an entity"), std::string::npos);
 }
 
-TEST(SelectionTable, AScoreThatWeighsNothingIsLeftOut)
+TEST(SelectionTable, AScoreThatWeighsNothingIsCheckedAndLeftOut)
 {
-    SelectionTableDesc desc;
+    SelectionHarness harness;
+    const std::optional<SelectionTable> table = harness.Bind(R"({ "options": [ { "name": "a", "considerations": [
+        { "query": "test.value", "score": { "weight": 0, "curve": { "shape": "linear", "low": 0, "high": 1 } } },
+        { "query": "test.value", "score": { "weight": 2, "curve": { "shape": "linear", "low": 0, "high": 1 } } } ] } ] })");
+    ASSERT_TRUE(table);
+    ASSERT_EQ(table->Options().front().Considerations.size(), 1u);
+    EXPECT_EQ(table->Options().front().Considerations.front().Rule.Weight, 2.0f);
+
     std::vector<std::string> errors;
-    ASSERT_TRUE(CompileSelectionTableDesc(SelectionHarness::Json(R"({ "options": [ { "name": "a", "considerations": [
-        { "query": "test.value", "score": { "weight": 0 } }, { "query": "test.value", "score": { "weight": 2 } } ] } ] })"),
-                                          desc, errors));
-    ASSERT_EQ(desc.Options.front().Considerations.size(), 1u);
-    EXPECT_EQ(desc.Options.front().Considerations.front().Rule.Weight, 2.0f);
+    EXPECT_FALSE(harness.Bind(R"({ "options": [ { "name": "a", "considerations": [
+        { "query": "test.nothing", "score": { "weight": 0 } } ] } ] })", &errors));
+    EXPECT_FALSE(errors.empty());
+}
+
+TEST(SelectionTable, AMisspelledKeyIsRefusedByPathAndAQuerysOwnArgumentsAreNot)
+{
+    const auto compile = [](std::string_view json) {
+        SelectionTableDesc desc;
+        std::vector<std::string> errors;
+        (void)CompileSelectionTableDesc(SelectionHarness::Json(std::string(json)), desc, errors);
+        return errors.empty() ? std::string{} : errors.front();
+    };
+    EXPECT_NE(compile(R"({ "swich_margin": 1, "options": [ { "name": "a" } ] })").find("$.swich_margin"), std::string::npos);
+    EXPECT_NE(compile(R"({ "options": [ { "name": "a", "considerations": [
+                  { "query": "test.value", "requires": { "min": 0 } } ] } ] })").find("$.options[0].considerations[0].requires"),
+              std::string::npos);
+    EXPECT_EQ(compile(R"({ "options": [ { "name": "a", "considerations": [
+                  { "query": "test.value", "arguments": { "seconds": 2 }, "entities": { "of": "querier" }, "require": { "min": 0 } } ] } ] })"),
+              "");
 }
 
 TEST(SelectionTable, BindRejectsUnknownAndUnscorableQueries)
