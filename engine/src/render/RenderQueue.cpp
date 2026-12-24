@@ -126,7 +126,9 @@ namespace
 // Whether two items differ only in what each instance carries.
 bool DrawTogether(const RenderQueueItem& a, const RenderQueueItem& b)
 {
-    return a.Pipeline == b.Pipeline
+    return !a.Mark.has_value()
+        && !b.Mark.has_value()
+        && a.Pipeline == b.Pipeline
         && a.Mesh == b.Mesh
         && a.SkinnedMesh == b.SkinnedMesh
         && a.PoseSlot == b.PoseSlot
@@ -159,13 +161,24 @@ void RenderQueue::Sort()
     SortDecals();
 }
 
+namespace
+{
+// Of two decals that overlap, the one with the higher lies on top: marks over placed ones.
+std::pair<bool, std::int64_t> HeightAmongDecals(const RenderQueueItem& item)
+{
+    return item.Mark.has_value() ? std::pair(true, std::int64_t{ item.Mark->Age })
+                                 : std::pair(false, std::int64_t{ item.DecalOrder });
+}
+} // namespace
+
 void RenderQueue::SortDecals()
 {
     DecalOrderIndices.resize(DecalItems.size());
     std::iota(DecalOrderIndices.begin(), DecalOrderIndices.end(), 0u);
     const auto placement = [this](uint32_t index) {
         const RenderQueueItem& item = DecalItems[index];
-        return std::tuple(item.DecalOrder, SlotIndex(item.Mesh), SlotIndex(item.SkinnedMesh), item.SectionIndex, index);
+        return std::tuple(HeightAmongDecals(item), SlotIndex(item.Mesh), SlotIndex(item.SkinnedMesh), item.SectionIndex,
+                          index);
     };
     std::ranges::sort(DecalOrderIndices, {}, placement);
     MergeNeighboursIntoRuns(DecalItems, DecalOrderIndices, DecalRunList);
@@ -177,12 +190,12 @@ namespace
 std::optional<uint32_t> QueueOfLowestDecal(std::span<const SortedMeshLayer> queues, std::span<const uint32_t> taken)
 {
     std::optional<uint32_t> lowest;
-    const auto nextOrder = [&](uint32_t queue) {
-        return queues[queue].Items[queues[queue].Order[taken[queue]]].DecalOrder;
+    const auto nextHeight = [&](uint32_t queue) {
+        return HeightAmongDecals(queues[queue].Items[queues[queue].Order[taken[queue]]]);
     };
     for (uint32_t queue = 0; queue < queues.size(); ++queue)
         if (taken[queue] < queues[queue].Order.size()
-            && (!lowest.has_value() || nextOrder(queue) < nextOrder(*lowest)))
+            && (!lowest.has_value() || nextHeight(queue) < nextHeight(*lowest)))
             lowest = queue;
     return lowest;
 }

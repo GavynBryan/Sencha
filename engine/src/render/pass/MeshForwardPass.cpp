@@ -16,6 +16,7 @@
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
 #include <render/ViewScratchNeeds.h>
+#include <render/decal_marks/DecalMarkBuffers.h>
 #include <shaders/kMeshForwardFragClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesSpv.h>
@@ -155,8 +156,10 @@ namespace
                                         const TargetTextureTable& targets)
     {
         MeshPushConstants push{};
+        // A decal's glow is scaled by its alpha as its colour is, so a fading mark loses both together.
+        const float opacity = item.Mark.has_value() ? item.Mark->Opacity : 1.0f;
         push.BaseColor = Vec4{ material.BaseColor.X * tint.X, material.BaseColor.Y * tint.Y,
-                               material.BaseColor.Z * tint.Z, material.BaseColor.W * tint.W };
+                               material.BaseColor.Z * tint.Z, material.BaseColor.W * tint.W * opacity };
         push.EmissiveFactor = Vec4(material.EmissiveFactor.X, material.EmissiveFactor.Y,
                                    material.EmissiveFactor.Z, material.EmissiveStrength);
         push.NormalScale = material.NormalScale;
@@ -732,6 +735,15 @@ void MeshForwardPass::ReleaseMaterialShaderFamilies()
 std::optional<MeshForwardPass::ItemGeometry> MeshForwardPass::GeometryOf(const DrawContext& ctx,
                                                                          const RenderQueueItem& item) const
 {
+    if (item.Mark.has_value())
+    {
+        if (Marks == nullptr || !Marks->IsValid())
+            return std::nullopt;
+        return ItemGeometry{ .Vertices = Marks->Vertices(),
+                             .Indices = Marks->Indices(),
+                             .IndexOffset = DecalMarkBuffers::FirstIndexOf(item.Mark->Slot),
+                             .IndexCount = item.Mark->IndexCount };
+    }
     const GpuStaticMesh* mesh = item.SkinnedMesh.IsValid()
         ? (ctx.SkinnedMeshes != nullptr ? ctx.SkinnedMeshes->Get(item.SkinnedMesh) : nullptr)
         : ctx.Meshes.Get(item.Mesh);

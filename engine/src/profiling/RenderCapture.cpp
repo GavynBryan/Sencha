@@ -157,6 +157,9 @@ namespace
 			{ "light_images_dropped_count", static_cast<double>(stats.LightImagesDropped) },
 			{ "light_image_shadows_count", static_cast<double>(stats.LightImageShadows) },
 			{ "light_image_shadows_denied_count", static_cast<double>(stats.LightImageShadowsDenied) },
+			{ "decal_mark_pieces_count", static_cast<double>(stats.DecalMarkPieces) },
+			{ "decal_marks_waiting_count", static_cast<double>(stats.DecalMarksWaiting) },
+			{ "decal_marks_refused_count", static_cast<double>(stats.DecalMarksRefused) },
 		};
 		// Per-consumer slice columns, appended so the fixed set above keeps its
 		// order: a capture that shows the budget exhausted can then say which

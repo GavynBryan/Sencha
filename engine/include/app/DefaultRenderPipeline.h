@@ -4,7 +4,10 @@
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/logging/RepeatedFailureLog.h>
+#include <graphics/GpuBuffers.h>
 #include <profiling/RenderInstrumentation.h>
+#include <render/decal_marks/DecalMarkBuffers.h>
+#include <render/decal_marks/DecalMarkReport.h>
 #include <render/extract/Camera.h>
 #include <render/extract/DebugLineExtraction.h>
 #include <render/extract/LightExtractionSystem.h>
@@ -41,7 +44,7 @@ class ConsoleRegistry;
 class CpuScopeTimings;
 class JobSystem;
 class ParticleRuntime;
-class VulkanSwapchainService;
+class VulkanFrameService;
 
 // The particles drawn per frame unless render.particles.max_instances says otherwise:
 // 2 MiB of instance data, within the default frame scratch slice.
@@ -113,6 +116,9 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
+    // After the straddling meshes are found and before any view extracts.
+    void UpdateDecalMarks(World& world, double seconds, CpuScopeTimings* scopes);
+    [[nodiscard]] RenderExtractCaches ExtractCachesFor(const World& world) const;
     void ReportLightImageShadows(const LightImageShadowReport& report);
 
     // Empties every per-frame collection the features read. Runs before any
@@ -158,7 +164,10 @@ private:
     const RenderInstrumentation* Instrumentation = nullptr;
     JobSystem* Jobs = nullptr;
     RepeatedFailureLog LightCapLog;
-    VulkanSwapchainService* Swapchain = nullptr;
+    DecalMarkReport MarkReport;
+    DecalMarkBuffers MarkBuffers;
+    VulkanFrameService* Frames = nullptr;
+    GpuBuffers Buffers;
 
     // Built before any view extracts; every view's meshes and the casters read it.
     StraddlingMeshTable Straddling;

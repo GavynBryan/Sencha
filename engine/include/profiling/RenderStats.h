@@ -123,6 +123,11 @@ struct RenderStats
     std::uint32_t ParticleMeshDrawCalls = 0;
     std::uint64_t ParticleMeshUploadBytes = 0;
 
+    // Marks play has left: pieces alive, whether seen or not, marks waiting to land, and marks refused this frame.
+    std::uint32_t DecalMarkPieces = 0;
+    std::uint32_t DecalMarksWaiting = 0;
+    std::uint32_t DecalMarksRefused = 0;
+
     // Linked views; what each counts is in docs/renderer/linked-views.md,
     // "Counters". Queue items and draw calls are totals over the views drawn.
     std::uint32_t LinkedViewsRequested = 0;

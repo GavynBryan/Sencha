@@ -14,7 +14,7 @@
 #include <world/transform/TransformHistory.h>
 
 #include <assets/texture/TextureCache.h>
-#include <render/MeshDrawInstance.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <render/ZoneLightmapComponent.h>
 #include <zone/DisplacedEntities.h>
 
@@ -153,30 +153,31 @@ void RenderExtractionSystem::ResolveLightmaps(
 }
 
 template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
-void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt,
-                                      const ViewTarget& target, const std::optional<Plane>& clipPlane,
-                                      Configure&& configure, Outline&& outline)
+std::optional<MeshDrawInstance> RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache& cache,
+                                                                 PoseAt&& poseAt, const ViewTarget& target,
+                                                                 const std::optional<Plane>& clipPlane,
+                                                                 Configure&& configure, Outline&& outline)
 {
     const Renderer& renderer = row.Mesh;
     if (!renderer.Visible || target.Camera.Excludes(row.Entity, row.PresentedWith, row.Image))
-        return;
+        return std::nullopt;
 
     const RenderExtractCaches& caches = target.Caches;
     const GpuStaticMesh* mesh = cache.Get(renderer.Mesh);
     const std::vector<MaterialHandle>* authored = caches.MaterialSets.Get(renderer.Materials);
     if (mesh == nullptr || authored == nullptr || authored->empty())
-        return;
+        return std::nullopt;
     const EffectiveMeshDraw drawn = ApplyMeshOverrides(row.Overrides, renderer.Materials, renderer.SectionMask,
                                                        *mesh, authored->size());
     const std::vector<MaterialHandle>* sectionMaterials =
         drawn.Materials == renderer.Materials ? authored : caches.MaterialSets.Get(drawn.Materials);
     if (sectionMaterials == nullptr || sectionMaterials->empty())
-        return;
+        return std::nullopt;
 
     const Mat4 worldMatrix = poseAt().ToMat4();
     const Aabb3d worldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
     if (!target.Camera.ViewFrustum.IntersectsAabb(worldBounds))
-        return;
+        return std::nullopt;
 
     const Vec4 cameraSpaceCenter =
         target.Camera.View * Vec4(worldBounds.Center().X, worldBounds.Center().Y, worldBounds.Center().Z, 1.0f);
@@ -192,6 +193,7 @@ void RenderExtractionSystem::EmitMesh(const MeshRow<Renderer>& row, const Cache&
     if (target.Outlines != nullptr)
         if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
             EmitMeshSections(outline(instance, *mesh), *mesh, *sectionMaterials, caches.Materials, *mask);
+    return instance;
 }
 
 template <typename PoseAt>
@@ -199,15 +201,20 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
                                             ZoneLightmapIndices lightmap, const ViewTarget& target,
                                             const std::optional<Plane>& clipPlane)
 {
-    EmitMesh(row, target.Caches.Meshes, poseAt, target, clipPlane,
-             [&](MeshDrawInstance& instance) {
-                 instance.Mesh = row.Mesh.Mesh;
-                 instance.LightmapTextureIndex = lightmap.Lightmap;
-                 instance.AoTextureIndex = lightmap.Ao;
-                 instance.LightmapScaleBias = row.Mesh.LightmapScaleBias;
-                 instance.DecalOrder = row.Mesh.DecalOrder;
-             },
-             DrawnAsPlaced{});
+    const RenderExtractCaches& caches = target.Caches;
+    const std::optional<MeshDrawInstance> drawn =
+        EmitMesh(row, caches.Meshes, poseAt, target, clipPlane,
+                 [&](MeshDrawInstance& instance) {
+                     instance.Mesh = row.Mesh.Mesh;
+                     instance.LightmapTextureIndex = lightmap.Lightmap;
+                     instance.AoTextureIndex = lightmap.Ao;
+                     instance.LightmapScaleBias = row.Mesh.LightmapScaleBias;
+                     instance.DecalOrder = row.Mesh.DecalOrder;
+                 },
+                 DrawnAsPlaced{});
+    if (drawn.has_value() && caches.Marks != nullptr)
+        EmitMarkPieces(*drawn, *caches.Meshes.Get(row.Mesh.Mesh), caches.Marks->On(row.Entity), caches.Materials,
+                       target.Camera.ViewFrustum, target.Queue);
 }
 
 // Skinned instances, drawn at rest until a pose source exists: the entry's

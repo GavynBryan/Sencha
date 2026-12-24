@@ -24,6 +24,7 @@
 #include <graphics/vulkan/GraphicsServices.h>
 #include <input/InputBindingCache.h>
 #include <particles/ParticleRuntime.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <render/static_mesh/StaticMeshCVars.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <movement/MovementProfileBindingCache.h>
@@ -227,7 +228,7 @@ void RuntimeContent::Disconnect(World& world)
     // every reference must drop before the stack goes away. A lease that
     // outlives its owner calls through a destroyed vtable when the world tears
     // down, which aborts on the way out rather than at the point of the mistake.
-    ClearResources<MovementProfileBindingCache, InputBindingCache, ParticleRuntime>(world);
+    ClearResources<MovementProfileBindingCache, InputBindingCache, ParticleRuntime, DecalMarks>(world);
     ReleaseContentVocabulary(world);
 
     // The prefab spawner holds a scene reference per resident prefab for the

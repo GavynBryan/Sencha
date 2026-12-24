@@ -52,6 +52,15 @@ inline constexpr uint8_t kOpaquePipelineMaskedBit = 4u;
     return static_cast<OpaquePipelineId>(id);
 }
 
+// A piece of a mark, drawn from its slot of the marks' own buffers: docs/renderer/decals.md, "Marks".
+struct DrawnMarkPiece
+{
+    std::uint32_t Slot = 0;
+    std::uint32_t IndexCount = 0;
+    std::uint32_t Age = 0; // which of two marks that overlap lies on top, the higher
+    float Opacity = 1.0f;
+};
+
 //=============================================================================
 // RenderQueueItem
 //
@@ -97,6 +106,8 @@ struct RenderQueueItem
     std::optional<Plane> ClipPlane = std::nullopt;
     // Decals only: which of two that overlap lies on top, the higher.
     std::int32_t DecalOrder = 0;
+    // Set for a piece of a mark, which lies on the mesh and section named above. Never merges.
+    std::optional<DrawnMarkPiece> Mark = std::nullopt;
     // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
     // Uniform per draw, run-merge identity.
     uint32_t OpeningCutMask = 0;
@@ -153,8 +164,8 @@ struct DecalStretch
     friend bool operator==(const DecalStretch&, const DecalStretch&) = default;
 };
 
-// The decals of all the queues one view draws, in the order they draw: by DecalOrder, and at one DecalOrder an
-// earlier queue's under a later one's. Each of `queues` is a queue's SortedDecals. `taken` is
+// The decals of all the queues one view draws, in the order they draw: placed ones by DecalOrder, then marks by age,
+// and of those alike an earlier queue's under a later one's. Each of `queues` is a queue's SortedDecals. `taken` is
 // caller-retained scratch.
 void OrderDecalsOfQueues(std::span<const SortedMeshLayer> queues, std::vector<DecalStretch>& stretches,
                          std::vector<uint32_t>& taken);
@@ -179,8 +190,8 @@ public:
         return { MeshLayer::Opaque, OpaqueItems, OpaqueOrderIndices, OpaqueRunList };
     }
 
-    // Decals draw by DecalOrder, then mesh and section, never by material or distance. At one
-    // DecalOrder, which lies on top is arbitrary and can change between loads.
+    // Placed decals draw by DecalOrder and marks over them by age, then by mesh and section, never by
+    // material or distance. At one DecalOrder, which lies on top is arbitrary and can change between loads.
     [[nodiscard]] const std::vector<RenderQueueItem>& Decals() const { return DecalItems; }
     [[nodiscard]] SortedMeshLayer SortedDecals() const
     {

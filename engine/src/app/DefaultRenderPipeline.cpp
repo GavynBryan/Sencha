@@ -15,6 +15,7 @@
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <render/feature/DebugLineRenderFeature.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
@@ -131,7 +132,8 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     if (Meshes == nullptr || Materials == nullptr)
         return false;
 
-    Swapchain = &graphics.Frames.PrimarySwapchain();
+    Frames = &graphics.Frames;
+    Buffers = GpuBuffers(&graphics.Buffers);
 
     // Declared edges, not call order. Each one is a real constraint that used
     // to live in a comment above the call that happened to satisfy it:
@@ -178,7 +180,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     RenderViewFrame& main = MainView();
     MeshRenderFeature* mesh = graphics.MainRenderer.StageFeature(
         std::make_unique<MeshRenderFeature>(
-            main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes, &Ripples),
+            main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes, &Ripples, &MarkBuffers),
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
     static constexpr std::string_view kBlendedMeshes = "runtime_blended_meshes";
@@ -364,6 +366,39 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
     stats.ParticleMeshesVisible = particles.MeshParticlesVisible;
 }
 
+RenderExtractCaches DefaultRenderPipeline::ExtractCachesFor(const World& world) const
+{
+    return { *Meshes,       *Materials, *MaterialSets, Textures,
+             SkinnedMeshes, Skeletons,  world.TryGetResource<DecalMarks>() };
+}
+
+void DefaultRenderPipeline::UpdateDecalMarks(World& world, double seconds, CpuScopeTimings* scopes)
+{
+    DecalMarks* marks = world.TryGetResource<DecalMarks>();
+    if (marks == nullptr)
+        return;
+    {
+        CpuScopeTimer timer(scopes, CpuScope::DecalMarks);
+        marks->Update({ .Entities = world,
+                        .Meshes = *Meshes,
+                        .Materials = *Materials,
+                        .MaterialSets = *MaterialSets,
+                        .SkinnedMeshes = SkinnedMeshes,
+                        .Straddling = Straddling.Entries() },
+                      seconds, Frames->GetRetirement());
+        if (MarkBuffers.SlotCount() != marks->SlotCount())
+            MarkBuffers = DecalMarkBuffers(Buffers, marks->SlotCount());
+        MarkBuffers.Write(marks->NewPieces());
+    }
+    const DecalMarkStats& update = marks->LastUpdate();
+    MarkReport.Note(update, Log);
+    if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
+        return;
+    Instrumentation->Stats->DecalMarkPieces = marks->LivingPieces();
+    Instrumentation->Stats->DecalMarksWaiting = update.Waiting;
+    Instrumentation->Stats->DecalMarksRefused = update.RefusedWaiting + update.RefusedDetailed;
+}
+
 void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const StoragePartitionSet& visible,
                                                double interpolationAlpha, RenderExtent extent)
 {
@@ -383,7 +418,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
                 .Entities = world,
                 .Active = active,
                 .Waiting = waiting,
-                .Caches = RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes, Skeletons },
+                .Caches = ExtractCachesFor(world),
                 .InterpolationAlpha = interpolationAlpha,
                 .Extent = extent,
                 .Settings = ReadLinkedViewSettings(Console),
@@ -475,9 +510,9 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     if (Meshes == nullptr || Materials == nullptr || MaterialSets == nullptr)
         return;
 
-    if (Swapchain == nullptr)
+    if (Frames == nullptr)
         return;
-    const VkExtent2D swapchainExtent = Swapchain->GetExtent();
+    const VkExtent2D swapchainExtent = Frames->PrimarySwapchain().GetExtent();
     const RenderExtent extent{ swapchainExtent.width, swapchainExtent.height };
 
     World& world = ctx.Entities;
@@ -500,11 +535,12 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     {
         CpuScopeTimer timer(scopes, CpuScope::Extraction);
         Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, *Meshes, SkinnedMeshes, ctx.Presentation.Alpha);
-        Extraction.ExtractQueue(world, ctx.Partitions,
-                                RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes,
-                                                     Skeletons },
-                                ctx.Presentation.Alpha, main, SkinnedPoses.get(),
-                                Outlines.IsEmpty() ? nullptr : &Outlines, &Straddling);
+    }
+    UpdateDecalMarks(world, ctx.Presentation.SimulationSeconds, scopes);
+    {
+        CpuScopeTimer timer(scopes, CpuScope::Extraction);
+        Extraction.ExtractQueue(world, ctx.Partitions, ExtractCachesFor(world), ctx.Presentation.Alpha, main,
+                                SkinnedPoses.get(), Outlines.IsEmpty() ? nullptr : &Outlines, &Straddling);
         Outlines.Finish(main.Camera.ViewProjection);
     }
 

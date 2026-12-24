@@ -1,5 +1,6 @@
 #pragma once
 
+class DecalMarkBuffers;
 struct GraphicsPipelineDesc;
 struct RenderFrameHealth;
 
@@ -104,6 +105,8 @@ public:
     // feature. Null (or not Ready) draws skinned items at rest -- the
     // pre-pose behavior, and the fallback when a dispatch was skipped.
     void SetSkinnedPoses(const SkinnedPoseFrameData* poses) { Poses = poses; }
+    // The slots marks draw from. Null for a host that leaves none.
+    void SetDecalMarks(const DecalMarkBuffers* marks) { Marks = marks; }
     // The frame's rings on fluids. Null for a host that shows none.
     void SetFluidRipples(const FluidRippleMap* ripples) { Ripples = ripples; }
 
@@ -143,8 +146,8 @@ public:
     };
 
     // Each binds all it draws with, so whatever records between them is free to bind its own.
-    // Every queue's opaque items, then the decals of all the queues by DecalOrder, a later queue's over an
-    // earlier one's of the same order. The blended items go over all of it.
+    // Every queue's opaque items, then the decals of all the queues in one order (OrderDecalsOfQueues). The blended
+    // items go over all of it.
     DrawStats DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues);
     DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
     // Both, for a host that draws its whole scene in one scope.
@@ -244,6 +247,7 @@ private:
     VulkanShaderCache* Shaders = nullptr;
     LightBindings* Bindings = nullptr;
     const SkinnedPoseFrameData* Poses = nullptr;
+    const DecalMarkBuffers* Marks = nullptr;
     const FluidRippleMap* Ripples = nullptr;
     VkDevice Device = VK_NULL_HANDLE;
 

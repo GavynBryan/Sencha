@@ -6,6 +6,7 @@
 #include <ecs/World.h>
 #include <render/extract/Camera.h>
 #include <render/MaterialCache.h>
+#include <render/MeshDrawInstance.h>
 #include <render/MaterialSetCache.h>
 #include <render/RenderQueue.h>
 #include <anim/SkeletonCache.h>
@@ -26,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+class DecalMarks;
 class Logger;
 class StraddlingMeshTable;
 class TextureCache;
@@ -106,6 +108,8 @@ struct RenderExtractCaches
     // Optional: what a rig's pose is palettized against. Without it, skinned
     // instances stay at bind (identity palette), which is the rest-pose draw.
     const SkeletonCache* Skeletons = nullptr;
+    // Optional: what play has left on static meshes, drawn with them.
+    const DecalMarks* Marks = nullptr;
 };
 
 // Emits one RenderQueueItem per enabled mesh section of every entity standing in
@@ -187,9 +191,9 @@ private:
                               const StraddlingMeshTable& straddling, const ViewTarget& target,
                               double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
 
-    // `poseAt` is called once, after everything that can drop the row has.
+    // `poseAt` is called once, after everything that can drop the row has. None when the row drew nothing.
     template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
-    static void EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt, const ViewTarget& target,
+    static std::optional<MeshDrawInstance> EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt, const ViewTarget& target,
                          const std::optional<Plane>& clipPlane, Configure&& configure, Outline&& outline);
     template <typename PoseAt>
     static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt, ZoneLightmapIndices lightmap,
