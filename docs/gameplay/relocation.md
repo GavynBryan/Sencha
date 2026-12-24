@@ -62,6 +62,7 @@ In order, it:
    `RelocationTurns` when it carries one.
 
 It runs on the owner thread outside any query. It is structural only when a
+root needs a gravity frame it has not got ("Gravity that goes along" below), which a character never does, and when a
 member has no `RelocationSerial` yet: the serial is
 owed by `WorldTransformHistory` (its `DerivedComponents`), so anything drawn
 between ticks, every character included, already carries it and is relocated in
@@ -254,6 +255,9 @@ Given `GravityCarriedBy`, each member's gravity goes through the mapping with it
 what turned it (`LastGravityFrameChange`). A world link that carries gravity gives it (`docs/zone/links.md`,
 "Carrying gravity"). Then:
 
+- a root with no frame is given one that turns nothing (`EnsureGravityFrameForTilt`), before any rule runs, where its up
+  will not be the World's past the mapping. So a shot fired from the floor falls the turned way from there on.
+  Where the World's up stays, it needs none. A member below the root is given none;
 - the frame of each member that has one becomes `CarriedGravityFrame(frame, Mapping.Rotation)`, through
   `SetGravityFrame`;
 - the root's body turns exactly as its stored frame did, about where `Mapping` takes its centre. That is
@@ -297,8 +301,8 @@ from the exit; `t` is how much of the shorter way there from `rotation` is turne
 | a slope | between | At 45 degrees, half the tilt is taken out. |
 | any opening of a link that keeps the walker's up | any | The link has no tilt to take out: the whole rotation, the same bits. |
 
-Link traversal is the one caller that decides it, where the crossing is worked out
-(`ArrivalThrough`), by the up the character stands along, and hands it on as
+`StancePast` (`movement/StancePastLink.h`) is the one caller that decides it, by the up the character
+stands along. Link traversal hands it on as
 `RigidRelocation::AimRotation`. A relocation that gives none turns aims by its mapping.
 Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
 particles and a camera's boom go through the mapping.

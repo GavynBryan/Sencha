@@ -58,8 +58,8 @@ Built, on every character. It stands, falls, walks, looks, aims, faces and is dr
 - Gravity is `Rotation` applied to the world's gravity; up is `Rotation` applied to +Y.
 - `LookOrientation` yaw and pitch, and `MovementIntent::WishDir`, are measured in it.
 - On every character through `CharacterMovement`'s derived set, because prediction replay
-  may not change archetypes. Optional on a rigid body or a projectile. Absent means the
-  world's gravity and costs nothing.
+  may not change archetypes. On a projectile only while its up is not the World's (built), and optional on a rigid body.
+  Absent means the world's gravity and costs nothing.
 - Replicated at full precision, predicted, saved, and authorable, so a prop or an agent
   can be placed already standing on a wall.
 
@@ -306,7 +306,7 @@ a live cvar until tuned).
 | `MovementVerbs` | reads the frame, not last tick's output. Done. `HeldMotionStep` keeps the up of this tick's locomotion, which is the frame's unless the mode declares its own, so live and replayed ticks agree | 16B |
 | The repeated fallbacks to world up | gone: the frame's up is unit by construction. Done | 16B |
 | Orbit camera, tank steering | frame's up; pivot and yaw in the frame. Done in 16B: about world up a stick could not push up or down a wall, and no crossing on one could be righted | 16B |
-| Projectiles | gravity by frame; launched with the launcher's; changed by carried links | 16C |
+| Projectiles | gravity by frame; launched with the launcher's; changed by carried links. Done | 16C |
 | Particles | gravity kept apart from authored acceleration, turned by the anchor's frame; `upright` and `flat` quads take the anchor's up, which is most of the open deferred entry | 16C |
 | Things an entity drops or spawns | inherit its frame | 16C |
 | Loss Function: `VectorAbilities`, `CompassHud`, `Sway`, `AimWriter`, squad spacing | its own change after 16B | 16D |
@@ -399,7 +399,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. Done. | |
 | 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. Done. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
-| 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
+| 16C | Projectiles (done), then particles, then bodies, then vehicles, seats and the remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. Done. | 16B |
 | 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu, the minimum exit rise and the righting of an orbit camera are done. Left: the righting of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |

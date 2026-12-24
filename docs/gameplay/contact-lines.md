@@ -41,6 +41,7 @@ along the line, so a barb is a child placed just behind the origin. A child with
 | Anchored | stays where the projectile met level geometry | its whole length |
 | Retracting | moves home at `retract_speed` | nothing |
 
+The tip falls the way its thrower does, if its projectile falls at all (`projectiles.md`, "Which way it falls").
 The projectile's stop says which comes next (`ProjectileStops`, written by
 `ProjectileSystem` each tick). Level geometry anchors the line: a body nothing
 moves or hurts. Anything else, or running out of time, starts it home.
