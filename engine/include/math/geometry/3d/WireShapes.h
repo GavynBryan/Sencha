@@ -42,16 +42,23 @@ void EmitArc(const WireCircle& circle, float from, float to, int segmentsPerTurn
     }
 }
 
+// The twelve edges between corners in the order CornersOf gives them.
+template <typename Emit>
+void EmitEdgesBetween(const std::array<Vec3d, 8>& corners, const Emit& emit)
+{
+    for (std::size_t from = 0; from < corners.size(); ++from)
+        for (const std::size_t axis : { 1u, 2u, 4u })
+            if ((from & axis) == 0)
+                emit(corners[from], corners[from | axis]);
+}
+
 template <typename Emit>
 void EmitBoxEdges(const Vec3d& centre, const Quatf& turn, const Vec3d& half, const Emit& emit)
 {
     std::array<Vec3d, 8> corners = CornersOf(Aabb3d(-half, half));
     for (Vec3d& corner : corners)
         corner = centre + turn.RotateVector(corner);
-    for (std::size_t from = 0; from < corners.size(); ++from)
-        for (const std::size_t axis : { 1u, 2u, 4u })
-            if ((from & axis) == 0)
-                emit(corners[from], corners[from | axis]);
+    EmitEdgesBetween(corners, emit);
 }
 
 // A capsule along the up of `turn`, its caps' centres `halfHeight` from `centre`; with no height, a sphere as three

@@ -1,6 +1,7 @@
 #include "render/LineShapes.h"
 
 #include <debug/DebugLines.h>
+#include <math/geometry/3d/AabbCorners.h>
 
 #include <cmath>
 
@@ -16,7 +17,7 @@ auto AppendTo(std::vector<EditorLineSegment>& segments, const Vec4& color, float
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx)
 {
-    AppendBoxEdges(segments, box.Center(), Quatf::Identity(), box.HalfExtent(), color, widthPx);
+    EmitEdgesBetween(CornersOf(box), AppendTo(segments, color, widthPx));
 }
 
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
