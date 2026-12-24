@@ -30,24 +30,10 @@ bool NamesApertures(const WorldLink& link)
 constexpr float kAlongNormalSine = 0.005f;
 constexpr float kEdgeTie = 1.0e-5f;
 
-enum class Tilt : std::uint8_t
-{
-    Upright,
-    Sloped,
-    FloorOrCeiling,
-};
-
-Tilt TiltOf(const Vec3d& normal)
-{
-    if (std::abs(normal.Y) <= kLinkFaceLean)
-        return Tilt::Upright;
-    return std::hypot(normal.X, normal.Z) <= kLinkFaceLean ? Tilt::FloorOrCeiling : Tilt::Sloped;
-}
-
-Vec3d NormalOf(const FaceElement& face, Tilt tilt)
+Vec3d NormalOf(const FaceElement& face, FaceTilt tilt)
 {
     const Vec3d& normal = face.Normal;
-    return tilt == Tilt::Upright ? Vec3d{ normal.X, 0.0f, normal.Z }.Normalized() : normal;
+    return tilt == FaceTilt::Upright ? Vec3d{ normal.X, 0.0f, normal.Z }.Normalized() : normal;
 }
 
 // `direction` laid into the face, or nothing when it points along the normal.
@@ -82,9 +68,9 @@ std::optional<Vec3d> TopOfFloorOrCeiling(const FaceElement& face, const Vec3d& n
     return along ? EdgeNearestTo(face, normal, *along) : std::nullopt;
 }
 
-std::optional<Vec3d> TopOf(const FaceElement& face, Tilt tilt, const Vec3d& normal, const std::optional<Vec3d>& hint)
+std::optional<Vec3d> TopOf(const FaceElement& face, FaceTilt tilt, const Vec3d& normal, const std::optional<Vec3d>& hint)
 {
-    return tilt == Tilt::FloorOrCeiling ? TopOfFloorOrCeiling(face, normal, hint)
+    return tilt == FaceTilt::FloorOrCeiling ? TopOfFloorOrCeiling(face, normal, hint)
                                         : DirectionInFace(Vec3d::Up(), normal);
 }
 
@@ -155,6 +141,13 @@ ApertureFit FitApertureToFace(const LinkFace& face, Vec2d halfExtents)
     return fit;
 }
 
+FaceTilt TiltOf(const Vec3d& normal)
+{
+    if (std::abs(normal.Y) <= kLinkFaceLean)
+        return FaceTilt::Upright;
+    return std::hypot(normal.X, normal.Z) <= kLinkFaceLean ? FaceTilt::FloorOrCeiling : FaceTilt::Sloped;
+}
+
 std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face,
                                    const std::optional<Vec3d>& topHint)
 {
@@ -165,14 +158,14 @@ std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, st
     if (!placed || placed->Corners.size() < 3 || placed->Normal.SqrMagnitude() <= 0.0f)
         return std::nullopt;
 
-    const Tilt tilt = TiltOf(placed->Normal);
+    const FaceTilt tilt = TiltOf(placed->Normal);
     const Vec3d normal = NormalOf(*placed, tilt);
     const std::optional<Vec3d> top = TopOf(*placed, tilt, normal, topHint);
     if (!top)
         return std::nullopt;
     const Vec3d awayFromAir = AwayFromAirOf(scene, entity, normal);
     LinkFace linked = ExtentInBasis(placed->Corners, RightHandedFaceBasis(*top, awayFromAir));
-    linked.FloorOrCeiling = tilt == Tilt::FloorOrCeiling;
+    linked.FloorOrCeiling = tilt == FaceTilt::FloorOrCeiling;
     return linked;
 }
 
@@ -231,4 +224,20 @@ LinkEnd FindLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId apertu
     if (entity.IsValid() && scene.GetRegistry().Components.HasComponent<LinkAperture>(entity))
         end.Entity = entity;
     return end;
+}
+
+std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId entity)
+{
+    if (!entity.IsValid())
+        return std::nullopt;
+    const LinkAperture* aperture = scene.GetRegistry().Components.TryGet<LinkAperture>(entity);
+    const Transform3f* frame = scene.TryGetWorldTransform(entity);
+    if (aperture == nullptr || frame == nullptr)
+        return std::nullopt;
+    return ApertureValue{ *frame, aperture->HalfExtents };
+}
+
+std::optional<ApertureValue> ApertureValueOf(const LinkEnd& end)
+{
+    return end.Loaded() ? ApertureValueOf(end.Document->GetScene(), end.Entity) : std::nullopt;
 }

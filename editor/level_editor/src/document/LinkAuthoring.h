@@ -54,6 +54,16 @@ struct LinkFace
 // stood exactly upright; every other face's lies in the face.
 inline constexpr float kLinkFaceLean = 0.17f;
 
+enum class FaceTilt : std::uint8_t
+{
+    Upright,
+    Sloped,
+    FloorOrCeiling,
+};
+
+// How the face whose unit normal is `normal` lies.
+[[nodiscard]] FaceTilt TiltOf(const Vec3d& normal);
+
 // Face `face` of `entity`'s brush where its scene places it, or nothing when
 // there is no such face. On a floor or ceiling the top is the edge nearest to
 // `topHint` laid in the face, or the longest edge without one; no other face
@@ -109,3 +119,13 @@ struct LinkEnd
 };
 
 [[nodiscard]] LinkEnd FindLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId aperture);
+
+struct ApertureValue
+{
+    Transform3f Frame;
+    Vec2d HalfExtents;
+};
+
+// The aperture as it stands in the scene, a drag's preview included. None where there is no aperture.
+[[nodiscard]] std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId entity);
+[[nodiscard]] std::optional<ApertureValue> ApertureValueOf(const LinkEnd& end);
