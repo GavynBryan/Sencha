@@ -11,11 +11,11 @@
 #include <functional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 class GameplayTagRegistry;
 class VerbDispatcher;
+struct VerbDefinition;
 
 inline constexpr std::size_t kNetMaxVerbNameBytes = 64;
 inline constexpr std::size_t kNetMaxVerbArguments = 16;
@@ -28,26 +28,29 @@ struct NetCosmeticVerb
     AuthoredArguments Arguments;
 };
 
-// How a machine's entities and tags are named on the wire. IdOf is invalid for an entity with no wire identity yet,
-// and EntityOf for an identity this machine holds no entity for. An entity held by its persistent identity travels
-// as that and is resolved when the verb runs.
+// How a machine's entities and tags are named on the wire. IdOf is invalid for an entity with no wire identity, which
+// WillBeNamed says is coming, and EntityOf for an identity this machine holds no entity for. An entity held by its
+// persistent identity travels as that and is resolved when the verb runs.
 struct NetVerbNames
 {
     const GameplayTagRegistry* Tags = nullptr;
-    std::function<NetEntityId(EntityId)> IdOf;
-    std::function<EntityId(NetEntityId)> EntityOf;
+    std::function<NetEntityId(EntityId)> IdOf = nullptr;
+    std::function<bool(EntityId)> WillBeNamed = nullptr;
+    std::function<EntityId(NetEntityId)> EntityOf = nullptr;
 };
 
 enum class NetVerbEncode : std::uint8_t
 {
     Ok,
-    // It names an entity that has no wire identity, which one just spawned gains when it is first published.
+    // It names an entity that has no wire identity yet and gains one when it is first published.
     Unnamed,
-    // Too long, or holding what never travels: a record, an array, or a tag no other machine can look up.
+    // Too long, or holding what never travels: a record, an array, a tag no other machine can look up, or an entity
+    // none is ever told of, where the argument does not say to leave it out.
     Unsendable,
 };
 
-[[nodiscard]] NetVerbEncode NetEncodeCosmeticVerb(std::string_view verb, const AuthoredArguments& arguments,
+// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated.
+[[nodiscard]] NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
                                                   const NetVerbNames& names, NetWriter& out);
 
 enum class NetVerbDecode : std::uint8_t

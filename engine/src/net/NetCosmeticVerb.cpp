@@ -66,15 +66,25 @@ NetVerbEncode WriteTag(NetWriter& writer, const NetVerbNames& names, GameplayTag
     return key != 0 ? NetVerbEncode::Ok : NetVerbEncode::Unsendable;
 }
 
-NetVerbEncode WriteEntity(NetWriter& writer, const NetVerbNames& names, EntityId entity)
+NetVerbEncode WriteEntity(NetWriter& writer, const NetVerbNames& names, EntityId entity, const DataFieldSchema& field)
 {
     const NetEntityId id = names.IdOf ? names.IdOf(entity) : NetEntityId{};
-    WriteKind(writer, WireValue::Entity);
-    writer.WriteU64(id.Value);
-    return id.IsValid() ? NetVerbEncode::Ok : NetVerbEncode::Unnamed;
+    if (id.IsValid())
+    {
+        WriteKind(writer, WireValue::Entity);
+        writer.WriteU64(id.Value);
+        return NetVerbEncode::Ok;
+    }
+    if (names.WillBeNamed && names.WillBeNamed(entity))
+        return NetVerbEncode::Unnamed;
+    if (!field.Reference.OmitUnreplicated)
+        return NetVerbEncode::Unsendable;
+    WriteKind(writer, WireValue::None);
+    return NetVerbEncode::Ok;
 }
 
-NetVerbEncode WriteReferenceOrRefuse(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value)
+NetVerbEncode WriteReferenceOrRefuse(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value,
+                                     const DataFieldSchema& field)
 {
     const AssetRef* asset = nullptr;
     GameplayTagId tag;
@@ -87,7 +97,7 @@ NetVerbEncode WriteReferenceOrRefuse(NetWriter& writer, const NetVerbNames& name
     else if (value.TryGetTag(tag))
         return WriteTag(writer, names, tag);
     else if (value.TryGetEntity(entity))
-        return WriteEntity(writer, names, entity);
+        return WriteEntity(writer, names, entity, field);
     else if (value.TryGetPersistentEntity(placed))
     {
         WriteKind(writer, WireValue::PersistentEntity);
@@ -98,7 +108,8 @@ NetVerbEncode WriteReferenceOrRefuse(NetWriter& writer, const NetVerbNames& name
     return NetVerbEncode::Ok;
 }
 
-NetVerbEncode WriteValue(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value)
+NetVerbEncode WriteValue(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value,
+                         const DataFieldSchema& field)
 {
     bool flag = false;
     std::int64_t whole = 0;
@@ -129,7 +140,7 @@ NetVerbEncode WriteValue(NetWriter& writer, const NetVerbNames& names, const Aut
     else if (value.TryGetVector(vector))
         WriteVector(writer, vector);
     else
-        return WriteReferenceOrRefuse(writer, names, value);
+        return WriteReferenceOrRefuse(writer, names, value, field);
     return NetVerbEncode::Ok;
 }
 
@@ -262,15 +273,17 @@ bool FitsDeclaredField(const AuthoredValue& value, const DataFieldSchema& field)
 }
 } // namespace
 
-NetVerbEncode NetEncodeCosmeticVerb(std::string_view verb, const AuthoredArguments& arguments,
+NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
                                     const NetVerbNames& names, NetWriter& out)
 {
-    if (verb.empty() || arguments.Size() > kNetMaxVerbArguments)
+    const std::vector<DataFieldSchema>& fields = verb.Arguments.Children;
+    if (verb.Name.empty() || arguments.Size() > kNetMaxVerbArguments || arguments.Size() != fields.size())
         return NetVerbEncode::Unsendable;
-    out.WriteString(verb, kNetMaxVerbNameBytes);
+    out.WriteString(verb.Name, kNetMaxVerbNameBytes);
     out.WriteU8(static_cast<std::uint8_t>(arguments.Size()));
-    for (const AuthoredValue& value : arguments.Values())
-        if (const NetVerbEncode wrote = WriteValue(out, names, value); wrote != NetVerbEncode::Ok)
+    for (std::size_t slot = 0; slot < fields.size(); ++slot)
+        if (const NetVerbEncode wrote = WriteValue(out, names, arguments.At(slot), fields[slot]);
+            wrote != NetVerbEncode::Ok)
             return wrote;
     return out.Overflowed() ? NetVerbEncode::Unsendable : NetVerbEncode::Ok;
 }

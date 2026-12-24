@@ -1,0 +1,8 @@
+{
+  "id": "7633ce09fc284415",
+  "version": 2,
+  "base_color_texture": "asset://textures/decals/bullet_hole_metal.png",
+  "normal_texture": "asset://textures/decals/bullet_hole_metal_normal.png",
+  "roughness_factor": 0.45,
+  "alpha_mode": "decal"
+}

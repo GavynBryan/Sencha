@@ -96,6 +96,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |
+| `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
 | `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
@@ -128,6 +129,11 @@ itself must be a component — declared by `SENCHA_COMPONENT` or
 `SENCHA_DECLARE_COMPONENT_TYPE`. A type that exists but is not one fails the
 build at the declaration rather than compiling to a constraint that
 constrains nothing.
+
+**Left out for other machines.** A cosmetic verb that is relayed may name an entity no other machine is ever told of.
+`SENCHA_OMIT_UNREPLICATED` says that what the verb does is still right without that argument, so the rest is sent. Leave
+it off where no entity means something else, as "every view" does for a camera effect; the verb is then not sent
+([responses.md](responses.md#what-another-machine-can-be-told-of)).
 
 Identity is always written out. The generator infers only what the compiler
 already knows:

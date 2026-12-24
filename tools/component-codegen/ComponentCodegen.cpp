@@ -162,6 +162,7 @@ struct ParamFacts
     std::string DataSubtype;
     std::string Default;         // a typed C++ constant; empty for none
     bool Target = false;
+    bool OmitUnreplicated = false;
     bool Borrowed = false;
     unsigned Line = 0;
 };
@@ -1257,6 +1258,7 @@ private:
             if (Split(text, "sencha.arg=", value))                     { out.Key = value; argument = true; }
             else if (Split(text, "sencha.target=", value))             { out.Key = value; out.Target = true; }
             else if (Split(text, "sencha.target_component=", value))   out.TargetComponent = value;
+            else if (text == "sencha.omit_unreplicated")               out.OmitUnreplicated = true;
             else if (Split(text, "sencha.label=", value))              out.Label = value;
             else if (Split(text, "sencha.description=", value))        out.Description = value;
             else if (Split(text, "sencha.units=", value))              out.Units = value;
@@ -1337,6 +1339,13 @@ private:
             Error(param->getLocation(),
                   what + ": parameter '" + shown + "' names a target component but is not a "
                   "SENCHA_TARGET");
+            return;
+        }
+        if (out.OmitUnreplicated && !IsOptionalOf(value, "EntityId"))
+        {
+            Error(param->getLocation(),
+                  what + ": parameter '" + shown + "' is SENCHA_OMIT_UNREPLICATED but has type " + TypeName(declared)
+                      + "; only a std::optional<EntityId> can be left out");
             return;
         }
         if (hasRange && out.RangeMax.empty())
@@ -1722,6 +1731,8 @@ void EmitArgumentSchema(std::ostream& out, const ParamFacts& param, const std::s
         out << "            AuthoredValueField(field).Reference.ComponentIdentity =\n"
             << "                AuthoredComponentIdentity<" << param.TargetComponent << ">();\n";
     }
+    if (param.OmitUnreplicated)
+        out << "            field.Reference.OmitUnreplicated = true;\n";
     if (!param.AssetKind.empty())
         out << "            AuthoredValueField(field).Reference.AssetTypeFilter = AssetType::" << param.AssetKind << ";\n";
     if (!param.DataSubtype.empty())
