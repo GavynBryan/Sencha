@@ -3,6 +3,7 @@
 #include "authoring/AnimationStageProperties.h"
 #include "problems/AssetLoadProblems.h"
 #include "problems/ProblemList.h"
+#include "../support/LooseContent.h"
 
 #include "AnimationExampleContent.h"
 

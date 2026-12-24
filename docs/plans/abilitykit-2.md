@@ -1515,13 +1515,11 @@ Deviations from the plan's wording, each for a stated reason:
 - **7c delivered, in part.** `ADilatedCharacterPushesABodyAtTheSpeedItCrossesTheSimulation`
   and `FastActorDoesNotTunnelThroughThinWall` run against Jolt; the platform case is
   7b's `ADilatedActorRidesAPlatformAtThePlatformsSpeed`.
-- **Deviation: two §7.3 interactions do not exist.** The character mover has no
-  character-versus-character collision and no inner body, so characters pass
-  through each other and bodies through characters at every scale;
-  `CharactersAtDifferentScalesCollideConsistently` and
-  `BodyStrikingADilatedCharacterUsesSimulationRate` wait on that
-  (`docs/deferred.md`, "Dilated characters meeting characters, and bodies striking
-  them").
+- **Deviation: one §7.3 interaction does not exist.** The character mover has no
+  character-versus-character collision, so characters pass through each other at
+  every scale; `CharactersAtDifferentScalesCollideConsistently` waits on that
+  (`docs/deferred.md`, "Dilated characters meeting characters").
+  `BodyStrikingADilatedCharacterUsesSimulationRate` came with blows by mass.
 - **Deviation: the push test asserts what physics does.** §7.3 expected a dilated
   push to match an undilated one. Bodies run at simulation rate, so a slowed
   character kicks a crate at the speed it crosses the simulation and the crate runs

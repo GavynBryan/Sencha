@@ -21,6 +21,15 @@ struct ContentMountId
 // What is registered outside every mount; every mount is read over it.
 inline constexpr ContentMountId kNoMount{};
 
+// What a data asset says of itself before anything loads it. Empty for any other kind.
+struct DataAssetHeader
+{
+    std::string Subtype{};
+    bool Abstract = false;
+
+    bool operator==(const DataAssetHeader&) const = default;
+};
+
 struct AssetRecord
 {
     AssetType Type = AssetType::Unknown;
@@ -30,14 +39,13 @@ struct AssetRecord
     std::shared_ptr<const IAssetContent> Content{};
 
     // Stable identity (docs/assets/pipeline.md, Decision A). Whoever registers the
-    // record sets the id the asset states; the registry replaces it with an earlier
-    // mount's at the same path. Ids never participate in equivalence checks.
+    // record sets the id the asset states; where an earlier mount holds the path, that
+    // mount's id is used instead.
     AssetId Id{};
     // Set by the registry: what Id was before it replaced it.
     AssetId StatedId{};
 
     uint64_t ContentHash = 0;
-    uint32_t Version = 1;
     // Set by the registry: how often Content has been noted to read differently.
     std::uint32_t ContentRevision = 0;
 
@@ -45,4 +53,5 @@ struct AssetRecord
     // The asset of an earlier mount this one replaces, wherever that asset stands
     // when this registers. One not registered by then is not replaced.
     AssetId Overrides{};
+    DataAssetHeader Data{};
 };

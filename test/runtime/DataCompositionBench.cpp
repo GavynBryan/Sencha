@@ -1,4 +1,5 @@
 #include "BenchRecorder.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/AssetPreloader.h>
 #include <assets/runtime/RuntimeAssets.h>

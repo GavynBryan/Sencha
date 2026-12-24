@@ -1,8 +1,10 @@
 #pragma once
 
 #include <assets/scene/SceneCache.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
+#include <world/scene/SmapFormat.h>
 
 #include <string>
 
@@ -27,6 +29,8 @@ class LoggingProvider;
 class SceneAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kSmapVersion);
+
     SceneAssetLoader(LoggingProvider& logging,
                      SceneCache* cache,
                      const ComponentSerializerRegistry* serializers);

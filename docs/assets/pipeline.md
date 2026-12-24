@@ -115,8 +115,8 @@ reference names the id first and the path second.
   reference — hand-written content and C++ code name assets that way, and they
   resolve by path — and an editor writes the id form when it saves.
 - **How it resolves.** Id first, path second (`AssetSystem::ResolveRefPath`).
-  The registry learns ids from the sources it scans and, in a shipped build,
-  from the cooked index, which records every asset's id.
+  The registry learns ids from the content manifest, which records every id an
+  asset states.
 - **What a move costs.** Nothing outside the moved file and its sidecar.
   References keep their id; their path hints go stale and an editor refreshes
   them when it next saves the referring document.
@@ -140,7 +140,7 @@ reference names the id first and the path second.
   document that names the old path to name the id and the new path, comments
   and all else as written; a part (`#anim:Walk`) and a scene's cooked form
   (`.smap`) follow their file. A copy is a new asset with its new path's id.
-  Trash is `<root>/.trash/<step>/`, a hidden folder no scan, import or watcher
+  Trash is `<root>/.trash/<step>/`, a hidden folder no cook, import or watcher
   enters. A document open in a moved file follows it, its unsaved changes and
   its undo steps with it (`DocumentSource::FileMoved`, `DocumentSourceSet::
   Rekey`), and so does a world's per-user state beside it. A file an editor
@@ -473,7 +473,7 @@ came from is the caller's business. Both check the hash first, which covers the
 whole file, so neither can work from only the front of it.
 
 **Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`), navigation
-(`.snav`) and acoustics (`.sacoustic`) are assets of their own, registered by the content scan like any other. The
+(`.snav`) and acoustics (`.sacoustic`) are assets of their own, listed in the content manifest like any other. The
 scene names the ones it was cooked with, by id and path. Nothing looks for a file by
 where the scene lies, so:
 
@@ -510,7 +510,7 @@ they write as well, since a cook otherwise reuses their files.
 #### The cooked world
 
 A world cooks to `asset://worlds/<name>.swmap` (`engine/include/zone/CookedWorldFile.h`),
-an asset of kind `World` that the content scan registers like a scene. It is a hashed
+an asset of kind `World`, listed in the content manifest like a scene. It is a hashed
 chunk file around the world's manifest in its JSON form. The authored `.sworld` has the
 same members and its own `format_version`; the cooked file is versioned apart from it
 (`kCookedWorldFormatVersion`), because it can be cooked again and an authored one cannot.

@@ -4,6 +4,7 @@
 
 #include <Jolt/Jolt.h>
 
+#include <cstring>
 #include <format>
 
 std::uint32_t CollisionBackendVersion()
@@ -65,4 +66,17 @@ bool DecodeCollisionFile(std::span<const std::byte> bytes, std::vector<std::byte
     if (error != nullptr)
         *error = std::move(wrong);
     return false;
+}
+
+std::uint32_t CollisionBackendIn(std::span<const std::byte> bytes)
+{
+    if (bytes.size() < kCollisionBackendBytes)
+        return 0;
+    BinaryHeader file;
+    ChunkHeader first;
+    std::uint32_t backend = 0;
+    std::memcpy(&file, bytes.data(), sizeof(file));
+    std::memcpy(&first, bytes.data() + sizeof(file), sizeof(first));
+    std::memcpy(&backend, bytes.data() + sizeof(file) + sizeof(first), sizeof(backend));
+    return file.Magic == kCollisionFileMagic && first.Id == kCollisionChunkBackend ? backend : 0;
 }

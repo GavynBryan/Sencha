@@ -1,7 +1,9 @@
 #pragma once
 
 #include <anim/AnimationClipHandle.h>
+#include <assets/animation/AnimationClipSerializer.h>
 #include <core/assets/AssetCommitResult.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 
@@ -22,6 +24,8 @@ class SkeletonCache;
 class AnimationClipAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads{ .Oldest = kSanimOldestReadVersion, .Newest = kSanimFormatVersion };
+
     AnimationClipAssetLoader(LoggingProvider& logging,
                              AnimationClipCache* cache,
                              SkeletonCache* skeletons);

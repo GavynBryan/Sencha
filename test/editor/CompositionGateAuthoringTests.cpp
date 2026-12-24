@@ -1,6 +1,7 @@
 #include "data/DataDocumentSet.h"
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
+#include "../support/LooseContent.h"
 
 #include <abilities/CuePresentationData.h>
 #include <assets/runtime/RuntimeAssets.h>

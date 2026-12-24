@@ -3,6 +3,7 @@
 // A level in a content folder of its own, for tests that place meshes and brushes and cook them.
 
 #include "../support/CapturedLog.h"
+#include "../support/LooseContent.h"
 
 #include "brush/BrushOps.h"
 #include "document/DocumentSerialization.h"

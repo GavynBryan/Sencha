@@ -11,6 +11,7 @@
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetContent.h>
 #include <core/logging/LoggingProvider.h>
+#include "../support/CookedContent.h"
 
 #ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AudioCook.h>
@@ -435,8 +436,7 @@ TEST(AudioClipImport, WavCooksToSclipEndToEnd)
     ASSERT_TRUE(importers.Register(importer));
 
     ImportOnDemandStats stats;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry,
-                                     logging, &stats));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging, &stats));
     EXPECT_EQ(stats.SourcesSeen, 1u);
     EXPECT_EQ(stats.Imported, 1u);
     EXPECT_EQ(stats.Failed, 0u);
@@ -462,8 +462,7 @@ TEST(AudioClipImport, WavCooksToSclipEndToEnd)
     // Warm cache: the importer is not invoked again.
     AssetRegistry registry2(logging);
     ImportOnDemandStats stats2;
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry2,
-                                     logging, &stats2));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry2, logging, &stats2));
     EXPECT_EQ(stats2.CookedFresh, 1u);
     EXPECT_EQ(stats2.Imported, 0u);
     EXPECT_TRUE(registry2.Contains("asset://audio/blip.wav"));
@@ -483,7 +482,7 @@ TEST(AudioClipImport, OggDecodesThroughStbVorbis)
     AudioClipImporter importer;
     AssetImporterRegistry importers;
     ASSERT_TRUE(importers.Register(importer));
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging));
 
     const AssetRecord* record = registry.FindByPath("asset://audio/sine.ogg");
     ASSERT_NE(record, nullptr);
@@ -519,7 +518,7 @@ TEST(AudioClipImport, AnOggIsAlsoThereAsItCameForWhatDecodesItAsItPlays)
     AudioClipImporter importer;
     AssetImporterRegistry importers;
     ASSERT_TRUE(importers.Register(importer));
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging));
 
     CompressedClipCache cache(logging);
     CompressedClipAssetLoader loader(logging, &cache);
@@ -545,7 +544,7 @@ TEST(AudioClipImport, BothFilesAnOggCooksToSayWhichKindTheyAre)
     AudioClipImporter importer;
     AssetImporterRegistry importers;
     ASSERT_TRUE(importers.Register(importer));
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging));
     for (const std::string_view path : { "asset://audio/theme.ogg", "asset://audio/theme.ogg#compressed" })
     {
         const AssetRecord* record = registry.FindByPath(path);
@@ -570,7 +569,7 @@ TEST(AudioClipImport, ALoadedTrackKeepsItsRecordingsLoadedAndLetsThemGoWithIt)
     AudioClipImporter importer;
     AssetImporterRegistry importers;
     ASSERT_TRUE(importers.Register(importer));
-    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(ImportAndMount(root.Root.generic_string(), importers, registry, logging));
     ASSERT_TRUE(registry.Register(AssetRecord{ .Type = AssetType::Data,
                                                .SourceKind = AssetSourceKind::File,
                                                .Path = std::string(kTrack),
@@ -608,8 +607,7 @@ TEST(AudioClipImport, GarbageSourceFailsWithoutArtifacts)
     ASSERT_TRUE(importers.Register(importer));
 
     ImportOnDemandStats stats;
-    EXPECT_FALSE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry,
-                                      logging, &stats));
+    EXPECT_FALSE(ImportAndMount(root.Root.generic_string(), importers, registry, logging, &stats));
     EXPECT_EQ(stats.Failed, 1u);
     EXPECT_FALSE(registry.Contains("asset://audio/broken.ogg"));
 }

@@ -5,6 +5,7 @@
 #include "authoring/AnimationBlendComparison.h"
 #include "EditorDocumentsFixture.h"
 #include "authoring/AnimationPreviewWorkspace.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimBehaviorSet.h>
 #include <anim/AnimationClipCache.h>
@@ -64,14 +65,14 @@ namespace
             SkeletonJoint root;
             root.Name = "root";
             skeleton.Joints.push_back(root);
-            EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+            EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                 .Type = AssetType::Skeleton, .SourceKind = AssetSourceKind::Procedural, .Path = kSkeleton }));
             (void)Assets->Skeletons.Register(kSkeleton, std::move(skeleton));
             Leases.push_back(Assets->Assets.TryAcquireLease(kSkeleton, AssetType::Skeleton));
             for (const auto& [path, x] : { std::pair{ "asset://anim/idle.sanim", 0.0f },
                                            std::pair{ "asset://anim/walk.sanim", 4.0f } })
             {
-                EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+                EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                     .Type = AssetType::AnimationClip, .SourceKind = AssetSourceKind::Procedural, .Path = path }));
                 AnimationClipData clip;
                 clip.DurationSeconds = 1.0f;

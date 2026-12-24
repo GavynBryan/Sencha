@@ -10,6 +10,7 @@
 
 #include "../support/CapturedLog.h"
 #include "../support/NavigationSettingsFixture.h"
+#include "../support/CookedContent.h"
 
 #include <app/Engine.h>
 #include <app/LevelChange.h>
@@ -173,7 +174,7 @@ struct CookedHalls
         EXPECT_TRUE(cooked.Success) << cooked.Error;
 
         RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-        MountContentRoot(ResolveContentRoot(root), assets);
+        ListAndMount(root, assets, logging);
         for (const auto& [path, record] : assets.Registry.Records())
             if (std::vector<std::byte> bytes; record.SourceKind == AssetSourceKind::File && ReadAssetBytes(record, bytes))
                 Content.push_back({ record.Type, record.Id, path, std::move(bytes) });

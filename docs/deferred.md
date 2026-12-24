@@ -476,7 +476,7 @@ do the work and delete the entry.
   Ctrl+Z can bring it back, and nothing ever empties that folder. Leaving the
   journal (closing Kyusu) leaves the files there for good.
 - **Where:** `editor/common/src/project/ProjectFileSteps.cpp` (`Trash`);
-  `.trash` is a hidden folder (`IsHiddenContentFolder`), so no scan, import or
+  `.trash` is a hidden folder (`VisitContentFiles`), so no cook, import or
   watcher sees it.
 - **Trigger:** a project whose trash is a felt size, or a person asking where
   trashed files went. Then the trash empties what no journal step can reach
@@ -570,22 +570,30 @@ do the work and delete the entry.
   running it. An actor's own holds die with it, so CTX Charge and every Stage 10
   ability are covered; the first ability that poses another entity is not.
 
-## Dilated characters meeting characters, and bodies striking them
+## Bodies that go on pushing a dilated character
+
+- **What:** the backend compares a body's velocity, which is in the world's time, with
+  the character's, which is in its own. A blow is settled in the world's time
+  (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
+  moves it at 5 m/s of its own time: 10 m/s at twice the speed.
+- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
+  one too slowly. Standing on what moves is right: locomotion scales that itself.
+- **Trigger:** the first content that hastens a character near loose bodies. The listener
+  every character already may have can give the backend each body's velocity in the
+  character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
+  turned back.
+
+## Dilated characters meeting characters
 
 - **What:** the AbilityKit plan's actor-time interactions include two characters at
-  different scales colliding and an undilated body striking a dilated character
-  (`CharactersAtDifferentScalesCollideConsistently`,
-  `BodyStrikingADilatedCharacterUsesSimulationRate`). Neither happens at any scale
-  today: the character mover sets up no character-versus-character collision, and
-  a character's inner body is on `CharacterBody`, a layer queries strike and that
-  pairs with nothing, so characters pass through each other and rigid bodies pass
-  through characters.
+  different scales colliding (`CharactersAtDifferentScalesCollideConsistently`). It does
+  not happen at any scale today: the character mover sets up no
+  character-versus-character collision, so characters pass through each other.
 - **Where:** `engine/src/physics/CharacterMover.cpp` (`CharacterMover::Move`, the
   `CharacterVirtual` settings) and `test/runtime/ActorTimeInteractionTests.cpp`.
-- **Trigger:** a character's body taking part in contacts (pairing
-  `CharacterBody` with `Moving`) or character-versus-character collision; the two
-  tests are written with that change, against dilated characters as well as
-  undilated ones.
+- **Trigger:** character-versus-character collision (physics overhaul, step 4b); the
+  test is written with that change, against dilated characters as well as undilated ones.
 
 ## Ending an ability on an authored event
 
@@ -3453,17 +3461,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
 - **Consumer:** anyone authoring a level in Kyusu.
 
-## Cooked files listed as assets of their own
+## Data assets are parsed when a game loads them
 
-- **What:** a content root's `.cooked` folder is scanned like the root itself, so a file the cook left there is listed
-  under its own name beside the asset it was cooked from: `tone.wav.sclip` beside `tone.wav`. A field that takes the
-  kind can be offered both. Found by reading, not seen in Kyusu.
-- **Where:** `ScanContentRoot` (`engine/src/assets/runtime/ContentMount.cpp`), which scans `root.Cooked`.
-- **Impact:** a level that names the cook's file breaks when the cook changes what it calls it.
-- **Fix:** find what relies on the scan (a map cooked with no source beside it, for one), then list only what
-  no source accounts for.
-- **Trigger:** a designer picks one, or the next change to how a content root is mounted.
-- **Consumer:** every asset field in Kyusu.
+- **What:** a `.sdata` ships as the JSON it was authored in. The game parses it, composes it over what it extends and
+  checks it against its schema each time it loads one. The cook could do that once and publish the result.
+- **Where:** `StageDataDefinition` (`engine/include/assets/data/DataDefinitionStaging.h`), and `ListContent`
+  (`engine/src/assets/cook/ContentManifestCook.cpp`), which lists the authored file as it is.
+- **Why not now:** a compiled form is a new cooked format for every data type, and a mod's `"extends": "super"` (P13)
+  still has to compose when the game runs, so its shape waits for that ticket.
+- **Trigger:** cold data parse and compile takes over 50 ms on a real game.
+- **Consumer:** that game's start and its zone loads.
 
 ## Two worlds of one name in different folders
 

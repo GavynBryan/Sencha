@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/CuePresentationData.h>

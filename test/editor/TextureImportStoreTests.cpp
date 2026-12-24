@@ -1,4 +1,5 @@
 #include "project/TextureImportStore.h"
+#include "../support/CookedContent.h"
 
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/cook/TextureCook.h>
@@ -80,7 +81,7 @@ TEST_F(TextureImportStoreTest, EndToEndNearestSettingsRecookTheArtifact)
 
     {
         AssetRegistry registry(logging);
-        ASSERT_TRUE(ImportAssetsOnDemand(Root.string(), importers, registry, logging));
+        ASSERT_TRUE(ImportAndMount(Root.string(), importers, registry, logging));
     }
 
     const auto source = ResolveTextureSource(Roots(), "asset://textures/pixel.png");

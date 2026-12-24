@@ -7,6 +7,7 @@
 #include "EditorDocumentsFixture.h"
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "authoring/AnimationRigEdits.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFlowData.h>
 #include <anim/AnimRigData.h>
@@ -70,11 +71,11 @@ namespace
                 "declared_tags": [ "Anim.Idle", "anim.layer.upper" ] })");
 
             Assets = std::make_unique<RuntimeAssets>(Logging, Serializers);
-            EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+            EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                 .Type = AssetType::Skeleton, .SourceKind = AssetSourceKind::Procedural, .Path = kSkeleton }));
             (void)Assets->Skeletons.Register(kSkeleton, Biped());
             Leases.push_back(Assets->Assets.TryAcquireLease(kSkeleton, AssetType::Skeleton));
-            EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{ .Type = AssetType::AnimationClip,
+            EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{ .Type = AssetType::AnimationClip,
                                                                        .SourceKind = AssetSourceKind::Procedural,
                                                                        .Path = "asset://anim/idle.sanim" }));
             AnimationClipData idle;

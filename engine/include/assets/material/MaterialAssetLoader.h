@@ -2,6 +2,7 @@
 
 #include <assets/material/MaterialFormat.h>
 #include <assets/texture/TextureAssetLoader.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 #include <render/TextureHandle.h>
@@ -32,6 +33,8 @@ class TextureCache;
 class MaterialAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kSmatVersion);
+
     MaterialAssetLoader(LoggingProvider& logging,
                         MaterialCache* materials,
                         TextureCache* textures);

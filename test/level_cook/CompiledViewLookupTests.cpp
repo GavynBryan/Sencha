@@ -23,6 +23,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include "../support/ReadBytes.h"
+#include "../support/CookedContent.h"
 
 #include <gtest/gtest.h>
 
@@ -92,7 +93,7 @@ TEST_F(CompiledViewLookupTest, ACookedSceneLoadsIntoAnEditorRegistry)
     // The editor always holds an asset system, and the cell meshes this cook
     // wrote must resolve through it without a rescan.
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    MountContentRoot(ResolveContentRoot(Root), assets);
+    ListAndMount(Root, assets, Logging);
     const DocumentCookResult cooked = CookDocument(levelPath, Root, 16.0, &Logging, &assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 

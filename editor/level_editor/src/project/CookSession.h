@@ -159,6 +159,7 @@ private:
     [[nodiscard]] std::optional<CookProfile> FindProfile(std::string_view profileId) const;
     void CollectNext();
     void Fail(const std::string& unit, std::string reason);
+    void ListContentRoots();
     [[nodiscard]] Work CollectScene(const EditorDocument& document, std::string levelName, std::string sourceRel,
                                     const DocumentCookOptions& options, std::string& error);
     [[nodiscard]] Work CollectWorld(WorldDocument& world, const DocumentCookOptions& options, std::string& error);

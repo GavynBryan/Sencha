@@ -9,6 +9,7 @@
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 
+#include "../support/CookedContent.h"
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -94,6 +95,9 @@ TEST_F(CookedLeftoversTest, OpeningAProjectClearsWhatAGoneLevelPublished)
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/hall.smap"));
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/gone.smap"));
     EXPECT_TRUE(fs::exists(backup));
+    const AssetRegistry game = MountedByAGame(Root, Logging);
+    EXPECT_TRUE(game.Contains("asset://levels/hall.smap"));
+    EXPECT_FALSE(game.Contains("asset://levels/gone.smap"));
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile(IndexFile(), index));
     EXPECT_EQ(index.Size(), 1u);

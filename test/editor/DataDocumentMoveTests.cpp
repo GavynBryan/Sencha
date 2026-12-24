@@ -4,6 +4,7 @@
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
 #include "project/ProjectFileSteps.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <assets/runtime/RuntimeAssets.h>

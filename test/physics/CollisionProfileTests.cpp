@@ -17,6 +17,7 @@
 #include <physics/RigidBodyBinding.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
+#include "../support/LooseContent.h"
 
 #include <gtest/gtest.h>
 
