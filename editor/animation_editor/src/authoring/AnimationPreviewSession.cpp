@@ -363,7 +363,7 @@ void AnimationPreviewSession::BuildWorld()
     SubjectEntity = Preview->CreateEntity();
     Preview->AddComponent(SubjectEntity, AnimRig{ rig });
     // The viewport draws the subject's pose.
-    Preview->AddComponent(SubjectEntity, AnimPoseConsumer{});
+    Preview->AddComponent(SubjectEntity, AnimDrawnPoseConsumer{});
     Preview->AddComponent(SubjectEntity, AnimDecisionLog{});
     Preview->SetResource(AnimSelectionExplanation{ .Entity = SubjectEntity, .Verdicts = {} });
     Systems->Animation.Get<AnimRigCompositionSystem>()->Compose(*Preview);
@@ -770,8 +770,8 @@ AnimationPreviewTickRecord AnimationPreviewSession::RunTick(AnimTick tick)
         Systems->Animation.RunPostFixed(post);
         const AnimSelectorState* selection = Selection();
         const AnimContentState* content = Content();
-        if (const AnimPosePool::Slot* pose = SubjectPose(); pose != nullptr && pose->HasCurrent)
-            record.Pose = pose->Current;
+        if (const AnimPosePool::Slot* pose = SubjectPose(); pose != nullptr && pose->Simulated.HasCurrent)
+            record.Pose = pose->Drawn().Current;
         for (std::size_t l = 0; l < Bound->Layers.size() && l < kAnimMaxLayers; ++l)
         {
             AnimationPreviewLayerRecord layer;

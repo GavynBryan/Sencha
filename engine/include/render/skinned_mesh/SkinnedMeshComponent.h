@@ -72,5 +72,5 @@ template <>
 struct ComponentTraits<SkinnedMeshComponent> : SchemaAssetOwnership<SkinnedMeshComponent>
 {
     // A skinned mesh draws whatever pose its entity's rig makes, so it is what asks for one.
-    using DerivedComponents = std::tuple<AnimPoseConsumer>;
+    using DerivedComponents = std::tuple<AnimDrawnPoseConsumer>;
 };

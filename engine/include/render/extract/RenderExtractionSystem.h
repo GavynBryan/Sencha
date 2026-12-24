@@ -1,6 +1,5 @@
 #pragma once
 
-#include <anim/AnimPosePool.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
@@ -12,6 +11,7 @@
 #include <render/SkinnedPoseFrameData.h>
 #include <render/outline/OutlineFrame.h>
 #include <render/StaticMeshComponent.h>
+#include <render/extract/SkinnedMeshPose.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/TextureHandle.h>
 #include <render/static_mesh/StaticMeshCache.h>
@@ -78,18 +78,6 @@ void BuildZoneLightmapTable(
 [[nodiscard]] ZoneLightmapIndices LookupZoneLightmap(
     std::span<const ZoneLightmapIndices> table,
     StoragePartitionId partition);
-
-enum class SkinnedPoseMatch : std::uint8_t
-{
-    // No pose yet, or no rig: the mesh draws at bind.
-    Unposed,
-    Posed,
-    // The rig poses a skeleton the mesh does not skin; the mesh draws at bind.
-    OtherSkeleton,
-};
-
-[[nodiscard]] SkinnedPoseMatch MatchSkinnedPose(const AnimPosePool::Slot* pose, SkeletonHandle meshSkeleton,
-                                                std::size_t meshJoints);
 
 // The read-only caches one extraction resolves against. `Textures` stays
 // optional: without it, items carry no lightmap. Holds references into the
@@ -201,10 +189,12 @@ private:
                               const StraddlingMeshTable& straddling, const ViewTarget& target,
                               double interpolationAlpha, SkinnedPoseFrameData* skinnedPoses);
 
-    // `poseAt` is called once, after everything that can drop the row has.
-    template <typename Renderer, typename Cache, typename PoseAt, typename Configure, typename Outline>
-    static void EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt, const ViewTarget& target,
-                         const std::optional<Plane>& clipPlane, Configure&& configure, Outline&& outline);
+    // `poseAt` is called once, after everything cheaper that can drop the row has, and
+    // `boundsInView` answers the placed mesh's world bounds, or nothing out of view.
+    template <typename Renderer, typename Cache, typename PoseAt, typename BoundsInView, typename Configure>
+    static void EmitMesh(const MeshRow<Renderer>& row, const Cache& cache, PoseAt&& poseAt,
+                         BoundsInView&& boundsInView, const ViewTarget& target,
+                         const std::optional<Plane>& clipPlane, Configure&& configure);
     template <typename PoseAt>
     static void EmitStaticMesh(const MeshRow<StaticMeshComponent>& row, PoseAt&& poseAt, ZoneLightmapIndices lightmap,
                                const ViewTarget& target, const std::optional<Plane>& clipPlane = std::nullopt);
@@ -216,7 +206,7 @@ private:
     // from last tick's to this one's), else bind identity. Returns UINT32_MAX
     // when the mesh carries no skinning data.
     [[nodiscard]] std::uint32_t RegisterSkinnedPose(
-        const World& world, const RenderExtractCaches& caches,
+        const RenderExtractCaches& caches, const SkinnedMeshPose& pose,
         const SkinnedMeshComponent& renderer, EntityId entity, double poseAlpha,
         SkinnedPoseFrameData& skinnedPoses);
 

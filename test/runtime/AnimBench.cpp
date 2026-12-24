@@ -70,9 +70,9 @@ namespace
         for (std::size_t i = 0; i < props; ++i)
             (void)fx.Character(rig);
         AnimRigCompositionSystem composition(presentsPose);
-        AnimFactGatherSystem gather(presentsPose);
-        AnimSelectSystem select(presentsPose);
-        AnimContentSystem content(presentsPose);
+        AnimFactGatherSystem gather;
+        AnimSelectSystem select;
+        AnimContentSystem content;
         AnimEventSystem events(nullptr, presentsPose);
         std::vector<double> samples;
         for (int tick = 0; tick < 60 + reps; ++tick, ++fx.Now)

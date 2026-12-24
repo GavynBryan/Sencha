@@ -28,7 +28,7 @@ and no transition graph.
 - **Slot maps** turn a behavior into content: a clip, a blendspace or a flow.
   Only slot maps name content.
 - **Layers** stack, masked by bone and weighted by rule; `AnimPoseSystem`
-  composes them.
+  composes them, and `AnimPresentationPoseSystem` adds presentation layers.
 - **Events** from clip markers and behavior or flow lifecycle bindings invoke
   authored verbs, as `docs/gameplay/authored-api.md` describes.
 - **Root motion** is a curve inside the clip. `RootMotionSystem` reads it
@@ -80,12 +80,23 @@ the only thing that adds or removes these parts.
 | `AnimFactHistory` | has a derivation that keeps memory (a temporal op, or hysteresis) |
 | `AnimSelectorState` | has a layer with a selector |
 | `AnimFlowState` | plays a flow |
-| `AnimPoseState` | has a skeleton, the machine presents a pose, and something consumes it |
-| `AnimPresentationRequests` | has a presentation layer and the machine presents a pose |
+| `AnimPoseState` | has a skeleton, and something here reads its pose |
+| `AnimPresentationRequests` | has a presentation layer and the machine draws |
 
-A pose consumer carries `AnimPoseConsumer`; `SkinnedMesh` brings it, so a skinned
-mesh beside a rig is posed and a rig nobody draws is not. A rig still loading,
-or one that fails to bind, leaves what the entity carries alone until it binds.
+Two tags say why an entity's pose is wanted, and each is brought, through
+`DerivedComponents`, by the component that wants it:
+
+| Tag | Brought by | Posed |
+| --- | --- | --- |
+| `AnimDrawnPoseConsumer` | what draws the pose; `SkinnedMesh` | on a machine that draws |
+| `AnimSimulatedPoseConsumer` | what the simulation does with it | on every machine |
+
+So a skinned mesh beside a rig is posed where there is a window, a rig nobody
+reads is not posed at all, and simulation that needs a pose gets one with a
+window and without. Nothing in the engine brings the second tag yet.
+
+A rig still loading, or one that fails to bind, leaves what the entity carries
+alone until it binds.
 A reload that changes what a rig needs recomposes its entities, and an entity
 whose rig is removed loses what the rig brought. Swapping one rig for another
 is removing `AnimRig` and adding the new one: assigning `AnimRig::Rig` in place
@@ -103,13 +114,15 @@ Capacities (layers, requests, request parameters, fact slots, cooldown slots)
 are architecture rather than tuning. Per-entity state is arrays of known size,
 so a rig that needs more has to be restructured, not a constant raised.
 
-### On a machine that presents no pose
+### On a machine that does not draw
 
 A headless server, or any host registered with `AnimationHost::PresentsPose`
-false, does not register the pose pass and produces no cosmetic events. It also
-skips gathering, selection, content resolution and events for every rig whose
-binding proves its animation cannot reach gameplay. `AnimBoundRig::DrivesGameplay`
-records the proof and `ShouldRunAnimationLogic` is the one test the systems make.
+false, plays no presentation layer and produces no cosmetic events. It also
+skips gathering, selection, content resolution, events and posing for a rig whose
+binding proves its animation cannot reach gameplay, unless the simulation reads
+the entity's pose. `AnimBoundRig::DrivesGameplay` records the proof, `ComposedFor`
+decides, and the systems read the answer from the entity: the parts it carries,
+and `AnimRigComposition::Plays` for the parts every rig has.
 
 A rig drives gameplay when it plays a flow (the authority stamps section anchors
 late joiners reconstruct from), has a root-motion behavior, or carries a
@@ -578,16 +591,30 @@ heaviest sample's marks, so binding requires its samples to share one gameplay
 event track: the weights never decide what gameplay hears.
 
 Scope gates production, not authority. A gameplay event is produced only in a
-World with simulation authority, a cosmetic one only where a pose is
-presented. Neither makes the invocation authoritative; the verb decides. An
+World with simulation authority, a cosmetic one only on a machine that
+draws. Neither makes the invocation authoritative; the verb decides. An
 event's scope is the authored API's `AuthoredScope`, passed with every
 invocation, so a cosmetic event can only invoke a cosmetic verb
 (`docs/gameplay/authored-api.md`, "Verb kinds and classification").
 
 ## Pose
 
-`EvaluateAnimPose` turns one entity's content into a pose each tick. What each
-layer plays becomes a pose, a change to what it plays is absorbed the way the
+A pose is made in two parts each tick, so that what a window adds never reaches
+the simulation:
+
+1. `AnimPoseSystem` (`EvaluateSimulatedPose`) poses the layers the simulation
+   plays into the slot's `Simulated` pose, on every machine and for any reader.
+2. `AnimPresentationPoseSystem` (`EvaluatePresentationPose`), registered only
+   where the machine draws, adds the rig's presentation layers over a copy, the
+   slot's `WithPresentation` pose. Drawing reads `Slot::Drawn`, which is that
+   copy where one was made this tick and `Simulated` where none was.
+
+A step that changes the simulated pose after its layers are blended, such as one
+that puts a foot on the ground, is a system registered after the first and before
+the second. It writes `Simulated.Current` and moves the slot's `Revision`.
+Presentation layers compose last, wherever the rig lists them.
+
+What each layer plays becomes a pose, a change to what it plays is absorbed the way the
 destination behavior's blend policy says, and the layers compose.
 
 | Blend | Behavior |
@@ -600,8 +627,8 @@ Each layer blends inside itself before composition, so a change on one layer
 never disturbs another. Evaluation is a function of the content state, the
 pose state and the tick, and touches only the entity's own pose slot.
 
-Layers compose in declared order into one local pose (`ComposeAnimPose`). The
-pose starts at bind, and each layer applies its own pose, already sampled and
+Within each part, layers compose in declared order (`AddAnimPoseLayers`). The
+simulated pose starts at bind, and each layer applies its own pose, already sampled and
 blended within the layer, over the joints its mask covers, at its weight:
 
 - **Override** blends each covered joint toward the layer's pose, lerping
@@ -614,21 +641,21 @@ blended within the layer, over the joints its mask covers, at its weight:
   item's sway -- adds what it changes from rest, and a blendspace of such poses
   adds whatever mix its facts call for.
 
-A World that presents a pose carries `AnimPoseState`, which names a slot in the
-World's `AnimPosePool`. The slot holds what is sized by the rig: how each layer
+A posed entity carries `AnimPoseState`, which names a slot in the World's
+`AnimPosePool`. The slot holds what is sized by the rig: how each layer
 absorbs changes (the playback it was last posed from, a crossfade's outgoing
-playback, when the current blend began), inertialization offsets, and the
-composed pose of this tick and the one before, which render extraction
+playback, when the current blend began), inertialization offsets, and each
+pose of this tick and the one before (`AnimTickPoses`), which render extraction
 interpolates between. Each layer's own pose lasts one evaluation, in per-worker
-scratch, unless the pool's `RetainLayerPoses` keeps it for a tool that shows it. `AnimPoseSystem` poses every
-rigged entity once per fixed tick, after movement. On the owner thread it
-assigns and shapes pool slots and resolves each entity's binding, the only work
-that touches shared state; it then evaluates entities across the job system,
-each touching only its own components and slot, or inline in entity order when
-there are no workers. The inline order is the reference the parallel path must
+scratch, unless the pool's `RetainLayerPoses` keeps it for a tool that shows it.
+Both systems run once per fixed tick, after movement. On the owner thread each
+resolves its entities' bindings, and the first assigns and shapes pool slots, the
+only work that touches shared state; `AnimPoseJobs` then evaluates entities
+across the job system, each touching only its own components and slot, or inline
+in entity order when there are no workers. The inline order is the reference the parallel path must
 match.
 
-A slot's presented pose is its model-space pose between its last two ticks, at
+A slot's presented pose is its drawn pose in model space between its last two ticks, at
 the frame's presentation alpha, whatever places the entity: one with
 `WorldTransformHistory`, one presentation propagation hangs off a camera, or one
 standing where its last tick left it. A pose is made on the fixed tick, so

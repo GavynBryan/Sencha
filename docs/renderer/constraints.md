@@ -31,6 +31,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Any push constant block | 128 bytes, Vulkan's guaranteed `maxPushConstantsSize`, and all that many AMD and Intel devices offer | `kGuaranteedPushConstantBytes` (`graphics/vulkan/PushConstantLimit.h`). `ShaderPairPipeline` (under `BufferlessPass`, both particle passes, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediatePipeline`) and `FullscreenPass` refuse a larger block at `Setup`, log an error and draw nothing; a pass that builds its own layout asserts its block against it | every `layout(push_constant)` block |
 | Editor grid push constants | 128 bytes | `sizeof(GridPushConstants)`, asserted | `grid_push.glsli` |
+| Joint boxes of a skinned mesh | one of 32 bytes for each joint that moves a vertex, so at most 256 and 8 KiB a mesh; a skeleton with more joints is refused when it loads | `SkinnedJointBox`, `kMaxSkeletonJoints`, tested by `SkinnedMeshBounds.TheLargestSkeletonIsBoundedToItsLastJoint` | |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
 | Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |
 | Particle push constants | 32 bytes | `sizeof(ParticlePushConstants)`, asserted | `particle_billboard.vert.glsl` |

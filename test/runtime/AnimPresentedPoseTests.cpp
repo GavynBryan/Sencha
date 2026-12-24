@@ -27,24 +27,24 @@ namespace
     {
         AnimPosePool::Slot slot;
         slot.Shape(3, 1);
-        for (std::size_t j = 0; j < 3; ++j)
-        {
-            slot.Previous[j].Position = Vec3d(1.0f, 0.0f, 0.0f);
-            slot.Current[j].Position = Vec3d(1.0f, 2.0f, 0.0f);
-            slot.Current[j].Rotation = Quat<float>::FromAxisAngle(Vec3d(0.0f, 0.0f, 1.0f), 0.5f);
-        }
-        slot.HasCurrent = true;
-        slot.HasPrevious = withPrevious;
+        const Transform3f before(Vec3d(1.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d::One());
+        const Transform3f now(Vec3d(1.0f, 2.0f, 0.0f), Quatf::FromAxisAngle(Vec3d(0.0f, 0.0f, 1.0f), 0.5f),
+                              Vec3d::One());
+        if (withPrevious)
+            slot.Simulated.Advance(std::vector<Transform3f>(3, before), 0);
+        slot.Simulated.Advance(std::vector<Transform3f>(3, now), 1);
         ++slot.Revision;
         return slot;
     }
 
     std::vector<Mat4> Expected(const AnimPosePool::Slot& slot, const SkeletonData& skeleton, float alpha)
     {
-        std::vector<Transform3f> local(slot.Current.size());
+        const AnimTickPoses& pose = slot.Simulated;
+        std::vector<Transform3f> local(pose.Current.size());
         for (std::size_t j = 0; j < local.size(); ++j)
-            local[j] = slot.HasPrevious && alpha < 1.0f ? Transform3f::Interpolate(slot.Previous[j], slot.Current[j], alpha)
-                                                        : slot.Current[j];
+            local[j] = pose.HasPrevious && alpha < 1.0f
+                         ? Transform3f::Interpolate(pose.Previous[j], pose.Current[j], alpha)
+                         : pose.Current[j];
         std::vector<Mat4> model;
         BuildPosedModelTransforms(skeleton, local, model);
         return model;
@@ -80,7 +80,7 @@ TEST(AnimPresentedPose, IsBuiltOncePerPoseAndBlend)
     const std::vector<Mat4> first(slot.PresentedModel(skeleton, 0.5f).begin(), slot.PresentedModel(skeleton, 0.5f).end());
 
     // Written behind the revision's back: a cached answer cannot see it.
-    slot.Current[0].Position = Vec3d(9.0f, 9.0f, 9.0f);
+    slot.Simulated.Current[0].Position = Vec3d(9.0f, 9.0f, 9.0f);
     ExpectSame(slot.PresentedModel(skeleton, 0.5f), first);
 
     ++slot.Revision;
@@ -122,4 +122,20 @@ TEST(AnimPosePoolShape, LayerStateFollowsTheRigAndLayerPosesAreOnlyKeptWhenAsked
     slot.Shape(3, 2, true);
     EXPECT_EQ(slot.LayerPoses.size(), 6u);
     EXPECT_EQ(slot.LayerPose(1).size(), 3u);
+}
+
+// Presentation layers are over the drawn pose alone, and a pose they last made on an
+// older tick is not drawn.
+TEST(AnimPresentedPose, ThePoseWithPresentationIsDrawnOnTheTickItWasMadeFor)
+{
+    AnimPosePool::Slot slot = Posed(true);
+    std::vector<Transform3f> flinching = slot.Simulated.Current;
+    flinching[1].Position.X = 4.0f;
+    EXPECT_EQ(&slot.Drawn(), &slot.Simulated);
+    slot.WithPresentation.Advance(flinching, 1);
+    EXPECT_FLOAT_EQ(slot.Drawn().Current[1].Position.X, 4.0f);
+    EXPECT_FLOAT_EQ(slot.Simulated.Current[1].Position.X, 1.0f);
+
+    slot.Simulated.Advance(std::vector<Transform3f>(slot.Simulated.Current), 2);
+    EXPECT_EQ(&slot.Drawn(), &slot.Simulated);
 }

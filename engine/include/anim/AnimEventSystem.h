@@ -9,6 +9,7 @@
 #include <anim/AnimRequestSet.h>
 #include <anim/AnimRig.h>
 #include <anim/AnimRigBinding.h>
+#include <anim/AnimRigComposition.h>
 #include <anim/AnimSelectorState.h>
 #include <ecs/Query.h>
 
@@ -122,5 +123,6 @@ private:
     // starts rather than every tick it lasts.
     bool Overflowing = false;
     const World* LastWorld = nullptr;
-    std::optional<Query<Read<AnimRig>, Read<AnimContentState>, Write<AnimEventCursor>>> EventQuery;
+    std::optional<Query<Read<AnimRig>, Read<AnimRigComposition>, Read<AnimContentState>, Write<AnimEventCursor>>>
+        EventQuery;
 };

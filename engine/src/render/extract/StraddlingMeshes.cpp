@@ -4,6 +4,8 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <render/StaticMeshComponent.h>
 #include <render/extract/ExtractedPose.h>
+#include <render/extract/RenderExtractionSystem.h>
+#include <render/extract/SkinnedMeshPose.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
@@ -16,6 +18,7 @@
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <optional>
 
 namespace
 {
@@ -24,23 +27,23 @@ namespace
         return ExitPartition(link, OtherSide(side));
     }
 
-    // A skinned mesh answers with its rest bounds: docs/renderer/straddling-meshes.md, "Bounds".
-    const Aabb3d* LocalBoundsOf(const World& world, EntityId entity, const StaticMeshCache& meshes,
-                                const SkinnedMeshCache* skinnedMeshes)
+    // Nothing for an entity that draws no resident mesh.
+    std::optional<Aabb3d> LocalBoundsOf(const World& world, EntityId entity, const RenderExtractCaches& caches,
+                                        double interpolationAlpha)
     {
         if (const StaticMeshComponent* mesh = world.TryGetIfRegistered<StaticMeshComponent>(entity))
         {
-            const GpuStaticMesh* gpu = mesh->Visible ? meshes.Get(mesh->Mesh) : nullptr;
-            return gpu != nullptr ? &gpu->LocalBounds : nullptr;
+            const GpuStaticMesh* gpu = mesh->Visible ? caches.Meshes.Get(mesh->Mesh) : nullptr;
+            return gpu != nullptr ? std::optional(gpu->LocalBounds) : std::nullopt;
         }
-        if (skinnedMeshes == nullptr)
-            return nullptr;
-        if (const SkinnedMeshComponent* mesh = world.TryGetIfRegistered<SkinnedMeshComponent>(entity))
-        {
-            const GpuStaticMesh* gpu = mesh->Visible ? skinnedMeshes->Get(mesh->Mesh) : nullptr;
-            return gpu != nullptr ? &gpu->LocalBounds : nullptr;
-        }
-        return nullptr;
+        const SkinnedMeshComponent* skinned = world.TryGetIfRegistered<SkinnedMeshComponent>(entity);
+        if (skinned == nullptr || !skinned->Visible || caches.SkinnedMeshes == nullptr
+            || caches.SkinnedMeshes->Get(skinned->Mesh) == nullptr)
+            return std::nullopt;
+        const SkinnedMeshPose pose =
+            SkinnedMeshPoseOf(world, entity, skinned->Mesh, *caches.SkinnedMeshes, caches.Skeletons);
+        return SkinnedMeshLocalBounds(pose, skinned->Mesh, *caches.SkinnedMeshes,
+                                      static_cast<float>(interpolationAlpha));
     }
 
     // Where the root is drawn by the point it crosses an aperture by.
@@ -56,8 +59,8 @@ namespace
 } // namespace
 
 void StraddlingMeshTable::Build(const World& world, std::span<const ResolvedLink> active,
-                                const StoragePartitionSet& visible, const StaticMeshCache& meshes,
-                                const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha)
+                                const StoragePartitionSet& visible, const RenderExtractCaches& caches,
+                                double interpolationAlpha)
 {
     Entries_.clear();
     LinksActive_ = !active.empty();
@@ -68,7 +71,7 @@ void StraddlingMeshTable::Build(const World& world, std::span<const ResolvedLink
     if (NearRoots.empty())
         return;
     CollectGroups(world);
-    ClassifyMeshes(world, meshes, skinnedMeshes, interpolationAlpha);
+    ClassifyMeshes(world, caches, interpolationAlpha);
 }
 
 void StraddlingMeshTable::WithholdFrom(DisplacedInView& view) const
@@ -161,14 +164,14 @@ void StraddlingMeshTable::CollectGroups(const World& world)
     }
 }
 
-void StraddlingMeshTable::ClassifyMeshes(const World& world, const StaticMeshCache& meshes,
-                                         const SkinnedMeshCache* skinnedMeshes, double interpolationAlpha)
+void StraddlingMeshTable::ClassifyMeshes(const World& world, const RenderExtractCaches& caches,
+                                         double interpolationAlpha)
 {
     for (const auto& [entity, rootIndex] : Members)
     {
-        const Aabb3d* local = LocalBoundsOf(world, entity, meshes, skinnedMeshes);
+        const std::optional<Aabb3d> local = LocalBoundsOf(world, entity, caches, interpolationAlpha);
         const WorldTransform* transform = world.TryGetIfRegistered<WorldTransform>(entity);
-        if (local == nullptr || transform == nullptr)
+        if (!local || transform == nullptr)
             continue;
         const Transform3f pose = ExtractedPoseOf(world, entity, *transform, interpolationAlpha);
         const NearRoot& root = NearRoots[rootIndex];

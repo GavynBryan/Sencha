@@ -499,10 +499,9 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::Extraction);
-        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, *Meshes, SkinnedMeshes, ctx.Presentation.Alpha);
-        Extraction.ExtractQueue(world, ctx.Partitions,
-                                RenderExtractCaches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes,
-                                                     Skeletons },
+        const RenderExtractCaches caches{ *Meshes, *Materials, *MaterialSets, Textures, SkinnedMeshes, Skeletons };
+        Straddling.Build(world, ActiveLinksOf(world), ctx.Partitions, caches, ctx.Presentation.Alpha);
+        Extraction.ExtractQueue(world, ctx.Partitions, caches,
                                 ctx.Presentation.Alpha, main, SkinnedPoses.get(),
                                 Outlines.IsEmpty() ? nullptr : &Outlines, &Straddling);
         Outlines.Finish(main.Camera.ViewProjection);

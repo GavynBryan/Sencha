@@ -27,6 +27,20 @@ struct AnimJointOffset
     float AngleSeconds = 0.0f;
 };
 
+// A pose on its last two ticks, each joint local to its parent.
+struct AnimTickPoses
+{
+    std::vector<Transform3f> Current;
+    std::vector<Transform3f> Previous;
+    // Current's tick; Previous, when HasPrevious, is the tick before.
+    AnimTick Tick = 0;
+    bool HasCurrent = false;
+    bool HasPrevious = false;
+
+    // Allocates only when the joint count grows.
+    void Advance(std::span<const Transform3f> pose, AnimTick now);
+};
+
 // A slot's pose as it is presented: model space, between its last two ticks.
 // Derived on first request and kept until the pose or the blend changes.
 struct AnimPresentedPose
@@ -57,24 +71,25 @@ public:
         std::vector<AnimJointOffset> Offsets;
         // Only where asked for: the runtime's layer poses last one evaluation, in scratch.
         std::vector<Transform3f> LayerPoses;
-        std::vector<Transform3f> Current;
-        std::vector<Transform3f> Previous;
-        // Current's tick; Previous, when HasPrevious, is the tick before.
-        AnimTick Tick = 0;
-        // Moves whenever Current, Previous or the shape changes.
+        // What the simulation reads: the same with a window and without one.
+        AnimTickPoses Simulated;
+        // Simulated with the presentation layers over it; never filled where none play.
+        AnimTickPoses WithPresentation;
+        // Moves whenever a pose or the shape changes.
         std::uint64_t Revision = 0;
         // A cache over the pose, so readers of a const pool may fill it.
         mutable AnimPresentedPose Presented;
-        bool HasCurrent = false;
-        bool HasPrevious = false;
         bool Live = false;
 
         // Clears the slot when the shape changes.
         void Shape(std::uint32_t joints, std::uint32_t layers, bool retainLayerPoses = false);
 
-        // The model-space pose `alpha` of the way from Previous to Current, built at
-        // most once per pose and blend. A skinned palette and anything placed on a
-        // joint read this one result. Owner thread.
+        // The pose drawing reads.
+        [[nodiscard]] const AnimTickPoses& Drawn() const;
+
+        // The drawn pose in model space, `alpha` of the way from its last tick to this
+        // one, built at most once per pose and blend. A skinned palette and anything
+        // placed on a joint read this one result. Owner thread.
         [[nodiscard]] std::span<const Mat4> PresentedModel(const SkeletonData& skeleton, float alpha) const;
 
         [[nodiscard]] std::span<AnimJointOffset> LayerOffsets(std::size_t layer)

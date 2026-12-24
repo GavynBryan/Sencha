@@ -92,7 +92,7 @@ struct FirstPersonWalk
         main.DirectionProjection = main.Camera.Projection;
         const std::array<ResolvedLink, 1> links{ Walk.Door() };
         const RenderExtractCaches caches{ Meshes, Materials, MaterialSets };
-        Straddling.Build(world, links, visible, Meshes, nullptr, alpha);
+        Straddling.Build(world, links, visible, caches, alpha);
         Extraction.ExtractQueue(world, visible, caches, alpha, main, nullptr, nullptr, &Straddling);
         Extraction.ExtractLinkedViews(LinkedViewExtractInputs{ .Entities = world,
                                                                .Active = links,

@@ -14,9 +14,16 @@ class LoggingProvider;
 class StoragePartitionSet;
 struct FixedLogicContext;
 
-// The parts `rig` needs on a machine that does or does not present poses, for an
-// entity that does or does not consume them (docs/gameplay/animation.md, "Taking part").
-[[nodiscard]] AnimRigParts AnimRigRequiredParts(const AnimBoundRig& rig, bool presentsPose, bool consumesPose);
+// What asks for an entity's animation on one machine.
+struct AnimRigDemand
+{
+    bool MachineDraws = false;
+    bool PoseDrawn = false;
+    bool PoseSimulated = false;
+};
+
+// What an entity playing `rig` is composed to (docs/gameplay/animation.md, "Taking part").
+[[nodiscard]] AnimRigComposition ComposedFor(const AnimBoundRig& rig, const AnimRigDemand& demand);
 
 // Queues the adds and removes that take `entity` from `from` to `to`.
 void ComposeAnimRigParts(EntityId entity, AnimRigParts from, AnimRigParts to, CommandBuffer& commands);
@@ -44,7 +51,6 @@ private:
     LoggingProvider* Logging = nullptr;
     std::unordered_set<std::uint64_t> Reported;
     const World* LastWorld = nullptr;
-    std::optional<Query<Read<AnimRig>, Write<AnimRigComposition>, With<AnimPoseConsumer>>> Consumed;
-    std::optional<Query<Read<AnimRig>, Write<AnimRigComposition>, Without<AnimPoseConsumer>>> Unconsumed;
+    std::optional<Query<Read<AnimRig>, Write<AnimRigComposition>>> Rigged;
     std::optional<Query<Read<AnimRigComposition>, Without<AnimRig>>> Orphans;
 };

@@ -26,7 +26,8 @@ class World;
 using AnimationComponents = ComponentSet<
     AnimRig,
     AnimRigComposition,
-    AnimPoseConsumer,
+    AnimDrawnPoseConsumer,
+    AnimSimulatedPoseConsumer,
     AnimRequestSet,
     AnimPresentationRequests,
     AnimFacts,
@@ -61,15 +62,15 @@ struct AnimationHost
     // Registers `anim.events.gameplay_capacity` and `anim.events.cosmetic_capacity`;
     // null keeps the default capacities.
     ConsoleRegistry* Console = nullptr;
-    // Cosmetic events and posing happen only where a pose is presented; a headless
-    // authority produces gameplay events alone.
+    // Whether this machine draws. One that does not plays no cosmetic event and no
+    // presentation layer, and poses only what its simulation asks for.
     bool PresentsPose = true;
     // Null poses every entity inline.
     JobSystem* Jobs = nullptr;
 };
 
 // Fact gathering, selection, content resolution and events, in that order, then
-// posing after movement where a pose is presented. Rigs resolve through the World's
+// posing after movement for whatever reads a pose. Rigs resolve through the World's
 // AnimRigBindings; `logging` reports a rig that fails to bind.
 void RegisterAnimationSystems(EngineSchedule& schedule, LoggingProvider* logging = nullptr,
                               const AnimationHost& host = {});

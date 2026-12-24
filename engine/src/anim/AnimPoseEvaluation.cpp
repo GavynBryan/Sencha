@@ -114,6 +114,161 @@ namespace
         const bool mix = a.Content < rig.Contents.size() && rig.Contents[a.Content].Blendspace >= 0;
         return mix || a.Clip == b.Clip;
     }
+
+    // Indices from another binding name other content: start the layers over.
+    void StartLayersOverWhenRebound(const AnimPoseInput& input)
+    {
+        if (input.State->BindingGeneration == input.Sources.Rig->Generation)
+            return;
+        std::ranges::fill(input.Slot->LayerStates, AnimLayerPose{});
+        input.State->BindingGeneration = input.Sources.Rig->Generation;
+    }
+
+    // Decays from what the layer showed, now and a tick ago, to what now plays. Returns
+    // the farthest any joint has to travel.
+    float StartInertialization(const AnimPoseInput& input, const AnimLayerPlayback& incoming, float seconds,
+                               AnimLayerPose& layer, std::span<AnimJointOffset> offsets, AnimPoseScratch& scratch)
+    {
+        SampleShownPose(input.Sources, layer, offsets, input.Now, input.TickSeconds, scratch, scratch.Shown);
+        SampleShownPose(input.Sources, layer, offsets, input.Now - 1, input.TickSeconds, scratch, scratch.ShownBefore);
+        SampleAnimPlayback(input.Sources, incoming, input.Now, input.TickSeconds, false, scratch, scratch.Incoming);
+        float farthest = 0.0f;
+        float longest = 0.0f;
+        for (std::size_t j = 0; j < offsets.size(); ++j)
+        {
+            offsets[j] = AnimInertializeJoint(scratch.Shown[j], scratch.ShownBefore[j], scratch.Incoming[j], seconds,
+                                              input.TickSeconds);
+            farthest = std::max(farthest, offsets[j].Distance);
+            longest = std::max({ longest, offsets[j].Seconds, offsets[j].AngleSeconds });
+        }
+        layer.Offsetting = longest > 0.0f;
+        layer.OffsetStartTick = input.Now;
+        layer.OffsetSeconds = longest;
+        layer.Fading = false;
+        return farthest;
+    }
+
+    void StartCrossfade(const AnimBlendPolicy& policy, float seconds, AnimTick now, AnimLayerPose& layer)
+    {
+        layer.FadingOut = layer.Playing;
+        layer.FadeStartTick = now;
+        layer.FadeInSeconds = seconds;
+        layer.FadeOutSeconds = policy.OutMs > 0.0f ? policy.OutMs / 1000.0f : seconds;
+        layer.Fading = true;
+    }
+
+    // Absorbs a change in what a layer plays the way the incoming behavior's blend policy says.
+    void StartLayerBlend(const AnimPoseInput& input, std::size_t l, const AnimLayerPlayback& incoming,
+                         AnimPoseScratch& scratch)
+    {
+        AnimLayerPose& layer = input.Slot->LayerStates[l];
+        const AnimBoundBlendOverride* overridden = nullptr;
+        const AnimBlendPolicy policy =
+            input.Sources.Rig->ResolveBlend(layer.Playing.Behavior, incoming.Behavior, &overridden);
+        const float seconds = std::max(policy.InMs / 1000.0f, 0.0f);
+        const AnimBlendMode mode = seconds > 0.0f ? policy.In : AnimBlendMode::Snap;
+        float magnitude = 0.0f;
+        if (mode == AnimBlendMode::Inertialize)
+            magnitude = StartInertialization(input, incoming, seconds, layer, input.Slot->LayerOffsets(l), scratch);
+        else if (mode == AnimBlendMode::Crossfade)
+            StartCrossfade(policy, seconds, input.Now, layer);
+        else
+            layer.Fading = layer.Offsetting = false;
+
+        if (input.Log == nullptr)
+            return;
+        AnimDecisionRecord record;
+        record.Tick = input.Now;
+        record.Cause = AnimDecisionCause::BlendApplied;
+        record.Layer = static_cast<std::uint8_t>(l);
+        record.Behavior = incoming.Behavior;
+        record.PreviousBehavior = layer.Playing.Behavior;
+        record.Content = incoming.Content;
+        record.Blend = mode;
+        record.BlendSeconds = mode == AnimBlendMode::Snap ? 0.0f : seconds;
+        record.BlendMagnitude = magnitude;
+        record.BlendOverridden = overridden != nullptr;
+        input.Log->Append(record);
+    }
+
+    // Spent blends stop costing a second sample and the offset pass.
+    void EndSpentBlends(AnimLayerPose& layer, AnimTick now, double tickSeconds)
+    {
+        if (layer.Fading
+            && Elapsed(layer.FadeStartTick, now, tickSeconds) >= std::max(layer.FadeInSeconds, layer.FadeOutSeconds))
+            layer.Fading = false;
+        if (layer.Offsetting && Elapsed(layer.OffsetStartTick, now, tickSeconds) >= layer.OffsetSeconds)
+            layer.Offsetting = false;
+    }
+
+    // What an additive layer adds from.
+    std::span<const Transform3f> SampleLayerReference(const AnimPoseInput& input, std::size_t l,
+                                                      AnimPoseScratch& scratch)
+    {
+        std::vector<Transform3f>& reference = scratch.References[l];
+        if (input.Sources.Rig->Layers[l].Reference == AnimAdditiveReference::Bind)
+            AnimBindPose(*input.Sources.Skeleton, reference);
+        else
+            SampleAnimPlayback(input.Sources, input.Slot->LayerStates[l].Playing, input.Now, input.TickSeconds, true,
+                               scratch, reference);
+        return reference;
+    }
+
+    // Poses layer `l` this tick and says how it goes over the layers beneath it.
+    AnimPoseLayer PoseLayer(const AnimPoseInput& input, std::size_t l, AnimPoseScratch& scratch)
+    {
+        const AnimBoundRig& rig = *input.Sources.Rig;
+        AnimPosePool::Slot& slot = *input.Slot;
+        AnimLayerPose& layer = slot.LayerStates[l];
+        const AnimLayerContent& content = input.Content->Layers[l];
+        const AnimLayerPlayback incoming = AnimPlaybackOf(rig, content, input.Now);
+        if (layer.Posed && !SamePlayback(rig, layer.Playing, incoming))
+            StartLayerBlend(input, l, incoming, scratch);
+        layer.Playing = incoming;
+        layer.Posed = true;
+        EndSpentBlends(layer, input.Now, input.TickSeconds);
+
+        SampleShownPose(input.Sources, layer, slot.LayerOffsets(l), input.Now, input.TickSeconds, scratch,
+                        scratch.Shown);
+        const std::span<Transform3f> pose = slot.LayerPoses.empty()
+            ? std::span(scratch.LayerPoses).subspan(l * slot.Joints, slot.Joints)
+            : slot.LayerPose(l);
+        std::copy_n(scratch.Shown.begin(), std::min(scratch.Shown.size(), pose.size()), pose.begin());
+
+        const AnimBoundLayer& bound = rig.Layers[l];
+        AnimPoseLayer posed;
+        posed.Weight = AnimLayerWeight(rig, l, input.Selection);
+        posed.Mode = bound.Mode;
+        posed.Mask = bound.Mask;
+        // A layer with nothing to play and nothing fading adds nothing.
+        if (content.Content == kAnimNoContent && !layer.Fading)
+            return posed;
+        posed.Pose = pose;
+        if (bound.Mode == AnimLayerMode::Additive)
+            posed.Reference = SampleLayerReference(input, l, scratch);
+        return posed;
+    }
+
+    enum class PosedLayers
+    {
+        Simulated,
+        Presentation,
+    };
+
+    // Poses the rig's layers of one kind and adds them to `pose` in declared order.
+    void AddPosedLayers(const AnimPoseInput& input, PosedLayers kind, AnimPoseScratch& scratch,
+                        std::vector<Transform3f>& pose)
+    {
+        const bool presentation = kind == PosedLayers::Presentation;
+        const std::vector<AnimBoundLayer>& bound = input.Sources.Rig->Layers;
+        const std::size_t layerCount = std::min<std::size_t>(bound.size(), input.Slot->Layers);
+        scratch.LayerPoses.resize(layerCount * input.Slot->Joints);
+        std::array<AnimPoseLayer, kAnimMaxLayers> layers{};
+        for (std::size_t l = 0; l < layerCount; ++l)
+            if (bound[l].Presentation == presentation)
+                layers[l] = PoseLayer(input, l, scratch);
+        AddAnimPoseLayers(std::span(layers.data(), layerCount), pose);
+    }
 }
 
 AnimLayerPlayback AnimPlaybackOf(const AnimBoundRig& rig, const AnimLayerContent& layer, AnimTick now)
@@ -262,134 +417,19 @@ float AnimOffsetRemaining(std::span<const AnimJointOffset> offsets, float elapse
     return remaining;
 }
 
-void EvaluateAnimPose(const AnimPoseInput& input, AnimPoseScratch& scratch)
+void EvaluateSimulatedPose(const AnimPoseInput& input, AnimPoseScratch& scratch)
 {
-    const AnimBoundRig& rig = *input.Sources.Rig;
-    AnimPoseState& state = *input.State;
-    AnimPosePool::Slot& slot = *input.Slot;
-    const AnimTick now = input.Now;
-    const double dt = input.TickSeconds;
+    StartLayersOverWhenRebound(input);
+    AnimBindPose(*input.Sources.Skeleton, scratch.Composed);
+    AddPosedLayers(input, PosedLayers::Simulated, scratch, scratch.Composed);
+    input.Slot->Simulated.Advance(scratch.Composed, input.Now);
+    ++input.Slot->Revision;
+}
 
-    // Indices from another binding name other content: start the layers over.
-    if (state.BindingGeneration != rig.Generation)
-    {
-        std::ranges::fill(slot.LayerStates, AnimLayerPose{});
-        state.BindingGeneration = rig.Generation;
-    }
-
-    const std::size_t layerCount = std::min<std::size_t>(rig.Layers.size(), slot.Layers);
-    scratch.LayerPoses.resize(layerCount * slot.Joints);
-    std::array<AnimPoseLayer, kAnimMaxLayers> compose{};
-    for (std::size_t l = 0; l < layerCount; ++l)
-    {
-        AnimLayerPose& layer = slot.LayerStates[l];
-        const AnimLayerContent& content = input.Content->Layers[l];
-        const std::span<AnimJointOffset> offsets = slot.LayerOffsets(l);
-        const AnimLayerPlayback incoming = AnimPlaybackOf(rig, content, now);
-
-        if (layer.Posed && !SamePlayback(rig, layer.Playing, incoming))
-        {
-            const AnimBoundBlendOverride* overridden = nullptr;
-            const AnimBlendPolicy policy = rig.ResolveBlend(layer.Playing.Behavior, incoming.Behavior, &overridden);
-            const float in = policy.InMs / 1000.0f;
-            const AnimBlendMode mode = in > 0.0f ? policy.In : AnimBlendMode::Snap;
-            float magnitude = 0.0f;
-            if (mode == AnimBlendMode::Inertialize)
-            {
-                // What was shown, now and a tick ago, against what now plays.
-                SampleShownPose(input.Sources, layer, offsets, now, dt, scratch, scratch.Shown);
-                SampleShownPose(input.Sources, layer, offsets, now - 1, dt, scratch, scratch.ShownBefore);
-                SampleAnimPlayback(input.Sources, incoming, now, dt, false, scratch, scratch.Incoming);
-                float longest = 0.0f;
-                for (std::size_t j = 0; j < offsets.size(); ++j)
-                {
-                    offsets[j] =
-                        AnimInertializeJoint(scratch.Shown[j], scratch.ShownBefore[j], scratch.Incoming[j], in, dt);
-                    magnitude = std::max(magnitude, offsets[j].Distance);
-                    longest = std::max({ longest, offsets[j].Seconds, offsets[j].AngleSeconds });
-                }
-                layer.Offsetting = longest > 0.0f;
-                layer.OffsetStartTick = now;
-                layer.OffsetSeconds = longest;
-                layer.Fading = false;
-            }
-            else if (mode == AnimBlendMode::Crossfade)
-            {
-                layer.FadingOut = layer.Playing;
-                layer.FadeStartTick = now;
-                layer.FadeInSeconds = in;
-                layer.FadeOutSeconds = policy.OutMs > 0.0f ? policy.OutMs / 1000.0f : in;
-                layer.Fading = true;
-            }
-            else
-            {
-                layer.Fading = false;
-                layer.Offsetting = false;
-            }
-
-            if (input.Log != nullptr)
-            {
-                AnimDecisionRecord record;
-                record.Tick = now;
-                record.Cause = AnimDecisionCause::BlendApplied;
-                record.Layer = static_cast<std::uint8_t>(l);
-                record.Behavior = incoming.Behavior;
-                record.PreviousBehavior = layer.Playing.Behavior;
-                record.Content = incoming.Content;
-                record.Blend = mode;
-                record.BlendSeconds = mode == AnimBlendMode::Snap ? 0.0f : in;
-                record.BlendMagnitude = magnitude;
-                record.BlendOverridden = overridden != nullptr;
-                input.Log->Append(record);
-            }
-        }
-        layer.Playing = incoming;
-        layer.Posed = true;
-
-        // Spent blends stop costing a second sample and the offset pass.
-        if (layer.Fading
-            && Elapsed(layer.FadeStartTick, now, dt) >= std::max(layer.FadeInSeconds, layer.FadeOutSeconds))
-            layer.Fading = false;
-        if (layer.Offsetting && Elapsed(layer.OffsetStartTick, now, dt) >= layer.OffsetSeconds)
-            layer.Offsetting = false;
-
-        std::vector<Transform3f>& shown = scratch.Shown;
-        SampleShownPose(input.Sources, layer, offsets, now, dt, scratch, shown);
-        const std::span<Transform3f> pose = slot.LayerPoses.empty()
-            ? std::span(scratch.LayerPoses).subspan(l * slot.Joints, slot.Joints)
-            : slot.LayerPose(l);
-        std::copy_n(shown.begin(), std::min(shown.size(), pose.size()), pose.begin());
-
-        // A layer with nothing to play and nothing fading adds nothing.
-        const bool plays = content.Content != kAnimNoContent || layer.Fading;
-        const AnimBoundLayer& bound = rig.Layers[l];
-        compose[l].Pose = plays ? std::span<const Transform3f>(pose) : std::span<const Transform3f>();
-        compose[l].Weight = AnimLayerWeight(rig, l, input.Selection);
-        compose[l].Mode = bound.Mode;
-        compose[l].Mask = bound.Mask;
-        if (plays && bound.Mode == AnimLayerMode::Additive)
-        {
-            std::vector<Transform3f>& reference = scratch.References[l];
-            if (bound.Reference == AnimAdditiveReference::Bind)
-            {
-                const std::vector<SkeletonJoint>& joints = input.Sources.Skeleton->Joints;
-                reference.resize(joints.size());
-                for (std::size_t j = 0; j < joints.size(); ++j)
-                    reference[j] = Transform3f(joints[j].BindTranslation, joints[j].BindRotation, joints[j].BindScale);
-            }
-            else
-            {
-                SampleAnimPlayback(input.Sources, layer.Playing, now, dt, true, scratch, reference);
-            }
-            compose[l].Reference = reference;
-        }
-    }
-
-    ComposeAnimPose(*input.Sources.Skeleton, std::span(compose.data(), layerCount), scratch.Composed);
-    std::swap(slot.Previous, slot.Current);
-    slot.HasPrevious = slot.HasCurrent && slot.Tick + 1 == now;
-    std::copy_n(scratch.Composed.begin(), std::min(scratch.Composed.size(), slot.Current.size()), slot.Current.begin());
-    slot.HasCurrent = true;
-    slot.Tick = now;
-    ++slot.Revision;
+void EvaluatePresentationPose(const AnimPoseInput& input, AnimPoseScratch& scratch)
+{
+    scratch.Composed = input.Slot->Simulated.Current;
+    AddPosedLayers(input, PosedLayers::Presentation, scratch, scratch.Composed);
+    input.Slot->WithPresentation.Advance(scratch.Composed, input.Now);
+    ++input.Slot->Revision;
 }

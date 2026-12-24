@@ -13,14 +13,11 @@ namespace
     {
         DataAssetHandle Rig;
         EntityId Entity;
-        AnimRigCompositionSystem HeadlessComposition{ false };
-        AnimFactGatherSystem HeadlessGather{ false };
-        AnimSelectSystem HeadlessSelect{ false };
-        AnimContentSystem HeadlessContent{ false };
         AnimEventSystem HeadlessEvents{ nullptr, false };
 
         HeadlessCharacter()
         {
+            RigComposition = AnimRigCompositionSystem{ false };
             AnimCharacterRig::RegisterTags(*this);
             Rig = AnimCharacterRig::Load(*this);
             Entity = Character(Rig, { .Speed = 1.0f });
@@ -28,13 +25,10 @@ namespace
 
         void TickHeadless(int count)
         {
-            for (int i = 0; i < count; ++i, ++Now)
+            for (int i = 0; i < count; ++i)
             {
-                HeadlessComposition.Compose(Entities);
-                HeadlessGather.Gather(Entities, Now, kTick);
-                HeadlessSelect.Select(Entities, Now, kTick);
-                HeadlessContent.Resolve(Entities, Now, kTick);
-                HeadlessEvents.Run(Entities, Now, kTick);
+                Tick();
+                HeadlessEvents.Run(Entities, Last(), kTick);
             }
         }
 
@@ -70,6 +64,7 @@ TEST(AnimServerParticipation, AHeadlessMachineLeavesACosmeticRigAlone)
     EXPECT_EQ(headless.Log(headless.Entity).Written, 0u);
 
     HeadlessCharacter presenting;
+    presenting.RigComposition = AnimRigCompositionSystem{ true };
     presenting.Tick(10);
     EXPECT_EQ(presenting.BehaviorName(presenting.Entity), "Anim.Locomotion.Walk");
     EXPECT_GT(presenting.Log(presenting.Entity).Written, 0u);

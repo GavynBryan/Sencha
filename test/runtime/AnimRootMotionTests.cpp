@@ -141,7 +141,7 @@ namespace
             Entities.AddComponent<CharacterMovement>(
                 Character, CharacterMovement{ .Mode = Entities.GetResource<LocomotionModeRegistry>().FreeMode() });
             Entities.AddComponent(Character, AnimRig{ Rig });
-            Entities.AddComponent(Character, AnimPoseConsumer{});
+            Entities.AddComponent(Character, AnimDrawnPoseConsumer{});
             Entities.AddComponent(Character, AnimDecisionLog{});
             Movers.Reconcile(Entities, Partitions());
         }
@@ -305,8 +305,8 @@ TEST(AnimRootMotion, AStrippedPoseDoesNotDoubleApply)
         const AnimPosePool::Slot* pose = carried.Entities.GetResource<AnimPosePool>().Find(
             carried.Entities.TryGet<AnimPoseState>(carried.Character)->Slot, carried.Character);
         ASSERT_NE(pose, nullptr);
-        ASSERT_TRUE(pose->HasCurrent);
-        EXPECT_NEAR(pose->Current[0].Position.Z, 0.0f, 1e-5f) << "tick " << tick;
+        ASSERT_TRUE(pose->Simulated.HasCurrent);
+        EXPECT_NEAR(pose->Simulated.Current[0].Position.Z, 0.0f, 1e-5f) << "tick " << tick;
     }
     EXPECT_NEAR(carried.Position().Z, -3.0f, 0.05f);
 }
