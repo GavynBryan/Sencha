@@ -25,6 +25,8 @@ AuthoredValue NumberAs(double number, DataFieldKind kind)
 
 AuthoredReading Built(AuthoredValue value, AuthoredValue& scratch)
 {
+    if (value.IsNone())
+        return AuthoredReading::Nothing();
     scratch = std::move(value);
     return { .Value = &scratch };
 }
