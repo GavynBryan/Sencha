@@ -318,34 +318,6 @@ TEST(CameraRighting, AViewPlacedOnAnotherRigDropsIt)
 
 namespace
 {
-// What a snapshot and its reconcile leave of a crossing made elsewhere: the pose, the aim, the serial
-// and the turn, no record, and a history that takes the new pose at the next capture.
-void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation)
-{
-    World& world = traveller.Entities();
-    if (!world.HasComponent<RelocationTurns>(traveller.Pawn))
-    {
-        world.AddComponent(traveller.Pawn, RelocationTurns{});
-        StartRelocationTurns(world, traveller.Pawn);
-    }
-    LookOrientation& look = *world.TryGet<LookOrientation>(traveller.Pawn);
-    const TurnedAim turned = TurnedLook(look, aimRotation);
-    const Quatf before = Quatf::FromAxisAngle(Vec3d::Up(), look.Yaw);
-    LocalTransform& local = *world.TryGet<LocalTransform>(traveller.Pawn);
-    local.Value.Position = mapping.TransformPoint(local.Value.Position);
-    local.Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), turned.Aim.Yaw);
-    world.TryGet<WorldTransform>(traveller.Pawn)->Value = local.Value;
-    ApplyLook(look, turned.Aim.Yaw, turned.Aim.Pitch);
-    if (!world.HasComponent<RelocationSerial>(traveller.Pawn))
-        world.AddComponent(traveller.Pawn, RelocationSerial{});
-    RelocationSerial& told = *world.TryGet<RelocationSerial>(traveller.Pawn);
-    const std::uint32_t serial = ++told.Value;
-    told.LeanTurn = local.Value.Rotation.Conjugate() * mapping.Rotation * before;
-    RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
-                         { .Rotation = mapping.Rotation, .AimRotation = aimRotation });
-    RequestTransformHistorySnapForSerial(world, traveller.Pawn);
-}
-
 void ReconcileThrough(Traveller& traveller, const Transform3f& mapping)
 {
     ReconcileThroughWithAim(traveller, mapping, mapping.Rotation);

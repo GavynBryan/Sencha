@@ -20,6 +20,10 @@
 // is a property of the thing aiming -- a human neck and a tank turret differ --
 // not of the lens pointed at it.
 //
+// Both angles are measured in the entity's gravity frame (world/GravityFrame.h):
+// yaw turns about its own up. AimOf (controller/Aim.h) says where that points in
+// the world.
+//
 // Input contributes displacement; this holds the running total. Keeping the two
 // apart is what lets the same orientation be driven by a player's look action,
 // by an AI turning toward a target, or by a replayed command.
@@ -93,7 +97,7 @@ inline void ApplyLook(LookOrientation& look, float yaw, float pitch)
     look.Pitch = std::clamp(pitch, look.MinPitch, look.MaxPitch);
 }
 
-// The aim after a space turned by `rotation`, within the limits of the thing aiming.
+// The aim after its gravity frame turned by `rotation`, within the limits of the thing aiming.
 [[nodiscard]] inline TurnedAim TurnedLook(const LookOrientation& look, const Quatf& rotation)
 {
     return TurnAim({ look.Yaw, look.Pitch }, rotation, { look.MinPitch, look.MaxPitch });

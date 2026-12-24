@@ -126,6 +126,8 @@ enum class NavAgentFailure : std::uint8_t
     TraversalFailed,
     TraversalUnsupported,
     TakenOverByInput,
+    // Its up is not the World's, and routes lie on the World's floors.
+    NotAlongWorldUp,
 };
 
 enum class NavRepathReason : std::uint8_t
@@ -172,6 +174,7 @@ struct EnumSchema<NavAgentFailure>
         EnumValue{ NavAgentFailure::TraversalFailed, "traversal_failed" },
         EnumValue{ NavAgentFailure::TraversalUnsupported, "traversal_unsupported" },
         EnumValue{ NavAgentFailure::TakenOverByInput, "taken_over_by_input" },
+        EnumValue{ NavAgentFailure::NotAlongWorldUp, "not_along_world_up" },
     };
 };
 

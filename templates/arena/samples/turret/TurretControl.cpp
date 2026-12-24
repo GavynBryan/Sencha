@@ -274,7 +274,7 @@ std::optional<Vec3d> LocalPlayerPosition(const World& world)
 Vec3d TurretPlacementNear(const World& world, Logger& log)
 {
     const std::optional<Vec3d> player = LocalPlayerPosition(world);
-    Vec3d at = player.has_value() ? *player : PlayerStartPlace(world, log).Position;
+    Vec3d at = player.has_value() ? *player : PlayerStartPlace(world, log).Place.Position;
     at.X += kTurretPlacementReach;
     return at;
 }

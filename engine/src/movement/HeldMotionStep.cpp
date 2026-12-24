@@ -218,6 +218,6 @@ void HeldMotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
         if (overrides == nullptr)
             continue;
         const Vec3d answered = locomotion != nullptr ? locomotion->UpAxis : Vec3d::Zero();
-        StepHeldMotion(world, character, *overrides, dt, UnitUpOr(answered, GravityOf(world, character).Up));
+        StepHeldMotion(world, character, *overrides, dt, UnitUpOr(answered, UpOf(world, character)));
     }
 }

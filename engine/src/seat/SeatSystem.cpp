@@ -42,8 +42,8 @@ float TurnedRound(const Quatf& from, const Quatf& to)
     };
     // A nose that goes past straight up heads the other way at once, and nobody has turned round.
     if (isSteep(from) || isSteep(to))
-        return YawAboutWorldUp(to * from.Inverse());
-    return std::remainder(YawAboutWorldUp(to) - YawAboutWorldUp(from), 2.0f * std::numbers::pi_v<float>);
+        return YawOfRotation(to * from.Inverse());
+    return std::remainder(YawOfRotation(to) - YawOfRotation(from), 2.0f * std::numbers::pi_v<float>);
 }
 
 void SitDown(World& world, EntityId character)
@@ -326,7 +326,7 @@ void SeatSystem::Place(World& world, Sitting& sitting, float dt)
         ApplyLook(*world.TryGet<LookOrientation>(occupant), look->Yaw + turned, look->Pitch);
     if (!reader.HasComponent<AimFacing>(occupant))
         world.TryGet<LocalTransform>(occupant)->Value.Rotation =
-            Quatf::FromAxisAngle(Vec3d::Up(), YawAboutWorldUp(seat.Rotation));
+            Quatf::FromAxisAngle(Vec3d::Up(), YawOfRotation(seat.Rotation));
 
     if (reader.TryGetIfRegistered<KinematicState>(occupant) != nullptr)
         world.TryGet<KinematicState>(occupant)->Velocity = (seat.Position - sitting.Last.Position) / dt;

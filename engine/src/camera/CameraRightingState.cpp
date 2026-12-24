@@ -4,6 +4,7 @@
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -27,6 +28,7 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
                              const Quatf& drawnRotation)
 {
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    const Vec3d up = UpOf(world, rig);
     Quatf turnedSince = Quatf::Identity();
     for (std::uint32_t later = serial + 1; !SerialBefore(drawnSerial, later); ++later)
     {
@@ -35,7 +37,7 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
         const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, later);
         if (!linkRotation)
             break;
-        if (KeepsWorldUp(*linkRotation))
+        if (KeepsUp(*linkRotation, up))
             turnedSince = *linkRotation * turnedSince;
     }
     return turnedSince.Conjugate() * drawnRotation;
@@ -50,12 +52,14 @@ std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std:
     const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, serial);
     if (!linkRotation)
         return std::nullopt;
-    const Quatf rigTurn = KeepsWorldUp(*linkRotation)
+    const Vec3d up = UpOf(world, rig);
+    const Quatf rigTurn = KeepsUp(*linkRotation, up)
         ? *linkRotation
         : rigRotationAfterTilted * rigRotationBefore.Conjugate();
     return TimedCrossing{ .Crossing = { .BodyRotationBefore = rigRotationBefore,
                                         .MappingRotation = *linkRotation,
-                                        .BodyTurn = rigTurn },
+                                        .BodyTurn = rigTurn,
+                                        .Up = up },
                           .Time = now,
                           .Serial = serial };
 }

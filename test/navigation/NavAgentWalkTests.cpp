@@ -3,9 +3,12 @@
 
 #include "NavAgentHarness.h"
 
+#include <world/GravityFrame.h>
+
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <vector>
 
 namespace
 {
@@ -254,3 +257,55 @@ TEST_P(NavAgentCrowd, ManyAgentsPlanInBudgetAndAllArrive)
 }
 
 INSTANTIATE_TEST_SUITE_P(Workers, NavAgentCrowd, ::testing::Values(0u, 4u));
+
+// Routes lie on the World's floors, so one who stands on a wall is told so rather than walked astray.
+TEST(NavAgentWalk, AnAgentWhoseUpIsNotTheWorldsIsRefusedByName)
+{
+    const Quatf ontoAWall = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f));
+    NavAgentHarness harness(LongHall());
+    World& world = harness.Entities();
+    const EntityId turned = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
+    ASSERT_TRUE(SetGravityFrame(world, turned, ontoAWall, { "test" }));
+    (void)harness.GoTo(turned, Vec3d(38.0f, 0.0f, 5.0f));
+    harness.Step();
+    EXPECT_EQ(harness.Progress(turned).Phase, NavAgentPhase::Failed);
+    EXPECT_EQ(harness.Progress(turned).Failure, NavAgentFailure::NotAlongWorldUp);
+    EXPECT_EQ(NavEnumName(harness.Progress(turned).Failure), "not_along_world_up");
+    EXPECT_TRUE(harness.AsksForNothing(turned));
+
+    const EntityId walking = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 8.0f));
+    (void)harness.GoTo(walking, Vec3d(38.0f, 0.0f, 8.0f));
+    for (int i = 0; i < 30; ++i)
+        harness.Step();
+    ASSERT_EQ(harness.Progress(walking).Phase, NavAgentPhase::Moving);
+    ASSERT_TRUE(SetGravityFrame(world, walking, ontoAWall, { "test" }));
+    harness.Step();
+    EXPECT_EQ(harness.Progress(walking).Failure, NavAgentFailure::NotAlongWorldUp) << "turned on its way";
+    EXPECT_TRUE(harness.AsksForNothing(walking));
+    EXPECT_EQ(harness.Agents().RouteSlotsInUse(), 0u);
+}
+
+// Its up is the World's, so it walks; its wish is measured in the frame all the same.
+TEST(NavAgentWalk, AnAgentWhoseFrameIsTurnedAboutUpWalksTheWayAnyOtherDoes)
+{
+    const auto walked = [](float turnedBy) {
+        NavAgentHarness harness(WallRoom());
+        const EntityId agent = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
+        EXPECT_TRUE(SetGravityFrame(harness.Entities(), agent, Quatf::FromAxisAngle(Vec3d::Up(), turnedBy), { "test" }));
+        (void)harness.GoTo(agent, Vec3d(17.0f, 0.0f, 3.0f));
+        std::vector<Vec3d> path;
+        EXPECT_TRUE(harness.StepUntil(
+            [&] {
+                path.push_back(harness.Position(agent));
+                return harness.HasEnded(agent);
+            },
+            60 * 30));
+        EXPECT_EQ(harness.Progress(agent).Phase, NavAgentPhase::Arrived);
+        return path;
+    };
+    const std::vector<Vec3d> plain = walked(0.0f);
+    const std::vector<Vec3d> turned = walked(1.9f);
+    ASSERT_EQ(plain.size(), turned.size());
+    for (std::size_t tick = 0; tick < plain.size(); ++tick)
+        ASSERT_LT((plain[tick] - turned[tick]).Magnitude(), 0.001f) << "tick " << tick;
+}

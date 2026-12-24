@@ -2,6 +2,7 @@
 
 #include <participant/ParticipantLifecycle.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <world/GravityFrame.h>
 
 #include <functional>
 #include <optional>
@@ -18,10 +19,19 @@ struct RestoredBody;
 struct ParticipantBodySpawnRequest
 {
     std::string ScenePath;
-    // Where the body stands and its turn about world up. A fresh body stands
-    // upright, its aim facing the same way.
+    // Where the body stands and its turn about Frame's up. A fresh body stands along that up.
     Transform3f Root = Transform3f::Identity();
+    // Which way is down for the body from its first tick, whatever its prefab authors.
+    GravityFrame Frame{};
     StoragePartitionId Partition = StoragePartitionId::Default();
+};
+
+struct SpawnedParticipantBody
+{
+    EntityId Participant;
+    EntityId Root;
+    // The yaw it was asked to face, about its own up. None for a restored body, which keeps the aim it was saved with.
+    std::optional<float> Facing;
 };
 
 // A participant's body request held as one root-owned scene spawn until it is
@@ -34,8 +44,9 @@ public:
     using SelectSpawn = std::function<std::optional<ParticipantBodySpawnRequest>(
         const World&, EntityId participant)>;
     // Runs once on the landed root before assignment. May add components or
-    // assign the root itself; a root held as a body is never despawned here.
-    using PrepareBody = std::function<void(World&, EntityId participant, EntityId body)>;
+    // assign the root itself; a root held as a body is never despawned here. Turning
+    // its aim to Facing is the callee's.
+    using PrepareBody = std::function<void(World&, const SpawnedParticipantBody&)>;
     // Bind to Engine::AssignParticipantBody to keep session projection.
     using AssignBody = std::function<ParticipantBodyChange(
         EntityId participant, EntityId body)>;
@@ -63,8 +74,8 @@ private:
     {
         SceneSpawnId Spawn;
         std::string Path;
-        // The request's yaw. A restored body keeps the aim it was saved with.
-        float Facing = 0.0f;
+        // As SpawnedParticipantBody has it.
+        std::optional<float> Facing;
     };
     struct Attempt
     {
@@ -72,8 +83,16 @@ private:
         SceneSpawnId Spawn;
     };
 
+    struct StartingPlace
+    {
+        Transform3f Root = Transform3f::Identity();
+        // None for a body put back where it stood, which falls as it was saved.
+        std::optional<GravityFrame> Frame;
+    };
+
     bool NeedsBody(EntityId participant) const;
-    [[nodiscard]] Transform3f RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const;
+    // `gamesSpawn` when the save names no place this build finds.
+    [[nodiscard]] StartingPlace PlaceOf(const RestoredBody& restored, const StartingPlace& gamesSpawn) const;
     bool MatchesPending(EntityId participant, SceneSpawnId spawn) const;
     void Settle(const Attempt& attempt);
     [[nodiscard]] RestoredBodies* RestoredBy(SceneSpawnId spawn) const;

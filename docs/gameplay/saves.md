@@ -389,7 +389,10 @@ spawn (`ParticipantBodySpawns`) takes it: the spawn stands at the save's
 arrival point, found by its persistent id, or where the body stood when the save names none
 (the game's spawn when the save names neither in a form this build reads),
 the patch is composed over the prefab's root before import, and the root gets
-its saved id once published. Every level change clears `RestoredBodies` before
+its saved id once published. A body put at an arrival point falls the way that point says
+(`docs/gameplay/pawn-kit.md`), whatever gravity it was saved under. It stands along that up and faces the way the
+point is turned, however the point leans. One put back where it stood keeps its own gravity.
+Every level change clears `RestoredBodies` before
 the restore's sections run, and a failed change clears it again, so a body a
 failed or replaced restore left behind is never given to a later spawn.
 
