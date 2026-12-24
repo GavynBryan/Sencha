@@ -442,7 +442,7 @@ TEST_F(LiveDecalTest, OneAboutToBePlacedIsShownWithoutMakingTheCompiledViewStale
     Wall();
     PlaceDecal(Facing({}));
     LoadCompiledView();
-    PendingPlacement pending{ .Subject = { .Key = "decal", .InHand = kSticker.Path },
+    PendingPlacement pending{ .Subject = { .Key = "decal", .HeldAssetPath = kSticker.Path },
                               .Placement = Facing({ 2, 0, 0 }) };
     const std::size_t placed = ShownIn(View.BrushQueue()).size();
     View.Build(Document, nullptr, &pending);
@@ -460,7 +460,7 @@ TEST_F(LiveDecalTest, OneAboutToBePlacedOnAMovingMeshIsShownOnThatAloneAsItWillL
     Wall();
     const EntityId crate = Panel(Facing({ 0, 0, 0.05f }));
     Document.GetScene().GetRegistry().Components.AddComponent(crate, RigidBody{ .Motion = BodyMotion::Dynamic });
-    const PendingPlacement pending{ .Subject = { .Key = "decal", .InHand = kSticker.Path },
+    const PendingPlacement pending{ .Subject = { .Key = "decal", .HeldAssetPath = kSticker.Path },
                                     .LandedOn = crate,
                                     .Placement = Facing({ 0.25f, 0.25f, 0.05f }) };
     const std::vector<DecalTriangle> before = Shown(&pending);

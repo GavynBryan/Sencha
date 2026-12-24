@@ -1,4 +1,4 @@
-#include "ComponentPlacing.h"
+#include "PlacementRules.h"
 
 #include "document/DecalAuthoring.h"
 #include "document/DecalPlacement.h"
@@ -9,19 +9,19 @@ namespace
 {
 constexpr ResourceRole kDecalMaterial[] = { { .Role = "Material", .Type = AssetType::Material, .Primary = true } };
 
-constexpr ComponentPlacing kPlacings[] = {
+constexpr PlacementRules kRulesByComponent[] = {
     { .Key = ComponentDefinition<Decal>::Identity,
       .Pose = PlacementPose::LyingOnSurface,
       .PlacedWith = kDecalMaterial,
       .Refusal = WhyNotADecal,
       .ParentOn = DecalParentOn,
-      .Start = StartPlacedDecal },
+      .Initialize = InitializePlacedDecal },
 };
-constexpr ComponentPlacing kAsksForNothing{};
+constexpr PlacementRules kDefaultRules{};
 } // namespace
 
-const ComponentPlacing& PlacingOf(std::string_view key)
+const PlacementRules& PlacementRulesOf(std::string_view key)
 {
-    const auto found = std::ranges::find(kPlacings, key, &ComponentPlacing::Key);
-    return found != std::ranges::end(kPlacings) ? *found : kAsksForNothing;
+    const auto found = std::ranges::find(kRulesByComponent, key, &PlacementRules::Key);
+    return found != std::ranges::end(kRulesByComponent) ? *found : kDefaultRules;
 }

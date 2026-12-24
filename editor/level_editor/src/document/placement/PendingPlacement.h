@@ -22,8 +22,8 @@ struct PlacementSubject
     Kind What = Kind::Entity;
     // The scene source's asset path, or the placeable component's JSON key.
     std::string Key;
-    // The path of the asset a component is placed with (ComponentPlacing); empty for one that asks for none.
-    std::string InHand = {};
+    // The path of the asset a component is placed with (PlacementRules); empty for one that asks for none.
+    std::string HeldAssetPath = {};
 
     bool operator==(const PlacementSubject&) const = default;
 };

@@ -15,7 +15,7 @@ bool PlaceDecalUnder(ToolContext& context, const EditorViewport& viewport, Vec2d
 {
     const PlacementSubject decal{ .What = PlacementSubject::Kind::Entity,
                                   .Key = std::string(ComponentDefinition<Decal>::Identity),
-                                  .InHand = material.Path };
+                                  .HeldAssetPath = material.Path };
     return AimPlacementAt(context, viewport, point, decal, 0.0f, PlacementStance::OutFromSurface)
         && PlacePending(context.Placement, context.Document, context.Selection, context.Commands).has_value();
 }
@@ -38,6 +38,8 @@ bool PaintFaceUnder(EditorWorkspace& workspace, const EditorViewport& viewport, 
 
 bool DropMaterial(EditorWorkspace& workspace, const EditorViewport& viewport, Vec2d point, const AssetRef& material)
 {
+    if (workspace.Interaction.Sink == nullptr)
+        return false;
     const bool isDecal = WhyNotADecal(material.Path, EntityId{}, workspace.ActiveDocument()).empty();
     const bool landed = isDecal ? PlaceDecalUnder(*workspace.Interaction.Context, viewport, point, material)
                                 : PaintFaceUnder(workspace, viewport, point, material);

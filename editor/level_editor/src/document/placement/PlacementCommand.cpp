@@ -1,7 +1,7 @@
 #include "PlacementCommand.h"
 
 #include "ChainBuild.h"
-#include "ComponentPlacing.h"
+#include "PlacementRules.h"
 #include "PlacementSession.h"
 
 #include "commands/CommandStack.h"
@@ -37,8 +37,8 @@ std::string PlacementRefusal(const PlacementSubject& subject, EntityId landedOn,
     const IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(subject.Key);
     if (serializer == nullptr || serializer->Placement().Label.empty())
         return "'" + subject.Key + "' is not a component that places on its own";
-    const ComponentPlacing& placing = PlacingOf(subject.Key);
-    return placing.Refusal != nullptr ? placing.Refusal(subject.InHand, landedOn, document) : std::string{};
+    const PlacementRules& rules = PlacementRulesOf(subject.Key);
+    return rules.Refusal != nullptr ? rules.Refusal(subject.HeldAssetPath, landedOn, document) : std::string{};
 }
 
 std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, EditorDocument& document,
@@ -58,10 +58,10 @@ std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, 
                 return PlaceScene(source, at, into, recorder);
             },
             document, selection);
-    const ComponentPlacing& placing = PlacingOf(pending.Subject.Key);
-    const EntityId parent = placing.ParentOn != nullptr ? placing.ParentOn(document, pending.LandedOn) : EntityId{};
+    const PlacementRules& rules = PlacementRulesOf(pending.Subject.Key);
+    const EntityId parent = rules.ParentOn != nullptr ? rules.ParentOn(document, pending.LandedOn) : EntityId{};
     return std::make_unique<PlaceEntityCommand>(pending.Subject.Key, pending.Placement, document, selection,
-                                                pending.Subject.InHand, parent);
+                                                pending.Subject.HeldAssetPath, parent);
 }
 
 std::optional<PendingPlacement> PlacePending(PlacementSession& session, EditorDocument& document,

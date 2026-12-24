@@ -228,7 +228,7 @@ void DrawShape(const Transform3f& entity, const Collider& collider, Vec4 colour,
 }
 
 // The handles' box is in the shape's own frame, so a drag of one face moves the centre along the shape's turn.
-CollisionShape ShapeFilling(const CollisionShape& before, const Aabb3d& box)
+CollisionShape ShapeFromBox(const CollisionShape& before, const Aabb3d& box)
 {
     CollisionShape after = before;
     const Vec3d half = box.HalfExtent();
@@ -272,7 +272,7 @@ public:
             .LocalToWorld = frame,
             .Value = Aabb3d::FromCenterHalfExtent(Vec3d::Zero(), shape.HalfExtents),
             .BeginEdit = [context, shape] {
-                return std::make_unique<EntityValueTransaction<Aabb3d, CollisionShape>>(context, shape, ShapeFilling,
+                return std::make_unique<EntityValueTransaction<Aabb3d, CollisionShape>>(context, shape, ShapeFromBox,
                                                                                        WriteShape);
             },
         });

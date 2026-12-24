@@ -28,5 +28,6 @@ struct DecalPlacement;
 
 // Writes over `component`'s bytes the decal that a placement at `toWorld` starts with, and returns the hold on its
 // material that keeps it loaded until an entity carries the decal.
-[[nodiscard]] AssetLease StartPlacedDecal(const EditorDocument& document, const std::string& materialPath,
-                                          EntityId parent, const Transform3f& toWorld, std::span<std::byte> component);
+[[nodiscard]] AssetLease InitializePlacedDecal(const EditorDocument& document, const std::string& materialPath,
+                                               EntityId parent, const Transform3f& toWorld,
+                                               std::span<std::byte> component);

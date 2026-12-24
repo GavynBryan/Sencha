@@ -97,7 +97,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
     const bool surfacesChanged = FluidSurfaces.Refresh(scene, document.GetDefaultMaterial());
     const bool brushesChanged = changed || surfacesChanged || EmittedVersion != Draws.Version();
     std::vector<DecalPlacement> decals = VisibleDecalsOf(document);
-    const std::uint64_t decalsHash = HashOfDecals(decals); // before the one not placed yet joins them
+    const std::uint64_t decalsHash = HashOfDecals(decals); // of the document, so without the pending one
     if (brushesChanged)
         RebuildBrushCasters(document);
     if (CompiledViewShowing())

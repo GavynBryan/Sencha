@@ -13,7 +13,7 @@ views show before the placement is made is exactly what making it writes.
 | What is under the pointer | `PickingService` (brush surface, body, grid point) | `viewport/Picking.h` |
 | Where a placement belongs, and on what | `PlacementLandingAt`, `SiteOnBrushOrGrid` | `document/placement/PlacementResolver.h` |
 | The frame it turns in | `PlacementSite`, `PlacementTransform` | `document/placement/PlacementSite.h` |
-| What the component placed asks for | `PlacingOf` | `document/placement/ComponentPlacing.h` |
+| What the component placed asks for | `PlacementRulesOf` | `document/placement/PlacementRules.h` |
 | Aiming a subject where the pointer lands it | `AimPlacementAt` | `document/interactions/PlacementAiming.h` |
 | Facing the pointer | `PlacementTurn::FacingToward` | `document/placement/PlacementTurn.h` |
 | The one pending placement | `PlacementSession` | `document/placement/PlacementSession.h` |
@@ -74,7 +74,7 @@ marked in the warning colour and the tool's hint says why.
 ## What a component asks for
 
 Most components ask only for a spot: they stand there at their defaults. One that asks for more has a row in the
-table of `ComponentPlacing.cpp`, and the tool, the session and the command read it there, so none of them names a
+table of `PlacementRules.cpp`, and the tool, the session and the command read it there, so none of them names a
 component:
 
 - **How it stands** (`PlacementPose`): its up along the surface's, or lying with its back against the surface.

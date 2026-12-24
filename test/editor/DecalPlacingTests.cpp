@@ -1,5 +1,6 @@
 // Placing, dropping and resizing decals through the views, as a pointer does it.
 
+#include "LinkPrefabs.h"
 #include "RoomOfSurfaces.h"
 #include "ShownDecals.h"
 #include "ViewGestureFixture.h"
@@ -413,6 +414,39 @@ TEST_F(DecalPlacingTest, OneDroppedOnWhatPhysicsMovesHangsFromItAndOnWhatStandsS
     Scene().GetRegistry().Components.AddComponent(wall, RigidBody{ .Motion = BodyMotion::Dynamic });
     ASSERT_TRUE(Drop(kOnWall + Vec3d::Up()));
     EXPECT_FALSE(Scene().GetParent(Selected()).IsValid()) << "a brush is part of the level";
+}
+
+TEST_F(DecalPlacingTest, OneOnACrateOfAPrefabStillHangsFromItWhenTheLevelIsOpenedAgain)
+{
+    LinkPrefabs prefabs;
+    const std::string source = prefabs.Write("crate", CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)));
+    Workspace.ActiveDocument().SetContentRoots({ prefabs.Root });
+    ASSERT_TRUE(Workspace.ActiveDocument()
+                    .PlaceSceneInstance(source, Transform3f::Translation(Vec3d(0.0f, 1.0f, 0.0f)))
+                    .IsValid());
+    const auto crateIn = [](const EditorScene& scene) {
+        const auto found = std::ranges::find_if(scene.GetAllEntities(), [&](EntityId entity) {
+            return scene.GetRegistry().Components.HasComponent<RigidBody>(entity);
+        });
+        return found != scene.GetAllEntities().end() ? *found : EntityId{};
+    };
+    const EntityId crate = crateIn(Scene());
+    ASSERT_TRUE(crate.IsValid());
+    GiveMesh(crate);
+    NextFrame();
+    Click(Vec3d(0.0f, 1.0f, 0.5f));
+    ASSERT_EQ(Placed().size(), 1u);
+    EXPECT_EQ(Placed()[0].OnlyOnMesh, crate);
+
+    EditorDocument opened(AssetLogging);
+    opened.SetAssetEnvironment(Assets);
+    opened.SetContentRoots({ prefabs.Root });
+    ASSERT_TRUE(opened.LoadFromSceneText(Workspace.ActiveDocument().ToSceneText()));
+    opened.GetScene().RefreshDerivedTransforms();
+    const std::vector<DecalPlacement> decals = VisibleDecalsOf(opened);
+    ASSERT_EQ(decals.size(), 1u);
+    EXPECT_EQ(opened.GetScene().GetParent(decals[0].Entity), crateIn(opened.GetScene()));
+    ExpectNear(decals[0].Box.Center, Placed()[0].Box.Center);
 }
 
 TEST_F(DecalPlacingTest, OnAMovingThingWithoutAMeshItSaysWhyAndPlacesNothing)

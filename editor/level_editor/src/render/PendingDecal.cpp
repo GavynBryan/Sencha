@@ -10,13 +10,13 @@ void PendingDecal::AddTo(std::vector<DecalPlacement>& shown, const PendingPlacem
 {
     if (pending == nullptr || !pending->Refusal.empty() || pending->Subject.Key != ComponentDefinition<Decal>::Identity)
         return;
-    if (MaterialPath != pending->Subject.InHand)
+    if (MaterialPath != pending->Subject.HeldAssetPath)
     {
-        MaterialPath = pending->Subject.InHand;
+        MaterialPath = pending->Subject.HeldAssetPath;
         Material = Assets.LoadLease(MaterialPath, AssetType::Material);
     }
     const EntityId parent = DecalParentOn(document, pending->LandedOn);
     const Decal decal =
         NewDecalAt(document, parent, MaterialHandle::FromToken(Material.OpaqueToken()), pending->Placement, shown);
-    shown.push_back(DecalHungFrom(document, parent, decal, pending->Placement));
+    shown.push_back(DecalPlacementUnder(document, parent, decal, pending->Placement));
 }

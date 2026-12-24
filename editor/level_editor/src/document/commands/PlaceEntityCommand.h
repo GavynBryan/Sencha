@@ -4,7 +4,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EntitySnapshot.h"
-#include "document/placement/ComponentPlacing.h"
+#include "document/placement/PlacementRules.h"
 #include "selection/SelectableRef.h"
 #include "selection/SelectionService.h"
 
@@ -26,9 +26,9 @@ class PlaceEntityCommand final : public ICommand
 {
 public:
     PlaceEntityCommand(std::string componentKey, Transform3f placement, EditorDocument& document,
-                       SelectionService& selection, std::string inHand = {}, EntityId parent = {})
+                       SelectionService& selection, std::string heldAssetPath = {}, EntityId parent = {})
         : ComponentKey(std::move(componentKey))
-        , InHand(std::move(inHand))
+        , HeldAssetPath(std::move(heldAssetPath))
         , Parent(parent)
         , Placement(placement)
         , Document(document)
@@ -90,15 +90,16 @@ private:
         (void)scene.SetParent(entity, Parent);
         scene.SetWorldTransform(entity, Placement);
         std::vector<std::byte> start = serializer->DefaultBytes();
-        const ComponentPlacing& placing = PlacingOf(ComponentKey);
+        const PlacementRules& rules = PlacementRulesOf(ComponentKey);
         const AssetLease heldUntilAdded =
-            placing.Start != nullptr ? placing.Start(Document, InHand, Parent, Placement, start) : AssetLease{};
+            rules.Initialize != nullptr ? rules.Initialize(Document, HeldAssetPath, Parent, Placement, start)
+                                        : AssetLease{};
         world.AddComponentRaw(entity, component, start.size() == meta->Size ? start.data() : nullptr, meta->Size);
         return entity;
     }
 
     std::string ComponentKey;
-    std::string InHand;
+    std::string HeldAssetPath;
     EntityId Parent; // read by the first execute only: the snapshot holds it by identity
     Transform3f Placement = Transform3f::Identity();
     EditorDocument& Document;

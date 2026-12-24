@@ -41,7 +41,7 @@ struct DockPlane
     bool operator==(const DockPlane&) const = default;
 };
 
-DockPlane PlaneFilling(const DockPlane& before, const RectangleEditValue& rectangle)
+DockPlane PlaneFromRectangle(const DockPlane& before, const RectangleEditValue& rectangle)
 {
     DockPlane after{ rectangle.HalfExtents, before.Frame };
     AffordanceHandleMath::ShiftRectangleCentre(after.Frame, rectangle.CenterOffset);
@@ -131,7 +131,7 @@ public:
             .BeginEdit = [context, before]
             {
                 return std::make_unique<EntityValueTransaction<RectangleEditValue, DockPlane>>(
-                    context, before, PlaneFilling, WritePlane);
+                    context, before, PlaneFromRectangle, WritePlane);
             },
         });
     }

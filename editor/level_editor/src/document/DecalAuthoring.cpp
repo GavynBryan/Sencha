@@ -48,7 +48,7 @@ std::string WhyNotADecal(const std::string& path, EntityId landedOn, const Edito
     const Decal decal{ .Material = MaterialOf(material) };
     const EntityId parent = DecalParentOn(document, landedOn);
     const DecalFault fault =
-        FaultInView(DecalHungFrom(document, parent, decal, Transform3f::Identity()), *materials);
+        FaultInView(DecalPlacementUnder(document, parent, decal, Transform3f::Identity()), *materials);
     if (fault == DecalFault::None)
         return {};
     if (fault == DecalFault::MovesWithoutAMesh)
@@ -68,12 +68,12 @@ Decal NewDecalAt(const EditorDocument& document, EntityId parent, MaterialHandle
                  std::span<const DecalPlacement> others)
 {
     Decal decal{ .Material = material, .Size = DecalSizeFor(PictureOf(document, material)) };
-    decal.Order = OrderAbove(DecalHungFrom(document, parent, decal, toWorld), others);
+    decal.Order = OrderAbove(DecalPlacementUnder(document, parent, decal, toWorld), others);
     return decal;
 }
 
-AssetLease StartPlacedDecal(const EditorDocument& document, const std::string& materialPath, EntityId parent,
-                            const Transform3f& toWorld, std::span<std::byte> component)
+AssetLease InitializePlacedDecal(const EditorDocument& document, const std::string& materialPath, EntityId parent,
+                                 const Transform3f& toWorld, std::span<std::byte> component)
 {
     AssetSystem* assets = document.GetAssetSystem();
     AssetLease material = assets != nullptr ? assets->LoadLease(materialPath, AssetType::Material) : AssetLease{};

@@ -29,16 +29,16 @@ Aabb3d BoxOf(const DecalExtent& extent)
     return Aabb3d::FromCenterHalfExtent(Vec3d::Zero(), Vec3d(extent.Size.X, extent.Size.Y, extent.Depth) * 0.5f);
 }
 
-// The picture's edges move one at a time. The depth stays centred on the wall, so both its faces follow the one dragged.
-// A parent's uneven scale stretches along the world place of a turned decal's edges, so its centre moves there.
-DecalExtent ExtentFilling(const DecalExtent& before, const Aabb3d& box)
+// `box` has one face dragged. An edge of the picture moves alone; the two faces of the depth stay as far from the wall.
+// The centre is moved in the world, since the handles are there and an uneven parent scale would put it elsewhere.
+DecalExtent ExtentFromBox(const DecalExtent& before, const Aabb3d& box)
 {
     const Aabb3d was = BoxOf(before);
-    const float reach = box.Max.Z != was.Max.Z ? box.Max.Z : -box.Min.Z;
+    const float halfDepth = box.Max.Z != was.Max.Z ? box.Max.Z : -box.Min.Z;
     const Vec3d centre = box.Center();
     DecalExtent after = before;
     after.Size = Vec2d(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y);
-    after.Depth = std::max(2.0f * reach, static_cast<float>(AffordanceHandleMath::MinimumThickness));
+    after.Depth = std::max(2.0f * halfDepth, static_cast<float>(AffordanceHandleMath::MinimumThickness));
     const Transform3f toWorld = before.Parent * before.Local;
     after.Local.Position = before.Parent.InverseTransformPoint(toWorld.TransformPoint(Vec3d(centre.X, centre.Y, 0.0f)));
     return after;
@@ -76,7 +76,7 @@ public:
             .LocalToWorld = context.Transform,
             .Value = BoxOf(before),
             .BeginEdit = [context, before] {
-                return std::make_unique<EntityValueTransaction<Aabb3d, DecalExtent>>(context, before, ExtentFilling,
+                return std::make_unique<EntityValueTransaction<Aabb3d, DecalExtent>>(context, before, ExtentFromBox,
                                                                                     WriteExtent);
             },
         });
@@ -85,11 +85,12 @@ public:
     // One added by hand lies over those it overlaps, as a placed one does.
     void PrepareAdded(const EditorComponentInspectorContext& context, std::span<std::byte> added) const override
     {
+        const MaterialHandle notChosenYet;
         const Transform3f* toWorld = context.Scene.TryGetWorldTransform(context.Entity);
         if (toWorld == nullptr)
             return;
         EditAddedAs<Decal>(added, [&](Decal& decal) {
-            decal = NewDecalAt(context.Document, context.Scene.GetParent(context.Entity), MaterialHandle{}, *toWorld,
+            decal = NewDecalAt(context.Document, context.Scene.GetParent(context.Entity), notChosenYet, *toWorld,
                                VisibleDecalsOf(context.Document));
         });
     }

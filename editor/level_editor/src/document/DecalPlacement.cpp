@@ -22,17 +22,17 @@ namespace
     }
 }
 
-DecalPlacement DecalPlacedAt(const EditorDocument& document, EntityId entity, const Decal& decal,
-                             const Transform3f& toWorld)
+DecalPlacement DecalPlacementOf(const EditorDocument& document, EntityId entity, const Decal& decal,
+                                const Transform3f& toWorld)
 {
-    DecalPlacement placed = DecalHungFrom(document, document.GetScene().GetParent(entity), decal, toWorld);
+    DecalPlacement placed = DecalPlacementUnder(document, document.GetScene().GetParent(entity), decal, toWorld);
     placed.Entity = entity;
     placed.MovedByPhysics = IsMovedByPhysics(document, entity);
     return placed;
 }
 
-DecalPlacement DecalHungFrom(const EditorDocument& document, EntityId parent, const Decal& decal,
-                             const Transform3f& toWorld)
+DecalPlacement DecalPlacementUnder(const EditorDocument& document, EntityId parent, const Decal& decal,
+                                   const Transform3f& toWorld)
 {
     return { .Entity = {},
              .Material = decal.Material,
@@ -54,7 +54,7 @@ std::vector<DecalPlacement> VisibleDecalsOf(const EditorDocument& document)
     std::vector<DecalPlacement> decals;
     ForEachPlacedComponent<Decal>(document, [&](EntityId entity, const Decal& decal, const Transform3f& toWorld) {
         if (document.GetScene().IsEntityEffectivelyVisible(entity))
-            decals.push_back(DecalPlacedAt(document, entity, decal, toWorld));
+            decals.push_back(DecalPlacementOf(document, entity, decal, toWorld));
     });
     return decals;
 }

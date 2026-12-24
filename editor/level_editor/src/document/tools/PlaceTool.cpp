@@ -33,7 +33,7 @@ ITool::Shortcut PlaceTool::GetShortcut() const { return { SDLK_P, {} }; }
 
 std::span<const ResourceRole> PlaceTool::Resources() const
 {
-    return Chosen.Source == PlaceSource::Prefab ? std::span<const ResourceRole>(kPrefab) : Placing().PlacedWith;
+    return Chosen.Source == PlaceSource::Prefab ? std::span<const ResourceRole>(kPrefab) : Rules().PlacedWith;
 }
 
 void PlaceTool::RefreshKinds() const
@@ -74,11 +74,11 @@ int PlaceTool::GetActiveVariant(const ToolContext&) const
 void PlaceTool::SelectVariant(ToolContext& ctx, std::size_t index)
 {
     RefreshKinds();
-    const PlacementPose posedBefore = Placing().Pose;
+    const PlacementPose posedBefore = Rules().Pose;
     if (index < Kinds.size())
         Chosen = Kinds[index].What;
     // A site found for the other pose may be no place for this one: the next move finds its own.
-    if (Placing().Pose == posedBefore)
+    if (Rules().Pose == posedBefore)
         Reaim(ctx);
     else
         ctx.Placement.Withdraw();
@@ -103,11 +103,11 @@ std::optional<PlacementSubject> PlaceTool::Subject(const ToolContext& ctx) const
         return PlacementSubject{ .What = PlacementSubject::Kind::Entity, .Key = {} };
     case PlaceSource::Component:
     {
-        const std::span<const ResourceRole> placedWith = Placing().PlacedWith;
+        const std::span<const ResourceRole> placedWith = Rules().PlacedWith;
         return PlacementSubject{ .What = PlacementSubject::Kind::Entity,
                                  .Key = Chosen.ComponentKey,
-                                 .InHand = placedWith.empty() ? std::string{}
-                                                              : ctx.Resources.Active(placedWith.front().Type).Path };
+                                 .HeldAssetPath = placedWith.empty() ? std::string{}
+                                                                     : ctx.Resources.Active(placedWith.front().Type).Path };
     }
     }
     return std::nullopt;

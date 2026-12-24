@@ -38,7 +38,7 @@ public:
 
     void Commit(const Value& dragged) override
     {
-        Cancel();
+        Write(Before); // the command starts from where the drag did
         State after = StateFrom(Before, dragged);
         if (after != Before && Scene.EntityWithPersistentId(Edited).IsValid())
             Commands.Execute(std::make_unique<ValueCommand<State>>(Before, std::move(after), Write, Document));
