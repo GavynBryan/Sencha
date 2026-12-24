@@ -84,6 +84,19 @@ TEST(DecalMarks, TheWallBehindACrateStaysClean)
     EXPECT_TRUE(scene.Marks.On(wall).empty());
 }
 
+TEST(DecalMarks, OneWhoseTargetIsDestroyedBeforeItLandsDoesNotFallOnTheWallBehind)
+{
+    DecalMarkScene scene;
+    scene.PlaceWall();
+    const EntityId crate =
+        scene.Place(scene.AddMesh(DecalMarkScene::Slab(Vec3d(1.0f, 1.0f, 0.04f))), Vec3d(0.0f, 0.0f, 0.02f));
+    ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(Vec3d(0.0f, 0.0f, 0.04f), crate)));
+    scene.Entities.DestroyEntity(crate);
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LivingMarks(), 0u);
+    EXPECT_EQ(scene.Marks.LastUpdate().FoundNothing, 1u);
+}
+
 TEST(DecalMarks, OneAcrossTwoReceiversLiesOnBothAndGoesWithEither)
 {
     DecalMarkScene scene;
@@ -130,8 +143,9 @@ TEST(DecalMarks, OneMayLandPartWayThroughItsFade)
     DecalMarkScene scene;
     const EntityId wall = scene.PlaceWall();
     DecalMarkRequest hole = scene.HoleAt(Vec3d::Zero());
-    hole.LifetimeSeconds = -3.0f;
+    hole.LifetimeSeconds = 2.0f;
     hole.FadeSeconds = 4.0f;
+    hole.AgeSeconds = 5.0f;
     ASSERT_TRUE(scene.Marks.Leave(std::move(hole)));
     scene.Frame();
     ASSERT_EQ(scene.Marks.On(wall).size(), 1u);
@@ -285,6 +299,25 @@ TEST(DecalMarks, TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarte
     EXPECT_EQ(scene.Marks.LastUpdate().Landed, 0u);
 }
 
+TEST(DecalMarks, OneOfMorePiecesThanMayLiveGoesForRoomAndTakesNoOtherWithIt)
+{
+    DecalMarkScene scene;
+    scene.Marks.MaxPieces = 1;
+    const StaticMeshHandle slab = scene.AddMesh(DecalMarkScene::Slab(Vec3d(1.0f, 1.0f, 0.2f)));
+    const EntityId left = scene.Place(slab, Vec3d(-0.5f, 0.0f, -0.1f));
+    scene.Place(slab, Vec3d(0.5f, 0.0f, -0.1f));
+    ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(Vec3d(-0.5f, 0.0f, 0.0f))));
+    scene.Frame();
+    ASSERT_EQ(scene.Marks.On(left).size(), 1u);
+
+    ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(Vec3d::Zero())));
+    scene.Frame();
+    EXPECT_EQ(scene.Marks.LastUpdate().Landed, 0u);
+    EXPECT_EQ(scene.Marks.LastUpdate().WentForRoom, 1u);
+    EXPECT_EQ(scene.Marks.LastUpdate().RefusedDetailed, 0u) << "decals.max_pieces is the limit it met";
+    EXPECT_EQ(scene.Marks.On(left).size(), 1u);
+}
+
 TEST_P(DecalMarkLimits, PastTheMostOverlapTheOldestOfThatPileGoes)
 {
     DecalMarkScene scene(GetParam());
@@ -292,7 +325,7 @@ TEST_P(DecalMarkLimits, PastTheMostOverlapTheOldestOfThatPileGoes)
     const Vec3d elsewhere(3.0f, 0.0f, 0.0f);
     ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(elsewhere)));
     scene.Frame();
-    std::vector<std::uint32_t> ages;
+    std::vector<std::uint32_t> order;
     for (std::uint32_t mark = 0; mark < kDefaultMaxDecalOverlap; ++mark)
     {
         ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(Vec3d(0.01f * static_cast<float>(mark), 0.0f, 0.0f))));
@@ -306,9 +339,9 @@ TEST_P(DecalMarkLimits, PastTheMostOverlapTheOldestOfThatPileGoes)
     EXPECT_EQ(scene.Marks.LastUpdate().WentFromPile, 1u);
     EXPECT_EQ(scene.Marks.LivingMarks(), 1u + kDefaultMaxDecalOverlap);
     for (const DecalMarkDraw& draw : scene.Drawn())
-        ages.push_back(draw.Age);
-    std::ranges::sort(ages);
-    EXPECT_EQ(ages, (std::vector<std::uint32_t>{ 1, 3, 4, 5, 6 })) << "the older one elsewhere is not of the pile";
+        order.push_back(draw.LandingOrder);
+    std::ranges::sort(order);
+    EXPECT_EQ(order, (std::vector<std::uint32_t>{ 1, 3, 4, 5, 6 })) << "the older one elsewhere is not of the pile";
 }
 
 TEST(DecalMarks, OnesHalfTheSmallersWidthApartDoNotCountAsAPile)
@@ -431,7 +464,7 @@ TEST(DecalMarkReport, SaysOnceWhenALimitIsReachedAndOnceWhenItHasRoom)
     for (int frame = 0; frame < 1000; ++frame)
         report.Note({}, &logging.GetLogger<DecalMarks>());
     EXPECT_EQ(log.Warnings().size(), 2u);
-    EXPECT_EQ(log.Count("decals.max_pieces has room again, after 10 frames and 20 oldest marks gone"), 1u);
+    EXPECT_EQ(log.Count("decals.max_pieces has room again, after 10 frames and 20 marks gone"), 1u);
 }
 
 TEST(DecalMarkCVars, SetTheLimitsOfTheWorldsMarks)

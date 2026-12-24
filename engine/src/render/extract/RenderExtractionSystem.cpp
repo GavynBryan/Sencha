@@ -144,7 +144,9 @@ void RenderExtractionSystem::ExtractStill(const World& world, const StorageParti
         return;
     ResolveLightmaps(world, partitions, caches.Textures);
     queue.SetLinksActive(false);
-    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = caches, .Camera = camera, .Queue = queue });
+    RenderExtractCaches withoutMarks = caches;
+    withoutMarks.Marks = nullptr;
+    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = withoutMarks, .Camera = camera, .Queue = queue });
 }
 
 void RenderExtractionSystem::ResolveLightmaps(
@@ -242,9 +244,11 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
                      instance.DecalOrder = row.Mesh.DecalOrder;
                  },
                  DrawnAsPlaced{});
-    if (drawn.has_value() && caches.Marks != nullptr)
-        EmitMarkPieces(*drawn, *caches.Meshes.Get(row.Mesh.Mesh), caches.Marks->On(row.Entity), caches.Materials,
-                       target.Camera.ViewFrustum, target.Queue);
+    if (!drawn.has_value() || caches.Marks == nullptr)
+        return;
+    if (const std::span<const DecalMarkDraw> marks = caches.Marks->On(row.Entity); !marks.empty())
+        EmitMarkPieces(*drawn, *caches.Meshes.Get(row.Mesh.Mesh), marks, caches.Materials, target.Camera.ViewFrustum,
+                       target.Queue);
 }
 
 // Skinned instances, drawn at rest until a pose source exists: the entry's

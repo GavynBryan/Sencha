@@ -96,7 +96,7 @@ TEST(MarkTarget, IsTheThingStruckAndWhatIsAttachedToIt)
     PropagateTransforms(scene.Entities);
 
     const MeshesOfTarget ofCart = FindMeshesOfTarget(scene.Around(), cart, Vec3d::Zero());
-    EXPECT_TRUE(ofCart.HasMesh);
+    EXPECT_TRUE(ofCart.OnlyThese);
     EXPECT_EQ(ReceiversOf(ofCart), (std::vector{ cart, wheel }));
     EXPECT_EQ(ReceiversOf(FindMeshesOfTarget(scene.Around(), wheel, Vec3d::Zero())), std::vector{ wheel })
         << "what it is attached to was not struck";
@@ -107,8 +107,8 @@ TEST(MarkTarget, WithNoMeshSaysSo)
 {
     DecalMarkScene scene;
     const EntityId trigger = scene.PlaceNothing(Vec3d::Zero());
-    EXPECT_FALSE(FindMeshesOfTarget(scene.Around(), trigger, Vec3d::Zero()).HasMesh);
-    EXPECT_FALSE(FindMeshesOfTarget(scene.Around(), EntityId{}, Vec3d::Zero()).HasMesh);
+    EXPECT_FALSE(FindMeshesOfTarget(scene.Around(), trigger, Vec3d::Zero()).OnlyThese);
+    EXPECT_FALSE(FindMeshesOfTarget(scene.Around(), EntityId{}, Vec3d::Zero()).OnlyThese);
 }
 
 TEST(MarkTarget, ACharacterStruckInTheBodyTakesNothingAndItsShieldStillDoes)
@@ -132,7 +132,7 @@ TEST(MarkTarget, ACharacterStruckInTheBodyTakesNothingAndItsShieldStillDoes)
     PropagateTransforms(scene.Entities);
 
     const MeshesOfTarget chest = FindMeshesOfTarget(scene.Around(), body, Vec3d(0.0f, 0.5f, 0.3f));
-    EXPECT_TRUE(chest.HasMesh) << "so the mark does not fall on the wall behind instead";
+    EXPECT_TRUE(chest.OnlyThese) << "so the mark does not fall on the wall behind instead";
     EXPECT_TRUE(chest.Receivers.empty());
     EXPECT_EQ(ReceiversOf(FindMeshesOfTarget(scene.Around(), body, Vec3d(0.0f, 0.0f, 0.65f))), std::vector{ shield });
 }

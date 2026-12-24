@@ -18,7 +18,7 @@ public:
     explicit DecalMarkBuffers(GpuBuffers buffers);
 
     // Makes both buffers the first time, and again only for another count. Not valid when either cannot be made.
-    void HoldSlots(std::uint32_t count);
+    void EnsureSlots(std::uint32_t count);
     void Write(std::span<const DecalSlotWrite> pieces);
 
     [[nodiscard]] bool IsValid() const { return VertexBuffer.IsValid() && IndexBuffer.IsValid(); }

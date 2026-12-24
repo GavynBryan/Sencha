@@ -4131,5 +4131,5 @@ No save, wire, scene or cooked format changes. Render captures are schema 19.
 the constructor of `MeshRenderFeature` takes the marks' buffers last. `RenderExtractionSystem` lost the `Extract` that took each cache on its own;
 the one that takes `RenderExtractCaches` is left. `CachedQuery::In` takes a const World where the query only reads.
 `SectionsByMaterial.h`, `SectionsThatTakeDecals`, `ClipMeshToDecalBox` and `MovedByPhysics` came to the engine from Kyusu.
-`RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
+`RegisterLiveLimit` and `LogReachedLimits` were the particle system's own. `CornersOf` in `AabbCorners.h` lists a box's corners. No save, wire, scene or cooked format changes; `decal.mark` is a new kind of
 data asset. Render captures are schema 20.

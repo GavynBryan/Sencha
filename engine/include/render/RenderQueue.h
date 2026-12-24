@@ -57,7 +57,7 @@ struct DrawnMarkPiece
 {
     std::uint32_t Slot = 0;
     std::uint32_t IndexCount = 0;
-    std::uint32_t Age = 0; // which of two marks that overlap lies on top, the higher
+    std::uint32_t LandingOrder = 0; // which of two marks that overlap lies on top, the higher
     float Opacity = 1.0f;
 };
 

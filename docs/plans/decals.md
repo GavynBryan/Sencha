@@ -342,7 +342,7 @@ a decal on one does too. **Removes:** the collider's and the world dock's own co
 2. **They are made at the first frame,** for what `decals.max_pieces` says then, so a game's own setting is in before memory is taken.
 3. **A character struck in the body takes nothing.** A target with a skinned mesh whose bounds hold the point drops the mark, rather than
    putting it on the armour or the wall near it.
-4. **A mark can wait on nothing but its turn.** `decals.max_pieces` lowered under what one mark needs refuses that mark, as one too detailed.
+4. **`decals.max_pieces` may be lower than what one mark needs.** That mark is not left, and counts as one that went for want of room.
 5. **More went than was listed.** The particle system's own code for a live limit and for logging one at each end is now shared
    (`RegisterLiveLimit`, `LogReachedLimits`), and four rules about what takes a decal came to the engine from Kyusu instead of being written again.
 

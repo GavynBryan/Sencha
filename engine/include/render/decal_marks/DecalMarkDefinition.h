@@ -81,7 +81,7 @@ struct DecalMarkPlace
 
 enum class DecalMarkAnswer : std::uint8_t
 {
-    Waiting, // it lands at the next frame that has room for it
+    Queued, // it lands at the next frame that has room for it
     TooManyWaiting,
     NotADecalMaterial, // or one that is not loaded
 };

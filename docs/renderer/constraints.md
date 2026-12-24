@@ -176,7 +176,7 @@ many marks it cost (`DecalMarkReport`); it ends after 600 frames with room.
 
 | Limit | Default | Set by | Why that | Past it | Counted in | Tested by |
 |---|---|---|---|---|---|---|
-| Living pieces | 768 | `decals.max_pieces`, 0 to 8192, live, though a run counts no higher than it started with, for the slots are made then | the cost below | the oldest marks go at once, whole | `decal_mark_pieces_count`; logged | `DecalMarkLimits.PastTheMostPiecesTheOldestGoes`, `DecalMarks.TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarted` |
+| Living pieces | 768 | `decals.max_pieces`, 0 to 8192, live, though a run counts no higher than it started with, for the slots are made then | the cost below | the oldest marks go at once, whole; a mark with more pieces than the setting is not left, and counted with them | `decal_mark_pieces_count`; logged | `DecalMarkLimits.PastTheMostPiecesTheOldestGoes`, `DecalMarks.TheMostPiecesCanFallWhileTheGameRunsAndNotRisePastWhereItStarted` |
 | Marks in one pile: on one thing, with centres nearer than half the smaller one's width | 4 | `decals.max_overlap`, 0 to 64, live | the four layers measured under [Decals](#decals) | the oldest of that pile goes | logged | `DecalMarkLimits.PastTheMostOverlapTheOldestOfThatPileGoes`, `DecalMarks.OnesHalfTheSmallersWidthApartDoNotCountAsAPile` |
 | New pieces in a frame | 64 | `kMostNewDecalPieces`, fixed | bounds the cutting and writing of a frame, and the slots kept for frames under way | the rest wait for the next frame, in the order they were left | `decal_marks_waiting_count` | `DecalMarkLimits.PastAFramesShareTheRestWaitForTheNext`, `.FramesWithNoImageMakeNewOnesWaitAndLoseNone` |
 | Marks waiting | 128 | `kMostWaitingMarks`, fixed | two frames' share; a mark that lands later than that is late | the new one is refused, and `Leave` says so | `decal_marks_refused_count`; logged | `DecalMarkLimits.PastTheMostWaitingOneIsRefused` |
@@ -184,7 +184,7 @@ many marks it cost (`DecalMarkReport`); it ends after 600 frames with room.
 | Slots | 768 + 64 for each frame in flight, 2 KiB each: 1.75 MiB with two frames, 2 MiB with four | structural (`DecalSlotsFor`), made once, at the first frame | a slot given up may be drawn from until its frame retires | cannot run out while frames begin. While none does, new marks wait as above | none | `DecalSlotPool.ThereAreEnoughForEveryFrameToReplaceItsWholeShare`, `DecalMarkLimits.ACrowdOfThemDyingMakesNoNewOneWait` |
 
 A mark drawn is an instance like a placed decal's, so past the frame scratch the newest marks are lost first, then placed decals, and
-nothing else is.
+nothing else is. A linked view short of scratch loses all its decals and marks at once.
 
 Measured 2026-12-24 with the `profile` preset (Release, `-O3`), validation off, on an RTX 4060 laptop at 1920x1052: `render_host`
 showing `golden_linked_views` with 768 pieces on one wall (`render_host.marks crowd`), against the same view without them. Medians of

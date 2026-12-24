@@ -77,7 +77,7 @@ void EmitMarkPieces(const MeshDrawInstance& instance, const GpuStaticMesh& mesh,
         item.SectionIndex = piece.Section;
         item.DrawWith(piece.Material, *material);
         item.Mark = DrawnMarkPiece{
-            .Slot = piece.Slot, .IndexCount = piece.IndexCount, .Age = piece.Age, .Opacity = piece.Opacity
+            .Slot = piece.Slot, .IndexCount = piece.IndexCount, .LandingOrder = piece.LandingOrder, .Opacity = piece.Opacity
         };
         queue.Add(item);
     }

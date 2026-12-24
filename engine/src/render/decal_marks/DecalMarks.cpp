@@ -48,6 +48,8 @@ void DecalMarks::Update(const MarkSurroundings& around, double seconds, GpuFrame
 
 std::span<const DecalMarkDraw> DecalMarks::On(EntityId receiver) const
 {
+    if (Draws.empty())
+        return {};
     const auto found = DrawsOfReceiver.find(receiver);
     if (found == DrawsOfReceiver.end())
         return {};
@@ -76,7 +78,7 @@ bool DecalMarks::IsOutOfDate(const Piece& piece, const MarkSurroundings& around)
 float DecalMarks::OpacityOf(const Mark& mark) const
 {
     const double left = mark.GoneAt - Now;
-    return left >= mark.FadeSeconds ? 1.0f : static_cast<float>(left / mark.FadeSeconds);
+    return left >= mark.FadeSeconds ? 1.0f : static_cast<float>(std::max(left / mark.FadeSeconds, 0.0));
 }
 
 std::uint32_t DecalMarks::MostLivingPieces() const
@@ -143,9 +145,9 @@ void DecalMarks::MakeRoomInPile(const Mark& landing)
 
 void DecalMarks::LandWaiting(const MarkSurroundings& around)
 {
-    // A mark that lands takes a slot at least, so no more than these can land now.
-    const std::size_t slots = std::min<std::size_t>(kMostNewDecalPieces, Slots.FreeCount());
-    const std::span<DecalMarkRequest> landing = std::span(Waiting).first(std::min(Waiting.size(), slots));
+    // Each mark that lands takes a slot at least, so no more marks than this can land now.
+    const std::size_t pieceBudget = std::min<std::size_t>(kMostNewDecalPieces, Slots.FreeCount());
+    const std::span<DecalMarkRequest> landing = std::span(Waiting).first(std::min(Waiting.size(), pieceBudget));
     if (landing.empty())
         return;
 
@@ -154,14 +156,14 @@ void DecalMarks::LandWaiting(const MarkSurroundings& around)
     for (const DecalMarkRequest& request : landing)
     {
         targets.push_back(FindMeshesOfTarget(around, request.Target, request.Box.Center));
-        if (!targets.back().HasMesh)
+        if (!targets.back().OnlyThese)
             onStillThings.push_back(request.Box);
     }
     std::vector<StillMesh> still;
     StillMeshes.Find(around, onStillThings, still);
 
     const auto cutOut = [&](const DecalMarkRequest& request, const MeshesOfTarget& target) -> CutMark {
-        if (target.HasMesh)
+        if (target.OnlyThese)
         {
             const std::optional<BoxOnTarget> moved = MoveBoxOntoTarget(around, request.Box, target.Receivers);
             return moved.has_value() ? CutOutOf(around, moved->Box, moved->Receivers) : CutMark{};
@@ -178,7 +180,7 @@ void DecalMarks::LandWaiting(const MarkSurroundings& around)
     for (; handled < landing.size(); ++handled)
     {
         CutMark cut = cutOut(landing[handled], targets[handled]);
-        if (Writes.size() + cut.Pieces.size() > slots)
+        if (Writes.size() + cut.Pieces.size() > pieceBudget)
             break;
         Land(landing[handled], std::move(cut));
     }
@@ -186,9 +188,8 @@ void DecalMarks::LandWaiting(const MarkSurroundings& around)
 }
 
 DecalMarks::CutMark DecalMarks::CutOutOf(const MarkSurroundings& around, const DecalBox& box,
-                                         std::span<const MarkReceiver> receivers) const
+                                         std::span<const MarkReceiver> receivers)
 {
-    const std::size_t mostPieces = std::min<std::size_t>(kMostPiecesInMark, MostLivingPieces());
     CutMark cut;
     for (const MarkReceiver& receiver : receivers)
         for (std::uint32_t left = receiver.Sections; left != 0; left &= left - 1)
@@ -197,7 +198,7 @@ DecalMarks::CutMark DecalMarks::CutOutOf(const MarkSurroundings& around, const D
             const DecalGeometry geometry =
                 ClipMeshToDecalBox(*around.Meshes.Triangles(receiver.Mesh), 1u << section, receiver.ToWorld, box);
             std::optional<std::vector<DecalPiece>> pieces =
-                CutIntoPieces(geometry, mostPieces - cut.Pieces.size());
+                CutIntoPieces(geometry, kMostPiecesInMark - cut.Pieces.size());
             if (!pieces.has_value())
                 return CutMark{ .TooDetailed = true, .Pieces = {}, .Geometry = {} };
             for (DecalPiece& piece : *pieces)
@@ -218,16 +219,20 @@ DecalMarks::CutMark DecalMarks::CutOutOf(const MarkSurroundings& around, const D
 
 void DecalMarks::Land(DecalMarkRequest& request, CutMark cut)
 {
+    const bool mayLive = cut.Pieces.size() <= MostLivingPieces();
     if (cut.TooDetailed)
         ++Stats.RefusedDetailed;
     else if (cut.Pieces.empty())
         ++Stats.FoundNothing;
-    if (cut.Pieces.empty())
+    else if (!mayLive)
+        ++Stats.WentForRoom;
+    if (cut.Pieces.empty() || !mayLive)
         return;
 
     constexpr double never = std::numeric_limits<double>::infinity();
-    const double livesFor = static_cast<double>(request.LifetimeSeconds) + static_cast<double>(request.FadeSeconds);
-    Mark mark{ .Age = ++LastAge,
+    const double livesFor = static_cast<double>(request.LifetimeSeconds) + static_cast<double>(request.FadeSeconds)
+        - static_cast<double>(request.AgeSeconds);
+    Mark mark{ .LandingOrder = ++LastLandingOrder,
                .Material = std::move(request.Material),
                .Width = request.Box.Size.X,
                .GoneAt = request.LifetimeSeconds != 0.0f ? Now + livesFor : never,
@@ -269,7 +274,7 @@ void DecalMarks::ListDraws()
                                                        .Section = piece.Section,
                                                        .Slot = piece.Slot,
                                                        .IndexCount = piece.IndexCount,
-                                                       .Age = mark.Age,
+                                                       .LandingOrder = mark.LandingOrder,
                                                        .Opacity = OpacityOf(mark),
                                                        .Bounds = piece.Bounds };
         }

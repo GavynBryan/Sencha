@@ -126,6 +126,6 @@ TEST(DecalMarkDefinition, OnlyADecalMaterialIsLeft)
     }
     mark.Material = "asset://hole.smat";
     for (std::size_t left = 0; left < kMostWaitingMarks; ++left)
-        ASSERT_EQ(LeaveDecalMark(marks, materials, mark, place), DecalMarkAnswer::Waiting);
+        ASSERT_EQ(LeaveDecalMark(marks, materials, mark, place), DecalMarkAnswer::Queued);
     EXPECT_EQ(LeaveDecalMark(marks, materials, mark, place), DecalMarkAnswer::TooManyWaiting);
 }

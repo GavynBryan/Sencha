@@ -111,6 +111,7 @@ void MarkFigureSystem::MarkNextSpots(DecalMarks& marks, const DecalMarkDefinitio
     {
         // So long that no mark fades visibly before its picture is taken, however late that is.
         constexpr float kFadeSeconds = 1.0e9f;
+        constexpr float kLifetimeSeconds = 1.0f;
         const MarkSpot& spot = Figure.Spots[Figure.SpotsMarked];
         const DecalMarkPlace place{ .Point = spot.Point,
                                     .Normal = spot.Normal,
@@ -120,8 +121,9 @@ void MarkFigureSystem::MarkNextSpots(DecalMarks& marks, const DecalMarkDefinitio
         const bool waits = marks.Leave({ .Material = materials.AcquireOwned(kind.Material),
                                          .Box = DecalBoxOfMark(kind, place),
                                          .Target = place.Target,
-                                         .LifetimeSeconds = (spot.Opacity - 1.0f) * kFadeSeconds,
-                                         .FadeSeconds = kFadeSeconds });
+                                         .LifetimeSeconds = kLifetimeSeconds,
+                                         .FadeSeconds = kFadeSeconds,
+                                         .AgeSeconds = kLifetimeSeconds + (1.0f - spot.Opacity) * kFadeSeconds });
         if (!waits)
             return;
     }

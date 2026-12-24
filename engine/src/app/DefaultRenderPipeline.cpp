@@ -401,7 +401,7 @@ void DefaultRenderPipeline::UpdateDecalMarks(World& world, double seconds, CpuSc
                         .SkinnedMeshes = SkinnedMeshes,
                         .Straddling = Straddling.Entries() },
                       seconds, Frames->GetRetirement());
-        MarkBuffers.HoldSlots(marks->SlotCount());
+        MarkBuffers.EnsureSlots(marks->SlotCount());
         MarkBuffers.Write(marks->NewPieces());
     }
     const DecalMarkStats& update = marks->LastUpdate();

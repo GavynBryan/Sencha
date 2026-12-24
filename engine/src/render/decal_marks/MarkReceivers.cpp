@@ -124,8 +124,13 @@ void StillMeshSearch::Find(const MarkSurroundings& around, std::span<const Decal
 MeshesOfTarget FindMeshesOfTarget(const MarkSurroundings& around, EntityId target, const Vec3d& point)
 {
     MeshesOfTarget meshes;
-    if (!around.Entities.IsAlive(target))
+    if (!target.IsValid())
         return meshes;
+    if (!around.Entities.IsAlive(target))
+    {
+        meshes.OnlyThese = true; // struck, and gone since with its marks
+        return meshes;
+    }
     bool struckSkin = false;
     for (const EntityId entity : TargetAndWhatIsAttachedToIt(around.Entities, target))
     {
@@ -134,12 +139,12 @@ MeshesOfTarget FindMeshesOfTarget(const MarkSurroundings& around, EntityId targe
             continue;
         if (const auto* skinned = around.Entities.TryGetIfRegistered<SkinnedMeshComponent>(entity))
         {
-            meshes.HasMesh = true;
+            meshes.OnlyThese = true;
             struckSkin = struckSkin || IsInsideSkinnedMesh(around, *skinned, transform->Value, point);
         }
         if (const auto* drawn = around.Entities.TryGetIfRegistered<StaticMeshComponent>(entity))
         {
-            meshes.HasMesh = true;
+            meshes.OnlyThese = true;
             if (const auto receiver = ReceiverOf(around, entity, *drawn, transform->Value))
                 AppendReceiverAndItsHalfBeyondLink(around, *receiver, meshes.Receivers);
         }
@@ -165,7 +170,7 @@ std::optional<BoxOnTarget> MoveBoxOntoTarget(const MarkSurroundings& around, con
         if (!point.has_value())
             continue;
         nearest = &receiver;
-        query.Reach = (point->Position - box.Center).Magnitude();
+        query.Reach = (point->Position - box.Center).Magnitude(); // so the next one found is nearer
         moved.Box.Center = point->Position;
     }
     if (nearest == nullptr)

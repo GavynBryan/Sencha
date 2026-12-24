@@ -11,8 +11,8 @@
 inline constexpr std::uint32_t kDecalSlotVertices = 32;
 inline constexpr std::uint32_t kDecalSlotIndices = 96;
 
-// Slots enough that a new piece never waits for one: a slot given up is read by the frames under way until they
-// finish, and each of those frames may have given up as many as it took. docs/renderer/decals.md, "Slots".
+// Slots enough that a new piece never waits for one. A slot in use was living when the oldest frame under way began,
+// or has been taken since. docs/renderer/decals.md, "Slots".
 [[nodiscard]] constexpr std::uint32_t DecalSlotsFor(std::uint32_t mostLiving, std::uint32_t mostNewPerFrame,
                                                     std::uint32_t framesInFlight)
 {

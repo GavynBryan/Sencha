@@ -9,7 +9,7 @@ DecalMarkBuffers::DecalMarkBuffers(GpuBuffers buffers)
 {
 }
 
-void DecalMarkBuffers::HoldSlots(std::uint32_t count)
+void DecalMarkBuffers::EnsureSlots(std::uint32_t count)
 {
     if (count == SlotsAskedFor)
         return;
@@ -26,6 +26,8 @@ void DecalMarkBuffers::HoldSlots(std::uint32_t count)
 
 void DecalMarkBuffers::Write(std::span<const DecalSlotWrite> pieces)
 {
+    if (!IsValid())
+        return;
     std::vector<std::uint32_t> indices;
     for (const auto& [slot, piece] : pieces)
     {

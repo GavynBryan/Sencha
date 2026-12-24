@@ -30,18 +30,21 @@ StoragePartitionSet Holding(std::initializer_list<StoragePartitionId> partitions
     return set;
 }
 
+RenderExtractCaches CachesOf(const DecalMarkScene& scene)
+{
+    return { .Meshes = scene.Meshes,
+             .Materials = scene.Materials,
+             .MaterialSets = scene.MaterialSets,
+             .SkinnedMeshes = &scene.SkinnedMeshes,
+             .Marks = &scene.Marks };
+}
+
 RenderQueue DrawnFrom(const DecalMarkScene& scene, const CameraRenderData& eye, const StoragePartitionSet& partitions,
                       const StraddlingMeshTable* straddling = nullptr)
 {
     RenderQueue queue;
     RenderExtractionSystem extraction;
-    extraction.Extract(scene.Entities, partitions,
-                       RenderExtractCaches{ .Meshes = scene.Meshes,
-                                            .Materials = scene.Materials,
-                                            .MaterialSets = scene.MaterialSets,
-                                            .SkinnedMeshes = &scene.SkinnedMeshes,
-                                            .Marks = &scene.Marks },
-                       eye, queue, 1.0, nullptr, nullptr, straddling);
+    extraction.Extract(scene.Entities, partitions, CachesOf(scene), eye, queue, 1.0, nullptr, nullptr, straddling);
     queue.Sort();
     return queue;
 }
@@ -52,12 +55,12 @@ RenderQueue DrawnFromTheFront(const DecalMarkScene& scene)
                      Holding({ PersistentStoragePartition }));
 }
 
-RenderQueueItem MarkOfAge(std::uint32_t age, std::uint32_t section = 0)
+RenderQueueItem MarkThatLanded(std::uint32_t order, std::uint32_t section = 0)
 {
     RenderQueueItem item;
     item.Pass = ShaderPassId::ForwardDecal;
     item.SectionIndex = section;
-    item.Mark = DrawnMarkPiece{ .Slot = age, .IndexCount = 3, .Age = age };
+    item.Mark = DrawnMarkPiece{ .Slot = order, .IndexCount = 3, .LandingOrder = order };
     return item;
 }
 RenderQueueItem PlacedDecal(std::int32_t order)
@@ -85,6 +88,22 @@ TEST(DecalMarkDraws, OneIsDrawnAtItsReceiversPlace)
     ASSERT_TRUE(hole.Mark.has_value());
     EXPECT_EQ(hole.Mark->Slot, scene.Marks.On(wall)[0].Slot);
     EXPECT_EQ(hole.Mark->IndexCount, scene.Marks.On(wall)[0].IndexCount);
+}
+
+TEST(DecalMarkDraws, NoneIsInARoomsPictureForReflections)
+{
+    DecalMarkScene scene;
+    const EntityId wall = scene.PlaceWall();
+    scene.Entities.TryGet<StaticMeshComponent>(wall)->AffectsBakedLighting = true;
+    ASSERT_TRUE(scene.Marks.Leave(scene.HoleAt(Vec3d(1.0f, 2.0f, 0.0f))));
+    scene.Frame();
+
+    RenderQueue picture;
+    RenderExtractionSystem extraction;
+    extraction.ExtractStill(scene.Entities, Holding({ PersistentStoragePartition }), CachesOf(scene),
+                            LinkedViewTestScene::Eye(Vec3d(0.0f, 0.0f, 8.0f), 0.0f), picture);
+    EXPECT_EQ(picture.Opaque().size(), 1u);
+    EXPECT_TRUE(picture.Decals().empty());
 }
 
 TEST(DecalMarkDraws, OneOutOfViewIsNotDrawnWithAReceiverThatIsInIt)
@@ -181,9 +200,9 @@ TEST(DecalMarkDraws, ACrateHalfWayThroughAPortalShowsEachHoleOnBothHalvesCutWher
 TEST(DecalMarkDraws, MarksLieOverPlacedDecalsAndNewerOverOlder)
 {
     RenderQueue queue;
-    queue.Add(MarkOfAge(9));
+    queue.Add(MarkThatLanded(9));
     queue.Add(PlacedDecal(1000));
-    queue.Add(MarkOfAge(2, 5));
+    queue.Add(MarkThatLanded(2, 5));
     queue.Add(PlacedDecal(-3));
     queue.Sort();
     const SortedMeshLayer decals = queue.SortedDecals();
@@ -193,8 +212,8 @@ TEST(DecalMarkDraws, MarksLieOverPlacedDecalsAndNewerOverOlder)
 TEST(DecalMarkDraws, NoTwoPiecesShareADraw)
 {
     RenderQueue queue;
-    queue.Add(MarkOfAge(1));
-    queue.Add(MarkOfAge(2));
+    queue.Add(MarkThatLanded(1));
+    queue.Add(MarkThatLanded(2));
     queue.Add(PlacedDecal(0));
     queue.Add(PlacedDecal(0));
     queue.Sort();
@@ -204,7 +223,7 @@ TEST(DecalMarkDraws, NoTwoPiecesShareADraw)
 TEST(DecalMarkDraws, AcrossTheQueuesOfAViewMarksStillLieOverPlacedDecals)
 {
     RenderQueue first;
-    first.Add(MarkOfAge(4));
+    first.Add(MarkThatLanded(4));
     first.Add(PlacedDecal(1));
     first.Sort();
     RenderQueue second;

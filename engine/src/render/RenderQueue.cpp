@@ -166,7 +166,7 @@ namespace
 // Of two decals that overlap, the one with the higher lies on top: marks over placed ones.
 std::pair<bool, std::int64_t> HeightAmongDecals(const RenderQueueItem& item)
 {
-    return item.Mark.has_value() ? std::pair(true, std::int64_t{ item.Mark->Age })
+    return item.Mark.has_value() ? std::pair(true, std::int64_t{ item.Mark->LandingOrder })
                                  : std::pair(false, std::int64_t{ item.DecalOrder });
 }
 } // namespace

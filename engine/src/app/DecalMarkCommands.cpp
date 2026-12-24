@@ -56,7 +56,7 @@ ConsoleResult LeaveMarkWhereThePlayerLooks(Engine& engine, const std::string& pa
     };
     switch (LeaveDecalMark(*marks, assets.Materials, *mark, place))
     {
-        case DecalMarkAnswer::Waiting: break;
+        case DecalMarkAnswer::Queued: break;
         case DecalMarkAnswer::TooManyWaiting:
             return ConsoleResult::Failed("too many marks wait to land already");
         case DecalMarkAnswer::NotADecalMaterial:

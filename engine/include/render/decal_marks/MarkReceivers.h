@@ -65,12 +65,13 @@ private:
 // The meshes a mark on a target may land on: the target's and those of what is attached to it.
 struct MeshesOfTarget
 {
-    // Whether any of them has a mesh at all, whatever it takes.
-    bool HasMesh = false;
+    // The mark lands on one of Receivers or on nothing. False when nothing was struck, or a thing with no mesh.
+    bool OnlyThese = false;
     std::vector<MarkReceiver> Receivers;
 };
 
-// A point inside a skinned mesh of the target struck the character and not what it carries, so nothing takes the mark.
+// A point inside the bounds of a skinned mesh of the target struck the character and not what it carries, so nothing
+// takes the mark.
 [[nodiscard]] MeshesOfTarget FindMeshesOfTarget(const MarkSurroundings& around, EntityId target, const Vec3d& point);
 
 // The box moved to the nearest point of the receivers that faces it, with those of them that are on that point's side

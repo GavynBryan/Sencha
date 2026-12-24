@@ -61,5 +61,5 @@ DecalMarkAnswer LeaveDecalMark(DecalMarks& marks, MaterialCache& materials, cons
                                      .Target = place.Target,
                                      .LifetimeSeconds = mark.LifetimeSeconds,
                                      .FadeSeconds = mark.FadeSeconds });
-    return waits ? DecalMarkAnswer::Waiting : DecalMarkAnswer::TooManyWaiting;
+    return waits ? DecalMarkAnswer::Queued : DecalMarkAnswer::TooManyWaiting;
 }

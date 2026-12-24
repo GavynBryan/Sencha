@@ -200,6 +200,7 @@ alone, so machines given the same seed show the same mark. `decals.leave <asset>
 A mark waits until the next extraction, which finds what takes it (`MarkReceivers.h`):
 
 - **With a target**, only the target and what hangs from it, whether physics moves them or not, so the wall behind a crate stays clean.
+  It stays clean too when the shot destroys the crate before the mark lands.
   The point struck is where the thing was a moment ago, so the box moves to the nearest point of it that faces the same
   way, a metre off at most, and keeps the direction it was struck from. Half way through a link, the thing has two places, and the box goes to the nearer.
 - **Without one**, or on a target that has no mesh, everything at the point that physics does not move. One walk of the still

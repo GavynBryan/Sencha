@@ -30,9 +30,10 @@ struct DecalMarkRequest
     DecalBox Box; // about the point struck
     // What was struck. With none, or one that has no mesh, the mark lands on what stands still at the point.
     EntityId Target;
-    // Before it begins to fade. Zero leaves it until it makes room for a newer one, and below zero it began that long ago.
+    // Before it begins to fade. Zero leaves it until it makes room for a newer one.
     float LifetimeSeconds = 0.0f;
     float FadeSeconds = 0.0f;
+    float AgeSeconds = 0.0f; // how much of its lifetime and fade is over when it lands
 };
 
 // One piece as extraction draws it.
@@ -42,7 +43,7 @@ struct DecalMarkDraw
     std::uint32_t Section = 0; // of the receiver, which hides the piece when it is hidden
     std::uint32_t Slot = 0;
     std::uint32_t IndexCount = 0;
-    std::uint32_t Age = 0;  // a newer mark's is higher
+    std::uint32_t LandingOrder = 0; // a newer mark's is higher
     float Opacity = 1.0f;
     Aabb3d Bounds = Aabb3d::Empty(); // in the receiver's space
 };
@@ -110,7 +111,7 @@ private:
     };
     struct Mark
     {
-        std::uint32_t Age = 0;
+        std::uint32_t LandingOrder = 0;
         MaterialCacheHandle Material;
         float Width = 0.0f; // metres
         double GoneAt = 0.0;
@@ -136,8 +137,8 @@ private:
     void MakeRoomInPile(const Mark& landing);
 
     void LandWaiting(const MarkSurroundings& around);
-    [[nodiscard]] CutMark CutOutOf(const MarkSurroundings& around, const DecalBox& box,
-                                   std::span<const MarkReceiver> receivers) const;
+    [[nodiscard]] static CutMark CutOutOf(const MarkSurroundings& around, const DecalBox& box,
+                                          std::span<const MarkReceiver> receivers);
     void Land(DecalMarkRequest& request, CutMark cut);
     void ListDraws();
 
@@ -146,7 +147,7 @@ private:
     std::uint32_t PiecesWithSlots = 0; // MaxPieces when the slots were made
     double Now = 0.0;
     GpuFrameRetirement Clock;
-    std::uint32_t LastAge = 0;
+    std::uint32_t LastLandingOrder = 0;
     std::uint32_t PieceCount = 0;
     std::deque<Mark> Marks; // oldest first
     std::vector<DecalMarkRequest> Waiting;
