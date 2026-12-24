@@ -22,7 +22,8 @@ struct BodyPart
     GameplayTagId Region{};                      // what a query that strikes it answers with
 };
 
-// For a character whose parts are struck in place of its capsule: found by shots and by nothing else.
+// For a character whose capsule has stopped meeting Shot: shots strike it, sight does not, and a query on any
+// channel does.
 inline constexpr CollisionFilter kShotTargetCollision{ .Is = CollisionChannels::Character,
                                                        .Meets = CollisionChannels::Shot };
 
@@ -31,7 +32,7 @@ struct BodyOfPartsDesc
     std::span<const BodyPart> Parts{};
     Vec3d Position = Vec3d::Zero();
     Quatf Rotation = Quatf::Identity();
-    uint64_t UserData = 0;
+    uint64_t UserData = 0; // PackEntity of whoever a hit is to name
     CollisionFilter Collision = kShotTargetCollision;
 };
 

@@ -256,23 +256,28 @@ component's fields are neither read for it nor written from it.
 
 `PhysicsWorld::AddBodyOfParts` makes one kinematic body of several shapes (`BodyPart`, `physics/BodyParts.h`),
 each with a place in the body's space and a region. It is there for queries. The step does not collide it, it
-senses nothing and no sensor senses it, and a query that leaves characters out leaves it out. On its own channels
-(`kShotTargetCollision`) characters walk through it too. Given channels that meet a character's, it stops
-that character, the one it belongs to included. A character
-whose capsule does not meet Shot is then struck where its limbs are, and a shot between the legs goes on.
+senses nothing and no sensor senses it, and a query that leaves characters out leaves it out. Characters walk through it
+as well on its default channels (`kShotTargetCollision`). Channels that meet a character's stop that
+character, the one it belongs to included.
+
+Making one does not change the character's capsule, which is around the parts and is struck first. Take Shot off
+the capsule with `SetCollisionFilter`, and the character is struck where its limbs are, and a shot between
+the legs goes on.
 
 - **A hit** names the region of the part struck (`RaycastHit::Region`, `ShapeSweepHit::Region`), through a
   link too. An overlap names the entity once however many parts it touches.
 - **Moving it.** `PlaceBodyOfParts` sets the body and every part at once, for queries from then on. It wakes
-  nothing beside either place. Call it on the owner thread, while no query runs elsewhere, as for any
+  nothing near where it was or where it goes. Call it on the owner thread, while no query runs elsewhere, as for any
   change of a body.
-- **Scale.** A part's scale scales its shape, a capsule or sphere by the larger axis as a `Collider` does. A
+- **Scale.** A part's scale scales its shape, as a `Collider`'s does: a sphere by the largest
+  axis, a capsule's radius by the larger of the two across it. A
   part scaled to nothing is struck by nothing and comes back with its scale. The backend's shape is made
   again only when a scale changes by more than a thousandth.
 - **Limit.** 1 to 64 parts (`kMostBodyParts`), several times a skeleton's need of about 18, because a query that
   reaches a body looks at the bounds of every part. More, none, or a part with no size is refused: an
-  assert, and no body. `FaultOf` asks first and `DescribeBodyPartsFault` says why. It is one of
-  the backend's `MaxBodies`, and one refused for want of room counts in `GetCapacityFailures`.
+  assert, and no body. Call `FaultOf` beforehand to find out, and `DescribeBodyPartsFault` for the reason in words.
+  Each counts toward the world's `MaxBodies`. In a full world none is made, with no assert, and
+  `GetCapacityFailures` counts it.
 - **Links.** It has no image: only dynamic bodies are given openings. Half through a doorway it is struck where
   its body stands, on the near side, as a character's capsule is.
 

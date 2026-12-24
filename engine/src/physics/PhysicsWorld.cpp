@@ -309,10 +309,10 @@ void AddChassisStandingOn(const PhysicsWorldImpl& impl, PhysicsBodyId body, std:
                 standing.push_back(ChassisOf(**vehicle));
 }
 
-// What may rest on a body, and hang in the air once it has gone.
+// What may rest on a body, and would hang in the air if it went and nothing woke it.
 struct Resting
 {
-    std::vector<PhysicsBodyId> Named{}; // through a rule of its own or on its wheels, so it may be well clear
+    std::vector<PhysicsBodyId> Named{}; // those that named it as their set, and vehicles whose wheels are on it
     std::optional<JPH::AABox> Within{};
 };
 
@@ -330,7 +330,8 @@ void Wake(PhysicsWorldImpl& impl, const Resting& resting)
         WakeWithin(impl, *resting.Within);
 }
 
-// None for what nothing in the step rests on, or for a local collision set, which only bodies that name it do.
+// Where what rests on it may be. None for what nothing in the step can rest on, and for a local collision set, whose
+// bodies are known by naming it.
 std::optional<JPH::AABox> SolidBounds(const PhysicsWorldImpl& impl, PhysicsBodyId id)
 {
     const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), ToJph(id));
@@ -454,8 +455,8 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->LinkContacts.Forget(id);
     std::erase_if(Impl->InOpenings, [id](const BodyInOpening& opening) { return opening.Body == id; });
     Impl->Images.RemoveOf(id);
-    Resting resting{ .Named = Impl->PairFilters.Forget(id), .Within = SolidBounds(*Impl, id) };
-    AddChassisStandingOn(*Impl, id, resting.Named);
+    const Resting resting = RestingOn(*Impl, id);
+    Impl->PairFilters.Forget(id);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);

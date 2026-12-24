@@ -26,7 +26,7 @@ enum class Struck
     Part,
 };
 
-// Someone whose capsule is around their parts, of one entity.
+// One entity with a capsule, and a body of parts inside it.
 struct Someone
 {
     explicit Someone(CollisionFilter capsule)
@@ -264,7 +264,6 @@ TEST(BodyOfParts, WhatTheStepMovesGoesThroughIt)
     EXPECT_NEAR(world.GetBodyTransform(crate).Position.X, 3.0f, 1e-3f);
 }
 
-// The one it belongs to, whose channels its own are measured against like anyone's.
 TEST(BodyOfParts, ACharacterWalksThroughItUnlessItsChannelsMeetTheirs)
 {
     for (const CollisionFilter collision : { kShotTargetCollision, kCharacterCollision })

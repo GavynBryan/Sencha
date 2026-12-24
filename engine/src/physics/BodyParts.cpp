@@ -65,7 +65,7 @@ void PhysicsWorld::PlaceBodyOfParts(PhysicsBodyId id, const Vec3d& position, con
         const JPH::BodyLockWrite lock(Impl->System.GetBodyLockInterface(), ToJph(id));
         parts->second.Place(places);
     }
-    // Reads the bounds of the parts as they now are, even where the body itself stays.
+    // Needed even where the body itself stays: this is what refreshes its bounds.
     Impl->System.GetBodyInterface().SetPositionAndRotation(ToJph(id), ToJphR(position), ToJph(rotation),
                                                            JPH::EActivation::DontActivate);
 }

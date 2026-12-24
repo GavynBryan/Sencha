@@ -118,13 +118,14 @@ Every default profile meets Shot and Sight, so naming those channels changed not
 ## How the step decides
 
 Object layers stay the coarse first test (`LayersPair`, `PhysicsLayers.h`): static never
-meets static, and in the step the body a character carries meets nothing. Other characters meet it as they move. Channels narrow what layers pair
-and never add to it.
+meets static, and in the step a character's capsule meets nothing. Other characters meet it as they
+move. Channels narrow what layers pair and never add to it.
 
 A body's two masks are the two ids of its Jolt `CollisionGroup`, which every body has.
 The rule is asked by a pair filter, which a body has only while it has something to say
 (`docs/physics/rigid-bodies.md`, "Pairs that pass through each other"), and masks other than
-its motion's default are something to say. Back on the default it drops the filter, unless it has
+its motion's default are something to say. A character's capsule and a body made of parts never have one, as the
+step asks nothing of them. Back on the default it drops the filter, unless it has
 another reason for one; `PhysicsWorld::PairFilterCount` says how many have one. One filter is
 enough to ask for both bodies. Two bodies without one are not asked and collide as their layers pair, which is right only
 because the defaults meet wherever layers pair. `PhysicsLayers.h` asserts that at compile

@@ -94,13 +94,13 @@ public:
     [[nodiscard]] StaticCollisionSource StaticCollisionOf(PhysicsBodyId body) const;
     // True when the channels changed. False too for a body that is not in the world.
     bool SetChannels(PhysicsBodyId body, CollisionFilter channels);
-    // Whether the body has channels of its own to say, once it is made or they change.
+    // To be told of every body in the world once it is made, so that one off its kind's default has a filter.
     void NoteChannels(PhysicsBodyId body);
     [[nodiscard]] std::size_t Count() const;
     // `body` is a local collision set, met by the bodies that name it and no other.
     void AddLocalSet(PhysicsBodyId body, const std::optional<Plane>& opening);
-    // The plane of the opening of the set `body` names, which it reaches behind only through that opening. None for
-    // something that meets `other` when that stands in the opening too.
+    // The plane of the opening `body` stands in, by the set it names: what is behind that plane is past the link and
+    // not beside it. None when it names no set with an opening, or when `other` names the same set.
     [[nodiscard]] const Plane* OpeningReachedThrough(PhysicsBodyId body, StaticCollisionSource other) const;
     // Whether two that move, one of them at an opening, are on two sides of its link at `point`: what
     // reaches behind an opening is on the far side, not in the place it is held in.
@@ -108,9 +108,9 @@ public:
 
     // The bodies whose set it is; none unless `set` is a local collision set.
     [[nodiscard]] std::vector<PhysicsBodyId> BodiesNaming(PhysicsBodyId set) const;
-    // Before the body is destroyed, so that no later body with its id inherits a rule.
-    // Returns the bodies that named it as their set, which from now on meet no static geometry.
-    std::vector<PhysicsBodyId> Forget(PhysicsBodyId body);
+    // Before the body is destroyed, so that no later body with its id inherits a rule. Bodies that named it as
+    // their set meet no static geometry from now on.
+    void Forget(PhysicsBodyId body);
 
 private:
     [[nodiscard]] BodyPairFilter* FilterOf(PhysicsBodyId body) const;

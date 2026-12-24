@@ -243,21 +243,19 @@ std::vector<PhysicsBodyId> BodyPairFilters::BodiesNaming(PhysicsBodyId set) cons
     return naming;
 }
 
-std::vector<PhysicsBodyId> BodyPairFilters::Forget(PhysicsBodyId body)
+void BodyPairFilters::Forget(PhysicsBodyId body)
 {
     const JPH::Ref<BodyPairFilter> filter = FilterOf(body);
     if (filter == nullptr)
-        return {};
-    const std::vector<PhysicsBodyId> naming = BodiesNaming(body);
+        return;
+    for (const PhysicsBodyId naming : BodiesNaming(body))
+        FilterOf(naming)->StaticCollision.LocalSet = {};
     Filters[ToJph(body).GetIndex()] = nullptr;
     for (const BodyPairFilter::Exclusion& held : filter->Excluded())
     {
         FilterOf(held.Other)->Forget(body);
         DropIfSilent(held.Other);
     }
-    for (const PhysicsBodyId other : naming)
-        FilterOf(other)->StaticCollision.LocalSet = {};
-    return naming;
 }
 
 // A body with no rule left goes back to having no filter, so it costs nothing again.

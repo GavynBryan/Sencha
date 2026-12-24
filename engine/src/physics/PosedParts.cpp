@@ -19,7 +19,7 @@ struct PlaceInBody
     JPH::Quat Rotation;
 };
 
-// The part's own centre and turn are in its place, so that what the backend holds is the bare primitive.
+// With the shape's own centre and turn added, so that what the backend holds is the bare primitive.
 PlaceInBody PlaceOf(const CollisionShape& shape, const Transform3f& place)
 {
     const Quatf rotation = place.Rotation.Normalized();

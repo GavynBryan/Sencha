@@ -118,7 +118,7 @@ struct CharacterMoverImpl
     // The backend removes the character's body with it and tells nobody.
     ~CharacterMoverImpl()
     {
-        (void)Scene->PairFilters.Forget(Body());
+        Scene->PairFilters.Forget(Body());
         Scene->Characters.Forget(Body());
         Scene->Images.SetOpeningOfCharacter(Body(), nullptr);
     }
