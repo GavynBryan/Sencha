@@ -210,16 +210,19 @@ does not enter an attack others have already filled. That is judged as if it wer
 already has.
 
 At most one exit is taken a decision, so exits that lead round in a ring cannot spin. The new state
-chooses at once, and a `hold_for` of the one before ends. If it chooses the tactic that already runs
-(the same ability, place, claim and tags), that carries on without starting again, and its time with it.
+chooses at once, and a `hold_for` of the one before ends. If it chooses what already runs, that carries
+on without starting again, and its time with it. It is the same when all it does is: the ability, place,
+claim, tags and settings such as `commits`. Its needs and preferences may differ.
 
 `done` is an ability that has ended by itself or been ended by something else, such as a stagger: not
 one the agent left for another. It brings the next decision forward to the next tick; whether the exit
 is taken is settled then, and not asked again. An agent with nothing to run and no exit to take
 stops, and decides again on its clock.
 
-An agent given another profile, or an edit of the one it has, keeps its state and what it runs where
-the new one has them by the same names, and begins in the start state where it has not.
+An agent given another profile, or an edit of the one it has, moves to it at its next decision, even
+from an ability that commits. It keeps its state where the new one has a state of that name, or else
+begins in the start state. It goes on with what it runs where the new one has that by the same name,
+with the same ability and claim.
 
 A profile has at most 16 states, and at most 16 exits from each and from any state; one with more is
 refused when it loads.

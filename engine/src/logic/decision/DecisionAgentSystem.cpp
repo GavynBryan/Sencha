@@ -180,7 +180,7 @@ namespace
                }));
     }
 
-    // The option of `to` with the name and ability `option` has in `from`.
+    // The option of `to` with the name, ability and claim that `option` has in `from`.
     [[nodiscard]] std::uint32_t FindSameOption(const BoundDecisionProfile& from, const BoundDecisionProfile& to,
                                                std::uint32_t option)
     {
@@ -189,7 +189,7 @@ namespace
             return kNoDecisionOption;
         const auto same = std::ranges::find_if(to.Options, [&](const BoundDecisionOption& candidate) {
             return candidate.TableName == from.Options[option].TableName && candidate.Action
-                && candidate.Action->Ability == action->Ability;
+                && candidate.Action->Ability == action->Ability && candidate.Action->Claim.Tag == action->Claim.Tag;
         });
         return same != to.Options.end() ? static_cast<std::uint32_t>(same - to.Options.begin()) : kNoDecisionOption;
     }
@@ -235,6 +235,7 @@ struct DecisionAgents::State
     std::array<GameplayTagId, kNavMaxTraversalKinds> Capabilities{};
     bool Drawing = false;
     CachedQuery<Query<Write<DecisionAgent>, Read<ObservationMemory>, Read<WorldTransform>>> Agents;
+    // In the order of their agents.
     std::vector<DecisionRecord> Records;
     SelectionScratch Selection;
     std::vector<EntityId> EntityValues;
@@ -249,13 +250,28 @@ struct DecisionAgents::State
     GroupRoster Roster;
     DecisionRunStats Spent;
 
+    // Null for an agent that has not decided.
+    [[nodiscard]] DecisionRecord* FindRecord(EntityId agent)
+    {
+        const auto found = std::ranges::lower_bound(Records, agent, {}, &DecisionRecord::Agent);
+        return found != Records.end() && found->Agent == agent ? &*found : nullptr;
+    }
+
     DecisionRecord& RecordFor(EntityId agent)
     {
-        for (DecisionRecord& record : Records)
-            if (record.Agent == agent)
-                return record;
-        Records.push_back({ .Agent = agent });
-        return Records.back();
+        if (DecisionRecord* record = FindRecord(agent))
+            return *record;
+        const auto place = std::ranges::upper_bound(Records, agent, {}, &DecisionRecord::Agent);
+        return *Records.insert(place, DecisionRecord{ .Agent = agent });
+    }
+
+    // The bound profile that the state and options `agent` holds are of. Null once it has been given another, or an
+    // edit of its own, until its next decision moves it there.
+    [[nodiscard]] const BoundDecisionProfile* SettledProfile(const World& world, EntityId agent)
+    {
+        const BoundDecisionProfile* given = Bindings.Find(ProfileOf(world, agent));
+        const DecisionRecord* record = FindRecord(agent);
+        return record == nullptr || record->Profile == given ? given : nullptr;
     }
 
     [[nodiscard]] const DecisionProfile* ProfileOf(const World& world, EntityId agent) const
@@ -536,14 +552,12 @@ struct DecisionAgents::State
             world.IsAlive(refusal.Actor) ? std::as_const(world).TryGet<DecisionAgent>(refusal.Actor) : nullptr;
         if (asked == nullptr || asked->Running != refusal.Ability || IsAbilityLive(world, refusal.Actor, refusal.Ability))
             return;
-        const BoundDecisionProfile* runtime = Bindings.Find(ProfileOf(world, refusal.Actor));
-        if (runtime == nullptr || runtime->ActionOf(asked->Option) == nullptr)
+        const BoundDecisionProfile* runtime = SettledProfile(world, refusal.Actor);
+        DecisionRecord* record = FindRecord(refusal.Actor);
+        if (runtime == nullptr || record == nullptr || runtime->ActionOf(asked->Option) == nullptr)
             return;
         const BoundDecisionOption& option = runtime->Options[asked->Option];
-        DecisionRecord& record = RecordFor(refusal.Actor);
-        if (record.Profile != runtime)
-            return;
-        record.Refused = std::format("{} could not start: {}", option.Name, AbilityRefusalName(refusal.Reason));
+        record->Refused = std::format("{} could not start: {}", option.Name, AbilityRefusalName(refusal.Reason));
         DecisionAgent& agent = *world.TryGet<DecisionAgent>(refusal.Actor);
         RuleOut(agent, *runtime, agent.Option);
         const bool ranBefore = agent.OptionSeconds > 0.0f;
@@ -726,7 +740,7 @@ struct DecisionAgents::State
         Tick(agent, elapsed);
         if (const ObservationMemoryEntry* known = FindRemembered(memory, agent.Target))
             UpdateContact(agent, *known, world, entity);
-        const BoundDecisionProfile* bound = Bindings.Find(ProfileOf(world, entity));
+        const BoundDecisionProfile* bound = SettledProfile(world, entity);
         if (bound != nullptr && EndedWhatItWaitedFor(world, entity, agent, *bound))
             agent.UntilDecision = std::min(agent.UntilDecision, 0.0f);
         const bool held = bound != nullptr && IsHeld(world, entity, agent, *bound);
@@ -785,7 +799,7 @@ struct DecisionAgents::State
     // chosen place stale.
     bool StillWantsPlace(const World& world, const PlaceWaiter& waiter, const LiveAgent& seen)
     {
-        const BoundDecisionProfile* runtime = Bindings.Find(ProfileOf(world, waiter.Entity));
+        const BoundDecisionProfile* runtime = SettledProfile(world, waiter.Entity);
         const DecisionAction* action = runtime != nullptr ? runtime->ActionOf(waiter.Option) : nullptr;
         if (action == nullptr || (seen.Agent.Agent->Unavailable & Bit(waiter.Option)) != 0)
             return false;
@@ -933,8 +947,8 @@ GameplayTagId DecisionAgents::GroupOf(const World& world, EntityId agent)
 
 std::string DecisionAgents::Describe(EntityId agent) const
 {
-    const auto found = std::ranges::find(Impl->Records, agent, &DecisionRecord::Agent);
-    return found != Impl->Records.end() ? DescribeDecision(*found) : "no decision yet";
+    const DecisionRecord* record = Impl->FindRecord(agent);
+    return record != nullptr ? DescribeDecision(*record) : "no decision yet";
 }
 
 DecisionRunStats DecisionAgents::Stats() const

@@ -287,6 +287,9 @@ Each enemy names in its exits what its gates only implied.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
+An edit of a tactic's own file that changes its ability or claim also reaches an enemy running it:
+today the enemy goes on with the old one until it next switches, and only an edit of the enemy's file
+is followed at once.
 *Removes:* the join by name between two files, and with it a kind of error step 1 had to report.
 
 **4.8 A misspelled key is an error.** `arguments` and `entities` may hold any key, so the whole

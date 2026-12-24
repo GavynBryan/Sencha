@@ -675,3 +675,32 @@ TEST(DecisionStates, AnAgentMovedElsewhereStartsAgainOnceAnAbilityThatCommitsHas
     world.StepWithAbilities(1);
     EXPECT_EQ(world.StateNameOf(agent), "caught") << world.Agents->Describe(agent);
 }
+
+TEST(DecisionStates, AnAgentGivenAProfileOthersAlreadyHaveIsNotHeldByWhatThatOneCommitsTo)
+{
+    // Its place in the list of tactics is that of "reel" in the other profile, which commits.
+    StateWorld world(CalmAndAngry(kWhenNear, kWhenFar));
+    ASSERT_EQ(ReadProfile(CaughtAndCalm(kWhenFar), world.OtherProfile), "");
+    world.Mood.Near = 0.5f;
+    world.OnOtherProfile.push_back(world.Agent());
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(30);
+    ASSERT_TRUE(world.Says(agent, "in state 'calm'")) << world.Agents->Describe(agent);
+
+    world.OnOtherProfile.push_back(agent);
+    world.StepWithAbilities(30);
+    EXPECT_EQ(world.StateOf(agent).State, 1u) << "it never moved to the profile: " << world.Agents->Describe(agent);
+    EXPECT_TRUE(world.Says(agent, "in state 'calm'")) << world.Agents->Describe(agent);
+    EXPECT_GT(world.StateOf(agent).OptionSeconds, 0.7f) << "it began again";
+}
+
+TEST(DecisionStates, AnAbilityThatEndsAsTheProfileChangesIsReportedByTheNameItHad)
+{
+    StateWorld world(CalmAndAngry(kWhenNear, kWhenFar));
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(30);
+    world.EndAbility(agent);
+    ASSERT_EQ(ReadProfile(CaughtAndCalm(kWhenFar), world.Profile), "");
+    world.StepWithAbilities(16);
+    EXPECT_EQ(world.Ended, std::vector<std::string>{ "rest" });
+}
