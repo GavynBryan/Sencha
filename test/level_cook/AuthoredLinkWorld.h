@@ -20,7 +20,6 @@
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
-#include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
 
@@ -125,8 +124,7 @@ namespace AuthoredLinkWorldTest
 
         void ExpectLinksValidate() const
         {
-            for (const ContentRiskRecord& record :
-                 ValidateAuthoredLinks(World.Manifest(), Docks, Links, Apertures, Zones, CharacterController{}.Height))
+            for (const ContentRiskRecord& record : JudgeAuthoredLinks(World.Manifest(), Docks, Links, Apertures, Zones))
                 ADD_FAILURE() << record.RuleId << ": " << record.Message;
         }
     };

@@ -3,6 +3,7 @@
 #include <core/identity/Id.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <zone/ContentRiskRecord.h>
 #include <zone/WorldConnectionComponents.h>
@@ -27,6 +28,9 @@ struct ApertureClaim;
 
 // Which aperture is end A: references, zones and directions turn together.
 void SwapWorldLinkEnds(WorldLink& link);
+
+// 'A' or 'B', as sheets and messages name an end.
+[[nodiscard]] char LetterOfLinkEnd(DockSide end);
 
 // The schema's field of that name on a link, whose label and tooltip every place that shows it reads.
 [[nodiscard]] const RuntimeField& WorldLinkField(std::string_view name);
@@ -53,6 +57,16 @@ struct LinkFace
 // still count as upright, or as a floor or ceiling. An upright face's frame is
 // stood exactly upright; every other face's lies in the face.
 inline constexpr float kLinkFaceLean = 0.17f;
+
+enum class FaceTilt : std::uint8_t
+{
+    Upright,
+    Sloped,
+    FloorOrCeiling,
+};
+
+// How the face whose unit normal is `normal` lies.
+[[nodiscard]] FaceTilt TiltOf(const Vec3d& normal);
 
 // Face `face` of `entity`'s brush where its scene places it, or nothing when
 // there is no such face. On a floor or ceiling the top is the edge nearest to
@@ -109,3 +123,15 @@ struct LinkEnd
 };
 
 [[nodiscard]] LinkEnd FindLinkEnd(WorldDocument& world, ZoneId zone, PersistentEntityId aperture);
+
+struct ApertureValue
+{
+    Transform3f Frame;
+    Vec2d HalfExtents;
+};
+
+// The aperture as it stands in the scene, a drag's preview included. None where there is no aperture.
+[[nodiscard]] std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId entity);
+[[nodiscard]] std::optional<ApertureValue> ApertureValueOf(const LinkEnd& end);
+// The same as the game places it. None also for one CheckApertureFrame refuses.
+[[nodiscard]] std::optional<ApertureFrame> ApertureFrameOf(const LinkEnd& end);
