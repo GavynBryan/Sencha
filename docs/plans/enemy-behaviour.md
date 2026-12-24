@@ -285,6 +285,17 @@ enemies first decide.
 *Removes:* the 79 gates, and scores of 1.0 that exist only to win.
 Each enemy names in its exits what its gates only implied.
 
+*As built, where it differs:*
+
+- 4.4 also moved the flags `attack`, `leap` and `rally` of all three enemies to a tactic's tags.
+  They sat in one structure of the game's, beside the table; half of it would have been a second way.
+- The three enemies' abilities to walk to a place were the same but for the name, and are one,
+  `walk_to_place`.
+- The near and wide search places become one file with 4.6, when no table names them any more.
+- What a table's gates asked is now either the state, an exit, or what a tactic needs. A gate left
+  out does not fail to load: the Soldier first searched wide 2 s too soon, and only the recorded
+  fights showed it.
+
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
 An edit of a tactic's own file that changes its ability or claim also reaches an enemy running it:
