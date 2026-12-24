@@ -93,8 +93,9 @@ TEST(LinkArrival, StandsAsTheLinkLeavesThemEachWayThroughEveryPair)
     {
         const LinkEndFrames ends = FramesOf(joined.A, joined.B);
         const WorldLink carrying = LinkOf(LinkGravity::Carried);
-        ExpectNear(ArrivalOf(carrying, ends, DockSide::A).Up, joined.CarriedOutOfB, std::string(joined.Name) + ", out of B");
-        ExpectNear(ArrivalOf(carrying, ends, DockSide::B).Up, joined.CarriedOutOfA, std::string(joined.Name) + ", out of A");
+        const std::string name = joined.Name;
+        ExpectNear(ArrivalOf(carrying, ends, DockSide::A).Up, joined.CarriedOutOfB, name + ", out of B");
+        ExpectNear(ArrivalOf(carrying, ends, DockSide::B).Up, joined.CarriedOutOfA, name + ", out of A");
         for (const DockSide entered : { DockSide::A, DockSide::B })
             EXPECT_EQ(ArrivalOf(LinkOf(LinkGravity::Preserved), ends, entered).Up, kUp) << joined.Name;
     }
@@ -174,7 +175,8 @@ TEST(LinkArrival, NobodyComesOutWhereALinkLetsNobodyIn)
 {
     const LinkEndFrames ends = FramesOf(Aperture(kEntryAt, 0, 0), Aperture(kExitAt, 0, 90));
     const auto arrives = [&](std::uint32_t directions, DockSide entered) {
-        return ArrivalThrough(LinkOf(LinkGravity::Carried, directions), ends, entered, CharacterController{}).has_value();
+        const WorldLink link = LinkOf(LinkGravity::Carried, directions);
+        return ArrivalThrough(link, ends, entered, CharacterController{}).has_value();
     };
     EXPECT_TRUE(arrives(DockDirectionBoth, DockSide::A));
     EXPECT_TRUE(arrives(DockDirectionBoth, DockSide::B));
