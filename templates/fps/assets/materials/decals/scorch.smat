@@ -1,0 +1,8 @@
+{
+  "id": "0e903e40922132ef",
+  "version": 2,
+  "base_color_texture": "asset://textures/decals/scorch.png",
+  "normal_texture": "asset://textures/decals/scorch_normal.png",
+  "roughness_factor": 0.95,
+  "alpha_mode": "decal"
+}

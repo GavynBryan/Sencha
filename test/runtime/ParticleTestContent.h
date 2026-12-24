@@ -62,12 +62,13 @@ struct ParticleTestContent
         return Effects.Register(path, std::string(kParticleEffectType), Compile(json));
     }
 
-    // A demonstration effect from test/fixtures/content/assets/effects, compiled
-    // and resident under its asset path.
-    DataAssetHandle AddFixture(std::string_view name)
+    DataAssetHandle AddFixture(std::string_view name) { return AddEffectOf("test/fixtures/content/assets", name); }
+
+    // An effect the repository ships, from its content root, resident under its asset path.
+    DataAssetHandle AddEffectOf(std::string_view contentRoot, std::string_view name)
     {
-        const std::filesystem::path path = std::filesystem::path(SENCHA_REPO_ROOT)
-                                         / "test/fixtures/content/assets/effects" / (std::string(name) + ".sdata");
+        const std::filesystem::path path =
+            std::filesystem::path(SENCHA_REPO_ROOT) / contentRoot / "effects" / (std::string(name) + ".sdata");
         std::ifstream file(path);
         const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
         const std::optional<JsonValue> document = JsonParse(text);

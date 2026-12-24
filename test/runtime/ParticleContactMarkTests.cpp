@@ -235,6 +235,36 @@ TEST(ParticleContactMarks, ABurstOfThemCostsAWeaponNoneOfItsHoles)
     EXPECT_EQ(scene.Marks.LivingPieces(), 300u) << "sparks fill the room the holes leave";
 }
 
+TEST(ParticleContactMarks, TheFpsTemplatesSparksAndBloodLeaveTheirs)
+{
+    struct Shipped
+    {
+        std::string_view Effect, Mark;
+    };
+    for (const Shipped& shipped : { Shipped{ "bolt_impact", "asset://marks/scorch.sdata" },
+                                    Shipped{ "blood_spray", "asset://marks/blood.sdata" } })
+    {
+        SprayedWall sprayed;
+        sprayed.AddMark(std::string(shipped.Mark), "asset://hole.smat");
+        // Played off a floor, onto which its particles fall back.
+        sprayed.Physics.AddBox(Vec3d(50.0f, -0.1f, 0.0f), Vec3d(10.0f, 0.2f, 10.0f));
+        const DataAssetHandle effect = sprayed.Content.AddEffectOf("templates/fps/assets", shipped.Effect);
+        ASSERT_TRUE(sprayed.Particles.Enqueue(
+            { .Effect = effect, .Point = Vec3d(50.0f, 0.0f, 0.0f), .Normal = Vec3d::Up(), .Seed = 1 }));
+        std::size_t left = 0;
+        for (int frame = 0; frame < 120; ++frame)
+        {
+            sprayed.StepParticles(1.0 / 60.0);
+            for (const ParticleContactMark& mark : sprayed.Particles.ContactMarks())
+            {
+                EXPECT_EQ(mark.Mark, sprayed.Content.Effects.Find(shipped.Mark));
+                ++left;
+            }
+        }
+        EXPECT_GE(left, 1u) << shipped.Effect;
+    }
+}
+
 TEST(ParticleContactMarks, OneThatCannotBeLeftIsReportedOnce)
 {
     LoggingProvider logging;
