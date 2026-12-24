@@ -9,7 +9,6 @@
 #include "authoring/PlaceIcons.h"
 #include "input/InputRouter.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 #include "workspace/PropertyHandles.h"
 
 #include <math/Angle.h>
@@ -329,7 +328,7 @@ TEST_F(JointAuthoringTest, ALimitIsDraggedOnItsOwnSideOfZero)
         viewport->RegionMin = viewport->RegionMax = Vec2d{};
     EditorViewport& view = *Workspace.Layout.All()[0];
     view.RegionMax = Vec2d(400.0f, 400.0f);
-    const auto pixel = [&](const Vec3d& world) { return ViewportProjection(view).WorldToPixel(world)->Pixel; };
+    const auto pixel = [&](const Vec3d& world) { return view.Projection().WorldToPixel(world)->Pixel; };
     const auto drag = [&](const Vec3d& from, const Vec3d& to) {
         (void)router.Route(PointerDownEvent{ .Position = pixel(from), .Button = MouseButton::Left, .Modifiers = {}, .Viewport = view.Id });
         (void)router.Route(PointerMoveEvent{ .Position = pixel(to), .Delta = {}, .Modifiers = {}, .Viewport = view.Id });

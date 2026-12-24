@@ -6,7 +6,6 @@
 #include "viewport/MarqueeState.h"
 #include "viewport/ViewportButtonMath.h"
 #include "viewport/ViewportDialPlacement.h"
-#include "viewport/ViewportProjection.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,7 +53,7 @@ Rect2d Centred(Vec2d at, float size)
 void AppendViewMarks(const EditorOverlayState& overlay, const MarqueeState& marquee, const EditorViewport& viewport,
                      float scale, std::vector<ViewMark>& out)
 {
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const auto inRegion = [&](Vec2d px) {
         return px.X >= viewport.RegionMin.X && px.X <= viewport.RegionMax.X && px.Y >= viewport.RegionMin.Y
             && px.Y <= viewport.RegionMax.Y;

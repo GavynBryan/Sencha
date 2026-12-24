@@ -4,7 +4,6 @@
 #include "authoring/EditorComponentAdapter.h"
 #include "input/InputRouter.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 #include "workspace/PropertyHandles.h"
 
 #include <components/CameraComponent.h>
@@ -47,7 +46,7 @@ protected:
 
     [[nodiscard]] Vec2d PixelOf(Vec3d world) const
     {
-        return ViewportProjection(*Workspace.Layout.Find(Top)).WorldToPixel(world)->Pixel;
+        return Workspace.Layout.Find(Top)->Projection().WorldToPixel(world)->Pixel;
     }
 
     [[nodiscard]] const PointLightComponent& Lit() { return *Scene().GetRegistry().Components.TryGet<PointLightComponent>(Light); }

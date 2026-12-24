@@ -4,9 +4,8 @@
 #include "authoring/ComponentPropertySource.h"
 #include "authoring/RuntimeFieldText.h"
 #include "document/DocumentSerialization.h"
-#include "editmodes/GizmoMath.h"
+#include "handles/GizmoMath.h"
 #include "ui/EditorUiStyle.h"
-#include "viewport/ViewportProjection.h"
 #include "workspace/EditorWorkspace.h"
 
 #include <algorithm>
@@ -107,7 +106,7 @@ AngleFan FanOf(PropertyHandleKind kind, float degrees, float reach, Vec3d centre
         across = Facing(viewport).first;
     const float half = ToRadians(kind == PropertyHandleKind::Spread ? degrees * 0.5f : degrees);
     const float length = reach > 0.0f ? reach
-                                      : ViewportProjection(viewport).WorldSizeForPixels(centre, EditorUi::Px(kEdgeDp));
+                                      : viewport.Projection().WorldSizeForPixels(centre, EditorUi::Px(kEdgeDp));
     return { .Apex = centre, .Axis = axis, .Across = across.Normalized(), .HalfRadians = half, .Length = length };
 }
 
@@ -130,7 +129,7 @@ std::optional<float> DegreesAt(PropertyHandleKind kind, const AngleFan& fan, con
 Vec3d TurnedPoint(const Vec3d& centre, const Vec3d& right, const Vec3d& up, float degrees, float side,
                   const EditorViewport& viewport)
 {
-    const float reach = ViewportProjection(viewport).WorldSizeForPixels(centre, EditorUi::Px(kEdgeDp))
+    const float reach = viewport.Projection().WorldSizeForPixels(centre, EditorUi::Px(kEdgeDp))
         * (side < 0.0f ? kLowerTurnReach : 1.0f);
     const float angle = ToRadians(degrees);
     return centre + (right * std::cos(angle) + up.Cross(right) * std::sin(angle)) * reach;
@@ -243,7 +242,7 @@ std::optional<Vec3d> PropertyHandles::KnobOf(const Handle& handle, const Frame& 
         return TurnedPoint(frame.Centre, frame.Right, frame.Up, handle.Value, handle.Side, viewport);
     case PropertyHandleKind::Slide:
         return frame.Centre + frame.Up * handle.Value
-            + frame.Right * ViewportProjection(viewport).WorldSizeForPixels(frame.Centre, EditorUi::Px(kBesideAxisDp))
+            + frame.Right * viewport.Projection().WorldSizeForPixels(frame.Centre, EditorUi::Px(kBesideAxisDp))
             * handle.Side;
     case PropertyHandleKind::Scroll:
         break;
@@ -257,7 +256,7 @@ std::optional<PropertyHandles::Handle> PropertyHandles::KnobAt(Vec2d pointer, Vi
     const std::optional<Frame> frame = ObjectFrame();
     if (viewport == nullptr || !frame.has_value())
         return std::nullopt;
-    const ViewportProjection projection(*viewport);
+    const PixelProjection projection = viewport->Projection();
     for (const Handle& handle : Handles())
         if (const std::optional<Vec3d> knob = KnobOf(handle, *frame, *viewport))
             if (const std::optional<ProjectedPoint> at = projection.WorldToPixel(*knob);
@@ -272,14 +271,14 @@ bool PropertyHandles::OverObject(Vec2d pointer, ViewportId id) const
     const std::optional<Frame> frame = ObjectFrame();
     if (viewport == nullptr || !frame.has_value())
         return false;
-    const std::optional<ProjectedPoint> at = ViewportProjection(*viewport).WorldToPixel(frame->Centre);
+    const std::optional<ProjectedPoint> at = viewport->Projection().WorldToPixel(frame->Centre);
     return at.has_value() && (at->Pixel - pointer).Magnitude() <= EditorUi::Px(kObjectReachDp);
 }
 
 std::optional<float> PropertyHandles::ValueAt(const Handle& handle, const Frame& frame,
                                               const EditorViewport& viewport, Vec2d pointer)
 {
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     if (IsCone(handle.Kind))
         return DegreesAt(handle.Kind,
                          FanOf(handle.Kind, handle.Value, handle.Reach, frame.Centre, frame.Forward, frame.Up, viewport),

@@ -2,7 +2,6 @@
 #include "overlay/ViewMarks.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/MarqueeState.h"
-#include "viewport/ViewportProjection.h"
 
 #include <gtest/gtest.h>
 
@@ -48,7 +47,7 @@ TEST(ViewMarks, ALabelSitsBesideThePointItNamesInEachView)
     {
         const std::vector<ViewMark> marks = MarksOf(overlay, marquee, *viewport);
         ASSERT_EQ(marks.size(), 1u);
-        const Vec2d at = ViewportProjection(*viewport).WorldToPixel(Vec3d{})->Pixel;
+        const Vec2d at = viewport->Projection().WorldToPixel(Vec3d{})->Pixel;
         EXPECT_EQ(marks[0].Text, "16");
         EXPECT_GT(marks[0].Rect.Position.X, at.X) << "beside the point, in that view's own pixels";
         EXPECT_LT(marks[0].Rect.Position.X, at.X + 10.0f);
