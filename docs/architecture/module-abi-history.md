@@ -4021,3 +4021,9 @@ the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY`
 (`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
 query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
 authored forms change with no conversion, and both are cooked again; no save or wire format changes.
+
+## v221
+
+**A sensor can be told what to sense by gameplay tag.** `physics/components/SensorFilter.h` is new, and
+`PhysicsComponents` registers it. `gameplay_tags/EntityMatch.h` gains `EntityHoldsTag`. No save, wire or cooked format
+changes, and a scene without the component is as it was.

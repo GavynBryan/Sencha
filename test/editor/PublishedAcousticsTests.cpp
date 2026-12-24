@@ -2,6 +2,7 @@
 #include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
 #include "document/PlacedAcousticVolumes.h"
+#include "document/PlacedSensors.h"
 #include "project/PublishedAcoustics.h"
 
 #include <assets/cook/CookDiagnostic.h>
@@ -201,14 +202,14 @@ TEST_F(PublishedAcousticsTest, ABrushVolumeIsAskedAsTheBoxItCooksTo)
     world.AddComponent<BrushVolume>(brush, {});
     world.AddComponent<AcousticRoom>(brush, {});
     std::vector<CookDiagnostic> diagnostics;
-    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    WarnOfMisplacedSensorComponents(Level, diagnostics);
     ASSERT_EQ(diagnostics.size(), 1u);
-    EXPECT_EQ(diagnostics[0].Rule, "acoustic.volume.no_sensor");
+    EXPECT_EQ(diagnostics[0].Rule, "sensor.missing");
     EXPECT_EQ(diagnostics[0].Severity, CookDiagnosticSeverity::Warning);
 
     world.AddComponent<VolumeSensor>(brush, {});
     diagnostics.clear();
-    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    WarnOfMisplacedSensorComponents(Level, diagnostics);
     EXPECT_TRUE(diagnostics.empty());
     ShowAndRead(Published());
     ASSERT_NE(Acoustics.WorldToAsk(), nullptr);
@@ -223,12 +224,12 @@ TEST_F(PublishedAcousticsTest, AVolumeOnASolidColliderIsWarnedOf)
     world.AddComponent<Collider>(placed, {});
     world.AddComponent<AcousticEdge>(placed, {});
     std::vector<CookDiagnostic> diagnostics;
-    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    WarnOfMisplacedSensorComponents(Level, diagnostics);
     ASSERT_EQ(diagnostics.size(), 1u);
     EXPECT_NE(diagnostics[0].Message.find("acoustic edge"), std::string::npos);
     world.TryGet<Collider>(placed)->IsTrigger = true;
     diagnostics.clear();
-    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    WarnOfMisplacedSensorComponents(Level, diagnostics);
     EXPECT_TRUE(diagnostics.empty());
 }
 
@@ -249,7 +250,7 @@ TEST_F(PublishedAcousticsTest, AHiddenBrushVolumeIsNotInTheGameAndNotWarnedOf)
     AddPlacedVolumes(Level, hidden);
     EXPECT_EQ(hidden.RoomAt({}), nullptr);
     std::vector<CookDiagnostic> diagnostics;
-    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    WarnOfMisplacedSensorComponents(Level, diagnostics);
     EXPECT_TRUE(diagnostics.empty());
 }
 
