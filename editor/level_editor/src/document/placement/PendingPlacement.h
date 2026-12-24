@@ -3,6 +3,7 @@
 #include "ChainPlan.h"
 #include "PlacementSite.h"
 
+#include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <cstdint>
@@ -27,13 +28,14 @@ struct PlacementSubject
     bool operator==(const PlacementSubject&) const = default;
 };
 
-// One placement as it stands before it is made: what, where, and how it is
+// One placement as it stands before it is made: what, where, on what, and how it is
 // turned, with the transform it will be written with. Whatever shows it and
 // whatever commits it read this one value; nothing recomputes it.
 struct PendingPlacement
 {
     PlacementSubject Subject;
     PlacementSite Site = {};
+    EntityId LandedOn = {}; // none on the grid, and for a chain
     float Yaw = 0.0f;
     Transform3f Placement = Transform3f::Identity();
     // Why the document refuses the subject; empty when it can be placed.

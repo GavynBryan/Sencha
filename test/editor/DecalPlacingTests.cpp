@@ -14,6 +14,9 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <math/Angle.h>
+#include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
+#include <render/StaticMeshComponent.h>
 
 #include <algorithm>
 #include <cmath>
@@ -137,8 +140,27 @@ protected:
         return box.Center + box.Rotation.RotateVector(Vec3d::Right()) * (side * box.Size.X * 0.5f);
     }
 
+    // A turned crate of uneven scale before the wall, solid and with a body of `motion`.
+    EntityId AddCrate(BodyMotion motion)
+    {
+        Transform3f pose = Transform3f::Translation(Vec3d(0.0f, 1.0f, 0.0f));
+        pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(20.0f));
+        pose.Scale = Vec3d(2.0f, 1.0f, 0.5f);
+        const EntityId crate = Scene().CreateEntity(pose, "Crate");
+        World& world = Scene().GetRegistry().Components;
+        world.AddComponent(crate, Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)) });
+        world.AddComponent(crate, RigidBody{ .Motion = motion });
+        NextFrame();
+        return crate;
+    }
+    void GiveMesh(EntityId entity) { Scene().GetRegistry().Components.AddComponent(entity, StaticMeshComponent{}); }
+
+    bool Drop(Vec3d at) { return DropMaterial(Workspace, *Workspace.Layout.Find(View), PixelOf(at), kSticker); }
+
     ShownDecals Shown{ Assets, AssetLogging };
 };
+
+const Vec3d kOnCrate(0.0f, 1.0f, 0.25f);
 
 void ExpectLiesOn(const Transform3f& placement, Vec3d normal, Vec3d pictureTop, const char* what)
 {
@@ -344,6 +366,80 @@ TEST_F(DecalPlacingTest, ADroppedDecalMaterialIsPlacedOnTheSurfaceUnderItAsOneSt
     Commands.Redo();
     ASSERT_EQ(Placed().size(), 1u);
     EXPECT_EQ(Placed()[0].Box, placed[0].Box);
+}
+
+TEST_F(DecalPlacingTest, OnWhatPhysicsMovesItIsPlacedAsItsChildAsOneStep)
+{
+    const EntityId crate = AddCrate(BodyMotion::Dynamic);
+    GiveMesh(crate);
+    Move(kOnCrate);
+    ASSERT_NE(Session().Pending(), nullptr);
+    const Transform3f shown = Session().Pending()->Placement;
+    ASSERT_GT(shown.Position.Z, 0.1f) << "it is not on the crate";
+    Click(kOnCrate);
+
+    const auto expectHangsWhereShown = [&] {
+        ASSERT_EQ(Placed().size(), 1u);
+        const EntityId decal = Placed()[0].Entity;
+        EXPECT_EQ(Scene().GetParent(decal), crate);
+        EXPECT_EQ(Placed()[0].OnlyOnMesh, crate);
+        const Transform3f stands = StandsAt(decal);
+        ExpectNear(stands.Position, shown.Position);
+        ExpectNear(stands.Scale, Vec3d::One());
+        ExpectLiesOn(stands, shown.Rotation.RotateVector(Vec3d(0, 0, 1)), Vec3d::Up(), "on the crate");
+    };
+    expectHangsWhereShown();
+    Commands.Undo();
+    EXPECT_FALSE(Commands.CanUndo()) << "placing was more than one step";
+    EXPECT_TRUE(Placed().empty());
+    Commands.Redo();
+    expectHangsWhereShown();
+}
+
+TEST_F(DecalPlacingTest, OneDroppedOnWhatPhysicsMovesHangsFromItAndOnWhatStandsStillFromNothing)
+{
+    ASSERT_TRUE(Tools().Activate("select"));
+    const EntityId crate = AddCrate(BodyMotion::Kinematic);
+    GiveMesh(crate);
+    ASSERT_TRUE(Drop(kOnCrate));
+    EXPECT_EQ(Scene().GetParent(Selected()), crate);
+
+    Scene().GetRegistry().Components.TryGet<RigidBody>(crate)->Motion = BodyMotion::Static;
+    ASSERT_TRUE(Drop(kOnCrate));
+    EXPECT_FALSE(Scene().GetParent(Selected()).IsValid());
+
+    const EntityId wall = Scene().GetAllEntities()[2];
+    Scene().GetRegistry().Components.AddComponent(wall, RigidBody{ .Motion = BodyMotion::Dynamic });
+    ASSERT_TRUE(Drop(kOnWall + Vec3d::Up()));
+    EXPECT_FALSE(Scene().GetParent(Selected()).IsValid()) << "a brush is part of the level";
+}
+
+TEST_F(DecalPlacingTest, OnAMovingThingWithoutAMeshItSaysWhyAndPlacesNothing)
+{
+    (void)AddCrate(BodyMotion::Dynamic);
+    Move(kOnWall + Vec3d::Up());
+    EXPECT_EQ(Hint(), "Click to place a Decal, or drag to turn it");
+    Move(kOnCrate);
+    EXPECT_EQ(Hint(), "Can't place this: physics moves this, and it has no mesh for a picture to lie on");
+    EXPECT_FALSE(ShownPictures().IsValid());
+    Click(kOnCrate);
+    EXPECT_FALSE(Drop(kOnCrate));
+    EXPECT_FALSE(Commands.CanUndo());
+    Move(kOnWall + Vec3d::Up());
+    EXPECT_TRUE(ShownPictures().IsValid()) << "the wall takes one again";
+}
+
+TEST_F(DecalPlacingTest, ADropPassesThroughAHiddenOrALockedWall)
+{
+    const EntityId wall = Scene().GetAllEntities()[2];
+    Scene().SetEntityVisible(wall, false);
+    EXPECT_FALSE(Drop(kOnWall));
+    Scene().SetEntityVisible(wall, true);
+    Scene().SetEntityLocked(wall, true);
+    EXPECT_FALSE(Drop(kOnWall));
+    EXPECT_FALSE(Commands.CanUndo());
+    Scene().SetEntityLocked(wall, false);
+    EXPECT_TRUE(Drop(kOnWall));
 }
 
 TEST_F(DecalPlacingTest, AnyOtherDroppedMaterialCoversTheFace)

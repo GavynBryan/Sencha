@@ -12,15 +12,17 @@
 #include <string>
 
 class EditorDocument;
+struct DecalPlacement;
 
-// Why the material at `path` cannot be a decal's picture, in a designer's words; empty when it can.
-[[nodiscard]] std::string WhyNotADecal(const std::string& path, const EditorDocument& document);
+// Why the material at `path` cannot be a decal's picture, or cannot lie on `landedOn`, in a designer's words; empty
+// when it can. None landed on asks about the material alone.
+[[nodiscard]] std::string WhyNotADecal(const std::string& path, EntityId landedOn, const EditorDocument& document);
 
-// A decal as it starts on `entity`, or on none yet, at `toWorld`: over every decal it overlaps.
-[[nodiscard]] Decal NewDecalAt(const EditorDocument& document, EntityId entity, MaterialHandle material,
-                               const Transform3f& toWorld);
+// A decal as it starts at `toWorld` as a child of `parent`, or of none: over every one of `others` it overlaps.
+[[nodiscard]] Decal NewDecalAt(const EditorDocument& document, EntityId parent, MaterialHandle material,
+                               const Transform3f& toWorld, std::span<const DecalPlacement> others);
 
 // Writes over `component`'s bytes the decal that a placement at `toWorld` starts with, and returns the hold on its
 // material that keeps it loaded until an entity carries the decal.
 [[nodiscard]] AssetLease StartPlacedDecal(const EditorDocument& document, const std::string& materialPath,
-                                          const Transform3f& toWorld, std::span<std::byte> component);
+                                          EntityId parent, const Transform3f& toWorld, std::span<std::byte> component);

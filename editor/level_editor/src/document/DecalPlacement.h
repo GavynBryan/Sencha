@@ -38,9 +38,16 @@ enum class DecalFault : std::uint8_t
     MovesWithoutAMesh,
 };
 
-// `decal` on `entity`, or on none yet, standing at `toWorld`.
+// `decal` on `entity`, standing at `toWorld`.
 [[nodiscard]] DecalPlacement DecalPlacedAt(const EditorDocument& document, EntityId entity, const Decal& decal,
                                            const Transform3f& toWorld);
+
+// `decal` on nothing yet, as it will be at `toWorld` once its entity is a child of `parent`, or of none.
+[[nodiscard]] DecalPlacement DecalHungFrom(const EditorDocument& document, EntityId parent, const Decal& decal,
+                                           const Transform3f& toWorld);
+
+// What a decal put on `landedOn` must be a child of to lie there: that thing where physics moves it, else none.
+[[nodiscard]] EntityId DecalParentOn(const EditorDocument& document, EntityId landedOn);
 
 // In document order.
 [[nodiscard]] std::vector<DecalPlacement> VisibleDecalsOf(const EditorDocument& document);

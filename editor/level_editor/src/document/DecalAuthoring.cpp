@@ -20,7 +20,7 @@ MaterialHandle MaterialOf(const AssetLease& lease)
 }
 } // namespace
 
-std::string WhyNotADecal(const std::string& path, const EditorDocument& document)
+std::string WhyNotADecal(const std::string& path, EntityId landedOn, const EditorDocument& document)
 {
     if (path.empty())
         return "pick a decal material first";
@@ -31,25 +31,30 @@ std::string WhyNotADecal(const std::string& path, const EditorDocument& document
 
     const AssetLease material = assets->LoadLease(path, AssetType::Material);
     const Decal decal{ .Material = MaterialOf(material) };
-    const DecalPlacement placed = DecalPlacedAt(document, EntityId{}, decal, Transform3f::Identity());
-    if (FaultInView(placed, *materials) == DecalFault::None)
+    const EntityId parent = DecalParentOn(document, landedOn);
+    const DecalFault fault =
+        FaultInView(DecalHungFrom(document, parent, decal, Transform3f::Identity()), *materials);
+    if (fault == DecalFault::None)
         return {};
+    if (fault == DecalFault::MovesWithoutAMesh)
+        return "physics moves this, and it has no mesh for a picture to lie on";
     return std::format("{} is not a decal material; pick one whose alpha mode is Decal", MaterialLeafName(path));
 }
 
-Decal NewDecalAt(const EditorDocument& document, EntityId entity, MaterialHandle material, const Transform3f& toWorld)
+Decal NewDecalAt(const EditorDocument& document, EntityId parent, MaterialHandle material, const Transform3f& toWorld,
+                 std::span<const DecalPlacement> others)
 {
     Decal decal{ .Material = material };
-    decal.Order = OrderAbove(DecalPlacedAt(document, entity, decal, toWorld), VisibleDecalsOf(document));
+    decal.Order = OrderAbove(DecalHungFrom(document, parent, decal, toWorld), others);
     return decal;
 }
 
-AssetLease StartPlacedDecal(const EditorDocument& document, const std::string& materialPath, const Transform3f& toWorld,
-                            std::span<std::byte> component)
+AssetLease StartPlacedDecal(const EditorDocument& document, const std::string& materialPath, EntityId parent,
+                            const Transform3f& toWorld, std::span<std::byte> component)
 {
     AssetSystem* assets = document.GetAssetSystem();
     AssetLease material = assets != nullptr ? assets->LoadLease(materialPath, AssetType::Material) : AssetLease{};
-    const Decal decal = NewDecalAt(document, EntityId{}, MaterialOf(material), toWorld);
+    const Decal decal = NewDecalAt(document, parent, MaterialOf(material), toWorld, VisibleDecalsOf(document));
     assert(component.size() == sizeof(decal));
     std::memcpy(component.data(), &decal, sizeof(decal));
     return material;

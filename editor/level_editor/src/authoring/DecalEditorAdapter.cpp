@@ -4,6 +4,7 @@
 #include "authoring/AffordanceStrokes.h"
 #include "authoring/EntityValueTransaction.h"
 #include "document/DecalAuthoring.h"
+#include "document/DecalPlacement.h"
 #include "document/EditorDocument.h"
 #include "editmodes/AffordanceHandleMath.h"
 
@@ -88,7 +89,8 @@ public:
         if (toWorld == nullptr)
             return;
         EditAddedAs<Decal>(added, [&](Decal& decal) {
-            decal = NewDecalAt(context.Document, context.Entity, MaterialHandle{}, *toWorld);
+            decal = NewDecalAt(context.Document, context.Scene.GetParent(context.Entity), MaterialHandle{}, *toWorld,
+                               VisibleDecalsOf(context.Document));
         });
     }
 };

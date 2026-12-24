@@ -5,8 +5,11 @@
 
 #include "../support/FarPlaces.h"
 
-#include "document/placement/PendingPlacement.h"
+#include "commands/ICommand.h"
+#include "document/placement/PlacementCommand.h"
 #include "document/BrushComponents.h"
+#include "selection/SelectionContext.h"
+#include "selection/SelectionService.h"
 
 #include <physics/components/RigidBody.h>
 
@@ -112,9 +115,9 @@ protected:
         return shown;
     }
 
-    std::vector<DecalTriangle> Shown()
+    std::vector<DecalTriangle> Shown(const PendingPlacement* pending = nullptr)
     {
-        BuildView();
+        BuildView(pending);
         std::vector<DecalTriangle> shown = ShownIn(View.BrushQueue());
         const std::vector<DecalTriangle> onMeshes = ShownIn(View.MeshQueue());
         shown.insert(shown.end(), onMeshes.begin(), onMeshes.end());
@@ -449,4 +452,27 @@ TEST_F(LiveDecalTest, OneAboutToBePlacedIsShownWithoutMakingTheCompiledViewStale
     pending.Refusal = "no";
     View.Build(Document, nullptr, &pending);
     EXPECT_EQ(ShownIn(View.BrushQueue()).size(), placed) << "one refused is not shown";
+}
+
+TEST_F(LiveDecalTest, OneAboutToBePlacedOnAMovingMeshIsShownOnThatAloneAsItWillLie)
+{
+    Document.SetAssetEnvironment(DecalLevelTest::Assets);
+    Wall();
+    const EntityId crate = Panel(Facing({ 0, 0, 0.05f }));
+    Document.GetScene().GetRegistry().Components.AddComponent(crate, RigidBody{ .Motion = BodyMotion::Dynamic });
+    const PendingPlacement pending{ .Subject = { .Key = "decal", .InHand = kSticker.Path },
+                                    .LandedOn = crate,
+                                    .Placement = Facing({ 0.25f, 0.25f, 0.05f }) };
+    const std::vector<DecalTriangle> before = Shown(&pending);
+    ASSERT_FALSE(before.empty());
+    EXPECT_TRUE(View.BrushQueue().Decals().empty()) << "the wall behind it takes none";
+
+    ASSERT_EQ(PlacementRefusal(pending.Subject, crate, Document), "");
+    SelectionContext selected;
+    SelectionService selection{ selected };
+    MakePlacementCommand(pending, Document, selection)->Execute();
+    const std::vector<DecalTriangle> placed = Shown();
+    ASSERT_EQ(placed.size(), before.size());
+    for (std::size_t i = 0; i < placed.size(); ++i)
+        EXPECT_TRUE(SameTriangle(placed[i], before[i]));
 }

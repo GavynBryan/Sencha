@@ -18,7 +18,7 @@ class PendingDecal
 public:
     explicit PendingDecal(AssetSystem& assets) : Assets(assets) {}
 
-    // Adds exactly what placing it would make. Nothing when no decal is pending, or a refused one.
+    // Adds to the visible decals exactly what placing it would make. Nothing when no decal is pending, or a refused one.
     void AddTo(std::vector<DecalPlacement>& shown, const PendingPlacement* pending, const EditorDocument& document);
 
 private:

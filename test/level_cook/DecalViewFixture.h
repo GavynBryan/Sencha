@@ -35,7 +35,7 @@ protected:
         return panel;
     }
 
-    void BuildView()
+    void BuildView(const PendingPlacement* pending = nullptr)
     {
         World& world = Document.GetScene().GetRegistry().Components;
         Document.GetScene().RefreshDerivedTransforms();
@@ -43,7 +43,7 @@ protected:
         for (const EntityId panel : Panels)
             if (StaticMeshComponent* component = world.TryGet<StaticMeshComponent>(panel))
                 cooked[panel] = std::exchange(component->Mesh, PanelMesh);
-        View.Build(Document);
+        View.Build(Document, nullptr, pending);
         for (const auto& [panel, mesh] : cooked)
             world.TryGet<StaticMeshComponent>(panel)->Mesh = mesh;
     }

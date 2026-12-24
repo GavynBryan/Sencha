@@ -119,7 +119,7 @@ void PlaceTool::Reaim(ToolContext& ctx)
     if (pending == nullptr || ctx.Placement.Phase() != PlacementPhase::Aiming)
         return;
     if (const std::optional<PlacementSubject> subject = Subject(ctx))
-        ctx.Placement.Aim(*subject, pending->Site, RestingYaw, ctx.Document);
+        ctx.Placement.Aim(*subject, pending->Site, RestingYaw, ctx.Document, pending->LandedOn);
     else
         ctx.Placement.Withdraw();
 }

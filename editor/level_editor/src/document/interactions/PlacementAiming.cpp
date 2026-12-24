@@ -17,6 +17,6 @@ bool AimPlacementAt(ToolContext& ctx, const EditorViewport& viewport, Vec2d pixe
         ctx.Placement.Withdraw();
         return false;
     }
-    ctx.Placement.Aim(subject, landing->Site, yaw, ctx.Document);
+    ctx.Placement.Aim(subject, landing->Site, yaw, ctx.Document, landing->On);
     return true;
 }

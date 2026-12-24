@@ -54,7 +54,7 @@ void ChainTool::Hang(ToolContext& ctx, const ChainEnd& from)
     if (ctx.Placement.Phase() == PlacementPhase::Idle || held.Path != Prefab)
     {
         Prefab = held.Path;
-        Link.Refusal = PlacementRefusal(LinkOf(Prefab), ctx.Document);
+        Link.Refusal = PlacementRefusal(LinkOf(Prefab), EntityId{}, ctx.Document);
         if (Link.Refusal.empty())
             Link = ReadChainLink(Prefab, ctx.Document);
     }

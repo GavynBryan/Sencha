@@ -38,7 +38,7 @@ bool PaintFaceUnder(EditorWorkspace& workspace, const EditorViewport& viewport, 
 
 bool DropMaterial(EditorWorkspace& workspace, const EditorViewport& viewport, Vec2d point, const AssetRef& material)
 {
-    const bool isDecal = WhyNotADecal(material.Path, workspace.ActiveDocument()).empty();
+    const bool isDecal = WhyNotADecal(material.Path, EntityId{}, workspace.ActiveDocument()).empty();
     const bool landed = isDecal ? PlaceDecalUnder(*workspace.Interaction.Context, viewport, point, material)
                                 : PaintFaceUnder(workspace, viewport, point, material);
     if (landed)

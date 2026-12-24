@@ -1,6 +1,7 @@
 #include "ComponentPlacing.h"
 
 #include "document/DecalAuthoring.h"
+#include "document/DecalPlacement.h"
 
 #include <algorithm>
 
@@ -13,6 +14,7 @@ constexpr ComponentPlacing kPlacings[] = {
       .Pose = PlacementPose::LyingOnSurface,
       .PlacedWith = kDecalMaterial,
       .Refusal = WhyNotADecal,
+      .ParentOn = DecalParentOn,
       .Start = StartPlacedDecal },
 };
 constexpr ComponentPlacing kAsksForNothing{};

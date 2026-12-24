@@ -25,7 +25,7 @@ std::vector<EntityId> PlaceScene(const std::string& source, const Transform3f& p
 }
 } // namespace
 
-std::string PlacementRefusal(const PlacementSubject& subject, EditorDocument& document)
+std::string PlacementRefusal(const PlacementSubject& subject, EntityId landedOn, EditorDocument& document)
 {
     if (subject.What == PlacementSubject::Kind::SceneSource)
     {
@@ -38,13 +38,13 @@ std::string PlacementRefusal(const PlacementSubject& subject, EditorDocument& do
     if (serializer == nullptr || serializer->Placement().Label.empty())
         return "'" + subject.Key + "' is not a component that places on its own";
     const ComponentPlacing& placing = PlacingOf(subject.Key);
-    return placing.Refusal != nullptr ? placing.Refusal(subject.InHand, document) : std::string{};
+    return placing.Refusal != nullptr ? placing.Refusal(subject.InHand, landedOn, document) : std::string{};
 }
 
 std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, EditorDocument& document,
                                                SelectionService& selection)
 {
-    if (!pending.Refusal.empty() || !PlacementRefusal(pending.Subject, document).empty())
+    if (!pending.Refusal.empty() || !PlacementRefusal(pending.Subject, pending.LandedOn, document).empty())
         return nullptr;
     if (pending.Chain)
         return std::make_unique<BuildEntitiesCommand>(
@@ -58,8 +58,10 @@ std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, 
                 return PlaceScene(source, at, into, recorder);
             },
             document, selection);
+    const ComponentPlacing& placing = PlacingOf(pending.Subject.Key);
+    const EntityId parent = placing.ParentOn != nullptr ? placing.ParentOn(document, pending.LandedOn) : EntityId{};
     return std::make_unique<PlaceEntityCommand>(pending.Subject.Key, pending.Placement, document, selection,
-                                                pending.Subject.InHand);
+                                                pending.Subject.InHand, parent);
 }
 
 std::optional<PendingPlacement> PlacePending(PlacementSession& session, EditorDocument& document,

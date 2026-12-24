@@ -12,8 +12,9 @@ class PlacementSession;
 class SelectionService;
 struct ICommand;
 
-// Why `document` cannot take `subject`; empty when it can.
-[[nodiscard]] std::string PlacementRefusal(const PlacementSubject& subject, EditorDocument& document);
+// Why `document` cannot take `subject` where it lands on `landedOn`; empty when it can.
+[[nodiscard]] std::string PlacementRefusal(const PlacementSubject& subject, EntityId landedOn,
+                                           EditorDocument& document);
 
 // The one step that makes a pending placement, selecting what it put down;
 // null when the document refuses it. Every way of placing builds it here.
