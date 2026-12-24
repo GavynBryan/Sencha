@@ -4158,3 +4158,18 @@ the same as `NeedsRightingBits`, which takes the ring to 300 bytes. `TurnAt` is 
 A gravity frame stored from here on is put on a world axis from 0.25 degrees off it (`kFrameTiltSnapCosine`), where it was
 0.256. A scene and a save load as before; a scene that holds a link is cooked again. Net protocol 23: an owner is told after which of its
 relocations what is drawn of its body needs righting.
+
+## v232
+
+**Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
+fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
+`BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
+link is the impulse the solver applied. No save, scene, wire or cooked format changes.
+
+## v233
+
+**Characters and queries meet the half of a body that is through a link.** `PhysicsWorld` gains `BodyCameThrough`,
+which `BodiesAtApertures::CameOutOf` calls, and `LinkImageCount`; what `SetBodiesInOpenings` is told now stands until it
+is told again. `RaycastHit` gains `SticksOutOf`, which `CarryReachOf` reads, and changes size. A character is stopped
+by that half, stands on it and pushes it, a query strikes it, and a query passes the half behind the near wall, which
+it struck before. No save, scene, wire or cooked format changes.

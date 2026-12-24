@@ -4,6 +4,7 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <physics/LinkPath.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -72,8 +73,14 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
                                                        rayLength, { .IgnoreEntities = ignored });
     if (!aimed.Hit.Hit || aimed.Hit.Entity != body)
         return shortest;
-    if (!aimed.Through)
+    LinkPath toBody;
+    if (aimed.Through)
+        (void)toBody.Append(LocalCollisionKey{ aimed.Through->Id, aimed.Through->Entered });
+    (void)toBody.Append(aimed.Hit.SticksOutOf);
+    const std::span<const LocalCollisionKey> entered = toBody.Hops();
+    if (entered.empty())
         return straight;
-    const ResolvedLink& link = *world.GetResource<ResolvedLinks>().Find(aimed.Through->Id);
-    return ReachThrough(link, aimed.Through->Entered, aim.Origin, bounds);
+    if (entered.size() > 1)
+        return shortest;
+    return ReachThrough(*world.GetResource<ResolvedLinks>().Find(entered[0].Link), entered[0].Side, aim.Origin, bounds);
 }

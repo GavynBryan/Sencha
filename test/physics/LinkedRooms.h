@@ -67,6 +67,7 @@ namespace LinkCrossingTest
 
         const ResolvedLink& Door() { return *Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor); }
         std::uint32_t Crossings(EntityId character) { return RelocationSerialOf(Runtime.Entities(), character); }
+        std::uint64_t Crossed() const { return Traversal.BodyStats().Crossed; } // by dynamic bodies
         const LinkTraversalStats& Stats() { return EnsureLinkCrossings(Runtime.Entities()).Stats; }
 
         far_places::Facing Faces;
