@@ -1,5 +1,6 @@
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>

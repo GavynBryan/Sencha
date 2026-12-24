@@ -21,6 +21,12 @@ TEST(Aabb, ValueConstruction)
 	EXPECT_EQ(box.Max, Vec3d(1.0f, 2.0f, 3.0f));
 }
 
+TEST(Aabb, ReachesFromTheOriginToItsFarthestCorner)
+{
+	EXPECT_FLOAT_EQ(Aabb3f(Vec3d(-3.0f, -1.0f, 0.0f), Vec3d(1.0f, 4.0f, 0.0f)).ReachFromOrigin(), 5.0f);
+	EXPECT_FLOAT_EQ(Aabb3f(Vec3d(2.0f, 1.0f, 1.0f), Vec3d(3.0f, 4.0f, 12.0f)).ReachFromOrigin(), 13.0f);
+}
+
 // --- Validation ---
 
 TEST(Aabb, ValidWhenMinIsLessThanOrEqualToMaxOnEveryAxis)

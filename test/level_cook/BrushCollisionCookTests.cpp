@@ -11,6 +11,7 @@
 #include "document/EditorDocument.h"
 
 #include <algorithm>
+#include <assets/runtime/ContentMount.h>
 #include <assets/cook/BrushClustering.h>
 #include <assets/cook/BrushGeometryCook.h>
 #include <assets/cook/StaticCollisionGeometry.h>
@@ -451,13 +452,10 @@ TEST_F(BrushCollisionCookTest, MaterialTextureCooksAndRegistersUnderSourcePath)
     // asset://...png).
     EXPECT_TRUE(fs::exists(Root / ".cooked/textures/dev/checker.png.stex"));
 
-    // A COOK=OFF player mounts cooked content: the physical scan keys the meshes,
-    // RegisterCookedAssets adds the texture under its source virtual path.
+    // A COOK=OFF player finds the texture under its source's virtual path.
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    ScanAssetsDirectory((Root / ".cooked").generic_string(), registry,
-                        BuiltinAssetKindRegistry());
-    EXPECT_GE(RegisterCookedAssets(Root.generic_string(), registry), 1);
+    (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
 
     const AssetRecord* texture = registry.FindByPath("asset://textures/dev/checker.png");
     ASSERT_NE(texture, nullptr);

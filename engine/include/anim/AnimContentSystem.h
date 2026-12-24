@@ -8,6 +8,7 @@
 #include <anim/AnimRequestSet.h>
 #include <anim/AnimRig.h>
 #include <anim/AnimRigBinding.h>
+#include <anim/AnimRigComposition.h>
 #include <anim/AnimSelectorState.h>
 #include <ecs/Query.h>
 
@@ -54,11 +55,7 @@ bool NoteAnimRequestOutcomes(const World& world, EntityId entity, const AnimBoun
 class AnimContentSystem
 {
 public:
-    explicit AnimContentSystem(bool presentsPose = true, LoggingProvider* logging = nullptr)
-        : PresentsPose(presentsPose)
-        , Logging(logging)
-    {
-    }
+    explicit AnimContentSystem(LoggingProvider* logging = nullptr) : Logging(logging) {}
 
     void FixedLogic(FixedLogicContext& ctx);
     void Resolve(World& world, AnimTick now, double tickSeconds);
@@ -67,7 +64,7 @@ private:
     void ResolveImpl(World& world, const StoragePartitionSet* partitions, const AnimClock& clock, double tickSeconds);
 
     const World* LastWorld = nullptr;
-    std::optional<Query<Read<AnimRig>, Write<AnimContentState>, Write<AnimRequestReport>>> ContentQuery;
-    bool PresentsPose = true;
+    std::optional<Query<Read<AnimRig>, Read<AnimRigComposition>, Write<AnimContentState>, Write<AnimRequestReport>>>
+        ContentQuery;
     LoggingProvider* Logging = nullptr;
 };

@@ -41,6 +41,16 @@ struct ContactEvent
     float EstimatedImpulse = 0.0f;
 };
 
+// A body that moved into a character (docs/physics/rigid-bodies.md, "Blows on a character").
+struct CharacterBlow
+{
+    EntityId Character{};
+    EntityId Body{};
+    Vec3d Point = Vec3d::Zero();
+    // Newton seconds, on the character.
+    Vec3d Impulse = Vec3d::Zero();
+};
+
 // False lets the two bodies pass through each other at this contact. Called inside
 // the step, so it must be pure and touch no world; asked again only once the bodies
 // move against each other (docs/physics/rigid-bodies.md, "Contact predicate").

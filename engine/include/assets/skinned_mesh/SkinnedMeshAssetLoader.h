@@ -1,6 +1,8 @@
 #pragma once
 
+#include <assets/static_mesh/StaticMeshFormat.h>
 #include <core/assets/AssetCommitResult.h>
+#include <core/assets/AssetFormat.h>
 #include <core/assets/AssetStager.h>
 #include <core/logging/Logger.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
@@ -22,6 +24,8 @@ class SkinnedMeshCache;
 class SkinnedMeshAssetLoader final : public IAssetStager
 {
 public:
+    static constexpr AssetFormatRange kReads = AssetFormatRange::Only(kSmeshFormatVersion);
+
     SkinnedMeshAssetLoader(LoggingProvider& logging,
                            SkinnedMeshCache* cache,
                            SkeletonCache* skeletons);

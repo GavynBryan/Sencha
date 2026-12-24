@@ -3,6 +3,7 @@
 // dependency missing or freed.
 
 #include <gtest/gtest.h>
+#include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
 #include <assets/runtime/RuntimeAssets.h>

@@ -24,6 +24,7 @@
 #include <inventory/InventoryKit.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <spatial/acoustic/AcousticMaterials.h>
+#include "../support/LooseContent.h"
 
 #include <gtest/gtest.h>
 

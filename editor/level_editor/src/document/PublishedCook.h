@@ -50,8 +50,8 @@ struct DocumentCookResult;
 
 // A scene a cook published, with every dependency and sidecar it names that the
 // cook wrote into the cache -- the cell meshes and atlases a new cook adds --
-// each mounted as MountCookedFile mounts one file, the scene last so it reads
-// them as they are now. What it names outside the cache is authored and was
+// each registered, or replaced in place where the stack holds it, the scene last so
+// it reads them as they are now. What it names outside the cache is authored and was
 // mounted with the root.
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
 

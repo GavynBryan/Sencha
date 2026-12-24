@@ -91,19 +91,18 @@ AssetCommitResult<SkinnedMeshHandle> SkinnedMeshAssetLoader::CommitTyped(AssetSt
 
     // The joint count the mesh was cooked against must match the skeleton it
     // resolved to; a mismatch means mesh and skeleton are out of sync.
-    if (const SkeletonData* skeletonData = Skeletons->Get(skeleton))
+    const SkeletonData* skeletonData = Skeletons->Get(skeleton);
+    const std::size_t skeletonJoints = skeletonData != nullptr ? skeletonData->Joints.size() : 0;
+    if (skeletonData == nullptr || data->Skinning.JointCount != skeletonJoints)
     {
-        if (data->Skinning.JointCount != skeletonData->Joints.size())
-        {
-            Log.Error("mesh '{}' was cooked for {} joints but skeleton "
-                      "'{}' has {}", staged.Record.Path, data->Skinning.JointCount,
-                      data->Skinning.SkeletonPath, skeletonData->Joints.size());
-            return {};
-        }
+        Log.Error("mesh '{}' was cooked for {} joints but skeleton "
+                  "'{}' has {}", staged.Record.Path, data->Skinning.JointCount,
+                  data->Skinning.SkeletonPath, skeletonJoints);
+        return {};
     }
 
     SkinnedMeshHandle handle =
-        Cache->CreateFromData(staged.Record.Path, *data, std::move(ownedSkeleton));
+        Cache->CreateFromData(staged.Record.Path, *data, *skeletonData, std::move(ownedSkeleton));
     if (!handle.IsValid())
         Log.Error("failed to upload skinned mesh '{}'", staged.Record.Path);
 

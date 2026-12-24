@@ -7,17 +7,14 @@
 // the face it draws with -- has to be cooked ahead of time and committed, the
 // way editor/ui/.cooked already is. Re-run this after editing that content:
 //
-//   ctest --test-dir build -R CookEngineContent
+//   ctest --test-dir build -R '^Cook(Engine|EditorUi)Content$'
 //
 // Skipped unless SENCHA_COOK_ROOT names the root to cook.
 
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
 #include <core/logging/ConsoleLogSink.h>
 #include <core/logging/LoggingProvider.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <gtest/gtest.h>
 
@@ -34,14 +31,9 @@ TEST(CookContentRoot, Generate)
     LoggingProvider logging;
     logging.AddSink<ConsoleLogSink>();
 
-    ComponentSerializerRegistry serializers;
-    RuntimeAssets assets(logging, serializers, RuntimeAssets::ReferenceOnly{});
-    (void)ScanAssetsDirectory(root, assets.Registry, assets.Assets.Kinds());
-
     ContentImporterSet importers(nullptr);
     ImportOnDemandStats stats;
-    const bool ok = ImportAssetsOnDemand(root, importers.Registry(), assets.Registry,
-                                         logging, &stats);
+    const bool ok = ImportAssetsOnDemand(root, importers.Registry(), logging, &stats);
 
     std::printf("cooked '%s': seen=%zu fresh=%zu imported=%zu failed=%zu\n",
                 root, stats.SourcesSeen, stats.CookedFresh, stats.Imported, stats.Failed);

@@ -161,7 +161,7 @@ TEST(DecalMarkDraws, ACrateHalfWayThroughAPortalShowsEachHoleOnBothHalvesCutWher
 
     StraddlingMeshTable halves;
     const StoragePartitionSet both = Holding({ kRoom, kHall });
-    halves.Build(scene.Entities, { &link, 1 }, both, scene.Meshes, &scene.SkinnedMeshes, 1.0);
+    halves.Build(scene.Entities, { &link, 1 }, both, CachesOf(scene), 1.0);
     ASSERT_EQ(halves.Entries().size(), 1u);
     scene.Straddling.assign(halves.Entries().begin(), halves.Entries().end());
     const StraddlingMesh& half = halves.Entries()[0];

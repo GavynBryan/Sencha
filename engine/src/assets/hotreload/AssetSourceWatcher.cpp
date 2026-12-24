@@ -1,6 +1,6 @@
 #include <assets/hotreload/AssetSourceWatcher.h>
 
-#include <core/assets/AssetRegistry.h> // IsHiddenContentFolder
+#include <core/assets/ContentFolder.h>
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -31,25 +31,19 @@ void AssetSourceWatcher::Initialize()
         return;
     }
 
-    for (std::filesystem::recursive_directory_iterator it(Root, ec), end; it != end; it.increment(ec))
+    const std::error_code stopped = VisitContentFiles(Root, [&](const std::filesystem::path& file)
     {
-        if (ec) { ec.clear(); continue; }
+        if (!HasWatchedExtension(file.extension().generic_string()))
+            return;
 
-        if (!it->is_regular_file(ec))
-        {
-            if (IsHiddenContentFolder(it->path()))
-                it.disable_recursion_pending();
-            continue;
-        }
-        if (!HasWatchedExtension(it->path().extension().generic_string()))
-            continue;
-
-        const std::string rel = std::filesystem::relative(it->path(), Root, ec).generic_string();
+        const std::string rel = std::filesystem::relative(file, Root, ec).generic_string();
         WatchEntry entry;
-        entry.Mtime = std::filesystem::last_write_time(it->path(), ec);
-        (void)HashFileContents(it->path().generic_string(), entry.ContentHash);
+        entry.Mtime = std::filesystem::last_write_time(file, ec);
+        (void)HashFileContents(file.generic_string(), entry.ContentHash);
         Watched.emplace(rel, entry);
-    }
+    });
+    if (stopped)
+        Log.Warn("cannot list '{}': {}; some of it is not watched", Root.generic_string(), stopped.message());
 
     Log.Debug("watching {} source file(s) under '{}'",
               Watched.size(), Root.generic_string());

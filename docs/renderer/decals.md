@@ -247,7 +247,7 @@ A mark waits until the next extraction, which finds what takes it (`MarkReceiver
   way, a metre off at most, and keeps the direction it was struck from. Half way through a link, the thing has two places, and the box goes to the nearer.
 - **Without one**, or on a target that has no mesh, everything at the point that physics does not move. One walk of the still
   meshes serves all the marks of a frame.
-- **On a character**, nothing. A point inside a skinned mesh's bounds struck the character, and the mark is dropped rather than
+- **On a character**, nothing. A point inside a skinned mesh's posed bounds struck the character, and the mark is dropped rather than
   put on the armour or the wall near it. What the character carries outside those bounds takes marks.
 
 Which sections take one is the rule for placed decals. A mark may lie on several sections and several things.

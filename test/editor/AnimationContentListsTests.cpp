@@ -2,6 +2,7 @@
 // their declared subtype, whatever subtypes the project has.
 
 #include "authoring/AnimationContentLists.h"
+#include "../support/LooseContent.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
@@ -26,7 +27,7 @@ TEST(AnimationContentLists, ListsDataAssetsBySubtypeAndOthersByKind)
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
     (void)ScanAssetsDirectory(root.generic_string(), assets.Registry, assets.Assets.Kinds());
-    ASSERT_TRUE(assets.Registry.RegisterOrVerify(AssetRecord{ .Type = AssetType::AnimationClip,
+    ASSERT_TRUE(assets.Registry.RegisterOrUpdate(AssetRecord{ .Type = AssetType::AnimationClip,
                                                               .SourceKind = AssetSourceKind::Procedural,
                                                               .Path = "asset://walk.sanim" }));
 

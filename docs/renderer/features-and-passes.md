@@ -621,6 +621,32 @@ whose behavior sets the clip's speed, start and loop. The `skinned_pose`
 reference is the gate for this path: a rig holding a bend at 0.5s must draw the
 pixels the clip player it replaced drew.
 
+### Posed bounds
+
+A skinned mesh is culled, outlined, cut at openings, tested for straddling and kept clear of marks by one
+bound: `SkinnedMeshLocalBounds` (`render/extract/SkinnedMeshPose.h`). As a mesh loads,
+`BuildSkinnedJointBoxes` finds the box, in each joint's own space, of the vertices that
+joint moves. The bound is the union of those boxes under the posed joints. Skinning blends
+a vertex between where its joints would each put it, so the union holds every vertex in any
+pose. The boxes are derived, never cooked. A mesh nothing poses takes its rest bounds.
+
+The union needs the pose blended to this frame and composed to model space, work a character
+out of view would not otherwise be given. So extraction first tests a sphere about the
+entity's origin, `PosedMeshReach`: how far the chain of joints could put a vertex anywhere
+between the last two ticks. Only a character whose sphere meets the view is posed for its
+exact bound, and what is drawn from that pose is not built again.
+
+Extracting 256 characters of 62 joints costs the owner thread 0.07 ms with none in view,
+0.18 ms with 32 and 0.98 ms with all of them; bounding every one exactly would cost 0.77 ms
+with none in view. Finding the boxes of a 20,000-vertex mesh takes 0.27 ms, once, as it loads.
+Measured 2026-12-24 by `SkinnedExtractionBench` under the profile preset, on the performance
+cores of an i7-13620H.
+
+The mesh drawn can briefly differ from its pose: one waiting for its first dispatch draws at
+rest, and one past the dispatch budget holds the last pose it was given. Its bounds are the
+current pose's either way. Skinned meshes cast no dynamic shadow, so nothing culls them there,
+and a linked view culls with this bound under its own camera.
+
 ## `ShaderPairPipeline`
 
 `engine/src/graphics/vulkan/ShaderPairPipeline.cpp`. What a pass that draws through one

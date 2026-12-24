@@ -9,6 +9,7 @@
 #include "authoring/AnimationRootMotionProperties.h"
 #include "authoring/AnimationScenario.h"
 #include "authoring/AnimationTimelineLanes.h"
+#include "../support/LooseContent.h"
 
 #include <anim/AnimationClipCache.h>
 #include <anim/SkeletonCache.h>
@@ -56,14 +57,14 @@ namespace
             SkeletonJoint root;
             root.Name = "root";
             skeleton.Joints.push_back(root);
-            EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+            EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                 .Type = AssetType::Skeleton, .SourceKind = AssetSourceKind::Procedural, .Path = kSkeleton }));
             (void)Assets->Skeletons.Register(kSkeleton, std::move(skeleton));
             Leases.push_back(Assets->Assets.TryAcquireLease(kSkeleton, AssetType::Skeleton));
             for (const auto& [path, carries] : { std::pair{ "asset://anim/idle.sanim", false },
                                                  std::pair{ "asset://anim/dash.sanim", true } })
             {
-                EXPECT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+                EXPECT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
                     .Type = AssetType::AnimationClip, .SourceKind = AssetSourceKind::Procedural, .Path = path }));
                 AnimationClipData clip;
                 clip.DurationSeconds = 1.0f;

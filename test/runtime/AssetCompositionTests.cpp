@@ -99,7 +99,7 @@ TEST_F(AssetComposition, MaterialsAreTheKindWithAListForm)
 TEST_F(AssetComposition, ASetIsFreedWhileTheMaterialsItHoldsStillExist)
 {
     constexpr std::string_view kPath = "asset://materials/composition.smat";
-    ASSERT_TRUE(Assets->Registry.RegisterOrVerify(AssetRecord{
+    ASSERT_TRUE(Assets->Registry.RegisterOrUpdate(AssetRecord{
         .Type = AssetType::Material,
         .SourceKind = AssetSourceKind::Procedural,
         .Path = std::string(kPath),

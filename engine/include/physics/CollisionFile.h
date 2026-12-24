@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/serialization/BinaryFormat.h>
 #include <core/serialization/FourCC.h>
 
 #include <cstddef>
@@ -27,3 +28,9 @@ inline constexpr std::uint32_t kCollisionChunkHash = MakeFourCC('H', 'A', 'S', '
 // `shape` is what CollisionShapeCache::LoadBlob takes.
 [[nodiscard]] bool DecodeCollisionFile(std::span<const std::byte> bytes, std::vector<std::byte>& shape,
                                        std::string* error);
+
+// The physics library's version a whole .scol, or its first kCollisionBackendBytes,
+// says wrote it. Zero when they are not of one.
+inline constexpr std::size_t kCollisionBackendBytes =
+    sizeof(BinaryHeader) + sizeof(ChunkHeader) + sizeof(std::uint32_t);
+[[nodiscard]] std::uint32_t CollisionBackendIn(std::span<const std::byte> bytes);
