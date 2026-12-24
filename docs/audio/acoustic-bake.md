@@ -81,10 +81,21 @@ The Full and No Lighting profiles bake them and Lighting Only keeps what was the
 this step existed keeps what was there too, until the step is added to it.
 
 - **What it reads** is the solid geometry the collision and navigation steps read, its materials'
-  surfaces, and what the neighbouring zones collide with inside the space baked. Entities pass through
-  the cook and are not in it, so a door or anything else that moves is never a wall. Of
-  a flat [SoundBlocker](doors-and-curtains.md) it reads where it is placed. A `StaticMesh` with a collider
-  is an entity too, and is not in it either.
+  surfaces, the placed colliders that never move, and the same of the neighbouring zones inside the space
+  baked. Of a flat [SoundBlocker](doors-and-curtains.md) it reads where it is placed.
+- **A placed collider is a wall** by its shape and its `surface`, whatever mesh it has: a cave of placed meshes
+  is one when they have colliders, and a mesh without a collider lets sound by. None of these is a wall:
+  - a sensor, or a collider whose profile lets shots by, such as a clip that only stops characters;
+  - what may go: what a `RigidBody` that is not static or a character moves, what has attributes such as health,
+    and what hangs on either;
+  - a `SoundBlocker`, which is measured where it stands at the time;
+  - what is under 0.75 m along its longest side. Sound goes round that almost as if it were not there, and it
+    costs the bake as many cells as a wall.
+- **A wall that can be broken** is not baked when it has health, so sound passes it while it stands. Give it a
+  `SoundBlocker` where it shuts an opening ([doors-and-curtains.md](doors-and-curtains.md)): it muffles until the wall
+  is gone. Standing in the open a `SoundBlocker` stops nothing.
+- **A wall that goes in some other way** while the game runs is baked, and still stops sound where it stood. Give it a
+  `SoundBlocker` instead, as above.
 - **The space baked** is the box around the zone's solids and 8 m of air over it. Where there is
   nothing solid there are no acoustics.
 - **It bakes again** when any of that changes, a neighbour's wall within the box included, and
@@ -134,7 +145,16 @@ What the first-person template's levels come to, in a Debug build on one thread:
 | `pool` | 5 | 4 | 20,897 | 5.8 s | 3 ms | 232 KB |
 | `portal_demo` | 5 | 3 | 17,153 | 9.2 s | 16 ms | 304 KB |
 
-Some of those nodes are strips of air under the edge of a floor or outside a wall, where the box around
+What placed colliders add, in a hall 60 m square and 6 m high with metre-wide crates all over its floor. Moving one bakes
+the whole zone again:
+
+| Crates | Cells | Bake, optimised | Bake, Debug |
+| --- | --- | --- | --- |
+| 0 | 71,137 | 0.7 s | 8 s |
+| 100 | 83,345 | 1.3 s | 26 s |
+| 400 | 120,321 | 4.4 s | not timed |
+
+Some of the nodes in the template's levels are strips of air under the edge of a floor or outside a wall, where the box around
 the level is wider than its rooms.
 
 ## What to know before relying on it

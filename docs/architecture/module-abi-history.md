@@ -3980,6 +3980,33 @@ sounds as it did.
 
 ## v216
 
+**Characters hear round and through what is in the way.** The hearing pass asks `AcousticQuery` how far off a stimulus
+seems, and hears it when that is within its radius times the ear's sensitivity. In the open, and where nothing was cooked
+with acoustics, that is what it was. Behind a wall characters hear less than they did, and through a world link more.
+`PerceptionSystem::LastHearingStats` and `HearingStats` replace `LastStimuli` and `LastHeard`. New: `SeemsAsFarAs` in
+`spatial/acoustic/AcousticLoss.h` and `AcousticQuery.h`, `AcousticZones::MetresToLink`, `EarPosition` in
+`perception/HearingSensor.h`, and how far to walk as a last argument of `AcousticWalk::StandAt` and `AcousticQuery::StandAt`.
+No save, wire, scene or cooked format changes.
+
+## v217
+
+**Placed colliders that never move are walls to sound.** They are once a level is cooked again. The bake takes their
+shapes, not their meshes. New: `AppendShapeTriangles` (`physics/CollisionShapeTriangles.h`), which was navigation's own,
+and `AppendSolid` in `assets/cook/StaticCollisionGeometry.h`. No save, wire, scene or cooked format changes.
+
+## v218
+
+**A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
+publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
+load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and
+`ForgetSeedsIf` and gains `Heard`, `ResumeIf` and `DiscardObservationsIf`; `RestoredBodies` gains
+`LocalSpawn`, and a level change is `BodiesRestored` only once the restored body being spawned has landed, also when the
+participant had none before. `LevelChange` gains `UnderWay`, `AsyncZoneLoader` gains `IsLoadingAny` and `LoadedLevel`
+gains `SettleMissingOccupants`. The saved `occupied` list keeps its layout and version, and now also names a sensor
+whose occupant will not be back, with an occupant id of 0. No other save, wire, scene or cooked format changes.
+
+## v219
+
 **A character looks, aims, faces and crosses a doorway along its own up.** A link still leaves which way that is as it
 was. `LookOrientation`'s yaw and pitch are measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a
 system that turns either into a direction of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,

@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <perception/HearingSensor.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 
@@ -31,23 +32,37 @@ float InDecibels(float gain)
     return 20.0f * std::log10(gain);
 }
 
+const char* NameOf(const MarkedPlace& place)
+{
+    return place.Ear != nullptr ? "character" : "sound";
+}
+
 bool IsInside(const AcousticZones& zones, const Vec3d& position)
 {
     return std::ranges::any_of(zones.All(), [&](const auto& zone)
                                { return zone.second.Zone.Cells.Lattice.Zone.Contains(position); });
 }
 
+std::string WhatACharacterHears(std::span<const AcousticArrival> arrivals, const HearingSensor& ear)
+{
+    if (ear.Sensitivity <= 0.0f)
+        return "This character hears nothing: its sensitivity is 0";
+    return std::format("This character hears a sound made at the listener if it carries {:.1f} m or more",
+                       SeemsAsFarAs(arrivals) / ear.Sensitivity);
+}
+
 class HearingWriter
 {
 public:
-    HearingWriter(const AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces,
+    HearingWriter(const AcousticQuery& query, const MarkedPlace& place, const GameplayTagRegistry& surfaces,
                   const AcousticMaterials& materials)
         : Query(query)
         , Here(query.Walked().Position())
-        , Sound(sound)
+        , Sound(place.Position)
+        , SoundName(NameOf(place))
         , Surfaces(surfaces)
         , Materials(materials)
-        , EdgeDecibels(query.Walked().WalkedZones().Volumes.DecibelsBetween(Here, sound))
+        , EdgeDecibels(query.Walked().WalkedZones().Volumes.DecibelsBetween(Here, Sound))
     {
     }
 
@@ -137,7 +152,7 @@ private:
         std::vector<AcousticPlace> places;
         walk.FindPlaces(Sound, places);
         if (places.empty())
-            return "The sound is inside something solid";
+            return std::format("The {} is inside something solid", SoundName);
         switch (walk.Reached())
         {
         case AcousticWalk::Reach::MostMetres:
@@ -163,24 +178,27 @@ private:
     const AcousticQuery& Query;
     Vec3d Here;
     Vec3d Sound;
+    const char* SoundName;
     const GameplayTagRegistry& Surfaces;
     const AcousticMaterials& Materials;
     float EdgeDecibels;
 };
 } // namespace
 
-HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces,
+HearingMarks MarkHearing(AcousticQuery& query, const MarkedPlace& place, const GameplayTagRegistry& surfaces,
                          const AcousticMaterials& materials)
 {
     const AcousticWalk& walk = query.Walked();
-    for (const auto& [position, name] : { std::pair(walk.Position(), "listener"), std::pair(sound, "sound") })
+    for (const auto& [position, name] : { std::pair(walk.Position(), "listener"), std::pair(place.Position, NameOf(place)) })
         if (!IsInside(walk.WalkedZones(), position))
             return { .Lines = {},
-                     .Labels = { { .World = sound,
+                     .Labels = { { .World = place.Position,
                                    .Color = EditorTheme::ProblemWarning,
                                    .Text = std::format("Cannot say: the {} is outside the open level or zone", name) } } };
-    const std::span<const AcousticArrival> arrivals = query.Ask(sound, materials);
-    HearingWriter writer(query, sound, surfaces, materials);
+    const std::span<const AcousticArrival> arrivals = query.Ask(place.Position, materials);
+    HearingWriter writer(query, place, surfaces, materials);
     writer.Write(arrivals);
+    if (place.Ear != nullptr)
+        writer.Marks.Labels.back().Text += ". " + WhatACharacterHears(arrivals, *place.Ear);
     return std::move(writer.Marks);
 }

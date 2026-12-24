@@ -2104,19 +2104,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
 
-## Sight and hearing through a link
+## Sight through a link
 
-- **What:** sight is a range and cone check and one straight ray; a character's
-  hearing is straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it. The player does
-  hear through one: `AcousticQuery` follows links, and hearing gets it by asking that query
-  (`docs/plans/audio.md`, stage 19).
+- **What:** sight is a range and cone check and one straight ray, so an observer standing in front of an
+  aperture is unaware of a target seen through it. Hearing follows links.
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
-- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
-  `engine/src/perception/HearingScan.cpp`; plan
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`); plan
   `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
-- **Trigger:** the first authored encounter that needs an agent to perceive
+- **Trigger:** the first authored encounter that needs an agent to see
   through a link. Then test the target's image carried through the mapping
   (`ApertureMapping` from the observer's side) for links near the observer
   only, its line checked with `RaycastThroughLinks`, and record the observation
@@ -3470,14 +3466,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
 - **Consumer:** mods that add a world.
 
-## Placed meshes as walls to sound
+## The acoustic bake on more than one thread
 
-- **What:** the acoustic bake reads the brushes a level collides with. A placed
-  mesh with a collider is an entity, so sound passes it as if it were air.
-- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
-  `CollectStaticCollisionGeometry`.
-- **Trigger:** a level whose walls or floors are placed meshes. The bake then
-  takes the colliders of those that never move, as navigation will need to.
+- **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
+  one, but no step of the document cook has any to give.
+- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
+  workers. A hall with 400 placed crates takes 4.4 s.
+- **Consumer:** every bake step of the document cook.
 
 ## Acoustics of a world's own scene
 
@@ -3567,11 +3563,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
   that opens where a listener cannot hear it still has that listener's walk made again.
 - **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
-- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
-  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
-- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
-  is decided how they share them.
-- **Consumer:** hearing.
+- **Fix:** walk again only for a rectangle within reach of the walk. Two walks are kept: the
+  player's, about 0.02 ms in nine furnished rooms and 3 ms at the most, and that of the last sound
+  characters heard. Characters keep none of their own.
+- **Trigger:** more than one walk kept for the length of a room or longer, or a level whose doors
+  are measured to have the player's made again on most frames.
+- **Consumer:** several players' ears on one machine.
 
 ## Doors in Kyusu's Listen From Here
 
@@ -3643,22 +3640,21 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
 - **Consumer:** Loss Function's open areas with halls beside them.
 
-## Crossings no sensor sees
+## Conditions on an occupant that is gone
 
-- **What:** a response that counts up on Enter and down on Exit ends one high in three
-  cases. An occupant leaves on the last tick before the sensor's zone sleeps or unloads. It
-  leaves while that zone sleeps. Or its own zone unloads and returns while the sensor's
-  stays, and it enters again.
-- **Where:** `SensorOverlaps::SuspendIf` and `SensorOverlapSystem` drop the first two
-  without an Exit, as a load does for a body that arrives away from its plate. The third
-  pair dies with its occupant's entity; `RecordOccupancy`
-  (`engine/src/zone/ZoneStateMemory.cpp`) drops a seed awaiting an occupant that is not there.
-- **Undecided:** whether something that was seen inside and is found gone publishes Exit,
-  also after a load, and how long a sensor waits for an occupant whose zone is unloaded.
-  Both change what a level hears, so the owner decides.
-- **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
-  another zone.
-- **Consumer:** counting plates and doors that a body holds open.
+- **What:** a `sensor.exit` binding with a condition about its activator does nothing when
+  the activator was destroyed, unloaded or not brought back by a load, since a dead entity
+  has no tags. A plate that counts only characters up on Enter does not count a destroyed
+  one down, and goes up by one each time such an occupant's own zone unloads and returns
+  while the plate's stays. A cooldown by instigator treats all that came back as nobody as
+  one instigator, so of several such exits in its time only one runs.
+- **Where:** `ResponsesSystem::Observe`, `RunQueue` and `Cooling`
+  (`engine/src/logic/ResponsesSystem.cpp`); the Exit itself is published by `SensorOverlaps`.
+- **Undecided:** whether an Exit answers with the conditions its Enter met, which has to be
+  remembered per binding and saved, or a sensor filters what it senses at all.
+- **Trigger:** a level that counts or holds something open by who is inside, where they
+  can be destroyed inside or come from another zone.
+- **Consumer:** plates and doors that answer to the player or to one kind of enemy.
 
 ## A decal or cut-out material from a second content root
 

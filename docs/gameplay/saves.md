@@ -918,7 +918,7 @@ stays parsed while it is away, since that state is not in the blob. The known li
 | `changed` | count, then each id and its patch as JSON text, members in key order |
 | `held` | count, then each record's id and its components as JSON text |
 | `gained` | count, then each member as a length, a form name and a payload: `whole` and `from_source` members by id, after any member of a form this build does not make |
-| `occupied` | count, then each sensor's id and its occupant's id, sorted; a pair is forgotten with its sensor |
+| `occupied` | count, then each sensor's id and its occupant's id, sorted; an occupant that will not be back is 0; a pair is forgotten with its sensor |
 
 A list whose name this build does not know is kept as bytes and written back.
 A known list at a newer version than this build reads makes the file one a
