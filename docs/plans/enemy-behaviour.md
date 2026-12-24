@@ -322,15 +322,21 @@ Each enemy names in its exits what its gates only implied.
 - A limit is copied from the table. Two were first worked out from the scores, and both were wrong:
   leaving the hunt at 4 s made it slower to strike, and leaving the siege at 10 s left it standing at
   a ledge. The table said 6 s and 20 s.
-- Side by side over 25 starts in each of seven arenas it fights as it did. Four differences:
+- Side by side over 25 starts in each of seven arenas it fights as it did. Three differences:
   - It no longer breaks off to search between 4 and 6 s without contact, so a watched one strikes
     about 0.8 s sooner.
   - It begins a siege only within 3 s of contact, and keeps it up to 20 s. The old one could begin at
     any time up to 20 s, and could leave for a search from 4 s.
-  - A state with one tactic stands idle when that cannot run. A siege with nowhere to wait therefore
-    goes to `search` at 4 s, and still strikes a player within reach.
-  - The crowd arena's player never moves, and the crowd shoves it off a platform to where no route
-    reaches more often: in 12 of 50 fights, against 2 of 50. Why is not known. They then besiege it.
+  - In a siege it strikes a player within reach. The old one waiting there held back.
+- Two conditions were lost at first, both for one beside the player while others hold both striking
+  places. In the old table it could not bait 16 s after its last attack, and it searched 4 s after
+  contact when nothing else was possible. The state for the first, `charge`, had nothing it could do,
+  and an exit to such a state is refused. So it went off to bait, or stood still, and the crowd
+  pushed the player off a platform in 15 fights of 25, against 1. `bait` now needs the recent attack
+  itself, and every state but `search` has an exit for when nothing is possible. Over 50 more fights
+  neither version pushed the player off.
+- For the next enemy: give each state that exit from the start, and look first for the tick at which
+  the old and new traces of one start part. That found both.
 - The `mixed` arena passed though nobody in it ever noticed the player. The player now drops among
   them, and must be noticed by all four and hurt. In that minute some Praying Men die by the
   enemies' own attacks: a Soldier's round hurts whoever is in its way, and no tactic asks who that is.
