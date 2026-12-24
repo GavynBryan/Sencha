@@ -9,8 +9,7 @@ A second reviewer read it against the code, then its author did; what changed is
 
 **A player sees**
 
-1. A killed enemy goes limp from the pose it was in, carrying the speed it had and the shove of
-   the shot that killed it. It slides down stairs, hangs over ledges and pushes loose props.
+1. A killed enemy goes limp from the pose it was in, carrying the speed it had. It slides down stairs, hangs over ledges and pushes loose props.
 2. Characters walk through bodies on the floor. Shots still hit them.
 3. A body that reaches a portal goes through it whole.
 4. A shot strikes what is drawn. The Praying Man's head is where his head is, mid-lunge included.
@@ -161,7 +160,7 @@ This changes play: **a shot between his legs misses.** Today it hits his capsule
 play only where there is a window are added last, to a copy for drawing, so hits do not depend on
 them. 256 characters pose in 1.84 ms on one thread and 0.42 ms on seven (measured earlier).
 
-**Going limp.** `ragdoll.leave {target, seconds?, push?, at?}` queues a request. It is met just before
+**Going limp.** `ragdoll.leave {target, seconds?}` queues a request. It is met just before
 the tick's destroyed entities go: an entity is made with the target's place and mesh, a copy of its
 pose, and a `Ragdoll`. Each part starts where it is, at the speed its last two poses give it. After
 each physics step the bodies' places are written to the pose slot, so drawing and shadows need no
@@ -173,12 +172,6 @@ change. The entity follows the main part's position.
   is tested, not overlap: levels are shells, so a limb wholly behind a wall overlaps nothing. A part
   across a wall ignores it and is drawn back until the line is clear. A foot that only touches the
   floor keeps the floor.
-- `push` and `at` come from the blow. An effect knows its point and direction (`EffectSource`), but
-  `AttributeCrossed`, which is how a game hears of a death, passes on only who did it. It will carry
-  the whole source.
-- Shots at a body already down nudge it, through one verb, `physics.push`. Nothing in the engine pushes
-  a body today, so it is the first caller of `PhysicsWorld::ApplyImpulseAt`. Whether shots also push
-  props is the game's choice.
 - Before the bodies are made, their weights and inertia go through Jolt's steadying function
   (`RagdollSettings::Stabilize`), behind one call on `PhysicsWorld`. Bodies and joints stay ours.
 - Water lifts one body per entity, and only an entity with a `RigidBody`. A ragdoll has many bodies and
@@ -280,7 +273,7 @@ say they went without it.
 | B5. The Body view | Parts and joints, edited on the model | B4's hand-written file gives way to one made in the view |
 | B6. Joints that grip | Hanging props stop swinging; ball joints can be wider one way | The circular-only cone, which the backend never needed |
 | B7. Portals and water follow bodies, in groups | Nothing: a change of structure, proven on props and vehicles | One body per entity, assumed by portals, relocation and water |
-| B8. Going limp | Dead enemies fall, and move when shot. Go limp in the Body view | "A character's collision profile at a link's exit". A death that forgets where the blow landed |
+| B8. Going limp | Dead enemies fall. Go limp in the Body view | "A character's collision profile at a link's exit" |
 | B9. Bodies through portals | A body falls through a floor portal whole | The refusal B8 leaves at portals |
 | B10. Limbs | Feet on stairs, a head that watches you | None old. It lands on the split B2 made and adds no second solver, ray or range |
 | B11. Planted feet stay put | No skating. Footsteps sound when a foot lands | Footfalls guessed from distance for characters that have feet |
@@ -317,13 +310,15 @@ Loss Function changes with B4 (his anatomy), B8 (every enemy with an anatomy lea
 
 New asset type. The rig gains one optional field. The two joint descriptions gain fields whose
 defaults behave as now, and saved joints load unchanged. Query results and joint descriptions are in
-the SDK, so B3, B6, B8 and B10 at least move the ABI number. `attribute.crossed` gains
-fields and keeps those it has. No existing cooked format changes.
+the SDK, so B3, B6, B8 and B10 at least move the ABI number. No existing cooked format changes.
 
 ## Left out
 
 Each gets an entry in `docs/deferred.md` with the ticket that makes it possible.
 
+- **Shots pushing anything.** What a projectile does to physics is out of scope, by the owner's decision
+  of 2026-12-23. A body falls with the motion it had, the killing shot adds none, and shots at a body on
+  the floor hit it without moving it.
 - **Knocked down and getting up.** The parts allow it, but it needs a get-up clip, and none exists.
 - **Bodies on other players' machines.** Each machine would drop its own, and they would differ.
 - **Limp but trying to stand**, driven by motors at each joint.
@@ -361,14 +356,11 @@ The second reviewer:
 
 The author, reading it again:
 
-- The shove of the killing shot had no way to arrive. The event that reports a death drops the point and
-  direction of the blow.
 - Bodies would have sunk through water as if it were air.
 - `PosedWorldBounds` was to cull every mesh. It is far too big, and would have drawn characters that are
   out of view.
 - "How heavy" for each part would have done almost nothing once Jolt steadied the weights. It is gone,
   and so is a stored list of mirrored parts, which can be worked out.
 - Sleeping bodies cost no solving but would still have spent a quarter of the pose budget.
-- "Shots still hit them" was promised, and nothing pushes a body.
 - The profile bodies use was called data and never written down.
 - Climbing a stair would have thrown the hips up 0.35 m in a tick.
