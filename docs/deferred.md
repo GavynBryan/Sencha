@@ -570,22 +570,30 @@ do the work and delete the entry.
   running it. An actor's own holds die with it, so CTX Charge and every Stage 10
   ability are covered; the first ability that poses another entity is not.
 
-## Dilated characters meeting characters, and bodies striking them
+## Bodies that go on pushing a dilated character
+
+- **What:** the backend compares a body's velocity, which is in the world's time, with
+  the character's, which is in its own. A blow is settled in the world's time
+  (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
+  moves it at 5 m/s of its own time: 10 m/s at twice the speed.
+- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
+  one too slowly. Standing on what moves is right: locomotion scales that itself.
+- **Trigger:** the first content that hastens a character near loose bodies. The listener
+  every character already may have can give the backend each body's velocity in the
+  character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
+  turned back.
+
+## Dilated characters meeting characters
 
 - **What:** the AbilityKit plan's actor-time interactions include two characters at
-  different scales colliding and an undilated body striking a dilated character
-  (`CharactersAtDifferentScalesCollideConsistently`,
-  `BodyStrikingADilatedCharacterUsesSimulationRate`). Neither happens at any scale
-  today: the character mover sets up no character-versus-character collision, and
-  a character's inner body is on `CharacterBody`, a layer queries strike and that
-  pairs with nothing, so characters pass through each other and rigid bodies pass
-  through characters.
+  different scales colliding (`CharactersAtDifferentScalesCollideConsistently`). It does
+  not happen at any scale today: the character mover sets up no
+  character-versus-character collision, so characters pass through each other.
 - **Where:** `engine/src/physics/CharacterMover.cpp` (`CharacterMover::Move`, the
   `CharacterVirtual` settings) and `test/runtime/ActorTimeInteractionTests.cpp`.
-- **Trigger:** a character's body taking part in contacts (pairing
-  `CharacterBody` with `Moving`) or character-versus-character collision; the two
-  tests are written with that change, against dilated characters as well as
-  undilated ones.
+- **Trigger:** character-versus-character collision (physics overhaul, step 4b); the
+  test is written with that change, against dilated characters as well as undilated ones.
 
 ## Ending an ability on an authored event
 

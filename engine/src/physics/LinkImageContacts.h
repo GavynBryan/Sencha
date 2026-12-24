@@ -7,7 +7,6 @@
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 
-struct BodyInOpening;
 struct PhysicsWorldImpl;
 
 class LinkImageContacts final : public JPH::CharacterContactListener
@@ -33,7 +32,6 @@ private:
     // `normal` points into the body.
     void Push(const JPH::CharacterVirtual& character, const JPH::BodyID& body, JPH::RVec3Arg point,
               JPH::Vec3Arg normal);
-    void ApplyThroughLink(const BodyInOpening& source, JPH::Vec3Arg impulse, JPH::RVec3Arg point);
 
     PhysicsWorldImpl& World;
     float StepSeconds = 0.0f; // none between moves

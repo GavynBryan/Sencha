@@ -4185,3 +4185,13 @@ A relayed verb no longer waits for an entity no other machine will ever be told 
 `NetEncodeCosmeticVerb` takes the `VerbDefinition` rather than its name, and `IsReplicated` in `ReplicationSnapshot.h` is the
 one rule for it. `SENCHA_OMIT_UNREPLICATED` (`DataReferenceConstraints::OmitUnreplicated`) marks an argument that is
 left out for such an entity; a verb that names one in any other argument is not sent. `IsFinite` takes a `Vec2d`. No save, wire, scene or cooked format changes.
+
+## v235
+
+**A body that moves into a character strikes it by mass.** The two exchange momentum, where the character was carried
+along at the body's speed before. `CharacterController` gains `Mass` and `PushStrength` (`mass`, `push_strength`), and
+`CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`. `CharacterMoverPool::Step` takes a
+`CharacterTime`, which holds the seconds it took before and that scale. `PhysicsWorld` gains `CharacterBlows`, a list of
+`CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
+values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
+are cooked again. No save, scene or wire format changes.

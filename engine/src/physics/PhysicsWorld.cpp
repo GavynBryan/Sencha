@@ -196,6 +196,8 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
 {
     if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
         TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
+    Impl->CharacterBlows.clear();
+    Impl->LastStepSeconds = dt;
     DriveConstraints(dt);
     Impl->LinkContacts.BeforeStep(dt, collisionSteps);
     Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));
@@ -732,6 +734,11 @@ bool PhysicsWorld::ReportsContacts(PhysicsBodyId id) const
 std::span<const ContactEvent> PhysicsWorld::ContactEvents() const
 {
     return Impl->Contacts.Events();
+}
+
+std::span<const CharacterBlow> PhysicsWorld::CharacterBlows() const
+{
+    return Impl->CharacterBlows;
 }
 
 void PhysicsWorld::SetContactPredicate(ContactPredicate predicate)

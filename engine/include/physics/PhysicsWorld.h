@@ -202,6 +202,9 @@ public:
     // What the last step found, one event per pair of bodies of which either
     // reports, in entity order. Valid until the next step.
     [[nodiscard]] std::span<const ContactEvent> ContactEvents() const;
+    // What bodies did to the characters that moved since the last step, in the order they moved. Valid until the next
+    // step or move. A character that moves again to replay a tick may be struck again.
+    [[nodiscard]] std::span<const CharacterBlow> CharacterBlows() const;
     // One per world: setting another replaces it, and an empty one accepts every
     // contact. Contacts already accepted stand until their bodies move or wake.
     void SetContactPredicate(ContactPredicate predicate);

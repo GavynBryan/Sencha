@@ -121,7 +121,7 @@ protected:
                 request.Velocity += ground.SurfaceVelocity;
             // One on its own clock moves by itself, before anything else.
             if (Reader().HasComponent<ActorTimeDilated>(character))
-                (void)Step.GetCharacterMovers().Step(Entities(), character, request, kDt * kSlowed);
+                (void)Step.GetCharacterMovers().Step(Entities(), character, request, { kDt * kSlowed, kSlowed });
         }
         Carry.Physics(context);
     }
