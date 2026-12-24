@@ -2,6 +2,7 @@
 // knob means the value the knob stands for, from any view that shows one.
 
 #include "handles/HandleShapes.h"
+#include "viewport/EditorViewport.h"
 #include "viewport/OrbitCamera.h"
 #include "viewport/PixelProjection.h"
 
@@ -89,20 +90,27 @@ TEST(HandleShapes, ThePointerOnAKnobMeansTheValueItStandsFor)
     }
 }
 
-TEST(HandleShapes, AConeSeenFromItsOpenEndComesBackFromFlat)
+TEST(HandleShapes, AConeLookedDownIntoComesBackFromFlatTheWayItWent)
 {
-    const PixelProjection above = Looking(0.0f, kQuarterTurn);
-    AngleFan lean{ .Apex = kAt, .Axis = -above.Forward(), .Across = std::nullopt, .EdgeLength = 1.0f, .Value = 60.0f,
-                   .Largest = 180.0f };
-    const auto dragTo = [&](float fromApex) {
-        const Vec3d out = (*lean.Knob(above) - kAt).Normalized();
-        const Vec3d flat = (out - lean.Axis * out.Dot(lean.Axis)).Normalized();
-        lean.Value = *lean.ValueAt(above, above.WorldToPixel(kAt + flat * fromApex)->Pixel);
-    };
-    dragTo(1.5f);
-    ASSERT_NEAR(lean.Value, 90.0f, 12.0f) << "past the rim is as flat as it goes";
-    dragTo(0.5f);
-    EXPECT_LT(lean.Value, 45.0f);
+    EditorViewport top;
+    top.ApplyOrientation(ViewportOrientation::Top);
+    top.RegionMin = Vec2d(0.0f, 0.0f);
+    top.RegionMax = Vec2d(800.0f, 600.0f);
+    const PixelProjection view = top.Projection();
+    for (int place = 0; place < 40; ++place)
+    {
+        SCOPED_TRACE(place);
+        const Vec3d apex(0.137f * static_cast<float>(place), 0.71f, -0.093f * static_cast<float>(place));
+        AngleFan lean{ .Apex = apex, .Axis = Vec3d::Up(), .Across = std::nullopt, .EdgeLength = 1.0f, .Value = 60.0f,
+                       .Largest = 180.0f };
+        const auto dragTo = [&](float fromApex) {
+            lean.Value = *lean.ValueAt(view, view.WorldToPixel(apex + view.Right() * fromApex)->Pixel);
+        };
+        dragTo(1.5f);
+        ASSERT_NEAR(lean.Value, 90.0f, 0.1f) << "past the rim is as flat as it goes";
+        dragTo(0.5f);
+        EXPECT_NEAR(lean.Value, 30.0f, 1.0f);
+    }
 }
 
 TEST(HandleShapes, AConesTwoAnglesInPlanesOfTheirOwnAreSetApart)
