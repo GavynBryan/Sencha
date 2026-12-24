@@ -294,8 +294,9 @@ Each enemy names in its exits what its gates only implied.
   at a target in view; now it fires once it decides to fight, at most a quarter of a second later.
 - The near and wide search places become one file with 4.6, when no table names them any more.
 - What a table's gates asked is now either the state, an exit, or what a tactic needs. A gate left
-  out does not fail to load, and three were: recorded fights showed one, a review two. Each enemy's
-  test now lists what each of its tactics needs; list every gate and where it went before moving one.
+  out does not fail to load, and three were: recorded fights showed one, a review two. The
+  Soldier's test now lists what each of its tactics needs. For the next enemy, list every gate and
+  where it goes before moving any.
 - A state is left only for one that has something to do. So a Soldier with no search to take yet goes
   on to its firing place for up to 2 s more, where it used to stand still.
 - An exit that cuts a tactic short can undo what the tactic was for. The Soldier first left its
@@ -305,8 +306,11 @@ Each enemy names in its exits what its gates only implied.
 - Over 25 new starts a map, old and new agree: the crowd is lost as rarely, a hidden player is found
   after 13 s, and the squad spreads as wide. One hunt in 30 never found the player, and none of the
   old one's 30: too few to tell apart.
-- What a tactic is held for, and the margin to switch, start again in a new state. So a Soldier stops
-  gathering the moment its squad has gathered, where it used to finish its 2 s.
+- What a tactic is held for, and the margin to switch, start again in a new state. So a Soldier backing
+  away as it sees the player turns to fire at once, where it used to finish its 1.5 s.
+- Found, and older than this: a Soldier waits 4 s for its squad, but the count starts again with each
+  walk to the gathering place, so one in six waits longer, up to half a minute. It is fixed on its
+  own, before 4.5.
 
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
