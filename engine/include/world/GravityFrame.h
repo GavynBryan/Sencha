@@ -13,9 +13,9 @@
 
 class World;
 
-// Which way is down for an entity: docs/physics/rigid-bodies.md, "An entity's own gravity". CharacterMovement
-// brings one, InheritGravityFrame gives one to what a character lets go of, and GiveGravityFrameToTurn to what a link
-// carries. SetGravityFrame makes every value; replication, a correction and loading put back what it made.
+// Which way is down for an entity: docs/physics/rigid-bodies.md, "An entity's own gravity". CharacterMovement brings
+// one. InheritGravityFrame and EnsureGravityFrameForTilt give one to something else whose up is not the World's.
+// SetGravityFrame makes every value; replication, a correction and loading put back what it made.
 struct SENCHA_COMPONENT("sencha.gravity_frame")
        SENCHA_SCHEMA("GravityFrame")
        SENCHA_SCENE_CHUNK("GRVF")
@@ -105,12 +105,13 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // nothing, when the entity carries no frame or `rotation` is none. The body is left as it lies: its caller turns it.
 bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause);
 
-// Lets `entity`, which `maker` has just launched or dropped, fall the way its maker does now, whatever frame it was
-// made with. It is given none to fall as the World does. Changes the archetype.
+// Makes `entity`, which `maker` has just launched or dropped, fall the way its maker does now. A frame it already has
+// is overwritten. One without is given a frame only where its maker's up is not the World's, which changes the archetype.
 void InheritGravityFrame(World& world, EntityId entity, EntityId maker);
-// Gives `entity` a frame that turns nothing if it has none and `worldTurn` would leave its up another than the World's,
-// for SetGravityFrame to turn. Changes the archetype.
-void GiveGravityFrameToTurn(World& world, EntityId entity, const Quatf& worldTurn);
+// For an `entity` about to be turned by `worldTurn`: adds a frame that turns nothing yet, so that SetGravityFrame has
+// one to turn. Does nothing where it has one already, where `worldTurn` leaves the World's up as it was, or in a World
+// without the component. Changes the archetype.
+void EnsureGravityFrameForTilt(World& world, EntityId entity, const Quatf& worldTurn);
 
 // SetGravityFrame, and the body turned with it: it stands along the new up and faces as it did in its own axes. A
 // child stays as its parent places it.

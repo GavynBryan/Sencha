@@ -255,7 +255,7 @@ Given `GravityCarriedBy`, each member's gravity goes through the mapping with it
 what turned it (`LastGravityFrameChange`). A world link that carries gravity gives it (`docs/zone/links.md`,
 "Carrying gravity"). Then:
 
-- a root with no frame is given one that turns nothing (`GiveGravityFrameToTurn`), before any rule runs, where its up
+- a root with no frame is given one that turns nothing (`EnsureGravityFrameForTilt`), before any rule runs, where its up
   will not be the World's past the mapping. So a shot fired from the floor falls the turned way from there on.
   Where the World's up stays, it needs none. A member below the root is given none;
 - the frame of each member that has one becomes `CarriedGravityFrame(frame, Mapping.Rotation)`, through

@@ -108,9 +108,9 @@ none and falls as the World does, whatever its prefab was authored with.
   from a wall is the floor's shot turned with the wall.
 - **Which side it starts on.** A muzzle ahead of its owner can be past an opening before they are, and one behind them
   short of an opening they have come out of. Nothing carries the muzzle through: the shot starts in its owner's room,
-  behind the opening's plane, so its owner's gravity is the right one there. It then meets what is behind the opening,
-  which for a door set flat on a wall is the wall (`docs/deferred.md`, "A muzzle on the other side of an opening from its
-  owner").
+  behind the opening's plane, so its owner's gravity is the right one there. It then meets what is behind the opening:
+  for a door set flat on a solid wall that is the wall, which stops it at the muzzle (`docs/deferred.md`, "A muzzle on
+  the other side of an opening from its owner", which says what a cooked wall does).
 
 A projectile flies on the tick it is launched: the system runs after the ability
 pass, where most launches come from, and before attributes resolve, so what it

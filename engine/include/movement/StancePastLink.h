@@ -11,12 +11,14 @@
 struct StancePastLink
 {
     GravityFrame Gravity{};
-    // In their own axes there, as `Gravity` turns them.
+    // The new yaw and pitch, measured in `Gravity`, and how far the yaw changed.
     TurnedAim Look{};
-    // What turned the look, in the world. The identity where the link carried their gravity, since a look goes with it.
+    // The turn, in world space, that the new yaw and pitch were worked out from. The identity where the link carried
+    // their gravity: yaw and pitch then keep their numbers, and it is `Gravity` that turned.
     Quatf AimRotation = Quatf::Identity();
 };
 
-// `mappingRotation` is the link's from the opening entered, whose front faces `entryNormal`.
+// `gravity` and `look` are theirs before the link. `mappingRotation` turns the space in front of the opening they go
+// into onto the space past the link, and `entryNormal` is the way that opening faces.
 [[nodiscard]] StancePastLink StancePast(LinkGravity linkGravity, const Quatf& mappingRotation, const Vec3d& entryNormal,
                                         const GravityFrame& gravity, const LookOrientation& look);

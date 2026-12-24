@@ -176,10 +176,10 @@ namespace
                           GravityFrameOf(world, entity), LookOf(world, entity));
     }
 
-    // The up it has stays: the body turns about it by the change in the yaw of the look, and moves by where the capsule
-    // stood up.
-    void KeepStanding(RigidRelocation& relocation, const StancePastLink& stance, const Vec3d& centre,
-                      const Vec3d& stoodUp = Vec3d::Zero())
+    // For a character that keeps its up: the body turns about that up by the change in the yaw of the look, and moves by
+    // `stoodUp`, how far the capsule had to move to have room to stand.
+    void MakeRelocationKeepStanding(RigidRelocation& relocation, const StancePastLink& stance, const Vec3d& centre,
+                                    const Vec3d& stoodUp = Vec3d::Zero())
     {
         relocation.PoseMapping =
             PoseMappingAbout(relocation.Mapping, centre, stance.Look.YawChange, UpOf(stance.Gravity));
@@ -223,7 +223,7 @@ namespace
         }
         arrival.Relocation = RelocationThrough(world, link, entered.Side);
         if (!arrival.Relocation.GravityCarriedBy)
-            KeepStanding(arrival.Relocation, stance, sweep.Centre, stoodUp);
+            MakeRelocationKeepStanding(arrival.Relocation, stance, sweep.Centre, stoodUp);
         arrival.RiseOutOfFloor = ApertureFacesUp(exit, sweep.Up) ? link.ExitRise : 0.0f;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
@@ -497,11 +497,12 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
     if (admitted.Refusal != CrossingRefusal::None)
         return false;
 
-    // Whoever is carried by what they ride keeps their up, whatever the link's Gravity says: the ride falls to the
-    // World's floor past any link.
     const Transform3f& mapping = MappingFrom(*entered.Link, entered.Side);
     RigidRelocation relocation{ .Mapping = mapping };
-    KeepStanding(relocation, StancePastEnd(reader, character, entered, LinkGravity::Preserved), placed->Value.Position);
+    // What they ride falls to the World's floor past any link, so they keep their up even where the link carries gravity.
+    constexpr LinkGravity gravityOfARider = LinkGravity::Preserved;
+    MakeRelocationKeepStanding(relocation, StancePastEnd(reader, character, entered, gravityOfARider),
+                               placed->Value.Position);
     const LinkArrival arrival{
         .Relocation = relocation,
         .Zone = ExitZone(*entered.Link, entered.Side),

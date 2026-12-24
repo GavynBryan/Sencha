@@ -4253,9 +4253,9 @@ did. No save, wire, scene or cooked format changes. The render capture's schema 
 
 **What a link does to who goes through it is asked in one place.** `StancePast` (`movement/StancePastLink.h`) says which way is
 down for somebody past a link and where they look, and `RelocationThrough` (`zone/CrossingAdmission.h`) what the link does to
-whatever goes through it turning whole. The rule of a link that tilts who arrives is `LinkRule::ArrivesTilted`, with the others.
+whatever goes through it, its gravity included. The rule of a link that tilts who arrives is `LinkRule::ArrivesTilted`, with the others.
 
 **A shot falls the way whoever fired it falls.** A `GravityFrame` is no longer only on characters: `InheritGravityFrame` gives a
-copy to what something launches and `GiveGravityFrameToTurn` one to what a relocation takes the gravity of, both only where up
+copy to what something launches and `EnsureGravityFrameForTilt` one to what a relocation takes the gravity of, both only where up
 is not the World's. A relocation given `GravityCarriedBy` may therefore add a component to its root. No save, wire, scene or
 cooked format changes: `GravityFrame` was already saved and sent, for any entity that has one.

@@ -222,18 +222,22 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
 
 void InheritGravityFrame(World& world, EntityId entity, EntityId maker)
 {
-    const GravityFrame makers = GravityFrameOf(world, maker);
-    if (std::as_const(world).TryGetIfRegistered<GravityFrame>(entity) != nullptr)
-        *world.TryGet<GravityFrame>(entity) = makers;
-    else if (!FallsAsTheWorldDoes(makers))
-        world.AddComponent<GravityFrame>(entity, makers);
+    const GravityFrame frameOfMaker = GravityFrameOf(world, maker);
+    GravityFrame* ownFrame = world.IsRegistered<GravityFrame>() ? world.TryGet<GravityFrame>(entity) : nullptr;
+    // One from its prefab would pull it that way instead, so it is overwritten even for a maker who falls as the World
+    // does. With none it falls so already.
+    if (ownFrame != nullptr)
+        *ownFrame = frameOfMaker;
+    else if (!FallsAsTheWorldDoes(frameOfMaker))
+        world.AddComponent<GravityFrame>(entity, frameOfMaker);
 }
 
-void GiveGravityFrameToTurn(World& world, EntityId entity, const Quatf& worldTurn)
+void EnsureGravityFrameForTilt(World& world, EntityId entity, const Quatf& worldTurn)
 {
     if (!world.IsRegistered<GravityFrame>() || world.HasComponent<GravityFrame>(entity))
         return;
-    if (!FallsAsTheWorldDoes(CarriedGravityFrame(GravityFrame{}, worldTurn)))
+    const bool tilts = !FallsAsTheWorldDoes(CarriedGravityFrame(GravityFrame{}, worldTurn));
+    if (tilts)
         world.AddComponent<GravityFrame>(entity, GravityFrame{});
 }
 

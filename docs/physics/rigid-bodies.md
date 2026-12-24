@@ -113,7 +113,7 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
   a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
 - **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), and what a
-  link that carries gravity turns is given one to turn (`GiveGravityFrameToTurn`). Neither gives one to something that
+  link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
   falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
 - **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
   `FrameToWorld` takes a direction or a rotation out of them and `WorldToFrame` puts one in. `TurnInFrame` says how
