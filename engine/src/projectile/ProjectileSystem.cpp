@@ -30,6 +30,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <strike/StrikeArea.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <world/SimulationAuthority.h>
@@ -58,9 +59,6 @@ namespace
 // How far past a contact a projectile that passes through resumes, so the next
 // sweep does not begin inside what it just struck.
 constexpr float kPassThroughStep = 0.001f;
-// How far off a surface a splash looks for sight, so the surface itself does not
-// block it.
-constexpr float kSightLift = 0.02f;
 // Seconds of lifetime too few to fly.
 constexpr float kSpentLifetime = 1.0e-5f;
 // Ignored entities one tick's path may pass; a path crossing more flies on.
@@ -704,34 +702,18 @@ void ProjectileSystem::Splash(ProjectileMotion& motion, const ResolvedProjectile
     if (radius <= 0.0f || Host.Physics == nullptr)
         return;
     World& world = *Entities;
-    std::array<EntityId, 1> self{ instigator };
-    const PhysicsQueryFilter filter{ .IncludeTriggers = false,
-                                     .IgnoreEntities = { self.data(), instigator.IsValid() ? 1u : 0u },
-                                     .IncludeCharacters = definition.Definition.HitsCharacters,
-                                     .Collision = kShotQuery };
-    const PhysicsQueries queries(*Host.Physics);
-    Overlaps.clear();
-    queries.OverlapShape(CollisionShape::MakeSphere(radius), point, Quatf::Identity(), Overlaps, filter);
-
+    FindStruckInArea(*Host.Physics, world,
+                     StrikeArea{ .Point = point,
+                                 .Normal = normal,
+                                 .Radius = radius,
+                                 .Instigator = instigator,
+                                 .NeedsSight = definition.Definition.SplashNeedsSight,
+                                 .HitsCharacters = definition.Definition.HitsCharacters },
+                     Overlaps);
     for (const EntityId target : Overlaps)
     {
-        if (!world.IsAlive(target) || Struck(motion, target) || motion.HitCount >= kProjectileMaxHits)
+        if (Struck(motion, target) || motion.HitCount >= kProjectileMaxHits)
             continue;
-        const WorldTransform* pose = std::as_const(world).TryGet<WorldTransform>(target);
-        if (pose == nullptr)
-            continue;
-        if (definition.Definition.SplashNeedsSight)
-        {
-            const Vec3d from = point + normal * kSightLift;
-            const Vec3d delta = pose->Value.Position - from;
-            const float length = delta.Magnitude();
-            if (length > 1.0e-3f)
-            {
-                const RaycastHit hit = queries.Raycast(from, delta / length, length, filter);
-                if (hit.Hit && hit.Entity != target)
-                    continue;
-            }
-        }
         motion.Hits[motion.HitCount++] = target;
         // From the blast's centre, so a splash pushes outward.
         ApplyEffects(motion.Magnitude, definition, target, definition.SplashEffect, now,
