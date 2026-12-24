@@ -12,9 +12,7 @@
 #include <numbers>
 #include <vector>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AnimationRootExtraction.h>
-#endif
 
 namespace
 {
@@ -135,8 +133,6 @@ TEST(AnimRootMotion, AMalformedRootCurveIsRefused)
     EXPECT_NE(error.find("root curve"), std::string::npos) << error;
 }
 
-#ifdef SENCHA_ENABLE_COOK
-
 // The root's travel and turn leave the pose for the curve; its height and
 // what it does not turn stay.
 TEST(AnimRootMotionExtraction, TravelAndTurnMoveFromThePoseToTheCurve)
@@ -193,5 +189,3 @@ TEST(AnimRootMotionExtraction, TwoRootsCannotSayWhichCarriesTheCharacter)
     EXPECT_FALSE(ExtractAnimationRootMotion(clip, skeleton, &error));
     EXPECT_NE(error.find("2 root joints"), std::string::npos) << error;
 }
-
-#endif

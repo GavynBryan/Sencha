@@ -4306,3 +4306,15 @@ are as they were; `counter.changed` states the range its value always had.
 A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
 templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or
 cooked format changes.
+
+## v244
+
+**The cook left the engine library.** What was under `assets/cook/` and `assets/hotreload/`, with
+`zone/WorldTopologyCook.h` and `zone/WorldLinkValidation.h`, is in `sencha_cook` (`sencha::cook`), under the same include
+paths. A tool that includes one links that library; `sencha::testing` brings it to a game's tests. `SENCHA_ENABLE_COOK` is
+no longer defined for anything, and an engine built without the cook has the ABI of one built with it.
+
+`RuntimeContent::SourceReload` is gone: a host that wants edited sources reloaded registers `SourceReloadSystem`, and
+`Application::Run` takes a function that is given the engine before the game sees it. `CookConvexHullTriangles` is
+`ConvexHullTriangles`, in `physics/CollisionShapeBuild.h` beside `BuildTriangleMeshBlob`, and
+`navigation/tooling/NavMeshSnapshot.h` is `navigation/NavMeshSnapshot.h`. No save, wire, scene or cooked format changes.

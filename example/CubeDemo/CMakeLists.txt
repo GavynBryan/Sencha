@@ -5,7 +5,7 @@ add_executable(CubeDemo
     CubeDemoSystems.cpp
     FreeCamera.cpp
 )
-target_link_libraries(CubeDemo PRIVATE engine)
+target_link_libraries(CubeDemo PRIVATE sencha::cook)
 sencha_warnings(CubeDemo)
 sencha_utf8_code_page(CubeDemo)
 

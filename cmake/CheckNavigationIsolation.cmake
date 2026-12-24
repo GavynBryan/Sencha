@@ -24,6 +24,8 @@ set(VIOLATIONS "")
 file(GLOB_RECURSE ENGINE_FILES
     "${REPO}/engine/include/*"
     "${REPO}/engine/src/*"
+    "${REPO}/cook/*.h"
+    "${REPO}/cook/*.cpp"
 )
 foreach(file ${ENGINE_FILES})
     set(allowed FALSE)

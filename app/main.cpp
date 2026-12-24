@@ -1,6 +1,10 @@
 #include <app/Application.h>
 #include <app/Game.h>
 #include <app/GameModuleLoader.h>
+#ifdef SENCHA_APP_RELOADS_SOURCES
+#include <app/EngineSchedule.h>
+#include <assets/hotreload/SourceReloadSystem.h>
+#endif
 #include <core/config/EngineConfig.h>
 #include <platform/UserPaths.h>
 
@@ -191,7 +195,13 @@ int main(int argc, char** argv)
         }
     });
 
-    const int result = app.Run(*module.Instance);
+    const int result = app.Run(*module.Instance, [](Engine& engine) {
+#ifdef SENCHA_APP_RELOADS_SOURCES
+        engine.Schedule().Register<SourceReloadSystem>(engine);
+#else
+        (void)engine;
+#endif
+    });
 
     // Teardown after the Game's OnShutdown ran inside Run, while still mapped.
     loader.Unload(module);

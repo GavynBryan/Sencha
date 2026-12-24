@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <assets/cook/LightmapAtlasPack.h>
 
 #include <algorithm>
@@ -71,5 +69,3 @@ TEST(LightmapAtlasPack, IsDeterministicUnderEqualSizeTies)
         EXPECT_EQ(a.Rects[i].Y, b.Rects[i].Y);
     }
 }
-
-#endif // SENCHA_ENABLE_COOK

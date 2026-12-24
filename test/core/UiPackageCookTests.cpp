@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 #include "../support/CookedContent.h"
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/ui/UiPackage.h>
@@ -512,5 +510,3 @@ TEST(UiPackageCook, AStylesheetNeitherRootHasIsStillAnError)
     EXPECT_FALSE(run.Ok);
     EXPECT_EQ(run.Stats.Failed, 1u);
 }
-
-#endif // SENCHA_ENABLE_COOK

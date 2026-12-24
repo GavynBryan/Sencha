@@ -5,33 +5,14 @@
 #include <world/serialization/IComponentSerializer.h>
 #include <world/serialization/SceneSerializer.h>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/MeshCook.h>
-#endif
+#include <core/io/FileBytes.h>
 
 #include <cstddef>
-#include <fstream>
 #include <set>
 #include <vector>
 #include "document/DocumentSerialization.h"
 #include "resources/EditorResources.h"
-
-namespace
-{
-std::vector<std::byte> ReadFileBytes(const std::string& path)
-{
-    std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    if (!stream.is_open())
-        return {};
-    const std::streamoff size = stream.tellg();
-    if (size <= 0)
-        return {};
-    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-    stream.seekg(0, std::ios::beg);
-    stream.read(reinterpret_cast<char*>(bytes.data()), size);
-    return bytes;
-}
-}
 
 ComponentVisualRenderer::ComponentVisualRenderer(ColoredVertexPipeline& lines)
     : Lines(lines)
@@ -46,9 +27,8 @@ const ComponentVisualRenderer::MeshEdges& ComponentVisualRenderer::EdgesFor(std:
 
     MeshEdges edges; // empty on any failure — cached so we don't retry each frame
 
-#ifdef SENCHA_ENABLE_COOK
-    const std::vector<std::byte> bytes = ReadFileBytes((EditorMeshDirectory() / key).string());
-    if (!bytes.empty())
+    std::vector<std::byte> bytes;
+    if (ReadFileBytes(EditorMeshDirectory() / key, bytes))
     {
         ImportedGltfScene scene;
         if (ImportGltfScene(bytes, scene))
@@ -84,7 +64,6 @@ const ComponentVisualRenderer::MeshEdges& ComponentVisualRenderer::EdgesFor(std:
             edges.Edges.assign(unique.begin(), unique.end());
         }
     }
-#endif
 
     return Cache.emplace(key, std::move(edges)).first->second;
 }

@@ -83,6 +83,7 @@ MaterialWorkspace::MaterialWorkspace(Engine& engine,
                                      MaterialLibrary& materials,
                                      DocumentSourceSet& documents,
                                      ProjectFileSteps* files,
+                                     SourceReloadRoots& sources,
                                      PromptQueue& prompts,
                                      ActionCatalog& catalog,
                                      ProblemList& problems,
@@ -93,6 +94,7 @@ MaterialWorkspace::MaterialWorkspace(Engine& engine,
     , Materials(materials)
     , Documents(documents)
     , Files(files)
+    , Sources(sources)
     , Tabs(documents, [this](MaterialEditTab& tab, const MaterialDescription& description) {
         PushToResident(tab, description);
     })
@@ -529,11 +531,10 @@ void MaterialWorkspace::CreateMaterialFromTexture(const std::string& textureVirt
 
 bool MaterialWorkspace::RecookTexture(const TextureSourceLocation& source, std::string* error)
 {
-    SourceReloadRoots* sources = EngineRef.Content().SourceReload();
     // Recook is synchronous; the resident swap commits at the engine's async
     // drain (the bindless slot repoints, so every material sampling the
     // texture follows within a frame).
-    if (sources != nullptr && sources->ReloadSource(source.Root, source.RelPath))
+    if (Sources.ReloadSource(source.Root, source.RelPath))
         return true;
     if (error != nullptr)
         *error = "'" + source.Root + "' is not a watched content root";
