@@ -101,6 +101,19 @@ TEST(SoundPlacement, RoundACornerItIsQuieterDullerAndComesFromTheOpening)
     EXPECT_NEAR(round.LowPassHz, 2030.0f, 40.0f) << "12 dB down at 4000 Hz is an octave below it, and a little more";
 }
 
+TEST(SoundPlacement, OneNearerThanItStandsFadesByHowNearItIs)
+{
+    const Vec3d position(0.0f, 0.0f, -500.0f);
+    const std::array arrivals{ Arriving(AcousticArrivalKind::Through, 500.0f, { .Decibels = 90.0f }, position),
+                               Arriving(AcousticArrivalKind::Around, 4.0f, {}, { 0.0f, 0.0f, 2.0f }) };
+    const SoundObstruction nearer = ObstructionOf(arrivals, Vec3d::Zero(), kFar);
+    EXPECT_FLOAT_EQ(nearer.MetresNearer, 496.0f);
+    const auto gainOf = [&](const Vec3d& at, const SoundObstruction& obstruction)
+    { return PlaceSound(Transform3f::Identity(), at, kFar, obstruction).Gain; };
+    EXPECT_NEAR(gainOf(position, nearer), gainOf({ 0.0f, 0.0f, -4.0f }, {}), 0.01f);
+    EXPECT_FLOAT_EQ(SoundObstruction{}.BlendedWith(nearer, 0.25f).MetresNearer, 124.0f) << "followed like the rest";
+}
+
 TEST(SoundPlacement, BeyondItsFalloffTheLongWayRoundIsNotHeard)
 {
     constexpr DistanceFalloff kNear{ .Inner = 1.0f, .Outer = 12.0f };
@@ -112,4 +125,18 @@ TEST(SoundPlacement, BeyondItsFalloffTheLongWayRoundIsNotHeard)
     EXPECT_EQ(PlaceSound(Transform3f::Identity(), position, kNear, ObstructionOf(arrivals, Vec3d::Zero(), kNear)).Gain,
               0.0f)
         << "and 70 dB down is as good as silent";
+}
+
+TEST(SoundPlacement, TheRoomGoesOnHearingASoundTooFarOffToHearByItself)
+{
+    const auto at = [](float metres, const SoundObstruction& obstruction = {}) {
+        return PlaceSound(Transform3f::Identity(), Vec3d(0, 0, -metres), { .Inner = 1.0f, .Outer = 101.0f }, obstruction);
+    };
+    EXPECT_FLOAT_EQ(at(1.0f).RoomShare, 1.0f);
+    EXPECT_GT(at(51.0f).RoomShare, at(51.0f).Gain);
+    const SoundPlacement faint = at(100.0f);
+    EXPECT_EQ(faint.Gain, 0.0f);
+    EXPECT_GT(faint.RoomShare, 0.005f);
+    EXPECT_EQ(at(101.0f).RoomShare, 0.0f);
+    EXPECT_FLOAT_EQ(at(1.0f, { .GainShare = 0.1f, .HighShare = 0.1f }).RoomShare, 0.1f) << "a wall is in the way of both";
 }

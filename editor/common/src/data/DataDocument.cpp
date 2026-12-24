@@ -398,7 +398,8 @@ void RemintStableKeys(JsonValue& value, const DataFieldSchema& field)
     switch (field.Kind)
     {
     case DataFieldKind::StableKey:
-        value = JsonValue(MintStableKey());
+        if (!field.Reference.KeyDeclaredElsewhere)
+            value = JsonValue(MintStableKey());
         return;
     case DataFieldKind::Record:
         if (!value.IsObject())

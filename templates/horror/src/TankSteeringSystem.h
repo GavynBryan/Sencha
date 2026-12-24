@@ -19,6 +19,7 @@ class SystemOrder;
 // camera cut between angles without the controls flipping under the player.
 struct TankStep
 {
+    // In the character's gravity frame, both.
     Vec3d Wish;   // planar, unit length or shorter
     float Yaw;    // the body's facing after this tick
 };

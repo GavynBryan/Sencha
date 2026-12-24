@@ -359,8 +359,9 @@ An ability is content: an `ability.definition` data asset
   on a hit), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
-- **Parameters.** Up to eight (`kAbilityParameterCapacity`; a ninth is refused at
-  declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
+- **Parameters.** Declared and given as every definition's are
+  (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
+  (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
   out): `[ { "key", "type", "default" } ]` for a number, `"default_text"` for a
   string or tag. Each grant may set them. A `{ "param": key }` value reads the
   grant's, else the default, and must fit the field it feeds as a constant would:
@@ -420,7 +421,13 @@ what it was: a requested grant is written with `"kind": "request"` and its
 `source` as a persistent id, so `ability.revoke` takes it after a restore as
 before and its activations find their source again. A grant an effect holds
 comes back with its effect; an ability a scene names before anything declared
-it keeps its name.
+it keeps its name. A requested grant whose ability nothing defines and no
+mounted content root has any more, because its asset was deleted after the
+save, is dropped as it loads, with one warning naming the grant, the ability
+and the entity; the entity's other grants load as they were. Every content root
+is mounted before a World loads anything, so the asset registry knows by then
+which assets there are, and an ability declared later still has its asset. An
+authored grant is never dropped: the scene is current content.
 
 A lasting effect may hold grants too: an `effect.definition`'s
 `granted_abilities` lists grant entries in the same form (`key`, `ability` as
@@ -507,6 +514,10 @@ runs through the grant of that ability with the highest effective priority (boun
 to an action or not), and of two at that priority the one granted first. Its
 optional `source` takes only a grant that source supplied. `ability.grant` takes
 the same optional `source`.
+
+The starts a pass turned away are in the World's `AbilityRequestRefusals`, each with
+its actor, ability and `AbilityRefusal`, until the next pass begins. An asker that
+runs before the ability pass reads there what became of last tick's requests.
 
 A request of kind `ActivateEntry` starts a grant entry the actor is not
 granted, from a `source`: what a menu's "use" does with an item's ability. The

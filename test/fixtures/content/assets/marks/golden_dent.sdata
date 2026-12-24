@@ -1,0 +1,12 @@
+{
+  "id": "5d8c03e1f7a2496b",
+  "type": "decal.mark",
+  "version": 1,
+  "data": {
+    "material": "asset://materials/decals/dent.smat",
+    "smallest": 0.45,
+    "largest": 0.75,
+    "depth": 0.1,
+    "roll": 180
+  }
+}

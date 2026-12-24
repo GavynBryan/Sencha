@@ -1,7 +1,6 @@
 #include <render/feature/MeshRenderFeature.h>
 
 #include <core/logging/LoggingProvider.h>
-#include <graphics/RenderFrameHealth.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderInstrumentation.h>
 #include <profiling/RenderStats.h>
@@ -27,7 +26,8 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      const SkinnedMeshCache* skinnedMeshes,
                                      std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses,
                                      ProbeVolumeSet* probes,
-                                     const FluidRippleMap* ripples)
+                                     const FluidRippleMap* ripples,
+                                     const DecalMarkBuffers* marks)
     : View(view)
     , Meshes(&meshes)
     , SkinnedMeshes(skinnedMeshes)
@@ -36,17 +36,17 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
     , SkinnedPoses(std::move(skinnedPoses))
     , Probes(probes)
     , Ripples(ripples)
+    , Marks(marks)
 {
 }
 
 bool MeshRenderFeature::Setup(const RenderFeatureServices& services)
 {
     Instrumentation = services.Instrumentation;
-    Health = services.Backend->Health;
-    Log = services.Logging != nullptr ? &services.Logging->GetLogger<MeshRenderFeature>() : nullptr;
     Pass.Setup(*services.Backend, *Bindings);
     Pass.SetSkinnedPoses(SkinnedPoses.get());
     Pass.SetFluidRipples(Ripples);
+    Pass.SetDecalMarks(Marks);
     // The pass degrades to inert when the lighting bindings are unusable,
     // which is a deliberate policy: the frame still presents. That is not a
     // setup failure.
@@ -70,24 +70,6 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
         CountMeshDraws(Instrumentation, Pass.DrawOpaqueThenDecals(*frame.Backend, { &queue, 1 }));
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
-    ReportDroppedDecals();
-}
-
-void MeshRenderFeature::ReportDroppedDecals()
-{
-    if (Health == nullptr)
-        return;
-    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
-        Instrumentation->Stats->DecalsDropped = Health->DecalsDropped;
-    const RepeatedFailureLog::Report report = DroppedDecals.EndPeriod(Health->DecalsDropped);
-    if (Log == nullptr)
-        return;
-    if (report.Started)
-        Log->Warn("Decals left undrawn: {} this frame; counting until none are",
-                  Health->DecalsDropped);
-    if (report.Ended.has_value())
-        Log->Info("Decals are all drawn again after {} frames that left out {} in all", report.Ended->Periods,
-                  report.Ended->Failures);
 }
 
 MeshForwardPass::DrawContext MeshRenderFeature::ContextOf(const RenderViewFrame& view)

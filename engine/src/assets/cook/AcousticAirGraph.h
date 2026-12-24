@@ -2,6 +2,7 @@
 
 #include "AcousticCellDivision.h"
 
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/spatial/TriangleBvh.h>
 
 #include <cstdint>
@@ -19,12 +20,15 @@ struct AirPoint
     float Clearance = 0.0f;  // metres to the nearest surface
 };
 
+inline constexpr std::uint32_t kNoParting = UINT32_MAX;
+
 // Two air points in neighbouring cells with nothing solid between them.
 struct AirJoin
 {
     std::uint32_t A = 0;
     std::uint32_t B = 0;
     float Area = 0.0f;  // square metres of the face their cells share that is air
+    std::uint32_t Parting = kNoParting;  // that stands between them
 };
 
 struct AirNeighbour
@@ -38,7 +42,7 @@ struct AirGraph
     std::vector<AirPoint> Points;             // in order of cell
     std::vector<std::uint32_t> FirstOfCell;   // per cell, and one past the last
     std::vector<AirJoin> Joins;               // A below B, sorted
-    std::vector<AirNeighbour> Neighbours;
+    std::vector<AirNeighbour> Neighbours;     // by the joins no parting stands in
     std::vector<std::uint32_t> FirstNeighbour;  // per point, and one past the last
 
     [[nodiscard]] std::span<const AirNeighbour> NeighboursOf(std::uint32_t point) const
@@ -47,4 +51,5 @@ struct AirGraph
     }
 };
 
-[[nodiscard]] AirGraph BuildAirGraph(const DividedCells& cells, const TriangleBvh& geometry, JobSystem* jobs);
+[[nodiscard]] AirGraph BuildAirGraph(const DividedCells& cells, const TriangleBvh& geometry,
+                                     std::span<const ApertureFrame> partings, JobSystem* jobs);

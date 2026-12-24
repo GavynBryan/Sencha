@@ -11,7 +11,7 @@ namespace
     [[nodiscard]] ArrivalPointPlace PlaceOf(const World& world, EntityId entity)
     {
         const Transform3f place = ComposeWorldTransform(world, entity);
-        ArrivalPointPlace point{ .Entity = entity };
+        ArrivalPointPlace point{ .Entity = entity, .Frame = GravityFrameOf(world, entity) };
         point.Place.Position = place.Position;
         point.Place.Rotation = place.Rotation;
         return point;

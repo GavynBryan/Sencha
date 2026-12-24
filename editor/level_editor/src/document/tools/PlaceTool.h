@@ -1,5 +1,6 @@
 #pragma once
 
+#include "document/placement/PlacementRules.h"
 #include "document/placement/PendingPlacement.h"
 #include "tools/ITool.h"
 
@@ -42,6 +43,9 @@ public:
 private:
     void RefreshKinds() const;
     [[nodiscard]] const std::string* ChosenLabel() const;
+    // What the chosen kind asks for: nothing, for a prefab or an empty entity.
+    [[nodiscard]] const PlacementRules& Rules() const { return PlacementRulesOf(Chosen.ComponentKey); }
+    [[nodiscard]] bool LiesOnSurface() const { return Rules().Pose == PlacementPose::LyingOnSurface; }
     // What a placement would put down now; nullopt with no prefab in hand.
     [[nodiscard]] std::optional<PlacementSubject> Subject(const ToolContext& ctx) const;
     // The pending placement takes the subject now in hand, where it stands.

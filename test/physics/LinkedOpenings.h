@@ -53,20 +53,35 @@ namespace LinkCrossingTest
     };
 
     // Two apertures of one size, the room's at the origin and the hall's at (kHallX, y, 0), and a floor under each.
+    // `stands` turns all of it, and is the gravity frame of whoever walks it: places here are in their own axes.
     struct LinkedOpenings : LinkCrossingHost
     {
-        LinkedOpenings(const Quatf& room, const Quatf& hall, float hallHeight, float rise)
+        LinkedOpenings(const Quatf& room, const Quatf& hall, float hallHeight, float rise,
+                       const Quatf& stands = Quatf::Identity())
+            : Frame{ stands }
         {
-            (void)AddStaticBox(Physics, Vec3d(12.0f, 0.25f, 12.0f), Vec3d(0.0f, -0.25f, 0.0f));
-            (void)AddStaticBox(Physics, Vec3d(12.0f, 0.25f, 12.0f), Vec3d(kHallX, -0.25f, 0.0f));
+            AddBox(Vec3d(12.0f, 0.25f, 12.0f), Vec3d(0.0f, -0.25f, 0.0f));
+            AddBox(Vec3d(12.0f, 0.25f, 12.0f), Vec3d(kHallX, -0.25f, 0.0f));
             const Vec2d mouth{ kHalfWidth, kHalfHeight };
-            Import(kRoom, ApertureFacing(kRoomAperture, Vec3d::Zero(), room, mouth));
-            Import(kHall, ApertureFacing(kHallAperture, Vec3d{ kHallX, hallHeight, 0.0f }, hall, mouth));
+            Import(kRoom, ApertureFacing(kRoomAperture, Vec3d::Zero(), FrameToWorld(Frame, room), mouth));
+            Import(kHall, ApertureFacing(kHallAperture, FrameToWorld(Frame, Vec3d{ kHallX, hallHeight, 0.0f }),
+                                         FrameToWorld(Frame, hall), mouth));
             WorldLink link = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
             link.MinimumExitRise = rise;
             EntityBuildPackage links;
             EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
             ImportLinks(links);
+        }
+
+        void AddBox(const Vec3d& halfExtents, const Vec3d& centre)
+        {
+            BodyDesc box;
+            box.Shape = CollisionShape::MakeBox(halfExtents);
+            box.Position = FrameToWorld(Frame, centre);
+            box.Rotation = Frame.Rotation;
+            box.Motion = BodyMotion::Static;
+            box.Layer = CollisionLayer::Static;
+            (void)Physics.AddBody(box);
         }
 
         // Where a walker stands `away` metres from the hall's wall and `along` it.
@@ -76,7 +91,8 @@ namespace LinkCrossingTest
         EntityId Walker(const Vec3d& centre, const Vec3d& velocity = Vec3d::Zero())
         {
             World& world = Runtime.Entities();
-            const EntityId walker = Character(centre, PersistentStoragePartition);
+            const EntityId walker = Character(FrameToWorld(Frame, centre), PersistentStoragePartition);
+            EXPECT_TRUE(SetGravityAndTurnBody(world, walker, Frame.Rotation, { "test" }));
             world.AddComponent<LookOrientation>(walker, LookOrientation{ .Yaw = ToRadians(-90.0f) });
             world.TryGet<KinematicState>(walker)->Velocity = velocity;
             return walker;
@@ -117,16 +133,17 @@ namespace LinkCrossingTest
             return trace;
         }
 
+        GravityFrame Frame;
         std::uint64_t TickIndex = 0;
     };
 
     // The hall's opening stands in a wall and the room's lies in its floor.
     struct WallToFloor : LinkedOpenings
     {
-        explicit WallToFloor(float rise = kDefaultRise)
-            : LinkedOpenings(kOutOfAFloor, kOutOfAWall, kHalfHeight, rise)
+        explicit WallToFloor(float rise = kDefaultRise, const Quatf& stands = Quatf::Identity())
+            : LinkedOpenings(kOutOfAFloor, kOutOfAWall, kHalfHeight, rise, stands)
         {
-            (void)AddStaticBox(Physics, Vec3d(0.1f, 8.0f, 8.0f), Vec3d(kHallX + 0.1f, 4.0f, 0.0f));
+            AddBox(Vec3d(0.1f, 8.0f, 8.0f), Vec3d(kHallX + 0.1f, 4.0f, 0.0f));
         }
 
         EntityId WalkerAtTheWall(float away) { return Walker(AtTheWall(away, 0.1f)); }
@@ -143,8 +160,8 @@ namespace LinkCrossingTest
     // The hall's opening stands in a wall and the room's lies in its ceiling.
     struct WallToCeiling : LinkedOpenings
     {
-        explicit WallToCeiling(float rise = kDefaultRise)
-            : LinkedOpenings(kOutOfACeiling, kOutOfAWall, kHalfHeight, rise)
+        explicit WallToCeiling(float rise = kDefaultRise, const Quatf& stands = Quatf::Identity())
+            : LinkedOpenings(kOutOfACeiling, kOutOfAWall, kHalfHeight, rise, stands)
         {
         }
     };

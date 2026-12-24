@@ -15,16 +15,6 @@ namespace CompositionDetail
         const std::size_t at = opener == '.' ? path.find_last_of(".[{") : path.rfind(opener);
         return at == std::string_view::npos ? std::string_view{} : path.substr(0, at);
     }
-
-    bool IsUnder(std::string_view path, std::string_view ancestor)
-    {
-        if (!path.starts_with(ancestor))
-            return false;
-        if (path.size() == ancestor.size())
-            return true;
-        const char next = path[ancestor.size()];
-        return next == '.' || next == '[' || next == '{';
-    }
 }
 
 const CompositionOrigin* FindCompositionOrigin(const CompositionProvenance& provenance, std::string_view path)

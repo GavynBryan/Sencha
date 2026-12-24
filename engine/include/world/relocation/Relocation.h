@@ -4,6 +4,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <world/GravityFrameChanges.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -22,8 +23,11 @@ struct RigidRelocation
     Transform3f Mapping = Transform3f::Identity();
     // Velocity goes through Mapping, the body through PoseMapping, which keeps it standing.
     std::optional<Transform3f> PoseMapping{};
-    // What turns an aim; Mapping's rotation unless given (docs/gameplay/relocation.md, "Aim").
+    // What turns an aim, in the world; Mapping's rotation unless given (docs/gameplay/relocation.md, "Aim").
     std::optional<Quatf> AimRotation{};
+    // Given, each member's gravity goes through Mapping with it, and this is what is said to have done it. Nothing then
+    // changes in its own axes, so neither PoseMapping nor AimRotation is given.
+    std::optional<GravityFrameCause> GravityCarriedBy{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
 };
@@ -77,10 +81,13 @@ struct FrameRelocation
     Transform3f Mapping = Transform3f::Identity();
     // What its pose went through: Mapping, unless it was kept standing.
     Transform3f PoseMapping = Transform3f::Identity();
-    // What turned its aim.
-    Quatf AimRotation = Quatf::Identity();
+    // What turned its aim, measured in its own gravity frame.
+    Quatf AimTurnInFrame = Quatf::Identity();
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
+    // The root's own up before: whether the mapping tilts the body is asked about it. No default, so leaving it out is a
+    // compile warning, which the presets make an error.
+    Vec3d Up;
     float TickFraction = 0.0f;
     // Written by Record: the ticks the clock has run once the capture that takes this pose is made.
     std::uint64_t Tick = 0;
@@ -121,6 +128,8 @@ public:
         MirroredEntries.clear();
     }
     void SetTicksRun(std::uint64_t ticks) { TicksRun = ticks; }
+    // The index of the tick under way.
+    [[nodiscard]] std::uint64_t CurrentTick() const { return TicksRun; }
     // A prediction replay drops the relocations it re-derived.
     void DropAfter(std::size_t count)
     {
@@ -145,8 +154,8 @@ private:
 [[nodiscard]] TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds);
 [[nodiscard]] TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSeconds);
 
-// A body carried whole, as a crate is, has nothing to come upright from.
-[[nodiscard]] bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation);
+// A body carried whole, as a crate is or a character whose gravity went along, has nothing to come upright from.
+[[nodiscard]] bool NeedsRighting(const FrameRelocation& relocation);
 
 void RecordMirroredCrossing(World& world, const MirroredCrossing& crossing);
 

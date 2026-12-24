@@ -1,6 +1,7 @@
 #include <spatial/acoustic/AcousticWay.h>
 
 #include <core/containers/UnionFind.h>
+#include <math/geometry/3d/RigidMapping.h>
 
 #include <algorithm>
 #include <cmath>
@@ -34,7 +35,12 @@ void AddBothWays(const AcousticWay& there, ZoneId from, AcousticWays& ways, Acou
     back.From = there.To;
     back.ToZone = from;
     back.To = there.From;
-    back.Frame = ApertureFromBehind(there.Frame);
+    if (there.Mapping)
+    {
+        back.Frame = CarriedAperture(*there.Mapping, there.Frame);
+        back.Mapping = InverseRigidMapping(*there.Mapping);
+    }
+    back.Frame = ApertureFromBehind(back.Frame);
     ways.push_back(there);
     waysBack.push_back(back);
 }
@@ -105,6 +111,16 @@ Meeting MeetingAt(const Vec3d& onDock, const Vec3d& normal, const AcousticZone& 
     return { before.Node, beyond.Node };
 }
 
+// The node whose air reaches an aperture's plane from its front.
+std::uint32_t NodeInFront(const AcousticZone& zone, const Vec3d& onAperture, const Vec3d& normal)
+{
+    constexpr float kOffPlane = 0.05f; // the plane can lie in the face of a wall
+    const AcousticAirPoint air = AirBeside(zone, onAperture, normal);
+    if (air.Node == kNoAcousticNode || zone.Surfaces.AirSegmentOccluded(air.Position, onAperture + normal * kOffPlane))
+        return kNoAcousticNode;
+    return air.Node;
+}
+
 constexpr std::uint32_t kNoPart = UINT32_MAX;
 
 // For each cell, the connected part of like meetings it is in, named by one of its cells.
@@ -139,6 +155,44 @@ CellRectangle TakeRectangle(const DockGrid& grid, std::vector<std::uint32_t>& pa
     for (std::uint32_t up = 0; up < taken.Rows; ++up)
         std::ranges::fill(row(up), kNoPart);
     return taken;
+}
+
+// Cuts `opening`, whose normal points out of `here`, into rectangles where `meetingAt` finds the same two nodes.
+template <typename MeetingAtPlace>
+void JoinWhereOpen(const ApertureFrame& opening, const std::optional<Transform3f>& mapping, const AcousticZoneSide& here,
+                   const AcousticZoneSide& there, std::uint32_t& nextOpening, const MeetingAtPlace& meetingAt)
+{
+    const DockGrid grid(opening.HalfExtents);
+    std::vector<Meeting> meetings(grid.Count());
+    for (std::uint32_t i = 0; i < meetings.size(); ++i)
+        meetings[i] = meetingAt(grid.MiddleOf(opening, i));
+
+    std::vector<std::uint32_t> parts = PartOfEachCell(grid, meetings);
+    std::vector<float> areas(grid.Count());
+    for (const std::uint32_t part : parts)
+        if (part != kNoPart)
+            areas[part] += grid.Cell.X * grid.Cell.Y;
+
+    for (std::uint32_t i = 0; i < parts.size(); ++i)
+    {
+        const std::uint32_t part = parts[i];
+        if (part == kNoPart)
+            continue;
+        const auto [inHere, inThere] = meetings[i];
+        const ApertureFrame frame = grid.FrameOf(opening, TakeRectangle(grid, parts, i));
+        const AcousticWay across{ .From = inHere,
+                                  .ToZone = there.Id,
+                                  .To = inThere,
+                                  .Opening = nextOpening + part,
+                                  .Rectangle = nextOpening + i,
+                                  .Frame = frame,
+                                  .Area = areas[part],
+                                  .Mapping = mapping };
+        AddBothWays(across, here.Id, here.Joins, there.Joins);
+    }
+    nextOpening += grid.Count();
+    SortByNode(here.Joins);
+    SortByNode(there.Joins);
 }
 } // namespace
 
@@ -179,34 +233,18 @@ void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, con
     // Always cut from the same side, so the joins do not depend on which zone came first.
     if (there.Id < here.Id)
         return JoinAcrossDock(ApertureFromBehind(dock), there, here, nextOpening);
-    const DockGrid grid(dock.HalfExtents);
-    std::vector<Meeting> meetings(grid.Count());
-    for (std::uint32_t i = 0; i < meetings.size(); ++i)
-        meetings[i] = MeetingAt(grid.MiddleOf(dock, i), dock.Normal, here.Zone, there.Zone);
+    JoinWhereOpen(dock, {}, here, there, nextOpening,
+                  [&](const Vec3d& onDock) { return MeetingAt(onDock, dock.Normal, here.Zone, there.Zone); });
+}
 
-    std::vector<std::uint32_t> parts = PartOfEachCell(grid, meetings);
-    std::vector<float> areas(grid.Count());
-    for (const std::uint32_t part : parts)
-        if (part != kNoPart)
-            areas[part] += grid.Cell.X * grid.Cell.Y;
-
-    for (std::uint32_t i = 0; i < parts.size(); ++i)
-    {
-        const std::uint32_t part = parts[i];
-        if (part == kNoPart)
-            continue;
-        const auto [inHere, inThere] = meetings[i];
-        const ApertureFrame frame = grid.FrameOf(dock, TakeRectangle(grid, parts, i));
-        const AcousticWay across{ .From = inHere,
-                                  .ToZone = there.Id,
-                                  .To = inThere,
-                                  .Opening = nextOpening + part,
-                                  .Rectangle = nextOpening + i,
-                                  .Frame = frame,
-                                  .Area = areas[part] };
-        AddBothWays(across, here.Id, here.Joins, there.Joins);
-    }
-    nextOpening += grid.Count();
-    SortByNode(here.Joins);
-    SortByNode(there.Joins);
+void JoinAcrossLink(const ApertureFrame& inHere, const ApertureFrame& inThere, const AcousticZoneSide& here,
+                    const AcousticZoneSide& there, std::uint32_t& nextOpening)
+{
+    const Transform3f mapping = ApertureMapping(inHere, inThere);
+    const auto meeting = [&](const Vec3d& onAperture) -> Meeting {
+        const std::uint32_t before = NodeInFront(here.Zone, onAperture, inHere.Normal);
+        const std::uint32_t beyond = NodeInFront(there.Zone, mapping.TransformPoint(onAperture), inThere.Normal);
+        return before != kNoAcousticNode && beyond != kNoAcousticNode ? Meeting{ before, beyond } : Meeting{};
+    };
+    JoinWhereOpen(ApertureFromBehind(inHere), mapping, here, there, nextOpening, meeting);
 }

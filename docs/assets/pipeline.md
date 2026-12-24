@@ -414,9 +414,18 @@ A scene cooked only as a world's zone waits for the world's next cook.
 
 Of the published files, only one an index entry named is deleted, never one found
 lying in `.cooked`, which a person may have put there. A file another entry still
-names stays. The index is saved without an entry before the entry's files go. The
-cook's own folders, `.cook-state` and `.staging`, hold nothing else and are cleared
-whole.
+names stays. The index is saved without an entry before the entry's files go. A
+cooked world has an entry like a cooked scene's: its source is the `.sworld`, and its
+file the `.swmap`. A world cooked before it had one keeps its files until it is cooked
+again. The cook's own folders, `.cook-state`, `.staging` and `_world-generations`, hold nothing
+else, and what is not needed in them goes whether an entry named it or not.
+
+A world cook publishes a changed zone beside its last copy, so a game that is running
+can still load the one its world names. What a world needs is what its `.swmap` loads: the scenes it
+names, and all that those name (`FilesAPublishedWorldLoads`). The other copies go when
+the project is next opened (`ClearOldWorldCopies`). A zone that was cooked but that no
+finished world cook took up goes too, and is cooked again. A world whose `.swmap`, or
+one of its scenes, cannot be read keeps every copy, and the log says so.
 
 A source is gone when none of the project's content roots holds it. A root that
 cannot be read answers for none of its sources, and a cooked folder with no source
@@ -428,16 +437,18 @@ scenes it is composed from in all of them.
 | When | What goes |
 | --- | --- |
 | A document is cooked by itself | What its last cook published and this one does not: the mesh of a cell that is now empty, a lightmap the profile withdraws. In the cook's own transaction, and unregistered from the running editor. |
-| A source is moved or trashed in Kyusu | What it published by itself. |
+| A source is moved or trashed in Kyusu | What it published by itself; of a world, its `.swmap`. |
 | A bake is kept | All but the four used last of that step. |
-| A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`. |
+| A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
+| A command-line cook ends well | The same, so a game packaged after it holds none of what it replaced. Not while Kyusu has the project open. |
 
 Opening a project clears only when no other Kyusu or command-line cook has it
 open, which `.cooked/.lock` tells (`ClearAndHoldCookedFolders`). A game started by hand
-does not hold it. An index of another version names nothing, so nothing published
+does not hold it, so one started from an older cook of a world can miss a zone it had
+not loaded yet. An index of another version names nothing, so nothing published
 is cleared by it. A branch without a level counts as the level being gone: going
 back to it cooks the level again. So does a level opened from outside the project's
-content. A prefab brought back from the trash is cooked by the next Play.
+content; a world from outside has no entry, and keeps its files. A prefab brought back from the trash is cooked by the next Play.
 
 A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 
@@ -478,10 +489,11 @@ states the version of Jolt that wrote it, because its shape is in Jolt's own bin
 which another version may read as nonsense. Any difference is refused with "recook the
 zone".
 
-They have no cache, because each belongs to one zone. `StageSidecars`
+They have no cache, because each belongs to one zone or world scene. `StageSidecars`
 (`engine/include/app/StagedSidecars.h`) reads and decodes them on the task thread that
 parses the scene. The owner thread only attaches the result while the zone is hidden,
-and reads no file.
+and reads no file. A world scene's are read with it, on the owner thread, as the world
+starts. An engine with no graphics does not read light probes at all.
 
 A cook that leaves a step out keeps the file that step made before. A step that runs and
 makes nothing, and one the profile withdraws, removes the file and the scene stops naming
@@ -494,6 +506,33 @@ cook, because the scene would render wrong without it.
 and of Jolt, into the document's key. So raising one recooks the documents that hold it,
 with no index edited by hand. The lightmap and probe steps fold in the version of what
 they write as well, since a cook otherwise reuses their files.
+
+#### The cooked world
+
+A world cooks to `asset://worlds/<name>.swmap` (`engine/include/zone/CookedWorldFile.h`),
+an asset of kind `World` that the content scan registers like a scene. It is a hashed
+chunk file around the world's manifest in its JSON form. The authored `.sworld` has the
+same members and its own `format_version`; the cooked file is versioned apart from it
+(`kCookedWorldFormatVersion`), because it can be cooked again and an authored one cannot.
+
+Each zone, and the world scene, is named by an asset reference to its `.smap`
+(`cooked_scene`, `cooked_world_scene`). A reference is resolved by its id first when it
+states one. So:
+
+- any mount can hold a world, and `LoadedLevel` asks the catalog for it by name;
+- a mod adds a world by shipping its `.swmap` and scenes, and replaces one by shipping a
+  `.swmap` at the same path;
+- a world the catalog does not have is refused with "cook the world first", and one of
+  another version with "cook the world again".
+
+A level is named to `LoadedLevel` by a `LevelReference`; `CookedAssetOf`
+(`world/LevelReference.h`) is the one place that turns the name into an asset path.
+
+A world scene is loaded once, when the world starts, and is always there. Its collision
+and light probes load with it. It has no navigation and no acoustics: a route belongs to
+a zone, and so does the way a sound takes, so the world cook leaves both steps out for it
+and warns when it holds a navigation link (`docs/navigation/runtime.md`, "What a world
+scene does not have").
 
 #### When a component changes after its scene was cooked
 

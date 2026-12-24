@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "authoring/WorldDockEditorAdapter.h"
+#include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorEntityRecipe.h"
 #include "document/WorldDockAuthoring.h"
@@ -257,22 +259,42 @@ TEST(WorldDockAuthoring, SwapSidesReversesPlaneAndSemantics)
     EXPECT_NEAR(oldNormal.Dot(newNormal), -1.0f, 1.0e-4f);
 }
 
-TEST(WorldDockAuthoring, PlaneResizeMovesCenterAndKeepsOppositeEdgeFixed)
+TEST_F(EditorEntityRecipeTest, ADraggedDockEdgeLeavesTheOppositeOneWhereItWas)
 {
-    WorldDock dock;
-    dock.HalfExtents = { 1, 2 };
-    Transform3f transform;
-    transform.Position = { 10, 4, -2 };
-    transform.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.37f);
+    const EntityId entity = CreateDock();
+    EditorDocument& document = World.WorldSceneDocument();
+    EditorScene& scene = document.GetScene();
+    Transform3f frame = Transform3f::Translation({ 10, 4, -2 });
+    frame.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.37f);
+    scene.SetTransform(entity, frame);
+    const auto dock = [&]() -> WorldDock& { return *scene.GetRegistry().Components.TryGet<WorldDock>(entity); };
+    dock().HalfExtents = { 1, 2 };
+    const auto leftEdge = [&] {
+        const Transform3f& at = *scene.TryGetLocalTransform(entity);
+        return at.Position - at.Right() * dock().HalfExtents.X;
+    };
+    const Vec3d left = leftEdge();
 
-    const Vec3d fixedLeft = transform.Position
-        - transform.Right() * dock.HalfExtents.X;
-    ApplyWorldDockPlaneResize(dock, transform, { 1.25f, 0.0f }, { 2.25f, 2.0f });
+    CommandStack commands;
+    ViewportAffordanceOutput output;
+    MakeWorldDockEditorAdapter()->BuildViewport({ .World = World, .Document = document, .Scene = scene,
+                                                  .Commands = commands, .Entity = entity, .Transform = frame,
+                                                  .Selected = true },
+                                                output);
+    ASSERT_EQ(output.Rectangles.size(), 1u);
+    const auto drag = output.Rectangles.front().BeginEdit();
+    const RectangleEditValue wider{ .CenterOffset = { 1.25f, 0.0f }, .HalfExtents = { 2.25f, 2.0f } };
+    drag->Preview(wider);
+    EXPECT_EQ(dock().HalfExtents, Vec2d(2.25f, 2.0f));
+    drag->Cancel();
+    EXPECT_EQ(dock().HalfExtents, Vec2d(1, 2));
+    EXPECT_EQ(*scene.TryGetLocalTransform(entity), frame);
+    EXPECT_FALSE(commands.CanUndo());
 
-    EXPECT_EQ(dock.HalfExtents, Vec2d(2.25f, 2.0f));
-    const Vec3d resizedLeft = transform.Position
-        - transform.Right() * dock.HalfExtents.X;
-    EXPECT_NEAR(resizedLeft.X, fixedLeft.X, 1.0e-5f);
-    EXPECT_NEAR(resizedLeft.Y, fixedLeft.Y, 1.0e-5f);
-    EXPECT_NEAR(resizedLeft.Z, fixedLeft.Z, 1.0e-5f);
+    drag->Commit(wider);
+    EXPECT_EQ(dock().HalfExtents, Vec2d(2.25f, 2.0f));
+    EXPECT_NEAR((leftEdge() - left).Magnitude(), 0.0f, 1.0e-5f);
+    commands.Undo();
+    EXPECT_EQ(dock().HalfExtents, Vec2d(1, 2));
+    EXPECT_EQ(*scene.TryGetLocalTransform(entity), frame);
 }

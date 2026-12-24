@@ -411,7 +411,7 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
     const CharacterController* shape = Entities.IsRegistered<CharacterController>()
         ? std::as_const(Entities).TryGet<CharacterController>(straddler.Entity)
         : nullptr;
-    const Vec3d up = GravityOf(Entities, straddler.Entity).Up;
+    const Vec3d up = UpOf(Entities, straddler.Entity);
     const bool hasRoom = shape == nullptr || Host.Physics == nullptr
         || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, up, centre, StaticCollisionSource{});
     if (ahead >= ApertureTolerance::PlaneSide && hasRoom)
@@ -515,7 +515,7 @@ void LinkTraversalSystem::RescueStranded()
         const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
         if (shape == nullptr)
             continue;
-        const Vec3d up = GravityOf(Entities, straddler.Entity).Up;
+        const Vec3d up = UpOf(Entities, straddler.Entity);
         const std::optional<Vec3d> roomy = NearestRoomInFront(
             Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
@@ -663,7 +663,7 @@ void LinkTraversalSystem::Draw()
             continue;
         const ApertureFrame& frame = straddler.Frame;
         const Vec3d centre = CentreOf(Entities, straddler.Entity);
-        const Vec3d halfSegment = GravityOf(Entities, straddler.Entity).Up * CapsuleHalfSegment(*shape);
+        const Vec3d halfSegment = UpOf(Entities, straddler.Entity) * CapsuleHalfSegment(*shape);
         const ApertureInterval reach =
             CapsuleSupportInterval(frame, centre - halfSegment, centre + halfSegment, shape->Radius);
         const float ahead = ApertureSignedDistance(frame, centre);

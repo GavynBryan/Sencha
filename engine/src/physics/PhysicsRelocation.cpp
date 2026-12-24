@@ -4,7 +4,6 @@
 
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
-#include <physics/SensorOverlaps.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/transform/TransformComponents.h>
 
@@ -18,17 +17,6 @@ namespace
     {
         body.LinearVelocity = frame.MapVector(body.LinearVelocity);
         body.AngularVelocity = frame.MapVector(body.AngularVelocity);
-    }
-
-    void ForgetSensorPairs(void*, World& world, std::span<const EntityId> group, const RelocationFrame&)
-    {
-        SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
-        if (overlaps == nullptr)
-            return;
-        overlaps->ForgetIf([&](const SensorPair& pair) {
-            return std::ranges::find(group, pair.Sensor) != group.end()
-                || std::ranges::find(group, pair.Activator) != group.end();
-        });
     }
 
     void TurnLeanAxis(VehicleState& state, const RelocationFrame& frame)
@@ -96,7 +84,6 @@ namespace
 void RegisterPhysicsRelocation(World& world)
 {
     SetRelocationRule<RigidBody>(world, RelocationRuleKind::Maps, &RelocateValue<RigidBody, &TurnVelocities>);
-    EnsureRelocationRules(world).AddGroupRule(RelocationRules::GroupRule{ .Relocate = &ForgetSensorPairs });
     SetRelocationRule<VehicleState>(world, RelocationRuleKind::Maps, &RelocateValue<VehicleState, &TurnLeanAxis>);
     SetRelocationRule<PhysicsJoint>(world, RelocationRuleKind::Maps, &RelocateValue<PhysicsJoint, &MapPlaced>);
     EnsureRelocationRules(world).AddGroupRule(RelocationRules::GroupRule{ .Relocate = &BreakPartedJoints });

@@ -91,12 +91,14 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_OPTIONAL` | data member | May be left out of the file; it then keeps its initialiser. |
 | `SENCHA_INLINE` | data member | Instead of `SENCHA_FIELD`: a record whose fields sit at this level. |
 | `SENCHA_GAMEPLAY_TAG` | data member | A `std::string` naming a gameplay tag. |
+| `SENCHA_STABLE_KEY` | data member | A `std::string` that tells a list's elements apart; no two may share one. |
+| `SENCHA_DECLARED_KEY` | data member | The same, for a key declared elsewhere that this record names: a copy of the record keeps it. |
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
-| `SENCHA_UNITS(text)` | parameter, data member | `DataFieldSchema::Units`. |
+| `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
 | `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |
 | `SENCHA_ASSET(Kind)` | `AssetRef` parameter, `std::string` data member | The `AssetType` the value names (`Reference.AssetTypeFilter`). |
 | `SENCHA_DATA_ASSET(subtype)` | `AuthoredDataRef` parameter, `std::string` data member | A structured-data asset of that subtype, written as the literal or the constant naming it. |
@@ -313,6 +315,8 @@ What the struct says:
   `SENCHA_ASSET(Kind)` names an asset of that kind, `SENCHA_DATA_ASSET(subtype)` a
   data asset of that subtype, and both become dependencies of the asset, loaded
   with it. `SENCHA_GAMEPLAY_TAG` names a tag.
+- **`SENCHA_STABLE_KEY`** marks the member a list of the record is keyed by. A key
+  used twice is refused with both places named.
 - **Numbers** take `SENCHA_MIN`, `SENCHA_MAX` or `SENCHA_RANGE`, checked when the
   asset compiles, and `SENCHA_STEP` and `SENCHA_UNITS` for the editor. These
   describe stored data only; on a component field they are refused, because a
@@ -327,7 +331,33 @@ What the struct says:
 The version is the stored format's: raise it, with a migration, only when a file
 written at the old one would read differently. `ReadDataType<T>` and
 `DataTypeSchema<T>()` read and describe the same type outside the asset
-pipeline, for a document embedded in another format.
+pipeline, for a document embedded in another format. `CheckAndReadAuthoredData`
+(`authored/AuthoredDataRead.h`) does the same for a `SENCHA_RECORD`, or a list of
+them, inside a document the caller reads.
+
+### Parameters
+
+A definition can leave values to whoever uses it. Abilities, candidate
+evaluations and tactics do, through `authored/AuthoredParameters.h`:
+
+- The definition **declares** them: `[ { "key", "type", "default" } ]`, where `type`
+  is `number` (when left out), `string` or `tag`, and a string or tag has
+  `default_text` in place of `default` (`AuthoredParameter`).
+- It **uses** one by writing `{ "param": key }` where the value goes.
+- A user **gives** values: `[ { "key", "value" } ]`, or `"text"` for a string or tag
+  (`AuthoredParameterValue`). What it does not give keeps its default.
+
+A key nobody declared and a value of the wrong kind are reported. An ability
+reads its parameters as it runs, since each grant has its own. A definition that
+compiles to constants calls `CheckAndFillAuthoredParameters` first. It checks the
+document as authored, fills it in and checks it again, and answers where each value
+went, so an error can name the parameter an author would change. A schema with
+`NumbersNameParameters` accepts a reference wherever a number goes; Kyusu shows it by
+name.
+
+A record whose members someone else names, such as a rule's `arguments`, which are its
+query's, sets `DataFieldSchema::OpenMembers`: it takes any member, and whoever reads it
+checks them. Around it an unknown key is still an error.
 
 ## Catalogs
 

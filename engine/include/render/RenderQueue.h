@@ -52,6 +52,15 @@ inline constexpr uint8_t kOpaquePipelineMaskedBit = 4u;
     return static_cast<OpaquePipelineId>(id);
 }
 
+// A piece of a mark, drawn from its slot of the marks' own buffers: docs/renderer/decals.md, "Marks".
+struct DrawnMarkPiece
+{
+    std::uint32_t Slot = 0;
+    std::uint32_t IndexCount = 0;
+    std::uint32_t LandingOrder = 0; // which of two marks that overlap lies on top, the higher
+    float Opacity = 1.0f;
+};
+
 //=============================================================================
 // RenderQueueItem
 //
@@ -97,6 +106,8 @@ struct RenderQueueItem
     std::optional<Plane> ClipPlane = std::nullopt;
     // Decals only: which of two that overlap lies on top, the higher.
     std::int32_t DecalOrder = 0;
+    // Set for a piece of a mark, which lies on the mesh and section named above. Never merges.
+    std::optional<DrawnMarkPiece> Mark = std::nullopt;
     // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
     // Uniform per draw, run-merge identity.
     uint32_t OpeningCutMask = 0;
@@ -143,6 +154,25 @@ struct SortedMeshLayer
     std::span<const RenderQueueRun> Runs;
 };
 
+// Consecutive entries of one queue's decal order.
+struct DecalStretch
+{
+    uint32_t Queue = 0; // its place among the queues of the view
+    uint32_t First = 0;
+    uint32_t Count = 0;
+
+    friend bool operator==(const DecalStretch&, const DecalStretch&) = default;
+};
+
+// The decals of all the queues one view draws, in the order they draw: placed ones by DecalOrder, then marks by age,
+// and of those alike an earlier queue's under a later one's. Each of `queues` is a queue's SortedDecals. `taken` is
+// caller-retained scratch.
+void OrderDecalsOfQueues(std::span<const SortedMeshLayer> queues, std::vector<DecalStretch>& stretches,
+                         std::vector<uint32_t>& taken);
+
+// The part of `run` that lies in the entries from `first` on, `count` of them. Without any, Count is zero.
+[[nodiscard]] RenderQueueRun PartOfRunWithin(const RenderQueueRun& run, uint32_t first, uint32_t count);
+
 // One view's draws for one frame, already culled: Reset, Add, Sort, then draw.
 class RenderQueue
 {
@@ -160,8 +190,8 @@ public:
         return { MeshLayer::Opaque, OpaqueItems, OpaqueOrderIndices, OpaqueRunList };
     }
 
-    // Decals draw by DecalOrder, then mesh and section, never by material or distance. At one
-    // DecalOrder, which lies on top is arbitrary and can change between loads.
+    // Placed decals draw by DecalOrder and marks over them by age, then by mesh and section, never by
+    // material or distance. At one DecalOrder, which lies on top is arbitrary and can change between loads.
     [[nodiscard]] const std::vector<RenderQueueItem>& Decals() const { return DecalItems; }
     [[nodiscard]] SortedMeshLayer SortedDecals() const
     {

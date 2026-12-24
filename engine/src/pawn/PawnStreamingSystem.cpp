@@ -31,7 +31,7 @@ void FocusStreamingOnLocalPawn(const World& world, WorldPartitionRuntime& partit
     if (world.IsRegistered<CharacterController>())
     {
         if (const CharacterController* shape = world.TryGet<CharacterController>(pawn))
-            partition.SetFocusCapsule(*source, shape->Radius, shape->Height, GravityOf(world, pawn).Up);
+            partition.SetFocusCapsule(*source, shape->Radius, shape->Height, UpOf(world, pawn));
     }
 }
 

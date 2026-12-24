@@ -2,7 +2,6 @@
 
 #include "EditorViewport.h"
 #include "ViewportDialMath.h"
-#include "ViewportProjection.h"
 
 #include "ui/EditorUiStyle.h"
 
@@ -16,7 +15,7 @@ namespace ViewportDial
 [[nodiscard]] inline Placement PlaceIn(const EditorViewport& viewport, Vec3d center, Vec3d axisU,
                                        Vec3d axisV, float boxSemiMinor)
 {
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     // The ray through the middle of the region is the view axis in both the
     // perspective and the orthographic modes, which the camera's own forward is
     // not.

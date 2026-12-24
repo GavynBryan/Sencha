@@ -1,7 +1,34 @@
 #include <render/MeshDrawInstance.h>
 
+#include <math/geometry/3d/Frustum.h>
 #include <render/RenderQueue.h>
 #include <render/SectionMaterial.h>
+#include <render/decal_marks/DecalMarks.h>
+
+namespace
+{
+// Everything about an item but which section it is and what that is drawn with.
+RenderQueueItem ItemPlacedAs(const MeshDrawInstance& instance, const GpuStaticMesh& mesh)
+{
+    RenderQueueItem item{};
+    item.Mesh = instance.Mesh;
+    item.SkinnedMesh = instance.SkinnedMesh;
+    item.WorldMatrix = instance.WorldMatrix;
+    item.WorldBounds = instance.WorldBounds;
+    item.CameraDepth = instance.CameraDepth;
+    // Without lightmap UVs every lookup would land on the atlas's first texel, so it samples neither plane.
+    if (mesh.HasLightmapUvs)
+    {
+        item.LightmapTextureIndex = instance.LightmapTextureIndex;
+        item.AoTextureIndex = instance.AoTextureIndex;
+    }
+    item.LightmapScaleBias = instance.LightmapScaleBias;
+    item.PoseSlot = instance.PoseSlot;
+    item.ClipPlane = instance.ClipPlane;
+    item.DecalOrder = instance.DecalOrder;
+    return item;
+}
+} // namespace
 
 std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
                                const GpuStaticMesh& mesh,
@@ -12,17 +39,7 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
     if (slotMaterials.empty())
         return 0;
 
-    // A mesh with no lightmap UVs cannot sample its zone's atlas: every lookup
-    // would land on texel (0,0). It has worked because the packer reserves that
-    // texel black and the AO plane initialises white, so the sample happened to
-    // contribute nothing -- correct by arrangement rather than by decision, and
-    // only while both of those hold. Deciding it here also drops a per-fragment
-    // texture fetch the shader was making to read a known-black texel.
-    const std::uint32_t lightmapIndex =
-        mesh.HasLightmapUvs ? instance.LightmapTextureIndex : UINT32_MAX;
-    const std::uint32_t aoIndex =
-        mesh.HasLightmapUvs ? instance.AoTextureIndex : UINT32_MAX;
-
+    RenderQueueItem item = ItemPlacedAs(instance, mesh);
     std::uint32_t emitted = 0;
     const auto sectionCount = static_cast<std::uint32_t>(mesh.Sections.size());
     for (std::uint32_t sectionIndex = 0; sectionIndex < sectionCount; ++sectionIndex)
@@ -36,22 +53,32 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
         if (material == nullptr)
             continue;
 
-        RenderQueueItem item{};
-        item.Mesh = instance.Mesh;
-        item.SkinnedMesh = instance.SkinnedMesh;
         item.SectionIndex = sectionIndex;
-        item.WorldMatrix = instance.WorldMatrix;
-        item.WorldBounds = instance.WorldBounds;
-        item.CameraDepth = instance.CameraDepth;
         item.DrawWith(materialHandle, *material);
-        item.LightmapTextureIndex = lightmapIndex;
-        item.AoTextureIndex = aoIndex;
-        item.LightmapScaleBias = instance.LightmapScaleBias;
-        item.PoseSlot = instance.PoseSlot;
-        item.ClipPlane = instance.ClipPlane;
-        item.DecalOrder = instance.DecalOrder;
         queue.Add(item);
         ++emitted;
     }
     return emitted;
+}
+
+void EmitMarkPieces(const MeshDrawInstance& instance, const GpuStaticMesh& mesh, std::span<const DecalMarkDraw> pieces,
+                    const MaterialCache& materials, const Frustum& view, RenderQueue& queue)
+{
+    if (pieces.empty())
+        return;
+    RenderQueueItem item = ItemPlacedAs(instance, mesh);
+    for (const DecalMarkDraw& piece : pieces)
+    {
+        const Material* material = materials.Get(piece.Material);
+        item.WorldBounds = TransformAabb(piece.Bounds, instance.WorldMatrix);
+        if ((instance.SectionMask & (1u << piece.Section)) == 0 || material == nullptr
+            || !view.IntersectsAabb(item.WorldBounds))
+            continue;
+        item.SectionIndex = piece.Section;
+        item.DrawWith(piece.Material, *material);
+        item.Mark = DrawnMarkPiece{
+            .Slot = piece.Slot, .IndexCount = piece.IndexCount, .LandingOrder = piece.LandingOrder, .Opacity = piece.Opacity
+        };
+        queue.Add(item);
+    }
 }

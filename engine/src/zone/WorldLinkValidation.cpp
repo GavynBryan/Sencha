@@ -68,6 +68,8 @@ std::vector<ContentRiskRecord> ExitsShortOfRim(const WorldLink& link, const Link
                                                const LinkApertures& apertures, float characterHeight)
 {
     std::vector<ContentRiskRecord> records;
+    if (!HelpsOutOfAFloor(link))
+        return records;
     for (std::size_t index = 0; index < sides.size(); ++index)
     {
         const ApertureFrame exit =

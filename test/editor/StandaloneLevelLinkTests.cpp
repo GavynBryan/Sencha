@@ -15,6 +15,7 @@
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
 #include "document/LinkCook.h"
+#include "document/PlacedAcousticLinks.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
 #include "operations/EditorOperations.h"
@@ -245,15 +246,32 @@ TEST_F(StandaloneLevelLinkTest, PlaceAtWritesTheLinkIntoTheLevel)
         "link.place_at",
         *JsonParse(R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")"
                    + PersistentEntityIdToString(Scene().PersistentIdOf(far))
-                   + R"(", "face_b": "west", "directions": "a_to_b", "minimum_exit_rise": 1.5})"));
+                   + R"(", "face_b": "west", "directions": "a_to_b", "minimum_exit_rise": 1.5, "gravity": "carried"})"));
     ASSERT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
     EXPECT_TRUE(answer.Find("data")->Find("problems")->AsArray().empty()) << JsonStringify(answer);
     ASSERT_EQ(Links().size(), 1u);
     EXPECT_EQ(Links().front()->ZoneA, kSceneLevelZone);
     EXPECT_EQ(Links().front()->Directions, DockDirectionAToB);
     EXPECT_EQ(Links().front()->MinimumExitRise, 1.5f);
+    EXPECT_EQ(Links().front()->Gravity, LinkGravity::Carried);
     EXPECT_EQ(Apertures(), 2u);
     Stack.Undo();
+    EXPECT_TRUE(Links().empty());
+}
+
+TEST_F(StandaloneLevelLinkTest, PlaceAtRefusesAGravityItDoesNotKnow)
+{
+    const std::string near = PersistentEntityIdToString(Scene().PersistentIdOf(AddWall({ -10, 0, 0 }, 1.2f, 2.4f)));
+    const std::string far = PersistentEntityIdToString(Scene().PersistentIdOf(AddWall({ 10, 0, 0 }, 1.2f, 2.4f)));
+    LevelTarget level{ World, Stack };
+    EditorOperations operations;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
+    const JsonValue answer =
+        operations.Invoke("link.place_at", *JsonParse(R"({"brush_a": ")" + near + R"(", "face_a": "east", "brush_b": ")"
+                                                      + far + R"(", "face_b": "west", "gravity": "sideways"})"));
+    ASSERT_EQ(answer.Find("status")->AsString(), "error") << JsonStringify(answer);
+    EXPECT_EQ(answer.Find("code")->AsString(), "operation.invalid_arguments") << JsonStringify(answer);
     EXPECT_TRUE(Links().empty());
 }
 
@@ -304,6 +322,30 @@ TEST_F(StandaloneLevelLinkTest, EachApertureIsDrawnOnce)
     ASSERT_EQ(output.PickProxies.size(), 2u);
     EXPECT_EQ(output.PickProxies[0].Entity, Scene().EntityWithPersistentId(placed.ApertureA));
     EXPECT_EQ(output.PickProxies[1].Entity, Scene().EntityWithPersistentId(placed.ApertureB));
+}
+
+TEST_F(StandaloneLevelLinkTest, SoundPassesTheLinksTheGameWouldTakeAndNoOthers)
+{
+    constexpr ZoneId kCalled{ 7 };
+    EXPECT_TRUE(LinksWithinFocus(World, kCalled).empty());
+    const PlacedLink placed = PlacePair();
+    World.Revalidate();
+    const std::vector<AcousticLink> links = LinksWithinFocus(World, kCalled);
+    ASSERT_EQ(links.size(), 1u);
+    EXPECT_EQ(links[0].ZoneA, kCalled);
+    EXPECT_EQ(links[0].ZoneB, kCalled);
+    EXPECT_NEAR(links[0].FrameA.Origin.X, -10.0f, 1.0e-4f);
+    EXPECT_NEAR(links[0].FrameB.Origin.X, 10.0f, 1.0e-4f);
+
+    // Another link that names one of its apertures too: the game takes neither.
+    const EntityId second = AddBareLink();
+    WorldLink& claimsToo = *Scene().GetRegistry().Components.TryGet<WorldLink>(second);
+    claimsToo.ZoneA = claimsToo.ZoneB = kSceneLevelZone;
+    claimsToo.EndpointA.Target = placed.ApertureA;
+    claimsToo.EndpointB.Target = Scene().PersistentIdOf(AddAperture({ 0, 2, 5 }));
+    World.Revalidate();
+    ASSERT_TRUE(HasRule(World.ValidationRecords(), LinkRule::ApertureClaimedTwice));
+    EXPECT_TRUE(LinksWithinFocus(World, kCalled).empty());
 }
 
 TEST_F(StandaloneLevelLinkTest, AWorldsLinkInAZoneIsAnError)

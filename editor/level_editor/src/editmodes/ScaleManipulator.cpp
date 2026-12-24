@@ -1,9 +1,9 @@
 #include "ScaleManipulator.h"
 
-#include "GizmoMath.h"
 #include "ManipulatorTargets.h"
 #include "SelectionPivot.h"
 #include "EditorTheme.h"
+#include "handles/GizmoMath.h"
 #include "meshedit/ElementGeometry.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshEditService.h"
@@ -11,9 +11,9 @@
 #include "overlay/EditorOverlayState.h"
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <math/geometry/3d/Ray3d.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <array>
@@ -50,7 +50,7 @@ Vec3d AxisDirection(int part)
 
 float StalkLength(const EditorViewport& viewport, Vec3d pivot)
 {
-    return ViewportProjection(viewport).WorldSizeForPixels(pivot, kStalkPixels);
+    return viewport.Projection().WorldSizeForPixels(pivot, kStalkPixels);
 }
 
 void AppendBox(ManipulatorVisual& out, Vec3d center, float half, const Vec4& color)
@@ -337,7 +337,7 @@ private:
         if (Part >= 1 && Part <= 3)
         {
             const std::optional<double> s =
-                GizmoMath::ClosestAxisParam(Pivot, AxisDir, ViewportProjection(viewport).RayThroughPixel(pos));
+                GizmoMath::ClosestAxisParam(Pivot, AxisDir, viewport.Projection().RayThroughPixel(pos));
             if (!s.has_value() || std::abs(StartParam) < 1.0e-6)
                 return Vec3d(1.0f, 1.0f, 1.0f);
             double f = std::max(static_cast<double>(kMinFactor), *s / StartParam);
@@ -405,7 +405,7 @@ void ScaleManipulator::BuildVisual(const ManipulatorContext& ctx,
     if (!pivot.has_value())
         return;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const float length = StalkLength(viewport, *pivot);
     const std::array<int, 3> axes = { 1, 2, 3 };
     const std::array<Vec4, 3> colors = { EditorTheme::AxisX, EditorTheme::AxisY, EditorTheme::AxisZ };
@@ -433,7 +433,7 @@ int ScaleManipulator::HitTest(const ManipulatorContext& ctx,
     if (!pivot.has_value())
         return 0;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const float length = StalkLength(viewport, *pivot);
 
     int best = 0;
@@ -447,7 +447,7 @@ int ScaleManipulator::HitTest(const ManipulatorContext& ctx,
         if (!origin.has_value() || !tip.has_value())
             continue;
         const float toTip = Vec2d::Distance(screenPos, tip->Pixel);
-        const float toStalk = ViewportProjection::DistancePointToSegment(screenPos, origin->Pixel, tip->Pixel);
+        const float toStalk = std::sqrt(SqrDistanceToSegment(screenPos, origin->Pixel, tip->Pixel));
         const float pixels = std::min(toTip, toStalk);
         if (pixels <= bestPixels)
         {
@@ -484,7 +484,7 @@ std::unique_ptr<IInteraction> ScaleManipulator::BeginDrag(
     if (!pivot.has_value())
         return nullptr;
 
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     const Vec3d axisDir = AxisDirection(part);
     double startParam = 1.0;
     if (part >= 1 && part <= 3)

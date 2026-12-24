@@ -96,6 +96,27 @@ TEST(DataValueNormalize, UnknownMembersAreRefusedUnlessTheRulesAllowThem)
     EXPECT_TRUE(NormalizeDataValue(&value, Record(), "$", lenient, nullptr, errors));
 }
 
+TEST(DataValueNormalize, AnOpenRecordKeepsMembersItDoesNotDescribeAndItsNeighboursStillRefuseThem)
+{
+    DataFieldSchema arguments = Record();
+    arguments.Key = "arguments";
+    arguments.OpenMembers = true;
+    DataFieldSchema root = MakeDataField(DataFieldKind::Record, "", "");
+    root.Children = { arguments };
+
+    std::vector<DataValidationError> errors;
+    JsonValue out;
+    const JsonValue open = Parse(R"({"arguments": {"label": "hall", "surprise": 1}})");
+    ASSERT_TRUE(NormalizeDataValue(&open, root, "$", Filling(), &out, errors)) << FormatDataValidationErrors(errors);
+    EXPECT_DOUBLE_EQ(out.Find("arguments")->Find("surprise")->AsNumber(), 1.0);
+    EXPECT_DOUBLE_EQ(out.Find("arguments")->Find("radius")->AsNumber(), 2.0);
+
+    const JsonValue misplaced = Parse(R"({"arguments": {"label": "hall"}, "surprise": 1})");
+    EXPECT_FALSE(NormalizeDataValue(&misplaced, root, "$", Filling(), nullptr, errors));
+    ASSERT_EQ(errors.size(), 1u);
+    EXPECT_EQ(errors.front().Path, "$.surprise");
+}
+
 TEST(DataValueNormalize, ValuesAreTypedAndRanged)
 {
     struct Case

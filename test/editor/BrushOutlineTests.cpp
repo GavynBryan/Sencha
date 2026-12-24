@@ -9,7 +9,6 @@
 #include "render/PreviewBuffer.h"
 #include "tools/ToolRegistry.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 #include "workspace/WorkspaceInteractionRuntime.h"
 
 #include <SDL3/SDL_keycode.h>
@@ -50,7 +49,7 @@ protected:
 
     void Click(Vec3d world)
     {
-        const std::optional<ProjectedPoint> p = ViewportProjection(Top).WorldToPixel(world);
+        const std::optional<ProjectedPoint> p = Top.Projection().WorldToPixel(world);
         ASSERT_TRUE(p.has_value());
         Tool().OnClick(Context(), Top, PointerEvent{ .Position = p->Pixel });
     }

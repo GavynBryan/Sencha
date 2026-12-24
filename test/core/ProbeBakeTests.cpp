@@ -5,6 +5,7 @@
 #include <assets/cook/ProbeBake.h>
 #include <jobs/JobSystem.h>
 #include <math/spatial/GridTransform3d.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <gtest/gtest.h>
 
@@ -23,7 +24,7 @@ namespace
 
 TEST(ProbeBake, RayTableIsUnitLengthDeterministicAndBalanced)
 {
-    const std::vector<Vec3d> table = BuildProbeRayTable(128);
+    const std::vector<Vec3d> table = EvenDirections(128);
     ASSERT_EQ(table.size(), 128u);
 
     Vec3d sum{};
@@ -35,7 +36,7 @@ TEST(ProbeBake, RayTableIsUnitLengthDeterministicAndBalanced)
     // A Fibonacci spiral is nearly balanced; the mean direction is near zero.
     EXPECT_LT(sum.Magnitude() / 128.0f, 0.02f);
 
-    const std::vector<Vec3d> again = BuildProbeRayTable(128);
+    const std::vector<Vec3d> again = EvenDirections(128);
     EXPECT_EQ(0, std::memcmp(table.data(), again.data(),
                              table.size() * sizeof(Vec3d)));
 }
@@ -45,7 +46,7 @@ TEST(ProbeBake, ConstantEnvironmentProjectsToAnalyticSh)
     // Sky == ground == C makes the miss radiance a constant C over the whole
     // sphere. c0 is then exactly 4 pi C Y00 (the Y00 sum has no variance), and
     // the linear coefficients cancel to near zero.
-    const std::vector<Vec3d> table = BuildProbeRayTable(128);
+    const std::vector<Vec3d> table = EvenDirections(128);
     TriangleBvh empty;
     empty.Build({});
 
@@ -76,7 +77,7 @@ TEST(ProbeBake, ConstantEnvironmentProjectsToAnalyticSh)
 
 TEST(ProbeBake, HemisphericEnvironmentTiltsTowardSky)
 {
-    const std::vector<Vec3d> table = BuildProbeRayTable(128);
+    const std::vector<Vec3d> table = EvenDirections(128);
     TriangleBvh empty;
     empty.Build({});
 
@@ -124,7 +125,7 @@ TEST(ProbeBake, BuriedProbeIsInvalidatedAndDilatedFromNeighbors)
     TriangleBvh bvh;
     bvh.Build(std::move(triangles));
 
-    const std::vector<Vec3d> table = BuildProbeRayTable(64);
+    const std::vector<Vec3d> table = EvenDirections(64);
     ProbeBakeParams params;
     params.SkyColor = Vec3d(1.0f, 1.0f, 1.0f);
     params.GroundColor = Vec3d(1.0f, 1.0f, 1.0f);
@@ -163,7 +164,7 @@ TEST(ProbeBake, FullyEnclosedUnfilledProbesTakeTheHemisphericAmbient)
     TriangleBvh bvh;
     bvh.Build(std::move(triangles));
 
-    const std::vector<Vec3d> table = BuildProbeRayTable(64);
+    const std::vector<Vec3d> table = EvenDirections(64);
     ProbeBakeParams params;
     params.SkyColor = Vec3d(0.25f, 0.5f, 1.0f);
     params.GroundColor = Vec3d(0.1f, 0.1f, 0.1f);
@@ -200,7 +201,7 @@ TEST(ProbeBake, SerialAndParallelBakesAreBitIdentical)
     lights[0].Intensity = 10.0f;
     lights[0].Range = 20.0f;
 
-    const std::vector<Vec3d> table = BuildProbeRayTable(64);
+    const std::vector<Vec3d> table = EvenDirections(64);
     ProbeBakeParams params;
     params.SkyColor = Vec3d(0.3f, 0.4f, 0.5f);
     params.GroundColor = Vec3d(0.2f, 0.15f, 0.1f);
@@ -333,7 +334,7 @@ TEST(ProbeBake, AdjacentZonesComputeIdenticalBoundarySamples)
     lights[0].Intensity = 20.0f;
     lights[0].Range = 30.0f;
 
-    const std::vector<Vec3d> table = BuildProbeRayTable(128);
+    const std::vector<Vec3d> table = EvenDirections(128);
     ProbeBakeParams params;
     params.SkyColor = Vec3d(0.2f, 0.3f, 0.4f);
     params.GroundColor = Vec3d(0.1f, 0.1f, 0.1f);
@@ -377,7 +378,7 @@ TEST(ProbeBake, TwoRoomBakeKeepsTheDarkRoomDark)
     lights[0].Intensity = 30.0f;
     lights[0].Range = 30.0f;
 
-    const std::vector<Vec3d> table = BuildProbeRayTable(128);
+    const std::vector<Vec3d> table = EvenDirections(128);
     ProbeBakeParams params;
     params.SkyColor = Vec3d(1.0f, 1.0f, 1.0f);  // never reached: rooms sealed
     params.GroundColor = Vec3d(1.0f, 1.0f, 1.0f);

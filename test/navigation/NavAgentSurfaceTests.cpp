@@ -122,6 +122,7 @@ TEST(NavAgentSurface, AuthoredContentOrdersAnAgentAndReadsWhatBecameOfIt)
     EXPECT_EQ(authored.Invoke(AuthoredApiDefinition<NavigationOperations>::Name_MoveTo, { "target", "point" },
                               { AuthoredValue::Entity(agent), PointArgument(12.0f, 0.0f, 5.0f) }),
               VerbAdmission::Accepted);
+    EXPECT_EQ(authored.AskOrderOver(agent), "under way") << "asked before navigation has heard of the order";
     harness.Step();
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, agent), "moving");
     EXPECT_EQ(authored.AskOrderOver(agent), "under way");
@@ -129,6 +130,11 @@ TEST(NavAgentSurface, AuthoredContentOrdersAnAgentAndReadsWhatBecameOfIt)
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, agent), "arrived");
     EXPECT_EQ(authored.AskOrderOver(agent), "over");
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Failure, agent), "none");
+
+    EXPECT_EQ(authored.Invoke(AuthoredApiDefinition<NavigationOperations>::Name_MoveTo, { "target", "point" },
+                              { AuthoredValue::Entity(agent), PointArgument(2.0f, 0.0f, 5.0f) }),
+              VerbAdmission::Accepted);
+    EXPECT_EQ(authored.AskOrderOver(agent), "under way") << "it answered for the order before";
 
     EXPECT_EQ(authored.Invoke(AuthoredApiDefinition<NavigationOperations>::Name_Stop, { "target" }, { AuthoredValue::Entity(agent) }),
               VerbAdmission::Accepted);

@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "../support/LinkedZonesFixture.h"
+#include "../support/TurnedUps.h"
 #include <pawn/OrbitCameraSystem.h>
 
 #include <app/GameContexts.h>
@@ -24,6 +25,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationLeans.h>
@@ -31,8 +33,10 @@
 #include <world/transform/TransformHistory.h>
 
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <ostream>
+#include <string_view>
 #include <vector>
 
 using namespace linked_zones;
@@ -72,6 +76,7 @@ namespace
         Transform3f Entry;
         Transform3f Exit;
         float Speed = 5.0f;
+        LinkGravity Gravity = LinkGravity::Preserved;
     };
 
     std::ostream& operator<<(std::ostream& out, const Passage& passage) { return out << passage.Name; }
@@ -122,27 +127,41 @@ namespace
         return 2.0f * std::atan2(Vec3d(between.X, between.Y, between.Z).Magnitude(), std::abs(between.W));
     }
 
+    // `passage` with both its ends turned by `turn`, as a level built under another up would have it.
+    Passage Turned(Passage passage, const Quatf& turn)
+    {
+        const Transform3f about{ Vec3d::Zero(), turn, Vec3d::One() };
+        passage.Entry = about * passage.Entry;
+        passage.Exit = about * passage.Exit;
+        return passage;
+    }
+
     // A platformer body going straight through a link at a steady speed, its orbit camera placed every frame.
     struct OrbitTraveller
     {
-        OrbitTraveller(const Passage& passage, const AimAngles& aim)
+        // `stands` is its gravity frame, which the orbit's aim is measured in.
+        OrbitTraveller(const Passage& passage, const AimAngles& aim, const Quatf& stands = Quatf::Identity())
         {
             constexpr Vec2d kHalfExtents{ 1.0f, 1.5f };
             Zones.Import(kRoom, ZoneWith({ { kEntryAperture, passage.Entry, kHalfExtents } }));
             Zones.Import(kHall, ZoneWith({ { kExitAperture, passage.Exit, kHalfExtents } }));
-            Zones.Author({ Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture) });
+            WorldLink link = Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture);
+            link.Gravity = passage.Gravity;
+            Zones.Author({ link });
             Zones.Resolve();
             World& world = Entities();
             InstallMovementVocabulary(world);
 
             const ApertureFrame& entry = Door().FrameA;
-            const Transform3f pose{ entry.Origin + entry.Normal * 0.31f, Quatf::Identity(), Vec3d::One() };
+            const Transform3f pose{ entry.Origin + entry.Normal * 0.31f, StandingRotation(GravityFrame{ stands }, 0.0f),
+                                    Vec3d::One() };
             Body = world.CreateEntity();
             world.AddComponent(Body, LocalTransform{ pose });
             world.AddComponent(Body, WorldTransform{ pose });
             world.AddComponent(Body, CharacterController{ .Radius = 0.3f });
             world.AddComponent(Body,
                                CharacterMovement{ .Mode = world.GetResource<LocomotionModeRegistry>().FreeMode() });
+            EXPECT_TRUE(SetGravityFrame(world, Body, stands, { "test" }));
             if (!world.HasComponent<WorldTransformHistory>(Body))
                 world.AddComponent(Body, WorldTransformHistory{});
             Camera = world.CreateEntity();
@@ -373,13 +392,13 @@ TEST(PlatformerOrbitRighting, ALeanIsReadAsTheOrbitsAnglesWithItsPitchWithinTheL
     {
         SCOPED_TRACE(c.Name);
         const BoomLean lean = BoomLeanOf(kUpright, c.Turn, kOrbitLimits);
-        const Transform3f carried = LeanedBoom(pivot, kUpright, lean, 1.0f, kOrbitLimits);
+        const Transform3f carried = LeanedBoom({}, pivot, kUpright, lean, 1.0f, kOrbitLimits);
         EXPECT_EQ(carried.Position, pivot);
         EXPECT_NEAR(Pitch(carried), c.Pitch, 1e-4f);
         EXPECT_NEAR(std::abs(Roll(carried)), c.Roll, 1e-4f);
         EXPECT_LE(std::abs(lean.Aim.Yaw), kHalfTurn) << "the yaw the shorter way round";
-        const Transform3f upright = LeanedBoom(pivot, kUpright, lean, 0.0f, kOrbitLimits);
-        EXPECT_EQ(upright.Rotation, OrbitBoom(pivot, kUpright).Rotation) << "none left is the upright boom";
+        const Transform3f upright = LeanedBoom({}, pivot, kUpright, lean, 0.0f, kOrbitLimits);
+        EXPECT_EQ(upright.Rotation, OrbitBoom({}, pivot, kUpright).Rotation) << "none left is the upright boom";
     }
 }
 
@@ -504,18 +523,18 @@ TEST(PlatformerOrbitRighting, ALeanAboutAnyLevelAxisEasesOutWithoutJumpingTheBoo
                 SCOPED_TRACE(::testing::Message() << "upright pitch " << uprightPitch << ", axis " << offRight
                                                   << " off the right, turned " << turn);
                 const AimAngles aim{ 0.4f, uprightPitch };
-                const Quatf uprightRotation = OrbitBoom(Vec3d::Zero(), aim).Rotation;
+                const Quatf uprightRotation = OrbitBoom({}, Vec3d::Zero(), aim).Rotation;
                 const Vec3d right = uprightRotation.RotateVector(Vec3d::Right());
                 const Vec3d level = Quatf::FromAxisAngle(Vec3d::Up(), offRight).RotateVector(right);
                 const Quatf inView = uprightRotation.Conjugate() * Quatf::FromAxisAngle(level, turn) * uprightRotation;
                 const BoomLean lean = BoomLeanOf(aim, inView, kOrbitLimits);
                 const float wholeLean = std::abs(lean.Aim.Yaw) + std::abs(lean.Aim.Pitch) + std::abs(lean.Roll);
                 const float mostPerStep = wholeLean * kSteepestEase / kSteps + kRoundingMargin;
-                Transform3f previous = LeanedBoom(Vec3d::Zero(), aim, lean, 1.0f, kOrbitLimits);
+                Transform3f previous = LeanedBoom({}, Vec3d::Zero(), aim, lean, 1.0f, kOrbitLimits);
                 for (int step = 1; step <= kSteps; ++step)
                 {
                     const float left = 1.0f - ShareEasedOff(step, kSteps);
-                    const Transform3f boom = LeanedBoom(Vec3d::Zero(), aim, lean, left, kOrbitLimits);
+                    const Transform3f boom = LeanedBoom({}, Vec3d::Zero(), aim, lean, left, kOrbitLimits);
                     EXPECT_GE(Pitch(boom), kOrbitLimits.Min - 1.0e-4f);
                     EXPECT_LE(Pitch(boom), kOrbitLimits.Max + 1.0e-4f);
                     EXPECT_LT(std::abs(Pitch(boom) - Pitch(previous)), mostPitchPerStep) << "step " << step;
@@ -597,7 +616,7 @@ TEST(PlatformerOrbitRighting, TheOrbitsBoomIsTurnedAsItAlwaysWas)
     {
         const Quatf before =
             Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw) * Quatf::FromAxisAngle(Vec3d::Right(), aim.Pitch);
-        EXPECT_EQ(OrbitBoom(Vec3d::Zero(), aim).Rotation, before) << "yaw " << aim.Yaw << ", pitch " << aim.Pitch;
+        EXPECT_EQ(OrbitBoom({}, Vec3d::Zero(), aim).Rotation, before) << "yaw " << aim.Yaw << ", pitch " << aim.Pitch;
     }
 }
 
@@ -687,5 +706,144 @@ TEST(PlatformerOrbitRighting, SteeringMidEaseKeepsTheLeanReadOnceOffTheNewAim)
         const float pitch = std::clamp(traveller.Orbit.Pitch + read.Aim.Pitch * left, traveller.Orbit.MinPitch,
                                        traveller.Orbit.MaxPitch);
         EXPECT_NEAR(pitchYawRoll.X, pitch, 1e-3f) << "the pitch held within the limits off the new aim";
+    }
+}
+
+namespace
+{
+    struct Pictured
+    {
+        Transform3f Camera;
+        AimAngles Orbit;
+        std::uint32_t Serial = 0;
+        bool Leaning = false;
+    };
+
+    // Off kAims, where a picture is carried exactly half a turn over and rounding picks which way it unrolls.
+    std::vector<AimAngles> AimsOffTheHalfTurn()
+    {
+        std::vector<AimAngles> aims(std::begin(kAims), std::end(kAims));
+        for (AimAngles& aim : aims)
+            aim.Yaw += 0.1f;
+        return aims;
+    }
+
+    // Every frame of the crossing, in the axes of the body that makes it.
+    std::vector<Pictured> PicturesInTheBodysAxes(const Passage& passage, const AimAngles& aim, const Quatf& stands)
+    {
+        OrbitTraveller traveller(Turned(passage, stands), aim, stands);
+        const GravityFrame frame{ stands };
+        std::vector<Pictured> pictures;
+        for (int tick = 0; tick < 40; ++tick)
+        {
+            traveller.Tick();
+            for (const double alpha : { 0.13, 0.45, 0.8 })
+            {
+                const Transform3f camera = traveller.Draw(alpha);
+                pictures.push_back({ { WorldToFrame(frame, camera.Position), WorldToFrame(frame, camera.Rotation), Vec3d::One() },
+                                     { traveller.Orbit.Yaw, traveller.Orbit.Pitch },
+                                     traveller.Serial(),
+                                     !traveller.Lean().IsSettled() });
+            }
+        }
+        return pictures;
+    }
+
+    // True when some frame leaned.
+    bool ExpectTheSamePictures(const Passage& passage, const AimAngles& aim, const Quatf& stands)
+    {
+        const std::vector<Pictured> floor = PicturesInTheBodysAxes(passage, aim, Quatf::Identity());
+        const std::vector<Pictured> wall = PicturesInTheBodysAxes(passage, aim, stands);
+        EXPECT_EQ(floor.back().Serial, 1u);
+        bool leaned = false;
+        for (std::size_t i = 0; i < floor.size(); ++i)
+        {
+            EXPECT_EQ(wall[i].Serial, floor[i].Serial) << i;
+            EXPECT_EQ(wall[i].Leaning, floor[i].Leaning) << i;
+            EXPECT_NEAR(std::remainder(wall[i].Orbit.Yaw - floor[i].Orbit.Yaw, 2.0f * kHalfTurn), 0.0f, 2.0e-3f) << i;
+            EXPECT_NEAR(wall[i].Orbit.Pitch, floor[i].Orbit.Pitch, 2.0e-3f) << i;
+            EXPECT_LT((wall[i].Camera.Position - floor[i].Camera.Position).Magnitude(), 0.02f) << i;
+            EXPECT_LT(AngleBetween(wall[i].Camera.Rotation, floor[i].Camera.Rotation), 2.0e-3f) << i;
+            leaned = leaned || wall[i].Leaning;
+            if (::testing::Test::HasFailure())
+                break;
+        }
+        return leaned;
+    }
+}
+
+TEST(PlatformerOrbitRighting, OnAWallTheOrbitIsTheOneOnTheFloorOfTheTurnedScene)
+{
+    // Not the link between two floors, which carries every picture half a turn over.
+    std::vector<Passage> passages = Tilted();
+    std::erase_if(passages, [](const Passage& passage) { return std::string_view(passage.Name) == FloorToFloor().Name; });
+    passages.push_back({ "wall to wall", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90) });
+    for (const Passage& passage : passages)
+        for (const AimAngles& aim : AimsOffTheHalfTurn())
+            for (const TurnedUp& turn : TurnsOntoAnything())
+            {
+                SCOPED_TRACE(::testing::Message() << passage << ", " << turn.Name << ", yaw " << aim.Yaw << ", pitch " << aim.Pitch);
+                (void)ExpectTheSamePictures(passage, aim, *CanonicalGravityFrame(turn.Rotation));
+                if (HasFailure())
+                    return;
+            }
+}
+
+TEST(PlatformerOrbitRighting, AnOrdinaryDoorwayRightsTheOrbitOfABodyOnAWall)
+{
+    const Passage doorway{ "doorway", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90) };
+    int leaned = 0;
+    for (const AimAngles& aim : AimsOffTheHalfTurn())
+        for (const TurnedUp& turn : TurnsOntoWallsAndCeiling())
+        {
+            SCOPED_TRACE(::testing::Message() << turn.Name << ", yaw " << aim.Yaw << ", pitch " << aim.Pitch);
+            const Quatf stands = *CanonicalGravityFrame(turn.Rotation);
+            leaned += ExpectTheSamePictures(Turned(doorway, stands.Conjugate()), aim, stands) ? 1 : 0;
+            if (HasFailure())
+                return;
+        }
+    EXPECT_GT(leaned, 20);
+}
+
+// Its frame, its pivot and its boom go through with the body: seen through the link the camera goes straight on.
+TEST(PlatformerOrbitRighting, ThroughALinkThatCarriesGravityThePictureTurnsNothing)
+{
+    std::vector<Passage> passages = Tilted();
+    passages.push_back({ "doorway to doorway", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90) });
+    std::vector<TurnedUp> frames = TurnsOntoAnything();
+    frames.push_back({ "on the floor", Quatf::Identity() });
+    for (Passage& passage : passages)
+    {
+        passage.Gravity = LinkGravity::Carried;
+        for (const TurnedUp& stands : frames)
+            for (const AimAngles& aim : kAims)
+            {
+                SCOPED_TRACE(::testing::Message() << passage << ", " << stands.Name << ", yaw " << aim.Yaw);
+                const GravityFrame before{ *CanonicalGravityFrame(stands.Rotation) };
+                OrbitTraveller traveller(passage, aim, before.Rotation);
+                const Vec3d start = std::as_const(traveller.Entities()).TryGet<LocalTransform>(traveller.Body)->Value.Position;
+                const Vec3d speed = traveller.Velocity;
+                for (int tick = 0; tick < 12; ++tick)
+                {
+                    traveller.Tick();
+                    for (int frame = 0; frame < kFramesPerTick; ++frame)
+                    {
+                        const double alpha = (frame + 0.5) / kFramesPerTick;
+                        const Transform3f seen = traveller.AsTheFarSideSees(traveller.Draw(alpha));
+                        ASSERT_TRUE(traveller.Lean().IsSettled());
+                        const Vec3d body = start + speed * static_cast<float>((tick + alpha) * kDt);
+                        const Transform3f boom =
+                            OrbitBoom(before, body + UpOf(before) * traveller.Orbit.PivotHeight, aim);
+                        const Transform3f through = traveller.Door().AToB;
+                        const Vec3d camera =
+                            boom.Position + boom.Rotation.RotateVector(Vec3d::Backward()) * traveller.Orbit.Distance;
+                        ASSERT_LT(AngleBetween(seen.Rotation, through.Rotation * boom.Rotation), 4.5e-3f) << tick << ", " << alpha;
+                        ASSERT_LT((seen.Position - through.TransformPoint(camera)).Magnitude(), 0.06f) << tick << ", " << alpha;
+                    }
+                }
+                ASSERT_EQ(traveller.Serial(), 1u);
+                EXPECT_EQ(traveller.Orbit.Yaw, aim.Yaw);
+                EXPECT_EQ(traveller.Orbit.Pitch, aim.Pitch);
+            }
     }
 }

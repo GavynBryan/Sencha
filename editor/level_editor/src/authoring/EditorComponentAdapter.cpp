@@ -8,7 +8,6 @@
 #include "selection/SelectionService.h"
 #include "EditorTheme.h"
 #include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <world/serialization/SceneSerializer.h>
 
@@ -217,7 +216,6 @@ void EditorAffordanceService::AppendZoneBoundsTarget(
     const Aabb3d bounds = zone->Bounds;
     const bool overridden = zone->BoundsOverridden;
     output.Aabbs.push_back(AabbEditTarget{
-        .Key = id.Value,
         .LocalToWorld = Transform3f::Identity(),
         .Value = bounds,
         .BeginEdit = [this, id, bounds, overridden]
@@ -248,7 +246,7 @@ std::optional<std::pair<SelectableRef, float>> EditorAffordanceService::Pick(
     // A marker is its icon, drawn over everything in the view: the pointer on
     // it picks it ahead of whatever lies behind, and of two under the pointer,
     // the one it is nearer on screen.
-    const ViewportProjection projection(viewport);
+    const PixelProjection projection = viewport.Projection();
     float nearest = EditorTheme::MarkerPixels * 0.5f;
     std::optional<EntityId> onTop;
     for (const EditorMarker& marker : output.Markers)

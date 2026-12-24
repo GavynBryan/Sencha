@@ -49,7 +49,7 @@
 49	editor/common/src/data/DataProperties.cpp	DataProperties::Act
 21	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
 22	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
-21	editor/common/src/data/DataProperties.cpp	Layout::Field
+16	editor/common/src/data/DataProperties.cpp	Layout::Field
 19	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text
@@ -159,7 +159,7 @@
 19	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
 28	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
 23	editor/level_editor/src/document/DocumentCookInput.cpp	BuildPassthroughScene
-38	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
+37	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
 26	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::LoadFromSceneText
@@ -167,7 +167,7 @@
 17	editor/level_editor/src/document/LinkCook.cpp	CookAuthoredLinks
 42	editor/level_editor/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::Expand
 21	editor/level_editor/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::FoldHarvestsIntoRecords
-32	editor/level_editor/src/document/WorldCook.cpp	CollectWorldCookInput
+31	editor/level_editor/src/document/WorldCook.cpp	CollectWorldCookInput
 29	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ApplyUserSidecar
 19	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::MigrateLegacyTransitions
 27	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::SaveWorld
@@ -196,14 +196,11 @@
 18	editor/level_editor/src/operations/WorldReachability.cpp	BuildGraph
 25	editor/level_editor/src/operations/WorldReachability.cpp	Reachable
 16	editor/level_editor/src/operations/WorldReachability.cpp	Walk
-43	editor/level_editor/src/overlay/ViewMarks.cpp	AppendViewMarks
+32	editor/level_editor/src/overlay/ViewMarks.cpp	AppendViewMarks
 16	editor/level_editor/src/project/CookProfileEditor.cpp	CookProfileEditor::Set
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
 22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
-16	editor/level_editor/src/render/IrradianceVolumeRenderer.cpp	IrradianceVolumeRenderer::DrawViewport
-22	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::BuildMeshQueue
-19	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::EmitPreviewQueue
 20	editor/level_editor/src/render/SceneWireframeRenderer.cpp	SceneWireframeRenderer::DrawWireframe
 26	editor/level_editor/src/render/SelectionRenderer.cpp	SelectionRenderer::DrawViewport
 16	editor/level_editor/src/render/VolumeRenderer.cpp	VolumeRenderer::DrawViewport
@@ -222,8 +219,6 @@
 16	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::OutlineNodes
 20	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::ZoneNodes
 32	editor/level_editor/src/workspace/PendingBridgeEdit.cpp	MakeSelectedEdgePath
-26	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::OnInput
-20	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::Publish
 21	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
 21	editor/particle_editor/src/ParticleWorkspace.cpp	ParticleWorkspace::HandlePlatformEvent
 21	editor/particle_editor/src/authoring/ParticleLifeCurves.cpp	ParticleLifeCurves::Refresh
@@ -259,7 +254,7 @@
 34	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
-35	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
+31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 26	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
@@ -338,7 +333,7 @@
 23	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
 21	engine/src/app/LinkTraversalSystem.cpp	LinkTraversalSystem::Drain
 20	engine/src/app/LinkTraversalSystem.cpp	LinkTraversalSystem::FollowFocusAfterReplay
-21	engine/src/app/LoadedLevel.cpp	LoadedLevel::LoadWorld
+16	engine/src/app/LoadedLevel.cpp	LoadedLevel::LoadWorld
 18	engine/src/app/VocabularyCommands.cpp	RunQueryCommand
 18	engine/src/app/VocabularyCommands.cpp	RunVerbCommand
 61	engine/src/assets/animation/AnimationClipSerializer.cpp	LoadSanimFromBytes
@@ -400,7 +395,7 @@
 27	engine/src/core/json/JsonEquals.cpp	JsonEquals
 19	engine/src/core/json/JsonParser.cpp	Parser::ParseStringRaw
 22	engine/src/core/json/JsonStringify.cpp	StringifyValue
-68	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
+63	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
 23	engine/src/debug/NavAgentPanel.cpp	NavAgentPanel::DrawContents
 25	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::DrawContents
 43	engine/src/ecs/CommandBuffer.cpp	CommandBuffer::Flush
@@ -478,7 +473,6 @@
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
 127	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
 49	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
-16	engine/src/participant_spawn/ParticipantBodySpawns.cpp	ParticipantBodySpawns::Settle
 18	engine/src/particles/ParticleEffect.cpp	Appearance
 21	engine/src/particles/ParticleEffect.cpp	Emission
 26	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::FindApertures
@@ -489,13 +483,12 @@
 20	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Sweep
 35	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
 23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
-31	engine/src/perception/SightScan.cpp	SightScan::Run
+27	engine/src/perception/SightScan.cpp	SightScan::Run
 17	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 18	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
 17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile
 18	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::SyncToPhysics
-21	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
-18	engine/src/physics/SensorOverlaps.cpp	SensorOverlaps::Commit
+18	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
@@ -505,10 +498,9 @@
 18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
-18	engine/src/render/ProbeVolumeSet.cpp	ProbeVolumeSet::AddVolumes
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews
 19	engine/src/render/extract/RenderViewExtraction.cpp	RenderViewExtraction::ExtractLinkedViews
-26	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
+24	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
 17	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::PublishOutcome
 16	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::RecordPoses
 16	engine/src/runtime/FrameDriver.cpp	FrameDriver::StepOnce
@@ -559,7 +551,6 @@
 69	engine/src/zone/ZonePackageImporter.cpp	ImportPackageIntoPartitionImpl
 17	engine/src/zone/ZoneStateLists.cpp	DecodeHuntingList
 30	engine/src/zone/ZoneStateMemory.cpp	RecordGained
-16	engine/src/zone/ZoneStateMemory.cpp	RecordOccupancy
 26	engine/src/zone/ZoneStateStore.cpp	ZoneStateStore::Encode
 30	engine/src/zone/ZoneStateStore.cpp	ZoneStateStore::Parse
 16	engine/src/zone/ZoneStateStore.cpp	ZoneStateStore::SettleHolding

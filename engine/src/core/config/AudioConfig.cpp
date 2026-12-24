@@ -19,6 +19,7 @@
 //         "stealPolicy": "StealOldest",  // or "Reject" (default)
 //         "parent":      "World",        // a bus listed before it
 //         "lowPassHz":   20000,
+//         "rings":       true,           // the room adds its ringing and echo; one bus only
 //         "sliderLabel": "Effects"     // gives the player a slider with this label
 //       }
 //     ]
@@ -35,6 +36,7 @@ namespace
         if (!ReadConfigNumber(entry, "audio", "volume", bus.Volume, error)
             || !ReadConfigNumber(entry, "audio", "lowPassHz", bus.LowPassHz, error)
             || !ReadConfigBool(entry, "audio", "muted", bus.Muted, error)
+            || !ReadConfigBool(entry, "audio", "rings", bus.Rings, error)
             || !ReadConfigString(entry, "audio", "parent", bus.Parent, error)
             || !ReadConfigString(entry, "audio", "sliderLabel", bus.SliderLabel, error))
             return false;

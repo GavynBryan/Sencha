@@ -69,6 +69,12 @@ const AbilityGrant* FindAbilityGrant(std::span<const AbilityGrant> grants, Abili
     return found != grants.end() ? &*found : nullptr;
 }
 
+bool IsAbilityGranted(const World& world, EntityId actor, AbilityId ability)
+{
+    return ability.IsValid()
+        && std::ranges::any_of(AbilityGrantsOf(world, actor), [ability](const AbilityGrant& grant) { return grant.Ability == ability; });
+}
+
 AbilityGrantId GrantAbility(AbilityGrantList& grants, AbilityId ability, AbilityGrantKind kind, std::uint16_t entry,
                             EntityId holder, PersistableRef source)
 {

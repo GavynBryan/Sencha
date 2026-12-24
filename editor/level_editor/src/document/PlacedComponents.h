@@ -12,13 +12,14 @@ template <typename T, typename VisitFn>
 void ForEachPlacedComponent(const EditorDocument& document, const VisitFn& visit)
 {
     const World& world = document.GetRegistry().Components;
-    if (!world.IsRegistered<T>())
+    if (world.CountComponents<T>() == 0)
         return;
     for (const EntityId entity : document.GetScene().GetAllEntities())
     {
         const T* component = world.TryGet<T>(entity);
-        const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
-        if (component != nullptr && toWorld != nullptr)
+        if (component == nullptr)
+            continue;
+        if (const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity))
             visit(entity, *component, *toWorld);
     }
 }

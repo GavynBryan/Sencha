@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SteppedFrameClock.h"
+
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
@@ -44,7 +46,7 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     config.Runtime.ContentRoots = { SENCHA_REPO_ROOT "/templates/fps/assets" };
     config.Runtime.TargetFps = framesPerSecond;
     config.Runtime.JobWorkerCount = jobWorkers;
-    // What a probe decides after one tick reaches the next, whatever the machine's load.
+    // What a probe decides after one tick reaches the next, even at a frame rate no higher than the tick rate.
     config.Runtime.MaxFixedTicksPerFrame = 1;
     config.Console.UiEnabled = false;
     config.Debug.ConsoleLogging = false;
@@ -54,6 +56,7 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     std::optional<Engine> engine;
     engine.emplace(std::move(config));
     engine->SetStartupScript(std::move(startup));
+    StepFramesAtTheTargetRate(*engine);
     Probe& probe = engine->Schedule().Register<Probe>();
     probe.Host = &*engine;
     prepare(probe);

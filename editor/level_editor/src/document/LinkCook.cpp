@@ -282,6 +282,15 @@ void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, con
     }
 }
 
+std::set<std::uint64_t> RefusedLinks(std::span<const ContentRiskRecord> records)
+{
+    std::set<std::uint64_t> refused;
+    for (const ContentRiskRecord& record : records)
+        if (record.Severity == ContentRiskSeverity::Error && record.Kind == ContentRiskSourceKind::Link)
+            refused.insert(record.SourceId);
+    return refused;
+}
+
 bool HoldsOneZone(const WorldPartitionManifest& manifest)
 {
     return manifest.Zones.size() == 1;

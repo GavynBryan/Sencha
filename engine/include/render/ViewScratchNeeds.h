@@ -6,12 +6,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 // What a view's draws take from the frame scratch, each stream rounded to its binding's alignment.
 // A uniform block's need includes the worst padding before it, which the ring charges to its pool.
 
 [[nodiscard]] LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces,
                                                     std::uint64_t uniformAlignment);
+
+// Whether `room` holds every one of `views`, none with surfaces, beside a main view that needs `main` whole.
+[[nodiscard]] bool FitsBesideMainView(const ScratchRoom& room, const LinkedViewScratchNeeds& main,
+                                      std::span<const RenderViewFrame> views, std::uint64_t uniformAlignment);
 
 // A queue's blended items: a uniform block of their own and an instance stream.
 [[nodiscard]] ScratchNeed BlendedScratchNeed(std::size_t items, std::uint64_t uniformAlignment);

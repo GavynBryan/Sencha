@@ -15,6 +15,7 @@
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileState.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/relocation/Relocation.h>
@@ -246,7 +247,7 @@ TEST(Relocation, AnUprightTravellersPosesGoThroughItsOwnMappingAndItsMotionThrou
     const Transform3f mapping{ Vec3d(50.0f, 4.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Right(), kQuarter), Vec3d::One() };
     const float yaw = 0.8f;
     const Vec3d stoodUp(0.0f, 0.5f, 0.1f);
-    Transform3f upright = PoseMappingAbout(mapping, centre, yaw);
+    Transform3f upright = PoseMappingAbout(mapping, centre, yaw, Vec3d::Up());
     upright.Position += stoodUp;
     const RelocationResult result =
         RelocateEntity(world, walker, RigidRelocation{ .Mapping = mapping, .PoseMapping = upright });
@@ -462,7 +463,7 @@ TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpace)
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, kMapping.TransformPoint(Vec3d(2.0f, 1.0f, 0.0f))));
 }
 
-TEST(Relocation, TheSensorPairsOfWhatMovedAreForgotten)
+TEST(Relocation, TheSensorPairsOfWhatMovedAreKeptSoTheNextSampleExitsThem)
 {
     RelocationWorld fx;
     World& world = fx.Entities();
@@ -477,9 +478,13 @@ TEST(Relocation, TheSensorPairsOfWhatMovedAreForgotten)
 
     ASSERT_EQ(fx.Relocate(walker).Outcome, RelocationOutcome::Relocated);
 
-    const auto pairs = overlaps.Pairs();
-    EXPECT_TRUE(std::ranges::none_of(pairs, [&](const SensorPair& pair) { return pair.Activator == walker; }));
-    EXPECT_TRUE(std::ranges::any_of(pairs, [&](const SensorPair& pair) { return pair.Activator == bystander; }));
+    overlaps.Begin();
+    (void)overlaps.Observe(SensorPair{ sensor, bystander }, true);
+    (void)overlaps.Commit(2);
+    for (const SensorOccurrence& occurrence : overlaps.Occurrences())
+        EXPECT_EQ(occurrence.Transition,
+                  occurrence.Pair.Activator == walker ? SensorTransition::Exit : SensorTransition::Stay);
+    EXPECT_EQ(overlaps.Occurrences().size(), 2u);
 }
 
 TEST(Relocation, EveryMemberStaysInItsPartition)
@@ -508,6 +513,24 @@ TEST(Relocation, APlacementMovesTheGroupByOneOffsetAndRefusesAChild)
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, Vec3d(5.0f, 1.0f, 2.0f)));
     EXPECT_TRUE(Near(fx.Read<LocalTransform>(child).Value.Position, Vec3d(0.0f, 1.0f, 0.0f)));
     EXPECT_EQ(PlaceEntity(world, child, Vec3d::Zero()), PlacementOutcome::Parented);
+}
+
+TEST(Relocation, APlacementLeavesWhichWayIsDownAndHowTheBodyStands)
+{
+    RelocationWorld fx;
+    World& world = fx.Entities();
+    const EntityId walker = fx.Spawn(Vec3d(1.0f, 0.0f, 0.0f));
+    world.AddComponent<GravityFrame>(walker, GravityFrame{});
+    ASSERT_TRUE(SetGravityAndTurnBody(world, walker, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)), { "test" }));
+    const Quatf frame = fx.Read<GravityFrame>(walker).Rotation;
+    const Quatf stands = fx.Read<LocalTransform>(walker).Value.Rotation;
+    ASSERT_NE(frame, Quatf::Identity());
+
+    ASSERT_EQ(PlaceEntity(world, walker, Vec3d(5.0f, 0.0f, 2.0f)), PlacementOutcome::Placed);
+
+    EXPECT_EQ(fx.Read<LocalTransform>(walker).Value.Position, Vec3d(5.0f, 0.0f, 2.0f));
+    EXPECT_EQ(fx.Read<GravityFrame>(walker).Rotation, frame);
+    EXPECT_EQ(fx.Read<LocalTransform>(walker).Value.Rotation, stands);
 }
 
 TEST(Relocation, WhatIsDrawnBetweenTicksIsRelocatedInPlaceWithoutAStructuralChange)

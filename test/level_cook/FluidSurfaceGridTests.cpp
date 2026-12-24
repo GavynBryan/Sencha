@@ -114,7 +114,7 @@ TEST(FluidSurfaceGrid, ALakeIsCutCoarserThanAskedRatherThanIntoTooManyCells)
 {
     const std::vector<CookFace> pool = { Rectangle(Vec3d::Zero(), 10.0f, 10.0f) };
     EXPECT_EQ(CellFor(pool, Transform3f::Identity(), 0.25f), 0.25f);
-    EXPECT_EQ(CellFor(pool, Transform3f::Identity(), 0.0f), 0.0f);
+    EXPECT_EQ(CellFor(pool, Transform3f::Identity(), 0.0f), kMinFluidSurfaceCell);
     EXPECT_EQ(CellFor(pool, Transform3f::Identity(), 0.001f), kMinFluidSurfaceCell);
 
     const std::vector<CookFace> lake = { Rectangle(Vec3d::Zero(), 512.0f, 512.0f) };

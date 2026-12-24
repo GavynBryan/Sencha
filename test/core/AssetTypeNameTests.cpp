@@ -33,6 +33,7 @@ namespace
         AssetType::Font,
         AssetType::Navigation,
         AssetType::Acoustics,
+        AssetType::World,
     };
 
     CookedSourceEntry MakeEntry(std::string sourceRel,

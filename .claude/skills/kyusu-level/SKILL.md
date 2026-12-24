@@ -204,6 +204,13 @@ end that lies in a floor, so that one walking in slowly can step off onto the
 edge. It defaults to 1. Below half the character's height plus 5 cm (0.95 m at
 1.8 m) the link warns that it may sink back in, and 0 gives no help.
 
+`gravity=carried` turns a character's own down with the doorway, so it can walk
+in at an upright doorway and on along a wall; `preserved`, the default, leaves
+it as it was. To stand arrivals on a wall, link to a floor patch against that
+wall and point the top away from it: `face_b=up up_b=west` on a patch at the
+foot of the east wall. A carrying link has no minimum rise, and
+`world.reachable` lists one that ends on a wall or a ceiling as `unconsidered`.
+
 In Kyusu the designer does it by hand: select a face, **Mark Face for Link**,
 select a face in another zone (or the same one), **Link to Marked Face**. On a
 floor or ceiling the top of the opening points away from where they are looking

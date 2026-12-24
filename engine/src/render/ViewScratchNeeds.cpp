@@ -67,6 +67,18 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
     return needs;
 }
 
+bool FitsBesideMainView(const ScratchRoom& room, const LinkedViewScratchNeeds& main,
+                        std::span<const RenderViewFrame> views, std::uint64_t uniformAlignment)
+{
+    ScratchNeed all = CombinedNeed(main.Essential, main.Optional);
+    for (const RenderViewFrame& view : views)
+    {
+        const LinkedViewScratchNeeds needs = ScratchNeedsOf(view, 0, uniformAlignment);
+        all = CombinedNeed(all, CombinedNeed(needs.Essential, needs.Optional));
+    }
+    return FitsScratch(room, all);
+}
+
 std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree, std::uint32_t decals)
 {
     const auto counts = std::views::iota(std::uint32_t{ 1 }, decals + 1);

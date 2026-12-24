@@ -18,11 +18,13 @@
 #include <core/console/ConsoleService.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/ClearResources.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <input/InputBindingCache.h>
 #include <particles/ParticleRuntime.h>
+#include <render/decal_marks/DecalMarks.h>
 #include <render/static_mesh/StaticMeshCVars.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <movement/MovementProfileBindingCache.h>
@@ -52,6 +54,29 @@ struct StandInRetrySystem
 
     RuntimeContent& Content;
     AsyncTaskQueue& Tasks;
+};
+
+// A reload changes how things look in place, which the pictures of rooms cannot tell.
+struct ReflectionReloadSystem
+{
+    ReflectionReloadSystem(const AssetSystem& assets, DefaultRenderPipeline& pipeline)
+        : Assets(assets)
+        , Pipeline(pipeline)
+        , SeenReloads(assets.ReloadCount())
+    {
+    }
+
+    void FrameUpdate(FrameUpdateContext&)
+    {
+        if (Assets.ReloadCount() == SeenReloads)
+            return;
+        SeenReloads = Assets.ReloadCount();
+        Pipeline.InvalidateReflections();
+    }
+
+    const AssetSystem& Assets;
+    DefaultRenderPipeline& Pipeline;
+    std::uint64_t SeenReloads = 0;
 };
 
 #ifdef SENCHA_ENABLE_COOK
@@ -210,6 +235,8 @@ void RuntimeContent::Publish(World& world)
 void RuntimeContent::RegisterSystems(EngineSchedule& schedule)
 {
     schedule.Register<StandInRetrySystem>(*this, Host.Tasks());
+    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr)
+        schedule.Register<ReflectionReloadSystem>(Assets().Assets, *pipeline);
 #ifdef SENCHA_ENABLE_COOK
     schedule.Register<HotReloadPollSystem>(*this);
     schedule.Register<ContentVocabularyRefreshSystem>(*this, Log);
@@ -226,17 +253,7 @@ void RuntimeContent::Disconnect(World& world)
     // every reference must drop before the stack goes away. A lease that
     // outlives its owner calls through a destroyed vtable when the world tears
     // down, which aborts on the way out rather than at the point of the mistake.
-    if (MovementProfileBindingCache* bindings =
-            world.TryGetResource<MovementProfileBindingCache>())
-    {
-        bindings->Clear();
-    }
-    if (InputBindingCache* bindings = world.TryGetResource<InputBindingCache>())
-    {
-        bindings->Clear();
-    }
-    if (ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>())
-        particles->Clear();
+    ClearResources<MovementProfileBindingCache, InputBindingCache, ParticleRuntime, DecalMarks>(world);
     ReleaseContentVocabulary(world);
 
     // The prefab spawner holds a scene reference per resident prefab for the

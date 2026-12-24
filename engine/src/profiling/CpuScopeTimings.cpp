@@ -1,22 +1,37 @@
 #include <profiling/CpuScopeTimings.h>
 
+#include <algorithm>
+#include <iterator>
+
+namespace
+{
+struct CpuScopeName
+{
+    CpuScope Scope;
+    const char* Name;
+};
+
+constexpr CpuScopeName kNames[] = {
+    { CpuScope::Extraction, "Extract/Meshes" },
+    { CpuScope::LightSelection, "Extract/Lights" },
+    { CpuScope::ShadowGather, "Extract/ShadowCasters" },
+    { CpuScope::ShadowResidency, "Extract/ShadowResidency" },
+    { CpuScope::ShadowRecord, "Record/ShadowViews" },
+    { CpuScope::ForwardRecord, "Record/ForwardOpaque" },
+    { CpuScope::UiUpdate, "Ui/Update" },
+    { CpuScope::UiExtract, "Ui/Extract" },
+    { CpuScope::ParticleSimulate, "Particles/Simulate" },
+    { CpuScope::ParticleExtract, "Particles/Extract" },
+    { CpuScope::ParticleCollide, "Particles/Collide" },
+    { CpuScope::LinkedViewExtraction, "Extract/LinkedViews" },
+    { CpuScope::ReflectionExtraction, "Extract/Reflections" },
+    { CpuScope::DecalMarks, "Extract/DecalMarks" },
+};
+static_assert(std::size(kNames) == kCpuScopeCount);
+}
+
 const char* ToString(CpuScope scope)
 {
-    switch (scope)
-    {
-    case CpuScope::Extraction:     return "Extract/Meshes";
-    case CpuScope::LightSelection: return "Extract/Lights";
-    case CpuScope::ShadowGather:   return "Extract/ShadowCasters";
-    case CpuScope::ShadowResidency: return "Extract/ShadowResidency";
-    case CpuScope::ShadowRecord:   return "Record/ShadowViews";
-    case CpuScope::ForwardRecord:  return "Record/ForwardOpaque";
-    case CpuScope::UiUpdate:       return "Ui/Update";
-    case CpuScope::UiExtract:      return "Ui/Extract";
-    case CpuScope::ParticleSimulate: return "Particles/Simulate";
-    case CpuScope::ParticleExtract: return "Particles/Extract";
-    case CpuScope::ParticleCollide: return "Particles/Collide";
-    case CpuScope::LinkedViewExtraction: return "Extract/LinkedViews";
-    case CpuScope::Count:          break;
-    }
-    return "?";
+    const auto* const entry = std::ranges::find(kNames, scope, &CpuScopeName::Scope);
+    return entry != std::end(kNames) ? entry->Name : "?";
 }

@@ -1,6 +1,5 @@
 #include "AuthoredConstraints.h"
 
-#include <ecs/EntityText.h>
 #include <ecs/World.h>
 #include <physics/PhysicsWorld.h>
 #include <world/identity/PersistableRef.h>
@@ -27,13 +26,4 @@ void OrderBySaveIdentity(const World& world, PhysicsWorld& simulation, std::span
     for (const Placing& placing : live)
         order.push_back(placing.Constraint);
     simulation.OrderConstraints(order);
-}
-
-std::string NameForLog(const World& world, EntityId entity)
-{
-    if (const PersistentEntityId id = PersistableRefOf(world, entity).Target; id.IsValid())
-        return PersistentEntityIdToString(id);
-    std::string name;
-    AppendEntityText(name, entity);
-    return name;
 }

@@ -4,11 +4,13 @@
 #include "LinearRamp.h"
 #include "LowPassFilter.h"
 #include "PeakLimiter.h"
+#include "RoomEffect.h"
 #include "StereoSample.h"
 #include "StreamReader.h"
 
 #include <audio/AudioVoice.h>
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <variant>
@@ -41,6 +43,10 @@ public:
 
     [[nodiscard]] bool IsSounding(std::uint32_t voice) const;
 
+    // The room every voice with a RoomShare is in.
+    void SetRoom(const RoomSound& room) { Room.SetRoom(room); }
+    void SetRoomLevel(float gain, float lowPassHz) { Room.SetLevel(gain, lowPassHz); }
+
     // Fills interleaved left and right, any whole number of frames.
     void Render(std::span<float> stereo);
 
@@ -66,6 +72,7 @@ private:
         LinearRamp Fade;
         LinearRamp GainLeft;
         LinearRamp GainRight;
+        LinearRamp RoomShare;
         LinearRamp FilterCoefficient;
         // Never goes back to false: taking the filter away mid-sound would click.
         bool Filtered = false;
@@ -76,7 +83,8 @@ private:
 
     static void Begin(Voice& voice, std::variant<ClipReader, StreamReader> source, const VoiceSettings& settings);
     static void ApplySettings(Voice& voice, const VoiceSettings& requested, std::uint32_t glideFrames);
-    static void MixVoice(Voice& voice, std::span<float> stereo);
+    void RenderPart(std::span<float> stereo);
+    void MixVoice(Voice& voice, std::span<float> stereo);
     static StereoSample ReadSource(Voice& voice);
     static StereoSample ReadFiltered(Voice& voice);
     // Keeps a voice nobody can hear in time with the rest, at no cost per frame.
@@ -86,6 +94,10 @@ private:
     // Faded all the way out, so there is nothing to mix and no place to lose.
     [[nodiscard]] static bool IsFadedOut(const Voice& voice);
 
+    static constexpr std::size_t kPartFrames = 512;
+
     std::vector<Voice> Voices;
+    std::array<float, kPartFrames> SentToRoom{};
+    RoomEffect Room;
     PeakLimiter Limiter;
 };

@@ -255,6 +255,34 @@ bool ReadAuthoredDataMember(const JsonValue& record, std::string_view key, T& ou
     return read;
 }
 
+// Empty when `value` satisfies `field`, otherwise its problems with their paths below `at`.
+[[nodiscard]] std::string CheckAuthoredData(const JsonValue& value, const DataFieldSchema& field, std::string_view at);
+
+// Checks `value` against what T's traits describe, then reads it. False with
+// `error` naming the member when either fails or T's Finish refuses it. `at` is
+// where `value` sits in its document.
+template<typename T>
+[[nodiscard]] bool CheckAndReadAuthoredData(const JsonValue& value, T& out, std::string& error, std::string_view at,
+                                            std::vector<AssetRef>* dependencies = nullptr)
+{
+    DataFieldSchema field;
+    AuthoredValueTraits<T>::Describe(field);
+    error = CheckAuthoredData(value, field, at);
+    if (!error.empty())
+        return false;
+    out = T{};
+    AuthoredDataReading reading;
+    reading.Path = std::string(at);
+    if (!ReadAuthoredData(value, out, reading))
+    {
+        error = std::move(reading.Error);
+        return false;
+    }
+    if (dependencies != nullptr)
+        *dependencies = std::move(reading.Dependencies);
+    return true;
+}
+
 // The innermost field of an optional or a list: where a member's bounds and
 // reference kind apply.
 [[nodiscard]] inline DataFieldSchema& AuthoredLeafField(DataFieldSchema& field)

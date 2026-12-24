@@ -13,7 +13,9 @@
 #include <anim/AnimSlotMapData.h>
 #include <authored/VerbBindingData.h>
 #include <logic/EffectReactionProfile.h>
+#include <logic/decision/DecisionTactic.h>
 #include <logic/selection/SelectionTableData.h>
+#include <spatial/acoustic/AcousticMaterialsData.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
 #include <core/console/OptionsCatalog.h>
 #include <core/logging/LoggingProvider.h>
@@ -36,6 +38,7 @@
 #include <pawn/PawnSettings.h>
 #include <particles/ParticleEffect.h>
 #include <render/PresentationSettings.h>
+#include <render/decal_marks/DecalMarkDefinition.h>
 
 #include <string_view>
 #include <utility>
@@ -136,7 +139,9 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterCuePresentationData(DataTypes, DataSchemas);
     RegisterItemDefinitionData(DataTypes, DataSchemas);
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
+    (void)RegisterDataType<AcousticMaterialsDeclaration>(DataTypes, DataSchemas);
     (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
+    (void)RegisterDataType<DecalMarkDefinition>(DataTypes, DataSchemas);
     (void)RegisterDataType<MixState>(DataTypes, DataSchemas);
     (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);
     (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);
@@ -146,6 +151,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
+    RegisterDecisionTacticData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);
 
     // A reference store is its own stager and store, so it takes the mesh
@@ -174,9 +180,9 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     // registration order.
     RegisterAssetKind(Assets, AssetType::Font, FontLoader, &Fonts);
     RegisterAssetKind(Assets, AssetType::UiPackage, UiPackageLoader, &UiPackages);
-    for (const AssetType sidecar :
-         { AssetType::Collision, AssetType::ProbeVolume, AssetType::Navigation, AssetType::Acoustics })
-        RegisterScanOnlyAssetKind(Assets, sidecar);
+    for (const AssetType readByItsConsumer : { AssetType::Collision, AssetType::ProbeVolume, AssetType::Navigation,
+                                               AssetType::Acoustics, AssetType::World })
+        RegisterScanOnlyAssetKind(Assets, readByItsConsumer);
 
     if (Textures != nullptr)
     {

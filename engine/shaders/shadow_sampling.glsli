@@ -4,8 +4,8 @@ layout(set = 2, binding = 0) uniform sampler2DShadow SpotShadowAtlas;
 layout(set = 2, binding = 1) uniform samplerCubeArrayShadow PointShadowCubes;
 
 #ifdef SENCHA_DEBUG_VIEWS
-layout(set = 2, binding = 3) uniform sampler2D SpotShadowAtlasRaw;
-layout(set = 2, binding = 4) uniform samplerCubeArray PointShadowCubesRaw;
+layout(set = 2, binding = 4) uniform sampler2D SpotShadowAtlasRaw;
+layout(set = 2, binding = 5) uniform samplerCubeArray PointShadowCubesRaw;
 #endif
 
 // Each light type has one function that finds a surface's place in the light's map, and one for each

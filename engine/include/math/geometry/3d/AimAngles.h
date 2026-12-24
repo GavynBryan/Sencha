@@ -4,8 +4,8 @@
 
 #include <numbers>
 
-// A direction as a turn about world up and then a tilt from level, in radians,
-// as Quatf::FromPitchYawRoll(Pitch, Yaw, 0) points it.
+// A direction as a turn about +Y and then a tilt from level, in radians, as Quatf::FromPitchYawRoll(Pitch, Yaw, 0)
+// points it. An entity's is in its own gravity frame, and so is every rotation that turns it.
 struct AimAngles
 {
     float Yaw = 0.0f;
@@ -32,7 +32,7 @@ struct TurnedAim
 
 // What turns an aim going through an opening whose front faces `entryNormal` and that carries the world by
 // `rotation`, by how upright the opening stands, with the exit's roll about its front taken out before its lean
-// (docs/gameplay/relocation.md, "What turns an aim through a link").
+// (docs/gameplay/relocation.md, "What turns an aim through a link"). All of it is in the world; `up` is the walker's.
 [[nodiscard]] Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const Vec3d& up);
 
 // The aim TurnAim carries back to `turned` by `rotation`, whole turns of yaw included.

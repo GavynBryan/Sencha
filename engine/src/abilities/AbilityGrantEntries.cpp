@@ -57,13 +57,13 @@ namespace
             text += kField;
             text += 'v';
             char number[32];
-            for (const AbilityGrantParameter& parameter : entry.Parameters)
+            for (const AuthoredParameterValue& parameter : entry.Parameters)
             {
                 ((text += kItem) += parameter.Key) += kItem;
                 if (parameter.Text)
                     (text += 't') += *parameter.Text;
                 else
-                    text.append(number, std::to_chars(number, number + sizeof(number), parameter.Value).ptr);
+                    text.append(number, std::to_chars(number, number + sizeof(number), parameter.Value.value_or(0.0)).ptr);
             }
         }
         return NameWireKey(text);
@@ -111,7 +111,7 @@ std::uint16_t AbilityGrantEntries::Intern(AbilityGrantEntry entry, AbilityGrantE
             *refusal = why;
         return kAbilityNoGrantEntry;
     };
-    std::ranges::sort(entry.Parameters, {}, &AbilityGrantParameter::Key);
+    std::ranges::sort(entry.Parameters, {}, &AuthoredParameterValue::Key);
     const std::uint32_t key = EntryWireKey(entry);
     const auto [found, added] = ByWireKey.try_emplace(WireIndexKey(entry.Ability, key), kAbilityNoGrantEntry);
     if (!added)
@@ -129,7 +129,7 @@ std::uint16_t AbilityGrantEntries::Intern(AbilityGrantEntry entry, AbilityGrantE
 
 std::uint16_t AbilityGrantEntries::IndexOf(AbilityGrantEntry entry) const
 {
-    std::ranges::sort(entry.Parameters, {}, &AbilityGrantParameter::Key);
+    std::ranges::sort(entry.Parameters, {}, &AuthoredParameterValue::Key);
     const std::uint16_t index = FindByWireKey(EntryWireKey(entry), entry.Ability);
     return index != kAbilityNoGrantEntry && Entries[index].Entry == entry ? index : kAbilityNoGrantEntry;
 }
@@ -169,29 +169,26 @@ void AbilityGrantEntries::ResolveParameters(Slot& slot, const AbilityDefinition&
         problems.push_back(std::format("grant '{}' of '{}': parameter '{}' {}", slot.Entry.Key,
                                        abilities.GetName(slot.Entry.Ability), key, what));
     };
-    for (const AbilityParameterDecl& declared : definition.Parameters)
+    for (const AuthoredParameter& declared : definition.Parameters)
         slot.Parameters.push_back({ .Number = declared.Default, .Text = declared.DefaultText });
-    for (const AbilityGrantParameter& parameter : slot.Entry.Parameters)
+    for (const AuthoredParameterValue& parameter : slot.Entry.Parameters)
     {
-        const auto found = std::ranges::find(definition.Parameters, parameter.Key, &AbilityParameterDecl::Key);
-        if (found == definition.Parameters.end())
+        if (const std::string refusal = AuthoredParameterProblem(definition.Parameters, parameter); !refusal.empty())
         {
-            problem(parameter.Key, "is not declared");
+            problem(parameter.Key, refusal);
             continue;
         }
+        const auto found = std::ranges::find(definition.Parameters, parameter.Key, &AuthoredParameter::Key);
         AbilityParameterValue& value = slot.Parameters[static_cast<std::size_t>(found - definition.Parameters.begin())];
-        if ((found->Type == AbilityParameterType::Number) == parameter.Text.has_value())
-            problem(parameter.Key, found->Type == AbilityParameterType::Number ? "is a number, not text"
-                                                                               : "is text, not a number");
-        else if (parameter.Text)
+        if (parameter.Text)
             value.Text = *parameter.Text;
         else
-            value.Number = parameter.Value;
+            value.Number = *parameter.Value;
     }
     for (std::size_t i = 0; i < definition.Parameters.size(); ++i)
     {
         AbilityParameterValue& value = slot.Parameters[i];
-        if (definition.Parameters[i].Type != AbilityParameterType::Tag || value.Text.empty())
+        if (definition.Parameters[i].Type != AuthoredParameterType::Tag || value.Text.empty())
             continue;
         value.Tag = tags.FindTag(value.Text);
         if (!value.Tag.IsValid())
