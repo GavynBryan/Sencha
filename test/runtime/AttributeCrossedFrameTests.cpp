@@ -100,7 +100,7 @@ public:
         set.Add(health, 100.0f);
         world.AddComponent<AttributeSet>(Target, set);
         if (AuthoredEventDispatcher* events = GetEngine().TryAuthoredEvents())
-            Heard = events->Subscribe<&StrikeGame::Deliver>(events->Registry().Resolve(kAttributeCrossedEvent),
+            Heard = events->Subscribe<&StrikeGame::Deliver>(events->Registry().Resolve(kAuthoredEventName<AttributeCrossed>),
                                                             EntityId{}, *this);
     }
 

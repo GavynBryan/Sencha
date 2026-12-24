@@ -625,7 +625,7 @@ protected:
 
 TEST_F(ResponsesFixture, EnterRunsTheSequenceAtThePassAfterTheSampleWithProvenance)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator);
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator);
     const EntityId activator = WorldState.CreateEntity();
 
     Sample({ { volume, activator } });
@@ -645,7 +645,7 @@ TEST_F(ResponsesFixture, EnterRunsTheSequenceAtThePassAfterTheSampleWithProvenan
 
 TEST_F(ResponsesFixture, AnExitAnswersForOccupantsThatAreGone)
 {
-    const EntityId volume = PlaceSensor(kSensorExitEvent, kRecordSelf);
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorExited>, kRecordSelf);
     const EntityId destroyed = WorldState.CreateEntity();
     Step({ { volume, destroyed } });
     WorldState.DestroyEntity(destroyed);
@@ -665,7 +665,7 @@ TEST_F(ResponsesFixture, AnExitAnswersForOccupantsThatAreGone)
 TEST_F(ResponsesFixture, AFilteredCounterReturnsToNothingWhenWhoItCountsIsDestroyedInside)
 {
     const EntityId volume =
-        Place(Bindings({ Binding("in", kSensorEnterEvent, kRecordSelf), Binding("out", kSensorExitEvent, kSecondSelf) }));
+        Place(Bindings({ Binding("in", kAuthoredEventName<SensorEntered>, kRecordSelf), Binding("out", kAuthoredEventName<SensorExited>, kSecondSelf) }));
     WorldState.AddComponent<LocalTransform>(volume, LocalTransform{});
     WorldState.AddComponent<Collider>(volume, Collider{ .IsTrigger = true });
     WorldState.AddComponent<SensorFilter>(volume, SensorFilter{ .Only = Red });
@@ -713,8 +713,8 @@ TEST_F(ResponsesFixture, PairsRefusedPastTheCapacityAreWarnedOfOnce)
 
 TEST_F(ResponsesFixture, AFastCrossingStillEntersAndExits)
 {
-    const EntityId enter = PlaceSensor(kSensorEnterEvent, kRecordActivator);
-    const EntityId exit = PlaceSensor(kSensorExitEvent, kRecordActivator);
+    const EntityId enter = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator);
+    const EntityId exit = PlaceSensor(kAuthoredEventName<SensorExited>, kRecordActivator);
     const EntityId activator = WorldState.CreateEntity();
 
     // A cast through both volumes with neither endpoint inside.
@@ -731,7 +731,7 @@ TEST_F(ResponsesFixture, AFastCrossingStillEntersAndExits)
 
 TEST_F(ResponsesFixture, ExitRunsWhenTheActivatorLeaves)
 {
-    const EntityId volume = PlaceSensor(kSensorExitEvent, kRecordActivator);
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorExited>, kRecordActivator);
     const EntityId activator = WorldState.CreateEntity();
 
     Step({ { volume, activator } });
@@ -750,7 +750,7 @@ TEST_F(ResponsesFixture, StayRunsOnEntryThenOncePerCooldownForEachActivator)
 {
     // Ticks are a tenth of a second: every 0.3 s is every third pass.
     const EntityId volume =
-        PlaceSensor(kSensorStayEvent, kRecordActivator, R"("cooldown": 0.3, "cooldown_scope": "instigator")");
+        PlaceSensor(kAuthoredEventName<SensorStayed>, kRecordActivator, R"("cooldown": 0.3, "cooldown_scope": "instigator")");
     const EntityId activator = WorldState.CreateEntity();
 
     for (int i = 0; i < 7; ++i)
@@ -766,7 +766,7 @@ TEST_F(ResponsesFixture, StayRunsOnEntryThenOncePerCooldownForEachActivator)
 
 TEST_F(ResponsesFixture, ManyActivatorsRunInIdentityOrderAndCommandsInAuthoredOrder)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.record", "arguments": {"target": {"port": "activator"}}},
         {"verb": "test.second", "arguments": {"target": {"port": "activator"}}}]})");
     const EntityId first = WorldState.CreateEntity();
@@ -787,10 +787,10 @@ TEST_F(ResponsesFixture, ManyActivatorsRunInIdentityOrderAndCommandsInAuthoredOr
 
 TEST_F(ResponsesFixture, AFailedCommandContinuesOrStopsAsItsPolicySays)
 {
-    const EntityId continues = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId continues = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.refuse", "arguments": {"target": {"port": "activator"}}},
         {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
-    const EntityId stops = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId stops = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.refuse", "arguments": {"target": {"port": "activator"}}, "on_failure": "stop"},
         {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
     const EntityId activator = WorldState.CreateEntity();
@@ -809,7 +809,7 @@ TEST_F(ResponsesFixture, AFailedCommandContinuesOrStopsAsItsPolicySays)
 
 TEST_F(ResponsesFixture, AnUnknownVerbFailsItsCommandAndTheRestStillRun)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.missing", "arguments": {"target": {"port": "activator"}}},
         {"verb": "test.record", "arguments": {"target": {"port": "nowhere"}}},
         {"verb": "test.record", "arguments": {"target": {"port": "activator"}, "amount": 2}}]})");
@@ -830,7 +830,7 @@ TEST_F(ResponsesFixture, AnUnknownVerbFailsItsCommandAndTheRestStillRun)
 
 TEST_F(ResponsesFixture, OnceConsumesTheBindingAndTheEntityStays)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator, R"("once": true)");
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, R"("once": true)");
     const EntityId first = WorldState.CreateEntity();
     const EntityId second = WorldState.CreateEntity();
 
@@ -847,9 +847,9 @@ TEST_F(ResponsesFixture, OnceConsumesTheBindingAndTheEntityStays)
 
 TEST_F(ResponsesFixture, ABindingCooldownHoldsEveryoneAndAnInstigatorCooldownOnlyThatOne)
 {
-    const EntityId shared = PlaceSensor(kSensorEnterEvent, kRecordActivator, R"("cooldown": 0.5)");
+    const EntityId shared = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, R"("cooldown": 0.5)");
     const EntityId own =
-        PlaceSensor(kSensorEnterEvent, kRecordActivator, R"("cooldown": 0.5, "cooldown_scope": "instigator")");
+        PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, R"("cooldown": 0.5, "cooldown_scope": "instigator")");
     const EntityId a = WorldState.CreateEntity();
     const EntityId b = WorldState.CreateEntity();
 
@@ -873,7 +873,7 @@ TEST_F(ResponsesFixture, ABindingCooldownHoldsEveryoneAndAnInstigatorCooldownOnl
 
 TEST_F(ResponsesFixture, ADisabledBindingWaitsForEnable)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator, R"("enabled": false)");
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, R"("enabled": false)");
     const EntityId activator = WorldState.CreateEntity();
     EXPECT_EQ(StateOf(volume).Disabled, 1u) << "authored disabled did not load disabled";
 
@@ -893,10 +893,10 @@ TEST_F(ResponsesFixture, ADisabledBindingWaitsForEnable)
 
 TEST_F(ResponsesFixture, ConditionsFilterTheActivatorByComponentTagAndQuery)
 {
-    const EntityId byTag = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId byTag = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"entity": "activator", "has": ["sencha.gameplay_tag_container"], "tags": {"all": ["Test.Red"]}}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
-    const EntityId byQuery = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId byQuery = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"query": "test.is_red", "arguments": {"target": {"port": "activator"}}, "expect": false}],
         "commands": [{"verb": "test.second", "arguments": {"target": {"port": "activator"}}}]})");
     const EntityId red = WorldState.CreateEntity();
@@ -919,7 +919,7 @@ TEST_F(ResponsesFixture, ConditionsFilterTheActivatorByComponentTagAndQuery)
 
 TEST_F(ResponsesFixture, ANumberConditionHoldsWithinItsBoundsInclusive)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"query": "test.stacks", "arguments": {"target": {"port": "activator"}},
                         "require": {"min": 2, "max": 4}}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
@@ -993,7 +993,7 @@ TEST_F(ResponsesFixture, APlacedEntityIsAskedAboutAndCompared)
     GameplayTagContainer tags;
     tags.Grant(Red);
     WorldState.AddComponent<GameplayTagContainer>(keeper, tags);
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"query": "test.is_red", "arguments": {"target": {"entity": "00000000000c4e57"}}},
                        {"value": {"port": "activator"}, "not_equals": {"entity": "00000000000c4e57"}}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
@@ -1091,7 +1091,7 @@ TEST_F(ResponsesFixture, ACounterGatesAResponseThroughItsBounds)
     }
     CounterOperations counters(WorldState, Logging.GetLogger<CounterOperations>(), nullptr);
     AuthoredApiBindings counter = BindAuthoredApi(nullptr, Queries.get(), counters);
-    const EntityId door = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId door = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"query": "counter.value", "arguments": {"name": {"tag": "Boss.Warden.Defeated"}},
                         "require": {"min": 1}}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
@@ -1120,7 +1120,7 @@ TEST_F(ResponsesFixture, ABoundsBlockWithOnlyAMaximumAdmitsZero)
     }
     CounterOperations counters(WorldState, Logging.GetLogger<CounterOperations>(), nullptr);
     AuthoredApiBindings counter = BindAuthoredApi(nullptr, Queries.get(), counters);
-    const EntityId door = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId door = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"query": "counter.value", "arguments": {"name": {"tag": "Alarm.Raised"}},
                         "require": {"max": 5}}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
@@ -1138,7 +1138,7 @@ TEST_F(ResponsesFixture, ABoundsBlockWithOnlyAMaximumAdmitsZero)
 
 TEST_F(ResponsesFixture, ANumberConditionWithoutBoundsIsRefusedWhenItCompiles)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"query": "test.stacks", "arguments": {"target": {"port": "activator"}}}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
 
@@ -1154,7 +1154,7 @@ TEST_F(ResponsesFixture, ANumberConditionWithoutBoundsIsRefusedWhenItCompiles)
 
 TEST_F(ResponsesFixture, AValueMayBeGivenInTheEntitysFrameAndScaled)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.record", "arguments": {
             "target": {"port": "activator"},
             "amount": {"const": 2, "scale": 3},
@@ -1179,7 +1179,7 @@ TEST_F(ResponsesFixture, AValueMayBeGivenInTheEntitysFrameAndScaled)
 // is what keeps a bumper from launching what is gone; a verb handed it refuses.
 TEST_F(ResponsesFixture, AnActivatorThatEndsBeforeThePassFailsConditionsOnIt)
 {
-    const EntityId guarded = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId guarded = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"entity": "activator"}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
     const EntityId activator = WorldState.CreateEntity();
@@ -1197,7 +1197,7 @@ TEST_F(ResponsesFixture, AnActivatorThatEndsBeforeThePassFailsConditionsOnIt)
 TEST_F(ResponsesFixture, ADormantZonesActivationsAreDroppedNotRunLater)
 {
     const StoragePartitionId zone{ 7 };
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator, {}, zone);
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, {}, zone);
     const EntityId activator = WorldState.CreateEntity();
 
     // The zone does not participate in logic this pass.
@@ -1214,7 +1214,7 @@ TEST_F(ResponsesFixture, ADormantZonesActivationsAreDroppedNotRunLater)
 TEST_F(ResponsesFixture, AClientRunsNothing)
 {
     WorldState.AddResource<SimulationAuthority>().Authoritative = false;
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator);
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator);
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }));
     const EntityId activator = WorldState.CreateEntity();
 
@@ -1232,8 +1232,8 @@ TEST_F(ResponsesFixture, AClientRunsNothing)
 
 TEST_F(ResponsesFixture, AnInteractionRunsTheVolumesTheActivatorStandsIn)
 {
-    const EntityId inside = PlaceSensor(kSensorInteractEvent, kRecordActivator);
-    const EntityId elsewhere = PlaceSensor(kSensorInteractEvent, kRecordActivator);
+    const EntityId inside = PlaceSensor(kAuthoredEventName<SensorInteracted>, kRecordActivator);
+    const EntityId elsewhere = PlaceSensor(kAuthoredEventName<SensorInteracted>, kRecordActivator);
     const EntityId activator = WorldState.CreateEntity();
     const EntityId other = WorldState.CreateEntity();
 
@@ -1255,7 +1255,7 @@ TEST_F(ResponsesFixture, AnInteractionRunsTheVolumesTheActivatorStandsIn)
 TEST_F(ResponsesFixture, ActivationsPastTheBudgetWaitForTheNextPassInOrder)
 {
     System->SetCommandBudget(2);
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator);
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator);
     std::vector<EntityId> activators;
     for (int i = 0; i < 5; ++i)
         activators.push_back(WorldState.CreateEntity());
@@ -1277,7 +1277,7 @@ TEST_F(ResponsesFixture, ActivationsPastTheBudgetWaitForTheNextPassInOrder)
 
 TEST_F(ResponsesFixture, ASetKeyIsAValueThatSurvivesCopiesOfTheComponent)
 {
-    const std::string text = Bindings({ Binding("b", kSensorEnterEvent, kRecordActivator) });
+    const std::string text = Bindings({ Binding("b", kAuthoredEventName<SensorEntered>, kRecordActivator) });
     const EntityId a = Place(text);
     const EntityId b = Place(text);
     EXPECT_EQ(StateOf(a).Set, StateOf(b).Set) << "entities authored alike did not share one set";
@@ -1329,7 +1329,7 @@ TEST_F(ResponsesFixture, ADataAssetThatArrivesLaterResolvesTheCommandNamingIt)
 
 TEST_F(ResponsesFixture, AValueMayBeAQuerysAnswerOrOneMemberOfIt)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.record", "arguments": {
             "target": {"port": "activator"},
             "amount": {"query": "test.reach", "member": "distance", "scale": 2}}}]})");
@@ -1355,20 +1355,20 @@ TEST_F(ResponsesFixture, WhatAMistypedConditionGuardsDoesNotRun)
            R"([{"query": "test.stacks", "arguments": {"target": {"port": "activator"}}, "require": {"min": "3"}}])" })
     {
         SCOPED_TRACE(conditions);
-        const EntityId volume = PlaceSensor(kSensorEnterEvent, std::string(R"({"conditions": )") + conditions
+        const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, std::string(R"({"conditions": )") + conditions
             + R"(, "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
         Step({ { volume, actor } });
         EXPECT_TRUE(Calls.empty());
         Calls.clear();
     }
 
-    const EntityId misspelled = PlaceSensor(kSensorEnterEvent, R"({"conditoins": [{"entity": "activator"}],
+    const EntityId misspelled = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"conditoins": [{"entity": "activator"}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
     Step({ { misspelled, actor } });
     EXPECT_TRUE(Calls.empty());
     Calls.clear();
 
-    const EntityId either = PlaceSensor(kSensorEnterEvent, R"({
+    const EntityId either = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({
         "conditions": [{"any": [{"entity": 3}, {"entity": "activator", "tags": {"any": ["Test.Red"]}}]}],
         "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
     Step({ { either, actor } });
@@ -1381,7 +1381,7 @@ TEST_F(ResponsesFixture, ABindingWithAMemberItDoesNotUnderstandAnswersNothing)
                                 R"("enabled": "false")", R"("once": 1)", R"("cooldown": "2")", R"("cooldwn": 2)" })
     {
         SCOPED_TRACE(policy);
-        const EntityId volume = PlaceSensor(kSensorEnterEvent, kRecordActivator, policy);
+        const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, policy);
         Step({ { volume, WorldState.CreateEntity() } });
         EXPECT_TRUE(Calls.empty());
         EXPECT_EQ(ResponseDefinitionsOf(WorldState).Sets.Diagnostics(StateOf(volume).Set).size(), 1u);
@@ -1393,7 +1393,7 @@ TEST_F(ResponsesFixture, AMistypedCommandFailsInItsTurnAndStopsUnlessItSaysToCon
 {
     const auto ran = [&](const std::string& mistyped) {
         Calls.clear();
-        const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [)" + mistyped
+        const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [)" + mistyped
             + R"(, {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
         Step({ { volume, WorldState.CreateEntity() } });
         return Calls.size() == 1;
@@ -1416,8 +1416,8 @@ TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
         return R"({"commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}, "amount": )"
             + number + "}}]}";
     };
-    const EntityId atLimit = PlaceSensor(kSensorEnterEvent, countedThrough(kAuthoredQueryDepth));
-    const EntityId past = PlaceSensor(kSensorEnterEvent, countedThrough(kAuthoredQueryDepth + 1));
+    const EntityId atLimit = PlaceSensor(kAuthoredEventName<SensorEntered>, countedThrough(kAuthoredQueryDepth));
+    const EntityId past = PlaceSensor(kAuthoredEventName<SensorEntered>, countedThrough(kAuthoredQueryDepth + 1));
     const EntityId actor = WorldState.CreateEntity();
 
     Step({ { atLimit, actor }, { past, actor } });
@@ -1433,7 +1433,7 @@ TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
 
 TEST_F(ResponsesFixture, AnAnswerOfTheWrongKindIsRefusedWhenItCompiles)
 {
-    const EntityId volume = PlaceSensor(kSensorEnterEvent, R"({"commands": [
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
         {"verb": "test.record", "arguments": {
             "target": {"port": "activator"},
             "amount": {"query": "test.reach", "member": "clear"}}}]})");
@@ -1455,8 +1455,8 @@ TEST_F(ResponsesFixture, AZoneThatUnloadsTakesItsWaitingActivationsWithIt)
     System->SetCommandBudget(1);
     const StoragePartitionId zone{ 3 };
     Logic.Add(zone);
-    const EntityId first = PlaceSensor(kSensorEnterEvent, kRecordActivator, {}, zone);
-    const EntityId second = PlaceSensor(kSensorEnterEvent, kRecordActivator, {}, zone);
+    const EntityId first = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, {}, zone);
+    const EntityId second = PlaceSensor(kAuthoredEventName<SensorEntered>, kRecordActivator, {}, zone);
     const EntityId activator = WorldState.CreateEntity();
 
     Step({ { first, activator }, { second, activator } });
@@ -1689,7 +1689,7 @@ TEST_F(ResponsesFixture, AnEntityAnswersSeveralOccurrencesEachWithItsOwnPolicy)
             "commands": [{"verb": "test.record", "arguments": {"target": {"port": "self"}}}]})", R"("once": true)"),
         Binding("use", "test.used", R"({"commands": [{"verb": "test.second", "arguments": {"target": {"port": "user"}}}]})",
                 R"("cooldown": 1.0)"),
-        Binding("walk", kSensorEnterEvent, kRecordActivator),
+        Binding("walk", kAuthoredEventName<SensorEntered>, kRecordActivator),
     }));
     const EntityId player = WorldState.CreateEntity();
 
@@ -2012,7 +2012,7 @@ TEST_F(ResponsesFixture, AnAuthoredFormWritesNoState)
 
 TEST_F(ResponsesFixture, ASensorResponseAndANativeOccurrenceRunThroughTheSamePass)
 {
-    const EntityId entity = Place(Bindings({ Binding("walk", kSensorEnterEvent, kRecordActivator),
+    const EntityId entity = Place(Bindings({ Binding("walk", kAuthoredEventName<SensorEntered>, kRecordActivator),
                                              Binding("hit", "test.struck", kRecordInstigator) }));
     const EntityId walker = WorldState.CreateEntity();
     const EntityId shooter = WorldState.CreateEntity();

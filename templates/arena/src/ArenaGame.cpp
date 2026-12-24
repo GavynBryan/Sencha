@@ -194,7 +194,7 @@ void ArenaGame::InstallScore(Engine& engine)
             if (responses == nullptr || RequestAward(*responses, engine.World().Entities()) == 0)
             {
                 result.Status = ConsoleStatus::InvalidArguments;
-                result.Error("nothing in the loaded level answers arena.award_requested");
+                result.Error("no response in the loaded level took arena.award_requested");
                 return result;
             }
             result.Info("award requested");

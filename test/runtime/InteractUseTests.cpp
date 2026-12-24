@@ -342,9 +342,9 @@ TEST(InteractUse, TheVerbAndTheOccurrenceShareANameInSeparateCatalogs)
     const AuthoredEventRegistry* events = FindAuthoredEventRegistry(std::as_const(harness.Entities()));
     ASSERT_NE(events, nullptr);
     ASSERT_TRUE(verbs.Find(AuthoredApiDefinition<InteractUseOperations>::Name_Use).IsValid());
-    ASSERT_TRUE(events->Find(AuthoredApiDefinition<InteractUse>::EventName).IsValid());
+    ASSERT_TRUE(events->Find(kAuthoredEventName<InteractUse>).IsValid());
     EXPECT_EQ(verbs.Get(verbs.Find(AuthoredApiDefinition<InteractUseOperations>::Name_Use))->Arguments.Children.size(), 4u);
-    EXPECT_EQ(events->Get(events->Find(AuthoredApiDefinition<InteractUse>::EventName))->Instigator, "activator");
+    EXPECT_EQ(events->Get(events->Find(kAuthoredEventName<InteractUse>))->Instigator, "activator");
 }
 
 TEST(InteractUse, TwoGamesConfigureTheirOwnActionAndReach)

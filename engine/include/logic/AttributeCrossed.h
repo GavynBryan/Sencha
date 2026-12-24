@@ -79,6 +79,4 @@ void AnnounceAttributeCrossings(World& world, std::span<const AttributeCrossing>
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/AttributeCrossed.sencha.h>
-
-inline constexpr std::string_view kAttributeCrossedEvent = AuthoredApiDefinition<AttributeCrossed>::EventName;
 #endif

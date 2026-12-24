@@ -114,6 +114,4 @@ private:
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/CounterVocabulary.sencha.h>
-
-inline constexpr std::string_view kCounterChangedEvent = AuthoredApiDefinition<CounterChanged>::EventName;
 #endif

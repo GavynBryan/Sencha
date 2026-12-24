@@ -336,26 +336,28 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
 
     const std::vector<VocabularyCatalog::EventRow> events = catalog.ListEvents();
     ASSERT_EQ(events.size(), 12u);
-    EXPECT_EQ(events[0].Name, kSensorEnterEvent);
-    EXPECT_EQ(events[1].Name, kSensorStayEvent);
-    EXPECT_EQ(events[2].Name, kSensorExitEvent);
-    EXPECT_EQ(events[3].Name, kSensorInteractEvent);
+    EXPECT_EQ(events[0].Name, kAuthoredEventName<SensorEntered>);
+    EXPECT_EQ(events[1].Name, kAuthoredEventName<SensorStayed>);
+    EXPECT_EQ(events[2].Name, kAuthoredEventName<SensorExited>);
+    EXPECT_EQ(events[3].Name, kAuthoredEventName<SensorInteracted>);
     EXPECT_EQ(events[0].PayloadCount, 1u);
-    EXPECT_EQ(events[4].Name, AuthoredApiDefinition<ProjectileHit>::EventName);
+    EXPECT_EQ(events[4].Name, kAuthoredEventName<ProjectileHit>);
     EXPECT_EQ(events[4].PayloadCount, 7u);
-    EXPECT_EQ(events[5].Name, AuthoredApiDefinition<InteractUse>::EventName);
+    EXPECT_EQ(events[5].Name, kAuthoredEventName<InteractUse>);
     EXPECT_EQ(events[5].PayloadCount, 1u);
-    EXPECT_EQ(events[6].Name, AuthoredApiDefinition<LinkCrossed>::EventName);
+    EXPECT_EQ(events[6].Name, kAuthoredEventName<LinkCrossed>);
     EXPECT_EQ(events[6].PayloadCount, 1u);
-    EXPECT_EQ(events[7].Name, AuthoredApiDefinition<JointBroken>::EventName);
+    EXPECT_EQ(events[7].Name, kAuthoredEventName<JointBroken>);
     EXPECT_EQ(events[7].PayloadCount, 2u);
-    EXPECT_EQ(events[8].Name, AuthoredApiDefinition<CarryEnded>::EventName);
+    EXPECT_EQ(events[8].Name, kAuthoredEventName<CarryEnded>);
     EXPECT_EQ(events[8].PayloadCount, 3u);
-    EXPECT_EQ(events[9].Name, kCounterChangedEvent);
+    EXPECT_EQ(events[9].Name, kAuthoredEventName<CounterChanged>);
     EXPECT_EQ(events[9].PayloadCount, 3u);
-    EXPECT_EQ(events[10].Name, kAttributeCrossedEvent);
+    EXPECT_EQ(events[10].Name, kAuthoredEventName<AttributeCrossed>);
     EXPECT_EQ(events[10].PayloadCount, 6u);
     EXPECT_EQ(events[11].Name, "lamp.switched");
     EXPECT_EQ(events[11].SourceComponent, "game.lamp");
+    EXPECT_EQ(AuthoredApiDefinition<AttributeCrossed>::DescribeEvent().Payload.Children.front().Summary,
+              "The attribute's name, e.g. Health.");
     EXPECT_EQ(events[11].PayloadCount, 0u);
 }

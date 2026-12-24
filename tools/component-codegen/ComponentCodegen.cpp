@@ -2056,15 +2056,23 @@ void EmitMemberAsserts(std::ostream& out, const std::vector<EventFieldFacts>& me
     }
 }
 
+// Leaves the block open for what else a member says.
+void OpenMemberSchema(std::ostream& out, const EventFieldFacts& field)
+{
+    out << "        {\n"
+        << "            DataFieldSchema member;\n"
+        << "            member.Key = " << Literal(field.Name) << ";\n";
+    if (!field.Label.empty())
+        out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
+    if (!field.Tooltip.empty())
+        out << "            member.Summary = " << Literal(field.Tooltip) << ";\n";
+}
+
 void EmitMemberSchemas(std::ostream& out, const std::vector<EventFieldFacts>& members, const std::string& parent)
 {
     for (const EventFieldFacts& field : members)
     {
-        out << "        {\n"
-            << "            DataFieldSchema member;\n"
-            << "            member.Key = " << Literal(field.Name) << ";\n";
-        if (!field.Label.empty())
-            out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
+        OpenMemberSchema(out, field);
         out << "            AuthoredValueTraits<" << field.Type << ">::Describe(member);\n"
             << "            " << parent << ".Children.push_back(std::move(member));\n"
             << "        }\n";
@@ -2167,13 +2175,7 @@ void EmitRecordMemberSchema(std::ostream& out, const EventFieldFacts& field)
             << "        }\n";
         return;
     }
-    out << "        {\n"
-        << "            DataFieldSchema member;\n"
-        << "            member.Key = " << Literal(field.Name) << ";\n";
-    if (!field.Label.empty())
-        out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
-    if (!field.Tooltip.empty())
-        out << "            member.Summary = " << Literal(field.Tooltip) << ";\n";
+    OpenMemberSchema(out, field);
     if (!field.Units.empty())
         out << "            member.Units = " << Literal(field.Units) << ";\n";
     out << "            AuthoredValueTraits<" << field.Type << ">::Describe(member);\n";

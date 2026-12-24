@@ -4288,8 +4288,9 @@ its number, 7, is not given out again; `AssetTypeFromNumber` reads a stored one.
 `SENCHA_EVENT_INSTIGATOR` names the field of an event that is who is responsible, an event's members take `SENCHA_TOOLTIP`,
 and `DeclareAuthoredEvent<E>` declares one in a scope already held. The functions that declared the engine's events by hand
 are gone, `DeclareCounterVocabulary` and `DeclareInteractUseVocabulary` among them. `AttributeCrossed::Fell` is `Direction`,
-a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. The names, fields and choices content uses
-are as they were.
+a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. `kAuthoredEventName<E>` is an event's name,
+in place of a constant for each, such as `kAttributeCrossedEvent`. The names, fields and choices content uses are as they were.
 
-A scene that places `verb_relay` has a component no engine has; nothing in the templates or in Loss Function does. No save,
-wire or cooked format changes.
+A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
+templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or cooked
+format changes.

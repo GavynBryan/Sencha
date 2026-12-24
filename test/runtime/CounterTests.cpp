@@ -95,7 +95,7 @@ namespace
                                                              Events.get());
             ValueToken = BindAuthoredApi(nullptr, Queries.get(), *Operations);
             Subscription = Events->Subscribe<&Listener::Hear>(
-                FindAuthoredEventRegistry(Entities)->Resolve(kCounterChangedEvent), EntityId{}, Heard);
+                FindAuthoredEventRegistry(Entities)->Resolve(kAuthoredEventName<CounterChanged>), EntityId{}, Heard);
         }
 
         ~CounterWorld()

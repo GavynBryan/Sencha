@@ -4,8 +4,6 @@
 #include <authored/AuthoredApiDefinition.h>
 #include <ecs/EntityId.h>
 
-#include <string_view>
-
 // What a sensor volume tells its own responses about who crossed it.
 
 struct SENCHA_EVENT("sensor.enter")
@@ -62,9 +60,4 @@ SensorInteracted
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/SensorEvents.sencha.h>
-
-inline constexpr std::string_view kSensorEnterEvent = AuthoredApiDefinition<SensorEntered>::EventName;
-inline constexpr std::string_view kSensorStayEvent = AuthoredApiDefinition<SensorStayed>::EventName;
-inline constexpr std::string_view kSensorExitEvent = AuthoredApiDefinition<SensorExited>::EventName;
-inline constexpr std::string_view kSensorInteractEvent = AuthoredApiDefinition<SensorInteracted>::EventName;
 #endif

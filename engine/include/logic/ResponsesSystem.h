@@ -216,7 +216,7 @@ private:
         if (cache.Catalog != events->Catalog() || !cache.Id.IsValid())
         {
             cache.Catalog = events->Catalog();
-            cache.Id = events->Find(AuthoredApiDefinition<E>::EventName);
+            cache.Id = events->Find(kAuthoredEventName<E>);
         }
         return cache.Id;
     }

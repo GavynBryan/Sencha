@@ -607,7 +607,7 @@ TEST_F(AttributeLimits, ACrossingTheQueueRefusesIsOfferedAgainAtTheNextSettle)
     events.SetCapacity(1);
     Heard heard;
     AuthoredEventSubscription subscription =
-        events.Subscribe<&Heard::Deliver>(registry.Resolve(kAttributeCrossedEvent), {}, heard);
+        events.Subscribe<&Heard::Deliver>(registry.Resolve(kAuthoredEventName<AttributeCrossed>), {}, heard);
 
     const EntityId first = Actor(10.0f);
     const EntityId second = Actor(10.0f);

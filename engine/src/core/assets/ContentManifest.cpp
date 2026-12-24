@@ -32,9 +32,8 @@ namespace
             || !reader.Read(entry.Overrides.Value) || !reader.Read(entry.Format.Version)
             || !reader.Read(entry.Format.Library) || !reader.Read(entry.ContentHash)
             || !Deserialize(reader, entry.Blob, longest) || !Deserialize(reader, entry.Data.Subtype, longest)
-            || !reader.Read(isAbstract))
+            || !reader.Read(isAbstract) || !AssetTypeFromNumber(type, entry.Type))
             return false;
-        entry.Type = static_cast<AssetType>(type);
         entry.Data.Abstract = isAbstract != 0;
         return true;
     }
