@@ -1,6 +1,6 @@
 # Bodies: hits that follow the pose, ragdolls, and feet that find the floor
 
-Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 is built; nothing after it is.
+Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 and B2 are built; nothing after them is.
 Scope: how a character's body is described, what reads that description, and how it is edited.
 Code read at `b22028b87` (ABI 221); Loss Function at `38d2897`. Numbers marked *est.* are not measured.
 A second reviewer read it against the code, then its author did; what changed is at the end.

@@ -3,6 +3,7 @@
 // at the other end's: each view draws the halves it holds and never the whole mesh.
 
 #include "LinkedViewTestScene.h"
+#include "PosedCharacterScene.h"
 
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
@@ -55,6 +56,7 @@ struct StraddleScene
 {
     LoggingProvider Logging;
     StaticMeshCache Meshes{ Logging, GpuBuffers{} };
+    SkeletonCache Skeletons;
     SkinnedMeshCache SkinnedMeshes{ Logging, GpuBuffers{} };
     MaterialCache Materials;
     MaterialSetCache MaterialSets{ &Materials };
@@ -77,6 +79,7 @@ struct StraddleScene
         Entities.RegisterComponent<PresentedWith>();
         Entities.RegisterComponent<StaticMeshComponent>();
         Entities.RegisterComponent<SkinnedMeshComponent>();
+        Entities.RegisterComponent<AnimPoseState>();
 
         GpuStaticMesh mesh;
         mesh.LocalBounds = Aabb3d(Vec3d(-0.5f, -0.5f, -0.5f), Vec3d(0.5f, 0.5f, 0.5f));
@@ -160,8 +163,8 @@ struct StraddleScene
 
     const StraddlingMeshTable& Build(std::span<const ResolvedLink> active)
     {
-        Table.Build(Entities, active, Holding({ kRoom, kHall, PersistentStoragePartition }), Meshes, &SkinnedMeshes,
-                    1.0);
+        Table.Build(Entities, active, Holding({ kRoom, kHall, PersistentStoragePartition }),
+                    RenderExtractCaches{ Meshes, Materials, MaterialSets, nullptr, &SkinnedMeshes, &Skeletons }, 1.0);
         return Table;
     }
 
@@ -611,6 +614,41 @@ TEST(StraddlingMeshes, ASkinnedMeshIsPosedOnceAndDrawnAsBothHalves)
         scene.Drawn({ kRoom, kHall }, LinkedViewTestScene::Eye(Vec3d{ 10.0f, 40.0f, 0.0f }, 0.0f, -90.0f), &once);
     ASSERT_EQ(both.Opaque().size(), 2u);
     EXPECT_EQ(once.Instances.size(), 1u);
+}
+
+// Its rest box a metre and a half short of the opening, its arm posed through it.
+TEST(StraddlingMeshes, ASkinnedMeshStraddlesByWhereItsPosedLimbsReach)
+{
+    StraddleScene scene;
+    SkinnedBody body;
+    body.AddJoint(-1, Vec3d::Zero());
+    body.AddJoint(0, Vec3d::Zero());
+    for (const float side : { -0.1f, 0.1f })
+        for (const std::uint16_t joint : { std::uint16_t{ 0 }, std::uint16_t{ 1 } })
+            body.AddVertex(Vec3d(side, side, side), { .Joints = { joint }, .Weights = { 255 } });
+    std::vector<Transform3f> pose = body.BindPose();
+
+    GpuStaticMesh mesh = *scene.SkinnedMeshes.Get(scene.Body);
+    mesh.LocalBounds = Aabb3d(Vec3d(-0.1f, -0.1f, -0.1f), Vec3d(0.1f, 0.1f, 0.1f));
+    const SkeletonHandle skeleton = scene.Skeletons.Register("asset://test/arm.sskel", SkeletonData(body.Skeleton));
+    MeshSkinning skinning;
+    skinning.JointCount = 2;
+    scene.Body = scene.SkinnedMeshes.Adopt("reaching", mesh, BufferHandle{}, skinning,
+                                           scene.Skeletons.AcquireOwned("asset://test/arm.sskel"), body.JointBoxes());
+    const EntityId root = scene.Root(Vec3d(0.0f, 0.0f, -1.6f));
+    scene.WithBody(root);
+    EXPECT_TRUE(scene.Build().Empty()) << "unposed, it stands clear";
+
+    AnimPosePool& pool = scene.Entities.AddResource<AnimPosePool>();
+    AnimPoseState state;
+    state.Slot = pool.Allocate(root);
+    scene.Entities.AddComponent(root, state);
+    AnimPosePool::Slot& slot = *pool.Find(state.Slot, root);
+    slot.Shape(2, 1);
+    slot.Skeleton = skeleton;
+    pose[1].Position = Vec3d(0.0f, 0.0f, 2.0f);
+    slot.Simulated.Advance(pose, 0);
+    EXPECT_EQ(scene.Build().Entries().size(), 1u) << "posed, its arm is through the opening";
 }
 
 TEST(StraddlingMeshes, AFrameWithoutLinksBuildsNothingAndDrawsNothingClipped)

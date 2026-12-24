@@ -7,6 +7,7 @@
 
 #include <anim/AnimEventSystem.h>
 #include <anim/AnimPoseSystem.h>
+#include <anim/AnimPresentationPoseSystem.h>
 #include <anim/AnimRequests.h>
 #include <jobs/JobSystem.h>
 
@@ -25,19 +26,33 @@ namespace
         AnimEventSystem Events{ nullptr, true };
         std::unique_ptr<JobSystem> Jobs;
         std::unique_ptr<AnimPoseSystem> Poses;
+        std::unique_ptr<AnimPresentationPoseSystem> PresentedPoses;
 
         explicit Pipeline(std::uint32_t workers)
         {
             AnimCharacterRig::RegisterTags(*this);
             CharacterRig = AnimCharacterRig::Load(*this);
+            const DataAssetHandle reacting = LoadReactingRig();
             for (int i = 0; i < 8; ++i)
-                Characters.push_back(DrawnCharacter(Rig));
+                Characters.push_back(DrawnCharacter(reacting));
             for (int i = 0; i < 4; ++i)
                 Requesters.push_back(DrawnCharacter(CharacterRig));
             Held.resize(Requesters.size());
             Reload = Tag("anim.intent.reload");
             Jobs = workers > 0 ? std::make_unique<JobSystem>(workers) : nullptr;
             Poses = std::make_unique<AnimPoseSystem>(Jobs.get());
+            PresentedPoses = std::make_unique<AnimPresentationPoseSystem>(Jobs.get());
+        }
+
+        // The crowd's rig with a layer only a machine that draws plays.
+        DataAssetHandle LoadReactingRig()
+        {
+            (void)Tags().RegisterTag("anim.layer.reaction");
+            return Load("asset://bench/reacting_rig.sdata", kAnimRigType, R"({
+                "skeleton": "asset://bench/crowd.sskel", "facts": "asset://bench/facts.sdata",
+                "behaviors": [ "asset://bench/behaviors.sdata" ], "slot_maps": [ "asset://bench/slots.sdata" ],
+                "layers": [ { "name": "anim.layer.base", "selector": "asset://bench/selector.sdata", "idle": "Anim.Idle" },
+                            { "name": "anim.layer.reaction", "presentation": true, "idle": "Anim.Walk", "weight": 0.5 } ] })");
         }
 
         // Input varies with the tick so every transition keeps recurring: speed
@@ -66,6 +81,7 @@ namespace
             Tick();
             Events.Run(Entities, Last(), kTick);
             Poses->Pose(Entities, Last(), kTick);
+            PresentedPoses->Pose(Entities, Last(), kTick);
         }
     };
 
@@ -79,6 +95,9 @@ namespace
         for (; tick < 1200; ++tick)
             pipeline.Step(tick);
         EXPECT_EQ(AllocationCount() - before, 0u) << "allocations in 600 steady ticks with " << workers << " workers";
+        const AnimPoseState* state = std::as_const(pipeline.Entities).TryGet<AnimPoseState>(pipeline.Characters[0]);
+        const AnimPosePool& pool = pipeline.Entities.GetResource<AnimPosePool>();
+        EXPECT_TRUE(pool.Find(state->Slot, pipeline.Characters[0])->WithPresentation.HasCurrent);
     }
 }
 

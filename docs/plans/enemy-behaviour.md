@@ -315,6 +315,32 @@ Each enemy names in its exits what its gates only implied.
   count is now the time in the state, and none passed 4.3 s in 45 fights. Side by side over 45 starts, the crowd
   lost the player in 10 fights with it and 14 without.
 
+*The Praying Man, as built (4.5):*
+
+- Four states: `hunt`, `charge`, `besiege` and `search`. That it cannot hide for good was a gate on
+  three options; it is now `charge`, a state that takes the first attack it can and lists no hiding.
+- A limit is copied from the table. Two were first worked out from the scores, and both were wrong:
+  leaving the hunt at 4 s made it slower to strike, and leaving the siege at 10 s left it standing at
+  a ledge. The table said 6 s and 20 s.
+- Side by side over 25 starts in each of seven arenas it fights as it did. Three differences:
+  - While it has something to do it no longer breaks off to search between 4 and 6 s without contact,
+    so a watched one strikes about 0.8 s sooner.
+  - It begins a siege only within 3 s of contact, and keeps it up to 20 s. The old one could begin at
+    any time up to 20 s, and could leave for a search from 4 s.
+  - In a siege it strikes a player within reach. The old one waiting there held back.
+- Two conditions were lost at first, both for one beside the player while others hold both striking
+  places. In the old table it could not bait 16 s after its last attack, and it searched 4 s after
+  contact when nothing else was possible. The first had become the move to `charge`, but `charge` had
+  nothing it could do there, and an exit to such a state is refused. So it went off to bait, or stood still, and the crowd
+  pushed the player off a platform in 15 fights of 25, against 1. `bait` now needs the recent attack
+  itself, and every state but `search` has an exit for when nothing is possible. Over 50 more fights
+  neither version pushed the player off.
+- For the next enemy: give each state that exit from the start, and look first for the tick at which
+  the old and new traces of one start part. That found both.
+- The `mixed` arena passed though nobody in it ever noticed the player. The player now drops among
+  them, and must be noticed by all four and hurt. In that minute some Praying Men die by the
+  enemies' own attacks: a Soldier's round hurts whoever is in its way, and no tactic asks who that is.
+
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
 An edit of a tactic's own file that changes its ability or claim also reaches an enemy running it:

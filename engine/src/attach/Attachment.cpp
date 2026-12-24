@@ -10,7 +10,7 @@
 #include <ecs/Query.h>
 #include <net/NetReplicationComponents.h>
 #include <render/PresentedWith.h>
-#include <render/extract/RenderExtractionSystem.h>
+#include <render/extract/SkinnedMeshPose.h>
 #include <render/StaticMeshComponent.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>

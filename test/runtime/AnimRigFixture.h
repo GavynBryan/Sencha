@@ -190,11 +190,11 @@ struct AnimRigFixture
         return entity;
     }
 
-    // A character something draws, as a skinned mesh would: it consumes poses.
+    // A character something draws, as a skinned mesh would.
     EntityId DrawnCharacter(DataAssetHandle rig, AnimTestMotion motion = {})
     {
         const EntityId entity = Character(rig, motion);
-        Entities.AddComponent(entity, AnimPoseConsumer{});
+        Entities.AddComponent(entity, AnimDrawnPoseConsumer{});
         return entity;
     }
 
