@@ -445,13 +445,11 @@ Two consequences for this track, both load-bearing:
   and separate; the wire id is a tagged pair of the two rather than an overload of
   the reserved namespace (Section 6.1).
 
-### 3.5 Posture rules for scripting, AI, the HUD, and CI
+### 3.5 Posture rules for logic graphs, AI, the HUD, and CI
 
-- **Scripting (Track A item 3):** scripts that mutate authoritative state run inside
-  fixed-tick systems on the authority; client-side scripts are presentation-only.
-  The already-pinned constraints (no wall clock, no unseeded randomness, seams-only
-  API) are exactly the networking constraints; add the role rule to the script API
-  fitness test when the VM lands.
+- **Logic graphs (Track A item 3):** they run inside a fixed-tick system on the
+  authority and are never predicted. What a graph holds for eyes and ears alone is
+  presented by each machine from replicated state (`docs/plans/kairo.md`, ticket 9).
 - **AI (Track A item 7):** perception facts and behavior selections are components
   and tags (already the plan), which makes AI state replicate and save for free.
   Nothing extra to build; just do not violate 3.2.
@@ -469,9 +467,9 @@ Two consequences for this track, both load-bearing:
   state-hash gate is the same machinery as desync detection (Section 10.7); build it
   once there.
 - **Randomness:** gameplay currently uses none (runtime mints no random ids,
-  overview rule 9). When seeded randomness arrives (scripting item), it must be a
+  overview rule 9). When seeded randomness arrives (logic graphs choose at random), it must be a
   per-registry seeded stream keyed by tick, never `std::random_device`, or
-  prediction replay (Section 7.4) breaks. Record this beside the script RNG design.
+  prediction replay (Section 7.4) breaks. `docs/plans/kairo.md` section 8 seeds it from the graph's identity.
 
 ---
 
@@ -2671,8 +2669,8 @@ system's semantics until composition wires them in.
 - **General-purpose stream compression.** Delta plus quantization first; trigger:
   measured bandwidth exceeding the envelope on a real world (then LZ4-class on the
   reliable channel only, still one codec path).
-- **Script-defined wire messages.** Scripts act through components, intents, and
-  cues, which already replicate; a script-visible message API is a second behavior
+- **Content-defined wire messages.** Content acts through components, intents, and
+  cues, which already replicate; a message API for it is a second behavior
   channel (directive 3) until a concrete need survives review.
 - **Server-distributed content or code.** Nothing loadable or executable ever
   arrives over the wire (Section 10.4's invariant): no map downloads, no server

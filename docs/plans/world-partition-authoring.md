@@ -730,7 +730,7 @@ content, not slice scope.
 - **`IZonePopulationStrategy`.** Unchanged from the roadmap: not until a second
   population policy exists. `WorldPartitionRuntime` ships with one concrete policy.
 - **Cross-space causal correspondence data.** Trigger: the first gameplay feature where
-  an event in one space must affect another; needs the scripting runtime and Track C
+  an event in one space must affect another; needs logic graphs and Track C
   item 6 first.
 
 ---

@@ -79,7 +79,7 @@ functionality in `editor/level_editor` that consumes Part A.
 | Architectural openings | `opening` entities | [new] |
 | Walkable surface, traversal kinds | navigation (`NavLink`, `NavQueryRequest::Capabilities`) | [exists] `engine/include/navigation/` |
 | Streaming topology | `WorldDock`, `WorldLink` in the world scene | [exists] `WorldConnectionComponents.h` |
-| Gameplay conditions | LevelFlow and gameplay authoring | [planned] `docs/plans/common-authored-api.md` |
+| Gameplay conditions | logic graphs and gameplay authoring | [planned] `docs/plans/kairo.md` |
 | Reachability, diagnostics, floor plans | analysis services, derived on demand | [new] |
 | Project authoring conventions | the `level.conventions` data asset | [new] |
 | Proposals, analysis caches, client sessions | editor services, never documents | [new] |
@@ -179,7 +179,7 @@ ceiling materials.
 - **Harvesting edits on generated geometry.** The volume is the control
   surface. An edit that cannot be expressed on the volume detaches the shell
   (section 5.5).
-- **Gameplay conditions in the spatial model.** These belong to LevelFlow and
+- **Gameplay conditions in the spatial model.** These belong to logic graphs and
   gameplay authoring (section 6.5).
 - **A persisted capability-profile asset.** Scenarios are query parameters
   (section 6.4).
@@ -229,7 +229,7 @@ hard-coded list (section 9, item 5).
 | Editing generated geometry | edit the volume, or detach | **Harvest**: mapping arbitrary half-edge edits back into parameters is the hard, unsolved part, and the volume already gives direct control. |
 | Proposal transactions | draft document plus change set | **Live scene plus accumulated inverses**: the save path force-commits pending edits ([exists] `ResolvePendingEdits`, `EditorWorkspace.cpp:141`), only one pending edit can be open, an undo in any workspace cancels it (`DocumentSourceSet.cpp:55`), and regeneration caches would see transient state. **Live scene plus snapshots**: fixes rollback but keeps every other coupling. |
 | Opening relationships | derived from placement | **Stored space ids**: duplicated state that goes stale whenever a volume moves. |
-| Gameplay conditions | scenario inputs now; LevelFlow later | **Condition fields on openings or spaces**: a parallel gameplay-logic system. |
+| Gameplay conditions | scenario inputs now; logic graphs later | **Condition fields on openings or spaces**: a parallel gameplay-logic system. |
 | Shared walls | gap rule (section 5.3) | **A CSG kernel**: a major subsystem the editor has never needed. Revisit if the gap rule fails real levels (R3). |
 | Result format | schema-typed JSON5 values | **Prose `ConsoleResult` entries** ([exists] `ConsoleTypes.h:152`): clients would have to parse text. |
 | Change tracking | record digests | **Instrumenting every command**: `ICommand` has no affected-object reporting, and adding it everywhere touches every command in the tree. |
@@ -707,8 +707,8 @@ persistent facts and transient state. In Sencha:
 
 | Kind | Owner | Status | What spatial analysis does with it |
 |---|---|---|---|
-| Structure | spatial model (volumes, openings), navigation (`NavLink`), zones (`WorldDock`, `WorldLink`), LevelFlow graphs | spatial [new]; navigation and zones [exists]; LevelFlow [planned] | reads it as authored fact |
-| Conditions | LevelFlow and game logic | [planned]; nothing authorable as data today (6.5) | reads declared conditions once they exist; until then, scenario inputs |
+| Structure | spatial model (volumes, openings), navigation (`NavLink`), zones (`WorldDock`, `WorldLink`), logic graphs | spatial [new]; navigation and zones [exists]; logic graphs [planned] | reads it as authored fact |
+| Conditions | logic graphs, responses and game logic | [planned]; nothing authorable as data today (6.5) | reads declared conditions once they exist; until then, scenario inputs |
 | Persistent facts | `ZoneStateStore` for per-zone changes; no save system | [exists] `engine/include/zone/ZoneStateStore.h` | scenario inputs only |
 | Transient runtime state | ECS state at runtime: tags on entities, `NavLinkState` | [exists] | scenario inputs only |
 
@@ -759,23 +759,21 @@ heuristic, and they stay out of scope.
 - **No gameplay condition can be authored as data today.**
   - "Door opens with tag X", "lever enables bridge" and "ledge needs ability Y"
     have no representation.
-  - **LevelFlow is [planned]** (`docs/gameplay/authored-api.md:4`,
-    `docs/plans/common-authored-api.md:9-13`) with no code.
-  - **T scripting is on the unmerged branch `claude/sencha-t-language-vm-bdrinb`**,
-    not on this base.
+  - **Logic graphs are [planned]** (`docs/plans/kairo.md`) with no code. They
+    replace LevelFlow and the T language, both cancelled.
   - **Abilities and effects are registered in C++**, not as data
     (`AbilityRegistry`).
   - **`GameplayTagQuery`** has no accessors and no serializer
     (`GameplayTagQuery.h:42-45`).
 - **The spatial model will not fill this gap.** Entity-local conditions (a door
   that needs a tag), expressed without building a graph, are a requirement on
-  LevelFlow and gameplay authoring.
+  logic graphs and gameplay authoring.
 - **When declared conditions exist, analysis reads them as scenario sources.**
   That is the integration point. Until then, conditions enter only as explicit
   scenario assumptions and are labelled as such.
 - **Deferred entry:**
   - *what*: a static condition representation readable by analysis;
-  - *trigger*: LevelFlow's condition or binding format landing;
+  - *trigger*: the logic graph format landing (`docs/plans/kairo.md`, ticket 4);
   - *consumer*: scenario reachability.
 
 ### 6.6 Runtime

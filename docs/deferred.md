@@ -793,7 +793,7 @@ described in `docs/navigation/runtime.md`, "Agents".
     the roadmap's data-authored enemy.
 - **`navigation.arrived` / `navigation.failed` authored events.**
   - *What:* push delivery of an order's end; the queries answer it by polling.
-  - *Trigger:* the first push consumer (the script runtime or LevelFlow).
+  - *Trigger:* the first push consumer. Logic graphs are it: `docs/plans/kairo.md`, ticket 7.
 - **Facing the direction of travel.**
   - *What:* the follower writes no facing; `LookOrientation` with `AimFacing`
     owns rotation.
@@ -943,8 +943,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/src/authored/AuthoredEventDispatcher.cpp`, `Enqueue` and
   `MatchingSubscribers`; `test/runtime/ResponsesDeliveryBench.cpp` measures
   publish and drain beside delivery.
-- **Trigger:** LevelFlow, the first consumer with many source-filtered
+- **Trigger:** logic graphs (`docs/plans/kairo.md`, ticket 3), the first consumer with many source-filtered
   subscriptions, or a producer that publishes a per-contact event globally.
+
+## Verbs a mod's content may not run
+
+- **What:** any response, and later any logic graph, may name any verb, `save.delete` and
+  `application.quit` among them. Nothing marks a verb as one that only the game's own content runs.
+- **Where:** `VerbDefinition` in `engine/include/authored/VerbRegistry.h`, checked where a binding
+  compiles; which content is a mod's is known to the mounts of `docs/plans/deployment-packaging.md`.
+- **Impact:** a downloaded level can delete a player's saves.
+- **Trigger:** the first build that mounts a mod from outside the game (P14 of that plan). Mark the
+  verb in its contract and refuse the binding when it loads, not when it runs.
 
 ## Marking an event's instigator by annotation
 
