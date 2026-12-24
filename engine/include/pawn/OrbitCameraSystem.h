@@ -40,6 +40,9 @@ struct OrbitCameraState
     EntityId Followed;
     std::uint32_t FollowedSerial = 0;
     AimAngles LastTurn;
+    // The body's gravity frame when it was last followed, and before the last change of serial.
+    GravityFrame Frame;
+    GravityFrame FrameBefore;
 };
 
 // Turns the orbit by each relocation `body` made since it last looked, so held
@@ -49,6 +52,11 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // Where the orbit looks in the frame of the serial the body is drawn after: one
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
+
+// The gravity frame those angles are measured in: the body's as it was, while it is drawn from before a link that took
+// its gravity along.
+[[nodiscard]] GravityFrame DrawnOrbitFrame(const OrbitCameraState& orbit, const World& world, EntityId body,
+                                           std::uint32_t drawnSerial);
 
 // The boom `aim` points from `pivot`, in the world: placed at the pivot, looking along the aim, which is measured in
 // the body's gravity `frame`.

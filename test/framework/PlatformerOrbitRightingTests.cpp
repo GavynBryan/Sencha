@@ -76,6 +76,7 @@ namespace
         Transform3f Entry;
         Transform3f Exit;
         float Speed = 5.0f;
+        LinkGravity Gravity = LinkGravity::Preserved;
     };
 
     std::ostream& operator<<(std::ostream& out, const Passage& passage) { return out << passage.Name; }
@@ -144,7 +145,9 @@ namespace
             constexpr Vec2d kHalfExtents{ 1.0f, 1.5f };
             Zones.Import(kRoom, ZoneWith({ { kEntryAperture, passage.Entry, kHalfExtents } }));
             Zones.Import(kHall, ZoneWith({ { kExitAperture, passage.Exit, kHalfExtents } }));
-            Zones.Author({ Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture) });
+            WorldLink link = Link(kDoor, kRoom, kEntryAperture, kHall, kExitAperture);
+            link.Gravity = passage.Gravity;
+            Zones.Author({ link });
             Zones.Resolve();
             World& world = Entities();
             InstallMovementVocabulary(world);
@@ -800,4 +803,47 @@ TEST(PlatformerOrbitRighting, AnOrdinaryDoorwayRightsTheOrbitOfABodyOnAWall)
                 return;
         }
     EXPECT_GT(leaned, 20);
+}
+
+// Its frame, its pivot and its boom go through with the body: seen through the link the camera goes straight on.
+TEST(PlatformerOrbitRighting, ThroughALinkThatCarriesGravityThePictureTurnsNothing)
+{
+    std::vector<Passage> passages = Tilted();
+    passages.push_back({ "doorway to doorway", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90) });
+    std::vector<TurnedUp> frames = TurnsOntoAnything();
+    frames.push_back({ "on the floor", Quatf::Identity() });
+    for (Passage& passage : passages)
+    {
+        passage.Gravity = LinkGravity::Carried;
+        for (const TurnedUp& stands : frames)
+            for (const AimAngles& aim : kAims)
+            {
+                SCOPED_TRACE(::testing::Message() << passage << ", " << stands.Name << ", yaw " << aim.Yaw);
+                const GravityFrame before{ *CanonicalGravityFrame(stands.Rotation) };
+                OrbitTraveller traveller(passage, aim, before.Rotation);
+                const Vec3d start = std::as_const(traveller.Entities()).TryGet<LocalTransform>(traveller.Body)->Value.Position;
+                const Vec3d speed = traveller.Velocity;
+                for (int tick = 0; tick < 12; ++tick)
+                {
+                    traveller.Tick();
+                    for (int frame = 0; frame < kFramesPerTick; ++frame)
+                    {
+                        const double alpha = (frame + 0.5) / kFramesPerTick;
+                        const Transform3f seen = traveller.AsTheFarSideSees(traveller.Draw(alpha));
+                        ASSERT_TRUE(traveller.Lean().IsSettled());
+                        const Vec3d body = start + speed * static_cast<float>((tick + alpha) * kDt);
+                        const Transform3f boom =
+                            OrbitBoom(before, body + UpOf(before) * traveller.Orbit.PivotHeight, aim);
+                        const Transform3f through = traveller.Door().AToB;
+                        const Vec3d camera =
+                            boom.Position + boom.Rotation.RotateVector(Vec3d::Backward()) * traveller.Orbit.Distance;
+                        ASSERT_LT(AngleBetween(seen.Rotation, through.Rotation * boom.Rotation), 4.6e-3f) << tick << ", " << alpha;
+                        ASSERT_LT((seen.Position - through.TransformPoint(camera)).Magnitude(), 0.06f) << tick << ", " << alpha;
+                    }
+                }
+                ASSERT_EQ(traveller.Serial(), 1u);
+                EXPECT_EQ(traveller.Orbit.Yaw, aim.Yaw);
+                EXPECT_EQ(traveller.Orbit.Pitch, aim.Pitch);
+            }
+    }
 }
