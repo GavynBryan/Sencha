@@ -186,9 +186,7 @@ public:
     [[nodiscard]] std::optional<Projectile> AuthoredOf(AssetId prefab) const;
     // Ends a flight where it is, striking nothing more and reporting no stop.
     void Recall(EntityId projectile, std::uint64_t tick);
-    // A scatter seed for `instigator`'s next launch on `tick`: from who, when,
-    // and which of that instigator's launches this tick it is, so no other
-    // instigator's launches change it. Each call counts one launch.
+    // A scatter seed for `instigator`'s next launch on `tick` (NextShotSeed). Each call counts one shot.
     [[nodiscard]] std::uint64_t NextSeed(EntityId instigator, std::uint64_t tick);
 
     void FixedLogic(FixedLogicContext& ctx);
@@ -274,9 +272,6 @@ private:
     std::vector<EntityId> Scratch;
     std::vector<EntityId> Overlaps;
     StrikeDelivery Delivery;
-    // Launches seeded this tick, per instigator.
-    std::uint64_t SeedTick = 0;
-    std::unordered_map<EntityId, std::uint32_t, EntityIdHash> SeedsThisTick;
 
     // The last tick flown, so a launch made without a tick (a console command)
     // is stamped with the one about to fly.

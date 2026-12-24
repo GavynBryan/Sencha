@@ -1018,6 +1018,28 @@ described in `docs/navigation/runtime.md`, "Agents".
   pose, such as a crouch or a reaching arm a shot should miss. That consumer
   derives `AnimSimulatedPoseConsumer` and reads the slot's `Simulated` pose.
 
+## Characters' parts as a body of parts
+
+- **What:** a strike names its region two ways: from a body made of parts, which names the part it
+  struck (`RaycastHit::Region`), or by `HitRegionResolver` trying a target's `HitRegion` children
+  along the strike's path afterwards. Nothing builds a character's body of parts from its
+  components, so every character uses the second.
+- **Where:** `StrikeDelivery::Region` (`strike/StrikeDelivery.h`), `HitRegionResolver`,
+  `physics/BodyParts.h`.
+- **Impact:** two ways to find one fact; a region found afterwards can disagree with the body a
+  shot met, by up to the resolver's 2 m depth.
+- **Trigger:** the first character built from a body of parts, or the hit regions that follow
+  animation above. Then characters' parts become the body's, and `HitRegionResolver` goes.
+
+## Region scaling for a second game
+
+- **What:** what a region counts for is the game's own hit scale query, which Loss Function answers
+  from its `DamageModel` data. The engine names no region and has no table of its own.
+- **Where:** `StrikeDelivery::Scale`; `hit_scale_query` on a projectile and on `strike.trace`.
+- **Impact:** none while one game uses it: each game writes the query once.
+- **Trigger:** a second game that wants the same region-to-scale table. Then the table moves into
+  the engine as data, and the query reads it.
+
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
 - **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is

@@ -1680,6 +1680,9 @@ int Engine::Run(Game& game)
                 EngineSystems.After<AttributeResolveSystem, ProjectileSystem>();
             EngineSystems.After<EffectReactionSystem, ProjectileSystem>();
             VocabularyBindings->BindProjectiles(projectiles, *VerbDispatcherState);
+            VocabularyBindings->BindStrikes(physics->GetSimulation(), physics->GetCharacterMovers().LocalCollision(),
+                                            EngineSystems.Get<ResponsesSystem>(), *QueryDispatcherState,
+                                            *VerbDispatcherState);
 
             // After projectiles, whose stops it reads this tick; before attributes
             // resolve, so what it strikes is resolved this tick too.

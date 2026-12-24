@@ -30,6 +30,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <strike/ShotSeeds.h>
 #include <strike/StrikeArea.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
@@ -187,21 +188,7 @@ std::optional<Projectile> ProjectileSystem::AuthoredOf(AssetId prefab) const
 
 std::uint64_t ProjectileSystem::NextSeed(EntityId instigator, std::uint64_t tick)
 {
-    if (tick != SeedTick)
-    {
-        SeedTick = tick;
-        SeedsThisTick.clear();
-    }
-    const std::uint32_t ordinal = SeedsThisTick[instigator]++;
-    std::uint64_t seed = (static_cast<std::uint64_t>(instigator.Index) << 32) | instigator.Generation;
-    for (const std::uint64_t part : { tick, static_cast<std::uint64_t>(ordinal) })
-    {
-        seed ^= part + 0x9E3779B97F4A7C15ull + (seed << 6) + (seed >> 2);
-        seed = (seed ^ (seed >> 30)) * 0xBF58476D1CE4E5B9ull;
-        seed = (seed ^ (seed >> 27)) * 0x94D049BB133111EBull;
-        seed ^= seed >> 31;
-    }
-    return seed;
+    return NextShotSeed(*Entities, instigator, tick);
 }
 
 std::optional<std::uint32_t> ProjectileSystem::Resolve(AssetId prefab, EntityId root)

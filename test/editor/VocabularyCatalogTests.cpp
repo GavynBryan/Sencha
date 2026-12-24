@@ -45,6 +45,7 @@
 #include <physics/PhysicsAuthoredQueries.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
+#include <strike/StrikeVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <world/EntityDestruction.h>
 #include <world/GravityVerbs.h>
@@ -103,7 +104,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     VocabularyCatalog catalog;
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 71u);
+    ASSERT_EQ(verbs.size(), 73u);
     EXPECT_EQ(verbs[0].Name, AuthoredApiDefinition<RuntimeResumeOperation>::Name_Resume);
     EXPECT_EQ(verbs[0].Provider, "engine");
     EXPECT_EQ(verbs[1].Name, AuthoredApiDefinition<ApplicationQuitOperation>::Name_Quit);
@@ -142,35 +143,37 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[37].Name, AuthoredApiDefinition<ResponseOperations>::Name_Enable);
     EXPECT_EQ(verbs[38].Name, AuthoredApiDefinition<ResponseOperations>::Name_Disable);
     EXPECT_EQ(verbs[39].Name, AuthoredApiDefinition<ResponseOperations>::Name_Interact);
-    EXPECT_EQ(verbs[41].Name, AuthoredApiDefinition<ContactLineSystem>::Name_Extend);
-    EXPECT_EQ(verbs[42].Name, AuthoredApiDefinition<ContactLineSystem>::Name_Cut);
-    EXPECT_EQ(verbs[43].Name, AuthoredApiDefinition<ContactLineSystem>::Name_Retract);
-    EXPECT_EQ(verbs[44].Name, AuthoredApiDefinition<InteractUseOperations>::Name_Use);
-    EXPECT_EQ(verbs[45].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Write);
-    EXPECT_EQ(verbs[46].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Restore);
-    EXPECT_EQ(verbs[47].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Delete);
-    EXPECT_EQ(verbs[48].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Copy);
-    EXPECT_EQ(verbs[49].Name, AuthoredApiDefinition<JointOperations>::Name_SetMotor);
-    EXPECT_EQ(verbs[50].Name, AuthoredApiDefinition<CarryOperations>::Name_Take);
-    EXPECT_EQ(verbs[51].Name, AuthoredApiDefinition<CarryOperations>::Name_Drop);
-    EXPECT_EQ(verbs[52].Name, AuthoredApiDefinition<SeatOperations>::Name_Enter);
-    EXPECT_EQ(verbs[53].Name, AuthoredApiDefinition<SeatOperations>::Name_Leave);
-    EXPECT_EQ(verbs[54].Name, AuthoredApiDefinition<CounterOperations>::Name_Set);
-    EXPECT_EQ(verbs[55].Name, AuthoredApiDefinition<CounterOperations>::Name_Add);
-    EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<InventoryOperations>::Name_Take);
-    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
-    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
-    EXPECT_EQ(verbs[59].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
-    EXPECT_EQ(verbs[60].Name, AuthoredApiDefinition<InventoryOperations>::Name_Remove);
-    EXPECT_EQ(verbs[61].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
-    EXPECT_EQ(verbs[62].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
-    EXPECT_EQ(verbs[64].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
-    EXPECT_EQ(verbs[65].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
-    EXPECT_EQ(verbs[66].Name, AuthoredApiDefinition<PawnOperations>::Name_ReturnToStart);
-    EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<GravityOperations>::Name_Set);
-    EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<DecalMarkOperations>::Name_Place);
-    EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
-    EXPECT_EQ(verbs[70].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
+    EXPECT_EQ(verbs[41].Name, AuthoredApiDefinition<StrikeOperations>::Name_Trace);
+    EXPECT_EQ(verbs[42].Name, AuthoredApiDefinition<StrikeOperations>::Name_Area);
+    EXPECT_EQ(verbs[43].Name, AuthoredApiDefinition<ContactLineSystem>::Name_Extend);
+    EXPECT_EQ(verbs[44].Name, AuthoredApiDefinition<ContactLineSystem>::Name_Cut);
+    EXPECT_EQ(verbs[45].Name, AuthoredApiDefinition<ContactLineSystem>::Name_Retract);
+    EXPECT_EQ(verbs[46].Name, AuthoredApiDefinition<InteractUseOperations>::Name_Use);
+    EXPECT_EQ(verbs[47].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Write);
+    EXPECT_EQ(verbs[48].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Restore);
+    EXPECT_EQ(verbs[49].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Delete);
+    EXPECT_EQ(verbs[50].Name, AuthoredApiDefinition<SavedGameOperations>::Name_Copy);
+    EXPECT_EQ(verbs[51].Name, AuthoredApiDefinition<JointOperations>::Name_SetMotor);
+    EXPECT_EQ(verbs[52].Name, AuthoredApiDefinition<CarryOperations>::Name_Take);
+    EXPECT_EQ(verbs[53].Name, AuthoredApiDefinition<CarryOperations>::Name_Drop);
+    EXPECT_EQ(verbs[54].Name, AuthoredApiDefinition<SeatOperations>::Name_Enter);
+    EXPECT_EQ(verbs[55].Name, AuthoredApiDefinition<SeatOperations>::Name_Leave);
+    EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<CounterOperations>::Name_Set);
+    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<CounterOperations>::Name_Add);
+    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<InventoryOperations>::Name_Take);
+    EXPECT_EQ(verbs[59].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
+    EXPECT_EQ(verbs[60].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
+    EXPECT_EQ(verbs[61].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
+    EXPECT_EQ(verbs[62].Name, AuthoredApiDefinition<InventoryOperations>::Name_Remove);
+    EXPECT_EQ(verbs[63].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
+    EXPECT_EQ(verbs[64].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
+    EXPECT_EQ(verbs[66].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
+    EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
+    EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<PawnOperations>::Name_ReturnToStart);
+    EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<GravityOperations>::Name_Set);
+    EXPECT_EQ(verbs[70].Name, AuthoredApiDefinition<DecalMarkOperations>::Name_Place);
+    EXPECT_EQ(verbs[71].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
+    EXPECT_EQ(verbs[72].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     ASSERT_EQ(queries.size(), 63u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);

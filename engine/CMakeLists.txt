@@ -821,6 +821,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/save/SavedGameVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/candidates/CandidatePoint.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/strike/StrikeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/EntityDestruction.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"

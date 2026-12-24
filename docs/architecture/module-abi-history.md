@@ -4261,3 +4261,14 @@ not the level whatever its entity carries.
 the engine declares the profiles `Shot` and `Sight`, so content that declares either name with another filter is reported and
 keeps the engine's. `PhysicsQueryOperations::Trace`, `Overlap` and `ClearPath` take it last, with a default. An authored method
 may take any id whose vocabulary registers names. No save, wire, scene or cooked format changes.
+
+## v241
+
+**Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a strike's
+effects and delivers `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and scales the
+region struck. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches.
+`ProjectileSystem::HitScale` is gone, and its `NextSeed` draws from `NextShotSeed` (`strike/ShotSeeds.h`), a World
+resource a trace shares. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are
+authority-only.
+
+No save or wire format changes.

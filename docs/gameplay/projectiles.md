@@ -184,9 +184,10 @@ an effect, death is the owning system's, and anything a struck entity does about
 being struck is its responses' (`docs/gameplay/responses.md`).
 
 `projectile.hit` carries `instigator`, `projectile`, `kind`, `point`, `normal`,
-`region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. A hitscan weapon that means
-the same thing delivers the same `ProjectileHit` with no projectile, so a door
-that opens to any shot answers one event.
+`region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. `strike.trace`
+delivers the same `ProjectileHit` with no projectile, so a door that opens to
+any shot answers one event. Strikes, splash and `strike.trace` share their
+delivery and their area (`docs/gameplay/strikes.md`).
 
 ## Hit regions
 

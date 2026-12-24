@@ -49,6 +49,7 @@ class PerceptionOperations;
 class PhysicsQueryOperations;
 class ClaimOperations;
 class ProjectileOperations;
+class StrikeOperations;
 class PhysicsWorld;
 class ProjectileSystem;
 class ResponseOperations;
@@ -112,6 +113,8 @@ public:
 
     // projectile.launch, answered by `projectiles`, which must outlive this.
     void BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs);
+    void BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets, ResponsesSystem* responses,
+                     const AuthoredQueryDispatcher& queries, VerbDispatcher& verbs);
 
     // line.extend, line.cut and the line.* queries, answered by `lines`, which must outlive this.
     void BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
@@ -158,6 +161,7 @@ private:
     std::unique_ptr<DecisionQueries> Decisions;
     std::unique_ptr<AttributeQueries> Attributes;
     std::unique_ptr<ProjectileOperations> Projectiles;
+    std::unique_ptr<StrikeOperations> Strikes;
     std::unique_ptr<GravityQueries> EntityGravity;
     std::unique_ptr<GravityOperations> EntityGravityVerbs;
     std::unique_ptr<PhysicsQueryOperations> Physics;

@@ -19,6 +19,7 @@
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <strike/StrikeVerbs.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
@@ -148,6 +149,17 @@ void EngineVocabularyBindings::BindProjectiles(ProjectileSystem& projectiles, Ve
 {
     Projectiles = std::make_unique<ProjectileOperations>(projectiles);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Projectiles));
+}
+
+void EngineVocabularyBindings::BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets,
+                                           ResponsesSystem* responses, const AuthoredQueryDispatcher& queries,
+                                           VerbDispatcher& verbs)
+{
+    Strikes = std::make_unique<StrikeOperations>(
+        Entities, Clock,
+        StrikeOperations::Services{
+            .Physics = &physics, .LocalCollision = sets, .Responses = responses, .Queries = &queries });
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Strikes));
 }
 
 void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs,

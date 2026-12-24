@@ -39,6 +39,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
+#include <strike/StrikeVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <logic/AttributeCrossed.h>
 #include <world/EntityDestruction.h>
@@ -76,6 +77,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<NavigationOperations>(&scope, nullptr);
     DeclareResponseVocabulary(scope, eventScope);
     DeclareProjectileVocabulary(scope, eventScope);
+    DeclareAuthoredApi<StrikeOperations>(&scope, nullptr);
     DeclareAuthoredApi<ContactLineSystem>(&scope, &queryScope);
     DeclareInteractUseVocabulary(scope, eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
