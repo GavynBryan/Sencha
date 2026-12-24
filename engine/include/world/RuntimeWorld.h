@@ -46,6 +46,12 @@ struct ZoneResidencyChange
     StoragePartitionId Partition = PersistentStoragePartition;
     ZoneParticipation Previous;
     ZoneParticipation Current;
+
+    // Whether what its partition holds in the physics world has to go now.
+    [[nodiscard]] bool LeavesPhysics() const
+    {
+        return Kind == ZoneResidencyChangeKind::Detaching || (Previous.Physics && !Current.Physics);
+    }
 };
 
 // One frame's stable participation view over a single entity World. The

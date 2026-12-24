@@ -13,6 +13,7 @@
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
+#include <world/transform/NearestAbove.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/PropagationOrderCache.h>
 
@@ -42,12 +43,7 @@ std::optional<MarkReceiver> ReceiverOf(const MarkSurroundings& around, EntityId 
 
 bool IsAtOrBelow(const World& world, EntityId entity, EntityId ancestor)
 {
-    while (entity.IsValid() && entity != ancestor)
-    {
-        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
-        entity = parent != nullptr ? parent->Entity : EntityId{};
-    }
-    return entity == ancestor;
+    return NearestAtOrAbove(world, entity, [&](EntityId at) { return at == ancestor; }).IsValid();
 }
 
 std::vector<EntityId> TargetAndWhatIsAttachedToIt(const World& world, EntityId target)

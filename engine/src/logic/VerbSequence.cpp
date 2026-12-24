@@ -28,12 +28,6 @@ bool OnlyMembers(const JsonValue& object, std::initializer_list<std::string_view
     return ok;
 }
 
-std::string TextMember(const JsonValue& object, std::string_view key)
-{
-    const JsonValue* member = object.Find(key);
-    return member != nullptr && member->IsString() ? member->AsString() : std::string();
-}
-
 bool ReadArguments(const JsonValue* authored, std::string_view where, std::vector<SequenceArgumentDesc>& out,
                    std::vector<AssetRef>& dependencies, std::vector<std::string>& errors);
 
@@ -105,7 +99,7 @@ bool ReadValue(const JsonValue& authored, std::string_view where, SequenceValueD
         }
         out.Source = SequenceValueSource::Result;
         out.Name = result->AsString();
-        out.Member = TextMember(authored, "member");
+        out.Member = authored.TextOr("member");
         return true;
     }
     if (const JsonValue* query = authored.Find("query"))
@@ -119,7 +113,7 @@ bool ReadValue(const JsonValue& authored, std::string_view where, SequenceValueD
         }
         out.Source = SequenceValueSource::Query;
         out.Name = query->AsString();
-        out.Member = TextMember(authored, "member");
+        out.Member = authored.TextOr("member");
         return ReadArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Name), out.Arguments,
                              dependencies, errors);
     }
@@ -288,7 +282,7 @@ bool ReadCommand(const JsonValue& authored, std::string_view where, SequenceComm
     }
     if (!OnlyMembers(authored, { "verb", "arguments", "on_failure", "as" }, where, errors))
         return false;
-    out.Verb = TextMember(authored, "verb");
+    out.Verb = authored.TextOr("verb");
     if (out.Verb.empty())
     {
         errors.push_back(std::format("{}: 'verb' names a verb", where));

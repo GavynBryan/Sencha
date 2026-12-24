@@ -115,7 +115,7 @@ void SensorOverlapSystem::ZoneResidency(ZoneResidencyContext& context)
         };
         if (change.Kind == ZoneResidencyChangeKind::Detaching)
             AwaitUnloadingOccupants(context.Entities, *overlaps, isInZone);
-        else if (change.Previous.Physics && !change.Current.Physics)
+        else if (change.LeavesPhysics())
             overlaps->SuspendIf([&](SensorPair pair) { return isInZone(pair.Sensor) || isInZone(pair.Activator); });
     }
 }
