@@ -23,7 +23,6 @@
 
 // Who links are judged and drawn for until a game names its own character (docs/deferred.md).
 inline constexpr CharacterController kDefaultCharacter{};
-inline constexpr float kDefaultCharacterHeight = kDefaultCharacter.Height;
 
 class EditorDocument;
 class LoggingProvider;
@@ -80,11 +79,11 @@ void ReportLinksOutsideHost(const EditorDocument& zoneDocument, ZoneId zone, con
 // The ids of the links these records hold an error for. No game is cooked with one.
 [[nodiscard]] std::set<std::uint64_t> RefusedLinks(std::span<const ContentRiskRecord> records);
 
-// The rule of a link both ways that tilts whoever falls into its end in a floor.
+// The rule of a link open both ways that stands whoever falls into an end in a floor on something else.
 inline constexpr std::string_view kArrivesTilted = "partition.link.arrives_tilted";
 
-// ValidateAuthoredLinks for the default character, and for each link it finds no error in, whether it carries
-// somebody off their feet (kArrivesTilted). docs/zone/links.md, "Validation".
+// ValidateAuthoredLinks for the default character, followed by the kArrivesTilted warnings, by link id and then end.
+// Those are only for links open both ways that have no error. docs/zone/links.md, "Validation".
 [[nodiscard]] std::vector<ContentRiskRecord> JudgeAuthoredLinks(const WorldPartitionManifest& manifest,
                                                                 std::span<const AuthoredDockCookInput> docks,
                                                                 std::span<const AuthoredLinkCookInput> links,

@@ -84,9 +84,7 @@ protected:
     [[nodiscard]] ApertureFrame FrameOf(DockSide side)
     {
         const bool isA = side == DockSide::A;
-        const auto value =
-            ApertureValueOf(FindLinkEnd(World, isA ? Room : Hall, isA ? Placed.ApertureA : Placed.ApertureB));
-        return MakeApertureFrame(value->Frame, value->HalfExtents);
+        return *ApertureFrameOf(FindLinkEnd(World, isA ? Room : Hall, isA ? Placed.ApertureA : Placed.ApertureB));
     }
 
     ViewportAffordanceOutput Draw(const IEditorComponentAdapter& adapter, EditorDocument& document,
@@ -123,13 +121,14 @@ protected:
     // arrow from their middle along their down, past their feet.
     [[nodiscard]] bool StandsOutside(const ViewportAffordanceOutput& drawn, DockSide end)
     {
-        const std::optional<LinkArrival> arrival = ArrivalThrough(
-            Link(), { FrameOf(DockSide::A), FrameOf(DockSide::B) }, OtherSide(end), kDefaultCharacter);
+        const std::optional<ExpectedArrival> arrival =
+            ExpectedArrivalAt(Link(), { FrameOf(DockSide::A), FrameOf(DockSide::B) }, end, kDefaultCharacter);
         return arrival && std::ranges::any_of(drawn.Lines, [&](const EditorLineSegment& line) {
             const Vec3d along = line.B - line.A;
-            const float down = -along.Dot(arrival->Up);
+            const Vec3d up = arrival->Pose.Up();
+            const float down = -along.Dot(up);
             return (line.A - arrival->Pose.Position).Magnitude() < kNear && down > CapsuleHalfHeight(kDefaultCharacter)
-                && (along + arrival->Up * down).Magnitude() < kNear;
+                && (along + up * down).Magnitude() < kNear;
         });
     }
 
@@ -321,6 +320,8 @@ std::vector<Told> EveryKind()
           { "Whoever comes out stands on the ceiling." }, 2 },
         { "floor to ceiling, preserved", kFloor, kCeiling, kPreserved, kBoth, kOnTheFloor, 0 },
         { "floor to ceiling, carried", kFloor, kCeiling, kCarried, kBoth, kOnTheFloor, 0 },
+        { "floor to ceiling a degree off, carried", kFloor, Pitched(-89.0f), kCarried, kBoth, kOnTheFloor, 0 },
+        { "floor a degree off to ceiling, carried", Pitched(89.0f), kCeiling, kCarried, kBoth, kOnTheFloor, 0 },
         { "wall to ceiling, preserved", kWall, kCeiling, kPreserved, kBoth, kOnTheFloor, 0 },
         { "wall to ceiling, carried", kWall, kCeiling, kCarried, kBoth,
           { "Whoever comes out of end A stands on the floor.", "Whoever comes out of end B stands on a wall." }, 0 },
@@ -328,6 +329,11 @@ std::vector<Told> EveryKind()
         { "slope to wall, preserved", Pitched(40.0f), kWall, kPreserved, kBoth, kOnTheFloor, 0 },
         { "slope to wall, carried", Pitched(40.0f), kWall, kCarried, kBoth,
           { "Whoever comes out stands on a slope." }, 0 },
+        { "slope of 50 to wall, carried", Pitched(50.0f), kWall, kCarried, kBoth,
+          { "Whoever comes out stands on a slope." }, 1 },
+        { "floor to ceiling nine degrees off, carried", kFloor, Pitched(-81.0f), kCarried, kBoth, kOnTheFloor, 0 },
+        { "floor to ceiling eleven degrees off, carried", kFloor, Pitched(-79.0f), kCarried, kBoth,
+          { "Whoever comes out stands on a slope." }, 1 },
         { "wall to rolled wall, carried", kWall, Quatf::FromPitchYawRollDegrees({ 0.0f, 0.0f, 90.0f }), kCarried, kBoth,
           kOnAWall, 0 },
     };
@@ -359,4 +365,5 @@ TEST_F(LinkArrivalDisplayTest, TheAdviceIsAmongTheLinksOtherNotes)
     });
     ASSERT_NE(warning, sheet.front().Children.end());
     EXPECT_NE(warning->Value.find("end B lies in a floor"), std::string::npos);
+    EXPECT_NE(warning->Value.find("comes out standing on a wall"), std::string::npos);
 }

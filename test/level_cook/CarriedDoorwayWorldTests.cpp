@@ -45,13 +45,15 @@ TEST(CarriedDoorwayWorld, KyusuShowsTheRedDoorsArrivalsOnTheBlueWallAndTheYellow
     {
         const ApertureFrame a = *AuthoredApertureFrame(world.Apertures, authored.Link.EndpointA.Target);
         const ApertureFrame b = *AuthoredApertureFrame(world.Apertures, authored.Link.EndpointB.Target);
-        const std::optional<LinkArrival> arrival =
-            ArrivalThrough(authored.Link, { a, b }, DockSide::A, kDefaultCharacter);
+        const std::optional<ExpectedArrival> arrival =
+            ExpectedArrivalAt(authored.Link, { a, b }, DockSide::B, kDefaultCharacter);
         ASSERT_TRUE(arrival.has_value());
         const bool throughTheRedDoor = std::abs(a.Normal.Y) < 0.5f;
-        EXPECT_EQ(arrival->Up, throughTheRedDoor ? Vec3d(-1.0f, 0.0f, 0.0f) : Vec3d::Up());
+        const Vec3d up = throughTheRedDoor ? Vec3d(-1.0f, 0.0f, 0.0f) : Vec3d::Up();
+        EXPECT_NEAR(arrival->Pose.Up().Dot(up), 1.0f, 1.0e-6f);
+        EXPECT_EQ(arrival->Ground, throughTheRedDoor ? StandsOn::Wall : StandsOn::Floor);
         const Vec3d walkingOn = throughTheRedDoor ? Vec3d::Up() : b.Normal;
         EXPECT_NEAR(arrival->Pose.Forward().Dot(walkingOn), 1.0f, 1.0e-4f) << "up the wall, or out of the doorway";
-        EXPECT_FALSE(ArrivalThrough(authored.Link, { a, b }, DockSide::B, kDefaultCharacter).has_value());
+        EXPECT_FALSE(ExpectedArrivalAt(authored.Link, { a, b }, DockSide::A, kDefaultCharacter).has_value());
     }
 }

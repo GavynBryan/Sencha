@@ -1,11 +1,12 @@
 #pragma once
 
-#include <math/Vec.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <zone/WorldPartitionIds.h>
 
+#include <cstdint>
 #include <optional>
+#include <string_view>
 
 struct CharacterController;
 struct WorldLink;
@@ -15,17 +16,29 @@ struct LinkEndFrames
 {
     ApertureFrame A;
     ApertureFrame B;
+
+    [[nodiscard]] const ApertureFrame& At(DockSide end) const { return end == DockSide::A ? A : B; }
 };
 
+enum class StandsOn : std::uint8_t
+{
+    Floor,
+    Wall,
+    Ceiling,
+    Slope,
+};
+
+// As a sentence says it after "stands on": "the floor", "a wall".
+[[nodiscard]] std::string_view WordsForGround(StandsOn ground);
+
 // Somebody who has just come out of a link: docs/zone/links.md, "Who arrives, and how they stand".
-struct LinkArrival
+struct ExpectedArrival
 {
     // The middle of their body, just clear of the opening, and the way they stand and face.
     Transform3f Pose;
-    // Exactly the World's up where they fall as the World does.
-    Vec3d Up;
+    StandsOn Ground = StandsOn::Floor;
 };
 
-// Where `person` is after going in at `entered`. None where the link lets nobody in there.
-[[nodiscard]] std::optional<LinkArrival> ArrivalThrough(const WorldLink& link, const LinkEndFrames& ends,
-                                                        DockSide entered, const CharacterController& person);
+// `person` as they come out of `end`. None where the link lets nobody out there.
+[[nodiscard]] std::optional<ExpectedArrival> ExpectedArrivalAt(const WorldLink& link, const LinkEndFrames& ends,
+                                                               DockSide end, const CharacterController& person);

@@ -1,7 +1,10 @@
 #include "LinkArrival.h"
 
+#include "document/LinkAuthoring.h"
+
 #include <controller/LookOrientation.h>
 #include <math/geometry/3d/AimAngles.h>
+#include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <physics/components/CharacterController.h>
 #include <world/GravityFrame.h>
@@ -19,17 +22,26 @@ struct Stance
     float Yaw = 0.0f;
 };
 
-Stance WalkingInto(const ApertureFrame& entry, const GravityFrame& gravity)
+bool LiesInACeiling(const ApertureFrame& opening, const Vec3d& up)
 {
-    const float facesUp = entry.Normal.Dot(UpOf(gravity));
-    const bool noLevelWayIn = std::abs(facesUp) >= ApertureTolerance::FacesUp;
-    // Towards the top of an opening in a floor, and away from the top of one in a ceiling: either way they come out
-    // of a wall facing away from it.
-    const Vec3d heading = noLevelWayIn ? entry.Up * facesUp : -entry.Normal;
-    return { gravity, YawOfDirection(WorldToFrame(gravity, heading)) };
+    return opening.Normal.Dot(up) <= -ApertureTolerance::FacesUp;
 }
 
-// As ArrivalThrough and the two relocations it chooses between do it, movement/LinkTraversal.cpp.
+// Into an opening in a wall they walk straight. One in their floor or ceiling has no level way in, so they walk
+// whichever way brings them out of a wall facing away from it.
+float YawWalkingInto(const ApertureFrame& entry, const GravityFrame& gravity)
+{
+    const Vec3d up = UpOf(gravity);
+    Vec3d heading = -entry.Normal;
+    if (ApertureFacesUp(entry, up))
+        heading = entry.Up;
+    else if (LiesInACeiling(entry, up))
+        heading = -entry.Up;
+    return YawOfDirection(WorldToFrame(gravity, heading));
+}
+
+// Follows UpPast and RelocationKeepingUp in movement/LinkTraversal.cpp, which cannot be called without a live entity.
+// LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough holds this to them.
 Stance PastTheLink(const WorldLink& link, const ApertureFrame& entry, const ApertureFrame& exit, const Stance& before)
 {
     const Quatf turn = ApertureMapping(entry, exit).Rotation;
@@ -41,44 +53,71 @@ Stance PastTheLink(const WorldLink& link, const ApertureFrame& entry, const Aper
     return { before.Gravity, look.Aim.Yaw };
 }
 
-// A link does not say how somebody stood going in. They stand by the World's down, but for an opening in a ceiling
-// that would tilt them: only somebody already on a wall walks into that, standing along the opening's own up.
+// A link does not say how somebody stood going in. They stood by the World's down, but for an opening in a ceiling
+// that would leave them on something too steep to be a floor: only somebody already on a wall walks into that.
 Stance StanceOnArrival(const WorldLink& link, const ApertureFrame& entry, const ApertureFrame& exit)
 {
-    const Stance byTheWorld = PastTheLink(link, entry, exit, WalkingInto(entry, GravityFrame{}));
-    const bool walkedInAlongAWall =
-        ApertureFacesUp(entry, Vec3d::Down()) && !FallsAsTheWorldDoes(byTheWorld.Gravity);
-    if (!walkedInAlongAWall)
-        return byTheWorld;
-    return PastTheLink(link, entry, exit, WalkingInto(entry, GravityFrame{ ShortestTurnFromUp(entry.Up) }));
+    const auto arrivalOfOneWhoStoodBy = [&](const GravityFrame& gravity) {
+        return PastTheLink(link, entry, exit, { gravity, YawWalkingInto(entry, gravity) });
+    };
+    const Stance stoodByTheWorldsDown = arrivalOfOneWhoStoodBy(GravityFrame{});
+    const bool entryIsInACeiling = LiesInACeiling(entry, Vec3d::Up());
+    const bool leftTooSteepForAFloor = UpOf(stoodByTheWorldsDown.Gravity).Y < ApertureTolerance::FacesUp;
+    if (!entryIsInACeiling || !leftTooSteepForAFloor)
+        return stoodByTheWorldsDown;
+    const GravityFrame alongTheOpening{ ShortestTurnFromUp(entry.Up) };
+    return arrivalOfOneWhoStoodBy(alongTheOpening);
 }
 
-// With their feet on the lowest edge of the opening as they stand, or over its middle where it is their floor or
-// ceiling, and moved out until all of them is clear of it.
+// Their feet are on the lowest edge of the opening, or over its middle where it lies in their floor or ceiling.
+// All of them is clear of it.
 Vec3d CentreJustOutside(const ApertureFrame& exit, const Vec3d& up, const CharacterController& person)
 {
+    constexpr float clearance = ApertureTolerance::ClearHysteresis;
     const float middleToLowestEdge =
         std::abs(up.Dot(exit.Right)) * exit.HalfExtents.X + std::abs(up.Dot(exit.Up)) * exit.HalfExtents.Y;
-    const Vec3d upAlongTheOpening = up - exit.Normal * up.Dot(exit.Normal);
-    const Vec3d centre = exit.Origin + upAlongTheOpening * (CapsuleHalfHeight(person) - middleToLowestEdge);
+    const Vec3d upLaidInTheOpening = ProjectOntoPlane(up, exit.Normal);
+    const Vec3d centre = exit.Origin + upLaidInTheOpening * (CapsuleHalfHeight(person) - middleToLowestEdge);
 
     const Vec3d toHead = up * CapsuleHalfSegment(person);
     const ApertureInterval body = CapsuleSupportInterval(exit, centre - toHead, centre + toHead, person.Radius);
-    return centre + exit.Normal * (ApertureTolerance::ClearHysteresis - body.Near);
+    return centre + exit.Normal * (clearance - body.Near);
+}
+
+StandsOn GroundUnder(const Vec3d& up)
+{
+    const Vec3d& normalOfTheGround = up;
+    switch (TiltOf(normalOfTheGround))
+    {
+    case FaceTilt::Upright: return StandsOn::Wall;
+    case FaceTilt::FloorOrCeiling: return up.Y > 0.0f ? StandsOn::Floor : StandsOn::Ceiling;
+    case FaceTilt::Sloped: break;
+    }
+    return StandsOn::Slope;
 }
 }
 
-std::optional<LinkArrival> ArrivalThrough(const WorldLink& link, const LinkEndFrames& ends, DockSide entered,
-                                          const CharacterController& person)
+std::string_view WordsForGround(StandsOn ground)
 {
-    if (!LetsTravellerIn(entered, link.Directions))
+    switch (ground)
+    {
+    case StandsOn::Floor: return "the floor";
+    case StandsOn::Wall: return "a wall";
+    case StandsOn::Ceiling: return "the ceiling";
+    case StandsOn::Slope: break;
+    }
+    return "a slope";
+}
+
+std::optional<ExpectedArrival> ExpectedArrivalAt(const WorldLink& link, const LinkEndFrames& ends, DockSide end,
+                                                 const CharacterController& person)
+{
+    if (!LetsTravellerOut(end, link.Directions))
         return std::nullopt;
-    const bool intoA = entered == DockSide::A;
-    const ApertureFrame& entry = intoA ? ends.A : ends.B;
-    const ApertureFrame& exit = intoA ? ends.B : ends.A;
-    const Stance stance = StanceOnArrival(link, entry, exit);
+    const ApertureFrame& exit = ends.At(end);
+    const Stance stance = StanceOnArrival(link, ends.At(OtherSide(end)), exit);
     const Vec3d up = UpOf(stance.Gravity);
-    return LinkArrival{ .Pose = Transform3f{ CentreJustOutside(exit, up, person),
-                                             StandingRotation(stance.Gravity, stance.Yaw), Vec3d::One() },
-                        .Up = up };
+    return ExpectedArrival{ .Pose = Transform3f{ CentreJustOutside(exit, up, person),
+                                                 StandingRotation(stance.Gravity, stance.Yaw), Vec3d::One() },
+                            .Ground = GroundUnder(up) };
 }
