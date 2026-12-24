@@ -576,24 +576,13 @@ do the work and delete the entry.
   the character's, which is in its own. A blow is settled in the world's time
   (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
   moves it at 5 m/s of its own time: 10 m/s at twice the speed.
-- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Where:** `CharacterMover::Move`, `CharacterContacts::Push` and `EndMove`.
 - **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
   one too slowly. Standing on what moves is right: locomotion scales that itself.
 - **Trigger:** the first content that hastens a character near loose bodies. The listener
   every character already may have can give the backend each body's velocity in the
   character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
   turned back.
-
-## Dilated characters meeting characters
-
-- **What:** the AbilityKit plan's actor-time interactions include two characters at
-  different scales colliding (`CharactersAtDifferentScalesCollideConsistently`). It does
-  not happen at any scale today: the character mover sets up no
-  character-versus-character collision, so characters pass through each other.
-- **Where:** `engine/src/physics/CharacterMover.cpp` (`CharacterMover::Move`, the
-  `CharacterVirtual` settings) and `test/runtime/ActorTimeInteractionTests.cpp`.
-- **Trigger:** character-versus-character collision (physics overhaul, step 4b); the
-  test is written with that change, against dilated characters as well as undilated ones.
 
 ## Ending an ability on an authored event
 
@@ -623,12 +612,32 @@ do the work and delete the entry.
 - **Trigger:** the first HUD that shows a predicted pawn's ammo or energy, which is
   what reads the overlay.
 
+## Shots at the half of a character past a link
+
+- **What:** the half of a character that sticks out of the far end of a link is met by other characters and by nothing
+  else: a shot, a sight line or a beam aimed at it there passes through. Aimed through the link, it strikes.
+- **Where:** `QueriedLayers` (`engine/src/physics/PhysicsQueries.cpp`) leaves out the images of characters. One that is
+  struck has its hit regions at the near end, so `HitRegionResolver` needs the point carried back through the link
+  (`RaycastHit::SticksOutOf` names it), and a filter with `IncludeCharacters` off has to know such an image.
+- **Why not now:** a character is half way for a few ticks, and nothing has asked for it.
+- **Trigger:** a game where one can hide half way through an opening.
+
+## Agents that steer around each other
+
+- **What:** a navigation agent steers for its route alone. Two that walk at each other stop, and a crowd on crossing
+  routes jams: of 64 agents in the determinism scenario 9 arrived, where over 48 do when they pass through each other.
+  Content gives them a collision profile that does (`docs/physics/collision-channels.md`, "Profiles").
+- **Where:** `NavAgentSystem`'s steering (`engine/src/navigation/`).
+- **Why not now:** no content needs a crowd that keeps its distance.
+- **Trigger:** enemies or companions that must not overlap each other.
+
 ## Locomotion facts for a pawn this machine only receives
 
 - **What:** a remote pawn's locomotion animation reads facts its machine is not
   sent: velocity and support state are owner-only fields of `KinematicState` and
   `SupportState`, and only tags declared `replicate_to_all` reach it. Its
-  locomotion selection therefore runs on stale facts (plan D18). Ability cues,
+  locomotion selection therefore runs on stale facts (plan D18), and on no ground, as no
+  mover of this machine moves it. Ability cues,
   presentation animation and authoritative animation requests do reach it, and are
   what AbilityKit's remote acceptance covers; remote locomotion quality is not
   claimed.
@@ -2211,12 +2220,28 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** the cook, Kyusu's validation and the sheet's rows ask whether a link's minimum
   rise brings a character's feet to the rim of an exit in a floor for the default
   `CharacterController` height, 1.8 m. A game whose character is another height gets the
-  warning (`partition.link.exit_rise_too_low`) for 1.8 m. `world.reachable` already reads the
+  warning (`partition.link.exit_rise_too_low`) for 1.8 m. The figure Kyusu draws
+  where somebody arrives is that character's size too. `world.reachable` already reads the
   height of the navigation profile it is asked about.
-- **Where:** `kDefaultCharacterHeight` (`editor/level_editor/src/document/LinkCook.h`),
-  passed to `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+- **Where:** `kDefaultCharacter` (`editor/level_editor/src/document/LinkCook.h`), passed to `ExpectedArrivalAt`
+  (`document/LinkArrival.h`) and, for its height, by `JudgeAuthoredLinks` (`document/LinkCook.cpp`) to
+  `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
+
+## What a crossing makes of a stance, chosen twice
+
+- **What:** which way somebody stands and faces past a link is chosen by the link's `Gravity` in the engine, inside a
+  relocation of a live entity, and again in Kyusu, which has no entity. Both call the same functions for each choice,
+  and `LinkArrival.IsWhatACharacterHasAfterReallyGoingThrough` fails when they part.
+- **Where:** `UpPast`, `ArrivalThrough` and `RelocationKeepingUp` (`engine/src/movement/LinkTraversal.cpp`);
+  `PastTheLink` (`editor/level_editor/src/document/LinkArrival.cpp`). One public function over a frame and a yaw would
+  serve both, and a new public header changes the module fingerprint. The name of the rule that warns of a link that
+  tilts, `kArrivesTilted` (`document/LinkCook.h`), sits in the editor and not with the others in `LinkRule`
+  (`zone/WorldLinkValidation.h`) for the same reason, and moves with it.
+- **Trigger:** the next change to the module ABI that touches link traversal, or a third behaviour in `LinkGravity`.
+  The next stage, 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), meets it: do this there.
+- **Consumer:** Kyusu's figure of who arrives.
 
 ## A thin shelf just in front of a tilted exit
 

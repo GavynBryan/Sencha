@@ -52,17 +52,6 @@ std::optional<FoundLink> FindWorldLink(WorldDocument& world, PersistentEntityId 
     return FoundLink{ entity, *value };
 }
 
-std::optional<ApertureValue> ApertureValueOf(const EditorScene& scene, EntityId entity)
-{
-    if (!entity.IsValid())
-        return std::nullopt;
-    const LinkAperture* aperture = scene.GetRegistry().Components.TryGet<LinkAperture>(entity);
-    const Transform3f* frame = scene.TryGetWorldTransform(entity);
-    if (aperture == nullptr || frame == nullptr)
-        return std::nullopt;
-    return ApertureValue{ *frame, aperture->HalfExtents };
-}
-
 // The placements of one pair edit. The last one added in the focused document
 // takes the selection and goes last, so nothing placed after it is selected in
 // a document the selection does not address.
@@ -211,7 +200,7 @@ std::vector<ApertureEdit> LinkedApertures(WorldDocument& world, EditorDocument& 
     const LinkEnd partner = OpenLinkEnd(world, claims.front().PartnerZone(), claims.front().Partner());
     if (!partner.Loaded() || (partner.Document == &document && partner.Entity == entity))
         return edits;
-    if (const std::optional<ApertureValue> other = ApertureValueOf(partner.Document->GetScene(), partner.Entity))
+    if (const std::optional<ApertureValue> other = ApertureValueOf(partner))
         edits.push_back(
             { .Document = partner.Document, .Aperture = claims.front().Partner(), .Before = *other, .After = *other });
     return edits;

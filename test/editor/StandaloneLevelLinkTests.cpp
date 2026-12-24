@@ -25,6 +25,7 @@
 #include "properties/PropertyTree.h"
 #include "selection/SelectionContext.h"
 #include "selection/SelectionService.h"
+#include "viewport/GridSettings.h"
 #include "workspace/LevelLocation.h"
 #include "workspace/PartitionOutline.h"
 
@@ -37,6 +38,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <initializer_list>
 #include <random>
 #include <string>
 #include <vector>
@@ -322,6 +324,30 @@ TEST_F(StandaloneLevelLinkTest, EachApertureIsDrawnOnce)
     ASSERT_EQ(output.PickProxies.size(), 2u);
     EXPECT_EQ(output.PickProxies[0].Entity, Scene().EntityWithPersistentId(placed.ApertureA));
     EXPECT_EQ(output.PickProxies[1].Entity, Scene().EntityWithPersistentId(placed.ApertureB));
+}
+
+TEST_F(StandaloneLevelLinkTest, SelectingALinkAndItsAperturesTogetherDrawsWhoArrivesOnce)
+{
+    const PlacedLink placed = PlacePair();
+    GridSettings grid;
+    EditorAffordanceService affordances(World, Selection, Stack, grid);
+    ASSERT_TRUE(affordances.Registry().Register(MakeWorldLinkEditorAdapter()));
+    ASSERT_TRUE(affordances.Registry().Register(MakeLinkApertureEditorAdapter()));
+    const auto linesWith = [&](std::initializer_list<PersistentEntityId> selected) {
+        std::vector<SelectableRef> refs;
+        for (const PersistentEntityId id : selected)
+            refs.push_back(SelectableRef::EntitySelection(Level().GetRegistry().Id,
+                                                          Scene().EntityWithPersistentId(id)));
+        Selection.SetSelection(std::move(refs));
+        Scene().RefreshDerivedTransforms();
+        ViewportAffordanceOutput output;
+        affordances.Build(output);
+        return output.Lines.size();
+    };
+    const std::size_t withTheLink = linesWith({ placed.Link });
+    EXPECT_GT(withTheLink, linesWith({}));
+    EXPECT_EQ(linesWith({ placed.Link, placed.ApertureA }), withTheLink);
+    EXPECT_EQ(linesWith({ placed.ApertureA, placed.ApertureB, placed.Link }), withTheLink);
 }
 
 TEST_F(StandaloneLevelLinkTest, SoundPassesTheLinksTheGameWouldTakeAndNoOthers)

@@ -1,7 +1,7 @@
 # Orientation and Gravity
 
 Status: execution specification, revision 2 (2026-12-16), approved by the owner. Carried links are built (data, crossing,
-prediction, map); Kyusu's preview of them is not. Read at `9d3d9eed5`.
+prediction, map), and so is Kyusu's preview of who arrives. Read at `9d3d9eed5`.
 Owns stages 16.0 and 16A to 16F. Reviewed twice with Gemini, before
 section 2.3 took its present form; section 10 records what changed.
 
@@ -369,16 +369,18 @@ sides at once: portal Stages 10 and 11.
   a saved link without them is Preserved with the default rise. They travel through the cooked endpoint to
   `ResolvedLink`.
 - The link sheet labels it "Gravity on arrival: World stays down / Turns with the
-  doorway", with a sentence under it for the link as placed, such as "Arrivals stand on
-  the east wall".
+  doorway", with a sentence under it for the link as placed. Built; it says "a wall" and
+  not which, since a level has no names for its walls.
 - Each aperture of the selected link draws where an arrival ends up: a standing figure and
   an arrow along its down. The figure updates while the aperture or the setting changes.
+  Built (`docs/zone/links.md`, "Who arrives, and how they stand").
 - **Link to Marked Face** takes a face at any angle. On a floor or ceiling the aperture's
   up follows the view, and **Turn 90°** on its sheet changes it. Done
   (`docs/zone/links.md`, "Making a link").
 - "Not upright" stops being a warning. Validation warns only where the content cannot
   work: an opening too small for the arriving capsule, or a Preserved exit facing up with
-  an exit rise that does not clear the rim (built).
+  an exit rise that does not clear the rim (built). It also advises against a Carried link
+  both ways with an end in a floor (built).
 - `link.place_at` takes both fields.
 
 ### Seeing an entity's gravity
@@ -398,7 +400,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. Done. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
-| 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
+| 16D | Carried links: data, cook, crossing, editor, maps. Done. | 16B |
 | 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu, the minimum exit rise and the righting of an orbit camera are done. Left: the righting of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 

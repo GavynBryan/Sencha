@@ -6,6 +6,7 @@
 #include <physics/BodyInOpening.h>
 #include <physics/CharacterMover.h>
 #include <physics/PhysicsQueries.h>
+#include <zone/CrossesZones.h>
 
 #include <gtest/gtest.h>
 
@@ -72,6 +73,14 @@ struct Walkers : LinkedBoxes
         return character;
     }
 
+    // One the link lets through.
+    EntityId Traveller(In side, const Vec3d& local)
+    {
+        const EntityId character = Walker(side, local);
+        Runtime.Entities().AddComponent<CrossesZones>(character);
+        return character;
+    }
+
     // In a door's own axes.
     Vec3d Local(In side, const Vec3d& point) const
     {
@@ -85,6 +94,15 @@ struct Walkers : LinkedBoxes
         Step();
         Tick(character, velocity);
     }
+
+    void StepBoth(EntityId a, const Vec3d& velocityOfA, EntityId b, const Vec3d& velocityOfB)
+    {
+        Step();
+        Tick(std::vector{ a, b }, [&](EntityId character) { return character == a ? velocityOfA : velocityOfB; });
+    }
+
+    // Straight into that side's door.
+    Vec3d Into(In side, float speed) const { return Turned(side).RotateVector(Vec3d(0.0f, 0.0f, speed)); }
 
     const SupportState& Support(EntityId character)
     {
@@ -475,7 +493,7 @@ TEST(LinkImage, NeitherJumpsWhereOnePushesTheBodyThrough)
             widest = std::max(widest, gap);
         }
         EXPECT_EQ(rooms.Crossings(crate), 1u);
-        EXPECT_EQ(rooms.Physics.LinkImageCount(), 1u);
+        EXPECT_EQ(rooms.Physics.LinkImageCount(), 2u) << "of the crate and of who pushes it";
         worst = std::max({ worst, ofPusher.Worst, ofCrate.Worst });
     }
     EXPECT_LT(widest, kBody.SkinWidth + 0.02f) << "pushed all the way";
@@ -532,29 +550,136 @@ TEST(LinkImage, OneWhoIsExcludedFromTheBodyPassesThroughWhatSticksOut)
     EXPECT_NEAR(rooms.Local(In::Hall, walker).X, -1.5f, 0.01f);
 }
 
-TEST(LinkImage, ThereIsOneOnlyWhileABodyReachesBehindItsOpening)
+TEST(LinkImage, ThereIsOneOnlyWhileABodyIsAtItsOpening)
 {
     Walkers rooms(WallsTurned(90.0f));
-    const EntityId crate = rooms.Add({ .At = Vec3d(0.0f, 0.0f, -0.4f), .Velocity = Vec3d(0.0f, 0.0f, 1.0f) });
+    const EntityId crate = rooms.Add({ .At = Vec3d(0.0f, 0.0f, -1.0f), .Velocity = Vec3d(0.0f, 0.0f, 1.0f) });
     rooms.Step();
-    ASSERT_NE(rooms.AtApertures.OpeningOf(crate), nullptr);
-    EXPECT_EQ(rooms.Physics.LinkImageCount(), 0u) << "in front of the opening it was given";
+    ASSERT_EQ(rooms.AtApertures.OpeningOf(crate), nullptr);
+    EXPECT_EQ(rooms.Physics.LinkImageCount(), 0u);
     const std::uint32_t bodies = rooms.Physics.BodyCount();
+    rooms.Step(35);
+    ASSERT_NE(rooms.AtApertures.OpeningOf(crate), nullptr);
+    EXPECT_EQ(rooms.Physics.LinkImageCount(), 1u) << "in front of the opening it was given";
     rooms.Step(20);
     EXPECT_EQ(rooms.Physics.LinkImageCount(), 1u);
     EXPECT_EQ(rooms.Physics.BodyCount(), bodies) << "an image is not counted";
     rooms.Step(15);
     EXPECT_EQ(rooms.Crossings(crate), 1u);
     EXPECT_EQ(rooms.Physics.LinkImageCount(), 1u) << "what is left on the near side";
-    rooms.Step(15);
+    rooms.Step(60);
     EXPECT_EQ(rooms.Physics.LinkImageCount(), 0u);
 
     const EntityId second = rooms.Add(ReachingOut(In::Room, 0.2f, Vec3d(0.25f, 0.25f, 0.25f), 10.0f));
     rooms.Step();
     ASSERT_EQ(rooms.Physics.LinkImageCount(), 1u);
-    rooms.Physics.TeleportBody(rooms.BodyOf(second), rooms.InTheRoom(Vec3d(0.0f, 0.0f, -2.0f)),
+    rooms.Physics.TeleportBody(rooms.BodyOf(second), rooms.InTheRoom(Vec3d(0.0f, 0.0f, -4.0f)),
                                rooms.Faces.RoomRotation);
     EXPECT_EQ(rooms.Physics.LinkImageCount(), 0u) << "at once";
+}
+
+namespace
+{
+// As the hall sees it, wherever it is.
+Vec3d InTheHallsView(Walkers& rooms, EntityId character)
+{
+    const Vec3d at = rooms.Centre(character);
+    const bool isInTheRoom = rooms.Runtime.Entities().GetEntityPartition(character) == rooms.PartitionOf(kRoom);
+    return isInTheRoom ? rooms.Door().AToB.TransformPoint(at) : at;
+}
+float Apart(Walkers& rooms, EntityId a, EntityId b)
+{
+    return (InTheHallsView(rooms, a) - InTheHallsView(rooms, b)).Magnitude();
+}
+// From the plane to the middle of one who stands in front of a door: in it, against it, and clear of it by less than
+// another reaches in.
+constexpr float kAhead[] = { 0.05f, 0.2f, 0.4f, 0.55f };
+} // namespace
+
+TEST(LinkImage, OneWhoStandsAtTheFarEndStopsWhoComesThrough)
+{
+    for (const float degrees : kTurns)
+        for (const float ahead : kAhead)
+            for (const In side : kBothSides)
+            {
+                SCOPED_TRACE(std::to_string(degrees) + " " + std::to_string(ahead));
+                Walkers rooms(WallsTurned(degrees));
+                const EntityId stands = rooms.Traveller(Opposite(side), Vec3d(0.0f, 0.0f, -ahead));
+                const EntityId walks = rooms.Traveller(side, Vec3d(0.0f, 0.0f, -1.5f));
+                const Vec3d stood = rooms.Centre(stands);
+                float nearest = 10.0f;
+                float moved = 0.0f;
+                for (int tick = 0; tick < 90; ++tick)
+                {
+                    rooms.StepBoth(walks, rooms.Into(side, 4.0f), stands, Vec3d::Zero());
+                    nearest = std::min(nearest, Apart(rooms, stands, walks));
+                    moved = std::max(moved, (rooms.Centre(stands) - stood).Magnitude());
+                }
+                EXPECT_GT(nearest, 2.0f * kBody.Radius);
+                EXPECT_LT(Apart(rooms, stands, walks), 2.0f * kBody.Radius + 0.05f);
+                EXPECT_LT(moved, 0.001f) << "nobody is shoved";
+            }
+}
+
+TEST(LinkImage, TwoWhoWalkIntoOneDoorFromBothEndsStop)
+{
+    for (const float degrees : kTurns)
+    {
+        SCOPED_TRACE(degrees);
+        Walkers rooms(WallsTurned(degrees));
+        const EntityId a = rooms.Traveller(In::Room, Vec3d(0.0f, 0.0f, -1.5f));
+        const EntityId b = rooms.Traveller(In::Hall, Vec3d(0.0f, 0.0f, -1.5f));
+        float nearest = 10.0f;
+        for (int tick = 0; tick < 90; ++tick)
+        {
+            rooms.StepBoth(a, rooms.Into(In::Room, 4.0f), b, rooms.Into(In::Hall, 4.0f));
+            nearest = std::min(nearest, Apart(rooms, a, b));
+        }
+        EXPECT_GT(nearest, 2.0f * kBody.Radius);
+    }
+}
+
+TEST(LinkImage, ADoorIsFreeAgainOnceWhoStoodThereHasGone)
+{
+    Walkers rooms(WallsTurned(90.0f));
+    const EntityId stands = rooms.Traveller(In::Hall, Vec3d(0.0f, 0.0f, -0.2f));
+    const EntityId walks = rooms.Traveller(In::Room, Vec3d(0.0f, 0.0f, -1.5f));
+    const auto walk = [&](const Vec3d& stander) {
+        for (int tick = 0; tick < 60; ++tick)
+            rooms.StepBoth(walks, rooms.Into(In::Room, 4.0f), stands, rooms.Turned(In::Hall).RotateVector(stander));
+    };
+    walk(Vec3d::Zero());
+    EXPECT_EQ(rooms.Crossings(walks), 0u);
+    walk(Vec3d(3.0f, 0.0f, 0.0f));
+    EXPECT_EQ(rooms.Crossings(walks), 1u);
+}
+
+TEST(LinkImage, AQueryPassesOverTheImageOfACharacter)
+{
+    Walkers rooms(WallsTurned(90.0f));
+    const EntityId stands = rooms.Traveller(In::Hall, Vec3d(0.0f, 0.0f, -0.1f));
+    rooms.Step();
+    rooms.Tick(stands, Vec3d::Zero());
+    ASSERT_EQ(rooms.Physics.LinkImageCount(), 1u);
+    const Vec3d way = rooms.Turned(In::Room).RotateVector(Vec3d(-1.0f, 0.0f, 0.0f));
+    EXPECT_FALSE(rooms.Queries().Raycast(rooms.InTheRoom(Vec3d(1.0f, 0.0f, -0.1f)), way, 2.0f).Hit);
+}
+
+TEST(LinkImage, WhoComesThroughStopsAtACrateJustPastTheDoor)
+{
+    for (const float past : { 0.05f, 0.15f })
+    {
+        SCOPED_TRACE(past);
+        Walkers rooms(WallsTurned(90.0f));
+        const Vec3d half(0.3f, 0.6f, 0.3f);
+        const Vec3d at(0.0f, 0.0f, -half.Z - past);
+        (void)rooms.Add({ .Side = In::Hall, .At = at, .Half = half, .Mass = kImmovable });
+        const EntityId walks = rooms.Traveller(In::Room, Vec3d(0.0f, 0.0f, -1.5f));
+        for (int tick = 0; tick < 60; ++tick)
+            rooms.StepWith(walks, rooms.Into(In::Room, 4.0f));
+        EXPECT_NEAR(rooms.Local(In::Room, walks).Z, past - kBody.Radius - kBody.SkinWidth, 0.01f);
+        EXPECT_EQ(rooms.Crossings(walks), 0u);
+    }
 }
 
 TEST(LinkImage, WhatWakesWhatIsNearAnImageWakesTheBody)

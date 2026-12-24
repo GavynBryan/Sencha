@@ -30,7 +30,7 @@ A profile is a named filter. The engine has three, which a body that names none 
 |---|---|---|
 | World | all but World | a collider that does not move, a sensor included |
 | Prop | all | a collider with a kinematic or dynamic `RigidBody` |
-| Character | all but Character | a `CharacterController` |
+| Character | all | a `CharacterController` |
 
 "All" here is the engine's five channels and every channel a game adds, so a game's own
 profiles decide alone what its channels meet.
@@ -50,6 +50,17 @@ its content root:
     ]
   }
 }
+```
+
+Characters that find their own way do not steer around each other, so a crowd of them jams
+(`docs/deferred.md`, "Agents that steer around each other"). Let them pass through each other and still be in a
+player's way:
+
+```json
+"channels": [ "Enemy" ],
+"profiles": [
+  { "name": "Enemy", "is": [ "Enemy" ], "meets": [ "World", "Prop", "Character", "Shot", "Sight" ] }
+]
 ```
 
 They are declared with the rest of the content vocabulary (`DeclareContentVocabulary`),
@@ -95,7 +106,7 @@ Every default profile meets Shot and Sight, so naming those channels changed not
 ## How the step decides
 
 Object layers stay the coarse first test (`LayersPair`, `PhysicsLayers.h`): static never
-meets static, and a character's body pairs with nothing. Channels narrow what layers pair
+meets static, and in the step the body a character carries meets nothing. Other characters meet it as they move. Channels narrow what layers pair
 and never add to it.
 
 A body's two masks are the two ids of its Jolt `CollisionGroup`, which every body has.
