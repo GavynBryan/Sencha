@@ -36,7 +36,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Capsule | Stands along the request's up axis (16B). Before, `CharacterMover::Move` set up and never rotation, so it stayed world-vertical | `physics/CharacterMover.cpp` |
 | Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1) and stands, falls and walks by it | `world/WorldGravity.h`, `world/GravityFrame.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
-| Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
+| Look | Yaw and pitch in the entity's `GravityFrame` (16B). Before, about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
 | Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
@@ -49,8 +49,8 @@ is a gravity direction.
 
 ### 2.1 One component
 
-Built, on every character. It stands, falls and walks by it: `docs/physics/rigid-bodies.md`, "An entity's own
-gravity". Looking, aiming and facing do not follow it yet.
+Built, on every character. It stands, falls, walks, looks, aims, faces and is drawn by it:
+`docs/physics/rigid-bodies.md`, "An entity's own gravity".
 
 `GravityFrame { Quatf Rotation }`: applied to world up, it gives the entity's up.
 
@@ -158,8 +158,8 @@ there. What yaw and pitch do not say is presentation (section 5).
 "Upright" becomes a question about the traveller: whether `R` keeps this traveller's up.
 Someone walking on a wall may meet an ordinary doorway. `ZoneCrossingRow::Upright` and
 `NotUpright` stay for movers that declare they only stand upright: navigating
-agents, and today nothing else. `TurnAim` works about world up and would turn a wall-walker's
-aim wrongly at an ordinary doorway until it is asked in the traveller's frame (16B).
+agents, and today nothing else. An aim is turned in the traveller's frame (`TurnInFrame`), since about world up
+an ordinary doorway would turn a wall-walker's wrongly. Built.
 The cooked navigation links keep the world-up test.
 
 ### 3.1 The capsule
@@ -297,21 +297,21 @@ a live cvar until tuned).
 
 | Reader | Change | Stage |
 |---|---|---|
-| `AimOf`, `AimFacing`, `LookOrientation` users | compose with the frame | 16B |
-| Template steering; Loss Function steering | frame-relative wish; facing composes with the frame | 16B |
-| `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame | 16B |
-| `ContactLineSystem` hand offsets and fallback normal | frame's up | 16B |
+| `AimOf`, `AimFacing`, `LookOrientation` users | compose with the frame. Done | 16B |
+| Template steering; Loss Function steering | frame-relative wish; facing composes with the frame. Done here; Loss Function's is its own | 16B |
+| `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame. Done | 16B |
+| `ContactLineSystem` hand offsets and fallback normal | frame's up. Done | 16B |
 | `MovementVerbs` | reads the frame, not last tick's output. Done. `HeldMotionStep` keeps the up of this tick's locomotion, which is the frame's unless the mode declares its own, so live and replayed ticks agree | 16B |
 | The repeated fallbacks to world up | gone: the frame's up is unit by construction. Done | 16B |
-| Orbit camera, tank steering | frame's up; pivot and yaw in the frame | 16C |
+| Orbit camera, tank steering | frame's up; pivot and yaw in the frame. Done in 16B: about world up a stick could not push up or down a wall, and no crossing on one could be righted | 16B |
 | Projectiles | gravity by frame; launched with the launcher's; changed by carried links | 16C |
 | Particles | gravity kept apart from authored acceleration, turned by the anchor's frame; `upright` and `flat` quads take the anchor's up, which is most of the open deferred entry | 16C |
 | Things an entity drops or spawns | inherit its frame | 16C |
 | Loss Function: `VectorAbilities`, `CompassHud`, `Sway`, `AimWriter`, squad spacing | its own change after 16B | 16D |
-| Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's | 16B |
+| Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's. Done | 16B |
 | Sensors, sight, hearing, dock crossing, root motion, stride, jump | already follow the transform or the up axis | tests only |
 | Audio | no spatial audio exists | |
-| Navigation and candidate spatial queries | world-up; deferred | 16B records it |
+| Navigation and candidate spatial queries | world-up; deferred. An agent whose up is not the world's is refused by name | 16B records it |
 
 Deferred, recorded in `docs/deferred.md` by the stage that creates it:
 

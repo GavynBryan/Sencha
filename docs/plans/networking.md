@@ -1382,6 +1382,10 @@ Gravity and the up axis belong to the character (`GravityOf`, `docs/physics/rigi
 authority's `GravityFrame`, and the re-run tick asks as the live tick did, so it cannot integrate
 under different physics than the tick it corrects.
 
+A command's yaw, pitch and wish are measured in that frame, and so are the turns that carry them across a relocation
+(`RelocationTurns::AimTurnsInFrame`). The bytes are what they were for everyone whose frame is the identity. For anyone
+else the same numbers are read in their own axes, on both machines alike.
+
 Two things had to move to make the state closed under replay. Jump left the ability
 framework and became `StepJump` plus a `JumpState` component inside the movement
 step: anything that steers your own body inside the prediction window belongs to

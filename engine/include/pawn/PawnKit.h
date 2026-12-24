@@ -59,7 +59,7 @@ public:
     [[nodiscard]] Engine& Host() const { return Owner; }
 
 private:
-    void Prepare(World& world, EntityId participant, EntityId root);
+    void Prepare(World& world, const SpawnedParticipantBody& body);
 
     Engine& Owner;
     Logger& Log;

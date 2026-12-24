@@ -107,7 +107,7 @@ void NetZoneStreaming::FollowPeers(const World* world,
                             world->TryGet<CharacterController>(entity))
                     {
                         partition.SetFocusCapsule(source, shape->Radius,
-                                                  shape->Height, GravityOf(*world, entity).Up);
+                                                  shape->Height, UpOf(*world, entity));
                     }
                 }
                 Live_.push_back(source);

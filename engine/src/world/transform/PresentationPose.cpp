@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
@@ -187,9 +188,10 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
     if (history->State == HistoryState::SnappingCounted)
     {
         const RelocationSerial* serial = world.TryGetIfRegistered<RelocationSerial>(entity);
-        return serial != nullptr && !KeepsWorldUp(serial->LeanTurn);
+        return serial != nullptr && !KeepsOwnUp(serial->LeanTurn);
     }
-    return DrawnBeforeCrossing(*history, BlendFraction(alpha)) && !KeepsWorldUp(history->CrossingRotation);
+    return DrawnBeforeCrossing(*history, BlendFraction(alpha))
+        && !KeepsUp(history->CrossingRotation, UpOf(world, entity));
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

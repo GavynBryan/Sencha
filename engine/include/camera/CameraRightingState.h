@@ -33,7 +33,7 @@ struct PlacedView
     std::optional<Quatf> TurnDrawnLastFrame = std::nullopt;
 };
 
-// A view easing from where a link that tilts world up carried it to upright, as its rig
+// A view easing from where a link that tilts its rig carried it to upright, as the rig
 // crosses: docs/gameplay/camera.md, "Righting". `duration` is the seconds that takes; zero rights it
 // at once.
 class ViewRighting

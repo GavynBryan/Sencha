@@ -4,6 +4,7 @@
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <world/GravityFrame.h>
 
 #include <optional>
 #include <type_traits>
@@ -26,6 +27,8 @@ struct ArrivalPointPlace
     EntityId Entity;
     // World-space position and facing, scale dropped.
     Transform3f Place = Transform3f::Identity();
+    // Which way is down for a body put there: the World's, unless the point carries a frame of its own.
+    GravityFrame Frame{};
 };
 
 [[nodiscard]] std::optional<ArrivalPointPlace> FindArrivalPoint(const World& world, PersistentEntityId id);

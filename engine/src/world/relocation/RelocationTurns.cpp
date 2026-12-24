@@ -29,12 +29,12 @@ void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Re
         turns.Floor = turns.Serials.Values[0];
         DropOldest(turns.Serials);
         DropOldest(turns.Rotations);
-        DropOldest(turns.AimRotations);
+        DropOldest(turns.AimTurnsInFrame);
         --turns.Count;
     }
     turns.Serials.Values[turns.Count] = serial;
     turns.Rotations.Values[turns.Count] = turn.Rotation;
-    turns.AimRotations.Values[turns.Count] = turn.AimRotation;
+    turns.AimTurnsInFrame.Values[turns.Count] = turn.AimTurnInFrame;
     ++turns.Count;
 }
 
@@ -47,7 +47,7 @@ std::optional<Quatf> AimTurnBetween(const RelocationTurns& turns, std::uint32_t 
     {
         const std::uint32_t serial = turns.Serials.Values[index];
         if (SerialBefore(from, serial) && !SerialBefore(to, serial))
-            turn = turns.AimRotations.Values[index] * turn;
+            turn = turns.AimTurnsInFrame.Values[index] * turn;
     }
     return turn;
 }
