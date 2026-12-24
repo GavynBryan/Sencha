@@ -4277,3 +4277,19 @@ phase or pulse where it read zero. What does not read is reported as before and 
 dropped and is now one that never passes, a binding with a member it does not have, or one that does not read, answers
 nothing, a `require` takes only its own members, and a command fails in its turn. No save, wire, scene or cooked format
 changes.
+
+## v242
+
+**Verb relays are gone, and an engine event is an annotated struct.** `VerbRelay`, `VerbRelaySystem`,
+`VerbRelayBindingStore`, `VerbRelayAuthoring` and their serializer are removed: a relay's one binding is a response,
+`ResponsesSystem::Deliver` of a declared event in place of `VerbRelaySystem::Activate`. `AssetType::Script` is removed and
+its number, 7, is not given out again; `AssetTypeFromNumber` reads a stored one.
+
+`SENCHA_EVENT_INSTIGATOR` names the field of an event that is who is responsible, an event's members take `SENCHA_TOOLTIP`,
+and `DeclareAuthoredEvent<E>` declares one in a scope already held. The functions that declared the engine's events by hand
+are gone, `DeclareCounterVocabulary` and `DeclareInteractUseVocabulary` among them. `AttributeCrossed::Fell` is `Direction`,
+a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. The names, fields and choices content uses
+are as they were.
+
+A scene that places `verb_relay` has a component no engine has; nothing in the templates or in Loss Function does. No save,
+wire or cooked format changes.

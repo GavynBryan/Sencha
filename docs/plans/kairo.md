@@ -1,7 +1,7 @@
 # Kairo: logic graphs
 
 Date: 2026-12-24. Status: design approved 2026-12-24. The tickets and the review changed the design in
-places. Nothing is built.
+places. A ticket that is built says so.
 Scope: authored logic that takes time and involves several entities: a lock-in fight, a puzzle room,
 a lift ride, a boss's phases, a storm.
 
