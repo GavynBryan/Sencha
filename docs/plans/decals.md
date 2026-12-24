@@ -307,7 +307,7 @@ follows whatever becomes of its surface; only those that changed are clipped aga
    is not the cook's `decal.crowded_order`, which is about sections and not cost.
 6. **Changing a decal marks the compiled view out of date.** Moving a placed mesh still does not, as before.
 
-#### D6b. The placing tool (built)
+#### D6b. The placing tool (merged)
 
 Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and focus loss while dragging.
 
