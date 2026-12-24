@@ -33,12 +33,14 @@
 #include <world/transform/TransformPropagation.h>
 #include <zone/AsyncZoneLoader.h>
 #include <zone/WorldPartitionRuntime.h>
+#include <zone/ZoneDemand.h>
 #include <world/build/EntityBuildPackage.h>
 
 #include "ZoneDockFixture.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -255,7 +257,7 @@ public:
     {
         const auto deadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (AnyLoading())
+        while (AnyLoading() || AnyUnloading())
         {
             if (std::chrono::steady_clock::now() >= deadline)
             {
@@ -298,6 +300,14 @@ private:
             if (Loader_.IsLoading(ZoneAt(index)))
                 return true;
         return false;
+    }
+
+    // Nothing lingers here, so a zone no longer asked for is unloading, which takes its turn in the task queue too.
+    [[nodiscard]] bool AnyUnloading() const
+    {
+        return std::ranges::any_of(Partition_.DemandRecords(), [this](const ZoneDemandRecord& record) {
+            return IsDemandedFor(record, ZoneDemandReason::Linger) && World_.FindZone(record.Zone) != nullptr;
+        });
     }
 
     ZoneLoadRecipeFn MakeRecipe()
