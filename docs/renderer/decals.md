@@ -193,7 +193,43 @@ A `decal.mark` data asset (`DecalMarkDefinition.h`) says what one looks like:
 | `fade` | Seconds it takes to go after that | 0 |
 
 `LeaveDecalMark` leaves one at a point with a normal, on a target if one was struck. Picture, size and roll come from the seed
-alone, so machines given the same seed show the same mark. `decals.leave <asset>` in the console leaves one where the player looks.
+alone, so machines given the same seed show the same mark. Its answer says why one was not left: too many wait, the asset is
+not a loaded `decal.mark`, or its material is not a decal's.
+
+`decals.leave <asset>` in the console leaves one where the player looks.
+
+### Marks from play
+
+The verb `decal.place` (`DecalMarkVerbs.h`) leaves one from content: a cue, a response, or anything else that runs verbs.
+
+| Argument | Meaning | Unless given |
+|---|---|---|
+| `mark` | The `decal.mark` | needed |
+| `point`, `normal` | Where, and which way the surface faces there | needed |
+| `target` | What was struck | none: what stands still at the point takes it |
+| `seed` | Picks the picture, size and roll | 0: picked by the point, which is the same on every machine |
+| `scale` | Of the size the mark authors, for a stronger hit | 1 |
+
+A row for each kind of surface is how metal and wood get marks of their own:
+
+```json
+"by_surface": [
+  { "surface": "surface.metal",
+    "once": [{ "verb": "decal.place", "arguments": {
+      "mark": { "data": "asset://marks/bolt_metal.sdata" },
+      "point": { "port": "point" }, "normal": { "port": "normal" },
+      "target": { "port": "target" }, "seed": { "port": "seed" } } }] },
+  { "once": [{ "verb": "decal.place", "arguments": { "...": "the same, with bolt_stone.sdata" } }] }
+]
+```
+
+Give it the cue's `target`. Without it, a shot at a moving crate marks the wall behind, or nothing. The bolt of the fps
+template (`templates/fps/assets/presentations/bolt.sdata`) is the whole example.
+
+It is a cosmetic verb. A machine that presents nothing has no marks and answers `Unavailable`, and still sends the verb to those that
+do. What another player sees when the thing struck is not on their machine, or stands elsewhere there, is in
+[responses.md](../gameplay/responses.md#what-another-machine-can-be-told-of). On something that spins, or moves metres between
+two snapshots, another machine's mark may be on another face than the shooter's.
 
 ### What one lands on
 

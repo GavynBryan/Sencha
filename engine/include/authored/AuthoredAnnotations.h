@@ -38,6 +38,8 @@
 #define SENCHA_UNITS(text)           SENCHA_ANNOTATE("sencha.units=" text)
 // The editor widget a parameter's row uses: SENCHA_WIDGET("direction").
 #define SENCHA_WIDGET(name)          SENCHA_ANNOTATE("sencha.widget=" name)
+// On an optional entity of a cosmetic verb: docs/gameplay/authored-api.md, "Left out for other machines".
+#define SENCHA_OMIT_UNREPLICATED     SENCHA_ANNOTATE("sencha.omit_unreplicated")
 #define SENCHA_TARGET_1(key)         SENCHA_ANNOTATE("sencha.target=" key)
 #define SENCHA_TARGET_2(key, type)                                             \
     SENCHA_ANNOTATE("sencha.target=" key)                                      \

@@ -25,6 +25,57 @@
               }
             }
           }
+        ],
+        "by_surface": [
+          {
+            "surface": "surface.metal",
+            "once": [
+              {
+                "verb": "decal.place",
+                "arguments": {
+                  "mark": {
+                    "data": "asset://marks/bolt_metal.sdata"
+                  },
+                  "point": {
+                    "port": "point"
+                  },
+                  "normal": {
+                    "port": "normal"
+                  },
+                  "target": {
+                    "port": "target"
+                  },
+                  "seed": {
+                    "port": "seed"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "once": [
+              {
+                "verb": "decal.place",
+                "arguments": {
+                  "mark": {
+                    "data": "asset://marks/bolt_stone.sdata"
+                  },
+                  "point": {
+                    "port": "point"
+                  },
+                  "normal": {
+                    "port": "normal"
+                  },
+                  "target": {
+                    "port": "target"
+                  },
+                  "seed": {
+                    "port": "seed"
+                  }
+                }
+              }
+            ]
+          }
         ]
       }
     ]

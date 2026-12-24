@@ -153,9 +153,11 @@ namespace
     NetVerbNames VerbNamesOf(Engine& engine)
     {
         const ReplicationRuntime& replication = engine.Replication();
+        const World& world = engine.World().Entities();
         return NetVerbNames{
-            .Tags = engine.World().Entities().TryGetResource<GameplayTagRegistry>(),
+            .Tags = world.TryGetResource<GameplayTagRegistry>(),
             .IdOf = [&replication](EntityId entity) { return replication.AuthorityEntities().TryFind(entity); },
+            .WillBeNamed = [&world](EntityId entity) { return IsReplicated(world, entity); },
             .EntityOf = [&replication](NetEntityId id) { return replication.ClientEntities().TryResolve(id); },
         };
     }
