@@ -96,5 +96,7 @@ It does not cover a light that shines only on what is seen past the room, throug
 picture shows that as it was. If it counted, one blinking lamp within 200 m would keep every room being pictured for good.
 A lamp of the room that keeps
 changing does just that: the room costs a face a frame for as long, and one picture's faces may show it differently.
+So, once a picture is under way, does a room whose lamps have more moving things under them than
+`render.shadow.max_views_per_frame` can draw shadows of in a frame, until the movement stops.
 Nor does it cover meshes, materials or textures. A reload of any asset puts every picture out of date
 (`AssetSystem::ReloadCount`), and so does the command `render.reflections.invalidate`.

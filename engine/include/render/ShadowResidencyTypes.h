@@ -80,7 +80,7 @@ struct ShadowResidencyBudgets
 struct RenderedShadowSlot
 {
     std::uint32_t Index = 0;
-    // False from a change to the light or its casters until the slot is drawn anew, which waits until it is asked for.
+    // False from a change to the light or its casters until the slot is drawn anew: once it is asked for and the frame has views to spare.
     bool UpToDate = false;
 
     bool operator==(const RenderedShadowSlot&) const = default;
