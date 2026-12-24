@@ -112,7 +112,8 @@ plan for the same option.
   "unavailable_seconds": 1.0,
   "options": [
     { "option": "flank", "ability": "asset://abilities/move.sdata",
-      "position": "asset://data/combat/flank.sdata",
+      "position": "asset://data/combat/fighting_position.sdata",
+      "position_parameters": [ { "key": "least_turn", "value": 90 } ],
       "reposition_distance": 4, "position_seconds": 8, "replace_on_arrival": false,
       "claim": { "tag": "claim.flank", "count": 1, "share": 0.25 } },
     { "option": "search", "ability": "asset://abilities/move.sdata",
@@ -122,6 +123,10 @@ plan for the same option.
   ]
 }
 ```
+
+Options may share a place evaluation and give its parameters different values in
+`position_parameters` (`docs/spatial/candidates.md`, "Parameters"). It is bound once
+for each set of values.
 
 A place is chosen again when one of these happens:
 
@@ -152,7 +157,7 @@ chosen, and the agent's other options go on.
 | an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
 | a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
 | a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |
-| a place evaluation that does not bind, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
+| a place evaluation that does not bind, is given a parameter it does not declare, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
 | a place evaluation's slot that names no query | error | runs if the slot is not required |
 | a plan for an option the table does not have | error | none to rule out |
 | a `hostile` tag that is not a registered gameplay tag | error | the agent never has a target |

@@ -72,8 +72,8 @@ public:
     [[nodiscard]] BoundDecisionProfile* Bind(const World& world, const DecisionProfile* profile);
     // Null until Bind has been asked for it.
     [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile);
-    // Null while the evaluation is not loaded or does not bind.
-    [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, std::string_view path);
+    // The plan's position with its parameters given. Null while the evaluation is not loaded or does not bind.
+    [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, const DecisionOptionPlan& plan);
     // Whether `agent` holds the option's ability; the first of a profile's agents that does not is logged.
     [[nodiscard]] bool IsGranted(const World& world, EntityId agent, BoundDecisionProfile& profile,
                                  std::uint32_t option) const;
@@ -85,7 +85,7 @@ public:
     void Close();
 
 private:
-    // A place evaluation the profiles name, bound once however many name it.
+    // A place evaluation the profiles name, bound once for each set of parameters they give it.
     struct BoundPlace
     {
         std::string Path;
@@ -108,6 +108,7 @@ private:
                                                     const SelectionTable& table, const SelectionOption& option) const;
     [[nodiscard]] GameplayTagId ResolveTag(const World& world, const SelectionTable& table, std::string_view what,
                                            std::string_view tag) const;
+    [[nodiscard]] BoundPlace* FindPlace(const DecisionOptionPlan& plan);
     void AddPlaces(const DecisionProfile& profile);
     void ReportPlace(const BoundPlace& place) const;
     void Report(std::string message) const;

@@ -103,38 +103,38 @@ namespace
         archive.End();
     }
 
-    void ReadParameters(IReadArchive& archive, std::vector<AbilityGrantParameter>& parameters)
+    void ReadParameters(IReadArchive& archive, std::vector<AuthoredParameterValue>& parameters)
     {
         std::size_t count = 0;
         archive.BeginArray(kParameters, count);
         for (std::size_t i = 0; i < count && archive.Ok(); ++i)
         {
-            AbilityGrantParameter parameter;
+            AuthoredParameterValue parameter;
             archive.BeginObject(std::string_view{});
             archive.Field(kKey, parameter.Key);
             if (archive.HasField(kText))
                 archive.Field(kText, parameter.Text.emplace());
             else
-                archive.Field(kValue, parameter.Value);
+                archive.Field(kValue, parameter.Value.emplace());
             archive.End();
             parameters.push_back(std::move(parameter));
         }
         archive.End();
     }
 
-    void WriteParameters(IWriteArchive& archive, const std::vector<AbilityGrantParameter>& parameters)
+    void WriteParameters(IWriteArchive& archive, const std::vector<AuthoredParameterValue>& parameters)
     {
         if (parameters.empty())
             return;
         archive.BeginArray(kParameters, parameters.size());
-        for (const AbilityGrantParameter& parameter : parameters)
+        for (const AuthoredParameterValue& parameter : parameters)
         {
             archive.BeginObject(std::string_view{});
             archive.Field(kKey, std::string_view(parameter.Key));
             if (parameter.Text)
                 archive.Field(kText, std::string_view(*parameter.Text));
             else
-                archive.Field(kValue, parameter.Value);
+                archive.Field(kValue, parameter.Value.value_or(0.0));
             archive.End();
         }
         archive.End();

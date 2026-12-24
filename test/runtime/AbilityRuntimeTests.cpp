@@ -2019,7 +2019,7 @@ TEST_F(AbilityRuntime, TagParametersGateEachGrantAndAnUnsetOneAsksNothing)
 {
     const AbilityId gated = Define("asset://abilities/gated.sdata", kGated);
     AbilityGrantEntries& entries = Entities.GetResource<AbilityGrantEntries>();
-    const auto grantWith = [&](EntityId actor, std::vector<AbilityGrantParameter> parameters) {
+    const auto grantWith = [&](EntityId actor, std::vector<AuthoredParameterValue> parameters) {
         (void)GrantAbility(Entities, actor, gated, AbilityGrantKind::Authored,
                            entries.Intern({ .Key = "g", .Ability = gated, .Override = {}, .Parameters = std::move(parameters) }));
     };
@@ -2046,7 +2046,7 @@ TEST_F(AbilityRuntime, AStringParameterFeedsAStringAndAWrongKindIsRefusedAtDecla
         Define("asset://abilities/gated.sdata", kGated));
     ASSERT_NE(gated, nullptr);
     ASSERT_EQ(gated->Parameters.size(), 3u);
-    EXPECT_EQ(gated->Parameters[2].Type, AbilityParameterType::String);
+    EXPECT_EQ(gated->Parameters[2].Type, AuthoredParameterType::String);
     EXPECT_EQ(gated->Parameters[2].DefaultText, "plain");
     EXPECT_FALSE(TryDefine("asset://abilities/wrong.sdata", R"({
         "input_default": { "action": "Input.PrimaryFire" },

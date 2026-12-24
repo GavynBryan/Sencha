@@ -291,20 +291,7 @@ public:
         else if (field.Kind == DataFieldKind::Array)
             Elements(node, value, field, path);
         else
-        {
-            node.Value = Text(value, field);
-            if (field.Kind == DataFieldKind::Enum)
-            {
-                for (const DataEnumChoice& choice : field.EnumChoices)
-                    node.Descriptor.Choices.push_back(ChoiceLabel(choice));
-                // A value no choice names is offered as it is, so showing it
-                // changes nothing.
-                if (std::ranges::find(node.Descriptor.Choices, node.Value) == node.Descriptor.Choices.end())
-                    node.Descriptor.Choices.push_back(node.Value);
-            }
-            if (field.Kind == DataFieldKind::DataAssetRef && !node.Value.empty())
-                node.Descriptor.Verbs.push_back({ .Id = "open", .Label = "Open" });
-        }
+            Leaf(node, value, field);
         Annotate(node, path);
         out.push_back(std::move(node));
         for (const DataValidationError& error : Errors)
@@ -313,6 +300,30 @@ public:
     }
 
 private:
+    static void Leaf(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field)
+    {
+        const bool number = field.Kind == DataFieldKind::Int || field.Kind == DataFieldKind::Float;
+        if (const std::string* parameter = number ? DataParameterName(value) : nullptr)
+        {
+            node.Descriptor.Kind = PropertyKind::Text;
+            node.Descriptor.ReadOnly = true;
+            node.Value = std::format("parameter '{}'", *parameter);
+            return;
+        }
+        node.Value = Text(value, field);
+        if (field.Kind == DataFieldKind::Enum)
+        {
+            for (const DataEnumChoice& choice : field.EnumChoices)
+                node.Descriptor.Choices.push_back(ChoiceLabel(choice));
+            // A value no choice names is offered as it is, so showing it
+            // changes nothing.
+            if (std::ranges::find(node.Descriptor.Choices, node.Value) == node.Descriptor.Choices.end())
+                node.Descriptor.Choices.push_back(node.Value);
+        }
+        if (field.Kind == DataFieldKind::DataAssetRef && !node.Value.empty())
+            node.Descriptor.Verbs.push_back({ .Id = "open", .Label = "Open" });
+    }
+
     static void Describe(PropertyNode& node, const DataFieldSchema& field)
     {
         node.Descriptor.Tooltip = field.Summary;

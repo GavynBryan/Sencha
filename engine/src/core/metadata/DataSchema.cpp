@@ -63,6 +63,21 @@ namespace
         return valid;
     }
 
+    bool CheckNumberField(const JsonValue& value,
+                          const DataFieldSchema& field,
+                          std::string_view path,
+                          const DataValueRules& rules,
+                          std::vector<DataValidationError>& errors)
+    {
+        if (rules.NumbersNameParameters && DataParameterName(value) != nullptr)
+            return true;
+        const bool whole = field.Kind == DataFieldKind::Int;
+        if (value.IsNumber() && (!whole || IsExactInteger(value.AsNumber())))
+            return CheckNumber(value.AsNumber(), field, path, errors);
+        AddError(errors, path, whole ? "expected an integer a 64-bit value can hold exactly" : "expected number");
+        return false;
+    }
+
     // An array of records whose elements carry a StableKey: no two may share one.
     bool KeysUnique(const JsonValue& array,
                     const DataFieldSchema& element,
@@ -139,6 +154,24 @@ namespace
     }
 }
 
+bool DataPathIsUnder(std::string_view path, std::string_view ancestor)
+{
+    if (!path.starts_with(ancestor))
+        return false;
+    if (path.size() == ancestor.size())
+        return true;
+    const char next = path[ancestor.size()];
+    return next == '.' || next == '[' || next == '{';
+}
+
+const std::string* DataParameterName(const JsonValue& value)
+{
+    if (!value.IsObject() || value.Size() != 1)
+        return nullptr;
+    const JsonValue* key = value.Find("param");
+    return key != nullptr && key->IsString() ? &key->AsString() : nullptr;
+}
+
 bool NormalizeDataValue(const JsonValue* value,
                         const DataFieldSchema& field,
                         std::string_view path,
@@ -174,22 +207,8 @@ bool NormalizeDataValue(const JsonValue* value,
         break;
 
     case DataFieldKind::Int:
-        if (!value->IsNumber() || !IsExactInteger(value->AsNumber()))
-        {
-            AddError(errors, path, "expected an integer a 64-bit value can hold exactly");
-            return false;
-        }
-        if (!CheckNumber(value->AsNumber(), field, path, errors))
-            return false;
-        break;
-
     case DataFieldKind::Float:
-        if (!value->IsNumber())
-        {
-            AddError(errors, path, "expected number");
-            return false;
-        }
-        if (!CheckNumber(value->AsNumber(), field, path, errors))
+        if (!CheckNumberField(*value, field, path, rules, errors))
             return false;
         break;
 
@@ -436,6 +455,7 @@ bool ValidateDataAgainstSchema(const JsonValue& value,
     const size_t errorCount = errors.size();
     DataValueRules rules;
     rules.AllowUnknownFields = schema.AllowUnknownFields;
+    rules.NumbersNameParameters = schema.NumbersNameParameters;
     rules.RequireMembers = mode == DataValidationMode::Complete;
     const bool valid = NormalizeDataValue(&value, schema.Root, "$", rules, nullptr, errors);
     return valid && errors.size() == errorCount;

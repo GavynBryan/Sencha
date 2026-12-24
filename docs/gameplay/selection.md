@@ -55,7 +55,7 @@ A `selection.table` `.sdata` asset.
   is reached that needs it.
 - A consideration has exactly one of `require` (`min`/`max`, or `expect` for
   0/1) and `score` (`curve` and `weight`). A non-Bool query needs a curve to
-  score. Curves are `math/ResponseCurve.h`, normalized against
+  score. A score of weight 0 is checked and then left out. Curves are `math/ResponseCurve.h`, normalized against
   authored bounds, never against the other options.
 - A value that cannot be measured (an Unavailable query, an invalid entity)
   disqualifies its option unless `unmeasured.score` is given; that value then

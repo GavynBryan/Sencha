@@ -17,6 +17,7 @@ namespace candidate_operation
             GridState state;
             state.Center = ReadSlot(arguments, "center", "querier", context, subject, errors).value_or(0);
             state.Extent = ReadGridExtent(arguments, subject, errors);
+            CheckGridFits(state.Extent, context, subject, errors);
             state.Projected = ReadProjection(arguments);
             return Prepared(state);
         }
