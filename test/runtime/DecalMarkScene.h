@@ -130,6 +130,13 @@ struct DecalMarkScene
                  .Target = target };
     }
 
+    [[nodiscard]] DecalMarkRequest OptionalHoleAt(const Vec3d& point)
+    {
+        DecalMarkRequest hole = HoleAt(point);
+        hole.Priority = DecalMarkPriority::Optional;
+        return hole;
+    }
+
     // A place on the wall a metre and more from any other.
     static Vec3d Apart(std::size_t number)
     {

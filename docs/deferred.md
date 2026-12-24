@@ -2558,31 +2558,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** an effect authored for a surface normal other than up (a wall
   impact, a ceiling drip) that a designer needs to see as it will play.
 
-## Decals left by particle contacts
-
-- **What:** a particle contact leaves no mark. `LeaveDecalMark` leaves one
-  (`docs/renderer/decals.md`, "Marks"), and nothing calls it for a contact. No
-  contact record is kept for that either: nothing would read it.
-- **Where:** the contact is known in `EmitterStep::Sweep`
-  (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
-  request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands.
-- **Trigger:** met. It is the last ticket of `docs/plans/decals.md`: an authored
-  `contact_mark` per emitter (as `contact_effect` is), with a per-update limit
-  of its own and the same refusal counting as contact effects.
-
 ## Contact effects in Hoshi's preview
 
 - **What:** the preview plays the effect it shows but not its contact effects:
   its runtime resolves them in its own cache, which holds only the shown effect,
   so each contact counts unresolved and the readout says contact effects are not
-  played there. The game plays them.
+  played there. Nor does it show contact marks, which need a surface with
+  triangles to be cut from; the readout says that too. The game does both.
 - **Where:** `ParticlePreviewSession` (`Stage`, its `DataAssetCache`), and
-  `ParticleRuntime::ResolveContactEffects`.
+  `ParticleRuntime::ResolveContactAssets`.
 - **Trigger:** a designer tuning a contact effect against its parent, such as a
   spray's splash. Stage the contact effects named by the working document into
   the preview's cache beside it, following edits to them as the shown effect's
-  reload does.
+  reload does. For marks, give the preview's ground slab a mesh whose triangles are
+  kept, and a `DecalMarks` drawn by the preview's queue.
 
 ## Particles with a size when they collide: grazing contacts, edges and size changes
 

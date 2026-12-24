@@ -35,7 +35,15 @@ struct ParticleStepMotion
     const ParticlePathPassage* Passage = nullptr;
 };
 
-// What one emitter may spend on contacts in a step, and where its contact effects go.
+// How many of one thing, effects or marks, an emitter's contacts may ask for in a step, and did.
+struct ParticleContactShare
+{
+    std::uint32_t Most = 0;
+    std::uint32_t Taken = 0;
+    std::uint32_t Refused = 0;
+};
+
+// What one emitter may spend on contacts in a step, and where what they ask for goes.
 struct ParticleStepContacts
 {
     // Null when the emitter does not collide.
@@ -43,14 +51,20 @@ struct ParticleStepContacts
     PhysicsQueryFilter Filter;
     std::uint32_t Rays = 0;
     std::uint32_t Cast = 0;
+    std::uint64_t InstanceSeed = 0;
+
     DataAssetHandle Effect;
     // Named by the emitter but not resident, or endless.
     bool EffectUnresolved = false;
     std::uint8_t EffectDepth = 0;
-    std::uint64_t InstanceSeed = 0;
+    ParticleContactShare Effects;
     std::vector<ParticleSpawnRequest>* Requests = nullptr;
-    std::size_t RequestLimit = 0;
-    std::uint32_t* EffectsLeft = nullptr;
+
+    // Set when the emitter names a mark, loaded or not: whoever leaves it says when it cannot be left.
+    bool LeavesMark = false;
+    DataAssetHandle Mark;
+    ParticleContactShare Marks;
+    std::vector<ParticleContactMark>* MarksToLeave = nullptr;
 };
 
 struct ParticleRecord

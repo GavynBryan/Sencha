@@ -4238,3 +4238,13 @@ client another player is where the authority says and no longer held where they 
 `WatchBodies`), `CharacterMover` gains `StandAtOpening`, and `KeyedAperture` is in `physics/BodyInOpening.h`. A
 game that wants characters to pass through each other gives them a profile that does not meet `Character`. No save, scene,
 wire or cooked format changes.
+
+## v239
+
+**Particles leave marks.** `ParticleCollisionDefinition` gains `ContactMark`, `ParticleSettings` `MaxContactMarks`,
+`ParticleUpdateStats` and `RenderStats` a count of them and of those refused, and `ParticleRuntime` `ContactMarks`.
+`ParticleSources` gains `Marks` and `Materials`. `ParticleDraw::ContactEffect` is now `Contact`, for it draws for both.
+
+**Some marks give way to others.** `DecalMarkPriority` is new, a member of `DecalMarkRequest` and `DecalMarkPlace`, and
+`LeaveDecalMark` also takes the handle of a `decal.mark`. An effect may name a `contact_mark`; those saved before load as they
+did. No save, wire, scene or cooked format changes. The render capture's schema is 21.
