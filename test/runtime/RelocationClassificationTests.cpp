@@ -1,3 +1,4 @@
+#include <anatomy/PosedHitBodySystem.h>
 #include <ecs/WorldComponentSchema.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsRegistration.h>
@@ -10,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -168,6 +170,7 @@ struct ClassifiedWorld
         , Runtime(Schema)
     {
         InstallPhysicsBackendRelocation(Runtime.Entities(), Physics, Movers);
+        Struck.emplace(Runtime.Entities(), PosedHitBodySystem::Services{ .Physics = &Physics, .Movers = &Movers });
     }
 
     static WorldComponentSchema EngineSchema()
@@ -190,6 +193,7 @@ struct ClassifiedWorld
     PhysicsWorld Physics;
     CharacterMoverPool Movers{ Physics };
     RuntimeWorld Runtime;
+    std::optional<PosedHitBodySystem> Struck;
 };
 
 bool Exempt(std::string_view name)

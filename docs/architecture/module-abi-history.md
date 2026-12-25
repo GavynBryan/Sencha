@@ -4435,10 +4435,36 @@ format changes.
 
 ## v252
 
+**A character is struck where its pose is.** An `anatomy` (`anatomy/AnatomyData.h`, `docs/gameplay/anatomy.md`) is a new data
+asset that says what parts a character has. `animation.rig` gains an optional `anatomy`, `AnimRigData` `AnatomyPath` and
+`AnimBoundRig` `Anatomy`. `PosedHitBodySystem` and the component `PosedHitBody` keep the parts, and hosts publish
+`AnatomyBindings`. A character whose rig names no anatomy is struck on its capsule as before.
+
+`HitRegionResolver` gains `RegionStruck`, which takes a `HitStrike`. A game's gun should ask it, where it called `Resolve`
+with two metres added: that misses the region a part names. **It also has to ask as a shot**: `kShotQuery` as the query's
+`Collision`, or the `Shot` profile for `physics.trace`. A ray on the default filter still strikes the capsule first and
+names no part.
+
+`PhysicsWorld::SetCollisionFilter` on a character's capsule no longer lets shots through a character that has an anatomy,
+since its parts are struck instead. A `CharacterController::Profile` that does not meet `Shot` does, on both.
+
+`AssetStaging`, `DataAssetCompileResult` and `DataDefinitionStaging` gain `OptionalDependencies`, what an asset loads
+without (`docs/assets/pipeline.md`, "Without a dependency"). A compile that fills none in works as before.
+`AssetSystem::LoadFailure` gains `Sources`, what the failed attempt read, and `AssetSystem` gains `WhatCouldMend`.
+`CollisionShapeDistance` joins `physics/CollisionShape.h`, and `ImmediatePipeline` loses `MaxScratchVerticesPerSubmit`: a
+submission with no room for all of it draws what fits.
+
+`physics.debug.draw` draws every body (`debug/PhysicsBodyLines.h`), from `CollectBodyPrimitives` (`physics/BodyPrimitives.h`).
+`WireCircle` and the wire shapes are in `math/geometry/3d/WireShapes.h`, `SkeletonJointNames` in `anim/SkeletonJointNames.h`,
+and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
+(`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
+
+## v253
+
 **Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
 far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
 (`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
 its own decision system before `TargetAimSystem`.
 
-New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`, and `decision.predicted_position` follows
-its target along the target's own ground. No save, wire or cooked format changes.
+New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
+and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.

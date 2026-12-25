@@ -184,3 +184,9 @@ GpuFrameScratch::ElementAllocation GpuFrameScratch::AllocateVertexElements(
     out.Count = static_cast<uint32_t>(grant.Bytes / stride);
     return out;
 }
+
+void GpuFrameScratch::CountPartialGrantAsFailure(ScratchTag tag)
+{
+    Ring.CountPartialGrantAsFailure();
+    TagCounters.RecordFailure(tag);
+}

@@ -89,6 +89,13 @@ public:
 		return value != nullptr && value->IsNumber() ? value->AsNumber() : fallback;
 	}
 
+	// The string at `key`, or `fallback` when the key is absent or not a string. It lasts as long as this value.
+	[[nodiscard]] std::string_view TextOr(std::string_view key, std::string_view fallback = {}) const
+	{
+		const JsonValue* value = Find(key);
+		return value != nullptr && value->IsString() ? std::string_view(value->AsString()) : fallback;
+	}
+
 	// -- Size (array or object) -----------------------------------------------
 
 	[[nodiscard]] std::size_t Size() const

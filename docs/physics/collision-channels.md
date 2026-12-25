@@ -109,7 +109,8 @@ declare`.
   nothing. Setting what it already has does nothing. An image through a link takes the change at once.
 - **A character** is its body's filter: `SetCollisionFilter` on `CharacterMover::Body` changes what
   strikes it, what stops it and what senses it together. A mover made again, as when its zone comes back,
-  has the filter of `CharacterController.Profile`.
+  has the filter of `CharacterController.Profile`. For a character with an anatomy the profile alone says
+  whether shots strike it, on its parts in place of its body (`docs/gameplay/anatomy.md`).
 - **Editing the component's profile**, a collider's or a character's, changes the filter on the next tick
   (`docs/physics/rigid-bodies.md`, "Editing a live body").
 

@@ -28,12 +28,6 @@ bool OnlyMembers(const JsonValue& object, std::initializer_list<std::string_view
     return ok;
 }
 
-std::string TextMember(const JsonValue& object, std::string_view key)
-{
-    const JsonValue* member = object.Find(key);
-    return member != nullptr && member->IsString() ? member->AsString() : std::string();
-}
-
 bool ReadArguments(const JsonValue* authored, std::string_view where, std::vector<SequenceArgumentDesc>& out,
                    std::vector<AssetRef>& dependencies, std::vector<std::string>& errors);
 
@@ -65,7 +59,7 @@ bool ReadModifiers(const JsonValue& object, std::string_view where, SequenceValu
 bool ReadMemberName(const JsonValue& authored, std::string_view where, std::string& out,
                     std::vector<std::string>& errors)
 {
-    out = TextMember(authored, "member");
+    out = authored.TextOr("member");
     const bool named = authored.Find("member") == nullptr || !out.empty();
     if (!named)
         errors.push_back(std::format("{}: 'member' names a member of the answer", where));
@@ -76,7 +70,7 @@ bool ReadMemberName(const JsonValue& authored, std::string_view where, std::stri
 bool ReadNameUnder(const JsonValue& authored, std::string_view member, std::string_view noun, std::string_view where,
                    std::string& out, std::vector<std::string>& errors)
 {
-    out = TextMember(authored, member);
+    out = authored.TextOr(member);
     if (out.empty())
         errors.push_back(std::format("{}: '{}' names {}", where, member, noun));
     return !out.empty();
@@ -420,7 +414,7 @@ bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, Sequen
                        std::vector<std::string>& errors)
 {
     const JsonValue* policy = authored.Find("on_failure");
-    const std::string text = policy == nullptr ? "continue" : TextMember(authored, "on_failure");
+    const std::string_view text = policy == nullptr ? "continue" : authored.TextOr("on_failure");
     if (text != "continue" && text != "stop")
     {
         errors.push_back(std::format("{}: 'on_failure' is \"continue\" or \"stop\"", where));
@@ -443,7 +437,7 @@ bool ReadCommand(const JsonValue& authored, std::string_view where, SequenceComm
     if (!OnlyMembers(authored, { "verb", "arguments", "on_failure", "as" }, where, errors)
         || !ReadFailurePolicy(authored, where, out.OnFailure, errors))
         return false;
-    out.Verb = TextMember(authored, "verb");
+    out.Verb = authored.TextOr("verb");
     if (out.Verb.empty())
     {
         errors.push_back(std::format("{}: 'verb' names a verb", where));

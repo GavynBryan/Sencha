@@ -210,9 +210,7 @@ void BodyCarrySystem::ZoneResidency(ZoneResidencyContext& ctx)
     World& world = ctx.Entities;
     const auto isLeaving = [&](EntityId entity) {
         return world.IsAlive(entity) && std::ranges::any_of(ctx.Changes, [&](const ZoneResidencyChange& change) {
-                   return change.Partition == world.GetEntityPartition(entity)
-                       && (change.Kind == ZoneResidencyChangeKind::Detaching
-                           || (change.Previous.Physics && !change.Current.Physics));
+                   return change.Partition == world.GetEntityPartition(entity) && change.LeavesPhysics();
                });
     };
     std::erase_if(Holds, [&](const Hold& hold) {
