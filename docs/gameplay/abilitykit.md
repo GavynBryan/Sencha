@@ -316,8 +316,7 @@ where attribute values are final for the tick:
   watched attribute it holds; a dormant entity is compared again when it wakes.
   A value that goes down and back up within one tick crosses nothing, and one
   that is not a finite number is no reading.
-- **`attribute.crossed`.** Each crossing is published, and delivered to the
-  entity's responses, as `attribute.crossed` with `attribute`, `threshold`,
+- **`attribute.crossed`.** Each crossing is announced at the entity as `attribute.crossed` with `attribute`, `threshold`,
   `before`, `after`, `direction` (`fell` or `rose`) and `instigator`: whoever
   applied the tick's latest instant or periodic effect whose modifiers moved its
   Base that way, before any limit, empty when only a lasting effect, an expiry or a direct write did.
@@ -326,8 +325,8 @@ where attribute values are final for the tick:
   crossing is reported again at the next settle.
 - **Clients.** Only the authority resolves attributes and runs effect lifetimes.
   A client keeps Base and Current as the last snapshot said, compares them at its
-  own settle, and publishes crossings to its own subscribers; it delivers none to
-  responses.
+  own settle, and announces crossings to its own subscribers; responses run on the
+  authority alone.
 
 ## Ability definitions
 
