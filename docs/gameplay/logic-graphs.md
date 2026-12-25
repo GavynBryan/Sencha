@@ -225,13 +225,15 @@ follow one rule.
   event is no longer declared, or no longer takes that payload, is left out.
 - **Holds are taken again** after a load, with what they were given when they were
   first reached. One that had completed or failed is not, and stays so for a later
-  `wait_hold`. After an edit the leases never lapse: one that still asks for the
-  same is kept, one that does not is let go, and what the state holds that it did
-  not is taken. It asks for the same when each argument comes from where it did, or
-  comes to what it was. So a variable that has changed since is no edit, and another
-  slot is. A state that starts again keeps what it still holds and lets go of what its
-  flows held. Only a graph whose state is gone lets go of everything, and what its
-  first state asks for is then taken anew, even when it is the same.
+  `wait_hold`; a save asks each how it stands at that moment, so one that settled
+  since the graph last ran counts too. After an edit the leases never lapse: one
+  that still asks for the same is kept, one that does not is let go, and what the
+  state holds that it did not is taken. It asks for the same when each argument
+  comes from where it did, or comes to what it was. So a variable that has changed
+  since is no edit, and another slot is. A state that starts again keeps what it
+  still holds and lets go of what its flows held. Only a graph whose state is gone
+  lets go of everything, and what its first state asks for is then taken anew,
+  even when it is the same.
 - **Variables and answers** keep their values. A variable that an edit adds, or
   whose type it changes, starts as it would have.
 - **Slots of a graph inside another** keep what they were given when it was started.

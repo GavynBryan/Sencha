@@ -221,6 +221,7 @@ void LogicGraphSystem::MatchPlacements(const LogicGraphHost& host)
     for (const auto& [entity, graph] : added)
         Place(entity, graph);
     Progress.Running.clear();
+    Progress.Verbs = &host.Verbs;
     for (const std::unique_ptr<Placed>& placed : Graphs)
     {
         placed->Run.Identity = PersistableRefOf(Entities, placed->Run.Self).Target;
@@ -252,7 +253,7 @@ void LogicGraphSystem::TakeCompile(Placed& placed, const LogicGraphHost& host)
     if (const auto loaded = Progress.Loaded.find(run.Self); loaded != Progress.Loaded.end())
         was = std::move(Progress.Loaded.extract(loaded).mapped());
     else
-        was = SnapshotOf(run, host.Now() - 1, Entities);
+        was = SnapshotOf(run, host.Now() - 1, Entities, host.Verbs);
     ResetLogicGraphRun(run, placed.Stored->Graph, placed.Seed);
     Restarts.clear();
     GoOnFromSnapshot(run, was, host, Scratch, Restarts);

@@ -72,7 +72,39 @@ bool MayComeBack(AuthoredAbsence absence)
 {
     return absence == AuthoredAbsence::NotKnown || absence == AuthoredAbsence::Away;
 }
+
+LeaseKeys KeysOf(const LogicGraphRun& run)
+{
+    return LeaseKeys(run.Self, "logic graph", 0);
+}
+
+bool LostItsTarget(const LeaseKeys& keys, const LogicHold& hold, const World& world, const VerbDispatcher& verbs)
+{
+    const std::span<const HeldLease> leases = verbs.LeasesUnder(keys);
+    const auto held = std::ranges::find(leases, keys.Owner(hold.Number), &HeldLease::Owner);
+    return held == leases.end() || (held->Target.IsValid() && !world.IsAlive(held->Target));
+}
+
+LogicHold::Status StatusOf(LeaseStanding standing)
+{
+    switch (standing)
+    {
+    case LeaseStanding::Held: return LogicHold::Status::Held;
+    case LeaseStanding::Completed: return LogicHold::Status::Completed;
+    case LeaseStanding::Failed: break;
+    }
+    return LogicHold::Status::Failed;
+}
 } // namespace
+
+LogicHold::Status HoldStatusNow(const LogicGraphRun& run, const LogicHold& hold, const World& world,
+                                VerbDispatcher& verbs)
+{
+    const LeaseKeys keys = KeysOf(run);
+    if (hold.Is != LogicHold::Status::Held || LostItsTarget(keys, hold, world, verbs))
+        return hold.Is;
+    return StatusOf(verbs.StandingOf(world, HoldBody(run, hold.Step).Call.Binding.Verb, keys.Owner(hold.Number)));
+}
 
 bool AsksForTheSameLease(const LogicLeaseAsked& left, const LogicLeaseAsked& right)
 {
@@ -90,7 +122,7 @@ LogicGraphHolding::LogicGraphHolding(LogicGraphRun& run, const LogicGraphHost& h
     : Run(run)
     , Host(host)
     , Scratch(scratch)
-    , Keys(run.Self, "logic graph", 0)
+    , Keys(KeysOf(run))
 {
 }
 
@@ -295,13 +327,6 @@ void LogicGraphHolding::HoldForState(std::uint16_t part, const CompiledLogicStat
     }
 }
 
-bool LogicGraphHolding::LostItsTarget(const LogicHold& hold) const
-{
-    const std::span<const HeldLease> leases = Host.Verbs.LeasesUnder(Keys);
-    const auto held = std::ranges::find(leases, Keys.Owner(hold.Number), &HeldLease::Owner);
-    return held == leases.end() || (held->Target.IsValid() && !Host.Entities.IsAlive(held->Target));
-}
-
 // What it is given stays as it was when it was first read.
 void LogicGraphHolding::TryAgain(LogicHold& hold)
 {
@@ -320,18 +345,13 @@ void LogicGraphHolding::Look()
             continue;
         const LeaseOwner owner = Keys.Owner(hold.Number);
         const VerbId verb = HoldBody(Run, hold.Step).Call.Binding.Verb;
-        if (LostItsTarget(hold))
+        if (LostItsTarget(Keys, hold, Host.Entities, Host.Verbs))
         {
             (void)Host.Verbs.ReleaseLease(verb, owner, SourceFor(hold.Instigator));
             Acquire(hold);
             continue;
         }
-        switch (Host.Verbs.StandingOf(Host.Entities, verb, owner))
-        {
-        case LeaseStanding::Held: break;
-        case LeaseStanding::Completed: Settle(hold, LogicHold::Status::Completed); break;
-        case LeaseStanding::Failed: Settle(hold, LogicHold::Status::Failed); break;
-        }
+        Settle(hold, StatusOf(Host.Verbs.StandingOf(Host.Entities, verb, owner)));
     }
 }
 
