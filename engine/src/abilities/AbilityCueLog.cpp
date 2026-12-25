@@ -3,9 +3,12 @@
 #include <core/hash/Fnv1a.h>
 #include <ecs/World.h>
 
+#include <cassert>
+
 std::uint16_t AppendAbilityCue(AbilityCueLog& log, const GravityFrame& gravityFrame, AbilityCueEntry entry)
 {
-    entry.GravityFrame = gravityFrame;
+    assert(TurnsNothing(entry.GravityFrame) && "a cue's gravity frame is given beside the entry, not in it");
+    entry.GravityFrame = GravityFrameForEffect(gravityFrame);
     // Zero marks an empty entry, so the serial skips it on wrap.
     if (log.NextSeq == 0)
         log.NextSeq = 1;

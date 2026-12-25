@@ -25,6 +25,12 @@
 namespace
 {
 constexpr std::size_t kFrameBits = 8 * sizeof(Quatf);
+constexpr std::size_t kRunsAnEntry = 4;
+constexpr std::size_t kPresenceBits = kRunsAnEntry * kAbilityCueLogCapacity + 1;
+constexpr std::size_t kListIsAsItWas = 1;
+// Its length, and a bit for each of its frames that says whether that is sent.
+constexpr std::size_t kListWithoutAFrame = 8 + kAbilityCueLogCapacity;
+static_assert(kAbilityCueLogCapacity < 0x80, "A length under 128 is one group of eight bits.");
 
 struct SeenActor
 {
@@ -32,10 +38,16 @@ struct SeenActor
     {
         for (World* world : { &Machines.Authority, &Machines.Client })
             (void)world->AddResource<GameplayTagRegistry>().RegisterTag("cue.struck");
+        AddUnsentActor();
+        Send();
+    }
+
+    // The actor from here on, which the peer has yet to hear of.
+    void AddUnsentActor()
+    {
         Actor = Machines.Authority.CreateEntity();
         Machines.Authority.AddComponent<NetReplicated>(Actor);
         Machines.Authority.AddComponent<AbilityCueLog>(Actor, AbilityCueLog{});
-        Send();
     }
 
     void MakeCue(const GravityFrame& gravityFrame)
@@ -114,12 +126,9 @@ TEST(AbilityCueLogWire, EveryCueArrivesWithTheWayItFallsAsTheRingGoesRound)
 
 TEST(AbilityCueLogWire, ACueOnTheFloorCostsOneBitForItsFrameAndASlotIsSentAFrameOnlyWhenItChanges)
 {
-    constexpr std::size_t kRunsAnEntry = 4;
-    constexpr std::size_t kPresenceBits = kRunsAnEntry * kAbilityCueLogCapacity + 1;
     constexpr std::size_t kCueWithoutAFrame = kPresenceBits + 8 * sizeof(AbilityCueWireTicks) + 8 * sizeof(AbilityCueWireWords)
                                             + 3 * kAbilityHitPointBits + 3 * kAbilityHitNormalBits
                                             + 8 * sizeof(AbilityCueWireCounters);
-    constexpr std::size_t kListIsAsItWas = 1;
     SeenActor onTheFloor;
     EXPECT_EQ(onTheFloor.BitsOfOneMore({}), kCueWithoutAFrame + kListIsAsItWas);
 
@@ -129,9 +138,7 @@ TEST(AbilityCueLogWire, ACueOnTheFloorCostsOneBitForItsFrameAndASlotIsSentAFrame
     EXPECT_EQ(turnedAboutUp.BitsOfOneMore(yawed), kCueWithoutAFrame + kListIsAsItWas);
     EXPECT_EQ(UpOf(turnedAboutUp.Received().Entries[1].GravityFrame), UpOf(yawed));
 
-    // The length of the list, a bit for each of its frames, and the frame that changed.
-    constexpr std::size_t kOneFrame = 8 + kAbilityCueLogCapacity + kFrameBits;
-    static_assert(kAbilityCueLogCapacity < 0x80, "A length under 128 is one group of eight bits.");
+    constexpr std::size_t kOneFrame = kListWithoutAFrame + kFrameBits;
     SeenActor onAWall;
     const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     // Half round the ring on the floor first: the slots before the one that turns are not sent with it.
@@ -142,6 +149,26 @@ TEST(AbilityCueLogWire, ACueOnTheFloorCostsOneBitForItsFrameAndASlotIsSentAFrame
                   kCueWithoutAFrame + kListIsAsItWas + (made < kAbilityCueLogCapacity ? kOneFrame : 0))
             << made << ": once a slot, for every cue after falls as the one before it there did";
 }
+
+TEST(AbilityCueLogWire, AnActorNobodyTurnedIsFirstSentTheListOfFramesAndNoFrame)
+{
+    SeenActor seen;
+    seen.AddUnsentActor();
+    const OwedToAPeer first = seen.Owed();
+    EXPECT_EQ(first.Bits, kPresenceBits + kListIsAsItWas + kListWithoutAFrame);
+    EXPECT_EQ(first.Elements, std::vector<std::uint64_t>(kAbilityCueLogCapacity, 0));
+    seen.Send();
+    EXPECT_EQ(seen.Owed().Bits, 0u) << "not mentioned again";
+}
+
+#ifndef NDEBUG
+TEST(AbilityCueLogWire, ACueWhoseEntrySaysWhichWayItFallsIsRefusedLoudly)
+{
+    AbilityCueLog log;
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    EXPECT_DEATH((void)AppendAbilityCue(log, {}, { .Cue = {}, .Target = {}, .GravityFrame = wall }), "beside the entry");
+}
+#endif
 
 TEST(AbilityCueLogWire, AFrameThatIsNotFiniteIsRefusedAndAnyOtherGivesAnUp)
 {

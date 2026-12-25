@@ -42,6 +42,8 @@ public:
         const AbilityActivations* activations = reader.TryGetResource<AbilityActivations>();
         if (before == nullptr || running == nullptr || log == nullptr || activations == nullptr)
             return;
+        if (!HasSomethingToShowOrFollow(*before, *running, *activations, *log, guessed))
+            return;
         // Copied, as the due cues are: a verb may move the actor in memory, as attaching a mesh to it does.
         AbilityPresentationState state = *before;
         const ActiveAbilities active = *running;
@@ -60,6 +62,21 @@ public:
     }
 
 private:
+    // False for an actor that does nothing now and of whose last activation all has been shown and let go.
+    static bool HasSomethingToShowOrFollow(const AbilityPresentationState& state, const ActiveAbilities& running,
+                                           const AbilityActivations& activations, const AbilityCueLog& log,
+                                           const AbilityPredictedCues* guessed)
+    {
+        if (state.Follow == AbilityPresentationFollow::Unseen || AbilityCueAfter(NewestAbilityCue(log), state.CueSeen)
+            || (guessed != nullptr && AbilityCueAfter(NewestAbilityCue(guessed->Log), state.GuessedCueSeen)))
+            return true;
+        for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
+            if (state.Records[slot].Activation != 0
+                || activations.Record(running, slot).State != AbilityRecordState::Free)
+                return true;
+        return false;
+    }
+
     static void TakeBackDeparted(AbilityPresentationState& state, std::uint64_t activation,
                                  AbilityPresentationState::Shown& shown)
     {
@@ -167,7 +184,7 @@ private:
         }
         // First sight takes the log as it stands, so serials far along compare from there.
         if (first)
-            seen = static_cast<std::uint16_t>(log.NextSeq - 1);
+            seen = NewestAbilityCue(log);
     }
 
     void StopSustaining(EntityId actor, const AbilityPresentationState::Shown& shown)

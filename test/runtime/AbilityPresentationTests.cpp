@@ -3,6 +3,7 @@
 // lasts, and a short activation shown through its linger -- only ever through
 // cosmetic operations.
 
+#include <abilities/AbilityActivations.h>
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityDefinitionResolve.h>
@@ -20,6 +21,7 @@
 #include <controller/LookOrientation.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/json/JsonParser.h>
+#include <ecs/Query.h>
 #include <input/InputActionRegistry.h>
 #include <input/InputActionSource.h>
 #include <input/InputActionState.h>
@@ -44,6 +46,7 @@
 #include "ParticleTestContent.h"
 
 #include <memory>
+#include <utility>
 
 namespace
 {
@@ -360,6 +363,47 @@ TEST_F(AbilityPresentation, EveryCueIsShownOnceThoughShowingTheFirstMovesItsActo
                          AbilityCueEntry{ .Cue = shot, .Tick = Now, .Point = Vec3d(place, 0.0f, 0.0f), .Target = {} });
     Steps(3);
     EXPECT_EQ(moves.Places, (std::vector<float>{ 1.0f, 2.0f, 3.0f }));
+}
+
+TEST_F(AbilityPresentation, AnActorThatDoesNothingIsNotWrittenToFollowIt)
+{
+    Grant(kShot);
+    Query<Changed<AbilityPresentationState>> written(Entities);
+    const auto isWrittenBy = [&](std::vector<InputActionEdge> edges) {
+        const std::uint32_t before = Entities.CurrentFrame();
+        Entities.AdvanceFrame();
+        Step(std::move(edges));
+        bool any = false;
+        written.ForEachChunk([&](auto&) { any = true; }, before);
+        return any;
+    };
+    EXPECT_TRUE(isWrittenBy({})) << "seen for the first time";
+    EXPECT_FALSE(isWrittenBy({}));
+    EXPECT_TRUE(isWrittenBy({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } }));
+    for (std::uint32_t tick = 0; tick <= Settings.LingerTicks; ++tick)
+        Step();
+    ASSERT_EQ(AbilityRecordsOf(Entities, Actor)[0].State, AbilityRecordState::Free);
+    EXPECT_FALSE(isWrittenBy({})) << "all of it shown and gone";
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    AppendSourcedCue(Entities, Actor, 1, Actor, {}, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    EXPECT_TRUE(isWrittenBy({})) << "a cue it made while it did nothing";
+    EXPECT_EQ(Showings.Calls.size(), 2u);
+}
+
+// As a snapshot takes away a record whose linger was lost: nothing new comes with it.
+TEST_F(AbilityPresentation, WhatARecordHeldIsLetGoWhenTheActorsLastRecordGoes)
+{
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    ASSERT_EQ(Glows.Held, 1);
+    const AbilityRecord gone = AbilityRecordsOf(Entities, Actor)[0];
+    AbilityActivations& activations = Entities.GetResource<AbilityActivations>();
+    activations.Free(*Entities.TryGet<ActiveAbilities>(Actor), 0);
+    Presenter->Present(Entities, Now);
+    EXPECT_EQ(Glows.Held, 0);
+    const AbilityPresentationState& state = *std::as_const(Entities).TryGet<AbilityPresentationState>(Actor);
+    EXPECT_EQ(state.Records[0].Activation, 0u);
+    EXPECT_EQ(state.Departed[0].Activation, gone.Identity) << "kept, in case the wire brings it back";
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)

@@ -164,8 +164,8 @@ bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvoc
 GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& source) const
 {
     if (source.GravityFrame != nullptr)
-        return *source.GravityFrame;
-    return SourceWorld != nullptr ? GravityFrameOfRoot(*SourceWorld, source.Producer) : GravityFrame{};
+        return GravityFrameForEffect(*source.GravityFrame);
+    return SourceWorld != nullptr ? GravityFrameForEffect(GravityFrameOfRoot(*SourceWorld, source.Producer)) : GravityFrame{};
 }
 
 VerbAnswer VerbDispatcher::Call(Implementation& entry, const VerbInvocation& invocation)

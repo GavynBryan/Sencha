@@ -53,9 +53,9 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // Asks about the whole turn, for what is measured in the frame: nothing in this one differs from the world.
 [[nodiscard]] constexpr bool TurnsNothing(const GravityFrame& frame) { return frame.Rotation == Quatf::Identity(); }
 
-// The frame an effect on another machine is told. An effect goes by the up alone, so one that only turns about up is
-// told as none.
-[[nodiscard]] constexpr GravityFrame GravityFrameToldToEffect(const GravityFrame& frame)
+// The frame an effect is given, on the machine that starts it and on every other. An effect goes by the up alone, so one
+// that only turns about up is given as none.
+[[nodiscard]] constexpr GravityFrame GravityFrameForEffect(const GravityFrame& frame)
 {
     return FallsAsTheWorldDoes(frame) ? GravityFrame{} : frame;
 }

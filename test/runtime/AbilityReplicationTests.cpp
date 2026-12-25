@@ -484,11 +484,12 @@ protected:
         ASSERT_EQ(RelocateEntity(world, Actor, RelocationThrough(world, link, entered)).Outcome, RelocationOutcome::Relocated);
     }
 
-    // Bits of the actor's records in the next snapshot for a peer that is not its owner.
-    [[nodiscard]] std::size_t OwedRecordBits()
+    // The actor's component in the next snapshot for a peer that is not its owner.
+    template <typename Component>
+    [[nodiscard]] OwedToAPeer Owed()
     {
         Changes.Update(Authority.Entities, Layout, Identity, ++Generation);
-        return OwedOf<ActiveAbilities>(Layout, Changes, Peer, Identity.TryFind(Actor)).Bits;
+        return OwedOf<Component>(Layout, Changes, Peer, Identity.TryFind(Actor));
     }
 
     [[nodiscard]] EntityId Remote() const { return ClientIds.TryResolve(Identity.TryFind(Actor)); }
@@ -793,14 +794,129 @@ TEST_F(AbilityReplication, ALateJoinerSeesAPhasesFlashFallAsItsActorDidThen)
     EXPECT_TRUE(SameFrameBytes(Client.Showings.Falls[1], ceiling));
 }
 
+namespace
+{
+constexpr std::size_t kFrameBits = 8 * sizeof(Quatf);
+constexpr std::size_t kRunsARecord = 6;
+constexpr std::size_t kPresenceBits = kRunsARecord * kAbilityRecordCapacity;
+constexpr std::size_t kListIsAsItWas = 1;
+// Its length, and a bit for each record that says whether a frame of it is sent. One that is says which of its two.
+constexpr std::size_t kListWithoutAFrame = 8 + kAbilityRecordCapacity;
+constexpr std::size_t kWhichFrames = 2;
+// Of a record's two frames in OwedToAPeer::Elements.
+constexpr std::uint64_t kLastFrame = 0b01;
+constexpr std::uint64_t kPhaseFrame = 0b10;
+} // namespace
+
+TEST_F(AbilityReplication, AnActorNobodyTurnedIsFirstSentTheListOfItsRecordsFramesAndNoFrame)
+{
+    Step();
+    const OwedToAPeer first = Owed<ActiveAbilities>();
+    EXPECT_EQ(first.Bits, kPresenceBits + kListIsAsItWas + kListWithoutAFrame);
+    EXPECT_EQ(first.Elements, std::vector<std::uint64_t>(kAbilityRecordCapacity, 0));
+    (void)Publish();
+    EXPECT_EQ(Owed<ActiveAbilities>().Bits, 0u) << "not mentioned again";
+}
+
+TEST_F(AbilityReplication, ARecordThatSendsBothFramesCostsBothAndATurnAboutUpCostsNeither)
+{
+    Grant(kBursts, "asset://abilities/bursts.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    // A burst and its first shot, told of together.
+    const auto owedOfABurst = [&](const Quatf& ground) {
+        EXPECT_TRUE(SetGravityFrame(Authority.Entities, Actor, ground, { "test" }));
+        Step({ { kFire, InputEdgeKind::Press } });
+        Steps(2);
+        EXPECT_EQ(AuthorityRecord().Pulse, 1u);
+        const OwedToAPeer owed = Owed<ActiveAbilities>();
+        Step({ { kFire, InputEdgeKind::Release } });
+        Run(static_cast<int>(Authority.Settings.LingerTicks) + 4);
+        EXPECT_EQ(AuthorityRecord().State, AbilityRecordState::Free);
+        return owed;
+    };
+    const OwedToAPeer onTheFloor = owedOfABurst(Quatf::Identity());
+    EXPECT_TRUE(onTheFloor.Elements.empty());
+    EXPECT_EQ(owedOfABurst(TurnedByDegrees(0.0f, 57.0f, 0.0f)).Bits, onTheFloor.Bits);
+    const OwedToAPeer onTheWall = owedOfABurst(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    ASSERT_EQ(onTheWall.Elements.size(), kAbilityRecordCapacity);
+    EXPECT_EQ(onTheWall.Elements[0], kLastFrame | kPhaseFrame);
+    EXPECT_EQ(onTheWall.Bits, onTheFloor.Bits + kListWithoutAFrame + kWhichFrames + 2 * kFrameBits);
+}
+
+TEST_F(AbilityReplication, AFrameWhoseSnapshotIsLostIsSentAgainUntilItArrivesAndThenNoMore)
+{
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Grant(kAutomatic, "asset://abilities/automatic.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, wall);
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    const GameplayTagId shot = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    AppendSourcedCue(Authority.Entities, Actor, 1, Actor, wall, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    const auto isOwedBoth = [&] {
+        const std::vector<std::uint64_t> records = Owed<ActiveAbilities>().Elements;
+        const std::vector<std::uint64_t> cues = Owed<AbilityCueLog>().Elements;
+        return records.size() == kAbilityRecordCapacity && records[0] == kLastFrame
+            && cues.size() == kAbilityCueLogCapacity && cues[1] == 1;
+    };
+    // Later pulses fall the same way, so nothing but the loss has them sent.
+    for (int lost = 0; lost < 3; ++lost)
+    {
+        EXPECT_TRUE(isOwedBoth()) << lost << " lost";
+        (void)Publish(false);
+        Steps(2);
+    }
+    EXPECT_TRUE(isOwedBoth());
+    (void)Publish();
+    EXPECT_TRUE(SameFrameBytes(RemoteRecords().Records[0].LastGravityFrame, wall));
+    EXPECT_TRUE(SameFrameBytes(std::as_const(Client.Entities).TryGet<AbilityCueLog>(Remote())->Entries[1].GravityFrame, wall));
+
+    Steps(2);
+    const OwedToAPeer pulse = Owed<ActiveAbilities>();
+    EXPECT_GT(pulse.Bits, 0u) << "a pulse since";
+    EXPECT_TRUE(pulse.Elements.empty()) << "and no frame with it";
+    EXPECT_EQ(Owed<AbilityCueLog>().Bits, 0u);
+}
+
+// It neither pulses nor presents, so nothing of its own would write over a frame that was left.
+TEST_F(AbilityReplication, ARecordUsedAgainKeepsNoFrameOfTheActivationBefore)
+{
+    constexpr std::string_view kNothingToShow = R"({
+        "input_default": { "action": "Input.Glow", "policy": "press_release" },
+        "phases": [ { "key": "p_on", "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })";
+    Grant(kBursts, "asset://abilities/bursts.sdata", "g_bursts");
+    Grant(kNothingToShow, "asset://abilities/nothing.sdata", "g_nothing");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(3);
+    (void)Publish();
+    for (const AbilityRecord& record : { AuthorityRecord(), AbilityRecord(RemoteRecords().Records[0]) })
+        ASSERT_FALSE(TurnsNothing(record.LastGravityFrame) || TurnsNothing(record.PhaseGravityFrame));
+    Step({ { kFire, InputEdgeKind::Release } });
+    Run(static_cast<int>(Authority.Settings.LingerTicks) + 4);
+    ASSERT_EQ(AuthorityRecord().State, AbilityRecordState::Free);
+
+    const AbilityActivations& activations = Authority.Entities.GetResource<AbilityActivations>();
+    const std::uint64_t reused = activations.Stats().Reused;
+    Step({ { kGlowAction, InputEdgeKind::Press } });
+    (void)Publish();
+    ASSERT_EQ(activations.Stats().Reused, reused + 1);
+    for (const AbilityRecord& record : { AuthorityRecord(), AbilityRecord(RemoteRecords().Records[0]) })
+    {
+        EXPECT_EQ(record.State, AbilityRecordState::Live);
+        EXPECT_TRUE(TurnsNothing(record.LastGravityFrame));
+        EXPECT_TRUE(TurnsNothing(record.PhaseGravityFrame));
+    }
+}
+
 TEST_F(AbilityReplication, APulseOnTheFloorCostsOneBitForItsFrameAndARecordIsSentAFrameOnlyWhenItChanges)
 {
-    constexpr std::size_t kRunsARecord = 6;
-    constexpr std::size_t kPresenceBits = kRunsARecord * kAbilityRecordCapacity;
     constexpr std::size_t kPulseWithoutAFrame = kPresenceBits + 32 + 3 * kAbilityHitPointBits;
-    constexpr std::size_t kListIsAsItWas = 1;
-    // The length of the list, a bit for each record, a bit for each of the two frames of the one that changed, and one frame.
-    constexpr std::size_t kOneFrame = 8 + kAbilityRecordCapacity + 2 + 8 * sizeof(Quatf);
+    constexpr std::size_t kOneFrame = kListWithoutAFrame + kWhichFrames + kFrameBits;
     Grant(kAutomatic, "asset://abilities/automatic.sdata");
     Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
     Step();
@@ -811,7 +927,7 @@ TEST_F(AbilityReplication, APulseOnTheFloorCostsOneBitForItsFrameAndARecordIsSen
     const auto bitsOfAPulse = [&] {
         Authority.Entities.TryGet<LocalTransform>(Actor)->Value.Position.X += 1.0f;
         Steps(2);
-        const std::size_t bits = OwedRecordBits();
+        const std::size_t bits = Owed<ActiveAbilities>().Bits;
         (void)Publish();
         return bits;
     };

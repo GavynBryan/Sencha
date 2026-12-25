@@ -14,7 +14,7 @@
 #include <vector>
 
 // What the next snapshot carries of one component of an entity, for a peer that does not own it: the snapshot writer's
-// own rule and encoder, without the envelope around them.
+// own rule and encoder, without the envelope around them. Nothing where the snapshot would not mention the component.
 struct OwedToAPeer
 {
     std::vector<std::byte> Bytes;
@@ -38,8 +38,10 @@ template <typename Component>
         ADD_FAILURE() << component.Name << " is not published";
         return owed;
     }
-    const std::uint64_t fields =
-        ReplicationOwedFields(component, *held, peer.Floor(entity), false, false, &owed.Elements);
+    const std::uint64_t floor = peer.Floor(entity);
+    const std::uint64_t fields = ReplicationOwedFields(component, *held, floor, false, false, &owed.Elements);
+    if (fields == 0 && !ReplicationIntroduces(component, *held, floor, false, false))
+        return owed;
     owed.Bytes.resize(ReplicationMaxComponentBits(component) / 8 + 1);
     NetBitWriter writer(owed.Bytes);
     EXPECT_TRUE(ReplicationEncodeComponent(component, held->Bytes, fields, writer, owed.Elements));

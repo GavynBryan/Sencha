@@ -58,8 +58,7 @@ void ReplicationCodec<ActiveAbilities>::ToWire(const ReplicationWireContext& con
         out.LastPoint = record.LastPoint;
         out.LastNormal = record.LastNormal;
         out.LastTarget = context.WireEntity(record.LastTarget);
-        frames[i] = { .Last = GravityFrameToldToEffect(record.LastGravityFrame),
-                      .Phase = GravityFrameToldToEffect(record.PhaseGravityFrame) };
+        frames[i] = { .Last = record.LastGravityFrame, .Phase = record.PhaseGravityFrame };
     }
 }
 

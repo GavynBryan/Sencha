@@ -286,14 +286,13 @@ NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredAr
     if (verb.Name.empty() || arguments.Size() > kNetMaxVerbArguments || arguments.Size() != fields.size())
         return NetVerbEncode::Unsendable;
     out.WriteString(verb.Name, kNetMaxVerbNameBytes);
-    const GravityFrame told = GravityFrameToldToEffect(gravityFrame);
-    const bool hasFrame = !TurnsNothing(told);
+    const bool hasFrame = !TurnsNothing(gravityFrame);
     out.WriteU8(static_cast<std::uint8_t>(arguments.Size() | (hasFrame ? kHasGravityFrame : 0u)));
     for (std::size_t slot = 0; slot < fields.size(); ++slot)
         if (const NetVerbEncode wrote = WriteValue(out, names, arguments.At(slot), fields[slot]);
             wrote != NetVerbEncode::Ok)
             return wrote;
-    if (hasFrame && !NetWriteGravityFrame(out, told))
+    if (hasFrame && !NetWriteGravityFrame(out, gravityFrame))
         return NetVerbEncode::Unsendable;
     return out.Overflowed() ? NetVerbEncode::Unsendable : NetVerbEncode::Ok;
 }

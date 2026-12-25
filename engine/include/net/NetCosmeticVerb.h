@@ -53,7 +53,7 @@ enum class NetVerbEncode : std::uint8_t
 };
 
 // An entity no other machine is ever told of is left out where its argument is OmitUnreplicated. A gravity frame is
-// written only where it tilts up (GravityFrameToldToEffect). A verb without one is shown falling the World's way.
+// written only where it turns anything. A verb without one is shown falling the World's way.
 [[nodiscard]] NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
                                                   const GravityFrame& gravityFrame, const NetVerbNames& names,
                                                   NetWriter& out);

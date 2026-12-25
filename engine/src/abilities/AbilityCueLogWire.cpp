@@ -40,7 +40,7 @@ void ReplicationCodec<AbilityCueLog>::ToWire(const ReplicationWireContext& conte
         out.Words.Values[2] = entry.Ordinal;
         out.Point = entry.Point;
         out.Normal = entry.Normal;
-        frames[i] = GravityFrameToldToEffect(entry.GravityFrame);
+        frames[i] = entry.GravityFrame;
     }
     wire.Counters.Values[0] = log.NextSeq;
     wire.Counters.Values[1] = log.Overwritten;

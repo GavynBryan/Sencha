@@ -665,7 +665,8 @@ Three channels carry what happened, all in replicated state:
   carries its ordinal among the op's entries at that target that tick, counted by
   the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
   presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
-  Code that appends one has to give that frame (`AppendAbilityCue`, `AppendSourcedCue`).
+  Code that appends one gives that frame beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry
+  asserts.
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
   automatic weapon costs no log entries. The record keeps which way the actor fell then (`LastGravityFrame`), and what
@@ -683,7 +684,8 @@ discrete cues younger than `kAbilityCueWindowTicks`, so a late joiner neither
 replays an old fight nor misses the shot that was just fired. After that it
 presents each new log entry once, each record's new pulses as one occurrence with
 `count` (at most `kAbilityPulsesPerOccurrence`), and holds or releases a record's
-sustained leases as its phase changes. A log overrun is counted in
+sustained leases as its phase changes. An actor with no record, none shown before and no new cue is only read, so its chunk is
+not marked as written. A log overrun is counted in
 `Overwritten`, and the cues lost to it are not presented.
 
 ## Replication
@@ -699,7 +701,9 @@ ability by `AbilityRegistry::WireKey` (its path's `NameWireKey`), a tag by
 they change, so a pulse resends only its count and hit, and the hit is sent at
 `kAbilityHitPointBits` and `kAbilityHitNormalBits` (about three centimetres and a
 degree). The gravity frames of the log's entries are a list beside them, and those of the records another, each frame sent
-only when it changes: one bit a list where nobody's gravity is turned (`docs/plans/networking.md`, section 7.5). A
+only when it changes. Where nobody's up is turned, a list costs one bit in each change of its component and about two bytes when the
+actor is first sent. A frame that is sent costs 18 bytes, and a record that sends both of its own 34
+(`docs/plans/networking.md`, section 7.5). A
 receiving machine gets the cue log and presentation state with the records (`ActiveAbilities` derives both), and presents
 them with the same
 `AbilityPresentationSystem` and the same first-sight rule.
@@ -741,9 +745,9 @@ The loss bounds, each pinned by `test/runtime/AbilityReplicationTests.cpp`:
   serial wraps without losing order.
 
 At the default cadence, with its aim sweeping so every pulse lands somewhere new,
-a firing actor costs a peer 1,570 B/s in all and a moving one 1,050 B/s
+a firing actor costs a peer 1,570 B/s in all and a moving one 1,080 B/s
 (`CueBandwidthPerFiringActorIsMeasured` fails above 1,730 and 1,150). Firing adds
-520 B/s, which the test reports without bounding. That difference was 340 B/s
+490 B/s, which the test reports without bounding. That difference was 340 B/s
 when a snapshot named every component an entity carries; it rose only because the
 components firing changes (chiefly `ActiveAbilities`) are no longer named by the
 moving actor as well, while both totals fell
@@ -825,7 +829,7 @@ Per actor with grants, 1,308 bytes on its row: `AbilityCueLog` 712,
 `AbilityPresentationState` 464, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
-grant adds 32 in `AbilityGrantLists`, and each running or lingering activation 648
+grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 648
 in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 
@@ -846,7 +850,7 @@ keep in step, and 256 actors each holding 63 of them cost 0.73 ms a tick, a cost
 Medians per tick over 240 ticks after 60 of warm-up; "firing" is a pulse with a cue
 every second tick on every actor. The pass is linear in actors, well under the 1 ms
 mark at which a query is worth parallelising, so it stays serial. A firing actor
-costs a peer 1,570 B/s, 520 more than a moving one ("Replication").
+costs a peer 1,570 B/s, 490 more than a moving one ("Replication").
 
 Under many lasting effects, each folding one modifier and some granting abilities
 (the shape equipment gives content), measured before the composition work was

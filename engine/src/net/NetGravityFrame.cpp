@@ -3,6 +3,7 @@
 #include <net/ReplicationCodec.h>
 #include <net/ReplicationLayout.h>
 
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <span>
@@ -27,6 +28,9 @@ const ReplicatedComponent& ReplicatedGravityFrame()
     return layout.Components().front();
 }
 
+// As the encoding packs: at most a presence bit for each of 64 fields, and no field over its size in memory.
+constexpr std::size_t kEncodingRoom = sizeof(std::uint64_t) + sizeof(GravityFrame);
+
 std::size_t MostEncodedBytes() { return (ReplicationMaxComponentBits(ReplicatedGravityFrame()) + 7) / 8; }
 } // namespace
 
@@ -38,11 +42,11 @@ bool NetWriteGravityFrame(NetWriter& writer, const GravityFrame& frame)
     const std::span<std::byte> image = std::as_writable_bytes(std::span(&sent, 1));
     if (!ReplicationSnapToWire(component, image))
         return false;
-    std::vector<std::byte> encoded(MostEncodedBytes());
+    std::array<std::byte, kEncodingRoom> encoded;
     NetBitWriter bits(encoded);
     if (!ReplicationEncodeComponent(component, image, ReplicationVisibleFields(component, kForOwner), bits))
         return false;
-    writer.WriteBytes(bits.Written(), encoded.size());
+    writer.WriteBytes(bits.Written(), MostEncodedBytes());
     return !writer.Overflowed();
 }
 

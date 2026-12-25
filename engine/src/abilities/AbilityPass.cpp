@@ -305,7 +305,7 @@ void AbilityPass::EnterPhase(const AbilityActor& actor, std::size_t slot, const 
     record.Pulse = 0;
     record.NextPulse = entered.PulseFirstOnEntry ? 0 : entered.PulseEvery;
     if (!entered.Present.empty())
-        record.PhaseGravityFrame = GravityFrameOfRoot(Entities, actor.Entity);
+        record.PhaseGravityFrame = GravityFrameForEffect(GravityFrameOfRoot(Entities, actor.Entity));
 
     if (!RunOps(actor, slot, definition, entered.Hold) || !RunOps(actor, slot, definition, entered.Enter))
         return;
@@ -537,7 +537,7 @@ Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const Ab
         running.LastPoint = place.Point;
         running.LastNormal = place.Normal;
         running.LastTarget = place.Target;
-        running.LastGravityFrame = gravityFrame;
+        running.LastGravityFrame = GravityFrameForEffect(gravityFrame);
     }
     else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
                                              : Entities.TryGet<AbilityCueLog>(actor.Entity))

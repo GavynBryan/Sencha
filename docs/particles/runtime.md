@@ -371,8 +371,9 @@ Which of them is told, and which each machine works out for itself:
 
 A client cannot work out from what it has which way a cue fell. The entry names no shot, and a mirrored actor's frame is
 that of the tick it is drawn at, which is behind the cue. So a cue is told even where it fell as its actor did. An effect goes
-by the up alone, so what is told of a frame that only turns about up is that it turns nothing
-(`GravityFrameToldToEffect`, `world/GravityFrame.h`): someone on the floor costs the same whatever doorways they came through.
+by the up alone, so one is given a frame that only turns about up as one that turns nothing (`GravityFrameForEffect`,
+`world/GravityFrame.h`), where the frame is taken: as a cue is appended, a pulse or a phase recorded and a verb dispatched. So
+the authority shows its effect with the bytes it sends, and someone on the floor costs the same whatever doorways they came through.
 There is one encoding, `GravityFrame`'s own schema: the log and the records each
 send a list of them, and `NetGravityFrame` (`net/NetGravityFrame.h`) puts one into a message. What it costs is in
 `docs/plans/networking.md`, section 7.5.

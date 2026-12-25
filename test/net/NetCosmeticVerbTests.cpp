@@ -289,7 +289,7 @@ constexpr std::size_t kWithoutAFrame = kLengthPrefix + std::string_view("audio.p
 constexpr std::size_t kPresenceBits = 1;
 constexpr std::size_t kEncodedFrame = (kPresenceBits + 8 * sizeof(Quatf) + 7) / 8;
 
-TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndIsSentOnlyWhereItTiltsUp)
+TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndIsSentOnlyWhereItTurnsAnything)
 {
     const NetVerbNames names;
     NetCosmeticVerb back;
@@ -303,7 +303,6 @@ TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndIsSentOnlyWhereItTilts
     for (const Told& told : { Told{ "on the floor", {}, false },
                               Told{ "on a wall", GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)), true },
                               Told{ "on no axis at all", GravityFrameTurnedBy(TurnedByDegrees(37.0f, 71.0f, -112.0f)), true },
-                              Told{ "on the floor, turned about up", GravityFrameTurnedBy(TurnedByDegrees(0.0f, 57.0f, 0.0f)), false },
                               Told{ "on the floor", {}, false } })
     {
         SCOPED_TRACE(told.Name);
@@ -312,8 +311,7 @@ TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndIsSentOnlyWhereItTilts
         ASSERT_EQ(status, NetVerbEncode::Ok);
         EXPECT_EQ(bytes.size(), kWithoutAFrame + (told.Sent ? kLengthPrefix + kEncodedFrame : 0));
         ASSERT_EQ(NetDecodeCosmeticVerb(bytes, names, back), NetVerbDecode::Ok);
-        EXPECT_TRUE(SameFrameBytes(back.GravityFrame, told.Sent ? told.Falls : GravityFrame{})) << back.GravityFrame.Rotation;
-        EXPECT_EQ(UpOf(back.GravityFrame), UpOf(told.Falls));
+        EXPECT_TRUE(SameFrameBytes(back.GravityFrame, told.Falls)) << back.GravityFrame.Rotation;
 
         for (std::size_t length = 0; length < bytes.size(); ++length)
             EXPECT_EQ(NetDecodeCosmeticVerb(std::span(bytes).first(length), names, back), NetVerbDecode::Malformed) << length;
@@ -438,6 +436,9 @@ TEST(NetCosmeticRelay, AVerbIsShownFallingTheSameWayOnEveryMachineThoughItsProdu
     host.AddComponent<GravityFrame>(onTheWall, wall);
     const EntityId inItsHand = host.CreateEntity();
     host.AddComponent(inItsHand, Parent{ onTheWall });
+    const EntityId turnedAboutUp = host.CreateEntity();
+    const GravityFrame yawed = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 57.0f, 0.0f));
+    host.AddComponent<GravityFrame>(turnedAboutUp, yawed);
     const EntityId gone = host.CreateEntity();
     host.DestroyEntity(gone);
     const GravityFrame theWorlds;
@@ -453,7 +454,9 @@ TEST(NetCosmeticRelay, AVerbIsShownFallingTheSameWayOnEveryMachineThoughItsProdu
                                 Asked{ "one on a wall", onTheWall, nullptr, wall },
                                 Asked{ "what it holds", inItsHand, nullptr, wall },
                                 Asked{ "one on a wall, of what fell to the ceiling", onTheWall, &ceiling, ceiling },
-                                Asked{ "one on a wall, of what fell as the World does", onTheWall, &theWorlds, {} } })
+                                Asked{ "one on a wall, of what fell as the World does", onTheWall, &theWorlds, {} },
+                                Asked{ "one turned about up", turnedAboutUp, nullptr, {} },
+                                Asked{ "nobody, of what is turned about up", {}, &yawed, {} } })
     {
         SCOPED_TRACE(asked.By);
         joined.Host.Heard.clear();

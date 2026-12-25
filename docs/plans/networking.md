@@ -1485,19 +1485,21 @@ before it replays.
 **What starts once is told which way it falls.** A cue, a pulse and a relayed verb arrive ahead of the tick their maker is drawn
 at, so each brings the gravity frame its effect falls by (`docs/particles/runtime.md`, "On another machine"). It is
 encoded and checked as the component is, through its schema: one that is not finite makes the message malformed, and any
-other length is taken. One that only turns about up is told as one that turns nothing
-(`GravityFrameToldToEffect`), for an effect goes by the up alone.
+other length is taken. One that only turns about up is taken as one that turns nothing
+(`GravityFrameForEffect`), for an effect goes by the up alone.
 
 | | Nobody's up turned | Turned |
 |---|---|---|
 | a new entry of `AbilityCueLog` (457 bits before) | 1 bit more: no frame changed | 18 bytes more when its slot of the ring last fell another way, else the 1 bit |
 | a pulse in `ActiveAbilities` (116 bits before) | 1 bit more | 18 bytes more when the record's frame changed, else the 1 bit |
+| a phase that shows something, told of with its first pulse | 1 bit more | 34 bytes more when both frames of the record changed |
 | a relayed cosmetic verb | nothing more: a bit of its argument count says so | 19 bytes more, every time and whatever it shows, a shake or a sound as well |
 
 Each of the two lists is as long as the ring, or as the records, whether or not anybody is turned. One that ended at the last
 frame that is turned would send every frame before it too when it grew, since an appended element is always sent (section 6.3).
-That costs an actor two bytes for each list when it is first sent. A record that starts or goes has no frame, so an activation of
-somebody turned costs its 18 bytes as it first pulses and again as its record goes.
+That costs an actor about two bytes for each list when it is first sent: 17 bits for the log's and 15 for the records', with nobody
+turned. A record that starts or goes has no frame, so an activation of somebody turned costs its 18 bytes, or 34 with both frames,
+as it is first told of and again as its record goes. A frame is sent until the peer has acknowledged a snapshot with it, as any run is.
 
 The interpolation owns a mirror's authoritative serial in every case. A track
 that starts without one takes the world's value: a pawn that stops being
