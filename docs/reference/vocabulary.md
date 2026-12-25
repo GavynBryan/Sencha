@@ -162,7 +162,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `counter.changed` | — | `name: tag`<br>`value: int [-2147483648 .. 2147483647]`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
-| `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
+| `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link. Heard at both of its apertures, and once by what listens anywhere. |
 | `logic.signalled` | — | `signal: tag`<br>`instigator: entity` | instigator | A graph or a response signalled the graph on this entity. |
 | `navigation.arrived` | sencha.navigation.agent | `subject: entity` | — | This agent reached where it was sent. |
 | `navigation.failed` | sencha.navigation.agent | `reason: choice(none, no_zone, zone_unavailable, profile_unavailable, start_off_navigation, destination_off_navigation, destination_in_other_zone, no_path, search_limit_reached, route_too_long, target_lost, stuck, traversal_failed, traversal_unsupported, taken_over_by_input, not_along_world_up)`<br>`subject: entity` | — | This agent cannot reach where it was sent, and has given up. |
