@@ -91,3 +91,29 @@ TEST_F(DataDocumentMove, ItsChangeAndHistoryGoWithItsFile)
     const std::string saved{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
     EXPECT_NE(saved.find("Sliding"), std::string::npos);
 }
+
+TEST_F(DataDocumentMove, UndoingAFilesMakingPutsItAwayWithWhatWasDoneToItSince)
+{
+    constexpr std::string_view made = "asset://made.sdata";
+    DataDocument* document = Store.Create(kAnimFactSchemaType, Root, "made.sdata", Error);
+    ASSERT_NE(document, nullptr) << Error;
+    Store.Hold(*document);
+    ASSERT_EQ(Files->RecordMade(made), "");
+    JsonValue root = document->CopyRoot();
+    root.Find("data")->AsObject().emplace_back("note", JsonValue("later"));
+    document->ReplaceRoot(std::move(root));
+    ASSERT_TRUE(document->Save(&Error)) << Error;
+
+    Sources.Undo();
+    Sources.Undo();
+    EXPECT_FALSE(std::filesystem::exists(Root / "made.sdata"));
+    EXPECT_TRUE(IsTrashedAsset(document->VirtualPath()));
+    EXPECT_EQ(Store.Find(made), nullptr) << "another may be made under the name";
+
+    Sources.Redo();
+    EXPECT_TRUE(std::filesystem::exists(Root / "made.sdata"));
+    ASSERT_EQ(Store.Find(made), document);
+    Sources.Redo();
+    EXPECT_NE(document->Data()->Find("note"), nullptr) << "what was done to it since is still to be redone";
+    EXPECT_FALSE(document->IsDirty()) << "and the file still says it";
+}

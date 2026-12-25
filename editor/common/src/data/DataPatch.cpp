@@ -162,6 +162,33 @@ bool EraseFromPatch(JsonValue& local, const DataFieldSchema& root, std::string_v
     return steps.has_value() && !steps->empty() && Erase(local, &root, *steps);
 }
 
+bool RemoveFromPatch(JsonValue& local, const JsonValue* composed, const JsonValue& inherited, const DataFieldSchema& root,
+                     std::string_view path)
+{
+    if (FindDataValue(inherited, root, path) == nullptr)
+        return EraseFromPatch(local, root, path);
+    const std::optional<std::string_view> parent = DataPathParent(path);
+    const std::optional<std::vector<DataPathStep>> steps = ParseDataPath(path);
+    if (!parent || !steps || steps->empty() || steps->back().Kind == DataPathStepKind::Index)
+        return false;
+    const DataPatchLocation holder = LocateInPatch(local, composed, root, *parent, true);
+    if (holder.Value == nullptr)
+        return false;
+    const std::string& name = steps->back().Key;
+    if (holder.Value->IsArray())
+    {
+        const JsonValue* element = FindKeyedElement(*holder.Value, *UnwrapDataField(holder.Field), name);
+        return element != nullptr && EraseElement(*holder.Value, *element);
+    }
+    if (!holder.Value->IsObject())
+        return false;
+    if (JsonValue* held = holder.Value->Find(name))
+        *held = JsonValue();
+    else
+        holder.Value->AsObject().emplace_back(name, JsonValue());
+    return true;
+}
+
 bool RenameKeyedElement(JsonValue& local, const JsonValue& inherited, const DataFieldSchema& root,
                         std::string_view path, std::string_view name)
 {
