@@ -89,7 +89,7 @@ public:
                 log.Warn("gameplay tag '{}' was not loaded: an entity holds at most {} tags", tag.Name,
                          GameplayTagContainer::Capacity);
 
-        return Place(world, entity, tags);
+        return Place(world, entity, tags, context);
     }
 };
 } // namespace

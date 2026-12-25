@@ -117,6 +117,19 @@ TEST(SceneInstanceGroup, DestroyingAnInstanceTakesEveryMemberAndNoOtherGroup)
     EXPECT_TRUE(world.IsAlive(bystander));
 }
 
+TEST(SceneInstanceGroup, AMemberWhoseComponentIsReplacedIsStillOneOfItsInstance)
+{
+    GroupWorld g;
+    World& world = g.Runtime.Entities();
+    const EntityId member = g.Member(kGroup);
+    const SceneInstance same = *world.TryGet<SceneInstance>(member);
+    ASSERT_TRUE(world.ReplaceComponent<SceneInstance>(member, same));
+    EXPECT_EQ(world.GetResource<SceneInstanceIndex>().Entities(kGroup).size(), 1u);
+
+    world.DestroyEntity(member);
+    EXPECT_TRUE(world.GetResource<SceneInstanceIndex>().Entities(kGroup).empty());
+}
+
 // Every spawner mints from one sequence. Two counters that each started at one
 // gave the first projectile the pawn's group, and despawning it took the pawn.
 TEST(SceneInstanceGroup, RuntimeInstanceIdsAreNeverReissued)

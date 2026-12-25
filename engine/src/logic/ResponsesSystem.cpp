@@ -118,6 +118,12 @@ const Responses* ResponsesSystem::ResponsesOf(EntityId entity) const
     return static_cast<const Responses*>(std::as_const(Entities).GetComponentRaw(entity, ResponsesComponent));
 }
 
+const Responses* ResponsesSystem::AwakeResponsesOf(EntityId entity) const
+{
+    const Responses* responses = ResponsesOf(entity);
+    return responses != nullptr && !Dormant.Contains(Entities.GetEntityPartition(entity)) ? responses : nullptr;
+}
+
 ResponsesSystem::Place ResponsesSystem::PlaceOf(const AuthoredEventAddress& at,
                                                 const ResponseListeners& listeners) const
 {
@@ -183,7 +189,7 @@ ResponseAvailability ResponsesSystem::Judge(AuthoredAnnouncement& announcement)
 void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
                                     AuthoredAnnouncement& announcement, ResponseAvailability& answer)
 {
-    const Responses* responses = ResponsesOf(recipient);
+    const Responses* responses = AwakeResponsesOf(recipient);
     if (responses == nullptr)
         return;
     const std::uint64_t now = Host.Clock.GetTickIndex();
@@ -236,9 +242,8 @@ void ResponsesSystem::Take(AuthoredAnnouncement& announcement, AuthoredEventRece
 void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnnouncement& announcement,
                             AuthoredEventReceipt& receipt)
 {
-    const Responses* responses = ResponsesOf(recipient);
-    const StoragePartitionId partition = Entities.GetEntityPartition(recipient);
-    if (responses == nullptr || Dormant.Contains(partition))
+    const Responses* responses = AwakeResponsesOf(recipient);
+    if (responses == nullptr)
         return;
     ++Counts.Offered;
     ResponseDefinitions& definitions = Entities.GetResource<ResponseDefinitions>();
@@ -279,7 +284,7 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
         Queue.push_back(Activation{
             .Recipient = recipient,
             .Instigator = instigator,
-            .Partition = partition,
+            .Partition = Entities.GetEntityPartition(recipient),
             .Set = responses->Set,
             .Sequence = binding.Sequence,
             .KeyHash = binding.KeyHash,

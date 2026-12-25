@@ -530,7 +530,22 @@ protected:
         return entity;
     }
 
+    void StopLogic(StoragePartitionId zone) { ChangeLogic(zone, true, false); }
+    void StartLogic(StoragePartitionId zone) { ChangeLogic(zone, false, true); }
+
     const Responses& StateOf(EntityId entity) { return *WorldState.TryGet<Responses>(entity); }
+
+    void ChangeLogic(StoragePartitionId zone, bool before, bool now)
+    {
+        ZoneResidencyChange change;
+        change.Kind = ZoneResidencyChangeKind::ParticipationChanged;
+        change.Zone = ZoneId{ 1 };
+        change.Partition = zone;
+        change.Previous.Logic = before;
+        change.Current.Logic = now;
+        ZoneResidencyContext residency{ .Config = Config, .Entities = WorldState, .Changes = { &change, 1 } };
+        Schedule.RunZoneResidency(residency);
+    }
 
     // The physics step's sample at the current tick: these pairs are occupied.
     void Sample(std::initializer_list<SensorPair> occupied)
@@ -2090,21 +2105,11 @@ TEST_F(ResponsesFixture, AListenerInAZoneThatRunsNoLogicHearsNothingUntilItDoes)
     const StoragePartitionId zone{ 5 };
     (void)Place(Bindings({ Binding("any", "test.used", kRecordSelf, kFromAnywhere) }), zone);
     const EntityId user = WorldState.CreateEntity();
-    const auto runsLogic = [&](bool before, bool now) {
-        ZoneResidencyChange change;
-        change.Kind = ZoneResidencyChangeKind::ParticipationChanged;
-        change.Zone = ZoneId{ 1 };
-        change.Partition = zone;
-        change.Previous.Logic = before;
-        change.Current.Logic = now;
-        ZoneResidencyContext residency{ .Config = Config, .Entities = WorldState, .Changes = { &change, 1 } };
-        Schedule.RunZoneResidency(residency);
-    };
 
-    runsLogic(true, false);
+    StopLogic(zone);
     EXPECT_EQ(Announce(user, TestUsed{ user }), 0u);
     EXPECT_EQ(System->Pending(), 0u);
-    runsLogic(false, true);
+    StartLogic(zone);
     EXPECT_EQ(Announce(user, TestUsed{ user }), 1u);
 }
 
@@ -2153,6 +2158,49 @@ TEST_F(ResponsesFixture, AvailabilityCountsWhoListensAtTheEntityByNameAndNotWhoL
     EXPECT_EQ(System->Availability(lever, TestUsed{ user }).Readiness, ResponseReadiness::Blocked);
     EXPECT_EQ(System->Pending(), 0u);
     EXPECT_EQ(Events->OccurrencesHeld(), 0u);
+}
+
+TEST_F(ResponsesFixture, AvailabilityDoesNotCountAListenerWhoseZoneRunsNoLogic)
+{
+    const PersistentEntityId leverName{ 0x71 };
+    const EntityId lever = PlaceNamed(leverName);
+    const StoragePartitionId zone{ 5 };
+    (void)Place(Bindings({ Binding("open", "test.used", kRecordSelf, FromEntity(leverName)) }), zone);
+
+    StopLogic(zone);
+    EXPECT_EQ(System->Availability(lever, TestUsed{ lever }).Readiness, ResponseReadiness::Unanswered);
+    EXPECT_EQ(Announce(lever, TestUsed{ lever }), 0u);
+    StartLogic(zone);
+    EXPECT_EQ(System->Availability(lever, TestUsed{ lever }).Readiness, ResponseReadiness::Available);
+}
+
+// As a saved record is, over the entity content made.
+TEST_F(ResponsesFixture, AListenerLoadedOverHearsOnlyAsItNowSaysAndNothingOnceItIsGone)
+{
+    const PersistentEntityId leverName{ 0x71 };
+    const PersistentEntityId wheelName{ 0x72 };
+    const EntityId lever = PlaceNamed(leverName);
+    const EntityId wheel = PlaceNamed(wheelName);
+    const std::string byLever = Bindings({ Binding("open", "test.used", kRecordSelf, FromEntity(leverName)) });
+    const std::string byWheel = Bindings({ Binding("open", "test.used", kRecordSelf, FromEntity(wheelName)) });
+    const EntityId door = Place(byLever);
+    const std::unique_ptr<IComponentSerializer> serializer = MakeResponsesSerializer();
+    SceneSerializationContext context(Logging);
+    const auto loadOver = [&](const std::string& bindings) {
+        const JsonValue record = Json(R"({"bindings": )" + bindings + "}");
+        JsonReadArchive archive(record);
+        ASSERT_TRUE(serializer->LoadIntoWorld(archive, door, WorldState, context));
+    };
+
+    loadOver(byLever);
+    EXPECT_EQ(Announce(lever, TestUsed{ lever }), 1u);
+    loadOver(byWheel);
+    EXPECT_EQ(Announce(lever, TestUsed{ lever }), 0u);
+    EXPECT_EQ(Announce(wheel, TestUsed{ lever }), 1u);
+
+    WorldState.DestroyEntity(door);
+    EXPECT_EQ(Announce(lever, TestUsed{ lever }), 0u);
+    EXPECT_EQ(Announce(wheel, TestUsed{ lever }), 0u);
 }
 
 // The level this is for: a door elsewhere that opens once enough are counted.
