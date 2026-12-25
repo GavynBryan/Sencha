@@ -13,7 +13,7 @@
 class PhysicsWorld;
 class World;
 
-// What an agent's tables, places and abilities read of its decision (DecisionAgent),
+// What an agent's tactics, places and abilities read of its decision (DecisionAgent),
 // what it sees of its target this tick and what it remembers of it (ObservationMemory).
 class DecisionQueries
 {

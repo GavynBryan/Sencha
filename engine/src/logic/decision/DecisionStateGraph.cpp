@@ -10,6 +10,17 @@
 
 namespace
 {
+    [[nodiscard]] SelectionMode ModeOf(DecisionChoice choice)
+    {
+        switch (choice)
+        {
+        case DecisionChoice::Best: return SelectionMode::Best;
+        case DecisionChoice::NearBest: return SelectionMode::PickFromBand;
+        case DecisionChoice::First: return SelectionMode::First;
+        }
+        return SelectionMode::Best;
+    }
+
     [[nodiscard]] std::uint32_t FindState(const DecisionProfile& profile, std::string_view name)
     {
         return static_cast<std::uint32_t>(profile.FindState(name) - profile.States.data());
@@ -133,19 +144,13 @@ DecisionStateGraph MakeDecisionStateGraph(const DecisionProfile& profile)
     }
     for (const DecisionState& state : profile.States)
     {
-        const SelectionMode mode = state.Choose == DecisionChoice::First ? SelectionMode::First : SelectionMode::Best;
-        AddTactics(graph, state.Tactics, { .Mode = mode, .SwitchMargin = state.SwitchMargin }, state.Name);
+        AddTactics(graph, state.Tactics,
+                   { .Mode = ModeOf(state.Choose), .SwitchMargin = state.SwitchMargin, .BandWidth = state.BandWidth },
+                   state.Name);
         graph.States.back().StayAtLeast = state.StayAtLeast;
     }
     graph.Start = profile.Start.empty() ? 0 : FindState(profile, profile.Start);
     AddExits(graph, profile);
-    return graph;
-}
-
-DecisionStateGraph MakeDecisionStateGraph(const SelectionTable& table)
-{
-    DecisionStateGraph graph;
-    graph.States.emplace_back().Tactics = WholeTable(table);
     return graph;
 }
 

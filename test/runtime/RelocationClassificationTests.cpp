@@ -48,6 +48,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.attachment",
     "sencha.attachment_set",
     "sencha.navigation.link",
+    "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
     "sencha.active_abilities",
@@ -91,6 +92,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.physics.collider",
     "sencha.sensor_filter",
     "sencha.fluid_volume",
+    "sencha.fluid_solid",
     "sencha.physics.character_controller",
     "sencha.physics.vehicle",
     "sencha.physics.vehicle_controls",

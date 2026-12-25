@@ -1,9 +1,6 @@
 #include <logic/selection/SelectionRun.h>
 
 #include <authored/AuthoredQueryDispatcher.h>
-#include <ecs/World.h>
-#include <gameplay_tags/GameplayTagContainer.h>
-#include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/SeededPick.h>
 
 #include <algorithm>
@@ -123,10 +120,9 @@ namespace
     }
 }
 
-SelectionRun::SelectionRun(const World& world, const AuthoredQueryDispatcher* queries, const SelectionTable& table,
+SelectionRun::SelectionRun(const AuthoredQueryDispatcher* queries, const SelectionTable& table,
                            const SelectionContext& context, SelectionScratch& scratch, SelectionTrace* trace)
-    : Entities(world)
-    , Queries(queries)
+    : Queries(queries)
     , Table(table)
     , Context(context)
     , Scratch(scratch)
@@ -177,7 +173,7 @@ const SelectionWeight& SelectionRun::Weigh(std::uint32_t option)
         return *weight;
     const std::span<const SelectionConsideration> considerations = Table.Options()[option].Considerations;
     const OptionTraceWriter writer(Trace, option, considerations.size());
-    const bool unavailable = option < 64 && (Context.Unavailable >> option & 1u) != 0;
+    const bool unavailable = option < kMaxSelectionOptions && (Context.Unavailable >> option & 1u) != 0;
     if (unavailable)
         writer.Unavailable();
     const auto measure = [this](const SelectionConsideration& consideration) { return Measure(consideration); };
@@ -187,16 +183,6 @@ const SelectionWeight& SelectionRun::Weigh(std::uint32_t option)
     weight = SelectionWeight{ .Qualified = score.has_value(), .Score = score.value_or(0.0f) };
     writer.Finished(weight->Qualified, weight->Score);
     return *weight;
-}
-
-bool SelectionRun::Interrupted() const
-{
-    const GameplayTagQuery* interrupt = Table.Interrupt();
-    if (interrupt == nullptr)
-        return false;
-    const GameplayTagContainer* tags = Entities.TryGet<GameplayTagContainer>(Context.Entities[0]);
-    const GameplayTagRegistry* registry = Entities.TryGetResource<GameplayTagRegistry>();
-    return tags != nullptr && registry != nullptr && interrupt->Matches(*tags, *registry);
 }
 
 // The one that wins if nothing holds the current one: the best, ties to the earlier, or the first that qualifies.
@@ -228,7 +214,6 @@ std::uint32_t SelectionRun::PickFromBand(const SelectionGroup& group, std::uint3
 SelectionResult SelectionRun::Decide(const SelectionGroup& group)
 {
     SelectionResult result;
-    result.Interrupted = Interrupted();
     const auto finish = [&](std::uint32_t option, SelectionDecision decision) {
         result.Status = SelectionStatus::Success;
         result.Option = option;
@@ -239,7 +224,7 @@ SelectionResult SelectionRun::Decide(const SelectionGroup& group)
         Context.Current && group.Contains(*Context.Current) && Weigh(*Context.Current).Qualified ? Context.Current
                                                                                                 : std::nullopt;
     const std::optional<std::uint32_t> leader = Leader(group);
-    if (held && !result.Interrupted && Context.CurrentSeconds < Table.Options()[*held].CommitSeconds)
+    if (held && Context.CurrentSeconds < Table.Options()[*held].CommitSeconds)
         finish(*held, SelectionDecision::Committed);
     else if (!leader)
         result.Status = SelectionStatus::NoneQualified;
@@ -273,15 +258,6 @@ void SelectionRun::AskAgain(std::span<const std::uint32_t> questions)
     for (std::size_t option = 0; option < Scratch.Weights.size(); ++option)
         if (std::ranges::any_of(Table.Options()[option].Considerations, forgotten))
             Scratch.Weights[option].reset();
-}
-
-SelectionGroup WholeTable(const SelectionTable& table)
-{
-    return { .First = 0,
-             .Count = static_cast<std::uint32_t>(table.Options().size()),
-             .Mode = table.Mode(),
-             .SwitchMargin = table.SwitchMargin(),
-             .BandWidth = table.BandWidth() };
 }
 
 namespace
