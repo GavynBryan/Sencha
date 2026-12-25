@@ -4578,7 +4578,7 @@ and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeRe
 sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
 `kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
 
-## v260
+## v261
 
 **A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is and
 for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits. The reader
