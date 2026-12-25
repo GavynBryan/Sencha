@@ -177,6 +177,8 @@ TEST_F(BoxMapCanvasTest, AnArrowsEndLetGoWhereItWasAsksForNothing)
 {
     EXPECT_TRUE(std::holds_alternative<std::monostate>(Drag(EndOfArrow(), EndOfArrow() - Vec2d(5.0f, 0.0f))));
     EXPECT_TRUE(std::holds_alternative<std::monostate>(Drag(EndOfArrow(), kB + Vec2d(60.0f, 20.0f))));
+    const Vec2d besideIt = EndOfArrow() - Vec2d(5.0f, 0.0f);
+    EXPECT_TRUE(std::holds_alternative<std::monostate>(Drag(besideIt, besideIt - Vec2d(5.0f, 0.0f))));
     const MapAsk taken = Drag(EndOfArrow(), EndOfArrow() - Vec2d(60.0f, 0.0f));
     ASSERT_TRUE(std::holds_alternative<MapReconnect>(taken));
     EXPECT_FALSE(std::get<MapReconnect>(taken).To.has_value());
@@ -236,6 +238,10 @@ TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
     MoveTo(InWindow(kB + Vec2d(60.0f, 20.0f)));
     EXPECT_EQ(lit(), 1);
     MoveTo({ 20.0f, 20.0f });
+    EXPECT_EQ(lit(), 0);
+    MoveTo(InWindow(kB + Vec2d(60.0f, 20.0f)));
+    ASSERT_EQ(lit(), 1);
+    (void)Canvas.OnInput(FocusLostEvent{});
     EXPECT_EQ(lit(), 0);
 }
 
