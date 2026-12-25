@@ -86,9 +86,8 @@ check "camera/ encodes a camera policy" \
 # D. A loaded level publishes content and stops there. Including camera,
 # participant, or input headers would mean it had started deciding what a game
 # does with what it loaded, which is the boundary this whole split is about.
-# Hot reload is content's, not a level's, so those headers stay out too.
 check "LoadedLevel decides what a game does with a level" \
-      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(camera|participant|input|controller|assets/hotreload)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(camera|participant|input|controller)/' \
       "$ENGINE/include/app/LoadedLevel.h" \
       "$ENGINE/src/app/LoadedLevel.cpp"
 
@@ -128,7 +127,7 @@ check "spatial/sight/ reaches beyond physics and math" \
 # How sound gets from place to place is asked by what plays it and by what hears
 # it, on machines that do only one of the two.
 check "spatial/acoustic/ knows who asks it" \
-      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(audio|perception|assets/cook)/' \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(audio|perception)/' \
       "$ENGINE/include/spatial/acoustic" "$ENGINE/src/spatial/acoustic"
 
 # H. Perception reports what entities can sense and nothing else: it never
@@ -228,5 +227,14 @@ check "physics/ knows what poses a body" \
 check "anatomy/ knows who a character is, what draws it or what a hit does" \
       '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(participant|participant_spawn|net|prediction|camera|render|abilities|projectile)/' \
       "$ENGINE/include/anatomy" "$ENGINE/src/anatomy"
+
+# O. The cook is a library over the engine (cook/), so the engine includes none of
+# its headers and is built the same whether or not it exists: the option that
+# builds it would otherwise change the module ABI.
+cook_headers="$(cd "$ROOT/cook/include" && find . -name '*.h' | sed 's#^\./##; s#\.#\\.#g' | paste -sd'|' -)"
+check "the engine includes a header of the cook" \
+      "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?($cook_headers)[\">]" \
+      "$ENGINE"
+check "the engine depends on whether the cook is built" 'SENCHA_ENABLE_COOK|sencha[_:]+cook' "$ENGINE"
 
 exit $status

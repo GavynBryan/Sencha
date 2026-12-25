@@ -1137,7 +1137,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** anchored links are hand-authored. The cook could sample walkable
   borders, pair them within rope range and validate clearance, emitting the same
   `NavLinkRecord`s.
-- **Where:** `engine/src/assets/cook/NavigationCook.cpp`, `navigation/tooling/NavMeshSnapshot.h`.
+- **Where:** `cook/src/assets/cook/NavigationCook.cpp`, `navigation/NavMeshSnapshot.h`.
 - **Trigger:** the first level needing more anchored links than is reasonable to
   place by hand. Nothing at runtime changes: routes already read the records.
 
@@ -2184,7 +2184,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   height of the navigation profile it is asked about.
 - **Where:** `kDefaultCharacter` (`editor/level_editor/src/document/LinkCook.h`), passed to `ExpectedArrivalAt`
   (`document/LinkArrival.h`) and, for its height, by `JudgeAuthoredLinks` (`document/LinkCook.cpp`) to
-  `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+  `ValidateAuthoredLinks` (`cook/src/zone/WorldLinkValidation.cpp`).
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
@@ -2347,7 +2347,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   a scene it composes from was saved, fails with `partition.link.zone_unknown` if it
   holds links, and its world keeps the last cooked scene until the next world cook.
   A level without a world compiles its own links and is not affected.
-- **Where:** `BuildLinkedBakeHalo` (`engine/src/assets/cook/LinkedLightTransport.cpp`),
+- **Where:** `BuildLinkedBakeHalo` (`cook/src/assets/cook/LinkedLightTransport.cpp`),
   `CookAuthoredLinks` in `editor/level_editor/src/document/LinkCook.cpp`,
   `editor/level_editor/src/document/DocumentRecook.cpp`;
   the rules are in `docs/renderer/baked-lighting.md`, "Light through links".
@@ -3063,7 +3063,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   walkable ground to an agent. It paths straight over one and falls through. The cook also
   offers no route through a link from a floor to a ceiling: the ceiling end's anchor stands
   off the mesh, so the link is left out with a warning.
-- **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp` gives the links; the agent's
+- **Where:** `cook/src/assets/cook/WorldLinkNavigation.cpp` gives the links; the agent's
   area would be marked from the same apertures where the navmesh is built.
 - **Trigger:** the first agent meant to walk in a room with an opening in its floor. Then mark
   each such aperture's rectangle, grown by the agent's radius, as an area of its own that the
@@ -3173,7 +3173,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a navigating agent does not route through a link made during play:
   navigation link pairs are emitted at cook from authored links.
-- **Where:** `engine/src/assets/cook/WorldLinkNavigation.cpp`.
+- **Where:** `cook/src/assets/cook/WorldLinkNavigation.cpp`.
 - **Trigger:** the first agent meant to follow someone through a placed link.
 
 ## A level's own gravity strength
@@ -3385,7 +3385,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a `.sdata` ships as the JSON it was authored in. The game parses it, composes it over what it extends and
   checks it against its schema each time it loads one. The cook could do that once and publish the result.
 - **Where:** `StageDataDefinition` (`engine/include/assets/data/DataDefinitionStaging.h`), and `ListContent`
-  (`engine/src/assets/cook/ContentManifestCook.cpp`), which lists the authored file as it is.
+  (`cook/src/assets/cook/ContentManifestCook.cpp`), which lists the authored file as it is.
 - **Why not now:** a compiled form is a new cooked format for every data type, and a mod's `"extends": "super"` (P13)
   still has to compose when the game runs, so its shape waits for that ticket.
 - **Trigger:** cold data parse and compile takes over 50 ms on a real game.

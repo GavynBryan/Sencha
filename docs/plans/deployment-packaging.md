@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 to P05 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 to P06 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -337,6 +337,17 @@ What later tickets should know:
   modder and a CI runner cook with no GPU. `app` loses `.sdata` hot reload unless a
   development host links `sencha_cook`; decide that host shape here and say which way
   it went.
+- **Built:** `cook/`, a static library only programs link
+  (`docs/assets/architecture.md`, "The cook is a library").
+  - Host shape: `app` is the development host. Built with the cook it links
+    `sencha_cook` and registers `SourceReloadSystem` before the run; the engine names no
+    reloader and has no hook for one beyond its schedule. P11's executable does not
+    link the library.
+  - Navigation tooling stayed in the engine, as `navigation/NavMeshSnapshot.h`. Reading
+    the mesh names Detour's types, which stay behind `engine/src/navigation/`.
+  - The Jolt half of the collision cook became `physics/CollisionShapeBuild.h`, so the
+    physics firewall has no exception.
+  - `ContentImporterSet` still has no audio importer; P07 registers the full set once.
 
 ### P07. Headless document and level cook
 

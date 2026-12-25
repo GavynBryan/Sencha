@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <core/logging/LoggingProvider.h>
@@ -31,5 +29,3 @@ TEST(ContentImport, Generate)
     EXPECT_TRUE(ok) << "import reported a failure over '" << root << "'";
     EXPECT_EQ(stats.Failed, 0u);
 }
-
-#endif // SENCHA_ENABLE_COOK

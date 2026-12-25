@@ -488,7 +488,27 @@ parsed when the definition commits. An `abstract` definition never loads as a va
 
 ---
 
-## Dev-only systems
+## The cook is a library
+
+`sencha_cook` (`cook/`, CMake `sencha::cook`) holds everything that turns authored
+sources into what the engine loads: the importers, the level bakes, world topology
+and link validation, hot reload, and the third-party code only they use (bc7enc,
+cgltf, MikkTSpace, nanosvg). It links the engine. The engine includes none of its
+headers and contains none of its code, which two ctests hold: `engine_layering_directions`
+(rule N) and `engine_holds_no_cook`.
+
+- It is a static library, linked by programs only: Kyusu, `kyusu_batch`, `app`, the
+  tests, a game's own tools and tests. No game module links it, so a process holds one
+  copy.
+- It opens no window and creates no device. A cook runs on a machine with no GPU.
+- `SENCHA_ENABLE_COOK` decides whether it is built, and is no compile definition of
+  any target. The module ABI fingerprint is therefore the same with and without it: a
+  module built in a development tree loads in a shipped engine of the same source.
+- Where a cook needs a backend the engine keeps behind a firewall, the engine offers a
+  neutral function and the cook calls it: `physics/CollisionShapeBuild.h` for Jolt,
+  `navigation/NavTileBuild.h` for Recast.
+- An installed SDK carries it with its headers. `sencha::testing` brings it to a game's
+  unit tests; a game's own tool that cooks links `sencha::cook`.
 
 ### Cook and import (`assets/cook/`)
 
@@ -503,8 +523,7 @@ parsed when the definition commits. An `abstract` definition never loads as a va
 
 Importers exist for PNG textures, glTF meshes, Blender files (headless export
 to glTF), audio (WAV/OGG), fonts (TTF/OTF → `.sfont`), and authored UI
-(`.rml` plus the stylesheets it imports → one `.sui`). Gated behind
-`SENCHA_ENABLE_COOK`.
+(`.rml` plus the stylesheets it imports → one `.sui`).
 
 UI is the first multi-file source, and the reason `ISourceFileReader` and
 `CookedSourceEntry::AdditionalSources` exist: a document's stylesheets are
@@ -518,6 +537,16 @@ shared theme recooks every document that imports it, checked by
 |-------|------|
 | `AssetSourceWatcher` | Polls source files by mtime, confirms with content hash (ignores touch-only saves). |
 | `AssetHotReloader` | Given a changed file: re-cooks if needed, then calls `CommitReload()` on the loader to swap data in place, and reloads every resident asset a kind's `ComposedFrom` names for that file. Handles never change — components see new data through existing refs. |
+| `SourceReloadRoots` | The whole loop over several roots of one asset stack: watch, throttle, re-cook, reload. |
+| `SourceReloadSystem` | One of those over a running engine's mounted roots, for `.sdata`. |
+
+Who reloads is the host's decision, made by what it links. `app` built with the cook is
+the development host: it registers `SourceReloadSystem` on the engine's schedule before
+the run. A shipped host does not link `sencha_cook`, so it has nothing to register.
+Kyusu's `ProjectSession` owns its own `SourceReloadRoots`, because it watches more kinds of
+file and holds back those an open document is editing. The engine keeps only the half
+that must follow any reload, whoever caused it: when `AssetSystem::ReloadCount` moves,
+`RuntimeContent` redefines the vocabulary that content declared and renews reflections.
 
 ---
 

@@ -6,9 +6,6 @@
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
-#ifdef SENCHA_ENABLE_COOK
-#include <assets/hotreload/SourceReloadRoots.h>
-#endif
 #include <assets/runtime/ContentVocabulary.h>
 #include <audio/AudioSourceRuntime.h>
 #include <audio/MixFader.h>
@@ -34,7 +31,6 @@
 #include <world/RuntimeWorld.h>
 
 #include <cassert>
-#include <chrono>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,69 +53,38 @@ struct StandInRetrySystem
     AsyncTaskQueue& Tasks;
 };
 
-// A reload changes how things look in place, which the pictures of rooms cannot tell.
-struct ReflectionReloadSystem
+// Brings what was made from an asset when it loaded back in step once it reloads:
+// the vocabulary content declared, and the pictures rooms reflect.
+struct ReloadFollowUpSystem
 {
-    ReflectionReloadSystem(const AssetSystem& assets, DefaultRenderPipeline& pipeline)
-        : Assets(assets)
+    ReloadFollowUpSystem(RuntimeContent& content, DefaultRenderPipeline* pipeline, Logger& log)
+        : Content(content)
         , Pipeline(pipeline)
-        , SeenReloads(assets.ReloadCount())
-    {
-    }
-
-    void FrameUpdate(FrameUpdateContext&)
-    {
-        if (Assets.ReloadCount() == SeenReloads)
-            return;
-        SeenReloads = Assets.ReloadCount();
-        Pipeline.InvalidateReflections();
-    }
-
-    const AssetSystem& Assets;
-    DefaultRenderPipeline& Pipeline;
-    std::uint64_t SeenReloads = 0;
-};
-
-#ifdef SENCHA_ENABLE_COOK
-// Polls the watched sources; a changed one stages an in-place swap that
-// commits at the async drain. The poll throttles itself.
-struct HotReloadPollSystem
-{
-    explicit HotReloadPollSystem(RuntimeContent& content)
-        : Content(content)
-    {
-    }
-
-    void FrameUpdate(FrameUpdateContext&)
-    {
-        if (SourceReloadRoots* sources = Content.SourceReload())
-            (void)sources->Poll(std::chrono::steady_clock::now());
-    }
-
-    RuntimeContent& Content;
-};
-
-// Redefines declared effects whose assets have reloaded.
-struct ContentVocabularyRefreshSystem
-{
-    ContentVocabularyRefreshSystem(RuntimeContent& content, Logger& log)
-        : Content(content)
         , Log(log)
+        , SeenReloads(content.Assets().Assets.ReloadCount())
     {
     }
 
     void FrameUpdate(FrameUpdateContext& ctx)
     {
+        const std::uint64_t reloads = Content.Assets().Assets.ReloadCount();
+        if (reloads == SeenReloads)
+            return;
+        SeenReloads = reloads;
+
         std::vector<std::string> errors;
         RefreshContentVocabulary(Content.Assets(), ctx.Entities, errors);
         for (const std::string& error : errors)
             Log.Error("content vocabulary: {}", error);
+        if (Pipeline != nullptr)
+            Pipeline->InvalidateReflections();
     }
 
     RuntimeContent& Content;
+    DefaultRenderPipeline* Pipeline;
     Logger& Log;
+    std::uint64_t SeenReloads = 0;
 };
-#endif
 } // namespace
 
 RuntimeContent::RuntimeContent(Engine& engine, Logger& log)
@@ -171,13 +136,6 @@ void RuntimeContent::Mount()
         (void)MountContentRoot(paths, *Assets_);
         MountedRoots.push_back(paths);
     }
-
-#ifdef SENCHA_ENABLE_COOK
-    SourceReloadState = std::make_unique<SourceReloadRoots>(
-        Host.Logging(), &Host.Jobs(), Host.Tasks(), Assets_->Assets, Assets_->Registry);
-    for (const ContentRootPaths& root : MountedRoots)
-        SourceReloadState->AddRoot(root.Authored.string(), { ".sdata" });
-#endif
 }
 
 void RuntimeContent::Publish(World& world)
@@ -237,12 +195,7 @@ void RuntimeContent::Publish(World& world)
 void RuntimeContent::RegisterSystems(EngineSchedule& schedule)
 {
     schedule.Register<StandInRetrySystem>(*this, Host.Tasks());
-    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr)
-        schedule.Register<ReflectionReloadSystem>(Assets().Assets, *pipeline);
-#ifdef SENCHA_ENABLE_COOK
-    schedule.Register<HotReloadPollSystem>(*this);
-    schedule.Register<ContentVocabularyRefreshSystem>(*this, Log);
-#endif
+    schedule.Register<ReloadFollowUpSystem>(*this, Host.GetRenderPipeline(), Log);
 }
 
 void RuntimeContent::Disconnect(World& world)
@@ -271,10 +224,6 @@ void RuntimeContent::Disconnect(World& world)
     Sounds.reset();
     world.SetResource(AnimRigBindings{});
     world.SetResource(AnatomyBindings{});
-
-#ifdef SENCHA_ENABLE_COOK
-    SourceReloadState.reset();
-#endif
 }
 
 RuntimeAssets& RuntimeContent::Assets()
