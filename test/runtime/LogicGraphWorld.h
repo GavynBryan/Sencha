@@ -29,6 +29,8 @@
 
 inline bool Says(std::string_view text, std::string_view part) { return text.find(part) != std::string_view::npos; }
 
+inline bool Says(std::string_view text, std::string_view part) { return text.find(part) != std::string_view::npos; }
+
 // A World that knows the engine's words and three of its own, and the logic graphs loaded into it:
 // test.open opens a target and answers it, or refuses; test.keep holds one; test.ready asks about one.
 

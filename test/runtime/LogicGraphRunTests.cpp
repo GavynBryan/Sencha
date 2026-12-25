@@ -190,7 +190,7 @@ TEST(LogicGraphRun, AHoldThatIsRefusedGoesTheWayOfFailed)
     world.Tick();
     EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2 }));
     EXPECT_TRUE(std::ranges::any_of(world.DidOn(gate), [](const std::string& line) {
-        return line.starts_with("first (test.task)") && line.contains("refused");
+        return line.starts_with("first (test.task)") && Says(line, "refused");
     }));
 }
 

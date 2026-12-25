@@ -378,7 +378,7 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
 
     std::vector<AuthoredEventSequence> waitingRoots;
     Queue.ForEach([&](const Waiting& waiting) {
-        if (!std::ranges::contains(waitingRoots, waiting.Occurrence->Root))
+        if (std::ranges::find(waitingRoots, waiting.Occurrence->Root) == waitingRoots.end())
             waitingRoots.push_back(waiting.Occurrence->Root);
     });
 
