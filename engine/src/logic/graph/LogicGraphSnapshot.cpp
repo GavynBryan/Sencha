@@ -129,8 +129,8 @@ private:
 
     [[nodiscard]] LogicGraphSnapshot::Hold HoldOf(const LogicHold& hold) const
     {
-        const VerbDefinition* verb =
-            Verbs != nullptr ? Verbs->Get(LogicBodyOf<CompiledLogicHold>(Table.Steps[hold.Step]).Call.Binding.Verb) : nullptr;
+        const CompiledVerbBinding& binding = LogicBodyOf<CompiledLogicHold>(Table.Steps[hold.Step]).Call.Binding;
+        const VerbDefinition* verb = Verbs != nullptr ? Verbs->Get(binding.Verb) : nullptr;
         LogicGraphSnapshot::Hold out{ .Step = PathOf(hold.Step, hold.Instance),
                                       .Verb = verb != nullptr ? verb->Name : std::string(),
                                       .Is = hold.Is,
@@ -139,8 +139,8 @@ private:
                                       .Given = {},
                                       .Instigator = hold.Instigator,
                                       .Lease = hold.Number };
-        for (const CompiledAuthoredValue& given : hold.Given)
-            out.Given.push_back(given.Constant);
+        for (std::size_t i = 0; i < hold.Given.size(); ++i)
+            out.Given.push_back({ .Argument = binding.Inputs[i].Name, .Is = hold.Given[i].Constant });
         return out;
     }
 
