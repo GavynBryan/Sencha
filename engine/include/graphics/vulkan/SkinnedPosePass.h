@@ -2,6 +2,7 @@
 
 #include <graphics/BufferHandle.h>
 #include <graphics/FramesInFlight.h>
+#include <graphics/vulkan/ComputePassLayout.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <vulkan/vulkan.h>
@@ -77,7 +78,6 @@ private:
     VkDeviceSize StorageOffsetAlignment = 1;
 
     ShaderHandle ComputeShader;
-    VkDescriptorSetLayout SetLayout = VK_NULL_HANDLE;
-    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+    ComputePassLayout Layout;
     std::array<VkDescriptorPool, kMaxFramesInFlight> Pools{};
 };

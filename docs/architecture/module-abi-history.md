@@ -4344,3 +4344,11 @@ measure can ask a query about a tag, written `{ "tag": "<name>" }` as a verb's a
 
 `line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
 air. No save, wire, scene or cooked format changes.
+
+## v247
+
+**A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
+(`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
+`GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
+public, and `GetPartView` gives a view of one level of some layers, which `LightBindings` kept for the point shadow cubes
+itself. No save, wire, scene or cooked format changes.

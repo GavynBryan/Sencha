@@ -109,7 +109,7 @@ struct LightWeights
 // surface's upper side, where the lights are.
 vec3 AddLights(vec3 colour, LightWeights weights, vec3 up, vec3 rippled, vec3 toEye)
 {
-    float exponent = exp2(mix(11.0, 1.0, clamp(pushData.RoughnessFactor, 0.0, 1.0)));
+    float exponent = SpecularExponent(clamp(pushData.RoughnessFactor, 0.0, 1.0));
     // Past this a highlight has under 2^-24 of its brightest.
     float highlightCutoffCosine = exp2(-24.0 / exponent);
     // The mirrored ray is at most twice as far from the light as the normal is from halfway to it.
