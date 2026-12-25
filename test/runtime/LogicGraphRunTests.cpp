@@ -1,6 +1,8 @@
 #include "AllocationCounter.h"
 #include "RunningLogicGraphs.h"
 
+#include <logic/CounterVocabulary.h>
+
 // What a logic graph does as the ticks go by.
 
 namespace
@@ -215,7 +217,8 @@ TEST(LogicGraphRun, StartsEachOfAListTogetherOrInTurn)
     {
         RunningLogicGraphs world;
         const std::array doors{ world.Entities.CreateEntity(), world.Entities.CreateEntity(), world.Entities.CreateEntity() };
-        (void)world.Place(OneState(std::vformat(each, std::make_format_args(inTurn, Open("all", 9)))),
+        const std::string last = Open("all", 9);
+        (void)world.Place(OneState(std::vformat(each, std::make_format_args(inTurn, last))),
                           { SlotGiven("doors", { doors[0], doors[1], doors[2] }) });
         world.Tick();
         EXPECT_EQ(world.Doors.Opened.size(), inTurn ? 1u : 3u);
