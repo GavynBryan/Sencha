@@ -21,7 +21,7 @@ void PublishContent(Engine& engine, NetSession& session, const FixedSimulationLo
                                   double tickSeconds, Logger& log);
 
 // Once a frame, after everything that arrived was applied and also when nothing did. Does nothing on the authority.
-void FollowContent(Engine& engine);
+void FollowContent(Engine& engine, Logger& log);
 
 // Everything told in a session that is over, and what was held here for it.
-void ForgetToldContent(Engine& engine);
+void ForgetToldContent(Engine& engine, Logger& log);

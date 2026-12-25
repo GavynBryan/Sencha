@@ -58,7 +58,7 @@ TEST(NetHeldVerbs, AHoldOfTheAuthorityIsHeldEverywhereUntilItIsLetGo)
     (void)machines.Host.Dispatcher.ReleaseLease(machines.Host.Verbs.Find("test.loop"), graph);
     machines.Share();
     EXPECT_TRUE(machines.ShownHere().empty());
-    EXPECT_EQ(machines.Presenter.Count(), 0u);
+    EXPECT_EQ(machines.Presenter.ShownNow(), 0u);
 }
 
 TEST(NetHeldVerbs, AMachineThatShowsNothingItselfStillHoldsForTheRest)
@@ -112,6 +112,49 @@ TEST(NetHeldVerbs, OneOnAnEntityThatIsNotHereIsShownOnceItIsAndAgainOnceItComesB
     machines.Show();
     ASSERT_EQ(machines.Client.Looped.size(), 1u);
     EXPECT_EQ(machines.Client.Looped.front().Is.Target, again);
+}
+
+TEST(NetHeldVerbs, WhatThisBuildCannotTakeIsRefusedOnceUntilItIsToldOtherwise)
+{
+    HoldingMachines machines;
+    const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    machines.Client.Tokens.clear();
+    (void)machines.Host.Loop("rain", graph);
+    machines.Share();
+    EXPECT_EQ(machines.Presenter.RefusedNow(), 1u);
+    machines.Client.Present();
+    machines.Show();
+    EXPECT_TRUE(machines.ShownHere().empty()) << "it is not asked for every frame";
+    EXPECT_EQ(machines.Presenter.ShownNow(), 0u);
+
+    machines.Exchange(10);
+    (void)machines.Host.Loop("storm", graph);
+    machines.Share();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "storm" }));
+    EXPECT_EQ(machines.Presenter.RefusedNow(), 0u);
+}
+
+TEST(NetHeldVerbs, AVerbThisBuildDoesNotDeclareIsRefusedAndOneOnAnEntityToComeIsNot)
+{
+    HoldingMachines machines;
+    VerbRegistrationScope later(machines.Host.Verbs, "later");
+    VerbDefinition glow = Verb("later.glow", AuthoredScope::Cosmetic, VerbKind::Lease);
+    glow.HeldOn = 1;
+    (void)later.Declare(std::move(glow));
+    ASSERT_TRUE(later.Commit());
+    machines.Host.Tokens.push_back(machines.Host.Dispatcher.Bind(machines.Host.Verbs.Find("later.glow"), machines.Host));
+    const EntityId holder = machines.Host.WorldState.CreateEntity();
+    EXPECT_TRUE(machines.Host.Dispatcher
+                    .AcquireLease(machines.Host.BindingOf("glow", {}, "later.glow"), {}, { .Entity = holder, .Key = 1 },
+                                  { .Tick = 1, .RelayToPeers = true })
+                    .Accepted());
+    (void)machines.Host.Loop("hum", { .Entity = holder, .Key = 2 }, AuthoredValue::Entity(machines.Host.Placed(77)));
+    machines.Share();
+    EXPECT_EQ(machines.Presenter.RefusedNow(), 1u) << "the one it does not declare";
+    (void)machines.Client.Placed(77);
+    machines.Show();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "hum" }));
+    EXPECT_EQ(machines.Presenter.RefusedNow(), 1u);
 }
 
 TEST(NetHeldVerbs, WhatIsHeldEndsWithTheSession)

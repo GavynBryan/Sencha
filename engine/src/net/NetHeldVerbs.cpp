@@ -2,6 +2,7 @@
 
 #include <authored/HeldLeases.h>
 #include <authored/VerbDispatcher.h>
+#include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <net/NetCosmeticVerb.h>
 
@@ -35,9 +36,23 @@ void NetHeldVerbPresenter::TakeAsTold(const NetFactStore::Fact& fact, VerbDispat
 {
     NetCosmeticVerb verb;
     CompiledVerbBinding binding;
-    if (NetDecodeCosmeticVerb(fact.Bytes, names, verb) == NetDecodeResult::Ok
+    const NetDecodeResult read = NetDecodeCosmeticVerb(fact.Bytes, names, verb);
+    if (read == NetDecodeResult::Unknown)
+        return;
+    if (read == NetDecodeResult::Ok
         && NetBindCosmeticVerb(verb, VerbKind::Lease, verbs.Registry(), binding) == VerbAdmission::Accepted)
         Holds.Take(name, binding, {}, { .Producer = name.Of, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
+    else
+        Holds.Refuse(verbs, name);
+}
+
+void NetHeldVerbPresenter::ReportRefused(Logger& log)
+{
+    const RepeatedFailureLog::Report report = Refusing.EndPeriod(RefusedNow());
+    if (report.Started)
+        log.Warn("net: the authority holds something this machine cannot show; net_status counts them");
+    if (report.Ended)
+        log.Info("net: the authority holds nothing any more that this machine cannot show");
 }
 
 void NetHeldVerbPresenter::Present(World& world, VerbDispatcher& verbs, const NetWireNames& names,
@@ -60,6 +75,6 @@ void NetHeldVerbPresenter::Present(World& world, VerbDispatcher& verbs, const Ne
     }
     LastTold = newest;
     Holds.EndPass(verbs, { .Producer = Holder, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
-    if (Holds.Count() == 0)
+    if (told.empty())
         world.DestroyEntity(Holder);
 }

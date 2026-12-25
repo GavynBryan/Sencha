@@ -84,8 +84,12 @@ private:
         std::vector<std::size_t> after;
         for (const std::size_t box : column)
             for (const std::size_t next : Next[box])
-                if (!std::exchange(Placed[next], true))
-                    after.push_back(next);
+            {
+                if (Placed[next])
+                    continue;
+                Placed[next] = true;
+                after.push_back(next);
+            }
         return after;
     }
 
