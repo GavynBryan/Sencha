@@ -4561,7 +4561,7 @@ The mesh pass draws a view with `RenderLightSet::NeedsReflectionPipelines` by pi
 `MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
 format changes.
 
-## v261
+## v263
 
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
 strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
