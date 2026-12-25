@@ -1185,10 +1185,8 @@ TEST_F(ResponsesFixture, ACounterGatesAResponseThroughItsBounds)
     {
         VerbRegistrationScope verbs(*Verbs, "counters");
         AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "counters");
-        AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "counters");
         DeclareAuthoredApi<CounterOperations>(&verbs, &queries);
-        DeclareAuthoredEvent<CounterChanged>(events);
-        ASSERT_TRUE(CommitTogether(verbs, queries, events));
+        ASSERT_TRUE(CommitTogether(verbs, queries));
     }
     CounterOperations counters(WorldState, Logging.GetLogger<CounterOperations>(), nullptr);
     AuthoredApiBindings counter = BindAuthoredApi(nullptr, Queries.get(), counters);
@@ -1214,10 +1212,8 @@ TEST_F(ResponsesFixture, ABoundsBlockWithOnlyAMaximumAdmitsZero)
     {
         VerbRegistrationScope verbs(*Verbs, "counters");
         AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "counters");
-        AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "counters");
         DeclareAuthoredApi<CounterOperations>(&verbs, &queries);
-        DeclareAuthoredEvent<CounterChanged>(events);
-        ASSERT_TRUE(CommitTogether(verbs, queries, events));
+        ASSERT_TRUE(CommitTogether(verbs, queries));
     }
     CounterOperations counters(WorldState, Logging.GetLogger<CounterOperations>(), nullptr);
     AuthoredApiBindings counter = BindAuthoredApi(nullptr, Queries.get(), counters);
