@@ -1,9 +1,8 @@
 #pragma once
 
-#include <core/config/AudioConfig.h>
-#include <ecs/ComponentTypeId.h>
+#include "project/ModuleSerializers.h"
 
-#include <vector>
+#include <core/config/AudioConfig.h>
 
 class Game;
 
@@ -25,5 +24,5 @@ public:
     ModuleComponents& operator=(const ModuleComponents&) = delete;
 
 private:
-    std::vector<ComponentTypeId> Added;
+    LentComponentSerializers Serializers;
 };
