@@ -162,6 +162,9 @@ what it held is let go.
 
 ## One tick
 
+Graphs run one after another on the simulation thread, since a verb changes the world
+as it is called. For each:
+
 1. Slots are filled again if they changed. A graph that has not started enters its
    first state.
 2. Each running part tests its exits in the order they are listed, and takes the
@@ -218,7 +221,7 @@ graph.waiting [entity]    the state it is in, how each exit's conditions stand, 
 graph.history [entity]    states entered and left, steps that ran, what a verb answered, what a flow was stopped by
 ```
 
-The history names the condition that settled it when an `if` or an option of a `choose` does not go ahead, and
+The history says which condition of the list settled it when an `if` or an option of a `choose` does not go ahead, and
 when an event came but was turned away. A condition that is asked again every tick, on an exit or in a
 `wait_until`, is in `graph.waiting` instead. There, one that asks about an event yet to come is *not known*.
 

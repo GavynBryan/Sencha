@@ -81,10 +81,9 @@ private:
         std::string text;
         for (std::size_t i = 0; i < conditions.size(); ++i)
         {
-            const CompiledAuthoredCondition& condition = Run.Graph->Table.Conditions[conditions[i]];
             const ConditionAnswer answer =
                 Scratch.Evaluator.Answer(Run.Graph->Table.Conditions, conditions[i], LogicReadContext(Host, memory));
-            text += std::format(" {}: {};", LogicConditionName(condition, i), ConditionAnswerText(answer));
+            text += std::format(" {}: {};", LogicConditionName(i), ConditionAnswerText(answer));
         }
         return text;
     }

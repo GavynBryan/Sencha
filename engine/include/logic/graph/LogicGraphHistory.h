@@ -71,9 +71,8 @@ struct LogicGraphRecord
     bool Failed = false;
     VerbAnswer Answer{};
     VerbId Verb{};
-    // In the graph's table, and its place in the list it was asked in.
+    // Its place in the list it was asked in.
     std::uint16_t Condition = 0;
-    std::uint16_t ConditionPlace = 0;
     ConditionAnswer Said = ConditionAnswer::Yes;
     LogicFlowStopped Stopped = LogicFlowStopped::StateLeft;
 };
@@ -81,8 +80,8 @@ struct LogicGraphRecord
 inline constexpr std::size_t kLogicGraphHistory = 4096;
 using LogicGraphHistory = BoundedRing<LogicGraphRecord>;
 
-// What a line calls a condition: its name, or its place in its list.
-[[nodiscard]] std::string LogicConditionName(const CompiledAuthoredCondition& condition, std::size_t place);
+// What a line calls the condition at `place` in its list.
+[[nodiscard]] std::string LogicConditionName(std::size_t place);
 [[nodiscard]] std::string_view ConditionAnswerText(ConditionAnswer answer);
 
 // One line: where in the graph it was, what it did, and why.

@@ -42,9 +42,7 @@ const CompiledLogicState& StateIn(const LogicGraphRecord& record)
 
 std::string SettledText(const LogicGraphRecord& record)
 {
-    return std::format("{} answered {}",
-                       LogicConditionName(record.Graph->Table.Conditions[record.Condition], record.ConditionPlace),
-                       ConditionAnswerText(record.Said));
+    return std::format("{} answered {}", LogicConditionName(record.Condition), ConditionAnswerText(record.Said));
 }
 
 std::string ConditionText(const LogicGraphRecord& record)
@@ -116,9 +114,9 @@ std::string DescribeStepRecord(const LogicGraphRecord& record, const VerbRegistr
 }
 } // namespace
 
-std::string LogicConditionName(const CompiledAuthoredCondition& condition, std::size_t place)
+std::string LogicConditionName(std::size_t place)
 {
-    return condition.Key.empty() ? std::format("condition {}", place + 1) : condition.Key;
+    return std::format("condition {}", place + 1);
 }
 
 std::string_view ConditionAnswerText(ConditionAnswer answer)

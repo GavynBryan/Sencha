@@ -44,8 +44,8 @@ ConditionAnswer LogicStepRun::Ask(std::span<const std::uint16_t> conditions, std
 {
     const ConditionsSettled settled = Evaluator.SettleAll(Table.Conditions, conditions, Read);
     if (settled.By && Settled != nullptr)
-        Settled->push_back({ .Step = At, .Exit = exit, .Condition = conditions[*settled.By],
-                             .Place = static_cast<std::uint16_t>(*settled.By), .Answer = settled.Answer });
+        Settled->push_back({ .Step = At, .Exit = exit, .Condition = static_cast<std::uint16_t>(*settled.By),
+                             .Answer = settled.Answer });
     return settled.Answer;
 }
 
