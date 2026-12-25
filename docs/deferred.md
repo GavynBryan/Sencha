@@ -2337,21 +2337,34 @@ described in `docs/navigation/runtime.md`, "Agents".
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
 
-## Particle quads locked to an axis other than world up
+## Particle quads drawn along the surface struck
 
-- **What:** `upright` and `flat` facing lock to world up, so a splash ring cannot
-  lie on a wall or a ceiling, and a contact effect played facing a surface's
-  normal still lies flat on the ground.
-- **Where:** `QuadOf` in `engine/src/render/extract/ParticleExtraction.cpp`.
+- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
+  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
+  or a slope.
+- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
   The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only the choice of axis is
-  missing.
+  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
+  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
 - **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
   facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (world
-  up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
-  particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
-  turn in the high half of `EmissiveShape`, so the record does not grow.
+- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
+  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
+  its turn in the high half of `EmissiveShape`, so the record does not grow.
+
+## Which way an effect falls on another machine
+
+- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
+  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
+  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
+  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
+  so is every machine for a held or placed effect, a shot's trail among them.
+- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
+  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
+- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
+  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
+- **Trigger:** the first game with players on several machines and a link that carries gravity.
+- **Consumer:** that game.
 
 ## The aperture test for emitters far from every link
 
@@ -3121,13 +3134,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** the loose objects a character on a wall drops, throws or carries, and the particles it gives off, fall to
-  the World's floor, and a seat it leaves puts it out upright. Its shots fall its own way. What it carries is held
+- **What:** the loose objects a character on a wall drops, throws or carries fall to
+  the World's floor, and a seat it leaves puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
   upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
-  `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
+- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
   floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
