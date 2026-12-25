@@ -4382,3 +4382,27 @@ announced once per entity to reach many bindings is announced once, and those bi
 forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
 `LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
 save, wire or cooked format changes.
+
+## v249
+
+**A hold says how it stands, and ends with its holder in one place.** `SENCHA_LEASE_STANDING` replaces
+`SENCHA_LEASE_HOLDS`: a lease answers `LeaseStanding` (held, completed or failed) where it answered a bool, and
+`VerbDispatcher::StandingOf(world, lease, owner)` replaces `LeaseHolds`. The dispatcher keeps every hold it accepted
+(`HeldLeases`) and `ReleaseAbandoned` lets go of those whose holder has ended, at the start of each fixed tick. The sweeps
+providers had are gone: `AudioOperations::Sweep`, `ClaimBoard::Prune`, and `RetireHeldEffects`, which is now
+`DropExpiredEffects` and takes no World. `ClaimBoard`'s other calls take none either. A game that holds something
+without a verb lets go of it itself.
+
+**A scene can be made by a verb.** `scene.spawn_hold` and `scene.spawn` (`SceneSpawnOperations`, `HeldSceneSpawns`), bound by
+`EngineVocabularyBindings::BindSceneSpawns`, and the events `scene.spawned` and `scene.spawn_failed`. `GainedSpawnRequest`
+holds `New`, `AskedAtEntity` and `Replicated`, `GainedMemberSpawns` takes the event dispatcher, and `RequestGainedSpawn` asks
+for one. The console commands `scene.spawn` and `scene.despawn` are `spawn` and `despawn`.
+
+`joint.motor_hold` drives a joint over its own motor, so `JointOperations` and `BindJoints` take a `JointBinding` they may
+change. `sensor.occupants` counts what is in a sensor. A query may answer an `AuthoredQueryAnswer<T>`, which can say that
+the answer is not known yet. `NavAgentSystem::SetEvents` lets an agent announce `navigation.arrived` and
+`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. `IsReplicated` moved from
+`net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
+
+A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
+`failure`). Older saves load as they are, and an older build ignores the keys. No wire or cooked format changes.
