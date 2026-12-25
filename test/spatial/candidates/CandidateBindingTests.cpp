@@ -363,6 +363,29 @@ TEST(CandidateSlotQuery, ARequiredSlotWithNoAnswerIsMissingContext)
               CandidateRunStatus::ContextMissing);
 }
 
+TEST(CandidateSlotQuery, ASlotsQueryIsGivenTheTagItsArgumentNames)
+{
+    CandidateHarness harness;
+    const GameplayTagId wanted = *harness.Tags.RegisterTag("spot.wanted");
+    AuthoredQueryRegistry registry;
+    AuthoredQueryRegistrationScope scope(registry, "test");
+    AuthoredQueryDefinition spots;
+    spots.Name = "test.spots";
+    spots.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "agent", "Agent"));
+    spots.Arguments.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "tag", "Tag"));
+    AuthoredValueTraits<Vec3d>::Describe(spots.Result);
+    ASSERT_TRUE(scope.Declare(std::move(spots)));
+    ASSERT_TRUE(scope.Commit());
+    const CandidateEvaluation evaluation = harness.Compile(R"({
+        "slots": [{ "name": "spots", "query": "test.spots", "arguments": { "tag": { "tag": "spot.wanted" } } }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "spots" } }],
+        "selection": { "mode": "all_qualified" } })", &registry);
+    ASSERT_EQ(evaluation.SlotQueries().size(), 1u);
+    GameplayTagId given;
+    ASSERT_TRUE(evaluation.SlotQueries()[0].Call.Arguments.TryGetTag(1, given));
+    EXPECT_EQ(given, wanted);
+}
+
 TEST(CandidateSlotQuery, AQueryThatDoesNotAnswerWithPlacesDoesNotBind)
 {
     CandidateHarness harness;

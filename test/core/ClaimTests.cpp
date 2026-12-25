@@ -45,6 +45,27 @@ namespace
     };
 }
 
+TEST(Claims, AHolderMovesToAnotherClaimOrKeepsWhatItHas)
+{
+    ClaimWorld world;
+    const GameplayTagId bait = *world.Tags->RegisterTag("role.bait");
+    ClaimBoard board;
+    const LeaseOwner mover{ world.Member(), 1 };
+    const LeaseOwner other{ world.Member(), 1 };
+    ASSERT_TRUE(board.Take(world.Squad, world.Flank, mover, 1));
+    ASSERT_TRUE(board.Take(world.Squad, bait, other, 1));
+
+    EXPECT_FALSE(board.CanTake(world.Squad, bait, mover, 1));
+    EXPECT_FALSE(board.MoveTo(world.Squad, bait, mover, 1));
+    EXPECT_TRUE(board.Holds(world.Squad, world.Flank, mover.Entity)) << "it gave up its place for none";
+
+    EXPECT_TRUE(board.CanTake(world.Squad, bait, mover, 2));
+    EXPECT_TRUE(board.MoveTo(world.Squad, bait, mover, 2));
+    EXPECT_TRUE(board.Holds(world.Squad, bait, mover.Entity));
+    EXPECT_FALSE(board.Holds(world.Squad, world.Flank, mover.Entity));
+    EXPECT_TRUE(board.MoveTo(world.Squad, bait, mover, 0)) << "a holder keeps its place";
+}
+
 TEST(Claims, AClaimAdmitsAsManyHoldersAsItHasPlaces)
 {
     ClaimWorld world;

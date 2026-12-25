@@ -48,10 +48,11 @@ namespace
 }
 
 std::optional<CandidateEvaluation::SlotQuery> BindSlotQuery(const CandidateSlotDesc& slot, std::uint8_t index,
-                                                            const AuthoredQueryRegistry* queries,
+                                                            const CandidateBindEnvironment& environment,
                                                             std::vector<std::string>& errors)
 {
     const std::string subject = std::format("slot '{}'", slot.Name);
+    const AuthoredQueryRegistry* queries = environment.Queries;
     if (queries == nullptr)
     {
         errors.push_back(std::format("{}: no authored query catalog to resolve '{}' against", subject, slot.Query));
@@ -65,7 +66,8 @@ std::optional<CandidateEvaluation::SlotQuery> BindSlotQuery(const CandidateSlotD
             argument && slot.Constants.Find(*argument) == nullptr)
             asker.push_back(*argument);
     bound.AskerSlots.resize(asker.size());
-    if (!CompileAuthoredQueryCall(*queries, slot.Query, slot.Constants, asker, bound.AskerSlots, subject, bound.Call, errors))
+    if (!CompileAuthoredQueryCall(*queries, environment.Tags, slot.Query, slot.Constants, asker, bound.AskerSlots, subject,
+                                  bound.Call, errors))
         return std::nullopt;
     if (!AnswersWithPlaces(queries->Get(bound.Call.Query.Slot)->Result))
     {
