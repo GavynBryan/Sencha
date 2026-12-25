@@ -112,10 +112,8 @@ struct GainedZoneMember
 [[nodiscard]] std::vector<std::byte> EncodeGainedList(std::span<const GainedZoneMember> members);
 [[nodiscard]] std::optional<std::vector<GainedZoneMember>> DecodeGainedList(std::span<const std::byte> payload);
 
-// Each form's payload is the member's persistent id, then JSON text: its entity record for `whole`; its
-// source, root transform and patch against the source's root for `from_source`; for `moved`, an authored
-// entity another zone made, that zone, its parent's id, its place in its parent's frame, its record and
-// whether it replicated.
+// Each form's payload is the member's persistent id, then JSON text of the parts below; for `whole`, its
+// entity record.
 inline constexpr std::string_view kWholeGainedForm = "whole";
 inline constexpr std::string_view kSourceGainedForm = "from_source";
 inline constexpr std::string_view kMovedGainedForm = "moved";
@@ -129,11 +127,15 @@ inline constexpr std::string_view kMovedGainedForm = "moved";
 // A `from_source` member's parts.
 struct SourceGainedMember
 {
-    PersistentEntityId Id;
-    AssetId Source;
+    PersistentEntityId Id{};
+    AssetId Source{};
     Transform3f Root = Transform3f::Identity();
     // Against the source's root; an object.
-    JsonValue Patch;
+    JsonValue Patch{};
+    // Asked for and never made yet: `Root` is then where the source is placed. Whoever asked, if it has an id.
+    bool New = false;
+    PersistentEntityId AskedAtEntity{};
+    bool Replicated = false;
 };
 
 [[nodiscard]] GainedZoneMember EncodeSourceGainedMember(const SourceGainedMember& member);

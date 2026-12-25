@@ -158,9 +158,11 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     agent.Destination = east;
     world.AddComponent<DecisionAgent>(mover, agent);
     world.AddComponent<NavAgentRequest>(mover, NavAgentRequest{});
+    world.AddComponent<NavAgentProgress>(mover, NavAgentProgress{});
     NavDestination destination;
     destination.Point = east;
     const NavRequestId first = RequestNavigation(world, mover, destination);
+    ASSERT_TRUE(first.IsValid());
 
     const RelocationResult result = fx.Relocate(mover);
 
@@ -192,6 +194,20 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     const NavAgentRequest& order = fx.Read<NavAgentRequest>(mover);
     EXPECT_NE(order.Id, first) << "the order is given again";
     EXPECT_TRUE(Near(order.Point, east)) << "a point order names a place in the world, which did not move";
+}
+
+TEST(Relocation, AnOrderThatIsOverIsNotGivenAgain)
+{
+    RelocationWorld fx;
+    const EntityId walker = fx.Spawn(Vec3d::Zero());
+    NavAgentRequest order;
+    order.Kind = NavDestinationKind::Point;
+    order.Ended = true;
+    fx.Entities().AddComponent<NavAgentRequest>(walker, order);
+    fx.Entities().AddComponent<NavAgentProgress>(walker, NavAgentProgress{});
+    const NavRequestId given = fx.Read<NavAgentRequest>(walker).Id;
+    ASSERT_EQ(fx.Relocate(walker).Outcome, RelocationOutcome::Relocated);
+    EXPECT_EQ(fx.Read<NavAgentRequest>(walker).Id, given);
 }
 
 TEST(Relocation, TheTurnedYawFacesTheWayTheMappingTurnsTheBody)

@@ -539,19 +539,6 @@ do the work and delete the entry.
 - **Trigger:** a measured lost trigger tap (a semi-automatic weapon on a trigger
   that drops shots at the frame rates players run).
 
-## An animation hold whose holder is gone
-
-- **What:** an `anim.hold` lease whose owner's entity ends without releasing it is
-  reported as orphaned and stays held, the existing rule for any Held request a
-  producer forgot. Plan §11 asks lease providers to end such holds themselves (the
-  pull rule), as effects already do.
-- **Where:** `AnimRequestOperations::Hold` (`engine/src/anim/AnimRequestVerbs.cpp`)
-  and the orphan report in `NoteAnimRequestOutcomes`
-  (`engine/src/anim/AnimContentSystem.cpp`).
-- **Trigger:** an ability that holds animation on an entity other than the actor
-  running it. An actor's own holds die with it, so CTX Charge and every Stage 10
-  ability are covered; the first ability that poses another entity is not.
-
 ## Bodies that go on pushing a dilated character
 
 - **What:** the backend compares a body's velocity, which is in the world's time, with
@@ -759,23 +746,10 @@ do the work and delete the entry.
 From `docs/plans/navigation-agent.md` (section 11). The agents themselves are
 described in `docs/navigation/runtime.md`, "Agents".
 
-- **A traversal carried out by an ability or a lease.**
-  - *What:* an executor that starts an ability or acquires a lease for a
-    crossing and finishes when it does.
-  - *What's blocking it:* an `AbilityRequest` carries no position and is not
-    tied to the record it starts, and a lease that completes cannot say whether
-    it succeeded.
-  - *Where:* `navigation/NavTraversal.h`, `abilities/AbilityRequestQueue.h`,
-    `VerbDefinition::Completes`.
-  - *Trigger:* the first crossing that needs animation or an ability (a ladder,
-    a mantle, a door).
 - **Binding traversal kinds to executors from data.**
   - *What:* today a game module calls `RegisterNavTraversal`.
   - *Trigger:* the first content that binds a kind without module code, likely
     the roadmap's data-authored enemy.
-- **`navigation.arrived` / `navigation.failed` authored events.**
-  - *What:* push delivery of an order's end; the queries answer it by polling.
-  - *Trigger:* the first push consumer. Logic graphs are it: `docs/plans/kairo.md`, ticket 7.
 - **Facing the direction of travel.**
   - *What:* the follower writes no facing; `LookOrientation` with `AimFacing`
     owns rotation.
@@ -1071,19 +1045,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `FramePhase::ExtractRender` in `engine/src/app/EngineFramePhases.cpp`.
 - **Trigger:** a level with many dormant zones whose attachments show in a
   frame profile, or a measured placement pass over the 0.25 ms budget.
-
-## One holder-death rule for lease providers
-
-- **What:** each lease provider ends what a dead holder held its own way:
-  `AudioOperations::Sweep`, the movement and effect holds, and attachments
-  through `PlaceAttachments`. A shared holds table could own that rule once.
-- **Where:** `engine/src/audio/AudioVerbs.cpp`, `engine/src/movement/MovementVerbs.cpp`,
-  `engine/src/effects/`, `engine/src/attach/`.
-- **Trigger:** a fourth lease provider that needs to end holds when its holder
-  dies. Presentation contributions (mesh overrides, outlines, post effects) end
-  theirs through one rule, `PresentationContributions::SweepDeadHolders`, run by
-  `PresentationLifetimeSystem`; they are cosmetic and local, so they do not count
-  toward this trigger for the simulation's leases.
 
 ## A surface that shows its fluid's flow
 
@@ -2731,6 +2692,23 @@ described in `docs/navigation/runtime.md`, "Agents".
   must replicate after their zone reloads. Then `whole` gains a versioned
   wrapper (a format decision) or such entities are written `moved` without an
   origin, as kept children already are.
+
+## A spawned scene with several entities at its top
+
+- **What:** `scene.spawn_hold` accepts a scene with several entities at its
+  top, but only the authority sees it. A replicated entity names the scene it is
+  the single root of, and a client builds the whole scene for each one named, so
+  naming the scene on every root would build it once per root.
+- **Where:** `HeldSceneSpawns::FixedLogic`
+  (`engine/src/runtime/spawn/HeldSceneSpawns.cpp`), `NetSpawnPrefab`
+  (`engine/include/net/NetSpawnPrefab.h`), `NetPrefabSpawner`.
+- **Blocked by:** the replicated form. `NetSpawnPrefab` would have to say which
+  of the scene's entities this is and which spawn it belongs to, and a client
+  would have to join the roots of one spawn, which changes the wire format.
+- **Consumer:** Kairo graphs that hold a wave as one scene
+  (`docs/plans/kairo.md`, section 9).
+- **Trigger:** a networked level that holds such a scene, or the next change to
+  the replicated form of a spawn.
 
 ## Linked views in Kyusu viewports
 

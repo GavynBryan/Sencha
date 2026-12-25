@@ -19,11 +19,12 @@ tokens and an "in position" signal are three claims.
   group or a tag beneath it.
 - **Holders.** A holder is a `LeaseOwner`. Taking a place a holder already
   holds succeeds and takes nothing more. An ability that holds a claim through
-  `claims.hold` lets go when it ends, and a holder whose entity has gone holds
-  nothing: its place is free on the next take.
+  `claims.hold` lets go when it ends, and a holder whose entity ends lets go at
+  the next fixed tick.
 - **Native use.** A game system that decides for its entities takes and
   releases places on the `ClaimBoard` directly, with the same capacity rule
-  (`ClaimCapacity`, `CountGroupMembers`). `CollectGroupMembersWithin` finds the
+  (`ClaimCapacity`, `CountGroupMembers`), and gives them back when its entity
+  ends, as `DecisionAgent` does as it is removed. `CollectGroupMembersWithin` finds the
   members near a point in identity order, for a squad that weighs its neighbours.
   Code that asks many times while no group tag can change keeps a `GroupRoster`,
   which walks the World once per group until cleared (counting only members in

@@ -246,6 +246,15 @@ SceneSpawnId SceneSpawnService::RequestSpawn(AssetId scene, const Transform3f& r
     return RequestSpawn(path, root, partition, lifetime, std::move(overlay));
 }
 
+AssetId SceneSpawnService::SceneOf(const AssetRef& reference) const
+{
+    if (Assets == nullptr)
+        return {};
+    const AssetRecord* scene = Assets->Resolve(
+        Assets->ResolveRefPath(reference.Id, reference.Path, AssetType::Scene), AssetType::Scene);
+    return scene != nullptr ? scene->Id : AssetId{};
+}
+
 bool SceneSpawnService::RequestDespawn(SceneSpawnId id)
 {
     Request* request = FindRequest(id);

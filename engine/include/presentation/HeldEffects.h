@@ -1,7 +1,7 @@
 #pragma once
 
 #include <camera/CameraEffectTiming.h>
-#include <ecs/World.h>
+#include <ecs/LeaseOwner.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -32,19 +32,8 @@ void StartHeldEffect(std::vector<Effect>& effects, std::size_t capacity, Effect 
     *std::ranges::min_element(effects, {}, strength) = std::move(effect);
 }
 
-// Lets go of what a holder that has died was holding, as of the tick before `now`.
 template <typename Effect>
-void ReleaseEffectsOfDeadHolders(std::vector<Effect>& effects, const World& world, const CameraEffectClock& now)
+void DropExpiredEffects(std::vector<Effect>& effects, const CameraEffectClock& now)
 {
-    for (Effect& effect : effects)
-        if (effect.Timing.Holder.IsSet() && !world.IsAlive(effect.Timing.Holder.Entity))
-            effect.Timing.ReleaseAfter(now.Tick == 0 ? 0 : now.Tick - 1, now.TickSeconds);
-}
-
-// Lets go of what a holder that has died was holding, then drops what has run out.
-template <typename Effect>
-void RetireHeldEffects(std::vector<Effect>& effects, const World& world, const CameraEffectClock& now)
-{
-    ReleaseEffectsOfDeadHolders(effects, world, now);
     std::erase_if(effects, [&](const Effect& effect) { return effect.Timing.Expired(effect.Timing.Elapsed(now)); });
 }

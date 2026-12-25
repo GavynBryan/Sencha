@@ -18,8 +18,6 @@
 class FixedSimulationLoop;
 class World;
 
-// The provider. An attachment whose holder dies ends with it, by
-// PlaceAttachments, so nothing waits for another acquire or release.
 class AttachmentOperations
 {
 public:

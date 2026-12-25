@@ -15,7 +15,7 @@ class World;
 
 // First thing in a fixed tick: each actor's scale is set from the leases in force
 // on the tick, and its clock advances by it, so everything after reads the tick's
-// actor time. A lease whose holder's entity is gone ends here.
+// actor time. A disowned lease ends here.
 class ActorTimeSystem
 {
 public:

@@ -354,7 +354,7 @@
 31	engine/src/assets/static_mesh/MeshValidation.cpp	ValidateMeshGeometry
 22	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
-27	engine/src/attach/Attachment.cpp	PlaceAttachments
+25	engine/src/attach/Attachment.cpp	PlaceAttachments
 17	engine/src/attach/Attachment.cpp	UpdateMeshAttachment
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
@@ -389,7 +389,6 @@
 33	engine/src/effects/EffectDefinitionData.cpp	Compile
 17	engine/src/effects/EffectSystem.cpp	ApplyEffect
 27	engine/src/effects/EffectSystem.cpp	FoldActiveEffectsWhere
-17	engine/src/effects/EffectSystem.cpp	TickEffectsImpl
 22	engine/src/equipment/Equipment.cpp	Derive
 21	engine/src/equipment/Equipment.cpp	Equipment::Cycle
 29	engine/src/equipment/Equipment.cpp	Equipment::Equip
@@ -479,7 +478,6 @@
 16	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::RecordPoses
 16	engine/src/runtime/FrameDriver.cpp	FrameDriver::StepOnce
 16	engine/src/runtime/FrameDriver.cpp	ToString
-17	engine/src/runtime/spawn/GainedMemberSpawns.cpp	GainedMemberSpawns::Request
 16	engine/src/save/EngineSaveSections.cpp	DescribeSavedEntity
 22	engine/src/save/SavedGame.cpp	DecodeSavedGame
 18	engine/src/save/SavedGame.cpp	ReadLevels
@@ -516,7 +514,7 @@
 21	engine/src/zone/ZoneDemand.cpp	ResolveZoneAt
 17	engine/src/zone/ZoneHunting.cpp	ZoneHuntTravel::AdvanceLive
 21	engine/src/zone/ZoneHunting.cpp	ZoneHuntTravel::AdvanceRecord
-46	engine/src/zone/ZoneHunting.cpp	ZoneHuntTravel::Start
+45	engine/src/zone/ZoneHunting.cpp	ZoneHuntTravel::Start
 30	engine/src/zone/ZoneMembership.cpp	ZoneTraversalTable::Advance
 21	engine/src/zone/ZonePackageImporter.cpp	AuthoredStates
 69	engine/src/zone/ZonePackageImporter.cpp	ImportPackageIntoPartitionImpl

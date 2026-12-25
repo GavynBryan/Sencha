@@ -119,7 +119,7 @@ expect_rejected BadRuntimeNotSaved.h runtime_not_saved "is not SENCHA_SAVED, so 
 expect_rejected BadRuntimeAndUnsaved.h runtime_and_unsaved "is both SENCHA_RUNTIME and SENCHA_UNSAVED"
 expect_rejected BadRuntimeWithoutDefault.h runtime_without_default "has no member initializer"
 expect_rejected BadLeaseWithoutRelease.h lease_without_release "the lease has no SENCHA_LEASE_RELEASE"
-expect_rejected BadCompletesWithoutHolds.h completes_without_holds "completes but has no SENCHA_LEASE_HOLDS"
+expect_rejected BadCompletesWithoutHolds.h completes_without_holds "completes but has no SENCHA_LEASE_STANDING"
 expect_rejected BadHoldsWithoutCompletes.h holds_without_completes "names a lease that does not complete"
 expect_rejected BadLeaseResult.h lease_result "a lease answers no result"
 expect_rejected BadResultWithoutKey.h result_without_key "so it names its result with SENCHA_RESULT"

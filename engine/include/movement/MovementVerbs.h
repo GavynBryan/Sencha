@@ -46,8 +46,8 @@ public:
             bool rises = false);
     SENCHA_LEASE_RELEASE("movement.burst")
     VerbAdmission EndBurst(const VerbInvocation& invocation);
-    SENCHA_LEASE_HOLDS("movement.burst")
-    bool BurstHolds(const LeaseOwner& owner) const;
+    SENCHA_LEASE_STANDING("movement.burst")
+    LeaseStanding BurstStanding(const LeaseOwner& owner) const;
 
     SENCHA_LEASE("movement.tether")
     SENCHA_LABEL("Tether")
@@ -59,7 +59,7 @@ public:
         const VerbInvocation& invocation,
         SENCHA_TARGET("target", CharacterMovement) SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The character it holds.")
             EntityId target,
-        SENCHA_ARG("anchor") SENCHA_LABEL("Anchor") SENCHA_DESCRIPTION("An entity to follow; it ends the tether when it goes.")
+        SENCHA_ARG("anchor") SENCHA_LABEL("Anchor") SENCHA_DESCRIPTION("An entity to follow. The tether has failed once it is gone.")
             std::optional<EntityId> anchor = std::nullopt,
         SENCHA_ARG("point") SENCHA_LABEL("Point") SENCHA_DESCRIPTION("Where the anchor is, when no entity is.")
             std::optional<Vec3d> point = std::nullopt,
@@ -73,8 +73,8 @@ public:
                 std::optional<Vec3d> until = std::nullopt);
     SENCHA_LEASE_RELEASE("movement.tether")
     VerbAdmission EndTether(const VerbInvocation& invocation);
-    SENCHA_LEASE_HOLDS("movement.tether")
-    bool TetherHolds(const LeaseOwner& owner) const;
+    SENCHA_LEASE_STANDING("movement.tether")
+    LeaseStanding TetherStanding(const LeaseOwner& owner) const;
 
     SENCHA_LEASE("movement.mode")
     SENCHA_LABEL("Locomotion mode")
@@ -129,9 +129,9 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    // Whether `owner` still holds a slot of `T`, looked for on its own entity first.
+    // What `owner` holds a slot of, looked for on its own entity first.
     template <typename T>
-    [[nodiscard]] bool Holds(std::optional<Query<Read<T>>>& everyone, const LeaseOwner& owner) const;
+    [[nodiscard]] const T* HeldSlot(std::optional<Query<Read<T>>>& everyone, const LeaseOwner& owner) const;
     VerbAdmission Velocity(EntityId target, Vec3d direction, float speed, float rise, Vec3d& velocity, Vec3d& up) const;
 
     World* Entities;

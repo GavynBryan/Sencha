@@ -46,6 +46,7 @@ public:
         return Bodies;
     }
     [[nodiscard]] BodiesAtApertures& GetBodiesAtApertures() { return AtApertures; }
+    [[nodiscard]] JointBinding& GetJoints() { return Joints; }
     [[nodiscard]] const JointBinding& GetJoints() const { return Joints; }
     [[nodiscard]] const VehicleBinding& GetVehicles() const { return Vehicles; }
     // Must outlive this.

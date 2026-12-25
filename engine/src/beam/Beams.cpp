@@ -186,7 +186,6 @@ void BeamState::PlaceEnd(World& world, const Shown& shown, double presentationAl
 
 void BeamState::Update(World& world, const CameraEffectClock& now, double presentationAlpha)
 {
-    ReleaseEffectsOfDeadHolders(Beams, world, now);
     std::erase_if(Beams, [&](Shown& shown) {
         if (Place(world, shown, now, presentationAlpha))
             return false;

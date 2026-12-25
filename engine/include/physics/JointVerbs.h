@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
+#include <authored/VerbInvocation.h>
 #include <authored/VerbResult.h>
 #include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
@@ -34,7 +35,7 @@ struct EnumSchema<JointMotorRefusal>
 class JointOperations
 {
 public:
-    JointOperations(World& entities, const JointBinding& joints)
+    JointOperations(World& entities, JointBinding& joints)
         : Entities(&entities)
         , Joints(&joints)
     {
@@ -56,6 +57,26 @@ public:
             SENCHA_DESCRIPTION("The most it pushes with, in newton metres or newtons; zero is as hard as it needs to. Left out, it stays.")
                 SENCHA_MIN(0) std::optional<float> strength = std::nullopt);
 
+    SENCHA_LEASE("joint.motor_hold")
+    SENCHA_LABEL("Hold joint motor")
+    SENCHA_CATEGORY("Physics")
+    SENCHA_REFUSES("no_motor,out_of_range")
+    SENCHA_DESCRIPTION("Drives a hinge or a slider while held, over its own motor, which takes over again when it is "
+                       "let go. The latest to hold a joint drives it.")
+    VerbRefusal<JointMotorRefusal> HoldMotor(
+        const VerbInvocation& invocation,
+        SENCHA_TARGET("joint", PhysicsJoint) SENCHA_LABEL("Joint") SENCHA_DESCRIPTION("The joint entity, not what it holds.")
+            EntityId joint,
+        SENCHA_ARG("mode") SENCHA_LABEL("Motor") JointMotorMode mode,
+        SENCHA_ARG("target") SENCHA_LABEL("Target")
+            SENCHA_DESCRIPTION("Degrees on a hinge and metres on a slider, a second when it is driven at a speed.")
+                float target = 0.0f,
+        SENCHA_ARG("strength") SENCHA_LABEL("Strength")
+            SENCHA_DESCRIPTION("The most it pushes with, in newton metres or newtons; zero is as hard as it needs to. Left out, it is the joint's own.")
+                SENCHA_MIN(0) std::optional<float> strength = std::nullopt);
+    SENCHA_LEASE_RELEASE("joint.motor_hold")
+    VerbAdmission LetMotorGo(const VerbInvocation& invocation);
+
     SENCHA_QUERY("joint.position")
     SENCHA_LABEL("Joint position")
     SENCHA_CATEGORY("Physics")
@@ -66,8 +87,10 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
+    [[nodiscard]] const PhysicsJoint* JointOn(EntityId entity) const;
+
     World* Entities;
-    const JointBinding* Joints;
+    JointBinding* Joints;
 };
 
 #if !defined(SENCHA_CODEGEN)

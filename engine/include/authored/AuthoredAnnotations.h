@@ -13,7 +13,7 @@
 #define SENCHA_QUERY(identity)       SENCHA_ANNOTATE("sencha.query=" identity)
 #define SENCHA_LEASE(identity)       SENCHA_ANNOTATE("sencha.lease=" identity)
 #define SENCHA_LEASE_RELEASE(identity) SENCHA_ANNOTATE("sencha.lease_release=" identity)
-#define SENCHA_LEASE_HOLDS(identity) SENCHA_ANNOTATE("sencha.lease_holds=" identity)
+#define SENCHA_LEASE_STANDING(identity) SENCHA_ANNOTATE("sencha.lease_standing=" identity)
 #define SENCHA_DESCRIPTION(text)     SENCHA_ANNOTATE("sencha.description=" text)
 #define SENCHA_CATEGORY(text)        SENCHA_ANNOTATE("sencha.category=" text)
 #define SENCHA_COSMETIC              SENCHA_ANNOTATE("sencha.cosmetic")

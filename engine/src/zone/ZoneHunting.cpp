@@ -134,9 +134,8 @@ namespace
     // A hunter made again from a record its form could not mark replicated (a kept one written whole).
     void KeepReplicated(World& world, EntityId hunter, const HuntingZoneEntry& hunt)
     {
-        if (hunt.Replicated && world.IsAlive(hunter) && world.IsRegistered<NetReplicated>()
-            && !world.HasComponent<NetReplicated>(hunter))
-            world.AddComponent<NetReplicated>(hunter);
+        if (hunt.Replicated)
+            MarkReplicated(world, hunter);
     }
 
     EntityId Resolve(const World& world, PersistentEntityId id)
@@ -354,8 +353,7 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                                                 .Profile = traits.Profile,
                                                 .Quarry = quarry,
                                                 .Position = stands != nullptr ? stands->Value.Position : Vec3d::Zero(),
-                                                .Replicated = world.IsRegistered<NetReplicated>()
-                                                    && world.HasComponent<NetReplicated>(hunter.Entity) },
+                                                .Replicated = IsReplicated(world, hunter.Entity) },
                               forgotten);
             ++Total.Started;
         }

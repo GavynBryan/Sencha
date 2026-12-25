@@ -33,7 +33,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     // Tags and rates with no place in them.
     "sencha.crosses_zones",
     "sencha.zone_hunt",
-    "sencha.fluid_solid",
     // Offsets and extents in the entity's own frame.
     "sencha.presentation_offset",
     "sencha.inherits_presentation_offset",
@@ -49,7 +48,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.attachment",
     "sencha.attachment_set",
     "sencha.navigation.link",
-    // Where a fluid's surface is solid, at corners of the tile's own grid.
     "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
@@ -94,6 +92,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.physics.collider",
     "sencha.sensor_filter",
     "sencha.fluid_volume",
+    "sencha.fluid_solid",
     "sencha.physics.character_controller",
     "sencha.physics.vehicle",
     "sencha.physics.vehicle_controls",

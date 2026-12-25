@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredEventRegistry.h>
+#include <authored/AuthoredQueryAnswer.h>
 #include <authored/AuthoredQueryRegistry.h>
 #include <authored/AuthoredQueryStatus.h>
 #include <authored/AuthoredValueTraits.h>
@@ -95,8 +96,8 @@ template<typename C>
     return std::string(ComponentTypeKey<C>::Name);
 }
 
-// A query returning std::optional<T> declares a T result; an empty optional
-// answers Unavailable.
+// A query returning std::optional<T> or AuthoredQueryAnswer<T> declares a T result;
+// an empty optional answers Unavailable.
 template<typename R>
 struct AuthoredQueryValue
 {
@@ -105,6 +106,12 @@ struct AuthoredQueryValue
 
 template<typename T>
 struct AuthoredQueryValue<std::optional<T>>
+{
+    using Type = T;
+};
+
+template<typename T>
+struct AuthoredQueryValue<AuthoredQueryAnswer<T>>
 {
     using Type = T;
 };
@@ -135,6 +142,14 @@ template<typename R>
         result = AuthoredValueTraits<R>::Encode(answer);
     }
     return AuthoredQueryStatus::Value;
+}
+
+template<typename T>
+[[nodiscard]] AuthoredQueryStatus AnswerAuthoredQuery(const AuthoredQueryAnswer<T>& answer, AuthoredValue& result)
+{
+    if (answer.Value().has_value())
+        result = AuthoredValueTraits<T>::Encode(*answer.Value());
+    return answer.Status();
 }
 
 // The absent value past the end, which then fails to decode.

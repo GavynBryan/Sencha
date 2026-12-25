@@ -4394,14 +4394,55 @@ peer. Nothing already saved or cooked changes.
 
 ## v250
 
-**Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a strike's
-effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and scales the
-region struck; `ApplyStrikeEffect` and `TakesStrikeEffects` are the one rule for what a strike's effect reaches.
-`FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches. `ProjectileSystem::HitScale`
-and `ProjectileSystem::NextSeed` are gone: every launch and trace draws from `NextShotSeed` (`strike/ShotSeeds.h`), a
-World resource, and `ProjectileOperations` takes the World it seeds in. The verbs `strike.trace` and `strike.area`
-(`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and announce through the `AuthoredEventDispatcher` their
-`Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
+**`selection.table` is not an asset any more.** A profile chooses among states or one list of tactics: `DecisionProfile`
+loses `Table`, `Options`, `PlanFor` and `AddOption`, `DecisionOptionPlan` is gone, and `Name` is required. A file that
+names a `table` is refused when it loads. `SelectionTableData.h`, `SelectionTableBinding`, `CompileSelectionTableDesc` and
+`MakeSelectionTableSchema` go with it.
+
+A `SelectionGroup` alone says how its options are chosen among: `SelectionTableDesc` and `SelectionTable` lose the mode, the
+switch margin, the band width and the interrupt, and `WholeTable` is gone. `SelectionRun` takes no `World`. A state may
+`choose` `near_best`, with a `band_width`, as a table could with `pick_from_band`. Only `best` takes a `switch_margin`.
+
+An edit of a tactic's file that changes its ability or claim stops an agent running it at its next decision. It went on
+with the old one until it next chose another. No save, wire, scene or cooked format changes.
+
+## v251
+
+**A hold says how it stands, and ends with its holder in one place.** `SENCHA_LEASE_STANDING` replaces
+`SENCHA_LEASE_HOLDS`: a lease answers `LeaseStanding` (held, completed or failed) where it answered a bool, and
+`VerbDispatcher::StandingOf(world, lease, owner)` replaces `LeaseHolds`. The dispatcher keeps every hold it accepted
+(`HeldLeases`) and `ReleaseAbandoned` lets go of those whose holder has ended, at the start of each fixed tick. The sweeps
+providers had are gone: `AudioOperations::Sweep`, `ClaimBoard::Prune`, and `RetireHeldEffects`, which is now
+`DropExpiredEffects` and takes no World. `ClaimBoard`'s other calls take none either. A game that holds something
+without a verb lets go of it itself.
+
+**A scene can be made by a verb.** `scene.spawn_hold` and `scene.spawn` (`SceneSpawnOperations`, `HeldSceneSpawns`), bound by
+`EngineVocabularyBindings::BindSceneSpawns`, and the events `scene.spawned` and `scene.spawn_failed`. `GainedSpawnRequest`
+holds `New`, `AskedAtEntity` and `Replicated`, `GainedMemberSpawns` takes the event dispatcher, and `RequestGainedSpawn` asks
+for one. The console commands `scene.spawn` and `scene.despawn` are `spawn` and `despawn`.
+
+`joint.motor_hold` drives a joint over its own motor, so `JointOperations` and `BindJoints` take a `JointBinding` they may
+change. `sensor.occupants` counts what is in a sensor. A query may answer an `AuthoredQueryAnswer<T>`, which can say that
+the answer is not known yet. `NavAgentSystem::SetEvents` lets an agent announce `navigation.arrived` and
+`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. A loaded order has no id until the follower takes
+it up, so `ComponentTraits<NavAgentRequest>` is gone, and `ReadLatestNavigation`, `IsTakenUp` and `NextOrderId` are new. `IsReplicated` moved from
+`net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
+
+A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
+`failure`). Older saves load as they are, but for a solid fluid tile saved at v249 or v250, which comes back solid but unnamed: other
+machines do not see it, and a later `fluid.solidify` does not count it. An older build ignores the keys. No wire or cooked
+format changes.
+
+## v252
+
+**Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
+strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and
+scales the region struck; `ApplyStrikeEffect` and `TakesStrikeEffects` are the one rule for what a strike's effect
+reaches. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches.
+`ProjectileSystem::HitScale` and `ProjectileSystem::NextSeed` are gone: every launch and trace draws from `NextShotSeed`
+(`strike/ShotSeeds.h`), a World resource, and `ProjectileOperations` takes the World it seeds in. The verbs
+`strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and announce through
+the `AuthoredEventDispatcher` their `Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
 
 `movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
 `MovementOperations::Impulse` takes `alongGround` last.
@@ -4414,12 +4455,12 @@ that named "Contact Line Span" names "Span", and a map cooked with one is cooked
 
 **A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
 contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `AbilityPresentationSystem` updates a held lease that
-declares it whenever the arguments it reads change. `AbilityPresentationState::Shown` keeps what it last gave.
+declares it whenever the arguments it reads change. `AbilityPresentationState::Shown` keeps what it last gave. An
+update records the hold again, so one moved onto another target is held on that one (`HeldOn`).
 
 **Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
 runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`
-(`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams.
-`ReleaseEffectsOfDeadHolders` (`presentation/HeldEffects.h`) is the first half of `RetireHeldEffects`, for a pool
-that ends its own.
+(`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams. A held beam whose
+holder ends is let go by `ReleaseAbandoned`, as every hold is.
 
 No save or wire format changes.
