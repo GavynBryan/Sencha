@@ -395,6 +395,17 @@ leaves no second reader behind.
 **5.1 Aiming** moves to the engine: turn rate, lead, error that settles.
 *Removes:* `AimWriter` from the game; its 25-branch function is split by what it does.
 
+*As built (5.1):*
+
+- It is a component on the enemy's prefab, `TargetAim`, and not part of the profile: it sits beside
+  the eyes and the senses it works with, and enemies sharing a profile may aim differently.
+- Two faults went with the move. The game's version worked its angles out along the World's up, wrong
+  for an enemy under turned gravity; and it took every projectile to fly straight.
+- One small addition: an enemy whose projectile falls aims high enough to hit. Projectiles could
+  fall already, and nothing could aim one.
+- Stopping an enemy deciding no longer stops it aiming. Loss Function's seizure grants the tag that
+  holds the look as well.
+
 **5.2 Group measures** move: how many of a group stand within a distance, what share have reached a
 place, the last time any of them saw the target. What a rally is, and when a pack is in position,
 stay rules of the game written over them.

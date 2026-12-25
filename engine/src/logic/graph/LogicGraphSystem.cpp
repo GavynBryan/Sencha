@@ -229,6 +229,7 @@ void LogicGraphSystem::MatchPlacements(const LogicGraphHost& host)
         if (!placed->Still)
         {
             StopRun(*placed, host);
+            KeepRecords();
             ByEntity.erase(placed->Run.Self);
         }
     std::erase_if(Graphs, [](const std::unique_ptr<Placed>& placed) { return !placed->Still; });
@@ -424,7 +425,7 @@ void LogicGraphSystem::StopAll(const LogicGraphHost& host)
 {
     for (const std::unique_ptr<Placed>& placed : Graphs)
         StopRun(*placed, host);
-    Scratch.Records.clear();
+    KeepRecords();
     ByEntity.clear();
     Elsewhere.clear();
     Progress.Running.clear();

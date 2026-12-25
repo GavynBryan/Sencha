@@ -71,6 +71,7 @@ bool CompileHeardEvent(const HeardEventDesc& desc, const std::string& where, std
                               "an entity", where, out.At);
     for (const AuthoredArgumentDesc& given : desc.With)
         ok = CompileFieldMatch(given, event->Payload, where, payload, values, out.When) && ok;
+    out.Fields = static_cast<std::uint16_t>(out.When.size());
     values.SetInputReadable(payload, true);
     const std::vector<std::uint16_t> conditions = values.EachCondition(desc.When, std::format("{} condition", where));
     out.When.insert(out.When.end(), conditions.begin(), conditions.end());

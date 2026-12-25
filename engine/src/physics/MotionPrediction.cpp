@@ -8,7 +8,7 @@
 Vec3d PredictMotion(const PhysicsQueries& physics, const Vec3d& from, const Vec3d& velocity, float seconds,
                     EntityId subject, const MotionPredictionShape& shape)
 {
-    const Vec3d planar(velocity.X, 0.0f, velocity.Z);
+    const Vec3d planar = velocity - shape.Up * velocity.Dot(shape.Up);
     const float speed = planar.Magnitude();
     if (speed < 0.1f || seconds <= 0.0f || shape.Steps <= 0)
         return from;
@@ -23,7 +23,7 @@ Vec3d PredictMotion(const PhysicsQueries& physics, const Vec3d& from, const Vec3
         if (wall.Hit)
             return at + direction * std::max(wall.Distance - shape.BodyRadius, 0.0f);
         const Vec3d next = at + direction * step;
-        if (!physics.Raycast(next, -Vec3d::Up(), shape.GroundBelow, filter).Hit)
+        if (!physics.Raycast(next, -shape.Up, shape.GroundBelow, filter).Hit)
             return at;
         at = next;
     }

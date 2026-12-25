@@ -7,7 +7,9 @@
 
 AuthoredReading LogicGraphMemory::Find(std::uint16_t input, AuthoredValue&) const
 {
-    const bool offered = Offered != nullptr && input == OfferedInput;
+    const bool offered = input == OfferedInput;
+    if (offered && Offered == nullptr)
+        return AuthoredReading::Without(AuthoredAbsence::NotKnown);
     const std::uint32_t at = offered ? 0 : Run.Graph->Table.PlaceOf(input, Place.Frame, Place.Instance);
     if (!offered && std::ranges::binary_search(Run.Untold, at))
         return AuthoredReading::Without(AuthoredAbsence::NotKnown);

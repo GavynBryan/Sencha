@@ -13,17 +13,6 @@
 
 namespace
 {
-std::string_view AnswerText(ConditionAnswer answer)
-{
-    switch (answer)
-    {
-    case ConditionAnswer::Yes: return "yes";
-    case ConditionAnswer::No: return "no";
-    case ConditionAnswer::NotKnown: return "not known";
-    }
-    return {};
-}
-
 class WaitingReport
 {
 public:
@@ -38,7 +27,7 @@ public:
     {
         const LogicPlace place{ .Frame = Run.PartOf(part).Frame, .Instance = part.Instance };
         if (exit.Heard.Event.IsValid())
-            return std::format("  leaves {} by '{}' on {}", Run.StateOf(part).Key, exit.Key, Event(exit.Heard));
+            return std::format("  leaves {} by '{}' on {}", Run.StateOf(part).Key, exit.Key, Event(exit.Heard, place));
         return std::format("  leaves {} by '{}' when{}", Run.StateOf(part).Key, exit.Key,
                            Conditions(exit.Heard.When, place));
     }
@@ -48,19 +37,21 @@ public:
         const CompiledLogicStep& step = Run.StepOf(flow.At);
         if (flow.Is == LogicFlow::Status::Leaving)
             return std::format("  {} goes to its state in the next tick", step.Key);
+        if (step.Kind->Part == LogicStepPart::RunGraph)
+            return std::format("  {} waits for the graph it runs to end", step.Key);
         if (flow.Is != LogicFlow::Status::Waiting)
             return std::format("  {} waits for {} it started", step.Key,
                                flow.Children == 1 ? "1 flow" : std::format("{} flows", flow.Children));
+        const LogicPlace place{ .Frame = step.Frame, .Instance = flow.Instance };
         const CompiledLogicWait& wait = LogicBodyOf<CompiledLogicWait>(step);
         if (wait.Time)
             return std::format("  {} waits {:.2f} s more", step.Key,
                                static_cast<double>(flow.Until - std::min(flow.Until, Run.Now)) * Host.TickSeconds);
         if (wait.Heard.Event.IsValid())
-            return std::format("  {} waits for {}", step.Key, Event(wait.Heard));
+            return std::format("  {} waits for {}", step.Key, Event(wait.Heard, place));
         if (wait.Hold != kNoLogicStep)
             return std::format("  {} waits for {} to complete", step.Key, Run.StepOf(wait.Hold).Key);
-        return std::format("  {} waits until{}", step.Key,
-                           Conditions(wait.Until, { .Frame = step.Frame, .Instance = flow.Instance }));
+        return std::format("  {} waits until{}", step.Key, Conditions(wait.Until, place));
     }
 
     std::string Hold(const LogicHold& hold) const
@@ -73,24 +64,28 @@ public:
     }
 
 private:
-    std::string Event(const CompiledHeardEvent& heard) const
+    std::string Event(const CompiledHeardEvent& heard, LogicPlace place)
     {
         const AuthoredEventDefinition* event = Host.Events.Registry().Get(heard.Event.Slot);
-        return std::format("'{}'{}", event != nullptr ? std::string_view(event->Name) : "an unknown event",
-                           heard.Anywhere ? " anywhere" : "");
+        const std::string name = std::format("'{}'{}", event != nullptr ? std::string_view(event->Name) : "an unknown event",
+                                             heard.Anywhere ? " anywhere" : "");
+        const std::span<const std::uint16_t> terms = TermsOf(heard);
+        return terms.empty() ? name : std::format("{} when{}", name, Conditions(terms, place, heard.Payload));
     }
 
-    std::string Conditions(std::span<const std::uint16_t> conditions, LogicPlace place)
+    // What is asked of `unheard`, an event yet to come, is not known.
+    std::string Conditions(std::span<const std::uint16_t> conditions, LogicPlace place,
+                           std::uint16_t unheard = kNoAuthoredInput)
     {
-        const LogicGraphMemory memory(Run, Host.Entities, place);
+        LogicGraphMemory memory(Run, Host.Entities, place);
+        memory.OfferUnheard(unheard);
         std::string text;
         for (std::size_t i = 0; i < conditions.size(); ++i)
         {
             const CompiledAuthoredCondition& condition = Run.Graph->Table.Conditions[conditions[i]];
             const ConditionAnswer answer =
                 Scratch.Evaluator.Answer(Run.Graph->Table.Conditions, conditions[i], LogicReadContext(Host, memory));
-            text += condition.Key.empty() ? std::format(" condition {}: {};", i + 1, AnswerText(answer))
-                                          : std::format(" {}: {};", condition.Key, AnswerText(answer));
+            text += std::format(" {}: {};", LogicConditionName(condition, i), ConditionAnswerText(answer));
         }
         return text;
     }
