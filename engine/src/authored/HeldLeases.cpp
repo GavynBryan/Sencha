@@ -17,14 +17,16 @@ auto KeyOf(const HeldLease& held)
 
 void HeldLeases::Take(HeldLease held)
 {
+    held.Taken = ++LastTaken;
     const auto at = std::ranges::lower_bound(Held, KeyOf(held), {}, KeyOf);
     if (at != Held.end() && KeyOf(*at) == KeyOf(held))
     {
-        at->Target = held.Target;
+        held.Order = at->Order;
+        *at = std::move(held);
         return;
     }
     held.Order = ++LastOrder;
-    Held.insert(at, held);
+    Held.insert(at, std::move(held));
 }
 
 const HeldLease* HeldLeases::Find(VerbId lease, const LeaseOwner& owner) const

@@ -20,10 +20,13 @@ void ReleaseHeldEffects(std::vector<Effect>& effects, const LeaseOwner& holder, 
             effect.Timing.ReleaseAfter(tick, tickSeconds);
 }
 
-// Past `capacity` the weakest by `strength` gives way to the new one.
+// What the same holder held before is let go as this one starts. Past `capacity` the weakest by `strength`
+// gives way to it.
 template <typename Effect, typename Strength>
-void StartHeldEffect(std::vector<Effect>& effects, std::size_t capacity, Effect effect, Strength strength)
+void StartHeldEffect(std::vector<Effect>& effects, std::size_t capacity, Effect effect, double tickSeconds,
+                     Strength strength)
 {
+    ReleaseHeldEffects(effects, effect.Timing.Holder, effect.Timing.StartTick, tickSeconds);
     if (effects.size() < capacity)
     {
         effects.push_back(std::move(effect));

@@ -37,7 +37,7 @@ class AttachedLightState
 public:
     AttachedLightSettings Settings;
 
-    // Holding again for the same holder changes the light in place.
+    // Holding again for the same holder changes the light in place, and moves it.
     AttachResult Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, const LeaseOwner& holder);
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
     void Update(World& world, const CameraEffectClock& now);

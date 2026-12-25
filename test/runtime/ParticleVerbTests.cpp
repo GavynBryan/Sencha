@@ -339,7 +339,7 @@ TEST(ParticleVerbs, AttachRefusesWhatItCannotFollowAndARefusalHoldsNothing)
 
     const EntityId dead = host.Entities.CreateEntity();
     host.Entities.DestroyEntity(dead);
-    EXPECT_EQ(host.Attach(AttachCall(kSmokePath, dead, holder)), VerbAdmission::Refused);
+    EXPECT_EQ(host.Attach(AttachCall(kSmokePath, dead, holder)), VerbAdmission::UnresolvedReference);
     EXPECT_EQ(host.Attach(AttachCall("asset://fx/missing.sdata", target, holder)), VerbAdmission::Refused);
     AttachCall local(kDebrisPath, target, holder);
     local.Arguments.Set(5, AuthoredValue::Enum("local"));

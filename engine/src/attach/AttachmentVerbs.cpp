@@ -22,7 +22,7 @@ VerbAdmission AttachmentOperations::Attach(const VerbInvocation& invocation, Ent
                                           std::optional<Vec3d> position, std::optional<Vec3d> rotation,
                                           bool castShadows)
 {
-    std::erase_if(Holds, [&](const Held& held) { return !Entities->IsAlive(held.Attachment); });
+    std::erase_if(Holds, [&](const Held& held) { return !IsAttached(*Entities, held.Attachment); });
     const Transform3f offset(position.value_or(Vec3d::Zero()),
                              Quat<float>::FromPitchYawRollDegrees(rotation.value_or(Vec3d::Zero())), Vec3d::One());
     const VerbAdmission admission = Acquire(invocation, target, socket, mesh, material, offset, castShadows);
@@ -33,7 +33,7 @@ VerbAdmission AttachmentOperations::Attach(const VerbInvocation& invocation, Ent
 
 VerbAdmission AttachmentOperations::EndAttach(const VerbInvocation& invocation)
 {
-    std::erase_if(Holds, [&](const Held& held) { return !Entities->IsAlive(held.Attachment); });
+    std::erase_if(Holds, [&](const Held& held) { return !IsAttached(*Entities, held.Attachment); });
     Release(invocation.Owner);
     return VerbAdmission::Accepted;
 }

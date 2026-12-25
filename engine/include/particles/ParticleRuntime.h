@@ -410,9 +410,11 @@ public:
     void SetSuspended(ParticleEffectHandle effect, bool suspended);
     // Ends an anchored instance by `policy`; it follows nothing afterwards.
     void End(ParticleEffectHandle effect, ParticleEndPolicy policy);
-    // Ends what `holder` holds by each instance's release policy, and drops its
-    // requests not yet admitted. The number ended or dropped.
-    std::size_t Release(const LeaseOwner& holder);
+    // How an anchored instance ends when what it is on has gone.
+    [[nodiscard]] ParticleEndPolicy LossPolicyOf(const ParticleEffectInstance& instance) const;
+    // Ends what `holder` holds, by each instance's release policy or, where its anchor has gone from
+    // `world`, its loss policy, and drops its requests not yet admitted. The number ended or dropped.
+    std::size_t Release(const LeaseOwner& holder, const World& world);
     // A held instance or queued request of `holder` started with every argument `request` names.
     [[nodiscard]] bool Holds(const LeaseOwner& holder, const ParticleSpawnRequest& request) const;
     [[nodiscard]] ParticleEffectHandle PlacedBy(EntityId entity) const;

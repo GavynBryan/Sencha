@@ -234,6 +234,8 @@ public:
     // False when it names a zone under scope control it was never granted, which
     // is a peer claiming a room nobody offered it.
     [[nodiscard]] bool AcknowledgeZone(PeerId peer, ZoneId zone);
+    // Authority side: NetZoneScope::MayBeToldOf for a connected peer.
+    [[nodiscard]] bool MayBeToldOf(PeerId peer, ZoneId zone) const;
 
     //-------------------------------------------------------------------------
     // Desync probes

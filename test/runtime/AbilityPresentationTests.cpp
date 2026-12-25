@@ -14,6 +14,7 @@
 #include <app/EngineVocabularyBindings.h>
 #include <attach/Attachment.h>
 #include <audio/AudioVerbs.h>
+#include <camera/CameraFovScale.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
@@ -437,6 +438,19 @@ TEST_F(AbilityPresentation, ACueSpawnsParticlesWhereItHappened)
     Verbs->SetDataAssets(nullptr);
 }
 
+TEST_F(AbilityPresentation, ACueThatStruckNothingIsPresentedAsOneThatNamesNoTarget)
+{
+    CameraFovScaleState& views = Entities.AddResource<CameraFovScaleState>();
+    const std::vector<std::string> errors = Present(R"({ "cues": [ { "key": "k_wide", "cue": "cue.glow",
+        "sustain": [ { "lease": "camera.fov_scale.hold", "arguments": { "scale": { "const": 1.5 },
+            "subject": { "port": "target" } } } ] } ] })",
+                                                  "asset://cues/wide.sdata");
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(views.Count(), 1u);
+}
+
 // A sustained entry holds an effect on its actor for exactly as long as the
 // phase presents it, and lets it go by its release policy.
 TEST_F(AbilityPresentation, APhaseHoldsAParticleEffectOnItsActorForAsLongAsItLasts)
@@ -471,14 +485,19 @@ TEST_F(AbilityPresentation, APhaseHoldsAParticleEffectOnItsActorForAsLongAsItLas
     Verbs->SetDataAssets(nullptr);
 }
 
-TEST_F(AbilityPresentation, ACueSustainingMoreThanALeaseKeyCanNameIsReported)
+TEST_F(AbilityPresentation, ACueSustainsAsManyAsItsContentNames)
 {
+    constexpr int kMany = 300;
     std::string bindings;
-    for (std::size_t i = 0; i <= kAbilityMaxSustainedPresentations; ++i)
+    for (int i = 0; i < kMany; ++i)
         bindings += std::string(i == 0 ? "" : ", ") + R"({ "lease": "test.glow" })";
-    const std::vector<std::string> errors = Present(
-        std::string(R"({ "cues": [ { "key": "k_many", "cue": "cue.glow", "sustain": [ )") + bindings + " ] } ] }",
-        "asset://cues/many.sdata");
-    ASSERT_FALSE(errors.empty());
-    EXPECT_NE(errors.back().find("at most"), std::string::npos) << errors.back();
+    EXPECT_TRUE(Present(std::string(R"({ "cues": [ { "key": "k_many", "cue": "cue.glow", "sustain": [ )") + bindings
+                            + " ] } ] }",
+                        "asset://cues/many.sdata")
+                    .empty());
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(Glows.Held, kMany + 1);
+    Step({ { kFire, InputEdgeKind::Release } });
+    EXPECT_EQ(Glows.Held, 0);
 }

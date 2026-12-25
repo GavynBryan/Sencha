@@ -175,8 +175,8 @@ public:
     void Flush(double nowSeconds);
 
     // Queues to one peer, or to every connected peer.
-    [[nodiscard]] bool Send(PeerId peer, NetChannelKind channel,
-                            std::span<const std::byte> message);
+    [[nodiscard]] bool Send(PeerId peer, NetChannelKind channel, std::span<const std::byte> message,
+                            NetReliableUse use = NetReliableUse::Session);
     void Broadcast(NetChannelKind channel, std::span<const std::byte> message);
 
     // Peer transitions from the most recent Pump. Cleared at the start of each
