@@ -226,13 +226,13 @@ private:
     {
         if (!From.Flows[index].GoesTo.empty())
             return LogicFlow::Status::Leaving;
+        const bool started = std::ranges::count(From.Flows, index, &LogicGraphSnapshot::Flow::Parent) > 0;
+        const bool runs = std::ranges::count(From.Parts, index, &LogicGraphSnapshot::Part::RunBy) > 0;
         if (From.Flows[index].Ready)
-            return LogicFlow::Status::Ready;
+            return started || runs ? std::nullopt : std::optional(LogicFlow::Status::Ready);
         const LogicStepPart part = Run.StepOf(step).Kind->Part;
         if (part == LogicStepPart::Wait)
             return LogicFlow::Status::Waiting;
-        const bool started = std::ranges::count(From.Flows, index, &LogicGraphSnapshot::Flow::Parent) > 0;
-        const bool runs = std::ranges::count(From.Parts, index, &LogicGraphSnapshot::Part::RunBy) > 0;
         if ((part == LogicStepPart::RunGraph && runs) || (part == LogicStepPart::Join && started))
             return LogicFlow::Status::Joining;
         return std::nullopt;
