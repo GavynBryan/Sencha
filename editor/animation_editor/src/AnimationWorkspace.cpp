@@ -1,34 +1,24 @@
 #include "AnimationWorkspace.h"
 
-#include "authoring/AnimationAdmissionProperties.h"
-#include "authoring/AnimationBlendProperties.h"
-#include "authoring/AnimationBlendspacePad.h"
+#include "AnimationLenses.h"
+#include "AnimationStage.h"
 #include "authoring/AnimationBoneProperties.h"
-#include "authoring/AnimationEventProperties.h"
 #include "authoring/AnimationExplorers.h"
-#include "authoring/AnimationFactProperties.h"
-#include "authoring/AnimationFlowProperties.h"
 #include "authoring/AnimationLabProperties.h"
-#include "authoring/AnimationLayerProperties.h"
 #include "authoring/AnimationMigrationProperties.h"
 #include "authoring/AnimationPreviewStatus.h"
 #include "authoring/AnimationPreviewWorkspace.h"
-#include "authoring/AnimationRequestProperties.h"
 #include "authoring/AnimationRigCreation.h"
 #include "authoring/AnimationRigDocumentEdits.h"
 #include "authoring/AnimationRigProblems.h"
 #include "authoring/AnimationRigReportProperties.h"
-#include "authoring/AnimationRootMotionProperties.h"
-#include "authoring/AnimationRuleProperties.h"
 #include "authoring/AnimationScenarioBatchProperties.h"
 #include "authoring/AnimationStageProperties.h"
-#include "authoring/AnimationStageStrokes.h"
 #include "authoring/AnimationTimeline.h"
 #include "authoring/AnimationTimelineLanes.h"
 #include "authoring/AnimationTraceProperties.h"
 #include "problems/ProblemList.h"
 #include "project/ProjectFiles.h"
-#include "render/AnimationPreviewRenderFeature.h"
 #include "text/PathLeaf.h"
 
 #include "actions/ActionOffer.h"
@@ -36,17 +26,12 @@
 #include "data/DataDocumentSheet.h"
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
-#include "presenters/ContentPicture.h"
-#include "presenters/PlanePad.h"
 #include "project/Project.h"
 #include "prompts/DocumentPrompts.h"
-#include "render/RenderFeatureDetach.h"
-#include "viewport/PixelProjection.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <anim/AnimationClip.h>
 #include <anim/Skeleton.h>
-#include <assets/cook/MeshImportSettings.h>
 #include <app/Engine.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
@@ -71,14 +56,6 @@ namespace
 constexpr std::string_view kCommandOwner = "editor.animation";
 constexpr std::string_view kProblemSource = "animation";
 constexpr std::string_view kDeclareAction = "animation.declare_names";
-constexpr std::string_view kCloseAction = "animation.document.close";
-constexpr float kPickRadius = 8.0f;
-constexpr float kJointRadius = 3.0f;
-constexpr float kPickedJointRadius = 5.0f;
-// The blendspace pad, in window pixels from the stage's corner.
-constexpr float kPadMargin = 16.0f;
-constexpr float kPadSize = 240.0f;
-constexpr float kPadLineHeight = 64.0f;
 } // namespace
 
 ActionDefinition NewRigAction()
@@ -106,21 +83,12 @@ AnimationWorkspace::AnimationWorkspace(Engine& engine, const ProjectDescriptor& 
     const auto openDocument = [this](const std::string& path) { (void)OpenDocument(path); };
     const auto openRig = [this](const std::string& path) { OpenRig(path); };
     Bone = std::make_unique<AnimationBoneProperties>(*Workspace);
-    RuleCard = std::make_unique<AnimationRuleProperties>(*Workspace, openDocument);
-    LayerCard = std::make_unique<AnimationLayerProperties>(*Workspace);
-    FlowCard = std::make_unique<AnimationFlowProperties>(*Workspace, openDocument);
-    BlendCard = std::make_unique<AnimationBlendProperties>(*Workspace);
-    RootMotionCard = std::make_unique<AnimationRootMotionProperties>(*Workspace);
-    FactCard = std::make_unique<AnimationFactProperties>(*Workspace);
-    RequestCard = std::make_unique<AnimationRequestProperties>(*Workspace);
-    Admissions = std::make_unique<AnimationAdmissionProperties>(*Workspace);
     RigReport = std::make_unique<AnimationRigReportProperties>(*Workspace);
     Batch = std::make_unique<AnimationScenarioBatchProperties>(*Workspace, openRig);
     Migration = std::make_unique<AnimationMigrationProperties>(*Workspace);
     Trace = std::make_unique<AnimationTraceProperties>(openRig);
     LabSheet = std::make_unique<AnimationLabProperties>(*Workspace);
     Clock = std::make_unique<AnimationTimeline>(*Workspace);
-    EventCard = std::make_unique<AnimationEventProperties>(*Workspace, [this] { return PickedEvent; });
     Audition = std::make_unique<AnimationAuditionProperties>(*Workspace);
     Scenario = std::make_unique<AnimationScenarioProperties>(*Workspace);
     Creation = std::make_unique<AnimationRigCreation>(*Workspace, [this] { ShowCard(CardSubject::Stage); });
@@ -135,22 +103,15 @@ AnimationWorkspace::AnimationWorkspace(Engine& engine, const ProjectDescriptor& 
             return true;
         });
 
-    Viewport = AttachRenderFeature(
-        engine, std::make_unique<AnimationPreviewRenderFeature>(engine.Content().Assets(), Workspace->Viewport.Scene),
-        "animation_preview");
-    if (Viewport == nullptr)
-        SetupProblem = "The animation preview did not set up, so the stage will not draw.";
-    if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
-    {
-        Picture = std::make_unique<ContentPicture>(*ui, "animation_stage");
-        Pad = std::make_unique<PlanePad>(*ui);
-    }
+    Lenses = std::make_unique<AnimationLenses>(*Workspace, engine.Content().Assets(), engine.TryUi(), files, openDocument);
+    Stage = std::make_unique<AnimationStage>(engine, *Workspace);
+    Stage->Use(Lenses->ShownView().Tool);
 
     DefineActions(catalog);
     DefineDocumentActions(catalog);
     DefineExplorers(catalog);
     DefineTransport(catalog);
-    DefineEventActions(catalog);
+    DefineNameDeclaration(catalog);
     DefineLenses(catalog);
     DefineRuns(catalog);
     RegisterCommands();
@@ -160,10 +121,8 @@ AnimationWorkspace::~AnimationWorkspace()
 {
     EngineRef.Console().Registry().UnregisterOwner(kCommandOwner);
     Workspace->Sources.CancelEdits();
-    // The preview borrows the scene the workspace extracts into.
-    DetachRenderFeature(EngineRef, Viewport);
-    Pad.reset();
-    Picture.reset();
+    Stage.reset();
+    Lenses.reset();
     NewDocument.reset();
     Sheet.reset();
     Creation.reset();
@@ -175,16 +134,7 @@ AnimationWorkspace::~AnimationWorkspace()
     Migration.reset();
     Batch.reset();
     RigReport.reset();
-    Admissions.reset();
-    RequestCard.reset();
-    FactCard.reset();
-    RootMotionCard.reset();
-    BlendCard.reset();
-    FlowCard.reset();
-    LayerCard.reset();
-    RuleCard.reset();
     Bone.reset();
-    EventCard.reset();
     Clock.reset();
     Workspace.reset();
 }
@@ -218,16 +168,16 @@ void AnimationWorkspace::RegisterCommands()
 
 void AnimationWorkspace::DefineActions(ActionCatalog& catalog)
 {
-    OfferAction(catalog, ActionHandlers, FrameAction(), { .Invoke = [this] {
-                    if (Viewport != nullptr)
-                        (void)Viewport->FrameSubject();
-                } });
+    OfferAction(catalog, ActionHandlers, FrameAction(), { .Invoke = [this] { Stage->Frame(); } });
     OfferAction(catalog, ActionHandlers, StepBackAction(), { .Invoke = [this] {
+                    const bool dragging = Stage->CancelDrag();
                     Workspace->Sources.CancelEdits();
                     AnimationNavigation& navigation = Workspace->Rig.Navigation;
+                    if (dragging)
+                        return;
                     if (navigation.Joint >= 0)
                         navigation.Joint = -1;
-                    else if (const LensView& lens = ViewOf(ShownLens);
+                    else if (const AnimationLenses::View& lens = Lenses->ShownView();
                              Subject == CardSubject::Lens && lens.StepBack && lens.StepBack())
                         return;
                     else
@@ -244,22 +194,23 @@ void AnimationWorkspace::DefineActions(ActionCatalog& catalog)
                 { .Invoke = [this] { Workspace->RefreshBrowser(); } });
     OfferAction(catalog, ActionHandlers, NewRigAction(), { .Invoke = [this] { ShowCard(CardSubject::NewRig); } });
     OfferAction(catalog, ActionHandlers, { .Id = "animation.view.joints", .Label = "Joints", .Category = "View" },
-                { .Invoke = [this] { ShowJoints = !ShowJoints; }, .Checked = [this] { return ShowJoints; } });
+                { .Invoke = [this] { Stage->ShowJoints = !Stage->ShowJoints; },
+                  .Checked = [this] { return Stage->ShowJoints; } });
     OfferAction(catalog, ActionHandlers, { .Id = "animation.view.path", .Label = "Path", .Category = "View" },
-                { .Invoke = [this] { ShowPath = !ShowPath; },
+                { .Invoke = [this] { Stage->ShowPath = !Stage->ShowPath; },
                   .Enabled = [this] { return Workspace->Rig.Simulation.SubjectTransform() != nullptr; },
-                  .Checked = [this] { return ShowPath; } });
+                  .Checked = [this] { return Stage->ShowPath; } });
     OfferAction(catalog, ActionHandlers,
                 { .Id = "timeline.source.audition", .Label = "Audition Clock", .Category = "View" },
                 { .Invoke = [this] {
-                      CancelRetime();
+                      Lenses->Events().CancelMove();
                       Workspace->Viewport.Source = AnimationViewportSource::Audition;
                   },
                   .Checked = [this] { return Workspace->Viewport.Source == AnimationViewportSource::Audition; } });
     OfferAction(catalog, ActionHandlers,
                 { .Id = "timeline.source.simulation", .Label = "Simulation Clock", .Category = "View" },
                 { .Invoke = [this] {
-                      CancelRetime();
+                      Lenses->Events().CancelMove();
                       Workspace->Viewport.Source = AnimationViewportSource::Simulation;
                   },
                   .Enabled = [this] { return Workspace->Rig.Simulation.IsOpen(); },
@@ -269,8 +220,8 @@ void AnimationWorkspace::DefineActions(ActionCatalog& catalog)
 void AnimationWorkspace::DefineDocumentActions(ActionCatalog& catalog)
 {
     OfferAction(catalog, ActionHandlers, SaveAction(), { .Invoke = [this] {
-                    if (const std::optional<DocumentRef> edited = EditedDocument())
-                        (void)Sources.Save(*edited);
+                    for (const DocumentRef& document : EditedDocuments())
+                        (void)Sources.Save(document);
                 } });
     OfferAction(catalog, ActionHandlers,
                 { .Id = "animation.document.new", .Label = "New Animation Document", .Category = "File",
@@ -280,13 +231,10 @@ void AnimationWorkspace::DefineDocumentActions(ActionCatalog& catalog)
                     ShowCard(CardSubject::NewDocument);
                 } });
     OfferAction(catalog, ActionHandlers,
-                { .Id = std::string(kCloseAction), .Label = "Close Document", .Category = "File",
+                { .Id = std::string(kCloseAnimationDocument), .Label = "Close Document", .Category = "File",
                   .DefaultChords = { { SDLK_W, { .Ctrl = true } } } },
                 { .Invoke = [this] { CloseEditedDocument(); },
-                  .Enabled = [this] {
-                      const std::optional<DocumentRef> edited = EditedDocument();
-                      return edited && edited->Source != &Workspace->Rig.Scenario;
-                  } });
+                  .Enabled = [this] { return CanClose(); } });
     const auto rigOpen = [this] { return Workspace->Rig.Simulation.IsOpen() && Workspace->Rig.Scenario.IsOpen(); };
     OfferAction(catalog, ActionHandlers,
                 { .Id = "animation.scenario.save", .Label = "Save Scenario", .Category = "Resource" },
@@ -419,7 +367,8 @@ void AnimationWorkspace::PublishProblems()
                              .Message = std::format("{}: {}", PathLeaf(document->VirtualPath()),
                                                     AnimationPreviewStatusText(state)),
                              .Document = Workspace->Documents.RefOf(*document) });
-    for (const std::string* error : { &SetupProblem, &DeclareError, &Workspace->DocumentError, &Workspace->Rig.Error })
+    for (const std::string* error : std::initializer_list<const std::string*>{
+             &Stage->Problem(), &DeclareError, &Workspace->DocumentError, &Workspace->Rig.Error })
         if (!error->empty())
             kept.push_back({ .Severity = ProblemSeverity::Error, .Message = *error });
     std::string signature;
@@ -484,7 +433,7 @@ void AnimationWorkspace::ShowRun(RunKind kind)
     ShowCard(CardSubject::Run);
 }
 
-void AnimationWorkspace::DefineLenses(ActionCatalog& catalog)
+void AnimationWorkspace::DefineNameDeclaration(ActionCatalog& catalog)
 {
     OfferAction(catalog, ActionHandlers,
                 { .Id = std::string(kDeclareAction), .Label = "Declare Names Beside the Rig", .Category = "Resource" },
@@ -495,203 +444,34 @@ void AnimationWorkspace::DefineLenses(ActionCatalog& catalog)
                       ProblemSignature.clear();
                   },
                   .Enabled = [this] { return !Undeclared.empty(); } });
-    DefineLensViews();
-    for (const LensView& lens : LensViews)
-        OfferAction(catalog, ActionHandlers,
-                    { .Id = std::string(lens.Action), .Label = std::string(lens.Label), .Category = "Lens" },
-                    { .Invoke = [this, which = lens.Lens] { ShowLens(which); },
-                      .Checked = [this, which = lens.Lens] { return ShownLens == which; } });
 }
 
-void AnimationWorkspace::DefineLensViews()
+void AnimationWorkspace::DefineLenses(ActionCatalog& catalog)
 {
-    using Card = std::optional<WorkspaceSelectionFacet>;
-    const auto simulation = [this]() -> AnimationPreviewSession& { return Workspace->Rig.Simulation; };
-    const auto navigation = [this]() -> AnimationNavigation& { return Workspace->Rig.Navigation; };
-    const auto onLayer = [navigation](const AnimationLanePick& pick) { navigation().Layer = pick.Layer; };
-    LensViews = {
-        { .Lens = AnimationLens::Rules, .Action = "animation.lens.rules", .Label = "Rules",
-          .Hint = "Inspect a rule to see why it won or lost; the deck's lane shows what won the layer",
-          .Card = [this] {
-              return Card{ { .Title = RuleCard->Title(),
-                             .Sections = { { .Heading = {}, .Source = RuleCard.get() } },
-                             .Details = { { .Heading = "This tick", .Source = &RuleCard->Decisions() } } } };
-          },
-          .Lanes = [=](std::vector<TimelineLane>& lanes) {
-              lanes.push_back(AnimationDecisionLane(simulation(), navigation().Layer, navigation().Rule));
-          },
-          .Picked = [=](const AnimationLanePick& pick) {
-              navigation().Layer = pick.Layer;
-              navigation().Rule = pick.Index;
-          },
-          .StepBack = [=] {
-              if (navigation().Rule < 0)
-                  return false;
-              navigation().Rule = -1;
-              return true;
-          } },
-        { .Lens = AnimationLens::Layers, .Action = "animation.lens.layers", .Label = "Layers",
-          .Hint = "Inspect a layer for its weight and mask; pick a joint to mask it",
-          .Card = [this] {
-              return Card{ { .Title = LayerCard->Title(), .Sections = { { .Heading = {}, .Source = LayerCard.get() } } } };
-          },
-          // What won each layer.
-          .Lanes = [=](std::vector<TimelineLane>& lanes) {
-              const AnimBoundRig* rig = simulation().Rig();
-              for (std::size_t layer = 0; rig != nullptr && layer < rig->Layers.size(); ++layer)
-                  lanes.push_back(AnimationDecisionLane(simulation(), layer,
-                                                        layer == navigation().Layer ? navigation().Rule : -1));
-          },
-          .StepBack = [this] { return LayerCard->StepBack(); } },
-        { .Lens = AnimationLens::Flow, .Action = "animation.lens.flow", .Label = "Flow",
-          .Hint = "The deck's lane shows the sections the layer played; Edit opens the flow as a sheet",
-          .Card = [this] {
-              return Card{ { .Title = FlowCard->Title(), .Sections = { { .Heading = {}, .Source = FlowCard.get() } } } };
-          },
-          .Lanes = [=](std::vector<TimelineLane>& lanes) {
-              lanes.push_back(AnimationFlowLane(simulation(), navigation().Layer));
-          },
-          .Picked = onLayer },
-        { .Lens = AnimationLens::Blends, .Action = "animation.lens.blends", .Label = "Blends",
-          .Hint = "Drag the pad to move a blendspace; the deck's lane shows each blend as long as it ran",
-          .Card = [this] {
-              return Card{ { .Title = "Blends",
-                             .Sections = { { .Heading = {}, .Source = BlendCard.get() } },
-                             .Details = { { .Heading = "Overrides and A/B", .Source = &BlendCard->Comparison() } } } };
-          },
-          .Lanes = [=](std::vector<TimelineLane>& lanes) {
-              lanes.push_back(AnimationBlendLane(simulation(), navigation().Layer));
-          },
-          .Picked = onLayer,
-          .Pad = true },
-        { .Lens = AnimationLens::RootMotion, .Action = "animation.lens.root_motion", .Label = "Root motion",
-          .Hint = "Move the character to see how far its clips carry it; the deck plots carried against achieved",
-          .Card = [this] {
-              return Card{ { .Title = "Root motion", .Sections = { { .Heading = {}, .Source = RootMotionCard.get() } } } };
-          },
-          .Lanes = [=](std::vector<TimelineLane>& lanes) {
-              for (TimelineLane& lane : AnimationTravelLanes(simulation()))
-                  lanes.push_back(std::move(lane));
-          } },
-        { .Lens = AnimationLens::Facts, .Action = "animation.lens.facts", .Label = "Facts",
-          .Hint = "Drive an input fact for the next tick; Plot puts a fact along the deck",
-          .Card = [this] { return Card{ { .Title = "Facts", .Sections = { { .Heading = {}, .Source = FactCard.get() } } } }; },
-          .Lanes = [this, simulation](std::vector<TimelineLane>& lanes) {
-              if (!FactCard->Plotted().empty())
-                  lanes.push_back(AnimationFactLane(simulation(), FactCard->Plotted()));
-          } },
-        { .Lens = AnimationLens::Requests, .Action = "animation.lens.requests", .Label = "Requests",
-          .Hint = "Issue a request on the next tick, or cancel a live one; the deck's lane shows each as long as it lived",
-          .Card = [this] {
-              return Card{ { .Title = "Requests", .Sections = { { .Heading = {}, .Source = RequestCard.get() } } } };
-          },
-          .Lanes = [=](std::vector<TimelineLane>& lanes) { lanes.push_back(AnimationRequestLane(simulation())); },
-          .Picked = onLayer },
-        { .Lens = AnimationLens::Events, .Action = "animation.lens.events", .Label = "Events",
-          .Hint = "E adds an event at the playhead",
-          .Card = [this]() -> Card {
-              const AnimationClipEventsDocument* document = AuditionedEvents();
-              if (document == nullptr)
-                  return std::nullopt;
-              const AnimationClipEvent* event = PickedEvent ? document->Find(*PickedEvent) : nullptr;
-              return WorkspaceSelectionFacet{
-                  .Title = event == nullptr ? Workspace->ClipEvents.DocumentLabel(document->ClipPath())
-                                            : EventLabel(*event),
-                  .Actions = { "animation.event.add", "edit.delete", "file.save", std::string(kCloseAction) },
-                  .Sections = { { .Heading = {}, .Source = EventCard.get() } },
-                  .Details = { { .Heading = "Admissions", .Source = Admissions.get() } } };
-          },
-          .Marks = [this](std::vector<TimelineMark>& marks, double end) {
-              if (const AnimationClipEventsDocument* document = AuditionedEvents())
-                  marks = AnimationEventMarks(*document, end, PickedEvent);
-          },
-          .Document = [this]() -> std::optional<DocumentRef> {
-              const AnimationClipEventsDocument* document = AuditionedEvents();
-              return document != nullptr ? std::optional(Workspace->ClipEvents.RefOf(*document)) : std::nullopt;
-          },
-          .CanDelete = [this] { return AuditionedEvents() != nullptr && PickedEvent.has_value(); },
-          .Delete = [this] {
-              if (AnimationClipEventsDocument* document = AuditionedEvents(); document != nullptr && PickedEvent)
-                  Workspace->ClipEvents.Remove(*document, *PickedEvent);
-              PickedEvent.reset();
-          },
-          .StepBack = [this] {
-              if (!PickedEvent)
-                  return false;
-              PickedEvent.reset();
-              return true;
-          } },
-    };
-}
-
-const AnimationWorkspace::LensView& AnimationWorkspace::ViewOf(AnimationLens lens) const
-{
-    return *std::ranges::find(LensViews, lens, &LensView::Lens);
-}
-
-WorkspaceOperationFacet AnimationWorkspace::Operation()
-{
-    const LensView& shown = ViewOf(ShownLens);
-    WorkspaceOperationFacet facet{ .Name = std::string(shown.Label), .Hint = std::string(shown.Hint) };
-    for (const LensView& lens : LensViews)
-        facet.Choices.push_back(
-            { .Label = std::string(lens.Label), .Action = std::string(lens.Action), .Current = lens.Lens == ShownLens });
-    return facet;
-}
-
-void AnimationWorkspace::DefineEventActions(ActionCatalog& catalog)
-{
+    Lenses->Offer(catalog, ActionHandlers, [this](AnimationLens lens) { ShowLens(lens); });
     OfferAction(catalog, ActionHandlers,
                 { .Id = "animation.event.add", .Label = "Add Event at Playhead", .Category = "Edit",
                   .DefaultChords = { { SDLK_E, {} } } },
                 { .Invoke = [this] {
-                      AnimationClipEventsDocument* document = AuditionedEvents();
-                      if (document == nullptr)
-                          return;
-                      AnimationClipEvent event;
-                      event.Time = static_cast<float>(std::clamp(Workspace->Audition.Session.NormalizedTime(), 0.0, 1.0));
-                      if (const AnimBoundRig* rig = Workspace->Rig.Simulation.Rig(); rig != nullptr && rig->Bindings.Size() > 0)
-                          event.Binding = rig->Bindings.All().front().KeyText;
-                      else
-                          event.Binding = "anim.event";
-                      PickedEvent = Workspace->ClipEvents.Add(*document, std::move(event));
+                      Lenses->Events().AddAtPlayhead();
                       ShowLens(AnimationLens::Events);
                   },
-                  .Enabled = [this] { return !Clock->IsSimulation() && AuditionedEvents() != nullptr; } });
+                  .Enabled = [this] { return !Clock->IsSimulation() && Lenses->Events().Events() != nullptr; } });
+    const auto canDelete = [this] {
+        const AnimationLenses::View& lens = Lenses->ShownView();
+        return Subject == CardSubject::Lens && lens.CanDelete && lens.CanDelete();
+    };
     OfferAction(catalog, ActionHandlers, DeleteAction(),
-                { .Invoke = [this] {
-                      if (const LensView& lens = ViewOf(ShownLens); Subject == CardSubject::Lens && lens.Delete)
-                          lens.Delete();
+                { .Invoke = [this, canDelete] {
+                      if (canDelete())
+                          Lenses->ShownView().Delete();
                   },
-                  .Enabled = [this] {
-                      const LensView& lens = ViewOf(ShownLens);
-                      return Subject == CardSubject::Lens && lens.CanDelete && lens.CanDelete();
-                  } });
+                  .Enabled = canDelete });
 }
 
-AnimationClipEventsDocument* AnimationWorkspace::AuditionedEvents() const
+WorkspaceOperationFacet AnimationWorkspace::Operation()
 {
-    AnimationClipEventsDocument* document = Workspace->ClipEvents.Active();
-    return document != nullptr && document->ClipPath() == Workspace->Audition.ClipPath ? document : nullptr;
-}
-
-void AnimationWorkspace::FollowAuditionedClip()
-{
-    const std::string& clip = Workspace->Audition.ClipPath;
-    if (clip == FollowedClip)
-        return;
-    FollowedClip = clip;
-    PickedEvent.reset();
-    if (clip.empty() || !MeshClipSourceOf(clip).has_value())
-        return;
-    CancelRetime();
-    Workspace->DocumentError.clear();
-    (void)Workspace->ClipEvents.OpenOrFocus(clip, Workspace->DocumentError);
-}
-
-void AnimationWorkspace::CancelRetime()
-{
-    Workspace->ClipEvents.CancelDocumentEdits();
+    return Lenses->Operation();
 }
 
 WorkspaceTimelineFacet AnimationWorkspace::Facet()
@@ -699,11 +479,11 @@ WorkspaceTimelineFacet AnimationWorkspace::Facet()
     WorkspaceTimelineFacet facet = Clock->Facet();
     if (Clock->IsLab())
         return facet;
-    const LensView& lens = ViewOf(ShownLens);
+    const AnimationLenses::View& lens = Lenses->ShownView();
     if (lens.Lanes && Clock->IsSimulation())
         lens.Lanes(facet.Lanes);
     if (lens.Marks && !Clock->IsSimulation() && facet.End > 0.0)
-        lens.Marks(facet.Marks, facet.End);
+        facet.Marks = lens.Marks(facet.End);
     return facet;
 }
 
@@ -716,46 +496,28 @@ void AnimationWorkspace::Pick(std::string_view key)
             Clock->InspectLabTick(static_cast<AnimTick>(std::max(pick->Index, 0)));
             return;
         }
-        if (const LensView& lens = ViewOf(*pick->Lens); lens.Picked)
-            lens.Picked(*pick);
+        Lenses->Pick(*pick);
         ShowLens(*pick->Lens);
         return;
     }
     if (const std::optional<std::uint32_t> event = ParseAnimationEventMarkKey(key))
     {
-        PickedEvent = event;
+        Lenses->Events().Pick(*event);
         ShowLens(AnimationLens::Events);
     }
 }
 
 void AnimationWorkspace::MoveMark(std::string_view key, double time, TimelineDrag drag)
 {
-    AnimationClipEventsDocument* document = AuditionedEvents();
-    const double duration = Workspace->Audition.Session.Duration();
     const std::optional<std::uint32_t> event = ParseAnimationEventMarkKey(key);
-    if (document == nullptr || duration <= 0.0 || !event)
+    if (!event)
         return;
-    switch (drag)
+    if (drag == TimelineDrag::Begin)
     {
-    case TimelineDrag::Begin:
         Workspace->Sources.CancelEdits();
         Pick(key);
-        break;
-    case TimelineDrag::Move:
-        if (document->EditingKey() != event)
-            return;
-        break;
-    case TimelineDrag::End:
-        if (document->EditingKey() != event)
-            return;
-        Workspace->ClipEvents.PreviewTime(*document, *event, time / duration);
-        Workspace->ClipEvents.CommitEdit(*document);
-        return;
-    case TimelineDrag::Cancel:
-        Workspace->ClipEvents.CancelEdit(*document);
-        return;
     }
-    Workspace->ClipEvents.PreviewTime(*document, *event, time / duration);
+    Lenses->Events().MoveMark(*event, time, drag);
 }
 
 void AnimationWorkspace::Scrub(double time, TimelineDrag)
@@ -769,132 +531,34 @@ void AnimationWorkspace::Tick(FrameUpdateContext& ctx)
     // place and resumes where it stopped.
     if (!Visible)
         return;
-    FollowAuditionedClip();
+    Lenses->Events().FollowClip();
     PublishProblems();
     if (Subject == CardSubject::Document)
         Sheet->Update();
     Workspace->Advance(ctx.WallDeltaSeconds);
     Workspace->ExtractViewport();
-    // A new subject on the stage is framed once it can be: a mesh, or a skeleton alone.
-    const AnimationAuditionSelection& audition = Workspace->Audition;
-    const std::string& subject = audition.MeshPath.empty() ? audition.Session.SkeletonPath() : audition.MeshPath;
-    if (Viewport != nullptr && FramedSubject != subject && Viewport->FrameSubject())
-        FramedSubject = subject;
-    ShowStage();
-}
-
-void AnimationWorkspace::ShowStage()
-{
-    if (Picture == nullptr || Viewport == nullptr)
-        return;
-    Picture->Place(ContentRect);
-    if (!CanShowStage(ContentRect))
-        return;
-    const float width = ContentRect.Width();
-    const float height = ContentRect.Height();
-    Viewport->Show(VkExtent2D{ static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height) },
-                   Picture->Image());
-
-    const std::vector<Mat4>& model = Workspace->Viewport.Model();
-    std::vector<EditorLineSegment> strokes;
-    std::vector<PictureDot> dots;
-    Joints.clear();
-    if (ShowJoints)
-    {
-        AppendSkeletonStrokes(Workspace->Audition.Session.Skeleton(), model, strokes);
-        Joints = ProjectAnimationJoints(model, PixelProjection(Viewport->ViewCamera(width / height), ContentRect));
-        for (const AnimationJointMarker& joint : Joints)
-        {
-            const bool picked = Workspace->Rig.Navigation.Joint == static_cast<int>(joint.Joint);
-            dots.push_back({ .Centre = joint.Pixel,
-                             .Radius = picked ? kPickedJointRadius : kJointRadius,
-                             .Selected = picked });
-        }
-    }
-    if (ShowPath && Workspace->Viewport.Source == AnimationViewportSource::Simulation)
-        AppendPathStrokes(Workspace->Rig.Simulation,
-                          ShownAnimationTick(Workspace->Rig.Simulation, Workspace->Rig.Navigation), strokes);
-    Viewport->SetStrokes(std::move(strokes));
-    Picture->MarkDots(dots);
-    ShowPad();
-}
-
-void AnimationWorkspace::ShowPad()
-{
-    const std::optional<AnimationBlendspaceView> space =
-        ViewOf(ShownLens).Pad && Clock->IsSimulation()
-            ? AnimationBlendspaceOn(Workspace->Rig.Simulation, Workspace->Rig.Navigation.Layer)
-            : std::nullopt;
-    if (Pad == nullptr || !space)
-    {
-        if (Pad != nullptr)
-            Pad->Hide();
-        ReleasePad(false);
-        return;
-    }
-    std::vector<PlanePadMark> marks;
-    for (const AnimationBlendspaceMark& sample : space->Samples)
-        marks.push_back({ .At = Vec2d(static_cast<float>(sample.U), static_cast<float>(sample.V)),
-                          .Weight = sample.Weight,
-                          .Label = sample.Label });
-    const bool line = space->Axes < 2;
-    const Rect2d region(ContentRect.Position + Vec2d(kPadMargin, kPadMargin),
-                        Vec2d(kPadSize, line ? kPadLineHeight : kPadSize));
-    std::string caption = space->AxisFact[0];
-    if (!line)
-        caption += " \xC3\x97 " + space->AxisFact[1];
-    Pad->Show(region, marks, Vec2d(static_cast<float>(space->U), static_cast<float>(space->V)), std::move(caption),
-              line);
-}
-
-void AnimationWorkspace::DragPadTo(Vec2d windowPoint)
-{
-    const Vec2d at = Pad->ValueAt(windowPoint);
-    (void)PlaceAnimationBlendspacePoint(Workspace->Rig.Simulation, Workspace->Rig.Navigation.Layer, at.X, at.Y);
-}
-
-void AnimationWorkspace::ReleasePad(bool keep)
-{
-    if (!PadHeld)
-        return;
-    PadHeld = false;
-    if (keep)
-        Workspace->Rig.Scenario.CommitEdit();
-    else
-        Workspace->Rig.Scenario.CancelEdit();
-}
-
-void AnimationWorkspace::PickJointAt(Vec2d windowPoint)
-{
-    const std::optional<std::uint32_t> hit = PickAnimationJoint(Joints, windowPoint, kPickRadius);
-    Workspace->Rig.Navigation.Joint = hit ? static_cast<int>(*hit) : -1;
+    Stage->Show(ContentRect);
 }
 
 void AnimationWorkspace::Interrupt()
 {
     Workspace->Audition.Session.Pause();
-    ReleasePad(false);
+    Stage->Interrupt();
     Workspace->Sources.CancelEdits();
-    Orbit.Cancel();
 }
 
 void AnimationWorkspace::SetVisible(bool visible)
 {
     Visible = visible;
-    if (Picture != nullptr)
-        Picture->SetShown(visible);
-    if (Pad != nullptr && !visible)
-        Pad->Hide();
+    Stage->SetShown(visible);
     if (!visible)
         Interrupt();
 }
 
 void AnimationWorkspace::MoveTo(const WorkspaceWindow& window)
 {
-    if (Picture != nullptr)
-        Picture->MoveTo(window.Content);
-    if (Pad != nullptr)
-        Pad->MoveTo(window.Content);
+    Stage->MoveTo(window.Content);
+    Lenses->MoveTo(window.Content);
 }
 
 bool AnimationWorkspace::ClaimPlatformEvent(PlatformEventContext& ctx)
@@ -904,75 +568,22 @@ bool AnimationWorkspace::ClaimPlatformEvent(PlatformEventContext& ctx)
 
 void AnimationWorkspace::HandlePlatformEvent(PlatformEventContext& ctx)
 {
-    const SDL_Event& event = ctx.Event;
-    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
-    {
+    if (ctx.Event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
         Interrupt();
-        return;
-    }
-    if (ctx.Handled || Viewport == nullptr)
-        return;
-    const auto onStage = [&](float x, float y) { return ContentRect.Contains(Vec2d(x, y)); };
-    switch (event.type)
-    {
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (event.button.button != SDL_BUTTON_LEFT || !onStage(event.button.x, event.button.y))
-            break;
-        if (Pad != nullptr && Pad->Contains(Vec2d(event.button.x, event.button.y)))
-        {
-            // The whole drag is one edit to the scenario.
-            Workspace->Rig.Scenario.BeginEdit();
-            PadHeld = true;
-            DragPadTo(Vec2d(event.button.x, event.button.y));
-        }
-        else
-            Orbit.Press(Vec2d(event.button.x, event.button.y));
-        ctx.Handled = true;
-        break;
-    case SDL_EVENT_MOUSE_MOTION:
-        if (PadHeld)
-        {
-            DragPadTo(Vec2d(event.motion.x, event.motion.y));
-            ctx.Handled = true;
-        }
-        else if (const std::optional<StageOrbitDrag::Turn> turn =
-                     Orbit.Move(Vec2d(event.motion.x, event.motion.y), Vec2d(event.motion.xrel, event.motion.yrel)))
-        {
-            Viewport->Orbit(turn->Yaw, turn->Pitch);
-            ctx.Handled = true;
-        }
-        break;
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (event.button.button != SDL_BUTTON_LEFT || (!PadHeld && !Orbit.IsHeld()))
-            break;
-        if (PadHeld)
-            ReleasePad(true);
-        else if (Orbit.Release() && ShowJoints)
-            PickJointAt(Vec2d(event.button.x, event.button.y));
-        ctx.Handled = true;
-        break;
-    case SDL_EVENT_MOUSE_WHEEL:
-        if (onStage(event.wheel.mouse_x, event.wheel.mouse_y))
-        {
-            Viewport->Zoom(event.wheel.y);
-            ctx.Handled = true;
-        }
-        break;
-    default:
-        break;
-    }
+    else
+        Stage->HandlePlatformEvent(ctx);
 }
 
-std::optional<DocumentRef> AnimationWorkspace::EditedDocument() const
+std::vector<DocumentRef> AnimationWorkspace::EditedDocuments() const
 {
     if (Subject == CardSubject::Lens)
-        if (const LensView& lens = ViewOf(ShownLens); lens.Document)
-            return lens.Document();
-    if (Subject == CardSubject::Document)
-        return Sheet->ActiveRef();
+        if (const AnimationLenses::View& lens = Lenses->ShownView(); lens.Documents)
+            return lens.Documents();
+    if (const std::optional<DocumentRef> sheet = Sheet->ActiveRef(); Subject == CardSubject::Document && sheet)
+        return { *sheet };
     if (Subject == CardSubject::Stage && Workspace->Rig.Scenario.IsOpen())
-        return Workspace->Rig.Scenario.Ref();
-    return std::nullopt;
+        return { Workspace->Rig.Scenario.Ref() };
+    return {};
 }
 
 bool AnimationWorkspace::OwnsDocument(const DocumentRef& document) const
@@ -983,7 +594,13 @@ bool AnimationWorkspace::OwnsDocument(const DocumentRef& document) const
 
 void AnimationWorkspace::RevealDocument(const DocumentRef& document)
 {
-    ShowDocument(Workspace->DialKeyOf(document));
+    // An undo of what the Body lens did is seen on it, not on the sheet of the file it wrote.
+    const bool onLens = Subject == CardSubject::Lens && Lenses->Shown() == AnimationLens::Body;
+    const bool onSheet = Subject == CardSubject::Document && Sheet->ActiveRef() == document;
+    if ((Lenses->ShowsOnBody(document) && !onSheet) || (onLens && document.Key == Workspace->Rig.Path))
+        ShowLens(AnimationLens::Body);
+    else
+        ShowDocument(Workspace->DialKeyOf(document));
 }
 
 WorkspaceDocumentFacet AnimationWorkspace::Document() const
@@ -991,9 +608,9 @@ WorkspaceDocumentFacet AnimationWorkspace::Document() const
     WorkspaceDocumentFacet facet;
     Workspace->AppendDialDocuments(facet);
     Sheet->AppendOpen(facet);
-    if (const std::optional<DocumentRef> edited = EditedDocument())
+    if (const std::vector<DocumentRef> edited = EditedDocuments(); !edited.empty())
     {
-        const std::string key = Workspace->DialKeyOf(*edited);
+        const std::string key = Workspace->DialKeyOf(edited.front());
         if (const auto open = std::ranges::find(facet.Open, key, &WorkspaceOpenDocument::Key); open != facet.Open.end())
         {
             facet.Label = open->Label;
@@ -1013,7 +630,7 @@ void AnimationWorkspace::ShowDocument(std::string_view key)
             (void)Workspace->AuditionClip(clip);
         Workspace->DocumentError.clear();
         (void)Workspace->ClipEvents.OpenOrFocus(clip, Workspace->DocumentError);
-        PickedEvent.reset();
+        (void)Lenses->Events().Unpick();
         ShowLens(AnimationLens::Events);
         return;
     }
@@ -1035,9 +652,8 @@ void AnimationWorkspace::ShowCard(CardSubject subject)
 
 void AnimationWorkspace::ShowLens(AnimationLens lens)
 {
-    if (lens != ShownLens)
-        CancelRetime();
-    ShownLens = lens;
+    Lenses->Show(lens);
+    Stage->Use(Lenses->ShownView().Tool);
     ShowCard(CardSubject::Lens);
 }
 
@@ -1061,29 +677,39 @@ bool AnimationWorkspace::OpenDocument(const std::string& path)
     return true;
 }
 
+bool AnimationWorkspace::CanClose() const
+{
+    return (Subject == CardSubject::Document && Sheet->ActiveRef().has_value())
+        || (Subject == CardSubject::Lens && Lenses->Shown() == AnimationLens::Events && !EditedDocuments().empty());
+}
+
 void AnimationWorkspace::CloseEditedDocument()
 {
-    const std::optional<DocumentRef> edited = EditedDocument();
-    if (!edited)
+    if (!CanClose())
         return;
-    if (edited->Source != &Workspace->ClipEvents)
+    if (Subject == CardSubject::Lens)
     {
-        Sheet->CloseActive([this](const std::string&) {
-            if (Workspace->Documents.Active() == nullptr && Subject == CardSubject::Document)
-                ShowCard(CardSubject::Stage);
-        });
+        CloseEvents(EditedDocuments().front());
         return;
     }
+    Sheet->CloseActive([this](const std::string&) {
+        if (Workspace->Documents.Active() == nullptr && Subject == CardSubject::Document)
+            ShowCard(CardSubject::Stage);
+    });
+}
+
+void AnimationWorkspace::CloseEvents(const DocumentRef& events)
+{
     std::vector<DocumentRef> changed;
     for (const DocumentRef& document : Sources.ChangedDocuments())
-        if (document == *edited)
+        if (document == events)
             changed.push_back(document);
-    AskAboutDocuments(Prompts, "Close " + Workspace->ClipEvents.DocumentLabel(edited->Key), changed,
-                      [this, clip = edited->Key](DirtyDisposition disposition) {
+    AskAboutDocuments(Prompts, "Close " + Workspace->ClipEvents.DocumentLabel(events.Key), changed,
+                      [this, clip = events.Key](DirtyDisposition disposition) {
                           Workspace->DocumentError.clear();
                           if (!Workspace->ClipEvents.Close(clip, disposition, Workspace->DocumentError))
                               return;
-                          PickedEvent.reset();
+                          (void)Lenses->Events().Unpick();
                           ShowCard(CardSubject::Stage);
                       });
 }
@@ -1117,7 +743,7 @@ WorkspaceSelectionFacet AnimationWorkspace::Selection()
                  .Sections = { { .Heading = {}, .Source = Bone.get() } } };
     }
     if (Subject == CardSubject::Lens)
-        if (std::optional<WorkspaceSelectionFacet> card = ViewOf(ShownLens).Card())
+        if (std::optional<WorkspaceSelectionFacet> card = Lenses->ShownView().Card())
             return *std::move(card);
     if (Subject == CardSubject::Run)
     {
@@ -1130,7 +756,7 @@ WorkspaceSelectionFacet AnimationWorkspace::Selection()
         return { .Title = "New animation document", .Sections = { { .Heading = {}, .Source = NewDocument.get() } } };
     if (const DataDocument* document = Workspace->Documents.Active(); Subject == CardSubject::Document && document)
         return { .Title = std::string(PathLeaf(document->VirtualPath())),
-                 .Actions = { "file.save", std::string(kCloseAction) },
+                 .Actions = { "file.save", std::string(kCloseAnimationDocument) },
                  .Sections = Sheet->Sections(),
                  .Focus = Sheet->RevealedField() };
 

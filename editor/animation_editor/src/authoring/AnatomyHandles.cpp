@@ -1,0 +1,76 @@
+#include "authoring/AnatomyHandles.h"
+
+#include "authoring/AnatomyPlacement.h"
+#include "authoring/AnatomyReading.h"
+#include "handles/CollisionShapeHandles.h"
+
+#include <math/Angle.h>
+
+#include <format>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace
+{
+constexpr float kWidestLean = 180.0f; // degrees
+
+ValueHandle Handle(std::string key, std::string label, HandleShape shape, const BeginPartChange& begin,
+                   std::function<void(AnatomyPart&, float)> set)
+{
+    return { .Key = std::move(key), .Label = std::move(label), .Shape = std::move(shape),
+             .BeginEdit = [begin, set = std::move(set)] { return begin(set); } };
+}
+
+void AppendShapeHandles(const AnatomyPart& part, std::size_t shape, const Transform3f& frame,
+                        const BeginPartChange& begin, std::vector<ValueHandle>& handles)
+{
+    for (PlacedShapeHandle& placed : CollisionShapeHandles(part.Shapes[shape].Shape, frame))
+        handles.push_back(Handle(std::format("shape{}:{}", shape, placed.Key), std::move(placed.Label),
+                                 std::move(placed.Shape), begin,
+                                 [shape, reshape = std::move(placed.Reshape)](AnatomyPart& changed, float metres) {
+                                     changed.Shapes[shape].Shape = reshape(changed.Shapes[shape].Shape, metres);
+                                 }));
+}
+
+// The two edges of a turn about the joint's axis.
+void AppendTurnHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, std::string_view label,
+                       const BeginPartChange& begin, std::vector<ValueHandle>& handles)
+{
+    const auto edge = [&](float side, float value) {
+        return TurnLimit{ .Centre = joint.Centre, .Axis = joint.Axis, .Zero = joint.Zero, .Side = side,
+                          .Value = ToDegrees(value) };
+    };
+    handles.push_back(Handle("joint:max", std::string(label), edge(1.0f, allowed.MaxTurn), begin,
+                             [](AnatomyPart& changed, float degrees) { changed.Joint.MaxTurn = ToRadians(degrees); }));
+    handles.push_back(Handle("joint:min", std::string(label), edge(-1.0f, allowed.MinTurn), begin,
+                             [](AnatomyPart& changed, float degrees) { changed.Joint.MinTurn = ToRadians(degrees); }));
+}
+} // namespace
+
+std::vector<ValueHandle> HandlesOfPart(const PosedCharacter& posed, const AnatomyReading& reading, std::size_t part,
+                                       std::size_t shape, const BeginPartChange& begin)
+{
+    std::vector<ValueHandle> handles;
+    const AnatomyPart& at = reading.Body.Parts[part];
+    if (!reading.Bones[part])
+        return handles;
+    if (shape < at.Shapes.size())
+        AppendShapeHandles(at, shape, posed.BoneFrame(*reading.Bones[part]), begin, handles);
+    const std::optional<PlacedJoint> joint = PlaceJoint(posed, reading, part);
+    if (!joint || at.Joint.Kind == AnatomyJointKind::Stiff)
+        return handles;
+    if (at.Joint.Kind == AnatomyJointKind::Hinge)
+        AppendTurnHandles(*joint, at.Joint, "Bends", begin, handles);
+    else
+    {
+        handles.push_back(Handle("joint:lean", "Leans",
+                                 AngleFan{ .Apex = joint->Centre, .Axis = joint->Axis, .Across = std::nullopt,
+                                           .Value = ToDegrees(at.Joint.Swing), .Largest = kWidestLean },
+                                 begin, [](AnatomyPart& changed, float degrees) {
+                                     changed.Joint.Swing = ToRadians(degrees);
+                                 }));
+        AppendTurnHandles(*joint, at.Joint, "Twists", begin, handles);
+    }
+    return handles;
+}

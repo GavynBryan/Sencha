@@ -1,0 +1,48 @@
+#pragma once
+
+#include <anatomy/AnatomyData.h>
+#include <math/geometry/3d/Transform3d.h>
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+struct AnatomyFit;
+struct AnatomyGuess;
+struct SkeletonData;
+
+// Changes to a body's parts as values: each takes the body and returns it changed, unchanged where it cannot be.
+
+[[nodiscard]] std::optional<std::size_t> PartNamed(const AnatomyData& body, std::string_view name);
+[[nodiscard]] std::optional<std::size_t> PartOnBone(const AnatomyData& body, std::string_view bone);
+// The one the others hang from: of those that hang from nothing, the one that holds the most.
+[[nodiscard]] std::optional<std::size_t> RootPart(const AnatomyData& body);
+// Whether `part` is `above` or hangs from it, through any others.
+[[nodiscard]] bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above);
+
+// The guesses as parts, each hanging from the nearest part kept above it in the guess, as do those already in the
+// body that hung from nothing. Stops at what a body can hold.
+[[nodiscard]] AnatomyData WithGuessesKept(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
+                                          std::span<const std::size_t> guesses);
+// Refused onto itself or anything that hangs from it.
+[[nodiscard]] AnatomyData WithPartHung(AnatomyData body, std::size_t part, std::size_t onto, const AnatomyJoint& joint);
+// What hung from it hangs from what it hung from.
+[[nodiscard]] AnatomyData WithoutPart(AnatomyData body, std::size_t part);
+// Every part that `follows` takes the fit's shape and joint for its bone, or goes where the fit has none for it.
+[[nodiscard]] AnatomyData Refitted(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
+                                   const std::vector<bool>& follows);
+
+// The same limb across the middle, for a part with one there: its shapes and joint become this one's mirror image.
+[[nodiscard]] std::optional<std::size_t> OppositePart(const AnatomyData& body, const SkeletonData& skeleton,
+                                                      std::span<const Transform3f> bound, std::size_t part);
+[[nodiscard]] AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton,
+                                            std::span<const Transform3f> bound, std::size_t part);
+
+// Whether a part's shape, joint and hold are one of these fits' guesses for its bone, whatever it is called.
+[[nodiscard]] bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,
+                               std::span<const AnatomyFit> fits);
+
+[[nodiscard]] std::size_t ShapeCount(const AnatomyData& body);
+[[nodiscard]] bool HoldsNoMoreParts(const AnatomyData& body);

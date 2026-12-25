@@ -1,5 +1,7 @@
 #include "authoring/AnimationPreviewSession.h"
 
+#include "authoring/AnimationScenarioValues.h"
+
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactEvaluation.h>
 #include <anim/AnimFactGatherSystem.h>
@@ -36,114 +38,6 @@
 #include <cmath>
 #include <cstring>
 #include <format>
-
-namespace
-{
-    bool SameRequest(const AnimRequest& a, const AnimRequest& b)
-    {
-        return a.Id == b.Id && a.Intent == b.Intent && a.SourceTag == b.SourceTag
-            && a.StartTick == b.StartTick && a.FixedTicks == b.FixedTicks
-            && std::equal(std::begin(a.Params), std::end(a.Params), std::begin(b.Params))
-            && a.CancelTick == b.CancelTick && a.TailUntilTick == b.TailUntilTick
-            && a.AnchorSectionStartTick == b.AnchorSectionStartTick && a.Layers == b.Layers
-            && a.Lifetime == b.Lifetime && a.CancelReason == b.CancelReason
-            && a.AnchorSection == b.AnchorSection && a.Occupied == b.Occupied;
-    }
-
-    bool SameDecision(const AnimDecisionRecord& a, const AnimDecisionRecord& b)
-    {
-        return a.Tick == b.Tick && a.Cause == b.Cause && a.Layer == b.Layer
-            && a.Request == b.Request && a.Intent == b.Intent && a.CancelReason == b.CancelReason
-            && a.RejectReason == b.RejectReason && a.Reason == b.Reason && a.Rule == b.Rule
-            && a.PreviousRule == b.PreviousRule && a.Behavior == b.Behavior && a.Row == b.Row
-            && a.Content == b.Content && a.EventKey == b.EventKey && a.EventOutcome == b.EventOutcome
-            && a.Answer.Status == b.Answer.Status && a.Answer.Detail == b.Answer.Detail && a.Section == b.Section && a.PreviousSection == b.PreviousSection;
-    }
-
-    template <typename T, typename F>
-    bool SameRange(const std::vector<T>& a, const std::vector<T>& b, F same)
-    {
-        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), same);
-    }
-
-    std::string_view ValueKindName(const AnimationScenarioValue& value)
-    {
-        switch (value.Type)
-        {
-        case AnimationScenarioValue::Kind::Bool: return "a bool";
-        case AnimationScenarioValue::Kind::Number: return "a number";
-        case AnimationScenarioValue::Kind::Name: return "a name";
-        }
-        return "a value";
-    }
-
-    double AsNumber(const AnimationScenarioValue& value)
-    {
-        return value.Type == AnimationScenarioValue::Kind::Bool ? (value.Bool ? 1.0 : 0.0)
-                                                               : value.Number;
-    }
-
-    // Null when the value cannot be one of `kind`, such as an undeclared tag.
-    std::optional<std::uint32_t> Encode(const AnimationScenarioValue& value, AnimFactKind kind,
-                                        const GameplayTagRegistry* tags)
-    {
-        const bool numeric = value.Type != AnimationScenarioValue::Kind::Name;
-        switch (kind)
-        {
-        case AnimFactKind::Bool:
-            return numeric ? std::optional(AnimFactFromBool(AsNumber(value) != 0.0)) : std::nullopt;
-        case AnimFactKind::Float:
-            return numeric ? std::optional(AnimFactFromFloat(static_cast<float>(AsNumber(value))))
-                           : std::nullopt;
-        case AnimFactKind::Int:
-            return numeric ? std::optional(AnimFactFromInt(
-                                 static_cast<std::int32_t>(std::lround(AsNumber(value)))))
-                           : std::nullopt;
-        case AnimFactKind::Tag:
-        {
-            if (value.Type != AnimationScenarioValue::Kind::Name || tags == nullptr)
-                return std::nullopt;
-            const GameplayTagId tag = tags->FindTag(value.Name);
-            return tag.IsValid() ? std::optional(tag.Value) : std::nullopt;
-        }
-        case AnimFactKind::TagSet:
-            return std::nullopt;
-        }
-        return std::nullopt;
-    }
-
-    AnimFactKind ParamKind(AnimRequestParamKind kind)
-    {
-        switch (kind)
-        {
-        case AnimRequestParamKind::Float: return AnimFactKind::Float;
-        case AnimRequestParamKind::Int: return AnimFactKind::Int;
-        case AnimRequestParamKind::Bool: return AnimFactKind::Bool;
-        case AnimRequestParamKind::Tag: return AnimFactKind::Tag;
-        }
-        return AnimFactKind::Float;
-    }
-}
-
-bool SameAnimationPreviewTick(const AnimationPreviewTickRecord& a, const AnimationPreviewTickRecord& b)
-{
-    const auto sameLayer = [](const AnimationPreviewLayerRecord& x, const AnimationPreviewLayerRecord& y) {
-        return x.Winner == y.Winner && x.Behavior == y.Behavior && x.Latch == y.Latch && x.Row == y.Row
-            && x.Content == y.Content && x.Clip == y.Clip && x.TimeSeconds == y.TimeSeconds
-            && x.ContentComplete == y.ContentComplete && x.Flow.Section == y.Flow.Section
-            && x.Flow.SectionStartTick == y.Flow.SectionStartTick && x.Flow.LoopCount == y.Flow.LoopCount
-            && x.Flow.Phase == y.Flow.Phase && x.Weight == y.Weight && x.WeightRule == y.WeightRule
-            && SameRange(x.Verdicts, y.Verdicts, [](const AnimRuleVerdict& p, const AnimRuleVerdict& q) {
-                   return p.Kind == q.Kind && p.Stayed == q.Stayed && p.Evaluation.FailedRow == q.Evaluation.FailedRow;
-               });
-    };
-    return a.Tick == b.Tick && a.Facts == b.Facts && a.FactsExact == b.FactsExact
-        && SameRange(a.Requests, b.Requests, SameRequest)
-        && SameRange(a.Decisions, b.Decisions, SameDecision) && a.Actions == b.Actions
-        && SameRange(a.Layers, b.Layers, sameLayer) && a.Invocations == b.Invocations
-        && SameRange(a.Pose, b.Pose, [](const Transform3f& x, const Transform3f& y) { return x == y; })
-        && a.Movement == b.Movement;
-}
 
 // Animation runs as the game registers it, so the preview cannot drift from the game's
 // order. Movement steps by hand between the fixed and post-fixed phases, as the
@@ -248,7 +142,7 @@ bool AnimationPreviewSession::ReadInput(const World& world, EntityId, const void
     if (found == inputs.end())
         return false;
     const std::optional<std::uint32_t> encoded =
-        Encode(found->second, slot->Kind, world.TryGetResource<GameplayTagRegistry>());
+        EncodeScenarioValue(found->second, slot->Kind, world.TryGetResource<GameplayTagRegistry>());
     if (!encoded)
         return false;
     out = *encoded;
@@ -622,14 +516,14 @@ std::optional<AnimationPreviewSession::Refusal> AnimationPreviewSession::ApplyFa
         inputs.erase(fact);
         return std::nullopt;
     }
-    if (!Encode(value, slot.Kind, Preview->TryGetResource<GameplayTagRegistry>()))
+    if (!EncodeScenarioValue(value, slot.Kind, Preview->TryGetResource<GameplayTagRegistry>()))
     {
         if (slot.Kind == AnimFactKind::Tag && value.Type == AnimationScenarioValue::Kind::Name)
             return Refusal{ "anim.scenario.unknown_tag",
                             std::format("'{}' is not a gameplay tag this project declares.", value.Name) };
         return Refusal{ "anim.scenario.value_kind",
                         std::format("'{}' is a {}, and the scenario gives it {}.", fact,
-                                    AnimFactKindName(slot.Kind), ValueKindName(value)) };
+                                    AnimFactKindName(slot.Kind), ScenarioValueKindName(value)) };
     }
     inputs[fact] = value;
     return std::nullopt;
@@ -723,10 +617,10 @@ AnimationPreviewActionOutcome AnimationPreviewSession::Apply(const AnimationScen
             continue;
         }
         const std::optional<std::uint32_t> encoded =
-            Encode(value, ParamKind(declared->Params[slot].Kind), tags);
+            EncodeScenarioValue(value, FactKindOfParameter(declared->Params[slot].Kind), tags);
         if (!encoded)
         {
-            outcome.Problem = std::format("'{}' cannot hold {}.", name, ValueKindName(value));
+            outcome.Problem = std::format("'{}' cannot hold {}.", name, ScenarioValueKindName(value));
             Problem("anim.scenario.value_kind", field, outcome.Problem);
             continue;
         }

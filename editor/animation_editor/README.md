@@ -8,14 +8,14 @@ own pose pass, with blend inspection, blendspaces and a blend A/B recorder.
 
 ## Content audition
 
-Open the Animation workspace in Kyusu (`workspace.open animation`, or the tab
+Open the Animation workspace in Kyusu (`workspace.open.animation`, or the tab
 strip's +). `animation.audition asset://...skmesh [asset://...sanim]` selects
 initial content, from the console or a startup script.
 
 For the repository's two-joint fixture:
 
 ```text
-kyusu --project test/fixtures/content/animation_preview.senchaproj +workspace.open animation +animation.audition asset://meshes/dev/golden_rig.skmesh asset://meshes/dev/golden_rig.sanim
+kyusu --project test/fixtures/content/animation_preview.senchaproj +workspace.open.animation +animation.audition asset://meshes/dev/golden_rig.skmesh asset://meshes/dev/golden_rig.sanim
 ```
 
 The left pane selects meshes, skeletons, clips, and a material override. A mesh
@@ -137,7 +137,7 @@ The fixture project ships `asset://animation/hero.rig.sdata` with a
 landing-and-reload scenario beside it:
 
 ```text
-kyusu --project test/fixtures/content/animation_preview.senchaproj +workspace.open animation
+kyusu --project test/fixtures/content/animation_preview.senchaproj +workspace.open.animation
 ```
 
 ## Selection: rules, behaviors, slot maps, decisions
@@ -393,6 +393,28 @@ and a wall can stop it.
 
 `test/editor/AnimationRootMotionPreviewTests.cpp` covers a carried character, a
 wall stopping it, movement as scenario state, the travel lanes and the card.
+
+## A character's body
+
+The **Body** lens makes and edits the rig's anatomy on the character: ghosts guessed from the mesh, parts and joints dragged on
+the stage, and a card in plain words. What each mark is and what is written is in
+[docs/editor/animation-workspace.md](../../docs/editor/animation-workspace.md), "The Body lens".
+
+| File, in `src/authoring/` | Owns |
+| --- | --- |
+| `AnatomySubject` | Which character: the rig's anatomy document, its skeleton, mesh and clips, and the fits, worked out again only when one of them changes |
+| `AnatomyFit`, `AnatomyFolding`, `AnatomyBends`, `AnatomyCharacter` | The guess: parts from flesh, joints from clips. Values in, values out |
+| `AnatomyNames`, `AnatomyNamesByPlace` | What a part is called, and how that is said |
+| `AnatomyReading` | What the document says beside the guess: ghosts, parts still as guessed, problems |
+| `AnatomyChanges`, `AnatomyActs`, `AnatomyMirror` | A body in, the changed body out. An act is a change with the other side following |
+| `AnatomyWriting` | A changed body written into the document as the least that says it, a variant's patch included |
+| `AnatomyEditing` | The one edit open at a time: begin, preview, commit or cancel, and the step that makes the first file |
+| `AnatomyStageTool`, `AnatomyHandles`, `AnatomyHangDrag`, `AnatomyDrawing` | What the stage draws and what the pointer does to it |
+| `AnatomyLens`, `AnatomyBodyProperties`, `AnatomyPartProperties` | The two cards |
+
+A tool on the stage is an `IAnimationStageTool`: the blendspace's pad is one and the body's is another. `AnimationStage` gives it
+the pointer first and orbits with what it leaves. `AnimationLenses` is the table of lenses, with what each shows and which
+document it edits; a new lens is a row there.
 
 ## Documents, undo and saving
 
