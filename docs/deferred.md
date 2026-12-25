@@ -1681,11 +1681,11 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** what a project's code can be told to do is read twice in Kyusu.
   Data, Abilities and graphs share one World of it (`ProjectVocabulary`), rebuilt
-  when a document is saved. A level's responses ask the World of the level
-  itself, which also holds its entities and reads the declared names once, when
-  the level is opened. So a tag or a query declared and saved while a level is
-  open is offered to a graph at once, and to a response only when the level is
-  opened again.
+  when the project's content changes. A level's responses ask the World of the
+  level itself, which also holds its entities and reads the declared names once,
+  when the level is opened. So a tag or an ability declared and saved while a
+  level is open is offered to a graph at once, and to a response only when the
+  level is opened again.
 - **Where:** `EditorDocument.cpp` (what fills a level's World) and
   `ResponsesEditorAdapter.cpp`, which hands it to the shared rows.
 - **Trigger:** a name that one offers and the other does not, met in authoring, or
