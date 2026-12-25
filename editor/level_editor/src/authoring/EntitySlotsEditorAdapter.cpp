@@ -38,7 +38,7 @@ struct SlotAsked
 {
     std::string Key;
     std::string Label;
-    // By its name in a scene; empty for any entity.
+    // By its identity; empty for any entity.
     std::string Component;
     std::size_t Most = kEntitySlotMost;
     bool Required = false;
@@ -77,14 +77,28 @@ std::vector<SlotAsked> AskedOf(const EditorComponentInspectorContext& context, c
     return asked;
 }
 
+// Null for one no scene can give an entity.
+const IComponentSerializer* SceneFormOf(std::string_view component)
+{
+    return EditorSceneSerializers().FindByType(MakeComponentTypeId(component));
+}
+
 EntityReferenceFilter Fitting(const SlotAsked& asked)
 {
-    const IComponentSerializer* component = EditorSceneSerializers().FindByJsonKey(asked.Component);
-    if (component == nullptr)
+    if (asked.Component.empty())
         return {};
-    return { .Admits = [component](const EntityReferenceSubject& subject) {
-        return component->HasComponent(subject.Entity, subject.Document.GetRegistry());
+    return { .Admits = [component = SceneFormOf(asked.Component)](const EntityReferenceSubject& subject) {
+        return component != nullptr && component->HasComponent(subject.Entity, subject.Document.GetRegistry());
     } };
+}
+
+std::string WhatFits(const SlotAsked& asked)
+{
+    if (asked.Component.empty())
+        return "A placed entity, in this zone or another.";
+    const IComponentSerializer* component = SceneFormOf(asked.Component);
+    return component != nullptr ? std::format("A placed entity with {}.", component->JsonKey())
+                                : std::format("Nothing placed can have {}.", asked.Component);
 }
 
 // "slots.<slot>.<part>": a part is the place of an entity, or "name".
@@ -115,8 +129,7 @@ PropertyNode EntityRow(const SlotAsked& asked, std::size_t place, std::string la
     const std::string none = asked.Required ? "Needs an entity" : "Nothing";
     return EntityReferenceProperty(std::format("{}{}.{}", kSlotKey, asked.Key, place), std::move(label),
                                    entity != nullptr ? PersistentEntityIdToString(entity->Target) : std::string(), none,
-                                   asked.Component.empty() ? std::string("A placed entity, in this zone or another.")
-                                                           : std::format("A placed entity with {}.", asked.Component));
+                                   WhatFits(asked));
 }
 
 PropertyNode SlotRow(const SlotAsked& asked, const EntitySlot* slot)

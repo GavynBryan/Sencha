@@ -12,5 +12,8 @@
 
 [[nodiscard]] std::string AuthoredConstantText(const JsonValue& argument);
 
+// The constant itself, which a file may write bare or as {"const": ...}.
+[[nodiscard]] const JsonValue& UnwrappedAuthoredConstant(const JsonValue& argument);
+
 // What a newly chosen constant argument starts at.
 [[nodiscard]] JsonValue DefaultAuthoredConstant(const DataFieldSchema& field);
