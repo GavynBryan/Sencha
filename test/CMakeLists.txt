@@ -102,7 +102,10 @@ file(GLOB_RECURSE PARTICIPANT_TEST_SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(core_tests ${CORE_TEST_SOURCES})
-target_link_libraries(core_tests PRIVATE sencha_engine app_host_arguments test_allocation_counter test_main)
+target_link_libraries(core_tests PRIVATE sencha::cook app_host_arguments test_allocation_counter test_main)
+# A test decodes what the texture cook encoded.
+target_include_directories(core_tests SYSTEM PRIVATE
+    $<TARGET_PROPERTY:sencha_cook_thirdparty,INTERFACE_INCLUDE_DIRECTORIES>)
 # The component-codegen golden fixture is included by logical path.
 target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Committed content lives in the source tree, not beside the test binary.
@@ -118,7 +121,7 @@ set(SENCHA_TEST_TARGETS core_tests math_geometry_tests)
 
 if(RUNTIME_TEST_SOURCES)
     add_executable(runtime_tests ${RUNTIME_TEST_SOURCES})
-    target_link_libraries(runtime_tests PRIVATE sencha_engine sencha::testing test_allocation_counter test_main)
+    target_link_libraries(runtime_tests PRIVATE sencha::testing test_allocation_counter test_main)
     list(APPEND SENCHA_TEST_TARGETS runtime_tests)
 
     # A real loadable game module for the S2 boundary integration test. MODULE so
@@ -194,20 +197,18 @@ if(JOBS_TEST_SOURCES)
     list(APPEND SENCHA_TEST_TARGETS jobs_tests)
 endif()
 
-# Physics tests link only the engine: the Jolt backend is firewalled inside
-# sencha_engine, so the tests see engine physics types and never a JPH header.
+# The Jolt backend is firewalled inside sencha_engine, so the tests see engine physics types and never a JPH header.
 if(PHYSICS_TEST_SOURCES)
     add_executable(physics_tests ${PHYSICS_TEST_SOURCES})
-    target_link_libraries(physics_tests PRIVATE sencha_engine test_main)
+    target_link_libraries(physics_tests PRIVATE sencha::cook test_main)
     list(APPEND SENCHA_TEST_TARGETS physics_tests)
 endif()
 
-# Navigation tests link only the engine: Recast and Detour are firewalled inside
-# sencha_engine, so the tests exercise Sencha navigation types and never a
+# Recast and Detour are firewalled inside sencha_engine, so the tests exercise Sencha navigation types and never a
 # backend header.
 if(NAVIGATION_TEST_SOURCES)
     add_executable(navigation_tests ${NAVIGATION_TEST_SOURCES})
-    target_link_libraries(navigation_tests PRIVATE sencha_engine test_main)
+    target_link_libraries(navigation_tests PRIVATE sencha::cook test_main)
     list(APPEND SENCHA_TEST_TARGETS navigation_tests)
 endif()
 
@@ -215,7 +216,7 @@ endif()
 # a real physics scene, both reached through the engine only.
 if(SPATIAL_TEST_SOURCES)
     add_executable(spatial_tests ${SPATIAL_TEST_SOURCES})
-    target_link_libraries(spatial_tests PRIVATE sencha_engine test_main)
+    target_link_libraries(spatial_tests PRIVATE sencha::cook test_main)
     list(APPEND SENCHA_TEST_TARGETS spatial_tests)
 endif()
 
@@ -243,8 +244,8 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
     list(APPEND SENCHA_TEST_TARGETS level_cook_tests)
 
     # The engine's own content and Kyusu's, cooked into the artifacts a shipping
-    # build loads. Not checks -- generators: a build with SENCHA_ENABLE_COOK off
-    # has no cooker in it, so both .cooked folders are committed and this is how
+    # build loads. Not checks -- generators: a shipped game has no cooker
+    # in it, so both .cooked folders are committed and this is how
     # one is regenerated after editing the files beside it.
     add_test(NAME CookEngineContent
         COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
@@ -813,6 +814,11 @@ if(NOT WIN32)
             NAME vulkan_linkage
             COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_vulkan_linkage.sh
                     $<TARGET_FILE:sencha_engine> $<TARGET_FILE:app> $<TARGET_FILE:kyusu>
+        )
+        add_test(
+            NAME engine_holds_no_cook
+            COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_engine_holds_no_cook.sh
+                    $<TARGET_FILE:sencha_engine> $<TARGET_FILE:sencha_cook>
         )
     endif()
     # lizard is a pip package, not a build dependency. Without it the ratchet

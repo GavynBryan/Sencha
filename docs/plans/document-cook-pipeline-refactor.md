@@ -133,7 +133,7 @@ reuse these edges must be stated or a luxel-size change serves stale meshes.
 ### Direct light and AO are falsely independent
 
 The graph and receipt model present direct light and AO as separate work. The
-current [`LightmapRaster`](../../engine/src/assets/cook/LightmapRaster.cpp)
+current [`LightmapRaster`](../../cook/src/assets/cook/LightmapRaster.cpp)
 operation resolves surface samples and evaluates both in one call. Reuse is
 therefore all-or-nothing, and an AO setting change can needlessly recompute
 direct lighting.

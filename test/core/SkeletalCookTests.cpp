@@ -8,8 +8,6 @@
 
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <anim/AnimationClipSampling.h>
 #include <anim/SkinningPalette.h>
 #include <assets/animation/AnimationClipSerializer.h>
@@ -1324,5 +1322,3 @@ TEST(SkeletalCook, SingleKeyAnimationCooksAsAPose)
     EXPECT_FALSE(rooted.IsValid());
     EXPECT_NE(rooted.Error.find("pose"), std::string::npos) << rooted.Error;
 }
-
-#endif // SENCHA_ENABLE_COOK

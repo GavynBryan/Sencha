@@ -47,7 +47,8 @@ class UiPreviewWorkspace final : public IWorkspace
 public:
     // The module is loaded for its vocabulary alone and never started.
     UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, Game* module, DocumentSourceSet& sources,
-                       PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems, NoticeQueue& notices);
+                       SourceReloadRoots& watch, PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
+                       NoticeQueue& notices);
     ~UiPreviewWorkspace() override;
 
     UiPreviewWorkspace(const UiPreviewWorkspace&) = delete;
@@ -98,7 +99,7 @@ private:
     Engine& EngineRef;
     DocumentSourceSet& Sources;
     PromptQueue::Asker Prompts;
-    SourceReloadRoots* Watch = nullptr;
+    SourceReloadRoots& Watch;
     ProblemList& Problems;
     NoticeQueue& Notices;
     VocabularyCatalog Vocabulary;

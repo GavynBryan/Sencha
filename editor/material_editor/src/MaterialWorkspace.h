@@ -29,6 +29,7 @@ class MaterialThumbnailCache;
 class MaterialPreviewRenderFeature;
 class ProblemList;
 class ProjectFileSteps;
+class SourceReloadRoots;
 struct ProjectDescriptor;
 struct RuntimeAssets;
 
@@ -46,6 +47,7 @@ public:
                       MaterialLibrary& materials,
                       DocumentSourceSet& documents,
                       ProjectFileSteps* files,
+                      SourceReloadRoots& sources,
                       PromptQueue& prompts,
                       ActionCatalog& catalog,
                       ProblemList& problems,
@@ -112,6 +114,7 @@ private:
     MaterialLibrary& Materials;
     DocumentSourceSet& Documents;
     ProjectFileSteps* Files;
+    SourceReloadRoots& Sources;
     MaterialDocumentSet Tabs;
     PromptQueue::Asker Prompts;
     ProblemList& Problems;

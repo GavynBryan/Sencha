@@ -36,9 +36,8 @@ std::vector<PropertyNode> SurfaceProperties::Nodes() const
         nodes.push_back(NoteProperty("preview_model", "Preview model",
                                      document->HasPreviewModel ? "Beside the document" : "None yet"));
     }
-    if (Watch != nullptr)
-        nodes.push_back(NoteProperty("watching", "Watching",
-                                     std::format("{} roots, {} files", Watch->RootCount(), Watch->WatchedFileCount())));
+    nodes.push_back(NoteProperty("watching", "Watching",
+                                 std::format("{} roots, {} files", Watch.RootCount(), Watch.WatchedFileCount())));
     return nodes;
 }
 
