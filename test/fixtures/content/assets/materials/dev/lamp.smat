@@ -1,0 +1,17 @@
+{
+  "id": "6bb6a198f1446bea",
+  "version": 2,
+  "base_color_factor": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "emissive_factor": [
+    1.0,
+    0.95,
+    0.85
+  ],
+  "emissive_strength": 4.0,
+  "roughness_factor": 1.0
+}

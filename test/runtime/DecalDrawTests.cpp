@@ -218,7 +218,7 @@ TEST(DecalMaterials, OfTheDebugViewsOnlyOverdrawCountsThem)
 
 TEST(DecalPipeline, IsPulledTowardTheEyeAndWritesNoDepth)
 {
-    const GraphicsPipelineDesc decal = MeshLayerPipelineState(MeshLayer::Decal, 0, 0);
+    const GraphicsPipelineDesc decal = MeshLayerPipelineState(MeshLayer::Decal, 0, {});
     const RasterDepthBias bias = RasterDepthBiasOf(decal);
     EXPECT_TRUE(decal.DepthBiasEnable);
     EXPECT_TRUE(IsNearerDepth(0.5f + bias.Constant, 0.5f));
@@ -226,14 +226,14 @@ TEST(DecalPipeline, IsPulledTowardTheEyeAndWritesNoDepth)
     EXPECT_TRUE(decal.DepthTest);
     EXPECT_FALSE(decal.DepthWrite);
     for (const MeshLayer layer : { MeshLayer::Opaque, MeshLayer::Blended })
-        EXPECT_FALSE(MeshLayerPipelineState(layer, 0, 0).DepthBiasEnable);
+        EXPECT_FALSE(MeshLayerPipelineState(layer, 0, {}).DepthBiasEnable);
 }
 
 TEST(DecalPipeline, EachLayerMeetsWhatIsUnderItItsOwnWay)
 {
     const auto composite = [](MeshLayer layer) -> std::optional<MaterialComposite> {
         for (const ShaderSpecializationConstant& constant :
-             MeshLayerPipelineState(layer, 0, 0).FragmentSpecializationConstants)
+             MeshLayerPipelineState(layer, 0, {}).FragmentSpecializationConstants)
             if (constant.Id == kMaterialCompositeConstant)
                 return static_cast<MaterialComposite>(constant.Value);
         return std::nullopt;
