@@ -71,7 +71,9 @@ public:
                 "A tag the projectile.hit occurrence carries, so a response can tell one strike from another.")
                 std::optional<GameplayTagId> kind = std::nullopt,
         SENCHA_ARG("cue") SENCHA_LABEL("Cue")
-            SENCHA_DESCRIPTION("Appended to the instigator's cue log where the ray ends, facing the way it went.")
+            SENCHA_DESCRIPTION("Appended to the instigator's cue log where the ray leaves the instigator's side, "
+                               "facing the way it went: where it ends, or the aperture of the first link it passes "
+                               "through.")
                 std::optional<GameplayTagId> cue = std::nullopt,
         SENCHA_ARG("impact_cue") SENCHA_LABEL("Impact cue")
             SENCHA_DESCRIPTION("Appended to the instigator's cue log where the ray meets something.")
@@ -116,12 +118,13 @@ public:
     [[nodiscard]] std::uint64_t BeyondMost() const { return BeyondMostCount; }
 
 private:
-    // Where a ray ended: what it met, where its last leg set out from, which way,
-    // and how far along that leg.
+    // Where a ray ended: what it met, where it left the instigator's side, where
+    // its last leg set out from, which way, and how far along that leg.
     struct TraceEnd
     {
         RaycastHit Hit;
         Vec3d Point = Vec3d::Zero();
+        Vec3d Leaves = Vec3d::Zero();
         Vec3d LegFrom = Vec3d::Zero();
         Vec3d LegDirection = Vec3d::Forward();
         float LegDistance = 0.0f;

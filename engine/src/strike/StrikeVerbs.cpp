@@ -47,6 +47,7 @@ StrikeOperations::TraceEnd StrikeOperations::EndOf(const LinkedRaycastHit& trace
     }
     end.LegDistance = (traced.Hit.Hit ? traced.Hit.Distance : range) - travelled;
     end.Point = traced.Hit.Hit ? traced.Hit.Point : end.LegFrom + end.LegDirection * end.LegDistance;
+    end.Leaves = traced.Through ? origin + direction * travelled : end.Point;
     return end;
 }
 
@@ -129,8 +130,7 @@ VerbAnswer StrikeOperations::Trace(const VerbInvocation& invocation, EntityId in
         Cue(instigator, kTraceCues, impactCue.value_or(GameplayTagId{}), end.Point, end.Hit.Normal, end.Hit.Entity,
             invocation.Tick);
     }
-    Cue(instigator, kTraceCues, cue.value_or(GameplayTagId{}), end.Point, end.LegDirection, EntityId{},
-        invocation.Tick);
+    Cue(instigator, kTraceCues, cue.value_or(GameplayTagId{}), end.Leaves, direction, EntityId{}, invocation.Tick);
     return VerbAnswer{};
 }
 

@@ -6,6 +6,7 @@
 #include <math/geometry/3d/FacingRotation.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
 
 #include <optional>
 
@@ -60,6 +61,13 @@ std::optional<Vec3d> DrawnSpanEnd(const World& world, const SpanEnd& end, double
     return PresentationPoseOf(world, end.Entity, presentationAlpha).TransformPoint(end.Offset);
 }
 
+Vec3d SpanReachBeforeLinks(const World& world, const Vec3d& from, const Vec3d& to)
+{
+    const std::optional<LinkContinuation> through =
+        ContinueThroughLinks(ActiveLinksOf(world), from, to, LinkEntry::Sight);
+    return through ? through->Crossing.Point : to;
+}
+
 void PlaceSpans(World& world, double presentationAlpha)
 {
     if (!world.IsRegistered<Span>() || !world.IsRegistered<SpanEnds>())
@@ -79,7 +87,8 @@ void PlaceSpans(World& world, double presentationAlpha)
             const std::optional<Vec3d> from = DrawnSpanEnd(reader, ends[i].From, presentationAlpha);
             const std::optional<Vec3d> to = DrawnSpanEnd(reader, ends[i].To, presentationAlpha);
             if (from && to)
-                Stretch(locals[i].Value, parentPose, *from, *to, authored[i].MeshLength);
+                Stretch(locals[i].Value, parentPose, *from, SpanReachBeforeLinks(reader, *from, *to),
+                        authored[i].MeshLength);
             else
                 locals[i].Value.Scale.Z = 0.0f;
         }

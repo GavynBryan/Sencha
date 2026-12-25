@@ -27,5 +27,8 @@ shorter than 5 cm is hidden -- its length scaled to nothing -- and is drawn
 again once its ends are back. A span with no `SpanEnds` is left where it was
 authored.
 
-Its ends are straight: a span does not pass through a world link. A beam that
-crosses one ends at the aperture (`docs/deferred.md`).
+Its ends are straight: a span does not pass through a world link. One whose
+ends lie either side of an aperture's front is drawn to the aperture and no
+further (`SpanReachBeforeLinks`), whatever made it, so it never runs on through
+the wall behind; nothing of it is drawn on the far side (`docs/deferred.md`, "A
+span through a world link").

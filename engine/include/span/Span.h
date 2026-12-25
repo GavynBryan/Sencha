@@ -48,8 +48,8 @@ Span
 };
 
 // Where a span runs, set by whatever owns its entity. A span whose end is not
-// set or is fixed to an entity that is gone is hidden. A span never ends its
-// entity; its owner does.
+// set or is fixed to an entity that is gone is hidden; one that passes a link
+// aperture stops there. A span never ends its entity; its owner does.
 struct SENCHA_COMPONENT("sencha.span_ends") SpanEnds
 {
     SpanEnd From;
@@ -65,6 +65,11 @@ inline constexpr float kShortestSpan = 0.05f;
 // Where `end` is drawn at `presentationAlpha`, in the world; nothing when it is
 // not set or is fixed to an entity that is gone.
 [[nodiscard]] std::optional<Vec3d> DrawnSpanEnd(const World& world, const SpanEnd& end, double presentationAlpha);
+
+// Where a span from `from` towards `to` is drawn to: `to`, or the first link
+// aperture it passes from the front, since a span is straight and the far side
+// of a link is elsewhere.
+[[nodiscard]] Vec3d SpanReachBeforeLinks(const World& world, const Vec3d& from, const Vec3d& to);
 
 // Once per frame, before presentation propagation and after attachments are
 // placed: stretches each span between where its ends are drawn at

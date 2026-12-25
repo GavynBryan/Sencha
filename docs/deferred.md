@@ -999,11 +999,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## A span through a world link
 
-- **What:** a `Span` runs straight between its two ends. A beam or line that passes through a
-  world link is drawn as one straight mesh, not as one on each side.
-- **Where:** `span/Span.h`, `PlaceSpans`; the ends a beam's owner gives it.
-- **Impact:** a beam aimed through a portal is drawn to the aperture, where its owner ends it,
-  rather than on through.
+- **What:** a `Span` runs straight between its two ends, so one that passes through a world link
+  is drawn only on the near side, not as one mesh on each.
+- **Where:** `span/Span.h`: `PlaceSpans` stops every span at the first aperture it passes from
+  the front (`SpanReachBeforeLinks`), whatever made it: a beam to a point, a target or along an
+  aim, or a contact line. A beam's end effect is held there too. `strike.trace` puts its `cue`
+  where its ray leaves the shooter's side, so a tracer drawn from it stops at the aperture as well.
+- **Impact:** a beam aimed through a portal is drawn to the aperture and no further; nothing of
+  it shows on the far side.
 - **Trigger:** the ice ray (ticket 8), whose beam must show on the far side. Then a span takes a
   list of points, as a link passage gives them, and draws one mesh per leg.
 

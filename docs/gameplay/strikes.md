@@ -47,9 +47,11 @@ who fired, on which tick, and which of their shots that tick it is. It passes
 through a world link for one hop, as `physics.trace` does. What it meets is
 struck with `effect`, scaled by `hit_scale_query` if one is named, and told
 `projectile.hit` with `kind`. The cue `impact_cue` is appended where it meets
-something, facing out of the surface, and `cue` where the ray ends, at range if
-it met nothing, facing the way it went: a tracer is drawn from the muzzle to
-that point.
+something, facing out of the surface, and `cue` where the ray leaves the
+instigator's side, facing the way it went: where it ends, at range if it met
+nothing, or the aperture of the link it passed through. A tracer is drawn from
+the muzzle to that point, so it never runs on through the wall behind the
+aperture; what was struck on the far side is at `impact_cue`.
 
 `strike.area` applies `effect` at `scale` to everything an area of `radius`
 reaches around `point`, from the centre, so a hit reaction pushes outward. It
