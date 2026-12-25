@@ -143,7 +143,8 @@ private:
         std::erase_if(Read, [&](const auto& read) { return !stands(read.second); });
         const JsonValue& data = *document.WholeData();
         return Read.insert_or_assign(path, ReadGraph{
-            .Data = data, .Revision = document.Revision(), .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
+            .Data = data, .Revision = document.Revision(),
+            .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
             .Outline = std::make_unique<LogicGraphOutline>(data, names, LogicGraphsIn(Documents)),
             .Problems = CheckLogicGraph(data, path, names.Names(), Assets.Registry, Documents) }).first->second;
     }
