@@ -1,5 +1,6 @@
 #include <authored/SavedAuthoredValue.h>
 
+#include <core/json/JsonWholeNumber.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <world/identity/PersistableRef.h>
@@ -13,9 +14,6 @@
 
 namespace
 {
-// A JSON number is a double, which holds every whole number up to this one.
-constexpr std::int64_t kWholeInJson = std::int64_t{ 1 } << 53;
-
 JsonValue OneMember(std::string_view kind, JsonValue value)
 {
     JsonValue::Object object;
@@ -25,7 +23,7 @@ JsonValue OneMember(std::string_view kind, JsonValue value)
 
 JsonValue WholeNumber(std::int64_t value)
 {
-    if (value >= -kWholeInJson && value <= kWholeInJson)
+    if (value >= -kMostWholeInJson && value <= kMostWholeInJson)
         return static_cast<double>(value);
     return std::to_string(value);
 }
@@ -33,7 +31,7 @@ JsonValue WholeNumber(std::int64_t value)
 std::optional<std::int64_t> ReadWholeNumber(const JsonValue& saved)
 {
     if (saved.IsNumber())
-        return static_cast<std::int64_t>(saved.AsNumber());
+        return JsonWholeNumber<std::int64_t>(saved);
     if (!saved.IsString())
         return std::nullopt;
     const std::string& text = saved.AsString();

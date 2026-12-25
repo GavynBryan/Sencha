@@ -425,6 +425,22 @@ void LogicGraphTick::BeginToWait(std::uint16_t flow)
     Record({ .Did = LogicGraphDid::BeganToWait, .Part = Run.Parts[waiting.Part].Part, .Step = waiting.At });
 }
 
+void LogicGraphTick::FillSlot(std::uint16_t flow, const CompiledLogicSlot& slot)
+{
+    const LogicPlace place = PlaceOf(Run.Flows[flow]);
+    const CompiledGraphStep& step = LogicBodyOf<CompiledGraphStep>(Run.StepOf(Run.Flows[flow].At));
+    const auto fill = std::ranges::find(step.Slots, slot.Input, &CompiledLogicSlotFill::Input);
+    const LogicGraphMemory memory(Run, Host.Entities, place);
+    AuthoredValue given;
+    const bool filled = fill != step.Slots.end()
+        && Scratch.Evaluator.ReadToKeep(fill->Value, LogicReadContext(Host, memory), given).Value != nullptr;
+    const std::uint32_t at = Run.Graph->Table.PlaceOf(slot.Input, place.Frame, place.Instance);
+    if (!filled)
+        return ForgetLogicValue(Run, slot.Field, at);
+    NameEntitiesByIdentity(Host.Entities, given);
+    Run.Values[at] = std::move(given);
+}
+
 void LogicGraphTick::RunGraph(std::uint16_t flow)
 {
     LogicFlow& running = Run.Flows[flow];
@@ -437,22 +453,8 @@ void LogicGraphTick::RunGraph(std::uint16_t flow)
         return EndFlow(flow);
     }
     running.Is = FlowStatus::Joining;
-    const LogicPlace place = PlaceOf(running);
-    const LogicGraphMemory memory(Run, Host.Entities, place);
     for (const CompiledLogicSlot& slot : graph.Slots)
-    {
-        const std::uint32_t at = Run.Graph->Table.PlaceOf(slot.Input, place.Frame, place.Instance);
-        const auto fill = std::ranges::find(step.Slots, slot.Input, &CompiledLogicSlotFill::Input);
-        AuthoredValue given;
-        if (fill == step.Slots.end()
-            || Scratch.Evaluator.ReadToKeep(fill->Value, LogicReadContext(Host, memory), given).Value == nullptr)
-        {
-            ForgetLogicValue(Run, slot.Field, at);
-            continue;
-        }
-        NameEntitiesByIdentity(Host.Entities, given);
-        Run.Values[at] = std::move(given);
-    }
+        FillSlot(flow, slot);
     StartPart(part, flow, running.Instigator);
 }
 

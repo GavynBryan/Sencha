@@ -10,8 +10,14 @@
 #include <core/serialization/JsonArchive.h>
 #include <logic/graph/LogicGraphProgress.h>
 #include <logic/graph/LogicGraphSerializer.h>
+#include <world/RuntimeComponentSchema.h>
 #include <world/SimulationAuthority.h>
+#include <world/build/EntityBuildPackage.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializationContext.h>
+#include <zone/ZonePackageImporter.h>
+#include <zone/ZoneStateMemory.h>
+#include <zone/ZoneStateStore.h>
 
 #include <functional>
 
@@ -285,27 +291,41 @@ TEST(LogicGraphRemembering, WhatIsSavedReadsBackAsItWasUntilTheGraphRuns)
 
 namespace
 {
-// Reads and writes the component as a scene and a save do.
-class SavedGraphs
+constexpr std::string_view kSavedPath = "asset://graphs/saved.sdata";
+
+// The graph a scene names: a lamp is held while it waits half a second in its first state.
+class SavedGraphAsset
 {
 public:
-    static constexpr std::string_view kPath = "asset://graphs/saved.sdata";
-
-    SavedGraphs()
+    explicit SavedGraphAsset(RunningLogicGraphs& world)
+        : Known(world.Logging)
+        , Loader(world.Logging, &world.Types, &world.Schemas, &world.Data)
+        , Assets(world.Logging, Known)
     {
         AssetRecord record;
         record.Type = AssetType::Data;
         record.SourceKind = AssetSourceKind::File;
-        record.Path = std::string(kPath);
+        record.Path = std::string(kSavedPath);
         record.Content = MemoryContent(R"({"type": "logic.graph", "version": 1, "data": {"states": [
-            {"key": "one", "steps": [{"key": "enter", "on_enter": true, "next": "rest"}, {"key": "rest", "wait": 0.5, "next": "go"},
+            {"key": "one", "holds": [{"key": "lit", "hold": "test.lamp", "arguments": {"target": {"port": "self"}, "amount": 1}}],
+             "steps": [{"key": "enter", "on_enter": true, "next": "rest"}, {"key": "rest", "wait": 0.5, "next": "go"},
                 {"key": "go", "go_to": "two"}]},
             {"key": "two"}]}})");
         EXPECT_TRUE(Known.Register(record));
-        RegisterAssetKind(Assets, AssetType::Data, Loader, &World.Data);
-        World.Entities.SetResource(Assets.Stores());
-        Gate = World.Named(kGate);
+        RegisterAssetKind(Assets, AssetType::Data, Loader, &world.Data);
+        world.Entities.SetResource(Assets.Stores());
     }
+
+    AssetRegistry Known;
+    DataAssetLoader Loader;
+    AssetSystem Assets;
+};
+
+// Reads and writes the component as a scene and a save do.
+class SavedGraphs
+{
+public:
+    static constexpr std::string_view kPath = kSavedPath;
 
     ~SavedGraphs() { World.Entities.DestroyEntity(Gate); }
 
@@ -324,12 +344,94 @@ public:
     }
 
     RunningLogicGraphs World;
-    AssetRegistry Known{ World.Logging };
-    DataAssetLoader Loader{ World.Logging, &World.Types, &World.Schemas, &World.Data };
-    AssetSystem Assets{ World.Logging, Known };
-    SceneSerializationContext Context{ World.Logging, &Assets };
+    SavedGraphAsset Asset{ World };
+    SceneSerializationContext Context{ World.Logging, &Asset.Assets };
     std::unique_ptr<IComponentSerializer> Serializer = MakeLogicGraphSerializer();
-    EntityId Gate;
+    EntityId Gate = World.Named(kGate);
+};
+
+// One zone of a level, whose memory is kept while it is away, and in it one entity with the graph.
+class GraphInAZone
+{
+public:
+    static constexpr ZoneId kHall{ 0x91 };
+
+    GraphInAZone()
+    {
+        Store().KeepLevelState();
+        Scope = Store().Scope({ .Kind = LevelKind::World, .Name = "tower" }, kHall);
+        Entities().SetResource(ZoneStateSerialization{ .Serializers = &Serializers, .Context = &Context });
+    }
+    ~GraphInAZone()
+    {
+        if (Runtime.FindZone(kHall) != nullptr)
+            Detach();
+    }
+
+    void Import()
+    {
+        EntityBuildPackage package;
+        const PackageEntityId gate = package.CreateEntity();
+        EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(gate, { PersistentEntityId{ kGate } }));
+        EXPECT_TRUE(package.SetPersistentId(gate, PersistentEntityId{ kGate }));
+        EXPECT_TRUE(package.SetSerializedComponent(gate, ResolveComponentTypeId<LogicGraph>(),
+                                                   *JsonParse(std::format(R"({{"graph": "{}"}})", kSavedPath))));
+        constexpr ZoneParticipation logic{ .Visible = false, .Physics = false, .Logic = true, .Audio = false };
+        ZoneImportError error;
+        ASSERT_TRUE(ImportZonePackage(Runtime, Schema, kHall, package, Serializers, Context, logic, &error, Scope))
+            << error.Message;
+        FinishResidency();
+        Graphs.Awake.Add(Runtime.FindZone(kHall)->Partition);
+    }
+    void Detach()
+    {
+        ASSERT_TRUE(Runtime.RequestDetach(kHall));
+        FinishResidency();
+        Graphs.Awake = {};
+    }
+
+    [[nodiscard]] EntityId Gate()
+    {
+        return Entities().GetResource<PersistentEntityIndex>().TryResolve(PersistentEntityId{ kGate });
+    }
+    // How many ticks go by before the graph is in its second state.
+    int TicksToTwo()
+    {
+        int ticks = 0;
+        for (; Graphs.StateOf(Gate()) != "two" && ticks < 20; ++ticks)
+            Graphs.Tick();
+        return ticks;
+    }
+
+private:
+    static WorldComponentSchema EngineSchema(ComponentSerializerRegistry& serializers)
+    {
+        WorldComponentSchema schema;
+        ComponentRegistrar registrar(&schema, &serializers, nullptr);
+        RegisterEngineComponents(registrar);
+        schema.Seal();
+        return schema;
+    }
+    World& Entities() { return Runtime.Entities(); }
+    ZoneStateStore& Store() { return Entities().GetResource<ZoneStateStore>(); }
+    void FinishResidency()
+    {
+        Runtime.FlushLifecycleRequests();
+        (void)Runtime.BeginResidencyProcessing();
+        Runtime.FinalizeResidencyProcessing();
+    }
+
+    ComponentSerializerRegistry Serializers;
+    WorldComponentSchema Schema = EngineSchema(Serializers);
+    RuntimeWorld Runtime{ Schema };
+
+public:
+    RunningLogicGraphs Graphs{ &Runtime.Entities() };
+
+private:
+    SavedGraphAsset Asset{ Graphs };
+    SceneSerializationContext Context{ Graphs.Logging, &Asset.Assets };
+    ZoneStateScope Scope;
 };
 } // namespace
 
@@ -355,6 +457,34 @@ TEST(LogicGraphRemembering, ASaveOfTheComponentCarriesHowFarItGotAndASceneDoesNo
         first.World.Tick();
     EXPECT_EQ(ticks, left);
     EXPECT_LT(ticks, 5) << "it did not wait the whole time again";
+}
+
+TEST(LogicGraphRemembering, AZoneThatUnloadsLetsGoAndTheGraphGoesOnWhenItComesBack)
+{
+    GraphInAZone stayed;
+    stayed.Import();
+    const int whole = stayed.TicksToTwo();
+
+    GraphInAZone hall;
+    hall.Import();
+    hall.Graphs.Tick(3);
+    ASSERT_EQ(hall.Graphs.Lamps.Held.size(), 1u);
+    const EntityId before = hall.Gate();
+
+    hall.Detach();
+    hall.Graphs.Tick(30);
+    EXPECT_FALSE(hall.Gate().IsValid());
+    EXPECT_TRUE(hall.Graphs.Lamps.Held.empty());
+    EXPECT_EQ(hall.Graphs.Lamps.TimesLetGo, 1u);
+    EXPECT_EQ(hall.Graphs.Verbs->LeasesHeld(), 0u);
+
+    hall.Import();
+    hall.Graphs.Tick();
+    ASSERT_EQ(hall.Graphs.Lamps.Held.size(), 1u);
+    EXPECT_EQ(hall.Graphs.Lamps.Held.front().Target, hall.Gate());
+    EXPECT_NE(hall.Gate(), before);
+    EXPECT_EQ(3 + 1 + hall.TicksToTwo(), whole) << "neither from the beginning nor as if time had gone by";
+    EXPECT_TRUE(hall.Graphs.Lamps.Held.empty());
 }
 
 TEST(LogicGraphRemembering, AComponentWhoseSaveOfItsRunIsBrokenStartsFromItsBeginning)
@@ -443,7 +573,14 @@ TEST(LogicGraphRemembering, ASaveThatDoesNotHangTogetherIsRefusedWhole)
              R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "parent": 9}]})",
              R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "part": 2}]})",
              R"({"parts": [{"state": "only"}], "holds": [{"step": "first", "flow": 1}]})",
-             R"({"parts": [{"state": "only"}], "values": [{"step": "first", "value": {"wrong": 1}}]})" })
+             R"({"parts": [{"state": "only"}], "values": [{"step": "first", "value": {"wrong": 1}}]})",
+             R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "remaining_ticks": -1}]})",
+             R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "since": -1e300}]})",
+             R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "part": 1e30}]})",
+             R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "part": 0.5}]})",
+             R"({"parts": [{"state": "only"}], "flows": [{"step": "first", "list_places": [-1]}]})",
+             R"({"parts": [{"state": "only"}], "holds": [{"step": "first", "given": [1]}]})",
+             R"({"parts": [{"state": "only"}], "choices": [{"step": "first", "next": 32}]})" })
         EXPECT_FALSE(LoadLogicGraphProgress(stage.World.Entities, stage.Gate, *JsonParse(broken))) << broken;
     (void)stage.Run(1);
     EXPECT_EQ(std::ranges::count(stage.World.DidOn(stage.Gate), "started"), 1);
@@ -477,6 +614,158 @@ TEST(LogicGraphRemembering, AnEditKeepsTheLeasesThatStillAskForTheSame)
     ASSERT_EQ(world.Lamps.Held.size(), 1u);
     EXPECT_EQ(world.Lamps.Held.front().Amount, 4.0);
     EXPECT_EQ(world.Verbs->LeasesHeld(), 1u);
+}
+
+namespace
+{
+constexpr const char* kEdited = "asset://graphs/edited.sdata";
+
+// Holds a lamp on `slot` with the amount the variable had as it began; the variable is another right after.
+std::string HoldingWhatChanges(std::string_view slot, std::string_view more = {})
+{
+    return std::format(R"({{"slots": [{{"key": "door"}}, {{"key": "window"}}],
+        "variables": [{{"key": "n", "type": "number", "starts": 1}}], "states": [{{"key": "only",
+        "holds": [{{"key": "lit", "hold": "test.lamp", "arguments": {{"target": {{"slot": "{}"}}, "amount": {{"variable": "n"}}}}}}{}],
+        "steps": [{{"key": "begin", "on_enter": true, "next": "set"}}, {{"key": "set", "set": "n", "to": 6}}]}}]}})", slot, more);
+}
+} // namespace
+
+TEST(LogicGraphRemembering, AnEditKeepsALeaseWhoseVariableHasChangedSinceAndNotOneThatIsForSomeoneElseNow)
+{
+    RunningLogicGraphs world;
+    const EntityId door = world.Named(0x22);
+    const EntityId window = world.Named(0x23);
+    ASSERT_EQ(world.Load(kEdited, HoldingWhatChanges("door")), "");
+    (void)world.PlaceLoaded(kEdited, { SlotNamed("door", { 0x22 }), SlotNamed("window", { 0x23 }) });
+    world.Tick(2);
+    ASSERT_EQ(world.Lamps.Targets(), std::vector{ door });
+
+    ASSERT_EQ(world.Load(kEdited, HoldingWhatChanges("door", ", " + Holding("new", 4))), "");
+    world.Tick();
+    EXPECT_EQ(world.Lamps.TimesLetGo, 0u) << "a variable that changed is not an edit";
+    ASSERT_EQ(world.Lamps.Held.size(), 2u);
+    EXPECT_EQ(world.Lamps.Held.front().Amount, 1.0);
+
+    ASSERT_EQ(world.Load(kEdited, HoldingWhatChanges("window")), "");
+    world.Tick();
+    EXPECT_EQ(world.Lamps.TimesLetGo, 2u);
+    EXPECT_EQ(world.Lamps.Targets(), std::vector{ window });
+    EXPECT_EQ(world.Verbs->LeasesHeld(), 1u);
+}
+
+TEST(LogicGraphRemembering, AHoldIsGivenWhatASaveSaysAndTheRestIsReadAnew)
+{
+    const auto play = [](std::string_view amount) {
+        return Play{ "one hold", std::format(R"({{"slots": [{{"key": "door"}}, {{"key": "doors", "most": 8}}],
+            "variables": [{{"key": "n", "type": "number", "starts": 3}}], "states": [{{"key": "only",
+            "holds": [{{"key": "lit", "hold": "test.lamp", "arguments": {{"target": {{"slot": "door"}}, "amount": {}}}}}]}}]}})", amount), {}, {} };
+    };
+    const Play constant = play("1");
+    const Play variable = play(R"({"variable": "n"})");
+    Stage first(constant);
+    (void)first.Run(1);
+    Stage second(variable);
+    second.Restore(first.Save());
+    (void)second.Run(2);
+    ASSERT_EQ(second.World.Lamps.Held.size(), 1u);
+    EXPECT_EQ(second.World.Lamps.Held.front().Amount, 3.0);
+    EXPECT_EQ(second.World.Lamps.Held.front().Target, first.World.Lamps.Held.front().Target);
+}
+
+TEST(LogicGraphRemembering, ALoadOverAGraphThatRunsLetsGoOfWhatItHeldAndGoesOnFromTheSave)
+{
+    for (const Play& play : Plays())
+    {
+        Stage stage(play);
+        std::string saved;
+        for (int tick = 1; tick <= 14; ++tick)
+        {
+            stage.Happen(tick);
+            (void)stage.Run(tick);
+            if (tick == 7)
+                saved = stage.Save();
+        }
+        Stage fresh(play);
+        stage.Restore(saved);
+        fresh.Restore(saved);
+        for (int tick = 8; tick <= kTicks; ++tick)
+        {
+            stage.Happen(tick);
+            fresh.Happen(tick);
+            ASSERT_EQ(stage.Run(tick), fresh.Run(tick)) << play.Name;
+            ASSERT_EQ(stage.World.Verbs->LeasesHeld(), fresh.World.Verbs->LeasesHeld()) << play.Name << " after " << tick;
+        }
+    }
+}
+
+TEST(LogicGraphRemembering, AnEditOfHowManyASlotTakesStartsOnlyWhatIsPastItAgain)
+{
+    RunningLogicGraphs world;
+    const auto graph = [](int most) {
+        return std::format(R"({{"slots": [{{"key": "doors", "most": {}}}], "states": [{{"key": "only", "steps": [
+            {{"key": "begin", "on_enter": true, "next": "each"}},
+            {{"key": "each", "for_each": "doors", "as": "one", "in_turn": false, "do": "light"}},
+            {{"key": "light", "hold": "test.lamp", "arguments": {{"target": {{"result": "one"}}, "amount": 1}}, "next": "pause"}},
+            {{"key": "pause", "wait": 50}}]}}]}})", most);
+    };
+    for (const std::uint64_t door : { 0x21, 0x22, 0x23 })
+        (void)world.Named(door);
+    ASSERT_EQ(world.Load(kEdited, graph(8)), "");
+    (void)world.PlaceLoaded(kEdited, { SlotNamed("doors", { 0x21, 0x22, 0x23 }) });
+    world.Tick();
+    ASSERT_EQ(world.Lamps.Held.size(), 3u);
+
+    ASSERT_EQ(world.Load(kEdited, graph(3)), "");
+    world.Tick();
+    EXPECT_EQ(world.Lamps.TimesTaken, 3u);
+    EXPECT_EQ(world.Lamps.TimesLetGo, 0u) << "all three still have their place";
+
+    ASSERT_EQ(world.Load(kEdited, graph(2)), "");
+    world.Tick();
+    EXPECT_GT(world.Log.Count("state 'only' starts again"), 0u);
+    EXPECT_EQ(world.Lamps.Held.size(), 2u);
+    EXPECT_EQ(world.Verbs->LeasesHeld(), 2u);
+
+    ASSERT_EQ(world.Load(kEdited, graph(8)), "");
+    world.Tick();
+    EXPECT_EQ(world.Lamps.Held.size(), 2u) << "it goes on with the list it began with";
+}
+
+TEST(LogicGraphRemembering, ASlotAnEditAddsToAGraphInsideIsFilledFromTheStepThatRunsIt)
+{
+    RunningLogicGraphs world;
+    const auto load = [&](std::string_view slots, std::string_view opened, std::string_view fills) {
+        EXPECT_EQ(world.Load("asset://graphs/inside.sdata", std::format(R"({{"slots": [{{"key": "target"}}{}], "states": [{{"key": "one",
+            "steps": [{{"key": "enter", "on_enter": true, "next": "rest"}}, {{"key": "rest", "wait": 0.3, "next": "open"}},
+            {{"key": "open", "verb": "test.open", "arguments": {{"target": {{"slot": "{}"}}, "amount": 1}}}}]}}]}})", slots, opened)), "");
+        EXPECT_EQ(world.Load(kEdited, std::format(R"({{"slots": [{{"key": "door"}}, {{"key": "window"}}], "states": [{{"key": "only",
+            "steps": [{{"key": "begin", "on_enter": true, "next": "inner"}},
+            {{"key": "inner", "graph": {{"data": "asset://graphs/inside.sdata"}}, "slots": {{"target": {{"slot": "door"}}{}}}}}]}}]}})", fills)), "");
+    };
+    const EntityId door = world.Named(0x22);
+    const EntityId window = world.Named(0x23);
+    load("", "target", "");
+    (void)world.PlaceLoaded(kEdited, { SlotGiven("door", { door }), SlotGiven("window", { window }) });
+    world.Tick(2);
+    load(R"(, {"key": "other"})", "other", R"(, "other": {"slot": "window"})");
+    world.Tick(4);
+    ASSERT_EQ(world.Doors.Opened.size(), 1u);
+    EXPECT_EQ(world.Doors.Opened.front().Target, window);
+}
+
+TEST(LogicGraphRemembering, WhatWasAnnouncedAtAnEntityIsHeardThoughItGotItsIdentityAfterTheLoad)
+{
+    const Play play{ "waits", Alone(R"({"key": "first", "wait_for": "logic.signalled", "next": "won"}, )" + Opening("won", "1")), {}, {} };
+    Stage first(play);
+    (void)first.Run(1);
+    ASSERT_EQ(first.World.Signal(first.Gate), 1u);
+    const std::string saved = first.Save();
+    Stage second(play);
+    second.World.Entities.RemoveComponent<PersistentIdComponent>(second.Gate);
+    second.Restore(saved);
+    second.World.Entities.AddComponent<PersistentIdComponent>(second.Gate, PersistentIdComponent{ PersistentEntityId{ kGate } });
+    (void)second.Run(2);
+    EXPECT_EQ(second.World.Doors.Opened.size(), 1u);
 }
 
 TEST(LogicGraphRemembering, AStateWhoseStepIsGoneStartsAgainAndAGraphWhoseStateIsGone)

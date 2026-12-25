@@ -56,7 +56,8 @@ TEST_F(SavedAuthoredValue, ATagThatIsGoneIsNoValueAndWhatDoesNotReadIsRefused)
     const std::optional<AuthoredValue> gone = ValueFromSavedForm(*JsonParse(R"({"tag": "Color.Gone"})"), Entities);
     ASSERT_TRUE(gone.has_value());
     EXPECT_TRUE(gone->IsNone());
-    for (const std::string_view broken : { "3", R"({"wrong": 1})", R"({"bool": 1})", R"({"int": "7x"})", R"({"tag": 4})",
+    for (const std::string_view broken : { "3", R"({"wrong": 1})", R"({"bool": 1})", R"({"int": "7x"})", R"({"int": 0.5})",
+                                           R"({"int": 1e30})", R"({"tag": 4})",
                                            R"({"entity": "not one"})", R"({"vector": ["a"]})", R"({"list": [{"wrong": 1}]})" })
         EXPECT_FALSE(ValueFromSavedForm(*JsonParse(broken), Entities).has_value()) << broken;
 }

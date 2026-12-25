@@ -44,7 +44,7 @@ public:
         ReturnChoices();
         ReturnValues();
         ReturnPart(0, 0, kNoLogicFlow);
-        StartNewVariables();
+        FillInWhatIsNew();
         ReturnHolds();
         for (const Restart& restart : ToRestart)
             StartAgain(restart);
@@ -252,16 +252,25 @@ private:
                                         : std::nullopt;
     }
 
-    // A variable the graph did not have then, or had as something else, starts as it would have.
-    void StartNewVariables()
+    // A slot or a variable the graph did not have then, or had as something else, is given what it would have been.
+    // Outer parts come first: what they have fills the slots of those inside.
+    void FillInWhatIsNew()
     {
-        for (std::uint16_t part = 0; part < Run.Parts.size(); ++part)
+        for (const std::uint16_t part : PartAt)
         {
-            const LogicPartRun& run = Run.Parts[part];
-            if (run.Is != LogicPartRun::Status::Running)
+            if (part == kNoPart)
                 continue;
-            for (const CompiledLogicVariable& variable : Run.PartOf(run).Variables)
-                if (!Given[Table.PlaceOf(variable.Input, Run.PartOf(run).Frame, run.Instance)])
+            const LogicPartRun& run = Run.Parts[part];
+            const CompiledLogicGraphPart& graph = Run.PartOf(run);
+            const auto isNew = [&](std::uint16_t input) {
+                return !Given[Table.PlaceOf(input, graph.Frame, run.Instance)];
+            };
+            if (run.RunBy != kNoLogicFlow)
+                for (const CompiledLogicSlot& slot : graph.Slots)
+                    if (isNew(slot.Input))
+                        Tick.FillSlot(run.RunBy, slot);
+            for (const CompiledLogicVariable& variable : graph.Variables)
+                if (isNew(variable.Input))
                     Tick.SetVariable(part, variable);
         }
     }
@@ -317,30 +326,20 @@ private:
             return;
         hold->Instigator = was.Instigator;
         hold->Number = was.Lease;
-        hold->Given.clear();
-        for (const AuthoredValue& given : was.Given)
-            hold->Given.emplace_back().Constant = given;
-        hold->Is = LogicHold::Status::Waiting;
-        if (!AsksForWhatItDid(was, LogicBodyOf<CompiledLogicHold>(Run.StepOf(hold->Step)), hold->Given))
-            return;
-        // After a load only what is over stays as it was; the rest is taken again.
-        const bool leased = From.Holding != nullptr;
-        if (leased || was.Is == LogicHold::Status::Completed || was.Is == LogicHold::Status::Failed)
-            hold->Is = was.Is;
-        if (leased)
-            kept.push_back(was.Lease);
-    }
-
-    // What a save says it was given is all there is to go by.
-    [[nodiscard]] bool AsksForWhatItDid(const LogicGraphSnapshot::Hold& was, const CompiledLogicHold& asks,
-                                        const std::vector<CompiledAuthoredValue>& given) const
-    {
+        const bool over = was.Is == LogicHold::Status::Completed || was.Is == LogicHold::Status::Failed;
         if (From.Holding == nullptr)
-            return true;
-        const std::uint16_t step = FindLogicStepAt(From.Holding->Table, was.Step.Key);
-        return AsksForTheSameLease(
-            { .Binding = LogicBodyOf<CompiledLogicHold>(From.Holding->Table.Steps[step]).Call.Binding, .Given = given },
-            { .Binding = asks.Call.Binding, .Given = given });
+        {
+            (void)Holding.GiveAsBefore(*hold, { .Given = was.Given });
+            hold->Is = over ? was.Is : LogicHold::Status::Waiting;
+            return;
+        }
+        const CompiledLogicSteps& before = From.Holding->Table;
+        const CompiledVerbCall& call =
+            LogicBodyOf<CompiledLogicHold>(before.Steps[FindLogicStepAt(before, was.Step.Key)]).Call;
+        const bool same = Holding.GiveAsBefore(*hold, { .Steps = &before, .Call = &call, .Given = was.Given });
+        hold->Is = same ? was.Is : LogicHold::Status::Waiting;
+        if (same)
+            kept.push_back(was.Lease);
     }
 
     // What the state it goes on in holds now and did not then.

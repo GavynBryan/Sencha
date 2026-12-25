@@ -56,6 +56,12 @@ struct LogicGraphSnapshot
         PersistableRef Instigator;
     };
 
+    struct Given
+    {
+        std::string Argument;
+        AuthoredValue Is;
+    };
+
     struct Hold
     {
         LogicPath Step;
@@ -63,7 +69,8 @@ struct LogicGraphSnapshot
         LogicHold::Status Is = LogicHold::Status::Waiting;
         std::uint16_t Part = 0;
         std::uint16_t Flow = kNoLogicFlow;
-        std::vector<AuthoredValue> Given;
+        // What its verb was given besides constants; nothing when that has not been read.
+        std::vector<LogicGraphSnapshot::Given> Given;
         PersistableRef Instigator;
         // Its lease, in the process that took it.
         std::uint16_t Lease = 0;
