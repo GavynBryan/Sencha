@@ -42,7 +42,7 @@ struct LogicPartRun
     // When it last changed its state: once a tick, however often it is started again in it.
     std::uint64_t Changed = kNoLogicTick;
     // Whoever is responsible for its being in this state.
-    EntityId Instigator;
+    EntityId Instigator{};
 };
 
 struct LogicFlow
@@ -80,7 +80,7 @@ struct LogicFlow
     std::uint64_t Since = 0;
     std::uint64_t Until = 0;
     std::uint64_t After = kNoLogicTick;
-    EntityId Instigator;
+    EntityId Instigator{};
 };
 
 struct LogicHold
@@ -106,7 +106,7 @@ struct LogicHold
     std::uint16_t Part = 0;
     // The flow that holds it; none for the state.
     std::uint16_t Flow = kNoLogicFlow;
-    EntityId Instigator;
+    EntityId Instigator{};
     // What its verb is given, as it was when the hold was reached. Empty until it could all be read.
     std::vector<CompiledAuthoredValue> Given;
 };

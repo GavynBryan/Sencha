@@ -38,9 +38,9 @@ enum class LogicGraphDid : std::uint8_t
 struct LogicGraphRecord
 {
     std::uint64_t Tick = 0;
-    EntityId Self;
+    EntityId Self{};
     // Kept, so what an edited or unloaded graph did can still be told.
-    std::shared_ptr<const CompiledLogicGraph> Graph;
+    std::shared_ptr<const CompiledLogicGraph> Graph{};
     LogicGraphDid Did = LogicGraphDid::Started;
     std::uint16_t Part = 0;
     std::uint16_t State = kNoLogicState;

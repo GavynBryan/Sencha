@@ -63,7 +63,7 @@ AuthoredValue ValueOfSlot(const World& world, const DataFieldSchema& field, std:
     if (field.Kind != DataFieldKind::Array)
         return ValueOfSlotEntity(world, given.front());
     std::vector<AuthoredValue> entities;
-    for (const PersistableRef& ref : given.first(std::min(given.size(), field.MaxElements.value_or(given.size()))))
+    for (const PersistableRef& ref : given.first(std::min<std::size_t>(given.size(), field.MaxElements.value_or(given.size()))))
         entities.push_back(ValueOfSlotEntity(world, ref));
     return AuthoredValue::Array(std::move(entities));
 }
