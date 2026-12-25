@@ -96,8 +96,9 @@ public:
     // entity.gravity, answered from this World.
     void BindGravity(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
-    // The physics.* queries, answered from `physics` and its local collision `sets`, which must
-    // outlive this, and the sensor.* queries, from what this World's sensors saw. decision.predicted_position then stops at its walls.
+    // The physics.* queries, answered from `physics` and its local collision `sets`, which must outlive
+    // this; decision.predicted_position then stops at its walls. And the sensor.* queries, from what this
+    // World's sensors saw.
     void BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
                      const LocalCollisionSets* sets = nullptr);
 

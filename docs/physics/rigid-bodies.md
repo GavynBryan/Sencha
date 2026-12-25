@@ -1071,7 +1071,8 @@ tells it no second time.
 `joint.set_motor` writes the component, so a save keeps it. `joint.motor_hold` drives the joint only
 while it is held: the binding keeps who holds it and never writes the component, so a save made
 meanwhile keeps the joint's own motor. Several may hold one joint. The latest drives it, and when
-that lets go the one before it does. A joint made again while held is driven as it is held.
+that lets go the one before it does. A joint made again while held is driven as it is held. One whose
+zone unloads is another entity when it comes back, and is driven by its own motor until it is held again.
 
 **Portals.** A joint does not pass through a portal. When a relocation carries some of what a
 joint ties and not the rest, the joint breaks. Both ends of one crossing together stay joined,
