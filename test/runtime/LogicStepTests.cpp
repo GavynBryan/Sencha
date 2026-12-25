@@ -396,6 +396,8 @@ TEST(LogicStepCompiling, SaysWhatIsWrongWithAStep)
           "no earlier step names a result 'it'" },
         { R"({"key": "first", "wait_for": "sensor.entre"})", "no event 'sensor.entre'" },
         { R"({"key": "first", "wait_for": "sensor.enter", "with": {"who": {"slot": "door"}}})", "no field 'who'" },
+        { R"({"key": "first", "wait_for": "projectile.hit", "with": {"point": {"slot": "door"}}})",
+          "cannot be compared" },
         { R"({"key": "first", "for_each": "door", "as": "one", "do": "each"}, {"key": "each", "wait": 1})",
           "a list slot holds several" },
         { R"({"key": "first", "wait_hold": "first"})", "is not something held" },
