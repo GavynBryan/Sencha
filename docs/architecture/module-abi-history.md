@@ -4429,6 +4429,6 @@ it up, so `ComponentTraits<NavAgentRequest>` is gone, and `ReadLatestNavigation`
 `net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
 
 A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
-`failure`). Older saves load as they are, but for a solid fluid tile saved at v249, which comes back solid but unnamed: other
+`failure`). Older saves load as they are, but for a solid fluid tile saved at v249 or v250, which comes back solid but unnamed: other
 machines do not see it, and a later `fluid.solidify` does not count it. An older build ignores the keys. No wire or cooked
 format changes.
