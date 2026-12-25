@@ -242,7 +242,9 @@ with *goes on from where it was*.
 What a graph changes reaches the other machines as any other change does: a
 replicated entity by its snapshot, a sound once by the cosmetic relay, a hold that
 only shows something as a lasting fact (`docs/gameplay/responses.md`, "Authority and
-the network"). None of that is authored for.
+the network"). None of that is authored for. A body a joint moves does not travel yet, so
+a gate raised by a motor is raised on the authority alone (`docs/physics/rigid-bodies.md`,
+"Over a network").
 
 How far each graph has got is told too, as a lasting fact
 (`docs/architecture/lasting-facts.md`): the state of each graph in it, its flows and
