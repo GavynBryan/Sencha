@@ -9,8 +9,19 @@
 
 namespace
 {
+// Lists within lists multiply; counting stops here, far past every limit, so that no count wraps round.
+constexpr std::size_t kCountsUpTo = std::size_t{ 1 } << 20;
+
+std::size_t Multiplied(std::size_t count, std::size_t times)
+{
+    return std::min(count * times, kCountsUpTo);
+}
+
+// The flow can end after it.
 bool LeadsNowhere(const LogicStepDesc& step)
 {
+    if (step.StopsOnFailure)
+        return true;
     for (std::size_t exit = 0; exit < step.Exits.size(); ++exit)
         if (step.TakesExit(exit) && !step.Exits[exit].Inside && step.LeadsTo(exit).empty())
             return true;
@@ -25,6 +36,8 @@ LogicStateShape::LogicStateShape(const LogicGraphDesc& graph, const LogicStateDe
     , Within(within)
     , Branches(1)
     , BranchOf(state.FlowSteps())
+    , Passes(state.FlowSteps())
+    , Passing(state.FlowSteps())
 {
     for (std::size_t i = 0; i < state.FlowSteps(); ++i)
     {
@@ -40,7 +53,10 @@ bool LogicStateShape::Check(std::vector<std::string>& errors)
     const std::size_t before = errors.size();
     for (const std::size_t start : Starts())
         Enter(start, 0, errors);
-    return errors.size() == before && CheckReached(errors) && CheckEveryLoopWaits(errors);
+    if (errors.size() != before || !CheckReached(errors))
+        return false;
+    FindPassing();
+    return CheckEveryLoopWaits(errors);
 }
 
 bool LogicStateShape::CheckWires(std::vector<std::string>& errors)
@@ -92,7 +108,7 @@ void LogicStateShape::Enter(std::size_t step, std::size_t branch, std::vector<st
         Enter(next, branch, errors);
     for (const std::size_t head : Inside[step])
     {
-        Branches.push_back({ Branches[branch].Times * MostInList(State.Steps[step]) });
+        Branches.push_back({ Multiplied(Branches[branch].Times, MostInList(State.Steps[step])) });
         Enter(head, Branches.size() - 1, errors);
     }
 }
@@ -164,7 +180,19 @@ std::size_t LogicStateShape::MostInList(const LogicStepDesc& step) const
     return slot != Graph.Slots.end() ? static_cast<std::size_t>(slot->Most.value_or(1)) : 1;
 }
 
-bool LogicStateShape::PassesAtOnce(std::size_t step) const
+void LogicStateShape::FindPassing()
+{
+    // A branch is numbered after the one it starts from.
+    for (std::size_t branch = Branches.size(); branch-- > 0;)
+        for (std::size_t step = 0; step < Passes.size(); ++step)
+            if (BranchOf[step] == branch && CanPassAtOnce(step))
+            {
+                Passes[step] = true;
+                Passing[step] = Onward[step];
+            }
+}
+
+bool LogicStateShape::CanPassAtOnce(std::size_t step) const
 {
     const LogicStepDesc& desc = State.Steps[step];
     switch (desc.Kind->Part)
@@ -186,20 +214,10 @@ bool LogicStateShape::PassesAtOnce(std::size_t step) const
 
 bool LogicStateShape::EndsAtOnce(std::size_t head) const
 {
-    std::vector<bool> seen(State.FlowSteps());
-    std::vector<std::size_t> open{ head };
-    while (!open.empty())
-    {
-        const std::size_t step = open.back();
-        open.pop_back();
-        if (seen[step] || !PassesAtOnce(step))
-            continue;
-        seen[step] = true;
-        if (LeadsNowhere(State.Steps[step]))
+    const std::vector<bool> reached = ReachableFrom(std::span(&head, 1), Passing);
+    for (std::size_t step = 0; step < reached.size(); ++step)
+        if (reached[step] && Passes[step] && LeadsNowhere(State.Steps[step]))
             return true;
-        for (const std::size_t next : Onward[step])
-            open.push_back(next);
-    }
     return false;
 }
 
@@ -207,8 +225,7 @@ std::vector<std::vector<std::size_t>> LogicStateShape::WiresWithoutWaiting() con
 {
     std::vector<std::vector<std::size_t>> wires = Inside;
     for (std::size_t i = 0; i < wires.size(); ++i)
-        if (PassesAtOnce(i))
-            wires[i].insert(wires[i].end(), Onward[i].begin(), Onward[i].end());
+        wires[i].insert(wires[i].end(), Passing[i].begin(), Passing[i].end());
     return wires;
 }
 
@@ -230,5 +247,5 @@ std::size_t LogicStateShape::FlowsAt(std::size_t step) const
     for (const std::size_t head : Inside[step])
         started += FlowsFrom(head);
     const bool forEachAtOnce = shape.Join == LogicJoin::Each && shape.Together;
-    return 1 + started * (forEachAtOnce ? MostInList(State.Steps[step]) : 1);
+    return 1 + Multiplied(started, forEachAtOnce ? MostInList(State.Steps[step]) : 1);
 }

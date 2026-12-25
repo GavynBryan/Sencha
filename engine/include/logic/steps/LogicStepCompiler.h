@@ -83,6 +83,8 @@ public:
     }
     [[nodiscard]] std::size_t StepCount() const { return Table.Steps.size(); }
     [[nodiscard]] std::uint16_t InstancesOf(std::uint16_t frame) const { return Table.Frames[frame].Instances; }
+    // Past what a table holds, its numbers mean nothing: false once it has reported so.
+    [[nodiscard]] bool CheckRoom() const;
     [[nodiscard]] CompiledLogicSteps Take() { return std::move(Table); }
 
 private:

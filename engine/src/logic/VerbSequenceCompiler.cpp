@@ -34,5 +34,8 @@ void CompileVerbSequence(const VerbSequenceDesc& desc,
     LogicStepCompiler steps(environment.Steps, static_cast<std::uint16_t>(names.size()), diagnostics);
     out.Required = steps.ValuesOver(names).EachCondition(desc.Conditions, "condition");
     steps.Append({ .Steps = desc.Commands, .Names = names, .States = {}, .Path = {} });
-    out.Table = steps.Take();
+    if (steps.CheckRoom())
+        out.Table = steps.Take();
+    else
+        out.Required.clear();
 }
