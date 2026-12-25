@@ -266,13 +266,6 @@ struct NavAgentSystem::State
                 *intent = MovementIntent{};
     }
 
-    static void StopWalking(World& world, EntityId agent, NavAgentFailure ended)
-    {
-        const bool inputWritesTheIntent = ended == NavAgentFailure::TakenOverByInput;
-        if (!inputWritesTheIntent)
-            ZeroIntent(world, agent);
-    }
-
     bool Controlled(const World& world, EntityId agent) const
     {
         const MovementTags* tags = world.TryGetResource<MovementTags>();
@@ -280,6 +273,13 @@ struct NavAgentSystem::State
             return false;
         const GameplayTagContainer* held = world.TryGet<GameplayTagContainer>(agent);
         return held != nullptr && held->HasExact(tags->Controlled);
+    }
+
+    void StopWalking(World& world, EntityId agent) const
+    {
+        const bool inputWritesTheIntent = Controlled(world, agent);
+        if (!inputWritesTheIntent)
+            ZeroIntent(world, agent);
     }
 
     // Asked every tick, since either can come to an agent already on its way. None for one that may walk.
@@ -311,7 +311,7 @@ struct NavAgentSystem::State
         Slots.Release(progress.RouteSlot);
         progress.RouteSlot = kNavNoRouteSlot;
         Queue.Remove(agent);
-        StopWalking(world, agent, failure);
+        StopWalking(world, agent);
         NavAgentRequest* order = world.TryGet<NavAgentRequest>(agent);
         if (order == nullptr)
             return;
@@ -487,7 +487,7 @@ struct NavAgentSystem::State
         {
             progress.Phase = EndedPhase(order.Failure);
             progress.Failure = order.Failure;
-            StopWalking(world, agent, order.Failure);
+            StopWalking(world, agent);
             return;
         }
         progress.Phase = NavAgentPhase::Planning;
