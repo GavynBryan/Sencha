@@ -194,8 +194,6 @@ bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId rec
 
 void ResponsesSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
 {
-    if (!IsSimulationAuthority(Entities))
-        answer.RuntimeStateKnown = false;
     ResponseDefinitions* definitions = Entities.TryGetResource<ResponseDefinitions>();
     if (definitions == nullptr)
         return;
@@ -217,6 +215,8 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
     if (responses == nullptr)
         return;
     const std::uint64_t now = Host.Clock.GetTickIndex();
+    // No other machine is told what is switched off or cooling down.
+    const bool knowsState = IsSimulationAuthority(Entities);
     const ResponseSetView set = definitions.Sets.Resolve(responses->Set, Entities);
     for (std::size_t i = 0; i < set.Bindings.size(); ++i)
     {
@@ -224,13 +224,14 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
         if (set.Compiled[i].Event != place.At.Event || !ListensAt(binding, recipient, place))
             continue;
         answer.Readiness = AuthoredEventReadiness::Blocked;
-        if (answer.RuntimeStateKnown && SwitchedOff(*responses, 1u << i))
+        answer.RuntimeStateKnown = answer.RuntimeStateKnown && knowsState;
+        if (knowsState && SwitchedOff(*responses, 1u << i))
             continue;
         const HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)
             return;
         const EntityId instigator = occurrence->Instigator(set.Compiled[i].InstigatorMember);
-        if (answer.RuntimeStateKnown && Cooling(recipient, binding.KeyHash, binding.CooldownScope, instigator, now))
+        if (knowsState && Cooling(recipient, binding.KeyHash, binding.CooldownScope, instigator, now))
             continue;
         const CompiledVerbSequence* sequence = ResolveSequence(definitions, binding.Sequence);
         FillPorts(recipient, *occurrence, JudgePorts);

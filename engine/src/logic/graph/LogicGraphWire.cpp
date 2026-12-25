@@ -15,9 +15,6 @@ using FlowStatus = LogicFlow::Status;
 using HoldStatus = LogicHold::Status;
 using PartStatus = LogicPartRun::Status;
 
-// Longer than this and a value is untold, so that one cannot crowd out the rest.
-constexpr std::size_t kMostValueBytes = 2048;
-
 struct ToldPart
 {
     std::uint16_t At = 0;
@@ -154,14 +151,14 @@ std::uint32_t SelfPlace(const LogicGraphRun& run)
     return run.Graph->Table.Inputs[kLogicSelfInput].First;
 }
 
-NetEncodeResult WriteValues(const LogicGraphRun& run, const NetWireNames& names, NetWriter& out)
+NetEncodeResult WriteValues(const LogicGraphRun& run, const NetWireNames& names, NetWriter& out, std::uint32_t& tooLong)
 {
     const auto isTold = [&](std::uint32_t at) { return at != SelfPlace(run) && !run.Values[at].IsNone(); };
     std::uint32_t count = 0;
     for (std::uint32_t at = 0; at < run.Values.size(); ++at)
         count += isTold(at) ? 1 : 0;
     out.WriteU32(count);
-    std::array<std::byte, kMostValueBytes> scratch;
+    std::array<std::byte, kMostLogicGraphValueBytes> scratch;
     for (std::uint32_t at = 0; at < run.Values.size() && !out.Overflowed(); ++at)
     {
         if (!isTold(at))
@@ -170,9 +167,9 @@ NetEncodeResult WriteValues(const LogicGraphRun& run, const NetWireNames& names,
         const NetEncodeResult wrote = NetWriteAuthoredValue(value, names, run.Values[at], false);
         if (wrote == NetEncodeResult::Unnamed)
             return wrote;
-        const bool untold = wrote != NetEncodeResult::Ok || value.Overflowed();
+        tooLong += wrote == NetEncodeResult::OverLimit ? 1 : 0;
         out.WriteU32(at);
-        out.WriteBytes(untold ? std::span<const std::byte>{} : value.Written(), kMostValueBytes);
+        out.WriteBytes(wrote == NetEncodeResult::Ok ? value.Written() : std::span<const std::byte>{}, kMostLogicGraphValueBytes);
     }
     return NetEncodeResult::Ok;
 }
@@ -245,10 +242,10 @@ bool ReadValue(std::span<const std::byte> bytes, const NetWireNames& names, std:
     const NetDecodeResult read = bytes.empty() ? NetDecodeResult::Unknown : NetReadAuthoredValue(reader, names, value);
     if (read == NetDecodeResult::Malformed || !reader.AtEnd())
         return false;
-    if (read == NetDecodeResult::Unknown)
-        run.Untold.push_back(at);
-    else
+    if (read == NetDecodeResult::Ok)
         run.Values[at] = std::move(value);
+    else
+        run.Untold.push_back(at);
     return true;
 }
 
@@ -263,7 +260,7 @@ bool ReadValues(NetReader& in, const NetWireNames& names, LogicGraphRun& run)
     {
         std::uint32_t at = 0;
         if (!in.ReadU32(at) || at < next || at >= run.Values.size() || at == SelfPlace(run)
-            || !in.ReadBytes(bytes, kMostValueBytes) || !ReadValue(bytes, names, at, run))
+            || !in.ReadBytes(bytes, kMostLogicGraphValueBytes) || !ReadValue(bytes, names, at, run))
             return false;
         next = at + 1;
     }
@@ -271,15 +268,16 @@ bool ReadValues(NetReader& in, const NetWireNames& names, LogicGraphRun& run)
 }
 } // namespace
 
-NetEncodeResult WriteLogicGraphRun(const LogicGraphRun& run, std::uint64_t tick, const NetWireNames& names, NetWriter& out)
+NetEncodeResult WriteLogicGraphRun(const LogicGraphRun& run, std::uint64_t tick, const NetWireNames& names, NetWriter& out,
+                                   std::uint32_t& tooLong)
 {
     out.WriteU64(run.Graph->Digest);
     out.WriteU8(run.HasEnded() ? 1 : 0);
     WriteTold(out, RunningParts(run));
     WriteTold(out, KeptFlows(run, tick));
     WriteTold(out, TakenHolds(run));
-    const NetEncodeResult wrote = WriteValues(run, names, out);
-    return wrote == NetEncodeResult::Ok && out.Overflowed() ? NetEncodeResult::Unsendable : wrote;
+    const NetEncodeResult wrote = WriteValues(run, names, out, tooLong);
+    return wrote == NetEncodeResult::Ok && out.Overflowed() ? NetEncodeResult::OverLimit : wrote;
 }
 
 LogicGraphToldAs ReadLogicGraphRun(NetReader& in, const NetWireNames& names, LogicGraphRun& run)

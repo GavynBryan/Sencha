@@ -3,6 +3,7 @@
 #include <authored/VerbDispatcher.h>
 #include <net/NetChannel.h>
 
+#include <algorithm>
 #include <utility>
 
 namespace
@@ -28,7 +29,7 @@ NetEncodeResult NetEncodeCosmeticVerb(const VerbDefinition& verb, const Authored
                                                               fields[slot].Reference.OmitUnreplicated);
             wrote != NetEncodeResult::Ok)
             return wrote;
-    return out.Overflowed() ? NetEncodeResult::Unsendable : NetEncodeResult::Ok;
+    return out.Overflowed() ? NetEncodeResult::OverLimit : NetEncodeResult::Ok;
 }
 
 NetDecodeResult NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetWireNames& names, NetCosmeticVerb& out)
@@ -43,11 +44,9 @@ NetDecodeResult NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const Ne
     for (std::size_t slot = 0; slot < count; ++slot)
     {
         AuthoredValue value;
-        const NetDecodeResult read = NetReadAuthoredValue(reader, names, value);
-        if (read == NetDecodeResult::Malformed)
-            return read;
-        if (read == NetDecodeResult::Unknown)
-            overall = read;
+        overall = std::max(overall, NetReadAuthoredValue(reader, names, value));
+        if (overall == NetDecodeResult::Malformed)
+            return overall;
         out.Arguments.Set(slot, std::move(value));
     }
     return reader.AtEnd() ? overall : NetDecodeResult::Malformed;

@@ -2,6 +2,7 @@
 
 #include <gameplay_tags/GameplayTagRegistry.h>
 
+#include <algorithm>
 #include <bit>
 #include <span>
 #include <string>
@@ -134,7 +135,7 @@ NetEncodeResult WriteNested(NetWriter& writer, const NetWireNames& names, const 
 {
     const std::span<const AuthoredValue> elements = value.Children();
     if (elements.size() > kNetMaxValueElements || depth == kNetMaxValueDepth)
-        return NetEncodeResult::Unsendable;
+        return NetEncodeResult::OverLimit;
     WriteKind(writer, value.Kind() == AuthoredValueKind::Array ? WireValue::List : WireValue::Record);
     writer.WriteU8(static_cast<std::uint8_t>(elements.size()));
     for (const AuthoredValue& element : elements)
@@ -240,7 +241,7 @@ NetDecodeResult ReadEntity(NetReader& reader, const NetWireNames& names, Authore
         return NetDecodeResult::Malformed;
     const EntityId entity = id.IsValid() && names.EntityOf ? names.EntityOf(id) : EntityId{};
     out = AuthoredValue::Entity(entity);
-    return entity.IsValid() || !id.IsValid() ? NetDecodeResult::Ok : NetDecodeResult::Unknown;
+    return entity.IsValid() || !id.IsValid() ? NetDecodeResult::Ok : NetDecodeResult::Absent;
 }
 
 NetDecodeResult ReadPersistentEntity(NetReader& reader, AuthoredValue& out)
@@ -304,11 +305,9 @@ NetDecodeResult ReadNested(NetReader& reader, const NetWireNames& names, WireVal
     NetDecodeResult overall = NetDecodeResult::Ok;
     for (AuthoredValue& element : elements)
     {
-        const NetDecodeResult read = ReadValue(reader, names, static_cast<std::uint8_t>(depth + 1), element);
-        if (read == NetDecodeResult::Malformed)
-            return read;
-        if (read == NetDecodeResult::Unknown)
-            overall = read;
+        overall = std::max(overall, ReadValue(reader, names, static_cast<std::uint8_t>(depth + 1), element));
+        if (overall == NetDecodeResult::Malformed)
+            return overall;
     }
     out = kind == WireValue::List ? AuthoredValue::Array(std::move(elements)) : AuthoredValue::Record(std::move(elements));
     return overall;
@@ -339,7 +338,8 @@ NetDecodeResult ReadValue(NetReader& reader, const NetWireNames& names, std::uin
 NetEncodeResult NetWriteAuthoredValue(NetWriter& writer, const NetWireNames& names, const AuthoredValue& value,
                                       bool omitUnreplicated)
 {
-    return WriteValue(writer, names, value, omitUnreplicated, 0);
+    const NetEncodeResult wrote = WriteValue(writer, names, value, omitUnreplicated, 0);
+    return wrote == NetEncodeResult::Ok && writer.Overflowed() ? NetEncodeResult::OverLimit : wrote;
 }
 
 NetDecodeResult NetReadAuthoredValue(NetReader& reader, const NetWireNames& names, AuthoredValue& out)

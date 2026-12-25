@@ -28,13 +28,14 @@ struct FluidRipplePlace
     [[nodiscard]] Vec2d TexelOf(const Vec3d& point) const;
 };
 
-// A fluid's level top, as the mesh that draws it.
+// A fluid's level top, or what is solid of one, as the mesh that draws it.
 struct FluidRippleSurface
 {
     BufferHandle VertexBuffer;
     BufferHandle IndexBuffer;
     std::uint32_t IndexCount = 0;
     Mat4 World = Mat4::Identity();
+    bool IsSolid = false;
 
     [[nodiscard]] friend bool operator==(const FluidRippleSurface&, const FluidRippleSurface&) = default;
 };
@@ -55,7 +56,7 @@ struct FluidRippleMap
     // Metres per second squared: waves run faster the harder the world pulls.
     float GravityStrength = 0.0f;
     std::vector<FluidImpulse> Impulses;
-    // What the waves run on, and turn back at the edges of.
+    // What the waves run on, and turn back at the edges of. The solid ones last, for they lie over the others.
     std::vector<FluidRippleSurface> Surfaces;
     // Whether a view sees any of it. Waves nobody sees do not move.
     bool IsSeen = false;

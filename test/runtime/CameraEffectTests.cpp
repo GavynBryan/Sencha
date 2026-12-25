@@ -487,6 +487,30 @@ TEST(CameraFovScale, ZeroIntensityAndOtherViewsKeepTheCamerasOwn)
     EXPECT_FLOAT_EQ(views.FovAt(At(110)), 1.0f);
 }
 
+TEST(CameraEffects, AHoldTakenAgainTakesThePlaceOfTheOneBefore)
+{
+    Views views;
+    const LeaseOwner holder{ views.Pawn, 1 };
+    const LeaseOwner other{ views.Pawn, 2 };
+    const auto held = [](std::uint64_t tick, const LeaseOwner& by) {
+        return CameraEffectTiming::Held({ .Release = 0.05f }, tick, {}, by);
+    };
+    CameraShakeProfile profile;
+    profile.Kick.Translation = Vec3d(0.0f, 0.1f, 0.0f);
+    const auto shake = [&](std::uint64_t tick, float scale, const LeaseOwner& by) {
+        views.Shake().Start({ .Timing = held(tick, by), .Profile = profile, .Scale = scale, .Seed = 0, .Point = {} },
+                            At(tick + 1));
+        views.Fov().Start({ .Timing = held(tick, by), .Scale = 1.0f + scale }, At(tick + 1));
+    };
+    shake(100, 0.25f, holder);
+    shake(200, 0.5f, holder);
+    EXPECT_FLOAT_EQ(views.ShakeAt(At(220)).Translation.Y, 0.05f);
+    EXPECT_FLOAT_EQ(views.FovAt(At(220)), 1.5f);
+    shake(300, 1.0f, other);
+    EXPECT_FLOAT_EQ(views.ShakeAt(At(320)).Translation.Y, 0.15f) << "and leaves another holder's alone";
+    EXPECT_EQ(views.Fov().Count(), 2u);
+}
+
 TEST(CameraEffectVerbs, ShakeAndFieldOfViewStartFromTheirArgumentsAndHoldsLetGo)
 {
     Views views;

@@ -16,6 +16,8 @@
 
 namespace
 {
+static_assert(kNetHeldVerbFact != kLogicGraphFact);
+
 NetWireNames WireNamesOf(Engine& engine)
 {
     const ReplicationRuntime& replication = engine.Replication();
@@ -53,7 +55,7 @@ void PublishLastingFacts(Engine& engine, NetSession& session, const VerbDispatch
         session, [&](PeerId peer, ZoneId zone) { return engine.Replication().MayBeToldOf(peer, zone); });
     if (sent.Messages > 0)
         engine.NetTraffic().RecordOut(NetTrafficKind::Fact, sent.BytesQueued, sent.Messages);
-    facts.ReportRefused(log);
+    facts.ReportUntold(log);
 }
 } // namespace
 

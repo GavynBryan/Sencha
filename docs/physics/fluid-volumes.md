@@ -120,6 +120,7 @@ to say. Its root carries:
 |---|---|
 | `FluidSolid` | `thickness`; `rise`, how far its top stands over the level; `lasts`, the seconds until it is fluid again, 0 for good. |
 | `Collider` | `friction`, `restitution`, `surface` and `profile`. Its shape is replaced. |
+| `StaticMesh`, if it is to be seen | the material, and whether it casts shadows. Its mesh is replaced, so name any. |
 
 `FluidSolidSystem` (`fluid/FluidSolidSystem.h`) keeps where the surface is solid, on the authority. It spawns the prefab
 once for each 7.5 m square that holds any, as a tile, and gives it a `FluidSolidTile`: 16 x 16 corners half a metre
@@ -137,6 +138,14 @@ corners the edge lies where the value blended between them is 128. Tiles side by
 `FluidSolidColliders` (`physics/FluidSolidColliders.h`) gives each tile's `Collider` its slab, on every machine, before
 the bodies are matched to their colliders. The slab is worked out from the corners, so it is never saved or sent. Whatever
 is under it meets a ceiling, and what stood on it falls when it goes. The volume under it is fluid as before.
+
+`FluidSolidMeshSystem` (`fluid/FluidSolidMeshSystem.h`) gives each tile's `StaticMesh` the same slab to draw, where
+something presents. Every face is lit flat, and its texture coordinates are metres along the face, which go on from
+one tile to the next. Both make theirs again only for a tile whose corners changed (`FluidSolidChanges`).
+
+The solid slabs are cut out of the fluid's waves ([below](#what-it-shows-of-what-moves-in-it)), which turn back at them
+as at the edge of the water. The fluid's surface is still drawn under a slab. Its material's own swell is not cut, so keep
+`rise` above the swell's height (0.015 m in `materials/engine/water.smat`), or the fluid washes over the slab.
 
 A tile is saved with its zone and replicated, both as any spawned prefab is. A client does not foresee one: it is
 solid there when the snapshot that brings it arrives.
@@ -205,7 +214,7 @@ steps, and die away over a few seconds.
 |---|---|
 | `FluidRippleExtraction` (`app/`) | Says where the square lies, which surfaces are on it, what pushed on them, and whether a view sees any. |
 | `FluidRippleClock` (`render/`) | Says which steps a frame owes. None while the water is still, which it is five seconds after the last push. |
-| `FluidRippleMask` (`graphics/vulkan/`) | Draws those surfaces from straight above: where there is water. |
+| `FluidRippleMask` (`graphics/vulkan/`) | Draws those surfaces from straight above, then what is solid of them: where there is water for a wave to run on. |
 | `FluidRippleMapPass` (`graphics/vulkan/`) | Draws the steps, and from the last one the `FluidRippleMap`: how far the waves lean a level surface, and lift it. |
 
 `sencha.fluid_surface` samples that map, so the waves show in its shape, its reflection, its glints and its foam, and cost
@@ -224,14 +233,15 @@ prop, are never replicated or saved, and never change the simulation.
 
 ## Limits
 
-- Nothing draws a solid patch yet (`docs/deferred.md`, "Drawing a solid patch on a fluid"), and waves run on under it.
 - A solid patch does not follow a volume that moves.
-- A tile's collision is built again whole when any corner changes. On a desktop processor, optimised, a 1.5 m patch cost
+- A wave higher than a slab's `rise`, such as a hard splash about a metre away makes, laps over its rim: the surface
+  is drawn between corners that lie on both sides of it.
+- A tile's collision and its mesh are built again whole when any corner changes. On a desktop processor, optimised, a 1.5 m patch cost
   about 0.15 ms to ask for and 0.3 ms to build, and an 8 m one 2 ms and 2.5 ms: ask for wide ones seldom.
 - Waves run only within the map's square, 24 m ahead of the main camera and 8 m behind it, in every view, and fade out
   at its edge. The map holds one level, so where one pool lies straight over another each shows both's waves.
 - Waves that no view has seen for two seconds, or for 120 frames, are forgotten.
-- Nothing but the edge of the water turns a wave back: a post or a crate standing in it does not.
+- Nothing but the edge of the water and a solid patch turns a wave back: a post or a crate standing in it does not.
 - A fluid volume does not continue through a world link, and a room seen through one takes the
   main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
 - The fluid itself ends at a level plane, whatever waves are drawn on it. Moving or turning the entity moves it.

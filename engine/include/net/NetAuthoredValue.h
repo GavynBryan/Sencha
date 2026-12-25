@@ -35,20 +35,25 @@ enum class NetEncodeResult : std::uint8_t
     Ok,
     // It names an entity that has no wire identity yet and gains one when it is first published.
     Unnamed,
-    // Too long or too deep, or holding what never travels: a tag no other machine can look up, or an entity none is
-    // ever told of or that is not here to be named, where it is not to be left out.
+    // It holds what never travels: a tag no other machine can look up, or an entity none is ever told of or that is
+    // not here to be named, where it is not to be left out.
     Unsendable,
+    // Too long, too deep or of too many parts.
+    OverLimit,
 };
 
+// Of several values together, the last of these that one of them is.
 enum class NetDecodeResult : std::uint8_t
 {
     Ok,
-    Malformed,
-    // Well formed, but names an entity or a tag this machine does not have, such as one in a zone it has not loaded.
+    // Well formed, but names an entity that is not here, such as one in a zone this machine has not loaded.
+    Absent,
+    // Well formed, but names a tag this build does not have.
     Unknown,
+    Malformed,
 };
 
 [[nodiscard]] NetEncodeResult NetWriteAuthoredValue(NetWriter& writer, const NetWireNames& names,
                                                     const AuthoredValue& value, bool omitUnreplicated);
-// What is Unknown reads as no entity, or no tag.
+// What is Absent reads as no entity, and what is Unknown as no tag.
 [[nodiscard]] NetDecodeResult NetReadAuthoredValue(NetReader& reader, const NetWireNames& names, AuthoredValue& out);

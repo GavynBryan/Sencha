@@ -57,7 +57,7 @@ public:
         const VerbInvocation& invocation,
         SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it plays.")
             SENCHA_DATA_ASSET(kParticleEffectType) AuthoredDataRef effect,
-        SENCHA_ARG("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The entity it follows.") EntityId target,
+        SENCHA_TARGET("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The entity it follows.") EntityId target,
         SENCHA_ARG("socket") SENCHA_LABEL("Socket")
             SENCHA_DESCRIPTION("The rig socket it follows; the target's origin when absent or empty.")
                 std::optional<std::string_view> socket = std::nullopt,
@@ -80,6 +80,8 @@ public:
                 std::int64_t seed = 0);
     SENCHA_LEASE_RELEASE("vfx.attach")
     VerbAdmission EndAttach(const VerbInvocation& invocation);
+
+    [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
     VerbAdmission Hold(ParticleRuntime* runtime, const LeaseOwner& holder, AuthoredDataRef effect, EntityId target,

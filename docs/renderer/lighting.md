@@ -170,8 +170,8 @@ is harmless because nothing past the count is read.
 
 ## The fragment path
 
-`engine/shaders/mesh_forward.frag.glsl`, with the terms in
-`engine/shaders/lighting.glsli`.
+`engine/shaders/mesh_forward.frag.glsl` and `engine/shaders/standard_lighting.glsli`, with the
+terms in `engine/shaders/lighting.glsli`.
 
 ```glsl
 baseColor = pushData.BaseColor * texture(BaseColorTexture, uv0)      // if bound

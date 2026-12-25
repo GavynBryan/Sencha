@@ -175,21 +175,22 @@ void LogicGraphSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAv
                                      .SourceIdentity = source,
                                      .Tick = static_cast<std::int64_t>(Host.Clock.GetTickIndex()),
                                      .Serial = placed->Run.NextSerial + 1 };
-        const AuthoredEventReadiness readiness = ReadinessOf(*placed, asked);
-        if (Following && readiness != AuthoredEventReadiness::Unanswered
-            && (placed->ToldBy == 0 || !placed->Run.Untold.empty()))
-            answer.RuntimeStateKnown = false;
-        answer.Readiness = std::max(answer.Readiness, readiness);
+        JudgeRun(*placed, asked, answer);
     }
 }
 
-AuthoredEventReadiness LogicGraphSystem::ReadinessOf(Placed& placed, const LogicHeardEvent& asked)
+void LogicGraphSystem::JudgeRun(Placed& placed, const LogicHeardEvent& asked, AuthoredEventAvailability& answer)
 {
     const LogicGraphHost host = HostAt(asked.Tick, 0.0);
+    const ConditionAnswer listens = LogicGraphListensFor(placed.Run, asked, host, Judging);
+    if (listens == ConditionAnswer::No)
+        return;
+    if (Following && (placed.ToldBy == 0 || !placed.Run.Untold.empty()))
+        answer.RuntimeStateKnown = false;
     if (LogicGraphWouldAct(placed.Run, asked, host, Judging))
-        return AuthoredEventReadiness::Available;
-    return LogicGraphListensFor(placed.Run, asked, host, Judging) ? AuthoredEventReadiness::Blocked
-                                                                  : AuthoredEventReadiness::Unanswered;
+        answer.Readiness = AuthoredEventReadiness::Available;
+    else if (listens == ConditionAnswer::Yes)
+        answer.Readiness = std::max(answer.Readiness, AuthoredEventReadiness::Blocked);
 }
 
 void LogicGraphSystem::Place(EntityId entity, const LogicGraph& graph)
