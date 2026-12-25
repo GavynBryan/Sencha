@@ -49,7 +49,9 @@ wires, which wait and go on. What answers at once and is then over is a response
   `starts` is read as the graph starts, from its slots and nothing else. Without
   it the variable has no value until it is set.
 - **`parameters`** are settings, as an ability has them: `{"param": "settle"}`
-  wherever a number stands is filled in before the graph is read.
+  wherever a number stands is filled in before the graph is read. One that stands
+  for a tag or an asset needs a `default_text`: a graph is read with its defaults
+  as it loads.
 - **`start`** is the state it begins in; the first one when left out.
 - A state's **`exits`** lead `to` another state, or are the `end`. One is taken
   when its `on_event` is heard and its `when` holds, or, with no event, once

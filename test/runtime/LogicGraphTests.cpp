@@ -62,7 +62,7 @@ std::string Problem(std::string_view graph)
 TEST(LogicGraphReading, SaysWhatIsWrongWithItsWires)
 {
     const std::pair<std::string, std::string_view> wrong[] = {
-        { Steps(R"({"key": "first", "wait": 1}, {"key": "first", "wait": 1})"), "two" },
+        { Steps(R"({"key": "first", "wait": 1}, {"key": "first", "wait": 1})"), "'first' is already used" },
         { Steps(R"({"key": "first", "wait": 1, "next": "second"})"),
           "only/first: leads to 'second', which the state does not have" },
         { Steps(R"({"key": "first", "wait": 1, "next": "begin"})"), "where a flow of its own begins" },
@@ -268,8 +268,11 @@ TEST(LogicGraphCompiling, CountsTheStepsOfEveryGraphItRuns)
 TEST(LogicGraphCompiling, RefusesAGraphThatRunsItselfByWhateverWay)
 {
     LogicGraphWorld world;
-    ASSERT_EQ(world.Load(kInner, Plain(std::format(R"({{"key": "first", "graph": {{"data": "{}"}}}})", kGraph))), "");
-    ASSERT_EQ(world.Load(kGraph, Runs(1)), "");
+    const auto runs = [](std::string_view path) {
+        return Plain(std::format(R"({{"key": "first", "graph": {{"data": "{}"}}}})", path));
+    };
+    ASSERT_EQ(world.Load(kInner, runs(kGraph)), "");
+    ASSERT_EQ(world.Load(kGraph, runs(kInner)), "");
     (void)world.Compile(kGraph);
     EXPECT_TRUE(world.Reported("only/first/only/first 'asset://graphs/test.sdata': the graph runs itself"))
         << world.Errors.front();
@@ -402,7 +405,7 @@ TEST(LogicGraphCompiling, TextSettingsReachTheGraphsItRuns)
 {
     LogicGraphWorld world;
     ASSERT_EQ(world.Load("asset://graphs/inner.sdata", R"({
-        "parameters": [{ "key": "said", "type": "tag" }],
+        "parameters": [{ "key": "said", "type": "tag", "default_text": "Test.Red" }],
         "states": [{ "key": "only", "steps": [
             { "key": "start", "on_enter": true, "next": "count" },
             { "key": "count", "verb": "counter.set", "arguments": { "name": { "tag": { "param": "said" } }, "value": 1 } }] }] })"),
