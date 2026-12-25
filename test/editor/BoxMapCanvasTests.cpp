@@ -325,8 +325,11 @@ TEST_F(BoxMapCanvasTest, WhatIsFramedOrBroughtIntoViewIsClearOfWhatLiesOverTheMa
     const Rect2d left(Ground.Position, half);
     const Rect2d right(Ground.Position + Vec2d(half.X, 0.0f), half);
     BoxMapCanvas canvas;
+    // Narrow enough for either half at a size it can be read.
+    BoxMap map = TwoBoxes();
+    map.Boxes[1].At = { 200.0f, 200.0f };
     const auto shown = [&](const Rect2d& clear) {
-        canvas.Show(TwoBoxes(), { .All = Ground, .Clear = clear }, 1.0f);
+        canvas.Show(map, { .All = Ground, .Clear = clear }, 1.0f);
         return Rect2d::FromMinMax(PlateAt(canvas, "A").Min(), PlateAt(canvas, "B").Max());
     };
     EXPECT_TRUE(left.Contains(shown(left).Min()) && left.Contains(shown(left).Max()));
