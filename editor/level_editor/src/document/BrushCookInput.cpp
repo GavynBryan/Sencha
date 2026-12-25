@@ -12,7 +12,7 @@
 #include "brush/BrushValidation.h"
 #include "brush/FaceMaterial.h"
 
-#include <assets/cook/CollisionShapeCook.h>
+#include <physics/CollisionShapeBuild.h>
 
 #include <algorithm>
 #include <deque>
@@ -204,7 +204,7 @@ namespace
             return simplified;
         }
 
-        for (const Vec3d& corner : CookConvexHullTriangles(points))
+        for (const Vec3d& corner : ConvexHullTriangles(points))
         {
             const auto index = static_cast<std::uint32_t>(simplified.Vertices.size());
             simplified.Vertices.push_back(BrushVertex{ corner });

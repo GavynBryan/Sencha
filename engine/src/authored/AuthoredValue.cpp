@@ -1,5 +1,6 @@
 #include <authored/AuthoredValue.h>
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -231,6 +232,11 @@ bool AuthoredValue::TryGetPersistentEntity(PersistentEntityId& out) const
     return true;
 }
 
+bool AuthoredValuesSatisfyFields(std::span<const AuthoredValue> values, std::span<const DataFieldSchema> fields)
+{
+    return std::ranges::equal(values, fields, AuthoredValueSatisfiesField);
+}
+
 bool AuthoredValueSatisfiesField(const AuthoredValue& value, const DataFieldSchema& field)
 {
     switch (field.Kind)
@@ -277,19 +283,8 @@ bool AuthoredValueSatisfiesField(const AuthoredValue& value, const DataFieldSche
         return true;
     }
     case DataFieldKind::Record:
-    {
-        if (value.Kind() != AuthoredValueKind::Record
-            || value.Children().size() != field.Children.size())
-        {
-            return false;
-        }
-        for (std::size_t index = 0; index < field.Children.size(); ++index)
-        {
-            if (!AuthoredValueSatisfiesField(value.Children()[index], field.Children[index]))
-                return false;
-        }
-        return true;
-    }
+        return value.Kind() == AuthoredValueKind::Record
+            && AuthoredValuesSatisfyFields(value.Children(), field.Children);
     case DataFieldKind::Array:
     {
         if (value.Kind() != AuthoredValueKind::Array || field.Children.size() != 1)

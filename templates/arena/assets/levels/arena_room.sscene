@@ -40,11 +40,27 @@
           },
         },
         name: {
-          value: "Score Relay",
+          value: "Score Award",
         },
-        verb_relay: {
-          bindings: "asset://data/arena.bindings.sdata",
-          binding: "arena.relay_award",
+        responses: {
+          bindings: {
+            award: {
+              on: "arena.award_requested",
+              from: "anywhere",
+              sequence: {
+                commands: [
+                  {
+                    verb: "arena.award_score",
+                    arguments: {
+                      Side: { const: "blue" },
+                      Amount: { const: 5 },
+                      Source: { port: "self" },
+                    },
+                  },
+                ],
+              },
+            },
+          },
         },
       },
     },

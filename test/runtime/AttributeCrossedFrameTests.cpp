@@ -100,7 +100,7 @@ public:
         set.Add(health, 100.0f);
         world.AddComponent<AttributeSet>(Target, set);
         if (AuthoredEventDispatcher* events = GetEngine().TryAuthoredEvents())
-            Heard = events->Subscribe<&StrikeGame::Deliver>(events->Registry().Resolve(kAttributeCrossedEvent),
+            Heard = events->Subscribe<&StrikeGame::Deliver>(events->Registry().Resolve(kAuthoredEventName<AttributeCrossed>),
                                                             EntityId{}, *this);
     }
 
@@ -161,5 +161,5 @@ TEST(AttributeCrossedFrame, AHitInFixedLogicIsHeardOnceAtTheNextTicksDrain)
     EXPECT_FLOAT_EQ(heard.Crossed.Threshold, 0.0f);
     EXPECT_FLOAT_EQ(heard.Crossed.Before, 100.0f);
     EXPECT_FLOAT_EQ(heard.Crossed.After, 0.0f);
-    EXPECT_TRUE(heard.Crossed.Fell);
+    EXPECT_EQ(heard.Crossed.Direction, ThresholdDirection::Fell);
 }

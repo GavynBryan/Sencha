@@ -32,7 +32,7 @@ import re
 import subprocess
 import sys
 
-TREES = ("engine", "editor")
+TREES = ("engine", "cook", "editor")
 MIN_SHAPE_TOKENS = 25
 NEAR_SHAPE = 0.6
 NEAR_SHAPE_LENGTH_RATIO = 0.7

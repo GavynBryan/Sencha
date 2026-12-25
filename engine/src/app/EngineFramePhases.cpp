@@ -10,7 +10,6 @@
 #include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
 #include <logic/AttributeCrossed.h>
-#include <logic/ResponsesSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
 #include <app/PresentationPhase.h>
@@ -126,7 +125,7 @@ namespace
         // Attributes are final for the tick from here; what they crossed is heard at the next drain.
         const std::span<const AttributeCrossing> crossings = SettleAttributes(entities, logic);
         if (events != nullptr)
-            AnnounceAttributeCrossings(entities, crossings, *events, engine.Schedule().Get<ResponsesSystem>());
+            AnnounceAttributeCrossings(entities, crossings, *events);
     }
 
     // The poses of a zone that simulates no more are captured no more.
@@ -661,6 +660,8 @@ void Engine::RegisterNetFramePhases()
                 if (PhysicsStepSystem* physics =
                         engine.Schedule().Get<PhysicsStepSystem>())
                 {
+                    // The snapshot may have changed what the replayed ticks collide with.
+                    physics->SyncBodiesBetweenTicks(world);
                     replay.Movers = &physics->GetCharacterMovers();
                 }
                 replay.AckTick = applied.CommandAck;

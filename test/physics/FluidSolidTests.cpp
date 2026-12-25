@@ -1,0 +1,264 @@
+// Parts of a fluid's surface turned solid, and back: docs/physics/fluid-volumes.md, "Solid patches".
+
+#include "../net/StubPrefabSpawner.h"
+#include "AuthoredJointScene.h"
+
+#include <core/json/JsonParser.h>
+#include <fluid/FluidSolidSystem.h>
+#include <net/NetReplicationComponents.h>
+#include <physics/FluidSolidShape.h>
+#include <physics/PhysicsQueries.h>
+#include <physics/components/FluidVolume.h>
+#include <runtime/RuntimeFrameLoop.h>
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <string>
+
+namespace
+{
+constexpr AssetId kCrust{ 0xC0 };
+constexpr AssetId kGel{ 0x6E1 };
+constexpr float kLevel = 2.0f;
+constexpr float kRise = 0.02f;
+constexpr float kThickness = 0.18f;
+constexpr float kLasts = 3.0f;
+
+// A pool 40 metres across and 4 deep, whose surface is at kLevel.
+class PoolScene : public AuthoredJointScene
+{
+public:
+    PoolScene()
+    {
+        Pool = Place(At(Vec3d::Zero()));
+        Entities().AddComponent<Collider>(
+            Pool, Collider{ .Shape = CollisionShape::MakeBox(Vec3d(20.0f, kLevel, 20.0f)), .IsTrigger = true });
+        Entities().AddComponent<FluidVolume>(Pool, FluidVolume{});
+        AddPrefab(kCrust);
+        AddPrefab(kGel);
+        Tick();
+    }
+
+    VerbAdmission Solidify(const Vec3d& at, float radius, AssetId prefab = kCrust)
+    {
+        return Solids.Solidify(AssetRef{ .Id = prefab }, at, radius);
+    }
+
+    // How far over the pool's level a ray from above stops, if on a solid patch.
+    std::optional<float> TopAt(float x, float z)
+    {
+        const RaycastHit hit =
+            PhysicsQueries(Simulation())
+                .Raycast(Vec3d(x, kLevel + 1.0f, z), Vec3d(0.0f, -1.0f, 0.0f), 2.0f, PhysicsQueryFilter{});
+        return hit.Hit ? std::optional(hit.Point.Y - kLevel) : std::nullopt;
+    }
+
+    std::vector<EntityId> Tiles()
+    {
+        std::vector<EntityId> tiles;
+        for (const EntityId entity : Entities().GetAliveEntities())
+            if (Entities().HasComponent<FluidSolidTile>(entity))
+                tiles.push_back(entity);
+        return tiles;
+    }
+
+    EntityId Pool;
+    StubPrefabSpawner Prefabs;
+    FluidSolidSystem Solids{ Entities(), { .Physics = &Simulation(), .Prefabs = &Prefabs, .Logging = &Logging } };
+
+protected:
+    void BeforeStep(PhysicsContext& context) override
+    {
+        FixedLogicContext logic{ .Config = context.Config,
+                                 .Runtime = context.Runtime,
+                                 .Time = context.Time,
+                                 .Entities = context.Entities,
+                                 .Partitions = context.Partitions };
+        Solids.FixedLogic(logic);
+    }
+
+private:
+    void AddPrefab(AssetId prefab)
+    {
+        const FluidSolid solid{ .Thickness = kThickness, .Rise = kRise, .Lasts = kLasts };
+        Prefabs.Register(prefab, [solid](World& world, StoragePartitionId partition) {
+            const EntityId root = world.CreateEntity(partition);
+            world.AddComponent<LocalTransform>(root, LocalTransform{});
+            world.AddComponent<WorldTransform>(root, WorldTransform{});
+            world.AddComponent<Collider>(root, Collider{});
+            world.AddComponent<FluidSolid>(root, solid);
+            return std::vector{ root };
+        });
+        Prefabs.Describe(prefab, ResolveComponentTypeId<Collider>(), JsonValue(JsonValue::Object{}));
+        Prefabs.Describe(prefab, ResolveComponentTypeId<FluidSolid>(),
+                         JsonValue(JsonValue::Object{ { "thickness", JsonValue(double{ kThickness }) },
+                                                      { "rise", JsonValue(double{ kRise }) },
+                                                      { "lasts", JsonValue(double{ kLasts }) } }));
+    }
+};
+
+float VolumeOf(const std::vector<Vec3d>& triangles)
+{
+    float volume = 0.0f;
+    for (std::size_t i = 0; i < triangles.size(); i += 3)
+        volume += triangles[i].Dot(triangles[i + 1].Cross(triangles[i + 2])) / 6.0f;
+    return volume;
+}
+} // namespace
+
+TEST(FluidSolidShape, APatchIsAClosedSlabThatFacesOut)
+{
+    FluidSolidTile tile;
+    tile.Set(5, 5, 255);
+    const FluidSolid solid{ .Thickness = 0.4f, .Rise = 0.1f };
+    // A diamond about the corner, whose tips lie where the value has fallen to 128.
+    const float tip = kFluidSolidCellMetres * 127.0f / 255.0f;
+    EXPECT_NEAR(VolumeOf(FluidSolidTriangles(tile, solid)), 2.0f * tip * tip * solid.Thickness, 1.0e-4f);
+
+    tile.Set(6, 6, 255);
+    tile.Set(9, 8, 200);
+    tile.Set(10, 8, 140);
+    EXPECT_GT(VolumeOf(FluidSolidTriangles(tile, solid)), 0.0f);
+}
+
+TEST(FluidSolidShape, AFullTileHasNoWallsWhereTheNextOneGoesOn)
+{
+    FluidSolidTile tile;
+    for (int v = 0; v < kFluidSolidCorners; ++v)
+        for (int u = 0; u < kFluidSolidCorners; ++u)
+            tile.Set(u, v, 255);
+    // Two triangles above and two below for each cell.
+    EXPECT_EQ(FluidSolidTriangles(tile, FluidSolid{}).size(),
+              static_cast<std::size_t>(kFluidSolidCells * kFluidSolidCells * 4 * 3));
+}
+
+// Around the world's origin, where four tiles meet.
+TEST(FluidSolid, IsSolidOutToItsRadiusAcrossTheTilesItLiesOn)
+{
+    PoolScene scene;
+    ASSERT_EQ(scene.Solidify(Vec3d(0.1f, kLevel + 0.2f, 0.1f), 3.0f), VerbAdmission::Accepted);
+    scene.Tick();
+    EXPECT_EQ(scene.Tiles().size(), 4u);
+    for (int turn = 0; turn < 32; ++turn)
+    {
+        const float angle = static_cast<float>(turn) * 6.2831853f / 32.0f;
+        const auto at = [&](float reach) {
+            return scene.TopAt(0.1f + reach * std::cos(angle), 0.1f + reach * std::sin(angle));
+        };
+        for (const float reach : { 0.0f, 1.0f, 2.0f, 2.8f })
+        {
+            ASSERT_TRUE(at(reach).has_value()) << "turn " << turn << " at " << reach;
+            EXPECT_NEAR(*at(reach), kRise, 1.0e-3f);
+        }
+        EXPECT_FALSE(at(3.15f).has_value()) << "turn " << turn;
+    }
+}
+
+TEST(FluidSolid, IsACeilingToWhatIsUnderIt)
+{
+    PoolScene scene;
+    ASSERT_EQ(scene.Solidify(Vec3d(2.0f, kLevel, 2.0f), 1.5f), VerbAdmission::Accepted);
+    scene.Tick();
+    const RaycastHit hit =
+        PhysicsQueries(scene.Simulation())
+            .Raycast(Vec3d(2.0f, 0.0f, 2.0f), Vec3d(0.0f, 1.0f, 0.0f), 4.0f, PhysicsQueryFilter{});
+    ASSERT_TRUE(hit.Hit);
+    EXPECT_NEAR(hit.Point.Y, kLevel + kRise - kThickness, 1.0e-3f);
+}
+
+TEST(FluidSolid, HoldsACrateUntilItsTimeIsUpAndThenLetsItFall)
+{
+    PoolScene scene;
+    ASSERT_EQ(scene.Solidify(Vec3d(0.0f, kLevel, 0.0f), 3.0f), VerbAdmission::Accepted);
+    const EntityId crate = scene.Crate(Vec3d(0.0f, kLevel + 0.6f, 0.0f));
+    scene.Tick(static_cast<int>((kLasts - 0.2f) * 60.0f));
+    EXPECT_NEAR(scene.PoseOf(crate).Position.Y, kLevel + kRise + 0.5f, 0.03f);
+    scene.Tick(60);
+    EXPECT_TRUE(scene.Tiles().empty());
+    EXPECT_LT(scene.PoseOf(crate).Position.Y, kLevel + 0.4f) << "it hangs over the water";
+}
+
+TEST(FluidSolid, SolidifiedAgainItsTimeStartsAgain)
+{
+    PoolScene scene;
+    const Vec3d at(0.0f, kLevel, 0.0f);
+    ASSERT_EQ(scene.Solidify(at, 2.0f), VerbAdmission::Accepted);
+    scene.Tick(120);
+    ASSERT_EQ(scene.Solidify(at, 2.0f), VerbAdmission::Accepted);
+    scene.Tick(120);
+    EXPECT_TRUE(scene.TopAt(0.0f, 0.0f).has_value());
+    scene.Tick(75);
+    EXPECT_TRUE(scene.Tiles().empty());
+}
+
+TEST(FluidSolid, StaysFluidAroundWhatIsInItUntilThatHasGone)
+{
+    PoolScene scene;
+    const EntityId crate = scene.Solid(PoolScene::At(Vec3d(0.0f, kLevel, 0.0f)), Vec3d(0.3f, 0.3f, 0.3f),
+                                       BodyMotion::Kinematic);
+    scene.Tick();
+    const Vec3d at(0.0f, kLevel, 0.0f);
+    ASSERT_EQ(scene.Solidify(at, 3.0f), VerbAdmission::Accepted);
+    scene.Tick();
+    EXPECT_FALSE(scene.TopAt(0.45f, 0.0f).has_value());
+    EXPECT_TRUE(scene.TopAt(2.0f, 0.0f).has_value());
+
+    scene.Entities().DestroyEntity(crate);
+    scene.Tick();
+    ASSERT_EQ(scene.Solidify(at, 3.0f), VerbAdmission::Accepted);
+    scene.Tick();
+    EXPECT_TRUE(scene.TopAt(0.0f, 0.0f).has_value());
+}
+
+TEST(FluidSolid, OneSolidDoesNotTakeAnothersPlace)
+{
+    PoolScene scene;
+    ASSERT_EQ(scene.Solidify(Vec3d(3.0f, kLevel, 3.0f), 1.0f), VerbAdmission::Accepted);
+    const std::vector<EntityId> crust = scene.Tiles();
+    ASSERT_EQ(crust.size(), 1u);
+    const FluidSolidCornerWords before = scene.Reader().TryGet<FluidSolidTile>(crust.front())->Corners;
+    ASSERT_EQ(scene.Solidify(Vec3d(3.0f, kLevel, 3.0f), 2.0f, kGel), VerbAdmission::Accepted);
+    EXPECT_EQ(scene.Reader().TryGet<FluidSolidTile>(crust.front())->Corners, before);
+    for (const EntityId tile : scene.Tiles())
+        if (tile != crust.front())
+        {
+            EXPECT_LT(scene.Reader().TryGet<FluidSolidTile>(tile)->At(6, 6), kFluidSolidFrom);
+            EXPECT_GE(scene.Reader().TryGet<FluidSolidTile>(tile)->At(3, 6), kFluidSolidFrom);
+        }
+}
+
+TEST(FluidSolid, RefusesWhereThereIsNoSurfaceAndWhatIsNoSolid)
+{
+    PoolScene scene;
+    EXPECT_EQ(scene.Solidify(Vec3d(0.0f, kLevel + 1.0f, 0.0f), 1.0f), VerbAdmission::Refused) << "over the water";
+    EXPECT_EQ(scene.Solidify(Vec3d(0.0f, 0.0f, 0.0f), 1.0f), VerbAdmission::Refused) << "deep in it";
+    EXPECT_EQ(scene.Solidify(Vec3d(30.0f, kLevel, 0.0f), 1.0f), VerbAdmission::Refused) << "beside it";
+    EXPECT_EQ(scene.Solidify(Vec3d(0.0f, kLevel, 0.0f), 0.0f), VerbAdmission::Refused);
+    EXPECT_EQ(scene.Solidify(Vec3d(0.0f, kLevel, 0.0f), 1.0f, AssetId{ 0xBAD }), VerbAdmission::UnresolvedReference);
+    EXPECT_TRUE(scene.Tiles().empty());
+}
+
+TEST(FluidSolid, EndsWithinACellOfTheFluidsEdge)
+{
+    PoolScene scene;
+    ASSERT_EQ(scene.Solidify(Vec3d(19.8f, kLevel, 0.0f), 3.0f), VerbAdmission::Accepted);
+    scene.Tick();
+    EXPECT_TRUE(scene.TopAt(19.95f, 0.0f).has_value()) << "a gap along the wall";
+    EXPECT_FALSE(scene.TopAt(20.0f + kFluidSolidCellMetres, 0.0f).has_value());
+}
+
+TEST(FluidSolid, AnUntouchedTileCostsItsBodyNothing)
+{
+    PoolScene scene;
+    ASSERT_EQ(scene.Solidify(Vec3d(3.0f, kLevel, 3.0f), 2.0f), VerbAdmission::Accepted);
+    scene.Tick();
+    int remade = 0;
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        const std::uint64_t made = scene.Step.GetRigidBodies().BodySetVersion();
+        scene.Tick();
+        remade += scene.Step.GetRigidBodies().BodySetVersion() != made ? 1 : 0;
+    }
+    EXPECT_LE(remade, 12) << "more than its steps";
+}

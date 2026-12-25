@@ -110,6 +110,37 @@ A floating body that has stopped bobbing goes to sleep and costs next to nothing
 changing its fields or removing it wakes the bodies in it. One authored `asleep` under the
 surface stays there until something touches it.
 
+## Solid patches
+
+Part of a surface can turn solid and back. The verb `fluid.solidify` takes a prefab (`solid`), a `point` within half a
+metre of a surface and a `radius` of up to 8 metres. What the solid is, such as a crust or a gel, is the prefab's
+to say. Its root carries:
+
+| Component | Says |
+|---|---|
+| `FluidSolid` | `thickness`; `rise`, how far its top stands over the level; `lasts`, the seconds until it is fluid again, 0 for good. |
+| `Collider` | `friction`, `restitution`, `surface` and `profile`. Its shape is replaced. |
+
+`FluidSolidSystem` (`fluid/FluidSolidSystem.h`) keeps where the surface is solid, on the authority. It spawns the prefab
+once for each 7.5 m square that holds any, as a tile, and gives it a `FluidSolidTile`: 16 x 16 corners half a metre
+apart, lying on lines fixed in the world. Each corner has a value from 0 to 255. It is solid from 128 up, and between two
+corners the edge lies where the value blended between them is 128. Tiles side by side both hold the corners between them.
+
+- Every corner loses value in 32 equal steps over `lasts`, so a patch shrinks from its edge by up to half a metre and
+  then goes. Every tile takes a step on the same tick, so one goes up to a 32nd of `lasts` early.
+- Solidifying what is solid starts its time again.
+- What a character or a body that moves is in stays fluid, until a later call finds it clear.
+- A corner that is solid belongs to one prefab. Another cannot take it until it is fluid.
+- A patch ends within half a metre outside the fluid, so that no gap is left along a wall. It comes through a wall thinner
+  than that.
+
+`FluidSolidColliders` (`physics/FluidSolidColliders.h`) gives each tile's `Collider` its slab, on every machine, before
+the bodies are matched to their colliders. The slab is worked out from the corners, so it is never saved or sent. Whatever
+is under it meets a ceiling, and what stood on it falls when it goes. The volume under it is fluid as before.
+
+A tile is saved with its zone and replicated, both as any spawned prefab is. A client does not foresee one: it is
+solid there when the snapshot that brings it arrives.
+
 ## What it does to a view
 
 While the presented eye is inside a volume, `FluidViewSystem` (`app/FluidViewSystem.h`) holds the
@@ -193,6 +224,10 @@ prop, are never replicated or saved, and never change the simulation.
 
 ## Limits
 
+- Nothing draws a solid patch yet (`docs/deferred.md`, "Drawing a solid patch on a fluid"), and waves run on under it.
+- A solid patch does not follow a volume that moves.
+- A tile's collision is built again whole when any corner changes. On a desktop processor, optimised, a 1.5 m patch cost
+  about 0.15 ms to ask for and 0.3 ms to build, and an 8 m one 2 ms and 2.5 ms: ask for wide ones seldom.
 - Waves run only within the map's square, 24 m ahead of the main camera and 8 m behind it, in every view, and fade out
   at its edge. The map holds one level, so where one pool lies straight over another each shows both's waves.
 - Waves that no view has seen for two seconds, or for 120 frames, are forgotten.

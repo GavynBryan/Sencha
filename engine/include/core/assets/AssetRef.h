@@ -14,7 +14,8 @@
 // Stable tag identifying what kind of asset an AssetRef points at.
 // Serialized as a string ("StaticMesh", "Material", ...) in text formats:
 // scene fields, the cooked cache index, and document cook receipts. Every
-// value needs a name in kAssetTypeNames below.
+// value needs a name in kAssetTypeNames below. Cooked UI packages and network
+// messages carry the numbers, so a retired one is never given to another kind.
 //=============================================================================
 enum class AssetType : uint16_t
 {
@@ -25,7 +26,7 @@ enum class AssetType : uint16_t
     Scene = 4,
     Geometry = 5,
     Audio = 6,
-    Script = 7,
+    // 7 is retired.
     Skeleton = 8,
     AnimationClip = 9,
     SkinnedMesh = 10,
@@ -81,7 +82,6 @@ inline constexpr AssetTypeName kAssetTypeNames[] = {
     { AssetType::Scene, "Scene" },
     { AssetType::Geometry, "Geometry" },
     { AssetType::Audio, "Audio" },
-    { AssetType::Script, "Script" },
     { AssetType::Skeleton, "Skeleton" },
     { AssetType::AnimationClip, "AnimationClip" },
     { AssetType::SkinnedMesh, "SkinnedMesh" },
@@ -97,8 +97,8 @@ inline constexpr AssetTypeName kAssetTypeNames[] = {
 };
 
 // A kind with no name would be written as "Unknown" and refused when read back, and with it the whole
-// cooked index or receipt it is in.
-static_assert(std::size(kAssetTypeNames) + 1 == static_cast<std::size_t>(AssetType::Count));
+// cooked index or receipt it is in. The two without one are Unknown and the retired number.
+static_assert(std::size(kAssetTypeNames) + 2 == static_cast<std::size_t>(AssetType::Count));
 
 inline std::string_view AssetTypeToString(AssetType type)
 {
@@ -106,6 +106,18 @@ inline std::string_view AssetTypeToString(AssetType type)
         if (named.Type == type)
             return named.Name;
     return "Unknown";
+}
+
+// False for a number no kind has.
+inline bool AssetTypeFromNumber(std::uint16_t number, AssetType& out)
+{
+    for (const AssetTypeName& named : kAssetTypeNames)
+        if (static_cast<std::uint16_t>(named.Type) == number)
+        {
+            out = named.Type;
+            return true;
+        }
+    return false;
 }
 
 inline bool AssetTypeFromString(std::string_view name, AssetType& out)

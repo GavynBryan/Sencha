@@ -14,6 +14,7 @@
 #include <app/GameContexts.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
@@ -42,6 +43,7 @@
 #include <physics/components/HitRegion.h>
 #include <physics/components/CharacterController.h>
 #include <projectile/Projectile.h>
+#include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
@@ -128,7 +130,8 @@ protected:
             record.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "target", "Target"));
             (void)scope.Declare(std::move(record));
             DeclareResponseVocabulary(scope, events);
-            DeclareProjectileVocabulary(scope, events);
+            DeclareAuthoredApi<ProjectileOperations>(&scope, nullptr);
+            DeclareAuthoredEvent<ProjectileHit>(events);
             ASSERT_TRUE(CommitTogether(scope, events));
             AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "test");
             AuthoredQueryDefinition scale;
@@ -148,12 +151,15 @@ protected:
         Tokens.push_back(Dispatcher->Bind(Verbs->Find("test.record"), *Record));
 
         Logic.Add(StoragePartitionId::Default());
-        Responses = &RegisterResponsesSystem(Schedule, WorldState, Loop, *Dispatcher, Queries.get(), nullptr,
-                                             nullptr, Console, Logging);
+        Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(WorldState),
+                                                           Logging.GetLogger<AuthoredEventDispatcher>());
+        Responses = &RegisterResponsesSystem(
+            Schedule, WorldState,
+            { .Clock = Loop, .Verbs = *Dispatcher, .Events = *Events, .Queries = Queries.get() }, Console, Logging);
         System = &RegisterProjectileSystem(Schedule, WorldState,
                                            ProjectileSystem::Services{ .Physics = &Physics,
                                                                        .Prefabs = &Prefabs,
-                                                                       .Responses = Responses,
+                                                                       .Events = Events.get(),
                                                                        .Clock = &Clock,
                                                                        .Interpolation = &Interpolation,
                                                                        .Console = &Console,
@@ -347,6 +353,7 @@ protected:
     GameplayTagId Impact;
     VerbRegistry* Verbs = nullptr;
     std::unique_ptr<VerbDispatcher> Dispatcher;
+    std::unique_ptr<AuthoredEventDispatcher> Events;
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
     std::vector<Recorded> Calls;
     std::unique_ptr<RecordingOperation> Record;

@@ -243,12 +243,11 @@ bool LoadSuiFromBytes(std::span<const std::byte> bytes, UiPackage& out, std::str
             SetError(error, "truncated .sui resource record");
             return false;
         }
-        if (type == 0 || type >= static_cast<std::uint16_t>(AssetType::Count))
+        if (!AssetTypeFromNumber(type, resource.Type))
         {
             SetError(error, "unknown .sui resource asset type");
             return false;
         }
-        resource.Type = static_cast<AssetType>(type);
     }
 
     parsed.Unsupported.resize(header.UnsupportedCount);

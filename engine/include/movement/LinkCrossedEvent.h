@@ -1,29 +1,23 @@
 #pragma once
 
+#include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
-#include <authored/AuthoredEventRegistry.h>
-#include <authored/AuthoredValue.h>
 #include <ecs/EntityId.h>
 
-#include <string_view>
-
-inline constexpr std::string_view kLinkCrossedEvent = "link.crossed";
-
-// Delivered to both apertures of a link when a character passes through it.
-struct LinkCrossed
+struct SENCHA_EVENT("link.crossed")
+       SENCHA_EVENT_INSTIGATOR("instigator")
+       SENCHA_LABEL("Crossed")
+       SENCHA_CATEGORY("Links")
+       SENCHA_DESCRIPTION("Someone passed through this link. Heard at both of its apertures, and once by what listens "
+                          "anywhere.")
+LinkCrossed
 {
+    SENCHA_FIELD("instigator")
+    SENCHA_LABEL("Instigator")
+    SENCHA_TOOLTIP("Who passed through.")
     EntityId Instigator{};
 };
 
-template <>
-struct AuthoredApiDefinition<LinkCrossed>
-{
-    static constexpr std::string_view EventName = kLinkCrossedEvent;
-    static void Encode(const LinkCrossed& event, AuthoredArguments& payload)
-    {
-        payload.Resize(1);
-        payload.Set(0, AuthoredValue::Entity(event.Instigator));
-    }
-};
-
-void DeclareLinkCrossedEvent(AuthoredEventRegistrationScope& events);
+#if !defined(SENCHA_CODEGEN)
+#  include <movement/LinkCrossedEvent.sencha.h>
+#endif

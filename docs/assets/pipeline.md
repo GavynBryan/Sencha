@@ -374,7 +374,7 @@ so a typo cannot cook a clip that silently lost its events.
 
 #### Cooked cache index versions
 
-`kCookedCacheIndexVersion` (`engine/include/assets/cook/CookedCache.h`) is the
+`kCookedCacheIndexVersion` (`cook/include/assets/cook/CookedCache.h`) is the
 blunt invalidation knob: an index of another version is a cold cache, and every
 source recooks.
 
@@ -713,8 +713,9 @@ with or shortly after the cook step.
   its own hot-reload path, and its consumers are render-internal. Forcing it
   through `AssetSystem` buys uniformity nobody asked for. Revisit only if
   gameplay-authored shaders (material graphs) ever become a product goal.
-- `AssetType::Script` is an enum value with no machinery, kept for a scripting
-  language that was cancelled. Ticket 2 of `docs/plans/kairo.md` removes it.
+- `AssetType` number 7 was a scripting language's, cancelled before it had any
+  machinery. Cooked UI packages and network messages carry the numbers, so 7 is
+  not given to another kind.
 
 ### G. Lifetime under streaming churn — refcounts now, measure before caching
 
@@ -1282,8 +1283,7 @@ and the zone attaches only when they are resident.
 ## Stage 4 status (2026-06-11 — 2026-06-12, complete)
 
 Stage 4 is the widest stage and lands as five gated sub-stages:
-**4a** foundations (content hashing, cooked cache, import-on-demand,
-`SENCHA_ENABLE_COOK`), **4b** `.stex` + texture cook (Decisions E, L),
+**4a** foundations (content hashing, cooked cache, import-on-demand), **4b** `.stex` + texture cook (Decisions E, L),
 **4c** mesh (tangents, glTF/cgltf, MikkTSpace, headless Blender —
 Decisions B, M), **4d** audio (WAV/OGG importers, `AssetSystem`
 registration — Decision F), **4e** AssetId groundwork (Decision A; scheme:
@@ -1325,10 +1325,8 @@ Test-verified (753 tests green; 22 new across
   register every artifact with the registry. Artifacts must land under
   `.cooked/` — the driver rejects escapes. Per-source failures are logged
   and isolated; the return value stays strict for tools and tests.
-- `SENCHA_ENABLE_COOK` (default ON, the dev posture): `assets/cook/**` is
-  filtered from the build when OFF — same never-ships pattern as glslang.
-  Future cook-only deps (cgltf, MikkTSpace, bc7enc, the Blender shell-out)
-  gate on it.
+- The cook and its third-party code (cgltf, MikkTSpace, bc7enc) are now a library of
+  their own, `sencha_cook`: `docs/assets/architecture.md`, "The cook is a library".
 - Gate: cold cache imports and registers; warm cache provably skips the
   importer (invocation-counted); changed source bytes and deleted artifacts
   both recook; corrupt index recooks everything; escape and failure paths
@@ -1350,7 +1348,7 @@ TSan-clean), Decisions E and L made real:
   rides the suite from this first commit: hand-built BC7_SRGB and BC5
   chains round-trip the serializer, so the compressed path can never rot
   into a de-facto RGBA8 assumption.
-- `assets/cook/TextureCook.{h,cpp}` (SENCHA_ENABLE_COOK only) — the cook
+- `assets/cook/TextureCook.{h,cpp}` — the cook
   owns mip generation and BC compression; the runtime never generates mips
   for cooked content. Downsampling is colorspace-correct (the test pins
   linear-space averaging: a black/white checker mips to ~188, not the naive
@@ -1374,8 +1372,7 @@ TSan-clean), Decisions E and L made real:
   image bytes; cooked textures carry their own tags.
 - The scanner's Stage 1 `.png → Texture` mapping retired on schedule:
   source formats reach the registry only through import-on-demand. CubeDemo
-  runs `ImportAssetsOnDemand` (PNG importer registered) before the scan,
-  under `SENCHA_ENABLE_COOK`.
+  runs `ImportAssetsOnDemand` (PNG importer registered) before the scan.
 - Verified end to end under llvmpipe: cold run cooks the checker PNG into
   `.cooked/textures/dev/checker.png.stex` and streams the 5-mip chain
   through the async lane and `UploadMips` with zero errors; warm run serves
@@ -1403,7 +1400,7 @@ skips where it isn't installed). Decisions B and M made real:
   declares no attribute until a shader consumes them — the validation
   layer warns on attributes shaders ignore, and normal mapping is
   render-ladder work.
-- `assets/cook/MeshCook.{h,cpp}` (SENCHA_ENABLE_COOK only) — the one glTF
+- `assets/cook/MeshCook.{h,cpp}` — the one glTF
   import path: cgltf (v1.15, single-header, the stb precedent) parses
   `.glb`/`.gltf`; each glTF mesh becomes a `StaticMeshData` with
   primitives as sections (`MaterialSlot` = primitive ordinal), geometry in
@@ -1484,7 +1481,7 @@ loader, one importer, and switch-case additions; no contract needed bending.
   dependencies (audio is leaf data — nothing resolves refs against it at
   commit), so it commits in the round it stages; the `.sclip` extension is
   registered on the Audio kind.
-- `assets/cook/AudioCook.{h,cpp}` (SENCHA_ENABLE_COOK only) — one
+- `assets/cook/AudioCook.{h,cpp}` — one
   `AudioClipImporter` for `.wav` and `.ogg`, emitting `.sclip` under the
   source's virtual path. OGG decode is stb_vorbis (single-TU inclusion
   from the already-pinned stb checkout — no new dependency); WAV decode is
@@ -1666,8 +1663,8 @@ mesh type split (the Decision J revision above) was taken here.
 
 ## Stage 6 status (2026-06-13 — 2026-06-14, complete)
 
-Hot reload (Decision H) landed as three gated sub-stages, all dev-only under
-`SENCHA_ENABLE_COOK` (the glslang/cook never-ships precedent). The execution
+Hot reload (Decision H) landed as three gated sub-stages, all in
+the cook library. The execution
 plan is `docs/assets/stage6-hot-reload-plan.md`; this is the rollup. The
 non-negotiable invariant held throughout: **a reload never changes a
 handle** — it swaps the *contents* of an existing cache slot (same index,

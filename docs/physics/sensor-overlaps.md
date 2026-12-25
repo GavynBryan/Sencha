@@ -6,9 +6,10 @@ sample in the World's `SensorOverlaps` resource. It never invokes gameplay
 callbacks. Fixed logic can consume that sample on the following tick, before
 movement composition and physics. Consumers must check authority, entity
 liveness and domain participation again before executing gameplay.
-`ResponsesSystem` is the engine's consumer: it delivers `sensor.enter`,
-`sensor.stay` and `sensor.exit` at each volume that has responses
-(`docs/gameplay/responses.md`).
+`SensorEventSystem` (`logic/SensorEventSystem.h`) is the engine's consumer: on
+the following tick it announces `sensor.enter`, `sensor.stay` and `sensor.exit`
+at each volume, on every machine from what its own physics saw. What answers
+them decides whether it may (`docs/gameplay/responses.md`).
 
 The physics scene retains the non-static, non-sensor body candidates. The
 character mover pool retains `CharacterVirtual` candidates, which have no body
@@ -259,8 +260,6 @@ is how a cooked trigger volume carries its sensor.
 A static sensor follows the authored world pose. Kinematic bodies (including
 sensors) follow the existing kinematic push contract. Dynamic bodies (including
 sensors) own their simulated pose and write it back; authored pose writes must
-not override them. Collider configuration is creation-time state, not a live
-mutation API: editing `Collider.IsTrigger`, shape, mesh, or body motion does not
-reconfigure a resident backend body. A fresh simulation binds the configuration supplied by its ECS
-components. Generic runtime collider reconciliation is recorded in
-`docs/deferred.md`; trigger-specific recreation would duplicate that owner.
+not override them. An edited `Collider` makes the body again, and the sensor's
+pairs are of entities, so they stay (`docs/physics/rigid-bodies.md`, "Editing a
+live body").

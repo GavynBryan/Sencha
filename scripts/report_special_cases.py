@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lists, for a reviewer, places where generic code may have learned a specific case.
 
-In what this branch changed since it left BASE (the merge base with HEAD), over engine/ and editor/:
+In what this branch changed since it left BASE (the merge base with HEAD), over engine/, cook/ and editor/:
 
   dynamic_cast     a new dynamic_cast
   bool parameter   a function that gained a bool parameter, or a new one with one;

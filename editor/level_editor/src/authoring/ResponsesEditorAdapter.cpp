@@ -7,18 +7,20 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/commands/ValueCommand.h"
+#include "properties/EntityReferenceProperty.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/VerbSequenceRows.h"
 
 #include <authored/AuthoredEventRegistry.h>
 #include <authored/WorldVocabulary.h>
+#include <core/identity/Id.h>
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
 #include <ecs/World.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
-#include <logic/ResponsesSystem.h>
+#include <logic/SensorEvents.h>
 #include <physics/components/Collider.h>
 
 #include <algorithm>
@@ -34,6 +36,8 @@ namespace
 constexpr std::string_view kBindingPrefix = "b.";
 constexpr std::string_view kSequencePrefix = "s.";
 constexpr std::array<std::string_view, 2> kScopes = { "Binding", "Instigator" };
+// In the order of ResponseHearing.
+constexpr std::array<std::string_view, 3> kPlaces = { "This entity", "Another entity", "Any entity" };
 
 template <typename T>
 bool Carries(const World& world, EntityId entity)
@@ -74,20 +78,37 @@ JsonValue BindingsOf(const World& world, EntityId entity, bool levelTrigger)
     if (!levelTrigger)
         return EmptyResponseBindings();
     return JsonValue(JsonValue::Object{
-        { "enter", JsonValue(JsonValue::Object{ { "on", JsonValue(std::string(kSensorEnterEvent)) },
+        { "enter", JsonValue(JsonValue::Object{ { "on", JsonValue(std::string(kAuthoredEventName<SensorEntered>)) },
                                                 { "sequence", EmptyVerbSequence() } }) } });
 }
 
-// The events a binding here may answer: a level trigger's sensor events first,
-// and sensor events only where something senses.
-std::vector<std::string> EventChoices(const World& world, const EditorScene& scene, EntityId entity,
-                                      std::vector<std::string>* notes)
+ResponseHearing HearingOf(const JsonValue& binding)
+{
+    const JsonValue* from = FindMember(binding, "from");
+    if (from != nullptr && from->IsObject())
+        return ResponseHearing::Entity;
+    return ReadMemberString(binding, "from") == "anywhere" ? ResponseHearing::Anywhere : ResponseHearing::Self;
+}
+
+// Listening to this entity is the default and is not written.
+void SetHearing(JsonValue& binding, ResponseHearing hearing, std::string_view entity = {})
+{
+    if (hearing == ResponseHearing::Self)
+        EraseMember(binding, "from");
+    else if (hearing == ResponseHearing::Anywhere)
+        SetMember(binding, "from", JsonValue(std::string("anywhere")));
+    else
+        SetMember(binding, "from", JsonValue(JsonValue::Object{ { "entity", JsonValue(std::string(entity)) } }));
+}
+
+// The events a binding may answer, sensor events first, and those only when
+// something where it listens may sense.
+std::vector<std::string> EventChoices(const World& world, bool senses, std::vector<std::string>* notes = nullptr)
 {
     std::vector<std::string> names;
     const AuthoredEventRegistry* events = FindAuthoredEventRegistry(world);
     if (events == nullptr)
         return names;
-    const bool senses = IsLevelTrigger(world, scene, entity);
     std::vector<const AuthoredEventDefinition*> found;
     for (const AuthoredEventId id : events->Live())
         if (const AuthoredEventDefinition* event = events->Get(id);
@@ -115,7 +136,7 @@ std::string HeadingOf(const World& world, const std::string& key, std::string_vi
     return std::format("On {} \xC2\xB7 {}", name, key);
 }
 
-// What a binding's sequence may read: the entity, then its event's payload.
+// What a binding's sequence may read: the entity, where the event happened, then its payload.
 struct BindingVocabulary
 {
     std::vector<std::string> Names;
@@ -171,6 +192,115 @@ std::string FreshKey(const JsonValue& bindings, std::string_view on)
     return key;
 }
 
+// Whether what it listens to may be a sensor. Another entity is not looked at: it may be in a zone not open here.
+bool MaySense(const JsonValue& binding, bool levelTrigger)
+{
+    return levelTrigger || HearingOf(binding) != ResponseHearing::Self;
+}
+
+// Rewrites the binding's sequence; false when `edit` refuses.
+template <typename Edit>
+bool EditSequence(const World& world, JsonValue& binding, Edit&& edit)
+{
+    const JsonValue* sequence = FindMember(binding, "sequence");
+    BindingVocabulary vocabulary;
+    std::optional<JsonValue> edited = edit(sequence != nullptr ? *sequence : EmptyVerbSequence(),
+                                           vocabulary.Of(world, ReadMemberString(binding, "on")));
+    if (edited)
+        SetMember(binding, "sequence", std::move(*edited));
+    return edited.has_value();
+}
+
+struct BindingEdit
+{
+    JsonValue& Binding;
+    std::string_view Value;
+    const World& Entities;
+    bool LevelTrigger = false;
+};
+
+bool SetOn(const BindingEdit& edit)
+{
+    const std::vector<std::string> events =
+        EventChoices(edit.Entities, MaySense(edit.Binding, edit.LevelTrigger));
+    if (std::ranges::find(events, edit.Value) == events.end())
+        return false;
+    SetMember(edit.Binding, "on", JsonValue(std::string(edit.Value)));
+    return true;
+}
+
+bool SetFrom(const BindingEdit& edit)
+{
+    const std::optional<std::size_t> place = ParseChoice(edit.Value, kPlaces);
+    if (!place)
+        return false;
+    if (const auto hearing = static_cast<ResponseHearing>(*place); hearing != HearingOf(edit.Binding))
+        SetHearing(edit.Binding, hearing);
+    return true;
+}
+
+bool SetFromEntity(const BindingEdit& edit)
+{
+    if (HearingOf(edit.Binding) != ResponseHearing::Entity
+        || (!edit.Value.empty() && !PersistentEntityIdFromString(edit.Value)))
+        return false;
+    SetHearing(edit.Binding, ResponseHearing::Entity, edit.Value);
+    return true;
+}
+
+// Each policy is written only where it differs from the default, so the text says what was meant.
+bool SetFlag(const BindingEdit& edit, std::string_view member, bool normally)
+{
+    const std::optional<bool> on = ParseToggle(edit.Value);
+    if (!on)
+        return false;
+    if (*on == normally)
+        EraseMember(edit.Binding, member);
+    else
+        SetMember(edit.Binding, member, JsonValue(*on));
+    return true;
+}
+
+bool SetCooldown(const BindingEdit& edit)
+{
+    const std::optional<double> seconds = ParseNumber(edit.Value, 0.0);
+    if (!seconds)
+        return false;
+    if (*seconds > 0.0)
+        SetMember(edit.Binding, "cooldown", JsonValue(*seconds));
+    else
+        EraseMember(edit.Binding, "cooldown");
+    return true;
+}
+
+bool SetCooldownScope(const BindingEdit& edit)
+{
+    const std::optional<std::size_t> scope = ParseChoice(edit.Value, kScopes);
+    if (!scope)
+        return false;
+    if (*scope == 0)
+        EraseMember(edit.Binding, "cooldown_scope");
+    else
+        SetMember(edit.Binding, "cooldown_scope", JsonValue(std::string("instigator")));
+    return true;
+}
+
+struct BindingRow
+{
+    std::string_view Key;
+    bool (*Set)(const BindingEdit& edit);
+};
+
+constexpr BindingRow kBindingRows[] = {
+    { "on", SetOn },
+    { "from", SetFrom },
+    { "from_entity", SetFromEntity },
+    { "enabled", [](const BindingEdit& edit) { return SetFlag(edit, "enabled", true); } },
+    { "once", [](const BindingEdit& edit) { return SetFlag(edit, "once", false); } },
+    { "cooldown", SetCooldown },
+    { "cooldown_scope", SetCooldownScope },
+};
+
 class ResponsesEditorAdapter final : public IEditorComponentAdapter
 {
 public:
@@ -212,9 +342,9 @@ public:
         }
 
         std::vector<std::string> notes;
-        const std::vector<std::string> events = EventChoices(world, context.Scene, context.Entity, &notes);
+        const std::vector<std::string> events = EventChoices(world, levelTrigger, &notes);
         PropertyNode list = GroupProperty("bindings", levelTrigger ? "Responses" : "Behaviors");
-        list.Descriptor.Tooltip = "Each answers one occurrence at this entity, with its own conditions and commands.";
+        list.Descriptor.Tooltip = "Each answers one event, with its own conditions and commands.";
         PropertyVerb add{ .Id = "add", .Label = levelTrigger ? "Add Response" : "Add Behavior" };
         for (std::size_t i = 0; i < events.size(); ++i)
         {
@@ -229,7 +359,7 @@ public:
                 ordered.emplace_back(key, &binding);
         std::ranges::sort(ordered, {}, &std::pair<std::string, const JsonValue*>::first);
         for (const auto& [key, binding] : ordered)
-            list.Children.push_back(BindingCard(world, key, *binding, events));
+            list.Children.push_back(BindingCard(world, key, *binding, levelTrigger));
 
         std::vector<PropertyNode> nodes;
         if (!problems.empty())
@@ -257,62 +387,20 @@ public:
         const std::string_view rest = parsed->Rest;
         if (rest.starts_with(kSequencePrefix))
         {
-            const JsonValue* sequence = FindMember(*binding, "sequence");
-            BindingVocabulary vocabulary;
-            std::optional<JsonValue> edited =
-                SetVerbSequenceValue(sequence != nullptr ? *sequence : EmptyVerbSequence(),
-                                     vocabulary.Of(world, ReadMemberString(*binding, "on")),
-                                     rest.substr(kSequencePrefix.size()), value);
-            if (!edited)
+            if (!EditSequence(world, *binding, [&](const JsonValue& sequence, const VerbSequenceVocabulary& vocabulary) {
+                    return SetVerbSequenceValue(sequence, vocabulary, rest.substr(kSequencePrefix.size()), value);
+                }))
                 return PropertyEditResult::Refused;
-            SetMember(*binding, "sequence", std::move(*edited));
+            return Commit(context, before, std::move(after));
         }
-        else if (rest == "on")
-        {
-            const std::vector<std::string> events = EventChoices(world, context.Scene, context.Entity, nullptr);
-            if (std::ranges::find(events, value) == events.end())
-                return PropertyEditResult::Refused;
-            SetMember(*binding, "on", JsonValue(std::string(value)));
-        }
-        else if (rest == "enabled" || rest == "once")
-        {
-            const std::optional<bool> on = ParseToggle(value);
-            if (!on)
-                return PropertyEditResult::Refused;
-            // Written only where it differs from the default, so the text says what was meant.
-            if (*on == (rest == "enabled"))
-                EraseMember(*binding, rest);
-            else
-                SetMember(*binding, rest, JsonValue(*on));
-        }
-        else if (rest == "cooldown")
-        {
-            const std::optional<double> seconds = ParseNumber(value, 0.0);
-            if (!seconds)
-                return PropertyEditResult::Refused;
-            if (*seconds > 0.0)
-                SetMember(*binding, "cooldown", JsonValue(*seconds));
-            else
-                EraseMember(*binding, "cooldown");
-        }
-        else if (rest == "cooldown_scope")
-        {
-            const std::optional<std::size_t> scope = ParseChoice(value, kScopes);
-            if (!scope)
-                return PropertyEditResult::Refused;
-            if (*scope == 0)
-                EraseMember(*binding, "cooldown_scope");
-            else
-                SetMember(*binding, "cooldown_scope", JsonValue(std::string("instigator")));
-        }
-        else
-        {
+        const auto row = std::ranges::find(kBindingRows, rest, &BindingRow::Key);
+        if (row == std::ranges::end(kBindingRows)
+            || !row->Set({ *binding, value, world, IsLevelTrigger(world, context.Scene, context.Entity) }))
             return PropertyEditResult::Refused;
-        }
         return Commit(context, before, std::move(after));
     }
 
-    // A command may act on any placed entity: a switch opens a door in another zone.
+    // A binding may listen to, and a command act on, any placed entity: a switch opens a door in another zone.
     std::optional<EntityReferenceFilter> ReferenceFilter(const EditorComponentInspectorContext&,
                                                          std::string_view key) const override
     {
@@ -328,7 +416,8 @@ public:
         JsonValue after = before;
         if (key == "bindings" && verb == "add")
         {
-            const std::vector<std::string> events = EventChoices(world, context.Scene, context.Entity, nullptr);
+            const std::vector<std::string> events =
+                EventChoices(world, IsLevelTrigger(world, context.Scene, context.Entity));
             if (std::ranges::find(events, choice) == events.end())
                 return PropertyEditResult::Refused;
             SetMember(after, FreshKey(after, choice),
@@ -348,15 +437,11 @@ public:
         }
         if (!parsed->Rest.starts_with(kSequencePrefix))
             return PropertyEditResult::Refused;
-        const JsonValue* sequence = FindMember(*binding, "sequence");
-        BindingVocabulary vocabulary;
-        std::optional<JsonValue> edited =
-            ActOnVerbSequence(sequence != nullptr ? *sequence : EmptyVerbSequence(),
-                              vocabulary.Of(world, ReadMemberString(*binding, "on")),
-                              parsed->Rest.substr(kSequencePrefix.size()), verb, choice);
-        if (!edited)
+        if (!EditSequence(world, *binding, [&](const JsonValue& sequence, const VerbSequenceVocabulary& vocabulary) {
+                return ActOnVerbSequence(sequence, vocabulary, parsed->Rest.substr(kSequencePrefix.size()), verb,
+                                         choice);
+            }))
             return PropertyEditResult::Refused;
-        SetMember(*binding, "sequence", std::move(*edited));
         return Commit(context, before, std::move(after));
     }
 
@@ -394,8 +479,9 @@ public:
 
 private:
     static PropertyNode BindingCard(const World& world, const std::string& key, const JsonValue& binding,
-                                    const std::vector<std::string>& events)
+                                    bool levelTrigger)
     {
+        const std::vector<std::string> events = EventChoices(world, MaySense(binding, levelTrigger));
         const std::string on = ReadMemberString(binding, "on");
         const std::string prefix = std::format("{}{}.", kBindingPrefix, key);
         PropertyNode card = GroupProperty(std::string(kBindingPrefix) + key, HeadingOf(world, key, on));
@@ -406,7 +492,18 @@ private:
             options.push_back(on);
         const std::size_t current = static_cast<std::size_t>(std::ranges::find(options, on) - options.begin());
         card.Children.push_back(ChoiceProperty(prefix + "on", "Answers", options, current,
-                                               "The occurrence at this entity that runs this binding."));
+                                               "The event that runs this binding."));
+        const ResponseHearing hearing = HearingOf(binding);
+        card.Children.push_back(ChoiceProperty(prefix + "from", "Happening at", kPlaces,
+                                               static_cast<std::size_t>(hearing),
+                                               "Where the event has to happen. The source port says which entity it was."));
+        if (hearing == ResponseHearing::Entity)
+        {
+            const JsonValue& from = *FindMember(binding, "from");
+            card.Children.push_back(EntityReferenceProperty(prefix + "from_entity", "Entity",
+                                                            ReadMemberString(from, "entity"), "None",
+                                                            "A placed entity, wherever in the world it is."));
+        }
         const JsonValue* enabled = FindMember(binding, "enabled");
         card.Children.push_back(ToggleProperty(prefix + "enabled", "Starts enabled",
                                                enabled == nullptr || !enabled->IsBool() || enabled->AsBool(),

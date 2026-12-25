@@ -2,6 +2,7 @@
 
 #include <core/metadata/EditorVisual.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/ComponentTraits.h>
 #include <logic/ResponseSetKey.h>
 
 #include <cstddef>
@@ -33,6 +34,14 @@ struct SENCHA_COMPONENT("sencha.responses") SENCHA_SAVED Responses
 };
 
 static_assert(std::is_trivially_copyable_v<Responses>);
+
+// Lists the entity where its bindings listen elsewhere, for as long as it carries them.
+template <>
+struct ComponentTraits<Responses>
+{
+    static void OnAdd(Responses& responses, World& world, EntityId entity);
+    static void OnRemove(const Responses& responses, World& world, EntityId entity);
+};
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/Responses.sencha.h>

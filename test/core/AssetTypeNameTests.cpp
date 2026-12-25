@@ -22,7 +22,6 @@ namespace
         AssetType::Geometry,
         AssetType::Audio,
         AssetType::CompressedAudio,
-        AssetType::Script,
         AssetType::Skeleton,
         AssetType::AnimationClip,
         AssetType::SkinnedMesh,
@@ -67,16 +66,18 @@ TEST(AssetTypeName, EveryNamedTypeRoundTripsThroughItsString)
 }
 
 // Catches a gap in the middle of the enum range as well as one at the end.
-TEST(AssetTypeName, EveryValueInTheDeclaredRangeIsNamed)
+TEST(AssetTypeName, EveryNumberInTheRangeIsAKindExceptTheRetiredOne)
 {
     // Bounded by the enum's own sentinel rather than by whichever value was
     // last when this was written, so adding a kind cannot slip past it.
     const auto end = static_cast<uint16_t>(AssetType::Count);
-    for (uint16_t raw = 1; raw < end; ++raw)
+    constexpr uint16_t kRetired = 7;
+    for (uint16_t raw = 0; raw <= end; ++raw)
     {
-        const auto type = static_cast<AssetType>(raw);
-        EXPECT_NE(AssetTypeToString(type), "Unknown")
-            << "AssetType value " << raw << " is unnamed";
+        AssetType type = AssetType::Unknown;
+        const bool real = raw != 0 && raw != kRetired && raw != end;
+        EXPECT_EQ(AssetTypeFromNumber(raw, type), real) << raw;
+        EXPECT_EQ(type, real ? static_cast<AssetType>(raw) : AssetType::Unknown);
     }
 }
 

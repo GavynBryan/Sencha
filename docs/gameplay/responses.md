@@ -1,34 +1,32 @@
 # Responses
 
-An entity's responses are the authored answers it gives to occurrences
-delivered at it: something entered its volume, a shot struck it, someone used
-it, it detonated. Each answer is a binding -- which declared event it answers,
-its policy, and a sequence of conditions and commands run through the same verbs
+An entity's responses are the authored answers it gives to what happens: to it
+-- something entered its volume, a shot struck it, someone used it -- or
+somewhere else it listens, as a door does to a lever. Each answer is a binding
+-- which declared event it answers and where, its policy, and a sequence of conditions and commands run through the same verbs
 every other producer uses. A bumper, a kill floor, a door that opens when shot
 with the right weapon and a switch that answers three different things are the
 same thing with different data.
 
 | Mechanism | Owns | Knows nothing of |
 |---|---|---|
-| `AuthoredEventRegistry` (`authored/AuthoredEventRegistry.h`) | which occurrences exist and their typed payloads, declared by the engine and by games | delivery |
-| Producers -- `SensorOverlaps` and any native system | noticing an occurrence and delivering it at the entity it happened to | what anyone does about it |
-| `Responses` + `ResponsesSystem` (`logic/Responses.h`, `logic/ResponsesSystem.h`) | whether that entity answers it, per-binding policy and state, the queue, authority, budget, liveness | detection; cross-entity orchestration |
+| `AuthoredEventRegistry` (`authored/AuthoredEventRegistry.h`) | which events exist and their typed payloads, declared by the engine and by games | who announces or hears them |
+| Producers -- `SensorEventSystem` and any native system | noticing what happened and announcing it, once, at the entity it happened to | who hears it |
+| `AuthoredEventDispatcher` (`authored/AuthoredEventDispatcher.h`) | encoding an announcement once, if anyone hears it, and offering it to subscribers and receivers | what they do about it |
+| `ResponseListeners` (`logic/ResponseListeners.h`) | which entities' bindings listen elsewhere, by event and place | whether they answer |
+| `Responses` + `ResponsesSystem` (`logic/Responses.h`, `logic/ResponsesSystem.h`) | whether an entity answers, per-binding policy and state, the queue, authority, budget, liveness | detection; anything over time |
 | `VerbSequence` (`logic/VerbSequence*.h`) | what runs: conditions, then verbs in order, reading named ports | activation policy |
-| `AuthoredEventDispatcher` | global fan-out to subscribers | responses |
 
-**Local and global are separate operations over one vocabulary.**
-`ResponsesSystem::Deliver(subject, occurrence)` evaluates `subject`'s own
-bindings and nothing else; it never publishes. `AuthoredEventDispatcher::Publish(
-subject, occurrence)` reaches global subscribers and never runs responses. Both
-take the same declared event and the same typed struct; a producer that means
-both calls both. A binding hears only occurrences at its own entity -- a rule
-about another entity's occurrence is orchestration, which subscribes globally.
+**A producer says what happened, and never to whom.**
+`AuthoredEventDispatcher::Announce(entity, event)` is the one way to tell anyone.
+Native subscribers hear it, and so do the bindings that listen for it: those of
+the entity it happened at, those of any entity that names that one, and those
+that listen anywhere (`from`, under "The scene form").
 
 Native mechanics stay native. Damage is an effect, depletion is the owning
 component's system, motion is movement's. A projectile applies its damage and,
-separately, delivers an occurrence for whatever authored behavior the struck
-entity has; an entity without `Responses` costs that delivery a validity check
-and one archetype bit.
+separately, announces the hit for whatever authored behavior there is; what
+nobody listens for costs a few lookups, and is neither encoded nor queued.
 
 ## Declaring an occurrence
 
@@ -43,15 +41,15 @@ stomped.Instigator = "stomper";   // the payload field that is who is responsibl
 (void)events.Declare(std::move(stomped));
 ```
 
-The struct a producer delivers names the event and encodes its payload, as for
-`Publish` (`AuthoredApiDefinition<E>::EventName` and `Encode`). Declare one event
+The struct a producer announces names the event and encodes its payload
+(`AuthoredApiDefinition<E>::EventName` and `Encode`). Declare one event
 per kind of occurrence -- a different relationship to the subject or a
 different payload shape -- not one per weapon or variant: which attack made an
 impact is a tag field the bindings' conditions read.
 
 The engine declares the sensor events: `sensor.enter`, `sensor.stay` (every
 sample inside, entry included), `sensor.exit` and `sensor.interact`, each
-carrying its `activator` as instigator; and `projectile.hit`, delivered at what
+carrying its `activator` as instigator; and `projectile.hit`, announced at what
 a projectile strikes, with its `instigator` and the projectile's `kind`
 (`docs/gameplay/projectiles.md`).
 
@@ -67,7 +65,8 @@ One component, two presentations, chosen by what the entity is:
   start from; it is written only once something in it is edited.
 - **Behaviors** -- anything else: the same component headed Behaviors, with no
   viewport marks. **Add Behavior** offers every declared event except the
-  sensor events.
+  sensor events; those are offered under **Answers** once the binding listens
+  to another entity, which may sense.
 
 A trigger that is only for some, such as a plate that counts enemies, also gets
 **Add Component → SensorFilter**: *Only* and *Except* each take a gameplay tag,
@@ -75,7 +74,8 @@ and what they keep out neither enters nor exits. Use it rather than a condition
 when an On Exit has to undo an On Enter, since an occupant destroyed inside no
 longer meets any condition (`docs/physics/sensor-overlaps.md`).
 
-Each binding is a card: what it **Answers**, **Starts enabled**, **Once**,
+Each binding is a card: what it **Answers**, where that is **Happening at**
+(this entity, another picked by name, or any), **Starts enabled**, **Once**,
 **Cooldown** and what the cooldown applies to (the binding, or each
 instigator), then **Only when** -- conditions, all of which must hold -- and
 **Then** -- commands in order. *Add Condition* offers "Entity has…", "Tag is…"
@@ -112,14 +112,36 @@ identity, so a prefab instance overrides one binding by patching
 `bindings.<key>` and leaves the others as inherited.
 `bindings.<key>: null` removes an inherited binding, from a placement's patch
 or a derived prefab's (`docs/editor/scene-composition.md`). A binding's members:
-`on` (required), `enabled` (default true), `once` (default false), `cooldown`
+`on` (required), `from` (below), `enabled` (default true), `once` (default false), `cooldown`
 in seconds, `cooldown_scope` (`"binding"` or `"instigator"`), and `sequence`.
 At most 32 bindings; more are refused with the entity's name.
 
+`from` is where the event has to happen:
+
+| `from` | Answers it when it happens |
+|---|---|
+| `"self"`, or left out | at the binding's own entity |
+| `{"entity": "<persistent id>"}` | at that placed entity, whenever it exists; its zone may load later |
+| `"anywhere"` | at any entity, or at none |
+
+So a gate opens as soon as the third switch of a room is counted, without being
+touched:
+
+```json
+"open": { "on": "counter.changed", "from": "anywhere", "once": true,
+  "sequence": {
+    "conditions": [ { "tag": "name", "tags": { "any": ["room.switches"] } },
+                    { "value": { "port": "value" }, "at_least": { "const": 3 } } ],
+    "commands": [ ... ] } }
+```
+
+One happening with two ends, such as `link.crossed`, is announced at both. A
+binding from anywhere answers it once, at the first.
+
 ### Ports
 
-A binding's sequence reads `self` -- the entity it belongs to -- then one port
-per field of its event's payload, by the field's name and kind: an entity, a
+A binding's sequence reads `self` -- the entity it belongs to -- and `source`
+-- the entity the event happened at, or none -- then one port per field of its event's payload, by the field's name and kind: an entity, a
 vector, a gameplay tag, a number. A tag condition, `{"tag": "<port>", "tags":
 {"all", "any", "none"}}`, matches a tag port hierarchically, so an attack
 tagged `lf.ctx.attack.charge.strong` satisfies `any: [lf.ctx.attack.charge]`.
@@ -208,33 +230,46 @@ an engine older than this, as `unknown member`.
 
 ## Runtime semantics
 
-### Delivery and admission
+### Who hears an announcement, and admission
 
-`Deliver` checks, in order: a valid subject; the `Responses` bit in its
-archetype (a cached component id, no hash); the authority; then the subject's
-compiled bindings by pre-resolved event id. Only when a binding answers the
-event is the payload encoded -- once per delivery, into a reused pool, and
-checked against the declaration. A binding admits the occurrence unless it is
-disabled, consumed, or cooling down; admitted, it captures what its run needs:
-the recipient and its zone partition, the binding's set and sequence keys and
-policy, the event's contract revision, the delivery tick and the payload.
+An announcement is offered to `ResponsesSystem` as it is made. On the authority
+it is matched, by pre-resolved event id, against the bindings of the entity it
+happened at, found by a cached component id, and against those listening there
+by name or anywhere, found in `ResponseListeners` by event and place. No entity
+is scanned. Everyone who answers does so in entity order.
+
+Only when a binding answers is the payload encoded -- once, checked against the
+declaration, and shared by every binding and subscriber that keeps it. A binding
+admits the occurrence unless it is disabled, consumed or cooling down, or its
+entity is in a zone that runs no logic. Admitted, it captures what its run
+needs: the recipient and its zone partition, the binding's set and sequence keys
+and policy, the tick it happened in, and the occurrence.
 
 ### When responses run
 
 | Occurrence | Runs at |
 |---|---|
-| delivered during tick N, whichever side of the response pass its producer runs | the response pass of tick N+1 |
-| delivered by a command running in a response | the next tick's pass: responses never run inside responses |
+| announced during tick N, whichever side of the response pass its producer runs | the response pass of tick N+1 |
+| announced by a command running in a response | the next tick's pass: responses never run inside responses |
 | a sensor sample taken at the end of tick N | the pass of tick N+1, before movement, as the pass observes it first -- a launch lands on that tick's movement step |
 | `trigger.interact` asked during tick N | the pass of tick N+1 |
-| published globally and delivered by a subscriber during the drain | the next tick's pass |
+| announced by a subscriber during the drain | the next tick's pass |
+
+The pass runs ahead of every engine system that applies what a command asks for
+(`ResponsesSystem::Order`), so an ability, a time scale or a movement order asked
+for by a response takes effect on that tick. A game's own system that applies
+queued requests says the same of itself: `order.After<ResponsesSystem>()`.
+Without it, the request may wait a tick.
 
 Within a pass, responses run first-in first-out, each sequence's commands in
 authored order. An occurrence that several bindings answer is one entry per
 binding, in key order. At most `logic.responses.command_budget` commands run a
 pass; what the budget does not reach waits, in order. A full queue
-(`logic.responses.queue_capacity`) refuses at `Deliver`, which says how many
-bindings admitted; the refusal is counted and logged once.
+(`logic.responses.queue_capacity`) refuses the occurrence, and the announcement's
+receipt says how many bindings admitted it and how many had no room; the refusal
+is counted and logged once. Every entity that answers takes a place, so the queue
+bounds how many can answer one event: a prefab whose binding listens `anywhere`,
+placed more often than the queue is long, fills it with one announcement.
 
 ### Policy and state
 
@@ -262,11 +297,11 @@ Cooldowns start when conditions held.
 |---|---|
 | recipient alive, its zone in logic | re-gated on live state, run, state recorded |
 | recipient destroyed since | runs what it captured; records nothing, there being nothing to record on |
-| recipient's zone detached or dormant | abandoned |
+| recipient's zone detached or dormant | abandoned; where the event happened does not matter |
 | the event's declaration changed since | abandoned: the payload was encoded against the old one |
 | the entity's bindings replaced since | abandoned |
 
-So a barrel that delivers its detonation and is destroyed the same tick still
+So a barrel that announces its detonation and is destroyed the same tick still
 runs its response; commands naming `self` meet a stale generational id, which
 every verb checks, and what the response needs from the barrel belongs in the
 payload. An instigator or other payload entity that ended is likewise a stale
@@ -293,7 +328,7 @@ A view's shake when an effect strikes it (`docs/gameplay/reactions.md`) and an
 animation's gameplay event travel the same way. What an ability presents does
 not: it uses cues, which have `AbilityCueLog`, and a cosmetic verb it runs with
 `invoke` is presented only by the machines that run the ability. A verb run by a
-`VerbRelay`, a menu or the console is presented only on that machine.
+menu or the console is presented only on that machine.
 
 - An entity the level placed is named by its placed identity, so a sound on a
   crate the response also destroys still finds it. A spawned entity that is
@@ -379,8 +414,8 @@ responses captured under the old declaration are abandoned.
 |---|---|---|
 | `responses.enable {entity, binding = ""}` | verb, authority only | lets a binding -- or all of them -- respond again |
 | `responses.disable {entity, binding = ""}` | verb, authority only | stops it until enabled |
-| `trigger.interact {activator}` | verb, authority only | delivers `sensor.interact` at every volume the activator stands in, at the next pass |
-| `interact.use {activator, range, origin?, direction?}` | verb, authority only | delivers `interact.use` at the one entity the ray strikes first, through one world link, when it answers ("Use") |
+| `trigger.interact {activator}` | verb, authority only | announces `sensor.interact` at every volume the activator stands in, at the next pass |
+| `interact.use {activator, range, origin?, direction?}` | verb, authority only | announces `interact.use` at the one entity the ray strikes first, through one world link, when it answers ("Use") |
 | `sensor.enter`, `sensor.stay`, `sensor.exit`, `sensor.interact {activator}` | events | a sensor volume's occurrences |
 | `interact.use {activator}` | event | the entity was used: it was what the activator's ray struck |
 | `joint.broken {a, b}` | event | this joint broke (`docs/physics/rigid-bodies.md`, "Authored joints") |
@@ -400,7 +435,7 @@ the one the activator points at. The verb casts a ray -- the activator's aim
 -- and takes the first body it strikes within `range`. Trigger volumes are
 passed through; nothing behind the first body is considered, so a wall in front
 of a terminal is what is struck and the terminal is not used. When the struck
-entity's responses answer `interact.use`, the occurrence is delivered there with
+entity's responses answer `interact.use`, it is announced there with
 the activator as its instigator, and runs at the next pass like any other.
 
 The verb takes `activator`, `range`, and optionally `origin` and `direction`.
@@ -422,9 +457,13 @@ and conditions mean what they mean for any binding.
 ### Availability
 
 `ResponsesSystem::Availability(subject, occurrence)` asks whether a subject's
-responses would answer an occurrence now, without delivering it: nothing is
-queued, counted or changed, and it evaluates with its own runner and ports, so
-it is safe from inside a running response. `FindUseCandidate`
+responses would answer an event now, without announcing it: nothing is
+queued or changed, and it evaluates with its own runner and ports, so
+it is safe from inside a running response. The bindings that listen to the
+subject by name are its responses too, unless their zone runs no logic; those
+that listen anywhere are not, or an alarm that hears every use would make every
+wall usable. So such an alarm hears the uses of things that answer a use, and not
+a press at a bare wall, which is no use of anything. `FindUseCandidate`
 (`logic/InteractUse.h`) is the verb's own lookup with that answer attached: what
 a press would reach for, for a prompt to name. The answer has three levels --
 `Unanswered` (no binding answers: not a candidate), `Blocked`, `Available` --
@@ -461,16 +500,15 @@ logged. The set empties when a zone detaches, which every level change does.
 `logic.responses.log_refusals` turns the lines off; it is on by default in
 development builds and off in release builds, and the counters do not depend on
 it. `SequenceOutcome` carries the first failed command's index, admission and
-detail. `ResponsesSystem::Stats()` counts deliveries that reached an entity with
-responses, admissions, encodes, gated and run responses, invoked and failed
-commands, refused admissions, abandoned responses, refused payloads and sensor
-overflows. `test/runtime/ResponsesDeliveryBench.cpp` measures delivery and pass
+detail. `ResponsesSystem::Stats()` counts entities an announcement was matched
+against, admissions, gated and run responses, invoked and failed commands,
+refused admissions and abandoned responses. `test/runtime/ResponsesDeliveryBench.cpp` measures announcement and pass
 costs and asserts that warmed paths do not allocate.
 
 ## Inspector keys
 
-`ResponsesEditorAdapter` keys each binding's rows `b.<key>.`: `on`, `enabled`,
-`once`, `cooldown`, `cooldown_scope`, and `s.` followed by the sequence's own
+`ResponsesEditorAdapter` keys each binding's rows `b.<key>.`: `on`, `from`,
+`from_entity` while it listens to another entity, `enabled`, `once`, `cooldown`, `cooldown_scope`, and `s.` followed by the sequence's own
 keys. `VerbSequenceRows` (`editor/common/src/vocabulary/VerbSequenceRows.h`)
 keys a sequence's rows so an edit names what it changes: `conditions` and
 `commands` are the lists, `c<i>` and `k<i>` their entries; a command has

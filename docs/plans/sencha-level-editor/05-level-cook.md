@@ -137,7 +137,7 @@ JSON + brush sidecar.
 ## 2. The bake: `BakeBrushesToStaticMesh` (pure)
 
 ```cpp
-// engine/include/assets/cook/BrushGeometryCook.h  (SENCHA_ENABLE_COOK; pure)
+// cook/include/assets/cook/BrushGeometryCook.h  (SENCHA_ENABLE_COOK; pure)
 #include <render/static_mesh/StaticMeshData.h>
 
 // A POD copy of one brush's cookable geometry — decoupled from editor types so the engine
@@ -331,7 +331,7 @@ becomes instanceable (brushes themselves can't be instanced by design, 03-).
 ## 10. File/module changes (approximate)
 
 **Engine (under `SENCHA_ENABLE_COOK`, pure where possible):**
-- `engine/include/assets/cook/BrushGeometryCook.{h,cpp}` — `CookBrush`, `BakeBrushesToStaticMesh`.
+- `cook/include/assets/cook/BrushGeometryCook.{h,cpp}` — `CookBrush`, `BakeBrushesToStaticMesh`.
 - `engine/.../assets/cook/LevelCook.{h,cpp}` — authored level → cooked scene + manifest +
   cache participation; or extend the proto-cook (`GenerateCubeDemoAssets` lineage) into a
   shared `CookScene` lib.

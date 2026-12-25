@@ -46,6 +46,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `JointBinding::SyncToPhysics` (`engine/src/physics/JointBinding.cpp`): makes a backend joint of each component whose ends are here, after the bodies.
 - `VehicleBinding::SyncToPhysics` (`engine/src/physics/VehicleBinding.cpp`): makes a backend vehicle of each component whose body is here, before the joints.
 - `FluidBuoyancy::Apply` (`engine/src/physics/FluidBuoyancy.cpp`): which fluid acts on which body, and what wakes when a fluid volume changes (`docs/physics/fluid-volumes.md`).
+- `FluidSolidColliders::Sync` (`engine/src/physics/FluidSolidColliders.cpp`): the slab each solid tile of a fluid's surface collides as (`docs/physics/fluid-volumes.md`, "Solid patches").
 - `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
 

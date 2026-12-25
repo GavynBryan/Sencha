@@ -4291,6 +4291,109 @@ cooked format changes: `GravityFrame` was already saved and sent, for any entity
 
 ## v243
 
+**Verb relays are gone, and an engine event is an annotated struct.** `VerbRelay`, `VerbRelaySystem`,
+`VerbRelayBindingStore`, `VerbRelayAuthoring` and their serializer are removed: a relay's one binding is a response,
+`ResponsesSystem::Deliver` of a declared event in place of `VerbRelaySystem::Activate`. `AssetType::Script` is removed and
+its number, 7, is not given out again; `AssetTypeFromNumber` reads a stored one.
+
+`SENCHA_EVENT_INSTIGATOR` names the field of an event that is who is responsible, an event's members take `SENCHA_TOOLTIP`,
+and `DeclareAuthoredEvent<E>` declares one in a scope already held. The functions that declared the engine's events by hand
+are gone, `DeclareCounterVocabulary` and `DeclareInteractUseVocabulary` among them. `AttributeCrossed::Fell` is `Direction`,
+a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. `kAuthoredEventName<E>` is an event's name,
+in place of a constant for each, such as `kAttributeCrossedEvent`. The names, fields and choices content uses
+are as they were; `counter.changed` states the range its value always had.
+
+A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
+templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or
+cooked format changes.
+
+## v244
+
+**An edited collider reaches its body.** Writing a `Collider`, a `RigidBody` or a scale on an entity that has a body acts
+on the next tick: the body is changed, or made again with a new `PhysicsBodyId`. A character follows its
+`CharacterController.Profile`. `RigidBodyBinding` gains `SyncBodies` and `HeldPartitions`, and `PhysicsStepSystem`
+`SyncBodiesBetweenTicks`, which a client runs before it replays its pawn. `Collider` and `RigidBody` compare with `==`.
+A game that wrote one of these and relied on nothing happening will see it happen. No save, wire, scene or cooked format changes.
+
+## v245
+
+**The cook left the engine library.** What was under `assets/cook/` and `assets/hotreload/`, with
+`zone/WorldTopologyCook.h` and `zone/WorldLinkValidation.h`, is in `sencha_cook` (`sencha::cook`), under the same include
+paths. A tool that includes one links that library; `sencha::testing` brings it to a game's tests. `SENCHA_ENABLE_COOK` is
+no longer defined for anything, and an engine built without the cook has the ABI of one built with it.
+
+`RuntimeContent::SourceReload` is gone: a host that wants edited sources reloaded registers `SourceReloadSystem`, and
+`Application::Run` takes a function that is given the engine before the game sees it. `CookConvexHullTriangles` is
+`ConvexHullTriangles`, in `physics/CollisionShapeBuild.h` beside `BuildTriangleMeshBlob`, and
+`navigation/tooling/NavMeshSnapshot.h` is `navigation/NavMeshSnapshot.h`. No save, wire, scene or cooked format changes.
+
+## v246
+
+**How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
+times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}`
+and `decision.running_tactic {tag}`. A game that kept a timer of its own for a rest between attacks can drop it. A relocated
+agent keeps its clocks.
+
+An agent holds a claim for as long as the option it covers runs. It let go when it chose another, even if that one then
+found nowhere to go and the first ran on, so a second agent could take the place. `DecisionAgent` loses `ClaimOption`;
+`ClaimBoard` gains `CanTake` and `MoveTo`.
+
+`CompileAuthoredQueryCall` takes the World's `GameplayTagRegistry`, so a selection table, a candidate slot and a candidate
+measure can ask a query about a tag, written `{ "tag": "<name>" }` as a verb's argument is. All three refused one before.
+`CompileAuthoredTag` (`authored/AuthoredTag.h`) resolves it for them and for verbs.
+
+`line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
+air. No save, wire, scene or cooked format changes.
+
+## v247
+
+**A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
+(`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
+`GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
+public, and `GetPartView` gives a view of one level of some layers, which `LightBindings` kept for the point shadow cubes
+itself. No save, wire, scene or cooked format changes.
+
+## v248
+
+**An event is announced once, and whoever listens hears it.** `AuthoredEventDispatcher::Announce(entity, event,
+{.Cause, .HappenedAt})` replaces both `AuthoredEventDispatcher::Publish` and `ResponsesSystem::Deliver`; a producer that
+called both calls it once. It returns an `AuthoredEventReceipt`: `Outcome` in place of `Publish`'s bool, `Admitted` in place
+of `Deliver`'s count. `Compose` makes an announcement nobody hears, `AnnounceAtEach` one at several entities, and `Receive`
+offers a system each announcement as it is made. What nobody listens for is neither encoded nor queued, and says `Unheard`.
+A subscription hears what is announced after it was made, and no longer what was already waiting.
+
+Producers take an `AuthoredEventDispatcher` where they took a `ResponsesSystem`: `JointBreakSystem`, `BodyCarrySystem`,
+`ContactLineSystem`, `ProjectileSystem`, `LinkTraversalSystem`, `InteractUseOperations`, `AnnounceAttributeCrossings` and
+`EngineVocabularyBindings::BindInteraction`. `DeliverLinkCrossed` is `AnnounceLinkCrossed`. Those that run on a client
+announce there too; responses still run on the authority alone.
+
+`RegisterResponsesSystem` takes a `ResponsesSystem::Services`. Sensor events and `SensorInteractions` are in
+`logic/SensorEventSystem.h`, registered with `RegisterSensorEventSystem`. `ResponsesSystem::Counters` has `Offered` in place
+of `Delivered`, and no `Encoded` (`AuthoredEventDispatcher::EncodedCount`), `InvalidPayloads` or `SensorOverflows`.
+
+A response binding may say where it listens, with `from`, and its sequence reads a `source` port. Bindings written
+before mean what they did; an engine older than this refuses one that says `from`. The port `source` hides a
+payload field of that name, as `self` always did, and a binding to such an event is now reported.
+
+An event that was only published before, such as `counter.changed` at its holder, now reaches a response at that entity. One
+announced once per entity to reach many bindings is announced once, and those bindings say `"from": "anywhere"`.
+
+**A load over a component the entity has replaces it.** `OnRemove` runs for the value that was there, where it was
+forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
+`LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
+save, wire or cooked format changes.
+
+## v249
+
+**Part of a fluid's surface can turn solid and back.** The verb `fluid.solidify` names a prefab whose root carries the new
+`FluidSolid` and a `Collider`. The engine keeps where it is solid in a new saved and replicated component,
+`FluidSolidTile`, on spawns of that prefab (`docs/physics/fluid-volumes.md`, "Solid patches"). `PhysicsStepSystem` gives them
+their collision. `ReplicateSpawnedPrefab`, `AssetSystem::IdOf` and `AuthoredPrefabRoot` are what projectiles did for
+themselves. `CollisionShapeLease` moved to its own header. The replication table's hash changes, so a build refuses an older
+peer. Nothing already saved or cooked changes.
+
+## v250
+
 **Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
 name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
 start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.

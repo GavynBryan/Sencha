@@ -56,7 +56,6 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/EffectReactions.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAgent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/Responses.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/VerbRelay.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/JumpState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementIntent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterCrouch.h"
@@ -87,6 +86,8 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/CharacterMoverLink.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/CharacterMoverSuspended.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/Collider.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidSolid.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidSolidTile.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidVolume.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/HitRegion.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/PhysicsBodyLink.h"
@@ -170,28 +171,6 @@ if(NOT SENCHA_ENABLE_UI)
         "[/\\\\]include[/\\\\]render[/\\\\]ui[/\\\\]"
         "[/\\\\]render[/\\\\]feature[/\\\\]UiRenderFeature\\."
         "[/\\\\]graphics[/\\\\]vulkan[/\\\\]UiDrawPass\\."
-    )
-        list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
-        list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
-    endforeach()
-endif()
-
-if(NOT SENCHA_ENABLE_COOK)
-    # Hot reload (Stage 6) re-cooks on source change, so it is dev-only too —
-    # filtered out alongside the cook layer it depends on.
-    foreach(_pattern
-        "[/\\\\]src[/\\\\]assets[/\\\\]cook[/\\\\]"
-        "[/\\\\]include[/\\\\]assets[/\\\\]cook[/\\\\]"
-        "[/\\\\]src[/\\\\]assets[/\\\\]hotreload[/\\\\]"
-        "[/\\\\]include[/\\\\]assets[/\\\\]hotreload[/\\\\]"
-        # Tools' access to a navigation mesh's polygons: the editor reads it,
-        # a shipped runtime has no use for it.
-        "[/\\\\]src[/\\\\]navigation[/\\\\]tooling[/\\\\]"
-        "[/\\\\]include[/\\\\]navigation[/\\\\]tooling[/\\\\]"
-        # Compiling a world's authored docks, links and apertures into its
-        # manifest, and judging them: the world cook's, never the runtime's.
-        "[/\\\\]zone[/\\\\]WorldTopologyCook\\.(h|cpp)$"
-        "[/\\\\]zone[/\\\\]WorldLinkValidation\\.(h|cpp)$"
     )
         list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
         list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
@@ -539,6 +518,16 @@ sencha_embed_spirv(
     VAR_NAME kSkinPoseCompSpv
     OUT_HEADER _skin_pose_comp_header
 )
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_blur.comp.glsl"
+    STAGE comp
+    OUTPUT_SPV _reflection_blur_comp_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_reflection_blur_comp_spv}"
+    VAR_NAME kReflectionBlurCompSpv
+    OUT_HEADER _reflection_blur_comp_header
+)
 # Authored UI. Compiled with the rest because the rendering half only exists
 # when Vulkan does, and this whole block is already inside that condition.
 if(SENCHA_ENABLE_UI)
@@ -685,6 +674,7 @@ list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
     "${_linked_view_surface_vert_header}"
     "${_linked_view_surface_frag_header}"
     "${_skin_pose_comp_header}"
+    "${_reflection_blur_comp_header}"
     "${_fullscreen_vert_header}"
     "${_output_present_frag_header}"
     "${_sencha_fade_frag_header}"
@@ -793,9 +783,12 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/equipment/EquipmentVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/gameplay_tags/GameplayTagVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/inventory/InventoryVocabulary.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/carry/CarryEndedEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/carry/CarryVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/seat/SeatVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/fluid/FluidSolidSystem.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/line/ContactLineSystem.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/AttributeCrossed.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ClaimVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/CounterVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAction.h"
@@ -805,16 +798,20 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/InteractUse.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ResponseVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/SensorEvents.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/math/DistanceFalloff.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/movement/LinkCrossedEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/pawn/PawnSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/pawn/PawnVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/particles/ParticleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/PerceptionVocabulary.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointBrokenEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/PhysicsAuthoredQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/VehicleVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileHit.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/PresentationSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkDefinition.h"
@@ -848,87 +845,6 @@ file(CONFIGURE
 # it: re-cook with `ctest -R CookEngineContent` after editing the sources.
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/"
         DESTINATION share/sencha/content)
-
-if(SENCHA_ENABLE_COOK)
-    target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_COOK)
-
-    # BC block encoders for the texture cook (docs/assets/pipeline.md,
-    # Decisions E/L): bc7enc (BC7) + rgbcx (BC4/BC5) + bc7decomp (tests
-    # decode-verify the encoder). MIT, single-purpose — the stb precedent.
-    # Cook-only: never rides in a shipping binary.
-    #
-    # SOURCE_SUBDIR names a directory these repos do not have, so
-    # FetchContent_MakeAvailable downloads without add_subdirectory: bc7enc's own
-    # CMakeLists builds a test app we do not want, and the other two only need
-    # their sources. This is the supported form -- calling FetchContent_Populate
-    # directly is deprecated under CMP0169.
-    #
-    # bc7enc.c and mikktspace.c are plain C, hence the enable here.
-    enable_language(C)
-    include(FetchContent)
-    FetchContent_Declare(
-        bc7enc
-        GIT_REPOSITORY https://github.com/richgel999/bc7enc.git
-        GIT_TAG        f66c2e489b07138f2673a2fb3d27c1aa1d565c48
-        SOURCE_SUBDIR  sencha-does-not-build-this
-    )
-    FetchContent_MakeAvailable(bc7enc)
-
-    # glTF parsing for the mesh cook (Decision B): cgltf, single-header,
-    # the stb precedent. The implementation TU lives in src/assets/cook.
-    FetchContent_Declare(
-        cgltf
-        GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
-        GIT_TAG        bbeb5b0b070ddacddac6852fb72143eb68454937 # v1.15
-        SOURCE_SUBDIR  sencha-does-not-build-this
-    )
-    FetchContent_MakeAvailable(cgltf)
-
-    # Tangent generation for the mesh cook (Decision M): MikkTSpace, the
-    # de-facto standard. Cook-only, never ships — the glslang rule.
-    FetchContent_Declare(
-        mikktspace
-        GIT_REPOSITORY https://github.com/mmikk/MikkTSpace.git
-        GIT_TAG        3e895b49d05ea07e4c2133156cfa94369e19e409
-        SOURCE_SUBDIR  sencha-does-not-build-this
-    )
-    FetchContent_MakeAvailable(mikktspace)
-
-    # SVG parsing and rasterization for vector art (SvgRasterize, the .svg
-    # texture importer). Header-only; its implementation TU is
-    # src/assets/cook/SvgRasterize.cpp. Cook-only, never ships.
-    FetchContent_Declare(
-        nanosvg
-        GIT_REPOSITORY https://github.com/memononen/nanosvg.git
-        GIT_TAG        239e102ec2c691f2902e20ace2ed36ee4a35cfe6
-        SOURCE_SUBDIR  sencha-does-not-build-this
-    )
-    FetchContent_MakeAvailable(nanosvg)
-    target_include_directories(sencha_engine SYSTEM PRIVATE "${nanosvg_SOURCE_DIR}/src")
-
-    # Vendored encoder/tangent sources compile in their own target so the
-    # first-party diagnostic set never binds to third-party code. OBJECT rather
-    # than STATIC for the sencha_imgui_support reason: the objects have to land
-    # in the engine binary itself, and on Windows only the shared library's own
-    # object files reach its export table.
-    add_library(sencha_cook_thirdparty OBJECT
-        "${bc7enc_SOURCE_DIR}/bc7enc.c"
-        "${bc7enc_SOURCE_DIR}/bc7decomp.cpp"
-        "${mikktspace_SOURCE_DIR}/mikktspace.c"
-    )
-    target_include_directories(sencha_cook_thirdparty SYSTEM PUBLIC
-        "${bc7enc_SOURCE_DIR}"
-        "${mikktspace_SOURCE_DIR}")
-    target_link_libraries(sencha_engine PRIVATE sencha_cook_thirdparty)
-
-    # SYSTEM: vendored third-party headers — keep their diagnostics out of the
-    # engine's own. BUILD_INTERFACE only: cook headers are dev/editor-side; a
-    # game module SDK does not include them, so these dirs stay out of the export.
-    target_include_directories(sencha_engine SYSTEM PUBLIC
-        "$<BUILD_INTERFACE:${bc7enc_SOURCE_DIR}>"
-        "$<BUILD_INTERFACE:${cgltf_SOURCE_DIR}>"
-        "$<BUILD_INTERFACE:${mikktspace_SOURCE_DIR}>")
-endif()
 
 if(WIN32)
     # winmm for timeBeginPeriod/timeEndPeriod used by FramePacer to achieve
@@ -1000,8 +916,15 @@ endif()
 unset(sencha_jolt_character_source)
 unset(sencha_jolt_character_file)
 target_link_libraries(sencha_engine PRIVATE Jolt)
-# Engine maths that feeds the step must not fuse a multiply-add another compiler would not.
-target_compile_options(sencha_engine PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
+# How maths is compiled where its result must be the same everywhere: in the engine, which
+# feeds the step, and in the cook, which bakes for it. The instruction sets are the step's,
+# and no multiply-add is fused that another compiler would not fuse.
+function(sencha_engine_arithmetic target)
+    target_compile_options(${target} PRIVATE
+        $<TARGET_PROPERTY:Jolt,INTERFACE_COMPILE_OPTIONS>
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
+endfunction()
+sencha_engine_arithmetic(sencha_engine)
 
 # Recast/Detour: the navigation backend (docs/plans/navigation-core.md). Recast
 # builds navmesh tiles in the cook and, for localized rebuilds, at runtime;
@@ -1026,8 +949,7 @@ FetchContent_MakeAvailable(recastnavigation)
 file(GLOB SENCHA_RECAST_SOURCES CONFIGURE_DEPENDS
     "${recastnavigation_SOURCE_DIR}/Recast/Source/*.cpp"
     "${recastnavigation_SOURCE_DIR}/Detour/Source/*.cpp")
-# OBJECT for the sencha_cook_thirdparty reason: the objects land in the engine
-# binary itself.
+# OBJECT, not STATIC: the objects land in the engine binary itself.
 add_library(sencha_navigation_thirdparty OBJECT ${SENCHA_RECAST_SOURCES})
 set_target_properties(sencha_navigation_thirdparty PROPERTIES
     POSITION_INDEPENDENT_CODE ON
@@ -1259,11 +1181,7 @@ file(CONFIGURE
     @ONLY)
 
 # ImGui exports itself through IMGUI_API, and Recast stays private to the engine.
-set(_exported_thirdparty)
-if(TARGET sencha_cook_thirdparty)
-    list(APPEND _exported_thirdparty sencha_cook_thirdparty)
-endif()
-sencha_export_functions(sencha_engine ${_exported_thirdparty})
+sencha_export_functions(sencha_engine)
 
 add_library(engine ALIAS sencha_engine)
 
@@ -1363,22 +1281,6 @@ add_custom_command(
     COMMENT "Hashing the game-module ABI"
     VERBATIM)
 target_sources(sencha_engine PRIVATE "${_abi_header}")
-
-# Test support a game's own tests link beside sencha::engine and GoogleTest,
-# which the game finds itself (docs/ui/architecture.md §12). Header-only, and
-# only where the cook layer exists, because it cooks the sources it lays out.
-if(SENCHA_ENABLE_COOK)
-    add_library(sencha_testing INTERFACE)
-    add_library(sencha::testing ALIAS sencha_testing)
-    target_include_directories(sencha_testing INTERFACE
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/testing>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
-    target_link_libraries(sencha_testing INTERFACE sencha_engine)
-    set_target_properties(sencha_testing PROPERTIES EXPORT_NAME testing)
-    install(TARGETS sencha_testing EXPORT SenchaTargets)
-    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/testing/sencha"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-endif()
 
 # The exported target set: an out-of-tree project sees sencha::engine with the
 # install-tree include dir and SDL3 and the Vulkan headers as found dependencies.

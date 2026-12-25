@@ -454,7 +454,7 @@ registers runtime formats only:
 - `.sclip` -> audio
 
 Source formats such as PNG, glTF, Blender, WAV, and OGG are handled by the
-dev-only cook/import layer when `SENCHA_ENABLE_COOK` is enabled. The scanner
+cook library, `sencha_cook`, which no shipped game links. The scanner
 skips `.cooked/`.
 
 `AssetSystem` is the front door for runtime code:
@@ -847,8 +847,8 @@ New render feature:
 - Transparent materials currently warn and render through the opaque path.
 - Audio has no listener/spatial attenuation and no streamed music path yet.
 - Debug UI requires Vulkan and `SENCHA_ENABLE_DEBUG_UI`.
-- Cook/import code is dev/tooling code behind `SENCHA_ENABLE_COOK`; do not let
-  source-format import dependencies become required shipping runtime state.
+- Cook/import code lives in `sencha_cook`, which links the engine and is never linked
+  by it.
 
 ## Architectural Smells
 

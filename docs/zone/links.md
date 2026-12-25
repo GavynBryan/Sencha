@@ -407,8 +407,8 @@ rectangle as an `ApertureFrame` too, read and written by the same code.
 
 `ApertureClaims` (`zone/ApertureClaims.h`) counts which links name each
 aperture, for the authored rules and for resolution alike. The world cook's
-files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
-`SENCHA_ENABLE_COOK`.
+files (`WorldTopologyCook`, `WorldLinkValidation`) are in the cook library
+(`cook/include/zone/`).
 
 The cook checks nothing behind an aperture: none is needed. A character
 collides with the aperture's local collision set while it is in the opening
@@ -1120,8 +1120,8 @@ walk it. Cook and play it as the portal demo
   is applied. A host without the system, and prediction replay, meet a vanished
   link in `AdvanceLinkCrossing` instead: the crossing ends as `Abandoned` where
   the character stands, with no placement.
-- **Event.** A commit delivers `link.crossed`, the character as instigator, to
-  both apertures through `ResponsesSystem`.
+- **Event.** A commit announces `link.crossed` at both apertures, with the character as
+  instigator.
 - **Local collision.** The sets follow the active links ("Static collision
   in the opening").
 - **Back behind an exit.** A character held for going back behind an exit

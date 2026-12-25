@@ -7,6 +7,7 @@
 #include <authored/VerbDispatcher.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <logic/ResponsesSystem.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 
@@ -37,6 +38,12 @@ ArenaScoreSystem::ArenaScoreSystem(ArenaScoreOperation& operation, VerbDispatche
     , Events(events)
     , Log(log)
 {
+}
+
+// An award a response asks for counts on the tick it was asked for.
+void ArenaScoreSystem::Order(SystemOrder& order)
+{
+    order.After<ResponsesSystem>();
 }
 
 void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
@@ -74,7 +81,7 @@ void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
     for (const ArenaScoreOperation::Award& award : Batch)
     {
         // Validated again now, against the world as it is at the tick, not as
-        // it was when the menu or the relay asked.
+        // it was when the menu or the level asked.
         const bool sourced = award.Source.IsValid();
         const bool eligible = authoritative && match.IsValid()
             && (!sourced
@@ -103,13 +110,13 @@ void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
         // Amount is at least one, so every applied award is a change.
         if (Events != nullptr)
         {
-            (void)Events->Publish(match,
-                                  ArenaScoreChangedEvent{
-                                      .Side = award.Side,
-                                      .Amount = award.Amount,
-                                      .Instigator = award.Instigator,
-                                  },
-                                  award.Id);
+            (void)Events->Announce(match,
+                                   ArenaScoreChangedEvent{
+                                       .Side = award.Side,
+                                       .Amount = award.Amount,
+                                       .Instigator = award.Instigator,
+                                   },
+                                   { .Cause = award.Id });
         }
     }
     Batch.clear();

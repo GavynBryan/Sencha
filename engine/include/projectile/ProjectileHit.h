@@ -1,53 +1,66 @@
 #pragma once
 
+#include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
-#include <authored/AuthoredValue.h>
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
-#include <string_view>
-
-inline constexpr std::string_view kProjectileHitEvent = "projectile.hit";
-
 //=============================================================================
 // ProjectileHit
 //
-// Something was struck: delivered at the entity struck, for whatever responses
-// it has (docs/gameplay/responses.md). The kind is the projectile's hit kind, so
+// Something was struck: announced at the entity struck, for whatever listens
+// there (docs/gameplay/responses.md). The kind is the projectile's hit kind, so
 // a response that should answer one kind of shot reads a tag rather than a
-// different event. Splash is not a strike, and is not delivered.
+// different event. Splash is not a strike, and is not announced.
 //
 // The occurrence does not need a projectile to make it. A hitscan weapon that
-// means the same thing to what it hits delivers the same struct, with no
+// means the same thing to what it hits announces the same struct, with no
 // projectile entity.
 //=============================================================================
-struct ProjectileHit
+struct SENCHA_EVENT("projectile.hit")
+       SENCHA_EVENT_INSTIGATOR("instigator")
+       SENCHA_LABEL("Struck by projectile")
+       SENCHA_CATEGORY("Projectiles")
+       SENCHA_DESCRIPTION("A projectile struck this entity directly. Splash is not a strike.")
+ProjectileHit
 {
+    SENCHA_FIELD("instigator")
+    SENCHA_LABEL("Instigator")
+    SENCHA_TOOLTIP("Who launched it.")
     EntityId Instigator{};
+
+    SENCHA_FIELD("projectile")
+    SENCHA_LABEL("Projectile")
+    SENCHA_TOOLTIP("What struck, while it lasts.")
     EntityId Projectile{};
+
+    SENCHA_FIELD("kind")
+    SENCHA_LABEL("Kind")
+    SENCHA_TOOLTIP("The projectile's hit kind.")
     GameplayTagId Kind{};
+
+    SENCHA_FIELD("point")
+    SENCHA_LABEL("Point")
+    SENCHA_TOOLTIP("Where it struck.")
     Vec3d Point = Vec3d::Zero();
+
+    SENCHA_FIELD("normal")
+    SENCHA_LABEL("Normal")
+    SENCHA_TOOLTIP("The struck surface's normal.")
     Vec3d Normal = Vec3d::Zero();
-    // The struck entity's HitRegion the strike landed on; invalid when none.
+
+    SENCHA_FIELD("region")
+    SENCHA_LABEL("Region")
+    SENCHA_TOOLTIP("The struck entity's hit region; none when it has none there.")
     GameplayTagId Region{};
-    // What it is made of where it was struck; invalid when nothing says.
+
+    SENCHA_FIELD("surface")
+    SENCHA_LABEL("Surface")
+    SENCHA_TOOLTIP("What it is made of where it was struck; none when nothing says.")
     GameplayTagId SurfaceKind{};
 };
 
-template <>
-struct AuthoredApiDefinition<ProjectileHit>
-{
-    static constexpr std::string_view EventName = kProjectileHitEvent;
-    static void Encode(const ProjectileHit& event, AuthoredArguments& payload)
-    {
-        payload.Resize(7);
-        payload.Set(0, AuthoredValue::Entity(event.Instigator));
-        payload.Set(1, AuthoredValue::Entity(event.Projectile));
-        payload.Set(2, AuthoredValue::Tag(event.Kind));
-        payload.Set(3, AuthoredValue::Vector({ { event.Point.X, event.Point.Y, event.Point.Z }, 3 }));
-        payload.Set(4, AuthoredValue::Vector({ { event.Normal.X, event.Normal.Y, event.Normal.Z }, 3 }));
-        payload.Set(5, AuthoredValue::Tag(event.Region));
-        payload.Set(6, AuthoredValue::Tag(event.SurfaceKind));
-    }
-};
+#if !defined(SENCHA_CODEGEN)
+#  include <projectile/ProjectileHit.sencha.h>
+#endif

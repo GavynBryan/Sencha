@@ -84,7 +84,8 @@ namespace
             VerbRegistrationScope verbs(*FindVerbRegistry(Entities), "engine");
             AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(Entities), "engine");
             AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(Entities), "engine");
-            DeclareCounterVocabulary(verbs, queries, events);
+            DeclareAuthoredApi<CounterOperations>(&verbs, &queries);
+            DeclareAuthoredEvent<CounterChanged>(events);
             EXPECT_TRUE(CommitTogether(verbs, queries, events));
 
             Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(Entities),
@@ -94,7 +95,7 @@ namespace
                                                              Events.get());
             ValueToken = BindAuthoredApi(nullptr, Queries.get(), *Operations);
             Subscription = Events->Subscribe<&Listener::Hear>(
-                FindAuthoredEventRegistry(Entities)->Resolve(kCounterChangedEvent), EntityId{}, Heard);
+                FindAuthoredEventRegistry(Entities)->Resolve(kAuthoredEventName<CounterChanged>), EntityId{}, Heard);
         }
 
         ~CounterWorld()

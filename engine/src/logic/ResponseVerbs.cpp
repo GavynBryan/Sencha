@@ -4,37 +4,20 @@
 #include <ecs/World.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
-#include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
+#include <logic/SensorEvents.h>
 #include <time/SimClock.h>
 
 #include <string>
 #include <utility>
 
-namespace
-{
-AuthoredEventDefinition SensorEvent(std::string_view name, std::string displayName, std::string description)
-{
-    AuthoredEventDefinition event;
-    event.Name = std::string(name);
-    event.DisplayName = std::move(displayName);
-    event.Description = std::move(description);
-    event.Category = "Sensor";
-    event.Payload.Children.push_back(
-        MakeDataField(DataFieldKind::Entity, "activator", "Activator", "The body or character the volume sensed."));
-    event.Instigator = "activator";
-    return event;
-}
-} // namespace
-
 void DeclareResponseVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegistrationScope& events)
 {
     DeclareAuthoredApi<ResponseOperations>(&verbs, nullptr);
-    (void)events.Declare(SensorEvent(kSensorEnterEvent, "Enter", "Something entered the volume."));
-    (void)events.Declare(
-        SensorEvent(kSensorStayEvent, "Stay", "Something is inside the volume: every sample, its entry included."));
-    (void)events.Declare(SensorEvent(kSensorExitEvent, "Exit", "Something left the volume."));
-    (void)events.Declare(
-        SensorEvent(kSensorInteractEvent, "Interact", "Something inside the volume asked to interact."));
+    DeclareAuthoredEvent<SensorEntered>(events);
+    DeclareAuthoredEvent<SensorStayed>(events);
+    DeclareAuthoredEvent<SensorExited>(events);
+    DeclareAuthoredEvent<SensorInteracted>(events);
 }
 
 VerbAdmission ResponseOperations::SetEnabled(EntityId entity, std::string_view key, bool enabled)

@@ -4,6 +4,8 @@
 #include <physics/components/CharacterMoverLink.h>
 #include <physics/components/CharacterMoverSuspended.h>
 #include <physics/components/Collider.h>
+#include <physics/components/FluidSolid.h>
+#include <physics/components/FluidSolidTile.h>
 #include <physics/components/FluidVolume.h>
 #include <physics/components/HitRegion.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -48,6 +50,8 @@ using PhysicsComponents = ComponentSet<
     HitRegion,
     SensorFilter,
     FluidVolume,
+    FluidSolid,
+    FluidSolidTile,
     PhysicsJoint,
     Vehicle,
     VehicleControls,

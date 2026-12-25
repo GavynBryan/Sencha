@@ -29,10 +29,10 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 
 ## 5. Invariants
 
-- Publishing only queues: `AuthoredEventDispatchTest.PublishingOnlyQueues` (`test/core/AuthoredEventDispatchTests.cpp`).
+- A subscriber never runs inside an announcement: `AuthoredEventDispatchTest.AnnouncingOnlyQueuesForSubscribers` (`test/core/AuthoredEventDispatchTests.cpp`).
 - A chain of reactions completes in one drain without nesting: `AuthoredEventDispatchTest.AChainOfReactionsCompletesInOneDrainWithoutNesting` (`test/core/AuthoredEventDispatchTests.cpp`).
 - A full queue refuses rather than drops: `AuthoredEventDispatchTest.AFullQueueRefusesRatherThanDropping` (`test/core/AuthoredEventDispatchTests.cpp`).
-- A warmed publish and drain allocate nothing: `AuthoredEventDispatchTest.AWarmedPublishAndDrainAllocateNothing` (`test/core/AuthoredEventDispatchTests.cpp`).
+- A warmed announcement and drain allocate nothing: `AuthoredEventDispatchTest.AWarmedAnnounceAndDrainAllocateNothing` (`test/core/AuthoredEventDispatchTests.cpp`).
 - Dispatch refuses to re-enter itself: `VerbDispatchTest.DispatchRefusesToReenterItself` (`test/core/VerbDispatchTests.cpp`).
 - A conflict in one catalog publishes nothing in any: `VocabularyScopeTest.AConflictInOneCatalogPublishesNothingInAny` (`test/core/AuthoredCatalogTests.cpp`).
 - Narrowing is refused, not wrapped: `AuthoredValueTraits.NarrowingIsRefusedNotWrapped` (`test/core/AuthoredValueTraitsTests.cpp`).

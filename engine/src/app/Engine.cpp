@@ -10,13 +10,13 @@
 #include <effects/EffectLifetimeSystem.h>
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
-#include <logic/VerbRelaySystem.h>
+#include <logic/SensorEventSystem.h>
 #include <movement/FootfallSystem.h>
-#include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <projectile/ProjectileSystem.h>
 #include <effects/AttributeResolveSystem.h>
@@ -1525,20 +1525,17 @@ int Engine::Run(Game& game)
     // something to point at.
     RegisterInputSystems(EngineSystems, ContentState->Assets().DataAssets, LoggingState,
                          &RuntimeLoop.GetDiscontinuityBus());
-    // Placed relays are the engine's too: a scene that carries one fires it
-    // through the same dispatcher the shell uses, in a process whose game
-    // registered nothing at all. Zero relays cost an empty-queue check per tick.
-    (void)RegisterVerbRelaySystem(EngineSystems, RuntimeWorldState->Entities(),
-                                  *VerbDispatcherState, ContentState->Assets().Registry,
-                                  ContentState->Assets().DataAssets, console.Registry(),
-                                  LoggingState);
-    // Responses likewise: a scene whose entities carry them runs them in a
-    // process whose game registered nothing, and a game's own systems deliver
-    // to them through Schedule().Get<ResponsesSystem>(). With nothing waiting
-    // and no sensor sample to read, a tick costs a resource lookup.
-    (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(), RuntimeLoop.GetSimulationClock(),
-                                  *VerbDispatcherState, QueryDispatcherState.get(), &ContentState->Assets().Registry,
-                                  &ContentState->Assets().DataAssets, console.Registry(), LoggingState);
+    // Responses are the engine's too: a scene whose entities carry them runs them in a
+    // process whose game registered nothing.
+    (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(),
+                                  ResponsesSystem::Services{ .Clock = RuntimeLoop.GetSimulationClock(),
+                                                             .Verbs = *VerbDispatcherState,
+                                                             .Events = *EventDispatcherState,
+                                                             .Queries = QueryDispatcherState.get(),
+                                                             .Assets = &ContentState->Assets().Registry,
+                                                             .DataAssets = &ContentState->Assets().DataAssets },
+                                  console.Registry(), LoggingState);
+    (void)RegisterSensorEventSystem(EngineSystems, RuntimeWorldState->Entities(), *EventDispatcherState, LoggingState);
     if (ReadsBackAction(Configuration))
     {
         EngineSystems.Register<PauseInputSystem>(PauseStateInstance, BackRouterInstance);
@@ -1585,7 +1582,6 @@ int Engine::Run(Game& game)
                                         .Verbs = VerbDispatcherState.get(),
                                         .Log = &LoggingState.GetLogger<EffectReactionSystem>() });
     EngineSystems.After<EffectReactionSystem, EffectLifetimeSystem>();
-    EngineSystems.After<EffectReactionSystem, ResponsesSystem>();
 
     // Answered whether or not the game registers perception: a World nobody
     // scans has an empty frame, which answers Unavailable.
@@ -1620,12 +1616,6 @@ int Engine::Run(Game& game)
         VocabularyBindings->BindInventory(*VerbDispatcherState, *QueryDispatcherState);
     if (EngineSystems.Has<EquipmentSystem>())
         VocabularyBindings->BindEquipment(*VerbDispatcherState, *QueryDispatcherState);
-    // A response's movement operations write the channels the movement producers
-    // and composition read, so a launch lands on the step after the sample that
-    // saw the activator, and a jump, root motion or held burst that tick acts on
-    // it as on any earlier write.
-    if (EngineSystems.Has<LocomotionSystem>())
-        EngineSystems.After<LocomotionSystem, ResponsesSystem>();
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
@@ -1644,19 +1634,18 @@ int Engine::Run(Game& game)
             const BodyCarrySystem& carries = EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
-                                           .Responses = EngineSystems.Get<ResponsesSystem>() });
+                                           .Events = EventDispatcherState.get() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
             VocabularyBindings->BindCarrying(physics->GetSimulation(), carries, *VerbDispatcherState,
                                              *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
-            {
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState,
+                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *EventDispatcherState,
+                                                    *VerbDispatcherState,
                                                     physics->GetCharacterMovers().LocalCollision());
-                EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
-                EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
-            }
+            EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *EventDispatcherState);
+            EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             // Projectiles fly through the physics the game registered, so a game
             // without physics launches none. After the ability pass, which is
             // where most launches come from, so a projectile flies on the tick it
@@ -1668,7 +1657,7 @@ int Engine::Run(Game& game)
                                             .LocalCollision = physics->GetCharacterMovers().LocalCollision(),
                                             .Prefabs = NetPrefabState.get(),
                                             .Assets = &ContentState->Assets().Assets,
-                                            .Responses = EngineSystems.Get<ResponsesSystem>(),
+                                            .Events = EventDispatcherState.get(),
                                             .Clock = &NetClockState,
                                             .Interpolation = &InterpolationState,
                                             .Console = &console.Registry(),
@@ -1688,12 +1677,20 @@ int Engine::Run(Game& game)
                 ContactLineSystem::Services{ .Physics = &physics->GetSimulation(),
                                              .Prefabs = NetPrefabState.get(),
                                              .Projectiles = &projectiles,
-                                             .Responses = EngineSystems.Get<ResponsesSystem>() });
+                                             .Events = EventDispatcherState.get() });
             EngineSystems.After<ContactLineSystem, ProjectileSystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindFluidSolids(
+                EngineSystems.Register<FluidSolidSystem>(
+                    RuntimeWorldState->Entities(),
+                    FluidSolidSystem::Services{ .Physics = &physics->GetSimulation(),
+                                                .Prefabs = NetPrefabState.get(),
+                                                .Assets = &ContentState->Assets().Assets,
+                                                .Logging = &LoggingState }),
+                *VerbDispatcherState);
             EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
         EngineSystems.Register<AcousticVolumeSystem>();
@@ -1701,7 +1698,7 @@ int Engine::Run(Game& game)
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
                                                                        EngineSystems.Get<BodyCarrySystem>());
-        traversal.Responses = EngineSystems.Get<ResponsesSystem>();
+        traversal.Events = EventDispatcherState.get();
         traversal.Streaming = [this] { return WorldStreaming(); };
         traversal.Console = &console.Registry();
         traversal.Log = &LoggingState.GetLogger<LinkTraversalSystem>();
@@ -1880,13 +1877,11 @@ int Engine::Run(Game& game)
     ShellSurface = {};
 #endif
     ShellBindingSet.Clear();
-    // Before the content stack: these leases reference a cache inside it, and
-    // the World that holds the relay store outlives that stack.
+    // Before the content stack: these leases reference a cache inside it.
     ShellBindingLease.Reset();
 #ifdef SENCHA_ENABLE_UI
     OptionsCatalogLease.Reset();
 #endif
-    DisconnectVerbRelays(RuntimeWorldState->Entities());
     VerbDispatcherState->SetDataAssets(nullptr);
 
 #ifdef SENCHA_ENABLE_UI
