@@ -283,7 +283,8 @@ namespace
             return archive.Ok();
         }
 
-        bool LoadIntoWorld(IReadArchive& archive, EntityId entity, World& world, SceneSerializationContext&) override
+        bool LoadIntoWorld(IReadArchive& archive, EntityId entity, World& world,
+                           SceneSerializationContext& context) override
         {
             OverlaySlots slots;
             std::size_t count = 0;

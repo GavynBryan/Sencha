@@ -53,10 +53,15 @@ constexpr std::uint8_t kBlockedTicksToCut = 2;
 constexpr float kShortestLine = 0.05f;
 constexpr float kMostRetractSeconds = 3.0f;
 
-// Left where it landed, with nothing holding it.
+// Meant to stay where it lands, with nothing holding it.
+bool IsLeftOut(const ContactLineState& state)
+{
+    return state.Kept && !state.Owner.IsSet() && state.Stage != ContactLineStage::Retracting;
+}
+
 bool IsStuck(const ContactLineState& state)
 {
-    return state.Kept && !state.Owner.IsSet() && state.Stage == ContactLineStage::Anchored;
+    return IsLeftOut(state) && state.Stage == ContactLineStage::Anchored;
 }
 
 void BeginRetract(ContactLineState& state)
@@ -562,7 +567,7 @@ void RetractKeptContactLines(World& world, EntityId instigator)
     if (!world.IsRegistered<ContactLineState>())
         return;
     world.ForEachComponent<ContactLineState>([&](EntityId, ContactLineState& state) {
-        if (state.Instigator == instigator && IsStuck(state))
+        if (state.Instigator == instigator && IsLeftOut(state))
             BeginRetract(state);
     });
 }

@@ -1,6 +1,7 @@
 #include <authored/VerbBindingCompiler.h>
 
 #include <authored/AuthoredLiteral.h>
+#include <authored/AuthoredTag.h>
 
 #include <assets/data/DataAssetCache.h>
 #include <core/assets/AssetRegistry.h>
@@ -136,21 +137,8 @@ namespace
                      "the verb does not declare this argument as a gameplay tag");
                 return false;
             }
-            if (environment.Tags == nullptr)
-            {
-                Fail(errors, bindingKey, argument.Key,
-                     "this World has no gameplay tag vocabulary to resolve the tag against");
-                return false;
-            }
-            const GameplayTagId tag = environment.Tags->FindTag(argument.Text);
-            if (!tag.IsValid())
-            {
-                Fail(errors, bindingKey, argument.Key,
-                     std::format("'{}' is not a tag this World declares", argument.Text));
-                return false;
-            }
-            out = AuthoredValue::Tag(tag);
-            return true;
+            return CompileAuthoredTag(argument.Text, environment.Tags, BindingSubject(bindingKey), argument.Key,
+                                      out, errors);
         }
 
         case VerbArgumentSource::Entity:
