@@ -30,9 +30,9 @@ struct AbilityCueEntry
     // Which of the op's cues at this target this tick it is, from zero, counted by
     // the pass that made it rather than by what the ring still holds.
     std::uint8_t Ordinal = 0;
-    // Which way things fell where it was made, when it was not the actor itself that made it. Never sent, so on
-    // another machine what presents it falls the way the actor does.
-    std::optional<GravityFrame> Gravity{};
+    // Of what made it, when that was not the actor itself. Never sent, so on another machine what presents it
+    // falls the way the actor does.
+    std::optional<::GravityFrame> GravityFrame{};
 };
 
 // The actor's recent discrete cues, newest overwriting oldest. Pulse cues are not

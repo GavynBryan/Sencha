@@ -40,7 +40,7 @@ public:
                        SENCHA_ARG("point") SENCHA_LABEL("Point") SENCHA_DESCRIPTION("Where, in world space.")
                            Vec3d point,
                        SENCHA_ARG("normal") SENCHA_LABEL("Normal")
-                           SENCHA_DESCRIPTION("Which way a cone faces; up when unset or zero.")
+                           SENCHA_DESCRIPTION("Which way a cone faces; the up of whatever emits it when unset or zero.")
                                SENCHA_WIDGET("direction") std::optional<Vec3d> normal = std::nullopt,
                        SENCHA_ARG("seed") SENCHA_LABEL("Seed")
                            SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")

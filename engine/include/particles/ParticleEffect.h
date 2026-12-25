@@ -71,9 +71,9 @@ enum class ParticleFacing : std::uint8_t
     Camera,
     // Long along its velocity by the distance it covers in Stretch seconds, at most MaxStretch.
     Velocity,
-    // Stands along the way up of what gave it off, turning only about that.
+    // Stands along the up of whatever emitted it, turning only about that.
     Upright,
-    // Lies across the way up of what gave it off.
+    // Lies across the up of whatever emitted it.
     Flat,
 };
 
@@ -153,7 +153,7 @@ struct ParticleEmitterDefinition
     ParticleRange Size{ 0.1f, 0.1f };
     ParticleRange Rotation;
     ParticleRange Spin;
-    // How much of the world's gravity it falls with, the way what gave it off falls.
+    // How much of the world's gravity it falls with, against the up of whatever emitted it.
     float GravityScale = 0.0f;
     // World space, added to gravity.
     Vec3d Acceleration = Vec3d::Zero();

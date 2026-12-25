@@ -4291,12 +4291,12 @@ cooked format changes: `GravityFrame` was already saved and sent, for any entity
 
 ## v243
 
-**Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`: `ParticleEmitterFrame::Gravity`
-for an emitter's own, `ParticleLinkedState::Gravity` past a link, and `ParticleSpawnRequest::Gravity` to start with.
-`ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces that way up.
-`GravityPast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
+**Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
+name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
+start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.
+`GravityFramePast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
 `BeforeLatestJump`.
 
-**A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `Gravity`, for when it
+**A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
 is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
-invocation. No save, wire, scene or cooked format changes: an `AbilityCueEntry` is sent without its `Gravity`.
+invocation. No save, wire, scene or cooked format changes: an `AbilityCueEntry` is sent without its `GravityFrame`.

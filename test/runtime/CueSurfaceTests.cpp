@@ -25,14 +25,14 @@ namespace
 struct Heard
 {
     std::vector<std::string> Sounds;
-    std::vector<std::optional<GravityFrame>> Gravities;
+    std::vector<std::optional<GravityFrame>> GravityFrames;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         std::string_view name;
         EXPECT_TRUE(invocation.Arguments->TryGetString(0, name));
         Sounds.emplace_back(name);
-        Gravities.push_back(invocation.Gravity != nullptr ? std::optional(*invocation.Gravity) : std::nullopt);
+        GravityFrames.push_back(invocation.GravityFrame != nullptr ? std::optional(*invocation.GravityFrame) : std::nullopt);
         return VerbAdmission::Accepted;
     }
 };
@@ -115,16 +115,16 @@ TEST_F(CueBySurface, EveryVerbIsToldWhichWayThingsFellWhereItHappened)
     ASSERT_TRUE(Declare(Cue(std::format(R"("once": {}, "by_surface": [ {{ "once": {} }} ])", Say("always"), Say("other"))))
                     .empty());
     const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
-    (void)Play({ .Gravity = &wall });
+    (void)Play({ .GravityFrame = &wall });
     (void)Play({});
-    ASSERT_EQ(Voice.Gravities.size(), 4u);
+    ASSERT_EQ(Voice.GravityFrames.size(), 4u);
     for (const std::size_t told : { 0u, 1u })
     {
-        ASSERT_TRUE(Voice.Gravities[told].has_value());
-        EXPECT_TRUE(SameFrameBytes(*Voice.Gravities[told], wall));
+        ASSERT_TRUE(Voice.GravityFrames[told].has_value());
+        EXPECT_TRUE(SameFrameBytes(*Voice.GravityFrames[told], wall));
     }
-    EXPECT_FALSE(Voice.Gravities[2].has_value()) << "as its actor falls, then";
-    EXPECT_FALSE(Voice.Gravities[3].has_value());
+    EXPECT_FALSE(Voice.GravityFrames[2].has_value()) << "as its actor falls, then";
+    EXPECT_FALSE(Voice.GravityFrames[3].has_value());
 }
 
 TEST_F(CueBySurface, ARowAnswersToTheKindsUnderItsOwn)

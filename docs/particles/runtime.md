@@ -323,9 +323,9 @@ gravity bit for bit.
 
 | What | Its way down |
 |---|---|
-| an emitter's own particles, held or placed | the root's of the entity it follows, as it is drawn this frame (`ParticleEmitterFrame::Gravity`, set each frame it is placed). A child, a socket or a carried mesh has none of its own |
-| what `vfx.emit` plays | that of the entity that asked (`VerbInvocation::Producer`, or its root), unless the invocation says another (`VerbInvocation::Gravity`). Nobody behind it: the World's |
-| a shot's impact | the shot's where it struck (`AbilityCueEntry::Gravity`), whatever it struck and whichever way its launcher falls by then |
+| an emitter's own particles, held or placed | the root's of the entity it follows, as it is drawn this frame (`ParticleEmitterFrame::GravityFrame`, set each frame it is placed). A child, a socket or a carried mesh has none of its own |
+| what `vfx.emit` plays | that of the entity that asked (`VerbInvocation::Producer`, or its root), unless the invocation says another (`VerbInvocation::GravityFrame`). Nobody behind it: the World's |
+| a shot's impact | the shot's where it struck (`AbilityCueEntry::GravityFrame`), whatever it struck and whichever way its launcher falls by then |
 | a splash | the World's, as the water's is |
 | a contact effect | that of the particle that struck, where it struck |
 | a linked state | fixed when it is made (Through a link) |
@@ -335,12 +335,16 @@ gravity bit for bit.
   side drawn: what they were last placed with, or for one first placed then, the up in the frame's
   relocation record (`FrameRelocation::Up`). Once a frame `ParticleAnchoring` asks whether anything in the World falls
   its own way: where nothing does, no emitter's root is looked up.
-- **Across a jump** (a teleport, a return to a start, a crossing that lays no path, as any another machine made) an emitter
-  whose gravity is another there leaves what it holds behind in linked states of no link (`LeaveFalling`), to fall on as
-  it did. They count to the same four: with none left, what it holds falls the new way (`RefusedCrossings`).
+- **A one-shot effect goes by the live frame.** What `vfx.emit` plays starts at the point it is given, which is the
+  tick's own and not one drawn, so it takes the gravity frame of whoever asked as that is then. An anchored effect is
+  placed where its anchor is drawn, and takes the frame that goes with that.
+- **Across a jump** (a teleport, a return to a start, a crossing that lays no path, as any that another machine made) an emitter
+  whose gravity is another there leaves what it holds behind in linked states of no link (`LeaveBehindFallingAsBefore`),
+  to fall on as it did. They count to the same four: with none left, what it holds falls the new way
+  (`RefusedCrossings`). A crossing refused its path for want of them is counted once, and not again as it jumps.
 - **Turned in place**, an emitter turns the fall of what it holds as well, since its gravity may turn a little every
-  frame. Their speeds are measured again then (`MeasureFastest`), since the aperture test's bound on them held for the
-  old pull.
+  frame. Their speeds are measured again then (`MeasureFastest`): the aperture test takes a state's fastest speed and adds
+  one pull to it, the new one, so what the old pull gave has to be in that speed.
 - **Not turned:** the wind, an emitter's `acceleration` and turbulence are in world space for everybody.
 - **On another machine** a held or placed effect falls as it does on the authority, since the frame of what it follows is
   replicated. A cue and a cosmetic verb do not carry a way down (`docs/deferred.md`, "Which way an effect falls
@@ -738,7 +742,7 @@ whole, so a link far from it costs it the aperture test and nothing in the step.
 
 **Splitting the step.** A particle that does not collide is flown exactly to the
 crossing fraction of its chord, carried through the mapping, and flown the rest
-of the step. Its gravity on the far side is `GravityPast` the link (`zone/CrossingAdmission.h`): turned by the
+of the step. Its gravity on the far side is `GravityFramePast` the link (`zone/CrossingAdmission.h`): turned by the
 mapping where the link carries gravity, and what it was where the link preserves it. The authored acceleration and the
 wind are the World's on both sides. Through an upright link, and through any that carries gravity for a particle with
 neither, that is where the mapping puts the end of its whole flight
@@ -755,7 +759,7 @@ expiry uses and is appended to a *linked state* (`ParticleLinkedState`): a
 second state of the same emitter, keyed by the link, the aperture entered and which way is up past it,
 with its own chain and bounds, made when the first particle needs it. So particles that reach one aperture falling
 different ways, as when their emitter was turned over in between, are held apart, each falling its own way
-(`ParticleOwnGravity.TwoWaysOfFallingAtOneOpeningAreNotMixedAndTheFifthIsRefused`). Two ups within `kSameUpRadians`
+(`ParticleOwnGravity.TwoWaysOfFallingAtOneOpeningAreNotMixedAndTheFifthIsRefused`). Two ups within `kFallAlikeRadians`
 (1e-5) are one: they differ by the rounding of the ways they were worked out. Keys are
 spatial, as seen from where the emitter is: a particle in a linked state that
 goes back through the link it came by returns to its emitter's own state

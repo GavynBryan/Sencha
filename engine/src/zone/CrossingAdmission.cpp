@@ -135,7 +135,7 @@ void RecordStandingZone(World& world, std::span<const EntityId> group, const Cro
     (void)displaced->Record(world, group, entered.ExitZone, *entered.ExitPartition);
 }
 
-GravityFrame GravityPast(const ResolvedLink& link, DockSide entered, const GravityFrame& before)
+GravityFrame GravityFramePast(const ResolvedLink& link, DockSide entered, const GravityFrame& before)
 {
     return link.Gravity == LinkGravity::Carried ? CarriedGravityFrame(before, MappingFrom(link, entered).Rotation) : before;
 }

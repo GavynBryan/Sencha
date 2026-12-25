@@ -2482,15 +2482,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Particle quads drawn along the surface struck
 
-- **What:** `upright` and `flat` quads stand and lie by the way up of whatever gives them off. A contact effect played
+- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
   facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
   or a slope.
 - **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
   The instance record already carries each quad's axis and the shader already
   builds axial and across quads about any axis, so only an authored choice of the axis is missing.
+  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
 - **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
   facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (the way up, or the instance's normal,
+- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
   `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
   its turn in the high half of `EmissiveShape`, so the record does not grow.
 
@@ -2501,7 +2502,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
   World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
   so is every machine for a held or placed effect, a shot's trail among them.
-- **Where:** `AbilityCueEntry::Gravity`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
+- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
   `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
 - **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
   and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.

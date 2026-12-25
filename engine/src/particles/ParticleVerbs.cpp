@@ -12,11 +12,12 @@
 
 namespace
 {
-GravityFrame GravityWhereItHappened(const World& world, const VerbInvocation& invocation)
+GravityFrame GravityFrameWhereItHappened(const World& world, const VerbInvocation& invocation)
 {
     // Only a root carries a frame.
-    return invocation.Gravity != nullptr ? *invocation.Gravity
-                                         : GravityFrameOf(world, PresentationRootOf(world, invocation.Producer));
+    return invocation.GravityFrame != nullptr
+             ? *invocation.GravityFrame
+             : GravityFrameOf(world, PresentationRootOf(world, invocation.Producer));
 }
 } // namespace
 
@@ -33,13 +34,12 @@ VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, Authore
     const ParticleEffect* played = effects->TryGet<ParticleEffect>(handle, kParticleEffectType);
     if (played == nullptr || played->Endless)
         return VerbAdmission::Refused;
-    const GravityFrame gravity = GravityWhereItHappened(*Entities, invocation);
     const ParticleSpawnRequest request{ .Effect = handle,
                                         .Point = point,
                                         .Normal = normal.value_or(Vec3d::Zero()),
                                         .Seed = static_cast<std::uint64_t>(seed),
                                         .Scale = scale,
-                                        .Gravity = gravity };
+                                        .GravityFrame = GravityFrameWhereItHappened(*Entities, invocation) };
     return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
 }
 

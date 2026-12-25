@@ -153,13 +153,13 @@ TEST(ParticleVerbs, EmitFallsAsWhoAskedDoesUnlessToldAnotherWay)
         SCOPED_TRACE(asked.By);
         EmitCall call(kImpactPath, Vec3d::Zero());
         call.Invocation.Producer = asked.Producer;
-        call.Invocation.Gravity = asked.Told ? &*asked.Told : nullptr;
+        call.Invocation.GravityFrame = asked.Told ? &*asked.Told : nullptr;
         ASSERT_EQ(host.Emit(call), VerbAdmission::Accepted);
         ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
         runtime.Update(host.Effects, 0.0);
         ASSERT_EQ(runtime.Started().size(), 1u);
         const ParticleEmitterFrame& frame = runtime.Find(runtime.Started()[0])->Frame;
-        EXPECT_TRUE(SameFrameBytes(frame.Gravity, asked.Falls));
+        EXPECT_TRUE(SameFrameBytes(frame.GravityFrame, asked.Falls));
         EXPECT_LT((frame.Axis - UpOf(asked.Falls)).Magnitude(), 1.0e-6f) << "no normal faces its own up";
         runtime.Clear();
     }

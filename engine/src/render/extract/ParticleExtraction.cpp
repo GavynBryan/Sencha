@@ -130,10 +130,10 @@ struct QuadLook
     const ParticleEmitterFrame* Local = nullptr;
 };
 
-std::uint32_t PackedUpFor(const ParticleEmitterDefinition& emitter, const GravityFrame& gravity)
+std::uint32_t PackedUpFor(const ParticleEmitterDefinition& emitter, const GravityFrame& gravityFrame)
 {
     const bool goesByUp = emitter.Facing == ParticleFacing::Upright || emitter.Facing == ParticleFacing::Flat;
-    return goesByUp ? PackOctahedral(UpOf(gravity)) : 0u;
+    return goesByUp ? PackOctahedral(UpOf(gravityFrame)) : 0u;
 }
 
 QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t texture, float scale,
@@ -273,7 +273,7 @@ void ParticleExtractor::Extract(const ParticleRuntime& runtime, const CameraRend
                          .Scale = view.Scale,
                          .Local = view.Local,
                          .Head = view.Head,
-                         .PackedUp = PackedUpFor(view.Definition, view.Gravity),
+                         .PackedUp = PackedUpFor(view.Definition, view.GravityFrame),
                          .Count = view.State.Count + (view.Head != nullptr ? 1u : 0u),
                          .Centre = bounds.Center() };
         if (view.Definition.Render == ParticleRenderMode::Mesh)

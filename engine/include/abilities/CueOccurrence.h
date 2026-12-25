@@ -24,8 +24,8 @@ struct CueOccurrence
     float Strength = 1.0f;
     // What the surface at Point is made of. With none, a presenter that has physics looks for it.
     GameplayTagId SurfaceKind{};
-    // Which way what presents it falls; null when that is the way Actor falls.
-    const GravityFrame* Gravity = nullptr;
+    // What presents it falls by this; null when it falls as Actor does.
+    const ::GravityFrame* GravityFrame = nullptr;
 };
 
 // What a binding may read of an occurrence, as it names it with {"port": ...}.

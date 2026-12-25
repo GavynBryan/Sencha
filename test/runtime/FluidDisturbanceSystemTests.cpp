@@ -43,14 +43,14 @@ constexpr float kDt = 1.0f / 60.0f;
 struct Splashes
 {
     std::vector<double> Strengths;
-    std::vector<std::optional<GravityFrame>> Gravities;
+    std::vector<std::optional<GravityFrame>> GravityFrames;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         double strength = 0.0;
         EXPECT_TRUE(invocation.Arguments->TryGetFloat(0, strength));
         Strengths.push_back(strength);
-        Gravities.push_back(invocation.Gravity != nullptr ? std::optional(*invocation.Gravity) : std::nullopt);
+        GravityFrames.push_back(invocation.GravityFrame != nullptr ? std::optional(*invocation.GravityFrame) : std::nullopt);
         return VerbAdmission::Accepted;
     }
 };
@@ -243,9 +243,9 @@ TEST(FluidDisturbanceSystem, ASplashFallsAsTheWorldDoesWhateverMadeIt)
     pools.Entities.AddComponent<GravityFrame>(
         fast, GravityFrame{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) });
     pools.MoveTo(fast, Vec3d(2.0f, -0.4f, 0.0f));
-    ASSERT_EQ(pools.Thrown.Gravities.size(), 1u);
-    ASSERT_TRUE(pools.Thrown.Gravities[0].has_value());
-    EXPECT_TRUE(FallsAsTheWorldDoes(*pools.Thrown.Gravities[0]));
+    ASSERT_EQ(pools.Thrown.GravityFrames.size(), 1u);
+    ASSERT_TRUE(pools.Thrown.GravityFrames[0].has_value());
+    EXPECT_TRUE(FallsAsTheWorldDoes(*pools.Thrown.GravityFrames[0]));
 }
 
 TEST(FluidDisturbanceSystem, ASplashIsOfTheFluidItIsInWhereTwoMeetAtOneLevel)

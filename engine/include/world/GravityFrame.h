@@ -70,23 +70,29 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // GravityOf(world, entity): anything that falls or stands. GravityIn: the same, in a loop that already
 // holds the world's answer and each entity's frame.
 [[nodiscard]] Gravity GravityOf(const World& world, EntityId entity);
-[[nodiscard]] inline Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame);
+// Use UpOf.
+[[nodiscard]] Vec3d TurnedUpOf(const GravityFrame& frame);
+[[nodiscard]] inline Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? worldGravity
+                                      : Gravity{ .Up = TurnedUpOf(frame), .Strength = worldGravity.Strength };
+}
 
 // The entity's up: exactly the world's where it falls as the world does.
-[[nodiscard]] inline Vec3d UpOf(const GravityFrame& frame);
 [[nodiscard]] Vec3d UpOf(const World& world, EntityId entity);
-// UpOf calls it for a frame that does not fall as the world does.
-[[nodiscard]] Vec3d TurnedUpOf(const GravityFrame& frame);
-
-inline Vec3d UpOf(const GravityFrame& frame)
+[[nodiscard]] inline Vec3d UpOf(const GravityFrame& frame)
 {
     return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : TurnedUpOf(frame);
 }
 
-inline Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
+// As far apart, in radians, as rounding leaves one up worked out by way of different links.
+inline constexpr float kFallAlikeRadians = 1.0e-5f;
+
+// Compares only the up. Tighter than SameUp (math/geometry/3d/RigidMapping.h), which overlooks a real tilt of a quarter
+// of a degree: two that fall alike here may be made to fall as one.
+[[nodiscard]] inline bool FallAlike(const GravityFrame& a, const GravityFrame& b)
 {
-    return FallsAsTheWorldDoes(frame) ? worldGravity
-                                      : Gravity{ .Up = TurnedUpOf(frame), .Strength = worldGravity.Strength };
+    return (UpOf(a) - UpOf(b)).SqrMagnitude() <= kFallAlikeRadians * kFallAlikeRadians;
 }
 
 // The turn itself, at length one whatever the frame holds, and the identity for zero. Nothing outside

@@ -121,24 +121,16 @@ template <bool kLinking>
     return start * start;
 }
 
-// Two ups worked out by way of different links differ by rounding: this near, in radians, they are one.
-inline constexpr float kSameUpRadians = 1.0e-5f;
-
-[[nodiscard]] inline bool FallAlike(const GravityFrame& a, const GravityFrame& b)
-{
-    return (UpOf(a) - UpOf(b)).SqrMagnitude() <= kSameUpRadians * kSameUpRadians;
-}
-
-// The index of the linked state holding `emitter`'s particles that entered `link` at `entered` and fall as
-// `gravity` says, or kNoStateSlot.
+// The index of the linked state holding `emitter`'s particles that entered `link` at `entered` and fall by
+// `gravityFrame`, or kNoStateSlot.
 [[nodiscard]] inline std::uint32_t FindLinkedState(const ParticleLinkedStates& states, std::uint32_t emitter,
-                                                   LinkId link, DockSide entered, const GravityFrame& gravity)
+                                                   LinkId link, DockSide entered, const GravityFrame& gravityFrame)
 {
     for (std::uint32_t linked = 0; linked < states.Count; ++linked)
     {
         const ParticleLinkedState& state = states.States[linked];
         if (state.Emitter == emitter && state.Link == link && state.Entered == entered
-            && FallAlike(state.Gravity, gravity))
+            && FallAlike(state.GravityFrame, gravityFrame))
             return linked;
     }
     return kNoStateSlot;
@@ -164,16 +156,15 @@ public:
     const LocalCollisionSets* Sets = nullptr;
 
     [[nodiscard]] ParticleEmitterState& State(std::uint32_t slot);
-    // Which way the particles of a slot fall.
-    [[nodiscard]] const GravityFrame& StateGravity(std::uint32_t slot) const;
+    [[nodiscard]] const GravityFrame& StateGravityFrame(std::uint32_t slot) const;
     [[nodiscard]] std::optional<LinkContinuation> Ahead(const Vec3d& from, const Vec3d& to) const
     {
         return ContinueThroughLinks(Links, from, to, kParticleLinkEntry);
     }
     [[nodiscard]] const ResolvedLink& Find(LinkId link) const;
-    // Its emitter's own state back through the link that brought it, else the linked state for that
-    // link, that side and the way it falls past the link, made when first needed; kNoStateSlot past
-    // kMaxLinkedParticleStates.
+    // Its emitter's own state back through the link that brought it, when it falls there as the emitter does.
+    // Else the linked state for that link, that side and the way it falls past the link, made when first
+    // needed; kNoStateSlot past kMaxLinkedParticleStates.
     [[nodiscard]] std::uint32_t Destination(std::uint32_t from, const ResolvedLink& link, DockSide entered);
     // Appends a particle to a slot's chain, its bounds grown by it: false when the pool has no block.
     [[nodiscard]] bool Arrive(std::uint32_t slot, const ParticleRecord& particle);
@@ -191,13 +182,11 @@ private:
     std::array<bool, kStates> Stepped{};
 };
 
-// One of an instance's states, as its step takes them.
 struct ParticleSteppedState
 {
     std::uint32_t Emitter = 0;
     ParticleEmitterState& State;
-    // Which way its particles fall.
-    const GravityFrame& Gravity;
+    const ::GravityFrame& GravityFrame;
     // Its emitter's own, which emits; not a linked one.
     bool Home = true;
 };
@@ -210,8 +199,7 @@ struct ParticleStateStep
     std::uint32_t& Live;
     const ParticleEmitterDefinition& Definition;
     ParticleEmitterState& State;
-    // Which way the state's particles fall.
-    const GravityFrame& Gravity;
+    const ::GravityFrame& GravityFrame;
     std::uint64_t EffectSeed = 0;
     float Scale = 1.0f;
     std::uint32_t Emitter = 0;

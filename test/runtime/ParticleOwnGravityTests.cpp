@@ -39,7 +39,7 @@ constexpr float kPull = WorldGravity{}.Strength;
 constexpr float kRounding = 1.0e-3f;
 
 GravityFrame On(const Quatf& ground) { return { StoredFrameOf(ground) }; }
-Vec3d DownOf(const GravityFrame& gravity) { return -UpOf(gravity); }
+Vec3d DownOf(const GravityFrame& gravityFrame) { return -UpOf(gravityFrame); }
 
 std::vector<TurnedUp> EveryGround()
 {
@@ -53,7 +53,7 @@ struct Particle
     Vec3d Position;
     Vec3d Velocity;
     float Age = 0.0f;
-    GravityFrame Gravity;
+    ::GravityFrame GravityFrame;
 };
 
 std::vector<Particle> Particles(const ParticleTestContent& content)
@@ -63,7 +63,7 @@ std::vector<Particle> Particles(const ParticleTestContent& content)
     content.ForEachParticle([&](const ParticleEmitterView& view, std::size_t i) {
         out.push_back({ Vec3d(columns.PositionX[i], columns.PositionY[i], columns.PositionZ[i]),
                         Vec3d(columns.VelocityX[i], columns.VelocityY[i], columns.VelocityZ[i]), columns.Age[i],
-                        view.Gravity });
+                        view.GravityFrame });
     });
     return out;
 }
@@ -76,13 +76,13 @@ void ExpectNear(const Vec3d& actual, const Vec3d& expected, float tolerance = kR
 // One given off at rest has gained nothing but its fall, down its own state's way.
 void ExpectOnlyFallen(const Particle& particle)
 {
-    ExpectNear(particle.Velocity, DownOf(particle.Gravity) * (kPull * particle.Age));
+    ExpectNear(particle.Velocity, DownOf(particle.GravityFrame) * (kPull * particle.Age));
 }
 
-ParticleEmitterFrame FrameAt(const Vec3d& at, const GravityFrame& gravity, const Quatf& turn = Quatf::Identity())
+ParticleEmitterFrame FrameAt(const Vec3d& at, const GravityFrame& gravityFrame, const Quatf& turn = Quatf::Identity())
 {
     ParticleEmitterFrame frame = ParticleTestContent::FrameAt(at, turn);
-    frame.Gravity = gravity;
+    frame.GravityFrame = gravityFrame;
     return frame;
 }
 
@@ -95,11 +95,11 @@ void PlayFrame(ParticleTestContent& content, ParticleEffectHandle handle, const 
 }
 
 ParticleEffectHandle Emit(ParticleTestContent& content, std::string_view emitters, const Vec3d& at,
-                          const Vec3d& normal, const GravityFrame& gravity)
+                          const Vec3d& normal, const GravityFrame& gravityFrame)
 {
     const DataAssetHandle effect =
         content.Add("asset://fx/emitted.sdata", std::format(R"({{ "emitters": [ {} ] }})", emitters));
-    EXPECT_TRUE(content.Runtime.Enqueue({ .Effect = effect, .Point = at, .Normal = normal, .Seed = 5, .Gravity = gravity }));
+    EXPECT_TRUE(content.Runtime.Enqueue({ .Effect = effect, .Point = at, .Normal = normal, .Seed = 5, .GravityFrame = gravityFrame }));
     content.Runtime.Update(content.Effects, 0.0);
     return content.Runtime.Started().front();
 }
@@ -169,9 +169,9 @@ TEST(ParticleOwnGravity, GivenOffOnAWallOrTheCeilingTheyAreTheFloorsTurned)
 {
     constexpr std::string_view fountain = R"({ "max_particles": 64, "bursts": [ { "count": 20 } ], "lifetime": [30, 30],
         "shape": "cone", "angle": 0, "speed": [2, 9], "gravity": 0.7, "drag": 0.3 })";
-    const auto played = [&](const GravityFrame& gravity) {
+    const auto played = [&](const GravityFrame& gravityFrame) {
         ParticleTestContent content;
-        (void)Emit(content, fountain, Vec3d::Zero(), FrameToWorld(gravity, Vec3d(0.3f, 0.8f, 0.2f)), gravity);
+        (void)Emit(content, fountain, Vec3d::Zero(), FrameToWorld(gravityFrame, Vec3d(0.3f, 0.8f, 0.2f)), gravityFrame);
         for (int frame = 0; frame < 90; ++frame)
             content.Runtime.Update(content.Effects, 1.0 / 60.0);
         return Particles(content);
@@ -181,13 +181,13 @@ TEST(ParticleOwnGravity, GivenOffOnAWallOrTheCeilingTheyAreTheFloorsTurned)
     for (const TurnedUp& ground : TurnsOntoAnything())
     {
         SCOPED_TRACE(ground.Name);
-        const GravityFrame gravity = On(ground.Rotation);
-        const std::vector<Particle> turned = played(gravity);
+        const GravityFrame gravityFrame = On(ground.Rotation);
+        const std::vector<Particle> turned = played(gravityFrame);
         ASSERT_EQ(turned.size(), floor.size());
         for (std::size_t i = 0; i < floor.size(); ++i)
         {
-            ExpectNear(turned[i].Position, FrameToWorld(gravity, floor[i].Position));
-            ExpectNear(turned[i].Velocity, FrameToWorld(gravity, floor[i].Velocity));
+            ExpectNear(turned[i].Position, FrameToWorld(gravityFrame, floor[i].Position));
+            ExpectNear(turned[i].Velocity, FrameToWorld(gravityFrame, floor[i].Velocity));
         }
     }
 }
@@ -197,9 +197,9 @@ TEST(ParticleOwnGravity, WindAndAuthoredAccelerationStayTheWorlds)
     constexpr std::string_view leaf = R"({ "max_particles": 64, "rate": 60, "duration": 1000, "lifetime": [2, 3],
         "shape": "cone", "angle": 30, "speed": [1, 2], "gravity": 0, "acceleration": [0.7, 1.3, -0.4], "drag": 0.6,
         "wind": 1 })";
-    const auto played = [&](const GravityFrame& gravity) {
+    const auto played = [&](const GravityFrame& gravityFrame) {
         ParticleTestContent content;
-        (void)Emit(content, leaf, Vec3d::Zero(), Vec3d::Up(), gravity);
+        (void)Emit(content, leaf, Vec3d::Zero(), Vec3d::Up(), gravityFrame);
         for (int frame = 0; frame < 60; ++frame)
             content.Runtime.Update(content.Effects, 1.0 / 60.0, { .Wind = Vec3d(1.5f, 0.25f, -0.5f) });
         return content.StateBytes();
@@ -211,9 +211,9 @@ TEST(ParticleOwnGravity, WindAndAuthoredAccelerationStayTheWorlds)
 
 TEST(ParticleOwnGravity, TurnedOnlyAboutTheWorldsUpChangesNoBit)
 {
-    const auto played = [&](const GravityFrame& gravity) {
+    const auto played = [&](const GravityFrame& gravityFrame) {
         ParticleTestContent content;
-        (void)Emit(content, std::format("{}, {}", kPellet, kDrops), Vec3d::Zero(), Vec3d::Zero(), gravity);
+        (void)Emit(content, std::format("{}, {}", kPellet, kDrops), Vec3d::Zero(), Vec3d::Zero(), gravityFrame);
         for (int frame = 0; frame < 60; ++frame)
             content.Runtime.Update(content.Effects, 1.0 / 60.0);
         return content.StateBytes();
@@ -239,19 +239,19 @@ TEST(ParticleOwnGravity, InLocalSpaceTheyFallTheWayTheEmitterDoesHoweverItIsHeld
     for (const TurnedUp& ground : EveryGround())
     {
         SCOPED_TRACE(ground.Name);
-        const GravityFrame gravity = On(ground.Rotation);
+        const GravityFrame gravityFrame = On(ground.Rotation);
         ParticleTestContent content;
         const DataAssetHandle drops = content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops));
         const ParticleEffectHandle handle = content.Hold(drops, Vec3d::Zero(), 1, ParticleSimulationSpace::Local);
         for (int frame = 0; frame < 30; ++frame)
-            PlayFrame(content, handle, FrameAt(Vec3d(1.0f, 2.0f, 3.0f), gravity, held), 0, 1.0 / 60.0);
+            PlayFrame(content, handle, FrameAt(Vec3d(1.0f, 2.0f, 3.0f), gravityFrame, held), 0, 1.0 / 60.0);
         const std::vector<Particle> drops30 = Particles(content);
         ASSERT_GT(drops30.size(), 40u);
         for (const Particle& particle : drops30)
         {
-            ExpectNear(held.RotateVector(particle.Velocity), DownOf(gravity) * (kPull * particle.Age));
+            ExpectNear(held.RotateVector(particle.Velocity), DownOf(gravityFrame) * (kPull * particle.Age));
             ExpectNear(held.RotateVector(particle.Position),
-                       DownOf(gravity) * (0.5f * kPull * particle.Age * particle.Age));
+                       DownOf(gravityFrame) * (0.5f * kPull * particle.Age * particle.Age));
         }
     }
 }
@@ -279,7 +279,7 @@ TEST(ParticleOwnGravity, OneThatGoesThroughALinkFallsOnTheWayTheLinkLeavesIt)
             const Particle is = Particles(content).front();
             const bool crossesNow = content.Runtime.LastUpdate().Crossings > 0;
             crossed = crossed || crossesNow;
-            ExpectNear(UpOf(is.Gravity), UpOf(crossed ? past : before));
+            ExpectNear(UpOf(is.GravityFrame), UpOf(crossed ? past : before));
             const Vec3d gained = DownOf(before) * (kPull * static_cast<float>(kStep));
             if (!crossesNow)
                 ExpectNear(is.Velocity, was.Velocity + (crossed ? DownOf(past) * (kPull * static_cast<float>(kStep)) : gained));
@@ -296,7 +296,7 @@ TEST(ParticleOwnGravity, OneThatGoesThroughALinkFallsOnTheWayTheLinkLeavesIt)
         const std::span<const ParticleLinkedState> states =
             content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle));
         ASSERT_EQ(states.size(), 1u);
-        EXPECT_TRUE(SameFrameBytes(states[0].Gravity, GravityPast(doorway.Link, passing.Entered, before)));
+        EXPECT_TRUE(SameFrameBytes(states[0].GravityFrame, GravityFramePast(doorway.Link, passing.Entered, before)));
     }
 }
 
@@ -345,20 +345,20 @@ TEST(ParticleOwnGravity, OneThatComesBackFallingAnotherWayThanItsEmittersOwnStay
     const ParticleEffectHandle handle = content.Runtime.Started().front();
     content.Runtime.Place(handle, FrameAt(at, {}, aimed), 0);
     content.Runtime.Advance(content.Effects, 0.0, Through(doorway.Link));
-    GravityFrame gravity;
+    GravityFrame gravityFrame;
     int crossings = 0;
     for (int step = 0; step < 120 && crossings < 2; ++step)
     {
-        PlayFrame(content, handle, FrameAt(at, gravity, aimed), 0, 1.0 / 60.0, Through(doorway.Link));
+        PlayFrame(content, handle, FrameAt(at, gravityFrame, aimed), 0, 1.0 / 60.0, Through(doorway.Link));
         crossings += static_cast<int>(content.Runtime.LastUpdate().Crossings);
         if (crossings == 1)
-            gravity = On(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+            gravityFrame = On(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     }
     ASSERT_EQ(crossings, 2);
     EXPECT_EQ(content.Runtime.Find(handle)->Emitters[0].Count, 0u);
     const std::vector<Particle> back = Particles(content);
     ASSERT_EQ(back.size(), 1u);
-    EXPECT_TRUE(FallsAsTheWorldDoes(back[0].Gravity));
+    EXPECT_TRUE(FallsAsTheWorldDoes(back[0].GravityFrame));
 }
 
 // The emitter itself goes through and comes back. What it gave off falls on as it did on the side it was given off,
@@ -373,20 +373,20 @@ TEST(ParticleOwnGravity, WhatAnEmitterLeavesBehindAtALinkFallsOnAsItDid)
         doorway.Link.Directions = 0;
         const DockSide out = OtherSide(passing.Entered);
         const GravityFrame before = GroundAt(passing, passing.Entered);
-        const GravityFrame past = GravityPast(doorway.Link, passing.Entered, before);
+        const GravityFrame past = GravityFramePast(doorway.Link, passing.Entered, before);
         ParticleTestContent content;
         const DataAssetHandle drops = content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops));
         const ParticleEffectHandle handle = content.Hold(drops, doorway.Along(passing.Entered, -1.0f));
         const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
-        const auto play = [&](DockSide side, float along, const GravityFrame& gravity, std::uint32_t serial) {
-            PlayFrame(content, handle, FrameAt(doorway.Along(side, along), gravity), serial, 0.1, Through(doorway.Link));
+        const auto play = [&](DockSide side, float along, const GravityFrame& gravityFrame, std::uint32_t serial) {
+            PlayFrame(content, handle, FrameAt(doorway.Along(side, along), gravityFrame), serial, 0.1, Through(doorway.Link));
             EXPECT_EQ(content.Runtime.LastUpdate().RefusedCrossings, 0u);
             int fallTheOldWay = 0;
             for (const Particle& particle : Particles(content))
             {
                 ExpectOnlyFallen(particle);
                 const bool besideTheEntry = (particle.Position - doorway.Along(passing.Entered, 0.0f)).Magnitude() < 20.0f;
-                ExpectNear(UpOf(particle.Gravity), UpOf(besideTheEntry ? before : past));
+                ExpectNear(UpOf(particle.GravityFrame), UpOf(besideTheEntry ? before : past));
                 fallTheOldWay += besideTheEntry ? 1 : 0;
             }
             return fallTheOldWay;
@@ -398,13 +398,13 @@ TEST(ParticleOwnGravity, WhatAnEmitterLeavesBehindAtALinkFallsOnAsItDid)
         EXPECT_EQ(play(out, -0.55f, past, 1), given + 4) << "0.5 of the 1.05 m it goes are short of the opening";
         play(out, -0.6f, past, 1);
         ASSERT_EQ(content.Runtime.LinkedStatesOf(instance).size(), 1u);
-        EXPECT_TRUE(SameFrameBytes(content.Runtime.LinkedStatesOf(instance)[0].Gravity, before));
+        EXPECT_TRUE(SameFrameBytes(content.Runtime.LinkedStatesOf(instance)[0].GravityFrame, before));
 
         content.Runtime.NoteRelocation(handle, 2, MappingFrom(doorway.Link, out));
-        const GravityFrame home = GravityPast(doorway.Link, out, past);
+        const GravityFrame home = GravityFramePast(doorway.Link, out, past);
         play(passing.Entered, -0.4f, home, 2);
         ASSERT_EQ(content.Runtime.LinkedStatesOf(instance).size(), 1u) << "those it left first are its own again";
-        ExpectNear(UpOf(content.Runtime.LinkedStatesOf(instance)[0].Gravity), UpOf(past));
+        ExpectNear(UpOf(content.Runtime.LinkedStatesOf(instance)[0].GravityFrame), UpOf(past));
         EXPECT_GT(instance.Emitters[0].Count, static_cast<std::uint32_t>(given));
     }
 }
@@ -441,7 +441,7 @@ TEST(ParticleOwnGravity, TwoWaysOfFallingAtOneOpeningAreNotMixedAndTheFifthIsRef
             {
                 EXPECT_EQ(states[index].Link, kDoor);
                 EXPECT_EQ(states[index].Entered, DockSide::A);
-                EXPECT_TRUE(SameFrameBytes(states[index].Gravity, GravityPast(doorway.Link, DockSide::A, grounds[index])));
+                EXPECT_TRUE(SameFrameBytes(states[index].GravityFrame, GravityFramePast(doorway.Link, DockSide::A, grounds[index])));
                 EXPECT_GT(states[index].State.Count, 0u) << "what is held is not disturbed";
             }
             EXPECT_EQ(refused > 0, turned >= kMaxLinkedParticleStates) << turned;
@@ -456,25 +456,25 @@ TEST(ParticleOwnGravity, WhatAnEmitterLeavesAtAJumpFallsOnAsItDidWhileThereIsRoo
     ParticleTestContent content;
     const DataAssetHandle drops = content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops));
     const ParticleEffectHandle handle = content.Hold(drops, Vec3d::Zero());
-    GravityFrame gravity;
+    GravityFrame gravityFrame;
     for (std::uint32_t jumps = 0; jumps <= kMaxLinkedParticleStates; ++jumps)
     {
-        PlayFrame(content, handle, FrameAt(Vec3d(100.0f * jumps, 0.0f, 0.0f), gravity), jumps, 0.1);
-        PlayFrame(content, handle, FrameAt(Vec3d(100.0f * jumps, 0.0f, 0.0f), gravity), jumps, 0.1);
+        PlayFrame(content, handle, FrameAt(Vec3d(100.0f * jumps, 0.0f, 0.0f), gravityFrame), jumps, 0.1);
+        PlayFrame(content, handle, FrameAt(Vec3d(100.0f * jumps, 0.0f, 0.0f), gravityFrame), jumps, 0.1);
         EXPECT_EQ(content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle)).size(), jumps);
         for (const Particle& particle : Particles(content))
             ExpectOnlyFallen(particle);
-        gravity = On(grounds[jumps].Rotation);
+        gravityFrame = On(grounds[jumps].Rotation);
     }
 
     const std::uint32_t held = content.Runtime.Find(handle)->Emitters[0].Count;
     const std::vector<Particle> before = Particles(content);
-    PlayFrame(content, handle, FrameAt(Vec3d(900.0f, 0.0f, 0.0f), gravity), 9, 0.1);
+    PlayFrame(content, handle, FrameAt(Vec3d(900.0f, 0.0f, 0.0f), gravityFrame), 9, 0.1);
     EXPECT_EQ(content.Runtime.LastUpdate().RefusedCrossings, 1u);
     EXPECT_EQ(content.Runtime.LinkedStatesOf(*content.Runtime.Find(handle)).size(), kMaxLinkedParticleStates);
     const std::vector<Particle> after = Particles(content);
     for (std::uint32_t i = 0; i < held; ++i)
-        ExpectNear(after[i].Velocity, before[i].Velocity + DownOf(gravity) * (kPull * 0.1f));
+        ExpectNear(after[i].Velocity, before[i].Velocity + DownOf(gravityFrame) * (kPull * 0.1f));
 }
 
 TEST(ParticleOwnGravity, TurnedOverWhereItIsAnEmitterTurnsTheFallOfWhatItHolds)
@@ -538,15 +538,15 @@ TEST(ParticleOwnGravity, WhetherAnEffectCouldComeIntoViewIsAskedOfItsOwnFall)
     const GravityFrame ceiling = On(TurnedByDegrees(180.0f, 0.0f, 0.0f));
     const ParticleViewer above = Watching(Vec3d(0.0f, 20.0f, 0.0f));
     const ParticleEnvironment environment{ .Viewers = std::span<const ParticleViewer>(&above, 1) };
-    for (const auto& [gravity, activity] : { std::pair{ GravityFrame{}, ParticleActivity::Paused },
+    for (const auto& [gravityFrame, activity] : { std::pair{ GravityFrame{}, ParticleActivity::Paused },
                                              std::pair{ ceiling, ParticleActivity::Stepping } })
     {
         ParticleTestContent content;
         const DataAssetHandle vent = content.Add("asset://fx/vent.sdata",
             std::format(R"({{ "when_unseen": "pause", "emitters": [ {{ "rate": 20, {} }} ] }})", kWeightlessOnTheFloor));
         const ParticleEffectHandle handle = content.Hold(vent, Vec3d::Zero());
-        PlayFrame(content, handle, FrameAt(Vec3d::Zero(), gravity), 0, 0.1);
-        PlayFrame(content, handle, FrameAt(Vec3d::Zero(), gravity), 0, 0.1, environment);
+        PlayFrame(content, handle, FrameAt(Vec3d::Zero(), gravityFrame), 0, 0.1);
+        PlayFrame(content, handle, FrameAt(Vec3d::Zero(), gravityFrame), 0, 0.1, environment);
         EXPECT_EQ(content.Runtime.Find(handle)->Activity, activity);
     }
 }
@@ -663,19 +663,19 @@ TEST(ParticleOwnGravity, UprightAndFlatQuadsStandAndLieByTheWayUpOfWhereTheyAre)
         (void)Emit(content, quads, doorway.Along(passing.Entered, -1.0f), doorway.Into(passing.Entered), before);
         ParticleExtractor extractor;
         ParticleRenderFrame frame;
-        const auto drawn = [&](const GravityFrame& gravity) {
+        const auto drawn = [&](const GravityFrame& gravityFrame) {
             extractor.Extract(content.Runtime,
                               ParticleTestContent::CameraLooking(Vec3d(20.0f, 1.0f, 100.0f), Vec3d(20.0f, 1.0f, 0.0f)),
                               nullptr, std::numeric_limits<std::uint32_t>::max(), frame);
             ASSERT_EQ(frame.Instances.size(), 2u);
             for (const ParticleRenderInstance& instance : frame.Instances)
                 // The record holds an axis to some hundredths of a degree.
-                EXPECT_GT(AxisOf(instance).Dot(UpOf(gravity)), 0.99999f);
+                EXPECT_GT(AxisOf(instance).Dot(UpOf(gravityFrame)), 0.99999f);
         };
         drawn(before);
         content.Runtime.Update(content.Effects, 0.5, Through(doorway.Link));
         ASSERT_EQ(content.Runtime.LastUpdate().Crossings, 2u);
-        drawn(GravityPast(doorway.Link, passing.Entered, before));
+        drawn(GravityFramePast(doorway.Link, passing.Entered, before));
     }
 }
 
@@ -714,8 +714,8 @@ TEST(ParticleOwnGravity, AContactEffectFallsTheWayTheParticleThatStruckDid)
             ASSERT_EQ(struck, 1u) << speed;
             content.Runtime.Update(content.Effects, 0.0, environment);
             ASSERT_EQ(content.Runtime.Started().size(), 1u);
-            EXPECT_TRUE(SameFrameBytes(content.Runtime.Find(content.Runtime.Started().front())->Frame.Gravity,
-                                       GravityPast(doorway.Link, DockSide::A, {})))
+            EXPECT_TRUE(SameFrameBytes(content.Runtime.Find(content.Runtime.Started().front())->Frame.GravityFrame,
+                                       GravityFramePast(doorway.Link, DockSide::A, {})))
                 << speed << " m/s";
         }
     }
@@ -736,19 +736,19 @@ ParticleStateBytes PlayedOnEveryGround(JobSystem* jobs, std::uint32_t& crossings
         {{ {} }}, {{ {}, "render": "ribbon" }} ] }})", wander, wander));
     for (const TurnedUp& ground : TurnsOntoAnything())
     {
-        const GravityFrame gravity = On(ground.Rotation);
+        const GravityFrame gravityFrame = On(ground.Rotation);
         EXPECT_TRUE(content.Runtime.Enqueue({ .Effect = smoke,
                                               .Point = Vec3d(0.0f, 0.0f, -60.0f),
                                               .Normal = Vec3d::Zero(),
                                               .Seed = 11,
-                                              .Gravity = gravity }));
+                                              .GravityFrame = gravityFrame }));
     }
     EXPECT_TRUE(content.Runtime.Enqueue({ .Effect = smoke,
                                           .Point = doorway.Along(DockSide::A, -1.5f),
                                           .Normal = doorway.Into(DockSide::A),
                                           .Seed = 14 }));
     const ParticleEffectHandle carried = content.Hold(smoke, doorway.Along(DockSide::A, -2.0f), 16);
-    const GravityFrame past = GravityPast(doorway.Link, DockSide::A, {});
+    const GravityFrame past = GravityFramePast(doorway.Link, DockSide::A, {});
     bool isPast = false;
     for (int frame = 0; frame < 90; ++frame)
     {
@@ -787,7 +787,7 @@ namespace
 // A body in front of an opening, another hanging from it, and an effect on that one.
 struct HangingEmitter
 {
-    HangingEmitter(const Doorway& doorway, const GravityFrame& gravity)
+    HangingEmitter(const Doorway& doorway, const GravityFrame& gravityFrame)
         : Opening(doorway)
         , Drops(Content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops)))
     {
@@ -796,8 +796,8 @@ struct HangingEmitter
         Hand = Spawn(partition, { Vec3d(0.0f, 0.0f, 0.1f), Quatf::Identity(), Vec3d::One() });
         Entities().AddComponent(Hand, Parent{ Body });
         Entities().AddComponent(Body, WorldTransformHistory{});
-        if (!FallsAsTheWorldDoes(gravity))
-            Entities().AddComponent<GravityFrame>(Body, gravity);
+        if (!FallsAsTheWorldDoes(gravityFrame))
+            Entities().AddComponent<GravityFrame>(Body, gravityFrame);
         Partitions.Add(partition);
         for (int tick = 0; tick < 2; ++tick)
             Capture();
@@ -847,7 +847,7 @@ struct HangingEmitter
     {
         std::vector<GravityFrame> out;
         Content.Runtime.ForEachAnchored([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
-            out.push_back(instance.Frame.Gravity);
+            out.push_back(instance.Frame.GravityFrame);
         });
         return out;
     }
@@ -876,11 +876,11 @@ TEST(ParticleOwnGravity, AnEffectOnAChildFallsAsItsRootDoesOnTheSideItIsDrawn)
                 const Doorway doorway(room.Rotation, hall.Rotation, link);
                 const GravityFrame before = On(room.Rotation);
                 HangingEmitter fixture(doorway, before);
-                const auto expectAll = [&](const GravityFrame& gravity, std::size_t effects) {
+                const auto expectAll = [&](const GravityFrame& gravityFrame, std::size_t effects) {
                     const std::vector<GravityFrame> given = fixture.Given();
                     EXPECT_EQ(given.size(), effects);
                     for (const GravityFrame& each : given)
-                        ExpectNear(UpOf(each), UpOf(gravity));
+                        ExpectNear(UpOf(each), UpOf(gravityFrame));
                 };
                 fixture.Hold(1);
                 fixture.Draw(1.0);
@@ -897,7 +897,7 @@ TEST(ParticleOwnGravity, AnEffectOnAChildFallsAsItsRootDoesOnTheSideItIsDrawn)
 
                 fixture.Draw(0.8);
                 expectAll(GravityFrameOf(fixture.Entities(), fixture.Body), 2);
-                expectAll(GravityPast(doorway.Link, DockSide::A, before), 2);
+                expectAll(GravityFramePast(doorway.Link, DockSide::A, before), 2);
             }
 }
 
@@ -921,5 +921,5 @@ TEST(ParticleOwnGravity, AnEffectOnASocketFallsAsTheBodyDoes)
     anchoring.Place(fixture.Entities, partitions, 1.0, content.Runtime, content.Effects);
     const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
     EXPECT_GT(instance.Frame.Origin.Magnitude(), 0.5f) << "at the hand";
-    EXPECT_TRUE(SameFrameBytes(instance.Frame.Gravity, wall));
+    EXPECT_TRUE(SameFrameBytes(instance.Frame.GravityFrame, wall));
 }

@@ -27,7 +27,7 @@ struct PresentationSample
 {
     Transform3f Pose;
     std::uint32_t Serial = 0;
-    // Drawn from before that jump, whose side its live components are on already.
+    // The pose is from before the entity's latest relocation; its live components are already on the far side.
     bool BeforeLatestJump = false;
 };
 

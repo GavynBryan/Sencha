@@ -51,7 +51,7 @@ constexpr std::uint8_t kFire = 0;
 struct Shown
 {
     std::vector<std::pair<std::int64_t, float>> Calls;
-    std::vector<std::optional<GravityFrame>> Gravities;
+    std::vector<std::optional<GravityFrame>> GravityFrames;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
@@ -60,7 +60,7 @@ struct Shown
         (void)invocation.Arguments->TryGetInt(1, count);
         (void)invocation.Arguments->TryGetVector(0, where);
         Calls.emplace_back(count, static_cast<float>(where.Components[0]));
-        Gravities.push_back(invocation.Gravity != nullptr ? std::optional(*invocation.Gravity) : std::nullopt);
+        GravityFrames.push_back(invocation.GravityFrame != nullptr ? std::optional(*invocation.GravityFrame) : std::nullopt);
         return VerbAdmission::Accepted;
     }
 };
@@ -290,13 +290,13 @@ TEST_F(AbilityPresentation, AnImpactIsToldWhichWayTheShotFellAndTheActorsOwnCueI
     const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
     const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
     Step();
-    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .Gravity = wall });
+    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .GravityFrame = wall });
     AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
     Step();
-    ASSERT_EQ(Showings.Gravities.size(), 2u);
-    ASSERT_TRUE(Showings.Gravities[0].has_value());
-    EXPECT_TRUE(SameFrameBytes(*Showings.Gravities[0], wall));
-    EXPECT_FALSE(Showings.Gravities[1].has_value());
+    ASSERT_EQ(Showings.GravityFrames.size(), 2u);
+    ASSERT_TRUE(Showings.GravityFrames[0].has_value());
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall));
+    EXPECT_FALSE(Showings.GravityFrames[1].has_value());
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)

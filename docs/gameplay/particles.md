@@ -14,7 +14,7 @@ shows its effect without any game code. The runtime behind it is described in
 |---|---|---|
 | `effect` | data asset (`particle.effect`) | what it spawns |
 | `point` | vector3 | where, in world space |
-| `normal` | vector3, optional | which way a cone faces; up, for whoever it is given off by, when unset or zero |
+| `normal` | vector3, optional | which way a cone faces; the up of whatever emits it when unset or zero |
 | `seed` | int, default 0 | the same seed spawns the same particles; 0 picks new ones each time |
 | `scale` | float, default 1 | how large it plays, 0.01 to 1: where its particles start, how fast they leave and how large they are. Gravity, counts and lifetimes stay, and a contact effect takes the scale too |
 
@@ -166,7 +166,7 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `speed` | `[0, 0]` | metres a second it starts at |
 | `size` | `[0.1, 0.1]` | metres wide: a quad's width, a ribbon's width, the ball a mesh fits in |
 | `rotation`, `spin` | `[0, 0]` | starting turn in degrees, and degrees a second; a particle that comes to rest stops turning; not for a ribbon |
-| `gravity` | 0 | how much of the world's gravity pulls it to the floor of what gives it off, a wall for somebody standing on that wall; negative rises |
+| `gravity` | 0 | how much of the world's gravity pulls it, against the up of whatever emits it: to the wall, for somebody standing on that wall; negative rises |
 | `acceleration` | none | metres a second squared, world space, added to gravity |
 | `drag` | 0 | how quickly it slows, per second |
 | `size_over_life`, `opacity_over_life` | 1 | keys `{ "at", "value" }` over life from 0 to 1, straight lines between them |
@@ -195,7 +195,7 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `contact_effect` | none | a `particle.effect` played where a particle strikes, facing away from the surface |
 | `contact_mark` | none | a `decal.mark` left on the surface where a particle strikes, such as a scorch or a drop of blood ([decals.md](../renderer/decals.md#marks)) |
 | `contact_chance` | 1 | the share of particles whose contacts play the contact effect and leave the contact mark: the same particles do both |
-| `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along the way up of what gives it off, turning only about that), `flat` (lies across that way up, turned by its rotation) |
+| `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along the up of whatever emits it, turning only about that), `flat` (lies across that up, like a puddle on its floor, turned by its rotation) |
 | `stretch` | 0.05 | `velocity` only: seconds of travel the quad is drawn longer by |
 | `max_stretch` | 1 | `velocity` only: the most, in metres, the stretch adds to its length |
 

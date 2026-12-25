@@ -267,7 +267,7 @@ other machine moves one or applies anything.
   even when it lived for less than a snapshot interval.
 - **Cues.** The impact cue rides the instigator's `AbilityCueLog`, which already
   replicates, so whatever presents an ability's cues presents a projectile's. The entry keeps the way the shot fell where
-  it struck (`AbilityCueEntry::Gravity`), so its sparks fall that way. That is not sent: another machine shows them falling as the
+  it struck (`AbilityCueEntry::GravityFrame`), so its sparks fall that way. That is not sent: another machine shows them falling as the
   instigator does (`docs/deferred.md`, "Which way an effect falls on another machine").
 
 Never replicated: `ProjectileMotion` -- velocity, remaining life, what it has
