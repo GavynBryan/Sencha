@@ -380,18 +380,28 @@ menu or the console is presented only on that machine.
 - A sound with a point and no entity is played on every machine, and its
   definition decides how it fades with each listener's distance.
 - A player who joins later hears nothing from before, except what was still
-  waiting to be sent. A held lease
-  (`audio.loop`, `audio.music`) is not sent; a response cannot hold one.
-- What cannot be sent is presented by the host alone: a record or a list, text
-  past 256 bytes, an unregistered tag, more than 16 arguments, a verb name past 64 bytes, a verb
+  waiting to be sent.
+- What cannot be sent is presented by the host alone: text
+  past 256 bytes, a list or record of more than 64 values or more than three deep, an unregistered tag,
+  more than 16 arguments, a verb name past 64 bytes, a verb
   that fills more than one datagram, or one that names an entity no other machine can be told of and does not leave it out.
 
 | Limit | Value | Past it |
 |---|---|---|
 | Verbs logged in a frame, and verbs waiting for room (`CosmeticVerbLog::kCapacity`) | 128 each | the newest is presented by the host alone |
 | Sent to one player a frame | one datagram, about 1,100 bytes | the rest go in later frames, oldest first, for half a second |
-| A player's reliable window | half of its 32 datagrams | that player misses what is started until some are acknowledged; the other half is for zones, cvars and a game's messages |
+| A player's reliable window | half of its 32 datagrams | that player misses what is started until some are acknowledged; the other half is for what lasts, zones, cvars and a game's messages |
 | Late arrival | 1 second after it was sent | not presented |
+
+**What content holds is held on every machine.** A cosmetic lease the authority
+takes with `RelayToPeers`, such as the music, weather or light a logic graph holds,
+is told as a lasting fact (`docs/architecture/lasting-facts.md`) rather than as
+something that happened: each machine takes the same lease, and lets go when the
+authority does. One who joins in the middle hears the storm that is on. A hold on
+an entity that is not here is taken as it arrives, and taken again if it goes and
+comes back (`PresentedHolds`). One this machine cannot take for any other reason is
+tried again about once a second: `net_status` counts those until they are taken, and
+the log says when there begins to be one.
 
 `net_status` counts the losses under "cosmetics": the first three on the host,
 the last on the client. The host logs when losses start and when they have
@@ -541,6 +551,10 @@ and says whether runtime state was part of it:
 |---|---|---|---|
 | Authority (`RuntimeStateKnown`) | judged | judged | nothing stops it now |
 | Client | not judged: never replicated | judged against the client's copy | possible; the authority may refuse |
+
+`RuntimeStateKnown` is true for something nobody listens at, on a client as well: there is
+no state to be unsure of. For what a logic graph listens for, a client is told where the
+graph has got to, so it is known there too (`logic-graphs.md`, "On other machines").
 
 A client loads the level itself, so it holds the authored bindings and can
 discover candidates; it does not hold their runtime state, and judging the

@@ -117,7 +117,8 @@ origin, or at a socket, with an optional `position` offset. It takes `color`,
 the steady `intensity`, `range`, and its presentation over time: `attack` and
 `release` in seconds, and an optional single pulse, `peak_scale` times the
 steady brightness at the start and settling back with a time constant of
-`pulse_seconds`. It fades over `release` once let go, so the light outlives
+`pulse_seconds`. Acquired again, it is the same light with the new values, moved if
+its target or socket is another. It fades over `release` once let go, so the light outlives
 the phase by that much. Set `packs_first` for a light the player must not lose
 when the frame is short of forward lights
 ([lighting.md](../renderer/lighting.md#extraction-and-selection)).

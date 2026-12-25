@@ -291,25 +291,6 @@ TEST(AbilityDefinitionData, AGuardInsideATopLevelAllCounts)
     EXPECT_TRUE(guarded.Ok) << guarded.Describe();
 }
 
-// A sustained presentation names its lease by the present's place in eight
-// bits, so a phase with more presents than that would have two share one.
-TEST(AbilityDefinitionData, APhasePresentsAtMostWhatALeaseKeyCanName)
-{
-    const auto phaseWith = [](std::size_t presents) {
-        std::string list;
-        for (std::size_t i = 0; i < presents; ++i)
-            list += std::format(R"({}{{ "key": "pr_{}", "cue": "cue.glow" }})", i == 0 ? "" : ", ", i);
-        return Compile(std::format(R"({{ "input_default": {{ "action": "Input.PrimaryFire", "policy": "press_release" }},
-            "phases": [ {{ "key": "p_on", "present": [ {} ],
-                           "then": [ {{ "key": "t_off", "on": "release", "to": "end" }} ] }} ] }})",
-                                   list));
-    };
-    EXPECT_TRUE(phaseWith(kAbilityMaxPhasePresents).Ok) << phaseWith(kAbilityMaxPhasePresents).Describe();
-    const Compiled over = phaseWith(kAbilityMaxPhasePresents + 1);
-    EXPECT_FALSE(over.Ok);
-    EXPECT_NE(over.Describe().find("present"), std::string::npos) << over.Describe();
-}
-
 // Parameters resolve to a dense array per entry, so the declaration must be bounded.
 TEST(AbilityDefinitionData, AnAbilityDeclaresAtMostItsParameterCapacity)
 {

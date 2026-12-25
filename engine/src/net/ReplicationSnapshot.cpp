@@ -845,15 +845,7 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
     // Whether an entity's zone is one this peer may currently be told about:
     // granted and acked under scope control, confirmed otherwise. See
     // SnapshotWriteRequest::StreamedZones.
-    const std::span<const ZoneId> streamed = request.StreamedZones;
-    const auto withheld = [&](ZoneId zone) {
-        if (!zone.IsValid())
-            return false;
-        const bool controlled = std::binary_search(
-            streamed.begin(), streamed.end(), zone,
-            [](ZoneId a, ZoneId b) { return a.Value < b.Value; });
-        return controlled ? !peer.Zones().CanReceive(zone) : !peer.Zones().HasConfirmedUngated(zone);
-    };
+    const auto withheld = [&](ZoneId zone) { return !peer.Zones().MayBeToldOf(zone, request.StreamedZones); };
 
     // And anything it holds that it may no longer be told about. One the peer
     // was told stands in a zone it no longer holds is forgotten, not destroyed:
