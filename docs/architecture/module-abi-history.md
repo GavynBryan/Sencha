@@ -4458,3 +4458,11 @@ submission with no room for all of it draws what fits.
 `WireCircle` and the wire shapes are in `math/geometry/3d/WireShapes.h`, `SkeletonJointNames` in `anim/SkeletonJointNames.h`,
 and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
 (`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
+
+## v253
+
+**An anatomy can be read before it is sound.** `ReadAnatomy` (`anatomy/AnatomyData.h`) turns an anatomy asset's `data` into an
+`AnatomyData` whatever is wrong with it, for an editor to draw. Loading refuses what it did before. `UnitsPerMetreOf`
+(`anatomy/AnatomyBinding.h`) and `JointInMetres` (`anatomy/PosedAnatomyShapes.h`) are the size the exporter left on a bone taken
+out, which was inside the binding. `math/geometry/3d/LongestAxis.h` and `SwingTwist.h` are new. Nothing is renamed or removed, and
+no save, wire, scene or cooked format changes.

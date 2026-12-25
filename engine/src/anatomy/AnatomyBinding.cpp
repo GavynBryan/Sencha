@@ -16,23 +16,6 @@
 
 namespace
 {
-// One over the scale each joint has in the bind pose.
-std::vector<Vec3d> UnitsPerMetreOf(const SkeletonData& skeleton)
-{
-    std::vector<Mat4> bind;
-    BuildBindModelTransforms(skeleton, bind);
-    std::vector<Vec3d> units;
-    units.reserve(bind.size());
-    for (const Mat4& joint : bind)
-    {
-        Vec3d scale = Transform3f::FromMat4(joint).Scale;
-        for (int axis = 0; axis < 3; ++axis)
-            scale[axis] = scale[axis] != 0.0f ? 1.0f / scale[axis] : 1.0f;
-        units.push_back(scale);
-    }
-    return units;
-}
-
 struct Binder
 {
     const SkeletonJointNames& Joints;
@@ -90,6 +73,22 @@ struct Binder
     }
 };
 } // namespace
+
+std::vector<Vec3d> UnitsPerMetreOf(const SkeletonData& skeleton)
+{
+    std::vector<Mat4> bind;
+    BuildBindModelTransforms(skeleton, bind);
+    std::vector<Vec3d> units;
+    units.reserve(bind.size());
+    for (const Mat4& joint : bind)
+    {
+        Vec3d scale = Transform3f::FromMat4(joint).Scale;
+        for (int axis = 0; axis < 3; ++axis)
+            scale[axis] = scale[axis] != 0.0f ? 1.0f / scale[axis] : 1.0f;
+        units.push_back(scale);
+    }
+    return units;
+}
 
 const AnatomyBinding* AnatomyBindings::Resolve(DataAssetHandle anatomy, SkeletonHandle skeleton, const World& world)
 {

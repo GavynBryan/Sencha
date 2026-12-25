@@ -12,6 +12,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 
 static_assert(kAnatomyType == kAnimRigAnatomyType);
@@ -124,9 +125,16 @@ float NumberOr(const JsonValue& data, std::string_view key, float fallback)
     return static_cast<float>(data.NumberOr(key, fallback));
 }
 
+std::span<const JsonValue> ElementsOf(const JsonValue& data, std::string_view key)
+{
+    const JsonValue* value = data.Find(key);
+    return value != nullptr && value->IsArray() ? std::span<const JsonValue>(value->AsArray())
+                                                : std::span<const JsonValue>{};
+}
+
 CollisionShape ReadShape(const JsonValue& data)
 {
-    const std::string& type = data.Find("type")->AsString();
+    const std::string_view type = data.TextOr("type");
     CollisionShape shape;
     shape.Type = type == "sphere" ? CollisionShapeType::Sphere
                : type == "box"    ? CollisionShapeType::Box
@@ -143,7 +151,7 @@ AnatomyJoint ReadJoint(const JsonValue* data)
 {
     if (data == nullptr || !data->IsObject())
         return {};
-    const std::string& type = data->Find("type")->AsString();
+    const std::string_view type = data->TextOr("type");
     const Vec3d axis = Vec3Or(*data, "axis", Vec3d::Zero());
     return AnatomyJoint{
         .Kind = type == "hinge" ? AnatomyJointKind::Hinge
@@ -161,7 +169,7 @@ AnatomyPart ReadPart(const JsonValue& data)
     AnatomyPart part{ .Name = std::string(data.TextOr("name")), .Bone = std::string(data.TextOr("bone")),
                       .Joint = ReadJoint(data.Find("joint")) };
     const std::string_view region = data.TextOr("region");
-    for (const JsonValue& shape : data.Find("shapes")->AsArray())
+    for (const JsonValue& shape : ElementsOf(data, "shapes"))
         part.Shapes.push_back({ ReadShape(shape), std::string(shape.TextOr("region", region)) });
     return part;
 }
@@ -229,17 +237,6 @@ const AnatomyPart* FindPart(const std::vector<AnatomyPart>& parts, std::string_v
     return found != parts.end() ? &*found : nullptr;
 }
 
-std::string HangFrom(std::vector<AnatomyPart>& parts, AnatomyPart& part, std::string_view name)
-{
-    if (name.empty())
-        return {};
-    const AnatomyPart* held = FindPart(parts, name);
-    if (held == nullptr)
-        return std::format(".hangs_from '{}' hangs from '{}', which is not a part.", part.Name, name);
-    part.HangsFrom = static_cast<std::int16_t>(held - parts.data());
-    return {};
-}
-
 bool HangsFromItself(const std::vector<AnatomyPart>& parts, const AnatomyPart& part)
 {
     const AnatomyPart* at = &part;
@@ -274,16 +271,16 @@ std::string FaultOfHanging(const std::vector<AnatomyPart>& parts)
     return {};
 }
 
-std::string ReadParts(const JsonValue::Array& written, std::vector<AnatomyPart>& parts)
+std::string FaultOfParts(const std::vector<AnatomyPart>& parts, std::span<const JsonValue> written)
 {
-    if (written.empty())
+    if (parts.empty())
         return "$.data.parts An anatomy has at least one part.";
     std::size_t shapes = 0;
-    for (std::size_t p = 0; p < written.size(); ++p)
+    for (std::size_t p = 0; p < parts.size(); ++p)
     {
-        AnatomyPart part = ReadPart(written[p]);
+        const AnatomyPart& part = parts[p];
         std::string fault = FaultOfPart(part);
-        if (fault.empty() && FindPart(parts, part.Name) != nullptr)
+        if (fault.empty() && FindPart(parts, part.Name) != &part)
             fault = std::format(".name Two parts are named '{}'.", part.Name);
         shapes += part.Shapes.size();
         if (fault.empty() && shapes > kMostBodyParts)
@@ -291,29 +288,42 @@ std::string ReadParts(const JsonValue::Array& written, std::vector<AnatomyPart>&
                                 kMostBodyParts);
         if (!fault.empty())
             return std::format("$.data.parts[{}]{}", p, fault);
-        parts.push_back(std::move(part));
     }
-    for (std::size_t p = 0; p < written.size(); ++p)
-        if (std::string fault = HangFrom(parts, parts[p], written[p].TextOr("hangs_from")); !fault.empty())
-            return std::format("$.data.parts[{}]{}", p, fault);
+    for (std::size_t p = 0; p < parts.size(); ++p)
+        if (const std::string_view named = written[p].TextOr("hangs_from");
+            !named.empty() && FindPart(parts, named) == nullptr)
+            return std::format("$.data.parts[{}].hangs_from '{}' hangs from '{}', which is not a part.", p, parts[p].Name,
+                               named);
     return FaultOfHanging(parts);
 }
 
 DataAssetCompileResult Compile(const JsonValue& data)
 {
-    auto anatomy = std::make_shared<AnatomyData>();
-    anatomy->SkeletonPath = data.Find("skeleton")->AsString();
-    anatomy->Mass = NumberOr(data, "mass", anatomy->Mass);
+    auto anatomy = std::make_shared<AnatomyData>(ReadAnatomy(data));
     if (anatomy->SkeletonPath.empty())
         return { {}, {}, "$.data.skeleton The parts name bones, so the anatomy names the skeleton they belong to." };
     if (!(anatomy->Mass > 0.0f))
         return { {}, {}, "$.data.mass The character's weight is above zero." };
-    if (std::string fault = ReadParts(data.Find("parts")->AsArray(), anatomy->Parts); !fault.empty())
+    if (std::string fault = FaultOfParts(anatomy->Parts, ElementsOf(data, "parts")); !fault.empty())
         return { {}, {}, std::move(fault) };
     std::vector<AssetRef> dependencies{ { AssetType::Skeleton, anatomy->SkeletonPath } };
     return { std::move(anatomy), std::move(dependencies), {} };
 }
 } // namespace
+
+AnatomyData ReadAnatomy(const JsonValue& data)
+{
+    AnatomyData anatomy;
+    anatomy.SkeletonPath = data.TextOr("skeleton");
+    anatomy.Mass = NumberOr(data, "mass", anatomy.Mass);
+    const std::span<const JsonValue> written = ElementsOf(data, "parts");
+    for (const JsonValue& part : written)
+        anatomy.Parts.push_back(ReadPart(part));
+    for (std::size_t p = 0; p < written.size(); ++p)
+        if (const AnatomyPart* held = FindPart(anatomy.Parts, written[p].TextOr("hangs_from")))
+            anatomy.Parts[p].HangsFrom = static_cast<std::int16_t>(held - anatomy.Parts.data());
+    return anatomy;
+}
 
 void RegisterAnatomyData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas)
 {

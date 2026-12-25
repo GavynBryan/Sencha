@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/data/DataAssetTypeRegistry.h>
+#include <core/json/JsonValue.h>
 #include <core/metadata/DataSchema.h>
 #include <math/Vec.h>
 #include <physics/BodyParts.h>
@@ -55,6 +56,10 @@ struct AnatomyData
     float Mass = 80.0f; // kilograms, of the whole character
     std::vector<AnatomyPart> Parts;
 };
+
+// The body as an asset's `data` writes it, sound or not: what nobody wrote is at its default, and a part that hangs from
+// a name no part has hangs from nothing.
+[[nodiscard]] AnatomyData ReadAnatomy(const JsonValue& data);
 
 void RegisterAnatomyData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);
 void UnregisterAnatomyData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);
