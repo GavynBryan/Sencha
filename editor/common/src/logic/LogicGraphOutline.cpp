@@ -3,12 +3,12 @@
 #include "data/DataDocumentStore.h"
 #include "data/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
+#include "logic/LogicVariableRows.h"
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <authored/AuthoredDataRead.h>
 #include <logic/graph/LogicGraphCompiler.h>
 #include <logic/graph/LogicGraphDesc.h>
-#include <logic/graph/LogicVariableType.h>
 #include <logic/steps/LogicStepReader.h>
 
 #include <utility>
@@ -39,14 +39,10 @@ std::vector<Record> RecordsRead(const JsonValue& data, std::string_view member)
 std::vector<AuthoredName> VariablesRead(const JsonValue& data)
 {
     std::vector<AuthoredName> names;
-    std::vector<AssetRef> assets;
-    std::vector<std::string> problems;
     for (const JsonValue& variable : ListIn(data, "variables"))
-    {
-        AuthoredName name{ .Kind = AuthoredNameKind::Variable, .Name = ReadMemberString(variable, "key"), .Field = {} };
-        if (variable.IsObject() && ReadLogicVariableType(variable, {}, name.Field, { assets, problems }))
-            names.push_back(std::move(name));
-    }
+        if (std::optional<DataFieldSchema> field = LogicVariableFieldOf(variable))
+            names.push_back({ .Kind = AuthoredNameKind::Variable, .Name = ReadMemberString(variable, "key"),
+                              .Field = std::move(*field) });
     return names;
 }
 

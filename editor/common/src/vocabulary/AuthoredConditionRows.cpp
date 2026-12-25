@@ -77,25 +77,6 @@ std::vector<std::string_view> ConditionQueries(const AuthoringNames& names)
     return asked;
 }
 
-JsonValue NamesIn(std::string_view text)
-{
-    JsonValue::Array names;
-    std::size_t start = 0;
-    while (start <= text.size())
-    {
-        const std::size_t comma = std::min(text.find(',', start), text.size());
-        std::string_view name = text.substr(start, comma - start);
-        while (!name.empty() && name.front() == ' ')
-            name.remove_prefix(1);
-        while (!name.empty() && name.back() == ' ')
-            name.remove_suffix(1);
-        if (!name.empty())
-            names.emplace_back(std::string(name));
-        start = comma + 1;
-    }
-    return JsonValue(std::move(names));
-}
-
 void AppendTagRows(const ConditionView& view, PropertyNode& row)
 {
     const JsonValue* tags = FindMember(view.Condition, "tags");
@@ -111,7 +92,7 @@ bool SetTags(JsonValue& condition, std::string_view clause, std::string_view val
         return false;
     if (FindMember(condition, "tags") == nullptr)
         SetMember(condition, "tags", JsonValue(JsonValue::Object{}));
-    SetMember(*FindMember(condition, "tags"), clause, NamesIn(value));
+    SetMember(*FindMember(condition, "tags"), clause, JsonNamesFromText(value));
     return true;
 }
 
@@ -161,7 +142,7 @@ bool SetSubjectForm(JsonValue& condition, const AuthoringNames& names, std::stri
 {
     if (Form.Has && part == "has")
     {
-        SetMember(condition, "has", NamesIn(value));
+        SetMember(condition, "has", JsonNamesFromText(value));
         return true;
     }
     if (const std::optional<std::string_view> clause = WithoutPrefix(part, "tags."))

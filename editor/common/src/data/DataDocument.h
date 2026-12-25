@@ -109,6 +109,8 @@ public:
                   const DataSchemaRegistry& schemas);
     void SetSourceRoots(DataRootProvider roots) { Roots = std::move(roots); }
     [[nodiscard]] const JsonValue& ComposedData() const { return Composed; }
+    // What it says with everything it inherits, which is its own data where it inherits nothing; null without any.
+    [[nodiscard]] const JsonValue* WholeData() const { return Composes() && Composed.IsObject() ? &Composed : Data(); }
     [[nodiscard]] bool Composes() const { return Composition.has_value(); }
     [[nodiscard]] const JsonValue& InheritedData() const { return Inherited; }
     [[nodiscard]] const std::vector<std::string>& CompositionSources() const { return Sources; }

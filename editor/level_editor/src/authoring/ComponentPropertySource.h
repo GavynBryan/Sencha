@@ -1,6 +1,6 @@
 #pragma once
 
-#include "authoring/AssetFieldCandidates.h"
+#include "properties/AssetCandidates.h"
 #include "properties/PropertySource.h"
 
 #include <ecs/ComponentId.h>
@@ -83,7 +83,7 @@ public:
     // What an asset property may be set to: stable, sorted, narrowed to the
     // data subtype the field accepts. Scans the project, so ask when a picker
     // opens rather than every frame.
-    [[nodiscard]] std::vector<AssetFieldCandidate> AssetChoices(std::string_view key) const;
+    [[nodiscard]] std::vector<AssetCandidate> AssetChoices(std::string_view key) const;
     // The same, as the paths an edit takes.
     [[nodiscard]] std::vector<std::string> Candidates(std::string_view key) const override;
     // What an adapter's entity-reference property may name, by its filter.

@@ -1088,20 +1088,20 @@ PropertyEditResult ComponentPropertySource::CommitAsset(const Field& field, std:
     return Run(std::move(commands));
 }
 
-std::vector<AssetFieldCandidate> ComponentPropertySource::AssetChoices(std::string_view key) const
+std::vector<AssetCandidate> ComponentPropertySource::AssetChoices(std::string_view key) const
 {
     const std::optional<Field> field = Resolve(key);
     EditorDocument& document = WorldDoc.FocusDocument();
     const AssetRegistry* catalog = document.GetAssetCatalog();
     if (!field.has_value() || document.GetAssetSystem() == nullptr || catalog == nullptr)
         return {};
-    return FindAssetFieldCandidates(*catalog, *field->Leaf);
+    return FindAssetCandidates(*catalog, field->Leaf->Asset, field->Leaf->DataSubtype);
 }
 
 std::vector<std::string> ComponentPropertySource::Candidates(std::string_view key) const
 {
     std::vector<std::string> paths;
-    for (AssetFieldCandidate& candidate : AssetChoices(key))
+    for (AssetCandidate& candidate : AssetChoices(key))
         paths.push_back(std::move(candidate.Path));
     return paths;
 }

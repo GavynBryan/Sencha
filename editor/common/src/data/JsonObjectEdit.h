@@ -3,6 +3,7 @@
 #include <core/json/JsonValue.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,6 +38,26 @@
         if (name.IsString())
             text += (text.empty() ? "" : ", ") + name.AsString();
     return text;
+}
+
+// Names separated by commas as a list, the reverse of ReadMemberNames.
+[[nodiscard]] inline JsonValue JsonNamesFromText(std::string_view text)
+{
+    JsonValue::Array names;
+    std::size_t start = 0;
+    while (start <= text.size())
+    {
+        const std::size_t comma = std::min(text.find(',', start), text.size());
+        std::string_view name = text.substr(start, comma - start);
+        while (!name.empty() && name.front() == ' ')
+            name.remove_prefix(1);
+        while (!name.empty() && name.back() == ' ')
+            name.remove_suffix(1);
+        if (!name.empty())
+            names.emplace_back(std::string(name));
+        start = comma + 1;
+    }
+    return JsonValue(std::move(names));
 }
 
 inline void SetMember(JsonValue& object, std::string_view key, JsonValue value)

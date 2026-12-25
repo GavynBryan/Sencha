@@ -229,10 +229,12 @@ PropertyNode AuthoredConstantRow(const std::string& key, std::string label, cons
         return OpenChoiceProperty(key, std::move(label), std::move(choices), text);
     }
     PropertyNode constant = TextProperty(key, std::move(label), text);
-    if (shown.Kind == DataFieldKind::DataAssetRef)
+    if (shown.Kind == DataFieldKind::DataAssetRef || shown.Kind == DataFieldKind::AssetRef)
     {
         constant.Descriptor.Kind = PropertyKind::Asset;
-        constant.Descriptor.Asset = AssetType::Data;
+        constant.Descriptor.Asset =
+            shown.Kind == DataFieldKind::DataAssetRef ? AssetType::Data : shown.Reference.AssetTypeFilter;
+        constant.Descriptor.DataSubtype = shown.Reference.DataSubtype;
     }
     return constant;
 }

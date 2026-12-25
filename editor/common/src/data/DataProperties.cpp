@@ -12,6 +12,8 @@
 
 #include <core/assets/AssetRefCodec.h>
 #include <core/composition/Composition.h>
+#include <core/composition/CompositionPatch.h>
+#include <core/composition/JsonComposition.h>
 #include <core/metadata/DataSchema.h>
 
 #include <algorithm>
@@ -512,7 +514,7 @@ std::vector<PropertyNode> DataProperties::Nodes() const
     if (schema == nullptr || local == nullptr)
         return {};
     const std::optional<Inheritance> inheritance = InheritanceOf(*document, *schema);
-    const JsonValue& data = inheritance ? document->ComposedData() : *local;
+    const JsonValue& data = *document->WholeData();
     std::vector<PropertyNode> nodes;
     const Layout layout(document->ValidationErrors(), inheritance ? &*inheritance : nullptr);
     if (const std::string scope = Scope ? Scope() : std::string{}; !scope.empty())
@@ -577,11 +579,13 @@ PropertyEditResult DataProperties::Change(std::string_view key,
     }, edit);
 }
 
-PropertyEditResult DataProperties::Replace(JsonValue data, DataEdit edit)
+PropertyEditResult DataProperties::Replace(JsonValue whole, DataEdit edit)
 {
-    return Change(kDataPathRoot, [&](JsonValue& held, const DataFieldSchema&) {
-        held = std::move(data);
-        return true;
+    return Rewrite([&](JsonValue& data, const DataDocument& document, const DataFieldSchema& root) {
+        data = ComposedOf(document) == nullptr
+            ? std::move(whole)
+            : PatchFrom(document.InheritedData(), whole, &root, &data).value_or(JsonValue(JsonValue::Object{}));
+        return PropertyEditResult::Applied;
     }, edit);
 }
 
@@ -606,7 +610,7 @@ PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string
         if (const IDataSubtypeAuthoring* authoring = AuthoringOf(*document))
             if (const DataSchema* schema = Documents.Store().SchemaOf(*document); schema && document->Data())
             {
-                JsonValue data = *document->Data();
+                JsonValue data = *document->WholeData();
                 const DataSubtypeEdit written = authoring->Write(key, value, data, *schema);
                 if (written == DataSubtypeEdit::Applied)
                     return Replace(std::move(data), DataEdit::Preview);
@@ -668,7 +672,7 @@ std::vector<std::string> DataProperties::Candidates(std::string_view key) const
 {
     const DataDocument* document = Shown ? Shown() : nullptr;
     const DataSchema* schema = document != nullptr ? Documents.Store().SchemaOf(*document) : nullptr;
-    const JsonValue* data = document != nullptr ? document->Data() : nullptr;
+    const JsonValue* data = document != nullptr ? document->WholeData() : nullptr;
     if (schema == nullptr || data == nullptr)
         return {};
     if (const IDataSubtypeAuthoring* authoring = AuthoringOf(*document))
@@ -687,7 +691,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         {
             if (const DataSubtypeEdit taken = authoring->Act(key, verb, *document); taken != DataSubtypeEdit::NotMine)
                 return PropertyEditResultOf(taken);
-            JsonValue changed = document->Data() != nullptr ? *document->Data() : JsonValue();
+            JsonValue changed = document->Data() != nullptr ? *document->WholeData() : JsonValue();
             const DataSubtypeEdit performed = authoring->Perform(key, verb, choice, changed);
             if (performed == DataSubtypeEdit::Applied)
                 return Replace(std::move(changed), DataEdit::Step);
@@ -700,7 +704,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         return PropertyEditResult::Gone;
     if (verb == "open")
     {
-        const JsonValue& data = ComposedOf(*document) != nullptr ? document->ComposedData() : *document->Data();
+        const JsonValue& data = *document->WholeData();
         const JsonValue* held = FindDataValue(data, schema->Root, key);
         const std::optional<AssetRef> ref = held != nullptr ? AssetRefFromJson(*held) : std::nullopt;
         if (!ref || ref->Path.empty())
