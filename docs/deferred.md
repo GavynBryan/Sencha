@@ -1059,6 +1059,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
+## Drawing a solid patch on a fluid
+
+- **What:** a patch `fluid.solidify` makes can be stood on and is not drawn, and waves run on under it.
+- **Where:** `FluidSolidTriangles` (`engine/src/physics/FluidSolidShape.cpp`) works out the slab, for collision alone.
+- **Consumer:** the next change to solid patches: a mesh of the same slab in the prefab's material, with the
+  fluid's waves and swell kept under it.
+- **Trigger:** the first game that calls `fluid.solidify` in a level a player sees.
+
 ## Waves that meet what stands in a fluid
 
 - **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.

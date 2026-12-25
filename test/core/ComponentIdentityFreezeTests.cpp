@@ -123,6 +123,8 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.motion_request",                0xEEE111979D546B91ull },
     { "sencha.mode_transition_request",       0x182610060AE27BEAull },
     { "sencha.cling_session",                 0x78AA21E9EB51419Dull },
+    { "sencha.fluid_solid",                   0x384872FD8F901103ull },
+    { "sencha.fluid_solid_tile",              0x078B4CD44520C460ull },
     { "sencha.flight_session",                0xACD1FA3B9ACE52F8ull },
     { "sencha.look_orientation",              0x457DFC612E50E277ull },
     { "sencha.local_look_control",            0xE888F26C210DFF94ull },
@@ -188,6 +190,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
+    { "fluid_solid",         0x384872FD8F901103ull, MakeFourCC('F','S','L','D'), 0x577C1EFD4A556A6Cull },
+    { "fluid_solid_tile",    0x078B4CD44520C460ull, MakeFourCC('F','S','T','L'), 0xA4CA1F9ED57C71C8ull },
     { "persistent_id",       0xBB21CC0122FC1DD8ull, MakeFourCC('P','S','I','D'), 0x90C7B65C7C437615ull },
     { "scene_instance",      0x17084CA474E1957Full, MakeFourCC('S','N','I','N'), 0x7CBC4D3D4F625039ull },
 };
@@ -222,8 +226,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move added
-// RelocationTurns' bits, by which an owner's view knows which links to come upright from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x4F2DC4A518DC8FA6ULL;
+// FluidSolidTile, the solid parts of a fluid's surface.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x68E817E41ECA9220ULL;
 
 struct EngineVocabulary
 {
