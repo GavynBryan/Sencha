@@ -7,6 +7,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -160,7 +161,7 @@ void AssetPreloader::RequestLoad(const AssetRecord& record, LoadWaiter waiter)
     {
         if (waiter.IsDependency())
         {
-            OnDependencyFinished(waiter.ParentPath, std::move(resident), /*failed*/ false);
+            OnDependencyFinished(waiter.ParentPath, record.Path, std::move(resident), /*failed*/ false);
         }
         else if (waiter.Preload)
         {
@@ -205,7 +206,7 @@ void AssetPreloader::OnAssetStaged(AssetType type,
     std::vector<std::string> edges;
     std::unordered_set<std::string> unique;
 
-    for (const AssetRef& declared : staging.Dependencies)
+    for (const AssetRef& declared : std::vector(staging.Dependencies))
     {
         if (declared.Path.empty() && !declared.Id.IsValid())
             continue;
@@ -219,13 +220,12 @@ void AssetPreloader::OnAssetStaged(AssetType type,
         if (record == nullptr || record->Type != current.Type)
         {
             const std::string reason = WhyUnusable(path, declared, current.Type, record);
-            if (AssetLease standIn = Assets.FailLoad(declared.Path, current.Type, reason); standIn.IsValid())
+            if (!TakeStandInOrGoWithout(staging, declared, reason, residentDependencies))
             {
-                residentDependencies.push_back(std::move(standIn));
-                continue;
+                FailLoad(type, path, reason);
+                return;
             }
-            FailLoad(type, path, reason);
-            return;
+            continue;
         }
         // Gone without, as Begin goes without a manifest's.
         if (!Assets.HasStore(record->Type))
@@ -269,7 +269,26 @@ void AssetPreloader::OnAssetStaged(AssetType type,
         RequestLoad(dependency, LoadWaiter{ .ParentPath = path });
 }
 
+bool AssetPreloader::GoWithout(AssetStaging& staging, const std::string& path) const
+{
+    const auto declared = std::ranges::find_if(
+        staging.Dependencies, [&](const AssetRef& reference) { return Registry.Current(reference).Path == path; });
+    return declared != staging.Dependencies.end() && staging.GoWithout(*declared, path);
+}
+
+bool AssetPreloader::TakeStandInOrGoWithout(AssetStaging& staging, const AssetRef& declared, const std::string& reason,
+                                            std::vector<AssetLease>& standIns)
+{
+    const AssetRef current = Registry.Current(declared);
+    AssetLease standIn = Assets.FailLoad(declared.Path, current.Type, reason);
+    if (!standIn.IsValid())
+        return staging.GoWithout(declared, current.Path);
+    standIns.push_back(std::move(standIn));
+    return true;
+}
+
 void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
+                                          const std::string& path,
                                           AssetLease dependency,
                                           bool failed)
 {
@@ -279,7 +298,7 @@ void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
 
     PendingCommit& pending = it->second;
     if (failed || !dependency.IsValid())
-        pending.DependencyFailed = true;
+        pending.DependencyFailed = !GoWithout(pending.Staging, path) || pending.DependencyFailed;
     else
         pending.DependencyLeases.push_back(std::move(dependency));
 
@@ -372,7 +391,7 @@ void AssetPreloader::Deliver(const LoadWaiter& waiter,
 
     if (waiter.IsDependency())
     {
-        OnDependencyFinished(waiter.ParentPath, std::move(lease), deliveryFailed);
+        OnDependencyFinished(waiter.ParentPath, path, std::move(lease), deliveryFailed);
         return;
     }
 

@@ -157,8 +157,14 @@ private:
     void SubmitStagedLoad(const AssetRecord& record);
     void OnAssetStaged(AssetType type, const std::string& path, AssetStaging&& staging);
     void OnDependencyFinished(const std::string& parentPath,
+                              const std::string& path,
                               AssetLease dependency,
                               bool failed);
+    // False when the staging cannot do without the dependency at `path`.
+    [[nodiscard]] bool GoWithout(AssetStaging& staging, const std::string& path) const;
+    // Of a dependency the registry does not have. False when the load that needs it fails.
+    [[nodiscard]] bool TakeStandInOrGoWithout(AssetStaging& staging, const AssetRef& declared, const std::string& reason,
+                                              std::vector<AssetLease>& standIns);
     void CommitReady(const std::string& path);
     void CompleteLoad(AssetType type, const std::string& path, bool failed);
     // Completes a load that failed with what the front door resolves it to,

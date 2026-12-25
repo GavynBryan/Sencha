@@ -295,7 +295,7 @@
 20	engine/src/anim/AnimRequests.cpp	IssueAnimRequest
 24	engine/src/anim/AnimRigBinding.cpp	AnimRigBinder::BindDerivation
 18	engine/src/anim/AnimRigBinding.cpp	AnimRigBindings::IsCurrent
-54	engine/src/anim/AnimRigData.cpp	Compile
+52	engine/src/anim/AnimRigData.cpp	Compile
 20	engine/src/anim/AnimRigRisk.cpp	MeasureAnimRigRisk
 28	engine/src/anim/AnimRigTimingIdentity.cpp	AnimRigTimingIdentity
 25	engine/src/anim/AnimRootMotionSource.cpp	PlaybackFromRequests

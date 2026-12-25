@@ -155,7 +155,7 @@ one is out of date.
 | Class | Role |
 |-------|------|
 | `IAssetStager` | Abstract base with one method, `LoadStaged()`. |
-| `AssetStaging` | The payload that flows between the two halves: an `AssetRecord`, a type-erased `std::any Payload`, the assets its commit depends on (`Dependencies`), the assets it was itself read from (`Sources`), and an error string. |
+| `AssetStaging` | The payload that flows between the two halves: an `AssetRecord`, a type-erased `std::any Payload`, the assets its commit depends on (`Dependencies`) and which of those it can go without (`OptionalDependencies`), the assets it was itself read from (`Sources`), and an error string. |
 
 ### The two halves
 

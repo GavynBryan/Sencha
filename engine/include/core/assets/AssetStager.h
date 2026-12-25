@@ -54,8 +54,12 @@ struct AssetStaging
     // hazard this exists to remove.
     std::vector<AssetRef> Dependencies;
 
+    // Of Dependencies, those this commits without when they do not load.
+    std::vector<AssetRef> OptionalDependencies;
+
     // Other assets this payload was read from, by path, also when staging failed
-    // on one of them: what it `extends` and `includes`, through the whole chain.
+    // on one of them: what it `extends` and `includes`, through the whole chain,
+    // and an optional dependency it went without. A change to one loads this again.
     std::vector<std::string> Sources;
 
     // The catalog the stage found the record and Sources in. Null for a load that
@@ -67,6 +71,10 @@ struct AssetStaging
     std::string Error;
 
     [[nodiscard]] bool IsValid() const { return Error.empty() && Payload.has_value(); }
+
+    // After the dependency declared as that, now at `path`, did not load. False, and nothing changed, unless it is
+    // optional.
+    [[nodiscard]] bool GoWithout(AssetRef declared, std::string path);
 };
 
 class IAssetStager

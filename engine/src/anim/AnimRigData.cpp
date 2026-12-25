@@ -144,23 +144,27 @@ namespace
         return schema;
     }
 
+    // Empty where the rig names none.
+    std::string ReadReference(const JsonValue& data, std::string_view key, AssetType type, DataAssetCompileResult& result)
+    {
+        std::string path(data.TextOr(key));
+        if (!path.empty())
+            result.Dependencies.push_back(AssetRef{ type, path });
+        return path;
+    }
+
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         DataAssetCompileResult result;
         auto rig = std::make_shared<AnimRigData>();
 
-        const auto optionalPath = [&](std::string_view key, AssetType type, std::string& out) {
-            if (const JsonValue* value = data.Find(key);
-                value != nullptr && value->IsString() && !value->AsString().empty())
-            {
-                out = value->AsString();
-                result.Dependencies.push_back(AssetRef{ type, out });
-            }
-        };
-        optionalPath("skeleton", AssetType::Skeleton, rig->SkeletonPath);
-        optionalPath("anatomy", AssetType::Data, rig->AnatomyPath);
-        optionalPath("facts", AssetType::Data, rig->FactSchemaPath);
-        optionalPath("requests", AssetType::Data, rig->RequestSchemaPath);
+        rig->SkeletonPath = ReadReference(data, "skeleton", AssetType::Skeleton, result);
+        rig->AnatomyPath = ReadReference(data, "anatomy", AssetType::Data, result);
+        // A character with a fault in what shots strike still moves.
+        if (!rig->AnatomyPath.empty())
+            result.OptionalDependencies.push_back(result.Dependencies.back());
+        rig->FactSchemaPath = ReadReference(data, "facts", AssetType::Data, result);
+        rig->RequestSchemaPath = ReadReference(data, "requests", AssetType::Data, result);
 
         if (const JsonValue* capacity = data.Find("fact_capacity"))
             rig->FactCapacity = capacity->AsString() == "large" ? AnimFactCapacity::Large
