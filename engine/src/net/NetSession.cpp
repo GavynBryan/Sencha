@@ -233,6 +233,12 @@ std::vector<PeerId> NetSession::ConnectedPeers() const
     return out;
 }
 
+bool NetSession::HasReliableRoomForContent(PeerId id) const
+{
+    const NetPeer* peer = FindPeer(id);
+    return peer != nullptr && peer->Channels.ReliableWindowUsed() < kNetContentReliableShare;
+}
+
 void NetSession::SendRaw(const NetAddress& to, std::span<const std::byte> bytes)
 {
     if (!bytes.empty())

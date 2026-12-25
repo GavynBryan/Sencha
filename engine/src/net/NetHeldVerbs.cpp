@@ -1,0 +1,65 @@
+#include <net/NetHeldVerbs.h>
+
+#include <authored/HeldLeases.h>
+#include <authored/VerbDispatcher.h>
+#include <ecs/World.h>
+#include <net/NetCosmeticVerb.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+
+void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs, const NetWireNames& names,
+                      const NetZoneOfEntity& zoneOf, NetFactPublisher& facts)
+{
+    std::array<std::byte, kNetMaxFactBytes> scratch;
+    for (const HeldLease& hold : held)
+    {
+        if (hold.ToRelay == nullptr)
+            continue;
+        const NetFactKey key{ .Kind = NetFactKind::HeldVerb, .Id = hold.Order };
+        const ZoneId zone = zoneOf(hold.Owner.Entity);
+        if (facts.Keep(key, zone, hold.Taken))
+            continue;
+        NetWriter writer(scratch);
+        const VerbDefinition* definition = verbs.Get(hold.Lease);
+        const NetEncodeResult wrote = definition != nullptr
+            ? NetEncodeCosmeticVerb(*definition, *hold.ToRelay, names, writer)
+            : NetEncodeResult::Unsendable;
+        facts.Put(key, zone, hold.Taken, wrote, writer.Written());
+    }
+}
+
+void NetHeldVerbPresenter::TakeAsTold(const NetFactStore::Fact& fact, VerbDispatcher& verbs, const NetWireNames& names,
+                                      const PresentedHoldName& name, std::uint64_t tick)
+{
+    NetCosmeticVerb verb;
+    CompiledVerbBinding binding;
+    if (NetDecodeCosmeticVerb(fact.Bytes, names, verb) == NetDecodeResult::Ok
+        && NetBindCosmeticVerb(verb, VerbKind::Lease, verbs.Registry(), binding) == VerbAdmission::Accepted)
+        Holds.Take(name, binding, {}, { .Producer = name.Of, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
+}
+
+void NetHeldVerbPresenter::Present(World& world, VerbDispatcher& verbs, const NetWireNames& names,
+                                   const NetFactStore& facts, std::uint64_t tick)
+{
+    const std::span<const NetFactStore::Fact> told = facts.Of(NetFactKind::HeldVerb);
+    if (told.empty() && Holds.Count() == 0)
+        return;
+    if (!world.IsAlive(Holder))
+        Holder = world.CreateEntity();
+    Holds.BeginPass();
+    std::uint64_t newest = LastTold;
+    for (const NetFactStore::Fact& fact : told)
+    {
+        const PresentedHoldName name{ .Of = Holder, .What = fact.Key.Id };
+        // Told again, it was taken again with other arguments.
+        if (fact.Version > LastTold || !Holds.Keep(verbs, world, name))
+            TakeAsTold(fact, verbs, names, name, tick);
+        newest = std::max(newest, fact.Version);
+    }
+    LastTold = newest;
+    Holds.EndPass(verbs, { .Producer = Holder, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
+    if (Holds.Count() == 0)
+        world.DestroyEntity(Holder);
+}

@@ -185,6 +185,8 @@ public:
 
     [[nodiscard]] std::vector<PeerId> ConnectedPeers() const;
     [[nodiscard]] const NetPeer* FindPeer(PeerId id) const;
+    // Whether what content does may be queued reliably to a peer (kNetContentReliableShare).
+    [[nodiscard]] bool HasReliableRoomForContent(PeerId id) const;
     [[nodiscard]] std::size_t PeerCount() const { return Peers.size(); }
 
     void SetMaxPeers(std::size_t count) { MaxPeers = count; }

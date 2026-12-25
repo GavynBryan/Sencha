@@ -16,12 +16,6 @@ bool HasWaitedTooLong(std::uint64_t since, NetSimulationTick now)
 {
     return now.Index > since + TicksToCover(kNetCosmeticWaitSeconds, now.SecondsPerTick);
 }
-
-bool HasRoom(const NetSession& session, PeerId peer)
-{
-    const NetPeer* found = session.FindPeer(peer);
-    return found != nullptr && found->Channels.ReliableWindowUsed() < kNetCosmeticReliableShare;
-}
 } // namespace
 
 void NetCosmeticRelay::DropExpired(NetSimulationTick now)
@@ -34,7 +28,7 @@ void NetCosmeticRelay::DropExpired(NetSimulationTick now)
     SentSums.Expired += std::erase_if(Pending.Records(), expired) + std::erase_if(Encoded, expired);
 }
 
-void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetVerbNames& names)
+void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetWireNames& names)
 {
     std::array<std::byte, kLargestVerbBytes> scratch;
     std::erase_if(Pending.Records(), [&](const CosmeticVerbRecord& record) {
@@ -45,12 +39,12 @@ void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetVerbNames& nam
         }
         const VerbDefinition* definition = verbs.Get(record.Verb);
         NetWriter writer(scratch);
-        const NetVerbEncode result = definition != nullptr
+        const NetEncodeResult result = definition != nullptr
             ? NetEncodeCosmeticVerb(*definition, record.Arguments, names, writer)
-            : NetVerbEncode::Unsendable;
-        if (result == NetVerbEncode::Unnamed)
+            : NetEncodeResult::Unsendable;
+        if (result == NetEncodeResult::Unnamed)
             return false;
-        if (result == NetVerbEncode::Unsendable)
+        if (result == NetEncodeResult::Unsendable)
             ++SentSums.Unsendable;
         else
             Encoded.push_back({ record.Tick, { writer.Written().begin(), writer.Written().end() } });
@@ -69,7 +63,7 @@ std::uint32_t NetCosmeticRelay::Pack(NetWriter& batch)
 }
 
 NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, const VerbRegistry& verbs,
-                                                         const NetVerbNames& names, NetSimulationTick now)
+                                                         const NetWireNames& names, NetSimulationTick now)
 {
     PublishStats stats;
     const std::uint64_t overLimit = Pending.TakeRefused();
@@ -97,7 +91,7 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
     SentSums.Verbs += packed;
     for (const PeerId peer : peers)
     {
-        if (!HasRoom(session, peer) || !session.Send(peer, NetChannelKind::ReliableOrdered, batch.Written()))
+        if (!session.HasReliableRoomForContent(peer) || !session.Send(peer, NetChannelKind::ReliableOrdered, batch.Written()))
         {
             SentSums.MissedByPeers += packed;
             continue;
@@ -108,7 +102,7 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
     return stats;
 }
 
-bool NetCosmeticRelay::Receive(std::span<const std::byte> payload, VerbDispatcher& verbs, const NetVerbNames& names,
+bool NetCosmeticRelay::Receive(std::span<const std::byte> payload, VerbDispatcher& verbs, const NetWireNames& names,
                                NetSimulationTick now)
 {
     NetCosmeticVerbBatch batch;
@@ -118,15 +112,15 @@ bool NetCosmeticRelay::Receive(std::span<const std::byte> payload, VerbDispatche
     for (const std::vector<std::byte>& bytes : batch.Verbs)
     {
         NetCosmeticVerb verb;
-        const NetVerbDecode decoded = NetDecodeCosmeticVerb(bytes, names, verb);
-        if (decoded == NetVerbDecode::Malformed)
+        const NetDecodeResult decoded = NetDecodeCosmeticVerb(bytes, names, verb);
+        if (decoded == NetDecodeResult::Malformed)
             return false;
         if (late)
         {
             ++ReceivedSums.Late;
             continue;
         }
-        const VerbAdmission answer = decoded == NetVerbDecode::Unknown ? VerbAdmission::UnresolvedReference
+        const VerbAdmission answer = decoded == NetDecodeResult::Unknown ? VerbAdmission::UnresolvedReference
                                                                        : NetRunCosmeticVerb(verb, verbs);
         if (answer == VerbAdmission::Accepted)
             ++ReceivedSums.Run;

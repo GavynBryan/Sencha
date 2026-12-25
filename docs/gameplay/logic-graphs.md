@@ -127,8 +127,8 @@ settings this placement gives. Its slots are filled from the entity's
 change. A needed slot that is not given, or one given more than it takes, is
 logged, and the graph runs all the same.
 
-- **On the authority only.** Another machine runs none, and lets go of what it
-  held if it stops being the authority.
+- **On the authority only.** Another machine runs none and only follows them ("On
+  other machines"). It lets go of what it held if it stops being the authority.
 - **Once each fixed tick**, after the responses and before anything moves, so what
   a graph starts acts in the tick it is started.
 - **In order of persistent identity**, then those with none in entity order. Two
@@ -229,6 +229,32 @@ its zone is awake. Until then a new save writes what was loaded.
 
 What a graph did before it was brought back is not in its history, which starts
 with *goes on from where it was*.
+
+## On other machines
+
+What a graph changes reaches the other machines as any other change does: a
+replicated entity by its snapshot, a sound once by the cosmetic relay, a hold that
+only shows something as a lasting fact (`docs/gameplay/responses.md`, "Authority and
+the network"). None of that is authored for.
+
+How far each graph has got is told too, as a lasting fact
+(`docs/architecture/lasting-facts.md`): the state of each graph in it, its flows and
+what they wait for, how its holds stand, and its values. A machine that follows
+compiles the same graph and puts what it is told in a run of its own, which it never
+ticks. So everything that only asks a run answers there as on the authority:
+
+- `Availability` counts it, so a player's own Use prompt says what the graph waits
+  for now.
+- `graph.waiting` lists it, with the time that is left.
+
+What cannot be known there is not guessed. `RuntimeStateKnown` is false for a graph
+nothing was told of yet, and for one with a value this machine cannot read, such as
+an entity that has not arrived. A condition on such a value is not known. Each fact
+is read again every 16 frames, so a value becomes known once its entity comes.
+
+Places in the compiled table stand for steps on the wire. `CompiledLogicGraph::Digest`
+travels with them, and a machine whose own compile has another digest follows nothing
+of that graph and logs it once: the two run different content.
 
 ## What a graph is waiting for
 

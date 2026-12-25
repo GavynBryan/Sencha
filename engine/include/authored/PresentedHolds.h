@@ -1,0 +1,82 @@
+#pragma once
+
+#include <authored/VerbBinding.h>
+#include <authored/VerbInvocation.h>
+#include <ecs/EntityId.h>
+#include <ecs/LeaseOwner.h>
+
+#include <compare>
+#include <cstdint>
+#include <span>
+#include <string_view>
+#include <vector>
+
+class VerbDispatcher;
+class World;
+
+// Which of a presenter's holds one is.
+struct PresentedHoldName
+{
+    // Who it is shown for: the hold is this entity's, and goes with it.
+    EntityId Of;
+    std::uint64_t What = 0;
+    std::uint64_t Part = 0;
+
+    friend auto operator<=>(const PresentedHoldName&, const PresentedHoldName&) = default;
+};
+
+// The holds one machine takes to show something that lasts. Whoever knows what is going on names, in
+// each pass, everything there is to show; whatever goes unnamed is let go of as the pass ends.
+class PresentedHolds
+{
+public:
+    // `kind` keeps its leases apart from those another holder takes for the same entity.
+    explicit PresentedHolds(std::string_view kind)
+        : Kind(kind)
+    {
+    }
+
+    void BeginPass();
+    // False when it is to be taken: it is new, or what it is on was not here or has gone.
+    [[nodiscard]] bool Keep(VerbDispatcher& verbs, const World& world, const PresentedHoldName& name);
+    // It is taken as the pass ends. Refused for any reason but that what it is on is not here, it is not
+    // asked for again.
+    void Take(const PresentedHoldName& name, const CompiledVerbBinding& binding, std::span<const AuthoredValue> inputs,
+              const VerbInvocationSource& source);
+    // Lets go, newest first, and only then takes, so that two of one thing are never held at once.
+    void EndPass(VerbDispatcher& verbs, const VerbInvocationSource& source);
+
+    [[nodiscard]] std::size_t Count() const { return Holds.size(); }
+
+private:
+    void LetGo(VerbDispatcher& verbs, const VerbInvocationSource& source);
+    void TakeAsked(VerbDispatcher& verbs);
+
+    enum class Status : std::uint8_t
+    {
+        Held,
+        Waiting,
+        Refused,
+    };
+
+    struct Hold
+    {
+        PresentedHoldName Name;
+        LeaseOwner Owner;
+        CompiledVerbBinding Binding{};
+        std::vector<AuthoredValue> Inputs{};
+        VerbInvocationSource Source{};
+        // Counts up with each hold taken.
+        std::uint64_t Order = 0;
+        Status Is = Status::Waiting;
+        bool Named = false;
+        bool Asked = false;
+    };
+
+    std::string_view Kind;
+    // By name.
+    std::vector<Hold> Holds;
+    // Places in Holds.
+    std::vector<std::size_t> Turns;
+    std::uint64_t LastOrder = 0;
+};

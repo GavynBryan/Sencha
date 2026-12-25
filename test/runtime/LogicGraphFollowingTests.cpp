@@ -1,0 +1,227 @@
+#include "../net/JoinedSessions.h"
+#include "RunningLogicGraphs.h"
+
+#include <net/NetAuthoredValue.h>
+#include <net/NetLastingFacts.h>
+#include <world/identity/PersistableRef.h>
+
+#include <array>
+#include <map>
+#include <unordered_map>
+
+// How far a graph has got on the authority, as every other machine knows it.
+
+namespace
+{
+// The authority's World and another machine's, which hold the same level.
+class FollowedGraphs
+{
+public:
+    FollowedGraphs()
+    {
+        Client.Entities.SetResource(SimulationAuthority{ .Authoritative = false });
+        HostNames = NamesIn(Host.Entities);
+        HostNames.IdOf = [this](EntityId entity) {
+            const auto id = Replicated.find(entity);
+            return id != Replicated.end() ? id->second : NetEntityId{};
+        };
+        ClientNames = NamesIn(Client.Entities);
+        ClientNames.EntityOf = [this](NetEntityId id) {
+            const auto entity = Mirrored.find(id);
+            return entity != Mirrored.end() ? entity->second : EntityId{};
+        };
+    }
+
+    // On both, under one identity.
+    void Place(std::string_view graph, std::uint64_t identity, std::initializer_list<EntitySlot> slots = {})
+    {
+        (void)Host.Place(graph, slots, identity);
+        (void)Client.Place(graph, slots, identity);
+    }
+
+    void Tick(int count = 1)
+    {
+        Host.Tick(count);
+        Client.Tick(count);
+        // Longer than a fact rests.
+        Net.Exchange(8);
+        Facts.BeginPass(Net.Now);
+        Host.System->NameFacts(HostNames, [](EntityId) { return ZoneId{}; }, Host.Clock.GetTickIndex(), Facts);
+        Facts.EndPass();
+        (void)Facts.Publish(Net.HostSession, [](PeerId, ZoneId) { return true; });
+        Net.Exchange(2);
+        for (const std::vector<std::byte>& payload : std::exchange(Net.Received, {}))
+            EXPECT_TRUE(Told.Receive(payload));
+        Follow();
+    }
+
+    void Follow() { Client.System->Follow(Told, ClientNames, Host.Clock.GetTickIndex()); }
+
+    static EntityId With(const RunningLogicGraphs& world, std::uint64_t identity)
+    {
+        return FindEntity(world.Entities, PersistentEntityId{ identity }).Entity;
+    }
+
+    // What a machine would say to someone who may use `at` now.
+    static AuthoredEventAvailability Prompt(RunningLogicGraphs& world, std::uint64_t at)
+    {
+        return world.Events->Availability(With(world, at), LogicSignalled{ .Signal = world.Tags.FindTag("Test.Red") });
+    }
+
+    RunningLogicGraphs Host;
+    RunningLogicGraphs Client;
+    std::unordered_map<EntityId, NetEntityId, EntityIdHash> Replicated;
+    std::map<NetEntityId, EntityId> Mirrored;
+    NetWireNames HostNames;
+    NetWireNames ClientNames;
+    JoinedSessions Net;
+    NetFactPublisher Facts;
+    NetFactStore Told;
+
+private:
+    static NetWireNames NamesIn(const World& world)
+    {
+        return { .Tags = world.TryGetResource<GameplayTagRegistry>(),
+                 .Find = [&world](PersistentEntityId identity) { return FindEntity(world, identity); } };
+    }
+};
+
+constexpr std::string_view kGate = R"({"slots": [{"key": "button"}], "states": [
+    {"key": "shut", "holds": [{"key": "lamp", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}}],
+     "exits": [{"key": "pressed", "on_event": "logic.signalled", "at": {"slot": "button"}, "to": "open"}]},
+    {"key": "open", "steps": [{"key": "begin", "on_enter": true, "next": "pause"},
+                              {"key": "pause", "wait": 3, "next": "say"},
+                              {"key": "say", "verb": "test.open", "arguments": {"target": {"port": "self"}}}]}]})";
+
+// Opens for whoever signalled it first, and for nobody else.
+constexpr std::string_view kKeyed = R"({"states": [{"key": "only", "steps": [
+    {"key": "begin", "on_enter": true, "next": "first"},
+    {"key": "first", "wait_for": "logic.signalled", "as": "who", "next": "again"},
+    {"key": "again", "wait_for": "logic.signalled", "as": "now", "next": "say",
+     "when": [{"value": {"result": "now", "member": "instigator"}, "equals": {"result": "who", "member": "instigator"}}]},
+    {"key": "say", "verb": "test.open", "arguments": {"target": {"port": "self"}}}]}]})";
+} // namespace
+
+TEST(LogicGraphFollowing, AMachineThatIsToldAnswersWhoeverMayUseSomethingAsTheAuthorityDoes)
+{
+    FollowedGraphs graphs;
+    (void)graphs.Host.Named(0x31);
+    (void)graphs.Client.Named(0x31);
+    graphs.Place(kGate, 0x10, { SlotNamed("button", { 0x31 }) });
+    graphs.Client.Tick();
+    AuthoredEventAvailability before = graphs.Prompt(graphs.Client, 0x31);
+    EXPECT_EQ(before.Readiness, AuthoredEventReadiness::Blocked);
+    EXPECT_FALSE(before.RuntimeStateKnown) << "nothing was told yet";
+
+    graphs.Tick();
+    const EntityId there = graphs.With(graphs.Client, 0x10);
+    EXPECT_EQ(graphs.Client.StateOf(there), "shut");
+    EXPECT_EQ(graphs.Prompt(graphs.Client, 0x31).Readiness, AuthoredEventReadiness::Available);
+
+    (void)graphs.Host.Signal(graphs.With(graphs.Host, 0x31));
+    graphs.Tick();
+    EXPECT_EQ(graphs.Client.StateOf(there), "open");
+    EXPECT_EQ(graphs.Prompt(graphs.Client, 0x31).Readiness, AuthoredEventReadiness::Blocked);
+    EXPECT_TRUE(graphs.Client.Lamps.Held.empty()) << "it is only followed: nothing is held or run";
+    graphs.Tick(40);
+    EXPECT_EQ(graphs.Host.Doors.Opened.size(), 1u);
+    EXPECT_TRUE(graphs.Client.Doors.Opened.empty());
+    EXPECT_TRUE(graphs.Client.DidOn(there).empty());
+}
+
+TEST(LogicGraphFollowing, SaysWhatTheAuthoritysGraphWaitsForWithTheTimeStillLeft)
+{
+    FollowedGraphs graphs;
+    (void)graphs.Host.Named(0x31);
+    (void)graphs.Client.Named(0x31);
+    graphs.Place(kGate, 0x10, { SlotNamed("button", { 0x31 }) });
+    graphs.Tick();
+    (void)graphs.Host.Signal(graphs.With(graphs.Host, 0x31));
+    graphs.Tick(11);
+    const auto lines = [&](RunningLogicGraphs& world) {
+        return world.System->DescribeWaiting(graphs.With(world, 0x10));
+    };
+    EXPECT_EQ(lines(graphs.Client), lines(graphs.Host));
+    graphs.Host.Tick(5);
+    graphs.Follow();
+    EXPECT_EQ(lines(graphs.Client), lines(graphs.Host)) << "and it runs down with nothing told";
+}
+
+TEST(LogicGraphFollowing, KnowsOneSpawnedPlayerFromAnotherByWhoTheyAreHere)
+{
+    FollowedGraphs graphs;
+    graphs.Place(kKeyed, 0x10);
+    std::array<EntityId, 2> players{};
+    std::array<EntityId, 2> mirrors{};
+    // The mirrors are made the other way around, so that no number of one machine means the same on the other.
+    for (const std::size_t i : { 0u, 1u })
+        players[i] = graphs.Host.Entities.CreateEntity();
+    for (const std::size_t i : { 1u, 0u })
+        mirrors[i] = graphs.Client.Entities.CreateEntity();
+    for (const std::size_t i : { 0u, 1u })
+        graphs.Replicated[players[i]] = NetEntityId{ i + 5 };
+    graphs.Mirrored[NetEntityId{ 6 }] = mirrors[1];
+    graphs.Tick();
+    (void)graphs.Host.Signal(graphs.With(graphs.Host, 0x10), "Test.Red", players[0]);
+    graphs.Tick(2);
+
+    const auto prompt = [&](EntityId player) {
+        return graphs.Client.Events->Availability(
+            graphs.With(graphs.Client, 0x10),
+            LogicSignalled{ .Signal = graphs.Client.Tags.FindTag("Test.Red"), .Instigator = player });
+    };
+    EXPECT_EQ(prompt(mirrors[0]).Readiness, AuthoredEventReadiness::Blocked);
+    EXPECT_FALSE(prompt(mirrors[0]).RuntimeStateKnown) << "whoever it was is not here yet";
+
+    graphs.Mirrored[NetEntityId{ 5 }] = mirrors[0];
+    for (int frame = 0; frame < 16; ++frame)
+        graphs.Follow();
+    EXPECT_EQ(prompt(mirrors[0]).Readiness, AuthoredEventReadiness::Available);
+    EXPECT_EQ(prompt(mirrors[1]).Readiness, AuthoredEventReadiness::Blocked);
+    EXPECT_TRUE(prompt(mirrors[1]).RuntimeStateKnown);
+}
+
+TEST(LogicGraphFollowing, OneThatWasCompiledOtherwiseIsNotFollowedAndSaysSoOnce)
+{
+    FollowedGraphs graphs;
+    (void)graphs.Host.Place(R"({"states": [{"key": "one"}, {"key": "two"}]})", {}, 0x10);
+    (void)graphs.Client.Place(R"({"states": [{"key": "one"}]})", {}, 0x10);
+    graphs.Tick(2);
+    for (int frame = 0; frame < 40; ++frame)
+        graphs.Follow();
+    const EntityId there = graphs.With(graphs.Client, 0x10);
+    ASSERT_EQ(graphs.Client.System->DescribeWaiting(there).size(), 2u);
+    EXPECT_TRUE(Says(graphs.Client.System->DescribeWaiting(there)[1], "has not told"));
+    EXPECT_EQ(graphs.Client.Log.Count("compiled it otherwise"), 1u);
+}
+
+TEST(LogicGraphFollowing, WhatIsNoLongerToldIsNoLongerKnown)
+{
+    FollowedGraphs graphs;
+    graphs.Place(R"({"states": [{"key": "one"}]})", 0x10);
+    graphs.Tick();
+    const EntityId there = graphs.With(graphs.Client, 0x10);
+    ASSERT_EQ(graphs.Client.StateOf(there), "one");
+    graphs.Host.Entities.RemoveComponent<LogicGraph>(graphs.With(graphs.Host, 0x10));
+    graphs.Tick();
+    EXPECT_TRUE(Says(graphs.Client.System->DescribeWaiting(there)[1], "has not told"));
+}
+
+TEST(LogicGraphFollowing, AMachineThatBecomesTheAuthorityRunsItsGraphsItself)
+{
+    FollowedGraphs graphs;
+    graphs.Place(kGate, 0x10);
+    graphs.Tick();
+    graphs.Client.Entities.SetResource(SimulationAuthority{ .Authoritative = true });
+    graphs.Client.Tick();
+    EXPECT_EQ(graphs.Client.Lamps.Held.size(), 1u);
+    EXPECT_EQ(graphs.Client.StateOf(graphs.With(graphs.Client, 0x10)), "shut");
+}
+
+TEST(LogicGraphFollowing, AGraphOnAnEntityNoOtherMachineHasIsToldToNobody)
+{
+    FollowedGraphs graphs;
+    (void)graphs.Host.Place(R"({"states": [{"key": "one"}]})");
+    graphs.Tick();
+    EXPECT_EQ(graphs.Facts.Count(), 0u);
+}

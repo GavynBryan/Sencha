@@ -65,7 +65,6 @@ private:
     void Settle(LogicHold& hold, LogicHold::Status status, const VerbAnswer& answer = {});
     // Whether anything it is given names an entity that ended, so waiting for it is no use.
     [[nodiscard]] bool NamesAnEnded(const LogicHold& hold) const;
-    [[nodiscard]] bool LostItsTarget(const LogicHold& hold) const;
     [[nodiscard]] VerbInvocationSource SourceFor(const PersistableRef& instigator) const;
     [[nodiscard]] LogicHold& HoldAt(std::uint16_t step, std::uint16_t instance);
 

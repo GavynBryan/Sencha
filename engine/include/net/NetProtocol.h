@@ -88,7 +88,9 @@ enum class NetPayloadKind : std::uint8_t
     DesyncHash = 6,
     // Authority to client: cosmetic verbs its content ran, for this machine to run too. See NetCosmeticVerb.h.
     CosmeticVerb = 7,
-    // 8 .. 63 are unallocated and the engine's: whatever the protocol grows
+    // Authority to client: what holds until it changes, such as a hold its content takes. See NetLastingFacts.h.
+    LastingFacts = 8,
+    // 9 .. 63 are unallocated and the engine's: whatever the protocol grows
     // next takes numbers from here.
 };
 

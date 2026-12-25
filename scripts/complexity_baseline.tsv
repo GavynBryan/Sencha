@@ -240,7 +240,7 @@
 28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
-17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
+16	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
@@ -255,7 +255,6 @@
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
 17	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
-21	engine/src/abilities/AbilityPresentationSystem.cpp	Presenter::Actor
 25	engine/src/abilities/AbilitySystem.cpp	Press
 36	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants
@@ -444,7 +443,7 @@
 16	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::ReleaseRevokedZone
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
 127	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
-49	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
+47	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
 18	engine/src/particles/ParticleEffect.cpp	Appearance
 21	engine/src/particles/ParticleEffect.cpp	Emission
 26	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::FindApertures

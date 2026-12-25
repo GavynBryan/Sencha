@@ -105,6 +105,9 @@ inline constexpr std::size_t kNetAckHistoryBits = 32;
 // messages are in flight at once, which is exactly when it is hardest to
 // diagnose.
 inline constexpr std::size_t kNetReliableWindow = kNetAckHistoryBits;
+// A peer with this much of its window taken gets nothing that content started, so that never takes the room its
+// zones and cvars need.
+inline constexpr std::size_t kNetContentReliableShare = kNetReliableWindow / 2;
 
 // Incomplete reassemblies held at once. Each one a peer starts and never
 // finishes costs memory until it is evicted.

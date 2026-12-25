@@ -135,6 +135,12 @@ public:
     // provider answers. Mints and traces nothing.
     [[nodiscard]] LeaseStanding StandingOf(const World& world, VerbId lease, const LeaseOwner& owner);
 
+    [[nodiscard]] bool IsHeld(VerbId lease, const LeaseOwner& owner) const { return Leases.Find(lease, owner) != nullptr; }
+    // Whether `owner` holds nothing through `lease` any more, or holds it on an entity that has ended.
+    [[nodiscard]] bool HasLostTarget(const World& world, VerbId lease, const LeaseOwner& owner) const;
+    // Every lease held, by holder. Valid until one is taken or let go.
+    [[nodiscard]] std::span<const HeldLease> HeldNow() const { return Leases.All(); }
+
     // Called as `starting` starts: releases, as of the tick before, every lease whose
     // owner's entity has ended. Providers rely on it: none looks for holders that have gone.
     void ReleaseAbandoned(const World& world, std::uint64_t starting);
@@ -168,8 +174,9 @@ public:
     void SetTrace(VerbTraceRing* trace) { Trace_ = trace; }
     [[nodiscard]] VerbTraceRing* Trace() const { return Trace_; }
 
-    // Where an instant cosmetic verb whose source says RelayToPeers is logged for the other machines, whether or
-    // not this one can present it. Borrowed; null logs nothing, and is right wherever no other machine listens.
+    // Where an instant cosmetic verb whose source says RelayToPeers is logged for the other machines. Borrowed;
+    // null wherever no other machine listens. With one, such a verb or lease is accepted though this machine
+    // cannot present it.
     void SetCosmeticLog(CosmeticVerbLog* log) { CosmeticLog = log; }
 
     // Where a provider's defects are reported, once per verb. Borrowed; null reports nothing.

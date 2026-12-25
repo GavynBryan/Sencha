@@ -103,6 +103,7 @@ void LogicGraphHolding::Settle(LogicHold& hold, LogicHold::Status status, const 
                                     .Failed = failed,
                                     .Answer = answer,
                                     .Verb = HoldBody(Run, hold.Step).Call.Binding.Verb });
+    Run.Changes += hold.Is != status ? 1 : 0;
     hold.Is = status;
 }
 
@@ -222,13 +223,6 @@ void LogicGraphHolding::HoldForState(std::uint16_t part, const CompiledLogicStat
     }
 }
 
-bool LogicGraphHolding::LostItsTarget(const LogicHold& hold) const
-{
-    const std::span<const HeldLease> leases = Host.Verbs.LeasesUnder(Keys);
-    const auto held = std::ranges::find(leases, Keys.Owner(hold.Number), &HeldLease::Owner);
-    return held == leases.end() || (held->Target.IsValid() && !Host.Entities.IsAlive(held->Target));
-}
-
 // What it is given stays as it was when it was first read.
 void LogicGraphHolding::TryAgain(LogicHold& hold)
 {
@@ -247,7 +241,7 @@ void LogicGraphHolding::Look()
             continue;
         const LeaseOwner owner = Keys.Owner(hold.Number);
         const VerbId verb = HoldBody(Run, hold.Step).Call.Binding.Verb;
-        if (LostItsTarget(hold))
+        if (Host.Verbs.HasLostTarget(Host.Entities, verb, owner))
         {
             (void)Host.Verbs.ReleaseLease(verb, owner, SourceFor(hold.Instigator));
             Acquire(hold);

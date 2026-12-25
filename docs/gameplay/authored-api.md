@@ -443,6 +443,9 @@ change to any of them moves its revision.
   `VerbInvocationSource::Scope`, and a cosmetic producer that names a gameplay
   verb is refused (`ScopeMismatch`): presentation can never change simulation.
   A gameplay producer may ask for cosmetic operations.
+  One that only the authority runs sets `RelayToPeers`: every other machine then
+  runs the verb too, or holds the same lease for as long
+  (`docs/gameplay/responses.md`, "Authority and the network").
 - **Prediction.** `AuthorityOnly`, `Presentation` or `Simulation`: whether a
   predicting client may run the operation for its own pawn, never, wherever
   presentation runs, or as a journaled state change that replay repeats. A

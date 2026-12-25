@@ -7,9 +7,11 @@
 
 AuthoredReading LogicGraphMemory::Find(std::uint16_t input, AuthoredValue&) const
 {
-    const AuthoredValue& value = Offered != nullptr && input == OfferedInput
-        ? *Offered
-        : Run.Values[Run.Graph->Table.PlaceOf(input, Place.Frame, Place.Instance)];
+    const bool offered = Offered != nullptr && input == OfferedInput;
+    const std::uint32_t at = offered ? 0 : Run.Graph->Table.PlaceOf(input, Place.Frame, Place.Instance);
+    if (!offered && std::ranges::binary_search(Run.Untold, at))
+        return AuthoredReading::Without(AuthoredAbsence::NotKnown);
+    const AuthoredValue& value = offered ? *Offered : Run.Values[at];
     if (value.IsNone())
         return AuthoredReading::Nothing();
     if (EntityId entity; value.TryGetEntity(entity) && !Entities.IsAlive(entity))
@@ -83,6 +85,7 @@ void FillLogicGraphSlots(LogicGraphRun& run, const LogicGraphHost& host, std::ve
     const EntitySlotLists::HandleType list = given != nullptr ? given->List : EntitySlotLists::HandleType{};
     if (run.Slots.IsOf(list))
         return;
+    ++run.Changes;
     run.Slots = HeldList<EntitySlotLists>(EntitySlotStoreOf(host.Entities).Lists(), list);
     for (std::size_t i = 0; i < slots.size(); ++i)
     {

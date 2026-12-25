@@ -1,6 +1,7 @@
 #include <net/NetStatusReport.h>
 
 #include <net/NetCosmeticRelay.h>
+#include <net/NetHeldVerbs.h>
 #include <net/NetZoneScope.h>
 
 #include <ecs/World.h>
@@ -345,6 +346,20 @@ namespace
         else
             AppendCosmeticsReceived(out, relay->Received());
     }
+
+    void AppendLastingFacts(std::string& out, const NetLastingFactState* facts, NetSessionRole role)
+    {
+        if (facts == nullptr)
+            return;
+        Section(out, "holds and graphs");
+        if (role == NetSessionRole::Host)
+            out += Line("%zu told of; %zu cannot be sent", facts->Publishing.Count() - facts->Publishing.RefusedNow(),
+                        facts->Publishing.RefusedNow());
+        else
+            out += Line("told of %zu holds, showing %zu, and %zu logic graphs",
+                        facts->Told.Of(NetFactKind::HeldVerb).size(), facts->HeldVerbs.Count(),
+                        facts->Told.Of(NetFactKind::LogicGraph).size());
+    }
 }
 
 std::string NetFormatStatus(const NetStatusSources& sources)
@@ -383,6 +398,7 @@ std::string NetFormatStatus(const NetStatusSources& sources)
     if (sources.Traffic != nullptr)
         AppendTraffic(out, *sources.Traffic);
     AppendCosmetics(out, sources.Cosmetics, session->Role());
+    AppendLastingFacts(out, sources.Facts, session->Role());
 
     if (session->Role() == NetSessionRole::Host)
     {

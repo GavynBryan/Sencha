@@ -454,14 +454,19 @@ TEST_F(AbilityPresentation, APhaseHoldsAParticleEffectOnItsActorForAsLongAsItLas
     Verbs->SetDataAssets(nullptr);
 }
 
-TEST_F(AbilityPresentation, ACueSustainingMoreThanALeaseKeyCanNameIsReported)
+TEST_F(AbilityPresentation, ACueSustainsAsManyAsItsContentNames)
 {
+    constexpr int kMany = 300;
     std::string bindings;
-    for (std::size_t i = 0; i <= kAbilityMaxSustainedPresentations; ++i)
+    for (int i = 0; i < kMany; ++i)
         bindings += std::string(i == 0 ? "" : ", ") + R"({ "lease": "test.glow" })";
-    const std::vector<std::string> errors = Present(
-        std::string(R"({ "cues": [ { "key": "k_many", "cue": "cue.glow", "sustain": [ )") + bindings + " ] } ] }",
-        "asset://cues/many.sdata");
-    ASSERT_FALSE(errors.empty());
-    EXPECT_NE(errors.back().find("at most"), std::string::npos) << errors.back();
+    EXPECT_TRUE(Present(std::string(R"({ "cues": [ { "key": "k_many", "cue": "cue.glow", "sustain": [ )") + bindings
+                            + " ] } ] }",
+                        "asset://cues/many.sdata")
+                    .empty());
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(Glows.Held, kMany + 1);
+    Step({ { kFire, InputEdgeKind::Release } });
+    EXPECT_EQ(Glows.Held, 0);
 }

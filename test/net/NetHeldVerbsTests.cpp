@@ -1,0 +1,126 @@
+#include "PresentingMachines.h"
+
+#include <net/NetHeldVerbs.h>
+
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+// A hold the authority's own content takes to show something: every other machine shows it for as long.
+
+namespace
+{
+struct HoldingMachines : JoinedMachines
+{
+    void Share(int frames = 2)
+    {
+        ++Tick;
+        Facts.BeginPass(Now);
+        NetNameHeldVerbs(Host.Dispatcher.HeldNow(), Host.Verbs, HostNames, [](EntityId) { return ZoneId{}; }, Facts);
+        Facts.EndPass();
+        (void)Facts.Publish(HostSession, [](PeerId, ZoneId) { return true; });
+        Exchange(frames);
+        for (const std::vector<std::byte>& payload : std::exchange(Received, {}))
+            EXPECT_TRUE(Told.Receive(payload));
+        Show();
+    }
+
+    void Show() { Presenter.Present(Client.WorldState, Client.Dispatcher, ClientNames, Told, Tick); }
+
+    [[nodiscard]] std::vector<std::string> ShownHere() const
+    {
+        std::vector<std::string> sounds;
+        for (const LoopedSound& looped : Client.Looped)
+            sounds.push_back(looped.Is.Sound);
+        return sounds;
+    }
+
+    NetFactPublisher Facts;
+    NetFactStore Told;
+    NetHeldVerbPresenter Presenter;
+    std::uint64_t Tick = 0;
+};
+
+using Sounds = std::vector<std::string>;
+} // namespace
+
+TEST(NetHeldVerbs, AHoldOfTheAuthorityIsHeldEverywhereUntilItIsLetGo)
+{
+    HoldingMachines machines;
+    const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    EXPECT_TRUE(machines.Host.Loop("storm", graph).Accepted());
+    machines.Share();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "storm" }));
+    machines.Share();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "storm" })) << "and it is taken once";
+
+    (void)machines.Host.Dispatcher.ReleaseLease(machines.Host.Verbs.Find("test.loop"), graph);
+    machines.Share();
+    EXPECT_TRUE(machines.ShownHere().empty());
+    EXPECT_EQ(machines.Presenter.Count(), 0u);
+}
+
+TEST(NetHeldVerbs, AMachineThatShowsNothingItselfStillHoldsForTheRest)
+{
+    HoldingMachines machines;
+    machines.Host.Tokens.clear();
+    const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    EXPECT_TRUE(machines.Host.Loop("storm", graph).Accepted());
+    machines.Share();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "storm" }));
+}
+
+TEST(NetHeldVerbs, OneTakenAgainOtherwiseReplacesWhatIsShown)
+{
+    HoldingMachines machines;
+    const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    (void)machines.Host.Loop("rain", graph);
+    machines.Share();
+    machines.Exchange(10);
+    (void)machines.Host.Loop("storm", graph);
+    machines.Share();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "storm" }));
+}
+
+TEST(NetHeldVerbs, OnlyWhatTheAuthorityHoldsAloneIsSent)
+{
+    HoldingMachines machines;
+    const LeaseOwner ability{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    (void)machines.Host.Loop("cast", ability, {}, false);
+    machines.Share();
+    EXPECT_TRUE(machines.ShownHere().empty()) << "each machine shows a replicated ability by itself";
+}
+
+TEST(NetHeldVerbs, OneOnAnEntityThatIsNotHereIsShownOnceItIsAndAgainOnceItComesBack)
+{
+    HoldingMachines machines;
+    const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    (void)machines.Host.Loop("hum", graph, AuthoredValue::Entity(machines.Host.Placed(77)));
+    machines.Share();
+    EXPECT_TRUE(machines.ShownHere().empty());
+
+    const EntityId lamp = machines.Client.Placed(77);
+    machines.Show();
+    ASSERT_EQ(machines.Client.Looped.size(), 1u);
+    EXPECT_EQ(machines.Client.Looped.front().Is.Target, lamp);
+
+    machines.Client.WorldState.DestroyEntity(lamp);
+    machines.Show();
+    EXPECT_TRUE(machines.ShownHere().empty());
+    const EntityId again = machines.Client.Placed(77);
+    machines.Show();
+    ASSERT_EQ(machines.Client.Looped.size(), 1u);
+    EXPECT_EQ(machines.Client.Looped.front().Is.Target, again);
+}
+
+TEST(NetHeldVerbs, WhatIsHeldEndsWithTheSession)
+{
+    HoldingMachines machines;
+    (void)machines.Host.Loop("storm", { .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 });
+    machines.Share();
+    ASSERT_FALSE(machines.ShownHere().empty());
+    machines.Told.Clear();
+    machines.Show();
+    EXPECT_TRUE(machines.ShownHere().empty());
+}

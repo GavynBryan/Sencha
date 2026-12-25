@@ -344,8 +344,8 @@ TEST(CosmeticRelayVocabulary, ACameraEffectForOneThingsViewIsNeverSentAsOneForEv
         NetWriter writer(bytes);
         return NetEncodeCosmeticVerb(definition, arguments, { .WillBeNamed = [](EntityId) { return false; } }, writer);
     };
-    EXPECT_EQ(encodeNaming("camera.shake", 2), NetVerbEncode::Unsendable);
-    EXPECT_EQ(encodeNaming("camera.fov_scale", 4), NetVerbEncode::Unsendable);
-    EXPECT_EQ(encodeNaming("audio.play", 1), NetVerbEncode::Ok) << "a sound is still heard at its point";
-    EXPECT_EQ(encodeNaming("decal.place", 3), NetVerbEncode::Ok) << "a mark still lands at its point";
+    EXPECT_EQ(encodeNaming("camera.shake", 2), NetEncodeResult::Unsendable);
+    EXPECT_EQ(encodeNaming("camera.fov_scale", 4), NetEncodeResult::Unsendable);
+    EXPECT_EQ(encodeNaming("audio.play", 1), NetEncodeResult::Ok) << "a sound is still heard at its point";
+    EXPECT_EQ(encodeNaming("decal.place", 3), NetEncodeResult::Ok) << "a mark still lands at its point";
 }
