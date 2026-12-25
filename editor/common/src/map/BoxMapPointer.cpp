@@ -147,7 +147,7 @@ MapAsk BoxMapPointer::Click(GestureRecognizer::Result click) const
     const bool toggles = Held.Modifiers.Ctrl || Held.Modifiers.Shift;
     if (Held.Part == MapPart::Ground)
         return toggles ? MapAsk{} : MapSelect{};
-    if (click == GestureRecognizer::Result::DoubleClicked && Held.Part != MapPart::Outlet)
+    if (click == GestureRecognizer::Result::DoubleClicked && Held.Part != MapPart::Outlet && !toggles)
         return MapOpen{ Held.Key };
     if (Held.Part == MapPart::Arrow || Held.Part == MapPart::ArrowEnd)
         return MapSelect{ .Boxes = {}, .Arrows = { Held.Key }, .Toggles = toggles };
@@ -159,7 +159,10 @@ MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
     switch (finished)
     {
     case Phase::Marking: return Marked(shown);
-    case Phase::Connecting: return MapConnect{ Held.Key, Held.Outlet, KeyOfBoxAt(shown, At), NearestGridPoint(At) };
+    case Phase::Connecting:
+        return IsWhereItWasTaken(shown)
+            ? MapAsk{}
+            : MapAsk{ MapConnect{ Held.Key, Held.Outlet, KeyOfBoxAt(shown, At), NearestGridPoint(At) } };
     case Phase::Reconnecting: return Reconnected(shown);
     case Phase::Moving:
     {
@@ -179,10 +182,15 @@ MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
     return {};
 }
 
+bool BoxMapPointer::IsWhereItWasTaken(const Shown& shown) const
+{
+    return (At - From).Magnitude() <= shown.Reach / shown.View.Scale;
+}
+
 // An end let go where it was, or on the box it already leads to, asks for nothing.
 MapAsk BoxMapPointer::Reconnected(const Shown& shown) const
 {
-    if ((At - From).Magnitude() <= shown.Reach / shown.View.Scale)
+    if (IsWhereItWasTaken(shown))
         return {};
     std::optional<std::string> to = KeyOfBoxAt(shown, At);
     const auto arrow = std::ranges::find(shown.Map.Arrows, Held.Key, &MapArrow::Key);

@@ -122,6 +122,16 @@ TEST_F(BoxMapCanvasTest, ASecondClickOpensABoxOrAnArrow)
     EXPECT_EQ(std::get<MapOpen>(followed).Key, "ab");
 }
 
+TEST_F(BoxMapCanvasTest, ASecondClickThatAddsToTheSelectionTakesItBackAndOpensNothing)
+{
+    for (int click = 0; click < 2; ++click)
+    {
+        const MapAsk asked = Click(kB + Vec2d(60.0f, 20.0f), { .Ctrl = true });
+        ASSERT_TRUE(std::holds_alternative<MapSelect>(asked));
+        EXPECT_TRUE(std::get<MapSelect>(asked).Toggles);
+    }
+}
+
 TEST_F(BoxMapCanvasTest, ADraggedBoxIsShownWhereItIsHeldAndAsksForItsPlaceOnce)
 {
     Press(InWindow(kB + Vec2d(60.0f, 20.0f)));
@@ -182,6 +192,15 @@ TEST_F(BoxMapCanvasTest, AnArrowsEndLetGoWhereItWasAsksForNothing)
     const MapAsk taken = Drag(EndOfArrow(), EndOfArrow() - Vec2d(60.0f, 0.0f));
     ASSERT_TRUE(std::holds_alternative<MapReconnect>(taken));
     EXPECT_FALSE(std::get<MapReconnect>(taken).To.has_value());
+}
+
+TEST_F(BoxMapCanvasTest, AnOutletLetGoWhereItWasTakenAsksForNothing)
+{
+    for (const Vec2d& wobble : { Vec2d(5.0f, 0.0f), Vec2d(-5.0f, 0.0f), Vec2d(0.0f, 5.0f) })
+        EXPECT_TRUE(std::holds_alternative<std::monostate>(Drag(OutletOfA(), OutletOfA() + wobble)));
+    const MapAsk loop = Drag(OutletOfA(), OutletOfA() - Vec2d(40.0f, 0.0f));
+    ASSERT_TRUE(std::holds_alternative<MapConnect>(loop));
+    EXPECT_EQ(std::get<MapConnect>(loop).To, "a") << "dragged back over its own box on purpose";
 }
 
 TEST_F(BoxMapCanvasTest, ADragOverTheGroundSelectsWhatItTouches)
