@@ -1508,25 +1508,34 @@ TEST_F(ResponsesFixture, AMistypedCommandFailsInItsTurnAndStopsUnlessItSaysToCon
         << "it reads as one that continues";
 }
 
-TEST_F(ResponsesFixture, AResponsePastTheMostConditionsSaysSoAndRunsNothing)
+TEST_F(ResponsesFixture, AResponsePastALimitSaysSoAndRunsNothing)
 {
-    for (const std::size_t count : { kMostLogicConditions, kMostLogicConditions + 1 })
-    {
-        std::string conditions;
-        for (std::size_t i = 0; i < count; ++i)
-            conditions += i == 0 ? R"({"entity": "activator"})" : R"(, {"entity": "activator"})";
+    const auto listed = [](std::string_view each, std::size_t count) {
+        std::string list(each);
+        for (std::size_t i = 1; i < count; ++i)
+            list.append(", ").append(each);
+        return list;
+    };
+    const auto problemsOf = [&](std::size_t conditions, std::size_t commands) {
         Calls.clear();
-        const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"conditions": [)" + conditions
-            + R"(], "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+        const EntityId volume = PlaceSensor(
+            kAuthoredEventName<SensorEntered>,
+            R"({"conditions": [)" + listed(R"({"entity": "activator"})", conditions) + R"(], "commands": [)"
+                + listed(R"({"verb": "test.record", "arguments": {"target": {"port": "activator"}}})", commands) + "]}");
         Step({ { volume, WorldState.CreateEntity() } });
         const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
         const std::span<const std::string> problems =
             definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(volume).Set).front().Sequence);
-        const bool fits = count == kMostLogicConditions;
-        EXPECT_EQ(Calls.empty(), !fits);
-        EXPECT_EQ(problems.empty(), fits);
-        EXPECT_TRUE(fits || problems.front().find("8193 conditions, all told; at most 8192") != std::string::npos);
-    }
+        return problems.empty() ? std::string() : problems.front();
+    };
+    EXPECT_EQ(problemsOf(kMostLogicConditions, 1), "");
+    EXPECT_EQ(Calls.size(), 1u);
+    EXPECT_NE(problemsOf(kMostLogicConditions + 1, 1).find("8193 conditions, all told; at most 8192"), std::string::npos);
+    EXPECT_TRUE(Calls.empty());
+    EXPECT_EQ(problemsOf(1, kMostLogicSteps), "");
+    EXPECT_EQ(Calls.size(), kMostLogicSteps);
+    EXPECT_NE(problemsOf(1, kMostLogicSteps + 1).find("4097 steps, all told; at most 4096"), std::string::npos);
+    EXPECT_TRUE(Calls.empty());
 }
 
 TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
