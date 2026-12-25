@@ -65,6 +65,8 @@ public:
     [[nodiscard]] std::vector<std::uint16_t> EachCondition(std::span<const AuthoredConditionDesc> desc,
                                                            std::string_view noun);
     std::uint16_t AddCondition(CompiledAuthoredCondition condition);
+    // Whether each of `conditions`, and every part of it, resolved.
+    [[nodiscard]] bool AllResolved(std::span<const std::uint16_t> conditions) const;
 
     // Null, once reported, when there is no such name to read here.
     [[nodiscard]] const AuthoredName* Find(const AuthoredNameDesc& name, std::string_view where);

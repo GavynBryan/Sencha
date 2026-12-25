@@ -16,6 +16,7 @@ namespace
 {
 constexpr std::array<std::string_view, 9> kExitMembers = { "key",      "to",   "end",  "on_event", "at",
                                                            "anywhere", "with", "when", "as" };
+constexpr std::array<std::string_view, 4> kExitEventMembers = { "at", "anywhere", "with", "as" };
 constexpr std::array<std::string_view, 3> kStateHoldMembers = { "key", "hold", "arguments" };
 
 DataFieldSchema KeyField(std::string summary)
@@ -108,6 +109,9 @@ bool ReadStateExit(const JsonValue& authored, const std::string& path, LogicStat
         return false;
     if (authored.Find("on_event") != nullptr)
         return ReadHeardEvent(authored, "on_event", where, out.Heard, reading);
+    for (const std::string_view member : kExitEventMembers)
+        if (authored.Find(member) != nullptr)
+            return reading.Refuse(where, std::format("'{}' is about an 'on_event', and it has none", member));
     if (authored.Find("when") == nullptr)
         return reading.Refuse(where, "'on_event' or 'when' says when it is taken");
     return ReadAuthoredConditions(authored, "when", std::format("{} condition", where), out.Heard.When, reading);
@@ -152,10 +156,11 @@ bool FindStart(const JsonValue& data, LogicGraphDesc& graph, std::vector<std::st
     const std::string start = AuthoredTextMember(data, "start");
     if (start.empty())
         return true;
-    const auto found = std::ranges::find(graph.States, start, &LogicStateDesc::Key);
-    graph.Start = static_cast<std::size_t>(found - graph.States.begin());
-    if (found != graph.States.end())
+    if (const std::optional<std::size_t> found = FindLogicState(graph, start))
+    {
+        graph.Start = *found;
         return true;
+    }
     errors.push_back(std::format("it starts in state '{}', which it does not have", start));
     return false;
 }
@@ -177,6 +182,13 @@ DataAssetCompileResult CompileLogicGraphAsset(const JsonValue& data)
     return result;
 }
 } // namespace
+
+std::optional<std::size_t> FindLogicState(const LogicGraphDesc& graph, std::string_view key)
+{
+    const auto found = std::ranges::find(graph.States, key, &LogicStateDesc::Key);
+    return found != graph.States.end() ? std::optional(static_cast<std::size_t>(found - graph.States.begin()))
+                                       : std::nullopt;
+}
 
 DataFieldSchema LogicSlotField(const LogicSlot& slot)
 {

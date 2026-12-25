@@ -79,7 +79,7 @@ public:
         out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Path = {}, .Number = 0, .Frame = 0 }));
         for (std::size_t i = 0; i < Steps.GraphsUsed().size() && Errors.size() == before; ++i)
             UnfoldUse(i, out);
-        if (Errors.size() == before)
+        if (Steps.CheckRoom() && Errors.size() == before)
             MeasureAll(graph, out);
         for (CompiledLogicGraphPart& part : out.Parts)
         {
@@ -98,8 +98,7 @@ private:
         // A copy: unfolding it may ask for more.
         const LogicGraphUse use = Steps.GraphsUsed()[index];
         if (RunsItself(use))
-            Errors.push_back(std::format("{} '{}': the graph runs itself",
-                                         std::string_view(use.Path).substr(0, use.Path.size() - 1), use.Asset));
+            Errors.push_back(ProblemIn(use, "the graph runs itself"));
         else if (Steps.StepCount() > kMostLogicStepsUnfolded)
             Errors.push_back(std::format("more than {} steps with those of the graphs it runs",
                                          kMostLogicStepsUnfolded));
@@ -110,6 +109,12 @@ private:
                    .Number = static_cast<std::uint16_t>(index + 1), .Frame = use.Frame }));
         part.RunBy = use.RunBy;
         part.Within = use.Within;
+    }
+
+    static std::string ProblemIn(const LogicGraphUse& use, std::string_view problem)
+    {
+        return std::format("{} '{}': {}", std::string_view(use.Path).substr(0, use.Path.size() - 1), use.Asset,
+                           problem);
     }
 
     [[nodiscard]] bool RunsItself(const LogicGraphUse& use) const
@@ -203,7 +208,10 @@ private:
         for (std::size_t i = Steps.GraphsUsed().size(); i-- > 0;)
         {
             const LogicGraphUse& use = Steps.GraphsUsed()[i];
-            const std::optional<LogicGraphMeasure> measure = MeasureLogicGraph(*use.Graph, within, Errors);
+            std::vector<std::string> problems;
+            const std::optional<LogicGraphMeasure> measure = MeasureLogicGraph(*use.Graph, within, problems);
+            for (const std::string& problem : problems)
+                Errors.push_back(ProblemIn(use, problem));
             if (!measure)
                 return;
             within[use.Step] = *measure;

@@ -26,7 +26,7 @@ bool ReadVerbCall(const JsonValue& authored, std::string_view member, std::strin
                   const AuthoredDescReading& reading)
 {
     return reading.Name(authored, member, "a verb", where, out.Verb)
-        && ReadAuthoredArguments(authored.Find("arguments"), where, out.Arguments, reading);
+        && ReadAuthoredArguments(authored, "arguments", where, out.Arguments, reading);
 }
 
 const VerbDefinition* CompileVerbCall(const VerbCallDesc& desc, VerbKind kind, const std::string& where,

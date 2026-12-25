@@ -16,6 +16,8 @@ inline constexpr std::size_t kMostLogicSteps = 256;
 inline constexpr std::size_t kMostLogicStepsUnfolded = 1024;
 inline constexpr std::size_t kMostLogicFlows = 64;
 inline constexpr std::size_t kMostLogicSlots = 16;
+inline constexpr std::size_t kMostLogicVariables = 64;
+inline constexpr std::size_t kMostLogicExits = 256;
 inline constexpr std::size_t kLongestLogicRun = 4096;
 
 // Each counts what the graphs it runs add.

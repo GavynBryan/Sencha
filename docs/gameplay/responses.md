@@ -193,6 +193,8 @@ What is written wrongly is reported, and never lets more run than was meant:
 - **A command** fails in its turn. The commands after it run unless its
   `on_failure` is `stop`, that does not read, or the command has a member no
   command has, which may be that one misspelled.
+- **An `if`** with a condition, or a part of one, that does not resolve is a
+  command that fails: neither its `then` nor its `else` runs.
 
 ### Query conditions
 
