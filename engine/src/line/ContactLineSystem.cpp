@@ -30,6 +30,8 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
+#include <zone/OwnedRay.h>
+#include <zone/ResolvedLinks.h>
 
 #include <algorithm>
 #include <array>
@@ -184,18 +186,36 @@ VerbAdmission ContactLineSystem::LaunchTip(ContactLineState& state, const Contac
                                            const std::optional<Vec3d>& at, std::uint64_t tick)
 {
     const World& world = *Entities;
-    const Aim aim = AimOf(world, state.Instigator);
-    const Vec3d origin = ContactLineRoot(world, state);
-    state.Tip = origin;
-    ProjectileLaunch launch{ .Prefab = shot, .Instigator = state.Instigator, .Origin = origin,
-                             .Direction = aim.Direction, .Tick = tick, .SplashScale = 0.0f };
-    if (at)
-        launch.Direction = *at - origin;
+    const Vec3d root = ContactLineRoot(world, state);
+    const Vec3d direction = at ? *at - root : AimOf(world, state.Instigator).Direction;
+    if (!(direction.SqrMagnitude() > 0.0f))
+        return VerbAdmission::Refused;
+    const std::optional<Vec3d> start = StartInInstigatorsRoom(state, root, root + direction.Normalized() * kOwnersReach);
+    if (!start)
+        return VerbAdmission::Refused;
+    state.Tip = *start;
+    ProjectileLaunch launch{ .Prefab = shot, .Instigator = state.Instigator, .Origin = *start,
+                             .Direction = direction, .Tick = tick, .SplashScale = 0.0f };
     launch.MaxDistance = authored.MaxLength;
     launch.Seed = Host.Projectiles->NextSeed(state.Instigator, tick);
     ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
     state.Projectile = Host.Projectiles->Launch(launch, &result);
     return ProjectileLaunchAdmission(result);
+}
+
+std::optional<Vec3d> ContactLineSystem::StartInInstigatorsRoom(const ContactLineState& state, const Vec3d& root,
+                                                               const Vec3d& toward) const
+{
+    const World& world = *Entities;
+    const RayStart start = RayStartFromOwner(world, state.Instigator, root, toward - root, Host.LocalCollision);
+    const std::span<const LocalCollisionKey> openings = start.Past.Hops();
+    if (openings.empty())
+        return root;
+    const ApertureFrame& nearest = *world.GetResource<ResolvedLinks>().FrameOf(openings.front().Link, openings.front().Side);
+    const std::optional<ApertureCrossing> wayBack = CrossAperture(nearest, root, toward);
+    if (!wayBack)
+        return std::nullopt;
+    return wayBack->Point + nearest.Normal * ApertureTolerance::CollisionCut;
 }
 
 VerbAdmission ContactLineSystem::Cut(const VerbInvocation& invocation, EntityId instigator)
@@ -376,7 +396,8 @@ void ContactLineSystem::Step(EntityId line, const FixedSimTime& now)
         break;
     }
 
-    if (state.Stage != ContactLineStage::Retracting && !StrikeAlong(line, state, authored, root, now))
+    if (state.Stage != ContactLineStage::Retracting
+        && !StrikeAlong(line, state, authored, StartInInstigatorsRoom(state, root, state.Tip).value_or(root), now))
     {
         CueAt(state, line, authored.CutCue, state.Tip, now.TickIndex);
         Remove(line, now.TickIndex);

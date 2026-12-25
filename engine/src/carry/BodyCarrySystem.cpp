@@ -24,6 +24,7 @@
 #include <world/WorldGravity.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
@@ -313,6 +314,14 @@ bool BodyCarrySystem::StillAsked(const World& world, const Hold& hold)
     return seen == hold.Seen;
 }
 
+bool BodyCarrySystem::IsInLine(const World& world, const Hold& hold, const Vec3d& middle) const
+{
+    const Aim aim = AimOf(world, hold.Carrier);
+    const HoldLink held = HoldLinkOf(world, hold.ThroughLink).value_or(HoldLink{});
+    return LinePassesOpening(held, aim.Origin, middle, hold.Bounds.HalfExtent().Magnitude())
+        || RayStartFromOwner(world, hold.Carrier, aim.Origin, aim.Direction, LocalCollision()).IsPast(*hold.ThroughLink);
+}
+
 std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold, float dt) const
 {
     if (!world.IsAlive(hold.Carrier) || !world.IsAlive(hold.Body))
@@ -331,8 +340,7 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
     const float off = (middle - hold.Asked).Magnitude();
     const bool coming = off < hold.Off - kComing * dt;
     hold.Off = off;
-    if (off <= hold.Seen.BreakDistance
-        && LinePassesOpening(*held, AimOf(world, hold.Carrier).Origin, middle, hold.Bounds.HalfExtent().Magnitude()))
+    if (off <= hold.Seen.BreakDistance && IsInLine(world, hold, middle))
     {
         hold.Strained = 0.0f;
         hold.Arrived = true;
@@ -557,9 +565,14 @@ PhysicsBodyId BodyCarrySystem::PhysicsOf(const World& world, EntityId carrier) c
     return link != nullptr ? link->Body : PhysicsBodyId{};
 }
 
+const LocalCollisionSets* BodyCarrySystem::LocalCollision() const
+{
+    return Movers != nullptr ? Movers->LocalCollision() : nullptr;
+}
+
 CarryReach BodyCarrySystem::ReachOf(const World& world, EntityId carrier, EntityId body) const
 {
-    return CarryReachOf(world, *Simulation, Movers != nullptr ? Movers->LocalCollision() : nullptr, carrier, body);
+    return CarryReachOf(world, *Simulation, LocalCollision(), carrier, body);
 }
 
 Vec3d BodyCarrySystem::AimInBodySpace(const World& world, EntityId carrier, EntityId body) const

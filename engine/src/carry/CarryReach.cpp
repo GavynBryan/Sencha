@@ -4,10 +4,9 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <physics/LinkPath.h>
-#include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
@@ -53,6 +52,11 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
     if (links.empty())
         return straight;
 
+    const RayStart look = RayStartFromOwner(world, carrier, aim.Origin, aim.Direction, sets);
+    const auto opensOnTheBody = [&](const ResolvedLink& link, DockSide side) {
+        return look.Past.Hops().empty() ? LinePassesOpening(link, side, aim.Origin, bounds)
+                                        : look.IsPast({ link.Id, side });
+    };
     CarryReach shortest = straight;
     float farthest = straight.Distance;
     for (const ResolvedLink& link : links)
@@ -62,18 +66,18 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
                 continue;
             const CarryReach reach = ReachThrough(link, side, aim.Origin, bounds);
             farthest = std::max(farthest, reach.Distance);
-            if (reach.Distance < shortest.Distance && LinePassesOpening(link, side, aim.Origin, bounds))
+            if (reach.Distance < shortest.Distance && opensOnTheBody(link, side))
                 shortest = reach;
         }
 
     // Distances are to the nearest side; the aim may meet the body as much as its diagonal further.
     const float rayLength = farthest + 2.0f * bounds.Radius();
     const std::array<EntityId, 1> ignored{ carrier };
-    const LinkedRaycastHit aimed = RaycastThroughLinks(PhysicsQueries(physics), links, sets, aim.Origin, aim.Direction,
+    const LinkedRaycastHit aimed = RaycastThroughLinks(PhysicsQueries(physics), links, sets, look.Origin, look.Direction,
                                                        rayLength, { .IgnoreEntities = ignored });
     if (!aimed.Hit.Hit || aimed.Hit.Entity != body)
         return shortest;
-    LinkPath toBody;
+    LinkPath toBody = look.Past;
     if (aimed.Through)
         (void)toBody.Append(LocalCollisionKey{ aimed.Through->Id, aimed.Through->Entered });
     (void)toBody.Append(aimed.Hit.SticksOutOf);

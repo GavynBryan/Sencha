@@ -1699,7 +1699,8 @@ int Engine::Run(Game& game)
                 ContactLineSystem::Services{ .Physics = &physics->GetSimulation(),
                                              .Prefabs = NetPrefabState.get(),
                                              .Projectiles = &projectiles,
-                                             .Events = EventDispatcherState.get() });
+                                             .Events = EventDispatcherState.get(),
+                                             .LocalCollision = physics->GetCharacterMovers().LocalCollision() });
             EngineSystems.After<ContactLineSystem, ProjectileSystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();

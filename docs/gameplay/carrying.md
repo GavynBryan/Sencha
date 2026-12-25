@@ -195,6 +195,8 @@ opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as
   `interact.use` reaches through one link, so a prop seen through a portal is taken with the key above,
   held past the portal, and put down there. Its `turn` is taken as the carrier sees it. One that sticks out of
   a portal toward the carrier is taken by that half, through the portal (`RaycastHit::SticksOutOf`).
+- **An eye past the opening.** In the moments when the carrier's eye is through and they are not, reach is measured from
+  where the eye is (`docs/zone/links.md`, "Which side a shot starts on"), and a body held through that opening counts as in line.
 - **Crossing.** When the body goes in by an aperture the way gains it. When the carrier does, the way
   starts back out of the other end, and what the carry keeps is taken into the carrier's new space:
   places by the link's mapping, speeds by its turn, and the swing's heading as an aim is turned. In by one
@@ -207,7 +209,7 @@ opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as
 - **Break distance** is measured through the way: from where the aim asks for the body to its middle,
   taken back into the carrier's space. Never straight across the world.
 - **Round the edge.** The line from the aim to the body's middle, taken back, has to pass the way's
-  opening from in front, the opening grown by the body's bounding radius. While it does not, the body
+  opening from in front, the opening grown by the body's bounding radius, unless the eye is past it already. While it does not, the body
   counts as past its break distance, so one turned or walked round the edge of the opening is let go after
   `BreakDelay` as `too_far`, not dragged along the wall past the far end.
 - **A link that goes** while the way passes it ends the carry as `parted`, and the body stays where it is.

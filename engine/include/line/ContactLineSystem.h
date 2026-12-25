@@ -19,6 +19,7 @@
 class AuthoredEventDispatcher;
 class EngineSchedule;
 class INetPrefabSpawner;
+class LocalCollisionSets;
 class PhysicsWorld;
 class ProjectileSystem;
 class World;
@@ -48,6 +49,8 @@ public:
         ProjectileSystem* Projectiles = nullptr;
         // Where strikes are delivered; none in a host without responses.
         AuthoredEventDispatcher* Events = nullptr;
+        // The static geometry at link apertures: a link whose sets are not built is solid.
+        const LocalCollisionSets* LocalCollision = nullptr;
     };
 
     ContactLineSystem(World& world, const Services& services);
@@ -125,6 +128,10 @@ private:
                         const AssetRef& projectile, std::optional<Vec3d> at, bool keep, const Vec3d& offset);
     VerbAdmission LaunchTip(ContactLineState& state, const ContactLine& authored, AssetId shot,
                             const std::optional<Vec3d>& at, std::uint64_t tick);
+    // A line runs in its instigator's room. Where its root is past an opening they are not, that is from the opening
+    // on; none when it does not lead back to them, since no line goes through a link.
+    [[nodiscard]] std::optional<Vec3d> StartInInstigatorsRoom(const ContactLineState& state, const Vec3d& root,
+                                                              const Vec3d& toward) const;
     void Step(EntityId line, const FixedSimTime& now);
     void FollowTip(EntityId line, ContactLineState& state, const ContactLine& authored, std::uint64_t tick);
     void WriteBack(EntityId line, const ContactLineState& state, const Vec3d& root);

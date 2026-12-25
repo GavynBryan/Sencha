@@ -423,3 +423,18 @@ TEST(CarryThroughLink, WhatIsPastAnEndThatLetsNobodyInIsOutOfReach)
     scene.Tick(2);
     EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::OutOfReach));
 }
+
+// A step from walking in, their eye is through the doorway and the rest of them is not.
+TEST(CarryThroughLink, WithTheirEyePastTheDoorwayTheyTakeUpWhatIsThereAndKeepIt)
+{
+    CarryThroughLink scene(90.0f);
+    scene.Carrier = scene.Walker(Vec3d(0.0f, 0.0f, kEntry.Z + 0.35f), 0.0f);
+    scene.Entities().TryGet<AimOrigin>(scene.Carrier)->Offset = Vec3d(0.0f, CarryScene::kEye, -0.6f);
+    scene.Body = scene.Crate(Vec3d(0.0f, kHalf + 0.01f, kEntry.Z - 1.8f), true);
+    scene.Look(scene.Carrier, 0.0f, -0.4f);
+    scene.Tick(2);
+    ASSERT_TRUE(scene.Verbs.Take(scene.Carrier, scene.Body).Answer().Accepted());
+    scene.Tick(4 * kDelayTicks);
+    EXPECT_TRUE(scene.IsHeld(scene.Carrier)) << "it is not let go for a line that misses the opening";
+    EXPECT_EQ(scene.Relocated(scene.Carrier), 0u) << "they have not gone in";
+}
