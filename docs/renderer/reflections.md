@@ -106,7 +106,7 @@ into its slot. A frame draws all of its faces or none, so a level that keeps the
 larger scratch.
 
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
-whose box a point is in (`FindReflectionVolume`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
+whose box a point is in (`HoldsPoint`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
 walls fitted to it are inside.
 
 ## The blur
