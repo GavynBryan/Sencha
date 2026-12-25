@@ -5,8 +5,10 @@
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
+#include <world/GravityFrame.h>
 
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 
 class World;
@@ -28,6 +30,9 @@ struct AbilityCueEntry
     // Which of the op's cues at this target this tick it is, from zero, counted by
     // the pass that made it rather than by what the ring still holds.
     std::uint8_t Ordinal = 0;
+    // Of what made it, when that was not the actor itself. Never sent, so on another machine what presents it
+    // falls the way the actor does.
+    std::optional<::GravityFrame> GravityFrame{};
 };
 
 // The actor's recent discrete cues, newest overwriting oldest. Pulse cues are not

@@ -23,11 +23,6 @@ bool DrawnBeforeCrossing(const WorldTransformHistory& history, float t)
     return history.State == HistoryState::Crossing && t < history.CrossedAt;
 }
 
-Vec3d UpBeforeCrossing(const WorldTransformHistory& history, const Vec3d& upNow)
-{
-    return history.CrossingTurn.Conjugate().RotateVector(upNow);
-}
-
 // A snap is drawn once the capture closing its tick takes the new pose.
 bool DrawnBeforeLatestJump(const WorldTransformHistory& history, float t)
 {
@@ -120,8 +115,8 @@ PresentationSample SampleAt(const World& world, EntityId entity, double alpha, P
         if (const WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
         {
             const std::uint32_t serial = RelocationSerialOf(world, entity);
-            return { resolve(*history, alpha),
-                     DrawnBeforeLatestJump(*history, BlendFraction(alpha)) ? serial - 1u : serial };
+            const bool before = DrawnBeforeLatestJump(*history, BlendFraction(alpha));
+            return { resolve(*history, alpha), before ? serial - 1u : serial, before };
         }
     }
     // Composed from the inputs: WorldTransform holds whichever domain swept it last.
@@ -137,7 +132,7 @@ PresentationSample SampleAt(const World& world, EntityId entity, double alpha, P
         }
         const PresentationSample above = SampleAt(world, parent->Entity, alpha, resolve, depth + 1);
         return { above.Pose * InheritedPresentationOffset(world, entity, parent->Entity) * local->Value,
-                 above.Serial };
+                 above.Serial, above.BeforeLatestJump };
     }
     if (world.IsRegistered<WorldTransform>())
     {
@@ -193,6 +188,13 @@ EntityId PresentationRootOf(const World& world, EntityId entity)
     return entity;
 }
 
+std::optional<Vec3d> RootUpBeforeCrossing(const World& world, EntityId entity)
+{
+    const WorldTransformHistory* history = NearestHistory(world, entity);
+    const bool crosses = history != nullptr && history->State == HistoryState::Crossing;
+    return crosses ? std::optional(history->CrossingRootUpBefore) : std::nullopt;
+}
+
 bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
 {
     const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
@@ -208,8 +210,7 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
     }
     if (!DrawnBeforeCrossing(*history, BlendFraction(alpha)))
         return false;
-    return NeedsRighting(history->CrossingRotation, history->CrossingTurn,
-                         UpBeforeCrossing(*history, UpOf(world, entity)));
+    return NeedsRighting(history->CrossingRotation, history->CrossingTurn, history->CrossingRootUpBefore);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

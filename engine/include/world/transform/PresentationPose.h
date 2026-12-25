@@ -5,6 +5,7 @@
 #include <world/transform/PoseLean.h>
 
 #include <cstdint>
+#include <optional>
 
 class World;
 struct WorldTransformHistory;
@@ -27,6 +28,8 @@ struct PresentationSample
 {
     Transform3f Pose;
     std::uint32_t Serial = 0;
+    // The pose is from before the entity's latest relocation; its live components are already on the far side.
+    bool BeforeLatestJump = false;
 };
 
 [[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);
@@ -41,6 +44,10 @@ struct PresentationSample
 // The top of `entity`'s chain of parents, itself when it has none: what a
 // relocation moves, so the one entity whose side of a link the simulation decides.
 [[nodiscard]] EntityId PresentationRootOf(const World& world, EntityId entity);
+
+// The up that root had before the crossing the pose of `entity` is blended over this frame. None when it is
+// blended over no crossing.
+[[nodiscard]] std::optional<Vec3d> RootUpBeforeCrossing(const World& world, EntityId entity);
 
 // Whether `entity` is still drawn on the near side of a crossing that tilts it, though the look
 // it aims with has been turned by that crossing already.
