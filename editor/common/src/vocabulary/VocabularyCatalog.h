@@ -19,8 +19,8 @@ struct RuntimeAssets;
 // VocabularyCatalog
 //
 // What an author can name, and whether what they named resolves: the engine's
-// and a loaded game module's verbs, queries and events, and each record of a
-// binding asset held against the verbs.
+// and a loaded game module's components, verbs, queries and events, and each
+// record of a binding asset held against the verbs.
 //
 // A metadata World and nothing else. It carries the catalog and the vocabulary
 // registries a module's hook is entitled to fill, and no dispatcher -- there is
