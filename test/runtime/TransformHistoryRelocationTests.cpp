@@ -190,6 +190,21 @@ TEST(TransformHistoryRelocation, TwoCrossingsInOneTickComposeAndCrossAtTheLater)
     EXPECT_FLOAT_EQ(world.Entities.TryGet<WorldTransformHistory>(world.Walker)->CrossedAt, 0.6f);
 }
 
+// The pose drawn before the later fraction is the one from before both.
+TEST(TransformHistoryRelocation, TheUpKeptIsTheOneBeforeTheFirstCrossingOfTheTick)
+{
+    const auto from = [](const Vec3d& up) { return PoseCarry{ .RootUpBefore = up }; };
+    WorldTransformHistory history;
+    history.State = HistoryState::Steady;
+    CarryWorldTransformHistory(history, from(Vec3d::Right()), 0.2f);
+    CarryWorldTransformHistory(history, from(Vec3d::Forward()), 0.6f);
+    EXPECT_EQ(history.CrossingRootUpBefore, Vec3d::Right());
+
+    history.State = HistoryState::Crossing;
+    CarryWorldTransformHistory(history, from(Vec3d::Forward()), 0.2f);
+    EXPECT_EQ(history.CrossingRootUpBefore, Vec3d::Forward());
+}
+
 namespace
 {
     // A tick of falling ten metres a second through a floor and out of a wall, standing up
