@@ -1414,7 +1414,7 @@ TEST_F(ResponsesFixture, ADataAssetThatArrivesLaterResolvesTheCommandNamingIt)
     store.Revalidate(WorldState);
     const CompiledVerbSequence* before = store.Resolve(key, WorldState, nullptr, &cache);
     ASSERT_NE(before, nullptr);
-    EXPECT_FALSE(before->Commands.front().Resolved) << "a command compiled against an asset that was not resident";
+    EXPECT_EQ(before->Table.Steps.front().Body, nullptr) << "a command compiled against an asset that was not resident";
     const std::uint64_t compiles = store.CompileCount();
     (void)store.Resolve(key, WorldState, nullptr, &cache);
     EXPECT_EQ(store.CompileCount(), compiles) << "nothing moved, and the sequence compiled again";
@@ -1424,7 +1424,7 @@ TEST_F(ResponsesFixture, ADataAssetThatArrivesLaterResolvesTheCommandNamingIt)
     ASSERT_TRUE(thing.IsValid());
     const CompiledVerbSequence* after = store.Resolve(key, WorldState, nullptr, &cache);
     ASSERT_NE(after, nullptr);
-    EXPECT_TRUE(after->Commands.front().Resolved) << "the asset arrived and the sequence did not compile again";
+    EXPECT_NE(after->Table.Steps.front().Body, nullptr) << "the asset arrived and the sequence did not compile again";
 }
 
 TEST_F(ResponsesFixture, AValueMayBeAQuerysAnswerOrOneMemberOfIt)

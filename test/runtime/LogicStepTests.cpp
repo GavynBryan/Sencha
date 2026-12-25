@@ -110,14 +110,16 @@ TEST(LogicStepKind, IsToldByOneMemberThatNoOtherKindHas)
     }
     for (const LogicStepKind* kind : LogicStepKinds())
         for (const std::string_view member : LogicMemberNames(kind->Members))
-            EXPECT_FALSE(Says(named, member)) << kind->What.Name << " has " << member;
+            EXPECT_FALSE(named.contains(member)) << kind->What.Name << " has " << member;
 }
 
 TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)
 {
     for (const LogicStepKind* kind : LogicStepKinds())
-        if (kind->InCommands)
-            EXPECT_TRUE(kind->Part == LogicStepPart::Act && kind->Run != nullptr) << kind->What.Name;
+    {
+        const bool runsWhole = kind->Part == LogicStepPart::Act && kind->Run != nullptr;
+        EXPECT_TRUE(runsWhole || !kind->InCommands) << kind->What.Name;
+    }
 }
 
 TEST_F(LogicStepFlow, AVerbGoesTheWayItHasForTheReasonItRefused)
