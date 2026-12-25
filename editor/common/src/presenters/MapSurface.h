@@ -3,6 +3,8 @@
 #include "map/MapDrawing.h"
 #include "ui/UiScreenSlot.h"
 
+#include <optional>
+
 class UiService;
 
 // A drawn map over the workspace's content. Display only: its owner hit-tests what it
@@ -13,8 +15,8 @@ public:
     explicit MapSurface(UiService& ui);
 
     void MoveTo(UiSurfaceId content) { Screen.MoveTo(content); }
-    // Null closes it.
-    void Present(const MapDrawing* drawing);
+    // None closes it.
+    void Present(const std::optional<MapDrawing>& drawing);
 
 private:
     UiService& Ui;

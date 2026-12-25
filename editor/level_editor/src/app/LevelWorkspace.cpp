@@ -62,7 +62,6 @@
 #include "workspace/PropertyHandles.h"
 #include "workspace/WorldMapMode.h"
 #include "presenters/MapSurface.h"
-#include "ui/WorldMapDrawing.h"
 #include "viewport/ViewArrangementSettings.h"
 #include "workspace/WorldExplorer.h"
 #include "document/EntityNameComponent.h"
@@ -791,14 +790,9 @@ void LevelWorkspace::ProcessFrame(double seconds)
                              EditorUi::UiScale);
     if (Visible)
         Handles->Publish();
-    const WorldMap* map = MapMode->LayOut(ContentRect, Visible);
+    const std::optional<MapDrawing> map = MapMode->Draw(ContentRect, Visible);
     if (MapScreen != nullptr)
-    {
-        const std::optional<MapDrawing> drawing = map != nullptr
-            ? std::optional(DrawWorldMap(*map, ContentRect, EditorUi::UiScale, MapMode->Title(), MapMode->Hot()))
-            : std::nullopt;
-        MapScreen->Present(drawing ? &*drawing : nullptr);
-    }
+        MapScreen->Present(map);
     // Only one wheel is ever open: each yields its key to the other.
     if (WheelScreen != nullptr)
     {

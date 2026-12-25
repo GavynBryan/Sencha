@@ -89,9 +89,9 @@ MapSurface::MapSurface(UiService& ui)
 {
 }
 
-void MapSurface::Present(const MapDrawing* drawing)
+void MapSurface::Present(const std::optional<MapDrawing>& drawing)
 {
-    if (drawing == nullptr)
+    if (!drawing)
     {
         Screen.Close();
         return;

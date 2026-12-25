@@ -18,7 +18,7 @@ constexpr float kBetweenArrows = 16.0f;
 
 using Metrics = MapBoxMetrics;
 
-float OnGrid(float length)
+float UpToGrid(float length)
 {
     return std::ceil(length / Metrics::kGrid) * Metrics::kGrid;
 }
@@ -27,7 +27,7 @@ Vec2d SizeOf(const MapBox& box)
 {
     const float rows = Metrics::kTitle + Metrics::kNote * static_cast<float>(box.Notes.size())
         + Metrics::kOutlet * static_cast<float>(box.Outlets.size());
-    return { box.Width, OnGrid(rows + Metrics::kPadding) };
+    return { box.Width, UpToGrid(rows + Metrics::kPadding) };
 }
 
 // Boxes in columns: one the arrows lead to is a column after the first that leads to it. A box
@@ -74,7 +74,7 @@ private:
                 width = std::max(width, Sizes[box].X);
             }
             bottom = std::max(bottom, y - kBetweenBoxes);
-            left += OnGrid(width) + kBetweenRanks;
+            left += UpToGrid(width) + kBetweenRanks;
         }
         return bottom;
     }

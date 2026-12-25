@@ -4,6 +4,7 @@
 #include "document/ZoneGraph.h"
 #include "problems/ProblemList.h"
 #include "ui/EditorUiStyle.h"
+#include "ui/WorldMapDrawing.h"
 #include "viewport/CameraFraming.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelLocation.h"
@@ -30,12 +31,12 @@ void WorldMapMode::Offer(ActionCatalog& catalog, ActionContext& context)
                   .Checked = [this] { return Showing == LevelContent::Map; } });
 }
 
-const WorldMap* WorldMapMode::LayOut(const Rect2d& content, bool visible)
+std::optional<MapDrawing> WorldMapMode::Draw(const Rect2d& content, bool visible)
 {
     if (Showing == LevelContent::Map && !Workspace.World.IsWorld())
         Showing = LevelContent::Views;
     if (Showing != LevelContent::Map || !visible)
-        return nullptr;
+        return std::nullopt;
     // The plates stay clear of the breadcrumb and view instrument above and
     // the stations below.
     const float scale = EditorUi::UiScale;
@@ -53,7 +54,7 @@ const WorldMap* WorldMapMode::LayOut(const Rect2d& content, bool visible)
                            .MinimumPlate = 18.0f * scale,
                            .Camera = view != nullptr ? std::optional<Vec3d>(view->Camera.Position) : std::nullopt,
                            .Problems = problems });
-    return &Map;
+    return DrawWorldMap(Map, content, scale, Title(), Pointed);
 }
 
 std::string WorldMapMode::Title() const

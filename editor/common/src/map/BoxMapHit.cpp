@@ -6,7 +6,7 @@
 
 namespace
 {
-bool IsNear(Vec2d a, Vec2d b, float reach)
+bool IsWithinReach(Vec2d a, Vec2d b, float reach)
 {
     return (a - b).SqrMagnitude() <= reach * reach;
 }
@@ -25,9 +25,9 @@ std::optional<MapHit> HitOutlet(const BoxMap& map, const LaidOutBoxMap& laid, Ve
     {
         const MapBox& box = map.Boxes[i];
         for (std::size_t outlet = 0; outlet < box.Outlets.size(); ++outlet)
-            if (IsNear(MapOutletPoint(box, laid.Boxes[i], outlet), point, reach))
+            if (IsWithinReach(MapOutletPoint(box, laid.Boxes[i], outlet), point, reach))
                 return MapHit{ MapPart::Outlet, i, outlet };
-        if (box.StartsArrows && IsNear(MapOutletPoint(box, laid.Boxes[i], std::nullopt), point, reach))
+        if (box.StartsArrows && IsWithinReach(MapOutletPoint(box, laid.Boxes[i], std::nullopt), point, reach))
             return MapHit{ MapPart::Outlet, i, std::nullopt };
     }
     return std::nullopt;
@@ -48,7 +48,7 @@ MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, floa
     if (const std::optional<MapHit> outlet = HitOutlet(map, laid, point, reach))
         return *outlet;
     for (std::size_t i = laid.Arrows.size(); i-- > 0;)
-        if (IsNear(laid.Arrows[i].back(), point, reach))
+        if (IsWithinReach(laid.Arrows[i].back(), point, reach))
             return { MapPart::ArrowEnd, i };
     if (const std::optional<std::size_t> box = MapBoxAt(laid, point))
         return { MapPart::Box, *box };

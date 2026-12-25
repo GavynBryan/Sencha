@@ -8,7 +8,7 @@
 
 namespace
 {
-Vec2d OnGrid(Vec2d at)
+Vec2d NearestGridPoint(Vec2d at)
 {
     const auto snap = [](float along) { return std::round(along / MapBoxMetrics::kGrid) * MapBoxMetrics::kGrid; };
     return { snap(at.X), snap(at.Y) };
@@ -159,7 +159,7 @@ MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
     switch (finished)
     {
     case Phase::Marking: return Marked(shown);
-    case Phase::Connecting: return MapConnect{ Held.Key, Held.Outlet, KeyOfBoxAt(shown, At), OnGrid(At) };
+    case Phase::Connecting: return MapConnect{ Held.Key, Held.Outlet, KeyOfBoxAt(shown, At), NearestGridPoint(At) };
     case Phase::Reconnecting: return MapReconnect{ Held.Key, KeyOfBoxAt(shown, At) };
     case Phase::Moving:
     {
@@ -195,7 +195,7 @@ void BoxMapPointer::ShowDrag(BoxMap& map) const
         return;
     for (const MapMove::Place& start : Starts)
         if (const auto box = std::ranges::find(map.Boxes, start.Box, &MapBox::Key); box != map.Boxes.end())
-            box->At = OnGrid(start.At + At - From);
+            box->At = NearestGridPoint(start.At + At - From);
 }
 
 std::optional<BoxMapPointer::LooseArrow> BoxMapPointer::Loose() const
