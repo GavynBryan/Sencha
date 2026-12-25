@@ -46,6 +46,8 @@ Collider
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("What it is and what it meets. None is World for what never moves and Prop for what does.")
     CollisionProfileId Profile{};
+
+    friend bool operator==(const Collider&, const Collider&) = default;
 };
 
 #if !defined(SENCHA_CODEGEN)

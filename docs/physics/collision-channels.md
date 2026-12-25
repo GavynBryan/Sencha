@@ -110,8 +110,8 @@ declare`.
 - **A character** is its body's filter: `SetCollisionFilter` on `CharacterMover::Body` changes what
   strikes it, what stops it and what senses it together. A mover made again, as when its zone comes back,
   has the filter of `CharacterController.Profile`.
-- **Editing the component** changes nothing on a body already made (`docs/deferred.md`, "Runtime
-  collider configuration reconciliation").
+- **Editing the component's profile**, a collider's or a character's, changes the filter on the next tick
+  (`docs/physics/rigid-bodies.md`, "Editing a live body").
 
 Every default profile meets Shot and Sight, so naming those channels changed nothing.
 
