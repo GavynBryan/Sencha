@@ -68,8 +68,9 @@ WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& previ
     };
     for (const AbilityPreviewTickRecord& tick : history)
     {
-        for (const AbilityRecord& record : tick.Records)
+        for (const AbilityPreviewActivation& activation : tick.Activations)
         {
+            const AbilityRecord& record = activation.Record;
             const bool live = record.State == AbilityRecordState::Live;
             const auto stay = open.find(record.Sequence);
             if (stay != open.end() && (!live || stay->second.first != record.Phase))
@@ -81,7 +82,9 @@ WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& previ
         {
             const std::uint64_t sequence = it->first;
             ++it;
-            if (std::ranges::none_of(tick.Records, [&](const AbilityRecord& r) { return r.Sequence == sequence; }))
+            if (std::ranges::none_of(tick.Activations, [&](const AbilityPreviewActivation& activation) {
+                    return activation.Record.Sequence == sequence;
+                }))
                 close(sequence, tick.Tick);
         }
         for (std::size_t i = 0; i < tick.Applied.size(); ++i)

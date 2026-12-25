@@ -7,6 +7,7 @@
 #include <logic/steps/LogicLimits.h>
 
 #include <format>
+#include <set>
 
 // What the wires of a graph may be, what it is measured to need, and what it compiles to.
 
@@ -382,7 +383,7 @@ TEST(LogicGraphCompiling, CountsTheConditionsAndValuesOfEveryGraphItRuns)
         variables += std::format(R"({}{{"key": "v{}", "type": "number"}})", i == 0 ? "" : ", ", i);
     ASSERT_EQ(world.Load(kInner, std::format(R"({{"variables": [{}], "states": [{{"key": "only"}}]}})", variables)), "");
     ASSERT_EQ(world.Load(kGraph, Runs(63)), "");
-    EXPECT_EQ(world.Compile(kGraph).Table.Inputs, 3u + 63u * 64u);
+    EXPECT_EQ(world.Compile(kGraph).Table.Values, 3u + 63u * 64u);
     ASSERT_EQ(world.Load(kGraph, Runs(64)), "");
     (void)world.Compile(kGraph);
     EXPECT_TRUE(world.Reported("4099 values, all told; at most 4096"));
@@ -485,6 +486,67 @@ TEST(LogicGraphCompiling, SettingsAreFilledInForWhoeverGivesThem)
     EXPECT_TRUE(world.Reported("bye"));
 }
 
+namespace
+{
+// Two places at once, two more in each, and in the innermost something held and a graph run.
+std::string EachWithinEach(std::string_view inner)
+{
+    return std::format(
+        R"({{"slots": [{{"key": "gates", "most": 2}}, {{"key": "doors", "most": 3}}], "states": [{{"key": "only", "steps": [
+            {{"key": "begin", "on_enter": true, "next": "first"}},
+            {{"key": "first", "for_each": "gates", "as": "gate", "do": "within"}},
+            {{"key": "within", "for_each": "doors", "as": "door", "do": "keep"}},
+            {{"key": "keep", "hold": "test.keep", "arguments": {{"target": {{"result": "door"}}}}, "until": "rest", "next": "run"}},
+            {{"key": "run", "graph": {{"data": "{}"}}, "next": "rest"}},
+            {{"key": "rest", "wait": 1}} ]}}]}})",
+        inner);
+}
+} // namespace
+
+TEST(LogicGraphCompiling, WhatRunsAtOnceKeepsEverythingApart)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kInner, R"({"variables": [{"key": "v", "type": "number"}], "states": [{"key": "only"}]})"), "");
+    ASSERT_EQ(world.Load(kGraph, EachWithinEach(kInner)), "");
+    const CompiledLogicGraph graph = world.Compile(kGraph);
+    ASSERT_TRUE(world.Errors.empty()) << world.Errors.front();
+
+    const CompiledLogicSteps& table = graph.Table;
+    const std::uint16_t inmost = table.Steps[3].Frame;
+    EXPECT_EQ(table.Frames[inmost].Instances, 6u);
+    EXPECT_EQ(table.Steps[1].Frame, 0u);
+    EXPECT_EQ(table.Holds, 6u);
+    EXPECT_TRUE(table.Steps[5].EndsHolds);
+    EXPECT_EQ(graph.Runs, 1u + 6u);
+    EXPECT_EQ(graph.Parts[1].Frame, inmost);
+
+    const std::uint16_t gate = table.Steps[1].Result;
+    const std::uint16_t door = table.Steps[2].Result;
+    const std::uint16_t variable = graph.Parts[1].Variables[0].Input;
+    std::set<std::uint32_t> places;
+    for (std::uint16_t instance = 0; instance < 6; ++instance)
+    {
+        places.insert(table.PlaceOf(door, inmost, instance));
+        places.insert(table.PlaceOf(variable, inmost, instance));
+        EXPECT_EQ(table.PlaceOf(gate, inmost, instance), table.PlaceOf(gate, inmost, 0) + instance / 3u)
+            << "the three doors of one gate read the same gate";
+        EXPECT_EQ(table.PlaceOf(kLogicSelfInput, inmost, instance), table.PlaceOf(kLogicSelfInput, 0, 0));
+    }
+    EXPECT_EQ(places.size(), 12u);
+    EXPECT_LT(*places.rbegin(), table.Values);
+}
+
+TEST(LogicGraphCompiling, AListInTurnNeedsOnePlace)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kGraph, Steps(R"({"key": "first", "for_each": "doors", "as": "one", "in_turn": true, "do": "rest"},
+                                          {"key": "rest", "wait": 1})")), "");
+    const CompiledLogicGraph graph = world.Compile(kGraph);
+    ASSERT_TRUE(world.Errors.empty()) << world.Errors.front();
+    EXPECT_EQ(graph.Table.Frames.size(), 1u);
+    EXPECT_EQ(graph.Table.Values, graph.Table.Inputs.size());
+}
+
 TEST(LogicGraphCompiling, TextSettingsReachTheGraphsItRuns)
 {
     LogicGraphWorld world;
@@ -556,7 +618,7 @@ TEST_F(LogicGraphFixtures, ATimedPuzzle)
 TEST_F(LogicGraphFixtures, AStorm)
 {
     const CompiledLogicGraph graph = Compile(kStormPath, kStorm);
-    EXPECT_EQ(graph.Table.Choices, 1u);
+    EXPECT_EQ(graph.Table.Choices.size(), 1u);
     EXPECT_EQ(graph.Parts[0].States[0].Exits[0].To, kNoLogicState);
 }
 

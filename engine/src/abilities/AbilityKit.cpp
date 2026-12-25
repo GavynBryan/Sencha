@@ -38,22 +38,14 @@ void RegisterAbilityKitComponents(ComponentRegistrar& registrar)
 
 void InstallAbilityKitVocabulary(World& world)
 {
-    if (!world.HasResource<GameplayTagRegistry>())
-        world.AddResource<GameplayTagRegistry>();
-    if (!world.HasResource<AttributeRegistry>())
-        world.AddResource<AttributeRegistry>();
-    if (!world.HasResource<EffectRegistry>())
-        world.AddResource<EffectRegistry>();
-    if (!world.HasResource<AbilityRegistry>())
-        world.AddResource<AbilityRegistry>();
-    if (!world.HasResource<AbilityGrantEntries>())
-        world.AddResource<AbilityGrantEntries>();
-    if (!world.HasResource<AbilityGrantLists>())
-        world.AddResource<AbilityGrantLists>();
-    if (!world.HasResource<AbilityCostProviderCatalog>())
-        world.AddResource<AbilityCostProviderCatalog>();
-    if (!world.HasResource<CuePresentationLibrary>())
-        world.AddResource<CuePresentationLibrary>();
+    world.EnsureResource<GameplayTagRegistry>();
+    world.EnsureResource<AttributeRegistry>();
+    world.EnsureResource<EffectRegistry>();
+    world.EnsureResource<AbilityRegistry>();
+    world.EnsureResource<AbilityGrantEntries>();
+    world.EnsureResource<AbilityGrantLists>();
+    world.EnsureResource<AbilityCostProviderCatalog>();
+    world.EnsureResource<CuePresentationLibrary>();
 }
 
 void RegisterAbilityKit(World& world)
@@ -64,17 +56,12 @@ void RegisterAbilityKit(World& world)
     RegisterAbilityKitComponents(registrar);
 
     InstallAbilityKitVocabulary(world);
-    if (!world.HasResource<AbilityRequestQueue>())
-        world.AddResource<AbilityRequestQueue>();
-    if (!world.HasResource<AbilityRequestRefusals>())
-        world.AddResource<AbilityRequestRefusals>();
+    world.EnsureResource<AbilityRequestQueue>();
+    world.EnsureResource<AbilityRequestRefusals>();
     InstallAbilityGrantAdmission(world);
-    if (!world.HasResource<AbilityTrace>())
-        world.AddResource<AbilityTrace>();
-    if (!world.HasResource<AbilityPredictionJournal>())
-        world.AddResource<AbilityPredictionJournal>();
-    if (!world.HasResource<AbilityActivations>())
-        world.AddResource<AbilityActivations>();
+    world.EnsureResource<AbilityTrace>();
+    world.EnsureResource<AbilityPredictionJournal>();
+    world.EnsureResource<AbilityActivations>();
 }
 
 void RegisterAbilityKitSystems(EngineSchedule& schedule, const AbilityHost& host)

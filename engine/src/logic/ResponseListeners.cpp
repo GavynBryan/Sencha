@@ -43,23 +43,29 @@ void ResponseListeners::Refresh(ResponseSetStore& sets, const World& world)
         return;
     Anywhere.clear();
     AtPlace.clear();
+    InSlots.clear();
     for (const ResponseSetKey key : listening)
     {
         const ResponseSetView set = sets.Resolve(key, world);
         for (std::size_t i = 0; i < set.Bindings.size(); ++i)
         {
-            const ResponseBindingDesc& binding = set.Bindings[i];
-            const AuthoredEventId event = set.Compiled[i].Event;
-            if (!event.IsValid() || binding.From == ResponseHearing::Self)
-                continue;
-            if (binding.From == ResponseHearing::Anywhere)
-                AddOnce(Anywhere[event], key);
-            else
-                AddOnce(AtPlace[EventAtPlace{ event, binding.FromEntity }], key);
+            if (const AuthoredEventId event = set.Compiled[i].Event; event.IsValid())
+                Hear(event, set.Bindings[i], key);
         }
     }
     SetsRead = listening.size();
     ReadAgainst = sets.CompilesAgainst();
+}
+
+void ResponseListeners::Hear(AuthoredEventId event, const ResponseBindingDesc& binding, ResponseSetKey set)
+{
+    switch (binding.From)
+    {
+    case ResponseHearing::Self: break;
+    case ResponseHearing::Entity: AddOnce(AtPlace[EventAtPlace{ event, binding.FromEntity }], set); break;
+    case ResponseHearing::Slot: InSlots.insert(event); break;
+    case ResponseHearing::Anywhere: AddOnce(Anywhere[event], set); break;
+    }
 }
 
 void ResponseListeners::Append(const std::vector<ResponseSetKey>& sets, std::vector<EntityId>& out) const

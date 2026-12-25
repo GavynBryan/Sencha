@@ -581,6 +581,5 @@ void ZoneHuntTravel::AdvanceRecord(const Step& step, ZoneStateScope at, HuntingZ
 
 ZoneHuntTravel& EnsureZoneHuntTravel(World& world)
 {
-    return world.HasResource<ZoneHuntTravel>() ? world.GetResource<ZoneHuntTravel>()
-                                               : world.AddResource<ZoneHuntTravel>();
+    return world.EnsureResource<ZoneHuntTravel>();
 }

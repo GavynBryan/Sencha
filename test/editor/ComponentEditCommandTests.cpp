@@ -8,6 +8,7 @@
 #include "authoring/EditorComponentAdapter.h"
 #include "authoring/EntityReferences.h"
 #include "authoring/GameplayVocabularyAdapters.h"
+#include "authoring/EntitySlotsEditorAdapter.h"
 #include "authoring/EquipmentStateEditorAdapter.h"
 #include "authoring/HeldEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
@@ -135,6 +136,7 @@ TEST_F(ComponentEditCommandTest, EveryVocabularyAdapterPairsWithItsSerializer)
     EXPECT_TRUE(adapters.Register(MakeAttributeSetEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeAbilityGrantsEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeResponsesEditorAdapter()));
+    EXPECT_TRUE(adapters.Register(MakeEntitySlotsEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeItemEntryEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeHeldEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeEquipmentStateEditorAdapter()));

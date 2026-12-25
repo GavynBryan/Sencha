@@ -33,8 +33,7 @@ namespace
 
 OutlineStyleId RegisterOutlineStyle(World& world, std::string_view name, const OutlineStyleDesc& desc)
 {
-    if (!world.HasResource<OutlineStyles>())
-        world.AddResource<OutlineStyles>();
+    world.EnsureResource<OutlineStyles>();
     OutlineStyles& styles = world.GetResource<OutlineStyles>();
     const bool priorityTaken = std::ranges::any_of(
         styles.Records, [&](const OutlineStyleRecord& record) { return record.Entry.Priority == desc.Priority; });
@@ -51,8 +50,7 @@ OutlineStyleId RegisterOutlineStyle(World& world, std::string_view name, const O
 
 void SetOutline(World& world, EntityId entity, const OutlineContribution& contribution)
 {
-    if (!world.HasResource<OutlineContributions>())
-        world.AddResource<OutlineContributions>();
+    world.EnsureResource<OutlineContributions>();
     (void)world.GetResource<OutlineContributions>().ByEntity.Set(entity, contribution);
 }
 

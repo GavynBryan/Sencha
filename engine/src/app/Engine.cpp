@@ -11,6 +11,7 @@
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/SensorEventSystem.h>
+#include <logic/graph/LogicGraphSystem.h>
 #include <movement/FootfallSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
@@ -72,6 +73,7 @@
 #include <app/Game.h>
 #include <app/GameDataAssets.h>
 #include <app/LevelCommands.h>
+#include <app/LogicGraphCommands.h>
 #include <app/ActorReadoutCommands.h>
 #include <app/VocabularyCommands.h>
 #include <audio/AudioService.h>
@@ -859,9 +861,7 @@ void Engine::PublishSimulationAuthority()
     if (RuntimeWorldState == nullptr)
         return;
     ::World& entities = RuntimeWorldState->Entities();
-    SimulationAuthority& fact = entities.HasResource<SimulationAuthority>()
-        ? entities.GetResource<SimulationAuthority>()
-        : entities.AddResource<SimulationAuthority>();
+    SimulationAuthority& fact = entities.EnsureResource<SimulationAuthority>();
     fact.Authoritative = NetState == nullptr || NetState->Role() != NetSessionRole::Client;
     fact.TickOffset = !fact.Authoritative && NetClockState.HasEstimate() ? NetClockState.Offset() : 0;
 
@@ -1263,11 +1263,7 @@ int Engine::Run(Game& game)
     ComponentRegistrar gameComponents(
         &RuntimeComponentSchemaState, &serializers, &ReplicationLayoutState);
     game.OnRegisterComponents(gameComponents);
-    // What the module registered, so shutdown can retract exactly that while
-    // the module is still mapped. The game does not repeat the list to take it
-    // back; a list repeated is a list that can disagree with itself.
-    const std::span<const ComponentTypeId> added = gameComponents.AddedSerializers();
-    GameSerializerTypes.assign(added.begin(), added.end());
+    GameSerializers = { serializers, gameComponents.AddedSerializers() };
 
     std::string missingRuntimeComponent;
     if (!RuntimeComponentSchemaCoversSerializers(
@@ -1277,7 +1273,7 @@ int Engine::Run(Game& game)
     {
         LoggingState.GetLogger<Engine>().Error(
             "Runtime component schema is missing storage for serialized component '{}'.", missingRuntimeComponent);
-        RetractGameComponents();
+        GameSerializers.TakeBack();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
     }
@@ -1291,7 +1287,7 @@ int Engine::Run(Game& game)
             "Replicated component table is invalid ({}): {}.",
             ReplicationLayoutErrorToString(ReplicationLayoutState.Error()),
             ReplicationLayoutState.ErrorDetail());
-        RetractGameComponents();
+        GameSerializers.TakeBack();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
     }
@@ -1304,7 +1300,7 @@ int Engine::Run(Game& game)
     {
         LoggingState.GetLogger<Engine>().Error(
             "Runtime component schema is missing storage for replicated component '{}'.", missingReplicatedComponent);
-        RetractGameComponents();
+        GameSerializers.TakeBack();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
     }
@@ -1397,7 +1393,7 @@ int Engine::Run(Game& game)
             NetPrefabState.reset();
             SpawnServiceState.reset();
             RuntimeWorldState.reset();
-            RetractGameComponents();
+            GameSerializers.TakeBack();
             RuntimeComponentSchemaState = WorldComponentSchema{};
             return 1;
         }
@@ -1418,8 +1414,7 @@ int Engine::Run(Game& game)
         RegisterAuthoredEventCVars();
         // Authoritative until a session says otherwise, which is the answer
         // for every process a session never touches.
-        if (!entities.HasResource<SimulationAuthority>())
-            entities.AddResource<SimulationAuthority>();
+        entities.EnsureResource<SimulationAuthority>();
     }
 
     // The content stack, before the game exists as far as content is concerned:
@@ -1475,6 +1470,7 @@ int Engine::Run(Game& game)
     RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
+    RegisterLogicGraphCommands(console, *this);
 
     console.AdvancePhase(ConsolePhase::EngineReady);
 
@@ -1545,6 +1541,14 @@ int Engine::Run(Game& game)
                                                              .Assets = &ContentState->Assets().Registry,
                                                              .DataAssets = &ContentState->Assets().DataAssets },
                                   console.Registry(), LoggingState);
+    (void)RegisterLogicGraphSystem(EngineSystems, RuntimeWorldState->Entities(),
+                                   LogicGraphSystem::Services{ .Clock = RuntimeLoop.GetSimulationClock(),
+                                                               .Verbs = *VerbDispatcherState,
+                                                               .Events = *EventDispatcherState,
+                                                               .Queries = QueryDispatcherState.get(),
+                                                               .Assets = &ContentState->Assets().Registry,
+                                                               .DataAssets = &ContentState->Assets().DataAssets },
+                                   console.Registry(), LoggingState);
     (void)RegisterSensorEventSystem(EngineSystems, RuntimeWorldState->Entities(), *EventDispatcherState, LoggingState);
     if (ReadsBackAction(Configuration))
     {
@@ -1660,10 +1664,8 @@ int Engine::Run(Game& game)
                                              *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
-            if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *EventDispatcherState,
-                                                    *VerbDispatcherState,
-                                                    physics->GetCharacterMovers().LocalCollision());
+            VocabularyBindings->BindInteraction(physics->GetSimulation(), *EventDispatcherState, *VerbDispatcherState,
+                                                physics->GetCharacterMovers().LocalCollision());
             EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *EventDispatcherState);
             EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             // Projectiles fly through the physics the game registered, so a game
@@ -1963,7 +1965,7 @@ int Engine::Run(Game& game)
     // serializers while the module is still mapped (the host unloads it after Run
     // returns). A module-owned serializer left in the registry would be freed at
     // exit, after dlclose, against unmapped code.
-    RetractGameComponents();
+    GameSerializers.TakeBack();
 
     // Game component entries contain concrete registration function pointers
     // instantiated in the game module. Clear them before Engine::Run returns and
@@ -2046,13 +2048,6 @@ void Engine::PushRenderStatsFrame()
             InstrumentationBundle.Capture->Append(*timing, FrameRenderStats);
     }
 #endif
-}
-
-void Engine::RetractGameComponents()
-{
-    for (ComponentTypeId type : GameSerializerTypes)
-        (void)SceneSerializerRegistry.Remove(type);
-    GameSerializerTypes.clear();
 }
 
 void Engine::CreateDebugOverlay()

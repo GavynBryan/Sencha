@@ -20,23 +20,6 @@
 
 namespace
 {
-// The actor the line names, or the refusal that says why there is none.
-EntityId ActorOf(const World& world, std::span<const std::string> args, std::string_view usage, ConsoleResult& refusal)
-{
-    if (args.size() > 1)
-    {
-        refusal = ConsoleResult::WrongArguments(std::format("usage: {}", usage));
-        return {};
-    }
-    const std::string_view text = args.empty() ? kConsoleSelf : std::string_view(args[0]);
-    const EntityId actor = ConsoleEntity(world, text);
-    if (!actor.IsValid())
-        refusal = ConsoleResult::WrongArguments(
-            std::format("'{}' names no living entity: write @me, index:generation or a persistent id",
-                        text));
-    return actor;
-}
-
 std::string_view KindName(AbilityGrantKind kind)
 {
     switch (kind)
@@ -98,7 +81,7 @@ void ListRunning(const World& world, const AbilityRegistry& registry, EntityId a
 ConsoleResult RunAbilityListCommand(const World& world, std::span<const std::string> args)
 {
     ConsoleResult result;
-    const EntityId actor = ActorOf(world, args, "ability.list [entity]", result);
+    const EntityId actor = ConsoleEntityArgument(world, args, "ability.list [entity]", result);
     if (!actor.IsValid())
         return result;
     const AbilityRegistry* registry = world.TryGetResource<AbilityRegistry>();
@@ -116,7 +99,7 @@ ConsoleResult RunAbilityListCommand(const World& world, std::span<const std::str
 ConsoleResult RunAttributeListCommand(const World& world, std::span<const std::string> args)
 {
     ConsoleResult result;
-    const EntityId actor = ActorOf(world, args, "attribute.list [entity]", result);
+    const EntityId actor = ConsoleEntityArgument(world, args, "attribute.list [entity]", result);
     if (!actor.IsValid())
         return result;
     const AttributeRegistry* registry = world.TryGetResource<AttributeRegistry>();

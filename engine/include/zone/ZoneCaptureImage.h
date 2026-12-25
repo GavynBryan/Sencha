@@ -56,13 +56,14 @@ private:
         const IComponentSerializer* Serializer = nullptr;
         std::uint32_t Column = UINT32_MAX;
         std::uint32_t Size = 0;
+        // Of the entity being imaged; null for a tag.
+        const void* Row = nullptr;
     };
 
     [[nodiscard]] const Written& Of(ComponentTypeId type);
     [[nodiscard]] const std::vector<Written>& Carried(std::uint32_t archetype, bool authored);
-    void Add(std::vector<Written>& rows, bool& whole, const Written& written) const;
-    [[nodiscard]] ZoneCaptureImage Pack(EntityId entity, std::uint32_t archetype, bool whole,
-                                        std::span<const Written> rows) const;
+    void Add(EntityId entity, const Written& written, std::vector<Written>& rows, bool& whole) const;
+    [[nodiscard]] static ZoneCaptureImage Pack(std::uint32_t archetype, bool whole, std::span<const Written> rows);
     [[nodiscard]] bool SameShape(EntityId entity, ZoneCaptureImage& image);
     [[nodiscard]] bool RowsEqual(EntityId entity, const ZoneCaptureImage& image, std::vector<ComponentTypeId>* out) const;
 

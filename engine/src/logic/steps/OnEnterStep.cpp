@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepReader.h>
 
 namespace
@@ -19,7 +20,7 @@ bool ReadOnEnterStep(const JsonValue& authored, const std::string& where, LogicS
 bool CompileOnEnterStep(const LogicStepDesc&, const std::string&, LogicStepCompilation&,
                         CompiledLogicStep& out)
 {
-    return SetLogicBody(out, OnEnterForm{});
+    return SetLogicBody(out, CompiledLogicStart{ .OnEntering = true, .Restarts = false, .Heard = {} });
 }
 } // namespace
 

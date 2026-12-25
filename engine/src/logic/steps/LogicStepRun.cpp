@@ -40,6 +40,15 @@ float LogicChoices::Draw()
     return SplitMix64Unit(state);
 }
 
+ConditionAnswer LogicStepRun::Ask(std::span<const std::uint16_t> conditions, std::uint16_t exit)
+{
+    const ConditionsSettled settled = Evaluator.SettleAll(Table.Conditions, conditions, Read);
+    if (settled.By && Settled != nullptr)
+        Settled->push_back({ .Step = At, .Exit = exit, .Condition = static_cast<std::uint16_t>(*settled.By),
+                             .Answer = settled.Answer });
+    return settled.Answer;
+}
+
 LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
 {
     LogicFlowOutcome outcome;
@@ -47,12 +56,17 @@ LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
     {
         const CompiledLogicStep& step = run.Table.Steps[at];
         outcome.Step = at;
+        run.At = at;
         if (step.Body != nullptr && step.Kind->Run == nullptr)
         {
             outcome.End = LogicFlowEnd::NeedsKeeping;
             return outcome;
         }
         const LogicStepResult result = RunStep(step, run);
+        if (run.Ran != nullptr)
+            run.Ran->push_back({ .Step = at, .Exit = result.Exit,
+                                 .Failed = result.What == LogicStepResult::Kind::Failed, .Answer = result.Answer,
+                                 .Verb = result.Verb });
         if (result.What == LogicStepResult::Kind::GoToState || result.What == LogicStepResult::Kind::EndGraph)
         {
             ++outcome.Done;
@@ -62,6 +76,12 @@ LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
             return outcome;
         }
         at = StepAfter(step, at, result, outcome);
+        if (step.EndsHolds)
+        {
+            outcome.End = LogicFlowEnd::EndsHolds;
+            outcome.Next = at;
+            return outcome;
+        }
     }
     return outcome;
 }

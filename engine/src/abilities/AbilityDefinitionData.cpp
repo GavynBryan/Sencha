@@ -7,6 +7,7 @@
 #include <authored/VerbBindingData.h>
 #include <core/assets/AssetPath.h>
 #include <core/containers/GraphWalk.h>
+#include <core/json/JsonWholeNumber.h>
 #include <core/metadata/DataSchema.h>
 #include <core/metadata/DataSchemaFields.h>
 
@@ -762,8 +763,8 @@ namespace
             binding.Policy = OptionalChoice(value, "policy", kAbilityInputPolicyNames, {}, path);
             if (const JsonValue* priority = value.Find("priority"))
             {
-                if (priority->IsNumber() && priority->AsNumber() == static_cast<double>(static_cast<std::int32_t>(priority->AsNumber())))
-                    binding.Priority = static_cast<std::int32_t>(priority->AsNumber());
+                if (const std::optional<std::int32_t> whole = JsonWholeNumber<std::int32_t>(*priority))
+                    binding.Priority = *whole;
                 else
                     Error("schema", {}, path + ".priority", "a whole number");
             }
@@ -1388,9 +1389,6 @@ namespace
                         CheckOp(op, "while", true);
                     CheckPaidBeforeRefusal(phase.While->Ops);
                 }
-                if (phase.Hold.size() > kAbilityRecordLeaseCapacity)
-                    Report.Error("capacity", phase.Key, phase.Path + ".hold",
-                                 std::format("a phase holds at most {} leases", kAbilityRecordLeaseCapacity));
                 for (const AbilityOpDecl& op : phase.Hold)
                     CheckOp(op, "hold", false);
                 for (const AbilityOpDecl& op : phase.Exit)

@@ -73,8 +73,7 @@ void DeclareWornGrantEntries(World& world, std::vector<std::string>& errors)
     AbilityGrantEntries* entries = world.TryGetResource<AbilityGrantEntries>();
     if (items == nullptr || layouts == nullptr || table == nullptr || entries == nullptr)
         return;
-    WornGrantDeclarations& last = world.HasResource<WornGrantDeclarations>() ? world.GetResource<WornGrantDeclarations>()
-                                                                             : world.AddResource<WornGrantDeclarations>();
+    WornGrantDeclarations& last = world.EnsureResource<WornGrantDeclarations>();
     const WornGrantDeclarations now{ .Items = items->Generation(), .Layouts = layouts->Generation(),
                                      .Grants = table->Generation() };
     if (last.Items == now.Items && last.Layouts == now.Layouts && last.Grants == now.Grants)

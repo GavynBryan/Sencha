@@ -172,7 +172,7 @@ namespace
         bool Remove(EntityId entity, Registry& registry) const override { return Inner.Remove(entity, registry); }
         ComponentPersistence Persistence() const override { return Inner.Persistence(); }
         bool SaveDefault(IWriteArchive& archive) const override { return Inner.SaveDefault(archive); }
-        bool SavedFormFromRowAlone() const override { return Inner.SavedFormFromRowAlone(); }
+        bool SavedFormFromRowAlone(const void* row) const override { return Inner.SavedFormFromRowAlone(row); }
 
     private:
         ComponentSerializer<FilterValues> Inner;
@@ -329,7 +329,8 @@ namespace
     template <typename T>
     bool FollowsRow()
     {
-        return ComponentSerializer<T>().SavedFormFromRowAlone();
+        const T row{};
+        return ComponentSerializer<T>().SavedFormFromRowAlone(&row);
     }
 }
 
@@ -340,7 +341,10 @@ TEST_F(ZoneCaptureFilter, AGeneratedFormFollowsItsRowOnlyWithoutAnAssetANamedIdO
     EXPECT_FALSE(FollowsRow<FilterEntity>());
     EXPECT_FALSE(FollowsRow<FilterNamed>());
 
-    const auto follows = [&](ComponentTypeId type) { return Serializers.FindByType(type)->SavedFormFromRowAlone(); };
+    const auto follows = [&](ComponentTypeId type) {
+        const IComponentSerializer* serializer = Serializers.FindByType(type);
+        return serializer->SavedFormFromRowAlone(serializer->DefaultBytes().data());
+    };
     EXPECT_TRUE(follows(ResolveComponentTypeId<LocalTransform>()));
     EXPECT_TRUE(follows(ResolveComponentTypeId<RigidBody>()));
     EXPECT_TRUE(follows(ResolveComponentTypeId<GameplayTagContainer>()));

@@ -1294,26 +1294,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** Kyusu authoring for prefab extends: the first designer who
   builds a prefab chain in Kyusu rather than by hand.
 
-## A response binding naming another member of its prefab
-
-- **What:** a response binding names an entity by persistent id: as an `entity`
-  argument, resolved through `PersistentEntityIndex` when it runs, and as the
-  one it listens to (`from`). Neither follows a copy:
-  - A spawn strips authored identity (`SmapPackageOptions::StripAuthoredIdentity`),
-    so a spawned member carries no id and a binding naming it finds nothing.
-    `PersistableRef` fields resolve between a spawn's members at import
-    (`SceneSerializationContext::PackageMembers`); a binding's argument does
-    not, because `ResponsesSerializer` keeps it as authored text.
-  - A placement renames the `DataFieldKind::Entity` fields a component's
-    `CompositionSchema` declares. A binding's argument is not one: bindings are
-    keyed by authored keys, which a record schema cannot describe, so a placed
-    prefab's binding still names the source's id.
-- **Where:** `engine/src/logic/ResponsesSerializer.cpp`,
-  `RenameMemberReferences` in
-  `editor/common/src/scene_source/SceneComposition.cpp`.
-- **Trigger:** `docs/plans/kairo.md`, ticket 5: a graph's slots do follow
-  copies, and responses use the same ones.
-
 ## Prefab harvest pins
 
 - **What:** Kyusu rebuilds a derived prefab's patches from a diff of live state
@@ -1794,23 +1774,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## System memory with no saved form
 
 - **What:** what a system keeps in memory rather than on an entity has no
-  saved form unless it registers a section. The responses system's rate limits
-  (`ResponsesSystem::Cooldowns`, an absolute tick per entity) last within one
-  run, since the process tick is monotonic, and are gone after quitting, so a
-  rate-limited trigger can be fired again by quitting and loading. A game
-  system's own memory is the same.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`; `SavedGames::RegisterSection`.
-- **Trigger:** the first rate-limited trigger a player can farm by quitting and
-  reloading. Then give that memory a section of its own, writing time left
-  rather than an absolute tick (`docs/gameplay/saves.md`, "Ticks").
+  saved form unless it registers a section, so it is gone after quitting. The
+  engine's own that a player could notice are saved with the entities they are
+  about (cooldowns, waiting responses, running graphs); a game system's is up to it.
+- **Where:** `SavedGames::RegisterSection`.
+- **Trigger:** a game system whose memory a player can reset by quitting and
+  reloading. Then give it a section, writing time left rather than an absolute tick
+  (`docs/gameplay/saves.md`, "Ticks").
 
 ## The frames before a restored body lands
 
 - **What:** a restored level's actors act from the frame their zone is
   published, and the body and source-spawned members land a few frames later.
   An order or a sensor naming the body waits for it (`PendingReferences`,
-  "occupied" seeds), but an NPC can take a step or a decision in the gap. A
-  game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
+  "occupied" seeds), but an NPC can take a step or a decision in the gap, and a
+  response or a graph that was saved with the body as its instigator can run and
+  find nobody. A game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`, the zone
   import in `engine/src/zone/ZonePackageImporter.cpp`.
 - **Trigger:** a game that cannot cover the gap. Then hold a restored level's
