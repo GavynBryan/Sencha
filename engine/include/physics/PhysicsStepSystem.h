@@ -15,6 +15,7 @@
 
 #include <cstdint>
 
+class World;
 struct PhysicsContext;
 struct ZoneResidencyContext;
 
@@ -29,6 +30,8 @@ public:
 
     void ZoneResidency(ZoneResidencyContext& ctx);
     void Physics(PhysicsContext& ctx);
+    // Matches the bodies to colliders written since the last step, for what sweeps against them before the next.
+    void SyncBodiesBetweenTicks(World& world);
 
     [[nodiscard]] PhysicsWorld& GetSimulation() { return Simulation; }
     [[nodiscard]] const PhysicsWorld& GetSimulation() const { return Simulation; }

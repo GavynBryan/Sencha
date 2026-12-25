@@ -132,6 +132,7 @@ private:
     bool Ready(const World& world) const;
     bool ReadyToDrive(const World& world) const;
     State& EnsureState(World& world);
+    void ApplyChangedProfiles(const World& world, const StoragePartitionSet& partitions);
     // Before any of them moves: one that sits is in nobody's way, one that is not simulated here is met where its
     // transform is, and each is met through the aperture it stands at.
     void SettleBeforeMoves(World& world);
