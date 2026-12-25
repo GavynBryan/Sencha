@@ -64,6 +64,11 @@ meet in the doorway: a floor that runs on through shows a line where they do.
 A lamp shows twice in a smooth surface: its mesh, if it has one that glows, in the picture, and the light itself as a
 highlight. They fall on the same place when the light is at its mesh.
 
+A view with no volume runs shaders that hold none of this, so it pays nothing for it. The mesh pass keeps the others
+beside them (`MeshDrawVariant::RoomReflections`), and draws with those from the first frame a volume stands in the view's
+partitions (`RenderLightSet::RoomsMayBeReflected`), before it is pictured: that frame builds the pipelines, which takes tens of
+milliseconds, and the frame that first shows the picture builds none.
+
 ## What a picture shows
 
 `ReflectionCaptureExtraction` lists the volumes standing in the frame's visible partitions and extracts the faces the
