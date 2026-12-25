@@ -24,6 +24,7 @@ enum class RenderDebugView : std::uint32_t
     LightmapTexels,
     BakedAo,
     Reflections,
+    ReflectionBlur,
     Count,
 };
 

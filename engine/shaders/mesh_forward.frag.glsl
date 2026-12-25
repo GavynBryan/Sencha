@@ -42,7 +42,7 @@ void main()
 
     float roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
     float metallic = clamp(pushData.MetallicFactor * orm.b, 0.0, 1.0);
-    float specularExponent = exp2(mix(11.0, 1.0, roughness));
+    float specularExponent = SpecularExponent(roughness);
     vec3 specularTint = mix(vec3(1.0), baseColor.rgb, metallic);
     float diffuseWrap = max(frame.DiffuseWrap, 0.0);
 
