@@ -4522,6 +4522,29 @@ gains the `sencha.entity_slots` component of an entity that has it. No wire or c
 
 ## v257
 
+**What a graph and a response were doing is saved.** A `LogicGraph` saves where it stands (`LogicGraphSnapshot`,
+`LogicGraphProgress`), and `Responses` what waits and what is cooling (`ResponseMemory`), so both go on after a load, after
+their zone unloads and comes home, and after an edit in the editor. `ResponsesSystem` keeps its queue and its cooldowns in
+that memory, and is no longer copyable.
+
+`IComponentSerializer::SavedFormFromRowAlone` is given the row, so that a component can answer for one entity and not for
+its type. `SnapshotOf` takes the `VerbDispatcher` and `LogicGraphProgress` keeps a pointer to it, so that a save asks each hold how it
+stands. `World::EnsureResource<T>` finds a resource or adds it. `JsonWholeNumber<T>` reads a whole number that fits, or
+none. Older saves load, and what they do not say starts afresh; an older build ignores the new keys. No wire or
+cooked format changes.
+
+## v258
+
+**What is solid of a fluid's surface is drawn.** A prefab that `fluid.solidify` takes may carry a `StaticMesh`, whose mesh
+`FluidSolidMeshSystem` replaces with the slab the tile collides as, and waves turn back at it. `FluidRippleSurface` gains
+`IsSolid`. `StaticMeshCache::Create` and `UploadMeshGeometryToGpu` take where the mesh's buffers live, device memory unless
+told.
+
+**A material shader can use the built-in lighting.** `standard_lighting.glsli` is new among the shader includes: a shader
+fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked format changes.
+
+## v260
+
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
 strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
 region struck with `HitRegionResolver::RegionStruck` and scales it; `ApplyStrikeEffect` and `TakesStrikeEffects` are the

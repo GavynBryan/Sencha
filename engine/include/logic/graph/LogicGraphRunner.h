@@ -26,6 +26,8 @@ struct LogicGraphHost
     const GameplayTagRegistry* Tags = nullptr;
     std::uint64_t Tick = 0;
     double TickSeconds = 0.0;
+
+    [[nodiscard]] std::int64_t Now() const { return static_cast<std::int64_t>(Tick); }
 };
 
 // Storage every graph uses in turn, so that a steady tick allocates nothing.

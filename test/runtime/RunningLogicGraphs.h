@@ -41,6 +41,7 @@ public:
     std::size_t TimesTaken = 0;
     std::size_t TimesLetGo = 0;
     VerbAnswer Answer;
+    LeaseStanding TakenAs = LeaseStanding::Held;
     // Whether one entity can be held by one holder at a time.
     bool OnePlace = false;
 
@@ -60,7 +61,7 @@ public:
         case LeaseStep::Update:
         case LeaseStep::None: return VerbAdmission::Refused;
         }
-        Taken taken{ .Owner = invocation.Owner };
+        Taken taken{ .Owner = invocation.Owner, .Target = {}, .Amount = 0.0, .Stands = TakenAs };
         (void)invocation.Arguments->TryGetEntity(0, taken.Target);
         (void)invocation.Arguments->TryGetFloat(1, taken.Amount);
         if (OnePlace && std::ranges::find(Held, taken.Target, &Taken::Target) != Held.end())
@@ -80,10 +81,12 @@ public:
         return targets;
     }
 
+    // Of what is held, and of whatever is taken from now on.
     void SetAll(LeaseStanding stands)
     {
         for (Taken& taken : Held)
             taken.Stands = stands;
+        TakenAs = stands;
     }
 };
 
@@ -93,14 +96,19 @@ class RunningLogicGraphs : public LogicGraphWorld
 public:
     static constexpr double kTick = 0.1;
 
-    RunningLogicGraphs()
+    // A `host` knows its components already.
+    explicit RunningLogicGraphs(World* host = nullptr)
+        : LogicGraphWorld(host)
     {
-        ComponentRegistrar registrar(Entities);
-        registrar.Add<LogicGraph>();
-        registrar.Add<EntitySlots>();
-        registrar.Add<PersistentIdComponent>();
-        registrar.Add<GameplayTagContainer>();
-        Verbs->SetEntityIndex(&Entities.AddResource<PersistentEntityIndex>());
+        if (host == nullptr)
+        {
+            ComponentRegistrar registrar(Entities);
+            registrar.Add<LogicGraph>();
+            registrar.Add<EntitySlots>();
+            registrar.Add<PersistentIdComponent>();
+            registrar.Add<GameplayTagContainer>();
+        }
+        Verbs->SetEntityIndex(&Entities.EnsureResource<PersistentEntityIndex>());
         DeclareHolds();
         System = &RegisterLogicGraphSystem(Schedule, Entities,
                                            { .Clock = Clock, .Verbs = *Verbs, .Events = *Events, .Queries = &*Queries,
@@ -109,6 +117,7 @@ public:
         System->SetLogRefusals(true);
         Schedule.Init();
         Awake.Add(StoragePartitionId::Default());
+        RunFixedLogic();
     }
 
     ~RunningLogicGraphs() { Schedule.Shutdown(); }
@@ -158,12 +167,7 @@ public:
         for (int i = 0; i < count; ++i)
         {
             Clock.EndFixedTick();
-            const FixedSimTime now{ .DeltaSeconds = kTick, .TickIndex = Clock.GetTickIndex() };
-            Verbs->ReleaseAbandoned(Entities, now.TickIndex);
-            FixedLogicContext fixed{
-                .Config = Config, .Runtime = Frames, .Time = now, .Entities = Entities, .Partitions = Awake
-            };
-            Schedule.RunFixedLogic(fixed);
+            RunFixedLogic();
         }
     }
 
@@ -211,6 +215,17 @@ public:
     TestHolds Lamps;
 
 private:
+    // Between two calls of Tick it is still the tick that ran last, after its graphs.
+    void RunFixedLogic()
+    {
+        const FixedSimTime now{ .DeltaSeconds = kTick, .TickIndex = Clock.GetTickIndex() };
+        Verbs->ReleaseAbandoned(Entities, now.TickIndex);
+        FixedLogicContext fixed{
+            .Config = Config, .Runtime = Frames, .Time = now, .Entities = Entities, .Partitions = Awake
+        };
+        Schedule.RunFixedLogic(fixed);
+    }
+
     void TellOfLogic(ZoneParticipation now)
     {
         ZoneResidencyChange change;

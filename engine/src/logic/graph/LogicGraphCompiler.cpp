@@ -163,7 +163,8 @@ private:
             CompiledLogicVariable& compiled = part.Variables.emplace_back();
             compiled.Key = variable.Key;
             compiled.Field = variable.Field;
-            compiled.Input = Steps.AddInput(unfold.Frame);
+            compiled.Input = Steps.AddInput(
+                unfold.Frame, { .Key = std::format("{}variables:{}", unfold.Path, variable.Key), .Field = variable.Field });
             if (variable.Starts)
                 Steps.ValuesOver(slots).Value(*variable.Starts, variable.Field,
                                               std::format("{}variable '{}'", unfold.Path, variable.Key),

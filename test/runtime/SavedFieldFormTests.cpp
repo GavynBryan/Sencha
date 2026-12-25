@@ -134,7 +134,7 @@ TEST(SavedFieldForms, ARunTimeFieldIsOnNoWireItsComponentDoesNotTravelAndAReplic
     ASSERT_NE(velocity, nullptr);
     EXPECT_EQ(velocity->Persistence(), ComponentPersistence::Saved);
     EXPECT_FALSE(velocity->Authorable());
-    EXPECT_TRUE(velocity->SavedFormFromRowAlone());
+    EXPECT_TRUE(velocity->SavedFormFromRowAlone(velocity->DefaultBytes().data()));
 }
 
 TEST(SavedFieldForms, AnEntityFieldIsWrittenAsItsTargetsIdOrAsNothingAndAWriteMintsNone)
@@ -147,7 +147,7 @@ TEST(SavedFieldForms, AnEntityFieldIsWrittenAsItsTargetsIdOrAsNothingAndAWriteMi
     const JsonValue unnamed = world.Write(world.Orders, agent, SceneRecordPurpose::Save);
     EXPECT_EQ(unnamed.Find("target"), nullptr) << JsonStringify(unnamed);
     EXPECT_FALSE(world.Entities.HasComponent<PersistentIdComponent>(stranger)) << "a write minted an id";
-    EXPECT_FALSE(world.Orders.SavedFormFromRowAlone()) << "an entity field is written through a lookup";
+    EXPECT_FALSE(world.Orders.SavedFormFromRowAlone(world.Entities.TryGet<NavAgentRequest>(agent))) << "an entity field is written through a lookup";
 
     const EntityId player = world.Identified(kPlayer);
     world.Entities.TryGet<NavAgentRequest>(agent)->Target = player;

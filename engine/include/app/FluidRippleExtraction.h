@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/CachedQuery.h>
+#include <physics/components/FluidSolidTile.h>
 #include <physics/components/FluidVolume.h>
 #include <render/StaticMeshComponent.h>
 #include <world/transform/TransformComponents.h>
@@ -20,5 +21,6 @@ public:
                  const RenderViewRecords& views, FluidRippleMap& map);
 
 private:
-    CachedQuery<Query<Read<FluidVolume>, Read<StaticMeshComponent>, Read<WorldTransform>>> Surfaces;
+    CachedQuery<Query<Read<StaticMeshComponent>, Read<WorldTransform>, With<FluidVolume>>> Surfaces;
+    CachedQuery<Query<Read<StaticMeshComponent>, Read<WorldTransform>, With<FluidSolidTile>>> Solids;
 };

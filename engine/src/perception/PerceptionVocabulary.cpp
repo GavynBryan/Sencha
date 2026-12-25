@@ -50,8 +50,7 @@ bool Sees(const World& world, EntityId observer, EntityId subject)
 
 const PerceptionSenses& EnsurePerceptionSenses(World& world)
 {
-    if (!world.HasResource<GameplayTagRegistry>())
-        world.AddResource<GameplayTagRegistry>();
+    world.EnsureResource<GameplayTagRegistry>();
     if (!world.HasResource<PerceptionSenses>())
     {
         GameplayTagRegistry& tags = world.GetResource<GameplayTagRegistry>();
@@ -68,8 +67,7 @@ const PerceptionSenses& EnsurePerceptionSenses(World& world)
 bool InstallPerceptionVocabulary(World& world)
 {
     (void)EnsurePerceptionSenses(world);
-    if (!world.HasResource<PerceptionFrame>())
-        world.AddResource<PerceptionFrame>();
+    world.EnsureResource<PerceptionFrame>();
 
     AuthoredQueryRegistry* registry = FindAuthoredQueryRegistry(world);
     if (registry == nullptr)

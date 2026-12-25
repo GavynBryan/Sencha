@@ -31,6 +31,8 @@ struct SENCHA_COMPONENT("sencha.responses") SENCHA_SAVED Responses
     std::uint32_t Disabled = 0;
     // Once-bindings that have run.
     std::uint32_t Consumed = 0;
+    // Set while the World's ResponseMemory holds something for it, which its saved form then has too.
+    std::uint32_t Remembers = 0;
 };
 
 static_assert(std::is_trivially_copyable_v<Responses>);

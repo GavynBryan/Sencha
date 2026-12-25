@@ -334,7 +334,8 @@ Cooldowns start when conditions held.
 |---|---|
 | recipient alive, its zone in logic | re-gated on live state, run, state recorded |
 | recipient destroyed since | runs what it captured; records nothing, there being nothing to record on |
-| recipient's zone detached or dormant | abandoned; where the event happened does not matter |
+| recipient's zone dormant | waits, and runs first at the pass after it wakes; where the event happened does not matter |
+| recipient gone with its zone | abandoned here, and saved with the zone, which it comes back with |
 | the event's declaration changed since | abandoned: the payload was encoded against the old one |
 | the entity's bindings replaced since | abandoned |
 
@@ -433,9 +434,37 @@ never an authored member. A level entity's responses are then kept like any
 other `Saved` component, as a patch against what the level authored
 (`docs/gameplay/saves.md`), so state is remembered per binding key; a binding
 whose key is gone takes its state with it. The authored form, which Kyusu
-writes, holds no state. Cooldowns and waiting responses are transient. When an
+writes, holds no state. When an
 entity's bindings change at runtime or in Kyusu, state follows the key, and
 only while the binding's text is unchanged.
+
+What cools and what waits to run are kept in `ResponseMemory`
+(`logic/ResponseMemory.h`), a World resource, and saved with the binding they are of:
+
+```json
+"cooling": [{ "remaining_ticks": 24, "instigator": "3f…" }],
+"waiting": [{ "event": "test.struck", "at": "9a…", "payload": { … }, "turn": 3 }]
+```
+
+- A cooldown is the ticks that are left. One that holds back a single instigator
+  names it by identity, so it holds whoever comes back as it; for one without an
+  identity nothing is written.
+- A waiting response keeps its event and its turn, so several run in the order they
+  were admitted. It takes its commands and slots from the entity as it is then.
+- `Responses::Remembers` is set for as long as there is any of it, which tells a
+  zone's capture that the row alone does not say what to write.
+
+Responses that wait for a sleeping zone, or were loaded with one that has not run
+yet, are not counted against `logic.responses.queue_capacity`. They were each
+admitted within it, and go ahead of the queue when their zone runs. A zone that
+sleeps hears nothing, so what waits for one is at most what the queue held as it fell
+asleep, plus what a save brought.
+
+A cooldown runs down while its zone sleeps, and stands still while its zone is
+unloaded. A graph's wait stands still in both (`docs/gameplay/logic-graphs.md`).
+
+What a save says of a binding that does not read is left out and reported; the
+binding's other state is kept.
 
 ### Hot reload
 

@@ -1034,19 +1034,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
-## Drawing a solid patch on a fluid
-
-- **What:** a patch `fluid.solidify` makes can be stood on and is not drawn, and waves run on under it.
-- **Where:** `FluidSolidTriangles` (`engine/src/physics/FluidSolidShape.cpp`) works out the slab, for collision alone.
-- **Consumer:** the next change to solid patches: a mesh of the same slab in the prefab's material, with the
-  fluid's waves and swell kept under it.
-- **Trigger:** the first game that calls `fluid.solidify` in a level a player sees.
-
 ## Waves that meet what stands in a fluid
 
-- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **What:** the waves on a fluid turn back at the edge of its surface and at a solid patch on it, and run through a post,
+  a crate or a swimmer.
 - **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
-  mesh covers.
+  mesh covers, but for the meshes `FluidRippleExtraction` lists as solid.
 - **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
   be cut out of its surface at the cook; what moves has to be drawn each time it does.
 - **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
@@ -1796,23 +1789,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## System memory with no saved form
 
 - **What:** what a system keeps in memory rather than on an entity has no
-  saved form unless it registers a section. The responses system's rate limits
-  (`ResponsesSystem::Cooldowns`, an absolute tick per entity) last within one
-  run, since the process tick is monotonic, and are gone after quitting, so a
-  rate-limited trigger can be fired again by quitting and loading. A game
-  system's own memory is the same.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`; `SavedGames::RegisterSection`.
-- **Trigger:** the first rate-limited trigger a player can farm by quitting and
-  reloading. Then give that memory a section of its own, writing time left
-  rather than an absolute tick (`docs/gameplay/saves.md`, "Ticks").
+  saved form unless it registers a section, so it is gone after quitting. The
+  engine's own that a player could notice are saved with the entities they are
+  about (cooldowns, waiting responses, running graphs); a game system's is up to it.
+- **Where:** `SavedGames::RegisterSection`.
+- **Trigger:** a game system whose memory a player can reset by quitting and
+  reloading. Then give it a section, writing time left rather than an absolute tick
+  (`docs/gameplay/saves.md`, "Ticks").
 
 ## The frames before a restored body lands
 
 - **What:** a restored level's actors act from the frame their zone is
   published, and the body and source-spawned members land a few frames later.
   An order or a sensor naming the body waits for it (`PendingReferences`,
-  "occupied" seeds), but an NPC can take a step or a decision in the gap. A
-  game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
+  "occupied" seeds), but an NPC can take a step or a decision in the gap, and a
+  response or a graph that was saved with the body as its instigator can run and
+  find nobody. A game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`, the zone
   import in `engine/src/zone/ZonePackageImporter.cpp`.
 - **Trigger:** a game that cannot cover the gap. Then hold a restored level's
@@ -2707,7 +2699,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   fade out an image whose contribution at the view is weak, and drop it before it takes
   a slot.
 - **Where:** `LightImageSelection::Select` (`render/LightImageSelection.h`) and the
-  image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
+  image loop in `engine/shaders/standard_lighting.glsli`;
   costs in `docs/renderer/linked-lights.md`, "Cost".
 - **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
   When every link carried it, play in a Debug build lost frame time enough that it became

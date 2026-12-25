@@ -46,8 +46,7 @@ std::optional<bool> ClaimOperations::Held(EntityId holder, GameplayTagId group, 
 
 bool InstallClaimVocabulary(World& world)
 {
-    if (!world.HasResource<ClaimBoard>())
-        world.AddResource<ClaimBoard>();
+    world.EnsureResource<ClaimBoard>();
     AuthoredQueryRegistry* queries = FindAuthoredQueryRegistry(world);
     VerbRegistry* verbs = FindVerbRegistry(world);
     if (queries == nullptr || verbs == nullptr)

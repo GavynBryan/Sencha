@@ -618,7 +618,7 @@ TEST_F(LogicGraphFixtures, ATimedPuzzle)
 TEST_F(LogicGraphFixtures, AStorm)
 {
     const CompiledLogicGraph graph = Compile(kStormPath, kStorm);
-    EXPECT_EQ(graph.Table.Choices, 1u);
+    EXPECT_EQ(graph.Table.Choices.size(), 1u);
     EXPECT_EQ(graph.Parts[0].States[0].Exits[0].To, kNoLogicState);
 }
 

@@ -400,6 +400,13 @@ public:
         return Resources.Add<T>(std::forward<Args>(args)...);
     }
 
+    // The one it has, or a new one made from `args`.
+    template <typename T, typename... Args>
+    T& EnsureResource(Args&&... args)
+    {
+        return Resources.Ensure<T>(std::forward<Args>(args)...);
+    }
+
     template <typename T>
     T& SetResource(T value)
     {

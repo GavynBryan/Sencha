@@ -213,8 +213,7 @@ void ZoneTraversalTable::Idle()
 
 ZoneTraversalTable& EnsureZoneTraversalTable(World& world)
 {
-    return world.HasResource<ZoneTraversalTable>() ? world.GetResource<ZoneTraversalTable>()
-                                                   : world.AddResource<ZoneTraversalTable>();
+    return world.EnsureResource<ZoneTraversalTable>();
 }
 
 void SeedZoneTraversal(World& world, EntityId entity, Vec3d position)

@@ -142,12 +142,9 @@ ProjectileSystem::ProjectileSystem(World& world, const Services& services)
     , Host(services)
     , Delivery(services.Events, services.Queries)
 {
-    if (world.TryGetResource<ProjectileCount>() == nullptr)
-        world.AddResource<ProjectileCount>();
-    if (world.TryGetResource<ProjectileDefinitions>() == nullptr)
-        world.AddResource<ProjectileDefinitions>();
-    if (world.TryGetResource<ProjectileStops>() == nullptr)
-        world.AddResource<ProjectileStops>();
+    world.EnsureResource<ProjectileCount>();
+    world.EnsureResource<ProjectileDefinitions>();
+    world.EnsureResource<ProjectileStops>();
     Scratch.reserve(256);
     Overlaps.reserve(64);
     if (Host.Console != nullptr)

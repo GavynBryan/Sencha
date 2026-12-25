@@ -57,6 +57,32 @@ public:
     }
 
 private:
+    // What has been shown of `record`: what a slot showed of it last time, else
+    // what it showed before it went away, which holds nothing now; none when new.
+    static AbilityPresentationState::Shown ShownOf(const AbilityRecord& record,
+                                                   std::span<const AbilityPresentationState::Shown> previous,
+                                                   std::span<bool> carried,
+                                                   std::span<AbilityPresentationState::Shown> departed)
+    {
+        if (record.State == AbilityRecordState::Free || record.Identity == 0)
+            return {};
+        for (std::size_t was = 0; was < previous.size(); ++was)
+            if (!carried[was] && previous[was].Activation == record.Identity)
+            {
+                carried[was] = true;
+                return previous[was];
+            }
+        for (AbilityPresentationState::Shown& gone : departed)
+            if (gone.Activation == record.Identity)
+            {
+                AbilityPresentationState::Shown back = gone;
+                back.SustainedPhase = kAbilityNotSustained;
+                gone = {};
+                return back;
+            }
+        return {};
+    }
+
     // A record is followed by its identity, not its slot: one the wire or a
     // guess moved to another slot keeps what has been shown of it.
     void FollowRecords(EntityId actor, const AbilityActivations& activations, AbilityPresentationState& state,
@@ -72,23 +98,7 @@ private:
             const AbilityRecord record = IsAbilityRecordShadowed(*active, activations, slot)
                                              ? AbilityRecord{}
                                              : activations.Record(*active, slot);
-            state.Records[slot] = {};
-            for (std::size_t was = 0; was < kAbilitySlotCapacity && record.State != AbilityRecordState::Free; ++was)
-                if (!carried[was] && previous[was].Activation == record.Identity && record.Identity != 0)
-                {
-                    state.Records[slot] = previous[was];
-                    carried[was] = true;
-                    break;
-                }
-            if (state.Records[slot].Activation == 0 && record.State != AbilityRecordState::Free)
-                for (AbilityPresentationState::Shown& departed : state.Departed)
-                    if (departed.Activation == record.Identity && record.Identity != 0)
-                    {
-                        state.Records[slot] = departed;
-                        state.Records[slot].SustainedPhase = kAbilityNotSustained;
-                        departed = {};
-                        break;
-                    }
+            state.Records[slot] = ShownOf(record, previous, carried, state.Departed);
             Record(actor, record, state.Records[slot], first);
         }
         for (std::size_t was = 0; was < kAbilitySlotCapacity; ++was)

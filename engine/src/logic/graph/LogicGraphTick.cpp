@@ -85,7 +85,7 @@ std::size_t LogicGraphTick::Do()
     // What came while it ran is for the next tick, whenever it says it happened.
     const auto arrived = Run.Inbox.begin() + static_cast<std::ptrdiff_t>(Run.Arrived);
     Run.Inbox.erase(std::remove_if(Run.Inbox.begin(), arrived,
-                                   [&](const LogicHeardEvent& heard) { return heard.Tick < Host.Tick; }),
+                                   [&](const LogicHeardEvent& heard) { return heard.Tick < Host.Now(); }),
                     arrived);
     Run.Arrived = 0;
     return Steps;
@@ -101,32 +101,30 @@ void LogicGraphTick::Stop()
     Run.Parts.front().Is = PartStatus::Idle;
 }
 
-void LogicGraphTick::StartPart(std::uint16_t part, std::uint16_t runBy, EntityId instigator)
+void LogicGraphTick::StartPart(std::uint16_t part, std::uint16_t runBy, PersistableRef instigator)
 {
     LogicPartRun& run = Run.Parts[part];
     run.Is = PartStatus::Running;
     run.RunBy = runBy;
-    SetVariables(part);
+    for (const CompiledLogicVariable& variable : Run.PartOf(run).Variables)
+        SetVariable(part, variable);
     EnterState(part, Run.PartOf(run).Start, instigator);
 }
 
-void LogicGraphTick::SetVariables(std::uint16_t part)
+void LogicGraphTick::SetVariable(std::uint16_t part, const CompiledLogicVariable& variable)
 {
     const LogicPlace place = PlaceOf(Run.Parts[part]);
     const LogicGraphMemory memory(Run, Host.Entities, place);
-    for (const CompiledLogicVariable& variable : Run.PartOf(Run.Parts[part]).Variables)
-    {
-        const std::uint32_t at = Run.Graph->Table.PlaceOf(variable.Input, place.Frame, place.Instance);
-        AuthoredValue starts;
-        const bool given =
-            Scratch.Evaluator.ReadToKeep(variable.Starts, LogicReadContext(Host, memory), starts).Value != nullptr
-            && !starts.IsNone();
-        ForgetLogicValue(Run, variable.Field, at);
-        if (!given)
-            continue;
-        NameEntitiesByIdentity(Host.Entities, starts);
-        Run.Values[at] = std::move(starts);
-    }
+    const std::uint32_t at = Run.Graph->Table.PlaceOf(variable.Input, place.Frame, place.Instance);
+    AuthoredValue starts;
+    const bool given =
+        Scratch.Evaluator.ReadToKeep(variable.Starts, LogicReadContext(Host, memory), starts).Value != nullptr
+        && !starts.IsNone();
+    ForgetLogicValue(Run, variable.Field, at);
+    if (!given)
+        return;
+    NameEntitiesByIdentity(Host.Entities, starts);
+    Run.Values[at] = std::move(starts);
 }
 
 void LogicGraphTick::ForgetAnswers(const LogicPartRun& part, const CompiledLogicState& state)
@@ -144,11 +142,11 @@ void LogicGraphTick::ForgetAnswers(const LogicPartRun& part, const CompiledLogic
     }
 }
 
-void LogicGraphTick::EnterState(std::uint16_t part, std::uint16_t state, EntityId instigator)
+void LogicGraphTick::EnterState(std::uint16_t part, std::uint16_t state, PersistableRef instigator)
 {
     LogicPartRun& run = Run.Parts[part];
     run.State = state;
-    run.Entered = Host.Tick;
+    run.Entered = Host.Now();
     run.Instigator = instigator;
     Record({ .Did = LogicGraphDid::EnteredState, .Part = run.Part, .State = state });
     const CompiledLogicState& entered = Run.StateOf(run);
@@ -161,11 +159,11 @@ void LogicGraphTick::EnterState(std::uint16_t part, std::uint16_t state, EntityI
                     .Instigator = instigator });
 }
 
-void LogicGraphTick::ChangeState(std::uint16_t part, std::uint16_t state, EntityId instigator)
+void LogicGraphTick::ChangeState(std::uint16_t part, std::uint16_t state, PersistableRef instigator)
 {
     CancelFlowsOf(part, LogicFlowStopped::StateLeft);
     Holding.LetGo();
-    Run.Parts[part].Changed = Host.Tick;
+    Run.Parts[part].Changed = Host.Now();
     EnterState(part, state, instigator);
 }
 
@@ -191,7 +189,7 @@ void LogicGraphTick::LeaveStates()
             TakePutOffChange(part);
 }
 
-bool LogicGraphTick::LetsOut(std::uint16_t part, std::uint16_t index, EntityId& instigator)
+bool LogicGraphTick::LetsOut(std::uint16_t part, std::uint16_t index, PersistableRef& instigator)
 {
     const LogicPartRun& run = Run.Parts[part];
     const CompiledLogicExit& exit = Run.StateOf(run).Exits[index];
@@ -205,10 +203,10 @@ bool LogicGraphTick::LetsOut(std::uint16_t part, std::uint16_t index, EntityId& 
     for (std::size_t i = 0; i < Run.Arrived; ++i)
     {
         const LogicHeardEvent& heard = Run.Inbox[i];
-        if (heard.Tick >= Host.Tick || heard.Tick < run.Entered
+        if (heard.Tick >= Host.Now() || heard.Tick < run.Entered
             || !Takes(exit.Heard, heard, place, { .Part = run.Part, .State = run.State, .Exit = index }))
             continue;
-        instigator = LogicGraphHearing::InstigatorOf(exit.Heard, heard);
+        instigator = Hearing.InstigatorOf(exit.Heard, heard);
         return true;
     }
     return false;
@@ -220,7 +218,7 @@ bool LogicGraphTick::TakeExit(std::uint16_t part)
     const std::vector<CompiledLogicExit>& exits = Run.StateOf(run).Exits;
     for (std::uint16_t i = 0; i < exits.size(); ++i)
     {
-        EntityId instigator = run.Instigator;
+        PersistableRef instigator = run.Instigator;
         if (!LetsOut(part, i, instigator))
             continue;
         Record({ .Did = LogicGraphDid::LeftState, .Part = run.Part, .State = run.State, .Exit = i });
@@ -300,7 +298,10 @@ LogicFlowOutcome LogicGraphTick::RunSteps(std::uint16_t flow)
         .Memory = memory,
         .Verbs = Host.Verbs,
         .Events = &Host.Events,
-        .Source = { .Producer = Run.Self, .Instigator = at.Instigator, .Tick = Host.Tick, .RelayToPeers = true },
+        .Source = { .Producer = Run.Self,
+                    .Instigator = ResolvePersistableRef(Host.Entities, at.Instigator),
+                    .Tick = Host.Tick,
+                    .RelayToPeers = true },
         .Choices = &Run.Choices,
         .Ran = &Scratch.Ran,
         .Settled = &Scratch.Settled,
@@ -347,7 +348,7 @@ void LogicGraphTick::GoTo(std::uint16_t flow, std::uint16_t state)
     LogicFlow& leaving = Run.Flows[flow];
     leaving.Is = FlowStatus::Leaving;
     leaving.GoesTo = state;
-    if (Run.Parts[leaving.Part].Changed != Host.Tick)
+    if (Run.Parts[leaving.Part].Changed != Host.Now())
         ChangeState(leaving.Part, state, leaving.Instigator);
 }
 
@@ -431,10 +432,26 @@ void LogicGraphTick::BeginToWait(std::uint16_t flow)
     LogicFlow& waiting = Run.Flows[flow];
     const CompiledLogicWait& wait = LogicBodyOf<CompiledLogicWait>(Run.StepOf(waiting.At));
     waiting.Is = FlowStatus::Waiting;
-    waiting.Since = Host.Tick;
+    waiting.Since = Host.Now();
     waiting.After = Acting;
     waiting.Until = wait.Time ? Run.Now + TicksOf(wait, PlaceOf(waiting)) : 0;
     Record({ .Did = LogicGraphDid::BeganToWait, .Part = Run.Parts[waiting.Part].Part, .Step = waiting.At });
+}
+
+void LogicGraphTick::FillSlot(std::uint16_t flow, const CompiledLogicSlot& slot)
+{
+    const LogicPlace place = PlaceOf(Run.Flows[flow]);
+    const CompiledGraphStep& step = LogicBodyOf<CompiledGraphStep>(Run.StepOf(Run.Flows[flow].At));
+    const auto fill = std::ranges::find(step.Slots, slot.Input, &CompiledLogicSlotFill::Input);
+    const LogicGraphMemory memory(Run, Host.Entities, place);
+    AuthoredValue given;
+    const bool filled = fill != step.Slots.end()
+        && Scratch.Evaluator.ReadToKeep(fill->Value, LogicReadContext(Host, memory), given).Value != nullptr;
+    const std::uint32_t at = Run.Graph->Table.PlaceOf(slot.Input, place.Frame, place.Instance);
+    if (!filled)
+        return ForgetLogicValue(Run, slot.Field, at);
+    NameEntitiesByIdentity(Host.Entities, given);
+    Run.Values[at] = std::move(given);
 }
 
 void LogicGraphTick::RunGraph(std::uint16_t flow)
@@ -449,22 +466,8 @@ void LogicGraphTick::RunGraph(std::uint16_t flow)
         return EndFlow(flow);
     }
     running.Is = FlowStatus::Joining;
-    const LogicPlace place = PlaceOf(running);
-    const LogicGraphMemory memory(Run, Host.Entities, place);
     for (const CompiledLogicSlot& slot : graph.Slots)
-    {
-        const std::uint32_t at = Run.Graph->Table.PlaceOf(slot.Input, place.Frame, place.Instance);
-        const auto fill = std::ranges::find(step.Slots, slot.Input, &CompiledLogicSlotFill::Input);
-        AuthoredValue given;
-        if (fill == step.Slots.end()
-            || Scratch.Evaluator.ReadToKeep(fill->Value, LogicReadContext(Host, memory), given).Value == nullptr)
-        {
-            ForgetLogicValue(Run, slot.Field, at);
-            continue;
-        }
-        NameEntitiesByIdentity(Host.Entities, given);
-        Run.Values[at] = std::move(given);
-    }
+        FillSlot(flow, slot);
     StartPart(part, flow, running.Instigator);
 }
 
@@ -491,6 +494,10 @@ void LogicGraphTick::Join(std::uint16_t flow)
 
 void LogicGraphTick::JoinList(std::uint16_t flow, const CompiledLogicJoin& join)
 {
+    const LogicPlace place = PlaceOf(Run.Flows[flow]);
+    const std::span<const AuthoredValue> list =
+        Run.Values[Run.Graph->Table.PlaceOf(join.List, place.Frame, place.Instance)].Children();
+    Run.Flows[flow].List.assign(list.begin(), list.end());
     while (StartNextInList(flow, join) && join.Together)
         ;
     if (Run.Flows[flow].Children == 0)
@@ -502,15 +509,13 @@ bool LogicGraphTick::StartNextInList(std::uint16_t flow, const CompiledLogicJoin
     LogicFlow& joining = Run.Flows[flow];
     const CompiledLogicSteps& table = Run.Graph->Table;
     const LogicPlace place = PlaceOf(joining);
-    const std::span<const AuthoredValue> list =
-        Run.Values[table.PlaceOf(join.List, place.Frame, place.Instance)].Children();
     const std::uint16_t frame = table.Inputs[join.Item].Frame;
     const bool ofItsOwn = frame != place.Frame;
-    if (joining.ListAt >= list.size() || (ofItsOwn && joining.ListAt >= table.Frames[frame].Copies))
+    if (joining.ListAt >= joining.List.size() || (ofItsOwn && joining.ListAt >= table.Frames[frame].Copies))
         return false;
     const std::uint16_t instance = static_cast<std::uint16_t>(
         ofItsOwn ? joining.Instance * table.Frames[frame].Copies + joining.ListAt : joining.Instance);
-    Run.Values[table.PlaceOf(join.Item, frame, instance)] = AuthoredValue(list[joining.ListAt]);
+    Run.Values[table.PlaceOf(join.Item, frame, instance)] = AuthoredValue(joining.List[joining.ListAt]);
     ++joining.ListAt;
     StartBranch(flow, 0, join.Branches.front().Head, instance);
     return true;
@@ -541,11 +546,11 @@ void LogicGraphTick::HearEvents()
     {
         // Its own: what it leads to may announce, which grows the list it is in.
         const LogicHeardEvent heard = Run.Inbox[i];
-        if (heard.Tick >= Host.Tick)
+        if (heard.Tick >= Host.Now())
             continue;
         Hear(heard);
     }
-    Acting = kNoLogicTick;
+    Acting = kNoLogicEvent;
 }
 
 // One at a time and to its end, so that two in one tick are both counted by a flow that counts them.
@@ -622,7 +627,7 @@ void LogicGraphTick::BeginStart(std::uint16_t part, std::uint16_t step, const Lo
     }
     Hearing.Keep(start.Heard, heard, place);
     Begin({ .At = Run.StepOf(step).Exits.front(), .Began = step, .Part = part, .Instance = place.Instance,
-            .Instigator = LogicGraphHearing::InstigatorOf(start.Heard, heard) });
+            .Instigator = Hearing.InstigatorOf(start.Heard, heard) });
 }
 
 std::optional<std::uint16_t> LogicGraphTick::ExitOf(const LogicFlow& flow, const CompiledLogicWait& wait)
@@ -648,7 +653,7 @@ std::optional<std::uint16_t> LogicGraphTick::ExitOf(const LogicFlow& flow, const
 // In the order the flows began, each run on before the next is asked: a later one sees what it changed.
 void LogicGraphTick::GoOnFromWaits()
 {
-    const auto waited = [&](const LogicFlow& flow) { return flow.Is == FlowStatus::Waiting && flow.Since < Host.Tick; };
+    const auto waited = [&](const LogicFlow& flow) { return flow.Is == FlowStatus::Waiting && flow.Since < Host.Now(); };
     std::uint64_t last = 0;
     while (!IsOver())
     {

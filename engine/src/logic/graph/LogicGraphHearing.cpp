@@ -2,6 +2,8 @@
 
 #include "HeardInGraph.h"
 
+#include <world/identity/PersistableRef.h>
+
 #include <vector>
 
 namespace
@@ -25,7 +27,11 @@ bool LogicGraphHearing::HappenedThere(const CompiledHeardEvent& listens, const L
     PersistentEntityId identity;
     if (at.TryGetPersistentEntity(identity))
         return identity == heard.SourceIdentity;
-    return at.TryGetEntity(entity) && entity.IsValid() && entity == heard.Occurrence->At.Source;
+    if (!at.TryGetEntity(entity) || !entity.IsValid())
+        return false;
+    // One a save brought back may have been read before its entity was there.
+    return entity == heard.Occurrence->At.Source
+        || (heard.SourceIdentity.IsValid() && PersistableRefOf(Host.Entities, entity).Target == heard.SourceIdentity);
 }
 
 bool LogicGraphHearing::Hears(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place)
@@ -63,6 +69,16 @@ bool LogicGraphHearing::IsListenedFor(const LogicHeardEvent& heard)
             listened = HappenedThere(listens, heard, { .Frame = frame, .Instance = i });
     });
     return listened;
+}
+
+PersistableRef LogicGraphHearing::InstigatorOf(const CompiledHeardEvent& listens, const LogicHeardEvent& heard) const
+{
+    EntityId entity;
+    PersistentEntityId identity;
+    const AuthoredValue& named = heard.Occurrence->Payload.At(listens.InstigatorMember);
+    if (named.TryGetPersistentEntity(identity))
+        return { .Entity = {}, .Target = identity };
+    return named.TryGetEntity(entity) ? PersistableRefOf(Host.Entities, entity) : PersistableRef{};
 }
 
 void LogicGraphHearing::Keep(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place)

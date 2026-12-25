@@ -79,8 +79,7 @@ const PresentedFrame& PublishPresentedFrame(World& world,
                                             RenderExtent extent,
                                             const StoragePartitionSet& visible)
 {
-    if (!world.HasResource<PresentedFrame>())
-        world.AddResource<PresentedFrame>();
+    world.EnsureResource<PresentedFrame>();
     PresentedFrame& published = world.GetResource<PresentedFrame>();
 
     const ActiveCameraService* active = std::as_const(world).TryGetResource<ActiveCameraService>();
