@@ -6,6 +6,7 @@
 #include <app/GameContexts.h>
 #include <assets/runtime/AssetSystem.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredNameResolver.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -13,7 +14,6 @@
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
@@ -676,14 +676,14 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
                                .HasPoint = true,
                                .HasDirection = true },
                  HitScale(definition, target, part));
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = instigator,
-                                                            .Projectile = projectile,
-                                                            .Kind = definition.Definition.HitKind,
-                                                            .Point = contact.Point,
-                                                            .Normal = contact.Normal,
-                                                            .Region = part,
-                                                            .SurfaceKind = contact.SurfaceKind });
+    if (Host.Events != nullptr)
+        (void)Host.Events->Announce(target, ProjectileHit{ .Instigator = instigator,
+                                                           .Projectile = projectile,
+                                                           .Kind = definition.Definition.HitKind,
+                                                           .Point = contact.Point,
+                                                           .Normal = contact.Normal,
+                                                           .Region = part,
+                                                           .SurfaceKind = contact.SurfaceKind });
     return true;
 }
 

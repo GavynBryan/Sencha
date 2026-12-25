@@ -7,6 +7,7 @@
 #include <app/GameContexts.h>
 #include <assets/data/DataAssetCache.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
@@ -19,6 +20,7 @@
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/LocomotionSystem.h>
 #include <movement/MovementDefs.h>
@@ -72,6 +74,7 @@ struct LaunchHarness
     WorldComponentSchema Schema = MakeSchema();
     RuntimeWorld Runtime{ Schema };
     std::unique_ptr<VerbDispatcher> Verbs;
+    std::unique_ptr<AuthoredEventDispatcher> Events;
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
     std::unique_ptr<EngineVocabularyBindings> Bindings;
     EngineSchedule Schedule;
@@ -90,8 +93,16 @@ struct LaunchHarness
         RegisterPhysics(Schedule);
         RegisterAbilityKitSystems(Schedule);
         RegisterMovementSystems(Schedule, DataAssets);
-        Triggers = &RegisterResponsesSystem(Schedule, world, Loop.GetSimulationClock(), *Verbs, Queries.get(), nullptr,
-                                            &DataAssets, Console.Registry(), Logging);
+        Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(world),
+                                                           Logging.GetLogger<AuthoredEventDispatcher>());
+        Triggers = &RegisterResponsesSystem(Schedule, world,
+                                            { .Clock = Loop.GetSimulationClock(),
+                                              .Verbs = *Verbs,
+                                              .Events = *Events,
+                                              .Queries = Queries.get(),
+                                              .DataAssets = &DataAssets },
+                                            Console.Registry(), Logging);
+        (void)RegisterSensorEventSystem(Schedule, world, *Events, Logging);
         Schedule.After<LocomotionSystem, ResponsesSystem>();
         Schedule.Init();
 

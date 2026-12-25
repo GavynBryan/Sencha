@@ -11,8 +11,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 ## 2. Inputs
 
 - Entities' authored responses, `Responses` (`engine/include/logic/Responses.h:24`), and their sets, `ResponseSetStore` (`engine/include/logic/ResponseSet.h:67`).
-- Trigger-volume overlaps and interaction requests, `SensorInteractions` (`engine/include/logic/ResponsesSystem.h:46`).
-- Authored occurrences, through `Judge` (`engine/include/logic/ResponsesSystem.h:118`).
+- Trigger-volume overlaps and interaction requests, `SensorInteractions` (`engine/include/logic/SensorEventSystem.h:21`), announced by `SensorEventSystem`.
+- Announced events, through `ResponsesSystem::Take` (`engine/src/logic/ResponsesSystem.cpp`).
 - Module dependencies: app, assets, authored, controller, core, ecs, gameplay_tags, math, physics, time, world, zone.
 
 ## 3. Outputs

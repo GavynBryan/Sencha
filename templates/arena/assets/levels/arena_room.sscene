@@ -46,6 +46,7 @@
           bindings: {
             award: {
               on: "arena.award_requested",
+              from: "anywhere",
               sequence: {
                 commands: [
                   {

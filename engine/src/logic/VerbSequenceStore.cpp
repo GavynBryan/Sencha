@@ -155,6 +155,10 @@ const CompiledVerbSequence* VerbSequenceStore::Resolve(VerbSequenceKey sequence,
         if (events == nullptr || !events->Find(entry.Event).IsValid())
             entry.Diagnostics.push_back(std::format("no event '{}' to read ports from", entry.Event));
     }
+    for (const SequencePort& fixed : PortTable)
+        if (std::ranges::find(entry.PortNames, fixed.Name) != entry.PortNames.end())
+            entry.Diagnostics.push_back(std::format("event '{}' has a field named '{}', which reads as the port of that name",
+                                                    entry.Event, fixed.Name));
     CompileVerbSequence(entry.Desc, environment, entry.Compiled, entry.Diagnostics);
     entry.DataStamps.clear();
     for (const AssetRef& dependency : entry.DataDependencies)

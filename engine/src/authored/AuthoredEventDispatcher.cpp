@@ -11,7 +11,7 @@
 
 namespace
 {
-    // An occurrence nobody hears still costs one, so no chain is free.
+    // One whose subscribers all left still costs one, so no chain is free.
     [[nodiscard]] std::size_t CostOf(std::size_t subscribers)
     {
         return subscribers == 0 ? 1 : subscribers;
@@ -22,14 +22,17 @@ AuthoredEventDispatcher::AuthoredEventDispatcher(const AuthoredEventRegistry& re
     : Events(registry)
     , Log(log)
     , Link(std::make_shared<AuthoredEventSubscription::Link>())
+    , ReceiverLink(std::make_shared<AuthoredEventReceiverToken::Link>())
 {
     Link->Target = this;
+    ReceiverLink->Target = this;
     Ring.resize(kDefaultCapacity + 1);
 }
 
 AuthoredEventDispatcher::~AuthoredEventDispatcher()
 {
     Link->Target = nullptr;
+    ReceiverLink->Target = nullptr;
 }
 
 void AuthoredEventDispatcher::SetCapacity(std::size_t capacity)
@@ -64,70 +67,137 @@ bool AuthoredEventDispatcher::ReportOnce(std::vector<bool>& reported, AuthoredEv
     return true;
 }
 
-bool AuthoredEventDispatcher::PayloadSatisfies(const AuthoredEventDefinition& definition,
-                                               const AuthoredArguments& payload) const
+HeldOccurrence AuthoredAnnouncement::Hold()
 {
-    const std::vector<DataFieldSchema>& declared = definition.Payload.Children;
-    if (payload.Size() != declared.size())
-        return false;
-    for (std::size_t index = 0; index < declared.size(); ++index)
+    if (State == Encoding::NotAsked)
     {
-        if (!AuthoredValueSatisfiesField(payload.At(index), declared[index]))
-            return false;
+        Kept = Events.EncodeOccurrence(*this);
+        State = Kept ? Encoding::Kept : Encoding::Refused;
     }
-    return true;
+    return Kept;
 }
 
-bool AuthoredEventDispatcher::Enqueue(AuthoredEventId event, EntityId source, InvocationId cause,
-                                      const void* published, EncodeFn encode)
+HeldOccurrence AuthoredEventDispatcher::EncodeOccurrence(const AuthoredAnnouncement& announcement)
 {
-    const AuthoredEventDefinition* definition = Admitting ? Events.Get(event) : nullptr;
+    const AuthoredEventId event = announcement.Address.Event;
+    const AuthoredEventDefinition* definition = Events.Get(event);
     if (definition == nullptr)
-    {
-        ++Refused;
-        return false;
-    }
-
-    const std::size_t waiting = Delivering ? Count - 1 : Count;
-    if (waiting >= Capacity())
-    {
-        if (!QueueFullReported)
-        {
-            QueueFullReported = true;
-            Log.Warn("authored events: the queue is full ({} waiting); '{}' was refused",
-                     waiting, definition->Name);
-        }
-        ++Refused;
-        return false;
-    }
-
-    // Encoded in place and claimed only once it satisfies the declaration.
-    Occurrence& slot = Ring[(Head + Count) % Ring.size()];
-    encode(published, slot.Payload);
-    if (!PayloadSatisfies(*definition, slot.Payload))
+        return {};
+    HeldOccurrence held = Occurrences.Claim();
+    AuthoredOccurrence& occurrence = Occurrences.Writable(held);
+    announcement.Encode(announcement.Published, occurrence.Payload);
+    ++Encoded;
+    if (!AuthoredValuesSatisfyFields(occurrence.Payload.Values(), definition->Payload.Children))
     {
         if (ReportOnce(InvalidPayloadReported, event))
         {
-            Log.Error("authored events: '{}' was published with a payload its declaration does "
+            Log.Error("authored events: '{}' was announced with a payload its declaration does "
                       "not allow, and was refused (wrong kind, unlisted enum choice, or a "
                       "non-finite number).",
                       definition->Name);
         }
-        ++Refused;
-        return false;
+        return {};
     }
 
     const AuthoredEventSequence sequence{ ++NextSequence };
-    slot.Event = event;
-    slot.Contract = Events.Revision(event);
-    slot.Sequence = sequence;
-    slot.Root = Delivering ? Delivering->Root : sequence;
-    slot.Source = source;
-    slot.Cause = AuthoredEventCause{ cause, Delivering ? Delivering->Sequence : AuthoredEventSequence{} };
-    ++Count;
+    occurrence.At = announcement.Address;
+    occurrence.Sequence = sequence;
+    occurrence.Root = Delivering ? Delivering->Root : sequence;
+    occurrence.Cause = AuthoredEventCause{ announcement.Options.Cause,
+                                           Delivering ? Delivering->Sequence : AuthoredEventSequence{} };
+    occurrence.HappenedAt = announcement.Options.HappenedAt;
+    CheckSource(event, announcement.Address.Source);
+    return held;
+}
 
-    CheckSource(event, source);
+AuthoredAnnouncement AuthoredEventDispatcher::ComposeErased(EntityId source, AuthoredEventId event,
+                                                            const void* published, EncodeFn encode,
+                                                            const AuthoredAnnounceOptions& options)
+{
+    return AuthoredAnnouncement(
+        *this, AuthoredEventAddress{ .Event = event, .Contract = Events.Revision(event), .Source = source },
+        published, encode, options);
+}
+
+AuthoredEventReceipt AuthoredEventDispatcher::AnnounceErased(std::span<const EntityId> places, AuthoredEventId event,
+                                                             const void* published, EncodeFn encode,
+                                                             const AuthoredAnnounceOptions& options)
+{
+    assert(!Offering && "a receiver announces after it returns, not while it is offered something");
+    AuthoredEventReceipt receipt;
+    if (!Admitting || Events.Get(event) == nullptr)
+    {
+        ++Refused;
+        receipt.Outcome = AuthoredAnnounceOutcome::Refused;
+        return receipt;
+    }
+    bool first = true;
+    for (const EntityId place : places)
+    {
+        if (places.size() > 1 && !place.IsValid())
+            continue;
+        AuthoredAnnouncement announcement = ComposeErased(place, event, published, encode, options);
+        announcement.Address.HeardAnywhere = std::exchange(first, false);
+        Offer(announcement, receipt);
+    }
+    return receipt;
+}
+
+// Subscribers first: one the queue has no room for is refused before anyone
+// answers it, so its producer can announce it again.
+void AuthoredEventDispatcher::Offer(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt)
+{
+    const bool offered = QueueFor(announcement);
+    if (offered)
+    {
+        Offering = true;
+        for (const Receiver& receiver : Receivers)
+            receiver.Take(receiver.Target, announcement, receipt);
+        Offering = false;
+    }
+
+    if (!offered || announcement.State == AuthoredAnnouncement::Encoding::Refused)
+    {
+        ++Refused;
+        // At a second place, whoever heard the first still did.
+        if (receipt.Outcome == AuthoredAnnounceOutcome::Unheard)
+            receipt.Outcome = AuthoredAnnounceOutcome::Refused;
+    }
+    else if (announcement.State == AuthoredAnnouncement::Encoding::Kept)
+    {
+        receipt.Outcome = AuthoredAnnounceOutcome::Heard;
+    }
+}
+
+// False when a subscriber hears it here and it could not be queued.
+bool AuthoredEventDispatcher::QueueFor(AuthoredAnnouncement& announcement)
+{
+    const std::uint64_t subscriptions = Subscribers.LastSerial();
+    if (Subscribers.CountHearing(announcement.At(), subscriptions) == 0)
+        return true;
+    if (!HasRoom(announcement.At().Event))
+        return false;
+    HeldOccurrence held = announcement.Hold();
+    if (!held)
+        return false;
+    Ring[(Head + Count) % Ring.size()] =
+        Waiting{ .Occurrence = std::move(held), .LastSubscription = subscriptions };
+    ++Count;
     return true;
+}
+
+bool AuthoredEventDispatcher::HasRoom(AuthoredEventId event)
+{
+    const std::size_t waiting = Delivering ? Count - 1 : Count;
+    if (waiting < Capacity())
+        return true;
+    if (!QueueFullReported)
+    {
+        QueueFullReported = true;
+        Log.Warn("authored events: the queue is full ({} waiting); '{}' was refused", waiting,
+                 Events.Get(event)->Name);
+    }
+    return false;
 }
 
 void AuthoredEventDispatcher::CheckSource(AuthoredEventId event, EntityId source)
@@ -145,8 +215,8 @@ void AuthoredEventDispatcher::CheckSource(AuthoredEventId event, EntityId source
                       && SourceWorld->HasComponent(source, component);
     if (carries || !ReportOnce(MissingSourceReported, event))
         return;
-    Log.Warn("authored events: '{}' was published by entity {}:{}, which does not carry its "
-             "declared source component '{}'. It was still queued; the source is authoring "
+    Log.Warn("authored events: '{}' was announced by entity {}:{}, which does not carry its "
+             "declared source component '{}'. It was still heard; the source is authoring "
              "metadata.",
              definition->Name, source.Index, source.Generation, definition->SourceComponent);
 #else
@@ -163,126 +233,57 @@ AuthoredEventSubscription AuthoredEventDispatcher::SubscribeErased(const Authore
     if (!Events.IsCurrent(event) || target == nullptr || deliver == nullptr)
         return {};
 
-    const std::size_t index = AuthoredEventRegistry::IndexOf(event.Slot);
-    if (index >= Subscribers.size())
-        Subscribers.resize(index + 1);
-
-    Subscriber subscriber;
-    subscriber.Serial = ++NextSubscription;
-    subscriber.Generation = AuthoredEventSubscriptionGeneration{ ++NextSubscriptionGeneration };
-    subscriber.Contract = event.Contract;
-    subscriber.Source = source;
-    subscriber.Target = target;
-    subscriber.Deliver = deliver;
-    Subscribers[index].List.push_back(subscriber);
-    return AuthoredEventSubscription(
-        Link, AuthoredEventSubscriptionKey{ .Event = event.Slot, .Serial = subscriber.Serial },
-        subscriber.Generation);
+    const AuthoredEventSubscriptionGeneration generation{ ++NextGeneration };
+    const AuthoredEventSubscriptionKey key =
+        Subscribers.Add(event.Slot, source,
+                        AuthoredEventSubscribers::Subscriber{ .Generation = generation,
+                                                              .Contract = event.Contract,
+                                                              .Target = target,
+                                                              .Deliver = deliver });
+    return AuthoredEventSubscription(Link, key, generation);
 }
 
 void AuthoredEventDispatcher::Release(AuthoredEventSubscriptionKey key,
                                       AuthoredEventSubscriptionGeneration generation)
 {
-    const std::size_t index = AuthoredEventRegistry::IndexOf(key.Event);
-    if (!key.Event.IsValid() || index >= Subscribers.size())
-        return;
-    SubscriberList& subscribers = Subscribers[index];
-
-    const auto found = std::ranges::lower_bound(subscribers.List, key.Serial, {},
-                                                &Subscriber::Serial);
-    if (found == subscribers.List.end() || found->Serial != key.Serial
-        || found->Generation != generation || !found->Live)
-    {
-        return;
-    }
-    found->Live = false;
-    ++subscribers.Tombstones;
-    if (Draining)
-        SubscribersDirty = true;
-    else
-        CompactIfSparse(subscribers);
+    Subscribers.Remove(key, generation);
 }
 
-void AuthoredEventDispatcher::CompactIfSparse(SubscriberList& subscribers)
+AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, TakeFn take)
 {
-    if (subscribers.Tombstones * 2 <= subscribers.List.size())
-        return;
-    std::erase_if(subscribers.List, [](const Subscriber& subscriber) { return !subscriber.Live; });
-    subscribers.Tombstones = 0;
+    assert(!Offering && "receivers do not change while they are offered something");
+    const Receiver receiver{ .Key = AuthoredEventReceiverKey{ ++NextReceiver },
+                             .Generation = AuthoredEventSubscriptionGeneration{ ++NextGeneration },
+                             .Target = target,
+                             .Take = take };
+    Receivers.push_back(receiver);
+    return AuthoredEventReceiverToken(ReceiverLink, receiver.Key, receiver.Generation);
 }
 
-void AuthoredEventDispatcher::CompactSubscribers()
+void AuthoredEventDispatcher::Release(AuthoredEventReceiverKey key, AuthoredEventSubscriptionGeneration generation)
 {
-    for (SubscriberList& subscribers : Subscribers)
-        CompactIfSparse(subscribers);
-    SubscribersDirty = false;
+    assert(!Offering && "receivers do not change while they are offered something");
+    std::erase_if(Receivers, [&](const Receiver& receiver) {
+        return receiver.Key == key && receiver.Generation == generation;
+    });
 }
 
-std::size_t AuthoredEventDispatcher::SubscriptionCount() const
+void AuthoredEventDispatcher::Deliver(const Waiting& waiting, std::uint64_t tick)
 {
-    std::size_t live = 0;
-    for (const SubscriberList& subscribers : Subscribers)
-        live += subscribers.List.size() - subscribers.Tombstones;
-    return live;
-}
-
-std::size_t AuthoredEventDispatcher::MatchingSubscribers(const Occurrence& occurrence) const
-{
-    const std::size_t index = AuthoredEventRegistry::IndexOf(occurrence.Event);
-    if (index >= Subscribers.size())
-        return 0;
-    std::size_t matching = 0;
-    for (const Subscriber& subscriber : Subscribers[index].List)
-    {
-        if (subscriber.Live && subscriber.Contract == occurrence.Contract
-            && (!subscriber.Source.IsValid() || subscriber.Source == occurrence.Source))
-        {
-            ++matching;
-        }
-    }
-    return matching;
-}
-
-void AuthoredEventDispatcher::Deliver(const Occurrence& occurrence, std::uint64_t tick)
-{
+    const AuthoredOccurrence& occurrence = *waiting.Occurrence;
     Delivering = InFlight{ .Root = occurrence.Root, .Sequence = occurrence.Sequence };
 
     TraceRing[TraceNext] = AuthoredEventTraceRecord{
-        .Event = occurrence.Event,
+        .Event = occurrence.At.Event,
         .Sequence = occurrence.Sequence,
         .Root = occurrence.Root,
-        .Source = occurrence.Source,
+        .Source = occurrence.At.Source,
         .Cause = occurrence.Cause,
     };
     TraceNext = (TraceNext + 1) % kTraceDepth;
     TraceSize = std::min(TraceSize + 1, kTraceDepth);
 
-    const std::size_t index = AuthoredEventRegistry::IndexOf(occurrence.Event);
-    if (index >= Subscribers.size())
-        return;
-
-    const AuthoredEventDelivery delivery{
-        .Event = occurrence.Event,
-        .Sequence = occurrence.Sequence,
-        .Root = occurrence.Root,
-        .Source = occurrence.Source,
-        .Payload = &occurrence.Payload,
-        .Cause = occurrence.Cause,
-        .Tick = tick,
-    };
-
-    // Subscriptions made during this delivery hear the next occurrence. Read
-    // by index: a subscriber may subscribe and grow the list.
-    const std::size_t count = Subscribers[index].List.size();
-    for (std::size_t position = 0; position < count; ++position)
-    {
-        const Subscriber subscriber = Subscribers[index].List[position];
-        if (!subscriber.Live || subscriber.Contract != occurrence.Contract)
-            continue;
-        if (subscriber.Source.IsValid() && subscriber.Source != occurrence.Source)
-            continue;
-        subscriber.Deliver(subscriber.Target, delivery);
-    }
+    Subscribers.Deliver(occurrence, waiting.LastSubscription, tick);
 }
 
 namespace
@@ -293,14 +294,17 @@ namespace
     class DrainScope
     {
     public:
-        DrainScope(bool& draining, InFlightState& delivering)
+        DrainScope(bool& draining, InFlightState& delivering, AuthoredEventSubscribers& subscribers)
             : Draining(draining)
             , Delivering(delivering)
+            , Subscribers(subscribers)
         {
             Draining = true;
+            Subscribers.BeginDelivering();
         }
         ~DrainScope()
         {
+            Subscribers.EndDelivering();
             Delivering.reset();
             Draining = false;
         }
@@ -310,6 +314,7 @@ namespace
     private:
         bool& Draining;
         InFlightState& Delivering;
+        AuthoredEventSubscribers& Subscribers;
     };
 }
 
@@ -325,28 +330,26 @@ AuthoredEventDrainResult AuthoredEventDispatcher::Drain(std::uint64_t tick)
     std::size_t spent = 0;
     bool exhausted = false;
     {
-        const DrainScope scope(Draining, Delivering);
+        const DrainScope scope(Draining, Delivering, Subscribers);
         while (Count != 0)
         {
-            const Occurrence& occurrence = Ring[Head];
-            const std::size_t cost = CostOf(MatchingSubscribers(occurrence));
+            Waiting& waiting = Ring[Head];
+            const std::size_t cost =
+                CostOf(Subscribers.CountHearing(waiting.Occurrence->At, waiting.LastSubscription));
             if (spent != 0 && spent + cost > Budget)
             {
                 exhausted = true;
                 break;
             }
-            // Popped only after delivery, so nothing published meanwhile
-            // overwrites the payload being read.
-            Deliver(occurrence, tick);
+            // Popped only after delivery, so one whose subscriber throws is delivered again.
+            Deliver(waiting, tick);
             spent += cost;
+            waiting.Occurrence.Reset();
             Head = (Head + 1) % Ring.size();
             --Count;
             ++result.Delivered;
         }
     }
-
-    if (SubscribersDirty)
-        CompactSubscribers();
 
     if (exhausted)
         HandleExhaustion(tick, result);
@@ -366,7 +369,7 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
     std::vector<AuthoredEventSequence> waitingRoots;
     for (std::size_t offset = 0; offset < Count; ++offset)
     {
-        const AuthoredEventSequence root = Ring[(Head + offset) % Ring.size()].Root;
+        const AuthoredEventSequence root = Ring[(Head + offset) % Ring.size()].Occurrence->Root;
         if (std::ranges::find(waitingRoots, root) == waitingRoots.end())
             waitingRoots.push_back(root);
     }
@@ -407,13 +410,13 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
 
 void AuthoredEventDispatcher::Discard(AuthoredEventSequence root, std::size_t& discarded)
 {
-    // Stable, and swapped so each slot keeps its grown payload storage.
     std::size_t kept = 0;
     for (std::size_t offset = 0; offset < Count; ++offset)
     {
-        Occurrence& read = Ring[(Head + offset) % Ring.size()];
-        if (read.Root == root)
+        Waiting& read = Ring[(Head + offset) % Ring.size()];
+        if (read.Occurrence->Root == root)
         {
+            read.Occurrence.Reset();
             ++discarded;
             continue;
         }

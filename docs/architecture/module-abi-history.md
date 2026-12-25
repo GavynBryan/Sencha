@@ -4355,6 +4355,36 @@ itself. No save, wire, scene or cooked format changes.
 
 ## v248
 
+**An event is announced once, and whoever listens hears it.** `AuthoredEventDispatcher::Announce(entity, event,
+{.Cause, .HappenedAt})` replaces both `AuthoredEventDispatcher::Publish` and `ResponsesSystem::Deliver`; a producer that
+called both calls it once. It returns an `AuthoredEventReceipt`: `Outcome` in place of `Publish`'s bool, `Admitted` in place
+of `Deliver`'s count. `Compose` makes an announcement nobody hears, `AnnounceAtEach` one at several entities, and `Receive`
+offers a system each announcement as it is made. What nobody listens for is neither encoded nor queued, and says `Unheard`.
+A subscription hears what is announced after it was made, and no longer what was already waiting.
+
+Producers take an `AuthoredEventDispatcher` where they took a `ResponsesSystem`: `JointBreakSystem`, `BodyCarrySystem`,
+`ContactLineSystem`, `ProjectileSystem`, `LinkTraversalSystem`, `InteractUseOperations`, `AnnounceAttributeCrossings` and
+`EngineVocabularyBindings::BindInteraction`. `DeliverLinkCrossed` is `AnnounceLinkCrossed`. Those that run on a client
+announce there too; responses still run on the authority alone.
+
+`RegisterResponsesSystem` takes a `ResponsesSystem::Services`. Sensor events and `SensorInteractions` are in
+`logic/SensorEventSystem.h`, registered with `RegisterSensorEventSystem`. `ResponsesSystem::Counters` has `Offered` in place
+of `Delivered`, and no `Encoded` (`AuthoredEventDispatcher::EncodedCount`), `InvalidPayloads` or `SensorOverflows`.
+
+A response binding may say where it listens, with `from`, and its sequence reads a `source` port. Bindings written
+before mean what they did; an engine older than this refuses one that says `from`. The port `source` hides a
+payload field of that name, as `self` always did, and a binding to such an event is now reported.
+
+An event that was only published before, such as `counter.changed` at its holder, now reaches a response at that entity. One
+announced once per entity to reach many bindings is announced once, and those bindings say `"from": "anywhere"`.
+
+**A load over a component the entity has replaces it.** `OnRemove` runs for the value that was there, where it was
+forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
+`LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
+save, wire or cooked format changes.
+
+## v249
+
 **`selection.table` is not an asset any more.** A profile chooses among states or one list of tactics: `DecisionProfile`
 loses `Table`, `Options`, `PlanFor` and `AddOption`, `DecisionOptionPlan` is gone, and `Name` is required. A file that
 names a `table` is refused when it loads. `SelectionTableData.h`, `SelectionTableBinding`, `CompileSelectionTableDesc` and

@@ -308,8 +308,8 @@ music ends and the wave goes, with no step written for any of them.
 ## What it needs from the engine first
 
 1. **One evaluator.** Responses and abilities each have their own. Kairo must not add a third.
-2. **Hearing events elsewhere.** `ResponsesSystem::Deliver` reaches only the subject's own responses, so a
-   graph cannot hear a lever across the room.
+2. **Hearing events elsewhere.** An event reached only the responses of the entity it happened at, so a graph
+   could not hear a lever across the room. (Ticket 3 changed this.)
 3. **Missing vocabulary.** Nothing spawns a prefab, holds a joint's motor, or says who is in a sensor.
 4. **Holds that every machine presents.** The cosmetic relay sends one-shot verbs and not holds. Abilities
    have their own answer, which can be shared.
@@ -393,6 +393,9 @@ listens to is not encoded, and listeners are found by source, not by scanning.
 *Debt removed:* a second job from a 686-line file, and the scan in `AuthoredEventDispatcher`. Settles
 "Skipping the encode of an unheard publish" and "An entity reacting to a counter changing elsewhere".
 *Test:* `test/runtime/ResponsesDeliveryBench.cpp` shows no loss.
+*Done.* `Announce` is the only way to say something happened; a graph hears it as a receiver, as responses do
+(`docs/gameplay/authored-api.md`, "Events"). A binding's `from` says where it listens. Announcing sensor events
+is `SensorEventSystem`'s.
 
 **4. The asset, and one form for a list of steps.** `logic.graph`: schema, reader, and a compiler to a flat
 table, with the runner for steps that do not wait. It opens no file, and is given the catalogs it checks names
@@ -414,7 +417,7 @@ taken and let go again in `AbilityPresentationSystem.cpp`; one list of holds ser
 slots, which settles "A response binding naming another member of its prefab". The event dispatcher's
 hand-made ring becomes the `BoundedRing` that ability history uses.
 *Tests:* serial and parallel runs agree; two graphs that signal each other end the same whichever entity comes
-first; a graph put off by the tick limit still gets its event; a claim with one place passes between states;
+first; a Use prompt counts what a graph waits for, as it counts responses; a graph put off by the tick limit still gets its event; a claim with one place passes between states;
 no allocation in a steady tick; a bench sets the limits.
 *Writes:* `docs/gameplay/logic-graphs.md`.
 

@@ -34,7 +34,6 @@ struct SequencePort
 
 [[nodiscard]] DataFieldSchema SequencePortField(const SequencePort& port);
 
-inline constexpr std::uint8_t kNoSequencePort = 0xFF;
 // How deep a condition's all, any and not may nest; deeper is refused where it is read.
 inline constexpr std::size_t kSequenceConditionDepth = 8;
 inline constexpr std::uint32_t kNoSequenceResult = 0xFFFFFFFFu;

@@ -1,12 +1,12 @@
 #include <app/LinkTraversalSystem.h>
 
 #include <app/GameContexts.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/Logger.h>
 #include <debug/DebugLines.h>
 #include <ecs/EntityText.h>
 #include <ecs/World.h>
-#include <logic/ResponsesSystem.h>
 #include <movement/CharacterRoom.h>
 #include <movement/IntentInWorld.h>
 #include <movement/LinkCrossedEvent.h>
@@ -638,14 +638,13 @@ void LinkTraversalSystem::Announce(const LinkCrossingEvent& commit)
 {
     const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>();
     const ResolvedLink* link = links != nullptr ? links->Find(commit.Link) : nullptr;
-    if (Host.Responses != nullptr && link != nullptr)
-        DeliverLinkCrossed(*Host.Responses, *link, commit.Entity);
+    if (Host.Events != nullptr && link != nullptr)
+        AnnounceLinkCrossed(*Host.Events, *link, commit.Entity);
 }
 
-void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, EntityId instigator)
+void AnnounceLinkCrossed(AuthoredEventDispatcher& events, const ResolvedLink& link, EntityId instigator)
 {
-    (void)responses.Deliver(link.ApertureA, LinkCrossed{ .Instigator = instigator });
-    (void)responses.Deliver(link.ApertureB, LinkCrossed{ .Instigator = instigator });
+    (void)events.AnnounceAtEach(std::array{ link.ApertureA, link.ApertureB }, LinkCrossed{ .Instigator = instigator });
 }
 
 void LinkTraversalSystem::Draw()
