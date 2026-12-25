@@ -109,8 +109,6 @@ TEST(DecisionStates, AProfileThatDoesNotFitSaysWhy)
                   "which only 'choose': 'best' uses");
     ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "near_best",)"), "a 'band_width' above 0");
     ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("band_width": 0.1,)"), "needs both 'choose': 'near_best'");
-    ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "states": [ { "name": "calm", "tactics": [] } ] })",
-                  "state 'calm' has no tactics");
     ExpectRefused(CalmAndAngry(kWhenNear, "", R"("tactics": [ { "name": "rest", "tactic": "asset://data/test/rest.sdata" } ],)"),
                   "it chooses from 'states' or from 'tactics', one of the two");
     ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "start": "calm",
@@ -221,6 +219,28 @@ TEST(DecisionStates, AStateWhereNothingCouldRunIsNotEntered)
     EXPECT_EQ(world.StateNameOf(agent), "calm") << world.Agents->Describe(agent);
     EXPECT_TRUE(world.Says(agent, "exit from calm to angry: nothing there could run")) << world.Agents->Describe(agent);
     EXPECT_GT(world.StateOf(agent).StateSeconds, 0.5f) << "looking at another state lost its time in this one";
+}
+
+TEST(DecisionStates, AStateWithNoTacticsIsEnteredAndIsOneToStandIdleIn)
+{
+    StateWorld world(std::format(R"({{ "name": "brute", "hostile": "test.hostile", "states": [
+        {{ "name": "asleep", "tactics": [], "exits": [ {} ] }},
+        {{ "name": "angry", "tactics": [ {} ], "exits": [
+            {{ "to": "asleep", "when": [ {{ "query": "test.near", "require": {{ "max": 0 }} }} ] }} ] }} ] }})",
+                                 kWhenNear, Listed("rush", kRush)));
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(60);
+    EXPECT_EQ(world.StateNameOf(agent), "asleep");
+    EXPECT_FALSE(world.StateOf(agent).Running.IsValid());
+
+    world.Mood.Near = 1.0f;
+    world.StepWithAbilities(16);
+    EXPECT_EQ(world.StateOf(agent).Running, world.Act) << world.Agents->Describe(agent);
+    world.Mood.Near = 0.0f;
+    world.StepWithAbilities(16);
+    EXPECT_EQ(world.StateNameOf(agent), "asleep") << world.Agents->Describe(agent);
+    EXPECT_FALSE(world.StateOf(agent).Running.IsValid()) << "it stopped";
+    EXPECT_TRUE(world.Log.Warnings().empty()) << world.Log.Warnings().front();
 }
 
 TEST(DecisionStates, AStateWhoseOnlyTacticOthersHaveClaimedIsNotEntered)

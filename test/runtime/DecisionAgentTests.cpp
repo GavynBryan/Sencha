@@ -169,11 +169,6 @@ TEST(DecisionAgents, APassCountsItsGroupOnceHoweverManyOfItsAgentsDecide)
     EXPECT_GT(stats.Decisions, 4 * stats.Ticks);
     EXPECT_LE(stats.GroupCounts, stats.Ticks);
     EXPECT_EQ(Acting(world, agents), 8);
-
-    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
-    const std::uint64_t walked = world.Agents->Stats().GroupCounts;
-    EXPECT_TRUE(std::ranges::equal(world.Agents->GroupMembers(world.Entities, squad), agents));
-    EXPECT_EQ(world.Agents->Stats().GroupCounts, walked) << "the last pass's list is lent, not walked again";
 }
 
 TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
@@ -188,9 +183,6 @@ TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
         JoinSquad(world, frozen);
     }
     world.Step(30);
-    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
-    EXPECT_TRUE(std::ranges::equal(world.Agents->GroupMembers(world.Entities, squad), agents))
-        << "members frozen in a zone that does not think were counted";
     EXPECT_EQ(Acting(world, agents), 2) << "the claim's share grew with members that cannot move";
 }
 

@@ -104,17 +104,6 @@ void CollectGroupMembersWithin(const World& world, GameplayTagId group, const Ga
     std::erase_if(out, [&](EntityId member) { return !StandsWithin(world, member, centre, radius); });
 }
 
-void CollectGroupMembersWithin(const World& world, std::span<const EntityId> members, const Vec3d& centre,
-                               float radius, std::vector<EntityId>& out)
-{
-    out.clear();
-    if (!world.IsRegistered<WorldTransform>())
-        return;
-    for (const EntityId member : members)
-        if (StandsWithin(world, member, centre, radius))
-            out.push_back(member);
-}
-
 std::span<const EntityId> GroupRoster::Members(const World& world, GameplayTagId group, const GameplayTagRegistry& tags)
 {
     for (std::size_t index = 0; index < Used; ++index)

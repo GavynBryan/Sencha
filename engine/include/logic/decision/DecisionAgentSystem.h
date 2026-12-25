@@ -67,9 +67,6 @@ struct DecisionHooks
     std::function<DecisionTurn(World&, EntityId, float elapsed)> Turn{};
     // It has a target again after having none.
     std::function<void(World&, EntityId)> TargetFound{};
-    // Once the target is known, before anything is measured.
-    std::function<void(World&, EntityId, DecisionAgent&, const ObservationMemoryEntry* target, const Vec3d& position)>
-        Prepare{};
     // The ability of the option it was running has ended.
     std::function<void(World&, EntityId, const DecisionOption& option)> OptionEnded{};
     // It chose an option, or chose a new place for the one it holds. An option refused its first start never
@@ -138,9 +135,6 @@ public:
     [[nodiscard]] DecisionOption OptionAt(const World& world, const DecisionProfile& profile, std::uint32_t option);
     // The group an agent decides with: its ObservationSharing group.
     [[nodiscard]] static GameplayTagId GroupOf(const World& world, EntityId agent);
-    // The group's members in identity order as this pass found them, walking the
-    // World only the first time a pass asks; valid until the next pass begins.
-    [[nodiscard]] std::span<const EntityId> GroupMembers(const World& world, GameplayTagId group);
 
     [[nodiscard]] std::string Describe(EntityId agent) const;
     [[nodiscard]] DecisionRunStats Stats() const;

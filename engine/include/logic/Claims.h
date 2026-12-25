@@ -61,10 +61,6 @@ void CollectGroupMembers(const World& world, GameplayTagId group, const Gameplay
 void CollectGroupMembersWithin(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
                                const Vec3d& centre, float radius, std::vector<EntityId>& out);
 
-// The entries of `members`, an identity-ordered list, standing within `radius` of `centre`.
-void CollectGroupMembersWithin(const World& world, std::span<const EntityId> members, const Vec3d& centre,
-                               float radius, std::vector<EntityId>& out);
-
 // Each group's members walked out of the World once and read until Clear, for a
 // span in which no group tag changes, such as one decision pass.
 class GroupRoster

@@ -14,7 +14,9 @@
 #include <gameplay_tags/EntityMatch.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/Claims.h>
+#include <logic/decision/DecisionAllies.h>
 #include <navigation/NavAgent.h>
+#include <navigation/NavRouteFollowing.h>
 #include <navigation/NavTraversal.h>
 #include <navigation/ZoneNavigation.h>
 #include <perception/ObservationSharing.h>
@@ -40,9 +42,9 @@ namespace
 {
     // The golden ratio's fraction: the fractional parts of its multiples spread evenly over 0 to 1, however many.
     constexpr double kStaggerStep = 0.6180339887498949;
-    // Within this of a step on the ground plane, the step counts as reached.
+    // Within this of a step, the step counts as reached.
     constexpr float kArrivedMetres = 1.0f;
-    // Within this of a visited place on the ground plane, it counts as reached.
+    // Within this of a visited place, it counts as reached.
     constexpr float kVisitedMetres = 2.5f;
     // The holder key an agent's one claim is held under.
     constexpr std::uint64_t kClaimKey = 1;
@@ -65,6 +67,7 @@ namespace
     struct LiveAgent
     {
         DecidingAgent Agent;
+        const DecisionProfile* Profile = nullptr;
         bool MayDecide = false;
         bool Ready = false;
     };
@@ -79,13 +82,6 @@ namespace
     };
 
     [[nodiscard]] std::uint64_t Bit(std::uint32_t option) { return option < 64 ? std::uint64_t{ 1 } << option : 0; }
-
-    [[nodiscard]] float FlatDistance(const Vec3d& a, const Vec3d& b)
-    {
-        Vec3d between = a - b;
-        between.Y = 0.0f;
-        return between.Magnitude();
-    }
 
     void Request(World& world, AbilityRequestKind kind, EntityId actor, AbilityId ability)
     {
@@ -226,7 +222,7 @@ namespace
     {
         const DecisionAction* placed = agent.HasDestination ? runtime.ActionOf(agent.PlaceOption) : nullptr;
         return placed == nullptr || agent.DestinationSeconds > placed->PositionSeconds
-            || (placed->ReplaceOnArrival && FlatDistance(agent.Destination, position) <= kArrivedMetres)
+            || (placed->ReplaceOnArrival && HasArrived(agent, position, kArrivedMetres))
             || TargetMovedPast(*placed, target, agent.DestinationTarget);
     }
 }
@@ -278,11 +274,12 @@ struct DecisionAgents::State
         return *Records.insert(place, DecisionRecord{ .Agent = agent });
     }
 
-    // The bound profile that the state and options `agent` holds are of. Null once it has been given another, or an
+    // `profile` as bound, if the state and options `agent` holds are of it. Null once that is another, or an
     // edit of its own or of the tactic it runs, until its next decision moves it there.
-    [[nodiscard]] const BoundDecisionProfile* SettledProfile(const World& world, EntityId agent)
+    [[nodiscard]] const BoundDecisionProfile* SettledProfile(const World& world, EntityId agent,
+                                                             const DecisionProfile* profile)
     {
-        const BoundDecisionProfile* given = Bindings.Find(ProfileOf(world, agent));
+        const BoundDecisionProfile* given = Bindings.Find(profile);
         const DecisionRecord* record = FindRecord(agent);
         if (record == nullptr || given == nullptr)
             return given;
@@ -379,20 +376,15 @@ struct DecisionAgents::State
         return chosen;
     }
 
-    std::span<const EntityId> MembersOf(const World& world, GameplayTagId group)
+    std::uint32_t GroupSize(const World& world)
     {
         const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
         if (tags == nullptr)
-            return {};
+            return 0;
         const std::uint64_t walked = Roster.Walks();
-        const std::span<const EntityId> members = Roster.Members(world, group, *tags);
+        const std::span<const EntityId> members = Roster.Members(world, Group, *tags);
         Spent.GroupCounts += Roster.Walks() - walked;
-        return members;
-    }
-
-    std::uint32_t GroupSize(const World& world)
-    {
-        return static_cast<std::uint32_t>(MembersOf(world, Group).size());
+        return static_cast<std::uint32_t>(members.size());
     }
 
     std::uint32_t ClaimCapacityFor(const World& world, const DecisionClaim& claim)
@@ -462,8 +454,7 @@ struct DecisionAgents::State
         if (target != nullptr)
             UpdateContact(agent, *target, world, self);
         Group = GroupOf(world, self);
-        if (Hooks.Prepare)
-            Hooks.Prepare(world, self, agent, target, position);
+        world.GetResource<DecisionAllies>().BeginDecision();
         const std::optional<std::uint32_t> ended = NoteEnded(world, self, agent, runtime);
         if (agent.PlaceOption != kNoDecisionOption && PlaceStale(runtime, agent, target, position))
             agent.PositionQuality = 0.0f;
@@ -554,7 +545,7 @@ struct DecisionAgents::State
             world.IsAlive(refusal.Actor) ? std::as_const(world).TryGet<DecisionAgent>(refusal.Actor) : nullptr;
         if (asked == nullptr || asked->Running != refusal.Ability || IsAbilityLive(world, refusal.Actor, refusal.Ability))
             return;
-        const BoundDecisionProfile* runtime = SettledProfile(world, refusal.Actor);
+        const BoundDecisionProfile* runtime = SettledProfile(world, refusal.Actor, ProfileOf(world, refusal.Actor));
         DecisionRecord* record = FindRecord(refusal.Actor);
         if (runtime == nullptr || record == nullptr || runtime->ActionOf(asked->Option) == nullptr)
             return;
@@ -593,7 +584,7 @@ struct DecisionAgents::State
             return false;
         }
         const DecisionAction* placed = agent.HasDestination ? runtime.ActionOf(agent.PlaceOption) : nullptr;
-        if (placed != nullptr && placed->MarksVisited && FlatDistance(agent.Destination, position) <= kVisitedMetres)
+        if (placed != nullptr && placed->MarksVisited && HasArrived(agent, position, kVisitedMetres))
             world.GetResource<VisitedPlaces>().Record(Group, agent.Destination);
         const PlaceChoice choice = ChoosePlace(world, self, agent, option.Action, tick, record);
         WeighedThisTick += choice.Run ? choice.Run->Weighed : 0u;
@@ -734,24 +725,25 @@ struct DecisionAgents::State
         const EntityId entity = seen.Entity;
         DecisionAgent& agent = *seen.Agent;
         const ObservationMemory& memory = *seen.Memory;
-        if (!agent.Started)
-            if (const DecisionProfile* profile = ProfileOf(world, entity))
-            {
-                agent.Started = true;
-                agent.UntilDecision = Stagger(entity) * profile->DecisionSeconds;
-            }
+        const DecisionProfile* profile = ProfileOf(world, entity);
+        if (!agent.Started && profile != nullptr)
+        {
+            agent.Started = true;
+            agent.UntilDecision = Stagger(entity) * profile->DecisionSeconds;
+        }
         const DecisionTurn turn = Hooks.Turn ? Hooks.Turn(world, entity, elapsed) : DecisionTurn::Decide;
         if (turn == DecisionTurn::Skip)
             return std::nullopt;
         Tick(agent, elapsed);
         if (const ObservationMemoryEntry* known = FindRemembered(memory, agent.Target))
             UpdateContact(agent, *known, world, entity);
-        const BoundDecisionProfile* bound = SettledProfile(world, entity);
+        const BoundDecisionProfile* bound = SettledProfile(world, entity, profile);
         if (bound != nullptr && EndedWhatItWaitedFor(world, entity, agent, *bound))
             agent.UntilDecision = std::min(agent.UntilDecision, 0.0f);
         const bool held = bound != nullptr && IsHeld(world, entity, agent, *bound);
         const bool mayDecide = !frozen && turn == DecisionTurn::Decide && !held;
-        return LiveAgent{ .Agent = seen, .MayDecide = mayDecide, .Ready = mayDecide && agent.UntilDecision <= 0.0f };
+        return LiveAgent{ .Agent = seen, .Profile = profile, .MayDecide = mayDecide,
+                          .Ready = mayDecide && agent.UntilDecision <= 0.0f };
     }
 
     void RestartClock(const World& world, EntityId entity, DecisionAgent& agent) const
@@ -777,6 +769,19 @@ struct DecisionAgents::State
         const auto found =
             std::ranges::lower_bound(LiveAgents, entity, {}, [](const LiveAgent& seen) { return seen.Agent.Entity; });
         return found != LiveAgents.end() && found->Agent.Entity == entity ? &*found : nullptr;
+    }
+
+    void NoteGroups(World& world) const
+    {
+        DecisionAllies& allies = world.GetResource<DecisionAllies>();
+        allies.BeginPass();
+        for (const LiveAgent& seen : LiveAgents)
+            if (seen.Profile != nullptr)
+                allies.Add({ .Entity = seen.Agent.Entity,
+                             .Group = GroupOf(world, seen.Agent.Entity),
+                             .Profile = seen.Profile,
+                             .AllyRadius = seen.Profile->AllyRadius,
+                             .At = seen.Agent.Position });
     }
 
     // Each target's eyes are read once however many agents hunt it.
@@ -805,7 +810,7 @@ struct DecisionAgents::State
     // chosen place stale.
     bool StillWantsPlace(const World& world, const PlaceWaiter& waiter, const LiveAgent& seen)
     {
-        const BoundDecisionProfile* runtime = SettledProfile(world, waiter.Entity);
+        const BoundDecisionProfile* runtime = SettledProfile(world, waiter.Entity, seen.Profile);
         const DecisionAction* action = runtime != nullptr ? runtime->ActionOf(waiter.Option) : nullptr;
         if (action == nullptr || (seen.Agent.Agent->Unavailable & Bit(waiter.Option)) != 0)
             return false;
@@ -882,6 +887,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     const float elapsed = static_cast<float>(ctx.Time.DeltaSeconds);
     world.EnsureResource<VisitedPlaces>();
     world.GetResource<VisitedPlaces>().Advance(elapsed);
+    world.EnsureResource<DecisionAllies>();
     state.WeighedThisTick = 0;
     state.Drawing = settings.Drawing;
     state.Roster.Clear(&ctx.Partitions);
@@ -901,6 +907,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
         }
     });
     std::ranges::sort(state.LiveAgents, {}, [](const LiveAgent& seen) { return seen.Agent.Entity; });
+    state.NoteGroups(world);
     state.NoteWhoTargetsSee(world);
     state.DropStaleWaiters(world);
     state.ServeWaiters(world, ctx, settings.PlaceWork);
@@ -912,6 +919,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
         state.RestartClock(world, due.Entity, *due.Agent);
         state.Decide(world, due, ctx.Time.TickIndex, settings.PlaceWork);
     }
+    world.GetResource<DecisionAllies>().EndPass();
     state.Bindings.EndPass();
     state.Spent.Waiting = static_cast<std::uint32_t>(state.Waiters.size());
     std::erase_if(state.Records, [&](const DecisionRecord& record) { return !world.IsAlive(record.Agent); });
@@ -935,11 +943,6 @@ DecisionOption DecisionAgents::OptionAt(const World& world, const DecisionProfil
 {
     const BoundDecisionProfile* runtime = Impl->Bindings.Bind(world, &profile);
     return runtime != nullptr && option < runtime->Options.size() ? ToldToGame(runtime->Options[option]) : DecisionOption{};
-}
-
-std::span<const EntityId> DecisionAgents::GroupMembers(const World& world, GameplayTagId group)
-{
-    return Impl->MembersOf(world, group);
 }
 
 GameplayTagId DecisionAgents::GroupOf(const World& world, EntityId agent)
@@ -975,6 +978,11 @@ std::string DecisionAgents::DescribeCost() const
 void ComponentTraits<DecisionAgent>::OnRemove(const DecisionAgent&, World& world, EntityId entity)
 {
     ReleaseClaim(world, entity);
+}
+
+bool HasArrived(const DecisionAgent& agent, const Vec3d& position, float within)
+{
+    return agent.HasDestination && NavPlanarDistance(agent.Destination, position) <= within;
 }
 
 void ForgetDecisionPlace(World& world, EntityId agent)

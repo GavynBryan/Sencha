@@ -31,10 +31,9 @@ The engine owns:
   old ability and activating the new one. A pass walks the World for each group's
   members once, when something first asks, so a crowd deciding on one tick
   walks it once per group, not once per agent and option. Only members in the
-  pass's thinking partitions count: an ally frozen in a zone that does not
-  think is no ally in rosters, claim shares or rallies. Hooks read the same
-  list through `GroupMembers`; nothing that changes group tags runs inside a
-  pass, so it holds for the whole pass.
+  pass's thinking partitions count.
+- **Allies.** Each pass notes who shares a group with whom, and the `decision.allies.*` queries
+  answer from that (below).
 - **Choosing a place.** Slots are filled by the queries they name, a stale place
   is chosen again, and a group remembers the places its members have visited.
   An agent that may cross zones looks for places in the zone holding its
@@ -91,10 +90,41 @@ from where its target is now, and each is unavailable on an entity with no
 | `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
 | `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
 | `position_quality`, `option_seconds`, `state_seconds` | the score of the place it holds, 0 once stale; how long its option has run; how long it has been in its state |
+| `arrived {within}` | it stands within so many metres (2) of where its option sent it |
 | `running_tactic {tag}`, `seconds_since_tactic {tag}` | whether it runs a tactic with that one of its `tags`; since one last ended, so a need can ask for a rest between leaps or attacks |
 
 `attribute.fraction` answers how much of an attribute is left (its `max_attribute`
 says what bounds it), and `perception.seconds_tracked` how long it has kept a subject.
+
+### Allies
+
+An agent's allies are the other agents of its group (`ObservationSharing`, `docs/cards/perception.md`)
+that have known of a target and stood within its profile's `ally_radius` when the last pass began; 0 is
+any distance. One the game leaves alone (`Skip`), or in a zone that does not think, is no ally. Of
+more than 32 (`kMostDecisionAllies`) the nearest 32 are counted and the rest ignored. What an ally is
+doing is read as it is now, so an agent sees the choices made before its own in the same pass.
+
+| Query | Answers |
+|---|---|
+| `decision.allies.count` | how many |
+| `decision.allies.places` | where each is headed, or stands: a slot's points |
+| `decision.allies.target_distance`, `decision.allies.nearest_target` | how far the one nearest the target is from it; where that one stands |
+| `decision.allies.count_running {tag}` | how many run a tactic with the tag |
+| `decision.allies.share_arrived {tag, within}` | of it and its allies, the share that run a tactic with the tag and have arrived |
+| `decision.allies.seconds_since_seen` | since it or any ally saw its own target |
+| `decision.allies.bearing` | the way their places lie from the target: a slot's point and facing, for a flank to go round |
+
+The first three rows can each be narrowed:
+
+- **`kind`**: `own`, those with the very same profile file, or `other`. A variant of an enemy is another kind.
+- **`view`**: `seen` or `unseen` by the agent's target this tick.
+- **`target_within`**: metres from the target.
+
+What a group does with this is content. Two of a pack in place to pounce is
+`{ "query": "decision.allies.count", "arguments": { "view": "unseen", "target_within": 6 }, "require": { "min": 2 } }`.
+Gathering before a fight is a state: a tactic tagged as the rally, and exits on `arrived` with
+`share_arrived`, on `state_seconds` for the longest wait, and on `sees_target`. Native code reads the same
+allies through `AlliesOf` (`logic/decision/DecisionAllies.h`).
 
 A game adds a fact by declaring a query (`docs/gameplay/authored-api.md`), usually
 `SENCHA_QUERY` on a member of its own component when the fact is stored, or on a method
@@ -227,7 +257,10 @@ where to.
   that `commits` is cut short, unless the exit says **`interrupts`**. An exit on `done` need
   not wait: the tactic is over.
 
-An exit is also passed over when it leads to the state the agent is in, and when nothing in
+A state may have an empty list of `tactics`: the agent stands idle there until an exit leads out, as one that
+knows of no target does.
+
+An exit is also passed over when it leads to the state the agent is in, and when none of the tactics in
 the state it leads to could run now: needs, claims and recent failures count. So an agent
 does not enter an attack others have already filled. That is judged as if it were there already, so
 `decision.state_seconds` in a tactic's needs reads 0; every other answer is the one the decision
@@ -268,7 +301,7 @@ one that names a tactic its state does not list, is an error when the file loads
 | a rule that asks a query nothing declares, or with arguments it does not take | error, naming the option | the agent does not decide |
 | a tactic that is missing, does not load, or is given a parameter it does not declare | error, naming the tactic and its file | the agent does not decide |
 | a state nothing leads to | warning | never reached |
-| a state that can be stuck with nothing to do: all its tactics have needs, and no exit leads out of it | warning | the agent stops there until one can run |
+| a state that can be stuck with nothing to do: it has no tactic without needs, and no exit leads out of it | warning | the agent stops there until one can run |
 | a need or an exit's condition on a time (a query whose answer is in seconds, `"s"`) that holds for less than `decision_seconds` | warning | runs, but the moment can fall between two decisions |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
 | one of its `tags` that is not a registered gameplay tag | error | runs without the tag |
@@ -311,7 +344,6 @@ an entity: the pass holds pointers to the agents it is deciding for.
 | `Bound` | when a profile's tactics bind, or bind again |
 | `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
-| `Prepare` | once the target is known, before anything is asked |
 | `OptionEnded` | with the option's name and tags when its ability has ended; not for one refused its first start |
 | `OptionChosen` | with the option's name and tags when it was chosen, or a new place was for the one already held |
 | `Stopped` | when nothing qualified |
