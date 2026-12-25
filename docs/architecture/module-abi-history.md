@@ -4382,3 +4382,12 @@ announced once per entity to reach many bindings is announced once, and those bi
 forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
 `LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
 save, wire or cooked format changes.
+
+## v249
+
+**Part of a fluid's surface can turn solid and back.** The verb `fluid.solidify` names a prefab whose root carries the new
+`FluidSolid` and a `Collider`. The engine keeps where it is solid in a new saved and replicated component,
+`FluidSolidTile`, on spawns of that prefab (`docs/physics/fluid-volumes.md`, "Solid patches"). `PhysicsStepSystem` gives them
+their collision. `ReplicateSpawnedPrefab`, `AssetSystem::IdOf` and `AuthoredPrefabRoot` are what projectiles did for
+themselves. `CollisionShapeLease` moved to its own header. The replication table's hash changes, so a build refuses an older
+peer. Nothing already saved or cooked changes.

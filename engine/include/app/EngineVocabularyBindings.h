@@ -24,6 +24,7 @@ class CarryOperations;
 class CharacterMoverPool;
 class SeatOperations;
 class ContactLineSystem;
+class FluidSolidSystem;
 class CounterOperations;
 class DataAssetCache;
 class DecalMarkOperations;
@@ -115,6 +116,7 @@ public:
 
     // line.extend, line.cut and the line.* queries, answered by `lines`, which must outlive this.
     void BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+    void BindFluidSolids(FluidSolidSystem& solids, VerbDispatcher& verbs);
 
     // decal.place, on a machine that presents. All three must outlive this.
     void BindDecalMarks(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
