@@ -237,9 +237,8 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
   and is gone for tick N + D; a period of P ticks first lands for tick N + P.
 - **Storage.** Effect entities live in the persistent partition. A target that
   moves between zones keeps its effects, and its old zone detaching does not take
-  them; an effect whose target is gone ends on the next lifetime pass. One held
-  through a lease ends when the lease does, and code that applies one for an owner
-  of its own removes it with `RemoveEffectsOwnedBy`. A definition that scales its
+  them; an effect whose target is gone ends on the next lifetime pass, as does one
+  whose owner is gone, whether or not a lease holds it. A definition that scales its
   target's time holds the target's clock lease from the effect's entity, so the
   clock lets go the tick after the effect ends. An application and a restore from a save
   (`RestoreEffect`) make the entity the same way.

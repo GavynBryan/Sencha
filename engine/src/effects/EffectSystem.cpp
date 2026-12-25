@@ -222,7 +222,7 @@ void TickEffectsImpl(
         {
             ActiveEffect& ae = effects[i];
             const EntityId self = world.ResolveEntityIndex(indices[i]);
-            if (!world.IsAlive(ae.Target))
+            if (!world.IsAlive(ae.Target) || (ae.Owner.IsSet() && !world.IsAlive(ae.Owner.Entity)))
             {
                 state.Ending.push_back(self);
                 continue;

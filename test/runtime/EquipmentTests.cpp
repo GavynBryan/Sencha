@@ -1347,6 +1347,28 @@ TEST_F(EquipmentGateTest, UnequippingMidAbilityIsLockedThenEndsItsActivation)
     EXPECT_EQ(ended.back().EndReason, AbilityEndReason::GrantRevoked);
 }
 
+// The record waits while what the ring supplied runs, but a ring that was taken away is gone by the end of
+// the tick, and what it did to its wearer with it.
+TEST_F(EquipmentGateTest, AnItemTakenAwayMidAbilityHoldsNothingIntoTheNextTick)
+{
+    const EntityId ring = Give(WardRing);
+    ASSERT_EQ(Gear().Equip(Hero, ring).Refusal, EquipmentRefusal::None);
+    Step();
+    Request(Ward);
+    Step();
+    ASSERT_NE(LiveGrantOf(Ward), nullptr);
+    Entities().TryGet<GameplayTagContainer>(Hero)->Erase(Attacking);
+    ASSERT_EQ(Inventory(Entities(), FixedSimTime{}).Remove(ring, 0).Refusal, InventoryRefusal::None);
+
+    Step();
+    TickEffects(Entities());
+    EXPECT_FALSE(Entities().IsAlive(ring));
+    EXPECT_EQ(EffectsOn(), 0u);
+    Step();
+    EXPECT_EQ(LiveGrantOf(Ward), nullptr);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).back().EndReason, AbilityEndReason::GrantRevoked);
+}
+
 TEST_F(EquipmentGateTest, TheLastBombFinishesItsThrowBeforeItsSlotHolds)
 {
     const EntityId grenade = Inventory(Entities(), FixedSimTime{}).Give(Hero, Grenade, 1).Entry;
