@@ -6,7 +6,7 @@
 #include <array>
 #include <string>
 
-UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world, const PhysicsQueries& physics,
+UseCandidate FindUseCandidate(AuthoredEventDispatcher& events, const World& world, const PhysicsQueries& physics,
                               const LocalCollisionSets* sets, EntityId activator, const Aim& ray, float range)
 {
     UseCandidate candidate;
@@ -19,8 +19,8 @@ UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world, co
     const RaycastHit& hit = traced.Hit;
     if (!hit.Hit || !hit.Entity.IsValid())
         return candidate;
-    const ResponseAvailability availability = responses.Availability(hit.Entity, InteractUse{ activator });
-    if (availability.Readiness == ResponseReadiness::Unanswered)
+    const AuthoredEventAvailability availability = events.Availability(hit.Entity, InteractUse{ activator });
+    if (availability.Readiness == AuthoredEventReadiness::Unanswered)
         return candidate;
     candidate.Target = hit.Entity;
     candidate.Point = hit.Point;
@@ -31,11 +31,9 @@ UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world, co
 }
 
 InteractUseOperations::InteractUseOperations(const World& world, const PhysicsWorld& physics,
-                                             ResponsesSystem& responses, AuthoredEventDispatcher& events,
-                                             const LocalCollisionSets* sets)
+                                             AuthoredEventDispatcher& events, const LocalCollisionSets* sets)
     : Entities(&world)
     , Physics(physics)
-    , Responses(&responses)
     , Events(&events)
     , Sets(sets)
 {
@@ -54,8 +52,8 @@ VerbAdmission InteractUseOperations::Use(EntityId activator, float range, std::o
         return VerbAdmission::InvalidArguments;
     ray.Direction = ray.Direction / length;
 
-    const UseCandidate candidate = FindUseCandidate(*Responses, *Entities, Physics, Sets, activator, ray, range);
-    if (!candidate.Target.IsValid() || candidate.Availability.Readiness != ResponseReadiness::Available)
+    const UseCandidate candidate = FindUseCandidate(*Events, *Entities, Physics, Sets, activator, ray, range);
+    if (!candidate.Target.IsValid() || candidate.Availability.Readiness != AuthoredEventReadiness::Available)
         return VerbAdmission::Refused;
     const AuthoredEventReceipt receipt = Events->Announce(candidate.Target, InteractUse{ activator });
     if (receipt.Admitted > 0)

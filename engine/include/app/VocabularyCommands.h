@@ -27,6 +27,10 @@ inline constexpr std::string_view kConsoleSelf = "@me";
 // The living entity `text` names: @me (the entity this machine controls),
 // index:generation, or a persistent id. Invalid when it names none.
 [[nodiscard]] EntityId ConsoleEntity(const World& world, std::string_view text);
+// The one entity of a command that takes "[entity]", @me when left out. Invalid when there is none, and
+// `refusal` says why.
+[[nodiscard]] EntityId ConsoleEntityArgument(const World& world, std::span<const std::string> args,
+                                             std::string_view usage, ConsoleResult& refusal);
 
 // `args` is "<verb> [key=value ...]".
 [[nodiscard]] ConsoleResult RunVerbCommand(const VocabularyConsoleTarget& target, std::span<const std::string> args);

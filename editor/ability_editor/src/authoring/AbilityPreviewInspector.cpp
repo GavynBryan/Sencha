@@ -110,7 +110,7 @@ std::vector<PropertyNode> AbilityPreviewInspector::Nodes() const
     std::vector<PropertyNode> nodes;
     nodes.push_back(NoteProperty("tick", "Tick",
                                  std::format("{} \xC2\xB7 time \xC3\x97{:.2f}", tick.Tick, ActorScaleValue(tick.ScaleQ16))));
-    for (const AbilityRecord& record : tick.Records)
+    for (const auto& [record, leasesHeld] : tick.Activations)
     {
         PropertyNode activation =
             GroupProperty(std::format("activation.{}", record.Sequence),
@@ -121,7 +121,7 @@ std::vector<PropertyNode> AbilityPreviewInspector::Nodes() const
         activation.Children.push_back(NoteProperty(std::format("activation.{}.pulse", record.Sequence), "Pulse",
                                                    std::format("{}", record.Pulse)));
         activation.Children.push_back(NoteProperty(std::format("activation.{}.leases", record.Sequence), "Leases held",
-                                                   std::format("{}", record.LeaseCount)));
+                                                   std::format("{}", leasesHeld)));
         activation.Children.push_back(NoteProperty(std::format("activation.{}.paid", record.Sequence), "Groups paid",
                                                    std::format("{}", std::popcount(record.PaidGroups))));
         activation.Children.push_back(NoteProperty(std::format("activation.{}.cooldown", record.Sequence), "Cooldown",

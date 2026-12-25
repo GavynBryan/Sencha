@@ -88,6 +88,16 @@ public:
 
     [[nodiscard]] std::span<const AuthoredValue> Children() const { return Children_; }
 
+    // Puts the value `replace` answers in place of every Entity inside this one.
+    template<typename Replace>
+    void ReplaceEntities(Replace&& replace)
+    {
+        if (EntityId entity; TryGetEntity(entity))
+            *this = replace(entity);
+        for (AuthoredValue& child : Children_)
+            child.ReplaceEntities(replace);
+    }
+
     friend bool operator==(const AuthoredValue&, const AuthoredValue&) = default;
 
 private:

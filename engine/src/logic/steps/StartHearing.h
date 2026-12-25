@@ -16,16 +16,11 @@ struct StartHearingDesc
     bool Restarts = false;
 };
 
-struct CompiledStartHearing
-{
-    CompiledHeardEvent Event;
-    bool Restarts = false;
-};
-
 // "ignore", which it does unless told, or "restart".
 bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts,
                    const AuthoredDescReading& reading);
 
+// Compiles to a CompiledLogicStart.
 bool CompileStartHearing(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
                          CompiledLogicStep& out);
 [[nodiscard]] std::optional<DataFieldSchema> StartHearingResult(const LogicStepDesc& desc,

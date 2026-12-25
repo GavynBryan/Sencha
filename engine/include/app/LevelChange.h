@@ -134,6 +134,7 @@ private:
     void Fail(std::vector<std::string> reasons);
     [[nodiscard]] static bool Forgets(const LevelChangeRequest& request, const std::optional<LevelReference>& leaving);
     static void ForgetFor(World& world, const LevelChangeRequest& request);
+    static void RestateEnded(World& world, const LevelChangeRequest& request);
     [[nodiscard]] bool BodiesArrived(const World& world) const;
 
     Engine& Host;

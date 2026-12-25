@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepReader.h>
 
 #include <format>
@@ -25,7 +26,10 @@ bool ReadAllOfStep(const JsonValue& authored, const std::string& where, LogicSte
 bool CompileAllOfStep(const LogicStepDesc&, const std::string&, LogicStepCompilation&,
                       CompiledLogicStep& out)
 {
-    return SetLogicBody(out, AllOfForm{});
+    CompiledLogicJoin compiled;
+    for (std::size_t exit = 1; exit < out.Exits.size(); ++exit)
+        compiled.Branches.push_back({ .Head = out.Exits[exit], .Then = out.Exits.front() });
+    return SetLogicBody(out, std::move(compiled));
 }
 } // namespace
 

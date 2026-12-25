@@ -15,6 +15,9 @@ wires, which wait and go on. What answers at once and is then over is a response
 | `LogicGraphDesc` (`logic/graph/LogicGraphDesc.h`) | the asset as content says it | any World |
 | `MeasureLogicGraph` (`logic/graph/LogicGraphShape.h`) | that every step is reached, that no loop runs without waiting, and how much a graph can need | what a step does |
 | `CompileLogicGraph` (`logic/graph/LogicGraphCompiler.h`) | one World's table for a graph, with the graphs it runs unfolded into it | files |
+| `LogicGraphStore` (`logic/graph/LogicGraphStore.h`) | one compile for each graph and settings in use, and doing it again when the words or the data change | who runs it |
+| `TickLogicGraph` (`logic/graph/LogicGraphRunner.h`) | one tick of one running graph, on a `LogicGraphRun` | the other graphs |
+| `LogicGraphSystem` (`logic/graph/LogicGraphSystem.h`) | every running graph in a World: their order, their events, the limits on a tick, the history | what a step does |
 
 ## The asset
 
@@ -125,6 +128,118 @@ the outer graph's table, with variables and answers of its own, under the way to
 it: `waves/near/arriving/spawn`. A graph that would run itself, however far
 down, is refused.
 
+One `graph` step runs its graph once at a time. Two starts may lead to it: a flow
+that comes to it before the graph has ended ends there, and the history says so.
+
+## Running
+
+An entity runs a graph through its `LogicGraph` component: the asset, and the
+settings this placement gives. Its slots are filled from the entity's
+`EntitySlots` (`docs/gameplay/entity-slots.md`), and filled again when those
+change. A needed slot that is not given, or one given more than it takes, is
+logged, and the graph runs all the same.
+
+- **On the authority only.** Another machine runs none, and lets go of what it
+  held if it stops being the authority.
+- **Once each fixed tick**, after the responses and before anything moves, so what
+  a graph starts acts in the tick it is started.
+- **In order of persistent identity**, then those with none in entity order. Two
+  graphs that only tell each other things end the same whichever is first: an
+  event announced in one tick is heard in the next. What a verb changes at once,
+  such as a counter, a graph that runs later sees in the same tick.
+- **While its zone is awake.** One that sleeps hears nothing, keeps what it holds
+  and does not run its waits down.
+- **Entities are kept by identity**, so that a graph can tell one whose zone is
+  not loaded from one that has ended, and find it again when it comes back.
+
+A graph whose asset is edited, or which names data that is, lets go of everything
+and starts again, one that had ended too, and the log says so. An edit that does not compile is reported, and the last
+one that did goes on.
+
+A flow whose verb ends the graph's own entity runs its other steps up to the next
+that waits, as a response's commands do. Nothing of the graph runs after that, and
+what it held is let go.
+
+## One tick
+
+Graphs run one after another on the simulation thread, since a verb changes the world
+as it is called. For each:
+
+1. Slots are filled again if they changed. A graph that has not started enters its
+   first state.
+2. Each running part tests its exits in the order they are listed, and takes the
+   first that is open. An outer graph comes before the graphs in it. When none is
+   open, a `go_to` put off in the last tick is taken.
+3. What is held is looked at: what waits is tried again, and what has completed,
+   failed or lost what it was on is noticed.
+4. Flows that are ready run, in the order they began.
+5. Events are acted on one at a time. Each wakes the flows that wait for it,
+   begins those it starts, and is followed to its end before the next: a flow that
+   counts presses counts two in one tick.
+6. The other waits are asked, in the order their flows began. Each that is over
+   goes on before the next is asked, so a later one sees what an earlier one did.
+
+A part changes its state once a tick at most. A second `go_to` waits for the next.
+An exit hears what happens from the tick its state is entered in, and nothing from
+before it. Within that tick it does not matter which came first, since another
+graph may run before this one or after. A flow that comes to
+`wait_for` because of one event hears the ones after it in the same tick.
+
+As a state is entered, the flows of the last one are cancelled and let go of what
+they hold, then the two states' holds are compared, and then the new one's flows
+begin. What a step of a state answered is forgotten when it is entered again;
+variables are kept.
+
+## Holding
+
+A hold is a lease (`docs/gameplay/authored-api.md`) under a key of the
+graph's, so that letting go of one never touches another. It stands one of four
+ways:
+
+| | |
+|---|---|
+| waiting | what it is on is not loaded, or cannot be told yet: tried again each tick |
+| held | |
+| completed | its provider says it is done. It is still held |
+| failed | it was refused, or what it was on has ended |
+
+Two states that hold the same verb with the same arguments hand it over: it is
+never let go in between. Everything else the old state held is let go before
+anything new is taken, so a claim with one place passes from one state to the next.
+
+A flow's hold lasts until the step it is `until` has ended, or its state has. When
+the flow ends first, the hold passes to the flow that started it, or to the state.
+A cancelled flow lets go of its own.
+
+A step holds one thing at a time. When it is come to again, what it held is let go and
+taken again, and is that flow's from then on: by another start that leads to it, by a
+loop, or for the next entity of a `for_each` that is `in_turn`. A `for_each` that starts
+all at once holds one for each, and only a `wait_hold` inside it can wait for them: the
+step after it goes on once every one of those has.
+
+## What a graph is waiting for
+
+`LogicGraphSystem` keeps the last 4,096 things graphs did, and the console tells
+both that and what each is in the middle of:
+
+```
+graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for
+graph.history [entity]    states entered and left, steps that ran, what a verb answered, what a flow was stopped by
+```
+
+The history says which condition of the list settled it when an `if` or an option of a `choose` does not go ahead, and
+when an event came but was turned away. A condition that is asked again every tick, on an exit or in a
+`wait_until`, is in `graph.waiting` instead. There, one that asks about an event yet to come is *not known*.
+
+A step or a hold that failed is logged once for each entity, step and answer
+(`logic.graphs.log_refusals`).
+
+`AuthoredEventDispatcher::Availability` counts a graph as it counts responses
+(`docs/gameplay/responses.md`, "Availability"), on the authority: another machine
+runs no graph, so a player's Use prompt there does not count one. *Available* when something in it
+would act on the event now, *blocked* when something in it listens for that event
+there but not in this state, or not on these terms.
+
 ## Limits
 
 They are counted when a graph is read, and counted again with everything it runs
@@ -141,7 +256,7 @@ A response is held to 4,096 commands, and to the same values and conditions as a
 | 1,024 steps | with those of the graphs it runs |
 | 16 slots, each a list of at most 16 | its own |
 | 64 variables, and 256 exits over all its states | its own |
-| 4,096 values: slots, variables, answers and events heard | with those of the graphs it runs |
+| 4,096 values: slots, variables, answers and events heard | with those of the graphs it runs, and those kept inside a `for_each` that runs its steps all at once counted once for each entity its list may hold |
 | 8,192 conditions, each part of one counted | with those of the graphs it runs |
 | 32 options in one `choose` | its own |
 | 64 flows at once | with those of the graphs it runs |
@@ -151,6 +266,14 @@ The last is an upper bound rather than a measurement: a flow comes to no step tw
 without a wait, so its run is at most every step it leads to once. An event that
 happens more than once in a tick can begin its flow each time, which this does not
 count.
+
+While graphs run, two more hold. Each is a cvar, reports both when it is reached
+and when it is over, and is counted in `LogicGraphSystem::Counters`.
+
+| | | Past it |
+|---|---|---|
+| `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, longest waiting first, with their events kept. A graph is never stopped half way |
+| `logic.graphs.event_capacity` | 256 events kept for one graph until it runs | the event is refused, and the receipt of whoever announced it says so. A graph that listens anywhere, or at an entity only known while it runs, keeps every event of that name until its turn |
 
 ## Adding a kind of step
 

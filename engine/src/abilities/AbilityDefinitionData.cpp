@@ -1388,9 +1388,6 @@ namespace
                         CheckOp(op, "while", true);
                     CheckPaidBeforeRefusal(phase.While->Ops);
                 }
-                if (phase.Hold.size() > kAbilityRecordLeaseCapacity)
-                    Report.Error("capacity", phase.Key, phase.Path + ".hold",
-                                 std::format("a phase holds at most {} leases", kAbilityRecordLeaseCapacity));
                 for (const AbilityOpDecl& op : phase.Hold)
                     CheckOp(op, "hold", false);
                 for (const AbilityOpDecl& op : phase.Exit)

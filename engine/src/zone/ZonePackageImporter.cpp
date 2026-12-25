@@ -832,6 +832,7 @@ bool ImportPackageIntoPartitionImpl(
 
     const auto fail = [&](std::string message)
     {
+        const PersistentEntityIndex::Leaving leaving(world.TryGetResource<PersistentEntityIndex>());
         for (auto it = entities.rbegin(); it != entities.rend(); ++it)
             if (it->IsValid() && world.IsAlive(*it))
                 world.DestroyEntity(*it);
