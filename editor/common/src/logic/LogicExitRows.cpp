@@ -14,7 +14,7 @@ namespace
 std::vector<std::string_view> StepsLedTo(const LogicStepPlace& place)
 {
     std::vector<std::string_view> keys;
-    for (const LogicStepDesc& step : place.Steps)
+    for (const LogicStepDesc& step : place.FlowSteps())
         if (step.Kind == nullptr || step.Kind->Part != LogicStepPart::Start)
             keys.push_back(step.Key);
     return keys;
@@ -46,4 +46,5 @@ std::optional<JsonValue> NothingToDo(const LogicExitView&, std::string_view, std
 }
 } // namespace
 
-const LogicExitRows kExitsToSteps{ .Spelling = LogicStepSpelling::Keys, .Append = AppendStepChoice, .Edited = LedTo, .Acted = NothingToDo };
+const LogicExitRows kExitsToSteps{ .Spelling = LogicStepSpelling::Keys, .Append = AppendStepChoice,
+                                   .Edited = LedTo, .Acted = NothingToDo };

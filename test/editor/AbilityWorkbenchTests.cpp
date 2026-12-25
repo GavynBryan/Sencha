@@ -42,6 +42,7 @@ struct AbilityWorkbenchTest : testing::Test
     RuntimeAssets Assets{ Logging, Serializers };
     DocumentSourceSet Sources;
     DataDocumentStore Store{ Assets, Sources };
+    ProjectVocabulary Vocabulary{ Assets, {} };
     std::unique_ptr<AbilityWorkbench> Bench;
 
     void SetUp() override
@@ -50,7 +51,7 @@ struct AbilityWorkbenchTest : testing::Test
                               std::filesystem::copy_options::recursive);
         (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
         Bench = std::make_unique<AbilityWorkbench>(Assets, Store, std::vector<std::filesystem::path>{ Root },
-                                                   std::function<void(VocabularyCatalog&)>{});
+                                                   Vocabulary);
         std::string error;
         ASSERT_TRUE(Bench->Open(kCharge, error)) << error;
     }

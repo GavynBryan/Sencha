@@ -3,6 +3,7 @@
 #include <core/text/ValueText.h>
 
 #include <algorithm>
+#include <format>
 #include <vector>
 
 // Members that are one plain setting: a mark, a switch, a number, a choice, a name.
@@ -34,12 +35,28 @@ void ToggleRows(const LogicMemberView& view, PropertyNode& into)
                                            written != nullptr && written->IsBool() && written->AsBool(), view.Summary()));
 }
 
+constexpr std::string_view kSetBy = "param";
+constexpr std::string_view kTyped = "Nothing";
+
 void NumberRows(const LogicMemberView& view, PropertyNode& into)
 {
     const JsonValue* written = view.Written();
-    into.Children.push_back(TextProperty(view.Key, view.Label(),
-                                         written != nullptr && written->IsNumber() ? NumberText(written->AsNumber()) : "",
-                                         view.Summary()));
+    const std::string* setting = written != nullptr ? DataParameterName(*written) : nullptr;
+    if (setting == nullptr)
+        into.Children.push_back(TextProperty(
+            view.Key, view.Label(),
+            written != nullptr && written->IsNumber() ? NumberText(written->AsNumber()) : "", view.Summary()));
+    const ReadableSource* settings = view.Members.Names.Source(kSetBy);
+    if (setting == nullptr && (settings == nullptr || settings->Values.empty()))
+        return;
+    std::vector<std::string_view> offered{ kTyped };
+    if (settings != nullptr)
+        for (const ReadableValue& each : settings->Values)
+            if (IsNumberKind(each.Field.Kind))
+                offered.push_back(each.Name);
+    into.Children.push_back(OpenChoiceProperty(std::format("{}.{}", view.Key, kSetBy), view.Label() + " set by",
+                                               std::move(offered),
+                                               setting != nullptr ? std::string_view(*setting) : kTyped));
 }
 
 bool IsBlank(std::string_view text)
@@ -47,8 +64,21 @@ bool IsBlank(std::string_view text)
     return text.find_first_not_of(' ') == std::string_view::npos;
 }
 
+bool SetNumberBy(const LogicMemberEdit& edit, std::string_view setting)
+{
+    if (setting == kTyped)
+        return edit.Write(edit.View().Stays() ? JsonValue(1.0) : JsonValue());
+    const ReadableSource* settings = edit.Members.Names.Source(kSetBy);
+    if (settings == nullptr)
+        return false;
+    const auto found = std::ranges::find(settings->Values, setting, &ReadableValue::Name);
+    return found != settings->Values.end() && IsNumberKind(found->Field.Kind) && edit.Write(found->Written);
+}
+
 bool SetNumber(const LogicMemberEdit& edit, std::string_view value)
 {
+    if (edit.Part == kSetBy)
+        return SetNumberBy(edit, value);
     if (IsBlank(value))
         return edit.Write(JsonValue());
     const std::optional<double> number = ParseNumber(value);

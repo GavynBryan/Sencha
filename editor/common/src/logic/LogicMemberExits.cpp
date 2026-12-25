@@ -9,7 +9,6 @@
 
 namespace
 {
-constexpr std::string_view kNext = "next";
 constexpr std::string_view kAnyReason = "*";
 constexpr std::string_view kEnds = "Ends";
 constexpr std::string_view kGoesOn = "Goes on";
@@ -23,7 +22,7 @@ LogicExitView ExitOf(const LogicMemberView& view)
              .Tooltip = view.Summary(),
              .Name = std::string(view.Member.Name),
              .Written = view.Written(),
-             .LeftOut = chosen ? std::string_view() : view.Member.Name == kNext ? kEnds : kGoesOn };
+             .LeftOut = chosen ? std::string_view() : view.Member.Name == kLogicNextMember.Name ? kEnds : kGoesOn };
 }
 
 void ExitRow(const LogicMemberView& view, PropertyNode& into)

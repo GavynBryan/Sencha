@@ -29,6 +29,12 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     : Host(engine)
     , Importers(&engine.Jobs())
     , DataDocumentFiles(engine.Content().Assets(), Journal)
+    , ContentNames(engine.Content().Assets(),
+                   [this](VocabularyCatalog& names) {
+                       if (GameModule.IsValid())
+                           names.InstallModuleVocabulary(*GameModule.Instance);
+                   })
+    , SavedNames(Journal.SubscribeReport([this](const DocumentSaveResult*) { ContentNames.Forget(); }))
 {
     Logger& log = engine.Logging().GetLogger<ProjectSession>();
     std::string modulePath;
@@ -76,6 +82,8 @@ ProjectSession::~ProjectSession()
         ListedContent->Update();
     if (!GameModule.IsValid())
         return;
+    // Declared by the module about to go.
+    ContentNames.Forget();
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
@@ -119,6 +127,7 @@ void ProjectSession::FileChanged(const ProjectFileChange& change)
     if (Descriptor)
         MaterialList.Rescan(Descriptor->ContentRoots);
     PictureSources.Forget();
+    ContentNames.Forget();
 }
 
 RuntimeAssets& ProjectSession::Assets() const

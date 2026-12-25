@@ -22,23 +22,13 @@ DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
 
 AbilityWorkbench::AbilityWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
                                    std::vector<std::filesystem::path> roots,
-                                   std::function<void(VocabularyCatalog&)> module)
+                                   ProjectVocabulary& vocabulary)
     : Documents(store, ConfigFor(roots))
     , Assets(assets)
     , Roots(std::move(roots))
-    , Module(std::move(module))
+    , Vocabulary(vocabulary)
 {
-    RefreshNames();
     RefreshAssets();
-}
-
-void AbilityWorkbench::RefreshNames()
-{
-    Catalog = std::make_unique<VocabularyCatalog>();
-    if (Module)
-        Module(*Catalog);
-    Catalog->DeclareContent(Assets);
-    ++NamesGeneration;
 }
 
 void AbilityWorkbench::RefreshAssets()
@@ -136,15 +126,15 @@ void AbilityWorkbench::Check()
 {
     const DataDocument* ability = Ability();
     if (ability == Checked && (ability == nullptr || ability->Revision() == CheckedRevision)
-        && CheckedNames == NamesGeneration)
+        && CheckedNames == Vocabulary.Revision())
         return;
     Checked = ability;
     CheckedRevision = ability != nullptr ? ability->Revision() : 0;
-    CheckedNames = NamesGeneration;
+    CheckedNames = Vocabulary.Revision();
     Found.clear();
     Compiled = {};
     if (const JsonValue* data = ability != nullptr ? ability->Data() : nullptr)
-        Found = CheckAbilityData(*data, ability->VirtualPath(), Catalog->Names(), Compiled, &Assets.Registry);
+        Found = CheckAbilityData(*data, ability->VirtualPath(), Names().Names(), Compiled, &Assets.Registry);
 }
 
 const std::vector<AbilityDiagnostic>& AbilityWorkbench::Diagnostics()

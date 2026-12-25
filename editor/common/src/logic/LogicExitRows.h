@@ -4,6 +4,7 @@
 #include "properties/PropertyNode.h"
 
 #include <core/json/JsonValue.h>
+#include <logic/steps/LogicStepMember.h>
 #include <logic/steps/LogicStepReader.h>
 
 #include <optional>
@@ -12,6 +13,9 @@
 
 // Where a step leads, as properties. A graph writes the key of the next step, and a list of commands
 // writes commands of its own, so each has its rows and edits in one of these.
+
+// Where a graph's step goes on to once it is done, which every kind but the last of a flow has.
+inline constexpr LogicStepMember kLogicNextMember{ .Name = "next", .Form = LogicMemberForm::Exit, .Label = "Then" };
 
 struct LogicExitView
 {

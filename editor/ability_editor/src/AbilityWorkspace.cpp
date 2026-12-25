@@ -65,22 +65,19 @@ ActionDefinition NewAbilityAction()
 }
 
 AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module,
-                                   DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files,
-                                   PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
-                                   const DataSubtypeAuthoringSetup& authorings)
+                                   ProjectVocabulary& vocabulary, DocumentSourceSet& sources, DataDocumentStore& store,
+                                   ProjectFileSteps* files, PromptQueue& prompts, ActionCatalog& catalog,
+                                   ProblemList& problems, const DataSubtypeAuthoringSetup& authorings)
     : EngineRef(engine)
     , Sources(sources)
     , Problems(problems)
     , Prompts(prompts.MakeAsker())
 {
-    std::function<void(VocabularyCatalog&)> vocabulary;
-    if (module != nullptr)
-        vocabulary = [module](VocabularyCatalog& names) { names.InstallModuleVocabulary(*module); };
     std::vector<std::filesystem::path> roots;
     for (const std::string& root : project.ContentRoots)
         roots.emplace_back(root);
     Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, std::move(roots),
-                                                   std::move(vocabulary));
+                                                   vocabulary);
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     if (authorings)
         authorings(Authoring);

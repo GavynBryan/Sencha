@@ -56,13 +56,6 @@ std::vector<ReadableValue> PortsToRead()
     return ports;
 }
 
-const JsonValue::Array& ListIn(const JsonValue& data, std::string_view member)
-{
-    static const JsonValue::Array kNone;
-    const JsonValue* list = FindMember(data, member);
-    return list != nullptr && list->IsArray() ? list->AsArray() : kNone;
-}
-
 void AppendLocal(const JsonValue& local, std::vector<ReadableValue>& into)
 {
     const std::string key = ReadMemberString(local, "key");
@@ -85,15 +78,13 @@ void AppendLocal(const JsonValue& local, std::vector<ReadableValue>& into)
 AuthoringNames AbilityAuthoringNames(const JsonValue& data, const VocabularyCatalog& catalog)
 {
     std::vector<ReadableValue> locals;
-    for (const JsonValue& local : ListIn(data, "locals"))
-        AppendLocal(local, locals);
-    std::vector<ReadableValue> parameters;
-    for (const JsonValue& parameter : ListIn(data, "parameters"))
-        parameters.push_back(ReadableParameter(ReadMemberString(parameter, "key")));
+    if (const JsonValue* declared = FindMember(data, "locals"); declared != nullptr && declared->IsArray())
+        for (const JsonValue& local : declared->AsArray())
+            AppendLocal(local, locals);
     AuthoringNames names{ .Verbs = &catalog.Verbs(), .Queries = &catalog.Queries(), .Sources = {}, .Frames = false,
                           .StartsAt = {} };
     names.Sources = { { .Kind = FindReadableSourceKind("port"), .Values = PortsToRead(), .AnyNumber = true },
                       { .Kind = FindReadableSourceKind("local"), .Values = std::move(locals), .AnyNumber = true },
-                      { .Kind = FindReadableSourceKind("param"), .Values = std::move(parameters), .AnyNumber = true } };
+                      ReadableParameters(data) };
     return names;
 }

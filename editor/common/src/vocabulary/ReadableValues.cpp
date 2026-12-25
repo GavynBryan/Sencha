@@ -2,6 +2,8 @@
 
 #include "data/JsonObjectEdit.h"
 
+#include <core/metadata/DataSchemaFields.h>
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -78,10 +80,21 @@ std::vector<ReadableSource> ReadableNames(std::span<const AuthoredName> names)
     return sources;
 }
 
-ReadableValue ReadableParameter(std::string key)
+ReadableSource ReadableParameters(const JsonValue& data)
 {
-    JsonValue written(JsonValue::Object{ { "param", JsonValue(key) } });
-    return { std::move(key), std::move(written), MakeDataField(DataFieldKind::Float, {}, {}) };
+    ReadableSource source{ .Kind = FindReadableSourceKind("param"), .Values = {}, .AnyNumber = true };
+    const JsonValue* parameters = FindMember(data, "parameters");
+    if (parameters == nullptr || !parameters->IsArray())
+        return source;
+    for (const JsonValue& parameter : parameters->AsArray())
+    {
+        const std::string type = ReadMemberString(parameter, "type");
+        const DataFieldKind kind = type == "string" ? DataFieldKind::String
+                                 : type == "tag"    ? DataFieldKind::GameplayTag
+                                                    : DataFieldKind::Float;
+        AppendReadable("param", ReadMemberString(parameter, "key"), MakeDataField(kind, {}, {}), source.Values);
+    }
+    return source;
 }
 
 ReadableSource ReadableQueries(const AuthoredQueryRegistry& queries)

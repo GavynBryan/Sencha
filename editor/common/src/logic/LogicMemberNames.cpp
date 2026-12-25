@@ -14,7 +14,7 @@ constexpr std::string_view kNone = "None";
 std::vector<std::string> StepNames(const LogicMembers& members)
 {
     std::vector<std::string> names;
-    for (const LogicStepDesc& step : members.Place.Steps)
+    for (const LogicStepDesc& step : members.Place.FlowSteps())
         if (step.Key != members.Place.Key)
             names.push_back(step.Key);
     return names;

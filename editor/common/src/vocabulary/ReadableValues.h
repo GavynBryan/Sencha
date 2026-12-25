@@ -47,8 +47,8 @@ struct ReadableSource
 
 // The names an engine compiler resolves, by the kind of name each is, in its order.
 [[nodiscard]] std::vector<ReadableSource> ReadableNames(std::span<const AuthoredName> names);
-// A definition's parameter of that key, which gives a number.
-[[nodiscard]] ReadableValue ReadableParameter(std::string key);
+// The settings a definition's `data` declares, each giving a number, a text or a tag.
+[[nodiscard]] ReadableSource ReadableParameters(const JsonValue& data);
 // Every query, written without what it is asked with.
 [[nodiscard]] ReadableSource ReadableQueries(const AuthoredQueryRegistry& queries);
 

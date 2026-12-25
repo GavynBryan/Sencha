@@ -6,6 +6,7 @@
 #include <core/metadata/DataSchema.h>
 #include <logic/steps/LogicStepDesc.h>
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <span>
@@ -38,6 +39,12 @@ struct LogicStepPlace
     const LogicExitRows& Exits;
     std::span<const std::string> States{};
     const LogicGraphLookup* Graphs = nullptr;
+    // It is held by the state itself, so it is no step of a flow.
+    bool Holding = false;
+    // How many of the steps, the last of them, are.
+    std::size_t StateHolds = 0;
+
+    [[nodiscard]] std::span<const LogicStepDesc> FlowSteps() const { return Steps.first(Steps.size() - StateHolds); }
 };
 
 // `names`, with what the step `key` of `steps` can read of the others' answers.

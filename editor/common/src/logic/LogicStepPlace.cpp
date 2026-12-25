@@ -5,6 +5,7 @@
 #include <logic/steps/LogicStepResults.h>
 #include <logic/steps/LogicStepWires.h>
 
+#include <algorithm>
 #include <iterator>
 #include <utility>
 

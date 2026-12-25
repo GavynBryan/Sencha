@@ -4,7 +4,7 @@
 #include "data/DataDocumentSet.h"
 #include "problems/ProblemList.h"
 #include "project/ProjectFiles.h"
-#include "vocabulary/VocabularyCatalog.h"
+#include "vocabulary/ProjectVocabulary.h"
 
 #include <abilities/AbilityDeclaration.h>
 #include <core/json/JsonValue.h>
@@ -27,16 +27,16 @@ struct RuntimeAssets;
 class AbilityWorkbench
 {
 public:
-    // `module` adds a loaded game module's names; `roots` are the project's content roots.
+    // `roots` are the project's content roots.
     AbilityWorkbench(RuntimeAssets& assets, DataDocumentStore& store, std::vector<std::filesystem::path> roots,
-                     std::function<void(VocabularyCatalog&)> module);
+                     ProjectVocabulary& vocabulary);
 
     DataDocumentSet Documents;
 
-    // The names abilities are checked against, declared afresh: after content or
-    // the module's vocabulary changed.
-    void RefreshNames();
-    [[nodiscard]] const VocabularyCatalog& Names() const { return *Catalog; }
+    // The names abilities are checked against.
+    [[nodiscard]] const VocabularyCatalog& Names() const { return Vocabulary.Names(); }
+    // Declares them afresh: after content changed.
+    void RefreshNames() { Vocabulary.Forget(); }
 
     void RefreshAssets();
     // The project's data assets of `subtype`, by asset path.
@@ -75,8 +75,7 @@ public:
 private:
     RuntimeAssets& Assets;
     std::vector<std::filesystem::path> Roots;
-    std::function<void(VocabularyCatalog&)> Module;
-    std::unique_ptr<VocabularyCatalog> Catalog;
+    ProjectVocabulary& Vocabulary;
     std::vector<ProjectFile> DataFiles;
     std::string AbilityPath;
     std::string SelectedKey;
@@ -86,7 +85,6 @@ private:
     const DataDocument* Checked = nullptr;
     std::uint64_t CheckedRevision = 0;
     std::uint64_t CheckedNames = 0;
-    std::uint64_t NamesGeneration = 1;
     std::vector<AbilityDiagnostic> Found;
     AbilityDeclaration Compiled;
 

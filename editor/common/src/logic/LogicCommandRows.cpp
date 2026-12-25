@@ -8,7 +8,6 @@
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 
-#include <algorithm>
 #include <format>
 #include <optional>
 #include <utility>
@@ -23,44 +22,12 @@ LogicStepPlace PlaceOf(const LogicCommandList& list, std::size_t index)
              .Exits = kExitsHoldingCommands };
 }
 
-const LogicStepKind& VerbStepKind()
-{
-    return **std::ranges::find(LogicStepKinds(), LogicMemberForm::Verb,
-                               [](const LogicStepKind* kind) { return kind->What.Form; });
-}
-
-// Each verb by its name, after the other things a command can do by what they are called.
-PropertyVerb AddCommandVerb(const LogicCommandList& list)
-{
-    PropertyVerb add{ .Id = "add", .Label = "Add Command" };
-    for (const LogicStepKind* kind : LogicStepKindsAt(PlaceOf(list, 0)))
-        if (kind != &VerbStepKind())
-        {
-            add.Choices.emplace_back(kind->What.Label);
-            add.ChoiceNotes.emplace_back(kind->What.Summary);
-        }
-    if (list.Names.Verbs != nullptr)
-        for (const VerbId id : list.Names.Verbs->Live())
-            if (const VerbDefinition* verb = list.Names.Verbs->Get(id); verb->Kind == VerbKind::Instant)
-            {
-                add.Choices.push_back(verb->Name);
-                add.ChoiceNotes.push_back(verb->Description);
-            }
-    return add;
-}
-
 bool AddCommand(JsonValue& commands, const LogicCommandList& list, std::string_view choice)
 {
-    const LogicStepPlace place = PlaceOf(list, commands.AsArray().size());
-    const std::vector<const LogicStepKind*> kinds = LogicStepKindsAt(place);
-    const auto kind = std::ranges::find(kinds, choice, [](const LogicStepKind* each) { return each->What.Label; });
-    const bool verb = kind == kinds.end() || *kind == &VerbStepKind();
-    JsonValue command(JsonValue::Object{});
-    StartLogicStep(command, verb ? VerbStepKind() : **kind, place);
-    if (verb && !SetLogicStepValue(command, place, VerbStepKind().What.Name, choice))
-        return false;
-    commands.AsArray().push_back(std::move(command));
-    return true;
+    std::optional<JsonValue> command = NewLogicStep(choice, PlaceOf(list, commands.AsArray().size()));
+    if (command)
+        commands.AsArray().push_back(std::move(*command));
+    return command.has_value();
 }
 
 bool ActOnPlace(JsonValue& commands, std::size_t index, std::string_view verb)
@@ -121,7 +88,7 @@ std::vector<LogicStepDesc> LogicCommandSteps(const JsonValue* commands)
 void AppendCommandRows(const std::string& prefix, const JsonValue* commands, const LogicCommandList& list,
                        PropertyNode& into)
 {
-    into.Descriptor.Verbs.push_back(AddCommandVerb(list));
+    into.Descriptor.Verbs.push_back(AddLogicStepVerb("add", "Add Command", PlaceOf(list, 0)));
     if (commands == nullptr || !commands->IsArray())
         return;
     const JsonValue::Array& each = commands->AsArray();
