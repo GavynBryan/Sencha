@@ -17,6 +17,7 @@
 #include <core/serialization/Serialize.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
+#include <fluid/FluidSolidSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <inventory/Inventory.h>
@@ -24,6 +25,7 @@
 #include <inventory/InventoryKit.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <math/MathSchemas.h>
+#include <net/NetReplicationComponents.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <projectile/Projectile.h>
@@ -75,6 +77,7 @@ namespace
     constexpr PersistentEntityId kFarBox{ 0x40 };
     constexpr AssetId kCrate{ 0xC1A7E00000000001ull };
     constexpr AssetId kGrenade{ 0x6E7ADE0000000001ull };
+    constexpr AssetId kCrust{ 0xC4057000000001ull };
     constexpr AssetId kBullet{ 0xB011E70000000001ull };
     constexpr AssetId kMortarRound{ 0x3084A20000000001ull };
     constexpr double kDt = 0.1;
@@ -130,6 +133,17 @@ namespace
         return contents;
     }
 
+    SmapContents Crust()
+    {
+        SmapContents contents;
+        SmapEntityRecord root;
+        root.Components.emplace_back(MakeComponentTypeId("Transform"), Placed(Vec3d::Zero()));
+        root.Components.emplace_back(ResolveComponentTypeId<FluidSolid>(),
+                                     *JsonParse(R"({"thickness":0.2,"rise":0,"lasts":10})"));
+        contents.Entities.push_back(std::move(root));
+        return contents;
+    }
+
     EntityBuildPackage Room()
     {
         EntityBuildPackage package;
@@ -171,6 +185,7 @@ namespace
             Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Shot(false), test + "_bullet", kBullet));
             Scenes_.push_back(
                 std::make_unique<TempSmapScene>(Registry, Serializers, Shot(true, 1.0f), test + "_mortar", kMortarRound));
+            Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Crust(), test + "_crust", kCrust));
             World& world = Entities();
             RegisterAbilityKit(world);
             InstallInventoryVocabulary(world);
@@ -238,13 +253,18 @@ namespace
             Gained.Settle();
         }
 
-        EntityId SpawnCrate(Vec3d at)
+        EntityId Spawn(AssetId prefab, Vec3d at)
         {
             Transform3f root = Transform3f::Identity();
             root.Position = at;
-            const SceneSpawnId spawn = Spawns.RequestSpawn(kCrate, root, Partition());
+            const SceneSpawnId spawn = Spawns.RequestSpawn(prefab, root, Partition());
             Drain();
-            const EntityId crate = Spawns.Root(spawn);
+            return Spawns.Root(spawn);
+        }
+
+        EntityId SpawnCrate(Vec3d at)
+        {
+            const EntityId crate = Spawn(kCrate, at);
             EXPECT_TRUE(KeepWithZone(Entities(), crate));
             return crate;
         }
@@ -663,4 +683,43 @@ TEST(KeptProjectile, AKeptProjectileInAGameThatKeepsNoLevelStateIsNeverMarked)
     const EntityId shot = world.Launch(kGrenade);
     EXPECT_FALSE(world.Entities().HasComponent<KeptWithZone>(shot));
     EXPECT_FALSE(world.Entities().HasComponent<PersistentIdComponent>(shot));
+}
+
+// The zone that brings one back does not know that it travels.
+TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
+{
+    SourceWorld world;
+    world.Import();
+    FluidSolidTile solid;
+    solid.Set(3, 4, 255);
+    solid.Set(15, 15, 131);
+    const EntityId tile = world.Spawn(kCrust, Vec3d(7.5f, 2.0f, 0.0f));
+    ASSERT_TRUE(tile.IsValid());
+    world.Entities().AddComponent<FluidSolidTile>(tile, solid);
+    ASSERT_TRUE(KeepWithZone(world.Entities(), tile));
+    const PersistentEntityId id = world.IdOf(tile);
+
+    world.Detach();
+    SourceWorld fresh(5000);
+    fresh.Store().Install(world.Store().ExportDurable());
+    fresh.Import();
+    fresh.Drain();
+    const EntityId back = fresh.Resolve(id);
+    ASSERT_TRUE(back.IsValid());
+    ASSERT_NE(fresh.Entities().TryGet<FluidSolidTile>(back), nullptr);
+    EXPECT_EQ(fresh.Entities().TryGet<FluidSolidTile>(back)->Corners, solid.Corners);
+    EXPECT_FLOAT_EQ(fresh.Entities().TryGet<FluidSolid>(back)->Lasts, 10.0f);
+
+    FluidSolidSystem system(fresh.Entities(), { .Physics = &fresh.Physics, .Prefabs = &fresh.Prefabs });
+    StoragePartitionSet partitions;
+    partitions.Add(fresh.Partition());
+    FixedLogicContext fixed{ .Config = fresh.Config,
+                             .Runtime = fresh.Frames,
+                             .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = 5000 },
+                             .Entities = fresh.Entities(),
+                             .Partitions = partitions };
+    system.FixedLogic(fixed);
+    EXPECT_TRUE(fresh.Entities().HasComponent<NetReplicated>(back));
+    ASSERT_NE(fresh.Entities().TryGet<NetSpawnPrefab>(back), nullptr);
+    EXPECT_EQ(fresh.Entities().TryGet<NetSpawnPrefab>(back)->Scene, kCrust);
 }

@@ -469,7 +469,7 @@
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
 40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
-27	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
+26	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
 18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides

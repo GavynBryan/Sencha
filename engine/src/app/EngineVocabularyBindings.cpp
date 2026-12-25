@@ -19,6 +19,7 @@
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
@@ -154,6 +155,11 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
                                                 AuthoredQueryDispatcher& queries)
 {
     Generated.push_back(BindAuthoredApi(&verbs, &queries, lines));
+}
+
+void EngineVocabularyBindings::BindFluidSolids(FluidSolidSystem& solids, VerbDispatcher& verbs)
+{
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, solids));
 }
 
 void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
