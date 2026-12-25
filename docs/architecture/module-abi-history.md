@@ -4295,7 +4295,8 @@ cooked format changes: `GravityFrame` was already saved and sent, for any entity
 name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
 start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.
 `GravityFramePast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
-`BeforeLatestJump`.
+`BeforeLatestJump`. A drawn pose keeps the up its root had before the crossing it is blended over: `WorldTransformHistory` gains
+`CrossingRootUpBefore` (12 bytes), `PoseCarry` and `RelocationFrame` gain `RootUpBefore`, and `RootUpBeforeCrossing` answers.
 
 **A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
 is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the

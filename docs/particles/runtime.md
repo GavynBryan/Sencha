@@ -332,8 +332,9 @@ gravity bit for bit.
 
 - **As it is drawn.** An entity's frame is the far side's from the tick it crosses in, but frames of that
   tick may still draw it before the opening (`PresentationSample::BeforeLatestJump`). Its emitters go by the
-  side drawn: what they were last placed with, or for one first placed then, the up in the frame's
-  relocation record (`FrameRelocation::Up`). Once a frame `ParticleAnchoring` asks whether anything in the World falls
+  side drawn: what they were last placed with, or for one first placed then, the up its root had before the crossing.
+  That is kept with the pose drawn (`RootUpBeforeCrossing`, `world/transform/PresentationPose.h`), and for as long: the
+  frame's relocation record is gone by the next frame, which may run no tick and still draw the near side. Once a frame `ParticleAnchoring` asks whether anything in the World falls
   its own way: where nothing does, no emitter's root is looked up.
 - **A one-shot effect goes by the live frame.** What `vfx.emit` plays starts at the point it is given, which is the
   tick's own and not one drawn, so it takes the gravity frame of whoever asked as that is then. An anchored effect is

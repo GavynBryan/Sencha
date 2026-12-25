@@ -36,6 +36,6 @@ private:
     std::optional<Query<Read<ParticleEmitterComponent>>> PlacedEmitters;
     std::vector<Ending> Endings;
     std::vector<ParticleEffectHandle> Following;
-    // This frame, something in the World falls another way than it does, or did before it jumped.
+    // This frame, something in the World falls another way than it does.
     bool SomeGravityIsTurned = false;
 };

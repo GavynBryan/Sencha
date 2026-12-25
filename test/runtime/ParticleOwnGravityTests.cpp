@@ -4,6 +4,7 @@
 #include "../support/LinkedZonesFixture.h"
 #include "../support/TurnedUps.h"
 #include "AttachmentFixture.h"
+#include "BoltThroughLink.h"
 #include "GravityFrameChecks.h"
 #include "ParticleTestContent.h"
 
@@ -477,6 +478,36 @@ TEST(ParticleOwnGravity, WhatAnEmitterLeavesAtAJumpFallsOnAsItDidWhileThereIsRoo
         ExpectNear(after[i].Velocity, before[i].Velocity + DownOf(gravityFrame) * (kPull * 0.1f));
 }
 
+// The states its path through the link lacks are the ones it then lacks for what it leaves behind.
+TEST(ParticleOwnGravity, AnEmitterRefusedAPathThroughALinkIsCountedOnce)
+{
+    Doorway doorway(Quatf::Identity(), TurnedByDegrees(180.0f, 0.0f, 0.0f), LinkGravity::Carried);
+    doorway.Link.Directions = 0;
+    const std::vector<TurnedUp> grounds = TurnsOntoWallsAndCeiling();
+    ParticleTestContent content;
+    const DataAssetHandle drops = content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops));
+    const Vec3d atTheDoor = doorway.Along(DockSide::A, -0.5f);
+    const ParticleEffectHandle handle = content.Hold(drops, atTheDoor);
+    GravityFrame gravityFrame;
+    for (std::uint32_t jumps = 0; jumps <= kMaxLinkedParticleStates; ++jumps)
+    {
+        if (jumps > 0)
+            gravityFrame = On(grounds[jumps - 1].Rotation);
+        PlayFrame(content, handle, FrameAt(atTheDoor, gravityFrame), jumps, 0.1, Through(doorway.Link));
+        PlayFrame(content, handle, FrameAt(atTheDoor, gravityFrame), jumps, 0.1, Through(doorway.Link));
+    }
+    const ParticleEffectInstance& instance = *content.Runtime.Find(handle);
+    ASSERT_EQ(content.Runtime.LinkedStatesOf(instance).size(), kMaxLinkedParticleStates);
+    ASSERT_GT(instance.Emitters[0].Count, 0u);
+
+    constexpr std::uint32_t kCrossed = kMaxLinkedParticleStates + 1;
+    content.Runtime.NoteRelocation(handle, kCrossed, MappingFrom(doorway.Link, DockSide::A));
+    PlayFrame(content, handle, FrameAt(doorway.Along(DockSide::B, -0.5f),
+                                       GravityFramePast(doorway.Link, DockSide::A, gravityFrame)),
+              kCrossed, 0.1, Through(doorway.Link));
+    EXPECT_EQ(content.Runtime.LastUpdate().RefusedCrossings, 1u);
+}
+
 TEST(ParticleOwnGravity, TurnedOverWhereItIsAnEmitterTurnsTheFallOfWhatItHolds)
 {
     ParticleTestContent content;
@@ -861,13 +892,19 @@ struct HangingEmitter
     EntityId Body;
     EntityId Hand;
 };
+
+std::vector<TurnedUp> FloorWallAndSlope()
+{
+    return { { "on the floor", Quatf::Identity() }, TurnsOntoWallsAndCeiling()[2],
+             { "on no axis at all", TurnedByDegrees(37.0f, 71.0f, -112.0f) } };
+}
 } // namespace
 
 // Only a root carries a gravity frame, and it is the far side's from the tick the root crosses in, though frames of
 // that tick are drawn from before the opening.
 TEST(ParticleOwnGravity, AnEffectOnAChildFallsAsItsRootDoesOnTheSideItIsDrawn)
 {
-    const TurnedUp grounds[] = { { "on the floor", Quatf::Identity() }, TurnsOntoAnything()[2], TurnsOntoAnything()[7] };
+    const std::vector<TurnedUp> grounds = FloorWallAndSlope();
     for (const LinkGravity link : { LinkGravity::Preserved, LinkGravity::Carried })
         for (const TurnedUp& room : grounds)
             for (const TurnedUp& hall : grounds)
@@ -899,6 +936,128 @@ TEST(ParticleOwnGravity, AnEffectOnAChildFallsAsItsRootDoesOnTheSideItIsDrawn)
                 expectAll(GravityFrameOf(fixture.Entities(), fixture.Body), 2);
                 expectAll(GravityFramePast(doorway.Link, DockSide::A, before), 2);
             }
+}
+
+// Frames that run no tick still draw the body from before the opening, and the frame's record of its crossing is gone.
+TEST(ParticleOwnGravity, FirstPlacedInAFrameWithoutATickItFallsAsItsAnchorIsDrawnFalling)
+{
+    const std::vector<TurnedUp> grounds = FloorWallAndSlope();
+    for (const LinkGravity link : { LinkGravity::Preserved, LinkGravity::Carried })
+        for (const TurnedUp& room : grounds)
+            for (const TurnedUp& hall : grounds)
+            {
+                SCOPED_TRACE(room.Name + ", " + hall.Name + (link == LinkGravity::Carried ? ", carried" : ", preserved"));
+                const Doorway doorway(room.Rotation, hall.Rotation, link);
+                const GravityFrame before = On(room.Rotation);
+                HangingEmitter fixture(doorway, before);
+                fixture.Cross();
+                ClearFrameRelocations(fixture.Entities());
+                fixture.Hold(1);
+                fixture.Draw(0.4);
+                ASSERT_EQ(fixture.Given().size(), 1u);
+                ExpectNear(UpOf(fixture.Given().front()), UpOf(before));
+                fixture.Draw(0.8);
+                ExpectNear(UpOf(fixture.Given().front()), UpOf(GravityFramePast(doorway.Link, DockSide::A, before)));
+            }
+}
+
+namespace
+{
+// A shot with drops held on it, fired by somebody on `ground` at a doorway 2.5 m in front of them.
+struct ShotWithATrail : bolt_through_link::BoltThroughLink
+{
+    ShotWithATrail(const Doorway& doorway, const GravityFrame& ground, DockSide entered)
+        : BoltThroughLink(doorway.RoomDoor, doorway.HallDoor, bolt_through_link::DoorCollision::Ignored,
+                          bolt_through_link::kDt, doorway.Link.Gravity)
+        , Opening(Zones.Links().Active().front())
+    {
+        // An anchor's path is found through a link that lets no particle in, so none falls back through it.
+        Opening.Directions = 0;
+        if (!FallsAsTheWorldDoes(ground))
+            Entities().AddComponent<GravityFrame>(Shooter, ground);
+        Bolt([](Projectile& projectile) {
+            projectile.GravityScale = 1.0f;
+            projectile.Lifetime = 30.0f;
+        });
+        Shot = Launch(doorway.Door(entered).TransformPoint(Vec3d(0.0f, 0.8f, -2.5f)), Shooter, doorway.Into(entered));
+        const DataAssetHandle drops =
+            Content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops));
+        EXPECT_TRUE(Content.Runtime.Enqueue({ .Effect = drops, .Seed = 1, .Kind = ParticleInstanceKind::Held,
+                                              .Holder = { .Entity = Shot, .Key = 1 }, .Anchor = { .Entity = Shot } }));
+    }
+
+    void Fly()
+    {
+        Tick();
+        Entities().TryGet<WorldTransform>(Shot)->Value = Entities().TryGet<LocalTransform>(Shot)->Value;
+        CaptureWorldTransformHistory(Entities(), Logic, false);
+    }
+
+    void Draw(double alpha, double seconds)
+    {
+        Content.Runtime.Admit(Content.Effects);
+        Anchoring.Place(Entities(), Logic, alpha, Content.Runtime, Content.Effects);
+        Content.Runtime.Advance(Content.Effects, seconds, Through(Opening));
+        ClearFrameRelocations(Entities());
+    }
+
+    GravityFrame Trail()
+    {
+        GravityFrame gravityFrame;
+        Content.Runtime.ForEachAnchored([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
+            gravityFrame = instance.Frame.GravityFrame;
+        });
+        return gravityFrame;
+    }
+
+    ResolvedLink Opening;
+    ParticleTestContent Content;
+    ParticleAnchoring Anchoring;
+    EntityId Shot;
+};
+} // namespace
+
+// Fired from the floor, a wall, the ceiling and a slope. Its drops fall by the shot's own frame, which it was given as
+// it was fired, and past a link by what the link left of that, from the frame that first draws the shot past it.
+TEST(ParticleOwnGravity, AShotsTrailFallsAsTheShotDoesBeforeALinkAndPastIt)
+{
+    constexpr int kTicks = 8;
+    for (const Passing& passing : EveryPassing())
+    {
+        SCOPED_TRACE(passing.Name);
+        const Doorway doorway(passing.Room, passing.Hall, passing.Gravity);
+        const GravityFrame before = GroundAt(passing, passing.Entered);
+        const GravityFrame past = GravityFramePast(doorway.Link, passing.Entered, before);
+        ShotWithATrail shot(doorway, before, passing.Entered);
+        std::size_t leftBehind = 0;
+        std::size_t givenPast = 0;
+        for (int tick = 0; tick < kTicks; ++tick)
+        {
+            const bool wasPast = RelocationSerialOf(shot.Entities(), shot.Shot) > 0;
+            shot.Fly();
+            const bool crossesNow = !wasPast && RelocationSerialOf(shot.Entities(), shot.Shot) > 0;
+            // Two and a half metres at a metre a tick: it crosses half way along the third.
+            ASSERT_EQ(crossesNow, tick == 2);
+            for (const double alpha : { 0.25, 0.4, 1.0 })
+            {
+                shot.Draw(alpha, bolt_through_link::kDt / 3.0);
+                const bool drawnPast = wasPast || (crossesNow && alpha > 0.5);
+                ExpectNear(UpOf(shot.Trail()), UpOf(drawnPast ? past : before));
+                EXPECT_EQ(shot.Content.Runtime.LastUpdate().RefusedCrossings, 0u);
+                leftBehind = givenPast = 0;
+                for (const Particle& particle : Particles(shot.Content))
+                {
+                    ExpectOnlyFallen(particle);
+                    const bool besideTheEntry =
+                        (particle.Position - doorway.Along(passing.Entered, 0.0f)).Magnitude() < 20.0f;
+                    ExpectNear(UpOf(particle.GravityFrame), UpOf(besideTheEntry ? before : past));
+                    ++(besideTheEntry ? leftBehind : givenPast);
+                }
+            }
+        }
+        EXPECT_GT(leftBehind, 15u);
+        EXPECT_GT(givenPast, 40u);
+    }
 }
 
 TEST(ParticleOwnGravity, AnEffectOnASocketFallsAsTheBodyDoes)

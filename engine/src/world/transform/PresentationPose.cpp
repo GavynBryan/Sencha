@@ -23,11 +23,6 @@ bool DrawnBeforeCrossing(const WorldTransformHistory& history, float t)
     return history.State == HistoryState::Crossing && t < history.CrossedAt;
 }
 
-Vec3d UpBeforeCrossing(const WorldTransformHistory& history, const Vec3d& upNow)
-{
-    return history.CrossingTurn.Conjugate().RotateVector(upNow);
-}
-
 // A snap is drawn once the capture closing its tick takes the new pose.
 bool DrawnBeforeLatestJump(const WorldTransformHistory& history, float t)
 {
@@ -193,6 +188,13 @@ EntityId PresentationRootOf(const World& world, EntityId entity)
     return entity;
 }
 
+std::optional<Vec3d> RootUpBeforeCrossing(const World& world, EntityId entity)
+{
+    const WorldTransformHistory* history = NearestHistory(world, entity);
+    const bool crosses = history != nullptr && history->State == HistoryState::Crossing;
+    return crosses ? std::optional(history->CrossingRootUpBefore) : std::nullopt;
+}
+
 bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
 {
     const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
@@ -208,8 +210,7 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
     }
     if (!DrawnBeforeCrossing(*history, BlendFraction(alpha)))
         return false;
-    return NeedsRighting(history->CrossingRotation, history->CrossingTurn,
-                         UpBeforeCrossing(*history, UpOf(world, entity)));
+    return NeedsRighting(history->CrossingRotation, history->CrossingTurn, history->CrossingRootUpBefore);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
