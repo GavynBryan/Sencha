@@ -22,7 +22,7 @@ wires, which wait and go on. What answers at once and is then over is a response
 {
   "label": "Lock-in",
   "parameters": [{ "key": "settle", "default": 1.5 }],
-  "slots": [{ "key": "volume", "component": "Collider" }, { "key": "places", "most": 6 }],
+  "slots": [{ "key": "volume", "component": "sencha.physics.collider" }, { "key": "places", "most": 6 }],
   "variables": [{ "key": "who", "type": "entity" }],
   "start": "waiting",
   "states": [
@@ -38,8 +38,9 @@ wires, which wait and go on. What answers at once and is then over is a response
 ```
 
 - **`slots`** are entities whoever places the graph gives it. `most` makes one a
-  list of up to 16. `component` is what the editor's picker offers, and is not
-  checked when the graph runs. A slot is needed unless it is `optional`.
+  list of up to 16. `component` is the identity of one, as `has` names it: the editor's
+  picker offers only what has it, and what fills the slot is not checked when the
+  graph runs. A slot is needed unless it is `optional`.
 - **`variables`** are what a running graph keeps under a name, across states.
   `type` is `number`, `integer`, `bool`, `string`, `choice` (which lists its
   `choices`), `tag`, `entity`, `vector`, `asset` or `data` (which say what `of`).

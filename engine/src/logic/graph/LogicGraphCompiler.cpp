@@ -97,6 +97,7 @@ private:
         std::vector<AuthoredName> names = NamesOfSlots(unfold);
         for (std::size_t i = 1; i < names.size(); ++i)
             part.Slots.push_back({ .Key = names[i].Name, .Field = names[i].Field, .Input = names[i].Input });
+        CheckSlotComponents(unfold, names);
         AddVariables(unfold, names, part);
         std::vector<std::string> states;
         for (const LogicStateDesc& state : unfold.Graph.States)
@@ -104,6 +105,14 @@ private:
         for (const LogicStateDesc& state : unfold.Graph.States)
             part.States.push_back(State(unfold, state, names, states));
         return part;
+    }
+
+    void CheckSlotComponents(const GraphToUnfold& unfold, std::span<const AuthoredName> names)
+    {
+        AuthoredValueCompiler values = Steps.ValuesOver(names);
+        for (const LogicSlot& slot : unfold.Graph.Slots)
+            if (!slot.Component.empty())
+                (void)values.ComponentOf(slot.Component, std::format("{}slot '{}'", unfold.Path, slot.Key));
     }
 
     void AddVariables(const GraphToUnfold& unfold, std::vector<AuthoredName>& names, CompiledLogicGraphPart& part)

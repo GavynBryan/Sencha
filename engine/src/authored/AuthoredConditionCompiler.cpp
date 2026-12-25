@@ -79,6 +79,16 @@ bool AuthoredValueCompiler::Tags(const GameplayTagQueryNames& names, std::string
     return missing.empty();
 }
 
+ComponentId AuthoredValueCompiler::ComponentOf(std::string_view identity, std::string_view where)
+{
+    const ComponentId component = Env.Components != nullptr
+        ? Env.Components->GetComponentIdByType(MakeComponentTypeId(identity))
+        : InvalidComponentId;
+    if (component == InvalidComponentId)
+        Report(where, std::format("no component '{}'", identity));
+    return component;
+}
+
 bool AuthoredValueCompiler::EntityCondition(const AuthoredConditionDesc& desc, const std::string& where,
                                             CompiledAuthoredCondition& out)
 {
@@ -86,11 +96,9 @@ bool AuthoredValueCompiler::EntityCondition(const AuthoredConditionDesc& desc, c
     bool ok = ValueOfKind(desc.Subject, DataFieldKind::Entity, "an entity", where, out.Subject);
     for (const std::string& identity : desc.Components)
     {
-        const ComponentId component = Env.Components != nullptr
-            ? Env.Components->GetComponentIdByType(MakeComponentTypeId(identity))
-            : InvalidComponentId;
+        const ComponentId component = ComponentOf(identity, where);
         if (component == InvalidComponentId)
-            ok = Report(where, std::format("no component '{}'", identity));
+            ok = false;
         else
             out.Components.push_back(component);
     }

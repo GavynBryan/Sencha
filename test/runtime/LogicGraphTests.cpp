@@ -433,6 +433,15 @@ TEST(LogicGraphCompiling, AGraphIsGivenTheSlotsItNeedsAndNoOthers)
     }
 }
 
+TEST(LogicGraphCompiling, ASlotAsksForAComponentThereIs)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kInner, R"({"slots": [{"key": "door", "component": "sencha.physics.joint"}, {"key": "lamp", "component": "Lamp"}],
+                                    "states": [{"key": "only"}]})"), "");
+    (void)world.Compile(kInner);
+    EXPECT_EQ(world.Errors, std::vector<std::string>{ "slot 'lamp': no component 'Lamp'" });
+}
+
 TEST(LogicGraphCompiling, SettingsAreFilledInForWhoeverGivesThem)
 {
     LogicGraphWorld world;
