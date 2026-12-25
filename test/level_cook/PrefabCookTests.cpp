@@ -218,6 +218,7 @@ namespace
 
     CookProfile KeepingCollision(CookProfile profile)
     {
+        std::erase(profile.TargetSteps, CookStepIds::Collision);
         for (CookOutputPolicy& output : profile.OutputPolicies)
             if (output.Family == CookOutputFamilies::Collision)
                 output.Disposition = CookOutputDisposition::Preserve;
