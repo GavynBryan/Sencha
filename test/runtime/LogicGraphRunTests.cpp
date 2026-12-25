@@ -232,6 +232,33 @@ TEST(LogicGraphRun, TheHistorySaysWhyAnEventWasTurnedAway)
     }), 2);
 }
 
+TEST(LogicGraphRun, AWaitThatTurnsAnEventAwayGoesOnWaitingAndTheNextOneIsStillAsked)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    const EntityId gate = world.Place(R"({"states": [{"key": "shut", "steps": [
+        {"key": "begin", "on_enter": true, "next": "both"},
+        {"key": "both", "all_of": [{"do": "strict"}, {"do": "other"}, {"do": "easy"}]},
+        {"key": "strict", "wait_for": "logic.signalled", "when": [{"query": "test.ready"}]},
+        {"key": "other", "wait_for": "logic.signalled", "with": {"signal": "Storm.Calm"}},
+        {"key": "easy", "wait_for": "logic.signalled"}]}]})");
+    world.Tick();
+    (void)world.Signal(gate);
+    world.Tick(2);
+    const auto count = [&](std::string_view key, std::string_view how) {
+        return std::ranges::count_if(world.DidOn(gate), [&](const std::string& line) {
+            return line.starts_with(key) && line.ends_with(how);
+        });
+    };
+    EXPECT_EQ(count("shut/strict", "turned its event away: condition 1 answered no"), 1);
+    EXPECT_EQ(count("shut/other", "turned its event away: condition 1 answered no"), 0) << "it waits for another signal";
+    EXPECT_EQ(count("shut/easy", "heard what it waited for"), 1);
+    world.Doors.Ready = true;
+    (void)world.Signal(gate);
+    world.Tick();
+    EXPECT_EQ(count("shut/strict", "heard what it waited for"), 1);
+}
+
 TEST(LogicGraphRun, TheHistorySaysHowAWaitEnded)
 {
     for (const auto& [stands, says] : { std::pair{ LeaseStanding::Completed, "only/gone (first) saw only/first complete" },

@@ -88,7 +88,8 @@ zone and stored as its persistent identity (clearing one the command may go
 without unsets it; one it requires cannot be cleared); new
 commands start aimed at the event's instigator, as a bumper launches whoever
 entered it. **Problems** lists what does not resolve against the project's
-vocabulary, and a volume that would sense nothing.
+vocabulary, a binding that listens to a slot its entity does not have, and a
+volume that would sense nothing.
 
 Every change is one undoable step, and bindings save exactly as written -- an
 event or verb a module no longer declares is reported, not dropped.
