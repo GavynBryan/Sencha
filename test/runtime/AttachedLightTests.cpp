@@ -187,9 +187,10 @@ TEST(AttachedLight, HoldingAgainOnAnotherBodyMovesTheLightThere)
     EXPECT_EQ(fx.AttachFixture::Worn(spec.Attachment.Root), light);
 
     fx.Entities.DestroyEntity(spec.Attachment.Root);
-    PlaceAttachments(fx.Entities, 0.0);
     EXPECT_EQ(fx.State.Hold(fx.Entities, fx.Spec(), kStart + 9, fx.Holder), AttachResult::Attached)
-        << "the one it had went with its body";
+        << "the one it had goes with its body";
+    PlaceAttachments(fx.Entities, 0.0);
+    EXPECT_TRUE(fx.Worn().IsValid());
     EXPECT_EQ(fx.State.Count(), 1u);
 }
 

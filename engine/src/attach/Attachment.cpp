@@ -416,12 +416,18 @@ EntityId CreateLightAttachment(World& world, const LightAttachmentSpec& spec, At
     return CreateAttached(world, { spec.Root, spec.Root, spec.Socket, spec.Placement }, spec.Light, result);
 }
 
+bool IsAttached(const World& world, EntityId attached)
+{
+    const Attachment* attachment = world.IsAlive(attached) ? world.TryGet<Attachment>(attached) : nullptr;
+    return attachment != nullptr && world.IsAlive(attachment->Root) && world.IsAlive(attachment->Mount);
+}
+
 AttachResult MoveAttachment(World& world, EntityId attached, EntityId root, EntityId mount, std::string_view socket,
                             const AttachPlacement& placement)
 {
-    const Attachment* current = world.IsAlive(attached) ? world.TryGet<Attachment>(attached) : nullptr;
-    if (current == nullptr)
+    if (!IsAttached(world, attached))
         return AttachResult::NoRoot;
+    const Attachment* current = world.TryGet<Attachment>(attached);
     if (current->Root == root && current->Mount == mount && current->Socket.View() == socket
         && current->Offset == placement.Offset && current->Owner == placement.Owner)
         return AttachResult::Updated;

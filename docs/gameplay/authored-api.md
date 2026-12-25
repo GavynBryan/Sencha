@@ -538,8 +538,10 @@ VerbResult<T, E = VerbNoReason>    // a value, or E's reason, or a status; needs
 accepted and a producer asked for it. The adapter also answers the common cases
 before the method runs: an argument that does not decode is `InvalidArguments`
 naming its slot, and a `SENCHA_TARGET` entity that is not alive is
-`UnresolvedReference` naming it (a present optional target is checked, an absent
-one is not). For that check a provider whose verbs take a target answers
+`UnresolvedReference` naming it. An optional target is checked when it names an
+entity. One that names none, as a cue's `target` does when nothing was hit, reaches
+the method, which may show it for nobody or refuse it, but never takes it for a
+different entity. For that check a provider whose verbs take a target answers
 `const World& AuthoredWorld() const`; the companion refuses to compile one that
 does not. Queries keep answering `Unavailable` for a target that does not apply.
 

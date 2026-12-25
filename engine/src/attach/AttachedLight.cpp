@@ -17,7 +17,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
     const float steady = spec.Attachment.Light.Intensity;
     spec.Attachment.Light.Intensity = 0.0f;
 
-    std::erase_if(Lights, [&](const Held& light) { return !world.IsAlive(light.Entity); });
+    std::erase_if(Lights, [&](const Held& light) { return !IsAttached(world, light.Entity); });
     const auto held = std::ranges::find_if(
         Lights, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
     if (held != Lights.end())
