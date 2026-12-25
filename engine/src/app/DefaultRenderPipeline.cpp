@@ -522,10 +522,11 @@ void DefaultRenderPipeline::ExtractReflections(const World& world, const Storage
         },
         Reflections);
 
-    ReflectionExtraction.AppendPictured(visible, Reflections.Schedule, main.Lights);
+    ReflectionExtraction.AppendPictured(visible, Reflections.Schedule, ViewDrawn::AfterTheJob, main.Lights);
     const std::span<RenderViewFrame> linked = Views.Linked();
     for (std::size_t slot = 0; slot < linked.size(); ++slot)
-        ReflectionExtraction.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule, linked[slot].Lights);
+        ReflectionExtraction.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule,
+                                            ViewDrawn::BeforeTheJob, linked[slot].Lights);
 
     ReportVolumesWithoutCube(Reflections.Schedule.VolumesWithoutSlot());
 }
