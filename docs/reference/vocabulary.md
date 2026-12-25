@@ -45,6 +45,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `inventory.take` | instant | gameplay / authority_only | `pickup: entity`<br>`into: entity` | `entity` | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Takes a pickup into a container; the pickup goes. |
 | `inventory.transfer` | instant | gameplay / authority_only | `entry: entity`<br>`into: entity`<br>`count: int = 0 [0 .. 4294967295]`<br>`force: bool = false` | — | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Moves an entry, or part of a stack, into a container. |
 | `inventory.use` | instant | gameplay / authority_only | `entry: entity`<br>`user?: entity` | — | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Runs the item's use, with the entry as its source, in the next ability pass. |
+| `joint.motor_hold` | lease | gameplay / authority_only | `joint: entity`<br>`mode: choice(off, velocity, position)`<br>`target: float = 0`<br>`strength?: float [0 ..]` | — | `no_motor`<br>`out_of_range` | Drives a hinge or a slider while held, over its own motor, which takes over again when it is let go. The latest to hold a joint drives it. |
 | `joint.set_motor` | instant | gameplay / authority_only | `joint: entity`<br>`mode: choice(off, velocity, position)`<br>`target: float = 0`<br>`strength?: float [0 ..]` | — | `no_motor`<br>`out_of_range` | Sets the motor of a hinge or a slider. It stays as set, through a save too. |
 | `line.cut` | instant | gameplay / authority_only | `instigator: entity` | — | — | Ends every line the instigator has out, where it is, striking nothing more. |
 | `line.extend` | lease, completes | gameplay / authority_only | `instigator: entity`<br>`line: asset (Scene)`<br>`projectile: asset (Scene)`<br>`at?: vector3`<br>`keep?: bool`<br>`offset?: vector3` | — | — | Throws a line with a projectile and keeps it out while held. Letting go draws it home. |
@@ -69,6 +70,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `save.delete` | instant | gameplay / authority_only | `slot: string` | — | `busy` | Deletes a slot's save and its backup. |
 | `save.restore` | instant | gameplay / authority_only | `slot: string = ""` | — | `busy`<br>`not_authority`<br>`in_session` | Loads the saved level again and puts back what the save kept. |
 | `save.write` | instant | gameplay / authority_only | `slot: string = ""`<br>`arrival?: entity` | — | `busy`<br>`nothing_loaded`<br>`not_authority`<br>`in_session`<br>`no_arrival` | Writes how the world differs from its authored content. |
+| `scene.spawn` | instant | gameplay / authority_only | `scene: asset (Scene)`<br>`at: entity` | — | `no_place`<br>`no_zone` | Makes a scene that stays and is saved with the zone it stands in. The scene has one entity at its top. Scene spawned is announced at the same entity once it is here. |
+| `scene.spawn_hold` | lease, completes | gameplay / authority_only | `scene: asset (Scene)`<br>`at: entity` | — | `no_place`<br>`no_zone` | Makes a scene that is there while held. Complete once everything at its top is gone, and failed if it cannot be made or its zone unloads. Letting go removes what is left. |
 | `seat.enter` | instant | gameplay / authority_only | `occupant: entity`<br>`seat: entity` | — | `not_character`<br>`already_seated`<br>`no_seat`<br>`taken` | Sits a character down, facing the way the seat does. |
 | `seat.leave` | instant | gameplay / authority_only | `occupant: entity` | — | `not_seated`<br>`no_room` | Puts who sits beside what the seat is in, at the speed that goes. |
 | `tags.grant` | instant | gameplay / authority_only | `target: entity`<br>`tag: tag`<br>`stacks: int = 1 [1 .. 65535]` | — | — | Gives the target stacks of a tag it keeps and saves; an entity with no tags gains them. |
@@ -142,6 +145,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity`<br>`profile?: string` | `array of entity` | Every entity whose body overlaps a sphere. |
 | `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity`<br>`profile?: string` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity, surface: tag, region: tag}` | The first body a ray strikes, through a world link for one hop. |
 | `seat.seated` | `occupant: entity` | `bool` | Whether it sits in a seat. |
+| `sensor.occupants` | `sensor: entity`<br>`tag?: tag` | `int` | How many things are inside a sensor volume now. Not known until it has looked, nor while something that was inside is still on its way back after a load. |
 | `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
 | `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |
 | `vehicle.lean` | `vehicle: entity` | `float` | Degrees from upright: 90 on its side and 180 on its back. |
@@ -157,7 +161,11 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
 | `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
+| `navigation.arrived` | sencha.navigation.agent | `subject: entity` | — | This agent reached where it was sent. |
+| `navigation.failed` | sencha.navigation.agent | `reason: choice(none, no_zone, zone_unavailable, profile_unavailable, start_off_navigation, destination_off_navigation, destination_in_other_zone, no_path, search_limit_reached, route_too_long, target_lost, stuck, traversal_failed, traversal_unsupported, taken_over_by_input, not_along_world_up)`<br>`subject: entity` | — | This agent cannot reach where it was sent, and has given up. |
 | `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag`<br>`surface: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
+| `scene.spawn_failed` | — | — | — | A scene spawned at this entity could not be made. The log says why. |
+| `scene.spawned` | — | `root: entity` | — | A scene spawned at this entity is here now. |
 | `sensor.enter` | — | `activator: entity` | activator | Something entered the volume. |
 | `sensor.exit` | — | `activator: entity` | activator | Something left the volume. |
 | `sensor.interact` | — | `activator: entity` | activator | Something inside the volume asked to interact. |
