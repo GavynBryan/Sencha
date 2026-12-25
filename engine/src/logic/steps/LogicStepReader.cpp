@@ -41,7 +41,10 @@ bool ReadStep(const JsonValue& authored, std::span<const std::string_view> share
         return reading.Refuse(place, std::format("says what it does with one of {}", KindsTaken(reading)));
     out.About = AuthoredTextMember(authored, kind->What.Name);
     const std::string where = out.About.empty() ? place : std::format("{} '{}'", place, out.About);
-    if (!HasItsMembers(authored, *kind, shared, where, reading) || !kind->Read(authored, where, out, reading))
+    if (!HasItsMembers(authored, *kind, shared, where, reading))
+        return false;
+    out.StopsOnFailure = false;
+    if (!kind->Read(authored, where, out, reading))
         return false;
     out.Kind = kind;
     return true;
@@ -70,8 +73,8 @@ private:
     {
         LogicStepDesc step;
         step.Key = key;
-        // Until it says otherwise: a misspelled "stop" still stops.
-        step.StopsOnFailure = true;
+        // One nobody can read stops unless it says to go on: it may have meant to.
+        step.StopsOnFailure = !authored.IsObject() || AuthoredTextMember(authored, "on_failure") != "continue";
         step.Exits.push_back({ .Name = "next", .To = next });
         LogicStepReading reading(Reading, LogicStepSpelling::Line);
         const bool ok = authored.IsObject() ? ReadStep(authored, {}, key, step, reading)

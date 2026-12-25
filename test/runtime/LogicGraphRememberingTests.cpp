@@ -410,6 +410,25 @@ TEST(LogicGraphRemembering, EachOfAListGoesOnWithTheListItBeganWith)
     EXPECT_TRUE(Says(opened, "33:1") && Says(opened, "34:1") && Says(opened, "35:1")) << opened;
 }
 
+TEST(LogicGraphRemembering, WhatIsAnnouncedBetweenALoadAndTheFirstTickIsSavedWithTheGraph)
+{
+    const Play play{ "waits", Alone(
+        R"({"key": "first", "wait_for": "logic.signalled", "with": {"signal": {"tag": "Test.Red"}}, "next": "won"}, )"
+        + Opening("won", "1")), {}, {} };
+    Stage first(play);
+    (void)first.Run(1);
+    const std::string waiting = first.Save();
+    Stage second(play);
+    second.Restore(waiting);
+    (void)second.World.Signal(second.Gate, "Test.Red", second.Gate);
+    const std::string told = second.Save();
+    EXPECT_NE(told, waiting);
+    Stage third(play, 40);
+    third.Restore(told);
+    EXPECT_EQ(third.Run(2), second.Run(2));
+    EXPECT_EQ(third.World.Doors.Opened.size(), 1u);
+}
+
 TEST(LogicGraphRemembering, ASaveThatDoesNotHangTogetherIsRefusedWhole)
 {
     const Play play{ "list", Alone(R"({"key": "first", "wait": 1})"), {}, {} };
