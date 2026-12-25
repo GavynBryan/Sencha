@@ -116,6 +116,11 @@ public:
     // The step of the same block with this key.
     [[nodiscard]] std::optional<std::uint16_t> StepNamed(std::string_view key, std::string_view where);
     [[nodiscard]] bool IsHold(std::uint16_t step) const;
+    // Whether there is one `step` for whoever is at `from`, and not one for each entity of a list.
+    [[nodiscard]] bool IsOneFor(const CompiledLogicStep& from, std::uint16_t step) const
+    {
+        return Compiler.Table.IsInside(from.Frame, Compiler.Table.Steps[step].Frame);
+    }
     [[nodiscard]] std::optional<std::uint16_t> StateNamed(std::string_view key, std::string_view where);
     // Places for what `step` holds, one for each instance of its frame, until `until` has ended.
     [[nodiscard]] std::uint16_t AddHold(const CompiledLogicStep& step, std::uint16_t until);

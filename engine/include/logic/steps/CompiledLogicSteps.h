@@ -68,6 +68,12 @@ struct CompiledLogicSteps
             instance = static_cast<std::uint16_t>(instance / Frames[frame].Copies);
         return instance;
     }
+    [[nodiscard]] bool IsInside(std::uint16_t frame, std::uint16_t outer) const
+    {
+        while (frame != outer && frame != 0)
+            frame = Frames[frame].Outer;
+        return frame == outer;
+    }
     // Whether one of the two is, or is inside, the other.
     [[nodiscard]] bool OnOneLine(std::uint16_t frame, std::uint16_t instance, std::uint16_t otherFrame,
                                  std::uint16_t otherInstance) const

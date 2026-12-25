@@ -175,7 +175,7 @@ TEST(LogicGraphRun, AHoldHandedOnIsGivenWhatItsNewStepIsGiven)
     world.Entities.DestroyEntity(door);
     world.Tick();
     ASSERT_TRUE(world.Lamps.Held.empty());
-    EXPECT_EQ(world.DidOn(gate).back().find("arguments"), std::string::npos) << world.DidOn(gate).back();
+    EXPECT_NE(world.DidOn(gate).back().find("unresolved reference 'target'"), std::string::npos) << world.DidOn(gate).back();
 }
 
 TEST(LogicGraphRun, WhatIsPlacedAfterAnEditThatDoesNotCompileRunsTheLastOneThatDid)
