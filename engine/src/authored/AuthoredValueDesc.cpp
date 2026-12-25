@@ -40,7 +40,8 @@ bool ReadNameOf(const JsonValue& authored, const NameForm& form, std::string_vie
     out.Kind = form.Kind;
     if (!reading.Name(authored, form.Member, form.Noun, where, out.Name))
         return false;
-    if (form.Kind == AuthoredNameKind::Slot && reading.Slots != nullptr && !std::ranges::contains(*reading.Slots, out.Name))
+    if (form.Kind == AuthoredNameKind::Slot && reading.Slots != nullptr
+        && std::ranges::find(*reading.Slots, out.Name) == reading.Slots->end())
         reading.Slots->push_back(out.Name);
     return true;
 }

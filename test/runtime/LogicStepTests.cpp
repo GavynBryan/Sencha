@@ -110,7 +110,7 @@ TEST(LogicStepKind, IsToldByOneMemberThatNoOtherKindHas)
     }
     for (const LogicStepKind* kind : LogicStepKinds())
         for (const std::string_view member : kind->Members)
-            EXPECT_FALSE(named.contains(member)) << kind->Member << " has " << member;
+            EXPECT_FALSE(Says(named, member)) << kind->Member << " has " << member;
 }
 
 TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)
@@ -347,7 +347,7 @@ TEST(LogicStepReading, SaysWhatIsWrongWithAStep)
     for (const auto& [step, says] : wrong)
     {
         const std::string error = world.Load(kGraph, OneState(step));
-        EXPECT_TRUE(error.contains(says)) << step << "\n  says: " << error;
+        EXPECT_TRUE(Says(error, says)) << step << "\n  says: " << error;
     }
 }
 

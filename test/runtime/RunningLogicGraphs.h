@@ -61,7 +61,7 @@ public:
         Taken taken{ .Owner = invocation.Owner, .Target = {}, .Amount = 0.0, .Stands = TakenAs };
         (void)invocation.Arguments->TryGetEntity(0, taken.Target);
         (void)invocation.Arguments->TryGetFloat(1, taken.Amount);
-        if (OnePlace && std::ranges::contains(Held, taken.Target, &Taken::Target))
+        if (OnePlace && std::ranges::find(Held, taken.Target, &Taken::Target) != Held.end())
             return VerbAdmission::Refused;
         if (!Answer.Accepted())
             return Answer;

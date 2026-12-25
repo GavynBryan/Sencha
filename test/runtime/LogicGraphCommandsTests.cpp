@@ -34,15 +34,15 @@ TEST(LogicGraphCommands, WaitingTellsOfOneGraphOrOfAll)
 
     const ConsoleResult all = RunGraphWaitingCommand(*world.System, world.Entities, {});
     EXPECT_TRUE(all.Succeeded());
-    EXPECT_TRUE(Printed(all).contains("is in state shut") && Printed(all).contains("is in state open")) << Printed(all);
+    EXPECT_TRUE(Says(Printed(all), "is in state shut") && Says(Printed(all), "is in state open")) << Printed(all);
     const ConsoleResult one = RunGraphWaitingCommand(*world.System, world.Entities, Naming(first));
-    EXPECT_TRUE(Printed(one).contains("is in state shut") && !Printed(one).contains("is in state open")) << Printed(one);
+    EXPECT_TRUE(Says(Printed(one), "is in state shut") && !Says(Printed(one), "is in state open")) << Printed(one);
 
     EXPECT_EQ(RunGraphWaitingCommand(*world.System, world.Entities, Naming(other)).Status, ConsoleStatus::ExecutionFailed);
     const std::vector<std::string> nobody{ "nobody" };
     EXPECT_FALSE(RunGraphWaitingCommand(*world.System, world.Entities, nobody).Succeeded());
     const std::vector<std::string> tooMany{ "1:1", "2:1" };
-    EXPECT_TRUE(Printed(RunGraphWaitingCommand(*world.System, world.Entities, tooMany)).contains("usage"));
+    EXPECT_TRUE(Says(Printed(RunGraphWaitingCommand(*world.System, world.Entities, tooMany)), "usage"));
 }
 
 TEST(LogicGraphCommands, HistoryTellsTheNewestOfOneGraphOrOfAllAndHowManyItLeftOut)
@@ -56,12 +56,12 @@ TEST(LogicGraphCommands, HistoryTellsTheNewestOfOneGraphOrOfAllAndHowManyItLeftO
     world.Tick(120);
 
     const ConsoleResult ofQuiet = RunGraphHistoryCommand(*world.System, world.Entities, Naming(quiet));
-    EXPECT_TRUE(Printed(ofQuiet).contains("started")) << Printed(ofQuiet);
-    EXPECT_FALSE(Printed(ofQuiet).contains("tock"));
+    EXPECT_TRUE(Says(Printed(ofQuiet), "started")) << Printed(ofQuiet);
+    EXPECT_FALSE(Says(Printed(ofQuiet), "tock"));
 
     const ConsoleResult ofBusy = RunGraphHistoryCommand(*world.System, world.Entities, Naming(busy));
     ASSERT_EQ(ofBusy.Output.size(), 101u);
-    EXPECT_TRUE(ofBusy.Output.front().Text.contains("earlier entries are not shown")) << ofBusy.Output.front().Text;
-    EXPECT_TRUE(ofBusy.Output.back().Text.contains(std::format("tick {}", world.Clock.GetTickIndex())))
+    EXPECT_TRUE(Says(ofBusy.Output.front().Text, "earlier entries are not shown")) << ofBusy.Output.front().Text;
+    EXPECT_TRUE(Says(ofBusy.Output.back().Text, std::format("tick {}", world.Clock.GetTickIndex())))
         << ofBusy.Output.back().Text;
 }
