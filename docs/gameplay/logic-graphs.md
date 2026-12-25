@@ -305,7 +305,7 @@ of that graph and logs it once: the two run different content.
 both that and what each is in the middle of:
 
 ```
-graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for
+graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for and which signal
 graph.history [entity]    states entered and left, steps that ran, what a verb answered, what a flow was stopped by
 ```
 
