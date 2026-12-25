@@ -11,8 +11,8 @@ std::optional<LogicGraphInterface> PlacedLogicGraphInterface(const WorldDocument
 {
     const RuntimeAssets* assets = world.AssetEnvironment();
     const LogicGraph* placed = components.TryGetIfRegistered<LogicGraph>(entity);
-    const LogicGraphDesc* graph = assets != nullptr && placed != nullptr
-        ? assets->DataAssets.TryGet<LogicGraphDesc>(placed->Graph, kLogicGraphType)
+    const LogicGraphAsset* asset = assets != nullptr && placed != nullptr
+        ? assets->DataAssets.TryGet<LogicGraphAsset>(placed->Graph, kLogicGraphType)
         : nullptr;
-    return graph != nullptr ? std::optional(LogicGraphInterfaceOf(*graph)) : std::nullopt;
+    return asset != nullptr ? std::optional(LogicGraphInterfaceOf(*asset->Graph)) : std::nullopt;
 }

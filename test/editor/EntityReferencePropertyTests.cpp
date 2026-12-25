@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "ReferenceProbe.h"
+
 #include "authoring/ComponentPropertySource.h"
 #include "authoring/EditorComponentAdapter.h"
 #include "authoring/EntityReferences.h"
@@ -39,7 +41,11 @@ namespace
 class EntityReferenceTest : public ::testing::Test
 {
 protected:
-    static void SetUpTestSuite() { RegisterDocumentSerializers(); }
+    static void SetUpTestSuite()
+    {
+        RegisterDocumentSerializers();
+        RegisterReferenceProbe();
+    }
 
     void SetUp() override
     {
@@ -388,4 +394,62 @@ TEST_F(EntityReferenceTest, AResponsesCommandIsAimedAtAnEntityInAnotherZoneThrou
     commands.Undo();
     EXPECT_EQ(stored(), R"({"entity":")" + lamp.Value + R"("})");
     EXPECT_EQ(World.FocusZone(), Cellar);
+}
+
+// A component's own field that names an entity, with no adapter to lay out its row.
+TEST_F(EntityReferenceTest, AComponentsOwnFieldNamesAnyEntityInTheWorld)
+{
+    SelectionContext context;
+    SelectionService selection{ context };
+    CommandStack commands;
+    EditorComponentAdapterRegistry adapters;
+    ComponentPropertySource source(World, selection, commands, adapters);
+
+    ::World& components = CellarDocument().GetScene().GetRegistry().Components;
+    const RegistryId registry = CellarDocument().GetScene().GetRegistry().Id;
+    const Placed lever = Place(CellarDocument(), "Lever");
+    const Placed chain = Place(CellarDocument(), "Chain");
+    const Placed lamp = Place(AtticDocument(), "Lamp");
+    components.AddComponent<ReferenceProbe>(lever.Entity, {});
+    components.AddComponent<ReferenceProbe>(chain.Entity, {});
+    selection.BindDocument(&components);
+    selection.SetSelection({ SelectableRef::EntitySelection(registry, lever.Entity) });
+
+    const std::string key = "ReferenceProbe/target";
+    const auto row = [&] {
+        const std::vector<PropertyNode> nodes = source.Nodes();
+        const PropertyNode* found = FindProperty(nodes, key);
+        return found != nullptr ? *found : PropertyNode{};
+    };
+    const auto targetOf = [&](const Placed& holder) {
+        const PersistentEntityId target = std::as_const(components).TryGet<ReferenceProbe>(holder.Entity)->Target.Target;
+        return target.IsValid() ? PersistentEntityIdToString(target) : std::string();
+    };
+    ASSERT_EQ(row().Descriptor.Kind, PropertyKind::EntityReference);
+    EXPECT_FALSE(row().Descriptor.ReadOnly);
+    EXPECT_EQ(row().Reading, "None");
+    EXPECT_FALSE(OffersVerb(row(), EntityReferenceVerbs::Point)) << "nothing here has a view to click in";
+    EXPECT_NE(Offered(source.ReferenceChoices(key), lamp.Value), nullptr);
+
+    ASSERT_EQ(source.CommitEdit(key, lamp.Value), PropertyEditResult::Applied);
+    EXPECT_EQ(targetOf(lever), lamp.Value);
+    EXPECT_EQ(row().Reading, "Lamp \xC2\xB7 Attic");
+    EXPECT_EQ(source.CommitEdit(key, "0000000000005afe"), PropertyEditResult::Refused) << "no such entity";
+    EXPECT_EQ(source.CommitEdit(key, "nowhere"), PropertyEditResult::Refused);
+    EXPECT_EQ(targetOf(lever), lamp.Value);
+
+    // Two of them together: what they disagree on reads as neither, and an edit sets both.
+    selection.SetSelection({ SelectableRef::EntitySelection(registry, lever.Entity),
+                             SelectableRef::EntitySelection(registry, chain.Entity) });
+    EXPECT_TRUE(row().Mixed);
+    ASSERT_EQ(source.CommitEdit(key, chain.Value), PropertyEditResult::Applied);
+    EXPECT_EQ(targetOf(lever), chain.Value);
+    EXPECT_EQ(targetOf(chain), chain.Value);
+    commands.Undo();
+    EXPECT_EQ(targetOf(lever), lamp.Value);
+    EXPECT_EQ(targetOf(chain), "");
+
+    selection.SetSelection({ SelectableRef::EntitySelection(registry, lever.Entity) });
+    ASSERT_EQ(source.Act(key, EntityReferenceVerbs::Clear, {}), PropertyEditResult::Applied);
+    EXPECT_EQ(targetOf(lever), "");
 }
