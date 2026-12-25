@@ -4473,3 +4473,22 @@ nothing runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an e
 responses written before mean what they did, and one holds at most 4,096 commands (`kMostTableSteps`). A graph's slot names
 a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
 format changes.
+
+## v255
+
+**Logic graphs run.** The components `LogicGraph` and `EntitySlots`, run by `LogicGraphSystem` on the authority, with
+`graph.waiting` and `graph.history` on the console. A response's `from` and its conditions may name an entity slot.
+
+**Whoever answers an event says whether it would.** `AuthoredEventDispatcher::Availability(source, event)` asks every receiver
+and returns an `AuthoredEventAvailability`, in place of `ResponsesSystem::Availability` and `ResponseAvailability`.
+`Receive` takes the call that judges beside the one that takes, and `Compose` is no longer public. `FindUseCandidate`,
+`InteractUseOperations` and `BindInteraction` take the dispatcher and no `ResponsesSystem`.
+
+**A holder's leases are a range of keys.** `LeaseKeys` gives the owners one holder may hold under, and
+`VerbDispatcher::LeasesUnder` and `ReleaseLeases` answer for the range. An ability no longer keeps its own list:
+`AbilityHeldLease`, `kAbilityRecordLeaseCapacity` and `AbilityRecord`'s `Leases` and `LeaseCount` are gone, and
+`AbilityLeaseOwner` is `AbilityLeaseKeys`.
+
+`OrderBeforeCommandsAreApplied` and `OrderAfterCommandsAreRun` are the declared places of a system that runs commands.
+`BoundedRing::Push` takes its value, and `ListPool.h` gains `HeldList`. A save
+gains the `sencha.entity_slots` component of an entity that has it. No wire or cooked format changes.
