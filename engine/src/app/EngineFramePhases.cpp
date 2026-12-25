@@ -1,6 +1,6 @@
-#ifdef SENCHA_ENABLE_UI
 #include "NetContentPhases.h"
 
+#ifdef SENCHA_ENABLE_UI
 #include <profiling/CpuScopeTimings.h>
 #include <app/PauseMenu.h>
 #include <ui/UiService.h>
@@ -466,7 +466,7 @@ void Engine::RegisterNetFramePhases()
             // fresh one.
             (void)SetLocalControlSubject(engine.World().Entities(), EntityId{});
             engine.Prediction().SetPredicted(EntityId{});
-            ForgetToldContent(engine);
+            ForgetToldContent(engine, log);
         }
         wasClient = isClient;
         wasAdmitted = isAdmitted;
@@ -696,7 +696,7 @@ void Engine::RegisterNetFramePhases()
                          SnapshotApplyErrorToString(applied.Error));
             }
         }
-        FollowContent(engine);
+        FollowContent(engine, log);
         if (const auto ended = zoneDeferred.EndPeriod())
         {
             log.Info("net: snapshots are acknowledged again after naming unloaded zones "

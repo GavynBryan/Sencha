@@ -88,7 +88,7 @@ bool ReceiveContent(Engine& engine, NetSessionRole role, std::span<const std::by
     }
 }
 
-void FollowContent(Engine& engine)
+void FollowContent(Engine& engine, Logger& log)
 {
     VerbDispatcher* verbs = engine.TryVerbs();
     if (verbs == nullptr)
@@ -97,13 +97,14 @@ void FollowContent(Engine& engine)
     const std::uint64_t tick = engine.Replication().AppliedSnapshot();
     NetLastingFactState& facts = engine.LastingFacts();
     facts.HeldVerbs.Present(engine.World().Entities(), *verbs, names, facts.Told, tick);
+    facts.HeldVerbs.ReportRefused(log);
     if (LogicGraphSystem* graphs = engine.Schedule().Get<LogicGraphSystem>())
         graphs->Follow(facts.Told, names, tick);
 }
 
-void ForgetToldContent(Engine& engine)
+void ForgetToldContent(Engine& engine, Logger& log)
 {
     engine.LastingFacts().Publishing.Reset();
     engine.LastingFacts().Told.Clear();
-    FollowContent(engine);
+    FollowContent(engine, log);
 }

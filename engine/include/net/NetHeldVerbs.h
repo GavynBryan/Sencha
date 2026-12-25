@@ -2,6 +2,7 @@
 
 #include <authored/PresentedHolds.h>
 #include <authored/VerbRegistry.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <net/NetAuthoredValue.h>
 #include <net/NetLastingFacts.h>
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <span>
 
+class Logger;
 class VerbDispatcher;
 class World;
 struct HeldLease;
@@ -21,11 +23,15 @@ void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs
 class NetHeldVerbPresenter
 {
 public:
-    // Once a frame. What is on an entity that is not here is taken once it is.
+    // Once a frame. What is on an entity that is not here is taken once it is. What this build cannot take
+    // is not tried again until it is told otherwise.
     void Present(World& world, VerbDispatcher& verbs, const NetWireNames& names, const NetFactStore& facts,
                  std::uint64_t tick);
 
-    [[nodiscard]] std::size_t Count() const { return Holds.Count(); }
+    [[nodiscard]] std::size_t ShownNow() const { return Holds.HeldNow(); }
+    [[nodiscard]] std::size_t RefusedNow() const { return Holds.RefusedNow(); }
+    // Logs when there begins to be one this machine cannot show, and when there is none left.
+    void ReportRefused(Logger& log);
 
 private:
     void TakeAsTold(const NetFactStore::Fact& fact, VerbDispatcher& verbs, const NetWireNames& names,
@@ -36,6 +42,7 @@ private:
     // The newest fact that was looked at.
     std::uint64_t LastTold = 0;
     PresentedHolds Holds{ "held on the authority" };
+    RepeatedFailureLog Refusing{ 120 };
 };
 
 // What a session keeps of lasting facts: the authority publishes, and every other machine is told.

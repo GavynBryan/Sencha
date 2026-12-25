@@ -43,15 +43,16 @@ public:
     // asked for again.
     void Take(const PresentedHoldName& name, const CompiledVerbBinding& binding, std::span<const AuthoredValue> inputs,
               const VerbInvocationSource& source);
+    // It cannot be taken as it was named, and is not asked for again until it is named otherwise.
+    void Refuse(VerbDispatcher& verbs, const PresentedHoldName& name);
     // Lets go, newest first, and only then takes, so that two of one thing are never held at once.
     void EndPass(VerbDispatcher& verbs, const VerbInvocationSource& source);
 
     [[nodiscard]] std::size_t Count() const { return Holds.size(); }
+    [[nodiscard]] std::size_t HeldNow() const { return CountOf(Status::Held); }
+    [[nodiscard]] std::size_t RefusedNow() const { return CountOf(Status::Refused); }
 
 private:
-    void LetGo(VerbDispatcher& verbs, const VerbInvocationSource& source);
-    void TakeAsked(VerbDispatcher& verbs);
-
     enum class Status : std::uint8_t
     {
         Held,
@@ -72,6 +73,12 @@ private:
         bool Named = false;
         bool Asked = false;
     };
+
+    // The one that goes by `name`, new or not.
+    Hold& Name(const PresentedHoldName& name);
+    void LetGo(VerbDispatcher& verbs, const VerbInvocationSource& source);
+    void TakeAsked(VerbDispatcher& verbs);
+    [[nodiscard]] std::size_t CountOf(Status status) const;
 
     std::string_view Kind;
     // By name.
