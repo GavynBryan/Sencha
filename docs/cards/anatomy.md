@@ -1,6 +1,6 @@
 # anatomy
 
-Snapshot `4a48676b7` (2026-12-24). Layer: gameplay simulation, above anim and physics, which know neither it nor each other.
+Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and physics, which know neither it nor each other.
 
 ## 1. Frame phases
 
