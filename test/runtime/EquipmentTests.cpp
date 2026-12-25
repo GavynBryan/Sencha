@@ -9,12 +9,14 @@
 #include <abilities/AbilitySystem.h>
 #include <ecs/WorldComponentSchema.h>
 #include <effects/ActiveEffect.h>
+#include <effects/EffectLifetimeSystem.h>
 #include <effects/EffectRegistry.h>
 #include <effects/EffectSystem.h>
 #include <equipment/Equipment.h>
 #include <equipment/EquipmentSystem.h>
 #include <equipment/WornGrantEntries.h>
 #include <equipment/EquipmentVocabulary.h>
+#include <app/EngineSchedule.h>
 #include <app/EngineVocabulary.h>
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -1367,6 +1369,15 @@ TEST_F(EquipmentGateTest, AnItemTakenAwayMidAbilityHoldsNothingIntoTheNextTick)
     Step();
     EXPECT_EQ(LiveGrantOf(Ward), nullptr);
     EXPECT_EQ(Traced(AbilityTraceEvent::Ended).back().EndReason, AbilityEndReason::GrantRevoked);
+}
+
+TEST(EquipmentKit, ItemsLeaveBeforeTheTicksEffectsEnd)
+{
+    EngineSchedule schedule;
+    RegisterAbilityKitSystems(schedule);
+    RegisterEquipmentSystems(schedule);
+    schedule.After<InventorySystem, EffectLifetimeSystem>();
+    EXPECT_DEATH(schedule.Init(), "cycle") << "the order is declared, so its opposite cannot be";
 }
 
 TEST_F(EquipmentGateTest, TheLastBombFinishesItsThrowBeforeItsSlotHolds)
