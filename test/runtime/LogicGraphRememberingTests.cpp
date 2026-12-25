@@ -89,7 +89,9 @@ public:
     void Restore(const std::string& saved)
     {
         if (!saved.empty())
+        {
             EXPECT_TRUE(LoadLogicGraphProgress(World.Entities, Gate, *JsonParse(saved))) << Shown.Name << saved;
+        }
     }
 
     RunningLogicGraphs World;
