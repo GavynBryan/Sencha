@@ -301,9 +301,6 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host, const StoragePar
             || !Entities.IsAlive(placed->Run.Self) || !awake.Contains(Entities.GetEntityPartition(placed->Run.Self)))
             continue;
         placed->Revision = placed->Stored->Revision;
-        // One that no longer compiles goes on as it was.
-        if (placed->Stored->Graph == nullptr)
-            continue;
         changed = true;
         TakeCompile(*placed, host);
     }

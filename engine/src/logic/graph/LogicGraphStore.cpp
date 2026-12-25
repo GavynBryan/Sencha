@@ -44,7 +44,9 @@ void LogicGraphStore::Compile(StoredLogicGraph& stored, const Host& host, const 
     for (const std::string& problem : found)
         Problems.push_back(std::format("'{}': {}", stored.Path, problem));
     stored.Data.Take(host.DataAssets, graph.Data);
-    stored.Graph = compiled ? std::make_shared<const CompiledLogicGraph>(std::move(graph)) : nullptr;
     stored.Vocabulary = vocabulary;
+    if (!compiled)
+        return;
+    stored.Graph = std::make_shared<const CompiledLogicGraph>(std::move(graph));
     ++stored.Revision;
 }
