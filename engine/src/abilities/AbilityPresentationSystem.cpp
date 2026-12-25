@@ -192,7 +192,7 @@ private:
         {
             const PresentedHoldName name{ .Of = occurrence.Actor, .What = record.Identity, .Part = part | i };
             if (!Holds.Keep(Verbs, Entities, name))
-                Holds.Take(name, shows.Sustain[i], Cues.InputsOf(shows.Sustain[i], occurrence),
+                Holds.Take(Verbs, name, shows.Sustain[i], Cues.InputsOf(shows.Sustain[i], occurrence),
                            Cues.Source(occurrence.Actor));
         }
     }
@@ -234,7 +234,7 @@ void AbilityPresentationSystem::Present(World& world, std::uint64_t tick)
         for (std::uint32_t row = 0; row < view.Count(); ++row)
             Visited.push_back(view.Entity(row));
     });
-    Holds.BeginPass();
+    Holds.BeginPass(tick);
     for (const EntityId actor : Visited)
         presenter.Actor(actor);
     Holds.EndPass(*Verbs, { .Tick = tick, .Scope = AuthoredScope::Cosmetic });

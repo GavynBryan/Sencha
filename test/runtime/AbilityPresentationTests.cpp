@@ -14,6 +14,7 @@
 #include <app/EngineVocabularyBindings.h>
 #include <attach/Attachment.h>
 #include <audio/AudioVerbs.h>
+#include <camera/CameraFovScale.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
@@ -435,6 +436,19 @@ TEST_F(AbilityPresentation, ACueSpawnsParticlesWhereItHappened)
     EXPECT_EQ(particles.PendingRequests(), 0u) << "once";
     particles.Clear();
     Verbs->SetDataAssets(nullptr);
+}
+
+TEST_F(AbilityPresentation, ACueThatStruckNothingIsPresentedAsOneThatNamesNoTarget)
+{
+    CameraFovScaleState& views = Entities.AddResource<CameraFovScaleState>();
+    const std::vector<std::string> errors = Present(R"({ "cues": [ { "key": "k_wide", "cue": "cue.glow",
+        "sustain": [ { "lease": "camera.fov_scale.hold", "arguments": { "scale": { "const": 1.5 },
+            "subject": { "port": "target" } } } ] } ] })",
+                                                  "asset://cues/wide.sdata");
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(views.Count(), 1u);
 }
 
 // A sustained entry holds an effect on its actor for exactly as long as the

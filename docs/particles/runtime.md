@@ -46,7 +46,7 @@ not branches through the step.
 | Kind | Started by | Follows | Ends |
 |---|---|---|---|
 | `Transient` | `vfx.emit` | nothing: a point and a normal | when its emission has finished and its last particle expired |
-| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed |
+| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed, also when the lease is let go because of that |
 | `Placed` | `ParticleEmitterComponent` on an entity drawn this frame | that entity's drawn pose | its loss policy when the entity is destroyed or the component removed; retired once hidden and empty |
 
 An anchored instance (held or placed) is *presented* in a frame when

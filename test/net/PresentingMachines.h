@@ -87,6 +87,9 @@ struct Machine
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
+        TimesAsked += invocation.Step != LeaseStep::Release ? 1 : 0;
+        if (invocation.Step != LeaseStep::Release && Answers != VerbAdmission::Accepted)
+            return Answers;
         if (invocation.Step != LeaseStep::None)
             std::erase_if(Looped, [&](const LoopedSound& looped) { return looped.Owner == invocation.Owner; });
         if (invocation.Step == LeaseStep::Release)
@@ -141,6 +144,9 @@ struct Machine
     VerbRegistry Verbs;
     VerbDispatcher Dispatcher{ Verbs };
     std::vector<VerbBindingToken> Tokens;
+    // What it says to all it is asked to present.
+    VerbAdmission Answers = VerbAdmission::Accepted;
+    int TimesAsked = 0;
     std::vector<HeardSound> Heard;
     // Held now, in the order they were taken.
     std::vector<LoopedSound> Looped;

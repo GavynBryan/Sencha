@@ -140,14 +140,14 @@ TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
         return value;
     };
     EXPECT_EQ(statusOf(nested(kNetMaxValueDepth)), NetEncodeResult::Ok);
-    EXPECT_EQ(statusOf(nested(kNetMaxValueDepth + 1)), NetEncodeResult::Unsendable);
+    EXPECT_EQ(statusOf(nested(kNetMaxValueDepth + 1)), NetEncodeResult::OverLimit);
     EXPECT_EQ(statusOf(AuthoredValue::Array(std::vector<AuthoredValue>(kNetMaxValueElements))), NetEncodeResult::Ok);
     EXPECT_EQ(statusOf(AuthoredValue::Record(std::vector<AuthoredValue>(kNetMaxValueElements + 1))),
-              NetEncodeResult::Unsendable);
+              NetEncodeResult::OverLimit);
     EXPECT_EQ(statusOf(AuthoredValue::Tag(GameplayTagId{ 1 })), NetEncodeResult::Unsendable);
     EXPECT_EQ(statusOf(AuthoredValue::Entity(EntityId{ 1, 1 })), NetEncodeResult::Unsendable);
     EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxValueTextBytes, 'a'))), NetEncodeResult::Ok);
-    EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxValueTextBytes + 1, 'a'))), NetEncodeResult::Unsendable);
+    EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxValueTextBytes + 1, 'a'))), NetEncodeResult::OverLimit);
 
     NetEncodeResult status = NetEncodeResult::Ok;
     (void)Encoded({ .Verb = "a", .Arguments = AuthoredArguments(kNetMaxVerbArguments) }, names, status);
@@ -157,7 +157,29 @@ TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
     (void)Encoded({ .Verb = std::string(kNetMaxVerbNameBytes, 'a'), .Arguments = {} }, names, status);
     EXPECT_EQ(status, NetEncodeResult::Ok);
     (void)Encoded({ .Verb = std::string(kNetMaxVerbNameBytes + 1, 'a'), .Arguments = {} }, names, status);
-    EXPECT_EQ(status, NetEncodeResult::Unsendable);
+    EXPECT_EQ(status, NetEncodeResult::OverLimit);
+}
+
+TEST(NetCosmeticVerbWire, AnEntityThatIsNotHereMayComeAndATagThisBuildLacksNeverWill)
+{
+    GameplayTagRegistry theirs;
+    GameplayTagRegistry ours;
+    const AuthoredValue tag = AuthoredValue::Tag(*theirs.RegisterTag("Test.Red"));
+    const AuthoredValue entity = AuthoredValue::Entity(EntityId{ 7, 1 });
+    const NetWireNames there{ .Tags = &theirs, .IdOf = [](EntityId) { return NetEntityId{ 5 }; } };
+    const NetWireNames here{ .Tags = &ours, .EntityOf = [](NetEntityId) { return EntityId{}; } };
+    const auto readsAs = [&](const AuthoredValue& value) {
+        std::array<std::byte, 64> bytes;
+        NetWriter writer(bytes);
+        EXPECT_EQ(NetWriteAuthoredValue(writer, there, value, false), NetEncodeResult::Ok);
+        NetReader reader(writer.Written());
+        AuthoredValue read;
+        return NetReadAuthoredValue(reader, here, read);
+    };
+    EXPECT_EQ(readsAs(entity), NetDecodeResult::Absent);
+    EXPECT_EQ(readsAs(tag), NetDecodeResult::Unknown);
+    EXPECT_EQ(readsAs(AuthoredValue::Array({ entity, tag })), NetDecodeResult::Unknown);
+    EXPECT_EQ(readsAs(AuthoredValue::Array({ tag, entity })), NetDecodeResult::Unknown);
 }
 
 TEST(NetCosmeticRelay, ASoundTheAuthorityStartsIsHeardOnceOnEveryMachine)
@@ -361,8 +383,8 @@ TEST(NetCosmeticRelay, APeerThatStopsAnsweringKeepsHalfItsReliableRoomForTheRest
         (void)joined.Host.Run("x", {}, tick);
         (void)joined.Publish(tick);
     }
-    EXPECT_EQ(joined.HostSession.FindPeer(peer)->Channels.ReliableWindowUsed(), kNetContentReliableShare);
-    EXPECT_EQ(joined.HostRelay.Sent().MissedByPeers, kNetReliableWindow - kNetContentReliableShare);
+    EXPECT_EQ(joined.HostSession.FindPeer(peer)->Channels.ReliableWindowUsed(), kNetCosmeticReliableShare);
+    EXPECT_EQ(joined.HostRelay.Sent().MissedByPeers, kNetReliableWindow - kNetCosmeticReliableShare);
     const std::array zone{ std::byte{ 1 } };
     EXPECT_TRUE(joined.HostSession.Send(peer, NetChannelKind::ReliableOrdered, zone));
 }
@@ -390,8 +412,8 @@ TEST(NetCosmeticRelay, OneLostDatagramCountsWhatWasSentAfterItAgainstTheShare)
     }
     const NetChannelSet& channels = joined.HostSession.FindPeer(peer)->Channels;
     EXPECT_EQ(channels.OutstandingReliable(), 1u);
-    EXPECT_EQ(channels.ReliableWindowUsed(), kNetContentReliableShare);
-    EXPECT_EQ(joined.HostRelay.Sent().MissedByPeers, kNetReliableWindow - kNetContentReliableShare);
+    EXPECT_EQ(channels.ReliableWindowUsed(), kNetCosmeticReliableShare);
+    EXPECT_EQ(joined.HostRelay.Sent().MissedByPeers, kNetReliableWindow - kNetCosmeticReliableShare);
 }
 
 TEST(NetCosmeticRelay, WhatWaitedTooLongLeavesItsRoomToWhatIsNew)

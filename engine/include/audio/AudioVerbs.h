@@ -55,7 +55,7 @@ public:
     VerbAdmission Loop(const VerbInvocation& invocation,
                        SENCHA_ARG("sound") SENCHA_LABEL("Sound") SENCHA_DESCRIPTION("The sound to play.")
                            SENCHA_DATA_ASSET(kSoundDefinitionType) AuthoredDataRef sound,
-                       SENCHA_ARG("target") SENCHA_LABEL("Target")
+                       SENCHA_TARGET("target") SENCHA_LABEL("Target")
                            SENCHA_DESCRIPTION("The entity it comes from, and follows.")
                                std::optional<EntityId> target = std::nullopt,
                        SENCHA_ARG("point") SENCHA_LABEL("Point")
@@ -91,11 +91,14 @@ public:
     SENCHA_LEASE_RELEASE("audio.music")
     VerbAdmission EndMusic(const VerbInvocation& invocation);
 
+    [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
+
 private:
     [[nodiscard]] SoundPlayer* Sounds() const;
     // Null where nothing can be heard.
     [[nodiscard]] const AudioSourceRuntime* Heard() const;
     VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
+    void LetGoOfLoop(const LeaseOwner& owner);
 
     World* Entities;
     PresentationWriterId WriterId;

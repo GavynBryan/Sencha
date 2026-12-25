@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 inline constexpr double kTickSeconds = 1.0 / 60.0;
@@ -26,6 +27,16 @@ struct JoinedSessions
         EXPECT_TRUE(ClientSession.IsConnected());
     }
 
+    // What a client has received goes back on what it sends, which is its commands, each frame.
+    void SendCommand()
+    {
+        const std::byte command{ 0x7F };
+        if (ClientSession.IsConnected())
+        {
+            EXPECT_TRUE(ClientSession.Send(PeerId{}, NetChannelKind::UnreliableSequenced, std::span(&command, 1)));
+        }
+    }
+
     void Exchange(int frames = 1, bool clientAnswers = true)
     {
         for (int i = 0; i < frames; ++i)
@@ -37,6 +48,7 @@ struct JoinedSessions
                 continue;
             for (const NetSession::Delivery& delivery : ClientSession.Pump(Now))
                 Received.push_back(delivery.Payload);
+            SendCommand();
             ClientSession.Flush(Now);
         }
     }

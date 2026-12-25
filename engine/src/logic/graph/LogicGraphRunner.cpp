@@ -18,8 +18,8 @@ bool LogicGraphWouldAct(LogicGraphRun& run, const LogicHeardEvent& heard, const 
     return run.IsStarted() && LogicGraphTick(run, host, scratch).WouldAct(heard);
 }
 
-bool LogicGraphListensFor(LogicGraphRun& run, const LogicHeardEvent& heard, const LogicGraphHost& host,
-                          LogicGraphScratch& scratch)
+ConditionAnswer LogicGraphListensFor(LogicGraphRun& run, const LogicHeardEvent& heard, const LogicGraphHost& host,
+                                     LogicGraphScratch& scratch)
 {
-    return run.IsStarted() && LogicGraphHearing(run, host, scratch).IsListenedFor(heard);
+    return run.IsStarted() ? LogicGraphHearing(run, host, scratch).IsListenedFor(heard) : ConditionAnswer::No;
 }

@@ -788,6 +788,17 @@ TEST(LogicGraphSystem, SaysWhatEachIsWaitingFor)
     EXPECT_GT(world.System->DescribeWaiting().size(), lines.size());
 }
 
+TEST(LogicGraphSystem, SaysWhichSignalAFlowWaitsFor)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(
+        OneState(R"({"key": "first", "wait_for": "logic.signalled", "with": {"signal": {"tag": "Storm.Calm"}}})"));
+    world.Tick();
+    const std::vector<std::string> lines = world.System->DescribeWaiting(gate);
+    ASSERT_EQ(lines.size(), 3u) << testing::PrintToString(lines);
+    EXPECT_TRUE(Says(lines[2], "waits for 'logic.signalled' with signal Storm.Calm")) << lines[2];
+}
+
 TEST(LogicGraphSystem, SaysWhatAnEventIsToBeAskedAndThatAGraphRunsAnother)
 {
     RunningLogicGraphs world;

@@ -15,6 +15,9 @@ class VerbDispatcher;
 class World;
 struct HeldLease;
 
+// A cosmetic lease the authority's own content holds.
+inline constexpr NetFactKind kNetHeldVerbFact{ 1 };
+
 // Authority: names, within a pass of `facts`, each hold its own content has taken for the other machines to show.
 void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs, const NetWireNames& names,
                       const NetZoneOfEntity& zoneOf, NetFactPublisher& facts);
@@ -23,8 +26,8 @@ void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs
 class NetHeldVerbPresenter
 {
 public:
-    // Once a frame. What is on an entity that is not here is taken once it is. What this build cannot take
-    // is not tried again until it is told otherwise.
+    // Once a frame. What is on an entity that is not here is taken once it is, and what is refused here is tried
+    // again every kRefusedHoldRetryTicks.
     void Present(World& world, VerbDispatcher& verbs, const NetWireNames& names, const NetFactStore& facts,
                  std::uint64_t tick);
 

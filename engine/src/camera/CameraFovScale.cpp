@@ -18,7 +18,7 @@ float Partial(float scale, float level)
 
 void CameraFovScaleState::Start(CameraFovPulse pulse, const CameraEffectClock& now)
 {
-    StartHeldEffect(Pulses, kCapacity, pulse, [&](const CameraFovPulse& running) {
+    StartHeldEffect(Pulses, kCapacity, pulse, now.TickSeconds, [&](const CameraFovPulse& running) {
         return std::abs(Partial(running.Scale, running.Timing.Level(running.Timing.Elapsed(now))) - 1.0f);
     });
 }

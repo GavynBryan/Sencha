@@ -6,8 +6,9 @@
 #include <algorithm>
 #include <functional>
 
-void PresentedHolds::BeginPass()
+void PresentedHolds::BeginPass(std::uint64_t tick)
 {
+    Tick = tick;
     for (Hold& hold : Holds)
         hold.Named = hold.Asked = false;
 }
@@ -20,10 +21,16 @@ bool PresentedHolds::Keep(VerbDispatcher& verbs, const World& world, const Prese
     hold->Named = true;
     if (hold->Is == Status::Held && verbs.HasLostTarget(world, hold->Binding.Verb, hold->Owner))
     {
-        (void)verbs.ReleaseLease(hold->Binding.Verb, hold->Owner);
+        Release(verbs, *hold);
         hold->Is = Status::Waiting;
     }
-    return hold->Is != Status::Waiting;
+    return hold->Is == Status::Held || (hold->Is == Status::Refused && Tick - hold->RefusedAt < kRefusedHoldRetryTicks);
+}
+
+void PresentedHolds::Release(VerbDispatcher& verbs, Hold& hold)
+{
+    if (verbs.IsHeld(hold.Binding.Verb, hold.Owner))
+        (void)verbs.ReleaseLease(hold.Binding.Verb, hold.Owner);
 }
 
 PresentedHolds::Hold& PresentedHolds::Name(const PresentedHoldName& name)
@@ -38,10 +45,13 @@ PresentedHolds::Hold& PresentedHolds::Name(const PresentedHoldName& name)
     return *hold;
 }
 
-void PresentedHolds::Take(const PresentedHoldName& name, const CompiledVerbBinding& binding,
+void PresentedHolds::Take(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
                           std::span<const AuthoredValue> inputs, const VerbInvocationSource& source)
 {
     Hold& hold = Name(name);
+    // Another verb's lease is another hold, which taking this one would not replace.
+    if (hold.Binding.Verb != binding.Verb)
+        Release(verbs, hold);
     hold.Binding = binding;
     hold.Inputs.assign(inputs.begin(), inputs.end());
     hold.Source = source;
@@ -51,9 +61,9 @@ void PresentedHolds::Take(const PresentedHoldName& name, const CompiledVerbBindi
 void PresentedHolds::Refuse(VerbDispatcher& verbs, const PresentedHoldName& name)
 {
     Hold& hold = Name(name);
-    if (hold.Is == Status::Held)
-        (void)verbs.ReleaseLease(hold.Binding.Verb, hold.Owner);
+    Release(verbs, hold);
     hold.Is = Status::Refused;
+    hold.RefusedAt = Tick;
 }
 
 std::size_t PresentedHolds::CountOf(Status status) const
@@ -96,5 +106,8 @@ void PresentedHolds::TakeAsked(VerbDispatcher& verbs)
         hold.Is = answer == VerbAdmission::Accepted            ? Status::Held
             : answer == VerbAdmission::UnresolvedReference ? Status::Waiting
                                                            : Status::Refused;
+        hold.RefusedAt = Tick;
+        if (hold.Is != Status::Held)
+            Release(verbs, hold);
     }
 }

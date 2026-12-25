@@ -4,6 +4,7 @@
 
 #include <assets/data/DataAssetCache.h>
 #include <core/hash/SplitMix64.h>
+#include <ecs/World.h>
 #include <particles/ParticleBounds.h>
 #include <particles/ParticleMotion.h>
 #include <particles/ParticleSampling.h>
@@ -305,7 +306,15 @@ void ParticleRuntime::EndNow(ParticleEffectHandle handle, ParticleEffectInstance
     instance.Emission = policy == ParticleEndPolicy::Expire ? ParticleEmission::Stopped : ParticleEmission::Playing;
 }
 
-std::size_t ParticleRuntime::Release(const LeaseOwner& holder)
+ParticleEndPolicy ParticleRuntime::LossPolicyOf(const ParticleEffectInstance& instance) const
+{
+    // Local-space particles were hidden with their anchor, so an anchor lost while hidden takes them
+    // with it rather than showing them again where it was.
+    const bool hidden = !WasPresented(instance);
+    return instance.Space == ParticleSimulationSpace::Local && hidden ? ParticleEndPolicy::Destroy : instance.OnLost;
+}
+
+std::size_t ParticleRuntime::Release(const LeaseOwner& holder, const World& world)
 {
     // Transient requests, vfx.emit's and contact effects', hold no lease: none is theirs to let go.
     if (!holder.IsSet())
@@ -321,7 +330,8 @@ std::size_t ParticleRuntime::Release(const LeaseOwner& holder)
     for (const ParticleEffectHandle handle : Retiring)
         if (ParticleEffectInstance* instance = Instances.Find(handle))
         {
-            EndNow(handle, *instance, instance->OnRelease);
+            const bool lost = !world.IsAlive(instance->Anchor.Entity);
+            EndNow(handle, *instance, lost ? LossPolicyOf(*instance) : instance->OnRelease);
             ++released;
         }
     Retiring.clear();
