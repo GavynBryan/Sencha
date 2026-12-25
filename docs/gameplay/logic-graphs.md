@@ -49,7 +49,9 @@ wires, which wait and go on. What answers at once and is then over is a response
   `starts` is read as the graph starts, from its slots and nothing else. Without
   it the variable has no value until it is set.
 - **`parameters`** are settings, as an ability has them: `{"param": "settle"}`
-  wherever a number stands is filled in before the graph is read.
+  wherever a number stands is filled in before the graph is read. One that stands
+  for a tag or an asset needs a `default_text`: a graph is read with its defaults
+  as it loads.
 - **`start`** is the state it begins in; the first one when left out.
 - A state's **`exits`** lead `to` another state, or are the `end`. One is taken
   when its `on_event` is heard and its `when` holds, or, with no event, once
@@ -271,7 +273,7 @@ and when it is over, and is counted in `LogicGraphSystem::Counters`.
 
 | | | Past it |
 |---|---|---|
-| `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, with their events kept. A graph is never stopped half way |
+| `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, longest waiting first, with their events kept. A graph is never stopped half way |
 | `logic.graphs.event_capacity` | 256 events kept for one graph until it runs | the event is refused, and the receipt of whoever announced it says so |
 
 ## Adding a kind of step
