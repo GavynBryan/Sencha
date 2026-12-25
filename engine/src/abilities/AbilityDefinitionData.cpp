@@ -8,6 +8,7 @@
 #include <core/assets/AssetPath.h>
 #include <core/containers/GraphWalk.h>
 #include <core/metadata/DataSchema.h>
+#include <core/metadata/DataSchemaFields.h>
 
 #include <algorithm>
 #include <array>
