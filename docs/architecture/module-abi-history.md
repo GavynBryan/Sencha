@@ -4535,6 +4535,16 @@ cooked format changes.
 
 ## v258
 
+**What is solid of a fluid's surface is drawn.** A prefab that `fluid.solidify` takes may carry a `StaticMesh`, whose mesh
+`FluidSolidMeshSystem` replaces with the slab the tile collides as, and waves turn back at it. `FluidRippleSurface` gains
+`IsSolid`. `StaticMeshCache::Create` and `UploadMeshGeometryToGpu` take where the mesh's buffers live, device memory unless
+told.
+
+**A material shader can use the built-in lighting.** `standard_lighting.glsli` is new among the shader includes: a shader
+fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked format changes.
+
+## v259
+
 **A client is told what lasts.** Network protocol 24. The authority names lasting facts (`NetFactPublisher`), and a client
 keeps the latest of each (`NetFactStore`), whenever it joined. Two things are told so: a cosmetic lease that is held,
 which a client holds as well (`PresentedHolds`, `NetHeldVerbPresenter`), and where a logic graph stands, so that a client can

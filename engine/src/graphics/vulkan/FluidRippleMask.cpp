@@ -21,13 +21,15 @@ namespace
 {
 constexpr VkFormat kMaskFormat = VK_FORMAT_R8_UNORM;
 
-// Mirrored by MaskPC in fluid_ripple_mask.vert.glsl.
+// Mirrored by MaskPC in fluid_ripple_mask.vert.glsl and fluid_ripple_mask.frag.glsl.
 struct MaskPush
 {
     Vec4 PlaceU;
     Vec4 PlaceV;
+    float IsWater = 1.0f;
 };
-static_assert(sizeof(MaskPush) == 32);
+constexpr VkShaderStageFlags kMaskPushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+static_assert(offsetof(MaskPush, IsWater) == 32);
 static_assert(sizeof(MaskPush) <= kGuaranteedPushConstantBytes);
 
 // The row that takes a mesh position to its place along one axis of the mask, from -1 to 1.
@@ -93,7 +95,7 @@ void FluidRippleMask::Evict()
 
 bool FluidRippleMask::BuildLayout()
 {
-    const VkPushConstantRange push{ .stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .offset = 0, .size = sizeof(MaskPush) };
+    const VkPushConstantRange push{ .stageFlags = kMaskPushStages, .offset = 0, .size = sizeof(MaskPush) };
     VkPipelineLayoutCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     info.pushConstantRangeCount = 1;
@@ -171,8 +173,9 @@ void FluidRippleMask::DrawSurfaces(const FrameContext& frame, const RenderTarget
         if (draw.VertexBuffer == VK_NULL_HANDLE || draw.IndexBuffer == VK_NULL_HANDLE)
             continue;
         const MaskPush push{ .PlaceU = RowAlong(MaskPlace.AlongU, MaskPlace.Corner.X, surface.World),
-                             .PlaceV = RowAlong(MaskPlace.AlongV, MaskPlace.Corner.Y, surface.World) };
-        vkCmdPushConstants(frame.Cmd, Layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
+                             .PlaceV = RowAlong(MaskPlace.AlongV, MaskPlace.Corner.Y, surface.World),
+                             .IsWater = surface.IsSolid ? 0.0f : 1.0f };
+        vkCmdPushConstants(frame.Cmd, Layout, kMaskPushStages, 0, sizeof(push), &push);
         Submitter.Submit(frame.Cmd, draw);
     }
 }
