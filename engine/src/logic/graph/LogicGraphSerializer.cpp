@@ -15,6 +15,12 @@ namespace
 constexpr std::string_view kParameters = "parameters";
 constexpr std::string_view kRunning = "running";
 
+const auto& GraphField()
+{
+    static const auto fields = TypeSchema<LogicGraph>::Fields();
+    return std::get<0>(fields);
+}
+
 class LogicGraphSerializer final : public ComponentSerializer<LogicGraph>
 {
 public:
@@ -73,13 +79,6 @@ public:
         // The entity's row took a reference of its own.
         SceneComponentSerialization::ReleaseFields(graph, context);
         return read;
-    }
-
-private:
-    static const auto& GraphField()
-    {
-        static const auto fields = TypeSchema<LogicGraph>::Fields();
-        return std::get<0>(fields);
     }
 };
 } // namespace

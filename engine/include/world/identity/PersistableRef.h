@@ -39,7 +39,7 @@ struct FoundEntity
 {
     EntityPresence Presence = EntityPresence::None;
     // Set only while Here.
-    EntityId Entity;
+    EntityId Entity{};
 };
 
 [[nodiscard]] FoundEntity FindEntity(const World& world, PersistentEntityId id);

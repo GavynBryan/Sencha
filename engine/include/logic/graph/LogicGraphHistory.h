@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/VerbInvocation.h>
+#include <authored/VerbRegistry.h>
 #include <core/containers/BoundedRing.h>
 #include <ecs/EntityId.h>
 #include <logic/graph/CompiledLogicGraph.h>
@@ -9,8 +10,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-
-class VerbRegistry;
 
 enum class LogicGraphDid : std::uint8_t
 {
@@ -41,9 +40,9 @@ enum class LogicGraphDid : std::uint8_t
 struct LogicGraphRecord
 {
     std::uint64_t Tick = 0;
-    EntityId Self;
+    EntityId Self{};
     // Kept, so what an edited or unloaded graph did can still be told.
-    std::shared_ptr<const CompiledLogicGraph> Graph;
+    std::shared_ptr<const CompiledLogicGraph> Graph{};
     LogicGraphDid Did = LogicGraphDid::Started;
     std::uint16_t Part = 0;
     std::uint16_t State = kNoLogicState;
