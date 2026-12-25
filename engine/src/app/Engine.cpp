@@ -16,6 +16,7 @@
 #include <abilities/AbilityPresentationSystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <projectile/ProjectileSystem.h>
 #include <effects/AttributeResolveSystem.h>
@@ -1693,6 +1694,14 @@ int Engine::Run(Game& game)
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindFluidSolids(
+                EngineSystems.Register<FluidSolidSystem>(
+                    RuntimeWorldState->Entities(),
+                    FluidSolidSystem::Services{ .Physics = &physics->GetSimulation(),
+                                                .Prefabs = NetPrefabState.get(),
+                                                .Assets = &ContentState->Assets().Assets,
+                                                .Logging = &LoggingState }),
+                *VerbDispatcherState);
             EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
         EngineSystems.Register<AcousticVolumeSystem>();
