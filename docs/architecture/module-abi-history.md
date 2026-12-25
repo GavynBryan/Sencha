@@ -4459,6 +4459,21 @@ submission with no room for all of it draws what fits.
 and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
 (`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
 
+## v253
+
+**Every authored list of steps has one form.** A response's commands are `LogicStepDesc` and compile into a
+`CompiledLogicSteps` table, in place of `SequenceCommandDesc` and `CompiledSequenceCommand`. Each kind of step is one
+`LogicStepKind`, listed by `LogicStepKinds()`. `SequenceValueDesc`, `SequenceConditionDesc` and what goes with them are
+`AuthoredValueDesc`, `AuthoredConditionDesc` and `AuthoredArgumentDesc` in `authored/`, compiled by `AuthoredValueCompiler`.
+`VerbSequenceEnvironment` holds a `LogicStepEnvironment`, and `SequenceOutcome` a `LogicFlowOutcome` in place of its counts.
+
+**The `logic.graph` asset** is read, checked and compiled (`LogicGraphDesc`, `MeasureLogicGraph`, `CompileLogicGraph`);
+nothing runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an event authored data names, and
+`logic.signalled` is the one a `signal` step announces. A command may branch on why it was refused, with `on_refused`;
+responses written before mean what they did, and one holds at most 4,096 commands (`kMostTableSteps`). A graph's slot names
+a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
+format changes.
+
 ## v254
 
 **Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how

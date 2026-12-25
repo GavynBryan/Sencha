@@ -155,6 +155,12 @@ public:
         return AnnounceErased({ &source, 1 }, IdOf<E>(), &event, &EncodeAs<E>, options);
     }
 
+    // An event content put together itself: one value for each field its declaration has, in order.
+    // Refused when the handle is stale.
+    AuthoredEventReceipt AnnounceAuthored(EntityId source, const AuthoredEventHandle& event,
+                                          const AuthoredArguments& payload,
+                                          const AuthoredAnnounceOptions& options = {});
+
     // One happening with an end at each valid entity: each hears it at itself,
     // and whoever listens anywhere hears it once, at the first.
     template<HasAuthoredEvent E>

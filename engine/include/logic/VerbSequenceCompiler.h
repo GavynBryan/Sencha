@@ -1,23 +1,16 @@
 #pragma once
 
-#include <authored/AuthoredQueryRegistry.h>
-#include <authored/VerbBindingCompiler.h>
 #include <logic/VerbSequence.h>
+#include <logic/steps/LogicStepCompiler.h>
 
 #include <span>
 #include <string>
 #include <vector>
 
-class World;
-
-// What a sequence resolves against: the binding environment its verbs compile
-// in, the query catalog its conditions ask, the World whose component
-// identities its entity conditions name, and the ports its producer offers.
+// What a sequence resolves against: what its steps do, and the ports its producer offers.
 struct VerbSequenceEnvironment
 {
-    VerbBindingEnvironment Bindings;
-    const AuthoredQueryRegistry* Queries = nullptr;
-    const World* Components = nullptr;
+    LogicStepEnvironment Steps;
     std::span<const SequencePort> Ports;
 };
 

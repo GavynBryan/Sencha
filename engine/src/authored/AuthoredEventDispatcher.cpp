@@ -143,6 +143,17 @@ AuthoredEventReceipt AuthoredEventDispatcher::AnnounceErased(std::span<const Ent
     return receipt;
 }
 
+AuthoredEventReceipt AuthoredEventDispatcher::AnnounceAuthored(EntityId source, const AuthoredEventHandle& event,
+                                                               const AuthoredArguments& payload,
+                                                               const AuthoredAnnounceOptions& options)
+{
+    const AuthoredEventId declared = Events.IsCurrent(event) ? event.Slot : AuthoredEventId{};
+    return AnnounceErased(
+        { &source, 1 }, declared, &payload,
+        [](const void* published, AuthoredArguments& out) { out = *static_cast<const AuthoredArguments*>(published); },
+        options);
+}
+
 // Subscribers first: one the queue has no room for is refused before anyone
 // answers it, so its producer can announce it again.
 void AuthoredEventDispatcher::Offer(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt)

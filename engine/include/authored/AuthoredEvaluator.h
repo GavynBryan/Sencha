@@ -60,6 +60,10 @@ public:
 
     [[nodiscard]] ConditionAnswer Answer(std::span<const CompiledAuthoredCondition> table, std::uint16_t condition,
                                          const AuthoredReadContext& context);
+    // Yes when every one of `required` does, no when any answers no.
+    [[nodiscard]] ConditionAnswer AnswerAll(std::span<const CompiledAuthoredCondition> table,
+                                            std::span<const std::uint16_t> required,
+                                            const AuthoredReadContext& context);
     // The first of `required` that does not answer yes; none when all of them do.
     [[nodiscard]] std::optional<std::uint16_t> FirstUnmet(std::span<const CompiledAuthoredCondition> table,
                                                           std::span<const std::uint16_t> required,
@@ -96,9 +100,9 @@ private:
     // Whether `entity` holds, or lacks, every tag the values name.
     [[nodiscard]] ConditionAnswer TagValuesFit(std::span<const CompiledAuthoredValue> values, EntityId entity,
                                                bool held, const AuthoredReadContext& context);
-    // The children in order until one answers `decisive`, which settles it.
+    // The conditions in order until one answers `decisive`, which settles it.
     [[nodiscard]] ConditionAnswer Combined(std::span<const CompiledAuthoredCondition> table,
-                                           const CompiledAuthoredCondition& condition, ConditionAnswer decisive,
+                                           std::span<const std::uint16_t> conditions, ConditionAnswer decisive,
                                            const AuthoredReadContext& context);
 
     std::vector<AuthoredValue> VerbInputs;

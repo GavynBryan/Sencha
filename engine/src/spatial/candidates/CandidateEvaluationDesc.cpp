@@ -1,5 +1,7 @@
 #include <spatial/candidates/CandidateEvaluationDesc.h>
 
+#include <core/metadata/DataSchemaFields.h>
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -261,15 +263,6 @@ namespace
         field.OpenMembers = true;
         return field;
     }
-
-    [[nodiscard]] DataFieldSchema ArrayOf(std::string key, std::string displayName, DataFieldSchema element)
-    {
-        DataFieldSchema field = MakeDataField(DataFieldKind::Array, std::move(key), std::move(displayName));
-        field.Required = false;
-        field.Editor.Widget = "cards";
-        field.Children.push_back(std::move(element));
-        return field;
-    }
 }
 
 bool CompileCandidateEvaluationDesc(const JsonValue& data,
@@ -351,11 +344,11 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema parameters = AuthoredParametersField("parameters", "Parameters");
     parameters.MaxElements = kMaxCandidateParameters;
     root.Children.push_back(std::move(parameters));
-    root.Children.push_back(ArrayOf("slots", "Slots", std::move(slot)));
-    DataFieldSchema generators = ArrayOf("generators", "Generators", std::move(generator));
+    root.Children.push_back(DataField::Cards("slots", "Slots", std::move(slot)));
+    DataFieldSchema generators = DataField::Cards("generators", "Generators", std::move(generator));
     generators.Required = true;
     root.Children.push_back(std::move(generators));
-    root.Children.push_back(ArrayOf("criteria", "Criteria", std::move(criterion)));
+    root.Children.push_back(DataField::Cards("criteria", "Criteria", std::move(criterion)));
     root.Children.push_back(std::move(selection));
     root.Children.push_back(std::move(limits));
 
