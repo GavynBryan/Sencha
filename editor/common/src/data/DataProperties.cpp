@@ -6,6 +6,7 @@
 #include "data/DataPatch.h"
 #include "data/DataPath.h"
 #include "data/DataSubtypeAuthoring.h"
+#include "data/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/SettingProperties.h"
@@ -412,8 +413,7 @@ private:
     {
         const JsonValue* inherited = FindDataValue(Composing->Inherited, Composing->Root, path);
         const bool appendOnly = field.MergePolicy == DataMergePolicy::AppendOnly;
-        const JsonValue::Array none;
-        for (const JsonValue& item : value.IsArray() ? value.AsArray() : none)
+        for (const JsonValue& item : JsonElementsOf(&value))
         {
             const JsonValue* stated = item.IsObject() ? item.Find(key.Key) : nullptr;
             if (stated == nullptr || !stated->IsString())

@@ -27,6 +27,13 @@
     return value != nullptr && value->IsString() ? value->AsString() : std::string{};
 }
 
+// What an authored list holds: nothing when it is absent or no list.
+[[nodiscard]] inline const JsonValue::Array& JsonElementsOf(const JsonValue* list)
+{
+    static const JsonValue::Array kNone;
+    return list != nullptr && list->IsArray() ? list->AsArray() : kNone;
+}
+
 // The names in the list under `key`, separated by commas.
 [[nodiscard]] inline std::string ReadMemberNames(const JsonValue& object, std::string_view key)
 {

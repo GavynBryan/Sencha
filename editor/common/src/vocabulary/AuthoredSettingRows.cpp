@@ -11,12 +11,6 @@
 
 namespace
 {
-const JsonValue::Array& ListOf(const JsonValue* given)
-{
-    static const JsonValue::Array kNone;
-    return given != nullptr && given->IsArray() ? given->AsArray() : kNone;
-}
-
 auto SettingOf(const JsonValue::Array& given, std::string_view parameter)
 {
     return std::ranges::find_if(given,
@@ -60,7 +54,7 @@ PropertyNode AuthoredSettingsRow(const std::string& key, std::string label, std:
 {
     PropertyNode group = GroupProperty(key, std::move(label));
     group.Descriptor.Tooltip = std::move(tooltip);
-    const JsonValue::Array& settings = ListOf(given);
+    const JsonValue::Array& settings = JsonElementsOf(given);
     for (const AuthoredParameter& parameter : declared)
         group.Children.push_back(TextProperty(std::format("{}.{}", key, parameter.Key), parameter.Key,
                                               SettingText(settings, parameter.Key), DefaultNote(parameter)));
@@ -75,7 +69,7 @@ PropertyNode AuthoredSettingsRow(const std::string& key, std::string label, std:
 std::optional<JsonValue> EditedAuthoredSettings(std::span<const AuthoredParameter> declared, const JsonValue* given,
                                                 std::string_view parameter, std::string_view value)
 {
-    JsonValue::Array settings = ListOf(given);
+    JsonValue::Array settings = JsonElementsOf(given);
     const auto at = SettingOf(settings, parameter) - settings.cbegin();
     const bool set = static_cast<std::size_t>(at) < settings.size();
     if (value.find_first_not_of(' ') == std::string_view::npos)

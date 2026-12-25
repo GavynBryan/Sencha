@@ -15,18 +15,11 @@
 
 namespace
 {
-const JsonValue::Array& ListIn(const JsonValue& owner, std::string_view member)
-{
-    static const JsonValue::Array kNone;
-    const JsonValue* list = FindMember(owner, member);
-    return list != nullptr && list->IsArray() ? list->AsArray() : kNone;
-}
-
 template <typename Record>
 std::vector<Record> RecordsRead(const JsonValue& data, std::string_view member)
 {
     std::vector<Record> records;
-    for (const JsonValue& each : ListIn(data, member))
+    for (const JsonValue& each : JsonElementsOf(FindMember(data, member)))
     {
         std::vector<Record> one;
         std::string problem;
@@ -39,7 +32,7 @@ std::vector<Record> RecordsRead(const JsonValue& data, std::string_view member)
 std::vector<AuthoredName> VariablesRead(const JsonValue& data)
 {
     std::vector<AuthoredName> names;
-    for (const JsonValue& variable : ListIn(data, "variables"))
+    for (const JsonValue& variable : JsonElementsOf(FindMember(data, "variables")))
         if (std::optional<DataFieldSchema> field = LogicVariableFieldOf(variable))
             names.push_back({ .Kind = AuthoredNameKind::Variable, .Name = ReadMemberString(variable, "key"),
                               .Field = std::move(*field) });
@@ -81,7 +74,7 @@ LogicGraphOutline::LogicGraphOutline(const JsonValue& data, const VocabularyCata
     (void)FillAuthoredParameters(data, RecordsRead<AuthoredParameter>(data, "parameters"), {}, filled, problems);
     std::vector<AssetRef> assets;
     const AuthoredDescReading reading{ assets, problems };
-    for (const JsonValue& state : ListIn(filled.Document, "states"))
+    for (const JsonValue& state : JsonElementsOf(FindMember(filled.Document, "states")))
     {
         StateKeys.push_back(ReadMemberString(state, "key"));
         StateSteps& read = StepsOf.emplace_back();
