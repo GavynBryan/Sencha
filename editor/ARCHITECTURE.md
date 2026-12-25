@@ -496,7 +496,7 @@ firewall above.
   hierarchy (`ExplorerChoice::Reveal`). Its MAP part (`view.map`) shows the world
   from above in place of the views (`document/WorldMap` lays the zones out
   as plates at their footprint with the docks and links between them;
-  `ui/WorldMapDrawing` draws it for `presenters/MapSurface`): the zone being edited, the open ones, the
+  `workspace/WorldMapDrawing` draws it for `presenters/MapSurface`): the zone being edited, the open ones, the
   one the camera is in and the ones with problems are marked, and a click on
   a zone edits it with the camera framed on it.
   `workspace/LightingDiagnostics` says how the lighting is doing where it

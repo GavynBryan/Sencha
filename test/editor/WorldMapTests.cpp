@@ -1,7 +1,7 @@
 #include "WorkspaceFixture.h"
 
 #include "document/WorldMap.h"
-#include "ui/WorldMapDrawing.h"
+#include "workspace/WorldMapDrawing.h"
 
 #include <gtest/gtest.h>
 

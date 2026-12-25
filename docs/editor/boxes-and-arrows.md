@@ -65,5 +65,5 @@ proportional to its boxes and arrows.
 
 `MapSurface` takes a `MapDrawing`, not a `BoxMap`: plates and text, lines over those,
 and marks over the lines, each in one of five tones. Kyusu's world map is drawn by it
-too (`level_editor/src/ui/WorldMapDrawing`), from zones at their footprint, and is seen
+too (`level_editor/src/workspace/WorldMapDrawing`), from zones at their footprint, and is seen
 through the same `MapView`; its zones are not a `BoxMap`, and it has its own pointer.
