@@ -11,6 +11,7 @@
 #include <vector>
 
 class AuthoredOccurrencePool;
+class VerbDispatcher;
 class World;
 
 // Where something in a graph is: the whole way to it, and which of its list it is for
@@ -104,8 +105,9 @@ struct LogicGraphSnapshot
     [[nodiscard]] bool IsEmpty() const { return !IsStarted() && Events.empty(); }
 };
 
-// `now` is the last tick that ran.
-[[nodiscard]] LogicGraphSnapshot SnapshotOf(const LogicGraphRun& run, std::int64_t now, const World& world);
+// `now` is the last tick that ran. What the run holds is written as `verbs` says it stands at this moment.
+[[nodiscard]] LogicGraphSnapshot SnapshotOf(const LogicGraphRun& run, std::int64_t now, const World& world,
+                                            VerbDispatcher& verbs);
 
 // Goes on from `snapshot` in `run`, which was reset to the graph as it is now, before the run's next tick.
 // A flow whose step is gone starts its state again, and a state that is gone starts its graph again:

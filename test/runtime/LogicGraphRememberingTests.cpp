@@ -672,6 +672,39 @@ TEST(LogicGraphRemembering, AHoldIsGivenWhatASaveSaysAndTheRestIsReadAnew)
     EXPECT_EQ(second.World.Lamps.Held.front().Target, first.World.Lamps.Held.front().Target);
 }
 
+TEST(LogicGraphRemembering, AHoldThatSettledSinceTheLastTickIsSavedAsSettledAndNotTakenAgain)
+{
+    const Play play{ "a task that is waited for", Alone(
+        R"({"key": "first", "hold": "test.task", "arguments": {"target": {"slot": "door"}}, "next": "done"},
+           {"key": "done", "wait_hold": "first", "next": "well", "failed": "badly"}, )"
+        + Opening("well", "1") + ", " + Opening("badly", "2")), {}, {} };
+    for (const auto& [stands, opens] : { std::pair{ LeaseStanding::Completed, 1.0 }, std::pair{ LeaseStanding::Failed, 2.0 } })
+    {
+        Stage first(play);
+        (void)first.Run(1);
+        ASSERT_EQ(first.World.Tasks.Held.size(), 1u);
+        first.World.Tasks.SetAll(stands);
+        Stage second(play);
+        second.Restore(first.Save());
+        (void)second.Run(2);
+        EXPECT_EQ(second.World.Tasks.TimesTaken, 0u);
+        EXPECT_EQ(second.World.Amounts(), std::vector{ opens });
+    }
+}
+
+TEST(LogicGraphRemembering, AHoldWhoseEntityWentSinceTheLastTickIsTakenAgainWhereItIsBack)
+{
+    const Play play{ "one lamp", Alone(Holding("first", 1)), {}, {} };
+    Stage first(play);
+    (void)first.Run(1);
+    ASSERT_EQ(first.World.Lamps.Held.size(), 1u);
+    first.World.Entities.DestroyEntity(first.World.Lamps.Held.front().Target);
+    Stage second(play);
+    second.Restore(first.Save());
+    (void)second.Run(2);
+    EXPECT_EQ(second.World.Lamps.Held.size(), 1u);
+}
+
 TEST(LogicGraphRemembering, ALoadOverAGraphThatRunsLetsGoOfWhatItHeldAndGoesOnFromTheSave)
 {
     for (const Play& play : Plays())
