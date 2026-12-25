@@ -53,7 +53,8 @@ between `BeginPass` and `EndPass` in `PublishContent`, and somebody who reads
   what every cosmetic lease does with a second acquire, so a machine that hears of a
   change asks once more and never lets go first.
 - **What it is on may not be here.** It is taken once that arrives, let go when that
-  goes, and taken again when it comes back. The lease says which of its arguments that is
+  goes, and taken again when it comes back. Until then it is looked for each frame, and
+  `net_status` counts it among those told of but neither shown nor refused. The lease says which of its arguments that is
   (`SENCHA_TARGET`), and the generator refuses a cosmetic lease on an entity that does not.
 - **What is refused here is asked for again about once a second**
   (`kRefusedHoldRetryTicks`). The reason may pass by itself: a sound that is still
@@ -67,7 +68,7 @@ between `BeginPass` and `EndPass` in `PublishContent`, and somebody who reads
 | One fact (`kNetMaxFactBytes`) | what fits all of the window that facts have, about 9 KB | no peer is told it, and it is over for those who knew it. The rest go on. The host logs when there begins to be one and when there is none left, and `net_status` counts them |
 | One value a logic graph holds (`kMostLogicGraphValueBytes`) | 2,048 bytes; a text in it 256 bytes, a list or record 64 values and three deep | the rest of the graph is told and that value is not: conditions on it are not known there. The host logs when there begins to be one and when there is none left, and `net_status` counts them |
 | How often one fact is told again (`kNetFactRestSeconds`) | every 0.1 s | told as it is then |
-| A peer's reliable window, 32 datagrams | 8 for facts (`kNetFactReliableShare`), beside 16 for cosmetic verbs (`kNetCosmeticReliableShare`) | told in later frames. Neither takes the other's, and the 8 that are left are for zones, cvars and a game's messages |
+| A peer's reliable window, 32 datagrams | 8 for facts (`kNetFactReliableShare`), beside 16 for cosmetic verbs (`kNetCosmeticReliableShare`) | told in later frames, oldest first, so a fact of many datagrams waits until they all fit and those after it wait for it. The 8 that are left are for zones, cvars and a game's messages. Neither takes the other's while nothing is lost: behind a lost datagram, the facts that did arrive count against cosmetic verbs until it has been sent again |
 
 `net_status` gives the traffic as "fact" and the counts under "holds and graphs".
 Naming is work proportional to the facts there are, encoding to those that changed.

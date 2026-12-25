@@ -222,10 +222,10 @@ template<typename T, typename Provider>
 
 [[nodiscard]] bool AuthoredTargetAlive(const World& world, EntityId target);
 
-// An absent optional target is not checked.
+// None given, or an entity that is none, as a cue's `target` is when nothing was hit, is not checked.
 [[nodiscard]] inline bool AuthoredTargetAlive(const World& world, const std::optional<EntityId>& target)
 {
-    return !target.has_value() || AuthoredTargetAlive(world, *target);
+    return !target.has_value() || !target->IsValid() || AuthoredTargetAlive(world, *target);
 }
 
 // A const reference argument: borrowed from the argument pack where its type allows, decoded otherwise.

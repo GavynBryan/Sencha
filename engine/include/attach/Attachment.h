@@ -43,6 +43,9 @@ struct AttachPlacement
 AttachResult AttachToSocket(World& world, EntityId root, std::string_view socket, EntityId attached,
                             const AttachPlacement& placement = {});
 AttachResult AttachToOrigin(World& world, EntityId mount, EntityId attached, const AttachPlacement& placement = {});
+// Where it is put again, in place: nothing changes when it is there already.
+AttachResult MoveAttachment(World& world, EntityId attached, EntityId root, EntityId mount, std::string_view socket,
+                            const AttachPlacement& placement);
 // An ordinary entity again, at its last propagated pose, still carrying what is
 // mounted on it.
 void Detach(World& world, EntityId attached);

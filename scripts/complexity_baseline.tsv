@@ -351,7 +351,6 @@
 22	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
 25	engine/src/attach/Attachment.cpp	PlaceAttachments
-17	engine/src/attach/Attachment.cpp	UpdateMeshAttachment
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField

@@ -175,6 +175,24 @@ TEST(AttachedLight, HoldingAgainChangesTheLightInPlace)
     EXPECT_EQ(fx.State.Count(), 1u);
 }
 
+TEST(AttachedLight, HoldingAgainOnAnotherBodyMovesTheLightThere)
+{
+    LightFixture fx;
+    ASSERT_EQ(fx.State.Hold(fx.Entities, fx.Spec(), kStart, fx.Holder), AttachResult::Attached);
+    const std::vector<EntityId> light{ fx.LightFixture::Worn() };
+    AttachedLightSpec spec = fx.Spec();
+    spec.Attachment.Root = fx.MakeBody(attach_test::kElsewhere);
+    EXPECT_EQ(fx.State.Hold(fx.Entities, spec, kStart + 5, fx.Holder), AttachResult::Updated);
+    EXPECT_FALSE(fx.Worn().IsValid());
+    EXPECT_EQ(fx.AttachFixture::Worn(spec.Attachment.Root), light);
+
+    fx.Entities.DestroyEntity(spec.Attachment.Root);
+    PlaceAttachments(fx.Entities, 0.0);
+    EXPECT_EQ(fx.State.Hold(fx.Entities, fx.Spec(), kStart + 9, fx.Holder), AttachResult::Attached)
+        << "the one it had went with its body";
+    EXPECT_EQ(fx.State.Count(), 1u);
+}
+
 TEST(PresentationLightLease, AHolderHoldsALightUntilItLetsGo)
 {
     LightVerbFixture fx;

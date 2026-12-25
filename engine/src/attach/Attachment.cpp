@@ -416,27 +416,30 @@ EntityId CreateLightAttachment(World& world, const LightAttachmentSpec& spec, At
     return CreateAttached(world, { spec.Root, spec.Root, spec.Socket, spec.Placement }, spec.Light, result);
 }
 
-AttachResult UpdateMeshAttachment(World& world, EntityId attached, const MeshAttachmentSpec& spec)
+AttachResult MoveAttachment(World& world, EntityId attached, EntityId root, EntityId mount, std::string_view socket,
+                            const AttachPlacement& placement)
 {
     const Attachment* current = world.IsAlive(attached) ? world.TryGet<Attachment>(attached) : nullptr;
-    const StaticMeshComponent* drawn = current != nullptr ? world.TryGet<StaticMeshComponent>(attached) : nullptr;
-    if (current == nullptr || drawn == nullptr)
+    if (current == nullptr)
         return AttachResult::NoRoot;
+    if (current->Root == root && current->Mount == mount && current->Socket.View() == socket
+        && current->Offset == placement.Offset && current->Owner == placement.Owner)
+        return AttachResult::Updated;
+    const AttachResult moved = socket.empty() ? AttachToOrigin(world, mount, attached, placement)
+                                              : AttachToSocket(world, root, socket, attached, placement);
+    return moved == AttachResult::Attached ? AttachResult::Updated : moved;
+}
 
-    const EntityId mount = MountOf(spec);
-    const bool placementChanged = current->Root != spec.Root || current->Mount != mount
-                               || current->Socket.View() != spec.Socket || !(current->Offset == spec.Placement.Offset)
-                               || !(current->Owner == spec.Placement.Owner);
-    if (placementChanged)
-    {
-        const AttachResult moved = spec.Socket.empty()
-                                       ? AttachToOrigin(world, mount, attached, spec.Placement)
-                                       : AttachToSocket(world, spec.Root, spec.Socket, attached, spec.Placement);
-        if (moved != AttachResult::Attached && moved != AttachResult::Updated)
-            return moved;
-        drawn = world.TryGet<StaticMeshComponent>(attached);
-    }
+AttachResult UpdateMeshAttachment(World& world, EntityId attached, const MeshAttachmentSpec& spec)
+{
+    if (!world.IsAlive(attached) || world.TryGet<StaticMeshComponent>(attached) == nullptr)
+        return AttachResult::NoRoot;
+    const AttachResult moved =
+        MoveAttachment(world, attached, spec.Root, MountOf(spec), spec.Socket, spec.Placement);
+    if (moved != AttachResult::Updated)
+        return moved;
 
+    const StaticMeshComponent* drawn = world.TryGet<StaticMeshComponent>(attached);
     if (drawn->Mesh != spec.Mesh || drawn->Materials != spec.Materials || drawn->Visible != spec.Visible
         || drawn->CastShadows != spec.CastShadows)
     {

@@ -4,18 +4,30 @@
 #include <app/Engine.h>
 #include <app/EngineVocabulary.h>
 #include <app/GameContexts.h>
+#include <app/RuntimeContent.h>
+#include <assets/data/DataAssetCache.h>
+#include <assets/data/DataAssetTypeRegistry.h>
+#include <assets/runtime/RuntimeAssets.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredValue.h>
 #include <authored/VerbBinding.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
 #include <authored/WorldVocabulary.h>
+#include <core/json/JsonParser.h>
 #include <ecs/World.h>
+#include <logic/graph/LogicGraph.h>
+#include <logic/graph/LogicGraphDesc.h>
+#include <logic/graph/LogicGraphSystem.h>
+#include <logic/steps/LogicSignal.h>
 #include <net/NetChannel.h>
 #include <net/NetCosmeticRelay.h>
 #include <net/NetCosmeticVerb.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/UdpTransport.h>
+#include <world/RuntimeWorld.h>
+#include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
 
 #include <SDL3/SDL.h>
@@ -27,8 +39,9 @@
 #include <utility>
 #include <vector>
 
-// The frame's half of what content shows on other machines: a hosting engine sends what its content started and what
-// it holds, and a client engine runs and holds what arrives. The other machine is a bare session the test owns.
+// The frame's half of what content shows on other machines: a hosting engine sends what its content started, what it
+// holds and how far its graphs have got, and a client engine runs, holds and follows what arrives. The other machine is
+// a bare session the test owns.
 
 namespace
 {
@@ -332,6 +345,85 @@ public:
     int TicksShown = 0;
 };
 
+constexpr PersistentEntityId kGraphIdentity{ 0x10 };
+
+// A graph that goes on once it is signalled, on an entity every machine's level has.
+EntityId PlaceSignalledGraph(Engine& engine)
+{
+    constexpr std::string_view kGraph = R"({"states": [
+        {"key": "waiting", "steps": [{"key": "begin", "on_enter": true, "next": "told"},
+                                     {"key": "told", "wait_for": "logic.signalled", "next": "on"},
+                                     {"key": "on", "go_to": "signalled"}]},
+        {"key": "signalled", "steps": [{"key": "begin", "on_enter": true, "next": "long"},
+                                       {"key": "long", "wait": 1000}]}]})";
+    RuntimeAssets& assets = engine.Content().Assets();
+    const DataAssetCompileResult read = assets.DataTypes.Find(kLogicGraphType)->Compile(*JsonParse(kGraph));
+    EXPECT_NE(read.Value, nullptr) << read.Error;
+    World& world = engine.World().Entities();
+    const EntityId placed = world.CreateEntity();
+    world.AddComponent<PersistentIdComponent>(placed, PersistentIdComponent{ kGraphIdentity });
+    world.AddComponent<LogicGraph>(
+        placed, LogicGraph{ .Graph = assets.DataAssets.Register("asset://graphs/signalled.sdata",
+                                                                std::string(kLogicGraphType), read.Value) });
+    return placed;
+}
+
+std::string StateOfGraph(Engine& engine, EntityId entity)
+{
+    const LogicGraphRun* run = engine.Schedule().Get<LogicGraphSystem>()->RunOf(entity);
+    return run != nullptr && run->IsStarted() ? run->StateOf(run->Parts.front()).Key : "";
+}
+
+class SignallingGame final : public HostGame
+{
+public:
+    explicit SignallingGame(NetSession& other)
+        : HostGame(other)
+    {
+        Wanted = NetPayloadKind::LastingFacts;
+    }
+
+    void OnStart(GameStartupContext& ctx) override
+    {
+        HostGame::OnStart(ctx);
+        Graph = PlaceSignalledGraph(GetEngine());
+    }
+
+    void OnTick(World&, std::uint64_t) override
+    {
+        if (JoinedFrames == 0 && !Signalled)
+            Signalled = GetEngine().TryAuthoredEvents()->Announce(Graph, LogicSignalled{}).Admitted > 0;
+        Reached = StateOfGraph(GetEngine(), Graph);
+    }
+
+    EntityId Graph;
+    bool Signalled = false;
+    std::string Reached;
+};
+
+class FollowingGame final : public RelayGame
+{
+public:
+    FollowingGame(NetSession& host, std::vector<std::byte> payload)
+        : RelayGame(host)
+        , Payload(std::move(payload))
+    {
+    }
+
+    void OnStart(GameStartupContext& ctx) override
+    {
+        RelayGame::OnStart(ctx);
+        Graph = PlaceSignalledGraph(GetEngine());
+    }
+    void Join() override { ASSERT_TRUE(Session->Connect(Other.LocalAddress(), SharedIdentity())); }
+    void OnJoined() override { Other.Broadcast(NetChannelKind::ReliableOrdered, Payload); }
+    void OnTick(World&, std::uint64_t) override { Reached = StateOfGraph(GetEngine(), Graph); }
+
+    std::vector<std::byte> Payload;
+    EntityId Graph;
+    std::string Reached;
+};
+
 class JoiningGame final : public RelayGame
 {
 public:
@@ -437,6 +529,30 @@ TEST(CosmeticRelayFrame, AHostTellsWhatItsContentHoldsAndAClientHoldsItUntilItLe
     EXPECT_EQ(game.TimesTaken, 1);
     EXPECT_GE(game.TicksShown, 10);
     EXPECT_FALSE(game.Showing) << "what a machine was told goes with the session";
+}
+
+TEST(CosmeticRelayFrame, AHostTellsHowFarItsGraphHasGotAndAClientsOwnIsAsFar)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    std::vector<std::byte> payload;
+    {
+        UdpTransport transport;
+        NetSession client(transport);
+        SignallingGame game(client);
+        Application app(0, nullptr);
+        ASSERT_EQ(app.Run(game), 0);
+        ASSERT_EQ(game.Reached, "signalled");
+        ASSERT_FALSE(game.Arrived.empty());
+        payload = game.Arrived.back();
+    }
+
+    UdpTransport transport;
+    NetSession host(transport);
+    ASSERT_TRUE(host.Host(0, SharedIdentity()));
+    FollowingGame game(host, payload);
+    Application app(0, nullptr);
+    ASSERT_EQ(app.Run(game), 0);
+    EXPECT_EQ(game.Reached, "signalled") << "nobody signalled this machine's own";
 }
 
 TEST(CosmeticRelayVocabulary, WhateverIsShownOnAnEntityForAsLongAsItIsHeldSaysWhichEntityThatIs)
