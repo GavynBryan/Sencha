@@ -185,6 +185,7 @@ bool RuntimeWorld::CancelZoneImport(ZoneId zone)
         return false;
 
     const StoragePartitionId partition = record->Partition;
+    const PersistentEntityIndex::Leaving leaving(Entities_.TryGetResource<PersistentEntityIndex>());
     ParkHeldRecords(Entities_, record->StateScope, IdentifiedEntitiesIn(Entities_, partition));
     (void)DispatchPartitionMoves(Entities_);
     (void)Entities_.DestroyPartition(partition);
@@ -478,7 +479,10 @@ void RuntimeWorld::FinalizeResidencyProcessing()
         // Backend scenes receive the residency batch before this point. Entity
         // hooks then run through the ordinary World destruction path while
         // simulation-scoped World resources and zone resources are still alive.
-        (void)Entities_.DestroyPartition(change.Partition);
+        {
+            const PersistentEntityIndex::Leaving leaving(Entities_.TryGetResource<PersistentEntityIndex>());
+            (void)Entities_.DestroyPartition(change.Partition);
+        }
         [[maybe_unused]] const std::size_t erased = PartitionByZone_.erase(change.Zone);
         assert(erased == 1 && "Detaching zone was missing from ZoneId index");
         ZonesByPartition_[change.Partition.Value].reset();

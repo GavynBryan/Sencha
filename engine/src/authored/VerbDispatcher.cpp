@@ -186,7 +186,7 @@ VerbInvocationResult VerbDispatcher::AcquireLease(const CompiledVerbBinding& bin
     const VerbInvocationResult result = Dispatch(binding, inputs, source, owner, LeaseStep::Acquire, nullptr);
     if (!result.Accepted())
         return result;
-    HeldLease held{ .Lease = binding.Verb, .Owner = owner, .Target = {} };
+    HeldLease held{ .Lease = binding.Verb, .Owner = owner };
     if (const std::optional<std::size_t> target = Verbs.Get(binding.Verb)->HeldOn)
         (void)Scratch.TryGetEntity(*target, held.Target);
     Leases.Take(held);
@@ -218,6 +218,13 @@ VerbAdmission VerbDispatcher::ReleaseLease(VerbId lease, const LeaseOwner& owner
     RecordTrace(status == VerbAdmission::Accepted ? VerbTraceEvent::Released : VerbTraceEvent::Rejected, status,
                 invocation);
     return status;
+}
+
+void VerbDispatcher::ReleaseNewestFirst(std::vector<HeldLease>& going, const VerbInvocationSource& source)
+{
+    std::ranges::sort(going, std::ranges::greater{}, &HeldLease::Order);
+    for (const HeldLease& held : going)
+        (void)ReleaseLease(held.Lease, held.Owner, source);
 }
 
 LeaseStanding VerbDispatcher::StandingOf(const World& world, VerbId lease, const LeaseOwner& owner)

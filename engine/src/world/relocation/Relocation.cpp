@@ -52,8 +52,7 @@ namespace
 
     FrameRelocations& EnsureFrameRelocations(World& world)
     {
-        FrameRelocations* record = world.TryGetResource<FrameRelocations>();
-        return record != nullptr ? *record : world.AddResource<FrameRelocations>();
+        return world.EnsureResource<FrameRelocations>();
     }
 
     template <typename Record>
@@ -320,7 +319,5 @@ void RelocationRules::AddGroupRule(const GroupRule& rule)
 
 RelocationRules& EnsureRelocationRules(World& world)
 {
-    if (RelocationRules* rules = world.TryGetResource<RelocationRules>())
-        return *rules;
-    return world.AddResource<RelocationRules>();
+    return world.EnsureResource<RelocationRules>();
 }

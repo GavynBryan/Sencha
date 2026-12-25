@@ -354,7 +354,7 @@ public:
         }
     }
 
-    bool SavedFormFromRowAlone() const override
+    bool SavedFormFromRowAlone(const void* /*row*/) const override
     {
         static const bool alone = SceneComponentSerialization::SavedFormFromRowAlone<Component>();
         return alone;

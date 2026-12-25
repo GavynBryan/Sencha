@@ -63,6 +63,8 @@ enum class AuthoredConditionKind : std::uint8_t
     Entity,
     // The subject is a gameplay tag that matches `Tags`, hierarchically.
     Tag,
+    // The subject names no entity, or one that ended. One whose zone is not loaded is not gone.
+    Gone,
     All,
     Any,
     // `Children` holds the one it turns round.

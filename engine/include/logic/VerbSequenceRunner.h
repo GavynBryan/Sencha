@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredEvaluator.h>
 #include <authored/VerbDispatcher.h>
+#include <logic/EntitySlots.h>
 #include <logic/VerbSequence.h>
 #include <logic/steps/LogicStepRun.h>
 
@@ -22,8 +23,9 @@ struct SequenceRun
     AuthoredEventDispatcher* Events = nullptr;
     const AuthoredQueryDispatcher* Queries = nullptr;
     const GameplayTagRegistry* Tags = nullptr;
-    std::span<const AuthoredValue> Ports;
-    VerbInvocationSource Source;
+    std::span<const AuthoredValue> Ports{};
+    std::span<const EntitySlot> Slots{};
+    VerbInvocationSource Source{};
 };
 
 struct SequenceOutcome

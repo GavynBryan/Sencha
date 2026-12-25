@@ -78,7 +78,8 @@ struct LogicStepKind
     // Sets `out.Body`. False once it has reported why it cannot.
     bool (*Compile)(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
                     CompiledLogicStep& out);
-    // Null for a kind that needs its flow kept, to hold, wait or join: whoever keeps the flow carries it out.
+    // Null for a kind that needs its flow kept, to hold, wait or join. Its compiled form is then its
+    // part's, from KeptLogicSteps.h, and whoever keeps the flow carries it out.
     LogicStepResult (*Run)(const CompiledLogicStep& step, LogicStepRun& run);
 };
 

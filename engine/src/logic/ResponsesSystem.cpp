@@ -1,29 +1,22 @@
 #include <logic/ResponsesSystem.h>
 
-#include <abilities/AbilitySystem.h>
-#include <anim/AnimSelectSystem.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
-#include <core/console/ConsoleRegistry.h>
+#include <authored/AuthoredEvaluator.h>
+#include <core/console/LimitCVars.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/EntityText.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <logic/EffectReactionSystem.h>
+#include <logic/CommandOrder.h>
 #include <logic/Responses.h>
-#include <movement/LocomotionSystem.h>
-#include <navigation/NavAgentSystem.h>
-#include <perception/PerceptionSystem.h>
-#include <projectile/ProjectileSystem.h>
-#include <seat/SeatSystem.h>
-#include <time/ActorTimeSystem.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -32,15 +25,6 @@ namespace
 bool SwitchedOff(const Responses& responses, std::uint32_t bit)
 {
     return ((responses.Disabled | responses.Consumed) & bit) != 0;
-}
-
-// Whoever the event's declaration says is responsible, or no one.
-EntityId InstigatorOf(const CompiledResponseBinding& binding, const AuthoredOccurrence& occurrence)
-{
-    EntityId instigator;
-    if (binding.InstigatorMember < occurrence.Payload.Size())
-        (void)occurrence.Payload.TryGetEntity(binding.InstigatorMember, instigator);
-    return instigator;
 }
 
 // In the order of kResponsePorts, then the payload.
@@ -54,49 +38,77 @@ void FillPorts(EntityId self, const AuthoredOccurrence& occurrence, std::vector<
 }
 
 const CompiledVerbSequence kEmptySequence{};
-
-#ifdef NDEBUG
-constexpr bool kLogRefusalsByDefault = false;
-#else
-constexpr bool kLogRefusalsByDefault = true;
-#endif
-
-std::uint64_t Mix(std::uint64_t hash, std::uint64_t value)
-{
-    return (hash ^ value) * 0x100000001b3ull;
-}
 } // namespace
 
 ResponsesSystem::ResponsesSystem(World& world, const Services& services, Logger& log)
     : Entities(world)
     , Host(services)
     , Log(log)
-    , LogRefusals(kLogRefusalsByDefault)
 {
     if (world.IsRegistered<Responses>())
         ResponsesComponent = world.GetComponentId<Responses>();
-    Receiving = Host.Events.Receive<&ResponsesSystem::Take>(*this);
+    Memory = &ResponseMemoryOf(world);
+    Memory->Tick = static_cast<std::int64_t>(Host.Clock.GetTickIndex()) - 1;
+    Receiving = Host.Events.Receive<&ResponsesSystem::Take, &ResponsesSystem::Judge>(*this);
 }
 
 void ResponsesSystem::SetCapacity(std::size_t activations)
 {
-    QueueCapacity = std::max<std::size_t>(activations, 1);
+    QueueCapacity = static_cast<std::uint32_t>(std::max<std::size_t>(activations, 1));
 }
 
 void ResponsesSystem::SetCommandBudget(std::size_t commands)
 {
-    Budget = std::max<std::size_t>(commands, 1);
+    Budget = static_cast<std::uint32_t>(std::max<std::size_t>(commands, 1));
+}
+
+PersistableRef ResponsesSystem::HeldBack(ResponseCooldownScope scope, EntityId instigator) const
+{
+    return scope == ResponseCooldownScope::Instigator ? PersistableRefOf(Entities, instigator) : PersistableRef{};
 }
 
 bool ResponsesSystem::Cooling(EntityId recipient, std::uint64_t keyHash, ResponseCooldownScope scope,
                               EntityId instigator, std::uint64_t tick) const
 {
-    if (Cooldowns.empty())
+    return !Memory->Cooling.empty() && Memory->IsCooling(recipient, keyHash, HeldBack(scope, instigator), tick);
+}
+
+void ResponsesSystem::Remember(EntityId entity)
+{
+    if (SetRemembers(entity, true))
+        Memory->Remembering.push_back(entity);
+}
+
+// Read first: a write counts as a change of its chunk.
+bool ResponsesSystem::SetRemembers(EntityId entity, bool remembers)
+{
+    const Responses* responses = ResponsesOf(entity);
+    if (responses == nullptr || (responses->Remembers != 0) == remembers)
         return false;
-    const CooldownKey key{ recipient, keyHash,
-                           scope == ResponseCooldownScope::Instigator ? instigator : EntityId{} };
-    const auto found = Cooldowns.find(key);
-    return found != Cooldowns.end() && found->second > tick;
+    static_cast<Responses*>(Entities.GetComponentRaw(entity, ResponsesComponent))->Remembers = remembers ? 1u : 0u;
+    return true;
+}
+
+void ResponsesSystem::ForgetWhatIsOver(std::uint64_t tick)
+{
+    std::erase_if(Memory->Cooling, [&](auto& entry) {
+        std::erase_if(entry.second, [&](const ResponseCooldown& cooldown) { return cooldown.Until <= tick; });
+        return entry.second.empty();
+    });
+    if (Memory->Remembering.empty())
+        return;
+    StillWaiting.clear();
+    std::ranges::transform(Memory->Waiting, std::back_inserter(StillWaiting), &WaitingResponse::Recipient);
+    std::ranges::transform(Memory->Asleep, std::back_inserter(StillWaiting), &WaitingResponse::Recipient);
+    std::ranges::transform(Memory->Loaded, std::back_inserter(StillWaiting), &LoadedResponse::Recipient);
+    std::ranges::sort(StillWaiting);
+    std::erase_if(Memory->Remembering, [&](EntityId entity) {
+        if (!Entities.IsAlive(entity))
+            return true;
+        const bool still = Memory->Cooling.contains(entity) || std::ranges::binary_search(StillWaiting, entity);
+        SetRemembers(entity, still);
+        return !still;
+    });
 }
 
 const CompiledVerbSequence* ResponsesSystem::ResolveSequence(ResponseDefinitions& definitions, VerbSequenceKey sequence)
@@ -116,6 +128,13 @@ const Responses* ResponsesSystem::ResponsesOf(EntityId entity) const
     if (!entity.IsValid() || ResponsesComponent == InvalidComponentId)
         return nullptr;
     return static_cast<const Responses*>(std::as_const(Entities).GetComponentRaw(entity, ResponsesComponent));
+}
+
+HeldList<EntitySlotLists> ResponsesSystem::SlotsHeldFor(EntityId recipient) const
+{
+    const EntitySlots* slots = std::as_const(Entities).TryGetIfRegistered<EntitySlots>(recipient);
+    return slots != nullptr ? HeldList<EntitySlotLists>(EntitySlotStoreOf(Entities).Lists(), slots->List)
+                            : HeldList<EntitySlotLists>();
 }
 
 const Responses* ResponsesSystem::AwakeResponsesOf(EntityId entity) const
@@ -144,6 +163,8 @@ void ResponsesSystem::CollectListeners(ResponseDefinitions& definitions, const P
         out.push_back(place.At.Source);
     if (place.Identity.IsValid())
         definitions.Listeners.CollectAt(place.At.Event, place.Identity, out);
+    if (definitions.Listeners.HearsInSlots(place.At.Event))
+        EntitySlotStoreOf(Entities).CollectHolders(place.At.Source, place.Identity, out);
     if (place.At.HeardAnywhere)
         definitions.Listeners.CollectAnywhere(place.At.Event, out);
     if (out.size() < 2)
@@ -152,7 +173,7 @@ void ResponsesSystem::CollectListeners(ResponseDefinitions& definitions, const P
     out.erase(std::ranges::unique(out).begin(), out.end());
 }
 
-bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place)
+bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place) const
 {
     switch (binding.From)
     {
@@ -160,34 +181,37 @@ bool ResponsesSystem::ListensAt(const ResponseBindingDesc& binding, EntityId rec
         return recipient == place.At.Source;
     case ResponseHearing::Entity:
         return place.Identity.IsValid() && binding.FromEntity == place.Identity;
+    case ResponseHearing::Slot:
+    {
+        const EntitySlot* slot = FindEntitySlot(EntitySlotsOf(Entities, recipient), binding.FromSlot);
+        return slot != nullptr && SlotHolds(*slot, place.At.Source, place.Identity);
+    }
     case ResponseHearing::Anywhere:
         return place.At.HeardAnywhere;
     }
     return false;
 }
 
-ResponseAvailability ResponsesSystem::Judge(AuthoredAnnouncement& announcement)
+void ResponsesSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
 {
-    ResponseAvailability answer{ .RuntimeStateKnown = IsSimulationAuthority(Entities) };
+    if (!IsSimulationAuthority(Entities))
+        answer.RuntimeStateKnown = false;
     ResponseDefinitions* definitions = Entities.TryGetResource<ResponseDefinitions>();
-    if (!announcement.At().Event.IsValid() || definitions == nullptr)
-        return answer;
+    if (definitions == nullptr)
+        return;
     definitions->Listeners.Refresh(definitions->Sets, Entities);
-    // Who listens anywhere hears of every entity, which says nothing about this one.
-    Place place = PlaceOf(announcement.At(), definitions->Listeners);
-    place.At.HeardAnywhere = false;
+    const Place place = PlaceOf(announcement.At(), definitions->Listeners);
     CollectListeners(*definitions, place, JudgeListening);
     for (const EntityId recipient : JudgeListening)
     {
         JudgeBindings(*definitions, recipient, place, announcement, answer);
-        if (answer.Readiness == ResponseReadiness::Available)
-            break;
+        if (answer.Readiness == AuthoredEventReadiness::Available)
+            return;
     }
-    return answer;
 }
 
 void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
-                                    AuthoredAnnouncement& announcement, ResponseAvailability& answer)
+                                    AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
 {
     const Responses* responses = AwakeResponsesOf(recipient);
     if (responses == nullptr)
@@ -199,13 +223,13 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
         const ResponseBindingDesc& binding = set.Bindings[i];
         if (set.Compiled[i].Event != place.At.Event || !ListensAt(binding, recipient, place))
             continue;
-        answer.Readiness = ResponseReadiness::Blocked;
+        answer.Readiness = AuthoredEventReadiness::Blocked;
         if (answer.RuntimeStateKnown && SwitchedOff(*responses, 1u << i))
             continue;
         const HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)
             return;
-        const EntityId instigator = InstigatorOf(set.Compiled[i], *occurrence);
+        const EntityId instigator = occurrence->Instigator(set.Compiled[i].InstigatorMember);
         if (answer.RuntimeStateKnown && Cooling(recipient, binding.KeyHash, binding.CooldownScope, instigator, now))
             continue;
         const CompiledVerbSequence* sequence = ResolveSequence(definitions, binding.Sequence);
@@ -217,11 +241,12 @@ void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId r
             .Queries = Host.Queries,
             .Tags = Entities.TryGetResource<GameplayTagRegistry>(),
             .Ports = JudgePorts,
+            .Slots = EntitySlotsOf(Entities, recipient),
             .Source = VerbInvocationSource{ .Producer = recipient, .Instigator = instigator, .Tick = now },
         };
         if (JudgeRunner.Holds(sequence != nullptr ? *sequence : kEmptySequence, run))
         {
-            answer.Readiness = ResponseReadiness::Available;
+            answer.Readiness = AuthoredEventReadiness::Available;
             return;
         }
     }
@@ -249,6 +274,7 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
     ResponseDefinitions& definitions = Entities.GetResource<ResponseDefinitions>();
     const std::uint64_t now = Host.Clock.GetTickIndex();
     const ResponseSetView set = definitions.Sets.Resolve(responses->Set, Entities);
+    const PersistentEntityId source = PersistableRefOf(Entities, place.At.Source).Target;
     for (std::size_t i = 0; i < set.Bindings.size(); ++i)
     {
         const ResponseBindingDesc& binding = set.Bindings[i];
@@ -262,14 +288,14 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
         HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)
             return;
-        const EntityId instigator = InstigatorOf(set.Compiled[i], *occurrence);
+        const EntityId instigator = occurrence->Instigator(set.Compiled[i].InstigatorMember);
         // Cooling is judged now, whenever the event happened.
         if (Cooling(recipient, binding.KeyHash, binding.CooldownScope, instigator, now))
         {
             ++Counts.Gated;
             continue;
         }
-        if (Queue.size() >= QueueCapacity)
+        if (IsQueueFull())
         {
             ++Counts.Refused;
             ++receipt.NoRoom;
@@ -281,52 +307,119 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
             }
             continue;
         }
-        Queue.push_back(Activation{
-            .Recipient = recipient,
-            .Instigator = instigator,
-            .Partition = Entities.GetEntityPartition(recipient),
-            .Set = responses->Set,
-            .Sequence = binding.Sequence,
-            .KeyHash = binding.KeyHash,
-            .Tick = announcement.HappenedAt().value_or(now),
-            .Occurrence = std::move(occurrence),
-            .Binding = static_cast<std::uint8_t>(i),
-            .Once = binding.Once,
-            .Scope = binding.CooldownScope,
-            .CooldownSeconds = binding.CooldownSeconds,
-        });
+        Memory->Waiting.push_back(Capture(recipient, *responses, set, i, std::move(occurrence), source,
+                                          static_cast<std::int64_t>(announcement.HappenedAt().value_or(now))));
+        Remember(recipient);
         ++receipt.Admitted;
         ++Counts.Admitted;
     }
 }
 
-bool ResponsesSystem::SpentThisPass(const Activation& activation) const
+WaitingResponse ResponsesSystem::Capture(EntityId recipient, const Responses& responses, const ResponseSetView& set,
+                                         std::size_t index, HeldOccurrence occurrence, PersistentEntityId source,
+                                         std::int64_t tick) const
+{
+    const ResponseBindingDesc& binding = set.Bindings[index];
+    const EntityId instigator = occurrence->Instigator(set.Compiled[index].InstigatorMember);
+    return { .Recipient = recipient,
+             .Instigator = instigator,
+             .Partition = Entities.GetEntityPartition(recipient),
+             .Set = responses.Set,
+             .Sequence = binding.Sequence,
+             .KeyHash = binding.KeyHash,
+             .Tick = tick,
+             .Occurrence = std::move(occurrence),
+             .Source = source,
+             .Slots = SlotsHeldFor(recipient),
+             .Binding = static_cast<std::uint8_t>(index),
+             .Once = binding.Once,
+             .Scope = binding.CooldownScope,
+             .CooldownSeconds = binding.CooldownSeconds };
+}
+
+bool ResponsesSystem::IsQueueFull() const
+{
+    return Memory->Waiting.size() >= QueueCapacity
+        && static_cast<std::size_t>(std::ranges::count(Memory->Waiting, false, &WaitingResponse::Woken)) >= QueueCapacity;
+}
+
+bool ResponsesSystem::SpentThisPass(const WaitingResponse& activation) const
 {
     return std::ranges::find(ConsumedThisPass, std::pair{ activation.Recipient, activation.KeyHash })
         != ConsumedThisPass.end();
 }
 
+StoragePartitionId ResponsesSystem::PartitionOf(const WaitingResponse& waiting) const
+{
+    return Entities.IsAlive(waiting.Recipient) ? Entities.GetEntityPartition(waiting.Recipient) : waiting.Partition;
+}
+
+bool ResponsesSystem::WentWithItsZone(const WaitingResponse& waiting) const
+{
+    return waiting.Unloading && !Entities.IsAlive(waiting.Recipient);
+}
+
+void ResponsesSystem::TakeLoaded(const FixedLogicContext& ctx, std::vector<WaitingResponse>& out)
+{
+    ResponseDefinitions& definitions = Entities.GetResource<ResponseDefinitions>();
+    std::ranges::stable_sort(Memory->Loaded, {}, &LoadedResponse::Turn);
+    std::erase_if(Memory->Loaded, [&](LoadedResponse& loaded) {
+        const Responses* responses = ResponsesOf(loaded.Recipient);
+        if (responses == nullptr)
+            return true;
+        if (!ctx.Partitions.Contains(Entities.GetEntityPartition(loaded.Recipient)))
+            return false;
+        const ResponseSetView set = definitions.Sets.Resolve(responses->Set, Entities);
+        const int binding = FindResponseBinding(set.Bindings, loaded.KeyHash);
+        if (binding < 0)
+            return true;
+        AuthoredOccurrence& occurrence = Memory->Recalled.Writable(loaded.Recalled.Occurrence);
+        occurrence.At.Source = FindEntity(Entities, loaded.Recalled.Source).Entity;
+        for (std::size_t i = 0; i < occurrence.Payload.Size(); ++i)
+            occurrence.Payload.Set(i, WithEntitiesHere(occurrence.Payload.At(i), Entities));
+        out.push_back(Capture(loaded.Recipient, *responses, set, static_cast<std::size_t>(binding),
+                              loaded.Recalled.Occurrence, loaded.Recalled.Source,
+                              static_cast<std::int64_t>(ctx.Time.TickIndex + loaded.RemainingTicks) - 1));
+        return true;
+    });
+}
+
+void ResponsesSystem::WakeWaiting(const FixedLogicContext& ctx)
+{
+    const auto isDue = [&](const WaitingResponse& waiting) {
+        return ctx.Partitions.Contains(PartitionOf(waiting)) || WentWithItsZone(waiting);
+    };
+    if (Memory->Loaded.empty() && std::ranges::none_of(Memory->Asleep, isDue))
+        return;
+    std::vector<WaitingResponse> woken;
+    if (!Memory->Loaded.empty())
+        TakeLoaded(ctx, woken);
+    for (WaitingResponse& waiting : Memory->Asleep)
+        if (isDue(waiting))
+            woken.push_back(std::move(waiting));
+    std::erase_if(Memory->Asleep, [](const WaitingResponse& waiting) { return !waiting.Occurrence; });
+    for (WaitingResponse& waiting : woken)
+        waiting.Woken = true;
+    Memory->Waiting.insert(Memory->Waiting.begin(), std::make_move_iterator(woken.begin()),
+                           std::make_move_iterator(woken.end()));
+}
+
 // A recipient that still exists answers from its live state; one that ended
-// runs what it captured, unless its zone is gone.
-ResponsesSystem::Standing ResponsesSystem::StandingOf(const FixedLogicContext& ctx, const Activation& activation) const
+// runs what it captured, unless it went with its zone.
+ResponsesSystem::Standing ResponsesSystem::StandingOf(const FixedLogicContext& ctx, const WaitingResponse& activation) const
 {
     const AuthoredEventAddress& at = activation.Occurrence->At;
     if (SpentThisPass(activation))
         return Standing::Gated;
-    if (Host.Events.Registry().Revision(at.Event) != at.Contract)
+    if (Host.Events.Registry().Revision(at.Event) != at.Contract || WentWithItsZone(activation))
         return Standing::Abandoned;
     if (Entities.IsAlive(activation.Recipient))
     {
         const Responses* responses = ResponsesOf(activation.Recipient);
-        if (!ctx.Partitions.Contains(Entities.GetEntityPartition(activation.Recipient)) || responses == nullptr
-            || responses->Set != activation.Set)
+        if (responses == nullptr || responses->Set != activation.Set)
             return Standing::Abandoned;
         if (SwitchedOff(*responses, 1u << activation.Binding))
             return Standing::Gated;
-    }
-    else if (!ctx.Partitions.Contains(activation.Partition))
-    {
-        return Standing::Abandoned;
     }
     return Cooling(activation.Recipient, activation.KeyHash, activation.Scope, activation.Instigator,
                    ctx.Time.TickIndex)
@@ -341,13 +434,18 @@ void ResponsesSystem::RunQueue(FixedLogicContext& ctx)
         return;
     ConsumedThisPass.clear();
     std::size_t spent = 0;
-    const std::size_t waiting = Queue.size();
+    const std::size_t waiting = Memory->Waiting.size();
     for (std::size_t index = 0; index < waiting && spent < Budget; ++index)
     {
-        if (Queue[index].Tick >= ctx.Time.TickIndex)
+        if (Memory->Waiting[index].Tick >= static_cast<std::int64_t>(ctx.Time.TickIndex))
             continue;
         // Taken out: a command may announce, which grows the queue it lives in.
-        const Activation activation = std::move(Queue[index]);
+        WaitingResponse activation = std::move(Memory->Waiting[index]);
+        if (!ctx.Partitions.Contains(PartitionOf(activation)) && !WentWithItsZone(activation))
+        {
+            Memory->Asleep.push_back(std::move(activation));
+            continue;
+        }
         switch (StandingOf(ctx, activation))
         {
         case Standing::Answers: spent += Run(ctx, *definitions, activation); break;
@@ -359,7 +457,7 @@ void ResponsesSystem::RunQueue(FixedLogicContext& ctx)
 }
 
 std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& definitions,
-                                 const Activation& activation)
+                                 const WaitingResponse& activation)
 {
     World& world = ctx.Entities;
     const CompiledVerbSequence* resolved = ResolveSequence(definitions, activation.Sequence);
@@ -372,6 +470,7 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
         .Queries = Host.Queries,
         .Tags = world.TryGetResource<GameplayTagRegistry>(),
         .Ports = RunPorts,
+        .Slots = activation.Slots.Read(),
         .Source = VerbInvocationSource{ .Producer = activation.Recipient,
                                         .Instigator = activation.Instigator,
                                         .Tick = ctx.Time.TickIndex,
@@ -383,7 +482,7 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
         ++Counts.Activations;
         Counts.Invoked += outcome.Commands.Done;
         Counts.Failed += outcome.Commands.Failed;
-        if (outcome.Commands.Failed > 0 && LogRefusals)
+        if (outcome.Commands.Failed > 0)
             ReportRefusal(world, definitions, activation, sequence, outcome.Commands);
         RecordRun(ctx, activation);
     }
@@ -394,14 +493,14 @@ std::size_t ResponsesSystem::Run(FixedLogicContext& ctx, ResponseDefinitions& de
     return std::max<std::size_t>(1, sequence.Table.Steps.size());
 }
 
-void ResponsesSystem::RecordRun(FixedLogicContext& ctx, const Activation& activation)
+void ResponsesSystem::RecordRun(FixedLogicContext& ctx, const WaitingResponse& activation)
 {
     if (const std::uint64_t cooldown = TicksToCover(activation.CooldownSeconds, ctx.Time.DeltaSeconds); cooldown > 0)
     {
-        const CooldownKey key{ activation.Recipient, activation.KeyHash,
-                               activation.Scope == ResponseCooldownScope::Instigator ? activation.Instigator
-                                                                                     : EntityId{} };
-        Cooldowns[key] = ctx.Time.TickIndex + cooldown;
+        Memory->Cool(activation.Recipient, { .KeyHash = activation.KeyHash,
+                                             .Instigator = HeldBack(activation.Scope, activation.Instigator),
+                                             .Until = ctx.Time.TickIndex + cooldown });
+        Remember(activation.Recipient);
     }
     if (!activation.Once)
         return;
@@ -417,7 +516,7 @@ void ResponsesSystem::RecordRun(FixedLogicContext& ctx, const Activation& activa
 // that ran takes the rest of its waiting occurrences with it.
 void ResponsesSystem::DropAnswered()
 {
-    std::erase_if(Queue, [&](const Activation& activation) {
+    std::erase_if(Memory->Waiting, [&](const WaitingResponse& activation) {
         if (!activation.Occurrence)
             return true;
         const bool spent = SpentThisPass(activation);
@@ -426,28 +525,21 @@ void ResponsesSystem::DropAnswered()
     });
 }
 
-void ResponsesSystem::ReportRefusal(World& world, ResponseDefinitions& definitions, const Activation& activation,
+void ResponsesSystem::ReportRefusal(World& world, ResponseDefinitions& definitions, const WaitingResponse& activation,
                                     const CompiledVerbSequence& sequence, const LogicFlowOutcome& outcome)
 {
-    if (RefusalLogStopped)
-        return;
-    std::uint64_t hash = 0xcbf29ce484222325ull;
-    hash = Mix(hash, (static_cast<std::uint64_t>(activation.Recipient.Index) << 32) | activation.Recipient.Generation);
-    hash = Mix(hash, activation.KeyHash);
-    hash = Mix(hash, outcome.FirstFailedStep);
-    hash = Mix(hash, (static_cast<std::uint64_t>(outcome.FirstFailure.Status) << 16) | outcome.FirstFailure.Detail);
-    const auto logged = LoggedRefusals.begin() + static_cast<std::ptrdiff_t>(LoggedRefusalCount);
-    if (std::find(LoggedRefusals.begin(), logged, hash) != logged)
-        return;
-    if (LoggedRefusalCount == LoggedRefusals.size())
+    switch (Refusals.Ask({ activation.Recipient.Index, activation.Recipient.Generation, activation.KeyHash,
+                           outcome.FirstFailedStep, static_cast<std::uint64_t>(outcome.FirstFailure.Status),
+                           outcome.FirstFailure.Detail }))
     {
-        RefusalLogStopped = true;
+    case RefusalLog::Verdict::Known: return;
+    case RefusalLog::Verdict::Full:
         Log.Warn("responses: {} distinct failed commands were logged; further ones are counted, not logged, until "
                  "a zone detaches",
-                 LoggedRefusals.size());
+                 RefusalLog::kKept);
         return;
+    case RefusalLog::Verdict::New: break;
     }
-    LoggedRefusals[LoggedRefusalCount++] = hash;
 
     const ResponseSetView set = definitions.Sets.Resolve(activation.Set, world);
     const std::string_view key =
@@ -467,63 +559,65 @@ void ResponsesSystem::FixedLogic(FixedLogicContext& ctx)
     if (!IsSimulationAuthority(world))
     {
         // A client runs nothing and remembers nothing it would have to unlearn.
-        Queue.clear();
-        Cooldowns.clear();
+        Memory->Clear();
         return;
     }
     if (ResponsesComponent == InvalidComponentId)
         return;
 
+    Memory->Tick = static_cast<std::int64_t>(ctx.Time.TickIndex);
+    EntitySlotStoreOf(world).Lists().DropUnreferenced();
     // Compile stamps are read once here; every resolve this pass compares against them.
     if (ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>())
     {
         definitions->Sequences.Revalidate(world);
         definitions->Sets.Revalidate(world);
     }
-    if (!Queue.empty())
+    WakeWaiting(ctx);
+    if (!Memory->Waiting.empty())
         RunQueue(ctx);
-    if (!Cooldowns.empty())
-        std::erase_if(Cooldowns, [&](const auto& entry) { return entry.second <= ctx.Time.TickIndex; });
+    ForgetWhatIsOver(ctx.Time.TickIndex);
 }
 
 void ResponsesSystem::ZoneResidency(ZoneResidencyContext& ctx)
 {
-    World& world = ctx.Entities;
-    if (std::ranges::any_of(ctx.Changes, [](const ZoneResidencyChange& change) {
-            return change.Kind == ZoneResidencyChangeKind::Detaching;
-        }))
-    {
-        LoggedRefusalCount = 0;
-        RefusalLogStopped = false;
-    }
+    Dormant.Apply(ctx.Changes);
     for (const ZoneResidencyChange& change : ctx.Changes)
     {
-        const bool detaching = change.Kind == ZoneResidencyChangeKind::Detaching;
-        if (detaching || change.Current.Logic)
-            (void)Dormant.Remove(change.Partition);
-        else
-            (void)Dormant.Add(change.Partition);
-        if (!detaching && !(change.Previous.Logic && !change.Current.Logic))
+        if (change.Kind != ZoneResidencyChangeKind::Detaching)
             continue;
-        std::erase_if(Queue, [&](const Activation& activation) { return activation.Partition == change.Partition; });
-        std::erase_if(Cooldowns, [&](const auto& entry) {
-            const EntityId recipient = entry.first.Recipient;
-            return world.IsAlive(recipient) && world.GetEntityPartition(recipient) == change.Partition;
-        });
+        Refusals.Clear();
+        // Kept until the zone has been captured, with what waits in it.
+        for (std::vector<WaitingResponse>* list : { &Memory->Waiting, &Memory->Asleep })
+            for (WaitingResponse& waiting : *list)
+                waiting.Unloading = waiting.Unloading || PartitionOf(waiting) == change.Partition;
     }
 }
 
 void ResponsesSystem::Order(SystemOrder& order)
 {
-    order.BeforeIfPresent<ActorTimeSystem, PerceptionSystem, AbilitySystem, AnimSelectSystem, NavAgentSystem, SeatSystem,
-                          LocomotionSystem, ProjectileSystem, EffectReactionSystem>();
+    OrderBeforeCommandsAreApplied(order);
 }
 
 void ResponsesSystem::Shutdown()
 {
     Receiving.Reset();
-    Queue.clear();
-    Cooldowns.clear();
+    if (ResponseMemory* memory = std::exchange(Memory, nullptr))
+        memory->Clear();
+}
+
+void ResponsesSystem::RegisterCVars(ConsoleRegistry& console)
+{
+    RegisterLiveLimit(console, "logic.responses.queue_capacity", QueueCapacity, 65536.0,
+                      "How many admitted responses may wait to run. Overflow refuses the occurrence "
+                      "rather than dropping one already admitted.",
+                      1.0);
+    RegisterLiveLimit(console, "logic.responses.command_budget", Budget, 65536.0,
+                      "How many response commands run in one tick. Responses past it wait for the next tick, in order.",
+                      1.0);
+    Refusals.RegisterSwitch(console, "logic.responses.log_refusals",
+                            "Log a response command the verb did not accept, with its reason: once per entity, binding, "
+                            "command and answer, for the first 256, until a zone detaches. On in development builds.");
 }
 
 ResponsesSystem& RegisterResponsesSystem(EngineSchedule& schedule, World& world,
@@ -534,48 +628,6 @@ ResponsesSystem& RegisterResponsesSystem(EngineSchedule& schedule, World& world,
     ResponsesSystem& system =
         schedule.Register<ResponsesSystem>(world, services, logging.GetLogger<ResponsesSystem>());
 
-    (void)console.RegisterCVar({
-        .Name = "logic.responses.queue_capacity",
-        .Owner = "engine",
-        .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(system.Capacity()),
-        .CurrentValue = static_cast<std::int64_t>(system.Capacity()),
-        .Flags = CVarFlags::None,
-        .Help = "How many admitted responses may wait to run. Overflow refuses the occurrence "
-                "rather than dropping one already admitted.",
-        .Source = { "engine" },
-        .Min = 1.0,
-        .Max = 65536.0,
-        .OnChange = [&system](const CVarChangeContext& ctx) {
-            system.SetCapacity(static_cast<std::size_t>(std::get<std::int64_t>(ctx.NewValue)));
-        },
-    });
-    (void)console.RegisterCVar({
-        .Name = "logic.responses.command_budget",
-        .Owner = "engine",
-        .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(system.CommandBudget()),
-        .CurrentValue = static_cast<std::int64_t>(system.CommandBudget()),
-        .Flags = CVarFlags::None,
-        .Help = "How many response commands run in one tick. Responses past it wait for the next tick, in order.",
-        .Source = { "engine" },
-        .Min = 1.0,
-        .Max = 65536.0,
-        .OnChange = [&system](const CVarChangeContext& ctx) {
-            system.SetCommandBudget(static_cast<std::size_t>(std::get<std::int64_t>(ctx.NewValue)));
-        },
-    });
-    (void)console.RegisterCVar({
-        .Name = "logic.responses.log_refusals",
-        .Owner = "engine",
-        .Type = CVarType::Bool,
-        .DefaultValue = kLogRefusalsByDefault,
-        .CurrentValue = kLogRefusalsByDefault,
-        .Flags = CVarFlags::None,
-        .Help = "Log a response command the verb did not accept, with its reason: once per entity, binding, command "
-                "and answer, for the first 256, until a zone detaches. On in development builds.",
-        .Source = { "engine" },
-        .OnChange = [&system](const CVarChangeContext& ctx) { system.SetLogRefusals(std::get<bool>(ctx.NewValue)); },
-    });
+    system.RegisterCVars(console);
     return system;
 }

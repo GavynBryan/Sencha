@@ -7,17 +7,13 @@ InputActionSourceId NetSourceForPeer(World& world, PeerId peer)
     if (!peer.IsValid())
         return kLocalInputActionSource;
 
-    NetPeerSources& mapping = world.HasResource<NetPeerSources>()
-        ? world.GetResource<NetPeerSources>()
-        : world.AddResource<NetPeerSources>();
+    NetPeerSources& mapping = world.EnsureResource<NetPeerSources>();
 
     const auto it = mapping.Sources.find(peer.Value);
     if (it != mapping.Sources.end())
         return it->second;
 
-    InputActionSourceIds& ids = world.HasResource<InputActionSourceIds>()
-        ? world.GetResource<InputActionSourceIds>()
-        : world.AddResource<InputActionSourceIds>();
+    InputActionSourceIds& ids = world.EnsureResource<InputActionSourceIds>();
 
     const InputActionSourceId allocated = ids.Allocate();
     mapping.Sources.emplace(peer.Value, allocated);

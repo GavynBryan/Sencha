@@ -4500,6 +4500,41 @@ table's hash, though, so a build refuses an older peer.
 
 ## v256
 
+**Logic graphs run.** The components `LogicGraph` and `EntitySlots`, run by `LogicGraphSystem` on the authority, with
+`graph.waiting` and `graph.history` on the console. A response's `from` and its conditions may name an entity slot.
+
+**Whoever answers an event says whether it would.** `AuthoredEventDispatcher::Availability(source, event)` asks every receiver
+and returns an `AuthoredEventAvailability`, in place of `ResponsesSystem::Availability` and `ResponseAvailability`.
+`Receive` takes the call that judges beside the one that takes, and `Compose` is no longer public. `FindUseCandidate`,
+`InteractUseOperations` and `BindInteraction` take the dispatcher and no `ResponsesSystem`.
+
+**A holder's leases are a range of keys.** `LeaseKeys` gives the owners one holder may hold under, and
+`VerbDispatcher::LeasesUnder` and `ReleaseLeases` answer for the range. An ability no longer keeps its own list:
+`AbilityHeldLease`, `kAbilityRecordLeaseCapacity` and `AbilityRecord`'s `Leases` and `LeaseCount` are gone, and
+`AbilityLeaseOwner` is `AbilityLeaseKeys`.
+
+**An editor lends a module's components to what the engine loads.** `Engine::SceneSerializers()` can be written to, and
+`LentComponentSerializers` (`world/serialization/`) takes a module's serializers back, for `Engine` as for the editors.
+
+`OrderBeforeCommandsAreApplied` and `OrderAfterCommandsAreRun` are the declared places of a system that runs commands.
+`BoundedRing::Push` takes its value, and `ListPool.h` gains `HeldList`. A save
+gains the `sencha.entity_slots` component of an entity that has it. No wire or cooked format changes.
+
+## v257
+
+**What a graph and a response were doing is saved.** A `LogicGraph` saves where it stands (`LogicGraphSnapshot`,
+`LogicGraphProgress`), and `Responses` what waits and what is cooling (`ResponseMemory`), so both go on after a load, after
+their zone unloads and comes home, and after an edit in the editor. `ResponsesSystem` keeps its queue and its cooldowns in
+that memory, and is no longer copyable.
+
+`IComponentSerializer::SavedFormFromRowAlone` is given the row, so that a component can answer for one entity and not for
+its type. `SnapshotOf` takes the `VerbDispatcher` and `LogicGraphProgress` keeps a pointer to it, so that a save asks each hold how it
+stands. `World::EnsureResource<T>` finds a resource or adds it. `JsonWholeNumber<T>` reads a whole number that fits, or
+none. Older saves load, and what they do not say starts afresh; an older build ignores the new keys. No wire or
+cooked format changes.
+
+## v258
+
 **What is solid of a fluid's surface is drawn.** A prefab that `fluid.solidify` takes may carry a `StaticMesh`, whose mesh
 `FluidSolidMeshSystem` replaces with the slab the tile collides as, and waves turn back at it. `FluidRippleSurface` gains
 `IsSolid`. `StaticMeshCache::Create` and `UploadMeshGeometryToGpu` take where the mesh's buffers live, device memory unless

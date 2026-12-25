@@ -10,8 +10,7 @@
 
 void NoteGameplayTagOverflow(World& world, EntityId holder, GameplayTagId tag)
 {
-    GameplayTagOverflow& overflow = world.HasResource<GameplayTagOverflow>() ? world.GetResource<GameplayTagOverflow>()
-                                                                             : world.AddResource<GameplayTagOverflow>();
+    GameplayTagOverflow& overflow = world.EnsureResource<GameplayTagOverflow>();
     if (overflow.Refused == overflow.Reported && !overflow.Overflowing)
     {
         overflow.FirstHolder = holder;

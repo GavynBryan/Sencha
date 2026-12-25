@@ -1,6 +1,7 @@
 #include "LogicStepKindList.h"
 
 #include <logic/steps/HeardEvent.h>
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 
@@ -21,9 +22,9 @@ std::optional<DataFieldSchema> WaitForStepResult(const LogicStepDesc& desc, cons
 bool CompileWaitForStep(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
                         CompiledLogicStep& out)
 {
-    CompiledHeardEvent compiled;
+    CompiledLogicWait compiled;
     return CompileHeardEvent(LogicBodyOf<HeardEventDesc>(desc), where, out.Result, compilation.Values,
-                             compilation.Environment().Events, compiled)
+                             compilation.Environment().Events, compiled.Heard)
         && SetLogicBody(out, std::move(compiled));
 }
 } // namespace

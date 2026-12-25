@@ -96,8 +96,7 @@ void SensorEventSystem::ZoneResidency(ZoneResidencyContext& ctx)
     World& world = ctx.Entities;
     for (const ZoneResidencyChange& change : ctx.Changes)
     {
-        const bool stopped = change.Previous.Logic && !change.Current.Logic;
-        if (change.Kind != ZoneResidencyChangeKind::Detaching && !stopped)
+        if (!change.EndsLogic())
             continue;
         std::erase_if(world.GetResource<SensorInteractions>().Requests,
                       [&](const SensorInteractions::Request& request) {
@@ -110,7 +109,6 @@ void SensorEventSystem::ZoneResidency(ZoneResidencyContext& ctx)
 SensorEventSystem& RegisterSensorEventSystem(EngineSchedule& schedule, World& world, AuthoredEventDispatcher& events,
                                              LoggingProvider& logging)
 {
-    if (world.TryGetResource<SensorInteractions>() == nullptr)
-        world.AddResource<SensorInteractions>();
+    world.EnsureResource<SensorInteractions>();
     return schedule.Register<SensorEventSystem>(events, logging.GetLogger<SensorEventSystem>());
 }

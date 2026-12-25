@@ -2,20 +2,21 @@
 
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredValue.h>
+#include <authored/RefusalLog.h>
 #include <authored/VerbDispatcher.h>
 #include <ecs/ComponentId.h>
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
-#include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <logic/DormantZones.h>
+#include <logic/ResponseMemory.h>
 #include <logic/ResponseSet.h>
 #include <logic/VerbSequenceRunner.h>
 #include <time/SimClock.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <unordered_map>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -30,19 +31,6 @@ class SystemOrder;
 struct FixedLogicContext;
 struct Responses;
 struct ZoneResidencyContext;
-
-enum class ResponseReadiness : std::uint8_t
-{
-    Unanswered,
-    Blocked,
-    Available,
-};
-
-struct ResponseAvailability
-{
-    ResponseReadiness Readiness = ResponseReadiness::Unanswered;
-    bool RuntimeStateKnown = false;
-};
 
 // Runs entities' authored responses: an announcement is captured by the bindings
 // that answer it and run at the first pass of a later tick, on the authority only.
@@ -61,16 +49,10 @@ public:
     };
 
     ResponsesSystem(World& world, const Services& services, Logger& log);
+    ~ResponsesSystem() { Shutdown(); }
+    ResponsesSystem(const ResponsesSystem&) = delete;
+    ResponsesSystem& operator=(const ResponsesSystem&) = delete;
 
-    // Docs: gameplay/responses.md, "Availability".
-    template<HasAuthoredEvent E>
-    [[nodiscard]] ResponseAvailability Availability(EntityId subject, const E& occurrence)
-    {
-        AuthoredAnnouncement announcement = Host.Events.Compose(subject, occurrence);
-        return Judge(announcement);
-    }
-
-    // Ahead of every system that applies what a command asks for.
     static void Order(SystemOrder& order);
 
     void FixedLogic(FixedLogicContext& ctx);
@@ -80,14 +62,11 @@ public:
     void SetCapacity(std::size_t activations);
     void SetCommandBudget(std::size_t commands);
     // Whether a failed command is logged, once per entity, binding, command and answer.
-    void SetLogRefusals(bool log) { LogRefusals = log; }
-    [[nodiscard]] bool LogsRefusals() const { return LogRefusals; }
-    // How many distinct failures are logged before the rest are only counted.
-    static constexpr std::size_t kLoggedRefusals = 256;
+    void SetLogRefusals(bool log) { Refusals.SetOn(log); }
+    void RegisterCVars(ConsoleRegistry& console);
     [[nodiscard]] std::size_t Capacity() const { return QueueCapacity; }
     [[nodiscard]] std::size_t CommandBudget() const { return Budget; }
-    [[nodiscard]] std::size_t Pending() const { return Queue.size(); }
-    [[nodiscard]] std::size_t TrackedCooldowns() const { return Cooldowns.size(); }
+    [[nodiscard]] std::size_t Pending() const { return Memory->Waiting.size(); }
 
     struct Counters
     {
@@ -104,48 +83,12 @@ public:
         // Refused admission because the queue was full.
         std::uint64_t Refused = 0;
         // Dropped before running: the binding or its schema changed, or the
-        // recipient's zone went dormant or unloaded.
+        // recipient went with its zone.
         std::uint64_t Abandoned = 0;
     };
     [[nodiscard]] const Counters& Stats() const { return Counts; }
 
 private:
-    // An admitted response, with everything it needs captured: a recipient that
-    // ends before the pass still runs it, and nothing here points into ECS storage.
-    // One that was answered holds no occurrence.
-    struct Activation
-    {
-        EntityId Recipient;
-        EntityId Instigator;
-        StoragePartitionId Partition;
-        ResponseSetKey Set{};
-        VerbSequenceKey Sequence{};
-        std::uint64_t KeyHash = 0;
-        std::uint64_t Tick = 0;
-        HeldOccurrence Occurrence;
-        std::uint8_t Binding = 0;
-        bool Once = false;
-        ResponseCooldownScope Scope = ResponseCooldownScope::Binding;
-        float CooldownSeconds = 0.0f;
-    };
-
-    struct CooldownKey
-    {
-        EntityId Recipient;
-        std::uint64_t KeyHash = 0;
-        EntityId Instigator;
-        friend bool operator==(const CooldownKey&, const CooldownKey&) = default;
-    };
-
-    struct CooldownHash
-    {
-        std::size_t operator()(const CooldownKey& key) const
-        {
-            const EntityIdHash hash;
-            return (hash(key.Recipient) * 31u ^ static_cast<std::size_t>(key.KeyHash)) * 31u ^ hash(key.Instigator);
-        }
-    };
-
     enum class Standing : std::uint8_t
     {
         Answers,
@@ -165,26 +108,45 @@ private:
                AuthoredEventReceipt& receipt);
     [[nodiscard]] Place PlaceOf(const AuthoredEventAddress& at, const ResponseListeners& listeners) const;
     void CollectListeners(ResponseDefinitions& definitions, const Place& place, std::vector<EntityId>& out);
-    [[nodiscard]] static bool ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place);
+    [[nodiscard]] bool ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place) const;
     [[nodiscard]] const Responses* ResponsesOf(EntityId entity) const;
+    [[nodiscard]] HeldList<EntitySlotLists> SlotsHeldFor(EntityId recipient) const;
     // Null too while its zone runs no logic.
     [[nodiscard]] const Responses* AwakeResponsesOf(EntityId entity) const;
 
-    ResponseAvailability Judge(AuthoredAnnouncement& announcement);
+    void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
     void JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
-                       AuthoredAnnouncement& announcement, ResponseAvailability& answer);
+                       AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
 
     const CompiledVerbSequence* ResolveSequence(ResponseDefinitions& definitions, VerbSequenceKey sequence);
+    // Whom a cooldown of `scope` holds back.
+    [[nodiscard]] PersistableRef HeldBack(ResponseCooldownScope scope, EntityId instigator) const;
     [[nodiscard]] bool Cooling(EntityId recipient, std::uint64_t keyHash, ResponseCooldownScope scope,
                                EntityId instigator, std::uint64_t tick) const;
+    // Of binding `index` of `responses`, whichever tick it happened in.
+    [[nodiscard]] WaitingResponse Capture(EntityId recipient, const Responses& responses, const ResponseSetView& set,
+                                          std::size_t index, HeldOccurrence occurrence, PersistentEntityId source,
+                                          std::int64_t tick) const;
+    void Remember(EntityId entity);
+    // Answers whether it was otherwise.
+    bool SetRemembers(EntityId entity, bool remembers);
+    void ForgetWhatIsOver(std::uint64_t tick);
+    // Puts what waited for a zone that now runs, or was loaded with it, ahead of the rest.
+    void WakeWaiting(const FixedLogicContext& ctx);
+    void TakeLoaded(const FixedLogicContext& ctx, std::vector<WaitingResponse>& out);
+    // The recipient's, or the one it was in when it ended.
+    [[nodiscard]] StoragePartitionId PartitionOf(const WaitingResponse& waiting) const;
+    [[nodiscard]] bool WentWithItsZone(const WaitingResponse& waiting) const;
     void RunQueue(FixedLogicContext& ctx);
-    [[nodiscard]] Standing StandingOf(const FixedLogicContext& ctx, const Activation& activation) const;
+    [[nodiscard]] Standing StandingOf(const FixedLogicContext& ctx, const WaitingResponse& activation) const;
     // The commands it was asked to run, at least one.
-    std::size_t Run(FixedLogicContext& ctx, ResponseDefinitions& definitions, const Activation& activation);
-    void RecordRun(FixedLogicContext& ctx, const Activation& activation);
-    [[nodiscard]] bool SpentThisPass(const Activation& activation) const;
+    std::size_t Run(FixedLogicContext& ctx, ResponseDefinitions& definitions, const WaitingResponse& activation);
+    void RecordRun(FixedLogicContext& ctx, const WaitingResponse& activation);
+    // Of those that have not waited for their zone.
+    [[nodiscard]] bool IsQueueFull() const;
+    [[nodiscard]] bool SpentThisPass(const WaitingResponse& activation) const;
     void DropAnswered();
-    void ReportRefusal(World& world, ResponseDefinitions& definitions, const Activation& activation,
+    void ReportRefusal(World& world, ResponseDefinitions& definitions, const WaitingResponse& activation,
                        const CompiledVerbSequence& sequence, const LogicFlowOutcome& outcome);
 
     World& Entities;
@@ -194,21 +156,18 @@ private:
     ComponentId ResponsesComponent = InvalidComponentId;
     AuthoredEventReceiverToken Receiving;
 
-    std::vector<Activation> Queue;
+    // The World's. None once this has shut down.
+    ResponseMemory* Memory = nullptr;
+    std::vector<EntityId> StillWaiting;
     std::vector<std::pair<EntityId, std::uint64_t>> ConsumedThisPass;
     std::vector<AuthoredValue> RunPorts;
     std::vector<EntityId> Listening;
-    // Zones that run no logic; nothing in them listens.
-    StoragePartitionSet Dormant;
-    std::unordered_map<CooldownKey, std::uint64_t, CooldownHash> Cooldowns;
-    std::size_t QueueCapacity = 256;
-    std::size_t Budget = 1024;
+    DormantZones Dormant;
+    std::uint32_t QueueCapacity = 256;
+    std::uint32_t Budget = 1024;
     std::uint64_t ReportedCompiles = 0;
     bool QueueFullReported = false;
-    bool LogRefusals = false;
-    std::array<std::uint64_t, kLoggedRefusals> LoggedRefusals{};
-    std::size_t LoggedRefusalCount = 0;
-    bool RefusalLogStopped = false;
+    RefusalLog Refusals;
     Counters Counts;
     VerbSequenceRunner JudgeRunner;
     std::vector<AuthoredValue> JudgePorts;

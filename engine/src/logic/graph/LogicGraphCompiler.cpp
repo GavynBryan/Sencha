@@ -1,6 +1,10 @@
 #include <logic/graph/LogicGraphCompiler.h>
 
+#include "HeardInGraph.h"
+
 #include <assets/data/DataAssetCache.h>
+#include <logic/steps/KeptLogicSteps.h>
+#include <logic/steps/LogicStepKind.h>
 
 #include <algorithm>
 #include <format>
@@ -15,6 +19,7 @@ struct GraphToUnfold
     std::span<const std::uint16_t> Slots;
     std::string Path;
     std::uint16_t Number = 0;
+    std::uint16_t Frame = 0;
 };
 
 std::vector<AuthoredName> NamesOfSlots(const GraphToUnfold& unfold)
@@ -29,6 +34,29 @@ std::vector<AuthoredName> NamesOfSlots(const GraphToUnfold& unfold)
                           .Field = LogicSlotField(unfold.Graph.Slots[i]),
                           .Input = unfold.Slots[i] });
     return names;
+}
+
+// What is announced at the graph's own entity, or at one in its slots, reaches it by that entity.
+bool IsElsewhere(const CompiledHeardEvent& heard, std::span<const CompiledLogicSlot> slots)
+{
+    if (heard.Anywhere || heard.At.Source != AuthoredValueSource::Input || heard.At.Member >= 0)
+        return true;
+    return heard.At.Input != kLogicSelfInput
+        && std::ranges::find(slots, heard.At.Input, &CompiledLogicSlot::Input) == slots.end();
+}
+
+std::vector<LogicGraphHears> EverythingHeard(const CompiledLogicGraph& graph)
+{
+    std::vector<LogicGraphHears> hears;
+    ForEachEventHeardInGraph(graph, [&](const CompiledHeardEvent& heard, std::uint16_t) {
+        hears.push_back({ .Event = heard.Event.Slot, .Elsewhere = IsElsewhere(heard, graph.Parts.front().Slots) });
+    });
+    // Elsewhere first, which is the one kept: it takes in the other.
+    std::ranges::sort(hears, [](const LogicGraphHears& left, const LogicGraphHears& right) {
+        return left.Event != right.Event ? left.Event < right.Event : left.Elsewhere > right.Elsewhere;
+    });
+    hears.erase(std::ranges::unique(hears, {}, &LogicGraphHears::Event).begin(), hears.end());
+    return hears;
 }
 
 class GraphUnfolder
@@ -47,13 +75,20 @@ public:
         const std::size_t before = Errors.size();
         std::vector<std::uint16_t> slots;
         for (std::size_t i = 0; i < graph.Slots.size(); ++i)
-            slots.push_back(Steps.AddInput());
-        out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Path = {}, .Number = 0 }));
+            slots.push_back(Steps.AddInput(0));
+        out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Path = {}, .Number = 0, .Frame = 0 }));
         for (std::size_t i = 0; i < Steps.GraphsUsed().size() && Errors.size() == before; ++i)
             UnfoldUse(i, out);
         if (Steps.CheckRoom() && Errors.size() == before)
             MeasureAll(graph, out);
+        for (CompiledLogicGraphPart& part : out.Parts)
+        {
+            part.FirstRun = out.Runs;
+            out.Runs = static_cast<std::uint16_t>(out.Runs + Steps.InstancesOf(part.Frame));
+        }
         out.Table = Steps.Take();
+        out.Data = std::move(Data);
+        out.Hears = EverythingHeard(out);
         return Errors.size() == before;
     }
 
@@ -71,7 +106,7 @@ private:
             return;
         CompiledLogicGraphPart& part = out.Parts.emplace_back(
             Part({ .Graph = *use.Graph, .Slots = use.Slots, .Path = use.Path,
-                   .Number = static_cast<std::uint16_t>(index + 1) }));
+                   .Number = static_cast<std::uint16_t>(index + 1), .Frame = use.Frame }));
         part.RunBy = use.RunBy;
         part.Within = use.Within;
     }
@@ -92,11 +127,16 @@ private:
 
     CompiledLogicGraphPart Part(const GraphToUnfold& unfold)
     {
+        for (const AssetRef& named : unfold.Graph.Dependencies)
+            if (named.Type == AssetType::Data)
+                Data.push_back(named.Path);
         CompiledLogicGraphPart part;
         part.Start = static_cast<std::uint16_t>(unfold.Graph.Start);
+        part.Frame = unfold.Frame;
         std::vector<AuthoredName> names = NamesOfSlots(unfold);
         for (std::size_t i = 1; i < names.size(); ++i)
-            part.Slots.push_back({ .Key = names[i].Name, .Field = names[i].Field, .Input = names[i].Input });
+            part.Slots.push_back({ .Key = names[i].Name, .Field = names[i].Field, .Input = names[i].Input,
+                                   .Optional = unfold.Graph.Slots[i - 1].Optional });
         CheckSlotComponents(unfold, names);
         AddVariables(unfold, names, part);
         std::vector<std::string> states;
@@ -123,7 +163,8 @@ private:
             CompiledLogicVariable& compiled = part.Variables.emplace_back();
             compiled.Key = variable.Key;
             compiled.Field = variable.Field;
-            compiled.Input = Steps.AddInput();
+            compiled.Input = Steps.AddInput(
+                unfold.Frame, { .Key = std::format("{}variables:{}", unfold.Path, variable.Key), .Field = variable.Field });
             if (variable.Starts)
                 Steps.ValuesOver(slots).Value(*variable.Starts, variable.Field,
                                               std::format("{}variable '{}'", unfold.Path, variable.Key),
@@ -139,15 +180,15 @@ private:
         CompiledLogicState compiled;
         compiled.Key = unfold.Path + state.Key;
         compiled.FirstStep = Steps.Append({ .Steps = state.Steps, .Names = names, .States = states,
-                                            .Path = compiled.Key + "/", .Graph = unfold.Number });
+                                            .Path = compiled.Key + "/", .Graph = unfold.Number, .Frame = unfold.Frame });
         compiled.FirstHold = static_cast<std::uint16_t>(compiled.FirstStep + state.FlowSteps());
         compiled.EndStep = static_cast<std::uint16_t>(compiled.FirstStep + state.Steps.size());
         for (const LogicStateExitDesc& exit : state.Exits)
-            compiled.Exits.push_back(Exit(compiled.Key, exit, names, states));
+            compiled.Exits.push_back(Exit(unfold, compiled.Key, exit, names, states));
         return compiled;
     }
 
-    CompiledLogicExit Exit(const std::string& state, const LogicStateExitDesc& exit,
+    CompiledLogicExit Exit(const GraphToUnfold& unfold, const std::string& state, const LogicStateExitDesc& exit,
                            std::span<const AuthoredName> names, std::span<const std::string> states)
     {
         CompiledLogicExit compiled{ .Key = exit.Key, .Heard = {}, .To = kNoLogicState };
@@ -160,7 +201,7 @@ private:
             compiled.Heard.When = Steps.ValuesOver(known).EachCondition(exit.Heard.When, where + " condition");
             return compiled;
         }
-        const std::uint16_t payload = Steps.AddInput();
+        const std::uint16_t payload = Steps.AddInput(unfold.Frame);
         if (const std::optional<DataFieldSchema> field = HeardEventPayload(exit.Heard, Env.Events);
             field && !exit.As.empty())
             known.push_back({ .Kind = AuthoredNameKind::Result, .Name = exit.As, .Field = *field, .Input = payload });
@@ -191,6 +232,7 @@ private:
     const LogicStepEnvironment& Env;
     std::vector<std::string>& Errors;
     LogicStepCompiler Steps;
+    std::vector<std::string> Data;
 };
 } // namespace
 
@@ -221,6 +263,7 @@ bool CompileLogicGraph(std::string_view path, std::span<const AuthoredParameterV
     const std::shared_ptr<const LogicGraphDesc> graph =
         FindLogicGraph(environment.Values.Bindings.DataAssets, path, given, problems);
     const bool ok = graph != nullptr && GraphUnfolder(path, environment, problems).Unfold(*graph, out);
+    out.Data.emplace_back(path);
     errors.insert(errors.end(), problems.begin(), problems.end());
     return ok;
 }

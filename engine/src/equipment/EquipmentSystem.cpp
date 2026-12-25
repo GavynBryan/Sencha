@@ -72,8 +72,7 @@ namespace
 
     EquipmentPassState& StateOf(World& world)
     {
-        return world.HasResource<EquipmentPassState>() ? world.GetResource<EquipmentPassState>()
-                                                        : world.AddResource<EquipmentPassState>(world);
+        return world.EnsureResource<EquipmentPassState>(world);
     }
 
     bool IsSourceOf(const World& world, std::span<const EquipmentRecord> records, EntityId entry)

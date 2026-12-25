@@ -8,6 +8,7 @@
 #include <world/registry/Registry.h>
 #include <world/registry/SceneRegistryInitialization.h>
 #include <world/serialization/IComponentSerializer.h>
+#include <world/serialization/LentComponentSerializers.h>
 #include <world/serialization/SceneSerializer.h>
 
 #include <algorithm>
@@ -247,8 +248,13 @@ TEST(ComponentRegistrar, ADeclaredSerializerIsRecordedForTheHostToRetract)
     ASSERT_EQ(registrar.AddedSerializers().size(), 1u);
     EXPECT_EQ(registrar.AddedSerializers()[0], ResolveComponentTypeId<SavedComponent>());
 
-    for (ComponentTypeId type : registrar.AddedSerializers())
-        EXPECT_TRUE(serializers.Remove(type));
+    LentComponentSerializers held;
+    {
+        LentComponentSerializers lent(serializers, registrar.AddedSerializers());
+        held = std::move(lent);
+    }
+    EXPECT_EQ(serializers.Entries().size(), 1u);
+    held.TakeBack();
     EXPECT_EQ(serializers.Entries().size(), 0u);
 }
 

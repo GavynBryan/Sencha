@@ -24,7 +24,6 @@ std::string_view PresentationWriters::NameOf(PresentationWriterId writer) const
 
 PresentationWriterId RegisterPresentationWriter(World& world, std::string_view debugName)
 {
-    if (!world.HasResource<PresentationWriters>())
-        world.AddResource<PresentationWriters>();
+    world.EnsureResource<PresentationWriters>();
     return world.GetResource<PresentationWriters>().Register(debugName);
 }

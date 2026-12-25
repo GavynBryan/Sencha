@@ -2,6 +2,7 @@
 
 #include "authoring/AffordanceStrokes.h"
 #include "commands/CommandStack.h"
+#include "data/FirstFreeKey.h"
 #include "data/JsonObjectEdit.h"
 #include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
@@ -18,6 +19,7 @@
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
 #include <ecs/World.h>
+#include <logic/EntitySlots.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <logic/SensorEvents.h>
@@ -37,7 +39,8 @@ constexpr std::string_view kBindingPrefix = "b.";
 constexpr std::string_view kSequencePrefix = "s.";
 constexpr std::array<std::string_view, 2> kScopes = { "Binding", "Instigator" };
 // In the order of ResponseHearing.
-constexpr std::array<std::string_view, 3> kPlaces = { "This entity", "Another entity", "Any entity" };
+constexpr std::array<std::string_view, 4> kPlaces = { "This entity", "Another entity", "An entity in a slot",
+                                                      "Any entity" };
 
 template <typename T>
 bool Carries(const World& world, EntityId entity)
@@ -86,19 +89,20 @@ ResponseHearing HearingOf(const JsonValue& binding)
 {
     const JsonValue* from = FindMember(binding, "from");
     if (from != nullptr && from->IsObject())
-        return ResponseHearing::Entity;
+        return from->Find("slot") != nullptr ? ResponseHearing::Slot : ResponseHearing::Entity;
     return ReadMemberString(binding, "from") == "anywhere" ? ResponseHearing::Anywhere : ResponseHearing::Self;
 }
 
 // Listening to this entity is the default and is not written.
-void SetHearing(JsonValue& binding, ResponseHearing hearing, std::string_view entity = {})
+void SetHearing(JsonValue& binding, ResponseHearing hearing, std::string_view named = {})
 {
     if (hearing == ResponseHearing::Self)
         EraseMember(binding, "from");
     else if (hearing == ResponseHearing::Anywhere)
         SetMember(binding, "from", JsonValue(std::string("anywhere")));
     else
-        SetMember(binding, "from", JsonValue(JsonValue::Object{ { "entity", JsonValue(std::string(entity)) } }));
+        SetMember(binding, "from", JsonValue(JsonValue::Object{ { hearing == ResponseHearing::Slot ? "slot" : "entity",
+                                                                  JsonValue(std::string(named)) } }));
 }
 
 // The events a binding may answer, sensor events first, and those only when
@@ -183,13 +187,32 @@ std::optional<BindingKey> ParseBindingKey(std::string_view key)
 std::string FreshKey(const JsonValue& bindings, std::string_view on)
 {
     const std::size_t dot = on.rfind('.');
-    std::string base(dot == std::string_view::npos ? on : on.substr(dot + 1));
+    std::string_view base = dot == std::string_view::npos ? on : on.substr(dot + 1);
     if (!IsValidStableKey(base))
         base = "response";
-    std::string key = base;
-    for (int suffix = 2; FindMember(bindings, key) != nullptr; ++suffix)
-        key = std::format("{}_{}", base, suffix);
-    return key;
+    return FirstFreeKey(base, [&](const std::string& key) { return FindMember(bindings, key) != nullptr; });
+}
+
+// What keeps the entity's bindings from running as they are written.
+void AddBindingProblems(World& world, EntityId entity, ResponseDefinitions& definitions,
+                        std::vector<std::string>& problems)
+{
+    const Responses* responses = std::as_const(world).TryGet<Responses>(entity);
+    if (responses == nullptr)
+        return;
+    (void)definitions.Sets.Resolve(responses->Set, world);
+    for (const std::string& diagnostic : definitions.Sets.Diagnostics(responses->Set))
+        problems.push_back(diagnostic);
+    for (const ResponseBindingDesc& binding : definitions.Sets.Bindings(responses->Set))
+    {
+        if (binding.From == ResponseHearing::Slot
+            && FindEntitySlot(EntitySlotsOf(world, entity), binding.FromSlot) == nullptr)
+            problems.push_back(std::format("binding '{}': this entity has no slot named '{}'", binding.Key,
+                                           binding.FromSlot));
+        (void)definitions.Sequences.Resolve(binding.Sequence, world, nullptr, nullptr);
+        for (const std::string& diagnostic : definitions.Sequences.Diagnostics(binding.Sequence))
+            problems.push_back(std::format("binding '{}': {}", binding.Key, diagnostic));
+    }
 }
 
 // Whether what it listens to may be a sensor. Another entity is not looked at: it may be in a zone not open here.
@@ -248,6 +271,14 @@ bool SetFromEntity(const BindingEdit& edit)
     return true;
 }
 
+bool SetFromSlot(const BindingEdit& edit)
+{
+    if (HearingOf(edit.Binding) != ResponseHearing::Slot || (!edit.Value.empty() && !IsValidStableKey(edit.Value)))
+        return false;
+    SetHearing(edit.Binding, ResponseHearing::Slot, edit.Value);
+    return true;
+}
+
 // Each policy is written only where it differs from the default, so the text says what was meant.
 bool SetFlag(const BindingEdit& edit, std::string_view member, bool normally)
 {
@@ -295,6 +326,7 @@ constexpr BindingRow kBindingRows[] = {
     { "on", SetOn },
     { "from", SetFrom },
     { "from_entity", SetFromEntity },
+    { "from_slot", SetFromSlot },
     { "enabled", [](const BindingEdit& edit) { return SetFlag(edit, "enabled", true); } },
     { "once", [](const BindingEdit& edit) { return SetFlag(edit, "once", false); } },
     { "cooldown", SetCooldown },
@@ -328,18 +360,7 @@ public:
         if (levelTrigger)
             if (std::string unsensed = UnsensedReason(world, context.Scene, context.Entity); !unsensed.empty())
                 problems.push_back(std::move(unsensed));
-        if (const Responses* responses = world.TryGet<Responses>(context.Entity); responses != nullptr)
-        {
-            (void)definitions.Sets.Resolve(responses->Set, world);
-            for (const std::string& diagnostic : definitions.Sets.Diagnostics(responses->Set))
-                problems.push_back(diagnostic);
-            for (const ResponseBindingDesc& binding : definitions.Sets.Bindings(responses->Set))
-            {
-                (void)definitions.Sequences.Resolve(binding.Sequence, world, nullptr, nullptr);
-                for (const std::string& diagnostic : definitions.Sequences.Diagnostics(binding.Sequence))
-                    problems.push_back(std::format("binding '{}': {}", binding.Key, diagnostic));
-            }
-        }
+        AddBindingProblems(world, context.Entity, definitions, problems);
 
         std::vector<std::string> notes;
         const std::vector<std::string> events = EventChoices(world, levelTrigger, &notes);
@@ -498,12 +519,13 @@ private:
                                                static_cast<std::size_t>(hearing),
                                                "Where the event has to happen. The source port says which entity it was."));
         if (hearing == ResponseHearing::Entity)
-        {
-            const JsonValue& from = *FindMember(binding, "from");
             card.Children.push_back(EntityReferenceProperty(prefix + "from_entity", "Entity",
-                                                            ReadMemberString(from, "entity"), "None",
-                                                            "A placed entity, wherever in the world it is."));
-        }
+                                                            ReadMemberString(*FindMember(binding, "from"), "entity"),
+                                                            "None", "A placed entity, wherever in the world it is."));
+        if (hearing == ResponseHearing::Slot)
+            card.Children.push_back(TextProperty(prefix + "from_slot", "Slot",
+                                                 ReadMemberString(*FindMember(binding, "from"), "slot"),
+                                                 "One of this entity's slots, by name: any entity in it."));
         const JsonValue* enabled = FindMember(binding, "enabled");
         card.Children.push_back(ToggleProperty(prefix + "enabled", "Starts enabled",
                                                enabled == nullptr || !enabled->IsBool() || enabled->AsBool(),

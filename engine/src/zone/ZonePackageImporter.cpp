@@ -809,7 +809,7 @@ void SeedOccupancy(World& world, const ZoneStateStore& store, ZoneStateScope sco
     if (pairs.empty())
         return;
     SensorOverlaps& overlaps =
-        world.HasResource<SensorOverlaps>() ? world.GetResource<SensorOverlaps>() : world.AddResource<SensorOverlaps>();
+        world.EnsureResource<SensorOverlaps>();
     overlaps.ForgetAwaitedIf([&](const SensorSeed& seed) {
         return std::ranges::any_of(pairs, [&](const SensorSeed& pair) { return pair.Sensor == seed.Sensor; });
     });
@@ -832,6 +832,7 @@ bool ImportPackageIntoPartitionImpl(
 
     const auto fail = [&](std::string message)
     {
+        const PersistentEntityIndex::Leaving leaving(world.TryGetResource<PersistentEntityIndex>());
         for (auto it = entities.rbegin(); it != entities.rend(); ++it)
             if (it->IsValid() && world.IsAlive(*it))
                 world.DestroyEntity(*it);

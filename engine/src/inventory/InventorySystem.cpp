@@ -11,7 +11,7 @@
 void NoteDepleted(World& world, EntityId entry, EntityId spender)
 {
     DepletedItems& depleted =
-        world.HasResource<DepletedItems>() ? world.GetResource<DepletedItems>() : world.AddResource<DepletedItems>();
+        world.EnsureResource<DepletedItems>();
     const auto found = std::ranges::find(depleted.Entries, entry, &DepletedItems::Entry::Item);
     if (found == depleted.Entries.end())
         depleted.Entries.push_back({ .Item = entry, .Spender = spender });

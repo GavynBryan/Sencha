@@ -43,10 +43,10 @@ protected:
         Self = World.Entities.CreateEntity();
         Door = World.Entities.CreateEntity();
         Source.Instigator = World.Entities.CreateEntity();
-        Memory.Values.assign(Graph.Table.Inputs, {});
+        Memory.Values.assign(Graph.Table.Values, {});
         Memory.Values[kLogicSelfInput] = AuthoredValue::Entity(Self);
         Memory.Values[Graph.Parts[0].Slots[0].Input] = AuthoredValue::Entity(Door);
-        Choices.Places.assign(Graph.Table.Choices, {});
+        Choices.Places.assign(Graph.Table.Choices.size(), {});
     }
 
     LogicFlowOutcome Run()
@@ -407,6 +407,9 @@ TEST(LogicStepCompiling, SaysWhatIsWrongWithAStep)
         { R"({"key": "first", "for_each": "door", "as": "one", "do": "each"}, {"key": "each", "wait": 1})",
           "a list slot holds several" },
         { R"({"key": "first", "wait_hold": "first"})", "is not something held" },
+        { R"({"key": "first", "for_each": "doors", "as": "one", "in_turn": false, "do": "keep", "next": "gone"},
+             {"key": "keep", "hold": "test.keep", "arguments": {"target": {"result": "one"}}},
+             {"key": "gone", "wait_hold": "keep"})", "is held once for each entity of a list" },
         { R"({"key": "first", "graph": {"data": "asset://graphs/none.sdata"}})", "is not a logic graph that is loaded" },
     };
     for (const auto& [step, says] : wrong)

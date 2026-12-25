@@ -6,6 +6,7 @@
 #include <core/json/JsonEquals.h>
 #include <core/json/JsonParser.h>
 #include <gameplay_tags/GameplayTagContainerSerializer.h>
+#include <logic/EntitySlotsSerializer.h>
 
 #include <memory>
 #include <string_view>
@@ -56,4 +57,15 @@ TEST(SceneCompositionSchema, GameplayTagsMergeByName)
         R"({ "tags": { "Creature.Humanoid.Guard": { "stacks": 1 } } })");
     EXPECT_TRUE(JsonEquals(composed, *JsonParse(R"({ "tags": [ { "name": "Creature.Humanoid", "stacks": 1 },
         { "name": "Creature.Humanoid.Guard", "stacks": 1 } ] })")));
+}
+
+TEST(SceneCompositionSchema, EntitySlotsMergeByKey)
+{
+    const std::unique_ptr<IComponentSerializer> slots = MakeEntitySlotsSerializer();
+    ASSERT_NE(slots->CompositionSchema(), nullptr);
+    const JsonValue composed = Compose(*slots,
+        R"({ "slots": [ { "key": "gate", "entities": ["1:1"] }, { "key": "lamps", "entities": ["1:2", "1:3"] } ] })",
+        R"({ "slots": { "lamps": { "entities": ["1:4"] } } })");
+    EXPECT_TRUE(JsonEquals(composed, *JsonParse(R"({ "slots": [
+        { "key": "gate", "entities": ["1:1"] }, { "key": "lamps", "entities": ["1:4"] } ] })")));
 }

@@ -240,9 +240,8 @@ void DeclareAcousticMaterials(RuntimeAssets& assets, World& world, ContentDefini
         assets, world, entry, kAcousticMaterialsType, errors);
     if (declaration == nullptr)
         return;
-    AcousticMaterials* held = world.TryGetResource<AcousticMaterials>();
-    AcousticMaterials& materials = held != nullptr ? *held : world.AddResource<AcousticMaterials>();
-    materials.Declare(entry.Path, *declaration, world.GetResource<GameplayTagRegistry>(), errors);
+    world.EnsureResource<AcousticMaterials>().Declare(entry.Path, *declaration,
+                                                      world.GetResource<GameplayTagRegistry>(), errors);
 }
 
 using DeclareFn = void (*)(RuntimeAssets&, World&, ContentDefinitionLeases::Entry&, std::vector<std::string>&);
@@ -356,8 +355,7 @@ void DeclareContentCollisionProfiles(RuntimeAssets& assets, const ConcreteDataPa
         });
     if (all.Channels.empty() && all.Profiles.empty())
         return;
-    CollisionProfiles* held = world.TryGetResource<CollisionProfiles>();
-    DeclareCollisionProfiles(all, held != nullptr ? *held : world.AddResource<CollisionProfiles>(), errors);
+    DeclareCollisionProfiles(all, world.EnsureResource<CollisionProfiles>(), errors);
 }
 } // namespace
 
@@ -388,8 +386,7 @@ void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabu
     ContentDefinitionLeases* leases = nullptr;
     if (reload == ContentVocabularyReload::Watch)
     {
-        leases = world.HasResource<ContentDefinitionLeases>() ? &world.GetResource<ContentDefinitionLeases>()
-                                                              : &world.AddResource<ContentDefinitionLeases>();
+        leases = &world.EnsureResource<ContentDefinitionLeases>();
         leases->Held.resize(std::size(kDefinitionKinds));
     }
     for (std::size_t kind = 0; kind < std::size(kDefinitionKinds); ++kind)
