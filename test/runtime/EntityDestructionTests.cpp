@@ -142,6 +142,7 @@ struct Observations
     bool ChildAliveInPostFixed = true;
     bool Asked = false;
     bool TookItsHold = false;
+    bool TickedOnceItWasGone = false;
     std::size_t HoldsOnceItWasGone = 0;
 };
 
@@ -187,6 +188,7 @@ struct AskingSystem
 
 struct WatchingSystem
 {
+    static constexpr int kMostFrames = 1000;
     Engine* Host = nullptr;
     Family* Target = nullptr;
     Observations* Seen = nullptr;
@@ -199,7 +201,10 @@ struct WatchingSystem
         if (Seen->Asked && Target->Root.IsValid() && ctx.Entities.IsAlive(Target->Root))
             Seen->AliveLaterInThePass = true;
         if (Seen->Asked && !ctx.Entities.IsAlive(Target->Root))
-            Seen->HoldsOnceItWasGone += Host->TryVerbs()->LeasesHeld();
+        {
+            Seen->TickedOnceItWasGone = true;
+            Seen->HoldsOnceItWasGone = Host->TryVerbs()->LeasesHeld();
+        }
     }
 
     void PostFixed(PostFixedContext& ctx)
@@ -212,7 +217,7 @@ struct WatchingSystem
 
     void FrameUpdate(FrameUpdateContext&)
     {
-        if (++Frames >= 30)
+        if (Seen->TickedOnceItWasGone || ++Frames >= kMostFrames)
             Host->RequestExit();
     }
 };
@@ -270,5 +275,6 @@ TEST(EntityDestruction, TheFrameEndsWhatTheLogicPassAskedForBeforeTheTickMovesOn
     EXPECT_FALSE(game.Seen.AliveInPostFixed) << "the end of the pass did not end it";
     EXPECT_FALSE(game.Seen.ChildAliveInPostFixed);
     ASSERT_TRUE(game.Seen.TookItsHold);
+    ASSERT_TRUE(game.Seen.TickedOnceItWasGone);
     EXPECT_EQ(game.Seen.HoldsOnceItWasGone, 0u) << "the next tick began with a hold nobody has";
 }

@@ -237,7 +237,8 @@ does no work.
 ### Orders
 
 `RequestNavigation` (a point, or an entity to approach or follow) and
-`CancelNavigation` are the only writers of `NavAgentRequest`. Each order gets a
+`CancelNavigation` are the only ones to give an order, by writing
+`NavAgentRequest`; the follower adds how it ended. Each order gets a
 fresh per-agent `NavRequestId`, and `NavAgentProgress::Request` names the order
 its other fields describe. `ReadNavigation(world, agent, id)` answers for one
 order: `Superseded` once another replaced it, so an old order's outcome is never
