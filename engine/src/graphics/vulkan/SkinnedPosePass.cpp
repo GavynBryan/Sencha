@@ -12,6 +12,7 @@
 #include <shaders/kSkinPoseCompSpv.h>
 
 #include <algorithm>
+#include <array>
 
 namespace
 {
@@ -23,6 +24,10 @@ struct SkinPosePush
     std::uint32_t VertexCount = 0;
 };
 static_assert(sizeof(SkinPosePush) <= kGuaranteedPushConstantBytes);
+
+// Rest vertices, influences, palette, posed out.
+constexpr std::array kBindings{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER };
 } // namespace
 
 void SkinnedPosePass::Setup(const RendererServices& services, std::uint32_t maxDispatches)
@@ -55,69 +60,23 @@ void SkinnedPosePass::Setup(const RendererServices& services, std::uint32_t maxD
     ComputeShader = Shaders->CreateModuleFromSpirv(
         kSkinPoseCompSpv, kSkinPoseCompSpvWordCount, "Skin pose compute");
 
-    // Four storage bindings: rest vertices, influences, palette, posed out.
-    VkDescriptorSetLayoutBinding bindings[4]{};
-    for (std::uint32_t binding = 0; binding < 4; ++binding)
+    if (!Layout.Create(Device, kBindings, sizeof(SkinPosePush)))
     {
-        bindings[binding].binding = binding;
-        bindings[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        bindings[binding].descriptorCount = 1;
-        bindings[binding].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-    }
-    VkDescriptorSetLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = 4;
-    layoutInfo.pBindings = bindings;
-    if (vkCreateDescriptorSetLayout(Device, &layoutInfo, nullptr, &SetLayout)
-        != VK_SUCCESS)
-    {
-        SetLayout = VK_NULL_HANDLE;
         // Skinned instances fall back to rest geometry from here -- visible as
         // characters frozen at bind pose, with nothing else to explain it.
         if (Log != nullptr)
-            Log->Error("Skin pose descriptor set layout creation failed; "
-                       "skinned meshes will draw at rest");
-        return;
-    }
-
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-    push.size = sizeof(SkinPosePush);
-    VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
-    pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    pipelineLayoutInfo.setLayoutCount = 1;
-    pipelineLayoutInfo.pSetLayouts = &SetLayout;
-    pipelineLayoutInfo.pushConstantRangeCount = 1;
-    pipelineLayoutInfo.pPushConstantRanges = &push;
-    if (vkCreatePipelineLayout(Device, &pipelineLayoutInfo, nullptr, &PipelineLayout)
-        != VK_SUCCESS)
-    {
-        PipelineLayout = VK_NULL_HANDLE;
-        if (Log != nullptr)
-            Log->Error("Skin pose pipeline layout creation failed; "
-                       "skinned meshes will draw at rest");
+            Log->Error("Skin pose layout creation failed; skinned meshes will draw at rest");
         return;
     }
 
     // One pool per frame in flight, reset each frame before its jobs
     // allocate; a set lives exactly as long as its slot's recording.
-    VkDescriptorPoolSize poolSize{};
-    poolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    poolSize.descriptorCount = std::max(MaxDispatches, 1u) * 4;
-    VkDescriptorPoolCreateInfo poolInfo{};
-    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.maxSets = std::max(MaxDispatches, 1u);
-    poolInfo.poolSizeCount = 1;
-    poolInfo.pPoolSizes = &poolSize;
     for (VkDescriptorPool& pool : Pools)
     {
-        if (vkCreateDescriptorPool(Device, &poolInfo, nullptr, &pool) != VK_SUCCESS)
-        {
-            pool = VK_NULL_HANDLE;
-            if (Log != nullptr)
-                Log->Error("Skin pose descriptor pool creation failed; frames using "
-                           "this slot will draw skinned meshes at rest");
-        }
+        pool = Layout.CreatePool(std::max(MaxDispatches, 1u));
+        if (pool == VK_NULL_HANDLE && Log != nullptr)
+            Log->Error("Skin pose descriptor pool creation failed; frames using "
+                       "this slot will draw skinned meshes at rest");
     }
 }
 
@@ -150,7 +109,7 @@ void SkinnedPosePass::Record(const FrameContext& frame,
                              std::span<std::uint8_t> recordedFlags)
 {
     if (dispatches.empty() || Pipelines == nullptr || Buffers == nullptr
-        || PipelineLayout == VK_NULL_HANDLE
+        || Layout.GetPipelineLayout() == VK_NULL_HANDLE
         || frame.FrameInFlightIndex >= Pools.size())
     {
         return;
@@ -160,7 +119,7 @@ void SkinnedPosePass::Record(const FrameContext& frame,
         return;
 
     const VkPipeline pipeline = Pipelines->GetComputePipeline(
-        ComputePipelineDesc{ ComputeShader, PipelineLayout });
+        ComputePipelineDesc{ ComputeShader, Layout.GetPipelineLayout() });
     if (pipeline == VK_NULL_HANDLE)
         return;
 
@@ -196,37 +155,22 @@ void SkinnedPosePass::Record(const FrameContext& frame,
             continue;
         }
 
-        VkDescriptorSetAllocateInfo allocInfo{};
-        allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        allocInfo.descriptorPool = pool;
-        allocInfo.descriptorSetCount = 1;
-        allocInfo.pSetLayouts = &SetLayout;
-        VkDescriptorSet set = VK_NULL_HANDLE;
-        if (vkAllocateDescriptorSets(Device, &allocInfo, &set) != VK_SUCCESS)
+        const VkDescriptorSet set = Layout.AllocateSet(pool);
+        if (set == VK_NULL_HANDLE)
             break;
 
-        const VkDescriptorBufferInfo buffers[4] = {
+        const std::array<VkDescriptorBufferInfo, kBindings.size()> buffers{ {
             { rest, 0, VK_WHOLE_SIZE },
             { influences, 0, VK_WHOLE_SIZE },
             { palette, dispatch.PaletteOffset, dispatch.PaletteBytes },
             { posed, 0, VK_WHOLE_SIZE },
-        };
-        VkWriteDescriptorSet writes[4]{};
-        for (std::uint32_t binding = 0; binding < 4; ++binding)
-        {
-            writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[binding].dstSet = set;
-            writes[binding].dstBinding = binding;
-            writes[binding].descriptorCount = 1;
-            writes[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            writes[binding].pBufferInfo = &buffers[binding];
-        }
-        vkUpdateDescriptorSets(Device, 4, writes, 0, nullptr);
+        } };
+        Layout.WriteSet(set, buffers);
 
         vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
-                                PipelineLayout, 0, 1, &set, 0, nullptr);
+                                Layout.GetPipelineLayout(), 0, 1, &set, 0, nullptr);
         const SkinPosePush push{ dispatch.VertexCount };
-        vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT,
+        vkCmdPushConstants(frame.Cmd, Layout.GetPipelineLayout(), VK_SHADER_STAGE_COMPUTE_BIT,
                            0, sizeof(push), &push);
         vkCmdDispatch(frame.Cmd,
                       (dispatch.VertexCount + kWorkGroupSize - 1) / kWorkGroupSize,
@@ -263,12 +207,7 @@ void SkinnedPosePass::Teardown()
             vkDestroyDescriptorPool(Device, pool, nullptr);
         pool = VK_NULL_HANDLE;
     }
-    if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
-    PipelineLayout = VK_NULL_HANDLE;
-    if (SetLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
-        vkDestroyDescriptorSetLayout(Device, SetLayout, nullptr);
-    SetLayout = VK_NULL_HANDLE;
+    Layout.Destroy();
     if (Shaders != nullptr)
         Shaders->Destroy(ComputeShader);
     ComputeShader = {};
