@@ -8,23 +8,30 @@
 #include <algorithm>
 #include <cmath>
 
-bool ClaimBoard::Take(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
-                      std::uint32_t capacity)
+bool ClaimBoard::CanTake(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
+                         std::uint32_t capacity) const
 {
     if (!holder.IsSet() || !group.IsValid() || !claim.IsValid())
         return false;
-    std::uint32_t held = 0;
-    for (const Place& place : Places)
-    {
-        if (place.Group != group || place.Claim != claim)
-            continue;
-        if (place.Holder == holder)
-            return true;
-        ++held;
-    }
-    if (held >= capacity)
+    return std::ranges::find(Places, Place{ group, claim, holder }) != Places.end() || Count(group, claim) < capacity;
+}
+
+bool ClaimBoard::Take(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity)
+{
+    if (!CanTake(group, claim, holder, capacity))
         return false;
-    Places.push_back({ group, claim, holder });
+    const Place place{ group, claim, holder };
+    if (std::ranges::find(Places, place) == Places.end())
+        Places.push_back(place);
+    return true;
+}
+
+bool ClaimBoard::MoveTo(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity)
+{
+    if (!Take(group, claim, holder, capacity))
+        return false;
+    const Place taken{ group, claim, holder };
+    std::erase_if(Places, [&](const Place& place) { return place.Holder == holder && place != taken; });
     return true;
 }
 
