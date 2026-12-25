@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -23,6 +24,16 @@ BoxMap TwoBoxes()
              .Arrows = { { .Key = "ab", .From = 0, .Outlet = 0, .To = 1, .Label = "when done" } } };
 }
 
+Rect2d PlateAt(const BoxMapCanvas& canvas, std::string_view title)
+{
+    const MapDrawing drawing = canvas.Draw();
+    for (std::size_t i = 1; i < drawing.Plates.size(); ++i)
+        if (drawing.Plates[i].Kind == MapMarkKind::Title && drawing.Plates[i].Text == title)
+            return drawing.Plates[i - 1].At;
+    ADD_FAILURE() << "no box " << title;
+    return {};
+}
+
 class BoxMapCanvasTest : public ::testing::Test
 {
 protected:
@@ -31,7 +42,7 @@ protected:
     void Show(BoxMap map)
     {
         Map = std::move(map);
-        Canvas.Show(Map, Ground, 1.0f);
+        Canvas.Show(Map, { .All = Ground, .Clear = Ground }, 1.0f);
     }
 
     // The window point of a map point, read off where a plate is drawn.
@@ -286,11 +297,35 @@ TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
 TEST_F(BoxMapCanvasTest, AMapShownBeforeThereIsRoomIsFramedOnceThereIs)
 {
     BoxMapCanvas canvas;
-    canvas.Show(TwoBoxes(), Rect2d{}, 1.0f);
-    canvas.Show(TwoBoxes(), Ground, 1.0f);
+    canvas.Show(TwoBoxes(), {}, 1.0f);
+    canvas.Show(TwoBoxes(), { .All = Ground, .Clear = Ground }, 1.0f);
     const std::vector<MapMark> plates = canvas.Draw().Plates;
     ASSERT_FALSE(plates.empty());
     EXPECT_EQ(plates.front().At, Canvas.Draw().Plates.front().At);
+}
+
+TEST_F(BoxMapCanvasTest, WhatIsFramedOrBroughtIntoViewIsClearOfWhatLiesOverTheMap)
+{
+    const Vec2d half(Ground.Width() * 0.5f, Ground.Height());
+    const Rect2d left(Ground.Position, half);
+    const Rect2d right(Ground.Position + Vec2d(half.X, 0.0f), half);
+    BoxMapCanvas canvas;
+    const auto shown = [&](const Rect2d& clear) {
+        canvas.Show(TwoBoxes(), { .All = Ground, .Clear = clear }, 1.0f);
+        return Rect2d::FromMinMax(PlateAt(canvas, "A").Min(), PlateAt(canvas, "B").Max());
+    };
+    EXPECT_TRUE(left.Contains(shown(left).Min()) && left.Contains(shown(left).Max()));
+    EXPECT_TRUE(right.Contains(shown(right).Min()) && right.Contains(shown(right).Max())) << "it follows a card";
+
+    const Vec2d middle = Ground.Center();
+    (void)canvas.OnInput(PointerDownEvent{ .Position = middle, .Button = MouseButton::Middle, .Modifiers = {} });
+    (void)canvas.OnInput(PointerMoveEvent{ .Position = middle + Vec2d(90.0f, 0.0f), .Delta = { 90.0f, 0.0f }, .Modifiers = {} });
+    (void)canvas.OnInput(PointerUpEvent{ .Position = middle + Vec2d(90.0f, 0.0f), .Button = MouseButton::Middle, .Modifiers = {} });
+    const Rect2d moved = shown(right);
+    EXPECT_FALSE(right.Contains(moved.Max()));
+    EXPECT_EQ(shown(left), moved) << "but not once the view was moved by hand";
+    canvas.BringIntoView("b");
+    EXPECT_TRUE(left.Contains(PlateAt(canvas, "B").Max()));
 }
 
 TEST_F(BoxMapCanvasTest, KeysReachOthersOnlyWhileNothingIsHeld)

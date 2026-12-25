@@ -54,7 +54,8 @@ shows the same question, so it is answered wherever the person is. Under the
 shell is the window's content surface (`WorkspaceWindow::Content`, drawn in
 `kContentUiLayer` by a `UiRenderFeature` ordered before the shell's): the
 active workspace shows its content there full bleed over the rect the shell
-hands it (`IWorkspace::SetContentRect`: the window below the rail). The Level
+hands it (`IWorkspace::SetContentRect`: the window below the rail), and is told how
+much of that the selection's card leaves clear (`SetClearRect`). The Level
 draws its views as host images (`LevelViewSurface`), laid out by
 `ViewportArrangement`; Materials, Animation and UI Preview show one
 `presenters/ContentPicture` each (`docs/editor/interaction-grammar.md`). Every

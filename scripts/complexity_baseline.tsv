@@ -101,7 +101,7 @@
 18	editor/common/src/shell/Shelf.cpp	Shelf::Shown
 19	editor/common/src/shell/ShellWindow.cpp	ShellWindow::PlaceFloatingSurfaces
 26	editor/common/src/shell/ShellWindow.cpp	ShellWindow::PublishSelection
-19	editor/common/src/shell/ShellWindow.cpp	ShellWindow::Update
+18	editor/common/src/shell/ShellWindow.cpp	ShellWindow::Update
 17	editor/common/src/tools/RadialMenuFace.cpp	FaceOf
 18	editor/common/src/workspaces/TreeOutline.cpp	TreeOutline::Explore
 16	editor/data_editor/src/input/InputProfileAuthoring.cpp	InputProfileAuthoring::Refine

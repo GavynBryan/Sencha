@@ -259,24 +259,24 @@ void KairoWorkspace::ShowMap()
 {
     if (Surface == nullptr)
         return;
-    if (!Visible || !ContentRect.IsValid() || ContentRect.Area() <= 0.0f)
+    if (!Visible || !Ground.All.IsValid() || Ground.All.Area() <= 0.0f)
     {
         Surface->Present(std::nullopt);
         return;
     }
     const LogicWorkbench::Shown& map = Workbench->Map();
     const bool elsewhere = Shown.Place != Workbench->Place();
-    if (elsewhere || Shown.Map != map.Revision || !(Shown.Ground == ContentRect) || Shown.Scale != EditorUi::UiScale)
+    if (elsewhere || Shown.Map != map.Revision || !(Shown.Ground == Ground) || Shown.Scale != EditorUi::UiScale)
     {
         if (elsewhere)
             Canvas.Cancel();
-        Canvas.Show(map.Map, ContentRect, EditorUi::UiScale);
+        Canvas.Show(map.Map, Ground, EditorUi::UiScale);
         if (elsewhere)
             Canvas.FrameAll();
         else if (Revealing && !Workbench->Selected().empty())
             Canvas.BringIntoView(Workbench->Selected().front());
         Revealing = false;
-        Shown = { .Map = map.Revision, .Place = Workbench->Place(), .Ground = ContentRect, .Scale = EditorUi::UiScale };
+        Shown = { .Map = map.Revision, .Place = Workbench->Place(), .Ground = Ground, .Scale = EditorUi::UiScale };
     }
     MapDrawing drawing = Canvas.Draw();
     if (map.Map.Boxes.empty())

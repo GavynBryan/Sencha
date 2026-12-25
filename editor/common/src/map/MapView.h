@@ -24,6 +24,8 @@ struct MapView
     }
     [[nodiscard]] Vec2d ToMap(Vec2d inWindow) const { return (inWindow - Corner) * (1.0f / Scale); }
 
+    bool operator==(const MapView&) const = default;
+
     void Pan(Vec2d pixels) { Corner += pixels; }
     // By wheel steps, with what is under `inWindow` staying there.
     void Zoom(Vec2d inWindow, float steps, const MapZoomLimits& limits);

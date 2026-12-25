@@ -3,17 +3,27 @@
 #include "map/BoxMapPointer.h"
 #include "map/MapDrawing.h"
 
+#include <cstdint>
 #include <string_view>
+
+// The part of the window a map lies on, and how much of it nothing else lies over.
+struct MapGround
+{
+    Rect2d All;
+    Rect2d Clear;
+    bool operator==(const MapGround&) const = default;
+};
 
 // A box map on a part of the window: where it is seen from, what is under the pointer, and
 // what the gesture in hand would do. Its owner shows it the map again after every change.
 class BoxMapCanvas
 {
 public:
-    // The first map shown on a ground with any room is framed whole. `pixelScale` is the window's own.
-    void Show(BoxMap map, const Rect2d& ground, float pixelScale);
+    // The first map with any room is framed whole where the ground is clear, and again when that
+    // changes, until the view is moved. `pixelScale` is the window's own.
+    void Show(BoxMap map, const MapGround& ground, float pixelScale);
     void FrameAll();
-    // Moves the view, and no further than it has to be, so that the box or the arrow's label is seen.
+    // Moves the view, and no further than it has to be, so that the box or the arrow's label is in the clear.
     void BringIntoView(std::string_view key);
     // Of the owner's own accord: another document, or the canvas hidden.
     void Cancel();
@@ -24,6 +34,14 @@ public:
     [[nodiscard]] MapDrawing Draw() const;
 
 private:
+    enum class Seen : std::uint8_t
+    {
+        NotYet,
+        // Framed, and not moved since.
+        Whole,
+        AsMoved,
+    };
+
     [[nodiscard]] MapZoomLimits Zoom() const;
     [[nodiscard]] bool IsOnGround(const InputEvent& event) const;
     // As it was given, with whatever is being dragged where it is held.
@@ -32,9 +50,9 @@ private:
     BoxMap Given;
     BoxMap Map;
     LaidOutBoxMap Laid;
-    Rect2d Ground;
+    MapGround Ground;
     float PixelScale = 1.0f;
     MapView View;
-    bool WasFramed = false;
+    Seen From = Seen::NotYet;
     BoxMapPointer Pointer;
 };

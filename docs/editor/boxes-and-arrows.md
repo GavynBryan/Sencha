@@ -43,6 +43,11 @@ other between the same two boxes; one back to its own box is a loop on top, or g
 box when it leaves from an outlet. However many join the same two boxes, no two lie on each
 other: they move closer together. Only two from the same outlet to the same box do.
 
+The canvas is given its whole ground and the part of it nothing else lies over
+(`MapGround`). It draws and listens on all of it, and frames the map, or brings a box
+into view, in the clear part. A framed map is framed again when the clear part changes,
+until someone pans or zooms.
+
 ## What the hands do
 
 | | |

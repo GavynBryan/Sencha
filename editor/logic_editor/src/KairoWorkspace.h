@@ -47,7 +47,8 @@ public:
     void Tick(FrameUpdateContext& ctx) override;
     void SetVisible(bool visible) override;
     void MoveTo(const WorkspaceWindow& window) override;
-    void SetContentRect(const Rect2d& content) override { ContentRect = content; }
+    void SetContentRect(const Rect2d& content) override { Ground.All = content; }
+    void SetClearRect(const Rect2d& clear) override { Ground.Clear = clear; }
     [[nodiscard]] bool ClaimPlatformEvent(PlatformEventContext& ctx) override;
     void HandlePlatformEvent(PlatformEventContext& ctx) override;
     [[nodiscard]] bool OwnsDocument(const DocumentRef& document) const override;
@@ -73,7 +74,7 @@ private:
     {
         std::uint64_t Map = 0;
         std::uint64_t Place = 0;
-        Rect2d Ground{};
+        MapGround Ground{};
         float Scale = 0.0f;
     };
 
@@ -109,6 +110,6 @@ private:
     CardSubject Subject = CardSubject::Graph;
     // What was selected elsewhere than on the map is to be brought into view.
     bool Revealing = false;
-    Rect2d ContentRect{};
+    MapGround Ground{};
     bool Visible = false;
 };
