@@ -1,0 +1,13 @@
+{
+  "id": "2de47ddebde5c099",
+  "version": 2,
+  "base_color_factor": [
+    0.95,
+    0.64,
+    0.38,
+    1
+  ],
+  "metallic_factor": 1.0,
+  "roughness_factor": 0.4,
+  "specular_factor": 1.0
+}

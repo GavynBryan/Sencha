@@ -39,12 +39,15 @@ vec3 HeatColor(float value)
 // Blurred as for one roughness at the volume's low x side and another at its high one. Black with no picture.
 vec3 RoomPictureHere(float roughnessAtLowX, float roughnessAtHighX)
 {
-    uint covering = ReflectionVolumeAt(inWorldPos);
-    if (covering == frame.ReflectionVolumeCount)
-        return vec3(0.0);
-    GpuReflectionVolume volume = frame.ReflectionVolumes[covering];
-    float across = (inWorldPos.x - volume.BoxMinSlot.x) / (volume.BoxMaxWeight.x - volume.BoxMinSlot.x);
-    return SampleReflectionToward(volume, inWorldPos, mix(roughnessAtLowX, roughnessAtHighX, across));
+    for (uint index = 0u; index < frame.ReflectionVolumeCount; ++index)
+    {
+        GpuReflectionVolume volume = frame.ReflectionVolumes[index];
+        if (!HoldsPoint(volume, inWorldPos))
+            continue;
+        float across = (inWorldPos.x - volume.BoxMinSlot.x) / (volume.BoxMaxWeight.x - volume.BoxMinSlot.x);
+        return SampleReflectionToward(volume, inWorldPos, mix(roughnessAtLowX, roughnessAtHighX, across));
+    }
+    return vec3(0.0);
 }
 
 void main()
