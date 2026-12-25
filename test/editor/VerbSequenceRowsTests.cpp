@@ -447,3 +447,25 @@ TEST_F(VerbSequenceRowsTest, AWholeNumberIsOfferedToCompareWithAnyNumber)
     const auto& offered = Find(rows, "c0.is.above.value")->Descriptor.Choices;
     EXPECT_NE(std::ranges::find(offered, "limit"), offered.end());
 }
+
+TEST_F(VerbSequenceRowsTest, WhatIsDoneWhenAVerbRefusesIsAListOfItsOwnForEachReason)
+{
+    JsonValue sequence = EmptyVerbSequence();
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "commands", "add", "inventory.take"));
+    const std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
+    ASSERT_NE(Find(rows, "k0.on_refused.container_full"), nullptr);
+    EXPECT_NE(Find(rows, "k0.on_refused.*"), nullptr) << "and one for any other reason";
+
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "k0.on_refused.container_full", "add", "movement.launch"));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "k0.on_refused.container_full", "add", "responses.disable"));
+    sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k0.on_refused.container_full.k1.on_failure", "Stop"));
+    const JsonValue& command = sequence.Find("commands")->AsArray()[0];
+    const JsonValue::Array& full = command.Find("on_refused")->Find("container_full")->AsArray();
+    ASSERT_EQ(full.size(), 2u);
+    EXPECT_EQ(full[1].Find("on_failure")->AsString(), "stop");
+
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "k0.on_refused.container_full.k1", "remove", {}));
+    sequence = Must(ActOnVerbSequence(sequence, Vocabulary, "k0.on_refused.container_full.k0", "remove", {}));
+    EXPECT_EQ(sequence.Find("commands")->AsArray()[0].Find("on_refused"), nullptr) << "nothing left to do";
+    EXPECT_FALSE(ActOnVerbSequence(sequence, Vocabulary, "k0.on_refused.rained_off", "add", "movement.launch").has_value());
+}

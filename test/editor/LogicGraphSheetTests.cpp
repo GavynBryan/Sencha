@@ -53,7 +53,7 @@ constexpr std::string_view kLiftData = R"({
         { "key": "start", "on_enter": true, "next": "count" },
         { "key": "count", "set": "trips", "to": 1, "next": "settle" },
         { "key": "settle", "wait": { "param": "settle" }, "next": "each" },
-        { "key": "each", "for_each": { "slot": "doors" }, "as": "door", "do": "open", "next": "branch" },
+        { "key": "each", "for_each": "doors", "as": "door", "do": "open", "next": "branch" },
         { "key": "open", "hold": "joint.motor_hold", "arguments": { "joint": { "result": "door" }, "mode": "position", "target": 1.0 }, "until": "arrive" },
         { "key": "branch", "if": { "value": { "variable": "trips" }, "greater": 3 }, "then": "arrive", "else": "pick" },
         { "key": "pick", "choose": "random", "options": [{ "then": "both" }, { "then": "race" }], "none": "both" },

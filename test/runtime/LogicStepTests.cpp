@@ -2,6 +2,8 @@
 
 #include <logic/steps/LogicSignal.h>
 #include <logic/steps/LogicStepKind.h>
+#include <logic/steps/LogicStepResults.h>
+#include <logic/steps/LogicStepWires.h>
 
 #include <format>
 #include <map>
@@ -402,4 +404,29 @@ TEST(LogicStepCompiling, TheEntityAListIsAtIsReadOnlyByTheStepsStartedForIt)
     (void)after.Compile(kGraph);
     EXPECT_TRUE(after.Reported("only/outside"));
     EXPECT_FALSE(after.Reported("only/inside"));
+}
+
+TEST(LogicStepResults, AnAnswerIsReadOnlyWhereTheWiresLeadFromTheStepThatGaveIt)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kGraph, OneState(R"(
+        {"key": "first", "verb": "test.open", "arguments": {"target": {"slot": "door"}}, "as": "it", "next": "each"},
+        {"key": "each", "for_each": "doors", "as": "one", "do": "inside", "next": "last"},
+        {"key": "inside", "wait": 1},
+        {"key": "last", "wait": 1})")), "");
+    const std::shared_ptr<const LogicGraphAsset> asset =
+        world.Data.TryGetShared<LogicGraphAsset>(world.Data.Find(kGraph), kLogicGraphType);
+    ASSERT_NE(asset, nullptr);
+    const std::vector<LogicStepDesc>& steps = asset->Graph->States[0].Steps;
+    const LogicStepEnvironment environment = LogicStepEnvironmentOf(world.Entities, nullptr, &world.Data);
+    const auto readableAt = [&](std::string_view key) {
+        std::set<std::string> names;
+        const LogicStepBlock block{ .Steps = steps, .Names = {}, .States = {}, .Path = {} };
+        for (const AuthoredName& name : NamesReadableAtStep(block, environment, FindLogicStep(steps, key).value()))
+            names.insert(name.Name);
+        return names;
+    };
+    EXPECT_EQ(readableAt("first"), std::set<std::string>{}) << "a verb cannot read its own answer";
+    EXPECT_EQ(readableAt("inside"), (std::set<std::string>{ "it", "one" }));
+    EXPECT_EQ(readableAt("last"), std::set<std::string>{ "it" }) << "the list is worked through by then";
 }
