@@ -19,11 +19,16 @@ public:
     [[nodiscard]] VkDescriptorPool CreatePool(std::uint32_t sets) const;
     // Null when the pool has none left.
     [[nodiscard]] VkDescriptorSet AllocateSet(VkDescriptorPool pool) const;
+    // What each binding of the set names, in order: all of them images, or all buffers.
+    void WriteSet(VkDescriptorSet set, std::span<const VkDescriptorImageInfo> images) const;
+    void WriteSet(VkDescriptorSet set, std::span<const VkDescriptorBufferInfo> buffers) const;
 
     // Null until Create has succeeded.
     [[nodiscard]] VkPipelineLayout GetPipelineLayout() const { return PipelineLayout; }
 
 private:
+    [[nodiscard]] VkWriteDescriptorSet WriteOf(VkDescriptorSet set, std::uint32_t binding) const;
+
     VkDevice Device = VK_NULL_HANDLE;
     std::vector<VkDescriptorType> Bindings;
     VkDescriptorSetLayout SetLayout = VK_NULL_HANDLE;

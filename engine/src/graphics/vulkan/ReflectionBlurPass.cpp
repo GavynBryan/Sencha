@@ -77,17 +77,7 @@ bool ReflectionBlurPass::AddLevelSet(ImageHandle picture, std::uint32_t slot, st
         { Samplers->GetLinearClamp(), Images->GetSampledView(picture), Images->GetSampledLayout(picture) },
         { VK_NULL_HANDLE, target, VK_IMAGE_LAYOUT_GENERAL },
     } };
-    std::array<VkWriteDescriptorSet, kBindings.size()> writes{};
-    for (std::uint32_t binding = 0; binding < writes.size(); ++binding)
-    {
-        writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[binding].dstSet = set;
-        writes[binding].dstBinding = binding;
-        writes[binding].descriptorCount = 1;
-        writes[binding].descriptorType = kBindings[binding];
-        writes[binding].pImageInfo = &images[binding];
-    }
-    vkUpdateDescriptorSets(Device, static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
+    Layout.WriteSet(set, images);
     LevelSets.push_back(set);
     return true;
 }

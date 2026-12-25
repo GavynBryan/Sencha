@@ -94,7 +94,7 @@ All go in `docs/renderer/constraints.md` with the ticket that adds them.
 |---|---|---|
 | Volumes with a cube | 8, fixed: it sizes the image and the view block | those nearest the eye hold them; a holder counts as a quarter nearer, so two do not trade. The rest look as without a volume. Counted, and logged once at each end |
 | Faces drawn a frame | 1, `render.reflections.faces_per_frame` | they wait; six frames and one blur a volume |
-| Memory | 8.4 MiB for the slots, 1 MiB for the working cube, its depth *est.* 0.13 MiB; made with the first volume seen | fixed |
+| Memory | 8 MiB for the slots, 1 MiB for the working cube, its depth *est.* 0.13 MiB; made with the first volume seen | fixed |
 | Cost of a covered pixel | *est.* 0.1 to 0.2 ms at 1080p on the Intel GPU for a full view; limit 0.3 | the ticket does not merge |
 | Cost of a face | *est.* under 0.5 ms on the Intel GPU; measured 0.42 ms with the blur, 0.08 ms without | the working cube is smaller |
 

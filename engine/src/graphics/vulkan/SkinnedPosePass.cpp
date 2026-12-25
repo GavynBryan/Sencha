@@ -165,17 +165,7 @@ void SkinnedPosePass::Record(const FrameContext& frame,
             { palette, dispatch.PaletteOffset, dispatch.PaletteBytes },
             { posed, 0, VK_WHOLE_SIZE },
         } };
-        std::array<VkWriteDescriptorSet, kBindings.size()> writes{};
-        for (std::uint32_t binding = 0; binding < writes.size(); ++binding)
-        {
-            writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[binding].dstSet = set;
-            writes[binding].dstBinding = binding;
-            writes[binding].descriptorCount = 1;
-            writes[binding].descriptorType = kBindings[binding];
-            writes[binding].pBufferInfo = &buffers[binding];
-        }
-        vkUpdateDescriptorSets(Device, static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        Layout.WriteSet(set, buffers);
 
         vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_COMPUTE,
                                 Layout.GetPipelineLayout(), 0, 1, &set, 0, nullptr);

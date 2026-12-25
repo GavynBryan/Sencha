@@ -73,3 +73,36 @@ VkDescriptorSet ComputePassLayout::AllocateSet(VkDescriptorPool pool) const
     VkDescriptorSet set = VK_NULL_HANDLE;
     return vkAllocateDescriptorSets(Device, &info, &set) == VK_SUCCESS ? set : VK_NULL_HANDLE;
 }
+
+VkWriteDescriptorSet ComputePassLayout::WriteOf(VkDescriptorSet set, std::uint32_t binding) const
+{
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = set;
+    write.dstBinding = binding;
+    write.descriptorCount = 1;
+    write.descriptorType = Bindings[binding];
+    return write;
+}
+
+void ComputePassLayout::WriteSet(VkDescriptorSet set, std::span<const VkDescriptorImageInfo> images) const
+{
+    assert(images.size() == Bindings.size());
+    for (std::uint32_t binding = 0; binding < images.size(); ++binding)
+    {
+        VkWriteDescriptorSet write = WriteOf(set, binding);
+        write.pImageInfo = &images[binding];
+        vkUpdateDescriptorSets(Device, 1, &write, 0, nullptr);
+    }
+}
+
+void ComputePassLayout::WriteSet(VkDescriptorSet set, std::span<const VkDescriptorBufferInfo> buffers) const
+{
+    assert(buffers.size() == Bindings.size());
+    for (std::uint32_t binding = 0; binding < buffers.size(); ++binding)
+    {
+        VkWriteDescriptorSet write = WriteOf(set, binding);
+        write.pBufferInfo = &buffers[binding];
+        vkUpdateDescriptorSets(Device, 1, &write, 0, nullptr);
+    }
+}
