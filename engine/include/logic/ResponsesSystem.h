@@ -26,6 +26,7 @@ class DataAssetCache;
 class EngineSchedule;
 class Logger;
 class LoggingProvider;
+class SystemOrder;
 struct FixedLogicContext;
 struct Responses;
 struct ZoneResidencyContext;
@@ -68,6 +69,9 @@ public:
         AuthoredAnnouncement announcement = Host.Events.Compose(subject, occurrence);
         return Judge(announcement);
     }
+
+    // Ahead of every system that applies what a command asks for.
+    static void Order(SystemOrder& order);
 
     void FixedLogic(FixedLogicContext& ctx);
     void ZoneResidency(ZoneResidencyContext& ctx);
