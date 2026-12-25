@@ -81,11 +81,13 @@ Each binding is a card: what it **Answers**, where that is **Happening at**
 instigator), then **Only when** -- conditions, all of which must hold -- and
 **Then** -- commands in order. *Add Condition* offers "Entity has…", "Tag is…"
 where the event carries a tag, "Value is…", the groups "All of…", "Any of…" and
-"Not…", and every query that answers true or false or a number. A number query holds when its answer lies within **At least** and
-**At most**; either may be left empty. Each argument
-comes from a constant, a port, or an entity, picked by name from any loaded
-zone and stored as its persistent identity (clearing one the command may go
-without unsets it; one it requires cannot be cleared); new
+"Not…", and every query that answers true or false or a number. A value or a
+number query is held against each comparison it is given. Each argument is a
+constant, a port, a slot, a query's answer, what an earlier command answered, or
+an entity picked by name from any loaded zone or by clicking it in a view, and
+stored as its persistent identity (clearing one the command may go without unsets
+it; one it requires cannot be cleared). **If it refuses** holds the commands run
+instead, for each reason the verb may refuse with; new
 commands start aimed at the event's instigator, as a bumper launches whoever
 entered it. **Problems** lists what does not resolve against the project's
 vocabulary, and a volume that would sense nothing.
@@ -565,22 +567,6 @@ costs and asserts that warmed paths do not allocate.
 ## Inspector keys
 
 `ResponsesEditorAdapter` keys each binding's rows `b.<key>.`: `on`, `from`,
-`from_entity` while it listens to another entity, `from_slot` while it listens to a slot, `enabled`, `once`, `cooldown`, `cooldown_scope`, and `s.` followed by the sequence's own
-keys. `VerbSequenceRows` (`editor/common/src/vocabulary/VerbSequenceRows.h`)
-keys a sequence's rows so an edit names what it changes: `conditions` and
-`commands` are the lists, `c<i>` and `k<i>` their entries; a command has
-`k<i>.verb`, `k<i>.on_failure`, `k<i>.as` (only where the verb declares a
-result; empty names nothing) and `k<i>.arg.<name>.source|value|frame`, whose
-source may be "Result of" when an earlier command names a result of a kind the
-argument takes, or "Query": `.value` then picks the query, or one member of a
-record it answers ("reach: distance"), and `k<i>.arg.<name>.arg.<name>.…` is what
-it is asked with. Picking another port, query or result keeps the `frame` and
-`scale` the value had. A command's card lists the reasons its verb may refuse with and
-what it answers; a
-condition has `c<i>.entity`, `c<i>.tag`, `c<i>.has`, `c<i>.tags.all|any|none`,
-`c<i>.query`, `c<i>.expect` (true-or-false queries), `c<i>.require.min|max` (number
-queries; empty clears) and `c<i>.arg.<name>.source|value`. A compared value has
-`c<i>.value` and, for each comparison it makes, `c<i>.is.<comparison>.compare`
-and `.source|value`. A condition within a group is keyed within it:
-`c0.c1.has` is the second condition of the first one's. A value typed
-for an argument nothing sets yet sets it as a constant.
+`from_entity` while it listens to another entity, `from_slot` while it listens to
+a slot, `enabled`, `once`, `cooldown`, `cooldown_scope`, and `s.` followed by the
+sequence's own keys (`authored-api.md`, "Inspector keys").

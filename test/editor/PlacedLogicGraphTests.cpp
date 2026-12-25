@@ -6,6 +6,7 @@
 #include "authoring/ComponentPropertySource.h"
 #include "authoring/EditorComponentAdapter.h"
 #include "document/EntityNameComponent.h"
+#include "properties/PropertyMoveVerbs.h"
 #include "properties/PropertyTree.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -134,7 +135,7 @@ TEST_F(PlacedLogicGraphTest, AListTakesAsManyAsItsGraphSaysInTheOrderPutThere)
     ASSERT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.1", second), PropertyEditResult::Applied);
     EXPECT_FALSE(Row("EntitySlots:slots.guards.2").has_value()) << "it is full";
     EXPECT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.2", third), PropertyEditResult::Refused);
-    ASSERT_EQ(Rows.Act("EntitySlots:slots.guards.1", "up", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(Rows.Act("EntitySlots:slots.guards.1", kMoveEarlierVerb, {}), PropertyEditResult::Applied);
     EXPECT_EQ(In("guards"), (std::vector{ second, first }));
     ASSERT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.0", ""), PropertyEditResult::Applied);
     EXPECT_EQ(In("guards"), std::vector{ first });

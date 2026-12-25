@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <format>
 
 namespace
@@ -16,7 +17,9 @@ const LogicMemberRowForm& RowsOf(LogicMemberForm form)
         &kSecondsRows,  &kConditionsRows, &kExitRows,       &kStepRows,   &kStateRows,   &kHoldStepRows,   &kVariableRows,
         &kListSlotRows, &kListRows,     &kRefusalExitsRows, &kGraphSettingsRows,
     };
-    return **std::ranges::find(kForms, form, [](const LogicMemberRowForm* rows) { return rows->Form; });
+    const auto rows = std::ranges::find(kForms, form, [](const LogicMemberRowForm* each) { return each->Form; });
+    assert(rows != kForms.end());
+    return **rows;
 }
 
 // The members of a list's element with no name are the element itself, and so is their key.

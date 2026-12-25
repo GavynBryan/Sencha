@@ -839,36 +839,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   belongs on the sensor occurrence, as a vector field of the `sensor.*`
   events' payload, which a response then reads as a port.
 
-## Response inspector: query sources and picking entities in the view
-
-- **What:** a sequence argument may be a query's answer (or one member of it),
-  and an entity named by identity; both run and are tested. The inspector
-  offers constants, ports, results and an entity picked by name from every
-  loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view.
-- **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
-  sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
-  for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
-  (the filter a view pick would be checked against).
-- **Trigger:** a designer authoring a query-driven argument, or asking to aim a
-  command at an entity by clicking it, or the owner's walkthrough of response
-  authoring.
-
-## Component fields holding an entity reference
-
-- **What:** an entity reference is edited only where an adapter lays out its
-  row (`Held`, an equipment slot, a response command's argument). A
-  `PersistableRef` or `EntityId` field the generic inspector walks still shows
-  as unsupported: a flattened `RuntimeField` does not say that its leaf is a
-  reference, and nothing writes one through the byte path.
-- **Where:** `KindOf` in
-  `editor/level_editor/src/authoring/ComponentPropertySource.cpp`;
-  `RuntimeField` in `engine/include/core/metadata/RuntimeSchema.h`.
-- **Trigger:** the first component whose reference field a designer must edit
-  and that has no adapter of its own. The link endpoints of the spatial portals
-  plan are adapter rows (a filter of unclaimed apertures, zones written with
-  them), so they do not trigger it.
-
 ## Which closed zone holds a reference's target
 
 - **What:** a reference whose target is in no loaded document names the zone it

@@ -54,6 +54,18 @@ entity and not the number of listeners in the level.
 
 A saved slot is written under the id its entity carries now.
 
+## Filling them in Kyusu
+
+An entity given a logic graph gets the component too, with a row for each slot
+the graph declares, in its order. A slot that asks for a component offers only
+entities that have it, and one the graph cannot run without says **Needs an
+entity**. A response's own slots are added by name with **Add slot**; renaming
+one does not change the responses that read it.
+
+An entity is picked from a list of every loaded zone's, or by clicking it in a
+view (`docs/editor/level-design.md`, "Pointing at an entity"). In a list slot the
+last row adds one, an entity is in it once, and clearing a row takes it out.
+
 ## Limits
 
 16 slots, each with at most 16 entities. More is refused when it is read, which
