@@ -319,7 +319,5 @@ void RelocationRules::AddGroupRule(const GroupRule& rule)
 
 RelocationRules& EnsureRelocationRules(World& world)
 {
-    if (RelocationRules* rules = world.TryGetResource<RelocationRules>())
-        return *rules;
-    return world.AddResource<RelocationRules>();
+    return world.EnsureResource<RelocationRules>();
 }

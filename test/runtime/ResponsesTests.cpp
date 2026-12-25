@@ -2047,6 +2047,29 @@ TEST_F(ResponsesFixture, AFullQueueRefusesAndCountsAndKeepsWhatItAdmitted)
     EXPECT_EQ(Calls.size(), 2u);
 }
 
+TEST_F(ResponsesFixture, WhatWaitedForItsZoneTakesNoRoomInTheQueueFromOthers)
+{
+    System->SetCapacity(2);
+    const StoragePartitionId zone{ 7 };
+    Logic.Add(zone);
+    const EntityId asleep = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }), zone);
+    const EntityId awake = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }));
+    ASSERT_EQ(Announce(asleep, TestStruck{ {}, Charge, {} }), 1u);
+    ASSERT_EQ(Announce(asleep, TestStruck{ {}, Charge, {} }), 1u);
+    Logic.Remove(zone);
+    Tick();
+    ASSERT_TRUE(Calls.empty());
+
+    System->SetCommandBudget(1);
+    Logic.Add(zone);
+    Tick();
+    ASSERT_EQ(Calls.size(), 1u) << "one of the two still waits, for the next pass";
+    EXPECT_EQ(Announce(awake, TestStruck{ {}, Charge, {} }), 1u);
+    EXPECT_EQ(Announce(awake, TestStruck{ {}, Charge, {} }), 1u);
+    EXPECT_EQ(Announce(awake, TestStruck{ {}, Charge, {} }), 0u) << "two of its own fill it";
+    EXPECT_EQ(System->Stats().Refused, 1u);
+}
+
 TEST_F(ResponsesFixture, APayloadItsDeclarationRefusesIsNotAdmitted)
 {
     const EntityId target = Place(Bindings({ Binding("hit", "test.struck", kRecordSelf) }));
@@ -2572,6 +2595,22 @@ TEST_F(ResponsesFixture, ACooldownWhoseTicksDoNotReadIsNone)
         const JsonValue saved = *JsonParse(
             std::format(R"({{"bindings": {}}})", Bindings({ Binding("hit", "test.struck", kRecordSelf, cooling) })));
         EXPECT_EQ(Announce(LoadedFrom(saved), TestStruck{ {}, Charge, {} }), 1u) << ticks;
+    }
+}
+
+TEST_F(ResponsesFixture, WhatDoesNotReadOfWhatWasRememberedIsReportedAndTheRestIsKept)
+{
+    for (const std::string_view broken : {
+             R"("cooling": 3)",
+             R"("cooling": [{"remaining_ticks": -4}])",
+             R"("waiting": [{"event": "test.is_no_more"}])" })
+    {
+        const std::size_t before = Lines->Count("'hit' waited for or was cooling from does not read");
+        const JsonValue saved = *JsonParse(std::format(
+            R"({{"bindings": {}}})",
+            Bindings({ Binding("hit", "test.struck", kRecordSelf, std::format(R"("consumed": true, {})", broken)) })));
+        EXPECT_NE(StateOf(LoadedFrom(saved)).Consumed, 0u) << broken;
+        EXPECT_EQ(Lines->Count("'hit' waited for or was cooling from does not read"), before + 1) << broken;
     }
 }
 

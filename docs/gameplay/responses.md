@@ -466,7 +466,15 @@ What cools and what waits to run are kept in `ResponseMemory`
 
 Responses that wait for a sleeping zone, or were loaded with one that has not run
 yet, are not counted against `logic.responses.queue_capacity`. They were each
-admitted within it, and go ahead of the queue when their zone runs.
+admitted within it, and go ahead of the queue when their zone runs. A zone that
+sleeps hears nothing, so what waits for one is at most what the queue held as it fell
+asleep, plus what a save brought.
+
+A cooldown runs down while its zone sleeps, and stands still while its zone is
+unloaded. A graph's wait stands still in both (`docs/gameplay/logic-graphs.md`).
+
+What a save says of a binding that does not read is left out and reported; the
+binding's other state is kept.
 
 ### Hot reload
 

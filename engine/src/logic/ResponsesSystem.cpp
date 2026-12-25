@@ -295,7 +295,7 @@ void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnno
             ++Counts.Gated;
             continue;
         }
-        if (Memory->Waiting.size() >= QueueCapacity)
+        if (IsQueueFull())
         {
             ++Counts.Refused;
             ++receipt.NoRoom;
@@ -335,6 +335,12 @@ WaitingResponse ResponsesSystem::Capture(EntityId recipient, const Responses& re
              .Once = binding.Once,
              .Scope = binding.CooldownScope,
              .CooldownSeconds = binding.CooldownSeconds };
+}
+
+bool ResponsesSystem::IsQueueFull() const
+{
+    return Memory->Waiting.size() >= QueueCapacity
+        && static_cast<std::size_t>(std::ranges::count(Memory->Waiting, false, &WaitingResponse::Woken)) >= QueueCapacity;
 }
 
 bool ResponsesSystem::SpentThisPass(const WaitingResponse& activation) const
@@ -392,6 +398,8 @@ void ResponsesSystem::WakeWaiting(const FixedLogicContext& ctx)
         if (isDue(waiting))
             woken.push_back(std::move(waiting));
     std::erase_if(Memory->Asleep, [](const WaitingResponse& waiting) { return !waiting.Occurrence; });
+    for (WaitingResponse& waiting : woken)
+        waiting.Woken = true;
     Memory->Waiting.insert(Memory->Waiting.begin(), std::make_move_iterator(woken.begin()),
                            std::make_move_iterator(woken.end()));
 }
