@@ -36,16 +36,27 @@ bool LogicGraphHearing::HappenedThere(const CompiledHeardEvent& listens, const L
 
 bool LogicGraphHearing::Hears(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place)
 {
+    const std::optional<ConditionsSettled> judged = Judge(listens, heard, place);
+    return judged && judged->Answer == ConditionAnswer::Yes;
+}
+
+std::optional<ConditionsSettled> LogicGraphHearing::Judge(const CompiledHeardEvent& listens,
+                                                          const LogicHeardEvent& heard, LogicPlace place)
+{
     const AuthoredEventAddress& at = heard.Occurrence->At;
     if (listens.Event.Slot != at.Event || listens.Event.Contract != at.Contract || !HappenedThere(listens, heard, place))
-        return false;
+        return std::nullopt;
     if (listens.When.empty())
-        return true;
+        return ConditionsSettled{};
     const AuthoredValue payload = RecordOf(*heard.Occurrence);
     LogicGraphMemory memory(Run, Host.Entities, place);
     memory.Offer(listens.Payload, payload);
-    return Scratch.Evaluator.AnswerAll(Run.Graph->Table.Conditions, listens.When, LogicReadContext(Host, memory))
-        == ConditionAnswer::Yes;
+    const std::span<const CompiledAuthoredCondition> table = Run.Graph->Table.Conditions;
+    const AuthoredReadContext context = LogicReadContext(Host, memory);
+    const std::span<const std::uint16_t> fields = std::span(listens.When).first(listens.Fields);
+    if (Scratch.Evaluator.AnswerAll(table, fields, context) != ConditionAnswer::Yes)
+        return std::nullopt;
+    return Scratch.Evaluator.SettleAll(table, TermsOf(listens), context);
 }
 
 bool LogicGraphHearing::IsListenedFor(const LogicHeardEvent& heard)

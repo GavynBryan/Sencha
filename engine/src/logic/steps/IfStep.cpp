@@ -52,8 +52,7 @@ bool CompileIfStep(const LogicStepDesc& desc, const std::string& where, LogicSte
 
 LogicStepResult RunIfStep(const CompiledLogicStep& step, LogicStepRun& run)
 {
-    const ConditionAnswer answer =
-        run.Evaluator.AnswerAll(run.Table.Conditions, LogicBodyOf<CompiledIfStep>(step).Conditions, run.Read);
+    const ConditionAnswer answer = run.Ask(LogicBodyOf<CompiledIfStep>(step).Conditions);
     if (answer == ConditionAnswer::NotKnown)
         return { .Exit = Unknown };
     return { .Exit = answer == ConditionAnswer::Yes ? Then : Else };

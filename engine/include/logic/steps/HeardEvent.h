@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +45,8 @@ struct CompiledHeardEvent
     CompiledAuthoredValue At;
     // Asked once its payload is where `Payload` says, as one record.
     std::vector<std::uint16_t> When;
+    // The first of them say which event it is, the rest on what terms it is taken.
+    std::uint16_t Fields = 0;
     std::uint16_t Payload = kNoAuthoredInput;
     std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
@@ -55,6 +58,11 @@ bool ReadHeardEvent(const JsonValue& authored, std::string_view member, std::str
 // Its payload, as the record steps read from it.
 [[nodiscard]] std::optional<DataFieldSchema> HeardEventPayload(const HeardEventDesc& desc,
                                                                const AuthoredEventRegistry* events);
+
+[[nodiscard]] inline std::span<const std::uint16_t> TermsOf(const CompiledHeardEvent& heard)
+{
+    return std::span(heard.When).subspan(heard.Fields);
+}
 
 bool CompileHeardEvent(const HeardEventDesc& desc, const std::string& where, std::uint16_t payload,
                        AuthoredValueCompiler& values, const AuthoredEventRegistry* events, CompiledHeardEvent& out);

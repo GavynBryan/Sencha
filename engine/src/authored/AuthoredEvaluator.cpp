@@ -313,20 +313,20 @@ ConditionAnswer AuthoredEvaluator::TagFits(const CompiledAuthoredCondition& cond
                  && condition.Tags.Matches(tag, *context.Tags));
 }
 
-ConditionAnswer AuthoredEvaluator::Combined(std::span<const CompiledAuthoredCondition> table,
-                                            std::span<const std::uint16_t> conditions, ConditionAnswer decisive,
-                                            const AuthoredReadContext& context)
+ConditionsSettled AuthoredEvaluator::Combined(std::span<const CompiledAuthoredCondition> table,
+                                              std::span<const std::uint16_t> conditions, ConditionAnswer decisive,
+                                              const AuthoredReadContext& context)
 {
-    ConditionAnswer answer = Opposite(decisive);
-    for (const std::uint16_t condition : conditions)
+    ConditionsSettled settled{ .Answer = Opposite(decisive), .By = std::nullopt };
+    for (std::size_t i = 0; i < conditions.size(); ++i)
     {
-        const ConditionAnswer each = Answer(table, condition, context);
+        const ConditionAnswer each = Answer(table, conditions[i], context);
         if (each == decisive)
-            return decisive;
-        if (each == ConditionAnswer::NotKnown)
-            answer = ConditionAnswer::NotKnown;
+            return { .Answer = decisive, .By = i };
+        if (each == ConditionAnswer::NotKnown && settled.Answer != ConditionAnswer::NotKnown)
+            settled = { .Answer = ConditionAnswer::NotKnown, .By = i };
     }
-    return answer;
+    return settled;
 }
 
 ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondition> table, std::uint16_t index,
@@ -341,8 +341,8 @@ ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondit
     case AuthoredConditionKind::Entity: return EntityFits(condition, context);
     case AuthoredConditionKind::Tag: return TagFits(condition, context);
     case AuthoredConditionKind::Gone: return EntityGone(condition, context);
-    case AuthoredConditionKind::All: return Combined(table, condition.Children, ConditionAnswer::No, context);
-    case AuthoredConditionKind::Any: return Combined(table, condition.Children, ConditionAnswer::Yes, context);
+    case AuthoredConditionKind::All: return Combined(table, condition.Children, ConditionAnswer::No, context).Answer;
+    case AuthoredConditionKind::Any: return Combined(table, condition.Children, ConditionAnswer::Yes, context).Answer;
     case AuthoredConditionKind::Not:
         return condition.Children.empty() ? ConditionAnswer::NotKnown
                                           : Opposite(Answer(table, condition.Children.front(), context));
@@ -353,6 +353,13 @@ ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondit
 ConditionAnswer AuthoredEvaluator::AnswerAll(std::span<const CompiledAuthoredCondition> table,
                                              std::span<const std::uint16_t> required,
                                              const AuthoredReadContext& context)
+{
+    return SettleAll(table, required, context).Answer;
+}
+
+ConditionsSettled AuthoredEvaluator::SettleAll(std::span<const CompiledAuthoredCondition> table,
+                                               std::span<const std::uint16_t> required,
+                                               const AuthoredReadContext& context)
 {
     return Combined(table, required, ConditionAnswer::No, context);
 }
