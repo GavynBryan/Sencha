@@ -4,6 +4,7 @@
 #include <runtime/spawn/SceneSpawnService.h>
 #include <zone/GainedSpawnRequests.h>
 
+#include <cstdint>
 #include <vector>
 
 class AuthoredEventDispatcher;
@@ -34,7 +35,8 @@ private:
     };
 
     void Forget(const GainedSpawnRequest& asked, const char* why);
-    void WithdrawIfUnasked();
+    void WithdrawIfForgotten(const GainedSpawnRequests& requests);
+    void WithdrawIfUnasked(const GainedSpawnRequests* requests);
     void Keep(const GainedSpawnRequest& asked, EntityId root);
     // Of a new one: `root` is invalid when it could not be made.
     void AnnounceEnd(const GainedSpawnRequest& asked, EntityId root);
@@ -46,4 +48,5 @@ private:
     LoggingProvider& Logging;
     AuthoredEventDispatcher* Events;
     std::vector<Spawning> InFlight;
+    std::uint32_t TimesForgotten = 0;
 };

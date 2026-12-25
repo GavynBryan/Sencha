@@ -194,6 +194,19 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     EXPECT_TRUE(Near(order.Point, east)) << "a point order names a place in the world, which did not move";
 }
 
+TEST(Relocation, AnOrderThatIsOverIsNotGivenAgain)
+{
+    RelocationWorld fx;
+    const EntityId walker = fx.Spawn(Vec3d::Zero());
+    NavAgentRequest order;
+    order.Kind = NavDestinationKind::Point;
+    order.Ended = true;
+    fx.Entities().AddComponent<NavAgentRequest>(walker, order);
+    const NavRequestId given = fx.Read<NavAgentRequest>(walker).Id;
+    ASSERT_EQ(fx.Relocate(walker).Outcome, RelocationOutcome::Relocated);
+    EXPECT_EQ(fx.Read<NavAgentRequest>(walker).Id, given);
+}
+
 TEST(Relocation, TheTurnedYawFacesTheWayTheMappingTurnsTheBody)
 {
     RelocationWorld fx;

@@ -173,7 +173,8 @@ namespace
         return { request.Id, ZoneStateForgetting::Never,
                  EncodeSourceGainedMember({ .Id = request.Id, .Source = request.Source, .Root = request.Root,
                                             .Patch = request.Patch, .New = request.New,
-                                            .AskedAt = request.AskedAt.Target, .Replicated = request.Replicated }) };
+                                            .AskedAtEntity = request.AskedAtEntity.Target,
+                                            .Replicated = request.Replicated }) };
     }
 
     void RecordGained(const World& world, ZoneStateStore& store, const ZoneStateSerialization& serialization,

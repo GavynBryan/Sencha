@@ -30,7 +30,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 - What a body wears ends with it the same frame: `Attachments.WhatABodyWearsEndsWithItTheSameFrame` (`test/runtime/AttachmentTests.cpp`).
 - What a body wears follows it to another partition: `Attachments.WhatABodyWearsFollowsItToAnotherPartition` (`test/runtime/AttachmentTests.cpp`).
 - A steady frame allocates nothing: `Attachments.ASteadyFrameAllocatesNothing` (`test/runtime/AttachmentTests.cpp`).
-- A holder that dies takes its prop within a frame: `PresentationAttachLease.AHolderThatDiesTakesItsPropWithinAFrame` (`test/runtime/AttachmentVerbTests.cpp`).
+- A holder that dies lets go of its prop at the next fixed tick, as of any lease: `VerbLeaseTest.AHoldWhoseOwnerHasEndedIsReleasedOnce` (`test/core/VerbLeaseTests.cpp`).
 
 ### Unchecked
 
