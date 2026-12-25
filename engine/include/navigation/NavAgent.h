@@ -19,7 +19,8 @@
 #include <type_traits>
 
 // One navigation order given to one agent. Minted per agent by
-// RequestNavigation and CancelNavigation; zero means none was ever given.
+// RequestNavigation and CancelNavigation; zero means none was given, or one was loaded that
+// the follower has yet to take up.
 using NavRequestId = StrongId<struct NavRequestIdTag, std::uint32_t>;
 
 // The gameplay-tag name of a navigation build profile, stored inline so the
