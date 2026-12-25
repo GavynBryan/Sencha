@@ -45,8 +45,7 @@ public:
     explicit Stage(const Play& play, int ticksBefore = 0)
         : Shown(play)
     {
-        for (int i = 0; i < ticksBefore; ++i)
-            World.Clock.EndFixedTick();
+        World.Tick(ticksBefore);
         EXPECT_EQ(World.Load(kInner, R"({
             "parameters": [{"key": "amount", "default": 1}], "slots": [{"key": "target"}],
             "variables": [{"key": "n", "type": "number", "starts": {"param": "amount"}}],
@@ -792,7 +791,7 @@ TEST(LogicGraphRemembering, AStateWhoseStepIsGoneStartsAgainAndAGraphWhoseStateI
     world.Tick();
     EXPECT_EQ(world.StateOf(gate), "busy");
     EXPECT_EQ(world.Doors.Opened.size(), 2u) << "the state began again";
-    EXPECT_TRUE(world.Log.Count("state 'busy' starts again: step 'pause' is gone") > 0);
+    EXPECT_TRUE(world.Log.Count("state 'busy' starts again: step 'busy/pause' is gone") > 0);
 
     ASSERT_EQ(world.Load(path, graph("idle", "rest", 5)), "");
     world.Tick();

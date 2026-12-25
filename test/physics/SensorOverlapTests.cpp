@@ -638,6 +638,7 @@ TEST_F(FilteredSensorTest, OccupantsAreNotKnownWhileTheSensorSleepsOrSomeoneInsi
     const EntityId awake = Spawn(true);
     (void)SpawnTagged({ Foe }, kZone);
     (void)Tick();
+    (void)Tick();
     LeavePhysics(kZone);
     (void)Tick();
     const SensorQueries queries(Entities);
