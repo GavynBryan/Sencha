@@ -408,6 +408,7 @@ reads as it is. A command may then also name its exits, which is how a response 
 One shared walk answers both, and Kairo does not write another. Settles "A sequence branching on a command's
 refusal reason".
 *Fixtures:* a lock-in; a timed puzzle; a storm; a lift with calls from two floors; a graph used inside another.
+*Done.* `docs/gameplay/logic-graphs.md` lists the steps and the limits. A kind of step is an entry in `engine/src/logic/steps/`.
 
 **5. Running it.** A `LogicGraph` component (asset, slots, settings), a store in the World for what is running,
 and one system after responses and before movement. History is here and not in an editor ticket: what ran,
