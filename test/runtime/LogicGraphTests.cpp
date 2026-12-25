@@ -4,6 +4,7 @@
 #include <audio/MusicTrack.h>
 #include <camera/CameraShakeProfile.h>
 #include <logic/graph/LogicGraphShape.h>
+#include <logic/steps/LogicLimits.h>
 
 #include <format>
 #include <set>
@@ -124,9 +125,9 @@ TEST(LogicGraphReading, EveryWayRoundWaits)
              {"key": "a", "verb": "test.open", "arguments": {"target": {"port": "self"}}, "on_failure": "stop", "next": "b"}, )"
               + back,
           false },
-        // What cannot be told goes where "else" does, which waits.
-        { R"({"key": "first", "if": {"query": "test.ready"}, "then": "pause", "else": "pause"},
-             {"key": "pause", "wait": 1, "next": "back"}, )" + back, true },
+        // What cannot be told goes where "else" does, which waits, so the branch does too.
+        { R"({"key": "first", "all_of": ["a"], "next": "back"}, {"key": "pause", "wait": 1},
+             {"key": "a", "if": {"query": "test.ready"}, "then": "pause", "else": "pause"}, )" + back, true },
         // The list may be empty.
         { R"({"key": "first", "for_each": "doors", "as": "one", "do": "a", "next": "back"}, {"key": "a", "wait": 1}, )" + back,
           false },
@@ -184,7 +185,7 @@ TEST(LogicGraphMeasuring, ListsInsideListsNeverCountRoundToAFew)
 {
     // Sixteen to the sixteenth is nothing at all in 64 bits.
     const std::string problem = Problem(Steps(ListsWithin(16)));
-    EXPECT_TRUE(Says(problem, "flows at once; a graph has at most 64")) << problem;
+    EXPECT_TRUE(Says(problem, "1048577 flows at once; a graph has at most 64")) << problem;
     EXPECT_TRUE(Says(problem, "steps in one tick; a graph has at most 4096")) << problem;
 }
 
