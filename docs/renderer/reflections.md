@@ -80,10 +80,14 @@ A slot has seven levels, from 128 texels a side to 2. The first is the picture a
 one is the picture as a rougher surface shows it, the last at roughness 1; a shader reads between two of them at
 `roughness * (levels - 1)` (`SampleReflectionToward`).
 
-`ReflectionBlurPass` writes all seven in one go, in the frame that draws the sixth face. A texel is the mean of 32 directions
-spread by the highlight the lights have at that roughness (`SpecularExponent`), so a lamp's highlight and the lamp's
-reflection are as wide as each other. A direction stands for the part of the room up to the next one, so it is read from a
-level of the working cube, each a plain half of the one above, whose texels are about that wide.
+`ReflectionBlurPass` writes all seven in one go, in the frame that draws the sixth face. A texel of a blurred level is a
+weighted mean of up to 32 directions, spread as the lights' highlight is at that roughness (`SpecularExponent`), so a lamp's
+highlight and the lamp's reflection are as wide as each other. A direction behind the surface is left out, and the others
+count by the cosine of their angle to the surface's normal.
+
+So few directions would miss a small lamp between two of them. So the working cube has smaller levels too, each the one above
+averaged down to half its size, and a direction is read from the level whose texels cover about the angle between it and
+its neighbours.
 
 The blur is that of a surface looked at straight on. Seen at a slant a rough floor would draw reflections out towards the
 eye; these stay round.

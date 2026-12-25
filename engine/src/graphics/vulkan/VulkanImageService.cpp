@@ -486,6 +486,7 @@ bool VulkanImageService::Upload(ImageHandle handle, const void* data, VkDeviceSi
     if (cmd == VK_NULL_HANDLE)
         return false;
 
+    // RecordMipChain makes the levels it fills ready itself.
     TransitionChainToTransferDst(cmd, entry->Image, entry->GenerateMips ? 1u : entry->MipLevels);
 
     // Copy staging into base mip.
@@ -583,7 +584,7 @@ void VulkanImageService::RecordMipChain(VkCommandBuffer cmd, ImageHandle handle,
     const ImageEntry* entry = Entries.Find(handle);
     assert(entry != nullptr && entry->GenerateMips && "Only an image that generates its mips may be blitted from");
 
-    const LevelUse replaced{ VK_IMAGE_LAYOUT_UNDEFINED, readers, 0 };
+    const LevelUse outOfDate{ VK_IMAGE_LAYOUT_UNDEFINED, readers, 0 };
     const LevelUse written{ VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                             VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
                             VK_ACCESS_2_TRANSFER_WRITE_BIT };
@@ -598,7 +599,7 @@ void VulkanImageService::RecordMipChain(VkCommandBuffer cmd, ImageHandle handle,
         MipLevel below = base;
         below.Level = level;
         TransitionLevel(cmd, above, written, blitted);
-        TransitionLevel(cmd, below, replaced, written);
+        TransitionLevel(cmd, below, outOfDate, written);
         BlitLevel(cmd, above, below);
         TransitionLevel(cmd, above, blitted, sampled);
         above = below;

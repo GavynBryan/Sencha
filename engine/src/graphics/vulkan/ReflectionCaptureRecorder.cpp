@@ -42,7 +42,7 @@ bool ReflectionCaptureRecorder::CreateImages(ImageHandle slots)
         .ArrayLayers = kReflectionCubeFaces,
         .DebugName = "Reflection working cube",
     });
-    return Targets.Acquire(FaceTarget).has_value() && WorkingCube.IsValid() && Blur.Bind(WorkingCube, slots);
+    return Targets.Acquire(FaceTarget).has_value() && WorkingCube.IsValid() && Blur.CreateLevelSets(WorkingCube, slots);
 }
 
 void ReflectionCaptureRecorder::Teardown()

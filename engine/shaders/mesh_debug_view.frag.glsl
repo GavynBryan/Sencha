@@ -84,7 +84,7 @@ void main()
     {
         float roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
         float exponent = SpecularExponent(roughness);
-        outColor = vec4(roughness, log2(exponent) / 11.0, 1.0 - roughness, 1.0);
+        outColor = vec4(roughness, log2(exponent) / log2(SpecularExponent(0.0)), 1.0 - roughness, 1.0);
         return;
     }
     if (frame.DebugView == DEBUG_OVERDRAW)

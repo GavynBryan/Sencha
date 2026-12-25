@@ -1,5 +1,6 @@
 #include <graphics/vulkan/ReflectionBlurPass.h>
 
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanImageService.h>
@@ -27,6 +28,7 @@ struct BlurPush
 {
     float Roughness = 0.0f;
 };
+static_assert(sizeof(BlurPush) <= kGuaranteedPushConstantBytes);
 } // namespace
 
 void ReflectionBlurPass::Setup(const RendererServices& services)
@@ -39,14 +41,15 @@ void ReflectionBlurPass::Setup(const RendererServices& services)
     Shader = Shaders->CreateModuleFromSpirv(kReflectionBlurCompSpv, kReflectionBlurCompSpvWordCount, "Reflection blur");
 }
 
-bool ReflectionBlurPass::Bind(ImageHandle picture, ImageHandle slots)
+bool ReflectionBlurPass::CreateLevelSets(ImageHandle picture, ImageHandle slots)
 {
-    assert(LevelSets.empty() && "Bound once between Setup and Teardown");
+    assert(LevelSets.empty() && "Made once between Setup and Teardown");
     Slots = slots;
     if (!Layout.Create(Device, kBindings, sizeof(BlurPush)))
         return false;
     Pipeline = Pipelines->GetComputePipeline({ Shader, Layout.GetPipelineLayout() });
     Levels = Images->GetMipLevels(slots);
+    assert(Levels > 1 && "The roughness of a level is its share of the way to the last");
     Pool = Layout.CreatePool(kMaxReflectionCubes * Levels);
     if (Pipeline == VK_NULL_HANDLE || Pool == VK_NULL_HANDLE)
         return false;
@@ -91,7 +94,7 @@ bool ReflectionBlurPass::AddLevelSet(ImageHandle picture, std::uint32_t slot, st
 
 void ReflectionBlurPass::Record(VkCommandBuffer cmd, std::uint32_t slot) const
 {
-    VulkanBarriers::ImageTransition replaced{
+    VulkanBarriers::ImageTransition slotTransition{
         .Image = Images->GetImage(Slots),
         .OldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .NewLayout = VK_IMAGE_LAYOUT_GENERAL,
@@ -102,7 +105,7 @@ void ReflectionBlurPass::Record(VkCommandBuffer cmd, std::uint32_t slot) const
         .BaseArrayLayer = slot * kReflectionCubeFaces,
         .LayerCount = kReflectionCubeFaces,
     };
-    VulkanBarriers::TransitionImage(cmd, replaced);
+    VulkanBarriers::TransitionImage(cmd, slotTransition);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, Pipeline);
     for (std::uint32_t level = 0; level < Levels; ++level)
@@ -116,13 +119,13 @@ void ReflectionBlurPass::Record(VkCommandBuffer cmd, std::uint32_t slot) const
         vkCmdDispatch(cmd, groups, groups, kReflectionCubeFaces);
     }
 
-    replaced.OldLayout = VK_IMAGE_LAYOUT_GENERAL;
-    replaced.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    replaced.SrcStage = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    replaced.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    replaced.SrcAccess = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    replaced.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    VulkanBarriers::TransitionImage(cmd, replaced);
+    slotTransition.OldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    slotTransition.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    slotTransition.SrcStage = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    slotTransition.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    slotTransition.SrcAccess = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+    slotTransition.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    VulkanBarriers::TransitionImage(cmd, slotTransition);
 }
 
 void ReflectionBlurPass::Teardown()

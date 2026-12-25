@@ -3,6 +3,7 @@
 #include <volk.h>
 
 #include <graphics/FrameScratchRing.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPhysicalDeviceService.h>
@@ -22,6 +23,7 @@ struct SkinPosePush
 {
     std::uint32_t VertexCount = 0;
 };
+static_assert(sizeof(SkinPosePush) <= kGuaranteedPushConstantBytes);
 
 // Rest vertices, influences, palette, posed out.
 constexpr std::array kBindings{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,

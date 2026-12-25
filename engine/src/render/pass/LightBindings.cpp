@@ -192,7 +192,7 @@ bool LightBindings::ClearForSampling(ImageHandle image, const ImageCreateInfo& i
     VulkanBarriers::ImageTransition transition{};
     transition.Image = Images->GetImage(image);
     transition.AspectMask = info.AspectMask;
-    transition.LevelCount = info.MipLevels;
+    transition.LevelCount = Images->GetMipLevels(image);
     transition.LayerCount = info.ArrayLayers;
     transition.OldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     transition.NewLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -202,7 +202,7 @@ bool LightBindings::ClearForSampling(ImageHandle image, const ImageCreateInfo& i
     transition.DstAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     VulkanBarriers::TransitionImage(cmd, transition);
 
-    const VkImageSubresourceRange whole{ info.AspectMask, 0, info.MipLevels, 0, info.ArrayLayers };
+    const VkImageSubresourceRange whole{ info.AspectMask, 0, transition.LevelCount, 0, info.ArrayLayers };
     const VkClearColorValue black{};
     if (info.AspectMask == VK_IMAGE_ASPECT_DEPTH_BIT)
         vkCmdClearDepthStencilImage(cmd, transition.Image, transition.NewLayout, &kClearToFarPlane, 1, &whole);
@@ -353,6 +353,7 @@ bool LightBindings::CreateCubePool()
     if (!CubePool.IsValid())
         return false;
 
+    // Made here, so that a face without a view fails the pool and not a shadow in some later frame.
     for (std::uint32_t layer = 0; layer < layerCount; ++layer)
         if (Images->GetPartView(CubePool, { .FirstLayer = layer }) == VK_NULL_HANDLE)
         {
@@ -460,7 +461,7 @@ VkImage LightBindings::GetCubePoolImage() const
 VkImageView LightBindings::GetCubeFaceView(std::uint32_t slot,
                                            std::uint32_t face) const
 {
-    if (slot >= kMaxPointShadows || face >= kPointShadowFaceCount)
+    if (Images == nullptr || slot >= kMaxPointShadows || face >= kPointShadowFaceCount)
         return VK_NULL_HANDLE;
     return Images->GetPartView(CubePool, { .FirstLayer = slot * kPointShadowFaceCount + face });
 }

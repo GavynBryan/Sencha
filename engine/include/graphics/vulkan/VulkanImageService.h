@@ -25,8 +25,8 @@ class VulkanUploadContextService;
 //
 // The service deliberately centers on the 90% path: 2D color images,
 // single array layer, optional mip chain, default whole-image view.
-// Cube-array images have mip chains too but no Upload: the renderer draws
-// into them. 3D images support Upload (one region spanning all depth
+// Cube-array images have mip chains too but no Upload: only the GPU writes
+// them. 3D images support Upload (one region spanning all depth
 // slices, for probe volumes) and have no mips.
 //
 // This service deals in Vulkan images, not "textures". A higher layer
@@ -118,7 +118,8 @@ public:
                     std::span<const MipUploadRegion> regions);
 
     // For an image created with GenerateMips whose base is in TRANSFER_DST: fills each level from the one
-    // above it, on every layer, whatever the levels held. Leaves them all for `readers` to sample.
+    // above it, on every layer, and leaves them all for `readers` to sample. Whatever still reads what the
+    // levels held must be among `readers` too, since it is waited for.
     void RecordMipChain(VkCommandBuffer cmd, ImageHandle handle, VkPipelineStageFlags2 readers);
 
     // -- Accessors ----------------------------------------------------------

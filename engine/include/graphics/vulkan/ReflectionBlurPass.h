@@ -16,9 +16,9 @@ public:
     void Setup(const RendererServices& services);
     void Teardown();
 
-    // Once, before the first Record. `picture` is one cube with a mip chain; `slots` holds a cube a slot, with
-    // the levels to write. Both outlive the pass.
-    [[nodiscard]] bool Bind(ImageHandle picture, ImageHandle slots);
+    // Once, before the first Record. `picture` is one cube with a mip chain. `slots` is kMaxReflectionCubes cubes
+    // of kSceneColorFormat that can be stored to, with two levels or more. Both outlive the pass.
+    [[nodiscard]] bool CreateLevelSets(ImageHandle picture, ImageHandle slots);
 
     // From the picture, as RecordMipChain leaves it for compute, into the slot, which is left for fragment
     // shaders to sample.

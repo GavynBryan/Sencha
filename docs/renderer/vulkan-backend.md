@@ -151,7 +151,7 @@ optional mip chain, whole-image view.
 | `ViewType` | Supported operations |
 |---|---|
 | `VK_IMAGE_VIEW_TYPE_2D` | create, view, `Upload`, `UploadMips`, runtime mip generation |
-| `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY` | create, view, runtime mip generation (`RecordMipChain`); no upload, since the renderer draws into them |
+| `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY` | create, view, runtime mip generation (`RecordMipChain`); no upload, since only the GPU writes them |
 | `VK_IMAGE_VIEW_TYPE_3D` | create, view, `Upload` as one region spanning all depth slices (what probe volumes need) |
 
 Anything else is rejected. `GetPartView` gives a view of one level of some layers, for a pass that draws into or
@@ -357,8 +357,8 @@ anything it returns.
 pipeline has no other state. Entries are compared linearly rather than
 hashed: there are a handful of them and the desc compares in two loads.
 
-`ComputePassLayout` holds what else such a pass needs: its one descriptor set
-layout, the pipeline layout over it, and the pools and sets made from them.
+`ComputePassLayout` holds what else such a pass needs, its one descriptor set
+layout and the pipeline layout over it, and makes pools and sets that fit them.
 
 There are two passes. Both record in the Offscreen phase, which opens no
 rendering scope, so compute needs no phase of its own, and both own their

@@ -39,13 +39,13 @@ vec3 PictureToward(vec3 direction, float level)
     return textureLod(Picture, vec4(direction, 0.0), level).rgb;
 }
 
-// The picture seen in a surface that is looked at straight on. Half vectors are drawn as often as the highlight
-// favours them, and each reads the level whose texels are as wide as the gap to the next.
+// The picture as a surface looked at straight on shows it. Half vectors are picked as often as the highlight favours
+// them, and each direction is read from the level whose texels cover the angle between it and its neighbours.
 vec3 BlurredToward(vec3 facing, float exponent)
 {
     vec3 tangent = normalize(cross(abs(facing.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), facing));
     vec3 bitangent = cross(facing, tangent);
-    float texelsASteradian = 6.0 * float(textureSize(Picture, 0).x * textureSize(Picture, 0).x) / (4.0 * PI);
+    float texelsPerSteradian = 6.0 * float(textureSize(Picture, 0).x * textureSize(Picture, 0).x) / (4.0 * PI);
 
     vec3 sum = vec3(0.0);
     float weights = 0.0;
@@ -56,14 +56,14 @@ vec3 BlurredToward(vec3 facing, float exponent)
         float turn = float(i) * GOLDEN_ANGLE;
         vec3 halfway = facing * cosine + (tangent * cos(turn) + bitangent * sin(turn)) * sine;
         vec3 direction = 2.0 * cosine * halfway - facing;
-        float towardIt = dot(facing, direction);
-        if (towardIt <= 0.0)
+        float cosineToFacing = dot(facing, direction);
+        if (cosineToFacing <= 0.0)
             continue;
 
-        float samplesASteradian = float(SAMPLES) * (exponent + 2.0) / (8.0 * PI) * pow(cosine, exponent);
-        float level = 0.5 * log2(texelsASteradian / samplesASteradian);
-        sum += PictureToward(direction, max(level, 0.0)) * towardIt;
-        weights += towardIt;
+        float samplesPerSteradian = float(SAMPLES) * (exponent + 2.0) / (8.0 * PI) * pow(cosine, exponent);
+        float level = 0.5 * log2(texelsPerSteradian / samplesPerSteradian);
+        sum += PictureToward(direction, max(level, 0.0)) * cosineToFacing;
+        weights += cosineToFacing;
     }
     return sum / weights;
 }
