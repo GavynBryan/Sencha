@@ -4,7 +4,7 @@
 #include "document/ZoneGraph.h"
 #include "problems/ProblemList.h"
 #include "ui/EditorUiStyle.h"
-#include "ui/WorldMapDrawing.h"
+#include "workspace/WorldMapDrawing.h"
 #include "viewport/CameraFraming.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelLocation.h"
