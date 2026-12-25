@@ -90,16 +90,22 @@ namespace
     }
 
     // MESH_DRAWN_IN_PART in mesh_material.glsli.
-    ShaderSpecializationConstant DrawnInPartConstant(std::size_t inPart)
+    ShaderSpecializationConstant DrawnInPartConstant(MeshDrawVariant variant)
     {
-        return { .Id = 3, .Value = static_cast<std::uint32_t>(inPart) };
+        return { .Id = 3, .Value = static_cast<std::uint32_t>(variant.DrawnInPart) };
+    }
+
+    // REFLECTS_ROOMS in reflection_sampling.glsli.
+    ShaderSpecializationConstant RoomReflectionsConstant(MeshDrawVariant variant)
+    {
+        return { .Id = 4, .Value = static_cast<std::uint32_t>(variant.RoomReflections) };
     }
 
     GraphicsPipelineDesc MakeShadedPipeline(ShaderHandle vertexShader, ShaderHandle fragmentShader,
                                             VkPipelineLayout layout, const FrameContext& frame,
-                                            std::size_t variant, std::size_t inPart, MeshLayer layer)
+                                            std::size_t pipelineId, MeshDrawVariant variant, MeshLayer layer)
     {
-        GraphicsPipelineDesc desc = MeshLayerPipelineState(layer, variant, inPart);
+        GraphicsPipelineDesc desc = MeshLayerPipelineState(layer, pipelineId, variant);
         desc.VertexShader = vertexShader;
         desc.FragmentShader = fragmentShader;
         desc.Layout = layout;
@@ -109,7 +115,7 @@ namespace
         return desc;
     }
 
-    const char* ShadedPipelineName(MeshLayer layer, std::size_t variant)
+    const char* ShadedPipelineName(MeshLayer layer, std::size_t pipelineId)
     {
         static constexpr const char* kOpaque[kOpaquePipelineCount] = {
             "Forward/StandardLitBack",
@@ -135,9 +141,9 @@ namespace
         };
         switch (layer)
         {
-            case MeshLayer::Opaque: return kOpaque[variant];
-            case MeshLayer::Decal: return kDecal[variant];
-            case MeshLayer::Blended: return kBlended[variant];
+            case MeshLayer::Opaque: return kOpaque[pipelineId];
+            case MeshLayer::Decal: return kDecal[pipelineId];
+            case MeshLayer::Blended: return kBlended[pipelineId];
         }
         return "";
     }
@@ -181,9 +187,9 @@ namespace
     }
 } // namespace
 
-GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant, std::size_t inPart)
+GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t pipelineId, MeshDrawVariant variant)
 {
-    const auto has = [variant](std::uint8_t bit) { return (variant & bit) != 0 ? 1u : 0u; };
+    const auto has = [pipelineId](std::uint8_t bit) { return (pipelineId & bit) != 0 ? 1u : 0u; };
     const bool decal = layer == MeshLayer::Decal;
     const bool drawsOver = layer != MeshLayer::Opaque;
     GraphicsPipelineDesc desc = MakeMeshPipelineBase({}, VK_NULL_HANDLE);
@@ -201,7 +207,8 @@ GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant
         ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
         ShaderSpecializationConstant{ .Id = kMaterialCompositeConstant,
                                       .Value = static_cast<std::uint32_t>(CompositeOf(layer)) },
-        DrawnInPartConstant(inPart),
+        DrawnInPartConstant(variant),
+        RoomReflectionsConstant(variant),
     };
     desc.CullMode = has(kOpaquePipelineDoubleSidedBit) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
     return desc;
@@ -303,8 +310,8 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
         if (prewarm.TargetFormat != VK_FORMAT_UNDEFINED
             && prewarm.DepthFormat != VK_FORMAT_UNDEFINED)
         {
-            (void)EnsureShadedPipelines(prewarm, MeshLayer::Opaque, 0, 0);
-            (void)EnsureShadedPipelines(prewarm, MeshLayer::Decal, 0, 0);
+            (void)EnsureShadedPipelines(prewarm, MeshLayer::Opaque, {});
+            (void)EnsureShadedPipelines(prewarm, MeshLayer::Decal, {});
         }
     }
 }
@@ -411,16 +418,18 @@ void MeshForwardPass::DestroyShaders(std::size_t inPart)
     set = {};
 }
 
-bool MeshForwardPass::EnsureShadedPipelines(const FrameContext& frame, MeshLayer layer, std::size_t inPart,
-                                            std::size_t images)
+bool MeshForwardPass::EnsureShadedPipelines(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant)
 {
-    const ShaderHandle vertex = ShaderSets[inPart].Vertex;
-    const ShaderHandle fragment = images != 0 ? LightImageShaderSets[inPart].Fragment : ShaderSets[inPart].Fragment;
-    return ShadedPipelines[images].Ensure(layer, inPart, frame.AttachmentFormats(), [&](std::size_t variant) {
+    const ForwardShaders& shaders = ShaderSets[variant.DrawnInPart];
+    const ShaderHandle fragment =
+        variant.LightImages != 0 ? LightImageShaderSets[variant.DrawnInPart].Fragment : shaders.Fragment;
+    const auto build = [&](std::size_t pipelineId) {
         return BuildNamed(*Pipelines, Device,
-                          MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, variant, inPart, layer),
-                          ShadedPipelineName(layer, variant));
-    });
+                          MakeShadedPipeline(shaders.Vertex, fragment, PipelineLayout, frame, pipelineId, variant, layer),
+                          ShadedPipelineName(layer, pipelineId));
+    };
+    LayerPipelines& pipelines = ShadedPipelines[variant.LightImages][variant.RoomReflections];
+    return pipelines.Ensure(layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
 }
 
 bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart)
@@ -453,7 +462,7 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
             const bool masked = (index & 2u) != 0;
             desc.FragmentSpecializationConstants = {
                 ShaderSpecializationConstant{ .Id = 1, .Value = masked ? 1u : 0u },
-                DrawnInPartConstant(inPart),
+                DrawnInPartConstant({ .DrawnInPart = inPart }),
             };
             desc.CullMode = doubleSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
             return BuildNamed(*Pipelines, Device, desc, kNames[index]);
@@ -461,8 +470,7 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
 }
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t inPart,
-                                           std::size_t images)
+bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overdraw, MeshDrawVariant variant)
 {
     static constexpr const char* kDebugNames[kDebugPipelineCount] = {
         "Forward/DebugBack",
@@ -480,8 +488,9 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
     // Overdraw counts fragments rather than shading them, so it drops the
     // depth test and blends additively; the two families are otherwise the
     // same debug shader over the same cull axis.
-    const ShaderHandle fragment =
-        images != 0 && !overdraw ? LightImageShaderSets[inPart].DebugFragment : ShaderSets[inPart].DebugFragment;
+    const std::size_t inPart = variant.DrawnInPart;
+    const ShaderHandle fragment = variant.LightImages != 0 && !overdraw ? LightImageShaderSets[inPart].DebugFragment
+                                                                         : ShaderSets[inPart].DebugFragment;
     auto build = [&](std::size_t index) {
         GraphicsPipelineDesc desc = MakeMeshPipelineBase(ShaderSets[inPart].Vertex, PipelineLayout);
         desc.FragmentShader = fragment;
@@ -504,27 +513,40 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
         // No lit or unlit constant: the debug shader has no such variant.
         desc.FragmentSpecializationConstants = {
             ShaderSpecializationConstant{ .Id = 1, .Value = (index & 2u) != 0 ? 1u : 0u },
-            DrawnInPartConstant(inPart),
+            DrawnInPartConstant(variant),
         };
         return BuildNamed(*Pipelines, Device, desc, overdraw ? kOverdrawNames[index] : kDebugNames[index]);
     };
 
     const AttachmentFormatKey key = frame.AttachmentFormats();
     return overdraw ? OverdrawPipelines[inPart].Ensure(key, build)
-                    : DebugPipelines[images][inPart].Ensure(key, build);
+                    : DebugPipelines[variant.LightImages][inPart].Ensure(key, build);
 }
 #endif
 
-bool MeshForwardPass::EnsureVariant(const FrameContext& frame, MeshLayer layer, std::size_t inPart,
-                                    std::size_t images)
+bool MeshForwardPass::EnsureVariant(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant)
 {
     if (ActiveOutlineSlot != 0)
-        return EnsureOutlineMaskPipelines(frame, inPart);
+        return EnsureOutlineMaskPipelines(frame, variant.DrawnInPart);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
-        return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, inPart, images);
+        return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, variant);
 #endif
-    return EnsureShadedPipelines(frame, layer, inPart, images);
+    return EnsureShadedPipelines(frame, layer, variant);
+}
+
+bool MeshForwardPass::EnsureVariantOfEveryLayer(const FrameContext& frame, MeshDrawVariant variant)
+{
+    return EnsureVariant(frame, MeshLayer::Opaque, variant) && EnsureVariant(frame, MeshLayer::Decal, variant)
+        && EnsureVariant(frame, MeshLayer::Blended, variant);
+}
+
+bool MeshForwardPass::EnsureVariantWholeAndInPart(const FrameContext& frame, MeshDrawVariant variant)
+{
+    MeshDrawVariant inPart = variant;
+    inPart.DrawnInPart = 1;
+    return EnsureVariantOfEveryLayer(frame, variant)
+        && (DrawnInPartFamily != OnDemandFamilyState::Ready || EnsureVariantOfEveryLayer(frame, inPart));
 }
 
 void MeshForwardPass::RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const
@@ -536,30 +558,48 @@ void MeshForwardPass::RecordOnDemandBuild(OnDemandFamilyState& family, bool buil
 
 bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer)
 {
-    ActiveLightImages = 0;
-    if (!EnsureVariant(frame, layer, 0, 0))
+    ViewVariant = {};
+    if (!EnsureVariant(frame, layer, {}))
         return false;
 
-    // Any layer may be the first to need one of these, so each builds for all.
-    const auto ensureEveryLayer = [&](std::size_t inPart, std::size_t images) {
-        return EnsureVariant(frame, MeshLayer::Opaque, inPart, images)
-            && EnsureVariant(frame, MeshLayer::Decal, inPart, images)
-            && EnsureVariant(frame, MeshLayer::Blended, inPart, images);
-    };
-    const bool drawnInPartMayDraw = ctx.Queue.HasItemsDrawnInPart() || ctx.Queue.LinksActive();
-    if (drawnInPartMayDraw && DrawnInPartFamily != OnDemandFamilyState::Failed)
-        RecordOnDemandBuild(DrawnInPartFamily, EnsureDrawnInPartShaders() && ensureEveryLayer(1, 0),
-                            "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
-                            "whole, and so do the walls links' openings lie on");
+    EnsureDrawnInPartFamily(frame, ctx.Queue);
+    EnsureLightImageFamily(frame, ctx.Lights);
+    EnsureRoomReflectionFamily(frame, ctx.Lights);
+    return true;
+}
 
-    if (!NeedsLightImageFamily(ctx.Lights) || LightImageFamily == OnDemandFamilyState::Failed)
-        return true;
-    const bool built = EnsureLightImageShaders() && ensureEveryLayer(0, 1)
-                    && (DrawnInPartFamily != OnDemandFamilyState::Ready || ensureEveryLayer(1, 1));
+void MeshForwardPass::EnsureDrawnInPartFamily(const FrameContext& frame, const RenderQueue& queue)
+{
+    const bool mayDraw = queue.HasItemsDrawnInPart() || queue.LinksActive();
+    if (!mayDraw || DrawnInPartFamily == OnDemandFamilyState::Failed)
+        return;
+    RecordOnDemandBuild(DrawnInPartFamily,
+                        EnsureDrawnInPartShaders() && EnsureVariantOfEveryLayer(frame, { .DrawnInPart = 1 }),
+                        "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
+                        "whole, and so do the walls links' openings lie on");
+}
+
+void MeshForwardPass::EnsureLightImageFamily(const FrameContext& frame, const RenderLightSet& lights)
+{
+    if (!NeedsLightImageFamily(lights) || LightImageFamily == OnDemandFamilyState::Failed)
+        return;
+    const bool built = EnsureLightImageShaders() && EnsureVariantWholeAndInPart(frame, { .LightImages = 1 });
     RecordOnDemandBuild(LightImageFamily, built,
                         "The light image pipelines did not build; light carried through links is not drawn");
-    ActiveLightImages = built ? LightImageVariantOf(ctx.Lights) : 0u;
-    return true;
+    ViewVariant.LightImages = built ? LightImageVariantOf(lights) : 0u;
+}
+
+// Ready says that none failed. A debug view and an outline have none, so a later view may still build them.
+void MeshForwardPass::EnsureRoomReflectionFamily(const FrameContext& frame, const RenderLightSet& lights)
+{
+    if (!lights.NeedsReflectionPipelines || RoomReflectionFamily == OnDemandFamilyState::Failed)
+        return;
+    const bool built = EnsureVariantWholeAndInPart(frame, { .RoomReflections = 1 })
+                    && (LightImageFamily != OnDemandFamilyState::Ready
+                        || EnsureVariantWholeAndInPart(frame, { .LightImages = 1, .RoomReflections = 1 }));
+    RecordOnDemandBuild(RoomReflectionFamily, built,
+                        "The pipelines that reflect rooms did not build; surfaces reflect nothing");
+    ViewVariant.RoomReflections = built ? 1u : 0u;
 }
 
 std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx)
@@ -648,13 +688,13 @@ void MeshForwardPass::BindFrameState(const FrameContext& frame, VkDeviceSize uni
 VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                            const Material& material, const RenderQueueItem& item, MeshLayer layer)
 {
-    const std::size_t inPart = DrawnInPartVariant(item);
+    const MeshDrawVariant variant = VariantOf(item);
     if (ActiveOutlineSlot != 0)
-        return OutlineMaskPipelines[inPart].Get(DebugPipelineIndex(item.Pipeline));
+        return OutlineMaskPipelines[variant.DrawnInPart].Get(DebugPipelineIndex(item.Pipeline));
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
-        return (ActiveDebugView == RenderDebugView::Overdraw ? OverdrawPipelines[inPart]
-                                                             : DebugPipelines[ActiveLightImages][inPart])
+        return (ActiveDebugView == RenderDebugView::Overdraw ? OverdrawPipelines[variant.DrawnInPart]
+                                                             : DebugPipelines[variant.LightImages][variant.DrawnInPart])
             .Get(DebugPipelineIndex(item.Pipeline));
 #endif
     const bool materialShaderCanDraw = !DrawnClipPlane(item) || ClipMethod == MeshClipMethod::ClipDistance;
@@ -662,7 +702,8 @@ VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const Mate
         if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item, layer);
             custom != VK_NULL_HANDLE)
             return custom;
-    return ShadedPipelines[ActiveLightImages].Get(layer, inPart, item.Pipeline);
+    const LayerPipelines& pipelines = ShadedPipelines[variant.LightImages][variant.RoomReflections];
+    return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
 }
 
 VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
@@ -686,15 +727,16 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
         family.Fragment = Shaders->CreateModuleFromSpirv(
             type->FragmentSpirv.data(), static_cast<uint32_t>(type->FragmentSpirv.size()), type->Name.c_str());
 
-    const std::size_t inPart = DrawnInPartVariant(item);
-    const ShaderHandle vertex = MaterialVertexStage(family, *type, inPart);
-    const auto build = [&](std::size_t variant) {
+    const MeshDrawVariant variant = VariantOf(item);
+    const ShaderHandle vertex = MaterialVertexStage(family, *type, variant.DrawnInPart);
+    const auto build = [&](std::size_t pipelineId) {
         return BuildNamed(*Pipelines, Device,
-                          MakeShadedPipeline(vertex, family.Fragment, PipelineLayout, frame, variant, inPart, layer),
+                          MakeShadedPipeline(vertex, family.Fragment, PipelineLayout, frame, pipelineId, variant, layer),
                           type->Name.c_str());
     };
+    LayerPipelines& pipelines = family.Pipelines[variant.RoomReflections];
     const bool built = family.Fragment.IsValid() && vertex.IsValid()
-        && family.Pipelines.Ensure(layer, inPart, frame.AttachmentFormats(), build);
+        && pipelines.Ensure(layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
     if (!built)
     {
         family.Failed = true;
@@ -703,7 +745,7 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
                        type->Name);
         return VK_NULL_HANDLE;
     }
-    return family.Pipelines.Get(layer, inPart, item.Pipeline);
+    return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
 }
 
 ShaderHandle MeshForwardPass::MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
@@ -980,7 +1022,8 @@ void MeshForwardPass::Teardown()
     LightImageShaderSets = {};
     DrawnInPartFamily = OnDemandFamilyState::NotBuilt;
     LightImageFamily = OnDemandFamilyState::NotBuilt;
-    ActiveLightImages = 0;
+    RoomReflectionFamily = OnDemandFamilyState::NotBuilt;
+    ViewVariant = {};
     for (std::size_t inPart = 0; inPart < kClipVariantCount; ++inPart)
     {
         OutlineMaskPipelines[inPart].Reset();

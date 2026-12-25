@@ -4545,6 +4545,24 @@ fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked fo
 
 ## v259
 
+**Lit surfaces and fluids in a reflection volume reflect the picture of their room.** The SDK installs
+`reflection_sampling.glsli`, with which a game's own material shader does the same (`ReflectRoom`, `RoomReflectance`), and
+`ReflectionVolume` is on Kyusu's create list. A shader that calls `StandardLighting` reflects too, and has to
+include `reflection_sampling.glsli`, after `probe_sampling.glsli`.
+
+A material with no ORM texture is as metallic as its `metallic_factor` says. It was never metallic before, whatever the
+factor, which is 0 unless a material sets it.
+
+A finished picture goes into its slot in the frame after its last face, as a job of its own: `ReflectionCaptureJob::FillsSlot`
+takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`. `CubeOf` and
+`ReflectionCaptureExtraction::AppendPictured` take a `ViewDrawn`: whether the view is drawn before that job or after it.
+
+The mesh pass draws a view with `RenderLightSet::NeedsReflectionPipelines` by pipelines of their own.
+`MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
+format changes.
+
+## v260
+
 **A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
 (`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
 `MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
