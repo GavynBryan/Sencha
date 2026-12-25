@@ -41,7 +41,7 @@ bool ReadStep(const JsonValue& authored, std::span<const std::string_view> share
     const LogicStepKind* kind = KindOf(authored);
     if (kind == nullptr || !reading.TakesKind(*kind))
         return reading.Refuse(place, std::format("says what it does with one of {}", KindsTaken(reading)));
-    out.About = AuthoredTextMember(authored, kind->Member);
+    out.About = authored.TextOr(kind->Member);
     const std::string where = out.About.empty() ? place : std::format("{} '{}'", place, out.About);
     if (!OnlyKnownMembers(authored, *kind, shared, where, reading))
     {
@@ -84,7 +84,7 @@ private:
         LogicStepDesc step;
         step.Key = key;
         // One nobody can read stops unless it says to go on: it may have meant to.
-        step.StopsOnFailure = !authored.IsObject() || AuthoredTextMember(authored, "on_failure") != "continue";
+        step.StopsOnFailure = !authored.IsObject() || authored.TextOr("on_failure") != "continue";
         step.Exits.push_back({ .Name = "next", .To = next });
         LogicStepReading reading(Reading, LogicStepSpelling::Line);
         const bool ok = authored.IsObject() ? ReadStep(authored, {}, key, step, reading)

@@ -95,16 +95,8 @@ AnimRigCompositionSystem::AnimRigCompositionSystem(bool machineDraws, LoggingPro
 
 void AnimRigCompositionSystem::Report(const AnimBoundRig& rig)
 {
-    if (Logging == nullptr || rig.Diagnostics.empty() || !Reported.insert(rig.Generation).second)
-        return;
-    auto& logger = Logging->GetLogger<AnimRigCompositionSystem>();
-    for (const AnimDiagnostic& diagnostic : rig.Diagnostics)
-    {
-        if (diagnostic.Severity == AnimDiagnosticSeverity::Error)
-            logger.Error(FormatAnimDiagnostic(diagnostic));
-        else
-            logger.Warn(FormatAnimDiagnostic(diagnostic));
-    }
+    if (Logging != nullptr)
+        Diagnostics.Report(Logging->GetLogger<AnimRigCompositionSystem>(), rig.Generation, rig.Diagnostics);
 }
 
 void AnimRigCompositionSystem::FixedLogic(FixedLogicContext& ctx)

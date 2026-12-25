@@ -13,7 +13,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 - Panels added by app (`engine/src/app/Engine.cpp`), each an `IDebugPanel` (`engine/include/debug/IDebugPanel.h:22`), reading net, navigation, perception, movement, render and timing state.
 - Lines drawn by gameplay into `DebugLineChannels` (`engine/include/debug/DebugLines.h:42`).
 - SDL events, as `ImGuiSdlInput` (`engine/include/debug/ImGuiSdlInput.h`) tells them to ImGui.
-- Module dependencies: assets, attributes, core, ecs, gameplay_tags, graphics, math, movement, navigation, net, perception, platform, profiling, render, runtime, time, world.
+- Module dependencies: assets, attributes, core, ecs, gameplay_tags, graphics, math, movement, navigation, net, perception, physics, platform, profiling, render, runtime, time, world.
 
 ## 3. Outputs
 
@@ -46,6 +46,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 - A channel is found by name and keeps its lines until cleared: `DebugLines.AChannelIsFoundByNameAndKeepsItsLinesUntilCleared` (`test/runtime/DebugLineExtractionTests.cpp`).
 - Extraction copies every channel into vertex pairs by depth: `DebugLines.ExtractionCopiesEveryChannelIntoVertexPairsByDepth` (`test/runtime/DebugLineExtractionTests.cpp`).
 - A narrow cone stays inside its angle and range: `DebugLines.ANarrowConeStaysInsideItsAngleAndRange` (`test/runtime/DebugLineExtractionTests.cpp`).
+- Bodies are drawn where they are, and only while asked: `PhysicsBodyLines.ShowThePartsOfACharacterWhereItsPoseHasThemAndOnlyWhileAsked` (`test/runtime/PhysicsBodyLinesTests.cpp`).
 - Nothing is drawn until asked: `PerceptionDebugDraw.NothingIsDrawnUntilAsked` (`test/spatial/perception/PerceptionDebugDrawTests.cpp`).
 
 ### Unchecked

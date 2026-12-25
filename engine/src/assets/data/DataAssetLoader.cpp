@@ -81,11 +81,12 @@ AssetStaging DataAssetLoader::StageRoot(const AssetRecord& record, const JsonVal
     payload.Version = staged.Version;
     payload.Value = std::move(staged.Value);
     staging.Dependencies = std::move(staged.Dependencies);
+    staging.OptionalDependencies = std::move(staged.OptionalDependencies);
     staging.Payload = std::move(payload);
     return staging;
 }
 
-std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetSystem& assets,
+std::string DataAssetLoader::LoadDependencies(AssetStaging& staged, AssetSystem& assets,
                                               std::vector<AssetLease>& out)
 {
     // A dependency still being committed further up this stack is a cycle.
@@ -104,7 +105,7 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
     } unwind{ Committing };
 
     out.reserve(staged.Dependencies.size());
-    for (const AssetRef& declared : staged.Dependencies)
+    for (const AssetRef& declared : std::vector(staged.Dependencies))
     {
         // As the registry knows it: a reference the compile could not type (a
         // verb binding's asset, before any verb says its kind) loads as what is
@@ -120,6 +121,8 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
             return dependency.Path;
         }
         AssetLease lease = assets.LoadLease(dependency.Path, dependency.Type);
+        if (!lease && staged.GoWithout(declared, assets.WhatCouldMend(dependency.Path)))
+            continue;
         if (!lease)
         {
             Log.Error("'{}' depends on '{}', which did not load",

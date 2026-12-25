@@ -24,11 +24,7 @@ void PhysicsStepSystem::ZoneResidency(ZoneResidencyContext& ctx)
 {
     for (const ZoneResidencyChange& change : ctx.Changes)
     {
-        const bool detaching =
-            change.Kind == ZoneResidencyChangeKind::Detaching;
-        const bool leftPhysics =
-            change.Previous.Physics && !change.Current.Physics;
-        if (!detaching && !leftPhysics)
+        if (!change.LeavesPhysics())
             continue;
 
         // Final visit happens while the partition and its entities are still

@@ -286,9 +286,9 @@ senses nothing and no sensor senses it, and a query that leaves characters out l
 as well on its default channels (`kShotTargetCollision`). Channels that meet a character's stop that
 character, the one it belongs to included.
 
-Making one does not change the character's capsule, which is around the parts and is struck first. Take Shot off
-the capsule with `SetCollisionFilter`, and the character is struck where its limbs are, and a shot between
-the legs goes on.
+Making one does not change the character's capsule, which is around the parts and is struck first. `PosedHitBodySystem`
+takes Shot off the capsule of a character that has an anatomy, so that it is struck where its limbs are
+(`docs/gameplay/anatomy.md`).
 
 - **A hit** names the region of the part struck (`RaycastHit::Region`, `ShapeSweepHit::Region`), through a
   link too. An overlap names the entity once however many parts it touches.
@@ -311,6 +311,25 @@ the legs goes on.
 (the gate is 1 ms), 0.17 ms for 256 shots at them from in front of all of them, and 0.018 ms for the step after. Those
 are medians of 3000 ticks, optimized (profile preset), on one pinned core of a machine busy with other work; seven runs
 gave 0.179 to 0.187 ms for the moves. `docs/physics/benchmarks/body-of-parts.json` is the fastest.
+
+## Seeing bodies
+
+`physics.debug.draw 1` draws every sphere, box and capsule of every body, over the scene and where it is this moment.
+
+| Colour | A body |
+|---|---|
+| grey | static |
+| blue | kinematic |
+| green | dynamic, dark while it sleeps |
+| magenta | a sensor |
+| orange | a character's capsule or its parts, dark while shots pass it |
+
+The shapes nearest the eye are drawn first, until 12,288 lines are used: 1,024 boxes, or 236 capsules. The rest are counted
+(`PhysicsBodyLinesSystem::LeftOut`) and said once in the log, when it starts and when it ends.
+
+Triangle meshes are left out, being most of a level, and so are the copies kept at links of bodies already drawn.
+`CollectBodyPrimitives` (`physics/BodyPrimitives.h`) gives the same primitives to any tool, for the bodies in a box. It takes
+no lock on the world, so call it on the owner thread and not during a step.
 
 ## Impulses and mass
 
