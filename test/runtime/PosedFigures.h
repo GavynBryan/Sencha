@@ -249,9 +249,8 @@ struct Fixture : AnimRigFixture
         const RaycastHit hit = ShotAlongZ(at + kChest);
         return hit.Hit && hit.Region == Tag("test.region.torso");
     }
-    // The capsule or the parts answer for the character at the origin, and never both. The capsule hides the parts
-    // from a ray, so this counts the bodies that shots meet.
-    void ExpectOneAnswer()
+    // Every body near the origin that shots meet. The capsule hides the parts from a ray.
+    std::set<std::uint32_t> StruckBodies()
     {
         std::vector<BodyPrimitive> near;
         CollectBodyPrimitives(Simulation(), Aabb3d(Vec3d(-2.0f, -2.0f, -2.0f), Vec3d(2.0f, 2.0f, 2.0f)), near);
@@ -259,7 +258,15 @@ struct Fixture : AnimRigFixture
         for (const BodyPrimitive& primitive : near)
             if ((primitive.Collision.Meets & CollisionChannels::Shot) != 0)
                 struck.insert(primitive.Body.Value);
-        EXPECT_EQ(struck.size(), 1u) << "on tick " << Now;
+        return struck;
+    }
+
+    // The capsule or the parts answer for the character at the origin, and never both.
+    void ExpectOneAnswer() { EXPECT_EQ(StruckBodies().size(), 1u) << "on tick " << Now; }
+
+    [[nodiscard]] PhysicsBodyId CapsuleOf(EntityId character)
+    {
+        return Step->GetCharacterMovers().BodyOf(Entities, character);
     }
 };
 } // namespace PosedFigures

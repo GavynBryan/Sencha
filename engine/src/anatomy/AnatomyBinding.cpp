@@ -76,14 +76,16 @@ struct Binder
 
     void Bind(const AnatomyData& anatomy)
     {
-        for (const AnatomyPart& part : anatomy.Parts)
+        for (std::size_t p = 0; p < anatomy.Parts.size(); ++p)
         {
+            const AnatomyPart& part = anatomy.Parts[p];
             const std::uint16_t joint = JointOf(part);
             Out.Joints.push_back(joint);
             if (joint == AnatomyBinding::kNoJoint)
                 continue;
             for (const AnatomyShape& shape : part.Shapes)
-                Out.Shapes.push_back({ shape.Shape, joint, UnitsPerMetre[joint], RegionOf(part, shape.Region) });
+                Out.Shapes.push_back({ .Shape = shape.Shape, .Part = static_cast<std::uint16_t>(p), .Joint = joint,
+                                       .UnitsPerMetre = UnitsPerMetre[joint], .Region = RegionOf(part, shape.Region) });
         }
     }
 };
@@ -107,10 +109,19 @@ const AnatomyBinding* AnatomyBindings::Resolve(DataAssetHandle anatomy, Skeleton
     // Unique across bindings instances: a republished resource starts empty.
     static std::atomic<std::uint64_t> generations{ 0 };
     entry.Bound.Generation = ++generations;
-    if (const AnatomyData* data = Data->TryGet<AnatomyData>(anatomy, kAnatomyType))
-        Binder{ SkeletonJointNames(*joints), UnitsPerMetreOf(*joints), Skeletons->GetName(skeleton), tags, entry.Bound }.Bind(*data);
+    const auto refuse = [&](std::string_view code, std::string field, std::string message) {
+        entry.Bound.Diagnostics.push_back({ AnimDiagnosticSeverity::Error, std::string(code), entry.Bound.AnatomyPath,
+                                            std::move(field), std::move(message) });
+    };
+    const AnatomyData* data = Data->TryGet<AnatomyData>(anatomy, kAnatomyType);
+    if (data == nullptr)
+        refuse("anatomy.wrong_subtype", {}, std::format("It is not an {}.", kAnatomyType));
+    // Two characters' bones may have the same names and be different limbs.
+    else if (Skeletons->Find(data->SkeletonPath) != skeleton)
+        refuse("anatomy.other_skeleton", "$.data.skeleton",
+               std::format("It is for '{}', and the character that names it has '{}', so none of its parts are struck.",
+                           data->SkeletonPath, Skeletons->GetName(skeleton)));
     else
-        entry.Bound.Diagnostics.push_back({ AnimDiagnosticSeverity::Error, "anatomy.wrong_subtype", entry.Bound.AnatomyPath,
-                                            {}, std::format("It is not an {}.", kAnatomyType) });
+        Binder{ SkeletonJointNames(*joints), UnitsPerMetreOf(*joints), Skeletons->GetName(skeleton), tags, entry.Bound }.Bind(*data);
     return &entry.Bound;
 }

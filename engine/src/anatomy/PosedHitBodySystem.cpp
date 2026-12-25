@@ -1,11 +1,12 @@
 #include <anatomy/PosedHitBodySystem.h>
 
 #include <anatomy/AnatomyBinding.h>
+#include <anatomy/CharacterPartsBodies.h>
+#include <anatomy/PosedAnatomyShapes.h>
 #include <anim/AnimPosePool.h>
 #include <anim/AnimPoseSystem.h>
 #include <anim/AnimRigBinding.h>
 #include <anim/AnimRigCompositionSystem.h>
-#include <anim/AnimationClipSampling.h>
 #include <anim/SkeletonCache.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
@@ -13,10 +14,8 @@
 #include <ecs/CommandBuffer.h>
 #include <ecs/World.h>
 #include <physics/CharacterControllerSystem.h>
-#include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/PhysicsWorld.h>
-#include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/transform/NearestAbove.h>
@@ -27,7 +26,8 @@
 
 struct PosedHitBodySystem::Sources
 {
-    AnimRigBindings& Rigs;
+    AnimRigRunCache Rigs;
+    const SkeletonCache* Skeletons;
     AnatomyBindings& Anatomies;
     const AnimPosePool& Poses;
 
@@ -38,7 +38,7 @@ struct PosedHitBodySystem::Sources
         const AnimPosePool* poses = world.TryGetResource<AnimPosePool>();
         if (rigs == nullptr || anatomies == nullptr || poses == nullptr)
             return std::nullopt;
-        return Sources{ *rigs, *anatomies, *poses };
+        return Sources{ AnimRigRunCache(*rigs, world), rigs->SkeletonSource(), *anatomies, *poses };
     }
 };
 
@@ -67,8 +67,8 @@ EntityId CharacterOf(const World& world, EntityId rigged)
 PosedHitBodySystem::PosedHitBodySystem(World& world, const Services& services)
     : Uses(services)
     , Installed(&world)
+    , PartsBodies(world.SetResource(CharacterPartsBodies(Uses.Physics, Uses.Movers)))
 {
-    world.SetResource(PosedHitBodyPhysics{ Uses.Physics });
     if (!world.IsRegistered<PosedHitBody>())
         return;
     SetRelocationRule<PosedHitBody>(
@@ -81,7 +81,7 @@ PosedHitBodySystem::PosedHitBodySystem(World& world, const Services& services)
 
 PosedHitBodySystem::~PosedHitBodySystem()
 {
-    Installed->SetResource(PosedHitBodyPhysics{});
+    PartsBodies = {};
 }
 
 void PosedHitBodySystem::Order(SystemOrder& order)
@@ -136,7 +136,7 @@ void PosedHitBodySystem::ZoneResidency(ZoneResidencyContext& ctx)
         leaving.Add(change.Partition);
         Bodies.In(ctx.Entities).ForEachChunkIn(leaving, [&](auto& view) {
             for (PosedHitBody& hit : view.template Write<PosedHitBody>())
-                ReleaseParts(*Uses.Physics, hit);
+                Release(hit);
         });
     }
 }
@@ -151,9 +151,9 @@ void PosedHitBodySystem::Physics(PhysicsContext& ctx)
         for (PosedHitBody& hit : view.template Write<PosedHitBody>())
         {
             if (!isHere)
-                ReleaseParts(*Uses.Physics, hit);
+                Release(hit);
             else if (hit.Body.IsValid())
-                SettleCapsule(ctx.Entities, hit);
+                PartsBodies.Settle(ctx.Entities, hit.Struck, hit.Body);
         }
     });
 }
@@ -161,11 +161,12 @@ void PosedHitBodySystem::Physics(PhysicsContext& ctx)
 void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
 {
     World& world = ctx.Entities;
-    const std::optional<Sources> sources = Sources::Of(world);
+    std::optional<Sources> sources = Sources::Of(world);
     if (!sources || !HasTheComponents(world))
         return;
 
     RefusedThisTick = 0;
+    NoRoom = false;
     Posed.In(world).ForEachChunkIn(ctx.Partitions, [&](auto& view) {
         if (!Simulated.Contains(view.Partition()))
             return;
@@ -179,14 +180,14 @@ void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
         }
     });
     const ReachedLimit bodies{ .Times = RefusedThisTick, .Limit = "The physics world's room for bodies",
-                               .What = "characters struck on their capsule, not their parts" };
+                               .What = "rigs whose parts are not struck" };
     LogReachedLimits({ &bodies, 1 }, { &Refusals, 1 }, Uses.Log);
 }
 
-std::optional<PosedHitBodySystem::PosedParts> PosedHitBodySystem::PartsOf(const Sources& sources, EntityId entity,
+std::optional<PosedHitBodySystem::PosedParts> PosedHitBodySystem::PartsOf(Sources& sources, EntityId entity,
                                                                          const AnimRig& rig, const AnimPoseState* pose)
 {
-    const AnimBoundRig* bound = sources.Rigs.Resolve(rig.Rig, *Installed);
+    const AnimBoundRig* bound = sources.Rigs.Resolve(rig.Rig);
     const AnimPosePool::Slot* slot = pose != nullptr ? sources.Poses.Find(pose->Slot, entity) : nullptr;
     if (bound == nullptr || !bound->Valid || slot == nullptr || !slot->Simulated.HasCurrent)
         return std::nullopt;
@@ -195,7 +196,7 @@ std::optional<PosedHitBodySystem::PosedParts> PosedHitBodySystem::PartsOf(const 
         return std::nullopt;
     if (Uses.Log != nullptr)
         Diagnostics.Report(*Uses.Log, anatomy->Generation, anatomy->Diagnostics);
-    const SkeletonData* skeleton = sources.Rigs.SkeletonSource()->Get(slot->Skeleton);
+    const SkeletonData* skeleton = sources.Skeletons->Get(slot->Skeleton);
     if (anatomy->Shapes.empty() || skeleton == nullptr || skeleton->Joints.size() != slot->Simulated.Current.size())
         return std::nullopt;
     return PosedParts{ .Anatomy = anatomy, .Skeleton = skeleton, .Pose = slot->Simulated.Current };
@@ -204,75 +205,54 @@ std::optional<PosedHitBodySystem::PosedParts> PosedHitBodySystem::PartsOf(const 
 void PosedHitBodySystem::Update(const World& world, EntityId entity, const std::optional<PosedParts>& parts,
                                 PosedHitBody& hit)
 {
-    PhysicsWorld& simulation = *Uses.Physics;
     const EntityId struck = CharacterOf(world, entity);
     if (!parts || hit.BindingGeneration != parts->Anatomy->Generation || hit.Struck != struck)
-        ReleaseParts(simulation, hit);
+        Release(hit);
     const WorldTransform* at = world.TryGet<WorldTransform>(entity);
     if (!parts || at == nullptr)
         return;
+    if (!hit.Body.IsValid() && NoRoom)
+    {
+        ++RefusedThisTick;
+        return;
+    }
 
-    PlaceJoints(*parts, at->Value.Scale);
+    PlaceAnatomyShapes(*parts->Anatomy, *parts->Skeleton, parts->Pose, at->Value.Scale, Joints, Places);
     if (hit.Body.IsValid())
-        simulation.PlaceBodyOfParts(hit.Body, at->Value.Position, at->Value.Rotation, Places);
-    else
-        hit = { .Body = MakeBody(*parts->Anatomy, at->Value, struck), .Struck = struck,
-                .BindingGeneration = parts->Anatomy->Generation };
-    if (hit.Body.IsValid())
-        SettleCapsule(world, hit);
+    {
+        Uses.Physics->PlaceBodyOfParts(hit.Body, at->Value.Position, at->Value.Rotation, Places);
+        PartsBodies.Settle(world, struck, hit.Body);
+        return;
+    }
+    const PhysicsBodyId made = MakeBody(world, *parts->Anatomy, at->Value, struck);
+    if (made.IsValid())
+        hit = { .Body = made, .Struck = struck, .BindingGeneration = parts->Anatomy->Generation };
     else
         ++RefusedThisTick;
+    NoRoom = !made.IsValid();
 }
 
-void PosedHitBodySystem::PlaceJoints(const PosedParts& parts, const Vec3d& scale)
-{
-    BuildPosedModelTransforms(*parts.Skeleton, parts.Pose, Joints);
-    const Transform3f grown{ Vec3d::Zero(), Quatf::Identity(), scale };
-    Places.clear();
-    for (const AnatomyBoundShape& shape : parts.Anatomy->Shapes)
-        Places.push_back(grown * Transform3f::FromMat4(Joints[shape.Joint])
-                         * Transform3f{ Vec3d::Zero(), Quatf::Identity(), shape.UnitsPerMetre });
-}
-
-PhysicsBodyId PosedHitBodySystem::MakeBody(const AnatomyBinding& anatomy, const Transform3f& at, EntityId struck)
+PhysicsBodyId PosedHitBodySystem::MakeBody(const World& world, const AnatomyBinding& anatomy, const Transform3f& at,
+                                           EntityId struck)
 {
     std::vector<BodyPart> made;
     made.reserve(anatomy.Shapes.size());
     for (std::size_t s = 0; s < anatomy.Shapes.size(); ++s)
         made.push_back({ .Shape = anatomy.Shapes[s].Shape, .Place = Places[s], .Region = anatomy.Shapes[s].Region });
-    return Uses.Physics->AddBodyOfParts(
-        { .Parts = made, .Position = at.Position, .Rotation = at.Rotation, .UserData = PackEntity(struck) });
+    return PartsBodies.Add(world, struck, { .Parts = made, .Position = at.Position, .Rotation = at.Rotation });
 }
 
-// Shots strike the parts just where they would have struck the capsule: never both, and neither for a character
-// whose own profile lets shots through.
-void PosedHitBodySystem::SettleCapsule(const World& world, PosedHitBody& hit)
+void PosedHitBodySystem::Release(PosedHitBody& hit)
 {
-    PhysicsWorld& simulation = *Uses.Physics;
-    const PhysicsBodyId capsule = Uses.Movers != nullptr ? Uses.Movers->BodyOf(world, hit.Struck) : PhysicsBodyId{};
-    const CharacterController* controller = world.TryGetIfRegistered<CharacterController>(hit.Struck);
-    if (!capsule.IsValid() || controller == nullptr)
-    {
-        hit.Capsule = {};
-        simulation.SetCollisionFilter(hit.Body, kShotTargetCollision);
-        return;
-    }
-
-    const std::uint32_t shots = CharacterCollision(world, *controller).Meets & CollisionChannels::Shot;
-    CollisionFilter collision = simulation.GetCollisionFilter(capsule);
-    simulation.SetCollisionFilter(hit.Body, { .Is = collision.Is, .Meets = shots });
-    hit.Capsule = shots != 0 ? capsule : PhysicsBodyId{};
-    if (shots != 0)
-    {
-        collision.Meets &= ~CollisionChannels::Shot;
-        simulation.SetCollisionFilter(capsule, collision);
-    }
+    if (hit.Body.IsValid())
+        PartsBodies.Remove(hit.Struck, hit.Body);
+    hit = {};
 }
 
 void PosedHitBodySystem::Relocate(World& world, EntityId entity)
 {
     const World& reader = world;
-    const std::optional<Sources> sources = Sources::Of(world);
+    std::optional<Sources> sources = Sources::Of(world);
     PosedHitBody* hit = world.TryGet<PosedHitBody>(entity);
     const AnimRig* rig = reader.TryGet<AnimRig>(entity);
     if (sources && hit != nullptr && rig != nullptr && hit->Body.IsValid())

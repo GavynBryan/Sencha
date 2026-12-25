@@ -42,7 +42,9 @@ The rig names it: `"anatomy": "asset://meshes/guard/guard.anatomy.sdata"`.
 
 Shapes and joint axes are in the bone's frame, **in metres**. Many skeletons are exported with a scale on their root,
 0.27 for one of ours; the size a bone has in the bind pose is taken out, so a radius of 0.1 is ten centimetres on every
-skeleton. What a clip or the entity itself then does to that size is applied.
+skeleton. What a clip or the entity itself then does to that size is applied. A scale
+that differs between axes moves and stretches a part as it does the mesh, but where the bone is turned against it the mesh
+leans and a sphere, box or capsule cannot, so there a part is only near it.
 
 A joint turns about where its bone is, and zero is the bind pose. A hinge goes from `min` to `max` about its axis. A
 cone's axis leans up to `swing` from where the bind pose has it, and twists from `min` to `max`. Angles are in degrees.
@@ -69,6 +71,14 @@ A bone that the skeleton does not have, or has twice, is known only once there i
 `anatomy.bone_unknown` or `anatomy.bone_ambiguous`, that names the asset, the part and the bone. That part is left out and
 the others work. `AnatomyBinding` turns names into joint indices, once for each asset and skeleton, and again when either
 the asset or the tag vocabulary changes.
+
+An anatomy is for the one skeleton it names. Many exporters give every character bones of the same names, `Bone.001` and on,
+so another character's anatomy would fit and lie on the wrong limbs. One that is named by a rig with a different skeleton is
+reported as `anatomy.other_skeleton`, with both skeletons, and none of its parts are struck. The capsule is.
+
+A rig loads without an anatomy that does not (`docs/assets/pipeline.md`, "Without a dependency"). The fault in the file is
+logged, `anim.rig.anatomy_unavailable` names the rig, and the character moves and is struck on its capsule. Mending the file
+while the game runs gives it its parts.
 
 ## What shots strike
 
@@ -97,12 +107,24 @@ struck on its parts from the first pose.
 | In a zone with no physics | Nothing. Its parts go with its capsule |
 | Anatomy reloaded | The new parts, from the end of that tick |
 | Anatomy or rig taken away, or the entity destroyed | The capsule if there is one, else nothing. No body is left |
-| Physics world full | The capsule. Counted by `PosedHitBodySystem::Refused`, logged when it starts and when it ends, tried again each tick |
+| One of two rigs under it gone | The parts of the other. The capsule comes back with the last |
+| Physics world full | The capsule. Counted by `PosedHitBodySystem::Refused`, logged when it starts and when it ends. The first refusal in a tick stops the trying until the next |
 
-A rig may be on a child of the character, as a mesh is. A hit names the character.
+**Whose body it is.** An anatomy at or under a character is that character's body. The rig may be on a child, as a mesh is,
+and several under one character add up: a hit on any of them names the character, and its capsule gives way until the last has
+gone. So a rigged thing that hangs from a character with no anatomy, a creature on its shoulder say, also takes that
+character's capsule, since nothing in the data tells the two apart. **What hangs from a character and is struck for itself
+is a character of its own**: give it a `CharacterController`. Its parts then name it, and the one it hangs from keeps its
+capsule. `CharacterPartsBodies` is the one owner of which capsules shots pass.
 
 The parts are for queries. They stop nobody, wake nothing and push nothing, and a character is still stopped by its
 capsule. A query that leaves characters out leaves them out, sight does not see them, and a splash names the character once.
+
+**A gun of a game's own has to ask as a shot.** Pass `kShotQuery` as the query's `Collision`, or `"profile": "Shot"` to
+`physics.trace`. The default asks for every channel, which the capsule is still on, so it is struck before the parts in it.
+
+**Letting shots through.** Whether shots strike a character with an anatomy is its `CharacterController::Profile`'s to say.
+`PhysicsWorld::SetCollisionFilter` on the capsule does not: the capsule's `Shot` is taken and given back with the parts.
 
 **Which part was struck.** `HitRegionResolver::RegionStruck` answers for a projectile, and for a game's own guns:
 
@@ -131,4 +153,7 @@ parts are orange and move with it. Its capsule is dark orange while shots pass i
 256 characters of 18 parts, on a skeleton of 62 joints and all moving, take 0.77 ms a tick on one thread in a release build,
 everything but evaluating their poses (`docs/physics/benchmarks/posed-hit-bodies.json`, made by `PosedHitBodyBench`). About
 0.18 ms of that is moving the bodies. It grows with the parts and joints of the characters whose zones have physics, seen or
-not. The bodies count against the physics world's 10,240, one for each character.
+not. The bodies count against the physics world's 10,240, one for each rig that has an anatomy.
+
+Where the shapes are for a pose and a scale is `PlaceAnatomyShapes` (`anatomy/PosedAnatomyShapes.h`), and each shape of a
+binding names its part, for whatever else needs them.

@@ -17,6 +17,7 @@
 #include <vector>
 
 class CharacterMoverPool;
+class CharacterPartsBodies;
 class Logger;
 class PhysicsWorld;
 class SystemOrder;
@@ -27,8 +28,8 @@ struct PostFixedContext;
 struct SkeletonData;
 struct ZoneResidencyContext;
 
-// Owns the parts of every posed character whose rig names an anatomy, and whether shots strike its capsule: they do
-// until the parts are there and again once they are gone (docs/gameplay/anatomy.md).
+// Keeps the parts of every posed character whose rig names an anatomy where its pose has them
+// (docs/gameplay/anatomy.md).
 class PosedHitBodySystem
 {
 public:
@@ -54,7 +55,7 @@ public:
     void Physics(PhysicsContext& ctx);
     void PostFixed(PostFixedContext& ctx);
 
-    // Of the last tick: characters struck on their capsule because the physics world had no room for their parts.
+    // Of the last tick: rigs whose parts are not struck because the physics world had no room for them.
     [[nodiscard]] std::uint32_t Refused() const { return RefusedThisTick; }
 
 private:
@@ -68,16 +69,17 @@ private:
     // What binds and poses are read from; it does not outlast the pass.
     struct Sources;
 
-    [[nodiscard]] std::optional<PosedParts> PartsOf(const Sources& sources, EntityId entity, const AnimRig& rig,
+    [[nodiscard]] std::optional<PosedParts> PartsOf(Sources& sources, EntityId entity, const AnimRig& rig,
                                                     const AnimPoseState* pose);
     void Update(const World& world, EntityId entity, const std::optional<PosedParts>& parts, PosedHitBody& hit);
-    void PlaceJoints(const PosedParts& parts, const Vec3d& scale);
-    [[nodiscard]] PhysicsBodyId MakeBody(const AnatomyBinding& anatomy, const Transform3f& at, EntityId struck);
-    void SettleCapsule(const World& world, PosedHitBody& hit);
+    void Release(PosedHitBody& hit);
+    [[nodiscard]] PhysicsBodyId MakeBody(const World& world, const AnatomyBinding& anatomy, const Transform3f& at,
+                                         EntityId struck);
     void Relocate(World& world, EntityId entity);
 
     Services Uses;
     World* Installed;
+    CharacterPartsBodies& PartsBodies;
     CachedQuery<Query<Read<AnimRig>, Without<PosedHitBody>>> Rigged;
     CachedQuery<Query<Read<AnimRig>, With<PosedHitBody>>> Struck;
     CachedQuery<Query<Without<AnimRig>, With<PosedHitBody>>> Orphans;
@@ -88,6 +90,8 @@ private:
     AnimDiagnosticLog Diagnostics;
     RepeatedFailureLog Refusals;
     std::uint32_t RefusedThisTick = 0;
+    // Until the next tick, so that nobody else's parts are made only to be refused.
+    bool NoRoom = false;
     // Kept between characters so that placing one allocates nothing.
     std::vector<Mat4> Joints;
     std::vector<Transform3f> Places;

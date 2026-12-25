@@ -20,6 +20,7 @@ class World;
 struct AnatomyBoundShape
 {
     CollisionShape Shape; // in its joint, in metres
+    std::uint16_t Part = 0; // of AnatomyData::Parts
     std::uint16_t Joint = 0;
     // Takes the joint's own units to metres as they are in the bind pose.
     Vec3d UnitsPerMetre = Vec3d::One();
@@ -34,7 +35,7 @@ struct AnatomyBinding
     std::vector<AnimDiagnostic> Diagnostics{};
     // One for each of AnatomyData::Parts. kNoJoint where its bone was not found.
     std::vector<std::uint16_t> Joints{};
-    // Of every part whose bone was found, in the parts' order.
+    // Of every part whose bone was found, in the parts' order. None on a skeleton that is not the anatomy's.
     std::vector<AnatomyBoundShape> Shapes{};
     // Another for every rebuild, never zero.
     std::uint64_t Generation = 0;

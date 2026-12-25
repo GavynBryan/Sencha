@@ -39,6 +39,37 @@ ZoneResidencyChange ZoneLosingPhysics(ZoneResidencyChangeKind kind)
 const ZoneResidencyChange kPhysicsStops = ZoneLosingPhysics(ZoneResidencyChangeKind::ParticipationChanged);
 const ZoneResidencyChange kUnloading = ZoneLosingPhysics(ZoneResidencyChangeKind::Detaching);
 
+// What the anatomy says, once for each time it says something else.
+struct AnatomyLines final : ILogSink
+{
+    std::vector<std::string>& Lines;
+    explicit AnatomyLines(std::vector<std::string>& lines) : Lines(lines) {}
+    void Write(const LogRecord& record) override
+    {
+        if (record.Message.find("anatomy.") != std::string::npos)
+            Lines.emplace_back(record.Message);
+    }
+};
+
+// Bodies far below until there is no room for another. Whoever has it may take some away.
+std::vector<PhysicsBodyId> FillTheWorld(PhysicsWorld& simulation)
+{
+    BodyDesc filler;
+    filler.Shape = CollisionShape::MakeSphere(0.1f);
+    filler.Position = Vec3d(0.0f, -100.0f, 0.0f);
+    filler.Layer = CollisionLayer::Static;
+    std::vector<PhysicsBodyId> filling;
+    for (PhysicsBodyId body = simulation.AddBody(filler); body.IsValid(); body = simulation.AddBody(filler))
+        filling.push_back(body);
+    return filling;
+}
+
+void FreeOne(PhysicsWorld& simulation, std::vector<PhysicsBodyId>& filling)
+{
+    simulation.RemoveBody(filling.back());
+    filling.pop_back();
+}
+
 // The capsule's own body and the parts'.
 constexpr std::uint32_t kBodiesOfOne = 2;
 
@@ -400,50 +431,51 @@ TEST(PosedHitBody, WithNoRoomForThePartsTheCapsuleIsStruckAndItIsCounted)
     Fixture scene;
     (void)scene.Figure();
     // The capsule takes the last place there is.
-    BodyDesc filler;
-    filler.Shape = CollisionShape::MakeSphere(0.1f);
-    filler.Position = Vec3d(0.0f, -100.0f, 0.0f);
-    filler.Layer = CollisionLayer::Static;
-    std::vector<PhysicsBodyId> filling;
-    while (true)
-    {
-        const PhysicsBodyId body = scene.Simulation().AddBody(filler);
-        if (!body.IsValid())
-            break;
-        filling.push_back(body);
-    }
-    scene.Simulation().RemoveBody(filling.back());
-    filling.pop_back();
+    std::vector<PhysicsBodyId> filling = FillTheWorld(scene.Simulation());
+    FreeOne(scene.Simulation(), filling);
     scene.RunTicks(1);
     scene.AfterEachPhase = [&] { scene.ExpectOneAnswer(); };
     scene.RunTicks(3);
     EXPECT_EQ(scene.Parts->Refused(), 1u);
     EXPECT_TRUE(scene.CapsuleIsStruck(Vec3d::Zero()));
 
-    scene.Simulation().RemoveBody(filling.back());
+    FreeOne(scene.Simulation(), filling);
     scene.RunTicks(1);
     EXPECT_EQ(scene.Parts->Refused(), 0u);
     EXPECT_TRUE(scene.PartsAreStruck(Vec3d::Zero()));
 }
 
+TEST(PosedHitBody, OnceOneIsRefusedNobodyElsesPartsAreMadeThatTick)
+{
+    Fixture scene;
+    const EntityId crowd[] = { scene.Figure(), scene.Figure(Vec3d(4.0f, 0.0f, 0.0f)), scene.Figure(Vec3d(8.0f, 0.0f, 0.0f)) };
+    for (const EntityId someone : crowd)
+        scene.Entities.TryGet<AnimRig>(someone)->Rig = {};
+    scene.RunTicks(1);
+    std::vector<PhysicsBodyId> filling = FillTheWorld(scene.Simulation());
+    for (const EntityId someone : crowd)
+        scene.Entities.TryGet<AnimRig>(someone)->Rig = scene.Rig;
+
+    const auto refusedByAWorldThatIsFull = [&] {
+        const std::uint64_t before = scene.Simulation().GetCapacityFailures().BodiesRefused;
+        scene.RunTicks(1);
+        return scene.Simulation().GetCapacityFailures().BodiesRefused - before;
+    };
+    EXPECT_EQ(refusedByAWorldThatIsFull(), 1u);
+    EXPECT_EQ(scene.Parts->Refused(), 3u) << "everyone without parts is counted";
+    FreeOne(scene.Simulation(), filling);
+    EXPECT_EQ(refusedByAWorldThatIsFull(), 1u);
+    EXPECT_EQ(scene.Parts->Refused(), 2u) << "and it is tried again on the next tick";
+}
+
 TEST(PosedHitBody, ABoneNobodyHasIsSaidOnceAndTheOtherPartsAreStruck)
 {
-    struct Heard final : ILogSink
-    {
-        std::vector<std::string>& Lines;
-        explicit Heard(std::vector<std::string>& lines) : Lines(lines) {}
-        void Write(const LogRecord& record) override
-        {
-            if (record.Message.find("anatomy.") != std::string::npos)
-                Lines.emplace_back(record.Message);
-        }
-    };
     std::string anatomy(kAnatomy);
     anatomy.replace(anatomy.find(R"("bone": "head")"), 14, R"("bone": "skull")");
     anatomy.replace(anatomy.find(R"("bone": "leg_r")"), 15, R"("bone": "twin")");
     Fixture scene(false, 0, anatomy);
     std::vector<std::string> lines;
-    scene.Logging.AddSink<Heard>(lines);
+    scene.Logging.AddSink<AnatomyLines>(lines);
     (void)scene.Figure();
     (void)scene.Figure(Vec3d(10.0f, 0.0f, 0.0f));
     scene.RunTicks(5);
@@ -455,4 +487,83 @@ TEST(PosedHitBody, ABoneNobodyHasIsSaidOnceAndTheOtherPartsAreStruck)
     EXPECT_TRUE(scene.PartsAreStruck(Vec3d::Zero()));
     EXPECT_TRUE(scene.ShotAlongZ(kLeftLeg).Hit);
     EXPECT_FALSE(scene.ShotAt(kHead).Hit);
+}
+
+TEST(PosedHitBody, AnAnatomyForAnotherSkeletonIsSaidAndLeavesTheCapsuleStruck)
+{
+    std::string anatomy(kAnatomy);
+    anatomy.replace(anatomy.find(kSkeleton), kSkeleton.size(), "asset://other/other.sskel");
+    Fixture scene(false, 0, anatomy);
+    // Whose bones have the same names.
+    (void)scene.Skeletons.Register("asset://other/other.sskel", FigureSkeleton());
+    std::vector<std::string> lines;
+    scene.Logging.AddSink<AnatomyLines>(lines);
+    (void)scene.Figure();
+    scene.RunTicks(5);
+    scene.ExpectOneAnswer();
+    EXPECT_TRUE(scene.CapsuleIsStruck(Vec3d::Zero()));
+    ASSERT_EQ(lines.size(), 1u);
+    for (const char* named : { "anatomy.other_skeleton", "figure.anatomy.sdata", "$.data.skeleton",
+                               "asset://other/other.sskel", "asset://figure/figure.sskel" })
+        EXPECT_NE(lines[0].find(named), std::string::npos) << lines[0];
+}
+
+TEST(PosedHitBody, ACapsuleGivesWayUntilTheLastOfTwoRigsUnderItHasGone)
+{
+    const auto dies = [](Fixture& scene, EntityId rigged) { scene.Entities.DestroyEntity(rigged); };
+    const auto losesItsRig = [](Fixture& scene, EntityId rigged) { scene.Entities.RemoveComponent<AnimRig>(rigged); };
+    constexpr int phases = 3;
+    for (int which = 0; which < 2 * 2 * phases; ++which)
+    {
+        SCOPED_TRACE(which);
+        Fixture scene;
+        const EntityId someone = scene.Place(Vec3d::Zero());
+        scene.Entities.AddComponent(someone, CharacterController{ .Radius = 0.4f, .Height = 1.8f });
+        std::vector<EntityId> rigged;
+        for (int i = 0; i < 2; ++i)
+        {
+            rigged.push_back(scene.Place(Vec3d::Zero()));
+            scene.Entities.AddComponent(rigged.back(), Parent{ someone });
+            scene.Animate(rigged.back(), scene.Rig);
+        }
+        scene.RunTicks(2);
+        ASSERT_EQ(scene.StruckBodies().size(), 2u) << "several anatomies under a character add up";
+        std::swap(rigged[0], rigged[static_cast<std::size_t>(which % 2)]);
+
+        int phase = 0;
+        std::size_t going = 0;
+        scene.AfterEachPhase = [&] {
+            // One goes in the first tick and the other two ticks later, each after the same phase.
+            if (going < 2 && phase++ == which / 4 + static_cast<int>(going) * 2 * phases)
+                which % 4 < 2 ? dies(scene, rigged[going++]) : losesItsRig(scene, rigged[going++]);
+            const std::set<std::uint32_t> struck = scene.StruckBodies();
+            const std::uint32_t parts = scene.Simulation().BodyCount() - 1u;
+            const bool capsule = struck.contains(scene.CapsuleOf(someone).Value);
+            EXPECT_EQ(capsule, parts == 0) << "after phase " << phase;
+            EXPECT_EQ(struck.size(), std::max(parts, 1u)) << "after phase " << phase;
+        };
+        scene.RunTicks(2);
+        EXPECT_EQ(scene.Simulation().BodyCount(), kBodiesOfOne);
+        scene.RunTicks(3);
+        EXPECT_EQ(scene.Simulation().BodyCount(), 1u);
+        EXPECT_TRUE(scene.CapsuleIsStruck(Vec3d::Zero()));
+    }
+}
+
+TEST(PosedHitBody, WhatHangsFromACharacterAndIsOneItselfLeavesThatCharacterItsCapsule)
+{
+    Fixture scene;
+    const EntityId someone = scene.Place(Vec3d::Zero());
+    scene.Entities.AddComponent(someone, CharacterController{ .Radius = 0.4f, .Height = 1.8f });
+    const Vec3d aside(4.0f, 0.0f, 0.0f);
+    const EntityId passenger = scene.Figure(aside);
+    scene.RunTicks(2);
+    // Now, because making a character's mover takes it out from under whatever it was placed beneath.
+    scene.Entities.AddComponent(passenger, Parent{ someone });
+    scene.AfterEachPhase = [&] { scene.ExpectOneAnswer(); };
+    scene.RunTicks(3);
+    ASSERT_TRUE(scene.Entities.HasComponent<Parent>(passenger));
+    EXPECT_TRUE(scene.CapsuleIsStruck(Vec3d::Zero()));
+    EXPECT_EQ(scene.ShotAlongZ(aside + kChest).Entity, passenger);
+    EXPECT_TRUE(scene.PartsAreStruck(aside));
 }
