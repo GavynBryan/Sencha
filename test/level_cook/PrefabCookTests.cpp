@@ -39,6 +39,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -49,6 +50,14 @@
 namespace
 {
     namespace fs = std::filesystem;
+
+    std::string ReadText(const fs::path& path)
+    {
+        std::ifstream in(path);
+        std::ostringstream buffer;
+        buffer << in.rdbuf();
+        return buffer.str();
+    }
 
     class PrefabCookTest : public ::testing::Test
     {
@@ -94,6 +103,12 @@ namespace
             fs::create_directories(path.parent_path());
             EXPECT_TRUE(doc.SaveAs(path.generic_string()));
             return path;
+        }
+
+        void RewriteIntensity(const std::string& rel, int intensity)
+        {
+            const std::string scene = ReadText(Root / rel);
+            WriteFile(rel, std::regex_replace(scene, std::regex("intensity: [0-9]+"), "intensity: " + std::to_string(intensity)));
         }
 
         void AuthorHallOfTwoBrushesAndABulb()
@@ -160,17 +175,7 @@ TEST_F(PrefabCookTest, RecookHitsTheCacheUntilANestedSourceChanges)
 
     // Rewrite the nested source in place; the flattened scene changes, so the
     // hit must be defeated.
-    std::string bulb;
-    {
-        std::ifstream in(Root / "prefabs/bulb.sscene");
-        std::ostringstream buffer;
-        buffer << in.rdbuf();
-        bulb = buffer.str();
-    }
-    const std::size_t at = bulb.find("intensity: 7");
-    ASSERT_NE(at, std::string::npos);
-    bulb.replace(at, sizeof("intensity: 7") - 1, "intensity: 9");
-    WriteFile("prefabs/bulb.sscene", bulb);
+    RewriteIntensity("prefabs/bulb.sscene", 9);
 
     const DocumentCookResult recook = CookDocument(hostPath, Root);
     ASSERT_TRUE(recook.Success);
@@ -187,14 +192,6 @@ TEST_F(PrefabCookTest, RecookHitsTheCacheUntilANestedSourceChanges)
 
 namespace
 {
-    std::string ReadText(const fs::path& path)
-    {
-        std::ifstream in(path);
-        std::ostringstream buffer;
-        buffer << in.rdbuf();
-        return buffer.str();
-    }
-
     std::optional<double> CookedIntensity(const fs::path& smap)
     {
         const std::optional<JsonValue> lamp = FindFirstCookedComponent(ReadCookedScene(smap), "PointLight");
@@ -231,7 +228,6 @@ namespace
 TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
 {
     (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
-    const std::string base = ReadText(Root / "prefabs/bulb.sscene");
     WriteFile("prefabs/bright_bulb.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
 
     const DocumentCookResult cooked = CookDocument(Root / "prefabs/bright_bulb.sscene", Root);
@@ -245,11 +241,7 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
     ASSERT_EQ(entry->AdditionalSources.size(), 1u);
     EXPECT_EQ(entry->AdditionalSources[0].RelPath, "prefabs/bulb.sscene");
 
-    std::string brighter = base;
-    const std::size_t at = brighter.find("intensity: 7");
-    ASSERT_NE(at, std::string::npos);
-    brighter.replace(at, sizeof("intensity: 7") - 1, "intensity: 11");
-    WriteFile("prefabs/bulb.sscene", brighter);
+    RewriteIntensity("prefabs/bulb.sscene", 11);
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
     const std::vector<std::string> recooked = RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging);
     EXPECT_EQ(recooked, std::vector<std::string>{ "prefabs/bright_bulb.sscene" });
@@ -276,10 +268,7 @@ TEST_F(PrefabCookTest, ASceneCookedUnderAnotherNameIsRecookedUnderIt)
     ASSERT_TRUE(LoadDocumentForCook(hall, Root / "levels/hall.sscene", { &Root, 1 }, nullptr));
     ASSERT_TRUE(CookDocument(hall, "night_hall", Root, Logging).Success);
 
-    std::string brighter = ReadText(Root / "prefabs/bulb.sscene");
-    const std::string_view was = "intensity: 7";
-    brighter.replace(brighter.find(was), was.size(), "intensity: 11");
-    WriteFile("prefabs/bulb.sscene", brighter);
+    RewriteIntensity("prefabs/bulb.sscene", 11);
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
     EXPECT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging),
               std::vector<std::string>{ "levels/hall.sscene" });
@@ -290,7 +279,6 @@ TEST_F(PrefabCookTest, ASceneCookedUnderAnotherNameIsRecookedUnderIt)
 TEST_F(PrefabCookTest, ARecookKeepsToTheProfileTheSceneWasLastCookedWith)
 {
     (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
-    const std::string bulb = ReadText(Root / "prefabs/bulb.sscene");
     AuthorHallOfTwoBrushesAndABulb();
 
     std::vector<CookProfile> profiles{ BuiltInCookProfiles().front(), WithLargeCells("full", "large_cells"),
@@ -306,10 +294,7 @@ TEST_F(PrefabCookTest, ARecookKeepsToTheProfileTheSceneWasLastCookedWith)
         ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr, { .Profile = &profile }).Success);
         for (int save = 0; save < 2; ++save)
         {
-            std::string changed = bulb;
-            const std::string_view was = "intensity: 7";
-            changed.replace(changed.find(was), was.size(), "intensity: " + std::to_string(++intensity));
-            WriteFile("prefabs/bulb.sscene", changed);
+            RewriteIntensity("prefabs/bulb.sscene", ++intensity);
             ASSERT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, profiles, "large_cells", Logging).size(), 1u);
             EXPECT_EQ(CookedIntensity(Root / ".cooked/levels/hall.smap"), static_cast<double>(intensity));
             EXPECT_EQ(CookedMeshes(Root / ".cooked/levels/hall.smap"), meshes);
@@ -349,10 +334,11 @@ TEST_F(PrefabCookTest, ARecookWhoseProfileIsGoneUsesTheProjectsDefault)
     ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr, { .Profile = &deleted }).Success);
     ASSERT_EQ(CookedMeshes(Root / ".cooked/levels/hall.smap"), 2);
 
-    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 3, 0 });
+    RewriteIntensity("prefabs/bulb.sscene", 11);
     const std::vector<CookProfile> profiles{ BuiltInCookProfiles().front(), WithLargeCells("full", "large_cells") };
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
     ASSERT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, profiles, "large_cells", Logging).size(), 1u);
+    EXPECT_EQ(CookedIntensity(Root / ".cooked/levels/hall.smap"), 11.0);
     EXPECT_EQ(CookedMeshes(Root / ".cooked/levels/hall.smap"), 1);
 }
 
@@ -666,11 +652,7 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
     EXPECT_EQ(ResidentIntensity(assets, "asset://prefabs/bolt.smap"), 7.0);
     EXPECT_EQ(assets.Registry.FindByPath("asset://prefabs/bolt.smap")->Id, StatedOrPathId("prefabs/bolt.sscene"));
 
-    std::string brighter = ReadText(prefab);
-    const std::size_t at = brighter.find("intensity: 7");
-    ASSERT_NE(at, std::string::npos);
-    brighter.replace(at, sizeof("intensity: 7") - 1, "intensity: 9");
-    WriteFile("prefabs/bolt.sscene", brighter);
+    RewriteIntensity("prefabs/bolt.sscene", 9);
 
     ASSERT_TRUE(CookDocument(prefab, Root, &Logging, &assets).Success);
     EXPECT_EQ(ResidentIntensity(assets, "asset://prefabs/bolt.smap"), 9.0);
