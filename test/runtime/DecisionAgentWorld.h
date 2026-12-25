@@ -1,6 +1,6 @@
 #pragma once
 
-// Agents that decide from a table of two options, "act" while eager and "idle", with no game.
+// Agents that decide between two tactics, "act" while eager and "idle", with no game.
 
 #include "CapturedLog.h"
 
@@ -12,6 +12,7 @@
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/AuthoredApi.h>
+#include <authored/AuthoredDataRead.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
@@ -38,6 +39,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <span>
@@ -46,25 +48,20 @@
 #include <utility>
 #include <vector>
 
-inline constexpr std::string_view kDecisionTablePath = "asset://data/test/choose.sdata";
+inline constexpr std::string_view kActTactic = "asset://data/test/act.sdata";
+inline constexpr std::string_view kIdleTactic = "asset://data/test/idle.sdata";
 inline constexpr std::string_view kDecisionPlacePath = "asset://data/test/here.sdata";
 inline constexpr std::string_view kActAbility = "asset://abilities/test/act.sdata";
 inline constexpr std::string_view kIdleAbility = "asset://abilities/test/idle.sdata";
 
 inline constexpr std::string_view kSquad = "test.squad";
 
-inline constexpr std::string_view kActOrIdleTable = R"({
-    "name": "choose",
-    "options": [
-        { "name": "act", "considerations": [ { "query": "test.eager", "require": { "min": 1 } } ] },
-        { "name": "idle" } ] })";
-
 inline constexpr std::uint32_t kWhereItStandsWeighs = kCandidateRunStart + 1;
 inline constexpr std::string_view kWhereItStands = R"({
     "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "querier" } }],
     "selection": { "mode": "best" } })";
 
-// What the tables read of an agent beside the decision.* queries: numbers the test sets, the same for all.
+// What the rules read of an agent beside the decision.* queries: numbers the test sets, the same for all.
 struct TestMood
 {
     float Eager = 1.0f;
@@ -96,14 +93,24 @@ inline WorldComponentSchema SealedEmptySchema()
     return schema;
 }
 
+// Empty, or why `json` is no profile.
+inline std::string ReadProfile(std::string_view json, DecisionProfile& out)
+{
+    std::string error;
+    EXPECT_TRUE(JsonParse(json)) << json;
+    (void)CheckAndReadAuthoredData(*JsonParse(json), out, error, "$");
+    return error;
+}
+
 struct DecisionAgentWorld
 {
     LoggingProvider Logging;
     CapturedLog& Log = Logging.AddSink<CapturedLog>();
     ComponentSerializerRegistry Serializers;
     RuntimeAssets Assets{ Logging, Serializers, RuntimeAssets::ReferenceOnly{} };
-    std::filesystem::path TableFile;
     std::filesystem::path PlaceFile;
+    std::filesystem::path ActFile;
+    std::filesystem::path IdleFile;
     std::vector<std::filesystem::path> OtherFiles;
     EngineConfig Config;
     RuntimeFrameLoop Loop;
@@ -135,12 +142,17 @@ struct DecisionAgentWorld
     // What each new agent may run.
     std::vector<AbilityId> Granted;
 
-    explicit DecisionAgentWorld(std::string_view table = kActOrIdleTable)
+    DecisionAgentWorld()
     {
-        TableFile = TemporaryFile(".sdata");
         PlaceFile = TemporaryFile(".here.sdata");
-        WriteTable(table);
-        RegisterDataFile(kDecisionTablePath, TableFile);
+        ActFile = TemporaryFile(".act.sdata");
+        IdleFile = TemporaryFile(".idle.sdata");
+        LetActRun(kActAbility);
+        IdleAlso("");
+        RegisterDataFile(kActTactic, ActFile);
+        RegisterDataFile(kIdleTactic, IdleFile);
+        AddAbilityFile(kActAbility);
+        AddAbilityFile(kIdleAbility);
 
         RegisterAbilityKit(Entities);
         Entities.RegisterComponent<DecisionAgent>();
@@ -156,9 +168,9 @@ struct DecisionAgentWorld
         (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.hostile");
         (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag(kSquad);
 
-        Profile.Table = std::string(kDecisionTablePath);
-        Profile.Options = { DecisionOptionPlan{ .Option = "act", .Action = { .Ability = std::string(kActAbility) } },
-                            DecisionOptionPlan{ .Option = "idle", .Action = { .Ability = std::string(kIdleAbility) } } };
+        Profile.Name = "chooser";
+        Profile.Tactics = { DecisionTacticUse{ .Name = "act", .Tactic = std::string(kActTactic) },
+                            DecisionTacticUse{ .Name = "idle", .Tactic = std::string(kIdleTactic) } };
         BindQueries();
         Agents.emplace(
             DecisionAgents::Services{ .Assets = &Assets,
@@ -179,8 +191,8 @@ struct DecisionAgentWorld
     ~DecisionAgentWorld()
     {
         std::error_code ec;
-        std::filesystem::remove(TableFile, ec);
-        std::filesystem::remove(PlaceFile, ec);
+        for (const std::filesystem::path& file : { PlaceFile, ActFile, IdleFile })
+            std::filesystem::remove(file, ec);
         for (const std::filesystem::path& file : OtherFiles)
             std::filesystem::remove(file, ec);
     }
@@ -198,9 +210,22 @@ struct DecisionAgentWorld
         return std::filesystem::temp_directory_path() / ("sencha_decision_" + test + std::string(extension));
     }
 
-    void WriteTable(std::string_view table) const
+    static void WriteDataFile(const std::filesystem::path& file, std::string_view type, std::string_view data)
     {
-        std::ofstream(TableFile, std::ios::trunc) << R"({"type":"selection.table","version":1,"data":)" << table << "}";
+        std::ofstream(file, std::ios::trunc) << std::format(R"({{"type":"{}","version":1,"data":{}}})", type, data);
+    }
+
+    // What "act" runs while eager; `also` is more of its tactic, each member after a comma.
+    void LetActRun(std::string_view ability, std::string_view also = "")
+    {
+        WriteTactic(kActTactic, ActFile,
+                    std::format(R"({{ "ability": "{}", "needs": [ {{ "query": "test.eager", "require": {{ "min": 1 }} }} ]{} }})",
+                                ability, also));
+    }
+    void ActAlso(std::string_view also) { LetActRun(kActAbility, also); }
+    void IdleAlso(std::string_view also)
+    {
+        WriteTactic(kIdleTactic, IdleFile, std::format(R"({{ "ability": "{}"{} }})", kIdleAbility, also));
     }
 
     void RegisterDataFile(std::string_view path, const std::filesystem::path& file)
@@ -213,16 +238,30 @@ struct DecisionAgentWorld
 
     void WritePlace(std::string_view evaluation) const
     {
-        std::ofstream(PlaceFile, std::ios::trunc) << R"({"type":"candidates.evaluation","version":1,"data":)" << evaluation
-                                                  << "}";
+        WriteDataFile(PlaceFile, "candidates.evaluation", evaluation);
     }
 
     void AddDataFile(std::string_view path, std::string_view type, std::string_view data)
     {
         const std::filesystem::path& file =
             OtherFiles.emplace_back(TemporaryFile("." + std::to_string(OtherFiles.size()) + ".sdata"));
-        std::ofstream(file, std::ios::trunc) << R"({"type":")" << type << R"(","version":1,"data":)" << data << "}";
+        WriteDataFile(file, type, data);
         RegisterDataFile(path, file);
+    }
+
+    // For the tactics that name it to load; what it does is the World's AbilityRegistry's to say.
+    void AddAbilityFile(std::string_view path)
+    {
+        AddDataFile(path, "ability.definition", R"({ "phases": [ { "key": "run", "then": [ { "key": "done", "to": "end" } ] } ] })");
+    }
+
+    // "act" and "idle" then last until something cancels them, rather than being refused for want of a phase.
+    void LetAbilitiesLast()
+    {
+        AbilityDefinition lasting;
+        lasting.Phases.emplace_back();
+        for (const std::string_view ability : { kActAbility, kIdleAbility })
+            (void)Entities.GetResource<AbilityRegistry>().Define(ability, lasting);
     }
 
     // As a saved edit of the file reaches a running game.
@@ -234,11 +273,10 @@ struct DecisionAgentWorld
     }
 
     // "act" goes where `evaluation` says, a place spent on arrival, so it wants a place run every decision.
-    void ActWherePlaced(std::string_view evaluation = kWhereItStands)
+    void ActWherePlaced(std::string_view evaluation = kWhereItStands, std::string_view also = "")
     {
         RunPlaces(evaluation);
-        Profile.Options[0].Action.Position = std::string(kDecisionPlacePath);
-        Profile.Options[0].Action.ReplaceOnArrival = true;
+        ActAlso(std::format(R"(, "position": "{}", "replace_on_arrival": true{})", kDecisionPlacePath, also));
     }
 
     // kDecisionPlacePath holds `evaluation`, and there is something to run it.
@@ -291,6 +329,14 @@ struct DecisionAgentWorld
     }
 
 private:
+    // To the file, and as an edit once the game has loaded it.
+    void WriteTactic(std::string_view path, const std::filesystem::path& file, std::string_view tactic)
+    {
+        WriteDataFile(file, "decision.tactic", tactic);
+        if (Assets.DataAssets.Find(path).IsValid())
+            EditTactic(path, tactic);
+    }
+
     void BindQueries()
     {
         AuthoredQueryRegistrationScope scope(Queries, "test");

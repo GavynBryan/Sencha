@@ -3,14 +3,13 @@
 
 #include "DecisionAgentWorld.h"
 
-#include <authored/AuthoredDataRead.h>
 #include <core/composition/JsonComposition.h>
-#include <core/json/JsonParser.h>
 #include <logic/Claims.h>
 #include <logic/decision/DecisionState.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <format>
 #include <string>
 #include <string_view>
@@ -18,20 +17,10 @@
 
 namespace
 {
-    constexpr std::string_view kEndless = R"({ "phases": [ { "key": "run", "then": [ { "key": "done", "to": "end" } ] } ] })";
-
     constexpr std::string_view kRest = "asset://data/test/rest.sdata";
     constexpr std::string_view kRush = "asset://data/test/rush.sdata";
     constexpr std::string_view kReel = "asset://data/test/reel.sdata";
     constexpr std::string_view kGoThere = "asset://data/test/go_there.sdata";
-
-    std::string ReadProfile(std::string_view json, DecisionProfile& out)
-    {
-        std::string error;
-        EXPECT_TRUE(JsonParse(json)) << json;
-        (void)CheckAndReadAuthoredData(*JsonParse(json), out, error, "$");
-        return error;
-    }
 
     std::string Listed(std::string_view name, std::string_view path)
     {
@@ -58,8 +47,6 @@ namespace
         {
             (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.claim.rush");
             Entities.AddResource<ClaimBoard>();
-            for (const std::string_view ability : { kActAbility, kIdleAbility })
-                AddDataFile(ability, "ability.definition", kEndless);
             AddDataFile(kRest, "decision.tactic", R"({ "ability": "asset://abilities/test/idle.sdata" })");
             AddDataFile(kRush, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata",
                 "claim": { "tag": "test.claim.rush", "count": 1 },
@@ -67,11 +54,7 @@ namespace
             AddDataFile(kReel, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata", "commits": true })");
             AddDataFile(kGoThere, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata",
                 "position": "asset://data/test/here.sdata", "replace_on_arrival": true })");
-            // Lasts until something cancels it.
-            AbilityDefinition lasting;
-            lasting.Phases.emplace_back();
-            for (const std::string_view ability : { kActAbility, kIdleAbility })
-                (void)Entities.GetResource<AbilityRegistry>().Define(ability, lasting);
+            LetAbilitiesLast();
             const std::string error = ReadProfile(profile, Profile);
             EXPECT_EQ(error, "");
         }
@@ -120,13 +103,16 @@ TEST(DecisionStates, AProfileThatDoesNotFitSaysWhy)
                                     "curve": { "shape": "linear", "low": 0, "high": 1 } } } ] })"),
                   "an exit's condition passes or fails");
     ExpectRefused(CalmAndAngry(kWhenNear, "", R"("switch_margin": 0.2,)"), "each state has one");
-    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "first", "switch_margin": 0.2,)"), "'switch_margin' does nothing");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "first", "switch_margin": 0.2,)"),
+                  "which only 'choose': 'best' uses");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "near_best", "band_width": 0.1, "switch_margin": 0.2,)"),
+                  "which only 'choose': 'best' uses");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "near_best",)"), "a 'band_width' above 0");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("band_width": 0.1,)"), "needs both 'choose': 'near_best'");
     ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "states": [ { "name": "calm", "tactics": [] } ] })",
                   "state 'calm' has no tactics");
     ExpectRefused(CalmAndAngry(kWhenNear, "", R"("tactics": [ { "name": "rest", "tactic": "asset://data/test/rest.sdata" } ],)"),
-                  "it chooses from one of 'states', 'tactics' and a 'table'");
-    ExpectRefused(CalmAndAngry(kWhenNear, "", R"("table": "asset://data/test/choose.sdata",)"),
-                  "it chooses from one of 'states', 'tactics' and a 'table'");
+                  "it chooses from 'states' or from 'tactics', one of the two");
     ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "start": "calm",
                        "tactics": [ { "name": "rest", "tactic": "asset://data/test/rest.sdata" } ] })",
                   "are for a profile with states");
@@ -290,6 +276,30 @@ namespace
             {{ "name": "caught", "tactics": [ {} ], "exits": [ {} ] }}, {{ "name": "calm", "tactics": [ {} ] }} ] }})",
                            Listed("reel", kReel), exit, Listed("rest", kRest));
     }
+}
+
+TEST(DecisionStates, AStateMayDrawAmongTheTacticsThatScoreNearTheBest)
+{
+    constexpr std::string_view pace = "asset://data/test/pace.sdata";
+    const auto scoring = [](std::string_view name, std::string_view tactic, float score) {
+        return std::format(R"({{ "name": "{}", "tactic": "{}", "prefers": [ {{ "query": "test.near", "score": {{
+            "curve": {{ "shape": "linear", "low": 0, "high": {} }} }} }} ] }})", name, tactic, 1.0f / score);
+    };
+    StateWorld world(std::format(R"({{ "name": "brute", "hostile": "test.hostile", "decision_seconds": 0, "states": [
+        {{ "name": "calm", "choose": "near_best", "band_width": 0.1, "tactics": [ {}, {}, {} ] }} ] }})",
+                                 scoring("best", kRest, 0.9f), scoring("near", pace, 0.85f), scoring("far", kRest, 0.5f)));
+    world.AddDataFile(pace, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata" })");
+    world.Mood.Near = 1.0f;
+    const EntityId agent = world.Agent();
+    std::array<int, 3> drawn{};
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        world.Step();
+        ++drawn.at(world.StateOf(agent).Option);
+    }
+    EXPECT_GT(drawn[0], 0) << world.Agents->Describe(agent);
+    EXPECT_GT(drawn[1], 0) << world.Agents->Describe(agent);
+    EXPECT_EQ(drawn[2], 0) << world.Agents->Describe(agent);
 }
 
 TEST(DecisionStates, AnAbilityThatCommitsIsLeftOnlyByAnExitThatInterrupts)

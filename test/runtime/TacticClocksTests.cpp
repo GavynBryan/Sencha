@@ -25,12 +25,8 @@ namespace
         AttackingAgent()
         {
             Attack = Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.attack").value_or(GameplayTagId{});
-            // Lasts until something cancels it.
-            AbilityDefinition lasting;
-            lasting.Phases.emplace_back();
-            for (const std::string_view ability : { kActAbility, kIdleAbility })
-                (void)Entities.GetResource<AbilityRegistry>().Define(ability, lasting);
-            Profile.Options[0].Action.Tags = { "test.attack" };
+            LetAbilitiesLast();
+            ActAlso(R"(, "tags": ["test.attack"])");
             Self = Agent();
         }
 
@@ -111,12 +107,17 @@ TEST(TacticClocks, AProfileWithMoreTagsThanAreKeptIsReported)
     for (const std::size_t tags : { kMostTacticTags, kMostTacticTags + 1 })
     {
         DecisionAgentWorld world;
+        // Each tactic carries some of them.
+        std::array<std::string, 2> carried;
         for (std::size_t tag = 0; tag < tags; ++tag)
         {
             const std::string name = std::format("test.kind_{}", tag);
             (void)world.Entities.GetResource<GameplayTagRegistry>().RegisterTag(name);
-            world.Profile.Options[tag % 2].Action.Tags.push_back(name);
+            std::string& list = carried[tag % 2];
+            list += std::format(R"({}"{}")", list.empty() ? "" : ", ", name);
         }
+        world.ActAlso(std::format(R"(, "tags": [{}])", carried[0]));
+        world.IdleAlso(std::format(R"(, "tags": [{}])", carried[1]));
         (void)world.Agent();
         world.Step(60);
         EXPECT_EQ(world.Log.Errors().empty(), tags == kMostTacticTags) << tags;

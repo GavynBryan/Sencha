@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <vector>
 
@@ -37,7 +38,9 @@ TEST(DecisionContent, AnOptionWhoseAbilityItsAgentIsNotGrantedIsRuledOutAndRepor
 TEST(DecisionContent, AnOptionWhoseAbilityIsNotDefinedIsReportedAsThat)
 {
     DecisionAgentWorld world;
-    world.Profile.Options[0].Action.Ability = "asset://abilities/test/atc.sdata";
+    constexpr std::string_view atc = "asset://abilities/test/atc.sdata";
+    world.AddAbilityFile(atc);
+    world.LetActRun(atc);
     const EntityId agent = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);
@@ -119,25 +122,11 @@ TEST(DecisionContent, AnOptionRefusedAStartInANewPlaceEndsOnce)
     EXPECT_EQ(std::ranges::count(world.Ended, "act"), 1) << world.Agents->Describe(agent);
 }
 
-TEST(DecisionContent, ATableThatAsksWhatNothingAnswersDoesNotDecideAndSaysWhere)
-{
-    DecisionAgentWorld world(R"({
-        "name": "choose",
-        "options": [
-            { "name": "act", "considerations": [ { "query": "test.egaer", "require": { "max": 0 } } ] },
-            { "name": "idle" } ] })");
-    const EntityId agent = world.Agent();
-    world.Step(30);
-    EXPECT_FALSE(world.StateOf(agent).Running.IsValid()) << world.Agents->Describe(agent);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'test.egaer'"), 1u);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'act'"), 1u) << "the error does not name the option";
-}
-
 TEST(DecisionContent, AnOptionWhoseClaimIsNoTagIsRuledOutAndReported)
 {
     DecisionAgentWorld world;
     world.Entities.AddResource<ClaimBoard>();
-    world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.atc", .Count = 1 };
+    world.ActAlso(R"(, "claim": { "tag": "test.claim.atc", "count": 1 })");
     const EntityId agent = world.Agent();
     world.Step(30);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle)
@@ -154,23 +143,6 @@ TEST(DecisionContent, AHostileThatIsNoTagIsReported)
     EXPECT_EQ(world.Log.Count(LogLevel::Error, "'test.hostlie'"), 1u);
 }
 
-TEST(DecisionContent, APlanForNoOptionOfTheTableIsReported)
-{
-    DecisionAgentWorld world;
-    world.Profile.Options.push_back(DecisionOptionPlan{ .Option = "atc", .Action = { .Ability = std::string(kActAbility) } });
-    (void)world.Agent();
-    world.Step(30);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'atc'"), 1u);
-}
-
-TEST(DecisionContent, ATableEntityNoAgentBindsIsReported)
-{
-    DecisionAgentWorld world(R"({ "name": "choose", "entities": ["tagret"], "options": [ { "name": "act" }, { "name": "idle" } ] })");
-    (void)world.Agent();
-    world.Step(30);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "'tagret'"), 1u);
-}
-
 TEST(DecisionContent, APlaceSlotNothingFillsIsReportedOnce)
 {
     DecisionAgentWorld world;
@@ -184,7 +156,7 @@ TEST(DecisionContent, APlaceSlotNothingFillsIsReportedOnce)
     EXPECT_EQ(world.Log.Count(LogLevel::Error, kDecisionPlacePath), 1u) << "the message does not name the file";
 }
 
-TEST(DecisionContent, APlaceThatDoesNotLoadIsReportedOnceUntilItsFileChanges)
+TEST(DecisionContent, AnAgentWhoseTacticNamesAPlaceThatDoesNotLoadDecidesOnceItsFileIsMended)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
@@ -193,7 +165,8 @@ TEST(DecisionContent, APlaceThatDoesNotLoadIsReportedOnceUntilItsFileChanges)
     const EntityId agent = world.Agent();
     world.Step(240);
     EXPECT_EQ(world.Log.Count(LogLevel::Error, "candidates.generator.piontz"), 1u);
-    EXPECT_EQ(world.StateOf(agent).Running, world.Idle);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "Decision profile 'chooser' did not bind: tactic 'act'"), 1u);
+    EXPECT_FALSE(world.StateOf(agent).Running.IsValid()) << world.Agents->Describe(agent);
 
     world.WritePlace(kWhereItStands);
     world.Assets.Registry.NoteContentChanged(kDecisionPlacePath);
@@ -204,20 +177,12 @@ TEST(DecisionContent, APlaceThatDoesNotLoadIsReportedOnceUntilItsFileChanges)
 TEST(DecisionContent, APlaceThatIsAnotherTypeOfFileIsReportedOnce)
 {
     DecisionAgentWorld world;
-    world.ActWherePlaced();
-    world.Profile.Options[0].Action.Position = std::string(kDecisionTablePath);
+    world.RunPlaces(kWhereItStands);
+    world.ActAlso(std::format(R"(, "position": "{}")", kIdleTactic));
     const EntityId agent = world.Agent();
     world.Step(60);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "Decision place '" + std::string(kDecisionTablePath)), 1u);
-}
-
-TEST(DecisionContent, ATableThatDoesNotLoadIsReportedOnce)
-{
-    DecisionAgentWorld world(R"({ "name": "choose", "options": [ { "name": "act", "considerations": [ {} ] } ] })");
-    (void)world.Agent();
-    world.Step(240);
-    EXPECT_EQ(world.Log.Count(LogLevel::Error, "choose"), 1u);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "Decision place '" + std::string(kIdleTactic)), 1u);
 }
 
 TEST(DecisionContent, APlaceThatAsksForMoreThanAPlaceRunHoldsIsReportedOnce)
