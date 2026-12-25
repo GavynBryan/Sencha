@@ -109,12 +109,17 @@ TEST_F(BoxMapCanvasTest, AClickSelectsWhatIsUnderIt)
     EXPECT_TRUE(std::get<MapSelect>(nothing).Boxes.empty());
 }
 
-TEST_F(BoxMapCanvasTest, ASecondClickOpensABox)
+TEST_F(BoxMapCanvasTest, ASecondClickOpensABoxOrAnArrow)
 {
     (void)Click(kB + Vec2d(60.0f, 20.0f));
     const MapAsk opened = Click(kB + Vec2d(60.0f, 20.0f));
     ASSERT_TRUE(std::holds_alternative<MapOpen>(opened));
-    EXPECT_EQ(std::get<MapOpen>(opened).Box, "b");
+    EXPECT_EQ(std::get<MapOpen>(opened).Key, "b");
+    const Vec2d onLabel = LayOutBoxMap(Map).Labels[0].Center();
+    (void)Click(onLabel);
+    const MapAsk followed = Click(onLabel);
+    ASSERT_TRUE(std::holds_alternative<MapOpen>(followed));
+    EXPECT_EQ(std::get<MapOpen>(followed).Key, "ab");
 }
 
 TEST_F(BoxMapCanvasTest, ADraggedBoxIsShownWhereItIsHeldAndAsksForItsPlaceOnce)

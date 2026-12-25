@@ -46,7 +46,7 @@ join the same two boxes, no two lie on each other: they move closer together.
 | | |
 |---|---|
 | Click | Select; with Ctrl or Shift, turn on or off. An arrow's label is part of it, and where arrows meet the selected one is taken |
-| Double click on a box | Open it |
+| Double click on a box or an arrow | Open it, whatever that is to its owner |
 | Drag a box | Move it, with the others when it is selected |
 | Drag from an outlet | Draw an arrow: to a box, or to the ground, which the owner may take as a new box |
 | Drag an arrow's end | Lead it elsewhere; on the ground, to nothing; let go where it was, nothing changes |

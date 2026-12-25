@@ -143,17 +143,12 @@ MapAsk BoxMapPointer::Release(const PointerUpEvent& up, const Shown& shown)
 MapAsk BoxMapPointer::Click(GestureRecognizer::Result click) const
 {
     const bool toggles = Held.Modifiers.Ctrl || Held.Modifiers.Shift;
-    switch (Held.Part)
-    {
-    case MapPart::Ground: return toggles ? MapAsk{} : MapSelect{};
-    case MapPart::Arrow:
-    case MapPart::ArrowEnd: return MapSelect{ .Boxes = {}, .Arrows = { Held.Key }, .Toggles = toggles };
-    case MapPart::Box:
-        if (click == GestureRecognizer::Result::DoubleClicked)
-            return MapOpen{ Held.Key };
-        break;
-    case MapPart::Outlet: break;
-    }
+    if (Held.Part == MapPart::Ground)
+        return toggles ? MapAsk{} : MapSelect{};
+    if (click == GestureRecognizer::Result::DoubleClicked && Held.Part != MapPart::Outlet)
+        return MapOpen{ Held.Key };
+    if (Held.Part == MapPart::Arrow || Held.Part == MapPart::ArrowEnd)
+        return MapSelect{ .Boxes = {}, .Arrows = { Held.Key }, .Toggles = toggles };
     return MapSelect{ .Boxes = { Held.Key }, .Arrows = {}, .Toggles = toggles };
 }
 
