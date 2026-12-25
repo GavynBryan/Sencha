@@ -91,7 +91,7 @@ TEST(LogicGraphReading, SaysWhatIsWrongWithItsWires)
     {
         const std::string error = Problem(graph);
         EXPECT_FALSE(error.empty()) << graph;
-        EXPECT_TRUE(error.contains(says)) << graph << "\n  says: " << error;
+        EXPECT_TRUE(Says(error, says)) << graph << "\n  says: " << error;
     }
 }
 
@@ -126,7 +126,7 @@ TEST(LogicGraphReading, EveryWayRoundWaits)
     {
         const std::string error = Problem(Steps(steps));
         EXPECT_EQ(error.empty(), waits) << steps << "\n  says: " << error;
-        EXPECT_TRUE(waits || error.contains("without waiting")) << error;
+        EXPECT_TRUE(waits || Says(error, "without waiting")) << error;
     }
 }
 
