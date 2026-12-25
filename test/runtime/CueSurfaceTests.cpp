@@ -12,9 +12,11 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <physics/PhysicsWorld.h>
+#include <world/GravityFrame.h>
 
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,12 +25,14 @@ namespace
 struct Heard
 {
     std::vector<std::string> Sounds;
+    std::vector<std::optional<GravityFrame>> Gravities;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         std::string_view name;
         EXPECT_TRUE(invocation.Arguments->TryGetString(0, name));
         Sounds.emplace_back(name);
+        Gravities.push_back(invocation.Gravity != nullptr ? std::optional(*invocation.Gravity) : std::nullopt);
         return VerbAdmission::Accepted;
     }
 };
@@ -104,6 +108,23 @@ TEST_F(CueBySurface, TheFirstRowThatAnswersRunsBesidesOnce)
     EXPECT_EQ(Play({ .SurfaceKind = Metal }), (Sounds{ "always", "metal" }));
     EXPECT_EQ(Play({ .SurfaceKind = Wood }), (Sounds{ "always", "other" }));
     EXPECT_EQ(Play({}), (Sounds{ "always", "other" }));
+}
+
+TEST_F(CueBySurface, EveryVerbIsToldWhichWayThingsFellWhereItHappened)
+{
+    ASSERT_TRUE(Declare(Cue(std::format(R"("once": {}, "by_surface": [ {{ "once": {} }} ])", Say("always"), Say("other"))))
+                    .empty());
+    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    (void)Play({ .Gravity = &wall });
+    (void)Play({});
+    ASSERT_EQ(Voice.Gravities.size(), 4u);
+    for (const std::size_t told : { 0u, 1u })
+    {
+        ASSERT_TRUE(Voice.Gravities[told].has_value());
+        EXPECT_TRUE(SameFrameBytes(*Voice.Gravities[told], wall));
+    }
+    EXPECT_FALSE(Voice.Gravities[2].has_value()) << "as its actor falls, then";
+    EXPECT_FALSE(Voice.Gravities[3].has_value());
 }
 
 TEST_F(CueBySurface, ARowAnswersToTheKindsUnderItsOwn)

@@ -184,7 +184,8 @@ the same however many there are. A surface with another shader samples it with `
 Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
 point, along the surface's normal, with how hard it was as the port `strength`
 ([abilitykit.md](../gameplay/abilitykit.md#presentation)). `templates/fps` scales a splash by it
-([particles.md](../gameplay/particles.md#splash-textures)).
+([particles.md](../gameplay/particles.md#splash-textures)). What it throws up falls as the water does, the World's way,
+whichever way what went in was falling.
 With no cue there are waves and no splash.
 
 Each machine makes these from what it draws, so they are the same for a predicted swimmer, a remote one and a

@@ -15,10 +15,13 @@
 #include <ecs/World.h>
 #include <particles/ParticleSystem.h>
 #include <particles/ParticleVerbs.h>
+#include <world/GravityFrame.h>
+#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <optional>
 
 namespace
 {
@@ -119,6 +122,47 @@ TEST(ParticleVerbs, EmitQueuesASpawnTheNextUpdateStarts)
     EXPECT_EQ(started->Seed, 3u);
     EXPECT_EQ(runtime.LiveParticles(), 4u);
     runtime.Clear();
+}
+
+TEST(ParticleVerbs, EmitFallsAsWhoAskedDoesUnlessToldAnotherWay)
+{
+    PresentingHost host;
+    host.Entities.RegisterComponent<GravityFrame>();
+    host.Entities.RegisterComponent<Parent>();
+    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
+    const EntityId onTheWall = host.Entities.CreateEntity();
+    host.Entities.AddComponent<GravityFrame>(onTheWall, wall);
+    const EntityId inItsHand = host.Entities.CreateEntity();
+    host.Entities.AddComponent(inItsHand, Parent{ onTheWall });
+    const EntityId gone = host.Entities.CreateEntity();
+    host.Entities.DestroyEntity(gone);
+
+    struct Asked
+    {
+        const char* By;
+        EntityId Producer;
+        std::optional<GravityFrame> Told;
+        GravityFrame Falls;
+    };
+    for (const Asked& asked : { Asked{ "nobody", {}, {}, {} }, Asked{ "one that is gone", gone, {}, {} },
+                                Asked{ "one on a wall", onTheWall, {}, wall }, Asked{ "what it holds", inItsHand, {}, wall },
+                                Asked{ "one on a wall, of a shot that fell to the ceiling", onTheWall, ceiling, ceiling },
+                                Asked{ "one on a wall, of a shot that fell as the World does", onTheWall, GravityFrame{}, {} } })
+    {
+        SCOPED_TRACE(asked.By);
+        EmitCall call(kImpactPath, Vec3d::Zero());
+        call.Invocation.Producer = asked.Producer;
+        call.Invocation.Gravity = asked.Told ? &*asked.Told : nullptr;
+        ASSERT_EQ(host.Emit(call), VerbAdmission::Accepted);
+        ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+        runtime.Update(host.Effects, 0.0);
+        ASSERT_EQ(runtime.Started().size(), 1u);
+        const ParticleEmitterFrame& frame = runtime.Find(runtime.Started()[0])->Frame;
+        EXPECT_TRUE(SameFrameBytes(frame.Gravity, asked.Falls));
+        EXPECT_LT((frame.Axis - UpOf(asked.Falls)).Magnitude(), 1.0e-6f) << "no normal faces its own up";
+        runtime.Clear();
+    }
 }
 
 TEST(ParticleVerbs, EmitPlaysAtTheScaleItIsGiven)

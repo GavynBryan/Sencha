@@ -10,6 +10,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <render/FluidImpulses.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 
 #include <algorithm>
@@ -179,8 +180,10 @@ void FluidDisturbanceSystem::Splash(const World& world, const MovingThing& movin
     const CuePresentationLibrary* library = world.TryGetResource<CuePresentationLibrary>();
     if (volume == nullptr || library == nullptr)
         return;
+    const GravityFrame waterFallsAsTheWorldDoes;
     CuePresenter(world, *library, *Verbs, tick).Once(volume->SplashCue, { .Actor = moving.Entity,
                                                                    .Point = made.Point,
                                                                    .Normal = fluid.Surface.Normal,
-                                                                   .Strength = made.Strength });
+                                                                   .Strength = made.Strength,
+                                                                   .Gravity = &waterFallsAsTheWorldDoes });
 }

@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <type_traits>
 
+struct GravityFrame;
+
 //=============================================================================
 // What an operation is handed, and what it answers
 //
@@ -120,7 +122,8 @@ struct VerbInvocation
 
     // Diagnostic attribution: which authored record, and which entity the
     // request came through -- a relay, a screen's owner. An operation's target
-    // is a typed argument, never this.
+    // is a typed argument, never this. What a cosmetic operation shows falls the
+    // way this entity does, unless Gravity says another.
     VerbBindingKey Binding;
     EntityId Producer;
 
@@ -132,6 +135,10 @@ struct VerbInvocation
     // operation on the authority still validates it against what the World
     // says that participant may do.
     EntityId Instigator;
+
+    // Which way things fall where it happened; null when they fall as Producer does.
+    // Given for a shot's impact and a splash of water. Borrowed, as Arguments are.
+    const GravityFrame* Gravity = nullptr;
 
     // The fixed tick the request was produced in, or zero from a producer on
     // the frame clock. What an operation that runs a predicted tick twice keys
@@ -181,6 +188,8 @@ struct VerbInvocationSource
     EntityId Instigator{};
     std::uint64_t Tick = 0;
     AuthoredScope Scope = AuthoredScope::Gameplay;
+    // Alive until the call returns.
+    const GravityFrame* Gravity = nullptr;
     // For a producer that runs on the authority alone: a cosmetic verb it runs is presented by the other machines
     // too. Set on one that each machine runs for itself, it would be presented twice.
     bool RelayToPeers = false;

@@ -34,7 +34,8 @@ public:
     SENCHA_CATEGORY("Particles")
     SENCHA_DESCRIPTION("Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused.")
     SENCHA_COSMETIC
-    VerbAdmission Emit(SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it spawns.")
+    VerbAdmission Emit(const VerbInvocation& invocation,
+                       SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it spawns.")
                            SENCHA_DATA_ASSET(kParticleEffectType) AuthoredDataRef effect,
                        SENCHA_ARG("point") SENCHA_LABEL("Point") SENCHA_DESCRIPTION("Where, in world space.")
                            Vec3d point,

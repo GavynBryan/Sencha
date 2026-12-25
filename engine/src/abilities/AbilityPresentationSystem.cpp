@@ -150,7 +150,7 @@ private:
             else if (std::ranges::find(state.Guessed, occurrence) != std::end(state.Guessed))
                 continue;
             Cues.Once(entry.Cue, { .Actor = actor, .Target = entry.Target, .Point = entry.Point, .Normal = entry.Normal,
-                              .Seed = entry.Seq, .Count = 1 });
+                              .Seed = entry.Seq, .Count = 1, .Gravity = entry.Gravity ? &*entry.Gravity : nullptr });
         }
         // First sight takes the log as it stands, so serials far along compare from there.
         if (first)

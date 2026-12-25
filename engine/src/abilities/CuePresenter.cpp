@@ -27,8 +27,10 @@ void CuePresenter::Once(GameplayTagId cue, const CueOccurrence& occurrence)
 
 void CuePresenter::Run(std::span<const CompiledVerbBinding> bindings, const CueOccurrence& occurrence)
 {
+    VerbInvocationSource source = Source(occurrence.Actor);
+    source.Gravity = occurrence.Gravity;
     for (const CompiledVerbBinding& binding : bindings)
-        (void)Verbs.Invoke(binding, InputsOf(binding, occurrence), Source(occurrence.Actor));
+        (void)Verbs.Invoke(binding, InputsOf(binding, occurrence), source);
 }
 
 void CuePresenter::OnSurface(std::span<const std::vector<CuePresentationLibrary::SurfaceRow>> lists,

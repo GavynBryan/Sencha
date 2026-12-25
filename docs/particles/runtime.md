@@ -324,7 +324,9 @@ gravity bit for bit.
 | What | Its way down |
 |---|---|
 | an emitter's own particles, held or placed | the root's of the entity it follows, as it is drawn this frame (`ParticleEmitterFrame::Gravity`, set each frame it is placed). A child, a socket or a carried mesh has none of its own |
-| what `vfx.emit` plays | the World's |
+| what `vfx.emit` plays | that of the entity that asked (`VerbInvocation::Producer`, or its root), unless the invocation says another (`VerbInvocation::Gravity`). Nobody behind it: the World's |
+| a shot's impact | the shot's where it struck (`AbilityCueEntry::Gravity`), whatever it struck and whichever way its launcher falls by then |
+| a splash | the World's, as the water's is |
 | a contact effect | that of the particle that struck, where it struck |
 | a linked state | fixed when it is made (Through a link) |
 
@@ -340,6 +342,9 @@ gravity bit for bit.
   frame. Their speeds are measured again then (`MeasureFastest`), since the aperture test's bound on them held for the
   old pull.
 - **Not turned:** the wind, an emitter's `acceleration` and turbulence are in world space for everybody.
+- **On another machine** a held or placed effect falls as it does on the authority, since the frame of what it follows is
+  replicated. A cue and a cosmetic verb do not carry a way down (`docs/deferred.md`, "Which way an effect falls
+  on another machine").
 
 ### Wind and turbulence
 
@@ -1380,6 +1385,8 @@ none of those.
 - Effects reach only the machine that presents the cue; authority-originated
   cosmetic events do not reach remote clients (`docs/deferred.md`).
 - An emitter turned over where it is turns the fall of what it had in the air, which a shot in the air does not do.
+- On a machine that mirrors it, a shot's impact falls as its launcher does, and what a response starts falls the World's
+  way (`docs/deferred.md`, "Which way an effect falls on another machine").
 - The particle workspace's preview has no World, and falls by the default.
 - A billboard whose centre has not crossed an aperture is cut by the aperture
   surface's depth, and drawn whole on the far side once it has: for one step

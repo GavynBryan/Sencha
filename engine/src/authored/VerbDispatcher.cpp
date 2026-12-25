@@ -148,6 +148,7 @@ VerbInvocation VerbDispatcher::Begin(VerbId verb, const VerbInvocationSource& so
     invocation.Parent = source.Parent;
     invocation.Producer = source.Producer;
     invocation.Instigator = source.Instigator;
+    invocation.Gravity = source.Gravity;
     invocation.Tick = source.Tick;
     return invocation;
 }

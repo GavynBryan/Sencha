@@ -4297,4 +4297,6 @@ for an emitter's own, `ParticleLinkedState::Gravity` past a link, and `ParticleS
 `GravityPast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
 `BeforeLatestJump`.
 
-No save, wire, scene or cooked format changes.
+**A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `Gravity`, for when it
+is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
+invocation. No save, wire, scene or cooked format changes: an `AbilityCueEntry` is sent without its `Gravity`.
