@@ -2451,6 +2451,7 @@ TEST_F(ResponsesFixture, WhatWaitedAsItWasSavedRunsInTheSameOrderWithTheSamePayl
     const EntityId target = Place(bindings);
     const EntityId a = PlaceNamed(PersistentEntityId{ 0x61 });
     const EntityId b = PlaceNamed(PersistentEntityId{ 0x62 });
+    Tick();
     ASSERT_EQ(Announce(target, TestUsed{ a }), 1u);
     ASSERT_EQ(Announce(target, TestStruck{ b, Strong, { 1, 2, 3 } }), 1u);
     ASSERT_EQ(Announce(target, TestUsed{ b }), 1u);
@@ -2479,6 +2480,7 @@ TEST_F(ResponsesFixture, WhatWasLoadedWaitsUntilItsZoneRuns)
 {
     const std::string bindings = Bindings({ Binding("hit", "test.struck", kRecordSelf) });
     const EntityId target = Place(bindings);
+    Tick();
     ASSERT_EQ(Announce(target, TestStruck{ target, Charge, {} }), 1u);
     const JsonValue saved = SavedOf(target);
     const StoragePartitionId zone{ 9 };

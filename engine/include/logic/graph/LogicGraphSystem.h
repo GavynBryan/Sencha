@@ -103,6 +103,13 @@ private:
     };
 
     void Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt);
+    [[nodiscard]] bool CanHear(EntityId entity) const;
+    // Its graph was looked at and does not compile.
+    [[nodiscard]] bool HasNothingToRun(EntityId entity) const;
+    // False, and the announcer told, when there is no room.
+    bool Keep(std::vector<LogicHeardEvent>& events, AuthoredAnnouncement& announcement, PersistentEntityId source,
+              AuthoredEventReceipt& receipt);
+    void KeepForLoaded(AuthoredAnnouncement& announcement, PersistentEntityId source, AuthoredEventReceipt& receipt);
     void Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
                AuthoredEventReceipt& receipt);
     void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);

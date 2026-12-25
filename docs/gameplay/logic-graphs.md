@@ -227,7 +227,10 @@ nobody after a load.
 starts it from its beginning. `LogicGraphProgress`, a World resource, is where the
 serializer finds what `LogicGraphSystem` runs and leaves what it read. The system
 takes that up when it first gives the graph its compiled form, in the first tick
-its zone is awake. Until then a new save writes what was loaded.
+its zone is awake. Events announced between the load and that tick are kept for it,
+within the same limit, and until then a new save writes what was loaded with them.
+A save with a part that does not read is refused whole, and the graph starts from its
+beginning; a tag that is no longer declared reads as no value.
 
 What a graph did before it was brought back is not in its history, which starts
 with *goes on from where it was*.

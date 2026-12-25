@@ -159,9 +159,7 @@ std::optional<AuthoredValue> ReadTag(const JsonValue& saved, const World& world)
     if (!saved.IsString() || tags == nullptr)
         return std::nullopt;
     const GameplayTagId tag = tags->FindTag(saved.AsString());
-    if (!tag.IsValid() && !saved.AsString().empty())
-        return std::nullopt;
-    return AuthoredValue::Tag(tag);
+    return tag.IsValid() || saved.AsString().empty() ? AuthoredValue::Tag(tag) : AuthoredValue{};
 }
 
 std::optional<AuthoredValue> ReadEntity(const JsonValue& saved)
