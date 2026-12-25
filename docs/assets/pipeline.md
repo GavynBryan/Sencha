@@ -609,8 +609,9 @@ did not load" without the front door inferring it from the failure table.
 `OptionalDependencies` too, as a data asset's compile does in
 `DataAssetCompileResult`: what its value is of use without. One that does not
 load is still logged and in the failure table, and `AssetStaging::GoWithout`
-takes it off the list so that the commit goes on. Its path joins `Sources`, so a
-change to that file loads the dependent again. An `animation.rig` goes without
+takes it off the list so that the commit goes on. Its path joins `Sources`, and so
+does what its failed attempt read (`AssetSystem::WhatCouldMend`), so a change to
+that file, or to one it `extends` or `includes`, loads the dependent again. An `animation.rig` goes without
 its `anatomy`. A cycle is refused whether or not the dependency is optional.
 
 Notes that are contractual, not stylistic:

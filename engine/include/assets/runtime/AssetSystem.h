@@ -81,8 +81,14 @@ public:
 
     // Records why `path` did not load and yields what it resolves to instead:
     // the kind's stand-in, or an invalid lease. Every scheduling of a load
-    // fails through here, so the synchronous and the async path agree.
-    [[nodiscard]] AssetLease FailLoad(std::string_view path, AssetType type, std::string reason);
+    // fails through here, so the synchronous and the async path agree. `sources`
+    // is what else the attempt read (AssetStaging::Sources).
+    [[nodiscard]] AssetLease FailLoad(std::string_view path, AssetType type, std::string reason,
+                                      std::vector<std::string> sources = {});
+
+    // The paths a change to which could make `path`, which did not load, load:
+    // its own, and what its failed attempt read.
+    [[nodiscard]] std::vector<std::string> WhatCouldMend(std::string_view path) const;
 
     // Stages again every failed path whose stand-in is still held, replacing
     // the stand-in in place at the drain where the asset now loads. Does
@@ -161,13 +167,14 @@ public:
         std::string Path;
         std::string Reason;
         AssetType Type = AssetType::Unknown;
+        std::vector<std::string> Sources;
     };
     [[nodiscard]] std::span<const LoadFailure> LoadFailures() const { return Failures; }
     // Changes whenever a failure is recorded or cleared.
     [[nodiscard]] std::uint64_t LoadFailuresVersion() const { return FailuresVersion; }
 
 private:
-    void RecordFailure(std::string_view path, AssetType type, std::string reason);
+    void RecordFailure(std::string_view path, AssetType type, std::string reason, std::vector<std::string> sources = {});
     void ClearFailure(std::string_view path, AssetType type);
     void RetryStandIn(const LoadFailure& failure, AsyncTaskQueue& tasks);
 

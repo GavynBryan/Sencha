@@ -164,6 +164,39 @@ TEST(OptionalDependency, ARigLoadsWithoutAnAnatomyThatDoesNotAndHasItOnceItIsMen
     }
 }
 
+TEST(OptionalDependency, MendingWhatTheAnatomyExtendsGivesTheRigItsAnatomy)
+{
+    for (const bool ahead : { false, true })
+    {
+        SCOPED_TRACE(ahead ? "preloaded" : "at once");
+        Assets assets;
+        assets.Add(kRig, RigWith());
+        assets.Add(kAnatomy, R"({ "type": "anatomy", "version": 1, "extends": "asset://figure/base.anatomy.sdata",
+            "data": {} })");
+        const auto base = assets.Add("asset://figure/base.anatomy.sdata", "{ not a definition");
+
+        const AssetLease rig = assets.Load(kRig, ahead);
+        ASSERT_TRUE(rig.IsValid());
+        EXPECT_FALSE(assets.Bound().Anatomy.IsValid());
+
+        base->Write(AnatomyWithShape("capsule"));
+        assets.Changed("figure/base.anatomy.sdata");
+        EXPECT_TRUE(assets.Bound().Anatomy.IsValid());
+        EXPECT_EQ(assets.FailuresOf(kAnatomy), 0);
+    }
+}
+
+TEST(OptionalDependency, WhatIsAlsoRequiredIsStillRequired)
+{
+    const AssetRef both{ AssetType::Data, std::string(kAnatomy) };
+    AssetStaging staging;
+    staging.Dependencies = { both, both };
+    staging.OptionalDependencies = { both };
+    EXPECT_TRUE(staging.GoWithout(both, { both.Path }));
+    EXPECT_EQ(staging.Dependencies.size(), 1u);
+    EXPECT_FALSE(staging.GoWithout(both, { both.Path }));
+}
+
 TEST(OptionalDependency, ARigLoadsWithoutAnAnatomyThatIsNowhere)
 {
     for (const bool ahead : { false, true })

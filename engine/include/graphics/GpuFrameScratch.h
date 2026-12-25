@@ -249,10 +249,12 @@ public:
     // still serve, up to `maxElements`. An instance stream that does not fit
     // whole is the normal case at scene scale, and an all-or-nothing request
     // there means the caller drops the entire pass; this lets it draw what fits
-    // and come back for the rest. Only a zero grant counts as a failure.
+    // and come back for the rest. Only a zero grant counts as a failure; a caller
+    // that drops the rest counts it through CountPartialGrantAsFailure.
     [[nodiscard]] ElementAllocation AllocateVertexElements(uint32_t maxElements,
                                                            std::uint64_t stride,
                                                            ScratchTag tag);
+    void CountPartialGrantAsFailure(ScratchTag tag);
 
     // Content bytes the consumer could be granted now, before anything else allocates.
     [[nodiscard]] std::uint64_t AvailableBytes(ScratchTag tag, std::uint64_t alignment) const;

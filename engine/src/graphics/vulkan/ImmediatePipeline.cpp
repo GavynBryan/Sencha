@@ -75,13 +75,13 @@ void ImmediateBytePipeline::SubmitInstanced(const FrameContext& frame, const Rec
     Record(frame, region, camera, vertices, instances.first(instanceBytes), onTop);
 }
 
-std::uint32_t ImmediateBytePipeline::VerticesPerPrimitive(std::uint32_t submitted) const
+std::uint32_t ElementsPerPrimitive(const ImmediatePipelineConfig& config, std::uint32_t submitted)
 {
-    if (Config.InstanceExpansion > 0)
+    if (config.InstanceExpansion > 0)
         return 1;
-    if (Config.Topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST)
+    if (config.Topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST)
         return 2;
-    return Config.Topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST ? 3 : submitted;
+    return config.Topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST ? 3 : submitted;
 }
 
 ImmediateBytePipeline::Uploaded ImmediateBytePipeline::Upload(std::span<const std::byte> bytes, std::uint32_t stride,
@@ -90,6 +90,8 @@ ImmediateBytePipeline::Uploaded ImmediateBytePipeline::Upload(std::span<const st
     const std::uint32_t groupBytes = stride * group;
     const auto groups = static_cast<std::uint32_t>(bytes.size() / groupBytes);
     const auto granted = Scratch->AllocateVertexElements(groups, groupBytes, ScratchTag::ImmediateVertices);
+    if (granted.Count > 0 && granted.Count < groups)
+        Scratch->CountPartialGrantAsFailure(ScratchTag::ImmediateVertices);
     // The scratch error names no caller.
     if (granted.Count < groups && Overflows.Record(groups - granted.Count) && Log != nullptr)
         Log->Error("{}: drew the first {} of {} primitives; frame scratch had no room for the rest", Config.Name,
@@ -102,9 +104,9 @@ ImmediateBytePipeline::Uploaded ImmediateBytePipeline::Upload(std::span<const st
 
 void ImmediateBytePipeline::CloseFrameOfFailures(const FrameContext& frame)
 {
-    if (frame.FrameInFlightIndex == FrameOfOverflows)
+    if (frame.Retirement.Current == FrameOfOverflows)
         return;
-    FrameOfOverflows = frame.FrameInFlightIndex;
+    FrameOfOverflows = frame.Retirement.Current;
     const auto ended = Overflows.EndPeriod();
     if (ended && Log != nullptr)
         Log->Info("{}: frame scratch has room again, after {} primitives dropped in {} frames", Config.Name,
@@ -130,7 +132,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     CloseFrameOfFailures(frame);
     // A mesh drawn many times is drawn whole, and fewer times where not all of them fit.
     const auto submitted = static_cast<std::uint32_t>(vertices.size() / VertexStride);
-    const Uploaded mesh = Upload(vertices, VertexStride, instances.empty() ? VerticesPerPrimitive(submitted) : submitted);
+    const Uploaded mesh = Upload(vertices, VertexStride, instances.empty() ? ElementsPerPrimitive(Config, submitted) : submitted);
     if (mesh.Elements == 0)
         return;
     const Uploaded placed = instances.empty() ? Uploaded{ .Elements = 1 } : Upload(instances, Config.InstanceStride, 1);

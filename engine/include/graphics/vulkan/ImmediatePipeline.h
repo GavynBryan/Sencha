@@ -50,6 +50,9 @@ struct ImmediatePipelineConfig
     float                DepthBiasSlopeAwayFromEye = 0.0f;
 };
 
+// How many elements of binding 0 make something that can be drawn alone, of `submitted`.
+[[nodiscard]] std::uint32_t ElementsPerPrimitive(const ImmediatePipelineConfig& config, std::uint32_t submitted);
+
 // Uploads a per-frame span of vertices to scratch and draws it into a region
 // of the target under one view's push constants. Where scratch has no room for
 // all of it, the whole primitives from its front that fit are drawn. A new vertex format is a
@@ -82,8 +85,6 @@ private:
     // Empty `instances` binds the vertices alone.
     void Record(const FrameContext& frame, const Rect2d& region, const CameraRenderData& camera,
                 std::span<const std::byte> vertices, std::span<const std::byte> instances, bool onTop);
-    // How many elements of binding 0 make something that can be drawn alone.
-    [[nodiscard]] std::uint32_t VerticesPerPrimitive(std::uint32_t submitted) const;
     // As many whole groups of `group` elements as there is room for.
     [[nodiscard]] Uploaded Upload(std::span<const std::byte> bytes, std::uint32_t stride, std::uint32_t group);
     void CloseFrameOfFailures(const FrameContext& frame);
@@ -94,7 +95,7 @@ private:
     GpuFrameScratch* Scratch = nullptr;
     Logger* Log = nullptr;
     RepeatedFailureLog Overflows;
-    std::uint32_t FrameOfOverflows = 0; // FrameContext::FrameInFlightIndex
+    std::uint64_t FrameOfOverflows = 0; // GpuFrameRetirement::Current
     ShaderPairPipeline ShaderPair;
     std::string DepthTestedName;
     std::string OnTopName;

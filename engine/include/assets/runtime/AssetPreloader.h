@@ -169,7 +169,7 @@ private:
     void CompleteLoad(AssetType type, const std::string& path, bool failed);
     // Completes a load that failed with what the front door resolves it to,
     // the kind's stand-in where it has one.
-    void FailLoad(AssetType type, const std::string& path, std::string reason);
+    void FailLoad(AssetType type, const std::string& path, std::string reason, std::vector<std::string> sources);
     void Deliver(const LoadWaiter& waiter,
                  AssetType type,
                  const std::string& path,

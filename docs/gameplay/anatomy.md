@@ -77,8 +77,8 @@ so another character's anatomy would fit and lie on the wrong limbs. One that is
 reported as `anatomy.other_skeleton`, with both skeletons, and none of its parts are struck. The capsule is.
 
 A rig loads without an anatomy that does not (`docs/assets/pipeline.md`, "Without a dependency"). The fault in the file is
-logged, `anim.rig.anatomy_unavailable` names the rig, and the character moves and is struck on its capsule. Mending the file
-while the game runs gives it its parts.
+logged, `anim.rig.anatomy_unavailable` names the rig, and the character moves and is struck on its capsule, or on the parts of
+another rig under it. Mending the file, or one that it `extends` or `includes`, while the game runs gives it its parts.
 
 ## What shots strike
 
@@ -108,7 +108,7 @@ struck on its parts from the first pose.
 | Anatomy reloaded | The new parts, from the end of that tick |
 | Anatomy or rig taken away, or the entity destroyed | The capsule if there is one, else nothing. No body is left |
 | One of two rigs under it gone | The parts of the other. The capsule comes back with the last |
-| Physics world full | The capsule. Counted by `PosedHitBodySystem::Refused`, logged when it starts and when it ends. The first refusal in a tick stops the trying until the next |
+| Physics world full | The capsule, or the parts of another rig under it that did get a body. Counted by `PosedHitBodySystem::Refused`, logged when it starts and when it ends. The first refusal in a tick stops the trying until the next |
 
 **Whose body it is.** An anatomy at or under a character is that character's body. The rig may be on a child, as a mesh is,
 and several under one character add up: a hit on any of them names the character, and its capsule gives way until the last has

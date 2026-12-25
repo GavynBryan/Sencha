@@ -121,7 +121,7 @@ std::string DataAssetLoader::LoadDependencies(AssetStaging& staged, AssetSystem&
             return dependency.Path;
         }
         AssetLease lease = assets.LoadLease(dependency.Path, dependency.Type);
-        if (!lease && staged.GoWithout(declared, dependency.Path))
+        if (!lease && staged.GoWithout(declared, assets.WhatCouldMend(dependency.Path)))
             continue;
         if (!lease)
         {
