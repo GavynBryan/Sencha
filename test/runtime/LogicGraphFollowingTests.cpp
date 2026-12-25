@@ -5,9 +5,14 @@
 #include <net/NetLastingFacts.h>
 #include <world/identity/PersistableRef.h>
 
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <map>
+#include <set>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 // How far a graph has got on the authority, as every other machine knows it.
 
@@ -145,6 +150,35 @@ TEST(LogicGraphFollowing, SaysWhatTheAuthoritysGraphWaitsForWithTheTimeStillLeft
     graphs.Host.Tick(5);
     graphs.Follow();
     EXPECT_EQ(lines(graphs.Client), lines(graphs.Host)) << "and it runs down with nothing told";
+}
+
+TEST(LogicGraphFollowing, SaysWhatAFlowWaitsForThatStartedOthers)
+{
+    FollowedGraphs graphs;
+    for (const std::uint64_t door : { 0x31, 0x32 })
+    {
+        (void)graphs.Host.Named(door);
+        (void)graphs.Client.Named(door);
+    }
+    graphs.Place(R"({"slots": [{"key": "doors", "most": 4}], "states": [{"key": "only", "steps": [
+        {"key": "begin", "on_enter": true, "next": "each"},
+        {"key": "each", "for_each": "doors", "as": "door", "do": "pause", "next": "both"},
+        {"key": "pause", "wait": 1},
+        {"key": "both", "all_of": ["short", "long"]},
+        {"key": "short", "wait": 0.5},
+        {"key": "long", "wait_for": "logic.signalled"}]}]})",
+                 0x10, { SlotNamed("doors", { 0x31, 0x32 }) });
+    std::set<std::string> joined;
+    for (int look = 0; look < 80; ++look)
+    {
+        graphs.Tick();
+        const std::vector<std::string> said = graphs.Client.System->DescribeWaiting(graphs.With(graphs.Client, 0x10));
+        EXPECT_EQ(said, graphs.Host.System->DescribeWaiting(graphs.With(graphs.Host, 0x10))) << "at look " << look;
+        std::ranges::copy_if(said, std::inserter(joined, joined.end()),
+                             [](const std::string& line) { return line.ends_with("it started"); });
+    }
+    EXPECT_TRUE(joined.contains("  only/both waits for 2 flows it started"));
+    EXPECT_TRUE(joined.contains("  only/both waits for 1 flow it started"));
 }
 
 TEST(LogicGraphFollowing, KnowsOneSpawnedPlayerFromAnotherByWhoTheyAreHere)

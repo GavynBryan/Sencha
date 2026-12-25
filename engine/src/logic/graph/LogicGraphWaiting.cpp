@@ -49,7 +49,8 @@ public:
         if (flow.Is == LogicFlow::Status::Leaving)
             return std::format("  {} goes to its state in the next tick", step.Key);
         if (flow.Is != LogicFlow::Status::Waiting)
-            return std::format("  {} waits for {} flows it started", step.Key, flow.Children);
+            return std::format("  {} waits for {} it started", step.Key,
+                               flow.Children == 1 ? "1 flow" : std::format("{} flows", flow.Children));
         const CompiledLogicWait& wait = LogicBodyOf<CompiledLogicWait>(step);
         if (wait.Time)
             return std::format("  {} waits {:.2f} s more", step.Key,
