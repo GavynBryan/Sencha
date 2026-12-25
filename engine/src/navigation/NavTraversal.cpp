@@ -261,3 +261,12 @@ std::optional<Vec3d> NavAnchoredRelease(const Vec3d& entry, const Vec3d& exit, c
         return std::nullopt;
     return release;
 }
+
+const NavAbilityCrossing* NavAbilityCrossingOf(const World& world, EntityId agent)
+{
+    const NavAbilityCrossings* crossings = world.TryGetResource<NavAbilityCrossings>();
+    if (crossings == nullptr)
+        return nullptr;
+    const auto found = std::ranges::find(crossings->Active, agent, &NavAbilityCrossing::Agent);
+    return found != crossings->Active.end() ? &*found : nullptr;
+}

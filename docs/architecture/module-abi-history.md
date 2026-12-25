@@ -4474,6 +4474,16 @@ responses written before mean what they did, and one holds at most 4,096 command
 a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
 format changes.
 
+## v254
+
+**Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
+far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
+(`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
+its own decision system before `TargetAimSystem`.
+
+New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
+and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.
+
 ## v255
 
 **Logic graphs run.** The components `LogicGraph` and `EntitySlots`, run by `LogicGraphSystem` on the authority, with
