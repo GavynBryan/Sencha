@@ -4314,3 +4314,15 @@ on the next tick: the body is changed, or made again with a new `PhysicsBodyId`.
 `CharacterController.Profile`. `RigidBodyBinding` gains `SyncBodies` and `HeldPartitions`, and `PhysicsStepSystem`
 `SyncBodiesBetweenTicks`, which a client runs before it replays its pawn. `Collider` and `RigidBody` compare with `==`.
 A game that wrote one of these and relied on nothing happening will see it happen. No save, wire, scene or cooked format changes.
+
+## v245
+
+**The cook left the engine library.** What was under `assets/cook/` and `assets/hotreload/`, with
+`zone/WorldTopologyCook.h` and `zone/WorldLinkValidation.h`, is in `sencha_cook` (`sencha::cook`), under the same include
+paths. A tool that includes one links that library; `sencha::testing` brings it to a game's tests. `SENCHA_ENABLE_COOK` is
+no longer defined for anything, and an engine built without the cook has the ABI of one built with it.
+
+`RuntimeContent::SourceReload` is gone: a host that wants edited sources reloaded registers `SourceReloadSystem`, and
+`Application::Run` takes a function that is given the engine before the game sees it. `CookConvexHullTriangles` is
+`ConvexHullTriangles`, in `physics/CollisionShapeBuild.h` beside `BuildTriangleMeshBlob`, and
+`navigation/tooling/NavMeshSnapshot.h` is `navigation/NavMeshSnapshot.h`. No save, wire, scene or cooked format changes.

@@ -16,7 +16,7 @@
 #include <navigation/NavigationQuery.h>
 #include <math/MinimumRise.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <navigation/tooling/NavMeshSnapshot.h>
+#include <navigation/NavMeshSnapshot.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>

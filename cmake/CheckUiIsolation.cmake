@@ -41,7 +41,8 @@ set(VIOLATIONS "")
 
 file(GLOB_RECURSE FIRST_PARTY_FILES
     "${REPO}/engine/include/*.h"
-    "${REPO}/engine/testing/*.h"
+    "${REPO}/cook/*.h"
+    "${REPO}/cook/*.cpp"
     "${REPO}/engine/src/*.h"
     "${REPO}/engine/src/*.cpp"
     "${REPO}/editor/*.h"
