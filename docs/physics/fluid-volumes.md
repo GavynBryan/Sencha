@@ -234,6 +234,8 @@ prop, are never replicated or saved, and never change the simulation.
 ## Limits
 
 - A solid patch does not follow a volume that moves.
+- A wave higher than a slab's `rise`, such as a hard splash about a metre away makes, laps over its rim: the surface
+  is drawn between corners that lie on both sides of it.
 - A tile's collision and its mesh are built again whole when any corner changes. On a desktop processor, optimised, a 1.5 m patch cost
   about 0.15 ms to ask for and 0.3 ms to build, and an 8 m one 2 ms and 2.5 ms: ask for wide ones seldom.
 - Waves run only within the map's square, 24 m ahead of the main camera and 8 m behind it, in every view, and fade out
