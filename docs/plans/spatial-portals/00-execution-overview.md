@@ -30,7 +30,7 @@ no dimension, space id, alternate world or second simulation.
 
 "Portal" is the designer-facing word and the name of this folder. Engine identifiers use
 the mechanism names in section 4, because "portal" already means a navmesh polygon edge
-in `engine/include/navigation/tooling/NavMeshSnapshot.h` and was retired as a
+in `engine/include/navigation/NavMeshSnapshot.h` and was retired as a
 world-partition term.
 
 `CLAUDE.md` is binding. Where this suite and `CLAUDE.md` disagree, `CLAUDE.md` wins and

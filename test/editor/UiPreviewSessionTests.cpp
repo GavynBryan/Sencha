@@ -11,11 +11,13 @@
 #include "documents/DocumentSourceSet.h"
 #include "properties/PropertyTree.h"
 
+#include <assets/hotreload/SourceReloadRoots.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <assets/ui/UiPackage.h>
 #include <assets/ui/UiPackageSerializer.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
+#include <jobs/AsyncTaskQueue.h>
 #include <sencha/testing/UiPointerEvents.h>
 #include <ui/UiService.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -222,7 +224,9 @@ TEST(UiPreviewSession, TheSurfaceCardResizesLiveAndACancelPutsItBack)
     Fixture f;
     UiPreviewSession session(*f.Ui);
     ASSERT_TRUE(session.Open("asset://ui/doc.sui", Fixture::Model()));
-    SurfaceProperties card(session, [] { return nullptr; }, nullptr);
+    AsyncTaskQueue tasks{ 0 };
+    const SourceReloadRoots watched(f.Logging, nullptr, tasks, f.Assets->Assets, f.Assets->Registry);
+    SurfaceProperties card(session, [] { return nullptr; }, watched);
 
     ASSERT_TRUE(card.BeginEdit("width"));
     EXPECT_EQ(card.PreviewEdit("width", "1280"), PropertyEditResult::Applied);

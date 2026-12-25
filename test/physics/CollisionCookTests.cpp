@@ -1,12 +1,8 @@
 // End-to-end collision cook: triangles -> pre-baked Jolt blob -> runtime load
 // -> static collision -> dynamic body rests on it. The whole brush->collision
 // path minus the brush tessellation (covered by the level-cook tests).
-//
-// Cook-only: BakeCollisionBlob is compiled under SENCHA_ENABLE_COOK.
 
 #include <gtest/gtest.h>
-
-#ifdef SENCHA_ENABLE_COOK
 
 #include <cstddef>
 #include <cstdint>
@@ -184,5 +180,3 @@ TEST(CollisionCook, DynamicBodyRestsOnCookedFloorThroughScene)
     ASSERT_NE(rest, nullptr);
     EXPECT_NEAR(rest->Value.Position.Y, 0.5f, 0.05f); // floor y 0 + radius 0.5
 }
-
-#endif // SENCHA_ENABLE_COOK
