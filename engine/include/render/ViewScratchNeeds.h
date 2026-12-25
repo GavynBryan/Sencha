@@ -24,6 +24,10 @@
 // What is drawn beforehand of what `items` mirror, likewise.
 [[nodiscard]] ScratchNeed MirroredScratchNeed(std::size_t items, std::uint64_t uniformAlignment);
 
+// Whether what `items` mirror fits in `room` while `keptFree` stays free for the items themselves.
+[[nodiscard]] bool MirroredFits(const ScratchRoom& room, const ScratchNeed& keptFree, std::size_t items,
+                                std::uint64_t uniformAlignment);
+
 // How many of `decals` fit in `room` while `keptFree` stays free for what the view draws after them.
 [[nodiscard]] std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree,
                                           std::uint32_t decals);

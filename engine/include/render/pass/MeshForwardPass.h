@@ -150,7 +150,7 @@ public:
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
     };
-    // The totals of one DrawOpaqueThenDecals or DrawBlended, counted by run.
+    // The totals of one DrawOpaqueThenDecals, DrawMirrored or DrawBlended, counted by run.
     struct DrawStats
     {
         uint32_t QueueItems = 0;
@@ -172,8 +172,8 @@ public:
     // items go over all of it.
     DrawStats DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues);
     DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
-    // What the blended items mirror, by their shaders' mirrored stages, into a scope with no depth. It takes only the
-    // scratch that DrawBlended can spare, so it comes between the other two.
+    // What the blended items mirror, by their shaders' mirrored stages, into a scope with no depth. Comes between the
+    // other two, on scratch DrawBlended can spare: without it nothing draws, which only the scratch counts.
     DrawStats DrawMirrored(const FrameContext& frame, const DrawContext& ctx);
     // Both, for a host that draws its whole scene in one scope.
     void Draw(const FrameContext& frame, std::span<const DrawContext> queues);
@@ -449,6 +449,6 @@ private:
     std::vector<uint32_t> DecalsTaken;
     // Frame scratch those queues' decals and what is mirrored leave free, for the blended items drawn after them.
     ScratchNeed RoomKeptForBlended{};
-    // The DrawOpaqueThenDecals or DrawBlended being recorded.
+    // The DrawOpaqueThenDecals, DrawMirrored or DrawBlended being recorded.
     DrawStats Stats;
 };

@@ -153,7 +153,7 @@ void main()
     // The fluid's own colour is seen through the surface from above, and mirrored by it from below.
     float fluidShown = above ? hidden * (1.0 - reflected) : reflected * FluidLightToward(dot(mirrorward, up));
     vec4 mirrored = above ? MirroredFromAbove(mirrorward) : vec4(0.0, 0.0, 0.0, 1.0);
-    // After the search for the room, which would have to hold it.
+    // After the loop over the rooms, which would otherwise hold it.
     vec3 ambient = AmbientToward(up);
     vec3 roomMirrored = mix(ambient, mirrored.rgb, mirrored.a) * reflected;
     LightWeights weights = LightWeights(mix(pushData.BaseColor.rgb * fluidShown, vec3(1.0), foam), 1.0 - foam);

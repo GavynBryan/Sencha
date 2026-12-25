@@ -77,6 +77,8 @@ scene that the fluid has for what lies under it.
   a stage of the fluid's own shader ([material-shaders.md](material-shaders.md)). Ripples hide the difference, but
   for glints: a lamp caught by one pixel of the small image would show as a square that sparkles as the water moves. So the
   image holds light squeezed to below 1, which is stretched out again after filtering (`MirroredOutput`, `MirroredHere`).
+- **Pools behind pools.** The image holds one surface a pixel, the nearest by the order they are drawn in. A pool seen
+  through another, or a crest through a crest, shows what that one mirrors.
 - **Not on screen, not mirrored:** the ceiling over a pool comes from the picture, and so does the far side of a thing, as
   does anything blended, which is drawn after. `render.reflections.on_screen` turns the search off, and it needs
   `render.refraction`, whose copy it reads.

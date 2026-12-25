@@ -4,6 +4,9 @@
 #include <render/SceneViewContent.h>
 #include <render/feature/MeshRenderFeature.h>
 
+// Of what a view's surfaces would read of the scene, what its tunables let them.
+[[nodiscard]] SceneReads AllowedSceneReads(SceneReads wanted, const RenderViewFrame& view);
+
 // Draws the queue's blended meshes back to front, over every opaque surface of the view.
 // It shares the mesh feature's pass, and declares a dependency on that feature.
 class BlendedMeshRenderFeature final : public IRenderFeature, public ISceneViewContent

@@ -14,6 +14,7 @@
 #include <render/MeshDrawInstance.h>
 #include <render/pass/MeshForwardPass.h>
 #include <render/RenderQueue.h>
+#include <render/feature/BlendedMeshRenderFeature.h>
 
 namespace
 {
@@ -190,6 +191,28 @@ TEST(MaterialPassDerivation, OpaqueAndMaskShareTheForwardPass)
     // so it shares the pass and differs only in pipeline.
     EXPECT_EQ(ResolveMaterialPass(masked), ShaderPassId::ForwardOpaque);
     EXPECT_NE(SelectOpaquePipeline(masked), SelectOpaquePipeline(opaque));
+}
+
+// What is mirrored is drawn from the copy of the scene, so without that there is none of it either.
+TEST(BlendedSceneReads, AreHeldToTheViewsTunables)
+{
+    constexpr SceneReads all{ .Depth = true, .Color = true, .Mirrored = true };
+    struct Case
+    {
+        bool CopiesSceneColor;
+        bool MirrorsSceneOnScreen;
+        SceneReads Allowed;
+    };
+    for (const Case& c : { Case{ true, true, all },
+                           Case{ true, false, { .Depth = true, .Color = true } },
+                           Case{ false, true, { .Depth = true } } })
+    {
+        RenderViewFrame view;
+        view.CopiesSceneColor = c.CopiesSceneColor;
+        view.MirrorsSceneOnScreen = c.MirrorsSceneOnScreen;
+        EXPECT_EQ(AllowedSceneReads(all, view), c.Allowed) << c.CopiesSceneColor << c.MirrorsSceneOnScreen;
+        EXPECT_FALSE(AllowedSceneReads({}, view).Any());
+    }
 }
 
 // The scene is drawn in two scopes instead of one, and copied, only on a frame that reads it.

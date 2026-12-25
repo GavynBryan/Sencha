@@ -1087,8 +1087,7 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawMirrored(const FrameContext& fra
     if (PipelineLayout == VK_NULL_HANDLE || TransparentOrder.empty())
         return Stats;
 
-    const ScratchNeed need = MirroredScratchNeed(TransparentOrder.size(), Scratch->GetUniformAlignment());
-    if (!FitsScratch(Scratch->Room(), CombinedNeed(RoomKeptForBlended, need)))
+    if (!MirroredFits(Scratch->Room(), RoomKeptForBlended, TransparentOrder.size(), Scratch->GetUniformAlignment()))
     {
         Scratch->CountPartialGrantAsFailure(ScratchTag::MirroredInstanceData);
         return Stats;

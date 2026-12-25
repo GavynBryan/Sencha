@@ -103,3 +103,9 @@ std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree
     });
     return static_cast<std::uint32_t>(firstPast - counts.begin());
 }
+
+bool MirroredFits(const ScratchRoom& room, const ScratchNeed& keptFree, std::size_t items,
+                  std::uint64_t uniformAlignment)
+{
+    return FitsScratch(room, CombinedNeed(keptFree, MirroredScratchNeed(items, uniformAlignment)));
+}

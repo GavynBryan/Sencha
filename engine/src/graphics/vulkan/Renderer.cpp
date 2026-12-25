@@ -826,7 +826,7 @@ std::uint32_t Renderer::RecordMirrored(const FrameContext& reading, const Acquir
     RenderTargetSession session(reading.Cmd, *image, RenderTargetPlanes::ColourOnly);
     RenderScopeDesc desc;
     desc.Area.extent = image->Extent;
-    // Clear where nothing draws, so a surface can tell.
+    // An alpha of 0 tells a surface that nothing was drawn there.
     desc.Color = { image->ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, {} };
     desc.ColorFormat = kSceneColorFormat;
     const RenderScope scope(reading, desc);

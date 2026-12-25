@@ -2,6 +2,14 @@
 
 #include <profiling/CpuScopeTimings.h>
 
+SceneReads AllowedSceneReads(SceneReads wanted, const RenderViewFrame& view)
+{
+    const bool color = wanted.Color && view.CopiesSceneColor;
+    return { .Depth = wanted.Depth,
+             .Color = color,
+             .Mirrored = wanted.Mirrored && color && view.MirrorsSceneOnScreen };
+}
+
 BlendedMeshRenderFeature::BlendedMeshRenderFeature(const RenderViewFrame& view, MeshRenderFeature& meshes)
     : View(view)
     , Meshes(meshes)
@@ -16,10 +24,7 @@ bool BlendedMeshRenderFeature::Setup(const RenderFeatureServices& services)
 
 SceneReads BlendedMeshRenderFeature::ReadsOfScene() const
 {
-    SceneReads reads = Meshes.BlendedReadsOfScene(View);
-    reads.Color = reads.Color && View.CopiesSceneColor;
-    reads.Mirrored = reads.Mirrored && reads.Color && View.MirrorsSceneOnScreen;
-    return reads;
+    return AllowedSceneReads(Meshes.BlendedReadsOfScene(View), View);
 }
 
 void BlendedMeshRenderFeature::OnDraw(const RenderFrame& frame)

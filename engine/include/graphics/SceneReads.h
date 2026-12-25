@@ -8,7 +8,8 @@ struct SceneReads
     bool Depth = false;
     // What the scene looks like, from a copy: an image cannot be read while it is drawn into.
     bool Color = false;
-    // What it mirrors, which its shader's mirrored stage draws beforehand from both of those.
+    // What it mirrors, which its shader's mirrored stage draws beforehand from both of those. Registering a
+    // shader sets it by whether there is such a stage, whatever the description says.
     bool Mirrored = false;
 
     [[nodiscard]] constexpr bool Any() const { return Depth || Color || Mirrored; }

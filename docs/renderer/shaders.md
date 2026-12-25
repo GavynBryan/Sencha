@@ -245,8 +245,8 @@ both bool, and `MATERIAL_COMPOSITE` (`constant_id = 2`), an int, are declared on
 `mesh_material.glsli` for every shader that includes it, with `MESH_DRAWN_IN_PART`
 (`constant_id = 3`), true in the drawn-in-part family: it compiles in the test against
 the openings a draw is cut at, so an ordinary draw has no discard and keeps early
-depth rejection. `REFLECTS_ROOMS` (`constant_id = 4`) is in `reflection_sampling.glsli` and true for a view with a
-reflection volume; a view without one runs a shader that holds none of the reflecting. The two are the parts of
+depth rejection. `REFLECTION_SOURCE` (`constant_id = 4`), an int in `reflection_sampling.glsli`, says where a surface gets
+what it reflects: nowhere, for a view with no reflection volume, the rooms' pictures, or the mirrored image. The two are the parts of
 `MeshDrawVariant` that share a module. `MATERIAL_COMPOSITE` says how a colour meets what is under it: opaque,
 blended or decal (`MaterialComposite` in `MeshForwardPass.h`). `MeshOutput` there is the
 one place a mesh fragment's colour is assembled: the clipped variant is cut there, a

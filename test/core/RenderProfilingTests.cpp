@@ -198,7 +198,7 @@ TEST(RenderCapture, JsonEnvelopeCarriesSchemaCvarsAndUnitKeyedFrames)
     ASSERT_TRUE(parsed.has_value()) << error.Message;
     const JsonValue& root = *parsed;
     ASSERT_NE(root.Find("schema_version"), nullptr);
-    // Last moved by the two counts of contact marks joining the frame record.
+    // Last moved by the Mirrored phase's GPU scope.
     EXPECT_EQ(root.Find("schema_version")->AsNumber(), 22.0);
     EXPECT_EQ(root.Find("frame_count")->AsNumber(), 3.0);
     ASSERT_NE(root.Find("cvars"), nullptr);

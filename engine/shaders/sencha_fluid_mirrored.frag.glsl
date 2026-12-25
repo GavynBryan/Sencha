@@ -20,8 +20,8 @@
 
 layout(location = 0) out vec4 outColor;
 
-// A fluid looked down on mirrors so little that where it shows a thing cannot be told: it is not searched for
-// under the first, and wholly there from the second.
+// A fluid looked down on mirrors too little for anyone to tell where it shows a thing. Under the first reflectance the
+// screen is not searched, and what is found fades in fully by the second.
 const float TOO_FAINT_TO_PLACE = 0.03;
 const float PLAIN_TO_SEE = 0.05;
 

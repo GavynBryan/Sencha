@@ -4586,6 +4586,6 @@ sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePre
 (`MaterialShaderDesc::MirroredFragmentSpirv`), which the SDK's new `scene_reflection.glsli` reads. `SceneReads` gains `Mirrored`,
 which registration sets, and `FrameContext` gains `MirroredBindless`.
 
-In the shader includes `REFLECTS_ROOMS`, a bool, is now `REFLECTION_SOURCE`, one of three: a shader of a game's own that asked
-the first compares the second with `REFLECTS_ROOMS`. `render.reflections.on_screen` turns the search off. A render capture is
+In the shader includes `REFLECTS_ROOMS`, a bool, is now `REFLECTION_SOURCE`, one of three: a game's shader that tested
+`REFLECTS_ROOMS` now tests `REFLECTION_SOURCE == REFLECTS_ROOMS`. `render.reflections.on_screen` turns the search off. A render capture is
 of schema 22. No save, wire, scene or cooked format changes.
