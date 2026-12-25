@@ -231,6 +231,19 @@ TEST(SceneSpawn, AZoneUnloadedWhileItsSceneIsStillComingBringsItAndTellsWhoeverA
     EXPECT_TRUE(loaded.Zone.Entities().HasComponent<NetReplicated>(guard));
 }
 
+TEST(SceneSpawn, OneStillComingAsTheLevelChangesNeverArrivesAndNobodyIsTold)
+{
+    SpawningZone level;
+    level.Import();
+    ASSERT_TRUE(level.Verbs.Spawn(kGuardScene, level.Altar()).Answer().Accepted());
+    level.Zone.Gained.Request();
+    level.Zone.Entities().GetResource<GainedSpawnRequests>().Clear();
+    level.Zone.Drain();
+    level.Zone.Drain();
+    EXPECT_TRUE(level.Heard.Ends.empty()) << "whoever stands there now did not ask for it";
+    EXPECT_TRUE(level.Roots().empty());
+}
+
 TEST(SceneSpawn, ASceneThatCannotStayFailsAndLeavesNothingBehind)
 {
     SpawningZone level;

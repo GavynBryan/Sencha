@@ -10,7 +10,7 @@ namespace
     void OrderAgain(void*, World& world, EntityId agent, const RelocationFrame&)
     {
         const NavAgentRequest* order = std::as_const(world).TryGet<NavAgentRequest>(agent);
-        if (order == nullptr || order->Kind == NavDestinationKind::None)
+        if (order == nullptr || order->Kind == NavDestinationKind::None || order->Ended)
             return;
         NavDestination destination;
         destination.Kind = order->Kind;
