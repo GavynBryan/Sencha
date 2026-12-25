@@ -19,12 +19,9 @@ class Logger;
 // What is so on the authority until it changes, and that every other machine is to know: a peer is told the
 // newest of each fact, whenever it joined, and told when one is over. docs/architecture/lasting-facts.md.
 
+// Whose facts one is among. Each kind's number is given by whoever names and reads it, and is wire format.
 enum class NetFactKind : std::uint8_t
 {
-    // A cosmetic lease the authority's own content holds. NetHeldVerbs.h.
-    HeldVerb = 1,
-    // Where a logic graph has got to. LogicGraphSystem::NameFacts.
-    LogicGraph = 2,
 };
 
 struct NetFactKey
@@ -38,8 +35,12 @@ struct NetFactKey
 // The zone an entity of the authority is in; an invalid one for an entity that belongs to none.
 using NetZoneOfEntity = std::function<ZoneId(EntityId)>;
 
-// A quarter of the reliable window at most, as a zone's account.
-inline constexpr std::size_t kNetMaxFactBytes = kNetMaxReliableMessageBytes / 4;
+// The entry's first byte, its kind and its id.
+inline constexpr std::size_t kNetFactKeyBytes = 10;
+inline constexpr std::size_t kNetFactLengthBytes = 2;
+// In a message of its own, it takes all of the window that facts may.
+inline constexpr std::size_t kNetMaxFactBytes = kNetFactReliableShare * kNetMaxFragmentPayloadBytes
+                                              - kNetPayloadKindBytes - kNetFactKeyBytes - kNetFactLengthBytes;
 // One that changes more often than this is told as it is then.
 inline constexpr double kNetFactRestSeconds = 0.1;
 
@@ -60,23 +61,26 @@ public:
     [[nodiscard]] bool Keep(const NetFactKey& key, ZoneId zone, std::uint64_t version);
     // It cannot be put in words yet: peers keep what they were told of it last.
     void Wait(const NetFactKey& key) { (void)Name(key); }
-    void Set(const NetFactKey& key, ZoneId zone, std::uint64_t version, std::span<const std::byte> bytes);
+    // `leftOut` parts of it are too long for a peer to be told, which `bytes` say and is counted.
+    void Set(const NetFactKey& key, ZoneId zone, std::uint64_t version, std::span<const std::byte> bytes,
+             std::uint32_t leftOut = 0);
     // No peer can be told this version of it, which is counted.
     void Refuse(const NetFactKey& key, ZoneId zone, std::uint64_t version);
     // Whichever of the three `wrote` comes to.
     void Put(const NetFactKey& key, ZoneId zone, std::uint64_t version, NetEncodeResult wrote,
-             std::span<const std::byte> bytes);
+             std::span<const std::byte> bytes, std::uint32_t leftOut = 0);
     void EndPass();
 
     // To each peer what it has not been told, longest unchanged first, while its reliable window has room. What
     // does not go now goes in a later frame, as it is then.
     PublishStats Publish(NetSession& session, const std::function<bool(PeerId, ZoneId)>& holdsZone);
 
-    // Logs when there begins to be a fact no peer can be told, and when there is none left.
-    void ReportRefused(Logger& log);
+    // Logs when there begins to be a fact, or a part of one, that no peer can be told, and when there is none left.
+    void ReportUntold(Logger& log);
 
     [[nodiscard]] std::size_t Count() const { return Facts.size(); }
     [[nodiscard]] std::size_t RefusedNow() const;
+    [[nodiscard]] std::size_t LeftOutNow() const;
     void Reset() { *this = NetFactPublisher{}; }
 
 private:
@@ -90,6 +94,7 @@ private:
         double SetAt = 0.0;
         bool Named = false;
         bool Refused = false;
+        std::uint32_t LeftOut = 0;
         std::vector<std::byte> Bytes{};
     };
 
@@ -120,6 +125,7 @@ private:
     std::uint64_t LastOrder = 0;
     double Now = 0.0;
     RepeatedFailureLog Refusing{ 120 };
+    RepeatedFailureLog LeavingOut{ 120 };
 
     // Of the peer being told: what is over, and what to tell, each last first.
     std::vector<NetFactKey> Over;

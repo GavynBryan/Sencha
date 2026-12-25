@@ -44,10 +44,10 @@ void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetWireNames& nam
             : NetEncodeResult::Unsendable;
         if (result == NetEncodeResult::Unnamed)
             return false;
-        if (result == NetEncodeResult::Unsendable)
-            ++SentSums.Unsendable;
-        else
+        if (result == NetEncodeResult::Ok)
             Encoded.push_back({ record.Tick, { writer.Written().begin(), writer.Written().end() } });
+        else
+            ++SentSums.Unsendable;
         return true;
     });
 }
@@ -91,7 +91,7 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
     SentSums.Verbs += packed;
     for (const PeerId peer : peers)
     {
-        if (!session.HasReliableRoomForContent(peer) || !session.Send(peer, NetChannelKind::ReliableOrdered, batch.Written()))
+        if (!session.Send(peer, NetChannelKind::ReliableOrdered, batch.Written(), NetReliableUse::CosmeticVerbs))
         {
             SentSums.MissedByPeers += packed;
             continue;
@@ -120,8 +120,8 @@ bool NetCosmeticRelay::Receive(std::span<const std::byte> payload, VerbDispatche
             ++ReceivedSums.Late;
             continue;
         }
-        const VerbAdmission answer = decoded == NetDecodeResult::Unknown ? VerbAdmission::UnresolvedReference
-                                                                       : NetRunCosmeticVerb(verb, verbs);
+        const VerbAdmission answer = decoded == NetDecodeResult::Ok ? NetRunCosmeticVerb(verb, verbs)
+                                                                  : VerbAdmission::UnresolvedReference;
         if (answer == VerbAdmission::Accepted)
             ++ReceivedSums.Run;
         else if (answer == VerbAdmission::UnresolvedReference)

@@ -34,7 +34,7 @@ public:
     SENCHA_COSMETIC
     VerbAdmission Attach(
         const VerbInvocation& invocation,
-        SENCHA_ARG("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The body that holds it.") EntityId target,
+        SENCHA_TARGET("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The body that holds it.") EntityId target,
         SENCHA_ARG("socket") SENCHA_LABEL("Socket") SENCHA_DESCRIPTION("The rig socket it is held at, e.g. hand_l.")
             std::string_view socket,
         SENCHA_ARG("mesh") SENCHA_LABEL("Mesh") SENCHA_DESCRIPTION("The static mesh to show.") SENCHA_ASSET(StaticMesh)
@@ -50,6 +50,7 @@ public:
     SENCHA_LEASE_RELEASE("presentation.attach")
     VerbAdmission EndAttach(const VerbInvocation& invocation);
     [[nodiscard]] PresentationWriterId Writer() const { return WriterId; }
+    [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
     struct Held
@@ -84,7 +85,7 @@ public:
     SENCHA_COSMETIC
     VerbAdmission Light(
         const VerbInvocation& invocation,
-        SENCHA_ARG("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The body that wears it.") EntityId target,
+        SENCHA_TARGET("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The body that wears it.") EntityId target,
         SENCHA_ARG("socket") SENCHA_LABEL("Socket")
             SENCHA_DESCRIPTION("The rig socket it hangs from; the target's origin when absent or empty.")
                 std::optional<std::string_view> socket,
@@ -108,6 +109,8 @@ public:
                 bool packsFirst = false);
     SENCHA_LEASE_RELEASE("presentation.light")
     VerbAdmission EndLight(const VerbInvocation& invocation);
+
+    [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
     void Release(const VerbInvocation& invocation);

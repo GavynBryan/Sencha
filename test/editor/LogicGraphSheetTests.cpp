@@ -294,7 +294,11 @@ TEST_F(LogicGraphSheetTest, AGraphThatRunsAnotherIsReadWithThatOneAsItIs)
     Lift = &Open("asset://graphs/inner.sdata");
     ASSERT_EQ(Give("$.data.slots[0].key", "entrance"), PropertyEditResult::Applied);
     Lift = &Open(outer.VirtualPath());
-    EXPECT_EQ(Problems().size(), 1u) << "the other is read with what is not saved yet";
+    std::string said;
+    for (const std::string& problem : Problems())
+        said += problem + "\n";
+    EXPECT_NE(said.find("no slot 'door'"), std::string::npos) << "the other is read with what is not saved yet: " << said;
+    EXPECT_NE(said.find("slot 'entrance' is not given"), std::string::npos) << said;
 
     Show("lost", running("nowhere"));
     EXPECT_EQ(Problems().size(), 1u);

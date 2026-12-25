@@ -114,24 +114,40 @@ TEST(NetHeldVerbs, OneOnAnEntityThatIsNotHereIsShownOnceItIsAndAgainOnceItComesB
     EXPECT_EQ(machines.Client.Looped.front().Is.Target, again);
 }
 
-TEST(NetHeldVerbs, WhatThisBuildCannotTakeIsRefusedOnceUntilItIsToldOtherwise)
+TEST(NetHeldVerbs, OneRefusedHereIsAskedForAgainAboutASecondLaterOrAsSoonAsItIsToldOtherwise)
 {
     HoldingMachines machines;
     const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
-    machines.Client.Tokens.clear();
+    machines.Client.Answers = VerbAdmission::Refused;
     (void)machines.Host.Loop("rain", graph);
     machines.Share();
     EXPECT_EQ(machines.Presenter.RefusedNow(), 1u);
-    machines.Client.Present();
+    const int asked = machines.Client.TimesAsked;
+    machines.Tick += kRefusedHoldRetryTicks - 1;
     machines.Show();
-    EXPECT_TRUE(machines.ShownHere().empty()) << "it is not asked for every frame";
-    EXPECT_EQ(machines.Presenter.ShownNow(), 0u);
+    EXPECT_EQ(machines.Client.TimesAsked, asked);
+    ++machines.Tick;
+    machines.Show();
+    EXPECT_EQ(machines.Client.TimesAsked, asked + 1);
+    EXPECT_EQ(machines.Presenter.RefusedNow(), 1u) << "and it is counted all the while";
 
+    machines.Client.Answers = VerbAdmission::Accepted;
+    machines.Tick += kRefusedHoldRetryTicks;
+    machines.Show();
+    EXPECT_EQ(machines.ShownHere(), (Sounds{ "rain" }));
+    EXPECT_EQ(machines.Presenter.RefusedNow(), 0u);
+
+    machines.Client.Answers = VerbAdmission::Refused;
+    machines.Exchange(10);
+    (void)machines.Host.Loop("hail", graph);
+    machines.Share();
+    EXPECT_TRUE(machines.ShownHere().empty()) << "what it takes the place of is not left on";
+    EXPECT_EQ(machines.Client.Dispatcher.HeldNow().size(), 0u);
+    machines.Client.Answers = VerbAdmission::Accepted;
     machines.Exchange(10);
     (void)machines.Host.Loop("storm", graph);
     machines.Share();
     EXPECT_EQ(machines.ShownHere(), (Sounds{ "storm" }));
-    EXPECT_EQ(machines.Presenter.RefusedNow(), 0u);
 }
 
 TEST(NetHeldVerbs, AVerbThisBuildDoesNotDeclareIsRefusedAndOneOnAnEntityToComeIsNot)

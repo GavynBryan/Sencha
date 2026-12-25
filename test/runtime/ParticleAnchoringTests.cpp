@@ -311,7 +311,7 @@ TEST(ParticleAnchoring, AHeldEffectFollowsItsTargetUntilLetGo)
     EXPECT_FLOAT_EQ(world.Runtime().Find(held)->Frame.Origin.X, 4.0f) << "placed at the target's drawn pose";
     EXPECT_GT(world.Spawned(), 0u);
 
-    EXPECT_EQ(world.Runtime().Release({ .Entity = holder, .Key = 1 }), 1u);
+    EXPECT_EQ(world.Runtime().Release({ .Entity = holder, .Key = 1 }, world.Entities()), 1u);
     world.Frame(0.1);
     EXPECT_EQ(world.Spawned(), 0u);
     ASSERT_TRUE(world.Runtime().Contains(held));
@@ -327,7 +327,7 @@ TEST(ParticleAnchoring, ReleasingAHeldEffectEndsItByItsReleasePolicy)
     const DataAssetHandle effect = world.Content.Add("asset://fx/s.sdata", kSteady);
     const ParticleEffectHandle fading = world.HoldOn(target, target, effect);
     world.Frames(2);
-    EXPECT_EQ(world.Runtime().Release({ .Entity = target, .Key = 1 }), 1u);
+    EXPECT_EQ(world.Runtime().Release({ .Entity = target, .Key = 1 }, world.Entities()), 1u);
     world.Frame(0.1);
     EXPECT_TRUE(world.Runtime().Contains(fading)) << "expire: its particles live on";
     EXPECT_EQ(world.Spawned(), 0u);
@@ -335,8 +335,26 @@ TEST(ParticleAnchoring, ReleasingAHeldEffectEndsItByItsReleasePolicy)
 
     const ParticleEffectHandle gone = world.HoldOn(target, target, effect, ParticleEndPolicy::Destroy);
     world.Frames(2);
-    (void)world.Runtime().Release({ .Entity = target, .Key = 1 });
+    (void)world.Runtime().Release({ .Entity = target, .Key = 1 }, world.Entities());
     EXPECT_FALSE(world.Runtime().Contains(gone)) << "destroy: at once";
+}
+
+TEST(ParticleAnchoring, AHeldEffectLetGoBecauseItsTargetWasDestroyedEndsAsOneThatLostIt)
+{
+    AnchoredWorld world;
+    const StoragePartitionId partition = world.Attach(ZoneId{ 1 });
+    const EntityId holder = world.Spawn(partition, Vec3d::Zero());
+    const DataAssetHandle effect = world.Content.Add("asset://fx/s.sdata", kSteady);
+    const auto outlivesIts = [&](ParticleEndPolicy onRelease, ParticleEndPolicy onLost) {
+        const EntityId target = world.Spawn(partition, Vec3d::Zero());
+        const ParticleEffectHandle held = world.HoldOn(target, holder, effect, onRelease, onLost);
+        world.Frames(2);
+        world.Entities().DestroyEntity(target);
+        EXPECT_EQ(world.Runtime().Release({ .Entity = holder, .Key = 1 }, world.Entities()), 1u);
+        return world.Runtime().Contains(held);
+    };
+    EXPECT_FALSE(outlivesIts(ParticleEndPolicy::Expire, ParticleEndPolicy::Destroy));
+    EXPECT_TRUE(outlivesIts(ParticleEndPolicy::Destroy, ParticleEndPolicy::Expire));
 }
 
 TEST(ParticleAnchoring, AHeldEffectWhoseTargetIsDestroyedNeverFliesToTheOrigin)

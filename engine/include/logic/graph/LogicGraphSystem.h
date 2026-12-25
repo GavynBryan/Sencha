@@ -41,6 +41,9 @@ struct LogicGraphCounters
     std::uint64_t EventsRefused = 0;
 };
 
+// How far a logic graph has got.
+inline constexpr NetFactKind kLogicGraphFact{ 2 };
+
 // Runs every LogicGraph in the World on the authority, once each tick after the responses
 // and before anything moves. Any other machine only follows how far each has got.
 // docs/gameplay/logic-graphs.md, "Running" and "On other machines".
@@ -128,7 +131,7 @@ private:
     void Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
                AuthoredEventReceipt& receipt);
     void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
-    [[nodiscard]] AuthoredEventReadiness ReadinessOf(Placed& placed, const LogicHeardEvent& asked);
+    void JudgeRun(Placed& placed, const LogicHeardEvent& asked, AuthoredEventAvailability& answer);
     // Fills Asked.
     void CollectAsked(const AuthoredEventAddress& at, PersistentEntityId source);
     void CollectListeners(const AuthoredEventAddress& at, PersistentEntityId source, std::vector<Placed*>& out);

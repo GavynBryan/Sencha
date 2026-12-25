@@ -233,12 +233,6 @@ std::vector<PeerId> NetSession::ConnectedPeers() const
     return out;
 }
 
-bool NetSession::HasReliableRoomForContent(PeerId id) const
-{
-    const NetPeer* peer = FindPeer(id);
-    return peer != nullptr && peer->Channels.ReliableWindowUsed() < kNetContentReliableShare;
-}
-
 void NetSession::SendRaw(const NetAddress& to, std::span<const std::byte> bytes)
 {
     if (!bytes.empty())
@@ -784,19 +778,19 @@ void NetSession::Flush(double nowSeconds)
 }
 
 bool NetSession::Send(PeerId peer, NetChannelKind channel,
-                      std::span<const std::byte> message)
+                      std::span<const std::byte> message, NetReliableUse use)
 {
     if (CurrentRole == NetSessionRole::Client)
     {
         if (!Admitted)
             return false;
-        return ClientChannels.Send(channel, message);
+        return ClientChannels.Send(channel, message, use);
     }
 
     for (NetPeer& candidate : Peers)
     {
         if (candidate.Id == peer && candidate.State == NetPeerState::Connected)
-            return candidate.Channels.Send(channel, message);
+            return candidate.Channels.Send(channel, message, use);
     }
     return false;
 }

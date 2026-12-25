@@ -59,7 +59,7 @@ public:
                 SENCHA_DATA_ASSET(kCameraShakeType) AuthoredDataRef profile,
             SENCHA_ARG("scale") SENCHA_LABEL("Scale") SENCHA_DESCRIPTION("Multiplies the profile.") SENCHA_MIN(0)
                 float scale = 1.0f,
-            SENCHA_ARG("subject") SENCHA_LABEL("Subject")
+            SENCHA_TARGET("subject") SENCHA_LABEL("Subject")
                 SENCHA_DESCRIPTION("Only the view this entity owns presents it; every view when unset.")
                     std::optional<EntityId> subject = std::nullopt,
             SENCHA_ARG("point") SENCHA_LABEL("Point")
@@ -68,6 +68,8 @@ public:
             SENCHA_ARG("seed") SENCHA_LABEL("Seed") SENCHA_DESCRIPTION("Picks the noise.") std::int64_t seed = 0);
     SENCHA_LEASE_RELEASE("camera.shake.hold")
     VerbAdmission EndHold(const VerbInvocation& invocation);
+
+    [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
     VerbAdmission Start(const VerbInvocation& invocation, bool held, AuthoredDataRef profile, float scale,

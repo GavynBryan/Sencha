@@ -292,10 +292,16 @@ ticks. So everything that only asks a run answers there as on the authority:
   for now.
 - `graph.waiting` lists it, with the time that is left.
 
-What cannot be known there is not guessed. `RuntimeStateKnown` is false for a graph
-nothing was told of yet, and for one with a value this machine cannot read, such as
-an entity that has not arrived. A condition on such a value is not known. Each fact
-is read again every 16 frames, so a value becomes known once its entity comes.
+What cannot be known there is not guessed. `RuntimeStateKnown` is false where a graph
+listens that nothing was told of yet, or one with a value this machine cannot read: an
+entity that has not arrived, a tag this build does not have, a text or list too long to
+be sent. A condition on such a value is not known, and neither is whether the graph
+listens at an entity that such a slot holds. Each fact is read again every 16 frames, so
+a value becomes known once its entity comes.
+
+A condition is asked of this machine's own copy of the World. What it asks about may not
+be replicated, or may have changed since, so *available* here means possible, as it does
+for a response (`responses.md`, "Availability").
 
 Places in the compiled table stand for steps on the wire. `CompiledLogicGraph::Digest`
 travels with them, and a machine whose own compile has another digest follows nothing
@@ -307,7 +313,7 @@ of that graph and logs it once: the two run different content.
 both that and what each is in the middle of:
 
 ```
-graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for
+graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for and which signal
 graph.history [entity]    states entered and left, steps that ran, what a verb answered, what a flow was stopped by
 ```
 
