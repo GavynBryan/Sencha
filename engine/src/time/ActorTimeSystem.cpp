@@ -12,7 +12,7 @@ namespace
     using ScaledQuery = Query<Write<ActorTimeLeases>, Write<ActorTime>>;
     using ClockQuery = Query<Write<ActorTime>>;
 
-    void Rescale(const World& world, ScaledQuery& scaled, const StoragePartitionSet* partitions, std::uint64_t tick,
+    void Rescale(ScaledQuery& scaled, const StoragePartitionSet* partitions, std::uint64_t tick,
                  const ActorScaleLimits& limits)
     {
         scaled.ForEachChunk([&](auto& view) {
@@ -116,7 +116,7 @@ void ActorTimeSystem::FixedLogic(FixedLogicContext& ctx)
     {
         if (!Scaled)
             Scaled.emplace(world);
-        Rescale(world, *Scaled, &ctx.Partitions, ctx.Time.TickIndex, Bounds);
+        Rescale(*Scaled, &ctx.Partitions, ctx.Time.TickIndex, Bounds);
     }
     if (!Clocks)
         Clocks.emplace(world);
@@ -140,7 +140,7 @@ void AdvanceActorTime(World& world, std::uint64_t tick, const ActorScaleLimits& 
     if (world.IsRegistered<ActorTimeLeases>())
     {
         ScaledQuery scaled(world);
-        Rescale(world, scaled, nullptr, tick, limits);
+        Rescale(scaled, nullptr, tick, limits);
     }
     ClockQuery clocks(world);
     Accumulate(clocks, nullptr);
