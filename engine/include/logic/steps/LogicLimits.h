@@ -8,7 +8,7 @@
 
 // What a table of steps holds at most, whoever's steps they are: the steps, what is kept
 // under a name, and conditions with their parts. docs/gameplay/logic-graphs.md, "Limits".
-inline constexpr std::size_t kMostLogicSteps = 4096;
+inline constexpr std::size_t kMostTableSteps = 4096;
 inline constexpr std::size_t kMostLogicValues = 4096;
 inline constexpr std::size_t kMostLogicConditions = 8192;
 
