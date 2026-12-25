@@ -4385,6 +4385,15 @@ save, wire or cooked format changes.
 
 ## v249
 
+**Part of a fluid's surface can turn solid and back.** The verb `fluid.solidify` names a prefab whose root carries the new
+`FluidSolid` and a `Collider`. The engine keeps where it is solid in a new saved and replicated component,
+`FluidSolidTile`, on spawns of that prefab (`docs/physics/fluid-volumes.md`, "Solid patches"). `PhysicsStepSystem` gives them
+their collision. `ReplicateSpawnedPrefab`, `AssetSystem::IdOf` and `AuthoredPrefabRoot` are what projectiles did for
+themselves. `CollisionShapeLease` moved to its own header. The replication table's hash changes, so a build refuses an older
+peer. Nothing already saved or cooked changes.
+
+## v250
+
 **A hold says how it stands, and ends with its holder in one place.** `SENCHA_LEASE_STANDING` replaces
 `SENCHA_LEASE_HOLDS`: a lease answers `LeaseStanding` (held, completed or failed) where it answered a bool, and
 `VerbDispatcher::StandingOf(world, lease, owner)` replaces `LeaseHolds`. The dispatcher keeps every hold it accepted

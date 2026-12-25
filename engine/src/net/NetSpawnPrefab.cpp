@@ -10,6 +10,13 @@ void NameNetSpawnPrefab(World& world, EntityId root, AssetId scene)
         world.AddComponent<NetSpawnPrefab>(root, NetSpawnPrefab{ .Scene = scene });
 }
 
+void ReplicateSpawnedPrefab(World& world, EntityId root, AssetId scene)
+{
+    MarkReplicated(world, root);
+    if (IsReplicated(world, root))
+        NameNetSpawnPrefab(world, root, scene);
+}
+
 bool NameNetSpawnPrefabOf(World& world, EntityId root)
 {
     const SceneInstance* group = world.IsRegistered<SceneInstance>() ? world.TryGet<SceneInstance>(root) : nullptr;
@@ -17,11 +24,4 @@ bool NameNetSpawnPrefabOf(World& world, EntityId root)
         return false;
     NameNetSpawnPrefab(world, root, group->Source);
     return true;
-}
-
-void ReplicateAsPrefab(World& world, EntityId root, AssetId scene)
-{
-    MarkReplicated(world, root);
-    if (IsReplicated(world, root))
-        NameNetSpawnPrefab(world, root, scene);
 }
