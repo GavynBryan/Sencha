@@ -44,6 +44,20 @@ TEST(CollisionShapeHolds, PointsInEachShapeAndJustOutsideIt)
         EXPECT_EQ(CollisionShapeHolds(point.Shape, point.At), point.IsHeld) << point.What;
 }
 
+TEST(CollisionShapeDistance, IsToTheNearestOfTheShapeAndNothingInsideIt)
+{
+    const CollisionShape box = Turned(CollisionShape::MakeBox({ 1.0f, 2.0f, 3.0f }), { 10.0f, 0.0f, 0.0f },
+                                      std::numbers::pi_v<float> * 0.5f);
+    EXPECT_NEAR(CollisionShapeDistance(box, { 15.0f, 0.0f, 0.0f }), 2.0f, 1e-5f) << "its long side was turned that way";
+    EXPECT_NEAR(CollisionShapeDistance(box, { 16.0f, 6.0f, 0.0f }), 5.0f, 1e-5f) << "to an edge";
+    EXPECT_EQ(CollisionShapeDistance(box, { 12.5f, 1.0f, 0.5f }), 0.0f);
+
+    const CollisionShape capsule = CollisionShape::MakeCapsule(0.5f, 1.0f);
+    EXPECT_NEAR(CollisionShapeDistance(capsule, { 0.0f, 3.0f, 0.0f }), 1.5f, 1e-5f);
+    EXPECT_NEAR(CollisionShapeDistance(capsule, { 2.0f, 0.7f, 0.0f }), 1.5f, 1e-5f);
+    EXPECT_NEAR(CollisionShapeDistance(CollisionShape::MakeSphere(2.0f), { 0.0f, 3.0f, 0.0f }), 1.0f, 1e-5f);
+}
+
 TEST(CollisionShapeVolume, IsInCubicMetres)
 {
     constexpr float kPi = std::numbers::pi_v<float>;

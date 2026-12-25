@@ -307,6 +307,7 @@ DataDefinitionStaging StageDataDefinition(const JsonValue& root, const DataDefin
         {
             staging.Value = std::move(compiled.Value);
             staging.Dependencies = std::move(compiled.Dependencies);
+            staging.OptionalDependencies = std::move(compiled.OptionalDependencies);
         }
         else
         {
@@ -336,6 +337,7 @@ DataDefinitionStaging StageDataDefinition(const JsonValue& root, const DataDefin
         staging.Errors.push_back(Authored(error, staging, provenance, schema, context.Asset));
     staging.Value.reset();
     staging.Dependencies.clear();
+    staging.OptionalDependencies.clear();
     return staging;
 }
 

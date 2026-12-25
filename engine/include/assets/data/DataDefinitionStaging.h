@@ -46,6 +46,7 @@ struct DataDefinitionStaging
     std::vector<DataValidationError> Errors;
     std::shared_ptr<const void> Value;
     std::vector<AssetRef> Dependencies;
+    std::vector<AssetRef> OptionalDependencies;
 
     [[nodiscard]] bool Ok() const { return Errors.empty(); }
 };

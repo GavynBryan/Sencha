@@ -14,6 +14,7 @@
 #include <movement/FootfallSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
+#include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
 #include <fluid/FluidSolidSystem.h>
@@ -89,6 +90,7 @@
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
 #include <debug/GravityFrameLines.h>
+#include <debug/PhysicsBodyLines.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
@@ -1638,6 +1640,13 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
+            EngineSystems.Register<PosedHitBodySystem>(
+                RuntimeWorldState->Entities(),
+                PosedHitBodySystem::Services{ .Physics = &physics->GetSimulation(),
+                                              .Movers = &physics->GetCharacterMovers(),
+                                              .Log = &LoggingState.GetLogger<PosedHitBodySystem>() });
+            EngineSystems.Register<PhysicsBodyLinesSystem>(ConsoleState->Registry(), physics->GetSimulation(),
+                                                           &LoggingState.GetLogger<PhysicsBodyLinesSystem>());
             LetAbilityCuesFindSurfaces(EngineSystems, physics->GetSimulation());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,

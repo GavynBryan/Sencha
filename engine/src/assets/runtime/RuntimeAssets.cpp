@@ -3,6 +3,7 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 #include <assets/runtime/AssetStandIns.h>
 #include <assets/runtime/RegisterAssetKind.h>
+#include <anatomy/AnatomyData.h>
 #include <anim/AnimBehaviorSet.h>
 #include <anim/AnimFactSchema.h>
 #include <anim/AnimRequestSchema.h>
@@ -129,6 +130,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterAnimRequestSchema(DataTypes, DataSchemas);
     RegisterAnimFactSchema(DataTypes, DataSchemas);
     RegisterAnimRigData(DataTypes, DataSchemas);
+    RegisterAnatomyData(DataTypes, DataSchemas);
     RegisterAnimBehaviorSet(DataTypes, DataSchemas);
     RegisterAnimSelectorData(DataTypes, DataSchemas);
     RegisterAnimSlotMapData(DataTypes, DataSchemas);
