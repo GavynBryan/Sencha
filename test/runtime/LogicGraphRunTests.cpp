@@ -201,11 +201,11 @@ TEST(LogicGraphRun, TheHistorySaysWhichConditionKeptItFromGoingOn)
     RunningLogicGraphs world;
     world.Doors.Ready = false;
     const EntityId gate = world.Place(OneState(
-        R"({"key": "first", "if": [{"key": "is_ready", "query": "test.ready"}], "then": "well", "else": "pick"},
+        R"({"key": "first", "if": [{"query": "test.ready"}], "then": "well", "else": "pick"},
            {"key": "pick", "choose": "first", "options": [{"when": [{"query": "test.ready"}], "do": "well"}, {"do": "badly"}]}, )"
         + Open("well", 1) + ", " + Open("badly", 2)));
     world.Tick();
-    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state only", "only/first: is_ready answered no",
+    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state only", "only/first: condition 1 answered no",
                                          "only/first ran, and went on to only/pick",
                                          "only/pick (first) may not go on to only/well: condition 1 answered no",
                                          "only/pick (first) ran, and went on to only/badly",
@@ -217,8 +217,8 @@ TEST(LogicGraphRun, TheHistorySaysWhyAnEventWasTurnedAway)
     RunningLogicGraphs world;
     world.Doors.Ready = false;
     const EntityId gate = world.Place(R"({"states": [{"key": "shut",
-        "exits": [{"key": "called", "on_event": "logic.signalled", "with": {"signal": "Test.Red"}, "when": [{"query": "test.ready"}], "end": true}],
-        "steps": [{"key": "again", "on_event": "logic.signalled", "when": [{"key": "is_ready", "query": "test.ready"}], "next": "wait"},
+        "exits": [{"key": "called", "on_event": "logic.signalled", "with": {"signal": {"tag": "Test.Red"}}, "when": [{"query": "test.ready"}], "end": true}],
+        "steps": [{"key": "again", "on_event": "logic.signalled", "when": [{"query": "test.ready"}], "next": "wait"},
                   {"key": "wait", "wait": 1}]}]})");
     world.Tick();
     (void)world.Signal(gate);
@@ -228,7 +228,7 @@ TEST(LogicGraphRun, TheHistorySaysWhyAnEventWasTurnedAway)
     EXPECT_EQ(std::ranges::count(did, "exit 'called' of state shut turned its event away: condition 1 answered no"), 1)
         << "another signal is not the one it listens for";
     EXPECT_EQ(std::ranges::count_if(did, [](const std::string& line) {
-        return line.starts_with("shut/again") && line.ends_with("turned its event away: is_ready answered no");
+        return line.starts_with("shut/again") && line.ends_with("turned its event away: condition 1 answered no");
     }), 2);
 }
 
@@ -238,9 +238,9 @@ TEST(LogicGraphRun, AWaitThatTurnsAnEventAwayGoesOnWaitingAndTheNextOneIsStillAs
     world.Doors.Ready = false;
     const EntityId gate = world.Place(R"({"states": [{"key": "shut", "steps": [
         {"key": "begin", "on_enter": true, "next": "both"},
-        {"key": "both", "all_of": [{"do": "strict"}, {"do": "other"}, {"do": "easy"}]},
+        {"key": "both", "all_of": ["strict", "other", "easy"]},
         {"key": "strict", "wait_for": "logic.signalled", "when": [{"query": "test.ready"}]},
-        {"key": "other", "wait_for": "logic.signalled", "with": {"signal": "Storm.Calm"}},
+        {"key": "other", "wait_for": "logic.signalled", "with": {"signal": {"tag": "Storm.Calm"}}},
         {"key": "easy", "wait_for": "logic.signalled"}]}]})");
     world.Tick();
     (void)world.Signal(gate);
@@ -290,7 +290,7 @@ TEST(LogicGraphRun, TheHistorySaysWhatStoppedAFlow)
 {
     RunningLogicGraphs world;
     const EntityId gate = world.Place(R"({"states": [
-        {"key": "one", "exits": [{"key": "on", "on_signal": "Encounter.Done", "to": "two"}], "steps": [
+        {"key": "one", "exits": [{"key": "on", "on_event": "logic.signalled", "with": {"signal": {"tag": "Encounter.Done"}}, "to": "two"}], "steps": [
             {"key": "begin", "on_enter": true, "next": "race"},
             {"key": "race", "first_of": [{"do": "short"}, {"do": "long"}], "next": "rest"},
             {"key": "short", "wait": 0.1}, {"key": "long", "wait": 9}, {"key": "rest", "wait": 9},
@@ -748,16 +748,16 @@ TEST(LogicGraphSystem, SaysWhatAnEventIsToBeAskedAndThatAGraphRunsAnother)
     RunningLogicGraphs world;
     world.Doors.Ready = false;
     ASSERT_EQ(world.Load("asset://graphs/inner.sdata", R"({"states": [{"key": "one", "exits": [
-        {"key": "told", "on_signal": "Test.Red", "end": true}]}]})"), "");
+        {"key": "told", "on_event": "logic.signalled", "end": true}]}]})"), "");
     const EntityId gate = world.Place(R"({"states": [{"key": "shut",
         "exits": [{"key": "called", "on_event": "logic.signalled", "as": "call", "end": true, "when": [
-            {"key": "is_ready", "query": "test.ready"}, {"key": "nobody", "gone": {"result": "call", "member": "instigator"}}]}],
+            {"query": "test.ready"}, {"gone": {"result": "call", "member": "instigator"}}]}],
         "steps": [{"key": "begin", "on_enter": true, "next": "inner"},
                   {"key": "inner", "graph": {"data": "asset://graphs/inner.sdata"}}]}]})");
     world.Tick();
     const std::vector<std::string> lines = world.System->DescribeWaiting(gate);
     const auto has = [&](std::string_view line) { return std::ranges::find(lines, line) != lines.end(); };
-    EXPECT_TRUE(has("  leaves shut by 'called' on 'logic.signalled' when is_ready: no; nobody: not known;"))
+    EXPECT_TRUE(has("  leaves shut by 'called' on 'logic.signalled' when condition 1: no; condition 2: not known;"))
         << testing::PrintToString(lines);
     EXPECT_TRUE(has("  shut/inner waits for the graph it runs to end")) << testing::PrintToString(lines);
     EXPECT_TRUE(has("  leaves shut/inner/one by 'told' on 'logic.signalled'")) << testing::PrintToString(lines);

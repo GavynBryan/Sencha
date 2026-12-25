@@ -60,9 +60,8 @@ struct LogicConditionSettled
     std::uint16_t Step = kNoLogicStep;
     // The exit they are for, or 0 when they are the step's own.
     std::uint16_t Exit = 0;
+    // Its place in the list.
     std::uint16_t Condition = 0;
-    // Its place in the list, for one with no name.
-    std::uint16_t Place = 0;
     ConditionAnswer Answer = ConditionAnswer::Yes;
 };
 
