@@ -1,5 +1,6 @@
 #include <logic/ResponseMemory.h>
 
+#include <core/json/JsonWholeNumber.h>
 #include <ecs/World.h>
 #include <world/serialization/RemainingTicks.h>
 
@@ -20,12 +21,11 @@ bool IsSameInstigator(const PersistableRef& a, const PersistableRef& b)
     return a.Target.IsValid() || b.Target.IsValid() ? a.Target == b.Target : a.Entity == b.Entity;
 }
 
-std::uint64_t WholeNumber(const JsonValue& from, std::string_view key)
+// None for one that does not read.
+std::uint64_t WholeNumberOrNone(const JsonValue& from, std::string_view key)
 {
     const JsonValue* number = from.Find(key);
-    return number != nullptr && number->IsNumber() && number->AsNumber() > 0.0
-        ? static_cast<std::uint64_t>(number->AsNumber())
-        : 0;
+    return number != nullptr ? JsonWholeNumber<std::uint64_t>(*number).value_or(0) : 0;
 }
 
 JsonValue WithTurn(JsonValue occurrence, std::uint64_t turn, std::uint64_t remaining)
@@ -136,7 +136,7 @@ bool LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, co
     bool any = false;
     for (const JsonValue& cooldown : saved.Cooling)
     {
-        const std::uint64_t remaining = WholeNumber(cooldown, kRemainingTicks);
+        const std::uint64_t remaining = WholeNumberOrNone(cooldown, kRemainingTicks);
         if (remaining == 0)
             continue;
         const JsonValue* instigator = cooldown.Find(kInstigator);
@@ -156,8 +156,8 @@ bool LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, co
         memory.Loaded.push_back({ .Recipient = entity,
                                   .KeyHash = keyHash,
                                   .Recalled = std::move(recalled),
-                                  .Turn = WholeNumber(waiting, kTurn),
-                                  .RemainingTicks = WholeNumber(waiting, kRemainingTicks) });
+                                  .Turn = WholeNumberOrNone(waiting, kTurn),
+                                  .RemainingTicks = WholeNumberOrNone(waiting, kRemainingTicks) });
         any = true;
     }
     return any;

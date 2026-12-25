@@ -7,6 +7,8 @@
 #include <world/identity/PersistableRef.h>
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -25,6 +27,45 @@ const AuthoredValue& ArgumentOf(const CompiledVerbBinding& binding, const std::v
             if (filled.ArgumentSlot == slot)
                 return given[input].Constant;
     return binding.Constants.At(slot);
+}
+
+// Inputs are the same when they go by the same key. One without a key is read anew instead.
+bool IsSameInput(std::uint16_t left, const CompiledLogicSteps& leftIn, std::uint16_t right,
+                 const CompiledLogicSteps& rightIn)
+{
+    if (left == kNoAuthoredInput || right == kNoAuthoredInput)
+        return left == right;
+    const std::string& key = leftIn.InputNames[left].Key;
+    return !key.empty() && key == rightIn.InputNames[right].Key;
+}
+
+bool ReadsTheSame(const CompiledAuthoredValue& left, const CompiledLogicSteps& leftIn,
+                  const CompiledAuthoredValue& right, const CompiledLogicSteps& rightIn)
+{
+    return left.Source == right.Source && left.Constant == right.Constant && left.Query == right.Query
+        && left.Member == right.Member && left.Scale == right.Scale
+        && IsSameInput(left.Input, leftIn, right.Input, rightIn) && IsSameInput(left.Frame, leftIn, right.Frame, rightIn)
+        && std::ranges::equal(left.Arguments, right.Arguments, [&](const auto& mine, const auto& other) {
+               return ReadsTheSame(mine, leftIn, other, rightIn);
+           });
+}
+
+bool CameFromTheSame(const LogicHoldBefore& before, std::string_view argument, const CompiledAuthoredValue& now,
+                     const CompiledLogicSteps& steps)
+{
+    if (before.Call == nullptr)
+        return true;
+    const auto input = std::ranges::find(before.Call->Binding.Inputs, argument, &VerbCompiledInput::Name);
+    return input != before.Call->Binding.Inputs.end()
+        && ReadsTheSame(before.Call->Inputs[static_cast<std::size_t>(input - before.Call->Binding.Inputs.begin())],
+                        *before.Steps, now, steps);
+}
+
+bool FitsInput(const VerbCompiledInput& input, const AuthoredValue& value, const World& world)
+{
+    return std::ranges::all_of(input.Destinations, [&](const VerbInputDestination& filled) {
+        return AuthoredValueSatisfiesField(WithEntitiesHere(value, world), filled.Expected);
+    });
 }
 
 bool MayComeBack(AuthoredAbsence absence)
@@ -69,25 +110,57 @@ const LogicHold& LogicGraphHolding::HoldOf(std::uint16_t step, LogicPlace place)
     return Run.Holds[HoldBody(Run, step).First + instance];
 }
 
+std::optional<AuthoredAbsence> LogicGraphHolding::ReadInput(const CompiledAuthoredValue& input, LogicPlace place,
+                                                            AuthoredValue& out)
+{
+    const LogicGraphMemory memory(Run, Host.Entities, place);
+    const AuthoredReading read = Scratch.Evaluator.ReadToKeep(input, LogicReadContext(Host, memory), out);
+    if (read.Value == nullptr)
+        return read.Absence;
+    NameEntitiesByIdentity(Host.Entities, out);
+    return std::nullopt;
+}
+
 std::optional<AuthoredAbsence> LogicGraphHolding::ReadGiven(std::uint16_t step, LogicPlace place,
                                                             std::vector<CompiledAuthoredValue>& out)
 {
-    const LogicGraphMemory memory(Run, Host.Entities, place);
     const std::vector<CompiledAuthoredValue>& inputs = HoldBody(Run, step).Call.Inputs;
     out.resize(inputs.size());
     for (std::size_t i = 0; i < inputs.size(); ++i)
-    {
-        AuthoredValue& value = out[i].Constant;
-        const AuthoredReading read =
-            Scratch.Evaluator.ReadToKeep(inputs[i], LogicReadContext(Host, memory), value);
-        if (read.Value == nullptr)
+        if (const std::optional<AuthoredAbsence> missing = ReadInput(inputs[i], place, out[i].Constant))
         {
             out.clear();
-            return read.Absence;
+            return missing;
         }
-        NameEntitiesByIdentity(Host.Entities, value);
-    }
     return std::nullopt;
+}
+
+bool LogicGraphHolding::GiveAsBefore(LogicHold& hold, const LogicHoldBefore& before)
+{
+    const CompiledVerbCall& call = HoldBody(Run, hold.Step).Call;
+    const LogicPlace place{ Run.StepOf(hold.Step).Frame, hold.Instance };
+    hold.Given.assign(call.Inputs.size(), {});
+    for (std::size_t i = 0; i < call.Inputs.size(); ++i)
+    {
+        const VerbCompiledInput& input = call.Binding.Inputs[i];
+        const auto given = std::ranges::find(before.Given, input.Name, &LogicGraphSnapshot::Given::Argument);
+        AuthoredValue& value = hold.Given[i].Constant;
+        if (given != before.Given.end() && FitsInput(input, given->Is, Host.Entities)
+            && CameFromTheSame(before, input.Name, call.Inputs[i], Run.Graph->Table))
+            value = given->Is;
+        else if (ReadInput(call.Inputs[i], place, value))
+        {
+            hold.Given.clear();
+            return false;
+        }
+    }
+    if (before.Call == nullptr)
+        return true;
+    std::vector<CompiledAuthoredValue> then(before.Given.size());
+    for (std::size_t i = 0; i < then.size(); ++i)
+        then[i].Constant = before.Given[i].Is;
+    return AsksForTheSameLease({ .Binding = before.Call->Binding, .Given = then },
+                               { .Binding = call.Binding, .Given = hold.Given });
 }
 
 void LogicGraphHolding::Settle(LogicHold& hold, LogicHold::Status status, const VerbAnswer& answer)
