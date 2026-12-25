@@ -412,9 +412,7 @@ void NoteCause(EffectPassState& state, const EffectCause& cause)
 
 EffectPassState& PassStateOf(World& world)
 {
-    if (EffectPassState* state = world.TryGetResource<EffectPassState>())
-        return *state;
-    return world.AddResource<EffectPassState>();
+    return world.EnsureResource<EffectPassState>();
 }
 
 std::uint64_t RefusedNanAttributeWrites(const World& world)

@@ -17,9 +17,7 @@ namespace
 template<class QueryType>
 QueryType& PropagationQuery(World& world)
 {
-    if (auto* query = world.TryGetResource<QueryType>())
-        return *query;
-    return world.AddResource<QueryType>(world);
+    return world.EnsureResource<QueryType>(world);
 }
 
 // An entity with no parent: its world transform is its local transform.

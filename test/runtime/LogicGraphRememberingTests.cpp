@@ -496,6 +496,70 @@ TEST(LogicGraphRemembering, AComponentWhoseSaveOfItsRunIsBrokenStartsFromItsBegi
     EXPECT_EQ(graphs.World.StateOf(graphs.Gate), "one");
 }
 
+TEST(LogicGraphRemembering, AComponentReadOverARunningGraphWithoutHowFarItGotStartsFromItsBeginning)
+{
+    const JsonValue authored = *JsonParse(std::format(R"({{"graph": "{}"}})", SavedGraphs::kPath));
+    SavedGraphs graphs;
+    ASSERT_TRUE(graphs.Read(authored));
+    for (int ticks = 0; graphs.World.StateOf(graphs.Gate) != "two" && ticks < 10; ++ticks)
+        graphs.World.Tick();
+    ASSERT_EQ(graphs.World.StateOf(graphs.Gate), "two");
+    ASSERT_TRUE(graphs.Read(authored));
+    EXPECT_EQ(graphs.Written(SceneRecordPurpose::Save).Find("running"), nullptr);
+    graphs.World.Tick();
+    EXPECT_EQ(graphs.World.StateOf(graphs.Gate), "one");
+}
+
+TEST(LogicGraphRemembering, AStateThatStartedAgainAndHasNotRunSinceIsSavedAsItStands)
+{
+    constexpr std::string_view path = "asset://graphs/restarted.sdata";
+    const auto graph = [](std::string_view waits) {
+        return std::format(R"({{"states": [{{"key": "only", "steps": [{{"key": "begin", "on_enter": true, "next": "say"}},
+            {{"key": "say", "verb": "test.open", "arguments": {{"target": {{"port": "self"}}, "amount": 1}}, "next": "{0}"}},
+            {{"key": "{0}", "wait": 5}}]}}]}})", waits);
+    };
+    RunningLogicGraphs world;
+    (void)world.Place(R"({"variables": [{"key": "n", "type": "number"}], "states": [{"key": "only", "steps": [
+        {"key": "begin", "on_enter": true, "next": "pause"}, {"key": "pause", "wait": 0, "next": "set"},
+        {"key": "set", "set": "n", "to": 1, "next": "pause"}]}]})", {}, 0x01);
+    ASSERT_EQ(world.Load(path, graph("pause")), "");
+    const EntityId gate = world.PlaceLoaded(path, {}, kGate);
+    world.Tick(3);
+    ASSERT_EQ(world.Doors.Opened.size(), 1u);
+
+    world.System->SetStepBudget(1);
+    ASSERT_EQ(world.Load(path, graph("rest")), "");
+    world.Tick();
+    ASSERT_EQ(world.Doors.Opened.size(), 1u) << "the other graph took the tick's steps";
+    const std::optional<JsonValue> saved = SavedLogicGraphProgress(world.Entities, gate);
+    ASSERT_TRUE(saved.has_value());
+
+    RunningLogicGraphs loaded;
+    ASSERT_EQ(loaded.Load(path, graph("rest")), "");
+    const EntityId back = loaded.PlaceLoaded(path, {}, kGate);
+    ASSERT_TRUE(LoadLogicGraphProgress(loaded.Entities, back, *saved));
+    EXPECT_EQ(JsonStringify(*SavedLogicGraphProgress(loaded.Entities, back)), JsonStringify(*saved));
+    loaded.Tick(3);
+    EXPECT_EQ(loaded.Doors.Opened.size(), 1u);
+    EXPECT_EQ(loaded.Log.Count("starts again"), 0u);
+}
+
+TEST(LogicGraphRemembering, AValueWithoutANameIsNobodys)
+{
+    const Play play{ "opens", Alone(R"({"key": "first", "wait": 0.1, "next": "say"}, )" + Opening("say", "1")), {}, {} };
+    Stage whole(play);
+    (void)whole.Run(1);
+    Stage stage(play);
+    JsonValue saved = *JsonParse(whole.Save());
+    JsonValue::Object& members = saved.AsObject();
+    const auto values = std::ranges::find(members, "values", [](const auto& member) { return std::string_view(member.first); });
+    ASSERT_NE(values, members.end());
+    values->second.AsArray().insert(values->second.AsArray().begin(), *JsonParse(R"({"value": {"text": "x"}})"));
+    stage.Restore(JsonStringify(saved));
+    for (int tick = 2; tick <= 6; ++tick)
+        EXPECT_EQ(stage.Run(tick), whole.Run(tick));
+}
+
 TEST(LogicGraphRemembering, OneThatHasEndedStaysEnded)
 {
     const Play play{ "ends", R"({"states": [{"key": "one", "steps": [

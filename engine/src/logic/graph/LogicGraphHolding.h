@@ -47,6 +47,8 @@ public:
     // Lets go of what the part's last state held and `state` does not, then takes the rest of
     // what `state` holds. What both hold is never let go.
     void HoldForState(std::uint16_t part, const CompiledLogicState& state);
+    // The hold of a state's `step`, made that part's; none when it is taken already.
+    [[nodiscard]] LogicHold* ClaimForState(std::uint16_t part, std::uint16_t step);
 
     // Gives `hold` what it was given `before`, reading anew only what now comes from somewhere else.
     // False when it then asks for something else than it did. False too when that cannot be read yet: it is a

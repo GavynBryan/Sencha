@@ -26,6 +26,8 @@ struct WaitingResponse
     StoragePartitionId Partition;
     // Its zone is unloading: once the recipient is gone with it, so is this.
     bool Unloading = false;
+    // It waited for its zone, so the queue's capacity is not asked again.
+    bool Woken = false;
     ResponseSetKey Set{};
     VerbSequenceKey Sequence{};
     std::uint64_t KeyHash = 0;
@@ -62,7 +64,6 @@ struct ResponseCooldown
 
 // What the World's responses remember beyond their component: what waits to run, and what
 // cools. ResponsesSystem's, and here so that a save can hold it and put it back.
-// Responses::Remembers is set for as long as there is any of it for the entity.
 // docs/gameplay/responses.md, "What persists".
 struct ResponseMemory
 {
@@ -98,5 +99,10 @@ struct SavedResponseMemory
 };
 
 [[nodiscard]] SavedResponseMemory SaveResponseMemory(const World& world, EntityId entity, std::uint64_t keyHash);
-// Answers whether there is any that still means something.
-bool LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, const SavedResponseMemory& saved);
+struct LoadedResponseMemory
+{
+    // Whether there is any that still means something, and whether there was any that did not read.
+    bool Any = false;
+    bool Broken = false;
+};
+LoadedResponseMemory LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, const SavedResponseMemory& saved);

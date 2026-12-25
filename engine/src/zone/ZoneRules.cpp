@@ -7,9 +7,7 @@
 
 ZoneRules& EnsureZoneRules(World& world)
 {
-    if (ZoneRules* rules = world.TryGetResource<ZoneRules>())
-        return *rules;
-    return world.AddResource<ZoneRules>();
+    return world.EnsureResource<ZoneRules>();
 }
 
 bool ClassifyZoneCrossings(const World& world, const ZoneRules& rules, const ZoneCrossingChunk& chunk,

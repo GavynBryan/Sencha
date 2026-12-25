@@ -1754,8 +1754,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a restored level's actors act from the frame their zone is
   published, and the body and source-spawned members land a few frames later.
   An order or a sensor naming the body waits for it (`PendingReferences`,
-  "occupied" seeds), but an NPC can take a step or a decision in the gap. A
-  game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
+  "occupied" seeds), but an NPC can take a step or a decision in the gap, and a
+  response or a graph that was saved with the body as its instigator can run and
+  find nobody. A game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`, the zone
   import in `engine/src/zone/ZonePackageImporter.cpp`.
 - **Trigger:** a game that cannot cover the gap. Then hold a restored level's

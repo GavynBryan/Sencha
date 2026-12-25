@@ -26,9 +26,7 @@ bool RowBefore(const Row& row, std::tuple<EntityId, AttributeId> key)
 
 AttributeWatch& WatchOf(World& world)
 {
-    if (AttributeWatch* watch = world.TryGetResource<AttributeWatch>())
-        return *watch;
-    return world.AddResource<AttributeWatch>();
+    return world.EnsureResource<AttributeWatch>();
 }
 
 // Made from `settled` when the watch has not met the attribute.
