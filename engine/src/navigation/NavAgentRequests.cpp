@@ -6,27 +6,32 @@
 #include <world/identity/PendingReferences.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
     NavRequestId IssueOrder(World& world, EntityId agent, NavAgentRequest order)
     {
-        if (!world.IsRegistered<NavAgentRequest>())
-            return {};
-        NavAgentRequest* current = world.TryGet<NavAgentRequest>(agent);
+        const NavAgentProgress* progress = std::as_const(world).TryGetIfRegistered<NavAgentProgress>(agent);
+        NavAgentRequest* current = progress != nullptr ? world.TryGet<NavAgentRequest>(agent) : nullptr;
         if (current == nullptr)
             return {};
-        order.Id.Value = current->Id.Value + 1 != 0 ? current->Id.Value + 1 : 1;
+        order.Id = NextOrderId(*current, *progress);
         *current = order;
         ForgetPendingReferences(world, agent, ResolveComponentTypeId<NavAgentRequest>());
         return order.Id;
     }
 }
 
-void ComponentTraits<NavAgentRequest>::OnAdd(NavAgentRequest& order, World&, EntityId)
+bool IsTakenUp(const NavAgentRequest& order, const NavAgentProgress& progress)
 {
-    if (order.Kind != NavDestinationKind::None && !order.Id.IsValid())
-        order.Id.Value = 1;
+    return order.Id == progress.Request && (order.Id.IsValid() || order.Kind == NavDestinationKind::None);
+}
+
+NavRequestId NextOrderId(const NavAgentRequest& order, const NavAgentProgress& progress)
+{
+    const std::uint32_t next = (order.Id.IsValid() ? order.Id : progress.Request).Value + 1;
+    return NavRequestId{ next != 0 ? next : 1 };
 }
 
 NavRequestId RequestNavigation(World& world, EntityId agent, const NavDestination& destination)
@@ -54,17 +59,23 @@ NavAgentPhase EndedPhase(NavAgentFailure failure)
 
 NavRequestState ReadNavigation(const World& world, EntityId agent, NavRequestId request)
 {
-    if (!world.IsRegistered<NavAgentRequest>() || !world.IsRegistered<NavAgentProgress>())
-        return {};
-    const NavAgentRequest* order = world.TryGet<NavAgentRequest>(agent);
-    const NavAgentProgress* progress = world.TryGet<NavAgentProgress>(agent);
-    if (order == nullptr || progress == nullptr || !request.IsValid())
+    const NavAgentRequest* order = world.TryGetIfRegistered<NavAgentRequest>(agent);
+    if (order == nullptr || !request.IsValid())
         return {};
     if (order->Id != request)
         return { NavRequestStanding::Superseded, NavAgentPhase::Idle, NavAgentFailure::None };
+    return ReadLatestNavigation(world, agent);
+}
+
+NavRequestState ReadLatestNavigation(const World& world, EntityId agent)
+{
+    const NavAgentRequest* order = world.TryGetIfRegistered<NavAgentRequest>(agent);
+    const NavAgentProgress* progress = world.TryGetIfRegistered<NavAgentProgress>(agent);
+    if (order == nullptr || progress == nullptr)
+        return {};
     if (order->Ended)
         return { NavRequestStanding::Current, EndedPhase(order->Failure), order->Failure };
-    if (progress->Request != request)
+    if (!IsTakenUp(*order, *progress))
     {
         const NavAgentPhase pending =
             order->Kind == NavDestinationKind::None ? NavAgentPhase::Cancelled : NavAgentPhase::Planning;

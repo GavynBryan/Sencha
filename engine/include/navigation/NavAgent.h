@@ -247,10 +247,3 @@ struct ComponentTraits<NavAgent> : SchemaAssetOwnership<NavAgent>
 {
     using DerivedComponents = std::tuple<NavAgentRequest, NavAgentProgress>;
 };
-
-// An order added with a destination and no id, as a load adds one, takes one.
-template <>
-struct ComponentTraits<NavAgentRequest>
-{
-    static void OnAdd(NavAgentRequest& order, World& world, EntityId entity);
-};
