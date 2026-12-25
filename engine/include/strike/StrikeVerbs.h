@@ -27,7 +27,7 @@ class PhysicsWorld;
 class ResponsesSystem;
 class World;
 
-// The most an area strike reaches; past it the rest are not struck, and counted.
+// The most an area strike reaches of what its effect can change; past it the rest are not struck, and counted.
 inline constexpr std::size_t kMostAreaStrikes = 64;
 
 // strike.trace and strike.area: strikes made at once, on the simulation authority

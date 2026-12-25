@@ -154,6 +154,8 @@ VerbAdmission StrikeOperations::Area(const VerbInvocation& invocation, EntityId 
                                  .StrikesInstigator = strikesInstigator,
                                  .NeedsSight = needsSight },
                      Reach);
+    // Only what it can change takes one of its places, so props never use them up.
+    std::erase_if(Reach, [&](EntityId target) { return !TakesStrikeEffects(world, target); });
     if (Reach.size() > kMostAreaStrikes)
     {
         BeyondMostCount += Reach.size() - kMostAreaStrikes;

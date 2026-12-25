@@ -992,6 +992,28 @@ TEST_F(ProjectileFixture, AnAreaReachesWhatItCanSeeScaledAndNotItsInstigatorUnle
     EXPECT_EQ(Striker->Reached(), 3u);
 }
 
+TEST_F(ProjectileFixture, PropsAnAreaReachesNeverTakeThePlacesOfWhatItCanChange)
+{
+    // A ring of props round the point, twice as many as an area strikes, with
+    // three it can change among them: first, halfway and last.
+    constexpr int kProps = 2 * static_cast<int>(kMostAreaStrikes);
+    std::vector<EntityId> changed;
+    for (int i = 0; i <= kProps + 2; ++i)
+    {
+        const float turn = 2.0f * 3.14159265f * static_cast<float>(i) / static_cast<float>(kProps + 3);
+        const bool damageable = i == 0 || i == kProps / 2 || i == kProps + 2;
+        const EntityId box = Box(Vec3d(2.0f * std::cos(turn), 0.0f, 2.0f * std::sin(turn)),
+                                 Vec3d(0.02f, 0.02f, 0.02f), damageable);
+        if (damageable)
+            changed.push_back(box);
+    }
+    EXPECT_EQ(Area(Vec3d::Zero(), 3.0f), VerbAdmission::Accepted);
+    for (const EntityId box : changed)
+        EXPECT_FLOAT_EQ(HealthOf(box), 97.0f);
+    EXPECT_EQ(Striker->Reached(), 3u);
+    EXPECT_EQ(Striker->BeyondMost(), 0u) << "only what it could change counts past the most";
+}
+
 TEST_F(ProjectileFixture, AStrikeIsMadeOnTheAuthorityAlone)
 {
     const EntityId wall = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 0.5f, 0.5f));

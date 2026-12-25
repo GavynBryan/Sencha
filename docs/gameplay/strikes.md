@@ -55,7 +55,9 @@ aperture; what was struck on the far side is at `impact_cue`.
 
 `strike.area` applies `effect` at `scale` to everything an area of `radius`
 reaches around `point`, from the centre, so a hit reaction pushes outward. It
-tells nothing `projectile.hit`: it is a splash, not a strike of each. Past 64
-the rest are not reached, and counted. `cue` is appended at the point whether
+tells nothing `projectile.hit`: it is a splash, not a strike of each. Only what
+its effect can change, alive with an `AttributeSet`, is counted towards the 64
+it reaches at most, so props never use the places up; past 64 the rest are not
+reached, and counted in `BeyondMost`. `cue` is appended at the point whether
 or not anything is reached. A landing that strikes the ground around it binds
 the landing event in the actor's responses to `strike.area`.
