@@ -324,7 +324,7 @@ bool CompileVerbBinding(const VerbBindingDesc& desc,
     if (!ok)
         return false;
 
-    // Producer order, not argument order: a relay and a screen both supply
+    // Producer order, not argument order: a screen supplies
     // values in the order the binding declared its inputs.
     std::vector<VerbCompiledInput> ordered;
     ordered.reserve(inputs.size());

@@ -4291,6 +4291,32 @@ cooked format changes: `GravityFrame` was already saved and sent, for any entity
 
 ## v243
 
+**Verb relays are gone, and an engine event is an annotated struct.** `VerbRelay`, `VerbRelaySystem`,
+`VerbRelayBindingStore`, `VerbRelayAuthoring` and their serializer are removed: a relay's one binding is a response,
+`ResponsesSystem::Deliver` of a declared event in place of `VerbRelaySystem::Activate`. `AssetType::Script` is removed and
+its number, 7, is not given out again; `AssetTypeFromNumber` reads a stored one.
+
+`SENCHA_EVENT_INSTIGATOR` names the field of an event that is who is responsible, an event's members take `SENCHA_TOOLTIP`,
+and `DeclareAuthoredEvent<E>` declares one in a scope already held. The functions that declared the engine's events by hand
+are gone, `DeclareCounterVocabulary` and `DeclareInteractUseVocabulary` among them. `AttributeCrossed::Fell` is `Direction`,
+a `ThresholdDirection`. The sensor events are structs in `logic/SensorEvents.h`. `kAuthoredEventName<E>` is an event's name,
+in place of a constant for each, such as `kAttributeCrossedEvent`. The names, fields and choices content uses
+are as they were; `counter.changed` states the range its value always had.
+
+A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
+templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or
+cooked format changes.
+
+## v244
+
+**An edited collider reaches its body.** Writing a `Collider`, a `RigidBody` or a scale on an entity that has a body acts
+on the next tick: the body is changed, or made again with a new `PhysicsBodyId`. A character follows its
+`CharacterController.Profile`. `RigidBodyBinding` gains `SyncBodies` and `HeldPartitions`, and `PhysicsStepSystem`
+`SyncBodiesBetweenTicks`, which a client runs before it replays its pawn. `Collider` and `RigidBody` compare with `==`.
+A game that wrote one of these and relied on nothing happening will see it happen. No save, wire, scene or cooked format changes.
+
+## v245
+
 **How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
 times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}`
 and `decision.running_tactic {tag}`. A game that kept a timer of its own for a rest between attacks can drop it. A relocated

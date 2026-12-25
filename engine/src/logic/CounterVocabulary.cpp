@@ -24,11 +24,6 @@ namespace
     constexpr std::int64_t kLargest = std::numeric_limits<std::int32_t>::max();
     constexpr std::int64_t kSmallest = std::numeric_limits<std::int32_t>::min();
 
-    DataFieldSchema NameField()
-    {
-        return MakeDataField(DataFieldKind::GameplayTag, "name", "Name", "Which counter.");
-    }
-
     std::int64_t SaturatingSum(std::int64_t current, std::int64_t amount)
     {
         constexpr std::int64_t kMost = std::numeric_limits<std::int64_t>::max();
@@ -46,22 +41,6 @@ namespace
                                                       : world.AddResource<CounterSaturation>();
     }
 
-}
-
-void DeclareCounterVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegistrationScope& queries,
-                              AuthoredEventRegistrationScope& events)
-{
-    DeclareAuthoredApi<CounterOperations>(&verbs, &queries);
-
-    AuthoredEventDefinition changed;
-    changed.Name = std::string(kCounterChangedEvent);
-    changed.DisplayName = "Counter changed";
-    changed.Description = "A named number took a new value, zero when unset.";
-    changed.Category = "Counters";
-    changed.Payload.Children = { NameField(), MakeDataField(DataFieldKind::Int, "value", "Value"),
-                                 MakeDataField(DataFieldKind::Entity, "holder", "Holder",
-                                               "Whose counter; invalid for the world's.") };
-    (void)events.Declare(std::move(changed));
 }
 
 EntityId FindCounter(const World& world, GameplayTagId name, EntityId holder)

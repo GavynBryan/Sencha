@@ -360,9 +360,9 @@ Each enemy names in its exits what its gates only implied.
 - A chain ran 21 m because a throw still in the air when a ride or a leap began stuck afterwards, and nothing
   drew it home. `line.retract` now takes one still in the air too.
 - The near and wide search are one place file with parameters.
-- Compared from 25 starts in each of twelve arenas, it passes as many as the old one or more in
-  each, give or take a fight. Pressing, it now throws before it closes in: the old one chased a player who kept backing away
-  for up to 23 s without a throw. That took its losses from 14 of 300 to 8.
+- Compared from 25 starts in each of twelve arenas, it passes as many as the old one in each, give or take a
+  fight, and more in two. Pressing, it now throws before it closes in: the old one chased a player who kept
+  backing away for up to 23 s without a throw. That took its losses from 14 of 300 to 8.
 - Two more things it does differently on purpose. With its chain stuck and a player rushing it while there is an
   opening, it leaps clear and does not ride in: the old table scored both alike and took the first listed.
   And a target within 3 m of it that it cannot throw at is too close to press, so it goes on taking an angle

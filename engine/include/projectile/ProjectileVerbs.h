@@ -2,9 +2,7 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
-#include <authored/AuthoredEventRegistry.h>
 #include <authored/VerbInvocation.h>
-#include <authored/VerbRegistry.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
@@ -14,9 +12,6 @@
 
 class ProjectileSystem;
 enum class ProjectileLaunchResult : std::uint8_t;
-
-// projectile.launch and the projectile.hit occurrence.
-void DeclareProjectileVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegistrationScope& events);
 
 // What a verb that launches answers for a launch's result.
 [[nodiscard]] VerbAdmission ProjectileLaunchAdmission(ProjectileLaunchResult result);

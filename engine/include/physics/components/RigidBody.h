@@ -62,6 +62,8 @@ RigidBody
     SENCHA_LABEL("Centre of mass offset")
     SENCHA_TOOLTIP("Metres from the collider's centre to where a dynamic body balances. Below zero in Y steadies a car or a tall crate.")
     Vec3d CenterOfMassOffset = Vec3d::Zero();
+
+    friend bool operator==(const RigidBody&, const RigidBody&) = default;
 };
 
 template <>

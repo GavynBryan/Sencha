@@ -62,6 +62,14 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     AtApertures.AfterStep();
 }
 
+void PhysicsStepSystem::SyncBodiesBetweenTicks(World& world)
+{
+    const StoragePartitionSet partitions = Bodies.HeldPartitions();
+    if (world.IsRegistered<WorldTransform>())
+        PropagateTransforms(world, partitions, TransformPropagationDomain::Simulation);
+    Bodies.SyncBodies(world, partitions);
+}
+
 void PhysicsStepSystem::ReportCapacityFailures()
 {
     const PhysicsCapacityFailures& now = Simulation.GetCapacityFailures();
