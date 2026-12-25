@@ -10,6 +10,7 @@
 #include "properties/PropertyTree.h"
 
 #include <core/json/JsonStringify.h>
+#include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
 
 #include <gtest/gtest.h>
@@ -276,15 +277,15 @@ TEST_F(LogicGraphSheetTest, EveryKindOfStepOfferedCanBeAdded)
 
 TEST_F(LogicGraphSheetTest, AGraphThatRunsAnotherIsReadWithThatOneAsItIs)
 {
-    std::ofstream(Root / "graphs/inner.sdata") << DocumentOf(
-        R"({ "states": [{ "key": "one", "steps": [{ "key": "begin", "on_enter": true, "next": "end" }, { "key": "end", "end": true }] }] })");
+    Project.Write("graphs/inner.sdata", LogicGraphDocument(
+        R"({ "states": [{ "key": "one", "steps": [{ "key": "begin", "on_enter": true, "next": "end" }, { "key": "end", "end": true }] }] })"));
     const auto running = [](std::string_view graph) {
-        return DocumentOf(std::format(R"({{ "states": [{{ "key": "one", "steps": [{{ "key": "begin", "on_enter": true, "next": "run" }},
+        return LogicGraphDocument(std::format(R"({{ "states": [{{ "key": "one", "steps": [{{ "key": "begin", "on_enter": true, "next": "run" }},
             {{ "key": "run", "graph": {{ "data": "asset://graphs/{}.sdata" }} }}] }}] }})", graph));
     };
     Show("outer", running("inner"));
     EXPECT_TRUE(Problems().empty()) << Problems().front();
-    EXPECT_NE(Assets.DataAssets.TryGet<LogicGraphAsset>(Assets.DataAssets.Find("asset://graphs/inner.sdata"), kLogicGraphType), nullptr)
+    EXPECT_NE(Project.Assets.DataAssets.TryGet<LogicGraphAsset>(Project.Assets.DataAssets.Find("asset://graphs/inner.sdata"), kLogicGraphType), nullptr)
         << "it is not loaded again for every edit";
     Show("lost", running("nowhere"));
     EXPECT_EQ(Problems().size(), 1u);
