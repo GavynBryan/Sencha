@@ -56,6 +56,29 @@ namespace
         return definition;
     }
 
+    // Answers 1 for the one tag it is given, 0 for any other.
+    struct WantedTag
+    {
+        GameplayTagId Tag;
+
+        static AuthoredQueryStatus Evaluate(const WantedTag& self, std::span<const AuthoredValue> arguments,
+                                            AuthoredValue& result)
+        {
+            GameplayTagId asked;
+            if (!arguments[1].TryGetTag(asked))
+                return AuthoredQueryStatus::InvalidArguments;
+            result = AuthoredValue::Float(asked == self.Tag ? 1.0 : 0.0);
+            return AuthoredQueryStatus::Value;
+        }
+    };
+
+    AuthoredQueryDefinition TagQuery(std::string name)
+    {
+        AuthoredQueryDefinition definition = Query(std::move(name), DataFieldKind::Float);
+        definition.Arguments.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "tag", "Tag"));
+        return definition;
+    }
+
     struct SelectionHarness
     {
         World Entities;
@@ -63,6 +86,7 @@ namespace
         std::optional<AuthoredQueryDispatcher> Dispatcher;
         std::vector<AuthoredQueryBindingToken> Tokens;
         Values Answers;
+        WantedTag Wanted;
         SelectionScratch Scratch;
         EntityId Querier;
         EntityId Threat;
@@ -73,11 +97,14 @@ namespace
             Entities.RegisterComponent<GameplayTagContainer>();
             Entities.AddResource<GameplayTagRegistry>();
             (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag("state.hit");
+            Wanted.Tag = Entities.GetResource<GameplayTagRegistry>().FindTag("state.hit");
             AuthoredQueryRegistrationScope scope(Registry, "test");
             (void)scope.Declare(Query("test.value", DataFieldKind::Float));
             (void)scope.Declare(Query("test.name", DataFieldKind::String));
+            (void)scope.Declare(TagQuery("test.tag"));
             EXPECT_TRUE(scope.Commit());
             Dispatcher.emplace(Registry);
+            Tokens.push_back(Dispatcher->Bind<&WantedTag::Evaluate>(Registry.Find("test.tag"), Wanted));
             Tokens.push_back(Dispatcher->Bind<&Values::Evaluate>(Registry.Find("test.value"), Answers));
             Querier = Entities.CreateEntity();
             Threat = Entities.CreateEntity();
@@ -212,6 +239,34 @@ TEST(SelectionTable, BindRejectsUnknownAndUnscorableQueries)
         { "query": "test.value", "entities": { "subject": "threat" }, "score": {} } ] } ] })", &errors));
     ASSERT_FALSE(errors.empty());
     EXPECT_NE(errors.front().find("needs a curve"), std::string::npos);
+}
+
+TEST(SelectionTable, AQueryIsAskedAboutTheTagItsArgumentNames)
+{
+    SelectionHarness harness;
+    const std::optional<SelectionTable> table = harness.Bind(R"({ "options": [ { "name": "a", "considerations": [
+        { "query": "test.tag", "arguments": { "tag": { "tag": "state.hit" } }, "require": { "min": 1 } } ] } ] })");
+    ASSERT_TRUE(table);
+    EXPECT_EQ(harness.Choose(*table).Status, SelectionStatus::Success);
+}
+
+TEST(SelectionTable, ATagArgumentThatNamesNoTagDoesNotBind)
+{
+    SelectionHarness harness;
+    for (const auto& [argument, problem] :
+         { std::pair{ R"({ "tag": "state.unheard_of" })", "'state.unheard_of' is not a tag" },
+           std::pair{ R"("state.hit")", R"(is written as {"tag": ...})" },
+           std::pair{ R"({ "tag": 3 })", R"(is written as {"tag": ...})" } })
+    {
+        std::vector<std::string> errors;
+        EXPECT_FALSE(harness.Bind(std::string(R"({ "options": [ { "name": "a", "considerations": [
+            { "query": "test.tag", "arguments": { "tag": )")
+                                      + argument + R"( }, "require": { "min": 1 } } ] } ] })",
+                                  &errors));
+        ASSERT_FALSE(errors.empty()) << argument;
+        EXPECT_NE(errors.front().find(problem), std::string::npos) << errors.front();
+        EXPECT_NE(errors.front().find("argument 'tag'"), std::string::npos) << errors.front();
+    }
 }
 
 TEST(SelectionTable, ChoosesTheBestWeightedOption)

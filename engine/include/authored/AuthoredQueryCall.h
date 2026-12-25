@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+class GameplayTagRegistry;
 
 // A query with its constant arguments compiled against its declaration. The
 // entity arguments a caller fills per call hold nothing until it does.
@@ -23,8 +24,10 @@ struct AuthoredQueryCall
 
 // `entityArguments` names the arguments left to the caller; each must be an
 // Entity argument, and its slot is written to `entitySlots` in the same order.
+// `tags` resolves a constant written {"tag": "<name>"}; null for a World that has none.
 // Collects every problem before returning false.
 [[nodiscard]] bool CompileAuthoredQueryCall(const AuthoredQueryRegistry& registry,
+                                            const GameplayTagRegistry* tags,
                                             std::string_view query,
                                             const JsonValue& constants,
                                             std::span<const std::string_view> entityArguments,

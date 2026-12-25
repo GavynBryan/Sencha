@@ -503,11 +503,16 @@ TEST(DecisionStates, ATacticThatCarriesOnKeepsItsClaimAndItsPlace)
     world.RunPlaces(kWhereItStands);
     const EntityId agent = SquadAgents(world, 1).front();
     world.StepWithAbilities(20);
-    ASSERT_EQ(world.StateOf(agent).ClaimOption, 0u) << world.Agents->Describe(agent);
+    const GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+    const auto isClaimed = [&] {
+        return world.Entities.GetResource<ClaimBoard>().Holds(tags.FindTag(kSquad),
+                                                              tags.FindTag("test.claim.rush"), agent);
+    };
+    ASSERT_TRUE(isClaimed()) << world.Agents->Describe(agent);
     world.Mood.Near = 1.0f;
     world.StepWithAbilities(16);
     ASSERT_EQ(world.StateNameOf(agent), "angry") << world.Agents->Describe(agent);
-    EXPECT_EQ(world.StateOf(agent).ClaimOption, 1u);
+    EXPECT_TRUE(isClaimed());
     EXPECT_EQ(world.StateOf(agent).PlaceOption, 1u);
     EXPECT_GT(world.StateOf(agent).DestinationSeconds, 0.2f) << "it chose its place again";
     EXPECT_TRUE(world.Says(agent, "holding hold")) << world.Agents->Describe(agent);
