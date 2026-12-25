@@ -334,7 +334,7 @@ TEST_F(GoldenAuthoredApiTest, AVerbReachesTheMethodWithEveryArgumentDecoded)
 {
     AuthoredApiBindings bindings = BindAuthoredApi(&*Verbs, &*Queries, Torches);
     EXPECT_TRUE(bindings.Unbound().empty());
-    EXPECT_EQ(bindings.BoundCount(), 13u);
+    EXPECT_EQ(bindings.BoundCount(), 14u);
 
     const EntityId torch = Entities.CreateEntity();
     const EntityId player = Entities.CreateEntity();
