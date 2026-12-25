@@ -2,7 +2,7 @@
 
 A **reflection volume** is a box a designer fits to a room. Every lit mesh and fluid in it reflects a picture of
 that room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or
-stone surface shows it the more the flatter it is looked along. One outside every volume looks as it would without them.
+stone surface shows it the more the flatter it is looked along. Particles reflect nothing. A surface outside every volume looks as it would without them.
 In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections: press Play.
 
 ## The volume
