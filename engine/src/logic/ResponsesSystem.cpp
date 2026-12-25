@@ -137,6 +137,12 @@ HeldList<EntitySlotLists> ResponsesSystem::SlotsHeldFor(EntityId recipient) cons
                             : HeldList<EntitySlotLists>();
 }
 
+const Responses* ResponsesSystem::AwakeResponsesOf(EntityId entity) const
+{
+    const Responses* responses = ResponsesOf(entity);
+    return responses != nullptr && !Dormant.Contains(Entities.GetEntityPartition(entity)) ? responses : nullptr;
+}
+
 ResponsesSystem::Place ResponsesSystem::PlaceOf(const AuthoredEventAddress& at,
                                                 const ResponseListeners& listeners) const
 {
@@ -207,7 +213,7 @@ void ResponsesSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAva
 void ResponsesSystem::JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
                                     AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
 {
-    const Responses* responses = ResponsesOf(recipient);
+    const Responses* responses = AwakeResponsesOf(recipient);
     if (responses == nullptr)
         return;
     const std::uint64_t now = Host.Clock.GetTickIndex();
@@ -261,8 +267,8 @@ void ResponsesSystem::Take(AuthoredAnnouncement& announcement, AuthoredEventRece
 void ResponsesSystem::Admit(EntityId recipient, const Place& place, AuthoredAnnouncement& announcement,
                             AuthoredEventReceipt& receipt)
 {
-    const Responses* responses = ResponsesOf(recipient);
-    if (responses == nullptr || Dormant.Contains(Entities.GetEntityPartition(recipient)))
+    const Responses* responses = AwakeResponsesOf(recipient);
+    if (responses == nullptr)
         return;
     ++Counts.Offered;
     ResponseDefinitions& definitions = Entities.GetResource<ResponseDefinitions>();
