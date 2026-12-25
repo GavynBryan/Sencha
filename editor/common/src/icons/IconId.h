@@ -31,6 +31,7 @@ enum class IconId : std::uint8_t
     LightBulb,
     LightSpot,
     Particles,
+    Reflection,
     Flag,
     Pawn,
     Empty,

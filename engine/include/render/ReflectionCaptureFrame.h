@@ -13,8 +13,12 @@ class ReflectionCaptureFrame
 public:
     ReflectionCaptureSchedule Schedule;
 
-    // A frame that extracts nothing more draws no faces.
-    void BeginFrame() { FaceCount = 0; }
+    // Drops the last frame's job and faces, in case this one does not come to extracting its own.
+    void BeginFrame()
+    {
+        Schedule.DropJob();
+        FaceCount = 0;
+    }
 
     // The next view, emptied; its storage is an earlier frame's.
     [[nodiscard]] RenderViewFrame& AddFace()

@@ -15,8 +15,8 @@ class LightBindings;
 class Logger;
 struct RenderFrameHealth;
 
-// Draws the faces extraction chose this frame, before the scene, and gives the picture its cube once it is
-// whole. Runs after the shadows it reads, and draws only when the main view's scratch is left alone.
+// Does the frame's job for a room's picture, before the scene: draws faces of it, or puts it in its slot. Runs
+// after the shadows it reads, and draws faces only when the main view's scratch is left alone.
 // docs/renderer/reflections.md.
 class ReflectionCaptureFeature final : public IRenderFeature
 {
@@ -43,7 +43,7 @@ private:
     void MakeImages();
     // Whether this frame can draw its faces whole and the main view after them.
     [[nodiscard]] bool CanDrawFaces() const;
-    void RecordFaces(const RenderFrame& frame);
+    void RecordFaces(const RenderFrame& frame, std::uint32_t firstFace);
     void RecordContent(const RenderFrame& frame, const RenderViewFrame& face);
     void Publish(std::uint32_t drawn, std::uint32_t putOff);
 

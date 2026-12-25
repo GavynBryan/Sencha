@@ -419,6 +419,32 @@ TEST(GoldenImage, APictureOfARoomBlursWithRoughness)
                  .ExtraArgs = "+set render.debug.view reflection_blur +set render_host.camera.pose 0,0,3.5,0,0" });
 }
 
+// A mirror shows the far wall with its sign, a block of brushed metal the same blurred, a dark floor the more the
+// flatter it is looked along, and still water the lamp above it. Paced, so that the picture has faded in by then.
+TEST(GoldenImage, SurfacesReflectTheRoomTheyAreIn)
+{
+    CheckScene({ .Name = "reflecting_metal", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose -2.6,0.2,1.2,-10,-12" });
+    CheckScene({ .Name = "reflecting_floor_and_water", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose 0.4,-0.6,3.6,0,-10" });
+}
+
+// From inside a smooth box, whose dark sides show little of the room straight on, as they do from outside.
+TEST(GoldenImage, ASurfaceReflectsAsMuchFromBehind)
+{
+    CheckScene({ .Name = "reflecting_from_behind", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose -4.3,-1.2,3.2,-20,0" });
+}
+
+// Two openings that face each other, each view down them reflecting its room, in the light carried through.
+TEST(GoldenImage, ARoomSeenThroughALinkReflects)
+{
+    CheckScene({ .Name = "reflecting_through_a_link", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.origin -0.6,-2,-7.6 "
+                              "+set render_host.camera.pose 1,2.2,10.2,0,-14 +set render_host.link corridor "
+                              "+set render_host.link.lights 4 +set render_host.link.live_light 1" });
+}
+
 // The scanlines and the bent edges cross the authored UI as they cross the scene.
 TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 {

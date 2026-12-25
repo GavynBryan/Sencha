@@ -36,7 +36,7 @@ ready to paint; copy it to change it. Its material must be blended and double si
 |---|---|
 | `base_color_factor` | The fluid's colour, and as alpha the most of what lies under it that it hides. |
 | `normal_texture`, `normal_scale` | The ripples and how steep they are. |
-| `roughness_factor` | How far the lights' glints spread. |
+| `roughness_factor` | How far the lights' glints spread, and how blurred the room is that it reflects. |
 | `shader_params[0]` | Metres a ripple pattern covers; its drift in metres per second; the metres of fluid that hide 63% of what they can; the metres of depth over which foam fades. |
 | `shader_params[1]` | Foam's strength; how far the ripples bend what is seen through them, 1 as water does and 0 not at all; metres the swell rises and sinks by at most; metres from crest to crest of its longest wave. |
 
@@ -45,6 +45,9 @@ so is the room above from below. The shader reads a copy of the opaque scene for
 such a surface in view pays for once; `render.refraction` off leaves the copy out and the view through the
 surface straight, as it always is in a linked view and in Kyusu's viewports. A blended surface under the fluid, such as
 glass, shows through it and is not bent.
+
+In a [reflection volume](../renderer/reflections.md) it reflects the room from above, the lamp over a pool under that lamp.
+Outside one it reflects one colour, that of the ambient light. The volume's box has to reach down past the surface.
 
 Lights are worked out in two places. The diffuse light of one without a shadow is worked out at the squares'
 corners and blended across them, which is what lets a pool have many lamps cheaply. The swell shades it and the

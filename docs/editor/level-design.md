@@ -306,7 +306,7 @@ way. How it works: `docs/editor/placement.md`.
 The Entity tool's fan on the tool wheel holds **Prefab**, **Empty** (a bare
 entity named Entity: a transform, an identity and a name), and every component that
 declares itself placeable (`SENCHA_PLACEABLE`, pictured by `SENCHA_PLACE_ICON`):
-the engine's **Camera**, **Point Light** and **Spot Light**, and whatever a game adds, such
+the engine's **Camera**, **Point Light**, **Spot Light** and **Reflection Volume**, and whatever a game adds, such
 as the template's **Player Start**, and the editor's own **Decal**. Those place a new entity carrying just that
 component at its defaults, named after it and selected, as one step; no prefab
 is in hand for them. A Decal is placed with the decal material in hand.
