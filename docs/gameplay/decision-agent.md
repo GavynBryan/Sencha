@@ -26,7 +26,8 @@ The engine owns:
 - **The facts any agent reads.** The `decision.*` queries (below) answer what a
   rule or a place asks about the agent and its target.
 - **Running an option.** This covers claims within the agent's group, ruling
-  out an option that cannot run (below) or whose claim is full, and cancelling the
+  out an option that cannot run (below) or whose claim is full (an agent holds a claim for as
+  long as the option it covers runs, never while it only waits to run it), and cancelling the
   old ability and activating the new one. A pass walks the World for each group's
   members once, when something first asks, so a crowd deciding on one tick
   walks it once per group, not once per agent and option. Only members in the
@@ -61,14 +62,14 @@ ability ends.
 ## The component
 
 `DecisionAgent` holds what the loop tracks: its clock, state, target, chosen option,
-running ability, destination, ruled-out options, last contact and claim. It is
+running ability, destination, ruled-out options and last contact. It is
 the authority's and rebuilt each run but for its engagement: `engaged`,
 `contact_position`, `contact_velocity`, `contact_facing` and
 `seconds_since_contact` are run-time fields a save keeps
 (`docs/gameplay/saves.md`, "Characters and actors"), so a loaded agent starts
 its clock and its first state again and chooses from what it last knew; its target is found again
 by perception. Nothing else of it is saved. A relocated agent forgets the
-place it left (`ForgetDecisionPlace`, its relocation rule): its claim is let go
+place it left (`ForgetDecisionPlace`, its relocation rule), but not how long ago it did what: its claim is let go
 and it starts again in its first state with no target, destination or contact, its running option
 left to end on its own (`docs/gameplay/relocation.md`). A game usually provisions it
 from its own component with `DerivedComponents`, so it arrives with the entity
@@ -88,6 +89,7 @@ from where its target is now, and each is unavailable on an entity with no
 | `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
 | `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
 | `position_quality`, `option_seconds`, `state_seconds` | the score of the place it holds, 0 once stale; how long its option has run; how long it has been in its state |
+| `running_tactic {tag}`, `seconds_since_tactic {tag}` | whether it runs a tactic with that one of its `tags`; since one last ended, so a need can ask for a rest between leaps or attacks |
 
 `attribute.fraction` answers how much of an attribute is left (its `max_attribute`
 says what bounds it), and `perception.seconds_tracked` how long it has kept a subject.
@@ -154,7 +156,8 @@ The agent's file lists the tactics it may choose, and says for each when it want
 - **`hold_for`** keeps it that many seconds once chosen. `switch_margin` is how much better
   another must score to replace it; a table has its own.
 - **`tags`** are what the game knows it by, given to `OptionEnded` and `OptionChosen`. A
-  game counts attacks by a tag, not by a list of names.
+  game counts attacks by a tag, not by a list of names. `decision.seconds_since_tactic` times each,
+  up to eight over all the tactics of a profile (`kMostTacticTags`).
 
 The tactics become the selection table of `selection.md` when the profile binds: an option
 for each, in the order listed, asking its needs and then its preferences. So a listed tactic is the
@@ -222,7 +225,7 @@ stops, and decides again on its clock.
 An agent given another profile, or an edit of the one it has, moves to it at its next decision, even
 from an ability that commits. It keeps its state where the new one has a state of that name, or else
 begins in the start state. It goes on with what it runs where the new one has that by the same name,
-with the same ability and claim.
+with the same ability and claim, and is stopped otherwise.
 
 A profile has at most 16 states, and at most 16 exits from each and from any state; one with more is
 refused when it loads.
@@ -295,6 +298,7 @@ one that names a tactic its state does not list, is an error when the file loads
 | a need or an exit's condition on a time (a query whose answer is in seconds, `"s"`) that holds for less than `decision_seconds` | warning | runs, but the moment can fall between two decisions |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
 | one of its `tags` that is not a registered gameplay tag | error | runs without the tag |
+| more than eight different `tags` over a profile's tactics | error, with how many | runs, but of the tags the one ended longest ago is forgotten, and reads as never |
 | an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
 | a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
 | a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |

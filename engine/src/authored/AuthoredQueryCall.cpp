@@ -3,12 +3,35 @@
 #include <authored/AuthoredArgumentMatch.h>
 #include <authored/AuthoredLiteral.h>
 #include <authored/AuthoredQueryRegistry.h>
+#include <authored/AuthoredTag.h>
 
 #include <algorithm>
 #include <cassert>
 #include <format>
 
+namespace
+{
+    // The tag a constant names for an argument that takes one, or null.
+    const std::string* TagNamedBy(const JsonValue& constant, const DataFieldSchema& field)
+    {
+        if (UnwrapDataField(field).Kind != DataFieldKind::GameplayTag || !constant.IsObject()
+            || constant.AsObject().size() != 1)
+            return nullptr;
+        const JsonValue* name = constant.Find("tag");
+        return name != nullptr && name->IsString() ? &name->AsString() : nullptr;
+    }
+
+    bool CompileConstant(const JsonValue& constant, const DataFieldSchema& field, const GameplayTagRegistry* tags,
+                         std::string_view subject, AuthoredValue& out, std::vector<std::string>& errors)
+    {
+        if (const std::string* tag = TagNamedBy(constant, field))
+            return CompileAuthoredTag(*tag, tags, subject, field.Key, out, errors);
+        return CompileAuthoredLiteral(constant, field, subject, field.Key, out, errors);
+    }
+}
+
 bool CompileAuthoredQueryCall(const AuthoredQueryRegistry& registry,
+                              const GameplayTagRegistry* tags,
                               std::string_view query,
                               const JsonValue& constants,
                               std::span<const std::string_view> entityArguments,
@@ -46,8 +69,8 @@ bool CompileAuthoredQueryCall(const AuthoredQueryRegistry& registry,
             continue;
         }
         AuthoredValue value;
-        ok = (slots[slot].Given ? CompileAuthoredLiteral(constants.AsObject()[*slots[slot].Given].second, field,
-                                                         subject, field.Key, value, errors)
+        ok = (slots[slot].Given ? CompileConstant(constants.AsObject()[*slots[slot].Given].second, field, tags, subject,
+                                                  value, errors)
                                 : CompileAuthoredDefault(field, subject, field.Key, value, errors))
             && ok;
         out.Arguments.Set(slot, std::move(value));
