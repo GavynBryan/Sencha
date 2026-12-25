@@ -131,6 +131,8 @@ They are counted when a graph is read, and counted again with everything it runs
 when it compiles. One past a limit is refused then, and never cut short while it
 runs. The constants are in `LogicGraphShape.h` and `LogicLimits.h`, and the options of a
 `choose` in `ChooseStep.cpp`.
+A response is held to 4,096 commands, and to the same values and conditions as a graph
+(`docs/gameplay/responses.md`).
 
 | A graph has at most | |
 |---|---|
