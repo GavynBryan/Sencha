@@ -293,13 +293,18 @@ void LogicGraphHolding::HoldForState(std::uint16_t part, const CompiledLogicStat
     ReadWanted(part, state);
     const std::uint16_t instance = Run.Parts[part].Instance;
     for (std::uint16_t step = state.FirstHold; step < state.EndStep; ++step)
-        if (LogicHold* held = AlreadyHeld(part, step, Scratch.Wanted[step - state.FirstHold]))
+    {
+        LogicGraphScratch::WantedHold& wanted = Scratch.Wanted[step - state.FirstHold];
+        if (LogicHold* held = AlreadyHeld(part, step, wanted))
         {
             LogicHold& hold = HoldAt(step, instance);
             std::swap(hold, *held);
+            // The same values, in the order this step is given them.
+            std::swap(hold.Given, wanted.Given);
             hold.Step = step;
             hold.Kept = true;
         }
+    }
     for (LogicHold& hold : Run.Holds)
     {
         hold.Going = hold.Is != LogicHold::Status::Free && hold.Part == part && !hold.Kept;
