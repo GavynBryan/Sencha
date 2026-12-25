@@ -17,6 +17,8 @@ struct AuthoredQueryDefinition
 
     std::string DisplayName;
     std::string Description;
+    // AuthoredPhrase.h, over its arguments: a clause when it answers yes or no, else what it answers.
+    std::string Phrase;
     std::string Category;
 
     DataFieldSchema Arguments = AuthoredRecordRoot();

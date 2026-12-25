@@ -59,6 +59,7 @@ const LogicStepKind kWaitStep{
               .Label = "Wait",
               .Summary = "Waits some seconds, or a time drawn between two." },
     .Part = LogicStepPart::Wait,
+    .Phrase = "Wait {wait}",
     .Members = {},
     .InCommands = false,
     .Read = ReadWaitStep,

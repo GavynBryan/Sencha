@@ -172,7 +172,6 @@ void AppendComparedValueRows(const JsonValue& condition, const std::string& key,
 {
     const JsonValue& value = ComparedIn(condition);
     const std::vector<ReadableValue> comparables = ComparablesOf(names);
-    row.Descriptor.Label = std::format("{} is", ReadableName(comparables, value));
     AppendSubjectRows(key + ".value", "Value", { .Reading = &value, .Offered = comparables, .Names = names }, row);
     const ReadableValue* compared = ComparedAmong(comparables, condition);
     if (compared == nullptr)

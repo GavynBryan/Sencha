@@ -99,6 +99,8 @@ struct DataReferenceConstraints
 //                             starting one offers forward, +Z, not zero.
 //   "color"   on a Vector  -- three channels, linear red, green and blue, picked
 //                             as a colour rather than typed as numbers.
+//   "map"     on a Vector  -- where a map of the elements draws this one, set by
+//                             moving it there. A sheet of rows leaves it out.
 struct DataEditorHint
 {
     std::string Widget;

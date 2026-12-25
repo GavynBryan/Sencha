@@ -17,11 +17,13 @@ ArenaScoreboard
     SENCHA_FIELD("red")
     SENCHA_QUERY("red")
     SENCHA_LABEL("Red")
+    SENCHA_PHRASE("{entity}'s red score")
     std::int32_t Red = 0;
 
     SENCHA_FIELD("blue")
     SENCHA_QUERY("blue")
     SENCHA_LABEL("Blue")
+    SENCHA_PHRASE("{entity}'s blue score")
     std::int32_t Blue = 0;
 };
 

@@ -80,4 +80,7 @@ struct LogicStepMember
         || form == LogicMemberForm::HoldStep;
 }
 
+// Where an editor draws a graph's element, [x, y]. Nothing else reads it.
+inline constexpr std::string_view kLogicDrawnAt = "drawn_at";
+
 [[nodiscard]] std::vector<std::string_view> LogicMemberNames(std::span<const LogicStepMember> members);

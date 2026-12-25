@@ -81,8 +81,8 @@ AuthoringNames AbilityAuthoringNames(const JsonValue& data, const VocabularyCata
     if (const JsonValue* declared = FindMember(data, "locals"); declared != nullptr && declared->IsArray())
         for (const JsonValue& local : declared->AsArray())
             AppendLocal(local, locals);
-    AuthoringNames names{ .Verbs = &catalog.Verbs(), .Queries = &catalog.Queries(), .Sources = {}, .Frames = false,
-                          .StartsAt = {} };
+    AuthoringNames names = catalog.Declared();
+    names.Frames = false;
     names.Sources = { { .Kind = FindReadableSourceKind("port"), .Values = PortsToRead(), .AnyNumber = true },
                       { .Kind = FindReadableSourceKind("local"), .Values = std::move(locals), .AnyNumber = true },
                       ReadableParameters(data) };

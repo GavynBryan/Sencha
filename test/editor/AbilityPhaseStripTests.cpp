@@ -41,7 +41,7 @@ public:
         Strip = std::make_unique<AbilityPhaseStrip>(*Ui);
         Strip->MoveTo(Surface);
         Strip->SetVisible(true);
-        Rows = AbilityStripOf(*JsonParse(kAbility), {}, {});
+        Rows = AbilityStripOf(*JsonParse(kAbility), {}, {}, {});
         Frame();
         Frame();
     }

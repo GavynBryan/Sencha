@@ -155,7 +155,7 @@ std::vector<Problem> AbilityWorkbench::Problems()
     DataDocument* ability = Ability();
     if (ability == nullptr || ability->Data() == nullptr)
         return {};
-    return AbilityProblems(diagnostics, *ability->Data(), Documents.RefOf(*ability));
+    return AbilityProblems(diagnostics, *ability->Data(), Names().Declared(), Documents.RefOf(*ability));
 }
 
 bool AbilityWorkbench::Edit(const std::function<bool(JsonValue& data)>& change)

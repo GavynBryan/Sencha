@@ -34,6 +34,7 @@ const LogicStepKind kGoToStep{
               .Label = "Go to a state",
               .Summary = "Ends the state and starts another." },
     .Part = LogicStepPart::Finish,
+    .Phrase = "Go to {go_to}",
     .Members = {},
     .InCommands = false,
     .Read = ReadGoToStep,

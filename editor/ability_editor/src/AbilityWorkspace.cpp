@@ -114,7 +114,8 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
         previewVocabulary = [module](World& world) { module->OnRegisterVocabulary(world); };
     Preview = std::make_unique<AbilityPreviewSession>(engine.Content().Assets(), std::move(previewVocabulary));
     PreviewControls = std::make_unique<AbilityPreviewControls>(*Preview);
-    PreviewInspector = std::make_unique<AbilityPreviewInspector>(*Preview, [this] { return Workbench->AbilityData(); });
+    PreviewInspector = std::make_unique<AbilityPreviewInspector>(*Preview, [this] { return Workbench->AbilityData(); },
+                                                                 [this] { return Workbench->Names().Declared(); });
     Palette = AbilityPaletteOf(Workbench->Names());
     Stage = AttachRenderFeature(engine, std::make_unique<AbilityStageRenderFeature>(), "ability_stage");
     if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
@@ -242,7 +243,8 @@ void AbilityWorkspace::SyncPreview()
 
 WorkspaceTimelineFacet AbilityWorkspace::Facet()
 {
-    return AbilityPreviewTimeline(*Preview, Workbench->AbilityData(), PreviewControls->Plotted());
+    return AbilityPreviewTimeline(*Preview, Workbench->AbilityData(), Workbench->Names().Declared(),
+                                  PreviewControls->Plotted());
 }
 
 void AbilityWorkspace::Scrub(double time, TimelineDrag drag)
@@ -308,7 +310,8 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const JsonValue* data = Workbench->AbilityData();
                                  ExplorerPage page = ElementOutline.Explore(
-                                     data != nullptr ? AbilityElementNodes(*data, Workbench->Selected())
+                                     data != nullptr ? AbilityElementNodes(*data, Workbench->Names().Declared(),
+                                                                           Workbench->Selected())
                                                      : std::vector<OutlineNode>{},
                                      query);
                                  page.Actions = { "ability.phase.add" };
@@ -358,7 +361,7 @@ void AbilityWorkspace::DeleteSelected()
         remove();
         return;
     }
-    Prompts.Ask({ .Title = std::format("Delete {}", AbilityElementLabel(*data, *element)),
+    Prompts.Ask({ .Title = std::format("Delete {}", AbilityElementLabel(*data, *element, Workbench->Names().Declared())),
                   .Message = std::format("{} transition{} go{} to this phase; they will end the ability instead.", into,
                                          into == 1 ? "" : "s", into == 1 ? "es" : ""),
                   .Choices = { { .Key = "delete", .Label = "Delete", .Tone = ActionTone::Destructive },
@@ -417,7 +420,8 @@ void AbilityWorkspace::ShowStrip()
     if (Strip == nullptr)
         return;
     const JsonValue* data = Workbench->AbilityData();
-    const AbilityStripRows rows = data != nullptr ? AbilityStripOf(*data, Workbench->Diagnostics(), Workbench->Selected())
+    const AbilityStripRows rows = data != nullptr ? AbilityStripOf(*data, Workbench->Names().Declared(), Workbench->Diagnostics(),
+                                                                   Workbench->Selected())
                                                   : AbilityStripRows{};
     for (const AbilityStripRequest& request :
          Strip->Update(ContentRect, rows, "Open an ability from the Abilities explorer (A), or make one with Ctrl+N."))
@@ -657,7 +661,7 @@ WorkspaceSelectionFacet AbilityWorkspace::Selection()
                  .Primary = true };
     const JsonValue* data = Workbench->AbilityData();
     if (const std::optional<AbilityElement> element = Workbench->SelectedElement(); element && data != nullptr)
-        return { .Title = AbilityElementLabel(*data, *element),
+        return { .Title = AbilityElementLabel(*data, *element, Workbench->Names().Declared()),
                  .Subtitle = std::string(PathLeaf(document->VirtualPath())),
                  .Actions = { DuplicateAction().Id, DeleteAction().Id },
                  .Sections = { { .Heading = {}, .Source = ElementFields.get() },

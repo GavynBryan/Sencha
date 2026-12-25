@@ -30,6 +30,7 @@ public:
 
     SENCHA_VERB("vfx.emit")
     SENCHA_LABEL("Emit particles")
+    SENCHA_PHRASE("Emit {effect} at {point}")
     SENCHA_CATEGORY("Particles")
     SENCHA_DESCRIPTION("Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused.")
     SENCHA_COSMETIC
@@ -49,6 +50,7 @@ public:
 
     SENCHA_LEASE("vfx.attach")
     SENCHA_LABEL("Attach particles")
+    SENCHA_PHRASE("Keep {effect} on {target}[ at its {socket}]")
     SENCHA_CATEGORY("Particles")
     SENCHA_DESCRIPTION("Plays a particle effect on the target, following it or one of its sockets, while held.")
     SENCHA_COSMETIC

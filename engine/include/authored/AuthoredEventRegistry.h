@@ -11,6 +11,9 @@
 
 // One World's authored events. Metadata only.
 
+// What an event's phrase calls the entity it happens at.
+inline constexpr std::string_view kAuthoredEventSource = "source";
+
 struct AuthoredEventDefinition
 {
     // e.g. "torch.lit"
@@ -18,6 +21,8 @@ struct AuthoredEventDefinition
 
     std::string DisplayName;
     std::string Description;
+    // AuthoredPhrase.h, over its payload and kAuthoredEventSource: what happens, as a clause.
+    std::string Phrase;
     std::string Category;
 
     // Authoring metadata; publishing does not enforce it. Empty for any source.

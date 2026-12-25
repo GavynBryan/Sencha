@@ -31,6 +31,7 @@ const LogicStepKind kAnnounceStep{
               .Label = "Announce an event",
               .Summary = "Tells everyone listening that an event happened, at this entity or another." },
     .Part = LogicStepPart::Act,
+    .Phrase = "Announce that {announce}",
     .Members = kMembers,
     .InCommands = true,
     .Read = ReadAnnounceStep,

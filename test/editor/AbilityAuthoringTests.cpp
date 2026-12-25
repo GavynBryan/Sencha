@@ -68,9 +68,13 @@ TEST(AbilityElements, EveryKeyedElementIsFoundWithWhereItSits)
     ASSERT_TRUE(mark);
     EXPECT_EQ(mark->Kind, AbilityElementKind::Op);
     EXPECT_EQ(mark->List, "enter");
-    EXPECT_EQ(AbilityElementLabel(data, *mark), "effect.apply");
-    EXPECT_EQ(AbilityElementLabel(data, *FindAbilityElement(data, "o_capture")), "set Charge");
-    EXPECT_EQ(AbilityElementLabel(data, *FindAbilityElement(data, "t_early")), "on release \xE2\x86\x92 Recover");
+    const VocabularyCatalog names;
+    const auto label = [&](std::string_view key) {
+        return AbilityElementLabel(data, *FindAbilityElement(data, key), names.Declared());
+    };
+    EXPECT_EQ(label("o_mark"), "Apply \xE2\x80\xA6 to \xE2\x80\xA6") << "nothing is given yet";
+    EXPECT_EQ(label("o_capture"), "Charge = phase.progress");
+    EXPECT_EQ(label("t_early"), "on release \xE2\x86\x92 Recover");
 }
 
 TEST(AbilityElements, AProblemsPathNamesTheInnermostElement)
@@ -196,7 +200,7 @@ TEST(AbilityChecks, AProblemNamesItsElementAndKeepsItsPath)
                                                                         names.Names());
     const auto unknown = std::ranges::find(diagnostics, std::string("verb_unknown"), &AbilityDiagnostic::Code);
     ASSERT_NE(unknown, diagnostics.end());
-    const std::vector<Problem> problems = AbilityProblems({ *unknown }, data, DocumentRef{});
+    const std::vector<Problem> problems = AbilityProblems({ *unknown }, data, names.Declared(), DocumentRef{});
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_TRUE(problems.front().Message.starts_with("Fire \xE2\x80\xBA effect.aply: ")) << problems.front().Message;
     EXPECT_EQ(AbilityElementAt(data, problems.front().Location)->Key, "o_mark");

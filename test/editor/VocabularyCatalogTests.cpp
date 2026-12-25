@@ -98,6 +98,19 @@ TEST(VocabularyCatalog, EveryNameTheEngineDeclaresIsThereBeforeAnyModuleIs)
     EXPECT_EQ(sees->ArgumentCount, 2u);
 }
 
+TEST(VocabularyCatalog, EveryNameTheEngineDeclaresSaysItselfInAPhrase)
+{
+    const VocabularyCatalog catalog;
+    const AuthoringNames declared = catalog.Declared();
+    const auto expectPhrases = [](const auto& registry) {
+        for (const auto id : registry.Live())
+            EXPECT_FALSE(registry.Get(id)->Phrase.empty()) << registry.Get(id)->Name << " needs a SENCHA_PHRASE";
+    };
+    expectPhrases(*declared.Verbs);
+    expectPhrases(*declared.Queries);
+    expectPhrases(*declared.Events);
+}
+
 TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRuntime)
 {
     VocabularyCatalog catalog;

@@ -17,6 +17,7 @@ class World;
 
 struct SENCHA_EVENT("counter.changed")
        SENCHA_LABEL("Counter changed")
+       SENCHA_PHRASE("a counter changes at {source}[: {name}][ to {value}]")
        SENCHA_CATEGORY("Counters")
        SENCHA_DESCRIPTION("A named number took a new value, zero when unset.")
 CounterChanged
@@ -68,6 +69,7 @@ public:
 
     SENCHA_VERB("counter.set")
     SENCHA_LABEL("Set counter")
+    SENCHA_PHRASE("Set {name} to {value}[ on {holder}]")
     SENCHA_CATEGORY("Counters")
     SENCHA_DESCRIPTION("Sets a named number, kept by saves. Zero unsets it. Values past a 32-bit integer are held at "
                        "its bound.")
@@ -80,6 +82,7 @@ public:
 
     SENCHA_VERB("counter.add")
     SENCHA_LABEL("Add to counter")
+    SENCHA_PHRASE("Add {amount} to {name}[ on {holder}]")
     SENCHA_CATEGORY("Counters")
     SENCHA_DESCRIPTION("Adds to a named number, kept by saves. Reaching zero unsets it. Values past a 32-bit integer "
                        "are held at its bound.")
@@ -93,6 +96,7 @@ public:
 
     SENCHA_QUERY("counter.value")
     SENCHA_LABEL("Counter value")
+    SENCHA_PHRASE("{name}[ on {holder}]")
     SENCHA_CATEGORY("Counters")
     SENCHA_DESCRIPTION("A named number; zero when it was never set.")
     std::optional<std::int64_t> Value(

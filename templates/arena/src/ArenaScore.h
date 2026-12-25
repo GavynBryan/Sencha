@@ -43,6 +43,7 @@ struct EnumSchema<ArenaSide>
 struct SENCHA_EVENT("arena.score_changed")
        SENCHA_EVENT_SOURCE(ArenaScoreboard)
        SENCHA_LABEL("Score changed")
+       SENCHA_PHRASE("{source}'s score changes[ for {side}][ by {amount}]")
        SENCHA_CATEGORY("Arena")
 ArenaScoreChangedEvent
 {
@@ -60,6 +61,7 @@ ArenaScoreChangedEvent
 struct SENCHA_EVENT("arena.award_requested")
        SENCHA_EVENT_INSTIGATOR("instigator")
        SENCHA_LABEL("Award requested")
+       SENCHA_PHRASE("an award is requested of {source}")
        SENCHA_CATEGORY("Arena")
 ArenaAwardRequestedEvent
 {
@@ -76,6 +78,7 @@ public:
     // `source`, when given, must still be alive and simulated at the drain.
     SENCHA_VERB("arena.award_score")
     SENCHA_LABEL("Award score")
+    SENCHA_PHRASE("Award {amount} to {side}")
     SENCHA_DESCRIPTION("Adds points to one side's score at the next fixed tick.")
     SENCHA_CATEGORY("Arena")
     VerbAdmission AwardScore(const VerbInvocation& invocation,

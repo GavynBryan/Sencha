@@ -56,6 +56,7 @@ public:
 
     SENCHA_LEASE("line.extend")
     SENCHA_LABEL("Extend line")
+    SENCHA_PHRASE("Keep a line out from {instigator}")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Throws a line with a projectile and keeps it out while held. Letting go draws it home.")
     SENCHA_COMPLETES
@@ -82,24 +83,28 @@ public:
 
     SENCHA_VERB("line.cut")
     SENCHA_LABEL("Cut lines")
+    SENCHA_PHRASE("Cut {instigator}'s lines")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Ends every line the instigator has out, where it is, striking nothing more.")
     VerbAdmission Cut(const VerbInvocation& invocation, SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator);
 
     SENCHA_VERB("line.retract")
     SENCHA_LABEL("Retract lines")
+    SENCHA_PHRASE("Draw home {instigator}'s lines")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Draws home every line the instigator has left anchored.")
     VerbAdmission Retract(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator);
 
     SENCHA_QUERY("line.anchored")
     SENCHA_LABEL("Line anchored")
+    SENCHA_PHRASE("{instigator} holds a line anchored")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Whether the instigator is holding a line anchored.")
     bool Anchored(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator) const;
 
     SENCHA_QUERY("line.anchored_within")
     SENCHA_LABEL("Line anchored within")
+    SENCHA_PHRASE("{instigator} holds a line anchored within {distance} of {point}")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Whether the instigator is holding a line anchored within a distance of a point.")
     bool AnchoredWithin(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator,
@@ -112,6 +117,7 @@ public:
     [[nodiscard]]
     SENCHA_QUERY("line.anchor")
     SENCHA_LABEL("Line anchor")
+    SENCHA_PHRASE("where {instigator}'s line is anchored")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Where the line the instigator is holding is anchored; unavailable when none is.")
     std::optional<Vec3d> AnchorOf(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator")

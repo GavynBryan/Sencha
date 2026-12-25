@@ -9,7 +9,7 @@
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredDataRead.h>
 
-static_assert(kComponentCodegenFormatVersion == 5,
+static_assert(kComponentCodegenFormatVersion == 6,
               "generated component metadata predates the headers reading it: "
               "rebuild with a matching sencha-component-codegen");
 
@@ -232,6 +232,7 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
         definition.Name = "test.torch.ignite";
         definition.DisplayName = "Ignite";
         definition.Description = "Lights the torch.";
+        definition.Phrase = "Light {torch}[ for {instigator}]";
         definition.Category = "Test";
         {
             DataFieldSchema field;

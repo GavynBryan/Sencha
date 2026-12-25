@@ -237,6 +237,8 @@ public:
     {
         for (const DataFieldSchema& member : record.Children)
         {
+            if (member.Editor.Widget == kSetOnMap)
+                continue;
             const std::string memberPath = path + "." + member.Key;
             const JsonValue* held = value.IsObject() ? value.Find(member.Key) : nullptr;
             if (held == nullptr && IsRemoved(memberPath))
@@ -281,7 +283,8 @@ public:
             Members(node.Children, value, field, path);
             std::vector<std::string> absent;
             for (const DataFieldSchema& member : field.Children)
-                if (!member.Required && (!value.IsObject() || value.Find(member.Key) == nullptr))
+                if (!member.Required && member.Editor.Widget != kSetOnMap
+                    && (!value.IsObject() || value.Find(member.Key) == nullptr))
                     absent.push_back(DataFieldDisplayName(member));
             if (!absent.empty())
                 node.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add", .Choices = std::move(absent) });

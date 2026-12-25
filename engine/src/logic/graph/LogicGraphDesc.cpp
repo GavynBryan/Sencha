@@ -27,11 +27,19 @@ constexpr std::array<LogicStepMember, 8> kExitMembers = { {
     kHeardWhen,
     kHeardAs,
 } };
-constexpr std::array<std::string_view, 1> kKeyed = { "key" };
+constexpr std::array kKeyed = { std::string_view("key"), kLogicDrawnAt };
 
 DataFieldSchema KeyField(std::string summary)
 {
     return MakeDataField(DataFieldKind::StableKey, "key", "Key", std::move(summary));
+}
+
+DataFieldSchema DrawnAtField()
+{
+    DataFieldSchema place =
+        DataField::Vector(std::string(kLogicDrawnAt), "Drawn at", "Where the map draws it.", 2, false);
+    place.Editor.Widget = "map";
+    return place;
 }
 
 // An element whose other members its reader checks.
@@ -42,16 +50,22 @@ DataFieldSchema OpenRecord(std::string label, std::vector<DataFieldSchema> membe
     return record;
 }
 
+// A box or an arrow of a state's map.
+DataFieldSchema DrawnRecord(std::string label, std::string keySummary)
+{
+    return OpenRecord(std::move(label), { KeyField(std::move(keySummary)), DrawnAtField() });
+}
+
 DataFieldSchema StateField()
 {
     return DataField::Record(
         {}, "State", {},
         { KeyField("The name exits, steps, logs and saves know it by."),
           MakeOptionalDataField(DataFieldKind::String, "label", "Label", "What the editor calls it."),
-          DataField::Cards("holds", "Holds", OpenRecord("Hold", { KeyField("The name a step waits for it by.") })),
-          DataField::Cards("exits", "Exits", OpenRecord("Exit", { KeyField("The name logs know it by.") })),
-          DataField::Cards("steps", "Steps",
-                           OpenRecord("Step", { KeyField("The name wires and saves know it by.") })) });
+          DrawnAtField(),
+          DataField::Cards("holds", "Holds", DrawnRecord("Hold", "The name a step waits for it by.")),
+          DataField::Cards("exits", "Exits", DrawnRecord("Exit", "The name logs know it by.")),
+          DataField::Cards("steps", "Steps", DrawnRecord("Step", "The name wires and saves know it by.")) });
 }
 
 DataSchema LogicGraphSchema()
@@ -202,6 +216,11 @@ DataAssetCompileResult CompileLogicGraphAsset(const JsonValue& data)
 std::span<const LogicStepMember> LogicStateExitMembers()
 {
     return kExitMembers;
+}
+
+std::string_view LogicStateExitPhrase(const JsonValue& exit)
+{
+    return exit.Find("on_event") != nullptr ? kHeardPhrase : "Once {when}";
 }
 
 DataFieldSchema LogicSlotField(const LogicSlot& slot)

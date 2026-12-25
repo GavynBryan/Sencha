@@ -1,7 +1,6 @@
 add_library(ability_authoring STATIC
     src/authoring/AbilityArguments.cpp
     src/authoring/AbilityChecks.cpp
-    src/authoring/AbilityConditionText.cpp
     src/authoring/AbilityDocumentEdits.cpp
     src/authoring/AbilityElements.cpp
     src/authoring/AbilityExplorers.cpp
@@ -16,6 +15,7 @@ add_library(ability_authoring STATIC
     src/authoring/AbilityRecipes.cpp
     src/authoring/AbilityStageStrokes.cpp
     src/authoring/AbilityStrip.cpp
+    src/authoring/AbilityWords.cpp
     src/authoring/AbilityWorkbench.cpp)
 target_link_libraries(ability_authoring PUBLIC editor_common)
 target_include_directories(ability_authoring PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")

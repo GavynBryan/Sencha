@@ -27,6 +27,7 @@ const LogicStepKind kOnSignalStep{
               .Label = "When signalled",
               .Summary = "Begins a flow when another graph, or a response, signals this one." },
     .Part = LogicStepPart::Start,
+    .Phrase = "When signalled {on_signal}",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadOnSignalStep,

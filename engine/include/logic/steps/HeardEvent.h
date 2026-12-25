@@ -26,6 +26,9 @@ inline constexpr LogicStepMember kHeardWhen{ .Name = "when", .Form = LogicMember
 inline constexpr LogicStepMember kHeardAs{ .Name = "as", .Form = LogicMemberForm::ResultName, .Label = "Call it",
                                            .Summary = "What conditions and later steps call what it carries." };
 
+// Over the members above, of what is written with its event as "on_event".
+inline constexpr std::string_view kHeardPhrase = "When {on_event}[, if {when}]";
+
 struct HeardEventDesc
 {
     std::string Event;

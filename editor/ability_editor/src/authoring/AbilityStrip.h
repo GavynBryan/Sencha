@@ -27,8 +27,8 @@ struct AbilityStripRows
 };
 
 // A card is Expanded while what is selected is inside it.
-[[nodiscard]] AbilityStripRows AbilityStripOf(const JsonValue& data, std::span<const AbilityDiagnostic> diagnostics,
-                                              std::string_view selected);
+[[nodiscard]] AbilityStripRows AbilityStripOf(const JsonValue& data, const AuthoringNames& names,
+                                              std::span<const AbilityDiagnostic> diagnostics, std::string_view selected);
 
 [[nodiscard]] std::string AbilityStripSlotKey(std::string_view phase, std::string_view list);
 

@@ -41,6 +41,7 @@ const LogicStepKind kAllOfStep{
               .Label = "All of",
               .Summary = "Starts several branches, and goes on once every one has ended.", .Each = kBranch },
     .Part = LogicStepPart::Join,
+    .Phrase = "Do all of these",
     .Members = {},
     .InCommands = false,
     .Read = ReadAllOfStep,

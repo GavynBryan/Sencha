@@ -18,4 +18,5 @@
 // locals and costs, then each phase with its ops and transitions under it. A
 // group's key starts with kAbilityGroupKey and is opened rather than chosen.
 inline constexpr std::string_view kAbilityGroupKey = "group:";
-[[nodiscard]] std::vector<OutlineNode> AbilityElementNodes(const JsonValue& data, std::string_view selected);
+[[nodiscard]] std::vector<OutlineNode> AbilityElementNodes(const JsonValue& data, const AuthoringNames& names,
+                                                            std::string_view selected);

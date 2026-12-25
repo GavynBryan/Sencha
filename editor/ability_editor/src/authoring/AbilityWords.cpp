@@ -1,0 +1,123 @@
+#include "authoring/AbilityWords.h"
+
+#include "data/JsonObjectEdit.h"
+#include "vocabulary/AuthoredWords.h"
+
+#include <format>
+
+namespace
+{
+std::string WordsForLocal(const AuthoredWording& wording, const JsonValue& local)
+{
+    return WordsForNamed(wording, "locals", local.IsString() ? local.AsString() : std::string());
+}
+
+std::string WordsForCarried(const AuthoredWording& wording, const JsonValue&, const JsonValue& tags)
+{
+    return WordsForTagsHad(tags);
+}
+
+std::string WordsForAttribute(const AuthoredWording& wording, const JsonValue&, const JsonValue& attribute)
+{
+    return std::format("{} {}", ReadMemberString(attribute, "name"), WordsForComparisons(wording, attribute));
+}
+
+std::string WordsForLocalCompared(const AuthoredWording& wording, const JsonValue&, const JsonValue& local)
+{
+    return std::format("{} {}", WordsForNamed(wording, "locals", ReadMemberString(local, "of")),
+                       WordsForComparisons(wording, local));
+}
+
+std::string WordsForStruck(const AuthoredWording& wording, const JsonValue&, const JsonValue& hit)
+{
+    return WordsForLocal(wording, hit) + " struck";
+}
+
+std::string WordsForLost(const AuthoredWording& wording, const JsonValue&, const JsonValue& hit)
+{
+    return WordsForLocal(wording, hit) + " lost";
+}
+
+std::string WordsForEntityOf(const AuthoredWording& wording, const JsonValue&, const JsonValue& entity)
+{
+    const JsonValue* of = FindMember(entity, "of");
+    return WordsForEntityHaving(wording, of != nullptr ? *of : JsonValue(), entity);
+}
+
+std::string WordsForPhaseTicks(const AuthoredWording& wording, const JsonValue&, const JsonValue& ticks)
+{
+    return "phase ticks " + WordsForComparisons(wording, ticks);
+}
+
+std::string WordsForPulse(const AuthoredWording& wording, const JsonValue&, const JsonValue& pulse)
+{
+    return "pulse " + WordsForComparisons(wording, pulse);
+}
+
+std::string WordsForInput(const AuthoredWording&, const JsonValue&, const JsonValue& input)
+{
+    return input.IsString() && input.AsString() == "held" ? "input held" : "input not held";
+}
+
+std::string WordsForAsked(const AuthoredWording& wording, const JsonValue&, const JsonValue& query)
+{
+    const std::string asked = WordsForQuery(wording, ReadMemberString(query, "name"), FindMember(query, "arguments"));
+    const std::string compared = WordsForComparisons(wording, query);
+    return compared.empty() ? asked : std::format("{} {}", asked, compared);
+}
+
+std::string WordsForComparing(const AuthoredWording& wording, const JsonValue&, const JsonValue& compared)
+{
+    const JsonValue* of = FindMember(compared, "of");
+    return std::format("{} {}", WordsForValue(wording, of != nullptr ? *of : JsonValue()),
+                       WordsForComparisons(wording, compared));
+}
+
+// Those only an ability has, or writes in its own way.
+constexpr AuthoredConditionWords kAbilityConditions[] = {
+    { "tags", WordsForCarried },
+    { "attribute", WordsForAttribute },
+    { "local", WordsForLocalCompared },
+    { "hit", WordsForStruck },
+    { "target_lost", WordsForLost },
+    { "entity", WordsForEntityOf },
+    { "phase_ticks", WordsForPhaseTicks },
+    { "pulse", WordsForPulse },
+    { "input", WordsForInput },
+    { "query", WordsForAsked },
+    { "compare", WordsForComparing },
+};
+
+AuthoredWording WordingOf(const JsonValue& data, const AuthoringNames& names)
+{
+    return { .Names = names, .Definition = &data, .Conditions = kAbilityConditions };
+}
+} // namespace
+
+std::string AbilityConditionWords(const JsonValue& data, const JsonValue& condition, const AuthoringNames& names)
+{
+    return WordsForCondition(WordingOf(data, names), condition);
+}
+
+std::string AbilityOpWords(const JsonValue& data, const JsonValue& op, const AuthoringNames& names)
+{
+    const AuthoredWording wording = WordingOf(data, names);
+    const JsonValue* arguments = FindMember(op, "arguments");
+    if (const std::string lease = ReadMemberString(op, "lease"); !lease.empty())
+        return WordsForVerb(wording, lease, arguments);
+    const std::string kind = ReadMemberString(op, "op");
+    if (kind == "invoke")
+        return WordsForVerb(wording, ReadMemberString(op, "verb"), arguments);
+    if (kind == "query")
+        return std::format("{} = {}", WordsForNamed(wording, "locals", ReadMemberString(op, "into")),
+                           WordsForQuery(wording, ReadMemberString(op, "query"), arguments));
+    if (kind == "set")
+    {
+        const JsonValue* from = FindMember(op, "from");
+        return std::format("{} = {}", WordsForNamed(wording, "locals", ReadMemberString(op, "local")),
+                           WordsForValue(wording, from != nullptr ? *from : JsonValue()));
+    }
+    if (kind == "cue")
+        return std::format("Cue {}", ReadMemberString(op, "cue"));
+    return kind;
+}

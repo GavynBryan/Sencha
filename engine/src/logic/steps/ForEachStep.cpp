@@ -59,6 +59,7 @@ const LogicStepKind kForEachStep{
               .Label = "For each",
               .Summary = "Starts the same steps for every entity in a list, at once or in turn, and goes on once all have ended." },
     .Part = LogicStepPart::Join,
+    .Phrase = "For each[ {as}] of {for_each}[, one at a time{in_turn}]",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadForEachStep,

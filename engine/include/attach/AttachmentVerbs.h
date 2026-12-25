@@ -28,6 +28,7 @@ public:
 
     SENCHA_LEASE("presentation.attach")
     SENCHA_LABEL("Hold prop")
+    SENCHA_PHRASE("Hold {mesh} at {target}'s {socket}")
     SENCHA_CATEGORY("Presentation")
     SENCHA_DESCRIPTION("Shows a mesh at a socket of the target while held.")
     SENCHA_COSMETIC
@@ -77,6 +78,7 @@ public:
 
     SENCHA_LEASE("presentation.light")
     SENCHA_LABEL("Hold light")
+    SENCHA_PHRASE("Hold a light on {target}[ at its {socket}]")
     SENCHA_CATEGORY("Presentation")
     SENCHA_DESCRIPTION("Shows a point light on the target while held, then fades it out.")
     SENCHA_COSMETIC

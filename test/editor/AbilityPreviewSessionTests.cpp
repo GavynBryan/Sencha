@@ -160,13 +160,13 @@ TEST_F(AbilityPreviewTest, TheInspectorNamesWhatTheTickDidFromTheWorkingData)
 {
     ChargeAndRelease();
     Preview->RunTo(13);
-    AbilityPreviewInspector inspector(*Preview, [this] { return &Data; });
+    AbilityPreviewInspector inspector(*Preview, [this] { return &Data; }, [] { return AuthoringNames{}; });
     const std::vector<PropertyNode> nodes = inspector.Nodes();
     const auto event = std::ranges::find_if(nodes, [](const PropertyNode& node) { return node.Descriptor.Label == "Transition"; });
     ASSERT_NE(event, nodes.end());
     EXPECT_EQ(event->Value, "\xE2\x86\x92 Fire");
     const auto ran = std::ranges::find_if(nodes, [](const PropertyNode& node) {
-        return node.Descriptor.Label == "Ran" && node.Value.starts_with("physics.trace");
+        return node.Descriptor.Label == "Ran" && node.Value.find("physics.trace") != std::string::npos;
     });
     EXPECT_NE(ran, nodes.end()) << "Fire's trace ran on the same tick";
 }
@@ -187,7 +187,7 @@ TEST_F(AbilityPreviewTest, TheControlsScriptWhatThePersonDoes)
 TEST_F(AbilityPreviewTest, TheDeckShowsEachPhaseStayAndTheInputItWasGiven)
 {
     ChargeAndRelease();
-    const WorkspaceTimelineFacet facet = AbilityPreviewTimeline(*Preview, &Data, "Ammo");
+    const WorkspaceTimelineFacet facet = AbilityPreviewTimeline(*Preview, &Data, {}, "Ammo");
     ASSERT_GE(facet.Lanes.size(), 2u);
     const std::vector<TimelineSpan>& spans = facet.Lanes.front().Spans;
     const auto charge = std::ranges::find(spans, std::string("Charge"), &TimelineSpan::Label);

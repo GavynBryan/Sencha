@@ -123,6 +123,7 @@ const LogicStepKind kGraphStep{
               .Label = "Run a graph",
               .Summary = "Runs another graph whole, and goes on once it has ended." },
     .Part = LogicStepPart::RunGraph,
+    .Phrase = "Run {graph}",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadGraphStep,

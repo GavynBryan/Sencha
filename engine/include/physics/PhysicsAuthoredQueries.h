@@ -65,6 +65,7 @@ public:
 
     SENCHA_QUERY("physics.trace")
     SENCHA_LABEL("Trace")
+    SENCHA_PHRASE("what is struck from {origin} along {direction}")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop.")
     std::optional<PhysicsTraceAnswer> Trace(
@@ -81,6 +82,7 @@ public:
 
     SENCHA_QUERY("physics.overlap")
     SENCHA_LABEL("Overlap")
+    SENCHA_PHRASE("what is within {radius} of {position}")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("Every entity whose body overlaps a sphere.")
     std::vector<EntityId> Overlap(
@@ -95,6 +97,7 @@ public:
 
     SENCHA_QUERY("physics.clear_path")
     SENCHA_LABEL("Clear path")
+    SENCHA_PHRASE("the way from {from} to {to} is clear")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("Whether a line, or an upright capsule centred on it, reaches the end without meeting anything "
                        "solid. Characters and triggers do not count.")

@@ -1,7 +1,6 @@
 #include "authoring/AbilityElements.h"
 
-#include "authoring/AbilityConditionText.h"
-
+#include "authoring/AbilityWords.h"
 #include "data/DataPath.h"
 #include "data/JsonObjectEdit.h"
 
@@ -90,26 +89,6 @@ std::string NameIn(const JsonValue& data, std::string_view list, std::string_vie
     return std::string(key);
 }
 
-std::string OpLabel(const JsonValue& data, const JsonValue& op)
-{
-    if (const std::string lease = ReadMemberString(op, "lease"); !lease.empty())
-        return lease;
-    const std::string kind = ReadMemberString(op, "op");
-    if (kind == "invoke")
-        return ReadMemberString(op, "verb");
-    if (kind == "query")
-    {
-        const std::string into = ReadMemberString(op, "into");
-        const std::string query = ReadMemberString(op, "query");
-        return into.empty() ? query : std::format("{} \xE2\x86\x92 {}", query, NameIn(data, "locals", into));
-    }
-    if (kind == "set")
-        return std::format("set {}", NameIn(data, "locals", ReadMemberString(op, "local")));
-    if (kind == "cue")
-        return std::format("cue {}", ReadMemberString(op, "cue"));
-    return kind;
-}
-
 std::string TransitionLabel(const JsonValue& data, const JsonValue& transition)
 {
     const std::string to = ReadMemberString(transition, "to");
@@ -164,20 +143,26 @@ std::optional<AbilityElement> AbilityElementAt(const JsonValue& data, std::strin
     return innermost;
 }
 
-std::string AbilityElementLabel(const JsonValue& data, const AbilityElement& element)
+std::string AbilityElementLabel(const JsonValue& data, const AbilityElement& element, const AuthoringNames& names)
 {
     const JsonValue* value = FindDataValue(data, element.Path);
     if (value == nullptr)
         return element.Key;
     switch (element.Kind)
     {
-    case AbilityElementKind::Op: return OpLabel(data, *value);
+    case AbilityElementKind::Op: return AbilityOpWords(data, *value, names);
     case AbilityElementKind::Transition: return TransitionLabel(data, *value);
     case AbilityElementKind::Presentation: return ReadMemberString(*value, "cue");
-    case AbilityElementKind::Condition: return AbilityConditionText(data, *value);
+    case AbilityElementKind::Condition: return AbilityConditionWords(data, *value, names);
     case AbilityElementKind::Phase:
     case AbilityElementKind::Local:
     case AbilityElementKind::CostGroup: return NameOrKey(*value);
     }
     return element.Key;
+}
+
+std::string AbilityElementLabel(const JsonValue* data, const std::string& key, const AuthoringNames& names)
+{
+    const std::optional<AbilityElement> element = data != nullptr ? FindAbilityElement(*data, key) : std::nullopt;
+    return element ? AbilityElementLabel(*data, *element, names) : key;
 }

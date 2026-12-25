@@ -28,6 +28,7 @@ struct EnumSchema<CarryEnd>
 // Delivered to the body and to the carrier when a carry ends without `carry.drop`.
 struct SENCHA_EVENT("carry.ended")
        SENCHA_LABEL("Carry ended")
+       SENCHA_PHRASE("{source} is let go without being dropped[: {reason}]")
        SENCHA_CATEGORY("Physics")
        SENCHA_DESCRIPTION("This was carried, or was carrying, and the body was let go without being dropped.")
 CarryEnded

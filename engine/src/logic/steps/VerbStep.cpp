@@ -140,6 +140,7 @@ const LogicStepKind kVerbStep{
               .Label = "Do",
               .Summary = "Runs a verb. It may go another way for each reason the verb refuses." },
     .Part = LogicStepPart::Act,
+    .Phrase = "{verb}[, and call it {as}]",
     .Members = kMembers,
     .InCommands = true,
     .Read = ReadVerbStep,

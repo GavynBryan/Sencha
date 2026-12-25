@@ -21,6 +21,7 @@ class World;
 struct SENCHA_EVENT("interact.use")
        SENCHA_EVENT_INSTIGATOR("activator")
        SENCHA_LABEL("Used")
+       SENCHA_PHRASE("{source} is used[ by {activator}]")
        SENCHA_CATEGORY("Interaction")
        SENCHA_DESCRIPTION("Someone used this: it was the first thing their aim struck, within their reach.")
 InteractUse
@@ -55,6 +56,7 @@ public:
 
     SENCHA_VERB("interact.use")
     SENCHA_LABEL("Use")
+    SENCHA_PHRASE("Have {activator} use what is within {range}")
     SENCHA_CATEGORY("Interaction")
     SENCHA_DESCRIPTION("Uses the one thing the activator points at: the first body its aim strikes within range, when "
                        "that entity answers interact.use. Reaches through one world link. Trigger volumes are passed "

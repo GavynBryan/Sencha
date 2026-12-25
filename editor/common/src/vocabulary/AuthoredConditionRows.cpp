@@ -8,6 +8,7 @@
 #include "vocabulary/AuthoredComparisonRows.h"
 #include "vocabulary/AuthoredSubjectRows.h"
 #include "vocabulary/AuthoredValueRows.h"
+#include "vocabulary/AuthoredWords.h"
 
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
@@ -107,14 +108,13 @@ struct SubjectForm
     std::string_view Member;
     DataFieldKind Kind = DataFieldKind::Entity;
     std::string_view Label;
-    std::string_view Asks;
     bool Has = false;
     bool Tags = false;
 };
-constexpr SubjectForm kEntityForm{ .Member = "entity", .Label = "Entity", .Asks = "has", .Has = true, .Tags = true };
-constexpr SubjectForm kTagForm{ .Member = "tag", .Kind = DataFieldKind::GameplayTag, .Label = "Tag", .Asks = "is",
+constexpr SubjectForm kEntityForm{ .Member = "entity", .Label = "Entity", .Has = true, .Tags = true };
+constexpr SubjectForm kTagForm{ .Member = "tag", .Kind = DataFieldKind::GameplayTag, .Label = "Tag",
                                 .Tags = true };
-constexpr SubjectForm kGoneForm{ .Member = "gone", .Label = "Entity", .Asks = "is gone" };
+constexpr SubjectForm kGoneForm{ .Member = "gone", .Label = "Entity" };
 
 JsonValue SubjectIn(const JsonValue& condition, const SubjectForm& form)
 {
@@ -127,7 +127,6 @@ void SubjectFormRows(const ConditionView& view, PropertyNode& row)
 {
     const std::vector<ReadableValue> offered = ReadableOfKind(view.Names.Sources, Form.Kind);
     const JsonValue subject = SubjectIn(view.Condition, Form);
-    row.Descriptor.Label = std::format("{} {}", ReadableName(offered, subject), Form.Asks);
     AppendSubjectRows(std::format("{}.{}", view.Key, Form.Member), std::string(Form.Label),
                       { .Reading = &subject, .Offered = offered, .Names = view.Names }, row);
     if (Form.Has)
@@ -184,7 +183,6 @@ void QueryRows(const ConditionView& view, PropertyNode& row)
 {
     const std::string name = ReadMemberString(view.Condition, "query");
     const AuthoredQueryDefinition* query = view.Names.Query(name);
-    row.Descriptor.Label = query != nullptr && !query->DisplayName.empty() ? query->DisplayName : name;
     row.Children.push_back(OpenChoiceProperty(view.Key + ".query", "Query", ConditionQueries(view.Names), name));
     if (query != nullptr && AnswersANumber(*query))
     {
@@ -346,7 +344,10 @@ PropertyNode ConditionRow(const ConditionView& view, std::size_t index, std::siz
 {
     PropertyNode row = GroupProperty(view.Key, "Condition");
     if (const ConditionForm* form = FormOf(view.Condition))
+    {
+        row.Descriptor.Label = WordsForCondition({ .Names = view.Names }, view.Condition);
         form->Rows(view, row);
+    }
     else if (const ConditionGroup* group = GroupOf(view.Condition))
         GroupRows(view, *group, row);
     else

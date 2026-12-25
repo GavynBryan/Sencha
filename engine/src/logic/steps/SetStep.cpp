@@ -64,6 +64,7 @@ const LogicStepKind kSetStep{
               .Label = "Set a variable",
               .Summary = "Gives one of the graph's variables a new value." },
     .Part = LogicStepPart::Act,
+    .Phrase = "Set {set} to {to}",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadSetStep,

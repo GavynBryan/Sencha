@@ -1,7 +1,7 @@
 #include "authoring/AbilityOverview.h"
 
-#include "authoring/AbilityConditionText.h"
 #include "authoring/AbilityWorkbench.h"
+#include "authoring/AbilityWords.h"
 #include "data/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 #include "text/PathLeaf.h"
@@ -13,12 +13,12 @@
 
 namespace
 {
-std::string Conditions(const JsonValue& data, std::string_view list, std::string_view none)
+std::string Conditions(const JsonValue& data, std::string_view list, std::string_view none, const AuthoringNames& names)
 {
     std::string text;
     if (const JsonValue* conditions = FindMember(data, list); conditions != nullptr && conditions->IsArray())
         for (const JsonValue& condition : conditions->AsArray())
-            text += std::format("{}{}", text.empty() ? "" : "; ", AbilityConditionText(data, condition));
+            text += std::format("{}{}", text.empty() ? "" : "; ", AbilityConditionWords(data, condition, names));
     return text.empty() ? std::string(none) : text;
 }
 
@@ -93,10 +93,11 @@ std::vector<PropertyNode> AbilityOverviewProperties::Nodes() const
         return {};
     const std::string prediction =
         ReadMemberString(*data, "prediction").empty() ? "presentation" : ReadMemberString(*data, "prediction");
+    const AuthoringNames names = Workbench.Names().Declared();
     return { NoteProperty("overview.input", "Input", Binding(Workbench.Declaration())),
-             NoteProperty("overview.activation", "Starts only if", Conditions(*data, "activation", "always")),
-             NoteProperty("overview.continuation", "Continues while", Conditions(*data, "continuation", "always")),
-             NoteProperty("overview.cancel_on", "Cancelled when", Conditions(*data, "cancel_on", "never")),
+             NoteProperty("overview.activation", "Starts only if", Conditions(*data, "activation", "always", names)),
+             NoteProperty("overview.continuation", "Continues while", Conditions(*data, "continuation", "always", names)),
+             NoteProperty("overview.cancel_on", "Cancelled when", Conditions(*data, "cancel_on", "never", names)),
              NoteProperty("overview.costs", "Costs", Costs(*data)),
              NoteProperty("overview.cooldown", "Cooldown", Cooldown(*data)),
              NoteProperty("overview.prediction", "Prediction", prediction),

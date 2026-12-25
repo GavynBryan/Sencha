@@ -91,7 +91,7 @@ class GoldenTorchSystem
 {
 public:
     SENCHA_VERB("test.torch.ignite")
-    SENCHA_LABEL("Ignite")
+    SENCHA_LABEL("Ignite") SENCHA_PHRASE("Light {torch}[ for {instigator}]")
     SENCHA_DESCRIPTION("Lights the torch.")
     SENCHA_CATEGORY("Test")
     VerbAdmission Ignite(const VerbInvocation& invocation,
