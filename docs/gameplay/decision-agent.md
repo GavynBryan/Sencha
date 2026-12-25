@@ -7,7 +7,7 @@ ability. It moves, aims and attacks through those abilities, never
 by itself.
 
 It joins three pieces that already stand alone: perception memory
-(`docs/spatial/perception.md`), selection tables (`selection.md`) and candidate
+(`docs/cards/perception.md`), selection tables (`selection.md`) and candidate
 evaluation (`docs/spatial/candidates.md`).
 
 Code: `engine/include/logic/decision/`, `engine/src/logic/decision/`.
@@ -53,7 +53,9 @@ The game owns:
 - the system that calls `DecisionAgents::Run`, and when it is scheduled;
 - its own facts, declared as authored queries and named by its tactics and places;
 - what it adds through hooks: its own clocks, and what an option means to it beyond its ability;
-- death, aim and presentation.
+- death and presentation.
+
+How it turns to its target is another component, `TargetAim` (`target-aim.md`).
 
 There is no behaviour tree. What an agent is in the middle of is its state, and every
 tactic of that state is weighed again each decision; `commits` holds one until its

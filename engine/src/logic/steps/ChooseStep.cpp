@@ -114,7 +114,7 @@ std::uint32_t OptionsAllowed(const CompiledChooseStep& choose, LogicStepRun& run
 {
     std::uint32_t allowed = 0;
     for (std::size_t i = 0; i < choose.Options.size(); ++i)
-        if (run.Evaluator.AnswerAll(run.Table.Conditions, choose.Options[i].When, run.Read) == ConditionAnswer::Yes)
+        if (run.Ask(choose.Options[i].When, static_cast<std::uint16_t>(i + 1)) == ConditionAnswer::Yes)
             allowed |= 1u << i;
     return allowed;
 }

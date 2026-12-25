@@ -40,6 +40,15 @@ float LogicChoices::Draw()
     return SplitMix64Unit(state);
 }
 
+ConditionAnswer LogicStepRun::Ask(std::span<const std::uint16_t> conditions, std::uint16_t exit)
+{
+    const ConditionsSettled settled = Evaluator.SettleAll(Table.Conditions, conditions, Read);
+    if (settled.By && Settled != nullptr)
+        Settled->push_back({ .Step = At, .Exit = exit, .Condition = conditions[*settled.By],
+                             .Place = static_cast<std::uint16_t>(*settled.By), .Answer = settled.Answer });
+    return settled.Answer;
+}
+
 LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
 {
     LogicFlowOutcome outcome;
@@ -47,6 +56,7 @@ LogicFlowOutcome RunLogicFlow(std::uint16_t first, LogicStepRun& run)
     {
         const CompiledLogicStep& step = run.Table.Steps[at];
         outcome.Step = at;
+        run.At = at;
         if (step.Body != nullptr && step.Kind->Run == nullptr)
         {
             outcome.End = LogicFlowEnd::NeedsKeeping;

@@ -132,3 +132,6 @@ struct NavAbilityCrossings
 {
     std::vector<NavAbilityCrossing> Active;
 };
+
+// The crossing `agent` is making by ability; null when it makes none.
+[[nodiscard]] const NavAbilityCrossing* NavAbilityCrossingOf(const World& world, EntityId agent);

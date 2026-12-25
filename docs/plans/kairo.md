@@ -332,7 +332,7 @@ music ends and the wave goes, with no step written for any of them.
 | Steps in a graph | 256, or 1,024 once the graphs inside it are unfolded | does not load, and says so |
 | Flows a graph can have at once | 64, counted when it loads | does not load, and says so |
 | Entity slots | 16, a list holding up to 16 | does not load, and says so |
-| Steps run in a tick, all graphs | 4,096 | graphs not reached run next tick, first, with their events kept. An error at each end, counted, and it fails the bench: it means something is wrong |
+| Steps run in a tick, all graphs | 4,096 | graphs not reached run next tick, first, with their events kept. A warning when it begins and a line when it is over, counted, and it fails the bench: it means something is wrong |
 | History | 4,096 entries for the world | the oldest is overwritten |
 
 A graph runs whole or not at all in a tick, never half. So the most steps one graph can run without waiting is
@@ -460,8 +460,8 @@ moved. Abilities already do this: each machine follows the replicated state and 
 itself. That part leaves `AbilityPresentationSystem` and serves graphs too. A machine that is not the authority
 then knows the state each graph is in, so its own Use prompt counts what that state waits for, as the authority's does
 from ticket 5.
-*Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21) and
-`Presenter::Record` (17) from the baseline.
+*Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21)
+from the baseline.
 *Depends on:* a gate moved by a joint shows on clients only after Stage 4 of
 `docs/plans/physics-overhaul.md`, which replicates bodies.
 

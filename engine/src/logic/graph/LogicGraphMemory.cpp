@@ -7,7 +7,9 @@
 
 AuthoredReading LogicGraphMemory::Find(std::uint16_t input, AuthoredValue&) const
 {
-    const AuthoredValue& value = Offered != nullptr && input == OfferedInput
+    if (input == OfferedInput && Offered == nullptr)
+        return AuthoredReading::Without(AuthoredAbsence::NotKnown);
+    const AuthoredValue& value = input == OfferedInput
         ? *Offered
         : Run.Values[Run.Graph->Table.PlaceOf(input, Place.Frame, Place.Instance)];
     if (value.IsNone())
