@@ -23,7 +23,7 @@ option(SENCHA_ENABLE_UI
     ON)
 
 option(SENCHA_ENABLE_COOK
-    "Build the dev-only asset cook layer (import-on-demand, cooked cache, importers). Always OFF in shipping builds -- cooked data ships, importers do not."
+    "Build sencha_cook, the library that turns authored sources into what the engine loads, and what needs it: the editor, the tests and the examples that cook. OFF where only the engine, the host and a game are wanted. The engine is the same either way."
     ON)
 
 option(SENCHA_ENABLE_RENDER_PROFILING

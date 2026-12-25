@@ -12,6 +12,11 @@ list(REMOVE_ITEM APP_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/HostArguments.cpp)
 add_executable(app ${APP_SOURCES})
 
 target_link_libraries(app PRIVATE engine app_host_arguments)
+# Built with the cook, app is the development host and reloads edited `.sdata`.
+if(TARGET sencha::cook)
+    target_link_libraries(app PRIVATE sencha::cook)
+    target_compile_definitions(app PRIVATE SENCHA_APP_RELOADS_SOURCES)
+endif()
 sencha_warnings(app)
 sencha_utf8_code_page(app)
 

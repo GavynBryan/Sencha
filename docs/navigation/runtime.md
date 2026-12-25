@@ -2,7 +2,7 @@
 
 Status: **current architecture** (2026-10). The navigation module lives in
 `engine/include/navigation/` and `engine/src/navigation/`; the cook side is in
-`engine/src/assets/cook/Navigation*.cpp` and the Kyusu glue in
+`cook/src/assets/cook/Navigation*.cpp` and the Kyusu glue in
 `editor/level_editor/src/document/DocumentNavigationCook.cpp`. Tests are in
 `test/navigation/`, `test/level_cook/NavigationDocumentCookTests.cpp`, and
 `test/core/NavigationAllocationTests.cpp`. The plan that produced it, and the
@@ -170,7 +170,7 @@ walking its own span (a teleport) makes the search fall back to Dijkstra.
 
 ## Tooling access
 
-`navigation/tooling/NavMeshSnapshot.h` hands a tool one profile's walkable
+`navigation/NavMeshSnapshot.h` hands a tool one profile's walkable
 surface as plain data: polygon outlines with their `NavRegion` and area tag,
 portals (the stretch of edge two polygons share, clamped at tile seams as the
 search clamps it), and borders (edges where walkable surface ends). Polygons
@@ -178,9 +178,9 @@ come in tile-coordinate order, so two snapshots of one mesh are identical.
 
 It is for tools that draw or measure the mesh, such as Kyusu's level analysis
 and the planned navigation overlay. It allocates in proportion to the mesh,
-holds no state, and adds nothing to `.snav`. It is compiled only with
-`SENCHA_ENABLE_COOK`, and it sits outside the module ABI fingerprint, which
-covers only the top level of `navigation/`. Questions about travel (reachable,
+holds no state, and adds nothing to `.snav`. It is part of the navigation
+module, because reading the mesh means naming Detour's types, and those stay
+behind `engine/src/navigation/`. Questions about travel (reachable,
 cost, route) stay with the queries: a snapshot's regions lead back into them,
 and no tool searches the snapshot's graph itself.
 

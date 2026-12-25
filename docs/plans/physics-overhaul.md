@@ -24,7 +24,7 @@ Words used here: a **stage** is one of the eight above. A **channel** is a named
 of thing that collides (World, Prop, Character, Shot, Sight). A **filter** is the pair
 of channel sets a body or query carries. The **facade** is the backend-free API in
 `engine/include/physics/`. The **firewall** is the rule that Jolt appears only inside
-`engine/src/physics/` and `engine/src/assets/cook/CollisionShapeCook.cpp`.
+`engine/src/physics/`.
 
 ## 1. Decisions already made
 
@@ -809,7 +809,7 @@ Goal: an imported model collides as its shape, without hand-fitting a box.
   get them for free.
 - Moving props: one or more convex pieces as runtime convex hull shapes in a
   compound. This adds runtime convex hulls to `CollisionShapeCache`; the cook's
-  `CookConvexHullTriangles` already wraps Jolt's hull builder and is the place to
+  `ConvexHullTriangles` already wraps Jolt's hull builder and is the place to
   share from.
 - Mass, centre of mass and inertia come from the shape unless `RigidBody.Mass` is set.
 - With no authored collision, a mesh keeps today's behaviour: none until a primitive

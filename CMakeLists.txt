@@ -25,7 +25,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The engine is a shared library (game modules and tools must share ONE copy of
 # its globals/registries — see docs/plans/sencha-level-editor/02-...md §2.1).
-# Position-independent code everywhere so the static third-party deps (bc7enc,
+# Position-independent code everywhere so the static third-party deps (Jolt,
 # imgui, …) link cleanly into the shared engine, and game modules stay PIC.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -49,9 +49,9 @@ enable_testing()
 # install rules and the engine's INSTALL_INTERFACE include dir agree on layout.
 include(GNUInstallDirs)
 
-# Physics backend firewall: Jolt must stay behind engine/src/physics/ (plus the
-# dev-only collision cook). Same standalone-script form as the framework guard so
-# it runs under ctest without building the engine or Jolt.
+# Physics backend firewall: Jolt must stay behind engine/src/physics/. Same
+# standalone-script form as the framework guard so it runs under ctest without
+# building the engine or Jolt.
 add_test(NAME physics_isolation
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckPhysicsIsolation.cmake")
 
@@ -141,9 +141,14 @@ add_subdirectory(tools/component-codegen)
 add_subdirectory(tools/export-table)
 
 add_subdirectory(engine)
+if(SENCHA_ENABLE_COOK)
+    add_subdirectory(cook)
+endif()
 
 add_subdirectory(app)
-add_subdirectory(editor)
+if(SENCHA_ENABLE_COOK)
+    add_subdirectory(editor)
+endif()
 add_subdirectory(example)
 
 # The starter templates, built in-tree against the engine so they always share
@@ -169,4 +174,6 @@ if(SENCHA_GAME_PROJECT_DIR)
         "${CMAKE_BINARY_DIR}/game-project")
 endif()
 
-add_subdirectory(test)
+if(SENCHA_ENABLE_COOK)
+    add_subdirectory(test)
+endif()

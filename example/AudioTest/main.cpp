@@ -13,10 +13,8 @@
 #include <platform/SdlWindowService.h>
 #include <platform/WindowCreateInfo.h>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AudioCook.h>
 #include <assets/cook/ImportOnDemand.h>
-#endif
 
 #include <SDL3/SDL.h>
 
@@ -94,14 +92,12 @@ int main()
     AudioClipAssetLoader clipLoader(logging, &clipCache);
     RegisterAssetKind(assets, AssetType::Audio, clipLoader, &clipCache);
 
-#ifdef SENCHA_ENABLE_COOK
     {
         AudioClipImporter audioImporter;
         AssetImporterRegistry importers;
         importers.Register(audioImporter);
         (void)ImportAssetsOnDemand("assets", importers, logging);
     }
-#endif
 
     (void)MountContentRoot(ResolveContentRoot("assets"), registry, assets.Kinds(), logging);
 

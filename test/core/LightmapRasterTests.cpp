@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <math/spatial/TriangleBvh.h>
 #include <math/geometry/3d/EvenDirections.h>
 #include <assets/cook/DirectLightBake.h>
@@ -522,5 +520,3 @@ TEST(LightmapRaster, AoPlaneDarkensUnderCoverDilatesAndKeepsWhiteOutside)
     // Texels outside the chart's padded rect keep the caller's fill.
     EXPECT_EQ(ao[0], 255u);
 }
-
-#endif // SENCHA_ENABLE_COOK
