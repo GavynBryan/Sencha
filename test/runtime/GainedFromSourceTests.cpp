@@ -8,15 +8,17 @@
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <ecs/StoragePartitionSet.h>
-#include <fluid/FluidSolidSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <inventory/Inventory.h>
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
 #include <net/NetReplicationComponents.h>
+#include <net/NetSpawnPrefab.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <physics/components/FluidSolid.h>
+#include <physics/components/FluidSolidTile.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
@@ -520,7 +522,6 @@ TEST(KeptProjectile, AKeptProjectileInAGameThatKeepsNoLevelStateIsNeverMarked)
     EXPECT_FALSE(world.Entities().HasComponent<PersistentIdComponent>(shot));
 }
 
-// The zone that brings one back does not know that it travels.
 TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
 {
     SourceWorld world;
@@ -531,6 +532,7 @@ TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
     const EntityId tile = world.Spawn(kCrust, Vec3d(7.5f, 2.0f, 0.0f));
     ASSERT_TRUE(tile.IsValid());
     world.Entities().AddComponent<FluidSolidTile>(tile, solid);
+    ReplicateSpawnedPrefab(world.Entities(), tile, kCrust);
     ASSERT_TRUE(KeepWithZone(world.Entities(), tile));
     const PersistentEntityId id = world.IdOf(tile);
 
@@ -544,16 +546,6 @@ TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
     ASSERT_NE(fresh.Entities().TryGet<FluidSolidTile>(back), nullptr);
     EXPECT_EQ(fresh.Entities().TryGet<FluidSolidTile>(back)->Corners, solid.Corners);
     EXPECT_FLOAT_EQ(fresh.Entities().TryGet<FluidSolid>(back)->Lasts, 10.0f);
-
-    FluidSolidSystem system(fresh.Entities(), { .Physics = &fresh.Physics, .Prefabs = &fresh.Prefabs });
-    StoragePartitionSet partitions;
-    partitions.Add(fresh.Partition());
-    FixedLogicContext fixed{ .Config = fresh.Config,
-                             .Runtime = fresh.Frames,
-                             .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = 5000 },
-                             .Entities = fresh.Entities(),
-                             .Partitions = partitions };
-    system.FixedLogic(fixed);
     EXPECT_TRUE(fresh.Entities().HasComponent<NetReplicated>(back));
     ASSERT_NE(fresh.Entities().TryGet<NetSpawnPrefab>(back), nullptr);
     EXPECT_EQ(fresh.Entities().TryGet<NetSpawnPrefab>(back)->Scene, kCrust);
