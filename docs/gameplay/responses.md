@@ -458,7 +458,7 @@ and conditions mean what they mean for any binding.
 
 `ResponsesSystem::Availability(subject, occurrence)` asks whether a subject's
 responses would answer an event now, without announcing it: nothing is
-queued, counted or changed, and it evaluates with its own runner and ports, so
+queued or changed, and it evaluates with its own runner and ports, so
 it is safe from inside a running response. The bindings that listen to the
 subject by name are its responses too, unless their zone runs no logic; those
 that listen anywhere are not, or an alarm that hears every use would make every

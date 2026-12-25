@@ -226,7 +226,8 @@ public:
     [[nodiscard]] std::size_t Queued() const { return Count; }
     [[nodiscard]] std::size_t SubscriptionCount() const { return Subscribers.LiveCount(); }
     [[nodiscard]] std::uint64_t RefusedCount() const { return Refused; }
-    // Payloads encoded: at most one for each place an event is announced at.
+    // Payloads encoded: at most one for each place an event is announced at, and for each question about who would
+    // answer one.
     [[nodiscard]] std::uint64_t EncodedCount() const { return Encoded; }
     // Occurrences someone still keeps.
     [[nodiscard]] std::size_t OccurrencesHeld() const { return Occurrences.InUse(); }
