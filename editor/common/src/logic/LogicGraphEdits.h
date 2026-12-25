@@ -26,8 +26,10 @@ struct LogicGraphElement
 
 // Gives it `key`, and everything that names it too. False for a key that is empty or taken.
 [[nodiscard]] bool RenameLogicGraphElement(JsonValue& data, const LogicGraphElement& element, std::string_view key);
-// The same for what later steps call a step's answer.
-void RenameLogicStepAnswer(JsonValue& data, std::size_t state, std::string_view from, std::string_view to);
+// Whether another step of its state answers by that name already.
+[[nodiscard]] bool IsLogicAnswerTaken(const JsonValue& data, const LogicGraphElement& element, std::string_view name);
+// `element` gives its answer another name than `before`: what read it goes on reading it.
+void FollowLogicAnswer(JsonValue& data, const LogicGraphElement& element, std::string_view before);
 
 // Adds one to the end of `list`, a list of `state`'s where it is one: a state with somewhere to begin, a
 // number for a variable or a setting, a way out for a state. For a step or a hold, `choice` says which.

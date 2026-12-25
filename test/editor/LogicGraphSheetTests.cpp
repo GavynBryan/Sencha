@@ -25,6 +25,23 @@
 
 namespace
 {
+// A step and an exit that each read what they heard, both by the name "press".
+constexpr std::string_view kDoorData = R"({
+  "slots": [{ "key": "button" }],
+  "variables": [{ "key": "caller", "type": "entity" }],
+  "states": [
+    { "key": "waiting", "steps": [{ "key": "begin", "on_enter": true, "next": "leave" }, { "key": "leave", "go_to": "shut" }] },
+    { "key": "shut",
+      "exits": [{ "key": "left", "on_event": "sensor.exit", "at": { "slot": "button" }, "as": "press",
+                  "when": [{ "not": { "gone": { "result": "press", "member": "activator" } } }], "to": "waiting" },
+                { "key": "bored", "when": [{ "gone": { "result": "press", "member": "activator" } }], "to": "waiting" }],
+      "steps": [
+        { "key": "pressed", "on_event": "sensor.enter", "at": { "slot": "button" }, "as": "press",
+          "when": [{ "not": { "gone": { "result": "press", "member": "activator" } } }], "next": "remember" },
+        { "key": "remember", "set": "caller", "to": { "result": "press", "member": "activator" } },
+        { "key": "again", "on_event": "sensor.enter", "at": { "slot": "button" }, "as": "other" } ] } ]
+})";
+
 class LogicGraphSheetTest : public ::testing::Test
 {
 protected:
@@ -50,6 +67,15 @@ protected:
         DataDocument* document = Set->OpenOrFocus(path, error);
         EXPECT_NE(document, nullptr) << error;
         return *document;
+    }
+
+    // Shows a graph written now in place of the lift.
+    DataDocument& Show(std::string_view name, const std::string& document)
+    {
+        Project.Write(std::format("graphs/{}.sdata", name), document);
+        Project.Discover();
+        Lift = &Open(std::format("asset://graphs/{}.sdata", name));
+        return *Lift;
     }
 
     // Every row, however deep.
@@ -182,6 +208,37 @@ TEST_F(LogicGraphSheetTest, ANameGivenAgainIsGivenEverywhere)
     EXPECT_EQ(Give("$.data.slots[2].key", ""), PropertyEditResult::Refused);
 }
 
+TEST_F(LogicGraphSheetTest, AnAnswerGivenAnotherNameIsReadByItWhereItCanBeRead)
+{
+    Show("door", LogicGraphDocument(kDoorData));
+    const auto readBy = [this](std::string_view list, std::size_t index) {
+        const std::string said = Said(*State(1).Find(list)->AsArray()[index].Find("when"));
+        return said.substr(said.find(R"("result":)"), std::string_view(R"("result":"press")").size());
+    };
+    ASSERT_EQ(Give(KeyOfStep("pressed") + ".as", "shove"), PropertyEditResult::Applied);
+    EXPECT_EQ(Step("remember").Find("to")->Find("result")->AsString(), "shove");
+    EXPECT_EQ(readBy("steps", 0), R"("result":"shove")") << "a step reads what it heard itself";
+    EXPECT_EQ(readBy("exits", 1), R"("result":"shove")");
+    EXPECT_EQ(readBy("exits", 0), R"("result":"press")") << "this one heard something of its own by that name";
+
+    ASSERT_EQ(Give("$.data.states[1].exits[0].as", "leave"), PropertyEditResult::Applied);
+    EXPECT_EQ(readBy("exits", 0), R"("result":"leave")");
+    EXPECT_EQ(readBy("exits", 1), R"("result":"shove")");
+
+    EXPECT_EQ(Give(KeyOfStep("pressed") + ".as", "other"), PropertyEditResult::Refused) << "taken";
+    EXPECT_EQ(Step("remember").Find("to")->Find("result")->AsString(), "shove");
+}
+
+TEST_F(LogicGraphSheetTest, ACopyOfAStepReadsItsOwnAnswer)
+{
+    Show("door", LogicGraphDocument(kDoorData));
+    ASSERT_EQ(Properties->Act(KeyOfStep("pressed"), "duplicate", {}), PropertyEditResult::Applied);
+    const JsonValue& copy = Step("pressed_2");
+    EXPECT_EQ(copy.Find("as")->AsString(), "press_2");
+    EXPECT_NE(Said(*copy.Find("when")).find(R"("result":"press_2")"), std::string::npos) << Said(copy);
+    EXPECT_NE(Said(*Step("pressed").Find("when")).find(R"("result":"press")"), std::string::npos);
+}
+
 TEST_F(LogicGraphSheetTest, WhatLedToADeletedStepLeadsToTheOneAfterIt)
 {
     ASSERT_EQ(Properties->Act(KeyOfStep("settle"), "delete", {}), PropertyEditResult::Applied);
@@ -238,7 +295,8 @@ TEST_F(LogicGraphSheetTest, AVariablesTypeIsChosenAndTakesWhatNoLongerFitsWithIt
 TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
 {
     Project.WriteExpress();
-    DataDocument& express = Open(kExpress);
+    Lift = &Open(kExpress);
+    DataDocument& express = *Lift;
     ASSERT_NE(express.WholeData(), nullptr);
     std::string settle;
     for (const PropertyNode& row : All())
@@ -249,4 +307,25 @@ TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
     const std::string stated = Said(*express.Data());
     EXPECT_NE(stated.find("settle"), std::string::npos) << stated;
     EXPECT_EQ(stated.find("race"), std::string::npos) << "what it leaves alone it does not state: " << stated;
+}
+
+TEST_F(LogicGraphSheetTest, AnInheritedStateCanBeGivenAnotherNameOrTakenAway)
+{
+    Project.WriteExpress();
+    Lift = &Open(kExpress);
+    DataDocument& express = *Lift;
+    ASSERT_EQ(Give("$.data.states{resting}.key", "idle"), PropertyEditResult::Applied);
+    const auto names = [&](std::string_view key) {
+        return std::ranges::any_of(express.WholeData()->Find("states")->AsArray(), [&](const JsonValue& state) {
+            return state.Find("key")->AsString() == key;
+        });
+    };
+    EXPECT_TRUE(names("idle"));
+    EXPECT_FALSE(names("resting"));
+    EXPECT_EQ(express.WholeData()->Find("start")->AsString(), "idle");
+    EXPECT_TRUE(Problems().empty()) << Problems().front();
+
+    ASSERT_EQ(Properties->Act("$.data.states{moving}", "remove", {}), PropertyEditResult::Applied);
+    EXPECT_FALSE(names("moving"));
+    EXPECT_TRUE(names("idle"));
 }

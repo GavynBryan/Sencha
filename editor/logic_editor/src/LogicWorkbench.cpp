@@ -67,7 +67,8 @@ LogicWorkbench::Source LogicWorkbench::Now()
     (void)Vocabulary.Names();
     return { .Path = graph != nullptr ? graph->VirtualPath() : std::string(),
              .Revision = graph != nullptr ? graph->Revision() : 0,
-             .Names = Vocabulary.Revision() };
+             .Names = Vocabulary.Revision(),
+             .Documents = Documents.Store().Revision() };
 }
 
 const LogicWorkbench::Reading& LogicWorkbench::Read()

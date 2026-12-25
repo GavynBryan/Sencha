@@ -38,6 +38,8 @@ struct ReadGraph
     JsonValue Data;
     std::string Path;
     std::uint64_t Names = 0;
+    // The documents', since what the graphs it runs take shows here.
+    std::uint64_t Documents = 0;
     std::unique_ptr<LogicGraphOutline> Outline;
     std::vector<LogicGraphProblem> Problems;
 };
@@ -128,9 +130,9 @@ private:
     {
         const VocabularyCatalog& names = Vocabulary.Names();
         if (Last.Outline != nullptr && Last.Path == path && Last.Names == Vocabulary.Revision()
-            && JsonEquals(Last.Data, data))
+            && Last.Documents == Documents.Revision() && JsonEquals(Last.Data, data))
             return Last;
-        Last = { .Data = data, .Path = path, .Names = Vocabulary.Revision(),
+        Last = { .Data = data, .Path = path, .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
                  .Outline = std::make_unique<LogicGraphOutline>(data, names, LogicGraphsIn(Documents)),
                  .Problems = CheckLogicGraph(data, path, names.Names(), Assets) };
         return Last;

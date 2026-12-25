@@ -124,6 +124,7 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
         }
     }
     document.CancelEdit();
+    ++Changes;
     if (document.IsDirty())
         Resident.RestoreFromFile(document);
     else
@@ -309,6 +310,7 @@ void DataDocumentStore::Changed(DataDocument& document)
 
 void DataDocumentStore::Recompose(DataDocument& document)
 {
+    ++Changes;
     Validate(document);
     const bool residentChanged = Resident.Push(document);
     for (const auto& [token, observer] : ChangeObservers)
@@ -436,6 +438,7 @@ ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path&
         }
         return ExternalChange::Adopted;
     }
+    ++Changes;
     RecomposeDependentsOf(file);
     return ExternalChange::NotOpen;
 }

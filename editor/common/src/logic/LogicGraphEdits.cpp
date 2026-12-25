@@ -160,11 +160,35 @@ bool RenameLogicGraphElement(JsonValue& data, const LogicGraphElement& element, 
     return true;
 }
 
-void RenameLogicStepAnswer(JsonValue& data, std::size_t state, std::string_view from, std::string_view to)
+bool IsLogicAnswerTaken(const JsonValue& data, const LogicGraphElement& element, std::string_view name)
 {
-    JsonValue* where = FindState(data, state);
-    if (where != nullptr && !from.empty() && !to.empty())
-        ReplaceLogicReferences(*where, LogicReferenceKind::Answer, from, to);
+    const JsonValue* state = FindLogicGraphElement(data, { .List = kStates, .Index = element.State });
+    const JsonValue* step = FindLogicGraphElement(data, element);
+    if (!HoldsSteps(element.List) || name.empty() || step == nullptr || ReadMemberString(*step, kAnswer) == name)
+        return false;
+    const std::vector<std::string> answers = AnswersIn(*state);
+    return std::ranges::find(answers, name) != answers.end();
+}
+
+void FollowLogicAnswer(JsonValue& data, const LogicGraphElement& element, std::string_view before)
+{
+    JsonValue* answering = FindLogicGraphElement(data, element);
+    const std::string now = answering != nullptr ? ReadMemberString(*answering, kAnswer) : std::string();
+    if (before.empty() || now.empty())
+        return;
+    // Only the exit itself reads what it heard.
+    if (element.List == kLogicStateExits)
+    {
+        ReplaceLogicReferences(*answering, LogicReferenceKind::Answer, before, now);
+        return;
+    }
+    JsonValue& state = *FindState(data, element.State);
+    for (const std::string_view list : { kLogicFlowSteps, kLogicStateHolds, kLogicStateExits })
+        if (JsonValue* elements = FindMember(state, list); elements != nullptr && elements->IsArray())
+            for (JsonValue& each : elements->AsArray())
+                // An exit that heard something by that name reads its own.
+                if (list != kLogicStateExits || ReadMemberString(each, kAnswer) != before)
+                    ReplaceLogicReferences(each, LogicReferenceKind::Answer, before, now);
 }
 
 bool AddLogicGraphElement(JsonValue& data, std::string_view list, std::size_t state, std::string_view choice,
@@ -226,7 +250,11 @@ bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& elemen
     JsonValue copy = Keyed(KeyBeside(ReadMemberString(*original, kKey), KeysBeside(*owner, element.List)), *original);
     // Two steps of a state cannot answer to one name.
     if (const std::string answer = ReadMemberString(copy, kAnswer); HoldsSteps(element.List) && !answer.empty())
-        SetMember(copy, kAnswer, JsonValue(KeyBeside(answer, AnswersIn(*owner))));
+    {
+        const std::string own = KeyBeside(answer, AnswersIn(*owner));
+        SetMember(copy, kAnswer, JsonValue(own));
+        ReplaceLogicReferences(copy, LogicReferenceKind::Answer, answer, own);
+    }
     // Nor be drawn in one place.
     EraseMember(copy, kLogicDrawnAt);
     InsertDataArrayElement(*FindMember(*owner, element.List), element.Index + 1, std::move(copy));

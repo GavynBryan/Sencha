@@ -12,8 +12,10 @@
 #include <format>
 #include <utility>
 
-std::string EntityPickTool::Hint(const ToolContext&) const
+std::string EntityPickTool::Hint(const ToolContext& ctx) const
 {
+    if (IsStale(ctx))
+        return {};
     const std::string wanted = std::format("Click the entity for {}, or press Escape", Pick.For);
     return Refused.empty() ? wanted : std::format("{} can't go there. {}", Refused, wanted);
 }

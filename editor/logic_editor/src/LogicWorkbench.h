@@ -94,6 +94,8 @@ private:
         std::string Path;
         std::uint64_t Revision = 0;
         std::uint64_t Names = 0;
+        // The documents', since what the graphs it runs take shows here.
+        std::uint64_t Documents = 0;
 
         bool operator==(const Source&) const = default;
     };
