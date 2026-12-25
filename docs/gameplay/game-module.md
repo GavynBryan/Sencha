@@ -77,8 +77,8 @@ and the arena count as one consumer: the arena is the FPS with a session).
    Loss Function's `docs/Vocabulary.md` is. See `docs/gameplay/authored-api.md`.
 4. The engine composes `RuntimeContent` (the asset stack), mounts the content
    roots, publishes the world's asset resources, connects the spawn services and
-   the render pipeline, and constructs `LoadedLevel`. Under a cook-enabled
-   build it also watches the mounted roots for hot reload.
+   the render pipeline, and constructs `LoadedLevel`. A development
+   host that links the cook also watches the mounted roots for hot reload.
 5. `OnStart` -- the game sees a mounted, published stack through
    `Engine::Content()` and an empty level through `Engine::Level()`. This is
    where a game registers the world-storage features its world carries

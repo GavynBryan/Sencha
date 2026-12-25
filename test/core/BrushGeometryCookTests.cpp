@@ -3,8 +3,6 @@
 
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <assets/cook/BrushGeometryCook.h>
 
 #include <cmath>
@@ -153,5 +151,3 @@ TEST(BrushGeometryCook, EveryVertexHasUnitHandednessTangent)
     for (const StaticMeshVertex& v : mesh.Vertices)
         EXPECT_NEAR(std::abs(v.Tangent.W), 1.0f, 1e-4f);
 }
-
-#endif // SENCHA_ENABLE_COOK

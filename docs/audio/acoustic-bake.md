@@ -1,6 +1,6 @@
 # The acoustic bake
 
-`BakeAcousticZone` (`engine/include/assets/cook/AcousticBake.h`) turns a zone's triangles into an
+`BakeAcousticZone` (`cook/include/assets/cook/AcousticBake.h`) turns a zone's triangles into an
 `AcousticZone` (`engine/include/spatial/acoustic/`): where its air is, which parts of it hear one
 another, where they meet, and what its walls are. Values go in and values come out. It opens no file.
 

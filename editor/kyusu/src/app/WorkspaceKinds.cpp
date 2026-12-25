@@ -45,8 +45,8 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .DisplayName = "Materials",
         .Create = [&engine, &session, &prompts, &actions, &problems] {
             return std::make_unique<MaterialWorkspace>(engine, session.Project(), session.Materials(),
-                                                       session.Documents(), session.Files(), prompts, actions,
-                                                       problems, session.Pictures());
+                                                       session.Documents(), session.Files(), session.Sources(),
+                                                       prompts, actions, problems, session.Pictures());
         },
         .Opens = { { ".smat" }, { ".png" } },
         .Creates = { NewMaterialAction() },
@@ -103,7 +103,8 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .RequiresProject = false,
         .Create = [&engine, &session, &prompts, &actions, &problems, &notices] {
             return std::make_unique<UiPreviewWorkspace>(engine, session.Project(), session.Module(),
-                                                        session.Documents(), prompts, actions, problems, notices);
+                                                        session.Documents(), session.Sources(), prompts, actions,
+                                                        problems, notices);
         },
         .Opens = { { ".rml" } },
     });
