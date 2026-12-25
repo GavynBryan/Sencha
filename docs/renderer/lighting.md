@@ -233,7 +233,7 @@ Specular = ((exponent + 8) / 8) * pow(N.H, exponent) * max(SpecularIntensity, 0)
 base lowers to `exp2(4 * log2(x))`, a transcendental pair per light per
 fragment.
 
-The specular exponent is `exp2(mix(11, 1, roughness))`, so roughness 0 gives
+The specular exponent is `exp2(mix(11, 1, roughness))` (`SpecularExponent`), so roughness 0 gives
 2048 and roughness 1 gives 2. The specular tint is `mix(vec3(1), baseColor,
 metallic)`.
 

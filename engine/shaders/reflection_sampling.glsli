@@ -12,8 +12,9 @@ uint ReflectionVolumeAt(vec3 worldPos)
     return covering;
 }
 
-// What the volume's picture shows of a world point in the room.
-vec3 SampleReflectionToward(GpuReflectionVolume volume, vec3 worldPos)
+// What a surface of that roughness shows of a world point in the room, by the volume's picture.
+vec3 SampleReflectionToward(GpuReflectionVolume volume, vec3 worldPos, float roughness)
 {
-    return textureLod(ReflectionCubes, vec4(worldPos - volume.CapturePoint.xyz, volume.BoxMinSlot.w), 0.0).rgb;
+    float level = roughness * float(textureQueryLevels(ReflectionCubes) - 1);
+    return textureLod(ReflectionCubes, vec4(worldPos - volume.CapturePoint.xyz, volume.BoxMinSlot.w), level).rgb;
 }

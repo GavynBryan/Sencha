@@ -1,0 +1,5 @@
+// The sharpness of a surface's highlight: that of the lights, and of what it reflects.
+float SpecularExponent(float roughness)
+{
+    return exp2(mix(11.0, 1.0, roughness));
+}

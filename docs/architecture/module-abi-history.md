@@ -4347,6 +4347,14 @@ air. No save, wire, scene or cooked format changes.
 
 ## v247
 
+**A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
+(`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
+`GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
+public, and `GetPartView` gives a view of one level of some layers, which `LightBindings` kept for the point shadow cubes
+itself. No save, wire, scene or cooked format changes.
+
+## v248
+
 **`selection.table` is not an asset any more.** A profile chooses among states or one list of tactics: `DecisionProfile`
 loses `Table`, `Options`, `PlanFor` and `AddOption`, `DecisionOptionPlan` is gone, and `Name` is required. A file that
 names a `table` is refused when it loads. `SelectionTableData.h`, `SelectionTableBinding`, `CompileSelectionTableDesc` and
