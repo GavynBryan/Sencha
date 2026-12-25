@@ -1,6 +1,7 @@
 #pragma once
 
 #include <logic/steps/HeardEvent.h>
+#include <logic/steps/LogicStepKind.h>
 #include <logic/steps/LogicStepReader.h>
 
 #include <string_view>

@@ -1,6 +1,6 @@
 #include "StartHearing.h"
 
-#include <logic/steps/LogicStepKind.h>
+#include <logic/steps/LogicStepCompiler.h>
 
 bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts,
                    const AuthoredDescReading& reading)
