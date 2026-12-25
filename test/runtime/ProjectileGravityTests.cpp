@@ -6,9 +6,12 @@
 #include "BoltThroughLink.h"
 #include "GravityFrameChecks.h"
 
+#include <abilities/AbilityCueLog.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/GravityFrameChanges.h>
 #include <world/relocation/RelocationSerial.h>
+#include <zone/CrossingAdmission.h>
 
 #include <gtest/gtest.h>
 
@@ -298,6 +301,45 @@ TEST(ProjectileGravity, TheLinkIsRememberedAsWhatTurnedIt)
     EXPECT_EQ(change->Cause, "link");
     EXPECT_EQ(change->Source, shots.Zones.Links().Active().front().Link);
     EXPECT_EQ(change->UpBefore, Vec3d::Up());
+}
+
+// Whoever fired it stands still in the room it was fired in. What it strikes on the far side is struck by something
+// that falls the way the shot does there.
+TEST(ProjectileGravity, WhatItsImpactShowsFallsTheWayTheShotDidWhereItStruck)
+{
+    GameplayTagRegistry tags;
+    for (const LinkGravity gravity : { LinkGravity::Preserved, LinkGravity::Carried })
+        for (const Rooms& rooms : EveryRooms())
+        {
+            SCOPED_TRACE(rooms.Name + (gravity == LinkGravity::Carried ? ", carried" : ", preserved"));
+            Shots shots(rooms.RoomDoor(), rooms.HallDoor(), gravity);
+            const GameplayTagId struck = *tags.RegisterTag("cue.struck");
+            shots.Bolt([&](Projectile& projectile) {
+                projectile.Speed = 20.0f;
+                projectile.ImpactCue = struck;
+            });
+            shots.Entities().AddComponent<AbilityCueLog>(shots.Shooter, AbilityCueLog{});
+            shots.StandShooter(rooms.Room);
+            const auto shoot = [&](const Transform3f& door, const Vec3d& wallInFront) {
+                (void)shots.Box(door.TransformPoint(wallInFront), Vec3d(3.0f, 3.0f, 0.5f), door.Rotation);
+                const EntityId shot = shots.Launch(rooms.RoomDoor().TransformPoint(Vec3d(0.0f, 0.5f, -3.0f)), {},
+                                                   rooms.RoomDoor().Rotation.RotateVector(Vec3d(0.0f, 0.0f, 1.0f)));
+                for (int tick = 0; tick < 60 && shots.Flying(shot); ++tick)
+                    shots.Tick();
+                EXPECT_FALSE(shots.Flying(shot));
+                const AbilityCueLog& log = *std::as_const(shots.Entities()).TryGet<AbilityCueLog>(shots.Shooter);
+                const AbilityCueEntry& last = log.Entries[(log.NextSeq - 1) % kAbilityCueLogCapacity];
+                EXPECT_EQ(last.Cue, struck);
+                ASSERT_TRUE(last.GravityFrame.has_value());
+                EXPECT_TRUE(SameFrameBytes(*last.GravityFrame, shots.Frame(shot)));
+                const GravityFrame shooters = shots.Frame(shots.Shooter);
+                const ResolvedLink& link = *shots.Zones.Links().Find(kDoor);
+                const bool wentThrough = shots.Crossings(shot) > 0;
+                ExpectNear(UpOf(*last.GravityFrame), UpOf(wentThrough ? GravityFramePast(link, DockSide::A, shooters) : shooters));
+            };
+            shoot(rooms.HallDoor(), Vec3d(0.0f, 0.0f, -4.0f));
+            shoot(rooms.RoomDoor(), Vec3d(0.0f, 0.0f, -1.5f));
+        }
 }
 
 // Out of the hall's door a window faces it, which leads to a door behind where the shot set out.
