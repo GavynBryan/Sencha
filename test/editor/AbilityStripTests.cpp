@@ -5,7 +5,7 @@
 #include "authoring/AbilityElements.h"
 #include "authoring/AbilityPalette.h"
 #include "authoring/AbilityStrip.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <app/Game.h>

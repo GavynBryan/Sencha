@@ -1,6 +1,6 @@
 #include "PublishedAcoustics.h"
 
-#include "document/DocumentCookPaths.h"
+#include "cook/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
 #include "document/PlacedAcousticVolumes.h"
 #include "overlay/AcousticLines.h"

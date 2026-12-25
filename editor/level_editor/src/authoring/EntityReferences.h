@@ -1,12 +1,11 @@
 #pragma once
 
+#include "document/EntityReference.h"
 #include "properties/EntityReferenceProperty.h"
 
 #include <core/identity/Id.h>
 #include <ecs/EntityId.h>
-#include <zone/ZoneId.h>
 
-#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -40,31 +39,6 @@ struct EntityReferenceFilter
 [[nodiscard]] std::optional<EntityReferenceSubject> AdmittedEntityReference(WorldDocument& world,
                                                                             const EntityReferenceFilter& filter,
                                                                             PersistentEntityId target);
-
-enum class EntityReferenceState : std::uint8_t
-{
-    None,
-    Loaded,
-    NotLoaded, // expected in a zone that is not loaded
-    Unlocated, // in no loaded document while some zone is not loaded
-    Missing,   // in no document, every one of them loaded
-    Malformed,
-};
-
-struct EntityReferenceReading
-{
-    EntityReferenceState State = EntityReferenceState::None;
-    PersistentEntityId Target;
-    const EditorDocument* Document = nullptr;
-    EntityId Entity;
-    bool InWorldScene = false;
-    ZoneId Zone;
-    std::string Text;
-};
-
-// `expected` is the zone the holder records for its target, if it records one.
-[[nodiscard]] EntityReferenceReading ReadEntityReference(WorldDocument& world, std::string_view value,
-                                                         ZoneId expected = {});
 
 void ShowEntityReference(PropertyNode& node, const EntityReferenceReading& reading);
 // Every entity reference in the tree that does not yet say how it reads.

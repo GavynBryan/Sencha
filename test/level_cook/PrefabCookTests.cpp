@@ -6,14 +6,14 @@
 
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
-#include "document/CookStepCache.h"
-#include "document/CookedLeftovers.h"
-#include "document/DocumentCook.h"
-#include "document/DocumentRecook.h"
+#include "cook/CookStepCache.h"
+#include "cook/CookedLeftovers.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentRecook.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
-#include "document/PublishedCook.h"
-#include "document/WorldCook.h"
+#include "cook/PublishedCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 #include "CookedSmapReaders.h"
 
@@ -33,6 +33,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -40,6 +42,9 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -91,6 +96,18 @@ namespace
             return path;
         }
 
+        void AuthorHallOfTwoBrushesAndABulb()
+        {
+            EditorDocument hall(Logging);
+            hall.SetContentRoots({ Root });
+            hall.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+            hall.GetScene().CreateBrush(Vec3d{ 4, 0, 4 });
+            hall.GetScene().CreateBrush(Vec3d{ 100, 0, 4 });
+            ASSERT_TRUE(hall.PlaceSceneInstance("asset://prefabs/bulb.sscene", Transform3f::Identity(), {}, nullptr).IsValid());
+            fs::create_directories(Root / "levels");
+            ASSERT_TRUE(hall.SaveAs((Root / "levels/hall.sscene").generic_string()));
+        }
+
         fs::path Root;
         LoggingProvider Logging;
     };
@@ -100,7 +117,7 @@ TEST_F(PrefabCookTest, APrefabCooksUnderItsOwnDirectory)
 {
     const fs::path prefab = AuthorPrefab("prefabs/lamp.sscene", Vec3d{ 0, 2, 0 });
 
-    const DocumentCookResult result = CookDocument(prefab, Root, 16.0);
+    const DocumentCookResult result = CookDocument(prefab, Root);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_TRUE(fs::exists(Root / ".cooked/prefabs/lamp.smap"));
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/lamp.smap"));
@@ -115,8 +132,8 @@ TEST_F(PrefabCookTest, SameStemLevelAndPrefabDoNotClobber)
     const fs::path prefab = AuthorPrefab("prefabs/foo.sscene", Vec3d{ 0, 2, 0 });
     const fs::path level = AuthorPrefab("levels/foo.sscene", Vec3d{ 5, 1, 0 });
 
-    ASSERT_TRUE(CookDocument(prefab, Root, 16.0).Success);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(prefab, Root).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     EXPECT_TRUE(fs::exists(Root / ".cooked/prefabs/foo.smap"));
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/foo.smap"));
 }
@@ -136,8 +153,8 @@ TEST_F(PrefabCookTest, RecookHitsTheCacheUntilANestedSourceChanges)
     fs::create_directories(hostPath.parent_path());
     ASSERT_TRUE(host.SaveAs(hostPath.generic_string()));
 
-    ASSERT_TRUE(CookDocument(hostPath, Root, 16.0).Success);
-    const DocumentCookResult hit = CookDocument(hostPath, Root, 16.0);
+    ASSERT_TRUE(CookDocument(hostPath, Root).Success);
+    const DocumentCookResult hit = CookDocument(hostPath, Root);
     ASSERT_TRUE(hit.Success);
     EXPECT_TRUE(hit.CacheHit);
 
@@ -155,7 +172,7 @@ TEST_F(PrefabCookTest, RecookHitsTheCacheUntilANestedSourceChanges)
     bulb.replace(at, sizeof("intensity: 7") - 1, "intensity: 9");
     WriteFile("prefabs/bulb.sscene", bulb);
 
-    const DocumentCookResult recook = CookDocument(hostPath, Root, 16.0);
+    const DocumentCookResult recook = CookDocument(hostPath, Root);
     ASSERT_TRUE(recook.Success);
     EXPECT_FALSE(recook.CacheHit);
     const SmapContents cooked =
@@ -184,6 +201,31 @@ namespace
         const JsonValue* intensity = lamp ? lamp->Find("intensity") : nullptr;
         return intensity != nullptr ? std::optional<double>(intensity->AsNumber()) : std::nullopt;
     }
+
+    std::ptrdiff_t CookedMeshes(const fs::path& smap)
+    {
+        const SmapContents cooked = ReadCookedScene(smap);
+        return std::ranges::count_if(cooked.Entities, [](const SmapEntityRecord& entity) {
+            return FindCookedComponent(entity, "StaticMesh") != nullptr;
+        });
+    }
+
+    // Makes one mesh of the hall's two brushes, where the built-in profiles make two.
+    CookProfile WithLargeCells(std::string_view builtIn, std::string id)
+    {
+        CookProfile profile = *std::ranges::find(BuiltInCookProfiles(), builtIn, &CookProfile::Id);
+        profile.Id = std::move(id);
+        profile.Bake.CellSize = 1024.0;
+        return profile;
+    }
+
+    CookProfile KeepingCollision(CookProfile profile)
+    {
+        for (CookOutputPolicy& output : profile.OutputPolicies)
+            if (output.Family == CookOutputFamilies::Collision)
+                output.Disposition = CookOutputDisposition::Preserve;
+        return profile;
+    }
 }
 
 TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
@@ -192,7 +234,7 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
     const std::string base = ReadText(Root / "prefabs/bulb.sscene");
     WriteFile("prefabs/bright_bulb.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
 
-    const DocumentCookResult cooked = CookDocument(Root / "prefabs/bright_bulb.sscene", Root, 16.0);
+    const DocumentCookResult cooked = CookDocument(Root / "prefabs/bright_bulb.sscene", Root);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
     EXPECT_EQ(CookedIntensity(Root / ".cooked/prefabs/bright_bulb.smap"), 7.0);
 
@@ -209,7 +251,7 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
     brighter.replace(at, sizeof("intensity: 7") - 1, "intensity: 11");
     WriteFile("prefabs/bulb.sscene", brighter);
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    const std::vector<std::string> recooked = RecookComposedDependents(saved, { &Root, 1 }, Root, 16.0, Logging);
+    const std::vector<std::string> recooked = RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging);
     EXPECT_EQ(recooked, std::vector<std::string>{ "prefabs/bright_bulb.sscene" });
     EXPECT_EQ(CookedIntensity(Root / ".cooked/prefabs/bright_bulb.smap"), 11.0);
 }
@@ -218,12 +260,81 @@ TEST_F(PrefabCookTest, ASceneCookedBothWaysIsRecookedByItselfOnceWhenItsBaseIsSa
 {
     (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
     WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
-    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, 16.0).Success);
-    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, 16.0, nullptr, nullptr, {},
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root).Success);
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr,
                              { .OutputNamespace = "_world-generations/world/1" }).Success);
 
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    EXPECT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, 16.0, Logging), std::vector<std::string>{ "levels/hall.sscene" });
+    EXPECT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging), std::vector<std::string>{ "levels/hall.sscene" });
+}
+
+TEST_F(PrefabCookTest, ARecookKeepsToTheProfileTheSceneWasLastCookedWith)
+{
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
+    const std::string bulb = ReadText(Root / "prefabs/bulb.sscene");
+    AuthorHallOfTwoBrushesAndABulb();
+
+    std::vector<CookProfile> profiles{ BuiltInCookProfiles().front(), WithLargeCells("full", "large_cells"),
+                                       WithLargeCells("lighting_only", "large_cells_lighting") };
+    profiles.push_back(KeepingCollision(WithLargeCells("full", "large_cells_keeping_collision")));
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    int intensity = 7;
+    for (const CookProfile& profile : profiles)
+    {
+        SCOPED_TRACE(profile.Id);
+        const std::ptrdiff_t meshes = profile.Bake.CellSize == 1024.0 ? 1 : 2;
+        ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr, { .Profile = &profiles[0] }).Success);
+        ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr, { .Profile = &profile }).Success);
+        for (int save = 0; save < 2; ++save)
+        {
+            std::string changed = bulb;
+            const std::string_view was = "intensity: 7";
+            changed.replace(changed.find(was), was.size(), "intensity: " + std::to_string(++intensity));
+            WriteFile("prefabs/bulb.sscene", changed);
+            ASSERT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, profiles, "large_cells", Logging).size(), 1u);
+            EXPECT_EQ(CookedIntensity(Root / ".cooked/levels/hall.smap"), static_cast<double>(intensity));
+            EXPECT_EQ(CookedMeshes(Root / ".cooked/levels/hall.smap"), meshes);
+        }
+    }
+}
+
+TEST_F(PrefabCookTest, ARecookRemakesCollisionItsProfileKeeps)
+{
+    EditorDocument step(Logging);
+    step.SetContentRoots({ Root });
+    step.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+    step.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    fs::create_directories(Root / "prefabs");
+    ASSERT_TRUE(step.SaveAs((Root / "prefabs/step.sscene").generic_string()));
+    WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/step.sscene', entities: [] }");
+    const CookProfile keeping = KeepingCollision(WithLargeCells("full", "keeping_collision"));
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root).Success);
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr, { .Profile = &keeping }).Success);
+    const fs::path collision = Root / ".cooked/levels/hall/collision.scol";
+    const std::string before = ReadText(collision);
+    ASSERT_FALSE(before.empty());
+
+    step.GetScene().CreateBrush(Vec3d{ 20, 0, 0 });
+    ASSERT_TRUE(step.SaveAs((Root / "prefabs/step.sscene").generic_string()));
+    const std::string saved[] = { std::string("asset://prefabs/step.sscene") };
+    ASSERT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, { &keeping, 1 }, kFullCookProfileId, Logging).size(), 1u);
+    EXPECT_NE(ReadText(collision), before);
+}
+
+TEST_F(PrefabCookTest, ARecookWhoseProfileIsGoneUsesTheProjectsDefault)
+{
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
+    AuthorHallOfTwoBrushesAndABulb();
+    CookProfile deleted = BuiltInCookProfiles().front();
+    deleted.Id = "deleted";
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr, { .Profile = &deleted }).Success);
+    ASSERT_EQ(CookedMeshes(Root / ".cooked/levels/hall.smap"), 2);
+
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 3, 0 });
+    const std::vector<CookProfile> profiles{ BuiltInCookProfiles().front(), WithLargeCells("full", "large_cells") };
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    ASSERT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, profiles, "large_cells", Logging).size(), 1u);
+    EXPECT_EQ(CookedMeshes(Root / ".cooked/levels/hall.smap"), 1);
 }
 
 TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
@@ -231,10 +342,10 @@ TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
     constexpr std::string_view kBulb = "{ format_version: 3, id: '00000000000a11ce', entities: [ "
                                        "{ id: '00000000000000b1', components: { PointLight: { intensity: 7 } } } ] }";
     WriteFile("prefabs/bulb.sscene", kBulb);
-    ASSERT_TRUE(CookDocument(Root / "prefabs/bulb.sscene", Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(Root / "prefabs/bulb.sscene", Root).Success);
     fs::create_directories(Root / "prefabs/lamps");
     fs::rename(Root / "prefabs/bulb.sscene", Root / "prefabs/lamps/bulb.sscene");
-    ASSERT_TRUE(CookDocument(Root / "prefabs/lamps/bulb.sscene", Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(Root / "prefabs/lamps/bulb.sscene", Root).Success);
     EXPECT_FALSE(fs::exists(Root / ".cooked/prefabs/bulb.smap"));
 
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
@@ -253,7 +364,7 @@ TEST_F(PrefabCookTest, ASceneInASecondContentRootGoesByTheIdItStates)
     doc.SetContentRoots({ Root / "assets", shared });
     ASSERT_TRUE(doc.Load((shared / "prefabs/bulb.sscene").generic_string()));
     fs::create_directories(Root / "assets");
-    ASSERT_TRUE(CookDocument(doc, "bulb", Root / "assets", 16.0, Logging, nullptr, {}, {}).Success);
+    ASSERT_TRUE(CookDocument(doc, "bulb", Root / "assets", Logging, nullptr, {}).Success);
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / "assets/.cooked/index.json").generic_string(), index));
@@ -272,7 +383,7 @@ TEST_F(PrefabCookTest, AWorldInASecondContentRootIsStillThereWhenTheProjectOpens
     world.NewWorld("Hub");
     world.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
     ASSERT_TRUE(world.SaveWorldAs((roots[1] / "worlds/hub.sworld").string()));
-    const WorldCookResult cooked = CookWorld(world, roots[0], 16.0, Logging, nullptr);
+    const WorldCookResult cooked = CookWorld(world, roots[0], Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
     const auto cookedSources = [&] {
@@ -298,12 +409,12 @@ TEST_F(PrefabCookTest, ASceneBuiltOnOneInASecondContentRootIsRecookedWhenThatIsS
     WriteFile("assets/prefabs/lamp.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
     EditorDocument lamp(Logging);
     ASSERT_TRUE(LoadDocumentForCook(lamp, roots[0] / "prefabs/lamp.sscene", roots, nullptr));
-    ASSERT_TRUE(CookDocument(lamp, "lamp", roots[0], 16.0, Logging).Success);
+    ASSERT_TRUE(CookDocument(lamp, "lamp", roots[0], Logging).Success);
 
     WriteFile("shared/prefabs/bulb.sscene", "{ format_version: 3, entities: [ "
                                             "{ id: '00000000000000b1', components: { PointLight: { intensity: 11 } } } ] }");
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    EXPECT_EQ(RecookComposedDependents(saved, roots, roots[0], 16.0, Logging),
+    EXPECT_EQ(RecookComposedDependents(saved, roots, roots[0], BuiltInCookProfiles(), kFullCookProfileId, Logging),
               std::vector<std::string>{ "prefabs/lamp.sscene" });
     EXPECT_EQ(CookedIntensity(roots[0] / ".cooked/prefabs/lamp.smap"), 11.0);
 }
@@ -317,7 +428,7 @@ TEST_F(PrefabCookTest, APrefabInALinkedFolderIsCookedUnderTheNameContentGivesIt)
     if (linked)
         GTEST_SKIP() << "this system makes no links: " << linked.message();
     const fs::path bolt = AuthorPrefab("prefabs/bolt.sscene", Vec3d{ 0, 1, 0 });
-    ASSERT_TRUE(CookDocument(bolt, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(bolt, Root).Success);
 
     EditorDocument opened(Logging);
     ASSERT_TRUE(LoadDocumentForCook(opened, bolt, { &Root, 1 }, nullptr));
@@ -331,12 +442,12 @@ TEST_F(PrefabCookTest, ASceneCookedOnlyForAWorldIsLeftToTheWorldWhenItsBaseIsSav
 {
     (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
     WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
-    const DocumentCookResult zone = CookDocument(Root / "levels/hall.sscene", Root, 16.0, nullptr, nullptr, {},
+    const DocumentCookResult zone = CookDocument(Root / "levels/hall.sscene", Root, nullptr, nullptr,
                                                  { .OutputNamespace = "_world-generations/world/1" });
     ASSERT_TRUE(zone.Success) << zone.Error;
 
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    EXPECT_TRUE(RecookComposedDependents(saved, { &Root, 1 }, Root, 16.0, Logging).empty());
+    EXPECT_TRUE(RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging).empty());
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/hall.smap"));
 }
 
@@ -344,7 +455,7 @@ TEST_F(PrefabCookTest, AnAbstractPrefabIsNotCooked)
 {
     WriteFile("prefabs/fragments/glow.sscene",
               "{ format_version: 3, abstract: true, entities: [ { id: '00000000000000f1', components: {} } ] }");
-    const DocumentCookResult refused = CookDocument(Root / "prefabs/fragments/glow.sscene", Root, 16.0);
+    const DocumentCookResult refused = CookDocument(Root / "prefabs/fragments/glow.sscene", Root);
     EXPECT_FALSE(refused.Success);
     EXPECT_NE(refused.Error.find("abstract"), std::string::npos) << refused.Error;
     EXPECT_FALSE(fs::exists(Root / ".cooked/prefabs/fragments/glow.smap"));
@@ -385,7 +496,7 @@ TEST_F(PrefabCookTest, AGuardChainCooksFlatAndRecordsItsSources)
               "{ format_version: 3, extends: 'asset://prefabs/actors/guard.sscene', entities: [], "
               "patch: { '00000000000000a1': { PointLight: { intensity: 9 } } } }");
 
-    const DocumentCookResult cooked = CookDocument(Root / "prefabs/actors/elite_guard.sscene", Root, 16.0);
+    const DocumentCookResult cooked = CookDocument(Root / "prefabs/actors/elite_guard.sscene", Root);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
     const SmapContents scene = ReadCookedScene(Root / ".cooked/prefabs/actors/elite_guard.smap");
     EXPECT_EQ(CountRootRecords(scene), 1u) << "one root: spawnable as a prefab";
@@ -475,13 +586,13 @@ namespace
 TEST_F(PrefabCookTest, ACachedLevelRecooksWhenAComponentSchemaChanges)
 {
     const fs::path level = AuthorPrefab("levels/lamp_room.sscene", Vec3d{ 0, 2, 0 });
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).CacheHit);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
+    ASSERT_TRUE(CookDocument(level, Root).CacheHit);
 
     const ReshapedPointLightSchema reshaped;
     ASSERT_FALSE(WasCookedWithTodaysSchema(Root / ".cooked/levels/lamp_room.smap"));
 
-    const DocumentCookResult recook = CookDocument(level, Root, 16.0);
+    const DocumentCookResult recook = CookDocument(level, Root);
     ASSERT_TRUE(recook.Success) << recook.Error;
     EXPECT_FALSE(recook.CacheHit);
     EXPECT_TRUE(WasCookedWithTodaysSchema(Root / ".cooked/levels/lamp_room.smap"));
@@ -492,21 +603,21 @@ TEST_F(PrefabCookTest, ALevelAndThePrefabItUsesBothStaleCookInOneRun)
     const fs::path prefab = AuthorPrefab("prefabs/bolt.sscene", Vec3d{ 0, 1, 0 });
     WriteFile("data/launch.sdata", kLaunchBindings);
     WriteFile("levels/range.sscene", kRange);
-    ASSERT_TRUE(CookDocument(prefab, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(prefab, Root).Success);
     {
         RuntimeAssets earlier(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
         ListAndMount(Root, earlier, Logging);
-        ASSERT_TRUE(CookDocument(Root / "levels/range.sscene", Root, 16.0, &Logging, &earlier).Success);
+        ASSERT_TRUE(CookDocument(Root / "levels/range.sscene", Root, &Logging, &earlier).Success);
     }
 
     const ReshapedPointLightSchema reshaped;
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     ListAndMount(Root, assets, Logging);
 
-    const DocumentCookResult prefabCook = CookDocument(prefab, Root, 16.0, &Logging, &assets);
+    const DocumentCookResult prefabCook = CookDocument(prefab, Root, &Logging, &assets);
     ASSERT_TRUE(prefabCook.Success) << prefabCook.Error;
     EXPECT_FALSE(prefabCook.CacheHit);
-    const DocumentCookResult levelCook = CookDocument(Root / "levels/range.sscene", Root, 16.0, &Logging, &assets);
+    const DocumentCookResult levelCook = CookDocument(Root / "levels/range.sscene", Root, &Logging, &assets);
     ASSERT_TRUE(levelCook.Success) << levelCook.Error;
     EXPECT_FALSE(levelCook.CacheHit);
 
@@ -529,7 +640,7 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
                 .Artifacts = { { "asset://textures/new.png", ".cooked/textures/new.stex", AssetType::Texture, 1 } } });
     ASSERT_TRUE(index.SaveToFile((Root / ".cooked/index.json").generic_string()));
 
-    ASSERT_TRUE(CookDocument(prefab, Root, 16.0, &Logging, &assets).Success);
+    ASSERT_TRUE(CookDocument(prefab, Root, &Logging, &assets).Success);
     EXPECT_EQ(assets.Registry.FindByPath("asset://textures/new.png"), nullptr) << "a document's cook registers only what it published";
     const AssetLease held = assets.Assets.LoadLease("asset://prefabs/bolt.smap", AssetType::Scene);
     ASSERT_TRUE(held.IsValid()) << "a prefab cooked in this run is registered for it";
@@ -542,7 +653,7 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
     brighter.replace(at, sizeof("intensity: 7") - 1, "intensity: 9");
     WriteFile("prefabs/bolt.sscene", brighter);
 
-    ASSERT_TRUE(CookDocument(prefab, Root, 16.0, &Logging, &assets).Success);
+    ASSERT_TRUE(CookDocument(prefab, Root, &Logging, &assets).Success);
     EXPECT_EQ(ResidentIntensity(assets, "asset://prefabs/bolt.smap"), 9.0);
 }
 
@@ -559,7 +670,7 @@ protected:
         ASSERT_TRUE(doc.SaveAs(path.generic_string()));
         EditorDocument loaded(Logging);
         ASSERT_TRUE(LoadDocumentForCook(loaded, path, { &Root, 1 }, nullptr));
-        const DocumentCookResult cooked = CookDocument(path, Root, 16.0);
+        const DocumentCookResult cooked = CookDocument(path, Root);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
         const std::size_t roots = CountRootRecords(ReadCookedScene(cooked.CookedScenePath));
         EXPECT_EQ(CookedTopEntities(loaded).Count(), roots) << rel;

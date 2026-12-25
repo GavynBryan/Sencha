@@ -170,7 +170,7 @@ namespace
         RuntimeAssets Assets{ Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{} };
         WorldDocument World{ Logging, WorldDocument::UserState::Ignored };
         ProjectDescriptor Project;
-        CookSession Cook{ Logging, Console, Tasks, World, &Project, &Assets };
+        CookSession Cook{ Logging, Tasks, World, &Project, &Assets };
 
         std::vector<std::string> Log;
         DocumentSourceSet Sources;
@@ -285,6 +285,19 @@ TEST_F(PlayLoopTest, AnUpToDateProjectCooksNothing)
     Pump();
     ASSERT_EQ(Launched.size(), 2u) << StoppedMessage();
     EXPECT_EQ(CookedFiles(), cooked) << "every scene was already up to date, so nothing was written";
+}
+
+TEST_F(PlayLoopTest, TheCookCommandUsesTheProjectsDefaultProfile)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    Open("levels/range.sscene");
+    Project.DefaultCookProfile = "no_lighting";
+    Cook.RegisterCommands(Console, "test");
+    ConsoleExecutionContext context{ .Registry = Console };
+    ASSERT_TRUE(Console.FindCommand("cook")->Callback(context, {}).Succeeded());
+    Pump();
+    ASSERT_NE(Cook.LastRecord(), nullptr) << Cook.GetStatus().LastError;
+    EXPECT_EQ(Cook.LastRecord()->ProfileId, "no_lighting");
 }
 
 // Nothing is cooked for it, and the game looks for no file that is not listed.
@@ -773,7 +786,7 @@ TEST_F(PlayLoopWorkerTest, WorkersCookTheSameScenesInTheSameOrderAsTheSerialPath
     std::vector<std::string> serial;
     {
         AsyncTaskQueue serialTasks{ 0 };
-        CookSession serialCook{ Logging, Console, serialTasks, World, &Project, &Assets };
+        CookSession serialCook{ Logging, serialTasks, World, &Project, &Assets };
         RecordCollected(serialCook);
         PlayLoop serialLoop{ Logging, serialCook, World, &Project, Host };
         ASSERT_TRUE(serialLoop.Play(PlayTopology::Alone, "full")) << StoppedMessage();
@@ -821,7 +834,7 @@ TEST_F(PlayLoopWorkerTest, AnEditorClosedMidCookLaunchesNothing)
     Open("levels/range.sscene");
     WorkerHold hold(AssetsDir());
 
-    auto cook = std::make_unique<CookSession>(Logging, Console, Tasks, World, &Project, &Assets);
+    auto cook = std::make_unique<CookSession>(Logging, Tasks, World, &Project, &Assets);
     auto loop = std::make_unique<PlayLoop>(Logging, *cook, World, &Project, Host);
     ASSERT_TRUE(loop->Play(PlayTopology::Alone, "full"));
     WaitFor([&] { return hold.Caught(); });

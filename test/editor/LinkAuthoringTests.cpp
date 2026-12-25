@@ -10,6 +10,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/FaceTilt.h"
 #include "document/LinkAuthoring.h"
 #include "document/WorldDocument.h"
 

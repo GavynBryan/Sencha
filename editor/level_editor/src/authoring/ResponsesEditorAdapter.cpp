@@ -2,7 +2,7 @@
 
 #include "authoring/AffordanceStrokes.h"
 #include "commands/CommandStack.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"

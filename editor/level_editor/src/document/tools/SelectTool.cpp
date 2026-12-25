@@ -2,14 +2,13 @@
 
 #include <SDL3/SDL_keycode.h>
 
-
 #include "document/interactions/MarqueeInteraction.h"
 #include "document/EditorScene.h"
 #include "commands/CommandStack.h"
+#include "meshedit/ElementRefs.h"
 #include "meshedit/LoopSelection.h"
 #include "meshedit/MeshEditService.h"
 #include "meshedit/MeshElementKindTraits.h"
-#include "meshedit/MeshElements.h"
 #include "meshedit/PathSelection.h"
 #include "selection/SelectionFold.h"
 #include "selection/SelectionService.h"
@@ -54,7 +53,7 @@ std::vector<SelectableRef> AllElementsOf(const EditorScene& scene, EntityId enti
     const Transform3f* transform = scene.TryGetWorldTransform(entity);
     if (mesh == nullptr || transform == nullptr)
         return {};
-    return MeshElements::AllRefs(*mesh, *transform, scene.GetRegistry().Id, entity, mode);
+    return RefsToAllElements(*mesh, *transform, scene.GetRegistry().Id, entity, mode);
 }
 }
 

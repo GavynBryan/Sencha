@@ -1,7 +1,7 @@
 #include "authoring/AbilityRecipes.h"
 
 #include "authoring/AbilityDocumentEdits.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <array>
 #include <utility>

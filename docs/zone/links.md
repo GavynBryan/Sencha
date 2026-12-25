@@ -355,8 +355,8 @@ from a ceiling is shown upright.
 
 ## Cook
 
-`CollectWorldCookInput` (`editor/level_editor/src/document/WorldCook.cpp`) loads
-every zone. `CollectAuthoredApertures` (`document/LinkCook.h`) reads each zone's apertures
+`CollectWorldCookInput` (`level/src/cook/WorldCook.cpp`) loads
+every zone. `CollectAuthoredApertures` (`cook/LinkCook.h`) reads each zone's apertures
 with their world transforms. `ValidateAuthoredLinks`
 (`zone/WorldLinkValidation.h`) judges every link, and `JudgeAuthoredLinks` adds what only the editor works out. An error fails the cook and a
 warning is logged. `CookWorldTopology` then writes each side's frame onto that
@@ -368,7 +368,7 @@ The live validation in Kyusu (`WorldDocument::RunValidation`) runs the same
 rules against the zones that are open. A reference into a zone that is not open
 is not judged.
 
-`CookAuthoredLinks` (`editor/level_editor/src/document/LinkCook.h`) is the one
+`CookAuthoredLinks` (`level/src/cook/LinkCook.h`) is the one
 compile both cooks call: persistent ids unique across every document read, no
 link outside its host, `JudgeAuthoredLinks`, `CookWorldTopology`, each zone's
 `WorldLinkNavLinks`, and the linked halos when a link carries light (below).
@@ -389,7 +389,7 @@ unlinked-aperture warnings, sorted by aperture id, and those by the
 | `partition.link.extents_differ` | error | the two half extents differ by more than `MatchingExtents` |
 | `partition.link.exit_rise_invalid` | error | `MinimumExitRise` is negative or not a finite number, on a link whose two apertures are valid |
 | `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, the link does not carry gravity, and the minimum rise is under half the default character's height plus 5 cm, `RiseToReachRim` ("Coming up out of a floor") |
-| `partition.link.arrives_tilted` | warning | the link goes both ways, and somebody by the World's down who falls into an end that lies in a floor comes out standing on a wall, a ceiling or a slope, which only a link that carries gravity does ("Carrying gravity", "From the other end"). Judged by `JudgeAuthoredLinks` (`document/LinkCook.h`), which Kyusu, `world.reachable` and both cooks call |
+| `partition.link.arrives_tilted` | warning | the link goes both ways, and somebody by the World's down who falls into an end that lies in a floor comes out standing on a wall, a ceiling or a slope, which only a link that carries gravity does ("Carrying gravity", "From the other end"). Judged by `JudgeAuthoredLinks` (`cook/LinkCook.h`), which Kyusu, `world.reachable` and both cooks call |
 | `partition.link.zone_mismatch` | error | `ZoneA` or `ZoneB` is not the zone holding the aperture |
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
@@ -450,7 +450,7 @@ command, sheet and operation works through `LinkHostDocument`, so the same code
 serves both. What stays a world's alone is what a one-zone world has no use for:
 saving (the level saves as one `.sscene`, with no `.sworld` and no sidecar),
 the partition outline's zone tree, manifest edits, docks and zone bounds.
-"One zone" is a fact of the manifest (`HoldsOneZone`, `document/LinkCook.h`), not
+"One zone" is a fact of the manifest (`HoldsOneZone`, `cook/LinkCook.h`), not
 of the mode, and one rule reads it: a one-zone manifest, a level's or a real
 world's, gives a demand edge nothing to stream (the cook of a world of one zone
 refuses a same-zone link without ends all the same), so it reports
@@ -460,7 +460,7 @@ is no zone to choose. A world of one zone can still hold spatial links
 end's zone, which repairs a link saved before its ends were picked; such a link
 loads as written and reports `partition.link.no_apertures` until both are.
 
-`CollectLevelCookInput` (`document/LinkCook.h`), which `CookDocument`, the
+`CollectLevelCookInput` (`cook/LinkCook.h`), which `CookDocument`, the
 dependent recook and Kyusu's Cook all use for a level, compiles the level's
 links through `CookAuthoredLinks` over the one-zone manifest when the level
 holds a link. Docks are not read: a dock joins two zones. A level holding no

@@ -2,7 +2,6 @@
 
 #include "properties/SettingProperties.h"
 
-
 #include "ui/EditorUiStyle.h"
 
 #include "EditorTheme.h"
@@ -14,7 +13,7 @@
 #include "commands/CommandStack.h"
 #include "handles/GizmoMath.h"
 #include "meshedit/ManipulationSink.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "meshedit/MeshEditService.h"
 #include "overlay/EditorOverlayState.h"
 #include "overlay/SelectionLabels.h"

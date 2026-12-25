@@ -26,6 +26,7 @@
 #include "authoring/WorldDockEditorAdapter.h"
 #include "brush/BrushBounds.h"
 #include "document/EditorScene.h"
+#include "document/SelectionBounds.h"
 #include "document/commands/DeleteEntityCommand.h"
 #include "document/commands/DetachSharedBrushCommand.h"
 #include "document/commands/DeferredCreateBrushCommand.h"
@@ -39,7 +40,7 @@
 #include "document/tools/FaceCarveTool.h"
 #include "document/tools/SelectTool.h"
 #include "meshedit/ElementGeometry.h"
-#include "meshedit/MeshElements.h"
+#include "meshedit/ElementRefs.h"
 #include "meshedit/SelectionConversion.h"
 #include "overlay/PlacementMarks.h"
 #include "overlay/SelectionLabels.h"
@@ -73,7 +74,8 @@ EditorWorkspace::EditorWorkspace(LoggingProvider& logging, CommandStack& command
               [this] { return static_cast<IMeshEditTarget*>(Interaction.Sink.get()); },
               MakeDuplicateRemap())
 {
-    World.BindViewSettings(&WorldView);
+    World.OnSaveUserState = [this](JsonValue::Object& state) { WriteWorldViewSettings(WorldView, state); };
+    World.OnLoadUserState = [this](const JsonValue& state) { ReadWorldViewSettings(state, WorldView); };
     StagedElementEdits = {
         RegisterPendingEdit({
             [this] { return BridgeEdit.HasPending(); },
@@ -372,7 +374,7 @@ void EditorWorkspace::SelectAll()
             const Transform3f* transform = scene.TryGetWorldTransform(entity);
             if (mesh == nullptr || transform == nullptr)
                 continue;
-            std::vector<SelectableRef> refs = MeshElements::AllRefs(*mesh, *transform, registry, entity, kind);
+            std::vector<SelectableRef> refs = RefsToAllElements(*mesh, *transform, registry, entity, kind);
             gathered.insert(gathered.end(), refs.begin(), refs.end());
         }
     }
@@ -397,7 +399,7 @@ void EditorWorkspace::SetGridOriginToSelection()
 bool EditorWorkspace::FrameSelection()
 {
     EditorViewport* view = Layout.Active();
-    const std::optional<Aabb3d> bounds = ActiveDocument().GetScene().SelectionWorldBounds(Selection.GetSelection());
+    const std::optional<Aabb3d> bounds = SelectionWorldBounds(ActiveDocument().GetScene(), Selection.GetSelection());
     if (view == nullptr || !bounds.has_value())
         return false;
     FrameBounds(view->Camera, *bounds);

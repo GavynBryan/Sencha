@@ -1,6 +1,6 @@
 #include "app/ProjectSession.h"
 
-#include "document/CookedLeftovers.h"
+#include "cook/CookedLeftovers.h"
 #include "document/LevelConventions.h"
 
 #include "project/AssetAdoption.h"

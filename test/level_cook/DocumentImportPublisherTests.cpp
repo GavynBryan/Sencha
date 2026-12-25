@@ -1,5 +1,5 @@
-#include "document/CookArtifactTransaction.h"
-#include "document/DocumentImportPublisher.h"
+#include "cook/CookArtifactTransaction.h"
+#include "cook/DocumentImportPublisher.h"
 
 #include <assets/cook/CookedCache.h>
 

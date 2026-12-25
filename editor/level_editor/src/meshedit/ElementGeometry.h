@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MeshElements.h"
+#include "brush/MeshElements.h"
 #include "brush/BrushMesh.h"
 #include "selection/SelectableRef.h"
 

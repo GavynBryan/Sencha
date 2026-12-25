@@ -407,7 +407,9 @@ fingerprint covers all the step read, so any target that needs the same bake
 copies it instead of baking again. The four used last of each step are kept
 (`kMaxKeptBakes`); a level that needs an older one bakes it again.
 
-A saved prefab recooks the scenes composed from it that are cooked by themselves.
+A saved prefab recooks the scenes composed from it that are cooked by themselves, each
+with the profile it was last cooked with, or the project's default when that is gone. An
+output the profile preserves is remade too, since it was made from what the save replaced.
 A scene cooked only as a world's zone waits for the world's next cook.
 
 #### What is deleted, and when
