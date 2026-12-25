@@ -25,9 +25,9 @@ public:
 private:
     struct Shaped
     {
-        EntityId Tile;
+        EntityId Tile{};
         FluidSolidCornerWords From{};
-        CollisionShapeLease Shape;
+        CollisionShapeLease Shape{};
     };
 
     void ForgetGone(const World& world);
