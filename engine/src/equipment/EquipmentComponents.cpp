@@ -8,8 +8,7 @@ namespace
 {
     EquipmentRecordLists& ListsOf(World& world)
     {
-        return world.HasResource<EquipmentRecordLists>() ? world.GetResource<EquipmentRecordLists>()
-                                                         : world.AddResource<EquipmentRecordLists>();
+        return world.EnsureResource<EquipmentRecordLists>();
     }
 
     std::vector<EquipmentRecord>& Edit(World& world, EquipmentState& state)

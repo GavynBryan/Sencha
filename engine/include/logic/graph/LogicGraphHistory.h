@@ -16,6 +16,8 @@
 enum class LogicGraphDid : std::uint8_t
 {
     Started,
+    // It goes on from where a save or its zone had it, or from before an edit.
+    CameBack,
     // `State`, of the part's.
     EnteredState,
     // `Step`, which went on by `Exit`; or failed, and `Answer` says why.

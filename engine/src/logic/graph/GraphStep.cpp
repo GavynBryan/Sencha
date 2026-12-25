@@ -72,7 +72,8 @@ bool CompileSlots(const std::vector<LogicSlot>& declared, const std::vector<Auth
             ok = compilation.Values.Report(where, std::format("the graph has no slot '{}'", slot.Key));
     for (const LogicSlot& slot : declared)
     {
-        use.Slots.push_back(compilation.AddInput(frame));
+        use.Slots.push_back(compilation.AddInput(
+            frame, { .Key = std::format("{}slots:{}", use.Path, slot.Key), .Field = LogicSlotField(slot) }));
         const auto found = std::ranges::find(given, slot.Key, &AuthoredArgumentDesc::Key);
         if (found == given.end())
         {

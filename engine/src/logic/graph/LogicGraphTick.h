@@ -10,6 +10,7 @@
 #include <optional>
 
 struct CompiledLogicJoin;
+struct CompiledLogicSlot;
 struct CompiledLogicStart;
 struct CompiledLogicWait;
 
@@ -23,21 +24,26 @@ public:
     void Stop();
     [[nodiscard]] bool WouldAct(const LogicHeardEvent& heard);
 
+    // Also for whoever brings a graph back.
+    void StartPart(std::uint16_t part, std::uint16_t runBy, PersistableRef instigator);
+    void EnterState(std::uint16_t part, std::uint16_t state, PersistableRef instigator);
+    // To what it starts at.
+    void SetVariable(std::uint16_t part, const CompiledLogicVariable& variable);
+    // To what the step `flow` is at gives the graph it runs.
+    void FillSlot(std::uint16_t flow, const CompiledLogicSlot& slot);
+
 private:
     // Its entity has gone, or it has ended: no flow runs on.
     [[nodiscard]] bool IsOver() const;
 
     // Parts and their states.
-    void StartPart(std::uint16_t part, std::uint16_t runBy, EntityId instigator);
-    void SetVariables(std::uint16_t part);
-    void ChangeState(std::uint16_t part, std::uint16_t state, EntityId instigator);
-    void EnterState(std::uint16_t part, std::uint16_t state, EntityId instigator);
+    void ChangeState(std::uint16_t part, std::uint16_t state, PersistableRef instigator);
     void ForgetAnswers(const LogicPartRun& part, const CompiledLogicState& state);
     void EndPart(std::uint16_t part);
     void LeaveStates();
     [[nodiscard]] bool TakeExit(std::uint16_t part);
     // The event that lets it out, if it is one; none when its conditions do.
-    [[nodiscard]] bool LetsOut(std::uint16_t part, std::uint16_t exit, EntityId& instigator);
+    [[nodiscard]] bool LetsOut(std::uint16_t part, std::uint16_t exit, PersistableRef& instigator);
     void TakePutOffChange(std::uint16_t part);
 
     // Flows.
@@ -92,5 +98,5 @@ private:
     LogicGraphHearing Hearing;
     std::size_t Steps = 0;
     // The event being acted on, when it is one.
-    std::uint64_t Acting = kNoLogicTick;
+    std::uint64_t Acting = kNoLogicEvent;
 };

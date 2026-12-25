@@ -113,8 +113,9 @@ LogicStepCompiler::LogicStepCompiler(const LogicStepEnvironment& environment, st
         (void)AddInput(0);
 }
 
-std::uint16_t LogicStepCompiler::AddInput(std::uint16_t frame)
+std::uint16_t LogicStepCompiler::AddInput(std::uint16_t frame, LogicInputName name)
 {
+    Table.InputNames.push_back(std::move(name));
     Table.Inputs.push_back({ .Frame = frame, .First = Table.Values });
     Table.Values += Table.Frames[frame].Instances;
     return static_cast<std::uint16_t>(Table.Inputs.size() - 1);
@@ -187,7 +188,7 @@ std::uint16_t LogicStepCompiler::Append(const LogicStepBlock& block)
             continue;
         if (std::optional<DataFieldSchema> field = desc.Kind->Result(desc, Env))
         {
-            step.Result = AddInput(FrameOfResult(block, desc, frames, i));
+            step.Result = AddInput(FrameOfResult(block, desc, frames, i), { .Key = step.Key, .Field = *field });
             usable[i] = results.Add(i, std::move(*field), step.Result);
             if (!usable[i])
                 Diagnostics.push_back(std::format("{}: result '{}' is already named by another step",
@@ -241,6 +242,13 @@ std::uint16_t LogicStepCompilation::AddHold(const CompiledLogicStep& step, std::
     const std::uint16_t first = table.Holds;
     table.Holds = static_cast<std::uint16_t>(first + table.Frames[step.Frame].Instances);
     return first;
+}
+
+std::uint16_t LogicStepCompilation::AddChoice(const CompiledLogicStep& step)
+{
+    std::vector<std::string>& choices = Compiler.Table.Choices;
+    choices.push_back(step.Key);
+    return static_cast<std::uint16_t>(choices.size() - 1);
 }
 
 std::uint16_t LogicStepCompilation::AddGraph(LogicGraphUse use, const CompiledLogicStep& step)

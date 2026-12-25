@@ -18,6 +18,6 @@ void ResetLogicGraphRun(LogicGraphRun& run, std::shared_ptr<const CompiledLogicG
             run.Parts.push_back({ .Part = static_cast<std::uint16_t>(part), .Instance = i });
     run.Choices.Seed = seed;
     run.Choices.Drawn = 0;
-    run.Choices.Places.assign(table.Choices, LogicChoicePlace{});
+    run.Choices.Places.assign(table.Choices.size(), LogicChoicePlace{});
     run.Slots = {};
 }

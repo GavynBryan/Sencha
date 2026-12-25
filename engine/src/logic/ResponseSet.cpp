@@ -290,8 +290,7 @@ std::span<const std::string> ResponseSetStore::Diagnostics(ResponseSetKey set) c
 
 ResponseDefinitions& ResponseDefinitionsOf(World& world)
 {
-    ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>();
-    return definitions != nullptr ? *definitions : world.AddResource<ResponseDefinitions>();
+    return world.EnsureResource<ResponseDefinitions>();
 }
 
 void ResponseDefinitions::StartListening(EntityId entity, ResponseSetKey set)

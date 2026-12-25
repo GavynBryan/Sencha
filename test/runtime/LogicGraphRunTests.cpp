@@ -710,22 +710,30 @@ TEST(LogicGraphSystem, TwoPlacementsOfOneGraphHaveTheirOwnSettings)
     EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1, 7 }));
 }
 
-TEST(LogicGraphSystem, AnEditedGraphLetsGoAndStartsAgain)
+TEST(LogicGraphSystem, AnEditedGraphGoesOnWhereItWasWithEverythingItHadHeard)
 {
     RunningLogicGraphs world;
-    const auto graph = [](double amount) {
-        return R"({"states": [{"key": "only", "holds": [)" + Lamp("lit", amount) + "]}]}";
+    const auto graph = [](double amount, std::string_view more = {}) {
+        return OneState(R"({"key": "first", "wait_for": "logic.signalled", "next": "say"}, )" + Open("say", amount, "first")
+                        + std::string(more));
     };
     ASSERT_EQ(world.Load("asset://graphs/edited.sdata", graph(1)), "");
     const EntityId gate = world.PlaceLoaded("asset://graphs/edited.sdata");
     world.Tick();
     ASSERT_EQ(world.Load("asset://graphs/edited.sdata", graph(2)), "");
+    (void)world.Signal(gate);
     world.Tick();
-    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 2);
-    EXPECT_TRUE(world.Log.Count("starts again") > 0);
-    ASSERT_EQ(world.Lamps.Held.size(), 1u);
-    EXPECT_EQ(world.Lamps.Held.front().Amount, 2.0) << "as it says now";
-    EXPECT_EQ(world.Lamps.TimesLetGo, 1u);
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2 })) << "with what it says now, and nothing missed";
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 1);
+
+    ASSERT_EQ(world.Load("asset://graphs/edited.sdata",
+                         graph(3, R"(, {"key": "also", "on_signal": "Lift.Stop"})")), "");
+    world.Tick();
+    (void)world.Signal(gate, "Lift.Stop");
+    world.Tick();
+    EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2, 3 })) << "a step more changes nothing for those it had";
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "started"), 1);
+    EXPECT_EQ(std::ranges::count(world.DidOn(gate), "goes on from where it was"), 2);
 }
 
 TEST(LogicGraphSystem, SaysWhoWouldAnswerAnEventNow)

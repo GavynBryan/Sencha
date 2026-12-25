@@ -16,7 +16,7 @@ namespace
     class CharacterMovementSerializer final : public ComponentSerializer<CharacterMovement>
     {
     public:
-        bool SavedFormFromRowAlone() const override { return false; }
+        bool SavedFormFromRowAlone(const void* /*row*/) const override { return false; }
 
         bool Save(IWriteArchive& archive, EntityId entity, const World& world,
                   SceneSerializationContext& context) const override

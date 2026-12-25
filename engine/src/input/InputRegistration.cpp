@@ -8,17 +8,12 @@
 
 void RegisterInputMapping(World& world, DataAssetCache& dataAssets, InputProfileHandle profile)
 {
-    InputProfileBinding& binding = world.HasResource<InputProfileBinding>()
-        ? world.GetResource<InputProfileBinding>()
-        : world.AddResource<InputProfileBinding>();
+    InputProfileBinding& binding = world.EnsureResource<InputProfileBinding>();
     binding.Profile = profile;
 
-    if (!world.HasResource<InputBindingCache>())
-        (void)world.AddResource<InputBindingCache>(dataAssets);
-    if (!world.HasResource<InputActionState>())
-        (void)world.AddResource<InputActionState>();
-    if (!world.HasResource<InputContextSet>())
-        (void)world.AddResource<InputContextSet>();
+    world.EnsureResource<InputBindingCache>(dataAssets);
+    world.EnsureResource<InputActionState>();
+    world.EnsureResource<InputContextSet>();
 }
 
 void RegisterInputSystems(EngineSchedule& schedule,

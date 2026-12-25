@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredCondition.h>
+#include <core/metadata/DataSchema.h>
 
 #include <cstdint>
 #include <memory>
@@ -39,6 +40,14 @@ struct LogicFrame
     std::uint16_t Instances = 1;
 };
 
+// What an input goes by from one compile to the next, and what it takes. One without a
+// key is given anew whenever it is needed, and nobody has to remember it.
+struct LogicInputName
+{
+    std::string Key;
+    DataFieldSchema Field;
+};
+
 // Where an input's value is for the first instance of its frame; the others follow it.
 struct LogicInputPlace
 {
@@ -54,12 +63,13 @@ struct CompiledLogicSteps
     std::vector<CompiledAuthoredCondition> Conditions;
     std::vector<LogicFrame> Frames{ {} };
     std::vector<LogicInputPlace> Inputs;
+    std::vector<LogicInputName> InputNames;
     // How many values the inputs have, over every instance of every frame.
     std::uint32_t Values = 0;
     // How many things it can hold at once.
     std::uint16_t Holds = 0;
-    // How many choices keep their place.
-    std::uint16_t Choices = 0;
+    // The step of each choice that keeps its place.
+    std::vector<std::string> Choices;
 
     // The instance of `outer` that instance `instance` of `frame` is inside. `outer` is `frame` or around it.
     [[nodiscard]] std::uint16_t InstanceOf(std::uint16_t outer, std::uint16_t frame, std::uint16_t instance) const

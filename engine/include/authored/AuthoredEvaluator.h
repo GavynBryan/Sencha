@@ -148,3 +148,6 @@ private:
     // One argument pack per query nesting depth.
     std::vector<std::vector<AuthoredValue>> QueryArguments;
 };
+
+// Every identity inside `value` as the entity that carries it now: a list drops those that are not here.
+[[nodiscard]] AuthoredValue WithEntitiesHere(const AuthoredValue& value, const World& world);

@@ -19,10 +19,8 @@ void RegisterEquipmentComponents(ComponentRegistrar& registrar)
 void InstallEquipmentVocabulary(World& world)
 {
     InstallInventoryVocabulary(world);
-    if (!world.HasResource<EquipmentLayoutRegistry>())
-        world.AddResource<EquipmentLayoutRegistry>();
-    if (!world.HasResource<EquipmentRecordLists>())
-        world.AddResource<EquipmentRecordLists>();
+    world.EnsureResource<EquipmentLayoutRegistry>();
+    world.EnsureResource<EquipmentRecordLists>();
     (void)InstallEquipmentMoveAdmission(world);
     DeclareSlotCostProvider(world);
 }

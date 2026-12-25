@@ -8,8 +8,7 @@ namespace
 {
     AbilityGrantLists& ListsOf(World& world)
     {
-        return world.HasResource<AbilityGrantLists>() ? world.GetResource<AbilityGrantLists>()
-                                                      : world.AddResource<AbilityGrantLists>();
+        return world.EnsureResource<AbilityGrantLists>();
     }
 
     AbilityGrantId Grant(std::vector<AbilityGrant>& entries, std::uint32_t& nextId, AbilityId ability,

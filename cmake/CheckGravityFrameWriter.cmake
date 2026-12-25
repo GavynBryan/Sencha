@@ -22,9 +22,9 @@ set(ALLOWED
     # Stores what a file says as SetGravityFrame would.
     "engine/src/world/GravityFrameSerializer.cpp"
 )
-set(CONST_ACCESS "const[ \t\r\n]+GravityFrame[ \t\r\n]*[&*]|GravityFrame[ \t\r\n]+const[ \t\r\n]*[&*]")
+set(CONST_ACCESS "const[ \t\r\n]+(::)?GravityFrame[ \t\r\n]*[&*]|GravityFrame[ \t\r\n]+const[ \t\r\n]*[&*]")
 set(MUTABLE_CALL
-    "(Write|TryGet|InitializeComponent|AddComponent|SetComponent|RemoveComponent)[ \t\r\n]*<[ \t\r\n]*GravityFrame[ \t\r\n]*>")
+    "(Write|TryGet|InitializeComponent|AddComponent|SetComponent|RemoveComponent)[ \t\r\n]*<[ \t\r\n]*(::)?GravityFrame[ \t\r\n]*>")
 set(MUTABLE_ADD "[^A-Za-z0-9_]AddComponent[ \t\r\n]*\\([^;]*[^A-Za-z0-9_]GravityFrame[ \t\r\n]*{")
 set(MUTABLE_REFERENCE "[^A-Za-z0-9_]GravityFrame[ \t\r\n]*[&*]")
 
