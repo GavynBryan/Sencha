@@ -15,6 +15,7 @@
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <movement/HeldMotionStep.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <net/NetSpawnPrefab.h>
@@ -105,6 +106,24 @@ bool ResolveLine(const World& world, const ContactLine* authored, ContactLineSta
     return names.Resolved();
 }
 
+// A line runs in the zone its instigator stands in. One whose root is behind an `opening` they are in front of begins
+// where it comes back out along the unit `direction`; none when it does not come back.
+std::optional<Vec3d> BeginningOfLine(const Vec3d& root, const Vec3d& direction, const ApertureFrame* opening)
+{
+    if (opening == nullptr)
+        return root;
+    constexpr float kLeastOutward = 1.0e-4f; // less runs along the plane
+    const float behind = -ApertureSignedDistance(*opening, root);
+    const float outward = direction.Dot(opening->Normal);
+    if (!(outward > kLeastOutward))
+        return std::nullopt;
+    const Vec3d asFarInFront = root + direction * (2.0f * behind / outward);
+    const std::optional<ApertureCrossing> comesOut = CrossAperture(*opening, root, asFarInFront);
+    if (!comesOut)
+        return std::nullopt;
+    return comesOut->Point + opening->Normal * ApertureTolerance::CollisionCut;
+}
+
 } // namespace
 
 VerbAdmission ContactLineSystem::Extend(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
@@ -160,41 +179,45 @@ VerbAdmission ContactLineSystem::Throw(const VerbInvocation& invocation, EntityI
     if (!lineId.IsValid() || !shotId.IsValid() || Host.Prefabs->Prepare(lineId) != NetPrefabReadiness::Ready)
         return VerbAdmission::UnresolvedReference;
 
-    const EntityId root = Host.Prefabs->Instantiate(lineId, world, world.GetEntityPartition(instigator));
-    if (!root.IsValid())
+    const EntityId thrown = Host.Prefabs->Instantiate(lineId, world, world.GetEntityPartition(instigator));
+    if (!thrown.IsValid())
         return VerbAdmission::UnresolvedReference;
     ContactLineState state;
     state.Owner = invocation.Owner;
     state.Instigator = instigator;
     state.Kept = keep;
     state.Offset = offset;
-    const ContactLine* authored = std::as_const(world).TryGet<ContactLine>(root);
-    VerbAdmission admission = VerbAdmission::UnresolvedReference;
-    if (ResolveLine(world, authored, state))
-        admission = LaunchTip(state, *authored, shotId, at, invocation.Tick);
-    if (admission != VerbAdmission::Accepted)
+    const ContactLine* authored = std::as_const(world).TryGet<ContactLine>(thrown);
+    const VerbAdmission admission = ResolveLine(world, authored, state)
+        ? ThrowTip(thrown, state, *authored, shotId, at, invocation.Tick)
+        : VerbAdmission::UnresolvedReference;
+    if (!state.Projectile.IsValid())
     {
-        Host.Prefabs->Despawn(world, root);
+        Host.Prefabs->Despawn(world, thrown);
         return admission;
     }
-    world.AddComponent<ContactLineState>(root, state);
-    PlaceSpawnedRoot(world, root, state.Tip, std::nullopt);
+    world.AddComponent<ContactLineState>(thrown, state);
+    PlaceSpawnedRoot(world, thrown, state.Tip, std::nullopt);
     return VerbAdmission::Accepted;
 }
 
-VerbAdmission ContactLineSystem::LaunchTip(ContactLineState& state, const ContactLine& authored, AssetId shot,
-                                           const std::optional<Vec3d>& at, std::uint64_t tick)
+VerbAdmission ContactLineSystem::ThrowTip(EntityId line, ContactLineState& state, const ContactLine& authored,
+                                          AssetId shot, const std::optional<Vec3d>& at, std::uint64_t tick)
 {
     const World& world = *Entities;
     const Vec3d root = ContactLineRoot(world, state);
     const Vec3d direction = at ? *at - root : AimOf(world, state.Instigator).Direction;
     if (!(direction.SqrMagnitude() > 0.0f))
         return VerbAdmission::Refused;
-    const std::optional<Vec3d> start = StartInInstigatorsRoom(state, root, root + direction.Normalized() * kOwnersReach);
-    if (!start)
-        return VerbAdmission::Refused;
-    state.Tip = *start;
-    ProjectileLaunch launch{ .Prefab = shot, .Instigator = state.Instigator, .Origin = *start,
+    const ApertureFrame* opening = OpeningBeforeRoot(state, root);
+    const std::optional<Vec3d> beginning = BeginningOfLine(root, direction.Normalized(), opening);
+    if (!beginning)
+    {
+        CueAt(state, line, authored.CutCue, NearestPointInAperture(*opening, root), tick);
+        return VerbAdmission::Accepted;
+    }
+    state.Tip = *beginning;
+    ProjectileLaunch launch{ .Prefab = shot, .Instigator = state.Instigator, .Origin = *beginning,
                              .Direction = direction, .Tick = tick, .SplashScale = 0.0f };
     launch.MaxDistance = authored.MaxLength;
     launch.Seed = Host.Projectiles->NextSeed(state.Instigator, tick);
@@ -203,19 +226,23 @@ VerbAdmission ContactLineSystem::LaunchTip(ContactLineState& state, const Contac
     return ProjectileLaunchAdmission(result);
 }
 
-std::optional<Vec3d> ContactLineSystem::StartInInstigatorsRoom(const ContactLineState& state, const Vec3d& root,
-                                                               const Vec3d& toward) const
+const ApertureFrame* ContactLineSystem::OpeningBeforeRoot(const ContactLineState& state, const Vec3d& root) const
 {
     const World& world = *Entities;
-    const RayStart start = RayStartFromOwner(world, state.Instigator, root, toward - root, Host.LocalCollision);
-    const std::span<const LocalCollisionKey> openings = start.Past.Hops();
+    const HeldPoint held = HeldPointFromOwner(world, state.Instigator, root, Host.LocalCollision);
+    const std::span<const LocalCollisionKey> openings = held.Past.Hops();
     if (openings.empty())
+        return nullptr;
+    return world.GetResource<ResolvedLinks>().FrameOf(openings.front().Link, openings.front().Side);
+}
+
+Vec3d ContactLineSystem::BeginningOnceOut(const ContactLineState& state, const Vec3d& root) const
+{
+    const Vec3d toTip = state.Tip - root;
+    if (!(toTip.SqrMagnitude() > 0.0f))
         return root;
-    const ApertureFrame& nearest = *world.GetResource<ResolvedLinks>().FrameOf(openings.front().Link, openings.front().Side);
-    const std::optional<ApertureCrossing> wayBack = CrossAperture(nearest, root, toward);
-    if (!wayBack)
-        return std::nullopt;
-    return wayBack->Point + nearest.Normal * ApertureTolerance::CollisionCut;
+    // One that does not come back out runs through the wall round the opening, which cuts it as any wall would.
+    return BeginningOfLine(root, toTip.Normalized(), OpeningBeforeRoot(state, root)).value_or(root);
 }
 
 VerbAdmission ContactLineSystem::Cut(const VerbInvocation& invocation, EntityId instigator)
@@ -397,7 +424,7 @@ void ContactLineSystem::Step(EntityId line, const FixedSimTime& now)
     }
 
     if (state.Stage != ContactLineStage::Retracting
-        && !StrikeAlong(line, state, authored, StartInInstigatorsRoom(state, root, state.Tip).value_or(root), now))
+        && !StrikeAlong(line, state, authored, BeginningOnceOut(state, root), now))
     {
         CueAt(state, line, authored.CutCue, state.Tip, now.TickIndex);
         Remove(line, now.TickIndex);

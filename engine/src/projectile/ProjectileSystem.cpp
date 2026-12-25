@@ -268,8 +268,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
 
     const RayStart start =
         RayStartFromOwner(world, launch.Instigator, launch.Origin, launch.Direction, Host.LocalCollision);
-    const EntityId root =
-        Host.Prefabs->Instantiate(launch.Prefab, world, PartitionOfShot(world, launch.Instigator, launch.Origin, start));
+    const EntityId root = Host.Prefabs->Instantiate(launch.Prefab, world, PartitionToStoreShotIn(world, launch, start));
     if (!root.IsValid())
         return refuse(ProjectileLaunchResult::Unresolved);
     const std::optional<std::uint32_t> index = Resolve(launch.Prefab, root);
@@ -282,7 +281,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (definition.Definition.Kept && KeepsLevelState(world))
         (void)KeepWithZone(world, root);
 
-    InheritGravityFrame(world, root, start.Frame);
+    InheritGravityFrame(world, root, GravityFrameOfOwnerPast(world, launch.Instigator, start.Past));
     const GravityFrame frame = GravityFrameOf(world, root);
     const Vec3d directionInFrame =
         ScatterInCone(WorldToFrame(frame, start.Direction.Normalized()), launch.SpreadDegrees, launch.Seed);
@@ -303,7 +302,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
                                 .Definition = *index });
     PlaceSpawnedRoot(world, root, start.Origin, FrameToWorld(frame, FacingRotation(directionInFrame)));
     SeedZoneTraversal(world, root, start.Origin);
-    RecordWhereShotStands(world, root, start);
+    RecordZoneShotStartsIn(world, root, start);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
     ReplicateSpawnedPrefab(world, root, launch.Prefab);

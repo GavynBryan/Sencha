@@ -131,7 +131,7 @@ void StraddlingMeshTable::ConsiderRoot(EntityId root, const Vec3d& at, const Rec
         const NearEnd& near = ends[end];
         if (!PointInFrontWithinApertureReach(near.Frame, at, kStraddlingRootReach))
             continue;
-        if (ShowsWayThroughTo(*near.Link, near.Side, root, exits))
+        if (IsOpenTo(*near.Link, near.Side, root, LinkEntry::Shown, exits))
             RootEnds.push_back(end);
     }
     const auto admitted = static_cast<std::uint32_t>(RootEnds.size()) - firstEnd;

@@ -82,7 +82,10 @@ void RecordLinkExit(World& world, EntityId root, const CrossingEnd& entered)
     (void)exits->Record(root, entered.Link, exit);
 }
 
-bool ShowsWayThroughTo(const ResolvedLink& link, DockSide near, EntityId root, const RecentLinkExits* exits)
+bool IsOpenTo(const ResolvedLink& link, DockSide near, EntityId root, LinkEntry entry, const RecentLinkExits* exits)
 {
-    return ShowsWayThrough(link, near) || (exits != nullptr && exits->CameOutOf(root, link.Id, near));
+    if (Enters(entry, link, near))
+        return true;
+    const bool farZoneTakesPart = entry != LinkEntry::Travel || ExitInPhysics(link, near);
+    return farZoneTakesPart && exits != nullptr && exits->CameOutOf(root, link.Id, near);
 }

@@ -1,7 +1,8 @@
 #pragma once
 
-// A room and a hall joined by one opening, each end set flat on a wall, a floor or a ceiling of its own, and somebody
-// who holds something out in front of them there. Places are in an opening's own axes: +Z goes in behind its plane.
+// Two zones, the room and the hall, joined by a link. Each of its openings is set flat on a wall, a floor or a ceiling
+// of its own, and somebody holds something out in front of them there. Places are in an opening's own axes: +Z goes in
+// behind its plane.
 
 #include "../support/BoxTriangles.h"
 #include "BoltThroughLink.h"
@@ -59,6 +60,8 @@ inline std::vector<OpeningPair> EveryPairOfOpenings()
 }
 
 inline constexpr float kGunLength = 1.2f;
+// How deep a gun reaches past an opening that its owner stands this near.
+constexpr float GunsReachFrom(float ownersDistance) { return kGunLength - ownersDistance; }
 inline const Vec3d kIn(0.0f, 0.0f, 1.0f);
 inline const Vec3d kOut(0.0f, 0.0f, -1.0f);
 
@@ -113,17 +116,18 @@ struct OpeningsInWalls : BoltThroughLink
     }
 
     static constexpr float kTargetFace = 5.0f;
+    static constexpr float kTargetHalf = 2.0f;
     EntityId TargetBefore(const Transform3f& door)
     {
-        return Box(door.TransformPoint(Vec3d(0.0f, 0.0f, -kTargetFace - 0.25f)), Vec3d(2.0f, 2.0f, 0.25f), door.Rotation);
+        constexpr float kHalfThick = 0.25f;
+        return Box(door.TransformPoint(Vec3d(0.0f, 0.0f, -kTargetFace - kHalfThick)),
+                   Vec3d(kTargetHalf, kTargetHalf, kHalfThick), door.Rotation);
     }
 
     // The middle of the shooter `ahead` metres in front of a door, facing the way the door's own axes do.
     void Stand(const Transform3f& door, float ahead, const Vec3d& aside = Vec3d::Zero())
     {
-        const Transform3f pose{ door.TransformPoint(aside + kOut * ahead), door.Rotation, Vec3d::One() };
-        Entities().TryGet<LocalTransform>(Shooter)->Value = pose;
-        Entities().TryGet<WorldTransform>(Shooter)->Value = pose;
+        PlaceEntity(Shooter, { door.TransformPoint(aside + kOut * ahead), door.Rotation, Vec3d::One() });
     }
 
     Transform3f ShooterPose() { return std::as_const(Entities()).TryGet<WorldTransform>(Shooter)->Value; }
@@ -150,9 +154,9 @@ struct OpeningsInWalls : BoltThroughLink
     }
     void Walk(const Vec3d& by)
     {
-        for (Transform3f* pose : { &Entities().TryGet<LocalTransform>(Shooter)->Value,
-                                   &Entities().TryGet<WorldTransform>(Shooter)->Value })
-            pose->Position += pose->Rotation.RotateVector(by);
+        Transform3f pose = ShooterPose();
+        pose.Position += Toward(by);
+        PlaceEntity(Shooter, pose);
     }
 
     // What each shot that stopped has struck, in the order they stopped.
@@ -162,15 +166,18 @@ struct OpeningsInWalls : BoltThroughLink
         {
             Tick();
             for (const ProjectileStop& stop : Entities().GetResource<ProjectileStops>().Entries)
-                struck.push_back(NearestOf(stop.Point));
+                struck.push_back(TargetWhoseFaceHolds(stop.Point));
         }
     }
-    EntityId NearestOf(const Vec3d& point)
+    // None for a point on neither.
+    EntityId TargetWhoseFaceHolds(const Vec3d& point)
     {
+        constexpr float kAsNearAsAShotWithARadiusStops = 0.2f;
         for (const auto& [door, target] : { std::pair{ RoomDoor, RoomTarget }, std::pair{ HallDoor, HallTarget } })
         {
             const Vec3d local = door.Rotation.Conjugate().RotateVector(point - door.Position);
-            if (std::abs(local.Z + kTargetFace) < 0.2f && std::abs(local.X) < 2.0f && std::abs(local.Y) < 2.0f)
+            if (std::abs(local.Z + kTargetFace) < kAsNearAsAShotWithARadiusStops && std::abs(local.X) < kTargetHalf
+                && std::abs(local.Y) < kTargetHalf)
                 return target;
         }
         return {};

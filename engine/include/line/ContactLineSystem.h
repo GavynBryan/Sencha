@@ -23,6 +23,7 @@ class LocalCollisionSets;
 class PhysicsWorld;
 class ProjectileSystem;
 class World;
+struct ApertureFrame;
 struct FixedLogicContext;
 struct FixedSimTime;
 
@@ -126,12 +127,13 @@ private:
     void LetGo(const LeaseOwner& owner, std::uint64_t tick);
     VerbAdmission Throw(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
                         const AssetRef& projectile, std::optional<Vec3d> at, bool keep, const Vec3d& offset);
-    VerbAdmission LaunchTip(ContactLineState& state, const ContactLine& authored, AssetId shot,
-                            const std::optional<Vec3d>& at, std::uint64_t tick);
-    // A line runs in its instigator's room. Where its root is past an opening they are not, that is from the opening
-    // on; none when it does not lead back to them, since no line goes through a link.
-    [[nodiscard]] std::optional<Vec3d> StartInInstigatorsRoom(const ContactLineState& state, const Vec3d& root,
-                                                              const Vec3d& toward) const;
+    // Leaves `state` without a projectile when none is thrown. That is no refusal where the throw goes on through an
+    // opening its root is past: `line` is cut there, with its cue.
+    VerbAdmission ThrowTip(EntityId line, ContactLineState& state, const ContactLine& authored, AssetId shot,
+                           const std::optional<Vec3d>& at, std::uint64_t tick);
+    // The opening nearest the instigator of those the line's root is past and they are not; null when there is none.
+    [[nodiscard]] const ApertureFrame* OpeningBeforeRoot(const ContactLineState& state, const Vec3d& root) const;
+    [[nodiscard]] Vec3d BeginningOnceOut(const ContactLineState& state, const Vec3d& root) const;
     void Step(EntityId line, const FixedSimTime& now);
     void FollowTip(EntityId line, ContactLineState& state, const ContactLine& authored, std::uint64_t tick);
     void WriteBack(EntityId line, const ContactLineState& state, const Vec3d& root);

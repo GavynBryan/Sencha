@@ -2803,17 +2803,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Displaced entities on a client
 
 - **What:** `DisplacedEntities` is not replicated, and a client does not fly
-  projectiles, so a client's mirror of a projectile the authority relocated
-  through a link has no entry and is drawn only by views of the zone storing it.
+  projectiles, so a client's mirror of a projectile the authority displaced
+  has no entry and is drawn only by views of the zone storing it. Two things
+  displace one: a crossing, and a launch past an opening into a zone that runs no
+  logic, which stores the shot with its instigator (`RecordZoneShotStartsIn`,
+  `engine/src/projectile/ShotPlacement.cpp`).
   A client's own predicted crossing does record, on its own World, and nothing
   reconciles that entry with the authority's state.
 - **Where:** `zone/DisplacedEntities.h`; the mirror's pose and serial arrive
   through replication (`docs/plans/networking.md`, section 7.5).
 - **Consumer:** networked play with linked views.
 - **Trigger:** a client that sees a bolt vanish into a link the host sees drawn.
-  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
-  the client record it from the relocation serial change and the link the pose
-  crossed.
+  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), which serves
+  both. Recording it from the relocation serial change and the link the pose
+  crossed serves a crossing alone: a launch changes no serial.
 
 ## Intersect brush operation
 
@@ -3060,6 +3063,27 @@ described in `docs/navigation/runtime.md`, "Agents".
   Record the exit when a mirror's relocation serial changes and its pose crossed
   an end, or replicate it with the zone stood in.
 
+## Where a client guesses that a shot starts
+
+- **What:** a client answers from its own state which side of an opening its pawn's
+  muzzle is on (`HeldPointFromOwner`), and differs from the authority where that state
+  does. It does not run the far zone's physics, or has not built the link's local
+  collision yet: it takes the opening for shut, and guesses that the shot starts on
+  its own side. Or a correction put its pawn out of a one-way end by a crossing it
+  never predicted: it has no record of the exit ("Recent exits on clients"), and
+  guesses the same for a gun still behind the plane.
+- **What a player sees:** for those ticks the flash and the impact they are shown at
+  once are where the wall behind the opening is, and the authority's cue for the same
+  occurrence is not shown again. What the shot strikes is the authority's to say, and
+  is right.
+- **Where:** `HeldPointFromOwner` (`engine/src/zone/OwnedRay.cpp`). Shown by
+  `ReplicatedTraversal.AnOwnerThatDoesNotRunTheFarZoneGuessesThatTheShotStaysOnItsSide` and
+  `ReplicatedTraversal.AnOwnerPutOutOfAOneWayEndByACorrectionGuessesThatTheShotStaysOnItsSide`.
+- **Trigger:** networked play in which a client walks through a link before the zone
+  past it is in its Physics set. Keep the zones past the links near a predicted pawn in
+  Physics on its machine, and record the exit from the `LinkCrossing` a correction
+  restores, which names the link and the end.
+
 ## A projectile's crossing time when it stops in the tick
 
 - **What:** a projectile's relocation is timed at the fraction of the tick's chord
@@ -3081,8 +3105,12 @@ described in `docs/navigation/runtime.md`, "Agents".
   The straddling table is built in render extraction, after the particle phase.
 - **Where:** `StraddlingMeshTable` (`engine/include/render/extract/StraddlingMeshes.h`);
   particle anchoring in `engine/src/particles/`.
+- **The same gap at a muzzle:** a cue at `aim.start` stands past the opening, but what it
+  shows falls as its actor does. Past a link that carries gravity, smoke at a muzzle
+  rises along the actor's up and not the far side's.
 - **Trigger:** the first emitter authored on a mover's part that can reach through
-  a link, such as a torch carried by a character. Then move the root and group
+  a link, such as a torch carried by a character, or a cue at `aim.start` that falls
+  or rises past a link that carries gravity. For the emitter, move the root and group
   steps of the table where the particle phase can read them, and keep mesh
   classification in extraction.
 

@@ -89,9 +89,9 @@ struct ProjectileDefinitions
     std::unordered_map<AssetId, std::uint32_t> ByPrefab;
 };
 
-// One launch. Origin and direction are in the space the instigator stands in, even
-// where the origin is past an opening they are not: Launch carries them through. The
-// direction need not be normalized.
+// One launch. Origin and direction are given in the space the instigator stands in, as
+// though no opening lay between them: Launch asks where the shot starts itself
+// (zone/OwnedRay.h). The direction need not be normalized.
 struct ProjectileLaunch
 {
     AssetId Prefab{};

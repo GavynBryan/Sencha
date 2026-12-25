@@ -119,12 +119,15 @@ come out of. `Launch` starts the shot on the side the muzzle really is (`RayStar
 - **Going in,** it starts in front of the far opening, as far out as the gun reaches in, going the way the gun points there.
 - **Coming out,** it starts in front of the opening they went in by, goes through it as any shot does, on its first tick or
   as soon as its speed takes it there, and comes out on their side. That is its one link that tick, and it is not going back.
-- **Stored** in the zone it starts in, so views of that zone draw it from its first tick, a client's as well. Where that
-  zone is outside the Logic set nothing would fly it, so it is stored with its instigator and recorded as standing there
-  (`docs/zone/membership.md`, "Standing in another zone").
+- **Stored** in the zone it starts in, so views of that zone draw it from its first tick, on every machine.
+- **Where that zone is outside the Logic set** nothing would fly it, so it is stored with its instigator and recorded as
+  standing there (`docs/zone/membership.md`, "Standing in another zone"). The authority draws it from its first tick. A
+  client's mirror has no such record, so there it is drawn by views of its instigator's zone only (`docs/deferred.md`,
+  "Displaced entities on a client").
 
 `ProjectileLaunch::Origin` and `Direction` are always given in the space the instigator stands in. An origin farther
-than `kOwnersReach` (2.5 m) from its instigator, or of a shot with none, is where it was put and stays.
+than `kHeldOriginReach` (2.5 m) from its instigator, or of a shot with none, is where it was put and stays. The flash and the
+sound of a shot belong at `aim.start`, which a launch is not given (`docs/gameplay/abilitykit.md`, "Authoring").
 
 A projectile flies on the tick it is launched: the system runs after the ability
 pass, where most launches come from, and before attributes resolve, so what it

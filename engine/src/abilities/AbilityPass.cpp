@@ -54,7 +54,7 @@ AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const Abilit
 AbilityInputs AbilityPass::InputsOf(const AbilityActor& actor, std::size_t slot,
                                     const AbilityDefinition& definition) const
 {
-    return AbilityInputs(actor, slot, definition, Now, Admitting, Target);
+    return AbilityInputs(actor, slot, definition, Now, Admitting, Target, Host.FindHeldPoint);
 }
 
 AuthoredReadContext AbilityPass::Reading(const AbilityInputs& inputs) const

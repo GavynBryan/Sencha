@@ -320,21 +320,25 @@ namespace
             return found != LocalIndex.end() ? &Declared.Locals[found->second].Type : nullptr;
         }
 
+        static Shape ShapeOfPort(AbilityPort port)
+        {
+            switch (port)
+            {
+            case AbilityPort::Actor:
+            case AbilityPort::Instigator:
+            case AbilityPort::Target:
+            case AbilityPort::Source: return Shape::Entity;
+            case AbilityPort::AimOrigin:
+            case AbilityPort::AimStart:
+            case AbilityPort::AimDirection: return Shape::Vector;
+            default: return Shape::Number;
+            }
+        }
+
         std::optional<Shape> ShapeOf(const AbilityValueDecl& value) const
         {
             if (value.Source == AbilityValueSource::Port)
-            {
-                switch (value.Port)
-                {
-                case AbilityPort::Actor:
-                case AbilityPort::Instigator:
-                case AbilityPort::Target:
-                case AbilityPort::Source: return Shape::Entity;
-                case AbilityPort::AimOrigin:
-                case AbilityPort::AimDirection: return Shape::Vector;
-                default: return Shape::Number;
-                }
-            }
+                return ShapeOfPort(value.Port);
             if (value.Source == AbilityValueSource::Parameter)
                 return ParameterShape(value.Parameter);
             if (value.Source != AbilityValueSource::Local)

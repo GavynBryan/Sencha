@@ -19,6 +19,7 @@ class AuthoredEventDispatcher;
 class CharacterMoverPool;
 class PhysicsWorld;
 class World;
+struct ApertureFrame;
 struct BodySweep;
 struct LinkCrossingEvent;
 struct PhysicsContext;
@@ -117,9 +118,10 @@ private:
     // Whether the component still asks for this hold; when it does not, nothing is told.
     [[nodiscard]] static bool StillAsked(const World& world, const Hold& hold);
     [[nodiscard]] std::optional<CarryEnd> WhyEnded(const World& world, Hold& hold, float dt) const;
-    // Whether the carrier's aim still meets a body whose middle is at `middle`, in the carrier's space, by the opening
-    // it is held through.
-    [[nodiscard]] bool IsInLine(const World& world, const Hold& hold, const Vec3d& middle) const;
+    // Whether the carrier's eye still meets the body by the opening it is held through, whose frame `opening` is. One
+    // held with no link between has none, and is met always. `middle` is the body's, in the carrier's space.
+    [[nodiscard]] bool EyeStillMeets(const World& world, const Hold& hold, const ApertureFrame* opening,
+                                     const Vec3d& middle) const;
     void End(World& world, const Hold& hold, CarryEnd reason);
     // Empties the carrier's component and tells whoever is still here.
     void Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason);

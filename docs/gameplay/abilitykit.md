@@ -358,11 +358,16 @@ An ability is content: an `ability.definition` data asset
   groups, emit a `cue`, or (in `hold`) a `lease`. Each may carry a `when` guard.
   Arguments come from a constant (the verb-binding forms: `const`, `tag`, `data`,
   `asset`, `entity`), a `port` (`actor`, `instigator`, `aim.origin`,
-  `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,
+  `aim.start`, `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,
   `source`, and `target` inside an op with `targets`), a `local` (with `field`
   on a hit), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
+  `aim.start` is where a shot of the actor's sets out: `aim.origin`, or past an opening of a link that the
+  actor is not through, the place beyond it (`docs/zone/links.md`, "Which side a shot starts on"). A cue for the flash
+  or the sound of a shot goes there. A launch, a trace or an overlap is given `aim.origin` and not this: each finds the
+  place for itself, and would take this one through again. What the cue shows falls as the actor does (`docs/deferred.md`,
+  "Emitters attached to a straddling entity's far half").
 - **Parameters.** Declared and given as every definition's are
   (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
   (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left

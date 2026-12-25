@@ -7,7 +7,9 @@
 #include <zone/RecentLinkExits.h>
 #include <zone/ResolvedLinks.h>
 
+#include <cstddef>
 #include <optional>
+#include <span>
 
 namespace
 {
@@ -20,61 +22,106 @@ namespace
         return local != nullptr ? std::optional(local->Value.Position) : std::nullopt;
     }
 
-    // What hangs from something that moves goes through a link when that does. What nothing moves is where it was placed.
-    EntityId WhoseSideCounts(const World& world, EntityId owner)
+    // Whose crossing takes `owner` through a link: the root it hangs from, where something moves it. What nothing moves
+    // is where it was placed, whatever it hangs from.
+    EntityId WhoCrossesWith(const World& world, EntityId owner)
     {
-        return StandsStill(world, owner) ? owner : PresentationRootOf(world, owner);
+        const bool isMoved = !StandsStill(world, owner);
+        return isMoved ? PresentationRootOf(world, owner) : owner;
     }
 
-    // An end that lets nobody in is still open behind whoever has just come out of it.
-    std::optional<LinkContinuation> FirstOpeningBetween(const World& world, EntityId owner, const LocalCollisionSets* sets,
-                                                        const Vec3d& from, const Vec3d& to)
+    const ResolvedLink& LinkEntered(const World& world, const LocalCollisionKey& opening)
+    {
+        return *world.GetResource<ResolvedLinks>().Find(opening.Link);
+    }
+
+    std::optional<LinkContinuation> FirstOpeningBetween(const World& world, EntityId crosser,
+                                                        const LocalCollisionSets* sets, const Vec3d& from,
+                                                        const Vec3d& to)
     {
         const RecentLinkExits* exits = world.TryGetResource<RecentLinkExits>();
         const auto isOpen = [&](const ResolvedLinkEnd& end) {
-            const bool letsOwnerIn = Enters(LinkEntry::Travel, *end.Link, end.Side)
-                || (exits != nullptr && ExitInPhysics(*end.Link, end.Side) && exits->CameOutOf(owner, end.Id, end.Side));
-            return letsOwnerIn && (sets == nullptr || sets->Find({ end.Id, end.Side }).has_value());
+            return IsOpenTo(*end.Link, end.Side, crosser, LinkEntry::Travel, exits)
+                && (sets == nullptr || sets->Find({ end.Id, end.Side }).has_value());
         };
         const std::optional<LinkEndCrossing> first =
             FirstApertureCrossing(ActiveLinksOf(world), {}, from, to, ApertureTolerance::RectangleEdge, isOpen);
         return first ? std::optional(ContinuationPast(*first, to)) : std::nullopt;
     }
 
-    LinkPassage PassageAtStart(const World& world, const LocalCollisionKey& entered, const RayStart& start)
+    // Says of `passage` that it is by `opening`, and leaves where the ray was then.
+    void NameOpening(LinkPassage& passage, const World& world, const LocalCollisionKey& opening)
     {
-        const ResolvedLink& link = *world.GetResource<ResolvedLinks>().Find(entered.Link);
-        return { .Id = link.Id,
-                 .Link = link.Link,
-                 .Entered = entered.Side,
-                 .Mapping = MappingFrom(link, entered.Side),
-                 .Exit = start.Origin,
-                 .ExitDirection = start.Direction };
+        const ResolvedLink& link = LinkEntered(world, opening);
+        passage.Id = link.Id;
+        passage.Link = link.Link;
+        passage.Entered = opening.Side;
+        passage.Mapping = MappingFrom(link, opening.Side);
     }
+
+    // `met` is the opening the ray went through after it started, if it did.
+    std::optional<LinkPassage> LastOpeningBeforeHit(const World& world, const RayStart& start,
+                                                    const std::optional<LinkPassage>& met)
+    {
+        const std::span<const LocalCollisionKey> past = start.Past.Hops();
+        if (past.empty())
+            return met;
+        if (!met)
+        {
+            LinkPassage startedPast{ .Exit = start.Origin, .ExitDirection = start.Direction };
+            NameOpening(startedPast, world, past.back());
+            return startedPast;
+        }
+        const bool cameBack = LocalCollisionKey{ met->Id, met->Entered } == OtherEnd(past.back());
+        if (!cameBack)
+            return met;
+        if (past.size() == 1)
+            return std::nullopt;
+        LinkPassage oneFewer = *met;
+        NameOpening(oneFewer, world, past[past.size() - 2]);
+        return oneFewer;
+    }
+}
+
+HeldPoint HeldPointFromOwner(const World& world, EntityId owner, const Vec3d& point,
+                             const LocalCollisionSets* sets)
+{
+    HeldPoint held{ .Point = point };
+    if (ActiveLinksOf(world).empty() || !world.IsAlive(owner))
+        return held;
+    const std::optional<Vec3d> middleOfOwner = MiddleOf(world, owner);
+    if (!middleOfOwner || (point - *middleOfOwner).SqrMagnitude() > kHeldOriginReach * kHeldOriginReach)
+        return held;
+
+    const EntityId crosser = WhoCrossesWith(world, owner);
+    Vec3d from = MiddleOf(world, crosser).value_or(*middleOfOwner);
+    for (std::size_t hop = 0; hop < LinkPath::MaxHops; ++hop)
+    {
+        const std::optional<LinkContinuation> past = FirstOpeningBetween(world, crosser, sets, from, held.Point);
+        if (!past || !held.Past.Append(LocalCollisionKey{ past->Link->Id, past->Entered }))
+            break;
+        from = past->Exit;
+        held.Point = past->End;
+    }
+    return held;
 }
 
 RayStart RayStartFromOwner(const World& world, EntityId owner, const Vec3d& origin, const Vec3d& direction,
                            const LocalCollisionSets* sets)
 {
-    RayStart start{ .Origin = origin, .Direction = direction, .Frame = GravityFrameOf(world, owner) };
-    if (ActiveLinksOf(world).empty() || !world.IsAlive(owner))
-        return start;
-    const std::optional<Vec3d> held = MiddleOf(world, owner);
-    if (!held || (origin - *held).SqrMagnitude() > kOwnersReach * kOwnersReach)
-        return start;
-
-    const EntityId mover = WhoseSideCounts(world, owner);
-    Vec3d from = MiddleOf(world, mover).value_or(*held);
-    while (const std::optional<LinkContinuation> past = FirstOpeningBetween(world, mover, sets, from, start.Origin))
-    {
-        if (!start.Past.Append(LocalCollisionKey{ past->Link->Id, past->Entered }))
-            break;
-        from = past->Exit;
-        start.Origin = past->End;
-        start.Direction = past->Mapping.Rotation.RotateVector(start.Direction);
-        start.Frame = GravityFramePast(*past->Link, past->Entered, start.Frame);
-    }
+    const HeldPoint held = HeldPointFromOwner(world, owner, origin, sets);
+    RayStart start{ .Origin = held.Point, .Direction = direction, .Past = held.Past };
+    for (const LocalCollisionKey& opening : start.Past.Hops())
+        start.Direction = MappingFrom(LinkEntered(world, opening), opening.Side).Rotation.RotateVector(start.Direction);
     return start;
+}
+
+GravityFrame GravityFrameOfOwnerPast(const World& world, EntityId owner, const LinkPath& openings)
+{
+    GravityFrame frame = GravityFrameOf(world, owner);
+    for (const LocalCollisionKey& opening : openings.Hops())
+        frame = GravityFramePast(LinkEntered(world, opening), opening.Side, frame);
+    return frame;
 }
 
 LinkedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const PhysicsQueries& queries,
@@ -84,15 +131,6 @@ LinkedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const Phys
     const RayStart start = RayStartFromOwner(world, owner, origin, unitDirection, sets);
     LinkedRaycastHit ray = RaycastThroughLinks(queries, ActiveLinksOf(world), sets, start.Origin, start.Direction,
                                                maxDistance, filter);
-    if (start.Past.Hops().empty())
-        return ray;
-    LinkPath toHit = start.Past;
-    if (ray.Through)
-        (void)toHit.Append(LocalCollisionKey{ ray.Through->Id, ray.Through->Entered });
-    const std::span<const LocalCollisionKey> hops = toHit.Hops();
-    if (hops.empty())
-        ray.Through.reset();
-    else if (!ray.Through || hops.size() < start.Past.Hops().size())
-        ray.Through = PassageAtStart(world, hops.back(), start);
+    ray.Through = LastOpeningBeforeHit(world, start, ray.Through);
     return ray;
 }

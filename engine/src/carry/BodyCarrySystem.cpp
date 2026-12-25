@@ -113,13 +113,6 @@ BodyTransform TransformPose(const Transform3f& mapping, const BodyTransform& pos
     return { mapping.TransformPoint(pose.Position), (mapping.Rotation * pose.Rotation).Normalized() };
 }
 
-// Whether the line from the aim to the body still passes the opening it is held through. One dragged past the
-// opening's edge is not held any more.
-bool LinePassesOpening(const HoldLink& link, const Vec3d& origin, const Vec3d& middle, float radius)
-{
-    return link.Opening == nullptr || CrossApertureFromFront(*link.Opening, origin, middle, radius).has_value();
-}
-
 std::optional<LocalCollisionKey> ApertureBodyEntered(std::span<const BodySweep> bodies, EntityId body)
 {
     const auto sweep = std::ranges::find(bodies, body, &BodySweep::Entity);
@@ -314,12 +307,14 @@ bool BodyCarrySystem::StillAsked(const World& world, const Hold& hold)
     return seen == hold.Seen;
 }
 
-bool BodyCarrySystem::IsInLine(const World& world, const Hold& hold, const Vec3d& middle) const
+bool BodyCarrySystem::EyeStillMeets(const World& world, const Hold& hold, const ApertureFrame* opening,
+                                    const Vec3d& middle) const
 {
-    const Aim aim = AimOf(world, hold.Carrier);
-    const HoldLink held = HoldLinkOf(world, hold.ThroughLink).value_or(HoldLink{});
-    return LinePassesOpening(held, aim.Origin, middle, hold.Bounds.HalfExtent().Magnitude())
-        || RayStartFromOwner(world, hold.Carrier, aim.Origin, aim.Direction, LocalCollision()).IsPast(*hold.ThroughLink);
+    if (opening == nullptr)
+        return true;
+    const Vec3d eye = AimOf(world, hold.Carrier).Origin;
+    const HeldPoint held = HeldPointFromOwner(world, hold.Carrier, eye, LocalCollision());
+    return EyeMeetsBodyBy(*hold.ThroughLink, *opening, eye, held.Past, middle, hold.Bounds.HalfExtent().Magnitude());
 }
 
 std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold, float dt) const
@@ -340,7 +335,7 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
     const float off = (middle - hold.Asked).Magnitude();
     const bool coming = off < hold.Off - kComing * dt;
     hold.Off = off;
-    if (off <= hold.Seen.BreakDistance && IsInLine(world, hold, middle))
+    if (off <= hold.Seen.BreakDistance && EyeStillMeets(world, hold, held->Opening, middle))
     {
         hold.Strained = 0.0f;
         hold.Arrived = true;

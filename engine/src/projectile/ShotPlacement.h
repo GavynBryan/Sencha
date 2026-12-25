@@ -2,14 +2,15 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
-#include <math/Vec.h>
 
 class World;
+struct ProjectileLaunch;
 struct RayStart;
 
-// Where a shot is stored: with its instigator, or past an opening in the zone it starts in, unless nothing would fly it
-// there because that zone's logic does not run.
-[[nodiscard]] StoragePartitionId PartitionOfShot(const World& world, EntityId instigator, const Vec3d& launchedFrom,
-                                                 const RayStart& start);
-// For a shot stored with its instigator all the same: that it stands in the zone it starts in, which draws it.
-void RecordWhereShotStands(World& world, EntityId shot, const RayStart& start);
+// The partition to store a shot in: its instigator's, or for one that starts past an opening that of the zone there. A
+// zone outside the Logic set would not fly it, so its instigator's then too.
+[[nodiscard]] StoragePartitionId PartitionToStoreShotIn(const World& world, const ProjectileLaunch& launch,
+                                                        const RayStart& start);
+// Says of a shot that starts past an opening which zone it starts in, where that is not the one it is stored in: views
+// of that zone draw it. Changes nothing for any other shot.
+void RecordZoneShotStartsIn(World& world, EntityId shot, const RayStart& start);

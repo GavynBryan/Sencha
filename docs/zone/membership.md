@@ -275,8 +275,9 @@ partition storing it, zone it stands in, that zone's partition}`.
   zone; one into the zone storing it, one that names a transfer, and one from
   the persistent partition forget the root. A further crossing replaces the
   zone. A shot that starts past an opening its instigator is not through is stored in the zone it
-  starts in; where that zone runs no logic it is stored with its instigator, and its launch records the zone. So for links the zone stood in is exact: it is the exit zone of the last
-  link crossed.
+  starts in. Where that zone runs no logic it is stored with its instigator, and its launch
+  records the zone. So for links the zone stood in is exact: it is the exit zone of the last
+  link crossed or started past.
 - **Who reads it.** `CollectDisplacedInto(world, partitions, out)` fills a
   `DisplacedInView` for the view's partitions: `Standing`, the entities stored in
   a partition outside the set that stand in one of it, and the strays, the
@@ -314,11 +315,12 @@ Only link crossings and such a launch write it. Not recorded, and drawn only whe
   nothing knows which zone it stands in (`docs/deferred.md`, "Displacement
   through docks and at spawn");
 - a projectile or spawn made in its **spawner's zone** while the spawner stands
-  elsewhere (`ZonePartitionOf` prefers the spawner's zone), and a kept
-  projectile reloaded from a save, which comes back without its entry (same
-  entry);
-- a **client's mirror** of a displaced projectile: only the authority flies it,
-  and the record is not replicated (`docs/deferred.md`, "Displaced entities on a
+  elsewhere (`ZonePartitionOf` prefers the spawner's zone), unless it is a shot
+  that starts past an opening its spawner is not through, which its launch
+  records; and a kept projectile reloaded from a save, which comes back without
+  its entry (same entry);
+- a **client's mirror** of a displaced projectile, whether a crossing or its launch
+  displaced it: only the authority flies it, and the record is not replicated (`docs/deferred.md`, "Displaced entities on a
   client"). A client that crosses an entity itself, such as a predicted
   character, records on its own World, since its admission names no transfer.
   That entry ends by the rules above (a later crossing, the entity dying or

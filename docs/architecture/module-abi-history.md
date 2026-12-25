@@ -4539,7 +4539,15 @@ cooked format changes.
 new: where what somebody fires or aims starts when it is past an opening they are not. `ProjectileSystem::Launch`,
 `physics.trace`, `physics.overlap`, `FindUseCandidate`, `CarryReachOf` and contact lines ask them, so a game that hands one an
 origin leaves it in its owner's space. A game that casts a ray of its own from an `AimOf` calls `RaycastFromOwner` in place of
-`RaycastThroughLinks`. `ContinuationPast` (`zone/ResolvedLinks.h`) is the rest of a segment past the end it crosses.
+`RaycastThroughLinks`. `HeldPointFromOwner` is the same for a point, within `kHeldOriginReach` of its owner, and
+`GravityFrameOfOwnerPast` the way something falls from there. `ContinuationPast` (`zone/ResolvedLinks.h`) is the rest of a
+segment past the end it crosses. `IsOpenTo` (`zone/RecentLinkExits.h`) takes a `LinkEntry` and replaces `ShowsWayThroughTo`,
+which is it with `LinkEntry::Shown`. `LinkPath` gains `IsOnly`, and `EyeMeetsBodyBy` (`carry/CarryReach.h`) is new.
+
+`AbilityPort` gains `AimStart`, authored `aim.start`: where a shot of the actor's sets out, for a cue. `AbilityHost` gains
+`FindHeldPoint`, which answers it, and `AbilitySystem` `SetFindHeldPoint`. A game's muzzle cue at `aim.origin` moves to
+`aim.start`; what it launches or traces keeps `aim.origin`. A contact line thrown on through an opening is accepted and
+cut there, with its cue.
 
 `PhysicsAuthoredQueries.h` is in `logic/` and no longer in `physics/`: its trace asks what the zone layer knows.
 `InheritGravityFrame` takes the frame and not its maker. `ContactLineSystem::Services` gains `LocalCollision`. No wire,

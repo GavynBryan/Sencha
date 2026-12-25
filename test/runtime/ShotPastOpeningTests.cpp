@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -26,9 +27,11 @@ using namespace openings_in_walls;
 namespace
 {
 constexpr float kNear = 1.0e-3f;
+const Transform3f kAnnexDoor = At(Vec3d(80.0f, 1.0f, 0.0f));
 constexpr float kRadii[] = { 0.0f, 0.1f };
 const Vec3d kGunAhead = kIn * kGunLength;
-const Vec3d kGunBehind = kOut * kGunLength;
+// At OpeningsInWalls' own speed.
+constexpr float kFlownInATick = 10.0f * static_cast<float>(kDt);
 
 void ExpectAt(const Vec3d& actual, const Vec3d& expected, const std::string& what = {})
 {
@@ -59,9 +62,11 @@ void AtEveryOpening(Check&& check)
 void WalkThroughFiring(OpeningsInWalls& scene, const Vec3d& aim, EntityId target)
 {
     constexpr float kStep = 0.05f;
-    constexpr float kFrom = 2.0f;
-    scene.Stand(scene.RoomDoor, kFrom + 0.013f);
-    const Vec3d held = aim * kGunLength + Vec3d(0.2f, 0.3f, 0.0f);
+    // Less than a step over a whole number of them, so that none ends on the plane itself.
+    constexpr float kFrom = 40 * kStep + 0.013f;
+    scene.Stand(scene.RoomDoor, kFrom);
+    const Vec3d offTheMiddle(0.2f, 0.3f, 0.0f);
+    const Vec3d held = aim * kGunLength + offTheMiddle;
     std::vector<EntityId> struck;
     std::size_t fired = 0;
     bool through = false;
@@ -74,7 +79,7 @@ void WalkThroughFiring(OpeningsInWalls& scene, const Vec3d& aim, EntityId target
         EXPECT_EQ(trace->Entity, target) << walked;
         scene.TickCounting(struck);
         scene.Walk(kIn * kStep);
-        if (!through && walked + kStep > kFrom + 0.013f)
+        if (!through && walked + kStep > kFrom)
         {
             scene.GoThrough(DockSide::A);
             through = true;
@@ -122,14 +127,16 @@ TEST(ShotPastOpening, GoingInItStartsPastTheOpeningInTheZoneThatIsThere)
         scene.Stand(scene.RoomDoor, 0.5f);
         const EntityId shot = scene.Fire(kGunAhead, kIn);
         ASSERT_TRUE(shot.IsValid());
-        ExpectAt(scene.Position(shot), scene.HallDoor.TransformPoint(kOut * 0.7f), "as far out as the gun reaches in");
+        ExpectAt(scene.Position(shot), scene.HallDoor.TransformPoint(kOut * GunsReachFrom(0.5f)),
+                 "as far out as the gun reaches in");
         ExpectAt(std::as_const(scene.Entities()).TryGet<ProjectileMotion>(shot)->Velocity,
                  scene.HallDoor.Rotation.RotateVector(kOut) * 10.0f, "the way the gun points there");
         EXPECT_EQ(scene.Entities().GetEntityPartition(shot), scene.Zones.PartitionOf(kHall));
         EXPECT_TRUE(Displaced(scene).empty()) << "it is stored where it stands";
         EXPECT_EQ(RelocationSerialOf(scene.Entities(), shot), 0u);
         scene.Tick();
-        ExpectAt(scene.Position(shot), scene.HallDoor.TransformPoint(kOut * 1.7f), "a tick further on");
+        ExpectAt(scene.Position(shot), scene.HallDoor.TransformPoint(kOut * (GunsReachFrom(0.5f) + kFlownInATick)),
+                 "a tick further on");
     });
 }
 
@@ -141,12 +148,13 @@ TEST(ShotPastOpening, ComingOutItStartsShortOfTheOpeningAndComesOutOnItsFirstTic
             OpeningsInWalls scene(pair, wall);
             scene.Shape(radius);
             scene.Stand(scene.HallDoor, 0.5f);
-            const EntityId shot = scene.Fire(kIn * kGunLength, kOut);
+            const EntityId shot = scene.Fire(kGunAhead, kOut);
             ASSERT_TRUE(shot.IsValid());
-            ExpectAt(scene.Position(shot), scene.RoomDoor.TransformPoint(kOut * 0.7f), "still in the room");
+            ExpectAt(scene.Position(shot), scene.RoomDoor.TransformPoint(kOut * GunsReachFrom(0.5f)), "still in the room");
             EXPECT_EQ(scene.Entities().GetEntityPartition(shot), scene.Zones.PartitionOf(kRoom));
             scene.Tick();
-            ExpectAt(scene.Position(shot), scene.HallDoor.TransformPoint(kOut * 0.3f), "out in front of them");
+            ExpectAt(scene.Position(shot), scene.HallDoor.TransformPoint(kOut * (kFlownInATick - GunsReachFrom(0.5f))),
+                     "out in front of them");
             ASSERT_EQ(Displaced(scene).size(), 1u);
             EXPECT_EQ(Displaced(scene)[0].Zone, kHall);
             std::vector<EntityId> struck;
@@ -251,7 +259,7 @@ TEST(ShotPastOpening, AnOverlapHeldPastTheOpeningFindsWhatIsThere)
     EXPECT_EQ(found, std::vector<EntityId>{ there });
 }
 
-TEST(ShotPastOpening, AnEndItsOwnerMayNotEnterTakesNoShot)
+TEST(ShotPastOpening, WhereItsOwnerMayNotGoInTheShotStrikesTheWall)
 {
     const auto strikesTheWall = [](OpeningsInWalls& scene) {
         scene.Stand(scene.RoomDoor, 0.2f);
@@ -308,8 +316,8 @@ TEST(ShotPastOpening, OnlyWhatItsOwnerCouldBeHoldingIsTakenThrough)
     OpeningsInWalls scene;
     scene.Stand(scene.RoomDoor, 1.0f);
     const Vec3d in = scene.Toward(kIn);
-    EXPECT_EQ(scene.Start(scene.Muzzle(kIn * (kOwnersReach - 0.01f)), in).Past.Hops().size(), 1u);
-    const Vec3d chosen = scene.Muzzle(kIn * (kOwnersReach + 0.01f));
+    EXPECT_EQ(scene.Start(scene.Muzzle(kIn * (kHeldOriginReach - 0.01f)), in).Past.Hops().size(), 1u);
+    const Vec3d chosen = scene.Muzzle(kIn * (kHeldOriginReach + 0.01f));
     const RayStart stays = scene.Start(chosen, in);
     EXPECT_TRUE(stays.Past.Hops().empty());
     EXPECT_TRUE(SameBytes(stays.Origin, chosen));
@@ -321,14 +329,13 @@ TEST(ShotPastOpening, OnlyWhatItsOwnerCouldBeHoldingIsTakenThrough)
 }
 
 // An opening through a wall and out of its other side, so that what is taken through once is behind it again.
-TEST(ShotPastOpening, TheAimAndTheVerbTakeAShotThroughOnce)
+TEST(ShotPastOpening, AShotLaunchedByTheVerbGoesThroughTheOpeningOnlyOnce)
 {
     BoltThroughLink scene(At(Vec3d(0.0f, 1.0f, 0.0f)), At(Vec3d(0.0f, 1.0f, 0.5f), 180.0f), DoorCollision::Ignored);
     World& world = scene.Entities();
     // Its forward is -Z, so it faces +Z and in.
     const Transform3f pose = At(Vec3d(0.0f, 1.0f, -0.5f), 180.0f);
-    world.TryGet<LocalTransform>(scene.Shooter)->Value = pose;
-    world.TryGet<WorldTransform>(scene.Shooter)->Value = pose;
+    scene.PlaceEntity(scene.Shooter, pose);
     world.AddComponent<AimOrigin>(scene.Shooter, AimOrigin{ Vec3d(0.0f, 0.0f, -0.9f) });
 
     ProjectileOperations verbs(*scene.System);
@@ -349,7 +356,7 @@ TEST(ShotPastOpening, OfTwoOpeningsSideBySideItGoesThroughTheOneTheGunIsIn)
     constexpr PersistentEntityId kFarEnd{ 0x61 };
     constexpr ZoneId kAnnex{ 0x84 };
     OpeningsInWalls scene;
-    scene.Zones.Import(kAnnex, ZoneWith({ { kFarEnd, At(Vec3d(80.0f, 1.0f, 0.0f)) } }));
+    scene.Zones.Import(kAnnex, ZoneWith({ { kFarEnd, kAnnexDoor } }));
     ZoneImportError error;
     ASSERT_TRUE(ImportPackageIntoPartition(scene.Entities(), scene.Zones.Schema,
                                            ZoneWith({ { kNearEnd, At(Vec3d(2.1f, 1.0f, 0.0f)) } }),
@@ -362,35 +369,133 @@ TEST(ShotPastOpening, OfTwoOpeningsSideBySideItGoesThroughTheOneTheGunIsIn)
     // Between the two, the gun first into one and then into the other.
     scene.Stand(scene.RoomDoor, 0.5f, Vec3d(1.05f, 0.0f, 0.0f));
     const RayStart left = scene.Start(scene.Muzzle(Vec3d(-0.4f, 0.0f, 0.8f)), scene.Toward(kIn));
-    EXPECT_TRUE(left.IsPast({ kDoor, DockSide::A }));
+    EXPECT_TRUE(left.Past.IsOnly({ kDoor, DockSide::A }));
     const RayStart right = scene.Start(scene.Muzzle(Vec3d(0.4f, 0.0f, 0.8f)), scene.Toward(kIn));
-    EXPECT_TRUE(right.IsPast({ kBeside, DockSide::A }));
-    ExpectAt(right.Origin, Vec3d(80.65f, 1.0f, -0.3f));
+    EXPECT_TRUE(right.Past.IsOnly({ kBeside, DockSide::A }));
+    ExpectAt(right.Origin, kAnnexDoor.TransformPoint(Vec3d(0.65f, 0.0f, -0.3f)));
     EXPECT_TRUE(scene.Start(scene.Muzzle(kIn * 0.8f), scene.Toward(kIn)).Past.Hops().empty()) << "the post between";
 }
 
+namespace
+{
+// The hall has a window that faces its door, half a metre off, and leads on into a third zone.
+struct WindowFacingTheDoor : OpeningsInWalls
+{
+    static constexpr LinkId kWindow{ 0xe6 };
+    static constexpr ZoneId kAnnex{ 0x85 };
+    static constexpr float kDoorToWindow = 0.5f;
+    static constexpr float kAnnexFace = 4.0f;
+
+    WindowFacingTheDoor()
+    {
+        constexpr PersistentEntityId kHallWindow{ 0x62 };
+        constexpr PersistentEntityId kAnnexWindow{ 0x63 };
+        Zones.Import(kAnnex, ZoneWith({ { kAnnexWindow, kAnnexDoor } }));
+        const Transform3f window{ HallDoor.TransformPoint(kOut * kDoorToWindow), HallDoor.Rotation * Turned(0.0f, 180.0f),
+                                  Vec3d::One() };
+        ZoneImportError error;
+        EXPECT_TRUE(ImportPackageIntoPartition(Entities(), Zones.Schema, ZoneWith({ { kHallWindow, window } }),
+                                               Zones.PartitionOf(kHall), ZoneStateScope{}, &error))
+            << error.Message;
+        Zones.Author({ Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow) });
+        Zones.Resolve();
+        BuildSets();
+        const Vec3d half(1.0f, 1.0f, 0.25f);
+        AnnexTarget = Box(kAnnexDoor.TransformPoint(kOut * (kAnnexFace + half.Z)), half);
+    }
+
+    LinkedRaycastHit Ray(const Vec3d& held, const Vec3d& aim)
+    {
+        const std::array<EntityId, 1> ignored{ Shooter };
+        return RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held), Toward(aim), 30.0f,
+                                { .IgnoreEntities = ignored });
+    }
+
+    EntityId AnnexTarget;
+};
+
+// The hit is as far along the ray's last stretch as its passage says that began.
+void ExpectPassageLeadsToTheHit(const LinkedRaycastHit& ray)
+{
+    ASSERT_TRUE(ray.Hit.Hit && ray.Through);
+    const LinkPassage& last = *ray.Through;
+    ExpectAt(last.Exit + last.ExitDirection * (ray.Hit.Distance - last.Distance), ray.Hit.Point, "where it struck");
+}
+} // namespace
+
 TEST(ShotPastOpening, AGunThroughTwoOpeningsInARowStartsPastBoth)
 {
-    constexpr LinkId kWindow{ 0xe6 };
-    constexpr PersistentEntityId kHallWindow{ 0x62 };
-    constexpr PersistentEntityId kAnnexWindow{ 0x63 };
-    constexpr ZoneId kAnnex{ 0x85 };
-    OpeningsInWalls scene;
-    scene.Zones.Import(kAnnex, ZoneWith({ { kAnnexWindow, At(Vec3d(80.0f, 1.0f, 0.0f)) } }));
-    const Transform3f facingTheDoor{ scene.HallDoor.TransformPoint(kOut * 0.5f),
-                                     scene.HallDoor.Rotation * Turned(0.0f, 180.0f), Vec3d::One() };
-    ZoneImportError error;
-    ASSERT_TRUE(ImportPackageIntoPartition(scene.Entities(), scene.Zones.Schema, ZoneWith({ { kHallWindow, facingTheDoor } }),
-                                           scene.Zones.PartitionOf(kHall), ZoneStateScope{}, &error))
-        << error.Message;
-    scene.Zones.Author({ Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow) });
-    scene.Zones.Resolve();
-    scene.BuildSets();
+    WindowFacingTheDoor scene;
     scene.Stand(scene.RoomDoor, 0.3f);
     const EntityId shot = scene.Fire(kGunAhead, kIn);
-    ExpectAt(scene.Position(shot), Vec3d(80.0f, 1.0f, -0.4f));
-    EXPECT_EQ(scene.Entities().GetEntityPartition(shot), scene.Zones.PartitionOf(kAnnex));
-    ExpectAt(std::as_const(scene.Entities()).TryGet<ProjectileMotion>(shot)->Velocity, Vec3d(0.0f, 0.0f, -10.0f));
+    ExpectAt(scene.Position(shot), kAnnexDoor.TransformPoint(kOut * (GunsReachFrom(0.3f) - scene.kDoorToWindow)));
+    EXPECT_EQ(scene.Entities().GetEntityPartition(shot), scene.Zones.PartitionOf(scene.kAnnex));
+    ExpectAt(std::as_const(scene.Entities()).TryGet<ProjectileMotion>(shot)->Velocity,
+             kAnnexDoor.Rotation.RotateVector(kOut) * 10.0f);
+}
+
+TEST(ShotPastOpening, ARayThatStartsPastOpeningsSaysWhichWasTheLastBeforeItsHit)
+{
+    WindowFacingTheDoor scene;
+    scene.Stand(scene.RoomDoor, 0.3f);
+    {
+        SCOPED_TRACE("past both, and on");
+        const LinkedRaycastHit ray = scene.Ray(kGunAhead, kIn);
+        ExpectPassageLeadsToTheHit(ray);
+        EXPECT_EQ(ray.Hit.Entity, scene.AnnexTarget);
+        EXPECT_EQ(ray.Through->Id, scene.kWindow);
+        EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
+    }
+    {
+        SCOPED_TRACE("past both, and back through the second");
+        const LinkedRaycastHit ray = scene.Ray(kGunAhead, kOut);
+        ExpectPassageLeadsToTheHit(ray);
+        EXPECT_EQ(ray.Hit.Entity, scene.HallWall) << "a ray goes through one more opening and no second";
+        EXPECT_EQ(ray.Through->Id, kDoor);
+        EXPECT_EQ(ray.Through->Entered, DockSide::A);
+        EXPECT_NEAR(ray.Through->Distance, GunsReachFrom(0.3f) - scene.kDoorToWindow, kNear);
+        ExpectAt(ray.Through->Mapping.TransformPoint(scene.RoomDoor.Position), scene.HallDoor.Position, "the door's own");
+    }
+    {
+        SCOPED_TRACE("past the first, and through the second");
+        const LinkedRaycastHit ray = scene.Ray(kIn * 0.6f, kIn);
+        ExpectPassageLeadsToTheHit(ray);
+        EXPECT_EQ(ray.Hit.Entity, scene.AnnexTarget);
+        EXPECT_EQ(ray.Through->Id, scene.kWindow);
+        EXPECT_NEAR(ray.Through->Distance, scene.kDoorToWindow - 0.3f, kNear);
+    }
+    {
+        SCOPED_TRACE("past the first, and back through it");
+        const LinkedRaycastHit ray = scene.Ray(kIn * 0.6f, kOut);
+        ASSERT_TRUE(ray.Hit.Hit);
+        EXPECT_EQ(ray.Hit.Entity, scene.RoomTarget);
+        EXPECT_FALSE(ray.Through) << "that is the owner's side";
+    }
+}
+
+// Two openings back to back in a thin wall, so that a point past them is still near its owner in plain space.
+TEST(ShotPastOpening, AnOverlapWhereATraceStruckLooksThereOnlyWhenItIsNotToldWhoseTheTraceWas)
+{
+    constexpr float kWallThick = 0.5f;
+    constexpr float kAhead = 0.7f;
+    BoltThroughLink scene(At(Vec3d(0.0f, 1.0f, 0.0f)), At(Vec3d(0.0f, 1.0f, kWallThick), 180.0f),
+                          DoorCollision::Ignored);
+    const Vec3d owner(0.0f, 1.0f, -0.5f);
+    scene.PlaceEntity(scene.Shooter, At(owner));
+    const Vec3d half(0.5f, 0.5f, 0.05f);
+    const EntityId target = scene.Box(Vec3d(0.0f, 1.0f, kWallThick + kAhead + half.Z), half);
+
+    const PhysicsQueryOperations queries(scene.Physics, scene.Entities());
+    const std::optional<PhysicsTraceAnswer> struck = queries.Trace(owner, Vec3d(0.0f, 0.0f, 1.0f), 10.0f, scene.Shooter);
+    ASSERT_TRUE(struck && struck->Hit);
+    ASSERT_EQ(struck->Entity, target);
+    ASSERT_TRUE(struck->Link.IsValid());
+    ASSERT_LT((struck->Point - owner).Magnitude(), kHeldOriginReach);
+
+    constexpr float kRadius = 0.2f;
+    EXPECT_EQ(queries.Overlap(struck->Point, kRadius), std::vector<EntityId>{ target });
+    EXPECT_TRUE(queries.Overlap(struck->Point, kRadius, scene.Shooter).empty())
+        << "it is taken for a place they hold, and through the opening a second time";
 }
 
 TEST(ShotPastOpening, ItFallsTheWayOneThatFlewThroughDoes)
@@ -437,7 +542,7 @@ TEST(ShotPastOpening, ItIsDrawnFromWhereItStartsAndNotFromItsOwner)
     });
     scene.Prefab = drawn;
     const EntityId shot = scene.Fire(kGunAhead, kIn);
-    const Vec3d start = scene.HallDoor.TransformPoint(kOut * 0.7f);
+    const Vec3d start = scene.HallDoor.TransformPoint(kOut * GunsReachFrom(0.5f));
     StoragePartitionSet partitions = scene.Logic;
     CaptureWorldTransformHistory(world, partitions, false);
     for (const double alpha : { 0.0, 0.5, 1.0 })
@@ -505,7 +610,7 @@ TEST(ShotPastOpening, OnWorkersItIsTheSameAsOnOneThread)
         {
             EXPECT_TRUE(SameBytes(parallel[index].Origin, serial[index].Origin)) << index;
             EXPECT_TRUE(SameBytes(parallel[index].Direction, serial[index].Direction)) << index;
-            EXPECT_TRUE(SameFrameBytes(parallel[index].Frame, serial[index].Frame)) << index;
+            EXPECT_TRUE(std::ranges::equal(parallel[index].Past.Hops(), serial[index].Past.Hops())) << index;
         }
     }
 }

@@ -169,6 +169,12 @@ struct BoltThroughLink
     }
 
     World& Entities() { return Zones.Entities(); }
+    // At once, with no propagation to wait for.
+    void PlaceEntity(EntityId entity, const Transform3f& pose)
+    {
+        Entities().TryGet<LocalTransform>(entity)->Value = pose;
+        Entities().TryGet<WorldTransform>(entity)->Value = pose;
+    }
     Vec3d Position(EntityId entity) { return Entities().TryGet<LocalTransform>(entity)->Value.Position; }
     float HealthOf(EntityId entity) { return Entities().TryGet<AttributeSet>(entity)->GetBase(Health); }
     bool Flying(EntityId entity) { return Entities().HasComponent<ProjectileMotion>(entity); }

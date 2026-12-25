@@ -267,7 +267,6 @@
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
 25	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
-20	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::ShapeOf
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh
 16	engine/src/abilities/AbilityGrantsSerializer.cpp	AbilityGrantsSerializer::LoadIntoWorld
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::CanActivate

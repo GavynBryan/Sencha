@@ -41,8 +41,8 @@ struct UseCandidate
     std::optional<LinkPassage> Through{};
 };
 
-// Read-only; `ray` is in the space `activator` stands in, its direction a unit vector. It starts on the side of a link
-// its origin really is (zone/OwnedRay.h) and reaches through one more that a traveller may enter.
+// Read-only. `ray` is given in the space `activator` stands in, its direction a unit vector, and is cast by
+// RaycastFromOwner: it reaches through one link that a traveller may enter.
 [[nodiscard]] UseCandidate FindUseCandidate(AuthoredEventDispatcher& events, const World& world,
                                             const PhysicsQueries& physics, const LocalCollisionSets* sets,
                                             EntityId activator, const Aim& ray, float range);

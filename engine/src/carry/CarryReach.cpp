@@ -34,12 +34,15 @@ CarryReach ReachThrough(const ResolvedLink& link, DockSide side, const Vec3d& or
              .BodyToCarrier = MappingFrom(link, OtherSide(side)).Rotation };
 }
 
-bool LinePassesOpening(const ResolvedLink& link, DockSide side, const Vec3d& origin, const PlacedBounds& body)
-{
-    const Vec3d middleAsSeen = MappingFrom(link, OtherSide(side)).TransformPoint(body.Middle());
-    return CrossApertureFromFront(*EndOf(link, side).Frame, origin, middleAsSeen, body.Radius()).has_value();
-}
 } // namespace
+
+bool EyeMeetsBodyBy(const LocalCollisionKey& entered, const ApertureFrame& opening, const Vec3d& eye,
+                    const LinkPath& eyeIsPast, const Vec3d& middle, float radius)
+{
+    if (!eyeIsPast.Hops().empty())
+        return eyeIsPast.IsOnly(entered);
+    return CrossApertureFromFront(opening, eye, middle, radius).has_value();
+}
 
 CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const LocalCollisionSets* sets,
                         EntityId carrier, EntityId body)
@@ -53,9 +56,10 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
         return straight;
 
     const RayStart look = RayStartFromOwner(world, carrier, aim.Origin, aim.Direction, sets);
-    const auto opensOnTheBody = [&](const ResolvedLink& link, DockSide side) {
-        return look.Past.Hops().empty() ? LinePassesOpening(link, side, aim.Origin, bounds)
-                                        : look.IsPast({ link.Id, side });
+    const auto meetsTheBodyBy = [&](const ResolvedLink& link, DockSide side) {
+        const Vec3d middleAsSeen = MappingFrom(link, OtherSide(side)).TransformPoint(bounds.Middle());
+        return EyeMeetsBodyBy({ link.Id, side }, *EndOf(link, side).Frame, aim.Origin, look.Past, middleAsSeen,
+                              bounds.Radius());
     };
     CarryReach shortest = straight;
     float farthest = straight.Distance;
@@ -66,7 +70,7 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
                 continue;
             const CarryReach reach = ReachThrough(link, side, aim.Origin, bounds);
             farthest = std::max(farthest, reach.Distance);
-            if (reach.Distance < shortest.Distance && opensOnTheBody(link, side))
+            if (reach.Distance < shortest.Distance && meetsTheBodyBy(link, side))
                 shortest = reach;
         }
 
