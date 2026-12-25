@@ -1530,9 +1530,9 @@ TEST_F(ResponsesFixture, AResponsePastALimitSaysSoAndRunsNothing)
     EXPECT_EQ(Calls.size(), 1u);
     EXPECT_NE(problemsOf(kMostLogicConditions + 1, 1).find("8193 conditions, all told; at most 8192"), std::string::npos);
     EXPECT_TRUE(Calls.empty());
-    EXPECT_EQ(problemsOf(1, kMostLogicSteps), "");
-    EXPECT_EQ(Calls.size(), kMostLogicSteps);
-    EXPECT_NE(problemsOf(1, kMostLogicSteps + 1).find("4097 steps, all told; at most 4096"), std::string::npos);
+    EXPECT_EQ(problemsOf(1, kMostTableSteps), "");
+    EXPECT_EQ(Calls.size(), kMostTableSteps);
+    EXPECT_NE(problemsOf(1, kMostTableSteps + 1).find("4097 steps, all told; at most 4096"), std::string::npos);
     EXPECT_TRUE(Calls.empty());
 }
 
