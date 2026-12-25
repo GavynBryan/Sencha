@@ -8,8 +8,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 //=============================================================================
@@ -32,6 +35,18 @@ public:
     void Register(AssetId scene, Build build)
     {
         Builds.emplace(scene, std::move(build));
+    }
+
+    // What a prefab's root says of itself before one is made.
+    void Describe(AssetId scene, ComponentTypeId component, JsonValue record)
+    {
+        Described[{ scene.Value, component.Value }] = std::move(record);
+    }
+
+    [[nodiscard]] std::optional<JsonValue> RootComponent(AssetId scene, ComponentTypeId component) override
+    {
+        const auto found = Described.find({ scene.Value, component.Value });
+        return found != Described.end() ? std::optional(found->second) : std::nullopt;
     }
 
     // A prefab whose content is known but not yet loadable, which is what a
@@ -89,6 +104,7 @@ private:
     }
 
     std::unordered_map<AssetId, Build> Builds;
+    std::map<std::pair<std::uint64_t, std::uint64_t>, JsonValue> Described;
     std::unordered_set<AssetId> Withheld;
     std::unordered_map<std::uint64_t, std::vector<EntityId>> Groups;
 };

@@ -3,7 +3,6 @@
 #include "presenters/PropertySheet.h"
 #include "presenters/RowControls.h"
 #include "properties/SettingProperties.h"
-#include "ui/DocumentLengths.h"
 
 #include <gtest/gtest.h>
 
@@ -411,7 +410,7 @@ public:
 };
 } // namespace
 
-TEST(PropertySheet, APlottedValueIsBarsScaledToItsLargestAndNothingToEdit)
+TEST(PropertySheet, APlottedValueIsALineThatReachesTheTopAtItsLargestAndNothingToEdit)
 {
     PropertySheet sheet;
     Curve curve;
@@ -420,9 +419,11 @@ TEST(PropertySheet, APlottedValueIsBarsScaledToItsLargestAndNothingToEdit)
     EXPECT_EQ(rows.front().Control, RowControls::Plot);
     EXPECT_FALSE(rows.front().Editable);
     EXPECT_TRUE(rows.front().Value.empty()) << "the samples are drawn, not read out";
-    ASSERT_FALSE(rows.front().Parts.empty());
-    EXPECT_NE(std::ranges::find(rows.front().Parts, PercentLength(1.0)), rows.front().Parts.end())
-        << "the largest sample fills its bar";
+    ASSERT_EQ(rows.front().Parts.size(), 1u);
+    const std::string& line = rows.front().Parts.front();
+    EXPECT_TRUE(line.starts_with("0,1 ")) << line;
+    EXPECT_NE(line.find(" 0.5,0 "), std::string::npos) << "the largest sample, halfway along: " << line;
+    EXPECT_TRUE(line.ends_with(" 1,1")) << line;
 }
 
 namespace

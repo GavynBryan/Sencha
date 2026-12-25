@@ -788,7 +788,8 @@ PropertyEditResult ComponentPropertySource::Stage(std::string_view key, const Wr
 
 PropertyEditResult ComponentPropertySource::Finish(std::string_view key, const Writer& write)
 {
-    if ((Phase == EditPhase::Idle || key != EditingKey) && !BeginEdit(key))
+    const bool beganHere = Phase == EditPhase::Idle || key != EditingKey;
+    if (beganHere && !BeginEdit(key))
         return PropertyEditResult::Gone;
     const std::optional<Field> field = Resolve(key);
     if (!field.has_value())
@@ -801,7 +802,11 @@ PropertyEditResult ComponentPropertySource::Finish(std::string_view key, const W
     {
         std::vector<std::byte> after = held.Before;
         if (!write(*field, after.data()))
+        {
+            if (beganHere)
+                CancelEdit(key);
             return PropertyEditResult::Refused;
+        }
         afters.push_back(std::move(after));
     }
     return Conclude(std::move(afters));
