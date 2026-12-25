@@ -182,10 +182,11 @@ std::vector<Play> Plays()
                 {{"key": "one", "holds": [{0}, {1}], "exits": [
                     {{"key": "stop", "on_event": "logic.signalled", "with": {{"signal": {{"tag": "Lift.Stop"}}}}, "to": "three"}},
                     {{"key": "on", "on_event": "logic.signalled", "to": "two"}}],
-                  "steps": [{{"key": "begin", "on_enter": true, "next": "pause"}}, {{"key": "pause", "wait": 0.6, "next": "say"}}, {2}]}},
+                  "steps": [{{"key": "begin", "on_enter": true, "next": "pause"}}, {{"key": "pause", "wait": 0.1, "next": "say"}},
+                      {2}, {{"key": "linger", "wait": 0.6}}]}},
                 {{"key": "two", "holds": [{0}, {3}], "steps": [{4}]}},
                 {{"key": "three", "holds": [{3}], "steps": [{5}]}}]}})",
-            Holding("same", 1), Holding("old", 2), Opening("say", "4"), Holding("new", 3), Later(0.5, "one"),
+            Holding("same", 1), Holding("old", 2), Opening("say", "4", R"(, "next": "linger")"), Holding("new", 3), Later(0.5, "one"),
             Later(0.2, "two")), SignalNowAndThen, {} },
         { "what earlier steps answered and variables hold", Alone(
             R"({"key": "first", "wait_for": "logic.signalled", "as": "told", "next": "keep"},

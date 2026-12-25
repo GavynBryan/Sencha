@@ -1,6 +1,7 @@
 #include <logic/graph/LogicGraphProgress.h>
 
 #include <ecs/World.h>
+#include <logic/graph/LogicGraph.h>
 
 #include <utility>
 
@@ -30,5 +31,6 @@ bool LoadLogicGraphProgress(World& world, EntityId entity, const JsonValue& save
     if (!snapshot)
         return false;
     progress.Loaded.insert_or_assign(entity, std::move(*snapshot));
+    ++LogicGraphPlacementsOf(world).Changes;
     return true;
 }

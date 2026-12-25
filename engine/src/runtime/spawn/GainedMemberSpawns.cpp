@@ -133,7 +133,7 @@ void GainedMemberSpawns::Keep(const GainedSpawnRequest& asked, EntityId root)
 {
     World& world = WorldState.Entities();
     if (asked.Replicated)
-        ReplicateAsPrefab(world, root, asked.Source);
+        ReplicateSpawnedPrefab(world, root, asked.Source);
     RequestTransformHistorySnap(world, root);
     // The spawn placed a new one, and no capture has written it.
     if (asked.New)
