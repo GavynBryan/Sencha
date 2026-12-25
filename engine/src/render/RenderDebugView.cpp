@@ -26,6 +26,7 @@ namespace
         { RenderDebugView::LightmapTexels, "lightmap_texels", "Lightmap texels" },
         { RenderDebugView::BakedAo, "baked_ao", "Baked AO" },
         { RenderDebugView::Reflections, "reflections", "Reflection pictures" },
+        { RenderDebugView::ReflectionBlur, "reflection_blur", "Reflection blur" },
     };
 
     static_assert(sizeof(kNames) / sizeof(kNames[0]) == kRenderDebugViewCount);

@@ -399,8 +399,7 @@
 19	engine/src/graphics/vulkan/PostEffectChain.cpp	PostEffectChain::Record
 16	engine/src/graphics/vulkan/Renderer.cpp	Renderer::DrawFrameScheduled
 16	engine/src/graphics/vulkan/Renderer.cpp	Renderer::Renderer
-20	engine/src/graphics/vulkan/SkinnedPosePass.cpp	SkinnedPosePass::Record
-17	engine/src/graphics/vulkan/SkinnedPosePass.cpp	SkinnedPosePass::Setup
+19	engine/src/graphics/vulkan/SkinnedPosePass.cpp	SkinnedPosePass::Record
 30	engine/src/graphics/vulkan/UiDrawPass.cpp	UiDrawPass::Draw
 17	engine/src/graphics/vulkan/UiTextureTargets.cpp	UiTextureTargets::Record
 28	engine/src/graphics/vulkan/VulkanFrameService.cpp	VulkanFrameService::EndFrame
