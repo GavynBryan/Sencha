@@ -1195,7 +1195,7 @@ void Engine::ResetNetSessionState()
     ReplicationState.Reset();
     CVarPublisherState.Reset();
     CosmeticRelayState.Reset();
-    ForgetToldContent(*this);
+    ForgetToldContent(*this, LoggingState.GetLogger<Engine>());
     PeerCommandState.Reset();
     NetStatsState.Reset();
     NetClockState.Reset();

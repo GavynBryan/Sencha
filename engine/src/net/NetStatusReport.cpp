@@ -356,8 +356,9 @@ namespace
             out += Line("%zu told of; %zu cannot be sent", facts->Publishing.Count() - facts->Publishing.RefusedNow(),
                         facts->Publishing.RefusedNow());
         else
-            out += Line("told of %zu holds, showing %zu, and %zu logic graphs",
-                        facts->Told.Of(NetFactKind::HeldVerb).size(), facts->HeldVerbs.Count(),
+            out += Line("told of %zu holds, showing %zu and unable to show %zu, and %zu logic graphs",
+                        facts->Told.Of(NetFactKind::HeldVerb).size(), facts->HeldVerbs.ShownNow(),
+                        facts->HeldVerbs.RefusedNow(),
                         facts->Told.Of(NetFactKind::LogicGraph).size());
     }
 }
