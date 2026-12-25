@@ -44,7 +44,7 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ### Unchecked
 
-- The file's joints and mass have no reader yet (`docs/plans/anatomy.md`, B5 and B8). Tests cover how they load.
+- Nothing in a game reads the file's joints and mass yet (`docs/plans/anatomy.md`, B8). The editor's Body lens draws and edits them, and tests cover how they load.
 
 ## 6. Size
 

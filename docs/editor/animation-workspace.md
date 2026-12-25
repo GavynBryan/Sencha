@@ -2,7 +2,8 @@
 
 Status: **accepted on 2026-10-01**, with every decision below taken as proposed,
 and **built** in M13: the stage, explorers and cartridge, the tape deck with
-lanes and plots, the eight lenses, and the runs as sheets. Two choices differ
+lanes and plots, the eight lenses, and the runs as sheets. A ninth, Body, came
+with `docs/plans/anatomy.md`. Two choices differ
 from the text below: A/B takes sit on the Blends card's details rather than a
 sheet of their own, and the blendspace pad is drawn over the stage while Blends
 is the lens rather than inside the drawer. It applies `docs/editor/interaction-grammar.md` to the Animation
@@ -51,10 +52,10 @@ presentation, and it removes two last couplings:
 | Place | Animation's meaning |
 |---|---|
 | Content | `AnimationPreviewRenderFeature` publishing a host image through `ContentPicture`. Orbit is a drag, zoom is the wheel, F frames. Joints are marks you can pick (the way Level's light and camera markers are), and picking one gives the bone card. The root path and the walls are world strokes. |
-| Bottom left (operation) | The **lens** station: Q and a click on the station choose among Rules, Layers, Flow, Blends, Events, Root motion, Requests and Facts. A lens decides what the card, the drawer and the deck's lanes show. It never changes the clock or the preview subject. |
+| Bottom left (operation) | The **lens** station: Q and a click on the station choose among Rules, Layers, Flow, Blends, Events, Root motion, Requests, Facts and Body. A lens decides what the card, the drawer and the deck's lanes show. It never changes the clock or the preview subject. |
 | Bottom right (holding) | The **rig and scenario** cartridge, which is the preview subject. Clicking it opens the Rigs explorer. "New rig" is a creation card, as Project and Data do it, using the recipe presets. |
 | Top right (view) | Overlays: joints, path, ghost of take A, plus mute and solo state. Frame and orbit reset are here too. |
-| Bottom edge | The **tape deck**: one transport for both clocks, a ruler, marks, and lanes the lens chooses. |
+| Bottom edge | The **tape deck**: one transport for both clocks, a ruler, marks, and lanes the lens chooses. The card, the drawer and sheets end above it. |
 | Right edge | The selection card, then the drawer: a bone, an event, a rule, a layer, a fact, a request. |
 | Problems lamp | Load problems, undeclared names (with "Declare beside the rig" on the rig card they reveal to), content risk, unresolved bindings and validation. |
 | Document dial | The rig's open data documents and the clip events documents, with dirty lamps. Save and Save All work as everywhere else. |
@@ -109,6 +110,7 @@ This is the one new shell instrument. It is presented from a new
 | Events | An event: name, time, scope, min weight, binding (choice, or "Create binding…"), inputs. | The clip's events, and admissions as authority or client. | Event marks | Clip events, Event admissions |
 | Root motion | Move character, walls. | Walls editor; carried vs achieved. | Root curves | Root motion |
 | Requests | A live request with Cancel. | Issue form, outcomes, the request schema sheet. | Request marks | Requests, Request schema authoring |
+| Body | The body: guesses to keep, the slider, its weight, its problems. A **part**: what it hangs from, what a hit there counts as, how it bends, numbers folded. | The anatomy as a sheet. | None | A file written by hand |
 | Facts | A fact: now, next tick, input or derivation, set and clear. | All facts. | Plot of the selected fact | Facts |
 
 Every document sheet is the M11 machinery: `DataProperties` plus a registered
@@ -151,10 +153,70 @@ implementation.
 | Root motion | Whether the scenario moves the character, the walls it may meet (both scenario state), what the base clip carries and where along its root curve it is, and carried against achieved. |
 | Facts | Every fact the rig reads, now and on the next tick while paused; an input driven or cleared as a scenario edit, a derived one described; one plotted on the deck. |
 | Requests | A request drafted for the next tick (participant, intent, lifetime, layers, parameters), the live ones with Cancel for a reason, and how the last tick's fared. |
+| Body | See "The Body lens" below. |
 | Events | The picked clip event: name, time (a live edit), scope and a cosmetic one's weight threshold, its binding and inputs checked as the runtime would, and a new binding to raise instead. Details: admissions, the role the preview plays and the verbs a recorder stands behind. |
 | Stage | The audition, and the open rig's scenario: name, file, participants and fixture tags (an edit replays it); details: what `anim.risk` says of the rig and what the previewed entity carries. |
 | New rig | Name, tier (prop, simple, character), the clips (the first idles; all on one skeleton) and a character's upper body joint. |
 | Migration run | The scenes still naming a clip on the retired clip player, converted to one-layer rigs under `animation/migrated/` with their names declared. |
+
+## The Body lens
+
+Makes and edits a character's anatomy (`docs/gameplay/anatomy.md`) on the character. The stage is the tool.
+
+| On the stage | What it is | What you do |
+|---|---|---|
+| A faint violet shape | A **ghost**: a part guessed from the mesh | Click it to keep it, or *Keep all* on the card |
+| A blue shape, or a green one | A part: blue as guessed, green once you have shaped it. Orange is the picked one, red one with a problem | Click it for its card and its knobs |
+| Several shapes on one part | A limb one shape cannot follow, or a torso whose back counts as something else | Click the picked part again for the shape behind, as often as there are more |
+| The bare limb | No part here | Click it to add one |
+| Knobs on a shape | A capsule's ends and side, a sphere's edge, a box's faces | Drag |
+| A fan | How far a hinge goes, or how far a cone twists | Drag either edge |
+| A cone | How far the part leans | Drag its rim |
+| A pale band on either | How far the character's own clips bend it | Nothing: it is there to compare with |
+| A line between parts | What the part hangs from, dashed where the skeleton says otherwise. A ghost's line asks *hangs from the shin?* | Drag its end onto another part |
+
+**The first part makes the file.** Keeping a ghost on a rig with no anatomy writes one beside the rig, under a name nothing
+there has, and names it in the rig. Undo takes back all three, file included.
+
+**The slider** divides the body more or less finely, in five steps. It moves guesses and kept parts that are still as guessed.
+A part shaped by hand is one that no step of the slider would have made, so nothing about it is stored; the card says
+*Shaped by you*, and *Use the Guess* gives it back. A part that hangs elsewhere, bends otherwise or is called something else
+keeps that whatever the slider does.
+
+**A part of several shapes** has one picked at a time: its knobs, its numbers and what a hit on it counts as are that shape's.
+Shapes that all but coincide are reached by clicking again, each click going one deeper. *Split in Two* on the card halves
+the picked shape's flesh across its longest way and fits each half, which is how a curved limb gets the shapes it needs.
+*Remove It* takes the picked one away.
+
+**Mirror** makes the other side follow: keeping, adding, dragging, re-hanging, naming and removing. Two parts are a pair where
+their bones stand across from each other in the bind pose. A right leg that is not a left leg reflected still gets the
+same change, taken through where each bone stands. Mirror is how you are working and not a fact about the body, so it is not
+saved.
+
+**A variant** (`extends`) stays one. An edit writes what differs from what it extends and nothing else, and removing a
+part it inherits writes `null` for it.
+
+**One drag is one undo**, both sides together. Escape, losing focus, another lens, another workspace, undo and closing the
+document each put it back. A drag moves the part dragged and the one across from it.
+
+**A problem is said on the part**, by a red shape with a label on the stage, and on both cards: a part that hangs from nothing, a bone the
+skeleton has not got, clips that bend a joint past its limit. Making a ring is refused as the line is dragged, with the reason
+beside the pointer. At 32 parts or 64 shapes nothing more is offered, and the card says so.
+
+The guess is `FitAnatomy` (`AnatomyFit.h`): points on the mesh, the bone that moves each, and a skeleton in; parts out, and no
+files. The points are spread evenly over the area of the skin and are not its vertices, so a finely modelled spike does not
+pull a limb's shape toward itself. A bone that moves too little to be a part goes into the one it comes from. Where a spine
+and two legs begin at one place, that flesh is the pelvis, on the bone that carries them. Each part gets a capsule along its
+flesh, or a sphere where it is as wide as long, widened by up to half until 85% of the part's skin is within 3 cm of it. Parts hang as the skeleton says. One whose bones lead to
+no other part hangs from the part its flesh is nearest to: a rig that hangs its feet from control bones gets feet that hang
+from shins, and the view says that the skeleton does not. Past 32 parts the smallest go into their neighbours.
+
+A part is called what its bone is called. Where the bones say nothing (*Bone.030*), it is called by its place: up the middle
+from pelvis to head, legs for the pairs that reach the ground, arms for those that do not (`AnatomyNamesByPlace.h`). How a
+joint bends is read from the clips of the skeleton (`AnatomyBends.h`): one that turns about one axis is a hinge.
+
+Later tickets of `docs/plans/anatomy.md` add limbs and going limp to this lens. Each is a tool on the stage and properties on
+the card, as these are.
 
 ## Explorers and benches
 

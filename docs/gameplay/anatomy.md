@@ -1,8 +1,11 @@
 # Anatomy: what a character's body is made of
 
 An **anatomy** says what parts a character has: which bone each moves with, what shape it is, what a hit on it counts
-as, and how it hangs from the next one. One file holds it, one for each skeleton. Shots read it now. Ragdolls, feet that
-find the ground and the view that edits it are later tickets of `docs/plans/anatomy.md` and read the same file.
+as, and how it hangs from the next one. One file holds it, one for each skeleton. Shots read it now. Ragdolls and feet that
+find the ground are later tickets of `docs/plans/anatomy.md` and read the same file.
+
+It is made and changed on the character, in the **Body** lens of Kyusu's Animation workspace
+(`docs/editor/animation-workspace.md`, "The Body lens"). Nobody has to write the file by hand.
 
 A character with one is struck where its pose is. A head that a lunge carries a metre forward is struck there, and a shot
 between the legs goes on past.

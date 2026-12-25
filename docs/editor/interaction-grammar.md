@@ -243,6 +243,8 @@ number with no place of its own changes by scrolling over the object.
 The value shows beside the handle only with the pointer on it or while it changes.
 Letting go keeps the change as one step; a click that never moved keeps nothing.
 Escape, the window losing focus, undo and the selection moving on put it back.
+The Animation workspace's Body lens has the same handles on a character's parts, and a collider's shape and a part's are
+one set (`common/handles/CollisionShapeHandles`).
 An angle seen along its own plane, as a cone looked down into is, follows the
 pointer by holding the edge's end; a length along an axis has no knob in a view
 straight down that axis (`common/handles/HandleShapes`).
