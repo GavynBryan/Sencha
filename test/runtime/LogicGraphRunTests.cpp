@@ -292,7 +292,7 @@ TEST(LogicGraphRun, TheHistorySaysWhatStoppedAFlow)
     const EntityId gate = world.Place(R"({"states": [
         {"key": "one", "exits": [{"key": "on", "on_event": "logic.signalled", "with": {"signal": {"tag": "Encounter.Done"}}, "to": "two"}], "steps": [
             {"key": "begin", "on_enter": true, "next": "race"},
-            {"key": "race", "first_of": ["short", "long"], "next": "rest"},
+            {"key": "race", "first_of": [{"do": "short"}, {"do": "long"}], "next": "rest"},
             {"key": "short", "wait": 0.1}, {"key": "long", "wait": 9}, {"key": "rest", "wait": 9},
             {"key": "told", "on_signal": "Test.Red", "if_running": "restart", "next": "told_rest"}, {"key": "told_rest", "wait": 9}]},
         {"key": "two", "steps": [{"key": "begin", "on_enter": true, "next": "rest"}, {"key": "rest", "wait": 9}]}]})");
