@@ -35,6 +35,7 @@ struct LogicGraphScratch
     // Where a flow's steps wrote, and what they did.
     std::vector<std::uint32_t> Written;
     std::vector<LogicStepRan> Ran;
+    std::vector<LogicConditionSettled> Settled;
     // What the state it is going to holds.
     struct WantedHold
     {

@@ -37,7 +37,7 @@ private:
     void LeaveStates();
     [[nodiscard]] bool TakeExit(std::uint16_t part);
     // The event that lets it out, if it is one; none when its conditions do.
-    [[nodiscard]] bool LetsOut(std::uint16_t part, const CompiledLogicExit& exit, EntityId& instigator);
+    [[nodiscard]] bool LetsOut(std::uint16_t part, std::uint16_t exit, EntityId& instigator);
     void TakePutOffChange(std::uint16_t part);
 
     // Flows.
@@ -52,8 +52,8 @@ private:
     void GoTo(std::uint16_t flow, std::uint16_t state);
     void EndFlow(std::uint16_t flow);
     // Marks what it holds, and what the flows and graphs it started hold; whoever cancels then lets go.
-    void Cancel(std::uint16_t flow);
-    void CancelFlowsOf(std::uint16_t part);
+    void Cancel(std::uint16_t flow, LogicFlowStopped why);
+    void CancelFlowsOf(std::uint16_t part, LogicFlowStopped why);
 
     // Steps that need their flow kept.
     void Keep(std::uint16_t flow, std::uint16_t step);
@@ -70,6 +70,9 @@ private:
     void HearEvents();
     void Hear(const LogicHeardEvent& heard);
     void WakeWaiting(const LogicHeardEvent& heard);
+    // Whether `heard` is the event `listens` is for, on its terms. `listener` is what the history says turned it away.
+    [[nodiscard]] bool Takes(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place,
+                             LogicGraphRecord listener);
     void BeginStarts(std::uint16_t part, const LogicHeardEvent& heard);
     void BeginStart(std::uint16_t part, std::uint16_t step, const LogicHeardEvent& heard);
     void GoOnFromWaits();

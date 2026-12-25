@@ -4,6 +4,7 @@
 #include <logic/steps/CompiledLogicSteps.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 class AuthoredEventDispatcher;
@@ -50,6 +51,18 @@ struct LogicStepRan
     VerbId Verb{};
 };
 
+// Which of the conditions a step asked settled it, where they did not all say yes.
+struct LogicConditionSettled
+{
+    std::uint16_t Step = kNoLogicStep;
+    // The exit they are for, or 0 when they are the step's own.
+    std::uint16_t Exit = 0;
+    std::uint16_t Condition = 0;
+    // Its place in the list, for one with no name.
+    std::uint16_t Place = 0;
+    ConditionAnswer Answer = ConditionAnswer::Yes;
+};
+
 // What the steps of one flow run with.
 struct LogicStepRun
 {
@@ -64,6 +77,12 @@ struct LogicStepRun
     LogicChoices* Choices = nullptr;
     // Appended to, for whoever keeps a history.
     std::vector<LogicStepRan>* Ran = nullptr;
+    std::vector<LogicConditionSettled>* Settled = nullptr;
+    // The step that is running.
+    std::uint16_t At = kNoLogicStep;
+
+    // What `conditions` come to for the running step, or for one of its exits.
+    [[nodiscard]] ConditionAnswer Ask(std::span<const std::uint16_t> conditions, std::uint16_t exit = 0);
 };
 
 enum class LogicFlowEnd : std::uint8_t

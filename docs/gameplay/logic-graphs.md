@@ -152,8 +152,8 @@ logged, and the graph runs all the same.
 - **Entities are kept by identity**, so that a graph can tell one whose zone is
   not loaded from one that has ended, and find it again when it comes back.
 
-A graph whose asset is edited while it runs lets go of everything and starts
-again, and the log says so. An edit that does not compile is reported, and the last
+A graph whose asset is edited, or which names data that is, lets go of everything
+and starts again, one that had ended too, and the log says so. An edit that does not compile is reported, and the last
 one that did goes on.
 
 A flow whose verb ends the graph's own entity runs its other steps up to the next
@@ -215,8 +215,12 @@ both that and what each is in the middle of:
 
 ```
 graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for
-graph.history [entity]    states entered and left, steps that ran, what a verb answered and why
+graph.history [entity]    states entered and left, steps that ran, what a verb answered, what a flow was stopped by
 ```
+
+The history names the condition that settled it when an `if` or an option of a `choose` does not go ahead, and
+when an event came but was turned away. A condition that is asked again every tick, on an exit or in a
+`wait_until`, is in `graph.waiting` instead. There, one that asks about an event yet to come is *not known*.
 
 A step or a hold that failed is logged once for each entity, step and answer
 (`logic.graphs.log_refusals`).
@@ -260,7 +264,7 @@ and when it is over, and is counted in `LogicGraphSystem::Counters`.
 | | | Past it |
 |---|---|---|
 | `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, longest waiting first, with their events kept. A graph is never stopped half way |
-| `logic.graphs.event_capacity` | 256 events kept for one graph until it runs | the event is refused, and the receipt of whoever announced it says so |
+| `logic.graphs.event_capacity` | 256 events kept for one graph until it runs | the event is refused, and the receipt of whoever announced it says so. A graph that listens anywhere, or at an entity only known while it runs, keeps every event of that name until its turn |
 
 ## Adding a kind of step
 

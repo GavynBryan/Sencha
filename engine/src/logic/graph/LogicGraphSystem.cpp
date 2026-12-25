@@ -179,6 +179,7 @@ void LogicGraphSystem::MatchPlacements(const LogicGraphHost& host)
         if (!placed->Still)
         {
             StopLogicGraph(placed->Run, host, Scratch);
+            KeepRecords();
             ByEntity.erase(placed->Run.Self);
         }
     std::erase_if(Graphs, [](const std::unique_ptr<Placed>& placed) { return !placed->Still; });
@@ -223,9 +224,10 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host)
         changed = true;
         LogicGraphRun& run = placed->Run;
         if (run.Graph != nullptr)
-            Log.Info("logic graph '{}' starts again on {}: it was edited", placed->Stored->Path,
+            Log.Info("logic graph '{}' starts again on {}: it, or something it names, was changed", placed->Stored->Path,
                      EntityNameForLog(Entities, run.Self));
         StopLogicGraph(run, host, Scratch);
+        KeepRecords();
         ResetLogicGraphRun(run, placed->Stored->Graph, placed->Seed);
     }
     if (changed)
@@ -330,7 +332,7 @@ void LogicGraphSystem::StopAll(const LogicGraphHost& host)
 {
     for (const std::unique_ptr<Placed>& placed : Graphs)
         StopLogicGraph(placed->Run, host, Scratch);
-    Scratch.Records.clear();
+    KeepRecords();
     ByEntity.clear();
     Elsewhere.clear();
     Graphs.clear();
