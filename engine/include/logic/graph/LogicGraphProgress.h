@@ -19,7 +19,7 @@ struct LogicGraphProgress
     AuthoredOccurrencePool Recalled;
     // LogicGraphSystem's, by entity. A run is here for as long as it stands.
     std::unordered_map<EntityId, const LogicGraphRun*, EntityIdHash> Running;
-    // Until the graph next runs, or its component goes.
+    // Until the graph next runs, or its component goes, with what was announced to it since.
     std::unordered_map<EntityId, LogicGraphSnapshot, EntityIdHash> Loaded;
     // The last one that ran.
     std::int64_t Tick = 0;

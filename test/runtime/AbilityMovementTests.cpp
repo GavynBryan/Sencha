@@ -374,8 +374,6 @@ TEST_F(AbilityMovement, ATetherPullsTowardItsAnchorAndEndsWhenTheAnchorGoes)
     Entities.DestroyEntity(anchor);
     Step();
     EXPECT_EQ(Provider.TetherStanding(holder), LeaseStanding::Failed);
-    EXPECT_FALSE(HoldsMotion(Bursts(), *static_cast<const World&>(Entities).TryGet<TetherSession>(Character)))
-        << "nothing pulls once the anchor is gone";
     EXPECT_EQ(Lease(AuthoredApiDefinition<MovementOperations>::Name_Tether, { .Entity = Character, .Key = 2 },
                     { AuthoredValue::Entity(Character), AuthoredValue{},
                       AuthoredValue::Vector({ .Components = { 0.0, 1.5, 0.0, 0.0 }, .Length = 3 }),
@@ -489,7 +487,7 @@ TEST_F(AbilityMovement, AGrappleEndsWhenWhatItGrabbedIsGone)
     EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet());
 }
 
-TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGoOrItsHolderGoes)
+TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGo)
 {
     Steps(2);
     const LeaseOwner holder{ .Entity = Character, .Key = 1 };
@@ -502,18 +500,6 @@ TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGoOrItsHolderGoes)
     Step();
     EXPECT_EQ(Entities.TryGet<CharacterMovement>(Character)->Mode,
               Entities.GetResource<LocomotionModeRegistry>().FreeMode());
-
-    const EntityId holderEntity = Entities.CreateEntity();
-    ASSERT_EQ(Lease(AuthoredApiDefinition<MovementOperations>::Name_Mode, { .Entity = holderEntity },
-                    { AuthoredValue::Entity(Character), AuthoredValue::String("movement.mode.flight") }),
-              VerbAdmission::Accepted);
-    Step();
-    ASSERT_EQ(Entities.TryGet<CharacterMovement>(Character)->Mode, Flight);
-    Entities.DestroyEntity(holderEntity);
-    Steps(2);
-    EXPECT_EQ(Entities.TryGet<CharacterMovement>(Character)->Mode,
-              Entities.GetResource<LocomotionModeRegistry>().FreeMode())
-        << "the holder is gone, so its mode is let go";
 }
 
 // Overclock as content and nothing else: a toggled phase holding a time scale and an

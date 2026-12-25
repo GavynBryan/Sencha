@@ -27,10 +27,8 @@ bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, bool& 
 {
     const std::string policy =
         authored.Find("on_failure") != nullptr ? AuthoredTextMember(authored, "on_failure") : "continue";
-    if (policy != "continue" && policy != "stop")
-        return reading.Refuse(where, "'on_failure' is \"continue\" or \"stop\"");
-    stops = policy == "stop";
-    return true;
+    stops = policy != "continue";
+    return !stops || policy == "stop" || reading.Refuse(where, "'on_failure' is \"continue\" or \"stop\"");
 }
 
 bool ReadRefusals(const JsonValue* refusals, std::string_view where, LogicStepDesc& out, LogicStepReading& reading)

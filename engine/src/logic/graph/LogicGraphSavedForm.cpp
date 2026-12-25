@@ -129,6 +129,7 @@ public:
     AuthoredValue Value(const JsonValue& saved)
     {
         std::optional<AuthoredValue> value = ValueFromSavedForm(saved, Entities);
+        Read = Read && value.has_value();
         return value ? std::move(*value) : AuthoredValue{};
     }
     std::vector<AuthoredValue> Values(const JsonValue& from, std::string_view key)

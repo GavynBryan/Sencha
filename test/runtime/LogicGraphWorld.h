@@ -100,7 +100,7 @@ public:
         Ready = Queries->Bind<&TestDoors::IsReady>(FindAuthoredQueryRegistry(Entities)->Find("test.ready"), Doors);
     }
 
-    // Reads the asset as the loader does. Answers why it could not, or nothing.
+    // Reads the asset as the loader does, in place of one read before. Answers why it could not, or nothing.
     std::string Load(std::string_view path, std::string_view text)
     {
         const std::optional<JsonValue> data = JsonParse(text);
@@ -109,7 +109,8 @@ public:
         DataAssetCompileResult read = Types.Find(kLogicGraphType)->Compile(*data);
         if (read.Value == nullptr)
             return read.Error;
-        (void)Data.Register(path, std::string(kLogicGraphType), read.Value);
+        if (!Data.ReloadInPlace(path, kLogicGraphType, read.Value))
+            (void)Data.Register(path, std::string(kLogicGraphType), read.Value);
         return {};
     }
 

@@ -27,6 +27,7 @@ LogicGraphSystem::LogicGraphSystem(World& world, const Services& services, Logge
     , Log(log)
     , Progress(LogicGraphProgressOf(world))
 {
+    Progress.Tick = static_cast<std::int64_t>(Host.Clock.GetTickIndex()) - 1;
     Receiving = Host.Events.Receive<&LogicGraphSystem::Take, &LogicGraphSystem::Judge>(*this);
 }
 
@@ -76,12 +77,56 @@ void LogicGraphSystem::CollectListeners(const AuthoredEventAddress& at, Persiste
 
 void LogicGraphSystem::Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt)
 {
-    if (Graphs.empty() || !IsSimulationAuthority(Entities))
+    if ((Graphs.empty() && Progress.Loaded.empty()) || !IsSimulationAuthority(Entities))
         return;
     const PersistentEntityId source = PersistableRefOf(Entities, announcement.At().Source).Target;
+    KeepForLoaded(announcement, source, receipt);
     CollectListeners(announcement.At(), source, Listening);
     for (Placed* placed : Listening)
         Offer(*placed, announcement, source, receipt);
+}
+
+bool LogicGraphSystem::CanHear(EntityId entity) const
+{
+    return Entities.IsAlive(entity) && !Dormant.Contains(Entities.GetEntityPartition(entity));
+}
+
+bool LogicGraphSystem::Keep(std::vector<LogicHeardEvent>& events, AuthoredAnnouncement& announcement,
+                            PersistentEntityId source, AuthoredEventReceipt& receipt)
+{
+    if (events.size() >= EventCapacity)
+    {
+        ++Counts.EventsRefused;
+        ++receipt.NoRoom;
+        return false;
+    }
+    HeldOccurrence occurrence = announcement.Hold();
+    if (!occurrence)
+        return false;
+    events.push_back(LogicHeardEvent{
+        .Occurrence = std::move(occurrence),
+        .SourceIdentity = source,
+        .Tick = static_cast<std::int64_t>(announcement.HappenedAt().value_or(Host.Clock.GetTickIndex())),
+        .Serial = 0,
+    });
+    return true;
+}
+
+bool LogicGraphSystem::HasNothingToRun(EntityId entity) const
+{
+    const auto found = ByEntity.find(entity);
+    return found != ByEntity.end() && found->second->Run.Graph == nullptr
+        && (found->second->Stored == nullptr || found->second->Revision == found->second->Stored->Revision);
+}
+
+// Whether one listens is known once it has its compiled form, in its first tick.
+void LogicGraphSystem::KeepForLoaded(AuthoredAnnouncement& announcement, PersistentEntityId source,
+                                     AuthoredEventReceipt& receipt)
+{
+    for (auto& [entity, loaded] : Progress.Loaded)
+        if (!loaded.Ended && CanHear(entity) && !HasNothingToRun(entity)
+            && Keep(loaded.Events, announcement, source, receipt))
+            loaded.Events.back().Tick -= Progress.Tick;
 }
 
 void LogicGraphSystem::Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
@@ -89,25 +134,13 @@ void LogicGraphSystem::Offer(Placed& placed, AuthoredAnnouncement& announcement,
 {
     LogicGraphRun& run = placed.Run;
     if (run.Graph == nullptr || run.HasEnded() || run.Graph->FindHears(announcement.At().Event) == nullptr
-        || !Entities.IsAlive(run.Self) || Dormant.Contains(Entities.GetEntityPartition(run.Self)))
+        || !CanHear(run.Self) || Progress.Loaded.contains(run.Self))
         return;
-    if (run.Inbox.size() >= EventCapacity)
-    {
-        ++Counts.EventsRefused;
-        ++receipt.NoRoom;
+    if (!Keep(run.Inbox, announcement, source, receipt))
         return;
-    }
-    HeldOccurrence occurrence = announcement.Hold();
-    if (!occurrence)
-        return;
-    const std::uint64_t now = Host.Clock.GetTickIndex();
-    const LogicHeardEvent& heard = run.Inbox.emplace_back(LogicHeardEvent{
-        .Occurrence = std::move(occurrence),
-        .SourceIdentity = source,
-        .Tick = static_cast<std::int64_t>(announcement.HappenedAt().value_or(now)),
-        .Serial = ++run.NextSerial,
-    });
-    if (LogicGraphWouldAct(run, heard, HostAt(now, 0.0), Judging))
+    LogicHeardEvent& heard = run.Inbox.back();
+    heard.Serial = ++run.NextSerial;
+    if (LogicGraphWouldAct(run, heard, HostAt(Host.Clock.GetTickIndex(), 0.0), Judging))
         ++receipt.Admitted;
 }
 
@@ -274,20 +307,21 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host, const StoragePar
 
 void LogicGraphSystem::PutOff(Placed& placed, std::uint64_t tick)
 {
-    placed.PutOff = true;
+    placed.TurnDueSince = std::min(placed.TurnDueSince, tick);
     ++Counts.PutOff;
     Did.Push({ .Tick = tick, .Self = placed.Run.Self, .Graph = placed.Run.Graph, .Did = LogicGraphDid::PutOff });
 }
 
-// Those put off in the last tick keep their order among themselves, ahead of the rest.
+// Whoever has waited longest first, so that none waits for ever however many are placed before it.
 void LogicGraphSystem::CollectTurns(const StoragePartitionSet& awake)
 {
     Turns.clear();
-    for (const bool putOff : { true, false })
-        for (const std::unique_ptr<Placed>& placed : Graphs)
-            if (placed->PutOff == putOff && placed->Run.Graph != nullptr && Entities.IsAlive(placed->Run.Self)
-                && awake.Contains(Entities.GetEntityPartition(placed->Run.Self)))
-                Turns.push_back(placed.get());
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        if (placed->Run.Graph != nullptr && Entities.IsAlive(placed->Run.Self)
+            && awake.Contains(Entities.GetEntityPartition(placed->Run.Self)))
+            Turns.push_back(placed.get());
+    if (std::ranges::any_of(Turns, [](const Placed* placed) { return placed->TurnDueSince != kNotPutOff; }))
+        std::ranges::stable_sort(Turns, {}, &Placed::TurnDueSince);
 }
 
 void LogicGraphSystem::RunAll(const FixedLogicContext& ctx, const LogicGraphHost& host)
@@ -303,7 +337,7 @@ void LogicGraphSystem::RunAll(const FixedLogicContext& ctx, const LogicGraphHost
             PutOff(*placed, host.Tick);
             continue;
         }
-        placed->PutOff = false;
+        placed->TurnDueSince = kNotPutOff;
         spent += TickLogicGraph(placed->Run, host, Scratch);
         KeepRecords();
     }
@@ -424,6 +458,8 @@ void LogicGraphSystem::Shutdown()
     ByEntity.clear();
     Elsewhere.clear();
     Progress.Running.clear();
+    // What was announced to them since is held in the dispatcher's pool.
+    Progress.Loaded.clear();
     Graphs.clear();
 }
 
