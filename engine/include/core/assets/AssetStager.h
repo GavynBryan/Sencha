@@ -57,9 +57,9 @@ struct AssetStaging
     // Of Dependencies, those this commits without when they do not load.
     std::vector<AssetRef> OptionalDependencies;
 
-    // Other assets this payload was read from, by path, also when staging failed
-    // on one of them: what it `extends` and `includes`, through the whole chain,
-    // and an optional dependency it went without, with what that was read from. A change to one loads this again.
+    // Other assets this was read from, by path, also when staging failed on one: all
+    // it `extends` and `includes`, and an optional dependency it went without, with
+    // what that was read from. A change to one loads this again.
     std::vector<std::string> Sources;
 
     // The catalog the stage found the record and Sources in. Null for a load that

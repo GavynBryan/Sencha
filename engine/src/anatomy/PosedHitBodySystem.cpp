@@ -186,8 +186,8 @@ void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
     LogReachedLimits({ &bodies, 1 }, { &Refusals, 1 }, Uses.Log);
 }
 
-std::optional<PosedHitBodySystem::PosedAnatomy> PosedHitBodySystem::PosedAnatomyOf(Sources& sources, EntityId entity,
-                                                                         const AnimRig& rig, const AnimPoseState* pose)
+std::optional<PosedHitBodySystem::PosedAnatomy> PosedHitBodySystem::PosedAnatomyOf(
+    Sources& sources, EntityId entity, const AnimRig& rig, const AnimPoseState* pose)
 {
     const AnimBoundRig* bound = sources.Rigs.Resolve(rig.Rig);
     const AnimPosePool::Slot* slot = pose != nullptr ? sources.Poses.Find(pose->Slot, entity) : nullptr;
@@ -257,6 +257,8 @@ void PosedHitBodySystem::Relocate(World& world, EntityId entity)
     std::optional<Sources> sources = Sources::Of(world);
     PosedHitBody* hit = world.TryGet<PosedHitBody>(entity);
     const AnimRig* rig = reader.TryGet<AnimRig>(entity);
-    if (sources && hit != nullptr && rig != nullptr && hit->Body.IsValid())
-        Update(reader, entity, PosedAnatomyOf(*sources, entity, *rig, reader.TryGetIfRegistered<AnimPoseState>(entity)), *hit);
+    if (!sources || hit == nullptr || rig == nullptr || !hit->Body.IsValid())
+        return;
+    const AnimPoseState* pose = reader.TryGetIfRegistered<AnimPoseState>(entity);
+    Update(reader, entity, PosedAnatomyOf(*sources, entity, *rig, pose), *hit);
 }

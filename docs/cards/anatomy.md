@@ -48,8 +48,8 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ## 6. Size
 
-- 1,143 lines in 13 files.
-- CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PartsOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
+- 1,145 lines in 13 files.
+- CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PosedAnatomyOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
 
 ## 7. Docs that contradict the code
 

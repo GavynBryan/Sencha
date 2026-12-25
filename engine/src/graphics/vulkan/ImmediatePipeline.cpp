@@ -132,7 +132,8 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     CloseFrameOfFailures(frame);
     // A mesh drawn many times is drawn whole, and fewer times where not all of them fit.
     const auto submitted = static_cast<std::uint32_t>(vertices.size() / VertexStride);
-    const Uploaded mesh = Upload(vertices, VertexStride, instances.empty() ? ElementsPerPrimitive(Config, submitted) : submitted);
+    const std::uint32_t together = instances.empty() ? ElementsPerPrimitive(Config, submitted) : submitted;
+    const Uploaded mesh = Upload(vertices, VertexStride, together);
     if (mesh.Elements == 0)
         return;
     const Uploaded placed = instances.empty() ? Uploaded{ .Elements = 1 } : Upload(instances, Config.InstanceStride, 1);
