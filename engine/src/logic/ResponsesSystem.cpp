@@ -8,6 +8,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/EntityText.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <logic/CommandOrder.h>
 #include <logic/Responses.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
@@ -577,6 +578,11 @@ void ResponsesSystem::ZoneResidency(ZoneResidencyContext& ctx)
             for (WaitingResponse& waiting : *list)
                 waiting.Unloading = waiting.Unloading || PartitionOf(waiting) == change.Partition;
     }
+}
+
+void ResponsesSystem::Order(SystemOrder& order)
+{
+    OrderBeforeCommandsAreApplied(order);
 }
 
 void ResponsesSystem::Shutdown()
