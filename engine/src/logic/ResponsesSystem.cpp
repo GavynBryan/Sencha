@@ -1,5 +1,7 @@
 #include <logic/ResponsesSystem.h>
 
+#include <abilities/AbilitySystem.h>
+#include <anim/AnimSelectSystem.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <core/console/ConsoleRegistry.h>
@@ -7,7 +9,14 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/EntityText.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <logic/EffectReactionSystem.h>
 #include <logic/Responses.h>
+#include <movement/LocomotionSystem.h>
+#include <navigation/NavAgentSystem.h>
+#include <perception/PerceptionSystem.h>
+#include <projectile/ProjectileSystem.h>
+#include <seat/SeatSystem.h>
+#include <time/ActorTimeSystem.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -496,6 +505,12 @@ void ResponsesSystem::ZoneResidency(ZoneResidencyContext& ctx)
             return world.IsAlive(recipient) && world.GetEntityPartition(recipient) == change.Partition;
         });
     }
+}
+
+void ResponsesSystem::Order(SystemOrder& order)
+{
+    order.BeforeIfPresent<ActorTimeSystem, PerceptionSystem, AbilitySystem, AnimSelectSystem, NavAgentSystem, SeatSystem,
+                          LocomotionSystem, ProjectileSystem, EffectReactionSystem>();
 }
 
 void ResponsesSystem::Shutdown()
