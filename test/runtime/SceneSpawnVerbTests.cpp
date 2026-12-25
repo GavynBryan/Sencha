@@ -3,6 +3,7 @@
 #include "GainingZone.h"
 
 #include <app/GameContexts.h>
+#include <authored/AuthoredApi.h>
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredEventRegistry.h>
 #include <core/config/EngineConfig.h>
@@ -53,7 +54,9 @@ struct SpawnEndsHeard
         const HeldOccurrence held = announcement.Hold();
         SpawnEnd end{ .At = held->At.Source, .Root = {} };
         if (held->At.Event == Spawned)
+        {
             EXPECT_TRUE(held->Payload.TryGetEntity(0, end.Root));
+        }
         Ends.push_back(end);
     }
 
@@ -167,10 +170,10 @@ TEST(SceneSpawn, ASpawnedSceneStandsAtTheEntityAsItWasBuiltAndWhoeverAskedIsTold
     EXPECT_TRUE(level.Zone.ChildOf(guard).IsValid());
     EXPECT_EQ(world.GetEntityPartition(guard), level.Zone.Partition());
     const Transform3f stands = world.TryGet<LocalTransform>(guard)->Value;
-    EXPECT_NEAR((stands.Position - kGuardStands).Length(), 0.0, 1e-4) << "its own offset in the scene is kept";
+    EXPECT_NEAR((stands.Position - kGuardStands).Magnitude(), 0.0, 1e-4) << "its own offset in the scene is kept";
     EXPECT_NEAR((stands.Rotation.RotateVector(Vec3d(1.0f, 0.0f, 0.0f))
                  - world.TryGet<WorldTransform>(level.Altar())->Value.Rotation.RotateVector(Vec3d(1.0f, 0.0f, 0.0f)))
-                    .Length(),
+                    .Magnitude(),
                 0.0, 1e-4);
     EXPECT_EQ(stands.Scale, Vec3d::One()) << "how big the entity is does not size what it spawns";
 }
@@ -223,7 +226,7 @@ TEST(SceneSpawn, AZoneUnloadedWhileItsSceneIsStillComingBringsItAndTellsWhoeverA
     EXPECT_EQ(loaded.Heard.Ends[0].At, loaded.Altar());
     const EntityId guard = loaded.Heard.Ends[0].Root;
     ASSERT_TRUE(loaded.Zone.Entities().IsAlive(guard));
-    EXPECT_NEAR((loaded.Zone.Entities().TryGet<LocalTransform>(guard)->Value.Position - kGuardStands).Length(), 0.0,
+    EXPECT_NEAR((loaded.Zone.Entities().TryGet<LocalTransform>(guard)->Value.Position - kGuardStands).Magnitude(), 0.0,
                 1e-4);
     EXPECT_TRUE(loaded.Zone.Entities().HasComponent<NetReplicated>(guard));
 }
