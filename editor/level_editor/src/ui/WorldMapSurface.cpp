@@ -2,10 +2,9 @@
 
 #include "ui/DocumentLengths.h"
 
-#include <math/Angle.h>
 #include <ui/UiService.h>
 
-#include <cmath>
+#include <array>
 #include <format>
 #include <vector>
 
@@ -22,8 +21,11 @@ const UiModelPropertyId kCameraLeft = UiPropertyIdAt(7);
 const UiModelPropertyId kCameraTop = UiPropertyIdAt(8);
 const UiModelRowsId kZones = UiRowsIdAt(0);
 const UiModelRowsId kLinks = UiRowsIdAt(1);
-const UiModelRowsId kArrows = UiRowsIdAt(2);
 
+// Where along a one-way link its arrow is: its ends are the middles of the zones, under their names.
+constexpr float kArrowAlong = 0.7f;
+// In widths of the line.
+constexpr const char* kArrowHead = "6";
 
 UiScreenDesc Describe()
 {
@@ -41,7 +43,7 @@ UiScreenDesc Describe()
         UiModelProperty{ "camera_left", UiValue(std::string("0px")) },
         UiModelProperty{ "camera_top", UiValue(std::string("0px")) },
     };
-    desc.RowLists = { "zones", "links", "arrows" };
+    desc.RowLists = { "zones", "links" };
     return desc;
 }
 
@@ -111,27 +113,19 @@ void WorldMapSurface::Present(const WorldMap* map, const Rect2d& ground, const s
         zones.push_back(std::move(row));
     }
     std::vector<UiRow> links;
-    std::vector<UiRow> arrows;
     for (const WorldMapLink& link : map->Links)
     {
-        const Vec2d along = link.To - link.From;
-        const float angle = ToDegrees(std::atan2(along.Y, along.X));
         UiRow row{ "", link.AToB && link.BToA ? "both" : "oneway",
                    link.Failed ? "failed" : link.Warned ? "warned" : "" };
-        row.Parts = { PixelLength(link.From.X), PixelLength(link.From.Y), PixelLength(along.Magnitude()),
-                      std::format("rotate({:.2f}deg)", angle) };
+        row.Parts = { LinePoints(std::array{ link.From, link.To }), "0" };
         links.push_back(row);
-        if (link.AToB != link.BToA)
-        {
-            // The arrow two thirds along, pointing the way the link goes.
-            const bool forward = link.AToB;
-            const Vec2d at = link.From + along * (forward ? 0.66f : 0.34f);
-            UiRow arrow{ "", "oneway", row.Detail };
-            arrow.Parts = { PixelLength(at.X), PixelLength(at.Y), "0px", std::format("rotate({:.2f}deg)", forward ? angle : angle + 180.0f) };
-            arrows.push_back(std::move(arrow));
-        }
+        if (link.AToB == link.BToA)
+            continue;
+        const Vec2d from = link.AToB ? link.From : link.To;
+        const Vec2d to = link.AToB ? link.To : link.From;
+        row.Parts = { LinePoints(std::array{ from, from + (to - from) * kArrowAlong }), kArrowHead };
+        links.push_back(std::move(row));
     }
     (void)Ui.SetRows(screen, kZones, zones);
     (void)Ui.SetRows(screen, kLinks, links);
-    (void)Ui.SetRows(screen, kArrows, arrows);
 }

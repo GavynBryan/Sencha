@@ -187,7 +187,7 @@ std::vector<CurveLaneView> ParticleLifeCurves::Views()
             if (lane.Curve == ParticleLifeCurve::Color)
                 view.Colors.push_back(lane.Colors.Evaluate(LifeAtColumn(column)));
             else
-                view.Values.push_back(lane.Values.Evaluate(LifeAtColumn(column)));
+                view.Values.push_back(lane.Values.Evaluate(static_cast<float>(column) / (kColumns - 1)));
         for (const CurveKey& key : lane.Keys)
             view.Keys.push_back(CurvePointOf(lane.Frame, key.At, key.Value));
         for (const ColorStop& stop : lane.Stops)

@@ -103,8 +103,8 @@ constexpr Rule kRules[] = {
     { ".theme-mark.selected", [] {
          return ShapeFill(EditorUi::SelectedOutline) + ShapeStroke(EditorUi::TextPrimary);
      } },
-    // A value plotted along a clock's lane.
-    { ".theme-bar", [] { return Fill(EditorUi::Accent); } },
+    // A value plotted as a line.
+    { ".theme-plot", [] { return ShapeStroke(EditorUi::Accent); } },
     // A stretch along a clock's lane, and the one picked.
     { ".theme-span", [] {
          return Fill(EditorUi::ButtonBg) + Edge(EditorUi::Border) + Color(EditorUi::TextPrimary);
@@ -189,7 +189,7 @@ constexpr Rule kRules[] = {
      } },
     { ".theme-wheel-well.lit .icon", [] { return Tint(EditorUi::Lighten(EditorUi::SelectedOutline, 0.35f)); } },
     // The world map: a dimmed ground over the views, zones as plates, the
-    // ways between them as bars.
+    // ways between them as lines.
     { ".theme-map-ground", [] { return Fill(EditorUi::WithAlpha(EditorUi::ChassisBg, 0.92f)); } },
     { ".theme-map-zone", [] { return Fill(EditorUi::MetalBase) + Edge(EditorUi::MetalHighlight) + Color(EditorUi::TextPrimary); } },
     { ".theme-map-zone.closed", [] { return Fill(EditorUi::PanelBg) + Color(EditorUi::TextDim); } },
@@ -197,10 +197,10 @@ constexpr Rule kRules[] = {
     { ".theme-map-zone.problem", [] { return Edge(EditorUi::Danger); } },
     { ".theme-map-zone .problems", [] { return Color(EditorUi::Warning); } },
     { ".theme-map-zone.hot", [] { return Fill(EditorUi::FrameBgActive) + Edge(EditorUi::Accent); } },
-    { ".theme-map-link", [] { return Fill(EditorUi::MetalHighlight) + Color(EditorUi::MetalHighlight); } },
-    { ".theme-map-link.oneway", [] { return Fill(EditorUi::Accent) + Color(EditorUi::Accent); } },
-    { ".theme-map-link.warned", [] { return Fill(EditorUi::Warning) + Color(EditorUi::Warning); } },
-    { ".theme-map-link.failed", [] { return Fill(EditorUi::Danger) + Color(EditorUi::Danger); } },
+    { ".theme-map-link", [] { return ShapeStroke(EditorUi::MetalHighlight); } },
+    { ".theme-map-link.oneway", [] { return ShapeStroke(EditorUi::Accent); } },
+    { ".theme-map-link.warned", [] { return ShapeStroke(EditorUi::Warning); } },
+    { ".theme-map-link.failed", [] { return ShapeStroke(EditorUi::Danger); } },
     { ".theme-map-camera", [] { return Fill(EditorUi::SelectedOutline); } },
     { ".theme-wheel-word", [] { return Color(EditorUi::TextPrimary); } },
     { ".theme-wheel-word.active", [] { return Color(EditorUi::SelectedOutline); } },
