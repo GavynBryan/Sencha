@@ -35,13 +35,9 @@
 #include <world/serialization/SceneSerializer.h>
 #include <world/build/EntityBuildPackage.h>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AudioCook.h>
-#include <assets/cook/BlendCook.h>
+#include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
-#include <assets/cook/MeshCook.h>
-#include <assets/cook/TextureCook.h>
-#endif
 
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
@@ -54,6 +50,7 @@
 #include <SDL3/SDL.h>
 
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -132,37 +129,21 @@ private:
 };
 #endif
 
-#ifdef SENCHA_ENABLE_COOK
-struct HotReloadPollSystem
+struct SourcePollSystem
 {
-    HotReloadPollSystem(
-        std::optional<AssetSourceWatcher>& watcher,
-        std::optional<AssetHotReloader>& reloader)
-        : Watcher(watcher)
-        , Reloader(reloader)
+    explicit SourcePollSystem(std::optional<SourceReloadRoots>& sources)
+        : Sources(sources)
     {
     }
 
-    void FrameUpdate(FrameUpdateContext& ctx)
+    void FrameUpdate(FrameUpdateContext&)
     {
-        if (!Watcher.has_value() || !Reloader.has_value())
-            return;
-
-        Accumulator += ctx.WallDeltaSeconds;
-        if (Accumulator < kPollIntervalSeconds)
-            return;
-        Accumulator = 0.0;
-
-        for (const std::string& changed : Watcher->PollChanged())
-            Reloader->ReloadSource(changed);
+        if (Sources.has_value())
+            (void)Sources->Poll(std::chrono::steady_clock::now());
     }
 
-    static constexpr double kPollIntervalSeconds = 0.3;
-    std::optional<AssetSourceWatcher>& Watcher;
-    std::optional<AssetHotReloader>& Reloader;
-    double Accumulator = 0.0;
+    std::optional<SourceReloadRoots>& Sources;
 };
-#endif
 
 uint32_t ReadAutoExitFrameCount()
 {
@@ -245,45 +226,17 @@ void CubeDemoGame::OnStart(GameStartupContext&)
         }
     }
 
-#ifdef SENCHA_ENABLE_COOK
     {
-        PngTextureImporter pngImporter;
-        GltfMeshImporter gltfImporter;
-        BlendMeshImporter blendImporter;
         AudioClipImporter audioImporter;
-        AssetImporterRegistry importers;
-        importers.Register(pngImporter);
-        importers.Register(gltfImporter);
-        importers.Register(blendImporter);
-        importers.Register(audioImporter);
-        (void)ImportAssetsOnDemand(
-            "assets",
-            importers,
-            logging);
+        ContentImporterSet importers(&engine.Jobs());
+        importers.Registry().Register(audioImporter);
+        (void)ImportAssetsOnDemand("assets", importers.Registry(), logging);
     }
-#endif
 
     (void)MountContentRoot(ResolveContentRoot("assets"), runtimeAssets);
 
-#ifdef SENCHA_ENABLE_COOK
-    HotReloadImporters.Register(HotReloadPngImporter);
-    HotReloadImporters.Register(HotReloadGltfImporter);
-    HotReloadImporters.Register(HotReloadBlendImporter);
-    Reloader.emplace(
-        logging,
-        runtimeAssets.Assets,
-        runtimeAssets.Registry,
-        HotReloadImporters,
-        engine.Tasks(),
-        std::string("assets"));
-    Watcher.emplace(
-        logging,
-        std::string("assets"),
-        std::vector<std::string>{
-            ".png", ".glb", ".gltf", ".blend", ".smat",
-        });
-    Watcher->Initialize();
-#endif
+    Sources.emplace(logging, &engine.Jobs(), engine.Tasks(), runtimeAssets.Assets, runtimeAssets.Registry);
+    Sources->AddRoot("assets", { ".png", ".glb", ".gltf", ".blend", ".smat" });
 
     World& world = engine.World().Entities();
     world.SetResource(runtimeAssets.Assets.Stores());
@@ -396,9 +349,7 @@ void CubeDemoGame::OnRegisterSystems(
         FreeCam,
         Demo,
         &GetEngine().Captions());
-#ifdef SENCHA_ENABLE_COOK
-    ctx.Schedule.Register<HotReloadPollSystem>(Watcher, Reloader);
-#endif
+    ctx.Schedule.Register<SourcePollSystem>(Sources);
     if (const uint32_t autoExitFrames =
             ReadAutoExitFrameCount();
         autoExitFrames > 0)
@@ -489,10 +440,7 @@ void CubeDemoGame::OnShutdown(GameShutdownContext&)
     // exit, after the device is gone), the caches would free GPU handles into
     // dead graphics services and corrupt the heap on a clean window close.
     Preloader.reset();
-#ifdef SENCHA_ENABLE_COOK
-    Reloader.reset();
-    Watcher.reset();
-#endif
+    Sources.reset();
     Assets.reset();
 }
 

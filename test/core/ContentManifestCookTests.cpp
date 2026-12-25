@@ -1,4 +1,3 @@
-#ifdef SENCHA_ENABLE_COOK
 
 #include <assets/cook/ContentManifestCook.h>
 #include <assets/cook/CookedCache.h>
@@ -137,5 +136,3 @@ TEST_F(ContentManifestCook, AFolderItCannotListKeepsTheLastManifest)
     EXPECT_EQ(after, before);
     EXPECT_EQ(Log.Errors().size(), 1u);
 }
-
-#endif // SENCHA_ENABLE_COOK

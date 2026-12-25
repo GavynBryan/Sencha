@@ -65,7 +65,7 @@ All `SENCHA_ENABLE_*` options are declared in
 
 | Option                     | Default | Effect |
 |----------------------------|---------|--------|
-| `SENCHA_ENABLE_COOK`       | ON      | Dev-only asset cook layer + importers. Never ships. |
+| `SENCHA_ENABLE_COOK`       | ON      | Builds `sencha_cook` and what needs it: the editor, the tests, the examples that cook. OFF leaves the engine, `app` and the templates. The engine and its module ABI are the same either way. |
 | `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. See [the debug overlay](debug/overlay.md). |
 | `SENCHA_ENABLE_HOT_RELOAD` | OFF     | glslang for live GLSL reload. Never in release. |
 | `SENCHA_ENABLE_TSAN`       | OFF     | ThreadSanitizer (GCC/Clang). |
