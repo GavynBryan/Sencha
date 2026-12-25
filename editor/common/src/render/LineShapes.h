@@ -4,6 +4,7 @@
 
 #include <math/Quat.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/WireShapes.h>
 
 #include <span>
 #include <vector>
@@ -16,17 +17,6 @@ struct DebugLine;
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Aabb3d& box, const Vec4& color, float widthPx);
 void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, const Vec3d& half,
                     const Vec4& color, float widthPx);
-
-// Zero radians along `Zero` and a quarter turn along `Quarter`, both unit length.
-struct WireCircle
-{
-    Vec3d Centre;
-    Vec3d Zero;
-    Vec3d Quarter;
-    float Radius = 0.0f;
-};
-
-inline constexpr int kWireCircleSegments = 32;
 
 // Round `circle` from `from` to `to`, in radians.
 void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,

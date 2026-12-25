@@ -1,13 +1,12 @@
 #pragma once
 
+#include <anim/AnimDiagnosticLog.h>
 #include <anim/AnimRig.h>
 #include <anim/AnimRigBinding.h>
 #include <anim/AnimRigComposition.h>
 #include <ecs/Query.h>
 
-#include <cstdint>
 #include <optional>
-#include <unordered_set>
 
 class CommandBuffer;
 class LoggingProvider;
@@ -43,13 +42,12 @@ public:
 private:
     void ComposeImpl(World& world, const StoragePartitionSet* partitions);
 
-    // Reports a rig's diagnostics once per binding generation: every rigged entity,
-    // whatever it carries, is composed here first.
+    // Every rigged entity, whatever it carries, is composed here first.
     void Report(const AnimBoundRig& rig);
 
     bool MachineDraws = true;
     LoggingProvider* Logging = nullptr;
-    std::unordered_set<std::uint64_t> Reported;
+    AnimDiagnosticLog Diagnostics;
     const World* LastWorld = nullptr;
     std::optional<Query<Read<AnimRig>, Write<AnimRigComposition>>> Rigged;
     std::optional<Query<Read<AnimRigComposition>, Without<AnimRig>>> Orphans;

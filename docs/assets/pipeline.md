@@ -605,6 +605,15 @@ load it names that dependency, and the kind's registered commit carries it as
 `AssetCommitOutcome`, so the recorded failure reads "'a' depends on 'b', which
 did not load" without the front door inferring it from the failure table.
 
+**Without a dependency.** A stage may list some of its `Dependencies` in
+`OptionalDependencies` too, as a data asset's compile does in
+`DataAssetCompileResult`: what its value is of use without. One that does not
+load is still logged and in the failure table, and `AssetStaging::GoWithout`
+takes it off the list so that the commit goes on. Its path joins `Sources`, and so
+does what its failed attempt read (`AssetSystem::WhatCouldMend`), so a change to
+that file, or to one it `extends` or `includes`, loads the dependent again. An `animation.rig` goes without
+its `anatomy`. A cycle is refused whether or not the dependency is optional.
+
 Notes that are contractual, not stylistic:
 
 - **`LoadStaged` is pure with respect to engine state.** `ImageLoader` and

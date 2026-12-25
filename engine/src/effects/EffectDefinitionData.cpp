@@ -102,22 +102,16 @@ namespace
         return value != nullptr && value->IsNumber() ? static_cast<float>(value->AsNumber()) : fallback;
     }
 
-    std::string_view TextOr(const JsonValue& record, std::string_view key, std::string_view fallback)
-    {
-        const JsonValue* value = record.Find(key);
-        return value != nullptr && value->IsString() ? std::string_view(value->AsString()) : fallback;
-    }
-
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         auto value = std::make_shared<EffectDeclaration>();
-        const std::string_view duration = TextOr(data, "duration", "instant");
+        const std::string_view duration = data.TextOr("duration", "instant");
         value->Duration = duration == "duration" ? EffectDuration::Duration
                         : duration == "infinite" ? EffectDuration::Infinite
                                                  : EffectDuration::Instant;
         value->Seconds = NumberOr(data, "seconds", 0.0f);
         value->Period = NumberOr(data, "period", 0.0f);
-        value->TimeDomain = TextOr(data, "time_domain", "target") == "simulation" ? EffectTimeDomain::Simulation
+        value->TimeDomain = data.TextOr("time_domain", "target") == "simulation" ? EffectTimeDomain::Simulation
                                                                                    : EffectTimeDomain::Target;
         value->TimeScale = NumberOr(data, "time_scale", 1.0f);
         if (!(value->TimeScale > 0.0f))
@@ -131,10 +125,10 @@ namespace
             {
                 const JsonValue& entry = modifiers->AsArray()[i];
                 EffectDeclaration::Modifier modifier;
-                modifier.Attribute = std::string(TextOr(entry, "attribute", ""));
+                modifier.Attribute = std::string(entry.TextOr("attribute", ""));
                 if (modifier.Attribute.empty())
                     return { {}, {}, std::format("$.data.modifiers[{}].attribute A modifier names an attribute.", i) };
-                const std::string_view op = TextOr(entry, "op", "add");
+                const std::string_view op = entry.TextOr("op", "add");
                 modifier.Op = op == "multiply" ? ModifierOp::Multiply
                             : op == "override" ? ModifierOp::Override
                                                : ModifierOp::Add;

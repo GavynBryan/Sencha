@@ -606,6 +606,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                              .Point = hit.Point,
                              .Normal = hit.Normal,
                              .SurfaceKind = hit.SurfaceKind,
+                             .Region = hit.Region,
                              .Level = StruckLevel(*Entities, hit),
                              .From = resumed,
                              .Direction = heading };
@@ -649,11 +650,11 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
     ++StrikeCount;
 
     const EntityId target = contact.Entity;
-    // Past the surface by a body's depth, so a part behind the one struck first is still crossed.
-    constexpr float kRegionDepth = 2.0f;
-    const std::optional<HitRegionHit> region =
-        Regions.Resolve(world, target, contact.From, contact.Direction, contact.Distance + kRegionDepth);
-    const GameplayTagId part = region ? region->Region : GameplayTagId{};
+    const GameplayTagId part = Regions.RegionStruck(world, { .Target = target,
+                                                             .Region = contact.Region,
+                                                             .From = contact.From,
+                                                             .Direction = contact.Direction,
+                                                             .Distance = contact.Distance });
     ApplyEffects(motion.Magnitude, definition, target, EffectId{}, now,
                  EffectSource{ .Instigator = instigator,
                                .Point = contact.Point,
