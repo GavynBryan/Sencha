@@ -250,7 +250,8 @@ goes on.
 
 Escape, another tool, or a change of what is selected ends it with nothing
 changed, and the tool that was in hand before comes back either way
-(`ToolRegistry::Borrow`). A view shows the open level, so an entity of another
+(`ToolRegistry::Borrow`). Looking away to another window or workspace does not end
+it: it waits like any tool in hand. A view shows the open level, so an entity of another
 zone is picked from the row's list.
 
 ## Explorers

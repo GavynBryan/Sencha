@@ -160,7 +160,7 @@ std::optional<JsonValue> StartedFrom(std::string_view label, const AuthoredValue
     if (label == kConstant)
         return DefaultAuthoredConstant(use.Field);
     if (label == kPlacedEntity)
-        return use.Names.PlacedEntities ? std::optional(PlacedEntity({})) : std::nullopt;
+        return PlacedEntity({});
     const auto source = std::ranges::find_if(
         use.Names.Sources, [label](const ReadableSource& each) { return each.Kind->Label == label; });
     if (source == use.Names.Sources.end())
@@ -266,7 +266,10 @@ std::optional<JsonValue> EditedAuthoredValue(const AuthoredValueUse& use, const 
     if (part == "source" && value == SourceName(current))
         return current != nullptr ? *current : JsonValue();
     if (part == "source")
-        return StartedFrom(value, use);
+    {
+        const std::vector<std::string_view> offered = SourcesFor(use, current == nullptr);
+        return std::ranges::find(offered, value) != offered.end() ? StartedFrom(value, use) : std::nullopt;
+    }
     if (part == "value")
         return ValueSet(use, current, value);
     if (current == nullptr)
