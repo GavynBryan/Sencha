@@ -5,6 +5,7 @@
 #include <logic/steps/CompiledLogicSteps.h>
 #include <logic/steps/LogicStepDesc.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -42,6 +43,8 @@ struct LogicGraphUse
     std::string Path;
     // Which graph that step is in: the number of its use, or 0 for the table's own.
     std::uint16_t Within = 0;
+    // The frame that step is in, which everything the graph keeps is in too.
+    std::uint16_t Frame = 0;
 };
 
 // Steps that lead only to one another, and what they may name.
@@ -56,6 +59,7 @@ struct LogicStepBlock
     std::string Path;
     // Which graph they are in: the number of its use, or 0 for the table's own.
     std::uint16_t Graph = 0;
+    std::uint16_t Frame = 0;
 };
 
 // Appends blocks to one table. A step that does not resolve stays, reported.
@@ -68,7 +72,8 @@ public:
     // Where the block's first step is in the table; the others follow it in order.
     std::uint16_t Append(const LogicStepBlock& block);
 
-    [[nodiscard]] std::uint16_t AddInput() { return static_cast<std::uint16_t>(Table.Inputs++); }
+    // One more value that is read by a name, for each instance of `frame`.
+    [[nodiscard]] std::uint16_t AddInput(std::uint16_t frame);
     // Every graph asked for so far. The first is number 1: the table's own is 0.
     [[nodiscard]] const std::vector<LogicGraphUse>& GraphsUsed() const { return Uses; }
     [[nodiscard]] AuthoredValueCompiler ValuesOver(std::span<const AuthoredName> names)
@@ -76,12 +81,17 @@ public:
         return { Env.Values, names, Table.Conditions, Diagnostics };
     }
     [[nodiscard]] std::size_t StepCount() const { return Table.Steps.size(); }
+    [[nodiscard]] std::uint16_t InstancesOf(std::uint16_t frame) const { return Table.Frames[frame].Instances; }
     // Past what a table holds, its numbers mean nothing: false once it has reported so.
     [[nodiscard]] bool CheckRoom() const;
     [[nodiscard]] CompiledLogicSteps Take() { return std::move(Table); }
 
 private:
     friend class LogicStepCompilation;
+
+    [[nodiscard]] std::uint16_t AddFrame(std::uint16_t outer, std::size_t copies);
+    // The frame each step of `block` is in.
+    [[nodiscard]] std::vector<std::uint16_t> FramesOf(const LogicStepBlock& block);
 
     const LogicStepEnvironment& Env;
     std::vector<std::string>& Diagnostics;
@@ -106,13 +116,19 @@ public:
     // The step of the same block with this key.
     [[nodiscard]] std::optional<std::uint16_t> StepNamed(std::string_view key, std::string_view where);
     [[nodiscard]] bool IsHold(std::uint16_t step) const;
+    // Whether there is one `step` for whoever is at `from`, and not one for each entity of a list.
+    [[nodiscard]] bool IsOneFor(const CompiledLogicStep& from, std::uint16_t step) const
+    {
+        return Compiler.Table.IsInside(from.Frame, Compiler.Table.Steps[step].Frame);
+    }
     [[nodiscard]] std::optional<std::uint16_t> StateNamed(std::string_view key, std::string_view where);
+    // Places for what `step` holds, one for each instance of its frame, until `until` has ended.
+    [[nodiscard]] std::uint16_t AddHold(const CompiledLogicStep& step, std::uint16_t until);
     // One more choice that keeps its place.
     [[nodiscard]] std::uint16_t AddChoice() { return Compiler.Table.Choices++; }
     // Asks for the graph `step` runs to be unfolded into the table, and answers which one it will be.
     [[nodiscard]] std::uint16_t AddGraph(LogicGraphUse use, const CompiledLogicStep& step);
-    // One more value that is read by a name.
-    [[nodiscard]] std::uint16_t AddInput() { return Compiler.AddInput(); }
+    [[nodiscard]] std::uint16_t AddInput(std::uint16_t frame) { return Compiler.AddInput(frame); }
 
     AuthoredValueCompiler& Values;
 

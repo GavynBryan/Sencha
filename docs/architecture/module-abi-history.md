@@ -4483,3 +4483,39 @@ its own decision system before `TargetAimSystem`.
 
 New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
 and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.
+
+## v255
+
+**Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
+name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
+start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.
+`GravityFramePast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
+`BeforeLatestJump`. A drawn pose keeps the up its root had before the crossing it is blended over: `WorldTransformHistory` gains
+`CrossingRootUpBefore` (12 bytes), `PoseCarry` and `RelocationFrame` gain `RootUpBefore`, and `RootUpBeforeCrossing` answers.
+
+**A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
+is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
+invocation. No save, scene or cooked format changes, and what is sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
+table's hash, though, so a build refuses an older peer.
+
+## v256
+
+**Logic graphs run.** The components `LogicGraph` and `EntitySlots`, run by `LogicGraphSystem` on the authority, with
+`graph.waiting` and `graph.history` on the console. A response's `from` and its conditions may name an entity slot.
+
+**Whoever answers an event says whether it would.** `AuthoredEventDispatcher::Availability(source, event)` asks every receiver
+and returns an `AuthoredEventAvailability`, in place of `ResponsesSystem::Availability` and `ResponseAvailability`.
+`Receive` takes the call that judges beside the one that takes, and `Compose` is no longer public. `FindUseCandidate`,
+`InteractUseOperations` and `BindInteraction` take the dispatcher and no `ResponsesSystem`.
+
+**A holder's leases are a range of keys.** `LeaseKeys` gives the owners one holder may hold under, and
+`VerbDispatcher::LeasesUnder` and `ReleaseLeases` answer for the range. An ability no longer keeps its own list:
+`AbilityHeldLease`, `kAbilityRecordLeaseCapacity` and `AbilityRecord`'s `Leases` and `LeaseCount` are gone, and
+`AbilityLeaseOwner` is `AbilityLeaseKeys`.
+
+**An editor lends a module's components to what the engine loads.** `Engine::SceneSerializers()` can be written to, and
+`LentComponentSerializers` (`world/serialization/`) takes a module's serializers back, for `Engine` as for the editors.
+
+`OrderBeforeCommandsAreApplied` and `OrderAfterCommandsAreRun` are the declared places of a system that runs commands.
+`BoundedRing::Push` takes its value, and `ListPool.h` gains `HeldList`. A save
+gains the `sencha.entity_slots` component of an entity that has it. No wire or cooked format changes.

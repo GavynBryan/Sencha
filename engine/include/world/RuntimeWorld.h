@@ -47,6 +47,11 @@ struct ZoneResidencyChange
     ZoneParticipation Previous;
     ZoneParticipation Current;
 
+    [[nodiscard]] bool EndsLogic() const
+    {
+        return Kind == ZoneResidencyChangeKind::Detaching || (Previous.Logic && !Current.Logic);
+    }
+
     // Whether what its partition holds in the physics world has to go now.
     [[nodiscard]] bool LeavesPhysics() const
     {

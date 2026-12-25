@@ -6,6 +6,7 @@
 #include <logic/steps/CompiledLogicSteps.h>
 #include <logic/steps/HeardEvent.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ struct CompiledLogicSlot
     std::string Key;
     DataFieldSchema Field;
     std::uint16_t Input = kNoAuthoredInput;
+    bool Optional = false;
 };
 
 struct CompiledLogicVariable
@@ -62,11 +64,37 @@ struct CompiledLogicGraphPart
     // The step that runs it, and the part that step is in; none for the first.
     std::uint16_t RunBy = kNoLogicStep;
     std::uint16_t Within = 0;
+    // The frame it keeps everything in, and its place among the graph's runs for the first instance of it.
+    std::uint16_t Frame = 0;
+    std::uint16_t FirstRun = 0;
+};
+
+// An event something in the graph listens for.
+struct LogicGraphHears
+{
+    AuthoredEventId Event;
+    // Somewhere other than at its own entity or one its slots are given.
+    bool Elsewhere = false;
+
+    friend bool operator==(const LogicGraphHears&, const LogicGraphHears&) = default;
 };
 
 struct CompiledLogicGraph
 {
     CompiledLogicSteps Table;
+    // Each after the part it is within.
     std::vector<CompiledLogicGraphPart> Parts;
+    // How many of its parts can run at once, over every instance.
+    std::uint16_t Runs = 0;
     LogicGraphMeasure Measure;
+    // The data assets it was made from, its own and those its steps name, there or not.
+    std::vector<std::string> Data;
+    // By event, each once.
+    std::vector<LogicGraphHears> Hears;
+
+    [[nodiscard]] const LogicGraphHears* FindHears(AuthoredEventId event) const
+    {
+        const auto found = std::ranges::lower_bound(Hears, event, {}, &LogicGraphHears::Event);
+        return found != Hears.end() && found->Event == event ? &*found : nullptr;
+    }
 };

@@ -14,6 +14,8 @@ struct AuthoredDescReading
 {
     std::vector<AssetRef>& Dependencies;
     std::vector<std::string>& Errors;
+    // Each slot named, once; for whoever asks.
+    std::vector<std::string>* Slots = nullptr;
 
     // Reports `message` at `where`, and answers false for a reader to return.
     bool Refuse(std::string_view where, std::string_view message) const;

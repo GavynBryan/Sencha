@@ -560,8 +560,8 @@ tick, the ability, and the press's place in the tick's edges (or the request's
 place in the queue): two machines that admit differently still name the same
 press the same way. `AbilityActivationIdentity` folds the key, with the ability by
 its wire key, and the grant it ran through into the one number every machine names
-the activation by: what its leases' owner keys, its presentation and its cue
-entries are keyed by. Two grants of one ability observing one press are two
+the activation by: the `LeaseKeys` of its leases and of its presentation, and its
+cue entries, are made from it. Two grants of one ability observing one press are two
 activations; grant ids reach the owner verbatim, so a guess names its activation
 as the authority does. The record's
 `Sequence` is only this machine's start order.
@@ -663,7 +663,8 @@ Three channels carry what happened, all in replicated state:
   op, the tick and the place (a hit's point, normal and entity, an entity, or a
   vector). An op run over a target list makes one entry per target, and an entry
   carries its ordinal among the op's entries at that target that tick, counted by
-  the pass rather than read back from the ring.
+  the pass rather than read back from the ring. What presents one falls the way the actor does, unless the entry says
+  another way, as a shot's impact does ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
   automatic weapon costs no log entries.
@@ -813,12 +814,12 @@ The CTX modes are three more grants: keys 2 and 3 toggle abilities owning
 
 Measured by `scripts/bench_abilities.sh` (profile preset, performance cores):
 
-Per actor with grants, 1,340 bytes on its row: `AbilityCueLog` 584,
+Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
 `AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
 grant adds 32 in `AbilityGrantLists`, and each running or lingering activation 688
-in `AbilityActivations`. The 584 bytes of `AbilityPredictedCues` are only on the
+in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 
 | Actors | Pass, idle | Pass, every actor firing an automatic | Presenting them |

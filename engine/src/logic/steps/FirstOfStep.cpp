@@ -1,5 +1,6 @@
 #include "LogicStepKindList.h"
 
+#include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepReader.h>
 
 #include <array>
@@ -7,7 +8,7 @@
 
 namespace
 {
-// Branch i starts at exit 2i + 1, and when it ends first the flow goes on from exit 2i + 2.
+// Exit 2i + 1 starts branch i, and exit 2i + 2 is where the flow goes on when that one ends first.
 struct FirstOfForm
 {
 };
@@ -39,7 +40,11 @@ bool ReadFirstOfStep(const JsonValue& authored, const std::string& where, LogicS
 bool CompileFirstOfStep(const LogicStepDesc&, const std::string&, LogicStepCompilation&,
                         CompiledLogicStep& out)
 {
-    return SetLogicBody(out, FirstOfForm{});
+    CompiledLogicJoin compiled;
+    compiled.Join = LogicJoin::First;
+    for (std::size_t exit = 1; exit + 1 < out.Exits.size(); exit += 2)
+        compiled.Branches.push_back({ .Head = out.Exits[exit], .Then = out.Exits[exit + 1] });
+    return SetLogicBody(out, std::move(compiled));
 }
 } // namespace
 

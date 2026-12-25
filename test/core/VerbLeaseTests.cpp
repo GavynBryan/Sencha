@@ -264,6 +264,34 @@ TEST_F(VerbLeaseTest, AHoldTakenAgainIsOneHoldAndARefusedOneIsNone)
     EXPECT_EQ(dispatcher.LeasesHeld(), 1u);
 }
 
+// Two holders on one entity each have their own keys, so letting one go leaves the other's.
+TEST_F(VerbLeaseTest, AHolderLetsGoOfWhatIsUnderItsKeysNewestFirst)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.hold", .Kind = VerbKind::Lease }));
+    VerbDispatcher dispatcher(Verbs);
+    RecordingOperation operation;
+    const VerbBindingToken token = dispatcher.Bind(Verbs.Find("test.hold"), operation);
+    const CompiledVerbBinding binding = Compile("test.hold");
+    const LeaseKeys gate(Holder.Entity, "gate", 1);
+    const LeaseKeys music(Holder.Entity, "music", 1);
+    for (const LeaseOwner owner : { gate.Owner(5), music.Owner(5), gate.Owner(0xFFFF), gate.Owner(0) })
+        ASSERT_TRUE(dispatcher.AcquireLease(binding, {}, owner).Accepted());
+    // Taken again, it is where it was in the order.
+    ASSERT_TRUE(dispatcher.AcquireLease(binding, {}, gate.Owner(5)).Accepted());
+    ASSERT_EQ(dispatcher.LeasesUnder(gate).size(), 3u);
+    operation.Calls.clear();
+
+    dispatcher.ReleaseLeases(gate, {}, [&](const HeldLease& held) { return gate.NumberOf(held.Owner) != 0; });
+    ASSERT_EQ(operation.Calls.size(), 2u);
+    EXPECT_EQ(operation.Calls[0].Owner, gate.Owner(0xFFFF));
+    EXPECT_EQ(operation.Calls[1].Owner, gate.Owner(5));
+    dispatcher.ReleaseLeases(gate, {});
+    ASSERT_EQ(operation.Calls.size(), 3u);
+    EXPECT_EQ(operation.Calls[2].Owner, gate.Owner(0));
+    ASSERT_EQ(dispatcher.LeasesUnder(music).size(), 1u);
+    EXPECT_EQ(dispatcher.LeasesUnder(music)[0].Owner, music.Owner(5));
+}
+
 TEST_F(VerbLeaseTest, OnlyALeaseCompletes)
 {
     EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Completes = true }));

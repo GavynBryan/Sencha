@@ -138,6 +138,26 @@ TEST(ZoneStateStore, TheSameZoneOfTwoLevelsIsTwoRecords)
     EXPECT_FALSE(store.IsRecordedDestroyed(world, PersistentEntityId{ 0xa }));
 }
 
+TEST(ZoneStateStore, WhatALevelRecordsDestroyedIsReadOverItsZonesAwayOrNot)
+{
+    ZoneStateStore store;
+    const ZoneStateScope away = ScopeOf(store, ZoneId{ 1 });
+    const ZoneStateScope resident = ScopeOf(store, ZoneId{ 2 });
+    store.RecordAuthoredSet(away, Authored({ 0xa }));
+    store.RecordCapture(away, {}, ZoneCapture::Detach);
+    store.RecordAuthoredSet(resident, Authored({ 0xb, 0xc }));
+    const std::array live{ PersistentEntityId{ 0xc } };
+    store.RecordCapture(resident, live, ZoneCapture::Live);
+    const ZoneStateScope elsewhere =
+        store.Scope(LevelReference{ .Kind = LevelKind::Scene, .Name = "elsewhere" }, ZoneId{ 1 });
+    store.RecordAuthoredSet(elsewhere, Authored({ 0xd }));
+    store.RecordCapture(elsewhere, {}, ZoneCapture::Detach);
+
+    std::vector<PersistentEntityId> destroyed = store.RecordedDestroyedIn(*store.LevelOf(away.Level));
+    std::ranges::sort(destroyed, {}, &PersistentEntityId::Value);
+    EXPECT_EQ(destroyed, (std::vector{ PersistentEntityId{ 0xa }, PersistentEntityId{ 0xb } }));
+}
+
 TEST(ZoneStateStore, CaptureAccumulatesAcrossResidencies)
 {
     ZoneStateStore store;

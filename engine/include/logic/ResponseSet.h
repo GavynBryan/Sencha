@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredEventId.h>
+#include <authored/AuthoredEventRegistry.h>
 #include <authored/BindingDependencyStamp.h>
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
@@ -38,6 +39,8 @@ enum class ResponseHearing : std::uint8_t
     Self,
     // At the one placed entity the binding names.
     Entity,
+    // At any entity in one of the slots of the entity the binding belongs to.
+    Slot,
     Anywhere,
 };
 
@@ -53,6 +56,7 @@ struct ResponseBindingDesc
     std::string On;
     ResponseHearing From = ResponseHearing::Self;
     PersistentEntityId FromEntity;
+    std::string FromSlot;
     bool StartsEnabled = true;
     bool Once = false;
     float CooldownSeconds = 0.0f;
@@ -64,10 +68,7 @@ struct CompiledResponseBinding
 {
     // Invalid when `On` names no declared event: the binding never matches.
     AuthoredEventId Event{};
-    // Which member of the payload is the event's instigator, or kNoInstigator.
-    std::uint8_t InstigatorMember = kNoInstigator;
-
-    static constexpr std::uint8_t kNoInstigator = 0xFF;
+    std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
 
 // A set's bindings in key order, and what the World made of each.

@@ -23,6 +23,8 @@ enum class AuthoredConditionForm : std::uint8_t
     Entity,
     // {tag, tags}: a gameplay tag matches a tag query, hierarchically.
     Tag,
+    // {gone}: an entity ended, or was never given.
+    Gone,
     // {query, arguments, expect or require}: an answer lies within bounds; true and false read as 1 and 0.
     Query,
     // {value, at_least, at_most, above, below, equals, not_equals}: a value set against others.

@@ -41,6 +41,15 @@ struct AuthoredOccurrence
     // The tick it happened in, where that was before the one it was announced in.
     std::optional<std::uint64_t> HappenedAt;
     AuthoredArguments Payload;
+
+    // Whoever its declaration says is responsible, at `member` of the payload, or no one.
+    [[nodiscard]] EntityId Instigator(std::uint16_t member) const
+    {
+        EntityId instigator;
+        if (member < Payload.Size())
+            (void)Payload.TryGetEntity(member, instigator);
+        return instigator;
+    }
 };
 
 class AuthoredOccurrencePool;

@@ -24,10 +24,12 @@
 #include <projectile/ProjectileRegistration.h>
 #include <render/FluidImpulses.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -41,12 +43,14 @@ constexpr float kDt = 1.0f / 60.0f;
 struct Splashes
 {
     std::vector<double> Strengths;
+    std::vector<std::optional<GravityFrame>> GravityFrames;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         double strength = 0.0;
         EXPECT_TRUE(invocation.Arguments->TryGetFloat(0, strength));
         Strengths.push_back(strength);
+        GravityFrames.push_back(invocation.GravityFrame != nullptr ? std::optional(*invocation.GravityFrame) : std::nullopt);
         return VerbAdmission::Accepted;
     }
 };
@@ -75,6 +79,7 @@ struct Pools
         RegisterPhysicsComponents(Entities);
         Entities.RegisterComponent<Projectile>();
         Entities.RegisterComponent<ProjectileFlight>();
+        Entities.RegisterComponent<GravityFrame>();
         for (const float x : { -5.0f, 5.0f })
         {
             const EntityId pool = Place(Vec3d(x, -2.0f, 0.0f));
@@ -228,6 +233,19 @@ TEST(FluidDisturbanceSystem, WhatGoesInFastThrowsASplashAndWhatIsLoweredInDoesNo
     const EntityId lowered = pools.Bolt(Vec3d(-2.0f, 0.055f, 0.0f));
     pools.MoveTo(lowered, Vec3d(-2.0f, 0.045f, 0.0f));
     EXPECT_EQ(pools.Thrown.Strengths.size(), 1u);
+}
+
+// The water that is thrown up falls back to where water lies, whichever way what went in was falling.
+TEST(FluidDisturbanceSystem, ASplashFallsAsTheWorldDoesWhateverMadeIt)
+{
+    Pools pools;
+    const EntityId fast = pools.Bolt(Vec3d(2.0f, 0.4f, 0.0f));
+    pools.Entities.AddComponent<GravityFrame>(
+        fast, GravityFrame{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) });
+    pools.MoveTo(fast, Vec3d(2.0f, -0.4f, 0.0f));
+    ASSERT_EQ(pools.Thrown.GravityFrames.size(), 1u);
+    ASSERT_TRUE(pools.Thrown.GravityFrames[0].has_value());
+    EXPECT_TRUE(FallsAsTheWorldDoes(*pools.Thrown.GravityFrames[0]));
 }
 
 TEST(FluidDisturbanceSystem, ASplashIsOfTheFluidItIsInWhereTwoMeetAtOneLevel)

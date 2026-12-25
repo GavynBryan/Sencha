@@ -69,6 +69,8 @@ struct SENCHA_COMPONENT("sencha.world_transform_history") WorldTransformHistory
     Quatf CrossingTurn = Quatf::Identity();
     Vec3d CrossingShift = Vec3d::Zero();
     float CrossedAt = 0.0f;
+    // The root's own up before the crossing. A link that carries gravity has turned the live one already.
+    Vec3d CrossingRootUpBefore = Vec3d::Up();
     // Read only while Righting (docs/gameplay/relocation.md, "Righting a body").
     PoseLean Lean = {};
 };
@@ -118,13 +120,15 @@ struct PoseCarry
     Transform3f Mapping = Transform3f::Identity();
     Quatf Turn = Quatf::Identity();
     Vec3d Shift = Vec3d::Zero();
+    // The root's own up as it was before the relocation.
+    Vec3d RootUpBefore = Vec3d::Up();
 };
 
 // The rigid mapping of the crossing `history` is Carrying or Crossing.
 [[nodiscard]] Transform3f CrossingMappingOf(const WorldTransformHistory& history);
 
 // A relocation at `tickFraction` of the tick the next capture closes. A second one
-// before that capture composes with the first.
+// before that capture composes with the first, whose RootUpBefore stays.
 void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry& carry, float tickFraction);
 
 // Moves a parentless root just spawned to `position`, and `rotation` when given,
