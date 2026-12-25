@@ -184,6 +184,20 @@ TEST_F(NavAgentEvents, AnOrderIsWalkedWhenItIsLoadedOverOneThatIsOver)
     EXPECT_LE(NavPlanarDistance(harness.Position(arrived), Vec3d(12.0f, 0.0f, 7.0f)), 1.0f);
 }
 
+TEST_F(NavAgentEvents, AnOldOrderStaysReplacedAfterOneThatGoesNowhereIsLoaded)
+{
+    NavAgentHarness& harness = Walk(LongHall());
+    const JsonValue nowhere = harness.SaveOrder(harness.SpawnAgent(Vec3d(2.0f, 0.0f, 3.0f)));
+
+    const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 7.0f));
+    const NavRequestId first = harness.GoTo(agent, Vec3d(6.0f, 0.0f, 7.0f));
+    Settle(agent);
+    harness.LoadOrder(agent, nowhere);
+    harness.Step();
+    (void)harness.GoTo(agent, Vec3d(12.0f, 0.0f, 7.0f));
+    EXPECT_EQ(ReadNavigation(harness.Entities(), agent, first).Standing, NavRequestStanding::Superseded);
+}
+
 TEST_F(NavAgentEvents, AnOrderThatWasOverStopsTheWalkItIsLoadedOver)
 {
     NavAgentHarness& harness = Walk(LongHall());

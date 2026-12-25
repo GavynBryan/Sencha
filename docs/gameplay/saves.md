@@ -268,8 +268,8 @@ a level entity's baseline, so one at rest writes nothing):
 - **Alertness.** `DecisionAgent` keeps its engagement and last contact
   (`docs/gameplay/decision-agent.md`); a loaded agent starts its clock and
   chooses again from what it last knew, and perception finds its target again.
-- **Orders.** `NavAgentRequest` keeps its order and takes a fresh id when it is
-  read; a follow order on a body that lands later is held, not lost
+- **Orders.** `NavAgentRequest` keeps its order and gets a fresh id when the follower
+  takes it up; a follow order on a body that lands later is held, not lost
   (`docs/navigation/runtime.md`, "Orders"). The route is planned again.
 - **Place and facing.** A `CharacterController` holds placement ("Placement");
   `LookOrientation` is saved.
