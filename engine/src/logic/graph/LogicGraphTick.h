@@ -30,7 +30,7 @@ public:
     void SetVariable(std::uint16_t part, const CompiledLogicVariable& variable);
 
 private:
-    // Its entity has gone, or it has ended: nothing more of it runs.
+    // Its entity has gone, or it has ended: no flow runs on.
     [[nodiscard]] bool IsOver() const;
 
     // Parts and their states.

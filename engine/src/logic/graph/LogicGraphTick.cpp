@@ -428,9 +428,15 @@ void LogicGraphTick::BeginToWait(std::uint16_t flow)
 void LogicGraphTick::RunGraph(std::uint16_t flow)
 {
     LogicFlow& running = Run.Flows[flow];
-    running.Is = FlowStatus::Joining;
     const CompiledGraphStep& step = LogicBodyOf<CompiledGraphStep>(Run.StepOf(running.At));
     const CompiledLogicGraphPart& graph = Run.Graph->Parts[step.Part];
+    const std::uint16_t part = static_cast<std::uint16_t>(graph.FirstRun + running.Instance);
+    if (Run.Parts[part].Is == PartStatus::Running)
+    {
+        Record({ .Did = LogicGraphDid::FoundItRunning, .Part = Run.Parts[running.Part].Part, .Step = running.At });
+        return EndFlow(flow);
+    }
+    running.Is = FlowStatus::Joining;
     const LogicPlace place = PlaceOf(running);
     const LogicGraphMemory memory(Run, Host.Entities, place);
     for (const CompiledLogicSlot& slot : graph.Slots)
@@ -447,7 +453,7 @@ void LogicGraphTick::RunGraph(std::uint16_t flow)
         NameEntitiesByIdentity(Host.Entities, given);
         Run.Values[at] = std::move(given);
     }
-    StartPart(static_cast<std::uint16_t>(graph.FirstRun + running.Instance), flow, running.Instigator);
+    StartPart(part, flow, running.Instigator);
 }
 
 void LogicGraphTick::StartBranch(std::uint16_t flow, std::uint16_t branch, std::uint16_t head, std::uint16_t instance)

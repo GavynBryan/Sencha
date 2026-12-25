@@ -127,6 +127,9 @@ the outer graph's table, with variables and answers of its own, under the way to
 it: `waves/near/arriving/spawn`. A graph that would run itself, however far
 down, is refused.
 
+One `graph` step runs its graph once at a time. Two starts may lead to it: a flow
+that comes to it before the graph has ended ends there, and the history says so.
+
 ## Running
 
 An entity runs a graph through its `LogicGraph` component: the asset, and the
@@ -151,6 +154,10 @@ logged, and the graph runs all the same.
 A graph whose asset is edited while it runs goes on where it was ("Remembering").
 An edit that does not compile is reported, and the last one that did goes on.
 
+A flow whose verb ends the graph's own entity runs its other steps up to the next
+that waits, as a response's commands do. Nothing of the graph runs after that, and
+what it held is let go.
+
 ## One tick
 
 1. Slots are filled again if they changed. A graph that has not started enters its
@@ -168,7 +175,9 @@ An edit that does not compile is reported, and the last one that did goes on.
    goes on before the next is asked, so a later one sees what an earlier one did.
 
 A part changes its state once a tick at most. A second `go_to` waits for the next.
-An exit hears only what happened while its state lasted. A flow that comes to
+An exit hears what happens from the tick its state is entered in, and nothing from
+before it. Within that tick it does not matter which came first, since another
+graph may run before this one or after. A flow that comes to
 `wait_for` because of one event hears the ones after it in the same tick.
 
 As a state is entered, the flows of the last one are cancelled and let go of what
@@ -283,7 +292,8 @@ A step or a hold that failed is logged once for each entity, step and answer
 (`logic.graphs.log_refusals`).
 
 `AuthoredEventDispatcher::Availability` counts a graph as it counts responses
-(`docs/gameplay/responses.md`, "Availability"): *available* when something in it
+(`docs/gameplay/responses.md`, "Availability"), on the authority: another machine
+runs no graph, so a player's Use prompt there does not count one. *Available* when something in it
 would act on the event now, *blocked* when something in it listens for that event
 there but not in this state, or not on these terms.
 
