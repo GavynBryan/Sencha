@@ -44,8 +44,7 @@ void AnimPoseSystem::PoseImpl(World& world, const StoragePartitionSet* partition
     if (bindings == nullptr || !world.IsRegistered<AnimRig>() || !world.IsRegistered<AnimPoseState>()
         || !world.IsRegistered<AnimContentState>())
         return;
-    if (!world.HasResource<AnimPosePool>())
-        world.AddResource<AnimPosePool>();
+    world.EnsureResource<AnimPosePool>();
     if (LastWorld != &world)
     {
         Posing.emplace(world);

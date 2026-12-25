@@ -187,7 +187,10 @@ bool AuthoredFieldTakes(const DataFieldSchema& expected, const DataFieldSchema& 
 {
     const DataFieldSchema& a = UnwrapDataField(expected);
     const DataFieldSchema& b = UnwrapDataField(produced);
-    return a.Kind == b.Kind && (a.Kind != DataFieldKind::Vector || a.VectorLength == b.VectorLength);
+    if (a.Kind != b.Kind || (a.Kind == DataFieldKind::Vector && a.VectorLength != b.VectorLength))
+        return false;
+    const bool elements = a.Kind == DataFieldKind::Array && !a.Children.empty() && !b.Children.empty();
+    return !elements || AuthoredFieldTakes(a.Children.front(), b.Children.front());
 }
 
 bool AuthoredContractsMatch(const DataFieldSchema& left, const DataFieldSchema& right)

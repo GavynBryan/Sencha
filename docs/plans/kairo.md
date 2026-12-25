@@ -324,7 +324,9 @@ music ends and the wave goes, with no step written for any of them.
 | Run orchestration as abilities on an invisible actor | Closest existing fit, but limited to four live records and eight locals, with no parallel flows, no entity slots and no saved form |
 | Embed Lua or JavaScript | Gives formulas, but loses static checks, saving mid-flow and visual authoring |
 
-## Limits (proposed; ticket 5 measures them)
+## Limits
+
+These stand as proposed: ticket 5 measured them (`LogicGraphBench`).
 
 | Limit | Value | When exceeded |
 |---|---|---|
@@ -332,11 +334,11 @@ music ends and the wave goes, with no step written for any of them.
 | Steps in a graph | 256, or 1,024 once the graphs inside it are unfolded | does not load, and says so |
 | Flows a graph can have at once | 64, counted when it loads | does not load, and says so |
 | Entity slots | 16, a list holding up to 16 | does not load, and says so |
-| Steps run in a tick, all graphs | 4,096 | graphs not reached run next tick, first, with their events kept. An error at each end, counted, and it fails the bench: it means something is wrong |
+| Steps run in a tick, all graphs | 4,096 | graphs not reached run next tick, first, with their events kept. A warning when it begins and a line when it is over, counted, and it fails the bench: it means something is wrong |
 | History | 4,096 entries for the world | the oldest is overwritten |
 
 A graph runs whole or not at all in a tick, never half. So the most steps one graph can run without waiting is
-counted at load, with each list at its fullest, and more than 4,096 is a load error. A graph that loads can
+counted at load, each of its flows begun once and each list at its fullest, and more than 4,096 is a load error. A graph that loads can
 always run.
 
 ## Naming
@@ -408,6 +410,7 @@ reads as it is. A command may then also name its exits, which is how a response 
 One shared walk answers both, and Kairo does not write another. Settles "A sequence branching on a command's
 refusal reason".
 *Fixtures:* a lock-in; a timed puzzle; a storm; a lift with calls from two floors; a graph used inside another.
+*Done.* `docs/gameplay/logic-graphs.md` lists the steps and the limits. A kind of step is an entry in `engine/src/logic/steps/`.
 
 **5. Running it.** A `LogicGraph` component (asset, slots, settings), a store in the World for what is running,
 and one system after responses and before movement. History is here and not in an editor ticket: what ran,
@@ -420,6 +423,8 @@ hand-made ring becomes the `BoundedRing` that ability history uses.
 first; a Use prompt counts what a graph waits for, as it counts responses; a graph put off by the tick limit still gets its event; a claim with one place passes between states;
 no allocation in a steady tick; a bench sets the limits.
 *Writes:* `docs/gameplay/logic-graphs.md`.
+*Done.* `docs/gameplay/logic-graphs.md`, "Running", and `docs/gameplay/entity-slots.md`. Two graphs run one after another and never side by
+side, so there is no parallel run to agree with.
 
 **6. Remembering.** Saves, zones that sleep and unload, and reloading an edited graph, through the one rule in
 section 9. Older saves load as they are.
@@ -456,9 +461,11 @@ game's own C++ that its graphs replace before it starts.
 
 **9. Every machine sees it.** After 8, so that holds have settled before abilities' presentation is
 moved. Abilities already do this: each machine follows the replicated state and holds the sounds and lights
-itself. That part leaves `AbilityPresentationSystem` and serves graphs too.
-*Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21) and
-`Presenter::Record` (17) from the baseline.
+itself. That part leaves `AbilityPresentationSystem` and serves graphs too. A machine that is not the authority
+then knows the state each graph is in, so its own Use prompt counts what that state waits for, as the authority's does
+from ticket 5.
+*Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21)
+from the baseline.
 *Depends on:* a gate moved by a joint shows on clients only after Stage 4 of
 `docs/plans/physics-overhaul.md`, which replicates bodies.
 

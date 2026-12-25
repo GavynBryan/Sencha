@@ -26,6 +26,8 @@ struct RelocationFrame
     // What poses go through: Mapping unless the RigidRelocation gave a PoseMapping.
     Transform3f PoseMapping = Transform3f::Identity();
     Transform3f RootBefore = Transform3f::Identity();
+    // The root's own up, before any rule turned its gravity frame.
+    Vec3d RootUpBefore = Vec3d::Up();
     float TickFraction = 0.0f;
     // Set where each member's gravity goes through Mapping with it.
     std::optional<GravityFrameCause> GravityCarriedBy{};

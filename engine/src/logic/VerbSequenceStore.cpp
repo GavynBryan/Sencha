@@ -1,14 +1,10 @@
 #include <logic/VerbSequenceStore.h>
 
-#include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredEventRegistry.h>
-#include <authored/AuthoredQueryRegistry.h>
-#include <authored/VerbRegistry.h>
 #include <authored/WorldVocabulary.h>
 #include <core/hash/Fnv1a.h>
 #include <core/json/JsonStringify.h>
 #include <ecs/World.h>
-#include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/VerbSequenceCompiler.h>
 
 #include <algorithm>
@@ -54,7 +50,7 @@ VerbSequenceKey VerbSequenceStore::Intern(const JsonValue& authored, std::string
     (void)ReadVerbSequence(authored, entry.Desc, dependencies, entry.ReadErrors);
     for (AssetRef& dependency : dependencies)
         if (dependency.Type == AssetType::Data)
-            entry.DataDependencies.push_back(std::move(dependency));
+            entry.DataDependencies.push_back(std::move(dependency.Path));
     return key;
 }
 
@@ -64,43 +60,10 @@ const JsonValue* VerbSequenceStore::Source(VerbSequenceKey sequence) const
     return found != Entries.end() ? &found->second.Source : nullptr;
 }
 
-VerbSequenceStore::Stamp VerbSequenceStore::StampOf(const World& world)
-{
-    Stamp stamp;
-    if (const VerbRegistry* verbs = FindVerbRegistry(world))
-        stamp.Verbs = CatalogStamp::Of(*verbs);
-    if (const AuthoredQueryRegistry* queries = FindAuthoredQueryRegistry(world))
-        stamp.Queries = CatalogStamp::Of(*queries);
-    if (const AuthoredEventRegistry* events = FindAuthoredEventRegistry(world))
-        stamp.Events = CatalogStamp::Of(*events);
-    if (const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
-        stamp.Tags = TagVocabularyStamp::Of(*tags).Count;
-    return stamp;
-}
-
 void VerbSequenceStore::Revalidate(const World& world)
 {
-    Current = StampOf(world);
+    Current = VocabularyStamp::Of(world);
     RevalidatedFor = &world;
-}
-
-// A data reference compiles only against a resident asset, so one that arrives
-// or reloads later is a reason to compile again.
-bool VerbSequenceStore::DataCurrent(const Entry& entry, const DataAssetCache* dataAssets)
-{
-    if (dataAssets == nullptr)
-        return entry.DataStamps.empty() || std::ranges::all_of(entry.DataStamps, [](const DataAssetStamp& stamp) {
-                   return !stamp.Asset.IsValid();
-               });
-    for (std::size_t i = 0; i < entry.DataStamps.size(); ++i)
-    {
-        const DataAssetStamp& stamp = entry.DataStamps[i];
-        const bool current = stamp.Asset.IsValid() ? stamp.Matches(*dataAssets)
-                                                   : !dataAssets->Find(entry.DataDependencies[i].Path).IsValid();
-        if (!current)
-            return false;
-    }
-    return true;
 }
 
 void VerbSequenceStore::PortsFor(std::span<const SequencePort> fixed, const World& world, std::string_view event,
@@ -135,17 +98,12 @@ const CompiledVerbSequence* VerbSequenceStore::Resolve(VerbSequenceKey sequence,
     if (RevalidatedFor != &world)
         Revalidate(world);
     Entry& entry = found->second;
-    if (entry.Built && entry.CompiledAgainst == Current && DataCurrent(entry, dataAssets))
+    if (entry.Built && entry.CompiledAgainst == Current && entry.Data.Match(dataAssets))
         return &entry.Compiled;
 
     PortsFor(PortTable, world, entry.Event, entry.PortNames, entry.Ports);
     VerbSequenceEnvironment environment;
-    environment.Bindings.Verbs = FindVerbRegistry(world);
-    environment.Bindings.Tags = world.TryGetResource<GameplayTagRegistry>();
-    environment.Bindings.Assets = assets;
-    environment.Bindings.DataAssets = dataAssets;
-    environment.Queries = FindAuthoredQueryRegistry(world);
-    environment.Components = &world;
+    environment.Steps = LogicStepEnvironmentOf(world, assets, dataAssets);
     environment.Ports = entry.Ports;
 
     entry.Diagnostics = entry.ReadErrors;
@@ -160,11 +118,7 @@ const CompiledVerbSequence* VerbSequenceStore::Resolve(VerbSequenceKey sequence,
             entry.Diagnostics.push_back(std::format("event '{}' has a field named '{}', which reads as the port of that name",
                                                     entry.Event, fixed.Name));
     CompileVerbSequence(entry.Desc, environment, entry.Compiled, entry.Diagnostics);
-    entry.DataStamps.clear();
-    for (const AssetRef& dependency : entry.DataDependencies)
-        entry.DataStamps.push_back(dataAssets != nullptr
-                                       ? DataAssetStamp::Of(*dataAssets, dataAssets->Find(dependency.Path))
-                                       : DataAssetStamp{});
+    entry.Data.Take(dataAssets, entry.DataDependencies);
     entry.CompiledAgainst = Current;
     entry.Built = true;
     ++Compiles;

@@ -34,8 +34,7 @@ namespace
 {
 void RecordOverrideTie(World& world, const EffectOverrideTie& tie)
 {
-    EffectOverrideTies& ties = world.HasResource<EffectOverrideTies>() ? world.GetResource<EffectOverrideTies>()
-                                                                        : world.AddResource<EffectOverrideTies>();
+    EffectOverrideTies& ties = world.EnsureResource<EffectOverrideTies>();
     if (std::ranges::find(ties.Seen, tie) == ties.Seen.end())
         ties.Seen.push_back(tie);
 }
@@ -203,6 +202,11 @@ void ApplyPulses(World& world, std::vector<EffectPassState::Pulse>& pulses)
     pulses.clear();
 }
 
+bool HasLostItsTargetOrOwner(const World& world, const ActiveEffect& effect)
+{
+    return !world.IsAlive(effect.Target) || (effect.Owner.IsSet() && !world.IsAlive(effect.Owner.Entity));
+}
+
 void TickEffectsImpl(
     World& world,
     const StoragePartitionSet* partitions)
@@ -222,7 +226,7 @@ void TickEffectsImpl(
         {
             ActiveEffect& ae = effects[i];
             const EntityId self = world.ResolveEntityIndex(indices[i]);
-            if (!world.IsAlive(ae.Target))
+            if (HasLostItsTargetOrOwner(world, ae))
             {
                 state.Ending.push_back(self);
                 continue;
@@ -408,9 +412,7 @@ void NoteCause(EffectPassState& state, const EffectCause& cause)
 
 EffectPassState& PassStateOf(World& world)
 {
-    if (EffectPassState* state = world.TryGetResource<EffectPassState>())
-        return *state;
-    return world.AddResource<EffectPassState>();
+    return world.EnsureResource<EffectPassState>();
 }
 
 std::uint64_t RefusedNanAttributeWrites(const World& world)

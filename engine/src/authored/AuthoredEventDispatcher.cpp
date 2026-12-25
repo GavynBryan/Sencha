@@ -26,7 +26,6 @@ AuthoredEventDispatcher::AuthoredEventDispatcher(const AuthoredEventRegistry& re
 {
     Link->Target = this;
     ReceiverLink->Target = this;
-    Ring.resize(kDefaultCapacity + 1);
 }
 
 AuthoredEventDispatcher::~AuthoredEventDispatcher()
@@ -39,20 +38,18 @@ void AuthoredEventDispatcher::SetCapacity(std::size_t capacity)
 {
     if (capacity == 0)
         capacity = 1;
-    if (Count != 0 || Draining)
+    if (!Queue.IsEmpty() || Draining)
     {
         PendingCapacity = capacity;
         return;
     }
-    Ring.clear();
-    Ring.resize(capacity + 1);
-    Head = 0;
+    Queue = BoundedRing<Waiting>(capacity + 1);
     PendingCapacity = 0;
 }
 
 void AuthoredEventDispatcher::ApplyPendingCapacity()
 {
-    if (PendingCapacity != 0 && Count == 0)
+    if (PendingCapacity != 0 && Queue.IsEmpty())
         SetCapacity(PendingCapacity);
 }
 
@@ -119,6 +116,20 @@ AuthoredAnnouncement AuthoredEventDispatcher::ComposeErased(EntityId source, Aut
         published, encode, options);
 }
 
+AuthoredEventAvailability AuthoredEventDispatcher::JudgeErased(EntityId source, AuthoredEventId event,
+                                                               const void* published, EncodeFn encode)
+{
+    AuthoredEventAvailability answer;
+    if (Events.Get(event) == nullptr)
+        return answer;
+    AuthoredAnnouncement announcement = ComposeErased(source, event, published, encode, {});
+    announcement.Address.HeardAnywhere = false;
+    for (const Receiver& receiver : Receivers)
+        if (receiver.Judge != nullptr && answer.Readiness != AuthoredEventReadiness::Available)
+            receiver.Judge(receiver.Target, announcement, answer);
+    return answer;
+}
+
 AuthoredEventReceipt AuthoredEventDispatcher::AnnounceErased(std::span<const EntityId> places, AuthoredEventId event,
                                                              const void* published, EncodeFn encode,
                                                              const AuthoredAnnounceOptions& options)
@@ -141,6 +152,17 @@ AuthoredEventReceipt AuthoredEventDispatcher::AnnounceErased(std::span<const Ent
         Offer(announcement, receipt);
     }
     return receipt;
+}
+
+AuthoredEventReceipt AuthoredEventDispatcher::AnnounceAuthored(EntityId source, const AuthoredEventHandle& event,
+                                                               const AuthoredArguments& payload,
+                                                               const AuthoredAnnounceOptions& options)
+{
+    const AuthoredEventId declared = Events.IsCurrent(event) ? event.Slot : AuthoredEventId{};
+    return AnnounceErased(
+        { &source, 1 }, declared, &payload,
+        [](const void* published, AuthoredArguments& out) { out = *static_cast<const AuthoredArguments*>(published); },
+        options);
 }
 
 // Subscribers first: one the queue has no room for is refused before anyone
@@ -180,15 +202,13 @@ bool AuthoredEventDispatcher::QueueFor(AuthoredAnnouncement& announcement)
     HeldOccurrence held = announcement.Hold();
     if (!held)
         return false;
-    Ring[(Head + Count) % Ring.size()] =
-        Waiting{ .Occurrence = std::move(held), .LastSubscription = subscriptions };
-    ++Count;
+    Queue.Push(Waiting{ .Occurrence = std::move(held), .LastSubscription = subscriptions });
     return true;
 }
 
 bool AuthoredEventDispatcher::HasRoom(AuthoredEventId event)
 {
-    const std::size_t waiting = Delivering ? Count - 1 : Count;
+    const std::size_t waiting = Delivering ? Queue.Size() - 1 : Queue.Size();
     if (waiting < Capacity())
         return true;
     if (!QueueFullReported)
@@ -249,13 +269,14 @@ void AuthoredEventDispatcher::Release(AuthoredEventSubscriptionKey key,
     Subscribers.Remove(key, generation);
 }
 
-AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, TakeFn take)
+AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, TakeFn take, JudgeFn judge)
 {
     assert(!Offering && "receivers do not change while they are offered something");
     const Receiver receiver{ .Key = AuthoredEventReceiverKey{ ++NextReceiver },
                              .Generation = AuthoredEventSubscriptionGeneration{ ++NextGeneration },
                              .Target = target,
-                             .Take = take };
+                             .Take = take,
+                             .Judge = judge };
     Receivers.push_back(receiver);
     return AuthoredEventReceiverToken(ReceiverLink, receiver.Key, receiver.Generation);
 }
@@ -273,15 +294,13 @@ void AuthoredEventDispatcher::Deliver(const Waiting& waiting, std::uint64_t tick
     const AuthoredOccurrence& occurrence = *waiting.Occurrence;
     Delivering = InFlight{ .Root = occurrence.Root, .Sequence = occurrence.Sequence };
 
-    TraceRing[TraceNext] = AuthoredEventTraceRecord{
+    Recent.Push(AuthoredEventTraceRecord{
         .Event = occurrence.At.Event,
         .Sequence = occurrence.Sequence,
         .Root = occurrence.Root,
         .Source = occurrence.At.Source,
         .Cause = occurrence.Cause,
-    };
-    TraceNext = (TraceNext + 1) % kTraceDepth;
-    TraceSize = std::min(TraceSize + 1, kTraceDepth);
+    });
 
     Subscribers.Deliver(occurrence, waiting.LastSubscription, tick);
 }
@@ -331,9 +350,9 @@ AuthoredEventDrainResult AuthoredEventDispatcher::Drain(std::uint64_t tick)
     bool exhausted = false;
     {
         const DrainScope scope(Draining, Delivering, Subscribers);
-        while (Count != 0)
+        while (!Queue.IsEmpty())
         {
-            Waiting& waiting = Ring[Head];
+            Waiting& waiting = Queue.Oldest();
             const std::size_t cost =
                 CostOf(Subscribers.CountHearing(waiting.Occurrence->At, waiting.LastSubscription));
             if (spent != 0 && spent + cost > Budget)
@@ -344,9 +363,7 @@ AuthoredEventDrainResult AuthoredEventDispatcher::Drain(std::uint64_t tick)
             // Popped only after delivery, so one whose subscriber throws is delivered again.
             Deliver(waiting, tick);
             spent += cost;
-            waiting.Occurrence.Reset();
-            Head = (Head + 1) % Ring.size();
-            --Count;
+            Queue.PopOldest();
             ++result.Delivered;
         }
     }
@@ -356,7 +373,7 @@ AuthoredEventDrainResult AuthoredEventDispatcher::Drain(std::uint64_t tick)
     else
         Suspects.clear();
 
-    result.Remaining = Count;
+    result.Remaining = Queue.Size();
     QueueFullReported = false;
     ApplyPendingCapacity();
     return result;
@@ -367,16 +384,14 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
     result.BudgetExceeded = true;
 
     std::vector<AuthoredEventSequence> waitingRoots;
-    for (std::size_t offset = 0; offset < Count; ++offset)
-    {
-        const AuthoredEventSequence root = Ring[(Head + offset) % Ring.size()].Occurrence->Root;
-        if (std::ranges::find(waitingRoots, root) == waitingRoots.end())
-            waitingRoots.push_back(root);
-    }
+    Queue.ForEach([&](const Waiting& waiting) {
+        if (std::ranges::find(waitingRoots, waiting.Occurrence->Root) == waitingRoots.end())
+            waitingRoots.push_back(waiting.Occurrence->Root);
+    });
 
     Log.Error("authored events: the drain at tick {} spent its budget of {} subscriber calls "
               "with {} occurrences still queued for the next drain",
-              tick, Budget, Count);
+              tick, Budget, Queue.Size());
     ReportTrace("most recent deliveries");
 
     std::vector<Suspect> suspects;
@@ -390,13 +405,13 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
             continue;
         }
 
-        std::size_t discarded = 0;
-        Discard(root, discarded);
+        const std::size_t discarded =
+            Queue.EraseIf([&](const Waiting& waiting) { return waiting.Occurrence->Root == root; });
         Quarantine = AuthoredEventQuarantine{
             .Root = root,
             .Tick = tick,
             .Discarded = discarded,
-            .Trace = TraceSnapshot(),
+            .Trace = Recent.Snapshot(),
         };
         HasQuarantine = true;
         ++result.QuarantinedRoots;
@@ -408,45 +423,15 @@ void AuthoredEventDispatcher::HandleExhaustion(std::uint64_t tick, AuthoredEvent
     Suspects = std::move(suspects);
 }
 
-void AuthoredEventDispatcher::Discard(AuthoredEventSequence root, std::size_t& discarded)
-{
-    std::size_t kept = 0;
-    for (std::size_t offset = 0; offset < Count; ++offset)
-    {
-        Waiting& read = Ring[(Head + offset) % Ring.size()];
-        if (read.Occurrence->Root == root)
-        {
-            read.Occurrence.Reset();
-            ++discarded;
-            continue;
-        }
-        if (kept != offset)
-            std::swap(Ring[(Head + kept) % Ring.size()], read);
-        ++kept;
-    }
-    Count = kept;
-}
-
-std::vector<AuthoredEventTraceRecord> AuthoredEventDispatcher::TraceSnapshot() const
-{
-    std::vector<AuthoredEventTraceRecord> snapshot;
-    snapshot.reserve(TraceSize);
-    const std::size_t first = (TraceNext + kTraceDepth - TraceSize) % kTraceDepth;
-    for (std::size_t offset = 0; offset < TraceSize; ++offset)
-        snapshot.push_back(TraceRing[(first + offset) % kTraceDepth]);
-    return snapshot;
-}
-
 void AuthoredEventDispatcher::ReportTrace(const char* heading) const
 {
     Log.Error("authored events: {}, oldest first:", heading);
-    for (const AuthoredEventTraceRecord& record : TraceSnapshot())
-    {
+    Recent.ForEach([&](const AuthoredEventTraceRecord& record) {
         const AuthoredEventDefinition* definition = Events.Get(record.Event);
         const std::string_view name = definition != nullptr ? std::string_view(definition->Name)
                                                             : std::string_view("<retired>");
         Log.Error("  #{} {} from {}:{} (chain #{}, caused by occurrence #{}, request #{})",
                   record.Sequence.Value, name, record.Source.Index, record.Source.Generation,
                   record.Root.Value, record.Cause.Event.Value, record.Cause.Invocation.Value);
-    }
+    });
 }

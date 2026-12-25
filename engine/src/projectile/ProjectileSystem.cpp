@@ -145,12 +145,9 @@ ProjectileSystem::ProjectileSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
 {
-    if (world.TryGetResource<ProjectileCount>() == nullptr)
-        world.AddResource<ProjectileCount>();
-    if (world.TryGetResource<ProjectileDefinitions>() == nullptr)
-        world.AddResource<ProjectileDefinitions>();
-    if (world.TryGetResource<ProjectileStops>() == nullptr)
-        world.AddResource<ProjectileStops>();
+    world.EnsureResource<ProjectileCount>();
+    world.EnsureResource<ProjectileDefinitions>();
+    world.EnsureResource<ProjectileStops>();
     Scratch.reserve(256);
     Overlaps.reserve(64);
     if (Host.Console != nullptr)
@@ -753,7 +750,8 @@ void ProjectileSystem::Cue(EntityId instigator, EntityId projectile, GameplayTag
 {
     constexpr std::uint16_t kProjectileCues = 0x5052;
     AppendSourcedCue(*Entities, instigator, kProjectileCues, projectile,
-                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target });
+                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target,
+                                      .GravityFrame = GravityFrameOf(*Entities, projectile) });
 }
 
 void ProjectileSystem::Recall(EntityId projectile, std::uint64_t tick)

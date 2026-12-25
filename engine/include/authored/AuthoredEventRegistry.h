@@ -4,6 +4,7 @@
 #include <authored/AuthoredEventId.h>
 #include <authored/AuthoredSchema.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,11 @@ struct AuthoredEventDefinition
     // or empty. A response's commands carry it as their instigator.
     std::string Instigator;
 };
+
+inline constexpr std::uint16_t kNoAuthoredMember = 0xFFFF;
+
+// Which member of the payload is its instigator, or kNoAuthoredMember.
+[[nodiscard]] std::uint16_t InstigatorMemberOf(const AuthoredEventDefinition& event);
 
 struct AuthoredEventCatalogTraits
 {

@@ -45,8 +45,7 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
     if (!world.IsRegistered<Footfalls>() || !world.IsRegistered<StrideCycle>()
         || !world.IsRegistered<SupportState>())
         return;
-    if (!world.HasResource<FootfallLog>())
-        world.AddResource<FootfallLog>();
+    world.EnsureResource<FootfallLog>();
     std::vector<Footfall>& rows = world.GetResource<FootfallLog>().Rows;
     rows.clear();
     const auto visit = [&world = std::as_const(world), &rows, tickSeconds](auto& view)

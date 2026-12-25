@@ -832,7 +832,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   and an entity named by identity; both run and are tested. The inspector
   offers constants, ports, results and an entity picked by name from every
   loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view.
+  entity cannot be picked by clicking it in a view. A command that is an `if`, a
+  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
+  not show; choosing a verb for such a row spoils it, and one with `on_refused`
+  keeps the reasons of the verb it had.
 - **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
   sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
   for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
@@ -1009,19 +1012,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
-## Drawing a solid patch on a fluid
-
-- **What:** a patch `fluid.solidify` makes can be stood on and is not drawn, and waves run on under it.
-- **Where:** `FluidSolidTriangles` (`engine/src/physics/FluidSolidShape.cpp`) works out the slab, for collision alone.
-- **Consumer:** the next change to solid patches: a mesh of the same slab in the prefab's material, with the
-  fluid's waves and swell kept under it.
-- **Trigger:** the first game that calls `fluid.solidify` in a level a player sees.
-
 ## Waves that meet what stands in a fluid
 
-- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **What:** the waves on a fluid turn back at the edge of its surface and at a solid patch on it, and run through a post,
+  a crate or a swimmer.
 - **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
-  mesh covers.
+  mesh covers, but for the meshes `FluidRippleExtraction` lists as solid.
 - **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
   be cut out of its surface at the cook; what moves has to be drawn each time it does.
 - **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
@@ -1290,26 +1286,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `claude/composition` 9ef2aa44 and a292c5f5.
 - **Trigger:** Kyusu authoring for prefab extends: the first designer who
   builds a prefab chain in Kyusu rather than by hand.
-
-## A response binding naming another member of its prefab
-
-- **What:** a response binding names an entity by persistent id: as an `entity`
-  argument, resolved through `PersistentEntityIndex` when it runs, and as the
-  one it listens to (`from`). Neither follows a copy:
-  - A spawn strips authored identity (`SmapPackageOptions::StripAuthoredIdentity`),
-    so a spawned member carries no id and a binding naming it finds nothing.
-    `PersistableRef` fields resolve between a spawn's members at import
-    (`SceneSerializationContext::PackageMembers`); a binding's argument does
-    not, because `ResponsesSerializer` keeps it as authored text.
-  - A placement renames the `DataFieldKind::Entity` fields a component's
-    `CompositionSchema` declares. A binding's argument is not one: bindings are
-    keyed by authored keys, which a record schema cannot describe, so a placed
-    prefab's binding still names the source's id.
-- **Where:** `engine/src/logic/ResponsesSerializer.cpp`,
-  `RenameMemberReferences` in
-  `editor/common/src/scene_source/SceneComposition.cpp`.
-- **Trigger:** `docs/plans/kairo.md`, ticket 5: a graph's slots do follow
-  copies, and responses use the same ones.
 
 ## Prefab harvest pins
 
@@ -1791,23 +1767,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## System memory with no saved form
 
 - **What:** what a system keeps in memory rather than on an entity has no
-  saved form unless it registers a section. The responses system's rate limits
-  (`ResponsesSystem::Cooldowns`, an absolute tick per entity) last within one
-  run, since the process tick is monotonic, and are gone after quitting, so a
-  rate-limited trigger can be fired again by quitting and loading. A game
-  system's own memory is the same.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`; `SavedGames::RegisterSection`.
-- **Trigger:** the first rate-limited trigger a player can farm by quitting and
-  reloading. Then give that memory a section of its own, writing time left
-  rather than an absolute tick (`docs/gameplay/saves.md`, "Ticks").
+  saved form unless it registers a section, so it is gone after quitting. The
+  engine's own that a player could notice are saved with the entities they are
+  about (cooldowns, waiting responses, running graphs); a game system's is up to it.
+- **Where:** `SavedGames::RegisterSection`.
+- **Trigger:** a game system whose memory a player can reset by quitting and
+  reloading. Then give it a section, writing time left rather than an absolute tick
+  (`docs/gameplay/saves.md`, "Ticks").
 
 ## The frames before a restored body lands
 
 - **What:** a restored level's actors act from the frame their zone is
   published, and the body and source-spawned members land a few frames later.
   An order or a sensor naming the body waits for it (`PendingReferences`,
-  "occupied" seeds), but an NPC can take a step or a decision in the gap. A
-  game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
+  "occupied" seeds), but an NPC can take a step or a decision in the gap, and a
+  response or a graph that was saved with the body as its instigator can run and
+  find nobody. A game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`, the zone
   import in `engine/src/zone/ZonePackageImporter.cpp`.
 - **Trigger:** a game that cannot cover the gap. Then hold a restored level's
@@ -1887,19 +1862,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   one not yet visited.
 - **Where:** `engine/src/zone/ZoneStateStore.cpp`, `engine/src/save/SavedGame.cpp`.
 - **Trigger:** a shipped game that renames levels between releases.
-
-## A sequence branching on a command's refusal reason
-
-- **What:** a sequence command's `on_failure` distinguishes only accepted from
-  not accepted. The grammar kept for it is `"on_refused": { "container_full":
-  [commands], "*": [commands] }` beside `on_failure`, compiled to reason codes
-  against the verb's declared `Refusals`.
-- **Where:** `engine/src/logic/VerbSequence.cpp` (`ReadCommand`),
-  `VerbSequenceCompiler.cpp` and `VerbSequenceRunner.cpp`, which already carries
-  the failed command's detail in `SequenceOutcome`.
-- **Trigger:** the first authored response that must react differently to two
-  reasons, such as a pickup that posts "inventory full" from authored data, or
-  the first HUD message that would otherwise need a C++ special case.
 
 ## A verb op's result kept in an ability local
 
@@ -2369,21 +2331,34 @@ described in `docs/navigation/runtime.md`, "Agents".
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
 
-## Particle quads locked to an axis other than world up
+## Particle quads drawn along the surface struck
 
-- **What:** `upright` and `flat` facing lock to world up, so a splash ring cannot
-  lie on a wall or a ceiling, and a contact effect played facing a surface's
-  normal still lies flat on the ground.
-- **Where:** `QuadOf` in `engine/src/render/extract/ParticleExtraction.cpp`.
+- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
+  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
+  or a slope.
+- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
   The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only the choice of axis is
-  missing.
+  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
+  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
 - **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
   facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (world
-  up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
-  particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
-  turn in the high half of `EmissiveShape`, so the record does not grow.
+- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
+  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
+  its turn in the high half of `EmissiveShape`, so the record does not grow.
+
+## Which way an effect falls on another machine
+
+- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
+  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
+  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
+  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
+  so is every machine for a held or placed effect, a shot's trail among them.
+- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
+  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
+- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
+  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
+- **Trigger:** the first game with players on several machines and a link that carries gravity.
+- **Consumer:** that game.
 
 ## The aperture test for emitters far from every link
 
@@ -2702,7 +2677,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   fade out an image whose contribution at the view is weak, and drop it before it takes
   a slot.
 - **Where:** `LightImageSelection::Select` (`render/LightImageSelection.h`) and the
-  image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
+  image loop in `engine/shaders/standard_lighting.glsli`;
   costs in `docs/renderer/linked-lights.md`, "Cost".
 - **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
   When every link carried it, play in a Debug build lost frame time enough that it became
@@ -3153,13 +3128,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** the loose objects a character on a wall drops, throws or carries, and the particles it gives off, fall to
-  the World's floor, and a seat it leaves puts it out upright. Its shots fall its own way. What it carries is held
+- **What:** the loose objects a character on a wall drops, throws or carries fall to
+  the World's floor, and a seat it leaves puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
   upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
-  `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
+- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
   floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
@@ -3181,8 +3155,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** an agent whose up is not the World's is refused every order (`NavAgentFailure::NotAlongWorldUp`), since
   a route lies on the World's floors.
-- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`,
-  `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
+- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`
+  and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
 - **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity.
   A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.

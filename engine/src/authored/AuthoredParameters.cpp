@@ -8,19 +8,6 @@
 
 namespace
 {
-    template<typename Record>
-    DataFieldSchema RecordCards(std::string key, std::string label)
-    {
-        DataFieldSchema field;
-        AuthoredValueTraits<std::vector<Record>>::Describe(field);
-        field.Key = std::move(key);
-        field.DisplayName = std::move(label);
-        field.Required = false;
-        field.Editor.Widget = "cards";
-        field.Editor.TitleKey = "key";
-        return field;
-    }
-
     JsonValue ValueOf(const AuthoredParameter& declared, std::span<const AuthoredParameterValue> given)
     {
         const auto set = std::ranges::find(given, declared.Key, &AuthoredParameterValue::Key);
@@ -100,12 +87,12 @@ std::string AuthoredParameterValue::Finish(AuthoredParameterValue& value)
 
 DataFieldSchema AuthoredParametersField(std::string key, std::string label)
 {
-    return RecordCards<AuthoredParameter>(std::move(key), std::move(label));
+    return AuthoredRecordCards<AuthoredParameter>(std::move(key), std::move(label));
 }
 
 DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label)
 {
-    return RecordCards<AuthoredParameterValue>(std::move(key), std::move(label));
+    return AuthoredRecordCards<AuthoredParameterValue>(std::move(key), std::move(label));
 }
 
 std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared, const AuthoredParameterValue& given)

@@ -120,8 +120,7 @@ std::string DescribeDecision(const DecisionRecord& record)
 
 void DrawDecisions(World& world, const DecisionRunSettings& settings, std::span<const DecisionRecord> records)
 {
-    if (!world.HasResource<DebugLineChannels>())
-        world.AddResource<DebugLineChannels>();
+    world.EnsureResource<DebugLineChannels>();
     DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
     DebugLineList& lines = channels.Lines(channels.Channel(settings.DebugChannel));
     lines.Clear();

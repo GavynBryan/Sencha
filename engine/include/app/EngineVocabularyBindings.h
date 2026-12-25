@@ -55,7 +55,6 @@ class ProjectileOperations;
 class PhysicsWorld;
 class ProjectileSystem;
 class ResponseOperations;
-class ResponsesSystem;
 class RuntimeWorld;
 class SavedGameOperations;
 class SavedGames;
@@ -143,9 +142,8 @@ public:
     void BindInventory(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
     void BindEquipment(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
-    // `physics`, `responses` and `sets` must outlive this.
-    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, AuthoredEventDispatcher& events,
-                         VerbDispatcher& verbs,
+    // `physics`, `events` and `sets` must outlive this.
+    void BindInteraction(const PhysicsWorld& physics, AuthoredEventDispatcher& events, VerbDispatcher& verbs,
                          const LocalCollisionSets* sets = nullptr);
 
 private:

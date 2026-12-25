@@ -44,7 +44,8 @@ public:
     StaticMeshCache(StaticMeshCache&&) = delete;
     StaticMeshCache& operator=(StaticMeshCache&&) = delete;
 
-    [[nodiscard]] StaticMeshHandle Create(const MeshGeometry& data);
+    // HostVisible is for a mesh made again and again as it is drawn: its upload waits for nothing.
+    [[nodiscard]] StaticMeshHandle Create(const MeshGeometry& data, BufferMemory memory = BufferMemory::GpuOnly);
     // Keeps `triangles` beside the mesh when there is room (SetMaxKeptTriangleBytes). It draws the same without.
     [[nodiscard]] StaticMeshHandle CreateFromData(std::string_view name, const MeshGeometry& data,
                                                   MeshTriangles triangles = {});

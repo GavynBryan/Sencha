@@ -63,9 +63,7 @@ void PeerCommandRuntime::Feed(World& world, std::uint64_t tick)
     if (actionCount == 0)
         return;
 
-    InputActionSourceTable& sources = world.HasResource<InputActionSourceTable>()
-        ? world.GetResource<InputActionSourceTable>()
-        : world.AddResource<InputActionSourceTable>();
+    InputActionSourceTable& sources = world.EnsureResource<InputActionSourceTable>();
 
     // What each peer's tick came to, so the aim that framed a record is applied
     // with that record rather than with whichever datagram landed last.

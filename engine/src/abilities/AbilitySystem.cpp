@@ -441,8 +441,7 @@ void RunAbilityPass(World& world, const AbilityHost& host, const FixedSimTime& n
         return;
     if (AbilityActivations* activations = world.TryGetResource<AbilityActivations>())
         activations->CollectOrphans(world);
-    AbilityGrantLists& grantLists = world.HasResource<AbilityGrantLists>() ? world.GetResource<AbilityGrantLists>()
-                                                                           : world.AddResource<AbilityGrantLists>();
+    AbilityGrantLists& grantLists = world.EnsureResource<AbilityGrantLists>();
     grantLists.DropUnreferenced();
     // A client runs only its guesses at its own pawn, on that pawn's command timeline.
     const bool authority = IsSimulationAuthority(world);
@@ -452,8 +451,7 @@ void RunAbilityPass(World& world, const AbilityHost& host, const FixedSimTime& n
     AbilityGrantEntries* entries = world.TryGetResource<AbilityGrantEntries>();
     if (entries == nullptr)
         return;
-    AbilityPassScratch& scratch = world.HasResource<AbilityPassScratch>() ? world.GetResource<AbilityPassScratch>()
-                                                                          : world.AddResource<AbilityPassScratch>(world);
+    AbilityPassScratch& scratch = world.EnsureResource<AbilityPassScratch>(world);
     RefreshBindings(world, *entries, scratch.Problems);
     if (host.Logging != nullptr)
         for (const std::string& problem : scratch.Problems)

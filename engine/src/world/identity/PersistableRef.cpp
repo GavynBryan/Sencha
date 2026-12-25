@@ -24,13 +24,30 @@ PersistableRef PersistableRefOf(const World& world, EntityId entity)
     return ref;
 }
 
-EntityId ResolvePersistableRef(const World& world, const PersistableRef& ref)
+FoundEntity FindEntity(const World& world, PersistentEntityId id)
+{
+    if (!id.IsValid())
+        return {};
+    const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
+    if (index == nullptr)
+        return FoundEntity{ .Presence = EntityPresence::Away };
+    if (const EntityId entity = index->TryResolve(id); world.IsAlive(entity))
+        return FoundEntity{ .Presence = EntityPresence::Here, .Entity = entity };
+    return FoundEntity{ .Presence = index->HasEnded(id) ? EntityPresence::Ended : EntityPresence::Away };
+}
+
+FoundEntity FindEntity(const World& world, const PersistableRef& ref)
 {
     if (world.IsAlive(ref.Entity))
-        return ref.Entity;
-    const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
-    const EntityId found = ref.Target.IsValid() && index != nullptr ? index->TryResolve(ref.Target) : EntityId{};
-    return world.IsAlive(found) ? found : EntityId{};
+        return FoundEntity{ .Presence = EntityPresence::Here, .Entity = ref.Entity };
+    if (ref.Target.IsValid() || !ref.Entity.IsValid())
+        return FindEntity(world, ref.Target);
+    return FoundEntity{ .Presence = EntityPresence::Ended };
+}
+
+EntityId ResolvePersistableRef(const World& world, const PersistableRef& ref)
+{
+    return FindEntity(world, ref).Entity;
 }
 
 void RefreshPersistableRef(const World& world, PersistableRef& ref)

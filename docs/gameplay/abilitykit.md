@@ -202,7 +202,8 @@ All in fixed logic, after the responses of the tick, ordered with `After<>`:
 2. `AbilitySystem` -- the pass ("Runtime"); on a client, its predicted pass.
 3. `EffectRestoreSystem` -- a loaded entity's kept effects, on its first tick.
 4. Movement's composition, then `AttributeResolveSystem` and `EffectLifetimeSystem`,
-   then `EffectReactionSystem`.
+   then `EffectReactionSystem`. Where there are inventories, `InventorySystem` runs before
+   `EffectLifetimeSystem`, so what a removed item was doing ends in the same tick.
 5. `AbilityPresentationSystem`, where something presents.
 6. After fixed logic and its event drain, before destroyed entities go:
    `SettleAttributes`, then `attribute.crossed` for each crossing ("Settling").
@@ -237,9 +238,8 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
   and is gone for tick N + D; a period of P ticks first lands for tick N + P.
 - **Storage.** Effect entities live in the persistent partition. A target that
   moves between zones keeps its effects, and its old zone detaching does not take
-  them; an effect whose target is gone ends on the next lifetime pass. One held
-  through a lease ends when the lease does, and code that applies one for an owner
-  of its own removes it with `RemoveEffectsOwnedBy`. A definition that scales its
+  them; an effect whose target is gone ends on the next lifetime pass, as does one
+  whose owner is gone, whether or not a lease holds it. A definition that scales its
   target's time holds the target's clock lease from the effect's entity, so the
   clock lets go the tick after the effect ends. An application and a restore from a save
   (`RestoreEffect`) make the entity the same way.
@@ -560,8 +560,8 @@ tick, the ability, and the press's place in the tick's edges (or the request's
 place in the queue): two machines that admit differently still name the same
 press the same way. `AbilityActivationIdentity` folds the key, with the ability by
 its wire key, and the grant it ran through into the one number every machine names
-the activation by: what its leases' owner keys, its presentation and its cue
-entries are keyed by. Two grants of one ability observing one press are two
+the activation by: the `LeaseKeys` of its leases and of its presentation, and its
+cue entries, are made from it. Two grants of one ability observing one press are two
 activations; grant ids reach the owner verbatim, so a guess names its activation
 as the authority does. The record's
 `Sequence` is only this machine's start order.
@@ -663,7 +663,8 @@ Three channels carry what happened, all in replicated state:
   op, the tick and the place (a hit's point, normal and entity, an entity, or a
   vector). An op run over a target list makes one entry per target, and an entry
   carries its ordinal among the op's entries at that target that tick, counted by
-  the pass rather than read back from the ring.
+  the pass rather than read back from the ring. What presents one falls the way the actor does, unless the entry says
+  another way, as a shot's impact does ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
   automatic weapon costs no log entries.
@@ -813,12 +814,12 @@ The CTX modes are three more grants: keys 2 and 3 toggle abilities owning
 
 Measured by `scripts/bench_abilities.sh` (profile preset, performance cores):
 
-Per actor with grants, 1,340 bytes on its row: `AbilityCueLog` 584,
+Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
 `AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
 grant adds 32 in `AbilityGrantLists`, and each running or lingering activation 688
-in `AbilityActivations`. The 584 bytes of `AbilityPredictedCues` are only on the
+in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 
 | Actors | Pass, idle | Pass, every actor firing an automatic | Presenting them |

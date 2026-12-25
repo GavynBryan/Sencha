@@ -26,9 +26,7 @@ bool RowBefore(const Row& row, std::tuple<EntityId, AttributeId> key)
 
 AttributeWatch& WatchOf(World& world)
 {
-    if (AttributeWatch* watch = world.TryGetResource<AttributeWatch>())
-        return *watch;
-    return world.AddResource<AttributeWatch>();
+    return world.EnsureResource<AttributeWatch>();
 }
 
 // Made from `settled` when the watch has not met the attribute.
@@ -138,7 +136,7 @@ std::span<const AttributeCrossing> SettleAttributes(World& world, const StorageP
         return existing != nullptr ? std::span<const AttributeCrossing>(existing->Crossings) : std::span<const AttributeCrossing>{};
     }
 
-    AttributeWatch& watch = existing != nullptr ? *existing : world.AddResource<AttributeWatch>();
+    AttributeWatch& watch = world.EnsureResource<AttributeWatch>();
     watch.Crossings.clear();
     CompareWatched(world, partitions, *registry, watch);
     Forget(world, partitions, watch);
