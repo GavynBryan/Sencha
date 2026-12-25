@@ -25,8 +25,8 @@ struct CompiledVerbStep
 bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, bool& stops,
                        const AuthoredDescReading& reading)
 {
-    const std::string policy =
-        authored.Find("on_failure") != nullptr ? AuthoredTextMember(authored, "on_failure") : "continue";
+    const std::string_view policy =
+        authored.Find("on_failure") != nullptr ? authored.TextOr("on_failure") : "continue";
     stops = policy != "continue";
     return !stops || policy == "stop" || reading.Refuse(where, "'on_failure' is \"continue\" or \"stop\"");
 }

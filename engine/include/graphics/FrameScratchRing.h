@@ -139,6 +139,9 @@ public:
                                          std::uint64_t alignment,
                                          ScratchPool pool = ScratchPool::Optional);
 
+    // For a caller that a partial grant left with work it will not come back for.
+    void CountPartialGrantAsFailure() { ++FailedAllocations; }
+
     // Content bytes `pool` could be granted right now at `alignment`.
     [[nodiscard]] std::uint64_t Available(ScratchPool pool, std::uint64_t alignment) const;
     // Every pool's unused floor and the unclaimed shared space, for a caller

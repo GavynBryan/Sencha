@@ -3,7 +3,7 @@
 #include <ecs/World.h>
 #include <physics/components/Collider.h>
 #include <seat/Seat.h>
-#include <world/transform/TransformComponents.h>
+#include <world/transform/NearestAbove.h>
 
 EntityId SeatOf(const World& world, EntityId occupant)
 {
@@ -38,15 +38,10 @@ std::vector<EntityId> OccupantsOn(const World& world, EntityId host)
 
 EntityId HostOf(const World& world, EntityId seat)
 {
-    for (EntityId at = seat; world.IsAlive(at);)
-    {
+    return NearestAtOrAbove(world, seat, [&](EntityId at) {
         const Collider* collider = world.TryGetIfRegistered<Collider>(at);
-        if (collider != nullptr && !collider->IsTrigger)
-            return at;
-        const Parent* parent = world.TryGetIfRegistered<Parent>(at);
-        at = parent != nullptr ? parent->Entity : EntityId{};
-    }
-    return {};
+        return collider != nullptr && !collider->IsTrigger;
+    });
 }
 
 std::vector<EntityId> SeatsOn(const World& world, EntityId target)

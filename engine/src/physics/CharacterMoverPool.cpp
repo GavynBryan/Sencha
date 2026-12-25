@@ -217,9 +217,13 @@ CharacterMoverPool::State& CharacterMoverPool::EnsureState(World& world)
     return *S;
 }
 
+CollisionFilter CharacterCollision(const World& world, const CharacterController& controller)
+{
+    return CollisionProfilesOf(world).FilterOr(controller.Profile, kCharacterCollision);
+}
+
 void CharacterMoverPool::ApplyChangedProfiles(const World& world, const StoragePartitionSet& partitions)
 {
-    const CollisionProfiles& profiles = CollisionProfilesOf(world);
     // What was written in the frame of the last look may have been written after it.
     const uint32_t reference = S->LastFrame > 0 ? S->LastFrame - 1 : 0;
     S->ChangedControllers.ForEachChunkIn(
@@ -230,11 +234,11 @@ void CharacterMoverPool::ApplyChangedProfiles(const World& world, const StorageP
             for (uint32_t row = 0; row < view.Count(); ++row)
             {
                 State::Slot& slot = S->Slots[links[row].MoverSlot];
-                const CollisionProfileId profile = controllers[row].Profile;
-                if (slot.Owner != view.Entity(row) || !slot.Mover || slot.Shape.Profile == profile)
+                const CharacterController& controller = controllers[row];
+                if (slot.Owner != view.Entity(row) || !slot.Mover || slot.Shape.Profile == controller.Profile)
                     continue;
-                slot.Shape.Profile = profile;
-                Simulation->SetCollisionFilter(slot.Mover->Body(), profiles.FilterOr(profile, kCharacterCollision));
+                slot.Shape.Profile = controller.Profile;
+                Simulation->SetCollisionFilter(slot.Mover->Body(), CharacterCollision(world, controller));
             }
         },
         reference);
@@ -260,7 +264,6 @@ void CharacterMoverPool::Reconcile(
 
     ++ReconcileCount;
     const World& readOnly = world;
-    const CollisionProfiles& profiles = CollisionProfilesOf(readOnly);
 
     // Characters bound now that had a parent, with where they stand.
     struct Detached
@@ -294,7 +297,7 @@ void CharacterMoverPool::Reconcile(
             config.PushStrength = controllers[index].PushStrength;
             config.Up = UpOf(readOnly, entity);
             config.Owner = entity;
-            config.Collision = profiles.FilterOr(controllers[index].Profile, kCharacterCollision);
+            config.Collision = CharacterCollision(readOnly, controllers[index]);
             state.Slots[slot].Shape = controllers[index];
             state.Slots[slot].Mover.emplace(*Simulation, config, pose.Position);
             state.Commands.AddComponent<CharacterMoverLink>(

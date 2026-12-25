@@ -57,6 +57,16 @@ std::optional<GameplayTagId> AnimRigBinder::ResolveTag(const std::string& name, 
     return id;
 }
 
+void AnimRigBinder::BindAnatomy(const AnimRigData& rig)
+{
+    if (rig.AnatomyPath.empty())
+        return;
+    Out.Anatomy = Data.Find(rig.AnatomyPath);
+    if (!Out.Anatomy.IsValid())
+        Warning("anim.rig.anatomy_unavailable", Out.RigPath, "$.data.anatomy",
+                std::format("'{}' is not loaded, so shots strike the character's capsule.", rig.AnatomyPath));
+}
+
 // Every declared slot binds before any derived fact.
 void AnimRigBinder::BindFacts(const AnimRigData& rig)
 {
@@ -392,6 +402,7 @@ namespace
                                                   : SkeletonJointNames{};
         binder.BindMasks(*rig, skeleton, jointNames);
         binder.BindSockets(*rig, skeleton, jointNames);
+        binder.BindAnatomy(*rig);
         // Behaviors before selectors and slot maps, which name them.
         binder.BindBehaviors(*rig);
         binder.BindBlendOverrides(*rig);

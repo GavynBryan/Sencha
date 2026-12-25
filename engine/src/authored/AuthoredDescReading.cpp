@@ -3,12 +3,6 @@
 #include <algorithm>
 #include <format>
 
-std::string AuthoredTextMember(const JsonValue& object, std::string_view member)
-{
-    const JsonValue* value = object.Find(member);
-    return value != nullptr && value->IsString() ? value->AsString() : std::string();
-}
-
 bool AuthoredDescReading::Refuse(std::string_view where, std::string_view message) const
 {
     Errors.push_back(std::format("{}: {}", where, message));
@@ -28,7 +22,7 @@ bool AuthoredDescReading::OnlyMembers(const JsonValue& object, std::span<const s
 bool AuthoredDescReading::Name(const JsonValue& object, std::string_view member, std::string_view noun,
                                std::string_view where, std::string& out) const
 {
-    out = AuthoredTextMember(object, member);
+    out = object.TextOr(member);
     return !out.empty() || Refuse(where, std::format("'{}' names {}", member, noun));
 }
 
