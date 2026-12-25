@@ -43,5 +43,5 @@ void main()
         float weight = scene.Weight * smoothstep(TOO_FAINT_TO_PLACE, PLAIN_TO_SEE, reflectance);
         mirrored = mix(mirrored, scene.Radiance, weight);
     }
-    outColor = vec4(mirrored, 1.0);
+    outColor = MirroredOutput(mirrored);
 }

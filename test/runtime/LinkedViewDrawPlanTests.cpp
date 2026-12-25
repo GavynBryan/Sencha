@@ -6,6 +6,8 @@
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
+#include <render/MeshInstanceData.h>
+#include <render/MeshViewUniforms.h>
 #include <render/ViewScratchNeeds.h>
 
 #include <algorithm>

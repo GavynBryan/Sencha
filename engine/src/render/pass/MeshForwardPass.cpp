@@ -759,10 +759,6 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
         return VK_NULL_HANDLE;
     MaterialShaderFamily& family = *known;
     const MaterialShaderType* const type = shaders.Get(id);
-    if (!family.Fragment.IsValid())
-        family.Fragment = Shaders->CreateModuleFromSpirv(
-            type->FragmentSpirv.data(), static_cast<uint32_t>(type->FragmentSpirv.size()), type->Name.c_str());
-
     MeshDrawVariant variant = VariantOf(item);
     if (type->Reads.Mirrored && frame.MirroredBindless != UINT32_MAX)
         variant.Reflections = ReflectionSource::MirroredImage;
@@ -773,7 +769,7 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
                           type->Name.c_str());
     };
     LayerPipelines& pipelines = family.Pipelines[variant.Reflections];
-    const bool built = family.Fragment.IsValid() && vertex.IsValid()
+    const bool built = EnsureStage(family.Fragment, type->FragmentSpirv, type->Name) && vertex.IsValid()
         && pipelines.Ensure(layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
     if (!built)
     {
@@ -793,11 +789,6 @@ VkPipeline MeshForwardPass::MirroredStagePipeline(const FrameContext& frame, con
     if (family == nullptr || family->MirroredFailed)
         return VK_NULL_HANDLE;
     const MaterialShaderType& type = *shaders.Get(id);
-    if (!family->MirroredFragment.IsValid())
-        family->MirroredFragment = Shaders->CreateModuleFromSpirv(
-            type.MirroredFragmentSpirv.data(), static_cast<uint32_t>(type.MirroredFragmentSpirv.size()),
-            type.Name.c_str());
-
     MeshDrawVariant variant = VariantOf(item);
     variant.Reflections = ReflectionSource::Rooms;
     const ShaderHandle vertex = MaterialVertexStage(*family, type, variant.DrawnInPart);
@@ -809,7 +800,7 @@ VkPipeline MeshForwardPass::MirroredStagePipeline(const FrameContext& frame, con
     };
     PipelineVariantSet<kOverOpaquePipelineCount, AttachmentFormatKey>& pipelines =
         family->MirroredPipelines[variant.DrawnInPart];
-    const bool built = family->MirroredFragment.IsValid() && vertex.IsValid()
+    const bool built = EnsureStage(family->MirroredFragment, type.MirroredFragmentSpirv, type.Name) && vertex.IsValid()
         && pipelines.Ensure(frame.AttachmentFormats(), build);
     if (!built)
     {
@@ -827,14 +818,18 @@ ShaderHandle MeshForwardPass::MaterialVertexStage(MaterialShaderFamily& family, 
 {
     if (type.VertexSpirv.empty())
         return ShaderSets[inPart].Vertex;
+    const bool clips = inPart == 1 && ClipMethod == MeshClipMethod::ClipDistance;
     ShaderHandle& vertex = family.Vertex[inPart];
-    if (!vertex.IsValid())
-    {
-        const bool clips = inPart == 1 && ClipMethod == MeshClipMethod::ClipDistance;
-        const std::vector<std::uint32_t>& spirv = clips ? type.VertexClipDistanceSpirv : type.VertexSpirv;
-        vertex = Shaders->CreateModuleFromSpirv(spirv.data(), static_cast<uint32_t>(spirv.size()), type.Name.c_str());
-    }
+    (void)EnsureStage(vertex, clips ? type.VertexClipDistanceSpirv : type.VertexSpirv, type.Name);
     return vertex;
+}
+
+bool MeshForwardPass::EnsureStage(ShaderHandle& stage, const std::vector<std::uint32_t>& spirv,
+                                  const std::string& name) const
+{
+    if (!stage.IsValid())
+        stage = Shaders->CreateModuleFromSpirv(spirv.data(), static_cast<uint32_t>(spirv.size()), name.c_str());
+    return stage.IsValid();
 }
 
 void MeshForwardPass::ReleaseMaterialShaderFamilies()

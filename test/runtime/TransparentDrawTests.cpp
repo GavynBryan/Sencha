@@ -214,7 +214,7 @@ TEST(BlendedSceneReads, AreWhatTheShadersOfTheItemsInViewRead)
     add(glass);
     EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any());
     add(water);
-    EXPECT_EQ(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights), 
+    EXPECT_EQ(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights),
               (SceneReads{ .Depth = true, .Color = true, .Mirrored = true }));
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING

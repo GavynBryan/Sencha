@@ -95,11 +95,25 @@ SceneReflection ReflectScene(vec3 worldPos, vec3 direction)
     return SceneReflection(textureLod(BindlessTextures[frame.SceneColorIndex], ScreenUvOf(met), 0.0).rgb, weight);
 }
 
-// What this shader's mirrored stage drew for this pixel, or `otherwise` where it drew nothing.
-vec3 MirroredHere(vec3 otherwise)
+float BrightestOf(vec3 colour)
+{
+    return max(colour.r, max(colour.g, colour.b));
+}
+
+// What a mirrored stage writes. Held under 1, so that a glint of one pixel does not outshine those it is
+// filtered with.
+vec4 MirroredOutput(vec3 radiance)
+{
+    return vec4(radiance / (1.0 + BrightestOf(radiance)), 1.0);
+}
+
+// What this shader's mirrored stage drew for this pixel: its alpha is 1, or 0 where nothing was drawn.
+vec4 MirroredHere()
 {
     vec4 mirrored = textureLod(BindlessTextures[frame.MirroredIndex], gl_FragCoord.xy / SceneColorSize(), 0.0);
-    return mirrored.a > 0.0 ? mirrored.rgb / mirrored.a : otherwise;
+    // Beside a pixel where nothing was drawn, the filter leaves a part of it.
+    vec3 held = mirrored.rgb / max(mirrored.a, 1e-3);
+    return vec4(held / max(1.0 - BrightestOf(held), 1e-3), sign(mirrored.a));
 }
 
 #endif

@@ -21,6 +21,8 @@ vec3 AmbientToward(vec3 direction)
 vec3 RoomToward(vec3 direction)
 {
     RoomReflection room = ReflectRoom(inWorldPos, direction, clamp(pushData.RoughnessFactor, 0.0, 1.0));
+    if (room.Weight >= 1.0)
+        return room.Radiance;
     return mix(AmbientToward(direction), room.Radiance, room.Weight);
 }
 

@@ -30,7 +30,9 @@ struct RenderFrameHealth;
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 // The families drawn over the opaque one, decal and blended, vary over its low two axes -- bit 0
 // double-sided, bit 1 unlit -- and never the mask bit, since the alpha modes
@@ -415,6 +417,9 @@ private:
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
     // Null for an id the catalog does not have.
     [[nodiscard]] MaterialShaderFamily* MaterialFamilyOf(const MaterialShaderCatalog& shaders, MaterialShaderId id);
+    // Makes the module on first use. False when it could not be made.
+    [[nodiscard]] bool EnsureStage(ShaderHandle& stage, const std::vector<std::uint32_t>& spirv,
+                                   const std::string& name) const;
     // The shader's own vertex stage, or the mesh's where it has none.
     [[nodiscard]] ShaderHandle MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
                                                    std::size_t inPart);

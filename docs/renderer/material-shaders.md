@@ -56,9 +56,10 @@ colour a copy of it ([frame.md](frame.md#scene-post-and-output)).
 A blended surface that mirrors the scene on screen brings a second fragment stage, `MirroredFragmentSpirv`, which draws
 what it mirrors beforehand, at half the size. Searching the scene in the surface's own shader would make that too large
 to run on 16 pixels at once ([below](#what-is-held-through-the-lights)). The stage has the surface's inputs and vertex
-stage, writes the colour with an alpha of 1, and discards what the scene hides, since no depth is tested. The surface reads it with
-`MirroredHere(otherwise)` in `scene_reflection.glsli` where `REFLECTION_SOURCE` is `REFLECTS_MIRRORED_IMAGE`, and must
-do without it elsewhere: a linked view and an editor one have no such image. `sencha_fluid_mirrored.frag.glsl` is one.
+stage, writes the light with `MirroredOutput`, and discards what the scene hides, since no depth is tested. The surface reads it with
+`MirroredHere()`, whose alpha is 0 where nothing was drawn, where `REFLECTION_SOURCE` is `REFLECTS_MIRRORED_IMAGE`, and must
+do without it elsewhere: a linked view and an editor one have no such image. Both functions are in
+`scene_reflection.glsli`. `sencha_fluid_mirrored.frag.glsl` is one.
 
 ### The built-in lighting
 

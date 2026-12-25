@@ -74,7 +74,9 @@ scene that the fluid has for what lies under it.
   behind one has passed behind it, and goes on.
 - **Faint.** Looked down on, water mirrors 2 to 3% of the room, and there it is not searched for.
 - **Half size.** What the fluid mirrors is drawn beforehand, in the `Mirrored` phase, at half the scene's width and height, by
-  a stage of the fluid's own shader ([material-shaders.md](material-shaders.md)). Ripples hide the difference.
+  a stage of the fluid's own shader ([material-shaders.md](material-shaders.md)). Ripples hide the difference, but
+  for glints: a lamp caught by one pixel of the small image would show as a square that sparkles as the water moves. So the
+  image holds light squeezed to below 1, which is stretched out again after filtering (`MirroredOutput`, `MirroredHere`).
 - **Not on screen, not mirrored:** the ceiling over a pool comes from the picture, and so does the far side of a thing, as
   does anything blended, which is drawn after. `render.reflections.on_screen` turns the search off, and it needs
   `render.refraction`, whose copy it reads.

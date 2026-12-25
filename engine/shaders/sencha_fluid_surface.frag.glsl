@@ -65,9 +65,10 @@ SeenThrough SeeThrough(vec3 lean, vec3 toEye, bool above)
     return SeenThrough(metres, SceneColorAt(pixel) - SceneColorAt(gl_FragCoord.xy));
 }
 
-vec3 MirroredFromAbove(vec3 mirrorward, vec3 ambient)
+// Its alpha is 0 where there is nothing to show but the ambient light.
+vec4 MirroredFromAbove(vec3 mirrorward)
 {
-    return REFLECTION_SOURCE == REFLECTS_MIRRORED_IMAGE ? MirroredHere(ambient) : RoomToward(mirrorward);
+    return REFLECTION_SOURCE == REFLECTS_MIRRORED_IMAGE ? MirroredHere() : vec4(RoomToward(mirrorward), 1.0);
 }
 
 // How much the surface shows of the light on it: of the diffuse light, by colour, and of the highlights.
@@ -151,8 +152,10 @@ void main()
     vec3 mirrorward = reflect(-toEye, rippled);
     // The fluid's own colour is seen through the surface from above, and mirrored by it from below.
     float fluidShown = above ? hidden * (1.0 - reflected) : reflected * FluidLightToward(dot(mirrorward, up));
+    vec4 mirrored = above ? MirroredFromAbove(mirrorward) : vec4(0.0, 0.0, 0.0, 1.0);
+    // After the search for the room, which would have to hold it.
     vec3 ambient = AmbientToward(up);
-    vec3 roomMirrored = above ? MirroredFromAbove(mirrorward, ambient) * reflected : vec3(0.0);
+    vec3 roomMirrored = mix(ambient, mirrored.rgb, mirrored.a) * reflected;
     LightWeights weights = LightWeights(mix(pushData.BaseColor.rgb * fluidShown, vec3(1.0), foam), 1.0 - foam);
 
     // Blending leaves this much of what is straight behind, blended surfaces there included, so what is
