@@ -441,7 +441,7 @@ TEST(ShotPastOpening, ARayThatStartsPastOpeningsSaysWhichWasTheLastBeforeItsHit)
     {
         SCOPED_TRACE("past both, and on");
         const LinkedRaycastHit ray = scene.Ray(kGunAhead, kIn);
-        ExpectPassageLeadsToTheHit(ray);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
         EXPECT_EQ(ray.Hit.Entity, scene.AnnexTarget);
         EXPECT_EQ(ray.Through->Id, scene.kWindow);
         EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
@@ -449,7 +449,7 @@ TEST(ShotPastOpening, ARayThatStartsPastOpeningsSaysWhichWasTheLastBeforeItsHit)
     {
         SCOPED_TRACE("past both, and back through the second");
         const LinkedRaycastHit ray = scene.Ray(kGunAhead, kOut);
-        ExpectPassageLeadsToTheHit(ray);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
         EXPECT_EQ(ray.Hit.Entity, scene.HallWall) << "a ray goes through one more opening and no second";
         EXPECT_EQ(ray.Through->Id, kDoor);
         EXPECT_EQ(ray.Through->Entered, DockSide::A);
@@ -459,7 +459,7 @@ TEST(ShotPastOpening, ARayThatStartsPastOpeningsSaysWhichWasTheLastBeforeItsHit)
     {
         SCOPED_TRACE("past the first, and through the second");
         const LinkedRaycastHit ray = scene.Ray(kIn * 0.6f, kIn);
-        ExpectPassageLeadsToTheHit(ray);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
         EXPECT_EQ(ray.Hit.Entity, scene.AnnexTarget);
         EXPECT_EQ(ray.Through->Id, scene.kWindow);
         EXPECT_NEAR(ray.Through->Distance, scene.kDoorToWindow - 0.3f, kNear);
