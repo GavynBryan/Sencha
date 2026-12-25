@@ -46,6 +46,8 @@ std::string DescribeLogicGraphRecord(const LogicGraphRecord& record, const VerbR
     case LogicGraphDid::RanStep: return RanText(record, verbs);
     case LogicGraphDid::BeganToWait: return std::format("{} began to wait", StepText(record));
     case LogicGraphDid::WentOn: return std::format("{} waited long enough", StepText(record));
+    case LogicGraphDid::FoundItRunning:
+        return std::format("{} was still running, and the flow that came to it ended", StepText(record));
     case LogicGraphDid::HoldCompleted: return std::format("{} completed what it holds", StepText(record));
     case LogicGraphDid::HoldFailed:
         return std::format("{} {}", StepText(record),

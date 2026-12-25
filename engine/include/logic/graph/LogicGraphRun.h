@@ -165,7 +165,3 @@ struct LogicGraphRun
 
 // Room for everything `graph` can need at once, and nothing begun.
 void ResetLogicGraphRun(LogicGraphRun& run, std::shared_ptr<const CompiledLogicGraph> graph, std::uint64_t seed);
-
-// Puts another compile of the graph it runs in that one's place, so that what it says of values
-// and times holds from now on. False, and nothing changed, when its states or steps differ.
-[[nodiscard]] bool SwapLogicGraph(LogicGraphRun& run, const std::shared_ptr<const CompiledLogicGraph>& graph);

@@ -222,10 +222,8 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host)
             continue;
         changed = true;
         LogicGraphRun& run = placed->Run;
-        if (run.Graph != nullptr && SwapLogicGraph(run, placed->Stored->Graph))
-            continue;
         if (run.Graph != nullptr)
-            Log.Info("logic graph '{}' starts again on {}: its states or steps changed", placed->Stored->Path,
+            Log.Info("logic graph '{}' starts again on {}: it was edited", placed->Stored->Path,
                      EntityNameForLog(Entities, run.Self));
         StopLogicGraph(run, host, Scratch);
         ResetLogicGraphRun(run, placed->Stored->Graph, placed->Seed);
@@ -236,8 +234,10 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host)
 
 void LogicGraphSystem::PutOff(Placed& placed, std::uint64_t tick)
 {
-    placed.TurnDueSince = std::min(placed.TurnDueSince, tick);
     ++Counts.PutOff;
+    if (placed.TurnDueSince != kNotPutOff)
+        return;
+    placed.TurnDueSince = tick;
     Did.Push({ .Tick = tick, .Self = placed.Run.Self, .Graph = placed.Run.Graph, .Did = LogicGraphDid::PutOff });
 }
 

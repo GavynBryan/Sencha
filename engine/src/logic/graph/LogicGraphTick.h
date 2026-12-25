@@ -24,7 +24,7 @@ public:
     [[nodiscard]] bool WouldAct(const LogicHeardEvent& heard);
 
 private:
-    // Its entity has gone, or it has ended: nothing more of it runs.
+    // Its entity has gone, or it has ended: no flow runs on.
     [[nodiscard]] bool IsOver() const;
 
     // Parts and their states.

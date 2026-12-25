@@ -21,6 +21,8 @@ enum class LogicGraphDid : std::uint8_t
     // `Step` is a wait.
     BeganToWait,
     WentOn,
+    // `Step` runs a graph, which had not ended when another flow came to it. That flow ended.
+    FoundItRunning,
     // `Step` holds something, and what it holds is over or could not be had.
     HoldCompleted,
     HoldFailed,
