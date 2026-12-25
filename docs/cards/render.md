@@ -13,7 +13,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 - Mesh, light and camera components in the visible partitions, read by `RenderExtractionSystem` (`engine/include/render/extract/RenderExtractionSystem.h:118`), `LightExtractionSystem` (`engine/include/render/extract/LightExtractionSystem.h:34`) and `ShadowCasterExtractionSystem` (`engine/include/render/extract/ShadowCasterExtractionSystem.h:72`).
 - Resident materials and meshes, `MaterialCache` (`engine/include/render/MaterialCache.h:34`), from assets.
 - The presented view, `PresentedFrame` (`engine/include/camera/PresentedFrame.h:18`), including the moment it shows, which reaches materials as `CameraRenderData::TimeSeconds`.
-- Registered material shaders, `MaterialShaderCatalog` (`engine/include/render/MaterialShaderCatalog.h:35`), which materials name in place of the built-in shading.
+- Registered material shaders, `MaterialShaderCatalog` (`engine/include/render/MaterialShaderCatalog.h:35`), which materials name in place of the built-in shading. One may still call it: `StandardLighting` (`engine/shaders/standard_lighting.glsli`).
 - Module dependencies: anim, app, assets, camera, components, core, debug, ecs, graphics, math, presentation, profiling, time, ui, world.
 
 ## 3. Outputs

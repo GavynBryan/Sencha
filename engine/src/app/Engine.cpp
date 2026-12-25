@@ -18,6 +18,7 @@
 #include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
+#include <fluid/FluidSolidMeshSystem.h>
 #include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <projectile/ProjectileSystem.h>
@@ -1750,6 +1751,7 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidViewSystem>(*simulation, PostEffectTypes, console.Registry());
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
+            EngineSystems.Register<FluidSolidMeshSystem>(*ContentState->Assets().StaticMeshes);
             RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
             DecalMarks& marks = RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(),
                                                    Graphics().Frames.GetFramesInFlight());
