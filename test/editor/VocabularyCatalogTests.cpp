@@ -11,6 +11,8 @@
 #include <ecs/World.h>
 #include <logic/AttributeCrossed.h>
 #include <perception/PerceptionVocabulary.h>
+#include <world/ComponentRegistrar.h>
+#include <world/RuntimeComponentSchema.h>
 
 #include <gtest/gtest.h>
 
@@ -18,6 +20,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+struct SpikeAnchor
+{
+    float Reach = 0.0f;
+};
+SENCHA_DECLARE_COMPONENT_TYPE(SpikeAnchor, "test.spike_anchor");
 
 namespace
 {
@@ -28,6 +36,8 @@ constexpr const char* kModuleVerb = "spike.grapple.fire";
 class SpikeGame final : public Game
 {
 public:
+    void OnRegisterComponents(ComponentRegistrar& registrar) override { registrar.Add<SpikeAnchor>(); }
+
     void OnRegisterVocabulary(World& world) override
     {
         ++Calls;
@@ -111,6 +121,18 @@ TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRunti
     EXPECT_EQ(verbs.back().Name, kModuleVerb);
     EXPECT_EQ(verbs.back().Provider, "spike");
     EXPECT_EQ(verbs.back().ArgumentCount, 1u);
+}
+
+TEST(VocabularyCatalog, EveryComponentTheEngineAndTheModuleNameIsKnown)
+{
+    VocabularyCatalog catalog;
+    for (const ComponentTypeId component : EngineComponentIds())
+        EXPECT_TRUE(catalog.Names().IsRegistered(component)) << component.Value;
+    EXPECT_FALSE(catalog.Names().IsRegistered<SpikeAnchor>());
+
+    SpikeGame game;
+    catalog.InstallModuleVocabulary(game);
+    EXPECT_TRUE(catalog.Names().IsRegistered<SpikeAnchor>());
 }
 
 TEST(VocabularyCatalog, ARecordIsReportedResolvedOrNotAndNeverLost)
