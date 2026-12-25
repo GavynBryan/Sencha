@@ -78,7 +78,7 @@ public:
     // `source`, when given, must still be alive and simulated at the drain.
     SENCHA_VERB("arena.award_score")
     SENCHA_LABEL("Award score")
-    SENCHA_PHRASE("Award {amount} to {side}")
+    SENCHA_PHRASE("Award {Amount} to {Side}")
     SENCHA_DESCRIPTION("Adds points to one side's score at the next fixed tick.")
     SENCHA_CATEGORY("Arena")
     VerbAdmission AwardScore(const VerbInvocation& invocation,
