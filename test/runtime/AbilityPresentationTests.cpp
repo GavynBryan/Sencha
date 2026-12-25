@@ -326,6 +326,42 @@ TEST_F(AbilityPresentation, APulseFallsAsTheActorDidWhenItWasMade)
     EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[1], GravityFrame{})) << "on tick 4, back on the floor";
 }
 
+// As attaching a mesh to an actor that carries none does: it moves to another chunk, and another takes its place.
+TEST_F(AbilityPresentation, EveryCueIsShownOnceThoughShowingTheFirstMovesItsActorInMemory)
+{
+    struct MovesItsActor
+    {
+        World& Entities;
+        EntityId Actor;
+        std::vector<float> Places;
+
+        VerbAdmission Invoke(const VerbInvocation& invocation)
+        {
+            AuthoredVectorValue where;
+            (void)invocation.Arguments->TryGetVector(0, where);
+            Places.push_back(static_cast<float>(where.Components[0]));
+            if (!Entities.HasComponent<AttachmentSet>(Actor))
+                Entities.AddComponent<AttachmentSet>(Actor);
+            return VerbAdmission::Accepted;
+        }
+    } moves{ Entities, Actor, {} };
+    // What was the actor's row is then another's, with a log of its own.
+    const EntityId behind = Entities.CreateEntity();
+    Entities.AddComponent<LocalTransform>(behind, LocalTransform{});
+    Entities.AddComponent<LookOrientation>(behind, LookOrientation{});
+    Entities.AddComponent<InputActionSourceRef>(behind, InputActionSourceRef{});
+    Entities.AddComponent<AbilityGrants>(behind, AbilityGrants{});
+    Step();
+    const VerbBindingToken moving = Verbs->Bind(Verbs->Registry().Find("test.show"), moves);
+
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    for (const float place : { 1.0f, 2.0f, 3.0f })
+        AppendSourcedCue(Entities, Actor, 1, Actor, {},
+                         AbilityCueEntry{ .Cue = shot, .Tick = Now, .Point = Vec3d(place, 0.0f, 0.0f), .Target = {} });
+    Steps(3);
+    EXPECT_EQ(moves.Places, (std::vector<float>{ 1.0f, 2.0f, 3.0f }));
+}
+
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)
 {
     Grant(kAutomatic);
