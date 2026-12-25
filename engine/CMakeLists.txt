@@ -518,6 +518,16 @@ sencha_embed_spirv(
     VAR_NAME kSkinPoseCompSpv
     OUT_HEADER _skin_pose_comp_header
 )
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_blur.comp.glsl"
+    STAGE comp
+    OUTPUT_SPV _reflection_blur_comp_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_reflection_blur_comp_spv}"
+    VAR_NAME kReflectionBlurCompSpv
+    OUT_HEADER _reflection_blur_comp_header
+)
 # Authored UI. Compiled with the rest because the rendering half only exists
 # when Vulkan does, and this whole block is already inside that condition.
 if(SENCHA_ENABLE_UI)
@@ -664,6 +674,7 @@ list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
     "${_linked_view_surface_vert_header}"
     "${_linked_view_surface_frag_header}"
     "${_skin_pose_comp_header}"
+    "${_reflection_blur_comp_header}"
     "${_fullscreen_vert_header}"
     "${_output_present_frag_header}"
     "${_sencha_fade_frag_header}"
