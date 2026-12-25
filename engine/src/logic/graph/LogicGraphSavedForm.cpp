@@ -105,6 +105,12 @@ public:
         Read = Read && (text == nullptr || text->IsString());
         return text != nullptr && text->IsString() ? text->AsString() : std::string();
     }
+    bool Is(const JsonValue& from, std::string_view key)
+    {
+        const JsonValue* is = from.Find(key);
+        Read = Read && (is == nullptr || is->IsBool());
+        return is != nullptr && is->IsBool() && is->AsBool();
+    }
     template<typename Whole>
     Whole Number(const JsonValue& from, std::string_view key, Whole fallback = {})
     {
@@ -197,6 +203,8 @@ JsonValue SavedFlow(const Snapshot::Flow& flow, const World& world)
     SavedObject saved(world);
     saved.Path(flow.Step);
     saved.Text("kind", flow.Kind);
+    if (flow.Ready)
+        saved.Add("ready", true);
     saved.Text("began", flow.Began);
     saved.Number("part", flow.Part);
     saved.Index("parent", flow.Parent);
@@ -216,6 +224,7 @@ Snapshot::Flow ReadFlow(const JsonValue& saved, SavedReading& reading)
 {
     Snapshot::Flow flow{ .Step = reading.Path(saved),
                          .Kind = reading.Text(saved, "kind"),
+                         .Ready = reading.Is(saved, "ready"),
                          .Began = reading.Text(saved, "began"),
                          .Part = reading.Number<std::uint16_t>(saved, "part"),
                          .Parent = reading.Number(saved, "parent", kNoLogicFlow),

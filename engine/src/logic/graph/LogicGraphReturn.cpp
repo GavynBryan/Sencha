@@ -86,7 +86,7 @@ private:
         for (const LogicGraphSnapshot::Value& value : From.Values)
         {
             const auto name = std::ranges::find(Table.InputNames, value.Input.Key, &LogicInputName::Key);
-            if (name == Table.InputNames.end() || !Takes(name->Field, value.Is))
+            if (value.Input.Key.empty() || name == Table.InputNames.end() || !Takes(name->Field, value.Is))
                 continue;
             const LogicInputPlace& place = Table.Inputs[static_cast<std::size_t>(name - Table.InputNames.begin())];
             const std::optional<std::uint16_t> instance = LogicInstanceAt(Table, place.Frame, value.Input.At);
@@ -226,6 +226,8 @@ private:
     {
         if (!From.Flows[index].GoesTo.empty())
             return LogicFlow::Status::Leaving;
+        if (From.Flows[index].Ready)
+            return LogicFlow::Status::Ready;
         const LogicStepPart part = Run.StepOf(step).Kind->Part;
         if (part == LogicStepPart::Wait)
             return LogicFlow::Status::Waiting;
@@ -354,14 +356,8 @@ private:
         {
             if (Run.StepOf(step).Body == nullptr)
                 continue;
-            LogicHold& hold = Run.Holds[LogicBodyOf<CompiledLogicHold>(Run.StepOf(step)).First + run.Instance];
-            if (hold.Is != LogicHold::Status::Free)
-                continue;
-            hold.Is = LogicHold::Status::Waiting;
-            hold.Step = step;
-            hold.Instance = run.Instance;
-            hold.Part = part;
-            hold.Instigator = run.Instigator;
+            if (LogicHold* hold = Holding.ClaimForState(part, step))
+                hold->Is = LogicHold::Status::Waiting;
         }
     }
 
