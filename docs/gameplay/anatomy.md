@@ -33,12 +33,12 @@ The rig names it: `"anatomy": "asset://meshes/guard/guard.anatomy.sdata"`.
 
 | Field | Says |
 |---|---|
-| `mass` | What the whole character weighs, in kilograms. Parts share it by size |
+| `mass` | What the whole character weighs, in kilograms. For ragdolls, whose parts will share it by size; nothing reads it yet |
 | `bone` | The joint of the skeleton the part moves with, by name |
-| `hangs_from` | Another part. Exactly one part hangs from nothing. It is asked for, and not read from the skeleton, because a rig often hangs feet from a control bone |
+| `hangs_from` | Another part. Exactly one part hangs from nothing. The file has to say it, and it is not read from the skeleton, because a rig often hangs feet from a control bone |
 | `region` | A gameplay tag a hit on it names. A shape may name its own, as a back does. Without one a hit names no region |
 | `shapes` | Spheres, capsules along their own y, and boxes |
-| `joint` | `stiff`, `hinge` or `cone`. No joint is stiff |
+| `joint` | `stiff`, `hinge` or `cone`. A part with no `joint` is `stiff` |
 
 Shapes and joint axes are in the bone's frame, **in metres**. Many skeletons are exported with a scale on their root,
 0.27 for one of ours; the size a bone has in the bind pose is taken out, so a radius of 0.1 is ten centimetres on every
@@ -76,13 +76,13 @@ An anatomy is for the one skeleton it names. Many exporters give every character
 so another character's anatomy would fit and lie on the wrong limbs. One that is named by a rig with a different skeleton is
 reported as `anatomy.other_skeleton`, with both skeletons, and none of its parts are struck. The capsule is.
 
-A rig loads without an anatomy that does not (`docs/assets/pipeline.md`, "Without a dependency"). The fault in the file is
+A rig still loads when its anatomy does not load (`docs/assets/pipeline.md`, "Without a dependency"). The fault in the file is
 logged, `anim.rig.anatomy_unavailable` names the rig, and the character moves and is struck on its capsule, or on the parts of
 another rig under it. Mending the file, or one that it `extends` or `includes`, while the game runs gives it its parts.
 
 ## What shots strike
 
-`PosedHitBodySystem` gives every posed character whose rig names an anatomy one body holding its parts
+`PosedHitBodySystem` gives every posed rig that names an anatomy one body holding the parts
 (`docs/physics/rigid-bodies.md`, "A body made of parts"). Nothing is added by hand: `PosedHitBody` and the
 `AnimSimulatedPoseConsumer` that has the pose evaluated on a server with no window come with the rig.
 
@@ -91,8 +91,8 @@ pose last drawn, as it meets the capsule.
 
 **The parts or the capsule, never both and never neither.** The capsule meets `Shot` until the parts exist, and again when
 they go. An enemy whose rig is still loading is struck on its capsule. What else the capsule meets is untouched. The parts
-are what the capsule is (`docs/physics/collision-channels.md`), and a character whose own profile lets shots through is
-passed by them on its parts too, on the tick after it takes that profile. A character with no `CharacterController` is
+are in the same collision channels as the capsule (`docs/physics/collision-channels.md`). Shots pass the parts of a
+character whose own profile lets them through, from the tick after it takes that profile, in a seat too. A character with no `CharacterController` is
 struck on its parts from the first pose.
 
 | The character | What shots strike |
@@ -145,8 +145,9 @@ the same. On one machine they are the same for any number of workers, with a win
 
 ## Looking at it
 
-`physics.debug.draw 1` draws every sphere, box and capsule the physics world holds (`docs/physics/rigid-bodies.md`, "Seeing bodies"). A character's
-parts are orange and move with it. Its capsule is dark orange while shots pass it, and bright when they strike it.
+`physics.debug.draw 1` draws the spheres, boxes and capsules the physics world holds, the nearest first, up to a limit
+(`docs/physics/rigid-bodies.md`, "Seeing bodies"). A character's parts are orange and move with it. Its
+capsule is dark orange while shots pass it, and bright when they strike it.
 
 ## Cost
 

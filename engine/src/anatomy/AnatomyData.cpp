@@ -63,7 +63,7 @@ DataFieldSchema JointField()
         field.Default = 0.0;
         return field;
     };
-    return DataField::Record("joint", "Joint", "How it moves against what it hangs from. None is stiff.", {
+    return DataField::Record("joint", "Joint", "How it moves against what it hangs from. Without one it is stiff.", {
         DataField::Enum("type", "Type", "", {
             { "stiff", "Stiff", "Moves with what it hangs from" },
             { "hinge", "Hinge", "Turns one way, as a knee does" },

@@ -79,10 +79,9 @@ public:
     // lease, so the load's reference lets go once the real holder takes its own.
     [[nodiscard]] AssetLease LoadLease(std::string_view path, AssetType type);
 
-    // Records why `path` did not load and yields what it resolves to instead:
-    // the kind's stand-in, or an invalid lease. Every scheduling of a load
-    // fails through here, so the synchronous and the async path agree. `sources`
-    // is what else the attempt read (AssetStaging::Sources).
+    // Records why `path` did not load, with the other assets the attempt read, and
+    // yields the kind's stand-in or an invalid lease. Every scheduling of a load
+    // fails through here, so the synchronous and the async path agree.
     [[nodiscard]] AssetLease FailLoad(std::string_view path, AssetType type, std::string reason,
                                       std::vector<std::string> sources = {});
 

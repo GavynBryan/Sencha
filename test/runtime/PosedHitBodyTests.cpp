@@ -254,6 +254,22 @@ TEST(PosedHitBody, NothingIsLeftWhenTheCharacterItsAnatomyOrItsZoneGoes)
     }
 }
 
+TEST(PosedHitBody, ARigTakenAwayInAZoneWithNoLogicGivesTheCapsuleBack)
+{
+    Fixture scene;
+    scene.Partitions.Add(kZone);
+    const EntityId someone = scene.Figure(Vec3d::Zero(), kZone);
+    scene.RunTicks(3);
+    scene.WithoutLogic.Add(kZone);
+    scene.RunTicks(2);
+    EXPECT_TRUE(scene.PartsAreStruck(Vec3d::Zero())) << "held where they were";
+
+    scene.Entities.RemoveComponent<AnimRig>(someone);
+    scene.RunTicks(2);
+    EXPECT_EQ(scene.Simulation().BodyCount(), 1u);
+    EXPECT_TRUE(scene.CapsuleIsStruck(Vec3d::Zero()));
+}
+
 TEST(PosedHitBody, AZoneThatComesBackHasItsPartsAgain)
 {
     Fixture scene;
@@ -370,6 +386,11 @@ TEST(PosedHitBody, WhoShotsPassIsPassedByShotsInEveryPart)
     EXPECT_TRUE(scene.PartsAreStruck(Vec3d::Zero())) << "changed while the parts are there";
     take(profiles.Find("Unseen"));
     EXPECT_FALSE(scene.ShotAlongZ(kChest).Hit) << "and changed back";
+
+    scene.Entities.AddComponent(someone, CharacterMoverSuspended{});
+    scene.RunTicks(2);
+    EXPECT_FALSE(scene.CapsuleOf(someone).IsValid());
+    EXPECT_FALSE(scene.ShotAlongZ(kChest).Hit) << "and in a seat";
 }
 
 TEST(PosedHitBody, AScaledCharacterHasScaledParts)

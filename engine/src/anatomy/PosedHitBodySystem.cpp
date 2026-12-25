@@ -81,6 +81,7 @@ PosedHitBodySystem::PosedHitBodySystem(World& world, const Services& services)
 
 PosedHitBodySystem::~PosedHitBodySystem()
 {
+    // The bodies and the capsules go with the physics world. Entities that outlive this must not reach into it.
     PartsBodies = {};
 }
 
@@ -113,11 +114,12 @@ void PosedHitBodySystem::FixedLogic(FixedLogicContext& ctx)
         if (NamesAnatomy(rig))
             commands.AddComponent(entity, PosedHitBody{});
     });
-    forEachBound(Struck, [&](EntityId entity, const AnimBoundRig& rig) {
+    forEachBound(RiggedAndStruck, [&](EntityId entity, const AnimBoundRig& rig) {
         if (!NamesAnatomy(rig))
             commands.RemoveComponent<PosedHitBody>(entity);
     });
-    Orphans.In(world).ForEachChunkIn(ctx.Partitions, [&](auto& view) {
+    // In every zone: one with no logic still has its bodies.
+    Orphans.In(world).ForEachChunk([&](auto& view) {
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             commands.RemoveComponent<PosedHitBody>(view.Entity(i));
     });
@@ -134,7 +136,7 @@ void PosedHitBodySystem::ZoneResidency(ZoneResidencyContext& ctx)
             continue;
         StoragePartitionSet leaving;
         leaving.Add(change.Partition);
-        Bodies.In(ctx.Entities).ForEachChunkIn(leaving, [&](auto& view) {
+        EveryHitBody.In(ctx.Entities).ForEachChunkIn(leaving, [&](auto& view) {
             for (PosedHitBody& hit : view.template Write<PosedHitBody>())
                 Release(hit);
         });
@@ -146,7 +148,7 @@ void PosedHitBodySystem::Physics(PhysicsContext& ctx)
     Simulated = ctx.Partitions;
     if (!HasTheComponents(ctx.Entities))
         return;
-    Bodies.In(ctx.Entities).ForEachChunk([&](auto& view) {
+    EveryHitBody.In(ctx.Entities).ForEachChunk([&](auto& view) {
         const bool isHere = Simulated.Contains(view.Partition());
         for (PosedHitBody& hit : view.template Write<PosedHitBody>())
         {
@@ -176,7 +178,7 @@ void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
         {
             const EntityId entity = view.Entity(i);
             const AnimPoseState* pose = std::as_const(world).TryGetIfRegistered<AnimPoseState>(entity);
-            Update(world, entity, PartsOf(*sources, entity, rigs[i], pose), hits[i]);
+            Update(world, entity, PosedAnatomyOf(*sources, entity, rigs[i], pose), hits[i]);
         }
     });
     const ReachedLimit bodies{ .Times = RefusedThisTick, .Limit = "The physics world's room for bodies",
@@ -184,7 +186,7 @@ void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
     LogReachedLimits({ &bodies, 1 }, { &Refusals, 1 }, Uses.Log);
 }
 
-std::optional<PosedHitBodySystem::PosedParts> PosedHitBodySystem::PartsOf(Sources& sources, EntityId entity,
+std::optional<PosedHitBodySystem::PosedAnatomy> PosedHitBodySystem::PosedAnatomyOf(Sources& sources, EntityId entity,
                                                                          const AnimRig& rig, const AnimPoseState* pose)
 {
     const AnimBoundRig* bound = sources.Rigs.Resolve(rig.Rig);
@@ -199,10 +201,10 @@ std::optional<PosedHitBodySystem::PosedParts> PosedHitBodySystem::PartsOf(Source
     const SkeletonData* skeleton = sources.Skeletons->Get(slot->Skeleton);
     if (anatomy->Shapes.empty() || skeleton == nullptr || skeleton->Joints.size() != slot->Simulated.Current.size())
         return std::nullopt;
-    return PosedParts{ .Anatomy = anatomy, .Skeleton = skeleton, .Pose = slot->Simulated.Current };
+    return PosedAnatomy{ .Anatomy = anatomy, .Skeleton = skeleton, .Pose = slot->Simulated.Current };
 }
 
-void PosedHitBodySystem::Update(const World& world, EntityId entity, const std::optional<PosedParts>& parts,
+void PosedHitBodySystem::Update(const World& world, EntityId entity, const std::optional<PosedAnatomy>& parts,
                                 PosedHitBody& hit)
 {
     const EntityId struck = CharacterOf(world, entity);
@@ -256,5 +258,5 @@ void PosedHitBodySystem::Relocate(World& world, EntityId entity)
     PosedHitBody* hit = world.TryGet<PosedHitBody>(entity);
     const AnimRig* rig = reader.TryGet<AnimRig>(entity);
     if (sources && hit != nullptr && rig != nullptr && hit->Body.IsValid())
-        Update(reader, entity, PartsOf(*sources, entity, *rig, reader.TryGetIfRegistered<AnimPoseState>(entity)), *hit);
+        Update(reader, entity, PosedAnatomyOf(*sources, entity, *rig, reader.TryGetIfRegistered<AnimPoseState>(entity)), *hit);
 }

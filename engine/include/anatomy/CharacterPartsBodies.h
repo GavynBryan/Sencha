@@ -11,8 +11,8 @@ class CharacterMoverPool;
 class PhysicsWorld;
 class World;
 
-// A World resource that owns the bodies of parts of every character, and whether shots strike its capsule: they pass
-// the capsule from its first body here until its last has gone (docs/gameplay/anatomy.md).
+// A World resource that makes and removes bodies of parts, and owns whether shots strike a character's capsule: they
+// pass it from the character's first body here until its last has gone (docs/gameplay/anatomy.md).
 class CharacterPartsBodies
 {
 public:

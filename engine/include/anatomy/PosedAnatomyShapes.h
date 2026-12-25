@@ -10,7 +10,7 @@
 struct AnatomyBinding;
 struct SkeletonData;
 
-// Where each of the binding's shapes is, from an entity of that scale. `pose` has every joint from its parent.
-// `joints` is left with them from the entity, unscaled. Both keep their storage for the next call.
+// Fills `places` with where each of the binding's shapes is in the space of an entity of that scale, and `joints` with
+// each joint in the entity's space before that scale. `pose` has every joint from its parent. Reuses both storages.
 void PlaceAnatomyShapes(const AnatomyBinding& anatomy, const SkeletonData& skeleton, std::span<const Transform3f> pose,
                         const Vec3d& scale, std::vector<Mat4>& joints, std::vector<Transform3f>& places);

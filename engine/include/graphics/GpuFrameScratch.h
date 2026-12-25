@@ -245,12 +245,9 @@ public:
         [[nodiscard]] bool IsValid() const { return Count > 0 && Grant.IsValid(); }
     };
 
-    // Grants room for as many `stride`-sized elements as the current slice can
-    // still serve, up to `maxElements`. An instance stream that does not fit
-    // whole is the normal case at scene scale, and an all-or-nothing request
-    // there means the caller drops the entire pass; this lets it draw what fits
-    // and come back for the rest. Only a zero grant counts as a failure; a caller
-    // that drops the rest counts it through CountPartialGrantAsFailure.
+    // Room for as many `stride`-sized elements as the slice still has, up to
+    // `maxElements`. Only a zero grant counts as a failure; a caller that drops
+    // the rest counts it through CountPartialGrantAsFailure.
     [[nodiscard]] ElementAllocation AllocateVertexElements(uint32_t maxElements,
                                                            std::uint64_t stride,
                                                            ScratchTag tag);

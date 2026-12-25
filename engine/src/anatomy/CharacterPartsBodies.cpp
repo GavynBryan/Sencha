@@ -43,22 +43,17 @@ void CharacterPartsBodies::Settle(const World& world, EntityId character, Physic
     const auto found = Characters.find(character);
     if (Simulation == nullptr || found == Characters.end())
         return;
-    const PhysicsBodyId capsule = Movers != nullptr ? Movers->BodyOf(world, character) : PhysicsBodyId{};
+    // The profile's own answer, since the capsule's is what this changes and in a seat there is no capsule.
     const CharacterController* controller = world.TryGetIfRegistered<CharacterController>(character);
-    if (!capsule.IsValid() || controller == nullptr)
-    {
-        found->second.Capsule = {};
-        Simulation->SetCollisionFilter(body, kShotTargetCollision);
-        return;
-    }
+    const CollisionFilter own = controller != nullptr ? CharacterCollision(world, *controller) : kShotTargetCollision;
+    const std::uint32_t shots = own.Meets & CollisionChannels::Shot;
+    Simulation->SetCollisionFilter(body, { .Is = own.Is, .Meets = shots });
 
-    const std::uint32_t shots = CharacterCollision(world, *controller).Meets & CollisionChannels::Shot;
-    CollisionFilter collision = Simulation->GetCollisionFilter(capsule);
-    Simulation->SetCollisionFilter(body, { .Is = collision.Is, .Meets = shots });
+    const PhysicsBodyId capsule = Movers != nullptr ? Movers->BodyOf(world, character) : PhysicsBodyId{};
     found->second.Capsule = shots != 0 ? capsule : PhysicsBodyId{};
-    if (shots != 0)
-    {
-        collision.Meets &= ~CollisionChannels::Shot;
-        Simulation->SetCollisionFilter(capsule, collision);
-    }
+    if (!found->second.Capsule.IsValid())
+        return;
+    CollisionFilter collision = Simulation->GetCollisionFilter(capsule);
+    collision.Meets &= ~CollisionChannels::Shot;
+    Simulation->SetCollisionFilter(capsule, collision);
 }

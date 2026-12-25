@@ -50,7 +50,7 @@ struct ImmediatePipelineConfig
     float                DepthBiasSlopeAwayFromEye = 0.0f;
 };
 
-// How many elements of binding 0 make something that can be drawn alone, of `submitted`.
+// How many elements of binding 0 make something that can be drawn alone: all of `submitted` for a strip.
 [[nodiscard]] std::uint32_t ElementsPerPrimitive(const ImmediatePipelineConfig& config, std::uint32_t submitted);
 
 // Uploads a per-frame span of vertices to scratch and draws it into a region

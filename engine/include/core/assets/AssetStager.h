@@ -72,8 +72,8 @@ struct AssetStaging
 
     [[nodiscard]] bool IsValid() const { return Error.empty() && Payload.has_value(); }
 
-    // After the dependency declared as that did not load, for want of `mendedBy` (AssetSystem::WhatCouldMend). False,
-    // and nothing changed, unless it is optional.
+    // After the dependency declared as that did not load. `mendedBy` is every path a change to which could make it load
+    // (AssetSystem::WhatCouldMend). False, and nothing changed, unless it is optional.
     [[nodiscard]] bool GoWithout(const AssetRef& declared, std::vector<std::string> mendedBy);
 };
 

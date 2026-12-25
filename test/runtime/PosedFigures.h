@@ -83,6 +83,8 @@ struct Fixture : AnimRigFixture
     EngineConfig Config;
     RuntimeFrameLoop Runtime;
     StoragePartitionSet Partitions;
+    // Of Partitions, those with physics and no logic.
+    StoragePartitionSet WithoutLogic;
     EngineSchedule Schedule;
     PhysicsStepSystem* Step = nullptr;
     PosedHitBodySystem* Parts = nullptr;
@@ -197,8 +199,11 @@ struct Fixture : AnimRigFixture
         for (int i = 0; i < count; ++i, ++Now)
         {
             const FixedSimTime time{ .DeltaSeconds = kTick, .TickIndex = Now };
+            StoragePartitionSet withLogic = Partitions;
+            for (const StoragePartitionId without : WithoutLogic.Members())
+                withLogic.Remove(without);
             FixedLogicContext logic{ .Config = Config, .Runtime = Runtime, .Time = time, .Entities = Entities,
-                                     .Partitions = Partitions };
+                                     .Partitions = withLogic };
             Schedule.RunFixedLogic(logic);
             Phase();
             PhysicsContext physics{ .Config = Config, .Runtime = Runtime, .Time = time, .Entities = Entities,
@@ -207,7 +212,7 @@ struct Fixture : AnimRigFixture
             Phase();
             PropagateTransforms(Entities);
             PostFixedContext post{ .Config = Config, .Runtime = Runtime, .Time = time, .Entities = Entities,
-                                   .Partitions = Partitions };
+                                   .Partitions = withLogic };
             Schedule.RunPostFixed(post);
             Phase();
         }

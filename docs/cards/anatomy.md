@@ -17,11 +17,11 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ## 3. Outputs
 
-- One body of parts for each posed character, through `PhysicsWorld::AddBodyOfParts` and `PlaceBodyOfParts`: consumed by every query that asks as a shot.
+- One body of parts for each posed rig, through `PhysicsWorld::AddBodyOfParts` and `PlaceBodyOfParts`: consumed by every query that asks as a shot.
 - Whether the capsule meets Shot, through `PhysicsWorld::SetCollisionFilter`.
 - `PosedHitBody` (`engine/include/anatomy/PosedHitBody.h`), neither saved nor replicated, and the `AnimSimulatedPoseConsumer` it brings.
 - `AnatomyBindings` (`engine/include/anatomy/AnatomyBinding.h`), a World resource the host publishes: names turned into joints.
-- `CharacterPartsBodies` (`engine/include/anatomy/CharacterPartsBodies.h`), a World resource: every body of parts there is, and the capsules shots pass for them.
+- `CharacterPartsBodies` (`engine/include/anatomy/CharacterPartsBodies.h`), a World resource: how many bodies of parts each character has, and the capsule shots pass for them. `PosedHitBody` holds the body itself.
 
 ## 4. Central decisions
 
@@ -44,11 +44,11 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ### Unchecked
 
-- The file's joints have no reader yet (`docs/plans/anatomy.md`, B5 and B8). Tests cover how they load.
+- The file's joints and mass have no reader yet (`docs/plans/anatomy.md`, B5 and B8). Tests cover how they load.
 
 ## 6. Size
 
-- 1,146 lines in 13 files.
+- 1,143 lines in 13 files.
 - CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PartsOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
 
 ## 7. Docs that contradict the code

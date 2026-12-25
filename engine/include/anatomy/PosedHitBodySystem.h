@@ -59,7 +59,7 @@ public:
     [[nodiscard]] std::uint32_t Refused() const { return RefusedThisTick; }
 
 private:
-    struct PosedParts
+    struct PosedAnatomy
     {
         const AnatomyBinding* Anatomy = nullptr;
         const SkeletonData* Skeleton = nullptr;
@@ -69,9 +69,9 @@ private:
     // What binds and poses are read from; it does not outlast the pass.
     struct Sources;
 
-    [[nodiscard]] std::optional<PosedParts> PartsOf(Sources& sources, EntityId entity, const AnimRig& rig,
+    [[nodiscard]] std::optional<PosedAnatomy> PosedAnatomyOf(Sources& sources, EntityId entity, const AnimRig& rig,
                                                     const AnimPoseState* pose);
-    void Update(const World& world, EntityId entity, const std::optional<PosedParts>& parts, PosedHitBody& hit);
+    void Update(const World& world, EntityId entity, const std::optional<PosedAnatomy>& parts, PosedHitBody& hit);
     void Release(PosedHitBody& hit);
     [[nodiscard]] PhysicsBodyId MakeBody(const World& world, const AnatomyBinding& anatomy, const Transform3f& at,
                                          EntityId struck);
@@ -81,9 +81,9 @@ private:
     World* Installed;
     CharacterPartsBodies& PartsBodies;
     CachedQuery<Query<Read<AnimRig>, Without<PosedHitBody>>> Rigged;
-    CachedQuery<Query<Read<AnimRig>, With<PosedHitBody>>> Struck;
+    CachedQuery<Query<Read<AnimRig>, With<PosedHitBody>>> RiggedAndStruck;
     CachedQuery<Query<Without<AnimRig>, With<PosedHitBody>>> Orphans;
-    CachedQuery<Query<Write<PosedHitBody>>> Bodies;
+    CachedQuery<Query<Write<PosedHitBody>>> EveryHitBody;
     CachedQuery<Query<Read<AnimRig>, Write<PosedHitBody>>> Posed;
     // Where this tick's physics ran: a character elsewhere has neither a capsule nor parts.
     StoragePartitionSet Simulated;
