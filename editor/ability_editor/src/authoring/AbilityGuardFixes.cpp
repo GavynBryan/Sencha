@@ -7,6 +7,7 @@
 #include "data/DataPath.h"
 #include "data/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
+#include "vocabulary/VocabularyCatalog.h"
 
 #include <algorithm>
 #include <format>

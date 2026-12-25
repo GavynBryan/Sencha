@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+struct AuthoringNames;
+
 // An ability's elements as an outline, keyed by element key: its conditions,
 // locals and costs, then each phase with its ops and transitions under it. A
 // group's key starts with kAbilityGroupKey and is opened rather than chosen.

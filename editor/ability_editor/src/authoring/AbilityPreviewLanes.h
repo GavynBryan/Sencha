@@ -7,6 +7,7 @@
 #include <string_view>
 
 class AbilityPreviewSession;
+struct AuthoringNames;
 
 // The preview's history along the deck, in seconds of its fixed ticks: a span
 // per stay of each activation in a phase, a mark per input the script gave and

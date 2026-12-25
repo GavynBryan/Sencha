@@ -12,7 +12,7 @@ std::string WordsForLocal(const AuthoredWording& wording, const JsonValue& local
     return WordsForNamed(wording, "locals", local.IsString() ? local.AsString() : std::string());
 }
 
-std::string WordsForCarried(const AuthoredWording& wording, const JsonValue&, const JsonValue& tags)
+std::string WordsForCarried(const AuthoredWording&, const JsonValue&, const JsonValue& tags)
 {
     return WordsForTagsHad(tags);
 }
