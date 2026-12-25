@@ -54,7 +54,7 @@ TEST_F(AuthoredWords, AConditionReadsAsWhatItAsks)
 TEST_F(AuthoredWords, AStepReadsAsASentence)
 {
     EXPECT_EQ(Step(R"({ "hold": "joint.motor_hold",
-                        "arguments": { "joint": { "slot": "gate" }, "mode": "position", "target": 0 }, "until": "opened" })"),
+                        "arguments": { "joint": { "slot": "gate" }, "mode": { "const": "position" }, "target": 0 }, "until": "opened" })"),
               "Hold North gate's motor: Position 0 until opened ends");
     EXPECT_EQ(Step(R"({ "wait_for": "sensor.enter", "at": { "slot": "gate" } })"), "Wait until North gate is entered");
     EXPECT_EQ(Step(R"({ "on_event": "sensor.enter" })"), "When this is entered") << "at the graph's own entity";

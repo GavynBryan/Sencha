@@ -142,6 +142,7 @@ void LogicWorkbench::GoTo(std::optional<std::size_t> state)
 
 void LogicWorkbench::Enter(std::size_t state)
 {
+    (void)Read();
     if (const JsonValue* data = Data(); data != nullptr && state < CountStates(*data))
         GoTo(state);
 }
@@ -173,6 +174,7 @@ const std::vector<std::string>& LogicWorkbench::Selected()
 
 void LogicWorkbench::Select(std::vector<std::string> keys)
 {
+    (void)Read();
     std::erase_if(keys, [&](const std::string& key) { return !IsThere(key); });
     SelectedKeys = std::move(keys);
     FocusPath.clear();
