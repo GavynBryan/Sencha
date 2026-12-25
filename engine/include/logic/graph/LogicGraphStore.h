@@ -16,14 +16,14 @@ class AssetRegistry;
 class DataAssetCache;
 class World;
 
-// One graph with one set of settings, as a World compiled it last.
+// One graph with one set of settings, as it last compiled in a World.
 struct StoredLogicGraph
 {
     std::string Path;
     std::vector<AuthoredParameterValue> Settings;
-    // Null when it does not compile.
+    // Null when it never has.
     std::shared_ptr<const CompiledLogicGraph> Graph;
-    // Counts compiles; zero before the first.
+    // Counts the times it did.
     std::uint64_t Revision = 0;
 
 private:
