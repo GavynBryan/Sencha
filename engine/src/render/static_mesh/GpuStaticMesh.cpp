@@ -7,7 +7,8 @@ bool UploadMeshGeometryToGpu(GpuBuffers buffers,
                              const MeshGeometry& geometry,
                              GpuStaticMesh& out,
                              Logger& log,
-                             MeshVertexAccess access)
+                             MeshVertexAccess access,
+                             BufferMemory memory)
 {
     const MeshValidationResult validation = ValidateMeshGeometry(geometry);
     if (!validation.IsValid())
@@ -21,13 +22,13 @@ bool UploadMeshGeometryToGpu(GpuBuffers buffers,
     vbInfo.Usage = GpuBufferUsage::Vertex;
     if (access == MeshVertexAccess::VertexAndCompute)
         vbInfo.Usage = vbInfo.Usage | GpuBufferUsage::Storage;
-    vbInfo.Memory = BufferMemory::GpuOnly;
+    vbInfo.Memory = memory;
     vbInfo.DebugName = "Mesh vertex buffer";
 
     BufferDesc ibInfo{};
     ibInfo.Size = sizeof(uint32_t) * geometry.Indices.size();
     ibInfo.Usage = GpuBufferUsage::Index;
-    ibInfo.Memory = BufferMemory::GpuOnly;
+    ibInfo.Memory = memory;
     ibInfo.DebugName = "Mesh index buffer";
 
     BufferHandle vb = buffers.Create(vbInfo);

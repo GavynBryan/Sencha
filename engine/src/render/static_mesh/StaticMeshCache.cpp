@@ -14,9 +14,12 @@ StaticMeshCache::~StaticMeshCache()
     FreeAllEntries();
 }
 
-StaticMeshHandle StaticMeshCache::Create(const MeshGeometry& data)
+StaticMeshHandle StaticMeshCache::Create(const MeshGeometry& data, BufferMemory memory)
 {
-    return CreateFromData({}, data);
+    GpuStaticMesh mesh;
+    if (!UploadMeshGeometryToGpu(Buffers, data, mesh, Log, MeshVertexAccess::VertexOnly, memory))
+        return {};
+    return Adopt({}, std::move(mesh));
 }
 
 StaticMeshHandle StaticMeshCache::CreateFromData(std::string_view name, const MeshGeometry& data,

@@ -2,6 +2,7 @@
 
 #include <graphics/BufferHandle.h>
 #include <graphics/GpuBuffers.h>
+#include <graphics/GpuResourceDesc.h>
 #include <assets/static_mesh/MeshGeometry.h>
 #include <assets/static_mesh/StaticMeshSection.h>
 
@@ -59,7 +60,8 @@ enum class MeshVertexAccess : std::uint8_t
     const MeshGeometry& geometry,
     GpuStaticMesh& out,
     Logger& log,
-    MeshVertexAccess access = MeshVertexAccess::VertexOnly);
+    MeshVertexAccess access = MeshVertexAccess::VertexOnly,
+    BufferMemory memory = BufferMemory::GpuOnly);
 
 // Destroys the GPU buffers `mesh` holds and clears them. Safe on an
 // already-empty mesh.
