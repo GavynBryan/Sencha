@@ -40,6 +40,7 @@
 #include <logic/ResponsesSystem.h>
 #include <logic/SensorEventSystem.h>
 #include <logic/SensorEvents.h>
+#include <logic/steps/LogicLimits.h>
 #include <physics/JointBinding.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/PhysicsRegistration.h>
@@ -1521,11 +1522,29 @@ TEST_F(ResponsesFixture, AMistypedCommandFailsInItsTurnAndStopsUnlessItSaysToCon
     };
     EXPECT_FALSE(ran(R"({"verb": "test.refuse", "arguments": {"target": {"port": "self"}}, "on_failure": "stpo"})"));
     EXPECT_FALSE(ran(R"({"verb": "test.refuse", "arguments": {"target": {"port": "self"}}, "on_fail": "stop"})"));
+    EXPECT_FALSE(ran(R"({"verb": "test.refuse", "argumnets": {}, "on_failure": "continue"})"));
     EXPECT_FALSE(ran(R"({"arguments": {}, "on_failure": "stop"})"));
     EXPECT_FALSE(ran("7"));
     EXPECT_TRUE(ran(R"({"arguments": {}, "on_failure": "continue"})"));
     EXPECT_TRUE(ran(R"({"verb": "test.record", "arguments": {"target": {"prt": "self"}}})"))
         << "it reads as one that continues";
+}
+
+TEST_F(ResponsesFixture, AResponsePastTheMostConditionsSaysSoAndRunsNothing)
+{
+    for (const std::size_t count : { kMostLogicConditions, kMostLogicConditions + 1 })
+    {
+        std::string conditions;
+        for (std::size_t i = 0; i < count; ++i)
+            conditions += i == 0 ? R"({"entity": "activator"})" : R"(, {"entity": "activator"})";
+        Calls.clear();
+        const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"conditions": [)" + conditions
+            + R"(], "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+        Step({ { volume, WorldState.CreateEntity() } });
+        const bool fits = count == kMostLogicConditions;
+        EXPECT_EQ(Calls.empty(), !fits);
+        EXPECT_EQ(ResponseDefinitionsOf(WorldState).Sets.Diagnostics(StateOf(volume).Set).empty(), fits);
+    }
 }
 
 TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)

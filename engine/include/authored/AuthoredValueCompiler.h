@@ -51,6 +51,8 @@ public:
 
     // Which names can be read from here on, one flag each: what no earlier step has made cannot.
     void SetReadable(std::vector<bool> readable) { Readable = std::move(readable); }
+    // The same for what is kept in one input.
+    void SetInputReadable(std::uint16_t input, bool readable);
 
     // What `desc` gives must be what `expected` takes.
     bool Value(const AuthoredValueDesc& desc, const DataFieldSchema& expected, const std::string& where,

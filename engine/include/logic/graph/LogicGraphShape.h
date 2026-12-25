@@ -26,8 +26,8 @@ struct LogicGraphMeasure
     std::size_t Steps = 0;
     // The most that can run at once.
     std::size_t Flows = 0;
-    // The most steps one flow could run in a tick: no step runs twice without a wait
-    // between, except once for each entity of a list.
+    // The most steps it could run in a tick with each of its flows begun once: no flow comes to a
+    // step twice without a wait between, except once for each entity of a list.
     std::size_t LongestRun = 0;
     // It can end in the tick it starts.
     bool EndsAtOnce = false;

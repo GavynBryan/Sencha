@@ -336,7 +336,7 @@ music ends and the wave goes, with no step written for any of them.
 | History | 4,096 entries for the world | the oldest is overwritten |
 
 A graph runs whole or not at all in a tick, never half. So the most steps one graph can run without waiting is
-counted at load, with each list at its fullest, and more than 4,096 is a load error. A graph that loads can
+counted at load, each of its flows begun once and each list at its fullest, and more than 4,096 is a load error. A graph that loads can
 always run.
 
 ## Naming
