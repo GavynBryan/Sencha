@@ -122,6 +122,7 @@ private:
     [[nodiscard]] MapAsk Release(const PointerUpEvent& up, const Shown& shown);
     [[nodiscard]] MapAsk FinishDrag(Phase finished, const Shown& shown) const;
     [[nodiscard]] MapAsk Click(GestureRecognizer::Result click) const;
+    [[nodiscard]] bool IsWhereItWasTaken(const Shown& shown) const;
     [[nodiscard]] MapAsk Reconnected(const Shown& shown) const;
     [[nodiscard]] MapAsk Marked(const Shown& shown) const;
 
