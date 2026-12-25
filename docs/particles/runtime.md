@@ -46,7 +46,7 @@ not branches through the step.
 | Kind | Started by | Follows | Ends |
 |---|---|---|---|
 | `Transient` | `vfx.emit` | nothing: a point and a normal | when its emission has finished and its last particle expired |
-| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy on release or holder death; its loss policy when the entity is destroyed |
+| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed |
 | `Placed` | `ParticleEmitterComponent` on an entity drawn this frame | that entity's drawn pose | its loss policy when the entity is destroyed or the component removed; retired once hidden and empty |
 
 An anchored instance (held or placed) is *presented* in a frame when
@@ -89,9 +89,9 @@ rather than by partition.
 
 Every row also holds: world-space particles already spawned keep no tie to the
 entity or its zone, so a trail survives the emitter crossing a boundary,
-changing partition and dying, and outlives a source zone that unloads. The
-holder of a held instance dying is a release (`on_release`), as its lease
-letting go is. A placed emitter's `active` flag suspends and resumes the same
+changing partition and dying, and outlives a source zone that unloads. A held
+instance whose holder dies ends as one let go does (`on_release`): the
+dispatcher lets go of a dead holder's leases as the next fixed tick starts. A placed emitter's `active` flag suspends and resumes the same
 instance, and an inactive emitter that never played holds no instance. Editing
 which effect a placed emitter plays, or its space, starts it again. A finished
 placed one-shot keeps its instance while its entity is drawn, so it plays once
@@ -1031,7 +1031,7 @@ leaves no room for impacts; every refusal is counted and logged once at each end
 of a streak (`ParticleSystem`). A suspended or finished placed instance keeps
 its slot while its entity is drawn, holding no particle blocks once its
 particles expire (872 bytes). `ParticleUpdateStats::EffectsEnded` counts
-the anchored instances ended because their holder or their entity went. The
+the anchored instances ended because their entity went. The
 boundary is covered by `EveryLimitRefusesAndCountsWithoutDisturbingWhatItHolds`
 and the anchoring tests.
 

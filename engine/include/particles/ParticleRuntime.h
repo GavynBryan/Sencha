@@ -191,7 +191,7 @@ struct ParticleUpdateStats
     std::uint32_t EffectsStarted = 0;
     std::uint32_t EffectsRetired = 0;
     std::uint32_t EffectsRestarted = 0;
-    // Anchored instances ended because their holder or their entity went.
+    // Anchored instances ended because their entity went.
     std::uint32_t EffectsEnded = 0;
     // A local-space start of an effect that collides, which needs world space.
     std::uint32_t RefusedLocalCollision = 0;
