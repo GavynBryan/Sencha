@@ -396,6 +396,7 @@ TEST(LogicGraphCompiling, AListInTurnNeedsOnePlace)
     ASSERT_TRUE(world.Errors.empty()) << world.Errors.front();
     EXPECT_EQ(graph.Table.Frames.size(), 1u);
     EXPECT_EQ(graph.Table.Values, graph.Table.Inputs.size());
+}
 
 TEST(LogicGraphCompiling, TextSettingsReachTheGraphsItRuns)
 {
