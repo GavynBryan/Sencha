@@ -23,8 +23,12 @@ class ClaimBoard
 public:
     // Takes a place in `claim` within `group` for `holder`: true when it holds
     // one now, already did, or one of `capacity` was free.
-    bool Take(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
-              std::uint32_t capacity);
+    bool Take(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity);
+    // Whether Take would answer true.
+    [[nodiscard]] bool CanTake(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
+                               std::uint32_t capacity) const;
+    // Take, letting go of every other place `holder` has; it keeps those when there is none to take.
+    bool MoveTo(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity);
     void Release(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder);
     void ReleaseAll(const LeaseOwner& holder);
 
@@ -38,6 +42,8 @@ private:
         GameplayTagId Group;
         GameplayTagId Claim;
         LeaseOwner Holder;
+
+        bool operator==(const Place&) const = default;
     };
 
     std::vector<Place> Places;
