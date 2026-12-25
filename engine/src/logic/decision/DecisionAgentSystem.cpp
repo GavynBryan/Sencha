@@ -232,7 +232,7 @@ struct DecisionAgents::State
     State(Services services, DecisionHooks hooks)
         : Use(std::move(services))
         , Hooks(std::move(hooks))
-        , Bindings(Use, Hooks, Places)
+        , Bindings(Use, Places)
     {
     }
 
@@ -919,7 +919,9 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
         state.RestartClock(world, due.Entity, *due.Agent);
         state.Decide(world, due, ctx.Time.TickIndex, settings.PlaceWork);
     }
-    world.GetResource<DecisionAllies>().EndPass();
+    DecisionAllies& allies = world.GetResource<DecisionAllies>();
+    allies.EndPass();
+    state.Spent.AlliesLeftOut += allies.LeftOut();
     state.Bindings.EndPass();
     state.Spent.Waiting = static_cast<std::uint32_t>(state.Waiters.size());
     std::erase_if(state.Records, [&](const DecisionRecord& record) { return !world.IsAlive(record.Agent); });
@@ -932,11 +934,6 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     ++state.Spent.Ticks;
     state.Spent.Seconds += cost;
     state.Spent.WorstSeconds = std::max(state.Spent.WorstSeconds, cost);
-}
-
-bool DecisionAgents::HasBound(const DecisionProfile& profile) const
-{
-    return Impl->Bindings.Find(&profile) != nullptr;
 }
 
 DecisionOption DecisionAgents::OptionAt(const World& world, const DecisionProfile& profile, std::uint32_t option)
@@ -969,10 +966,10 @@ std::string DecisionAgents::DescribeCost() const
     const DecisionRunStats& spent = Impl->Spent;
     const double ticks = static_cast<double>(std::max<std::uint64_t>(spent.Ticks, 1));
     return std::format("decision cost: mean {:.4f} ms, worst {:.4f} ms a tick over {} ticks; {:.2f} decisions, {:.2f} "
-                       "waits for a place run and {:.2f} group counts a tick",
+                       "waits for a place run, {:.2f} group counts and {:.2f} allies left out a tick",
                        spent.Seconds / ticks * 1000.0, spent.WorstSeconds * 1000.0, spent.Ticks,
                        static_cast<double>(spent.Decisions) / ticks, static_cast<double>(spent.PlaceWaits) / ticks,
-                       static_cast<double>(spent.GroupCounts) / ticks);
+                       static_cast<double>(spent.GroupCounts) / ticks, static_cast<double>(spent.AlliesLeftOut) / ticks);
 }
 
 void ComponentTraits<DecisionAgent>::OnRemove(const DecisionAgent&, World& world, EntityId entity)

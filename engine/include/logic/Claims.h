@@ -4,7 +4,6 @@
 #include <ecs/LeaseOwner.h>
 #include <ecs/StoragePartitionSet.h>
 #include <gameplay_tags/GameplayTagId.h>
-#include <math/Vec.h>
 
 #include <cstdint>
 #include <span>
@@ -56,10 +55,6 @@ private:
 // Those same members, in identity order: one walk of the World.
 void CollectGroupMembers(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
                          std::vector<EntityId>& out);
-
-// Those same members within `radius` of `centre`, in identity order.
-void CollectGroupMembersWithin(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
-                               const Vec3d& centre, float radius, std::vector<EntityId>& out);
 
 // Each group's members walked out of the World once and read until Clear, for a
 // span in which no group tag changes, such as one decision pass.

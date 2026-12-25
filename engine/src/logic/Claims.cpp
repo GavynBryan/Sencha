@@ -3,7 +3,6 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <cmath>
@@ -84,24 +83,6 @@ void CollectGroupMembers(const World& world, GameplayTagId group, const Gameplay
             out.push_back(member);
     });
     std::ranges::sort(out);
-}
-
-namespace
-{
-    [[nodiscard]] bool StandsWithin(const World& world, EntityId member, const Vec3d& centre, float radius)
-    {
-        const WorldTransform* pose = world.TryGet<WorldTransform>(member);
-        return pose != nullptr && (pose->Value.Position - centre).Magnitude() <= radius;
-    }
-}
-
-void CollectGroupMembersWithin(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
-                               const Vec3d& centre, float radius, std::vector<EntityId>& out)
-{
-    CollectGroupMembers(world, group, tags, out);
-    if (!world.IsRegistered<WorldTransform>())
-        out.clear();
-    std::erase_if(out, [&](EntityId member) { return !StandsWithin(world, member, centre, radius); });
 }
 
 std::span<const EntityId> GroupRoster::Members(const World& world, GameplayTagId group, const GameplayTagRegistry& tags)

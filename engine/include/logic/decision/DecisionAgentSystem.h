@@ -61,8 +61,6 @@ struct DecisionHooks
 {
     // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
-    // A profile's tactics bound, or bound again: what the game prepares per profile.
-    std::function<void(const DecisionProfile&)> Bound{};
     // Every tick before its clocks run: the game's own clocks, and whether it decides.
     std::function<DecisionTurn(World&, EntityId, float elapsed)> Turn{};
     // It has a target again after having none.
@@ -87,6 +85,8 @@ struct DecisionRunStats
     std::uint32_t Waiting = 0;
     // Walks of the World for a group's members.
     std::uint64_t GroupCounts = 0;
+    // Allies past the kMostDecisionAllies nearest that a deciding agent did not count.
+    std::uint64_t AlliesLeftOut = 0;
     double Seconds = 0.0;
     double WorstSeconds = 0.0;
 };
@@ -104,7 +104,7 @@ struct DecisionRunSettings
 // Decides for every DecisionAgent on its own clock, on the authority: a target
 // from memory, an option from the profile's tactics, a place for it, and
 // its ability requested by name. The game owns the system that calls Run, and
-// supplies hooks for what it adds; its rules and places read authored queries. docs/gameplay/decision-agent.md.
+// supplies hooks for what it adds; a World has one of these; its rules and places read authored queries. docs/gameplay/decision-agent.md.
 class DecisionAgents
 {
 public:
@@ -128,8 +128,6 @@ public:
     // Releases every asset lease; decisions resume once the next tick binds again.
     void Close();
 
-    // Whether a decision has bound the profile yet.
-    [[nodiscard]] bool HasBound(const DecisionProfile& profile) const;
     // An option by its index, binding the profile first if no decision has;
     // nameless when it does not bind or has no such option.
     [[nodiscard]] DecisionOption OptionAt(const World& world, const DecisionProfile& profile, std::uint32_t option);

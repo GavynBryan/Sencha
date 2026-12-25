@@ -44,8 +44,8 @@ The engine owns:
   per profile.
 - **The record.** The last decision is kept for `Describe`, debug drawing and
   a cost figure. `Describe` names each option, what disqualified it and the value
-  that had, and the last start that was refused. `Stats` counts ticks, decisions, waits for a place run and
-  group counts, so a test bounds the work without a clock.
+  that had, and the last start that was refused. `Stats` counts ticks, decisions, waits for a place run,
+  group counts and allies left out, so a test bounds the work without a clock.
 
 The game owns:
 
@@ -101,8 +101,16 @@ says what bounds it), and `perception.seconds_tracked` how long it has kept a su
 An agent's allies are the other agents of its group (`ObservationSharing`, `docs/cards/perception.md`)
 that have known of a target and stood within its profile's `ally_radius` when the last pass began; 0 is
 any distance. One the game leaves alone (`Skip`), or in a zone that does not think, is no ally. Of
-more than 32 (`kMostDecisionAllies`) the nearest 32 are counted and the rest ignored. What an ally is
-doing is read as it is now, so an agent sees the choices made before its own in the same pass.
+more than 32 (`kMostDecisionAllies`) the nearest 32 are counted and the rest ignored; `Stats().AlliesLeftOut`
+and `DescribeCost` say how many went uncounted. What an ally is doing is read as it is now, so an agent sees
+the choices made before its own in the same pass.
+
+The group here is the `ObservationSharing` one, which also names the group its claims belong to; the size a
+claim's share is taken from counts whoever holds the group's tag. A World has one `DecisionAgents`, as
+each pass writes the groups afresh.
+
+Allies are gathered once for each deciding agent that asks, over every agent in the pass, so a pass costs
+agents that decide times agents that think. A question asked outside a pass gathers them again each time.
 
 | Query | Answers |
 |---|---|
@@ -118,7 +126,7 @@ The first three rows can each be narrowed:
 
 - **`kind`**: `own`, those with the very same profile file, or `other`. A variant of an enemy is another kind.
 - **`view`**: `seen` or `unseen` by the agent's target this tick.
-- **`target_within`**: metres from the target.
+- **`target_within`**: metres from the target. An agent that has never known of a target has no ally near it.
 
 What a group does with this is content. Two of a pack in place to pounce is
 `{ "query": "decision.allies.count", "arguments": { "view": "unseen", "target_within": 6 }, "require": { "min": 2 } }`.
@@ -341,12 +349,11 @@ an entity: the pass holds pointers to the agents it is deciding for.
 | Hook | Called |
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
-| `Bound` | when a profile's tactics bind, or bind again |
 | `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `OptionEnded` | with the option's name and tags when its ability has ended; not for one refused its first start |
 | `OptionChosen` | with the option's name and tags when it was chosen, or a new place was for the one already held |
-| `Stopped` | when nothing qualified |
+| `Stopped` | when a decision finds nothing that qualifies, or a new profile lacks what it ran |
 
 ## Determinism and authority
 

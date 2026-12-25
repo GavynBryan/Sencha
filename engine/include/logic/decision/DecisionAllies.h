@@ -60,7 +60,7 @@ struct DecisionAlly
     Vec3d At = Vec3d::Zero();
     // Where it is headed, or where it stands.
     Vec3d Place = Vec3d::Zero();
-    // From where the asker knows its own target to be.
+    // From where the asker knows its own target to be; infinite while it has never known of one.
     float TargetDistance = 0.0f;
     AllyKind Kind = AllyKind::Other;
     // By the asker's target, this tick.
@@ -100,8 +100,10 @@ public:
     void BeginDecision() { Forget(); }
     void EndPass();
 
-    // In the order of their entities; valid until another agent is asked about.
+    // In the order of their entities; valid until the next question.
     [[nodiscard]] std::span<const DecisionAlly> Of(const World& world, EntityId agent) const;
+    // Allies past kMostDecisionAllies that the pass's questions did not count.
+    [[nodiscard]] std::size_t LeftOut() const { return LeftOutThisPass; }
 
 private:
     void Gather(const World& world, EntityId agent) const;
@@ -111,9 +113,10 @@ private:
     bool Deciding = false;
     mutable EntityId Asker;
     mutable std::vector<DecisionAlly> Gathered;
+    mutable std::size_t LeftOutThisPass = 0;
 };
 
-// None before the first decision pass; valid until another agent is asked about.
+// None before the first decision pass; valid until the next question.
 [[nodiscard]] std::span<const DecisionAlly> AlliesOf(const World& world, EntityId agent);
 // Since the agent or any ally saw its own target. Unavailable without a DecisionAgent.
 [[nodiscard]] std::optional<float> SecondsSinceGroupSaw(const World& world, EntityId agent);

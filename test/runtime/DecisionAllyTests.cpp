@@ -18,6 +18,9 @@ namespace
     constexpr GameplayTagId kOtherPack{ 2 };
     constexpr GameplayTagId kGathering{ 3 };
 
+    constexpr std::string_view kStand = "asset://data/test/stand.sdata";
+    constexpr std::string_view kGather = "asset://data/test/gather.sdata";
+
     // Agents of two kinds that have known of one target, which stands at the origin.
     struct AllyWorld
     {
@@ -71,6 +74,23 @@ namespace
             frame.Publish();
         }
     };
+
+    void StandAt(DecisionAgentWorld& world, EntityId agent, float x)
+    {
+        world.Entities.TryGet<WorldTransform>(agent)->Value.Position = Vec3d(x, 0.0f, 0.0f);
+    }
+
+    // Agents that know of a target, one a metre along from the last.
+    std::vector<EntityId> EngagedSquad(DecisionAgentWorld& world, int count)
+    {
+        const std::vector<EntityId> squad = SquadAgents(world, count);
+        for (std::size_t index = 0; index < squad.size(); ++index)
+        {
+            world.Entities.TryGet<DecisionAgent>(squad[index])->Engaged = true;
+            StandAt(world, squad[index], static_cast<float>(index));
+        }
+        return squad;
+    }
 }
 
 TEST(DecisionAllies, AreTheOthersOfItsGroupInTheFightWithinItsRadius)
@@ -151,6 +171,18 @@ TEST(DecisionAllies, TheNearestToTheTargetIsPickedByKindAndByWhetherTheTargetSee
     EXPECT_FALSE(world.Queries.TargetDistance(self, AllyKind::Other, AllyView::Unseen, 6.0f).has_value());
     EXPECT_FALSE(world.Queries.NearestTarget(self, AllyKind::Other, AllyView::Unseen, 6.0f).has_value());
     EXPECT_EQ(world.Queries.Count(self, AllyKind::Any, AllyView::Seen), 1);
+}
+
+TEST(DecisionAllies, NoneIsNearATargetTheAskerHasNeverKnown)
+{
+    AllyWorld world;
+    const EntityId self = world.Add(world.Soldier, Vec3d(20.0f, 0.0f, 0.0f));
+    world.Add(world.Soldier, Vec3d(1.0f, 0.0f, 0.0f));
+    world.AgentOf(self).Engaged = false;
+    EXPECT_EQ(world.Queries.Count(self), 1) << "the ally knows of one";
+    EXPECT_EQ(world.Queries.Count(self, AllyKind::Any, AllyView::Any, 100.0f), 0);
+    EXPECT_FALSE(world.Queries.TargetDistance(self).has_value());
+    EXPECT_FALSE(world.Queries.NearestTarget(self).has_value());
 }
 
 TEST(DecisionAllies, TheBearingIsTheirMiddleDirectionAndNoneWhenTheySurroundTheTarget)
@@ -241,4 +273,75 @@ TEST(DecisionAllies, APassCountsThoseItDecidesForAndTellsKindsApartByTheirProfil
     EXPECT_EQ(queries.Count(agents[0], AllyKind::Other), 1);
     world.Entities.DestroyEntity(agents[3]);
     EXPECT_EQ(queries.Count(agents[0]), 2) << "one is gone since the pass";
+}
+
+TEST(DecisionAllies, APassReadsTheRadiusOffTheProfileAndCountsThoseItLeftOut)
+{
+    DecisionAgentWorld world;
+    ASSERT_EQ(ReadProfile(R"({ "name": "chooser", "hostile": "test.hostile", "ally_radius": 40, "decision_seconds": 0,
+                               "tactics": [ { "name": "act", "tactic": "asset://data/test/act.sdata" } ] })", world.Profile), "");
+    world.ActAlso("");
+    const int most = static_cast<int>(kMostDecisionAllies);
+    const std::vector<EntityId> squad = EngagedSquad(world, most + 2);
+    world.LeftAlone = {};
+    world.Step();
+    EXPECT_EQ(world.Allies.Count(squad.front()), most);
+    EXPECT_EQ(world.Agents->Stats().AlliesLeftOut, 0u) << "nothing asked during the pass";
+
+    world.LetActRun(kActAbility, R"(, "prefers": [ { "query": "decision.allies.count",
+        "score": { "weight": 1, "curve": { "shape": "linear", "low": 0, "high": 4 } } } ])");
+    world.Step();
+    EXPECT_EQ(world.Agents->Stats().AlliesLeftOut, squad.size()) << "each has one more than it counts";
+
+    world.Profile.AllyRadius = 3.0f;
+    world.Step();
+    EXPECT_EQ(world.Allies.Count(squad.front()), 3);
+}
+
+TEST(DecisionAllies, ADecisionReadsWhatThoseBeforeItInThePassHaveChanged)
+{
+    DecisionAgentWorld world;
+    world.Profile.DecisionSeconds = 0.0f;
+    world.ActAlso(R"(, "forbids": [ { "query": "decision.allies.count", "require": { "min": 1 } } ])");
+    const std::vector<EntityId> squad = EngagedSquad(world, 2);
+    world.WhenChosen = [&](EntityId agent) {
+        if (agent != squad[0])
+            return;
+        EXPECT_EQ(world.Allies.Count(squad[1]), 1);
+        world.Entities.TryGet<DecisionAgent>(squad[0])->Engaged = false;
+    };
+    world.Step();
+    EXPECT_EQ(world.StateOf(squad[0]).Option, 1u) << "it had an ally";
+    EXPECT_EQ(world.StateOf(squad[1]).Option, 0u) << "it has none by the time it decides";
+}
+
+TEST(DecisionAllies, AGroupGathersUntilHalfOfItIsThere)
+{
+    DecisionAgentWorld world;
+    (void)world.Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.gathering");
+    world.RunPlaces(kWhereItStands);
+    world.PlaceRuns = 100;
+    world.LetAbilitiesLast();
+    world.AddDataFile(kGather, "decision.tactic", R"({ "ability": "asset://abilities/test/idle.sdata",
+        "tags": [ "test.gathering" ], "position": "asset://data/test/here.sdata" })");
+    world.AddDataFile(kStand, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata" })");
+    ASSERT_EQ(ReadProfile(R"({ "name": "chooser", "hostile": "test.hostile", "decision_seconds": 0, "states": [
+        { "name": "gather", "tactics": [ { "name": "gather", "tactic": "asset://data/test/gather.sdata" } ],
+          "exits": [ { "to": "fight", "when": [
+              { "query": "decision.state_seconds", "require": { "min": 0.5 } },
+              { "query": "decision.allies.share_arrived", "arguments": { "tag": "test.gathering" }, "require": { "min": 0.5 } } ] } ] },
+        { "name": "fight", "tactics": [ { "name": "stand", "tactic": "asset://data/test/stand.sdata" } ] } ] })", world.Profile), "");
+    const std::vector<EntityId> squad = EngagedSquad(world, 4);
+    world.StepWithAbilities(2);
+    for (const EntityId agent : squad)
+        StandAt(world, agent, 50.0f);
+    world.StepWithAbilities(60);
+    StandAt(world, squad[0], 0.0f);
+    world.StepWithAbilities(60);
+    for (const EntityId agent : squad)
+        EXPECT_EQ(world.StateOf(agent).State, 0u) << "one of four is there";
+
+    StandAt(world, squad[1], 1.0f);
+    world.StepWithAbilities(1);
+    EXPECT_EQ(world.StateOf(squad[0]).State, 1u) << world.Agents->Describe(squad[0]);
 }

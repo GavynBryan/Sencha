@@ -2,39 +2,27 @@
 
 #include <ecs/World.h>
 #include <logic/decision/DecisionAgent.h>
-#include <perception/PerceptionFrame.h>
 #include <perception/PerceptionVocabulary.h>
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 #include <utility>
 
 namespace
 {
-    void MarkSeenBy(const World& world, EntityId target, std::vector<DecisionAlly>& allies)
-    {
-        const PerceptionFrame* frame = world.TryGetResource<PerceptionFrame>();
-        const PerceptionSenses* senses = world.TryGetResource<PerceptionSenses>();
-        const SenseScan* scan = frame != nullptr && senses != nullptr && world.IsAlive(target)
-            ? frame->ScanOf(target, senses->Sight)
-            : nullptr;
-        if (scan == nullptr)
-            return;
-        const auto seen = frame->ObservationsOf(*scan);
-        for (DecisionAlly& ally : allies)
-            if (std::ranges::find(seen, ally.Entity, &Observation::Subject) != seen.end())
-                ally.View = AllyView::Seen;
-    }
-
-    void KeepNearestTo(const Vec3d& centre, std::vector<DecisionAlly>& allies)
+    // Those left stay in the order of their entities. Returns how many went.
+    std::size_t KeepNearestTo(const Vec3d& centre, std::vector<DecisionAlly>& allies)
     {
         if (allies.size() <= kMostDecisionAllies)
-            return;
-        std::ranges::sort(allies, {}, [&](const DecisionAlly& ally) {
+            return 0;
+        const std::size_t leftOut = allies.size() - kMostDecisionAllies;
+        std::ranges::nth_element(allies, allies.begin() + kMostDecisionAllies, {}, [&](const DecisionAlly& ally) {
             return std::pair((ally.At - centre).SqrMagnitude(), ally.Entity);
         });
         allies.resize(kMostDecisionAllies);
         std::ranges::sort(allies, {}, &DecisionAlly::Entity);
+        return leftOut;
     }
 }
 
@@ -47,6 +35,7 @@ bool AllyFilter::Passes(const DecisionAlly& ally) const
 void DecisionAllies::BeginPass()
 {
     Members.clear();
+    LeftOutThisPass = 0;
     Forget();
     Deciding = true;
 }
@@ -84,6 +73,7 @@ void DecisionAllies::Gather(const World& world, EntityId agent) const
     const DecisionAgent* decision = world.TryGetIfRegistered<DecisionAgent>(agent);
     if (asker == Members.end() || asker->Entity != agent || !asker->Group.IsValid() || decision == nullptr)
         return;
+    constexpr float kNowhere = std::numeric_limits<float>::infinity();
     for (const Member& member : Members)
     {
         if (member.Group != asker->Group || member.Entity == agent
@@ -95,12 +85,17 @@ void DecisionAllies::Gather(const World& world, EntityId agent) const
         Gathered.push_back({ .Entity = member.Entity,
                              .At = member.At,
                              .Place = theirs->HasDestination ? theirs->Destination : member.At,
-                             .TargetDistance = (member.At - decision->ContactPosition).Magnitude(),
+                             .TargetDistance = decision->Engaged ? (member.At - decision->ContactPosition).Magnitude()
+                                                               : kNowhere,
                              .Kind = member.Profile == asker->Profile ? AllyKind::Own : AllyKind::Other,
                              .SecondsSinceSeen = theirs->SecondsSinceSeen });
     }
-    KeepNearestTo(asker->At, Gathered);
-    MarkSeenBy(world, decision->Target, Gathered);
+    const std::size_t leftOut = KeepNearestTo(asker->At, Gathered);
+    if (Deciding)
+        LeftOutThisPass += leftOut;
+    for (DecisionAlly& ally : Gathered)
+        if (Sees(world, decision->Target, ally.Entity))
+            ally.View = AllyView::Seen;
 }
 
 std::span<const DecisionAlly> AlliesOf(const World& world, EntityId agent)
@@ -123,8 +118,12 @@ std::optional<float> SecondsSinceGroupSaw(const World& world, EntityId agent)
 const DecisionAlly* AllyNearestTarget(std::span<const DecisionAlly> allies, const AllyFilter& filter)
 {
     const DecisionAlly* nearest = nullptr;
+    float least = std::numeric_limits<float>::infinity();
     for (const DecisionAlly& ally : allies)
-        if (filter.Passes(ally) && (nearest == nullptr || ally.TargetDistance < nearest->TargetDistance))
+        if (filter.Passes(ally) && ally.TargetDistance < least)
+        {
             nearest = &ally;
+            least = ally.TargetDistance;
+        }
     return nearest;
 }
