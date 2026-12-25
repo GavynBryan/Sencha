@@ -7,9 +7,22 @@
 #include <ecs/World.h>
 #include <math/IsFinite.h>
 #include <particles/ParticleRuntime.h>
+#include <world/GravityFrame.h>
+#include <world/transform/PresentationPose.h>
 
-VerbAdmission ParticleOperations::Emit(AuthoredDataRef effect, Vec3d point, std::optional<Vec3d> normal,
-                                       std::int64_t seed, float scale)
+namespace
+{
+GravityFrame GravityFrameWhereItHappened(const World& world, const VerbInvocation& invocation)
+{
+    // Only a root carries a frame.
+    return invocation.GravityFrame != nullptr
+             ? *invocation.GravityFrame
+             : GravityFrameOf(world, PresentationRootOf(world, invocation.Producer));
+}
+} // namespace
+
+VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, AuthoredDataRef effect, Vec3d point,
+                                       std::optional<Vec3d> normal, std::int64_t seed, float scale)
 {
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
     const DataAssetCache* effects = Verbs->GetDataAssets();
@@ -23,9 +36,10 @@ VerbAdmission ParticleOperations::Emit(AuthoredDataRef effect, Vec3d point, std:
         return VerbAdmission::Refused;
     const ParticleSpawnRequest request{ .Effect = handle,
                                         .Point = point,
-                                        .Normal = normal.value_or(Vec3d::Up()),
+                                        .Normal = normal.value_or(Vec3d::Zero()),
                                         .Seed = static_cast<std::uint64_t>(seed),
-                                        .Scale = scale };
+                                        .Scale = scale,
+                                        .GravityFrame = GravityFrameWhereItHappened(*Entities, invocation) };
     return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
 }
 

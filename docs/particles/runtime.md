@@ -15,7 +15,7 @@ Code: `engine/include/particles/`, `engine/src/particles/`.
 | `ParticleEffect` (`particle.effect` data subtype) | one effect's compiled emitters: checked values, baked lifetime tables, render settings |
 | `ParticleRuntime` (World resource) | every living particle, every effect instance, the frame's spawn requests, the leases on effects being played |
 | `ParticleSystem` (scheduled, `PresentationUpdate`) | the elapsed-time measurement, the `particles.*` live settings, the frame's `ParticleEnvironment`, refusal logging |
-| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the world's gravity and the wind, and the `ParticleViewer`s (each camera the frame may draw particles for: the presented one first, then the one carried through each aperture the renderer's selection asks a view for, at every depth) |
+| `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the World's gravity, of which a particle takes the strength and its own way down (Which way they fall), and the wind, and the `ParticleViewer`s (each camera the frame may draw particles for: the presented one first, then the one carried through each aperture the renderer's selection asks a view for, at every depth) |
 | `ParticleBounds.h` | what an emitter draws covers (`ParticleDrawnBounds`, shared by extraction, the level of detail and Hoshi's marks; a ribbon's head included) and how far its particles can travel (`ParticleTravelBound`) |
 | `ParticleAnchoring` (owned by the system) | keeping anchored instances in step with the World each frame: starting placed emitters, placing, hiding and ending |
 | `ParticleOperations` (`vfx.emit`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
@@ -36,7 +36,7 @@ change clears it (`LevelChange`), since world-space particles of one level mean
 nothing in the next.
 
 Particles hold no entity and no zone. An effect instance holds an emitter frame
-(`ParticleEmitterFrame`: origin, rotation and axis in world space), its seed,
+(`ParticleEmitterFrame`: origin, rotation and axis in world space, and the gravity frame its particles fall by), its seed,
 its scale, its kind and policies, and one `ParticleEmitterState` per emitter. Every step
 reads the frame; what differs between kinds is data on the instance (below),
 not branches through the step.
@@ -46,7 +46,7 @@ not branches through the step.
 | Kind | Started by | Follows | Ends |
 |---|---|---|---|
 | `Transient` | `vfx.emit` | nothing: a point and a normal | when its emission has finished and its last particle expired |
-| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy on release or holder death; its loss policy when the entity is destroyed |
+| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed |
 | `Placed` | `ParticleEmitterComponent` on an entity drawn this frame | that entity's drawn pose | its loss policy when the entity is destroyed or the component removed; retired once hidden and empty |
 
 An anchored instance (held or placed) is *presented* in a frame when
@@ -89,9 +89,9 @@ rather than by partition.
 
 Every row also holds: world-space particles already spawned keep no tie to the
 entity or its zone, so a trail survives the emitter crossing a boundary,
-changing partition and dying, and outlives a source zone that unloads. The
-holder of a held instance dying is a release (`on_release`), as its lease
-letting go is. A placed emitter's `active` flag suspends and resumes the same
+changing partition and dying, and outlives a source zone that unloads. A held
+instance whose holder dies ends as one let go does (`on_release`): the
+dispatcher lets go of a dead holder's leases as the next fixed tick starts. A placed emitter's `active` flag suspends and resumes the same
 instance, and an inactive emitter that never played holds no instance. Editing
 which effect a placed emitter plays, or its space, starts it again. A finished
 placed one-shot keeps its instance while its entity is drawn, so it plays once
@@ -301,9 +301,9 @@ Inherited velocity uses the real elapsed time, so a hitch does not inflate it.
 
 A particle moves under constant acceleration a (the world's gravity times the
 emitter's `gravity` plus its `acceleration`) and linear drag k: dv/dt = a - kv.
-The emitter keeps the two apart, since the world's gravity is the World's to say
+The emitter keeps the two apart, since how hard gravity pulls is the World's to say
 (`ParticleEnvironment::Gravity`, which `ParticleSystem` takes from `WorldGravityOf`;
-`docs/physics/rigid-bodies.md`, "The world's gravity"), and
+`docs/physics/rigid-bodies.md`, "The world's gravity") and which way is its state's (below), and
 `ParticleAccelerationUnder` forms a for the step and for the bounds alike. The step
 uses the exact solution (`ParticleMotionOver`): v' = v e + a f and
 x' = x + v f + a g, with e = exp(-kt), f = (1 - e)/k and g = (t - f)/k (their
@@ -312,6 +312,44 @@ land where one of 0.1 s does, up to float rounding. With k = 0 it is the
 ballistic arc; a long interval settles at the terminal velocity a/k. The
 coefficients are computed once per emitter per step, so the particle loop is a
 fused multiply-add per component.
+
+### Which way they fall
+
+A state of particles, an emitter's own or a linked one (Through a link), has one way down, that of a
+`GravityFrame` (`docs/physics/rigid-bodies.md`, "An entity's own gravity"). `GravityIn(environment.Gravity, frame)`
+is that state's gravity, and it alone goes into the step on whichever thread, the travel bound, the
+aperture test's reach and a local-space instance's turned pull. One that falls as the World does takes the World's
+gravity bit for bit.
+
+| What | Its way down |
+|---|---|
+| an emitter's own particles, held or placed | the root's of the entity it follows, as it is drawn this frame (`ParticleEmitterFrame::GravityFrame`, set each frame it is placed). A child, a socket or a carried mesh has none of its own |
+| what `vfx.emit` plays | that of the entity that asked (`VerbInvocation::Producer`, or its root), unless the invocation says another (`VerbInvocation::GravityFrame`). Nobody behind it: the World's |
+| a shot's impact | the shot's where it struck (`AbilityCueEntry::GravityFrame`), whatever it struck and whichever way its launcher falls by then |
+| a splash | the World's, as the water's is |
+| a contact effect | that of the particle that struck, where it struck |
+| a linked state | fixed when it is made (Through a link) |
+
+- **As it is drawn.** An entity's frame is the far side's from the tick it crosses in, but frames of that
+  tick may still draw it before the opening (`PresentationSample::BeforeLatestJump`). Its emitters go by the
+  side drawn: what they were last placed with, or for one first placed then, the up its root had before the crossing.
+  That is kept with the pose drawn (`RootUpBeforeCrossing`, `world/transform/PresentationPose.h`), and for as long: the
+  frame's relocation record is gone by the next frame, which may run no tick and still draw the near side. Once a frame `ParticleAnchoring` asks whether anything in the World falls
+  its own way: where nothing does, no emitter's root is looked up.
+- **A one-shot effect goes by the live frame.** What `vfx.emit` plays starts at the point it is given, which is the
+  tick's own and not one drawn, so it takes the gravity frame of whoever asked as that is then. An anchored effect is
+  placed where its anchor is drawn, and takes the frame that goes with that.
+- **Across a jump** (a teleport, a return to a start, a crossing that lays no path, as any that another machine made) an emitter
+  whose gravity is another there leaves what it holds behind in linked states of no link (`LeaveBehindFallingAsBefore`),
+  to fall on as it did. They count to the same four: with none left, what it holds falls the new way
+  (`RefusedCrossings`). A crossing refused its path for want of them is counted once, and not again as it jumps.
+- **Turned in place**, an emitter turns the fall of what it holds as well, since its gravity may turn a little every
+  frame. Their speeds are measured again then (`MeasureFastest`): the aperture test takes a state's fastest speed and adds
+  one pull to it, the new one, so what the old pull gave has to be in that speed.
+- **Not turned:** the wind, an emitter's `acceleration` and turbulence are in world space for everybody.
+- **On another machine** a held or placed effect falls as it does on the authority, since the frame of what it follows is
+  replicated. A cue and a cosmetic verb do not carry a way down (`docs/deferred.md`, "Which way an effect falls
+  on another machine").
 
 ### Wind and turbulence
 
@@ -414,10 +452,10 @@ and on from the exit plane:
 - distance emission lays that true path, so a trail has no gap at the aperture
   and keeps its spacing across it (`ParticleLink.ATrailLaidThroughALinkHasNoGap`);
 - a particle spawned before the crossing instant sits on the near side, turned
-  into the near side's frame (its cone axis and inherited velocity), and one
-  after on the far side;
+  into the near side's frame (its cone axis and inherited velocity) and falling as the emitter did
+  there, and one after on the far side;
 - inherited velocity is the path's length along both pieces over the real time;
-- particles already emitted stay where they were, on the side they were emitted.
+- particles already emitted stay where they were, on the side they were emitted, and fall on as they did.
   Before the step each emitter's chain is exchanged with its linked state for
   that link and side (made if needed; Through a link, below), so the emitter's
   own state is always on the side the emitter is, and what it laid on the near
@@ -705,9 +743,10 @@ whole, so a link far from it costs it the aperture test and nothing in the step.
 
 **Splitting the step.** A particle that does not collide is flown exactly to the
 crossing fraction of its chord, carried through the mapping, and flown the rest
-of the step. Gravity, acceleration and wind are world-space, so on the far side
-it falls the way that side's down points. Through an upright link that is where
-the mapping puts the end of its whole flight
+of the step. Its gravity on the far side is `GravityFramePast` the link (`zone/CrossingAdmission.h`): turned by the
+mapping where the link carries gravity, and what it was where the link preserves it. The authored acceleration and the
+wind are the World's on both sides. Through an upright link, and through any that carries gravity for a particle with
+neither, that is where the mapping puts the end of its whole flight
 (`AParticleCrossingMidStepEndsWhereTheMappingPutsItsWholeFlight`), and on a
 straight path where it ends does not depend on how the time is split
 (`WhereAParticleCrossesDoesNotDependOnHowTheStepIsSplit`). On a curved path the
@@ -718,12 +757,15 @@ so it is drawn as it would have been.
 
 **Linked states.** A crossed particle leaves its state by the swap-removal
 expiry uses and is appended to a *linked state* (`ParticleLinkedState`): a
-second state of the same emitter, keyed by the link and the aperture entered,
-with its own chain and bounds, made when the first particle needs it. Keys are
+second state of the same emitter, keyed by the link, the aperture entered and which way is up past it,
+with its own chain and bounds, made when the first particle needs it. So particles that reach one aperture falling
+different ways, as when their emitter was turned over in between, are held apart, each falling its own way
+(`ParticleOwnGravity.TwoWaysOfFallingAtOneOpeningAreNotMixedAndTheFifthIsRefused`). Two ups within `kFallAlikeRadians`
+(1e-5) are one: they differ by the rounding of the ways they were worked out. Keys are
 spatial, as seen from where the emitter is: a particle in a linked state that
 goes back through the link it came by returns to its emitter's own state
-(`AParticleCrossingBackReturnsToItsEmittersState`), and any other crossing
-goes to that emitter's linked state for the link and aperture it entered. A
+(`AParticleCrossingBackReturnsToItsEmittersState`) if it falls as those do, and any other crossing
+goes to that emitter's linked state for the link, the aperture it entered and its up. A
 linked state emits nothing, is culled by its own bounds
 (`ALinkedStateIsCulledByItsOwnBounds`), and is dropped once its last particle
 expires; the instance retires when every state has
@@ -755,9 +797,11 @@ failed before). A link whose zones have no physics holds no sets, and a
 `Shown` entry then reads the level alone; a wall flush with an aperture that has
 no opening cut in it blocks sized particles, as the ray finds it. A colliding
 particle's path is a chord already, so it is carried rather than flown again:
-the whole step's velocity is rotated through the mapping, so gravity applied on
-the far side is the way that side's down points only for a particle that does
-not collide or for an upright link, and exact in those cases alone. Rays come from the budget and fair
+the whole step's velocity is rotated through the mapping, the step's gravity with it. That is exact for a link that
+carries gravity and for an upright one. Through a tilted link that preserves gravity, the pull of the part of
+the step after the crossing points the turned way for that one step; the next is right. Acceleration and wind are off by
+the same part of a step through any link that turns them. Whether the particle then comes to rest is asked of the far
+side's pull. Rays come from the budget and fair
 shares as before (a linked state is promised rays as an emitter that has
 finished emitting is); the crossing costs none. A far zone drawn without physics
 has no bodies, so a colliding particle falls through there, as anywhere such.
@@ -767,7 +811,7 @@ when its first linked state or passage needs one and given back when it holds
 neither; it is reserved at `particles.max_effects`, so it never grows and is
 never full (`EveryInstanceMayHoldLinkedStatesAtOnce`). At most
 `kMaxLinkedParticleStates` (4) linked states an instance, every emitter's
-together: a particle that would need a fifth expires at the
+together, whichever way each falls: a particle that would need a fifth expires at the
 aperture, counted as `RefusedCrossings` and logged once at each end of a streak
 (`PastTheLinkedStateLimitAParticleExpiresAtTheApertureAndIsCounted`). A
 crossing into a state that needs a block when the pool has none expires there
@@ -839,7 +883,7 @@ particles in storage order and sorts nothing.
 Effect instances are records in a `HandlePool` addressed by
 `ParticleEffectHandle` (`Handle<ParticleEffectInstanceTag>`, generational). The
 pool allocates one record per instance on the heap; that is one allocation of
-about 600 bytes per started effect, measured as part of the churn benchmark
+872 bytes per started effect, measured as part of the churn benchmark
 below, and accepted rather than adding a second generational pool
 (`docs/deferred.md`, "Hand-rolled generational pools", names `HandlePool` the
 one). Slots are reused, so starting and ending effects repeatedly does not grow
@@ -968,7 +1012,7 @@ particles are cosmetic and the simulation never reads them.
 | Contact effects per update | 32 | `particles.max_contact_effects`, live | refused and counted (`RefusedContactEffects`) |
 | Contact marks per update | 32 | `particles.max_contact_marks`, live | refused and counted (`RefusedContactMarks`) |
 | Contact effect depth | 2 | `kMaxParticleEffectDepth`, compiled | refused and counted |
-| Linked states per effect instance | 4 | `kMaxLinkedParticleStates`, compiled | a particle that would need another expires at the aperture (`RefusedCrossings`); an anchor whose path through a link would need one jumps, counted the same |
+| Linked states per effect instance | 4 | `kMaxLinkedParticleStates`, compiled | a particle that would need another, for another emitter, link, side or up, expires at the aperture (`RefusedCrossings`); an anchor whose path through a link would need one jumps, counted the same; one that jumps to another gravity with no state left for what it holds turns its fall, counted the same |
 | Link data entries (linked states and passage) | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: every instance can hold one at once |
 | Relocation notes | one an instance, reserved at `particles.max_effects` | the instance limit | cannot be exceeded: a later relocation replaces the instance's note |
 | Crossings per particle per step | 1 | compiled | the rest of its step is flown from the exit without another test |
@@ -986,8 +1030,8 @@ instances share the one instance limit, so a level whose placed emitters fill it
 leaves no room for impacts; every refusal is counted and logged once at each end
 of a streak (`ParticleSystem`). A suspended or finished placed instance keeps
 its slot while its entity is drawn, holding no particle blocks once its
-particles expire (about 600 bytes). `ParticleUpdateStats::EffectsEnded` counts
-the anchored instances ended because their holder or their entity went. The
+particles expire (872 bytes). `ParticleUpdateStats::EffectsEnded` counts
+the anchored instances ended because their entity went. The
 boundary is covered by `EveryLimitRefusesAndCountsWithoutDisturbingWhatItHolds`
 and the anchoring tests.
 
@@ -1206,6 +1250,14 @@ remain in `FindApertures`; a game with links pays them, one with none pays
 nothing (`docs/deferred.md`, "The aperture test for emitters far from every
 link").
 
+**Each state's own way down** (2026-12-24, instructions of the whole benchmark program, extraction and set-up
+included, profile preset, pinned to one core, the build before against the build after, where nobody's gravity is turned;
+the count repeats to one part in a million). 4000 held emitters +0.83 %, 2000 vents in view +0.88 %, the same mostly
+unseen and paused +1.38 %, or simulated +0.94 %, 2000 vents unloading +0.71 %, the churn population of 100k +0.50 %, sparse
+100k +0.29 %, dense 100k +0.03 %, the links group +0.09 %, collision +0.18 %. It is paid by the emitter and the frame, about
+100 instructions of an anchored one, and not by the particle. Where somebody's gravity is turned an anchored emitter's root is
+looked up as well, about 180 instructions more.
+
 ## GPU simulation
 
 Not built. The owner's ruling: GPU simulation thresholds are investigation
@@ -1337,8 +1389,10 @@ none of those.
   it; a console `verb vfx.emit` line names an effect nothing may have loaded.
 - Effects reach only the machine that presents the cue; authority-originated
   cosmetic events do not reach remote clients (`docs/deferred.md`).
-- An update has one gravity for every particle: the World's. The particle
-  workspace's preview has no World, and falls by the default.
+- An emitter turned over where it is turns the fall of what it had in the air, which a shot in the air does not do.
+- On a machine that mirrors it, a shot's impact falls as its launcher does, and what a response starts falls the World's
+  way (`docs/deferred.md`, "Which way an effect falls on another machine").
+- The particle workspace's preview has no World, and falls by the default.
 - A billboard whose centre has not crossed an aperture is cut by the aperture
   surface's depth, and drawn whole on the far side once it has: for one step
   half a sprite is missing at the plane.
