@@ -30,6 +30,11 @@ struct LogicHoldBefore
     const std::vector<LogicGraphSnapshot::Given>& Given;
 };
 
+// How something `run` holds stands at this moment, which the run may not have looked at yet. What has lost
+// the entity it was on is still to be taken again, and so is Held.
+[[nodiscard]] LogicHold::Status HoldStatusNow(const LogicGraphRun& run, const LogicHold& hold, const World& world,
+                                              VerbDispatcher& verbs);
+
 // What a running graph holds: taking it, looking how it stands, and letting it go.
 // docs/gameplay/logic-graphs.md, "Holding".
 class LogicGraphHolding
