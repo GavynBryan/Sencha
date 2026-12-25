@@ -4401,7 +4401,8 @@ for one. The console commands `scene.spawn` and `scene.despawn` are `spawn` and 
 `joint.motor_hold` drives a joint over its own motor, so `JointOperations` and `BindJoints` take a `JointBinding` they may
 change. `sensor.occupants` counts what is in a sensor. A query may answer an `AuthoredQueryAnswer<T>`, which can say that
 the answer is not known yet. `NavAgentSystem::SetEvents` lets an agent announce `navigation.arrived` and
-`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. `IsReplicated` moved from
+`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. A loaded order has no id until the follower takes
+it up, so `ComponentTraits<NavAgentRequest>` is gone, and `ReadLatestNavigation`, `IsTakenUp` and `NextOrderId` are new. `IsReplicated` moved from
 `net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
 
 A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
