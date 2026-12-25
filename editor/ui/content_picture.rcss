@@ -16,3 +16,15 @@ body
 .frame.active { border-width: 2dp; }
 .frame.faint { opacity: 0.45; }
 .dot { display: block; position: absolute; }
+.label
+{
+    display: block;
+    position: absolute;
+    margin: -9dp 0 0 10dp;
+    padding: 1dp 5dp;
+    border-width: 1dp;
+    border-radius: 2dp;
+    white-space: nowrap;
+    font-family: "JetBrains Mono";
+    font-size: 11dp;
+}

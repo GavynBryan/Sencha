@@ -38,10 +38,23 @@ struct PictureDot
     bool Selected = false;
 };
 
+// Words beside a point on the picture, in window pixels.
+struct PictureLabel
+{
+    Vec2d At = {};
+    std::string Text;
+    // Something is wrong there.
+    bool Warns = false;
+
+    bool operator==(const PictureLabel&) const = default;
+};
+// Of labels that would lie over each other, the last.
+[[nodiscard]] std::vector<PictureLabel> LabelsApart(std::span<const PictureLabel> labels);
+
 //=============================================================================
 // ContentPicture
 // One host image in a workspace's content, placed where the workspace puts it,
-// clipped to the content, with frames and dots marked over it. The workspace's
+// clipped to the content, with frames, dots and labels marked over it. The workspace's
 // renderer fills the image at the size it asks for.
 //=============================================================================
 class ContentPicture
@@ -61,6 +74,8 @@ public:
     void Place(const Rect2d& content, const Rect2d& picture);
     void Mark(std::span<const PictureFrame> frames);
     void MarkDots(std::span<const PictureDot> dots);
+    // Shows LabelsApart of them.
+    void MarkLabels(std::span<const PictureLabel> labels);
 
     [[nodiscard]] UiHostImageId Image() const { return HostImage; }
     [[nodiscard]] const Rect2d& Placed() const { return Picture; }
@@ -71,6 +86,7 @@ private:
     void Publish();
     void PublishFrames();
     void PublishDots();
+    void PublishLabels();
 
     UiService& Ui;
     std::string Name;
@@ -80,5 +96,6 @@ private:
     Rect2d Picture{};
     std::vector<PictureFrame> Frames;
     std::vector<PictureDot> Dots;
+    std::vector<PictureLabel> Labels;
     bool Shown = false;
 };

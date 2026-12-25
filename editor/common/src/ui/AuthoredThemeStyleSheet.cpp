@@ -164,6 +164,7 @@ constexpr Rule kRules[] = {
     { ".theme-key.disabled", [] { return Fill(EditorUi::WindowBg) + Edge(EditorUi::Border) + Color(EditorUi::TextDim); } },
     { ".theme-key.destructive", [] { return Color(EditorUi::Danger); } },
     { ".theme-readout", [] { return Fill(EditorUi::ChassisBg) + Edge(EditorUi::Border) + Color(EditorUi::Accent); } },
+    { ".theme-readout.warn", [] { return Color(EditorUi::Warning); } },
     { ".theme-art", [] { return Tint(EditorUi::MetalHighlight); } },
 
     // A radial menu, machined: the plate the petals are set into, the rim

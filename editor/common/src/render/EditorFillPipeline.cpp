@@ -7,7 +7,7 @@
 void EditorFillPipeline::Setup(const RendererServices& services)
 {
     ImmediatePipelineConfig config = ColoredVertexConfig(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-    config.CullMode = VK_CULL_MODE_NONE; // a selected face reads from either side
+    config.CullMode = VK_CULL_MODE_NONE; // a fill reads from either side
     config.DepthBiasConstantAwayFromEye = -OverlayDepthBias::StepsTowardEye;
     config.DepthBiasSlopeAwayFromEye = -OverlayDepthBias::SlopeTowardEye;
     config.Blend.BlendEnable = true;
@@ -21,12 +21,12 @@ void EditorFillPipeline::Setup(const RendererServices& services)
 }
 
 void EditorFillPipeline::Submit(const FrameContext& frame,
-                                const EditorViewport& viewport,
+                                const Rect2d& region,
                                 const CameraRenderData& camera,
                                 std::span<const ColoredVertex> vertices,
                                 bool onTop)
 {
-    Pipeline.Submit(frame, viewport.Region(), camera, vertices, onTop);
+    Pipeline.Submit(frame, region, camera, vertices, onTop);
 }
 
 void EditorFillPipeline::Teardown()
