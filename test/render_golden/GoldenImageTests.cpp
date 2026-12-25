@@ -412,6 +412,13 @@ TEST(GoldenImage, APictureOfARoomLinesUpWithTheRoom)
                  .ExtraArgs = "+set render.debug.view reflections +set render_host.camera.pose 3.5,1.2,3,45,-20" });
 }
 
+// The same room, sharp at one end and blurred for the roughest surface at the other, with every level between.
+TEST(GoldenImage, APictureOfARoomBlursWithRoughness)
+{
+    CheckScene({ .Name = "reflection_blur", .Map = "levels/golden_reflections",
+                 .ExtraArgs = "+set render.debug.view reflection_blur +set render_host.camera.pose 0,0,3.5,0,0" });
+}
+
 // The scanlines and the bent edges cross the authored UI as they cross the scene.
 TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 {

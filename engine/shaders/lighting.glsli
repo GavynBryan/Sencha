@@ -1,4 +1,5 @@
 #include "light_reach.glsli"
+#include "specular_lobe.glsli"
 
 struct DirectLightTerms
 {
