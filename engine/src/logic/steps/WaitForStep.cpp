@@ -2,6 +2,7 @@
 
 #include <logic/steps/HeardEvent.h>
 #include <logic/steps/KeptLogicSteps.h>
+#include <logic/steps/LogicStepCompiler.h>
 #include <logic/steps/LogicStepReader.h>
 
 namespace
