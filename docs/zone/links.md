@@ -978,8 +978,10 @@ relocation turns the frame, by `SetGravityFrame`, and with it the pose (`docs/ga
   ways warns (`partition.link.arrives_tilted`).
 
 A projectile goes the same way: its velocity and which way it falls turn together, so its arc goes on past the opening as it
-was before it (`docs/gameplay/projectiles.md`, "Through a world link"). What else goes through such a link does as it does
-through any other, and falls to the World's floor after it: particles, rigid bodies and vehicles. Whoever sits in a
+was before it (`docs/gameplay/projectiles.md`, "Through a world link"). So do particles (`docs/particles/runtime.md`,
+"Which way they fall"), which are no entities: `GravityFramePast`, beside `RelocationThrough`, turns the frame they fall by. What
+else goes through such a link does as it does through any other, and falls to the World's floor after it: rigid bodies and
+vehicles. Whoever sits in a
 vehicle keeps their gravity too
 (`CarryCharacterThroughLink`), or they would fall another way than their seat. A prop in someone's hands follows them as
 through any link and is still held upright to the World. `docs/deferred.md`, "Things that fall the World's way beside someone who

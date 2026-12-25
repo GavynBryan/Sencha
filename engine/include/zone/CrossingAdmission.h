@@ -13,6 +13,7 @@
 #include <span>
 
 class World;
+struct GravityFrame;
 struct ResolvedLink;
 struct ResolvedLinkEnd;
 struct ZoneCrossingRow;
@@ -67,6 +68,10 @@ void RecordStandingZone(World& world, std::span<const EntityId> group, const Cro
 // gravity, that the traveller's gravity goes along. A character on a link that preserves gravity must also be kept
 // standing, which movement/LinkTraversal.cpp does.
 [[nodiscard]] RigidRelocation RelocationThrough(const World& world, const ResolvedLink& link, DockSide entered);
+
+// Which way something falls past `link`, entered at `entered`, when it fell by `before` until then. For what is no
+// entity, such as a particle; an entity goes through RelocationThrough.
+[[nodiscard]] GravityFrame GravityFramePast(const ResolvedLink& link, DockSide entered, const GravityFrame& before);
 
 // Every link crossing relocates through this, so none skips the records: the zone it
 // stands in, and the exit of an end letting no traveller in (zone/RecentLinkExits.h).

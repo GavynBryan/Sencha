@@ -451,7 +451,7 @@
 17	engine/src/particles/ParticleStateStep.cpp	EmitterStep::MoveEach
 27	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Spawn
 20	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Sweep
-33	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
+31	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
 23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
 27	engine/src/perception/SightScan.cpp	SightScan::Run
 16	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve

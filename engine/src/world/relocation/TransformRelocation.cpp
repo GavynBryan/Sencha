@@ -33,7 +33,8 @@ namespace
         const Vec3d& centre = frame.RootBefore.Position;
         PoseCarry carry{ .Mapping = frame.Mapping,
                          .Turn = frame.PoseMapping.Rotation,
-                         .Shift = frame.PoseMapping.TransformPoint(centre) - frame.Mapping.TransformPoint(centre) };
+                         .Shift = frame.PoseMapping.TransformPoint(centre) - frame.Mapping.TransformPoint(centre),
+                         .RootUpBefore = frame.RootUpBefore };
         if (entity != frame.Group.front())
         {
             carry.Mapping = frame.PoseMapping;
