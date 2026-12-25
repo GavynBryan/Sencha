@@ -56,6 +56,7 @@ bool HeldSceneSpawns::NoteRoots(const World& world, Spawned& spawned) const
 
 void HeldSceneSpawns::FixedLogic(FixedLogicContext& context)
 {
+    // A client is told of a spawn by its one root, so a scene with several stays on the authority.
     for (Spawned& spawned : Held)
         if (NoteRoots(context.Entities, spawned) && spawned.Roots.size() == 1
             && context.Entities.IsAlive(spawned.Roots.front()))

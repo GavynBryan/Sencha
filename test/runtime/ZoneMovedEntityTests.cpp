@@ -741,22 +741,22 @@ TEST(ZoneGainedMembers, AMemberFromItsSourceSaysOnlyWhenItIsStillToBeMadeWhoAske
 {
     SourceGainedMember member{ .Id = kCrate, .Source = AssetId{ 0xabc }, .Patch = JsonValue(JsonValue::Object{}) };
     const GainedZoneMember plain = EncodeSourceGainedMember(member);
-    for (const char* key : { "new", "asked_at", "replicated" })
+    for (const char* key : { "new", "asked_at_entity", "replicated" })
         EXPECT_EQ(DecodeGainedMember(plain.Payload)->Value.Find(key), nullptr) << key;
     EXPECT_FALSE(DecodeSourceGainedMember(plain.Payload)->New);
     EXPECT_FALSE(DecodeSourceGainedMember(plain.Payload)->Replicated);
 
     member.New = true;
-    member.AskedAt = kLid;
+    member.AskedAtEntity = kLid;
     member.Replicated = true;
     const std::optional<SourceGainedMember> read = DecodeSourceGainedMember(EncodeSourceGainedMember(member).Payload);
     ASSERT_TRUE(read.has_value());
     EXPECT_TRUE(read->New);
-    EXPECT_EQ(read->AskedAt, kLid);
+    EXPECT_EQ(read->AskedAtEntity, kLid);
     EXPECT_TRUE(read->Replicated);
 
     ZoneListEntity malformed = *DecodeGainedMember(plain.Payload);
-    malformed.Value.AsObject().emplace_back("asked_at", JsonValue(true));
+    malformed.Value.AsObject().emplace_back("asked_at_entity", JsonValue(true));
     EXPECT_FALSE(DecodeSourceGainedMember(EncodeGainedMember(malformed)).has_value());
 }
 
