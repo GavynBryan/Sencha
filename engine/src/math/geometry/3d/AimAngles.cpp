@@ -84,6 +84,17 @@ namespace
     }
 }
 
+AimAngles AimAlong(const Vec3d& direction)
+{
+    return { YawOfDirection(direction), std::atan2(direction.Y, std::hypot(direction.X, direction.Z)) };
+}
+
+AimAngles StepAim(const AimAngles& from, const AimAngles& to, float most)
+{
+    return { from.Yaw + std::clamp(ShorterWayRound(to.Yaw - from.Yaw), -most, most),
+             from.Pitch + std::clamp(to.Pitch - from.Pitch, -most, most) };
+}
+
 TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits& limits)
 {
     if (KeepsOwnUp(rotation))

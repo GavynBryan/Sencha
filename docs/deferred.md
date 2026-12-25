@@ -3171,8 +3171,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** an agent whose up is not the World's is refused every order (`NavAgentFailure::NotAlongWorldUp`), since
   a route lies on the World's floors.
-- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`,
-  `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
+- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`
+  and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
 - **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity.
   A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.

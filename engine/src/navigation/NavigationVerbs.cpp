@@ -12,16 +12,10 @@ namespace
         return latest.Standing != NavRequestStanding::NoAgent ? std::optional(latest) : std::nullopt;
     }
 
-    template <Vec3d NavAbilityCrossing::*Point, bool NeedsAnchor>
-    std::optional<Vec3d> CrossingPoint(const World& world, EntityId agent)
+    std::optional<Vec3d> CrossingPoint(const World& world, EntityId agent, Vec3d NavAbilityCrossing::*point)
     {
-        const NavAbilityCrossings* crossings = world.TryGetResource<NavAbilityCrossings>();
-        if (crossings == nullptr)
-            return std::nullopt;
-        for (const NavAbilityCrossing& crossing : crossings->Active)
-            if (crossing.Agent == agent && (!NeedsAnchor || crossing.Anchored))
-                return crossing.*Point;
-        return std::nullopt;
+        const NavAbilityCrossing* crossing = NavAbilityCrossingOf(world, agent);
+        return crossing != nullptr ? std::optional(crossing->*point) : std::nullopt;
     }
 
     VerbAdmission AdmissionFor(NavRequestId issued)
@@ -85,20 +79,21 @@ std::optional<float> NavigationOperations::Remaining(EntityId agent) const
 
 std::optional<Vec3d> NavigationOperations::CrossingStart(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Start, false>(*Entities, agent);
+    return CrossingPoint(*Entities, agent, &NavAbilityCrossing::Start);
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingExit(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Exit, false>(*Entities, agent);
+    return CrossingPoint(*Entities, agent, &NavAbilityCrossing::Exit);
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingAnchor(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Anchor, true>(*Entities, agent);
+    const NavAbilityCrossing* crossing = NavAbilityCrossingOf(*Entities, agent);
+    return crossing != nullptr && crossing->Anchored ? std::optional(crossing->Anchor) : std::nullopt;
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingRelease(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Release, false>(*Entities, agent);
+    return CrossingPoint(*Entities, agent, &NavAbilityCrossing::Release);
 }

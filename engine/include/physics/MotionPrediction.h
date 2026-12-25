@@ -11,6 +11,8 @@ struct MotionPredictionShape
     // How far below each step ground must be for the walk to go on.
     float GroundBelow = 2.5f;
     int Steps = 4;
+    // The subject's own, a unit vector.
+    Vec3d Up = Vec3d::Up();
 };
 
 // Where something moving like this will be `seconds` from now if it keeps going:
