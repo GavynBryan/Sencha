@@ -24,6 +24,8 @@ bool CompileWaitHoldStep(const LogicStepDesc& desc, const std::string& where, Lo
         return false;
     if (!compilation.IsHold(*hold))
         return compilation.Values.Report(where, "is not something held");
+    if (!compilation.IsOneFor(out, *hold))
+        return compilation.Values.Report(where, "is held once for each entity of a list: wait for it where it is held");
     CompiledLogicWait compiled;
     compiled.Hold = *hold;
     if (!desc.Exits.back().To.empty())
