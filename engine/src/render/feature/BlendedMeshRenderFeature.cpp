@@ -18,6 +18,7 @@ SceneReads BlendedMeshRenderFeature::ReadsOfScene() const
 {
     SceneReads reads = Meshes.BlendedReadsOfScene(View);
     reads.Color = reads.Color && View.CopiesSceneColor;
+    reads.Mirrored = reads.Mirrored && reads.Color && View.MirrorsSceneOnScreen;
     return reads;
 }
 

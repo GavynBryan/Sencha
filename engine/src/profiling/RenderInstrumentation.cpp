@@ -21,6 +21,7 @@ namespace
 constexpr std::array kGpuScopeNames{
     "Phase/Offscreen",
     "Phase/MainColor",
+    "Phase/Mirrored",
     "Phase/Blended",
     "Phase/Post",
     "Phase/Output",

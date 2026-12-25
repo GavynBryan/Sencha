@@ -50,7 +50,8 @@ same calls give the same answers, whatever order the volumes are listed in.
 - **Where to look.** The eye's ray, mirrored by the surface, is followed to the side of the box it meets
   (`PointOnBoxAlong`), and the picture is read towards that point from the place it was taken. So a lamp shows in the floor
   under it, not where a far-off one would. This is exact for the room's sides. What stands in the middle of the
-  room is shown as if it were painted on the wall behind it, and so out of place, as is a room that is no box.
+  room is shown as if it were painted on the wall behind it, and so out of place, as is a room that is no box. A fluid
+  looks in the frame first, which has neither fault.
 - **How blurred.** By the surface's roughness, from the slot's levels.
 - **How strongly.** `RoomReflectance`: 4% straight on, or a metal's own colour, rising along the surface to all of it. A
   rough surface rises less, to `1 - roughness`, or every painted wall would be a mirror at its far end. A material's
@@ -60,6 +61,24 @@ same calls give the same answers, whatever order the volumes are listed in.
   keeps it, having nothing to reflect. As the first picture fades in, the one gives way to the other.
 - **A fluid** seen from above shows the room where it would show the ambient colour. From below it mirrors its own depths, as before.
 
+### Looking in the frame first
+
+A fluid seen from above mirrors what is on screen where its mirrored ray meets something there: in its place, and moving
+things included, which no picture holds. Elsewhere it shows the room's picture. `ReflectScene` in
+`scene_reflection.glsli` follows the ray over the scene's depth in 12 steps, and takes the colour from the copy of the
+scene that the fluid has for what lies under it.
+
+- **The picture takes over** towards the edges of the screen, and for a ray that turns back towards the eye, so that nothing
+  is cut off sharply as it leaves the view.
+- **Behind things.** The depth tells where a thing begins and not how thick it is. A ray that comes out more than two steps
+  behind one has passed behind it, and goes on.
+- **Faint.** Looked down on, water mirrors 2 to 3% of the room, and there it is not searched for.
+- **Half size.** What the fluid mirrors is drawn beforehand, in the `Mirrored` phase, at half the scene's width and height, by
+  a stage of the fluid's own shader ([material-shaders.md](material-shaders.md)). Ripples hide the difference.
+- **Not on screen, not mirrored:** the ceiling over a pool comes from the picture, and so does the far side of a thing, as
+  does anything blended, which is drawn after. `render.reflections.on_screen` turns the search off, and it needs
+  `render.refraction`, whose copy it reads.
+
 The first volume whose box holds the point counts, and the box ends sharply. Fit it to the walls and let the boxes of two rooms
 meet in the doorway: a floor that runs on through shows a line where they do.
 
@@ -67,7 +86,7 @@ A lamp shows twice in a smooth surface: its mesh, if it has one that glows, in t
 highlight. They fall on the same place when the light is at its mesh.
 
 A view with no volume runs shaders that hold none of this, so it pays nothing for it. The mesh pass keeps the others
-beside them (`MeshDrawVariant::RoomReflections`), and draws with those from the first frame a volume stands in the view's
+beside them (`MeshDrawVariant::Reflections`), and draws with those from the first frame a volume stands in the view's
 partitions (`RenderLightSet::NeedsReflectionPipelines`), before it is pictured: that frame builds the pipelines, which takes tens of
 milliseconds, and the frame that first shows the picture builds none.
 

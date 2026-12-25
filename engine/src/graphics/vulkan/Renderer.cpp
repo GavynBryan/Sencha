@@ -779,6 +779,8 @@ void Renderer::RecordScenePhases(FrameContext& context, const AcquiredPresentati
     const SceneReads reads = BlendedReadsOfScene(presentation.Id);
     if (!reads.Color)
         target.NoteSceneCopyUnused();
+    if (!reads.Mirrored)
+        target.NoteMirroredUnused();
 
     {
         RenderTargetSession session(context.Cmd, *scene);
@@ -814,6 +816,24 @@ std::uint32_t Renderer::CopySceneColor(const FrameContext& context, const Render
     return copy->BindlessIndex;
 }
 
+std::uint32_t Renderer::RecordMirrored(const FrameContext& reading, const AcquiredPresentation& presentation) const
+{
+    if (reading.SceneColorBindless == UINT32_MAX || reading.SceneDepthBindless == UINT32_MAX)
+        return UINT32_MAX;
+    const std::optional<RenderTargetView> image = presentation.Target->AcquireMirrored(Services, presentation.Extent);
+    if (!image.has_value())
+        return UINT32_MAX;
+    RenderTargetSession session(reading.Cmd, *image, RenderTargetPlanes::ColourOnly);
+    RenderScopeDesc desc;
+    desc.Area.extent = image->Extent;
+    // Clear where nothing draws, so a surface can tell.
+    desc.Color = { image->ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, {} };
+    desc.ColorFormat = kSceneColorFormat;
+    const RenderScope scope(reading, desc);
+    RecordPresentationPhase(scope.Context(), RenderPhase::Mirrored, GpuScope::PhaseMirrored, presentation.Id);
+    return image->BindlessIndex;
+}
+
 void Renderer::RecordBlendedOverScene(const FrameContext& context, const RenderTargetView& scene, SceneReads reads,
                                       const AcquiredPresentation& presentation) const
 {
@@ -821,6 +841,8 @@ void Renderer::RecordBlendedOverScene(const FrameContext& context, const RenderT
     FrameContext reading = WithReadableDepth(context, presentation);
     if (reads.Color)
         reading.SceneColorBindless = CopySceneColor(context, scene, presentation);
+    if (reads.Mirrored)
+        reading.MirroredBindless = RecordMirrored(reading, presentation);
 
     RenderScopeDesc desc;
     desc.Area.extent = presentation.Extent;

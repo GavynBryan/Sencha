@@ -373,6 +373,37 @@ TEST(LinkedViewScratch, DecalsPastTheSliceCostNoView)
     expectAdmitted(0, with, 0);
 }
 
+// It is given up before the surfaces that would read it, and a linked view has none.
+TEST(LinkedViewScratch, WhatIsMirroredIsOptionalAndFitsBesideTheSurfacesToTheByte)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    constexpr std::uint64_t vertex = GpuFrameScratch::kVertexAlignment;
+    constexpr std::uint32_t pools = 3;
+    RenderViewFrame view;
+    for (std::uint32_t index = 0; index < pools; ++index)
+        view.Queue.Add(ItemOfPass(ShaderPassId::ForwardTransparent));
+    const LinkedViewScratchNeeds linked = ScratchNeedsOf(view, 0, uniformAlignment);
+    view.MirrorsSceneOnScreen = true;
+    const LinkedViewScratchNeeds main = ScratchNeedsOf(view, 0, uniformAlignment);
+    const ScratchNeed mirrored = MirroredScratchNeed(pools, uniformAlignment);
+    EXPECT_EQ(main.Essential, linked.Essential);
+    EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, mirrored));
+    EXPECT_EQ(MirroredScratchNeed(0, uniformAlignment), ScratchNeed{});
+
+    const ScratchNeed both = CombinedNeed(BlendedScratchNeed(pools, uniformAlignment), mirrored);
+    const std::uint64_t bytes = std::accumulate(both.begin(), both.end(), std::uint64_t{ 0 });
+    EXPECT_FALSE(FitsScratch({ .SharedLeft = bytes - 1 }, both));
+    ASSERT_TRUE(FitsScratch({ .SharedLeft = bytes }, both));
+    FrameScratchRing ring(1, bytes);
+    ring.BeginFrame();
+    for (int draw = 0; draw < 2; ++draw)
+    {
+        EXPECT_TRUE(ring.Allocate(sizeof(MeshViewUniforms), uniformAlignment).IsValid());
+        EXPECT_EQ(ring.AllocateElements(pools, sizeof(MeshInstanceData), vertex).Bytes,
+                  pools * sizeof(MeshInstanceData));
+    }
+}
+
 // The ring pads a uniform block up to its alignment from wherever the streams
 // before it ended, and charges the padding to the block's pool: a need that
 // leaves it out admits a view the main view's block then cannot follow.
