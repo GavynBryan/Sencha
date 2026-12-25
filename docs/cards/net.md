@@ -20,6 +20,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: network.
 
 - `ReplicationRuntime` (`engine/include/net/ReplicationRuntime.h:78`): applies and publishes replicated state; driven by app's net phases and read by debug.
 - `NetSession` (`engine/include/net/NetSession.h:145`): roles, peers and admission, consumed by app, debug and three game templates.
+- `NetFactPublisher` and `NetFactStore` (`engine/include/net/NetLastingFacts.h`): what is so on the authority until it changes, told to each peer; named and read by authored holds and logic graphs (`docs/architecture/lasting-facts.md`).
 - `NetOwnerOf` (`engine/include/net/NetOwnership.h:52`): which peer owns an entity, consumed inside net by owner-only replication.
 - `NetStats` (`engine/include/net/NetStats.h:70`): traffic by kind, consumed by app and debug.
 
@@ -37,6 +38,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: network.
 - A still World costs nothing after the first snapshot: `ReplicationSnapshot.AStillWorldCostsNothingAfterTheFirstSnapshot` (`test/net/ReplicationSnapshotTests.cpp`).
 - A component nothing is owed on is not named, and one added, returned or met again after relevance is: `ReplicationSnapshot.AComponentNothingIsOwedOnIsNotMentioned`, `AComponentAddedLaterIsAnnouncedOnce`, `ARemovedAndReturnedComponentIsAnnounced`, `AnEntityThatLeftRelevanceIsAnnouncedWholeWhenItReturns` (`test/net/ReplicationSnapshotTests.cpp`).
 - A list travels as a count and the elements a peer is owed, bounded by its most, and converges after a middle removal or a lost snapshot: `ReplicationSnapshot.AList*` (`test/net/ReplicationSnapshotTests.cpp`), `ReplicationCodec.AList*` (`test/net/ReplicatedListCodecTests.cpp`).
+- A peer that joins late is told what is so now: `NetLastingFacts.OneWhoJoinsLateIsToldWhatIsSoNow` (`test/net/NetLastingFactsTests.cpp`).
 - The authority refuses a mismatched replicated table: `NetSession.AuthorityRefusesAMismatchedReplicatedTable` (`test/net/NetSessionTests.cpp`).
 - A reliable duplicate is not delivered twice: `NetChannel.ReliableDuplicateIsNotDeliveredTwice` (`test/net/NetChannelTests.cpp`).
 - Padding is not folded into the desync hash: `NetDesyncFold.PaddingIsNotFolded` (`test/net/NetDesyncProbeTests.cpp`).
