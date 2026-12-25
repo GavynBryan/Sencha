@@ -2499,7 +2499,8 @@ TEST_F(ResponsesFixture, ACooldownOfOneInstigatorIsThatOnesWhenItComesBack)
 
 TEST_F(ResponsesFixture, WhatWaitedAsItWasSavedRunsInTheSameOrderWithTheSamePayload)
 {
-    const std::string bindings = Bindings({ Binding("z_first", "test.used", kRecordActivator),
+    const std::string bindings = Bindings({ Binding("z_first", "test.used",
+                R"({"commands": [{"verb": "test.record", "arguments": {"target": {"port": "user"}}}]})"),
                                             Binding("a_second", "test.struck", R"({"commands": [{"verb": "test.record",
         "arguments": {"target": {"port": "instigator"}, "direction": {"port": "point"}}}]})", R"("once": true)") });
     const EntityId target = Place(bindings);
