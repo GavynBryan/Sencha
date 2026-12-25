@@ -38,6 +38,7 @@
 #include <logic/ResponsesSystem.h>
 #include <logic/SensorEventSystem.h>
 #include <logic/SensorEvents.h>
+#include <logic/steps/LogicLimits.h>
 #include <physics/JointBinding.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/PhysicsRegistration.h>
@@ -69,6 +70,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -838,6 +840,75 @@ TEST_F(ResponsesFixture, AFailedCommandContinuesOrStopsAsItsPolicySays)
     EXPECT_EQ(System->Stats().Failed, 2u);
 }
 
+TEST_F(ResponsesFixture, ACommandThatIsRefusedRunsTheCommandsItHasForThatThenGoesOnOrStops)
+{
+    const auto refused = [](std::string_view policy) {
+        return std::string(R"({"commands": [
+            {"verb": "test.refuse", "arguments": {"target": {"port": "activator"}})") + std::string(policy) + R"(,
+             "on_refused": {"*": [
+                {"verb": "test.second", "arguments": {"target": {"port": "self"}, "amount": 1}},
+                {"verb": "test.second", "arguments": {"target": {"port": "self"}, "amount": 2}}]}},
+            {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})";
+    };
+    const EntityId goesOn = PlaceSensor(kAuthoredEventName<SensorEntered>, refused(""));
+    const EntityId stops = PlaceSensor(kAuthoredEventName<SensorEntered>, refused(R"(, "on_failure": "stop")"));
+    const EntityId activator = WorldState.CreateEntity();
+
+    Step({ { goesOn, activator } });
+    ASSERT_EQ(Calls.size(), 4u);
+    EXPECT_EQ(Calls[1].Verb, "test.second");
+    EXPECT_DOUBLE_EQ(Calls[1].Amount, 1.0);
+    EXPECT_DOUBLE_EQ(Calls[2].Amount, 2.0);
+    EXPECT_EQ(Calls[3].Verb, "test.record");
+
+    Calls.clear();
+    Step({});
+    Step({ { stops, activator } });
+    ASSERT_EQ(Calls.size(), 3u);
+    EXPECT_EQ(Calls[2].Verb, "test.second");
+}
+
+TEST_F(ResponsesFixture, AResponseChoosesBetweenCommandsAndAnnounces)
+{
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
+        {"if": {"query": "test.is_red", "arguments": {"target": {"port": "activator"}}},
+         "then": [{"announce": "test.used", "at": {"port": "self"}}],
+         "else": [{"verb": "test.second", "arguments": {"target": {"port": "activator"}}}]},
+        {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+    (void)Place(Bindings({ R"("heard": {"on": "test.used", "from": "anywhere", "sequence": {"commands": [
+        {"verb": "test.second", "arguments": {"target": {"port": "user"}, "amount": 9}}]}})" }));
+    const EntityId plain = WorldState.CreateEntity();
+    const EntityId red = WorldState.CreateEntity();
+    GameplayTagContainer tags;
+    tags.Grant(Red);
+    WorldState.AddComponent<GameplayTagContainer>(red, tags);
+
+    Step({ { volume, plain } });
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[0].Verb, "test.second");
+
+    Calls.clear();
+    Step({ { volume, plain }, { volume, red } });
+    ASSERT_EQ(Calls.size(), 1u) << "what it announced is answered at a later pass";
+    EXPECT_EQ(Calls[0].Verb, "test.record");
+    Tick();
+    ASSERT_EQ(Calls.size(), 2u);
+    EXPECT_EQ(Calls[1].Target, red) << "whoever caused the response is the event's instigator";
+    EXPECT_DOUBLE_EQ(Calls[1].Amount, 9.0);
+}
+
+TEST_F(ResponsesFixture, AnIfThatDoesNotResolveGoesNeitherWay)
+{
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
+        {"if": {"any": [{"query": "test.is_rde"}, {"query": "test.is_red", "arguments": {"target": {"port": "activator"}}}]},
+         "then": [{"verb": "test.second", "arguments": {"target": {"port": "activator"}}}],
+         "else": [{"verb": "test.second", "arguments": {"target": {"port": "activator"}}}]},
+        {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+    Step({ { volume, WorldState.CreateEntity() } });
+    ASSERT_EQ(Calls.size(), 1u) << "a misspelling is not an answer";
+    EXPECT_EQ(Calls[0].Verb, "test.record");
+}
+
 TEST_F(ResponsesFixture, AnUnknownVerbFailsItsCommandAndTheRestStillRun)
 {
     const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
@@ -1086,8 +1157,8 @@ TEST(VerbSequenceReading, ConditionsNestToTheLimitAndNoFurther)
                                 errors);
     };
     std::vector<std::string> errors;
-    EXPECT_TRUE(read(kSequenceConditionDepth - 1, errors)) << errors.front();
-    EXPECT_FALSE(read(kSequenceConditionDepth, errors));
+    EXPECT_TRUE(read(kAuthoredConditionDepth - 1, errors)) << errors.front();
+    EXPECT_FALSE(read(kAuthoredConditionDepth, errors));
     ASSERT_FALSE(errors.empty());
     EXPECT_NE(errors.front().find("nest"), std::string::npos) << errors.front();
 }
@@ -1341,7 +1412,7 @@ TEST_F(ResponsesFixture, ADataAssetThatArrivesLaterResolvesTheCommandNamingIt)
     store.Revalidate(WorldState);
     const CompiledVerbSequence* before = store.Resolve(key, WorldState, nullptr, &cache);
     ASSERT_NE(before, nullptr);
-    EXPECT_FALSE(before->Commands.front().Resolved) << "a command compiled against an asset that was not resident";
+    EXPECT_EQ(before->Table.Steps.front().Body, nullptr) << "a command compiled against an asset that was not resident";
     const std::uint64_t compiles = store.CompileCount();
     (void)store.Resolve(key, WorldState, nullptr, &cache);
     EXPECT_EQ(store.CompileCount(), compiles) << "nothing moved, and the sequence compiled again";
@@ -1351,7 +1422,7 @@ TEST_F(ResponsesFixture, ADataAssetThatArrivesLaterResolvesTheCommandNamingIt)
     ASSERT_TRUE(thing.IsValid());
     const CompiledVerbSequence* after = store.Resolve(key, WorldState, nullptr, &cache);
     ASSERT_NE(after, nullptr);
-    EXPECT_TRUE(after->Commands.front().Resolved) << "the asset arrived and the sequence did not compile again";
+    EXPECT_NE(after->Table.Steps.front().Body, nullptr) << "the asset arrived and the sequence did not compile again";
 }
 
 TEST_F(ResponsesFixture, AValueMayBeAQuerysAnswerOrOneMemberOfIt)
@@ -1427,11 +1498,42 @@ TEST_F(ResponsesFixture, AMistypedCommandFailsInItsTurnAndStopsUnlessItSaysToCon
     };
     EXPECT_FALSE(ran(R"({"verb": "test.refuse", "arguments": {"target": {"port": "self"}}, "on_failure": "stpo"})"));
     EXPECT_FALSE(ran(R"({"verb": "test.refuse", "arguments": {"target": {"port": "self"}}, "on_fail": "stop"})"));
+    EXPECT_FALSE(ran(R"({"verb": "test.refuse", "argumnets": {}, "on_failure": "continue"})"));
     EXPECT_FALSE(ran(R"({"arguments": {}, "on_failure": "stop"})"));
     EXPECT_FALSE(ran("7"));
     EXPECT_TRUE(ran(R"({"arguments": {}, "on_failure": "continue"})"));
     EXPECT_TRUE(ran(R"({"verb": "test.record", "arguments": {"target": {"prt": "self"}}})"))
         << "it reads as one that continues";
+}
+
+TEST_F(ResponsesFixture, AResponsePastALimitSaysSoAndRunsNothing)
+{
+    const auto listed = [](std::string_view each, std::size_t count) {
+        std::string list(each);
+        for (std::size_t i = 1; i < count; ++i)
+            list.append(", ").append(each);
+        return list;
+    };
+    const auto problemsOf = [&](std::size_t conditions, std::size_t commands) {
+        Calls.clear();
+        const EntityId volume = PlaceSensor(
+            kAuthoredEventName<SensorEntered>,
+            R"({"conditions": [)" + listed(R"({"entity": "activator"})", conditions) + R"(], "commands": [)"
+                + listed(R"({"verb": "test.record", "arguments": {"target": {"port": "activator"}}})", commands) + "]}");
+        Step({ { volume, WorldState.CreateEntity() } });
+        const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
+        const std::span<const std::string> problems =
+            definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(volume).Set).front().Sequence);
+        return problems.empty() ? std::string() : problems.front();
+    };
+    EXPECT_EQ(problemsOf(kMostLogicConditions, 1), "");
+    EXPECT_EQ(Calls.size(), 1u);
+    EXPECT_NE(problemsOf(kMostLogicConditions + 1, 1).find("8193 conditions, all told; at most 8192"), std::string::npos);
+    EXPECT_TRUE(Calls.empty());
+    EXPECT_EQ(problemsOf(1, kMostTableSteps), "");
+    EXPECT_EQ(Calls.size(), kMostTableSteps);
+    EXPECT_NE(problemsOf(1, kMostTableSteps + 1).find("4097 steps, all told; at most 4096"), std::string::npos);
+    EXPECT_TRUE(Calls.empty());
 }
 
 TEST_F(ResponsesFixture, QueriesNestToTheLimitAndNoFurther)
@@ -2549,7 +2651,7 @@ TEST_F(ResponsesResultFixture, AResultIsRefusedWhenItCannotBeRead)
                                    [&](const std::string& line) { return line.find(text) != std::string::npos; });
     };
     EXPECT_TRUE(says(undeclared, "declares no result")) << DiagnosticsOf(undeclared).size();
-    EXPECT_TRUE(says(unknown, "no earlier command names a result 'taken'"));
+    EXPECT_TRUE(says(unknown, "no earlier step names a result 'taken'"));
     EXPECT_TRUE(says(mismatched, "result 'taken' is a different kind"));
     EXPECT_TRUE(says(twice, "result 'taken' is already named"));
 }

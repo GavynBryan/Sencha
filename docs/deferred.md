@@ -832,7 +832,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   and an entity named by identity; both run and are tested. The inspector
   offers constants, ports, results and an entity picked by name from every
   loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view.
+  entity cannot be picked by clicking it in a view. A command that is an `if`, a
+  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
+  not show; choosing a verb for such a row spoils it, and one with `on_refused`
+  keeps the reasons of the verb it had.
 - **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
   sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
   for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
@@ -1887,19 +1890,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   one not yet visited.
 - **Where:** `engine/src/zone/ZoneStateStore.cpp`, `engine/src/save/SavedGame.cpp`.
 - **Trigger:** a shipped game that renames levels between releases.
-
-## A sequence branching on a command's refusal reason
-
-- **What:** a sequence command's `on_failure` distinguishes only accepted from
-  not accepted. The grammar kept for it is `"on_refused": { "container_full":
-  [commands], "*": [commands] }` beside `on_failure`, compiled to reason codes
-  against the verb's declared `Refusals`.
-- **Where:** `engine/src/logic/VerbSequence.cpp` (`ReadCommand`),
-  `VerbSequenceCompiler.cpp` and `VerbSequenceRunner.cpp`, which already carries
-  the failed command's detail in `SequenceOutcome`.
-- **Trigger:** the first authored response that must react differently to two
-  reasons, such as a pickup that posts "inventory full" from authored data, or
-  the first HUD message that would otherwise need a C++ special case.
 
 ## A verb op's result kept in an ability local
 
@@ -3193,8 +3183,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** an agent whose up is not the World's is refused every order (`NavAgentFailure::NotAlongWorldUp`), since
   a route lies on the World's floors.
-- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`,
-  `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
+- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`
+  and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
 - **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity.
   A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.

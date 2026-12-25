@@ -5,10 +5,13 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/decision/DecisionAgent.h>
 #include <logic/decision/DecisionVocabulary.h>
+#include <math/Angle.h>
 #include <math/Quat.h>
 #include <perception/ObservationMemory.h>
 #include <perception/PerceptionFrame.h>
 #include <perception/PerceptionVocabulary.h>
+#include <physics/PhysicsWorld.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
@@ -22,6 +25,7 @@ namespace
             Entities.RegisterComponent<DecisionAgent>();
             Entities.RegisterComponent<ObservationMemory>();
             Entities.RegisterComponent<WorldTransform>();
+            Entities.RegisterComponent<GravityFrame>();
             Senses = EnsurePerceptionSenses(Entities);
             Entities.AddResource<PerceptionFrame>();
             Agent = Entities.CreateEntity();
@@ -154,6 +158,24 @@ TEST(DecisionQueries, WhereALostTargetWasIsAnsweredFromItsLastContact)
     EXPECT_FLOAT_EQ(world.Queries.ContactAhead(world.Agent, 0.5)->Position.X, 11.5f) << "followed for no longer than asked";
     EXPECT_FLOAT_EQ(world.Queries.ContactAhead(world.Agent, 2.0)->Forward.X, 1.0f);
     EXPECT_FLOAT_EQ(world.Queries.PredictedPosition(world.Agent, 2.0)->X, 16.0f);
+}
+
+TEST(DecisionQueries, ATargetOnAWallIsPredictedAlongThatWall)
+{
+    AgentWorld world;
+    PhysicsWorld physics;
+    BodyDesc wall;
+    wall.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 20.0f, 20.0f));
+    wall.Position = Vec3d(-1.5f, 0.0f, 0.0f);
+    wall.Motion = BodyMotion::Static;
+    wall.Layer = CollisionLayer::Static;
+    (void)physics.AddBody(wall);
+    world.Queries.PredictThrough(physics);
+    world.Entities.AddComponent(world.Target,
+                                GravityFrame{ .Rotation = Quatf::FromAxisAngle(Vec3d(0.0f, 0.0f, 1.0f), ToRadians(-90.0f)) });
+    world.Decision().Engaged = true;
+    world.Decision().ContactVelocity = Vec3d(0.0f, 3.0f, 0.0f);
+    EXPECT_NEAR(world.Queries.PredictedPosition(world.Agent, 2.0)->Y, 6.0f, 1.0e-3f);
 }
 
 TEST(DecisionQueries, TheTargetPointIsTheTargetItselfOnlyWhileItIsSeen)

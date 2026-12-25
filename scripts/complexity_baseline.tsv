@@ -259,7 +259,6 @@
 21	engine/src/abilities/AbilityCommit.cpp	AbilityPass::CheckResources
 19	engine/src/abilities/AbilityCommit.cpp	AbilityPass::Commit
 28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
-22	engine/src/abilities/AbilityDefinitionData.cpp	Checker::Graph
 16	engine/src/abilities/AbilityDefinitionData.cpp	Checker::Phases
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
@@ -508,7 +507,7 @@
 90	engine/src/zone/WorldPartitionManifest.cpp	ReadWorldPartitionManifest
 25	engine/src/zone/WorldPartitionManifest.cpp	WriteWorldPartitionManifest
 81	engine/src/zone/WorldPartitionRuntime.cpp	WorldPartitionRuntime::Update
-106	engine/src/zone/WorldPartitionValidation.cpp	ValidateWorldPartitionManifest
+85	engine/src/zone/WorldPartitionValidation.cpp	ValidateWorldPartitionManifest
 21	engine/src/zone/ZoneDemand.cpp	AccumulateSourceDemand
 33	engine/src/zone/ZoneDemand.cpp	ComputeZoneDemand
 19	engine/src/zone/ZoneDemand.cpp	ComputeZoneHopRanks

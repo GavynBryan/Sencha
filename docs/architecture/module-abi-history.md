@@ -4461,6 +4461,31 @@ and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and
 
 ## v253
 
+**Every authored list of steps has one form.** A response's commands are `LogicStepDesc` and compile into a
+`CompiledLogicSteps` table, in place of `SequenceCommandDesc` and `CompiledSequenceCommand`. Each kind of step is one
+`LogicStepKind`, listed by `LogicStepKinds()`. `SequenceValueDesc`, `SequenceConditionDesc` and what goes with them are
+`AuthoredValueDesc`, `AuthoredConditionDesc` and `AuthoredArgumentDesc` in `authored/`, compiled by `AuthoredValueCompiler`.
+`VerbSequenceEnvironment` holds a `LogicStepEnvironment`, and `SequenceOutcome` a `LogicFlowOutcome` in place of its counts.
+
+**The `logic.graph` asset** is read, checked and compiled (`LogicGraphDesc`, `MeasureLogicGraph`, `CompileLogicGraph`);
+nothing runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an event authored data names, and
+`logic.signalled` is the one a `signal` step announces. A command may branch on why it was refused, with `on_refused`;
+responses written before mean what they did, and one holds at most 4,096 commands (`kMostTableSteps`). A graph's slot names
+a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
+format changes.
+
+## v254
+
+**Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
+far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
+(`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
+its own decision system before `TargetAimSystem`.
+
+New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
+and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.
+
+## v255
+
 **Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
 name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
 start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.

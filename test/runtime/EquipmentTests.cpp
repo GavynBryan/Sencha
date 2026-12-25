@@ -9,12 +9,14 @@
 #include <abilities/AbilitySystem.h>
 #include <ecs/WorldComponentSchema.h>
 #include <effects/ActiveEffect.h>
+#include <effects/EffectLifetimeSystem.h>
 #include <effects/EffectRegistry.h>
 #include <effects/EffectSystem.h>
 #include <equipment/Equipment.h>
 #include <equipment/EquipmentSystem.h>
 #include <equipment/WornGrantEntries.h>
 #include <equipment/EquipmentVocabulary.h>
+#include <app/EngineSchedule.h>
 #include <app/EngineVocabulary.h>
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -1024,9 +1026,7 @@ namespace
                 errors.push_back("not JSON");
             else if (ReadVerbSequence(*json, desc, dependencies, errors))
                 CompileVerbSequence(desc,
-                                    VerbSequenceEnvironment{ .Bindings = MakeVerbBindingEnvironment(Entities()),
-                                                             .Queries = FindAuthoredQueryRegistry(Entities()),
-                                                             .Components = &Entities(),
+                                    VerbSequenceEnvironment{ .Steps = LogicStepEnvironmentOf(Entities(), nullptr, nullptr),
                                                              .Ports = kSequencePorts },
                                     compiled, errors);
             return compiled;
@@ -1123,8 +1123,8 @@ TEST_F(EquipmentVocabularyTest, ATakenItemIsWornByTheEntryTheTakeAnswered)
     const EntityId pickup = Entities().CreateEntity();
     Entities().AddComponent<ItemPickup>(pickup, ItemPickup{ .Definition = RingItem, .Count = 1 });
     const SequenceOutcome outcome = RunSequence(compiled, pickup, Hero);
-    EXPECT_EQ(outcome.Invoked, 2u);
-    EXPECT_EQ(outcome.Failed, 0u);
+    EXPECT_EQ(outcome.Commands.Done, 2u);
+    EXPECT_EQ(outcome.Commands.Failed, 0u);
     ASSERT_EQ(Records().size(), 1u);
     const std::vector<EntityId> held = HeldEntries(Entities(), Hero);
     ASSERT_EQ(held.size(), 1u);
@@ -1145,7 +1145,7 @@ TEST_F(EquipmentVocabularyTest, ASecondRingGivenIsTheOneTheSequenceWearsAndARefu
     ASSERT_TRUE(errors.empty()) << errors.front();
 
     SequenceOutcome outcome = RunSequence(compiled, Hero, Hero);
-    EXPECT_EQ(outcome.Failed, 0u);
+    EXPECT_EQ(outcome.Commands.Failed, 0u);
     const std::vector<EntityId> held = HeldEntries(Entities(), Hero);
     ASSERT_EQ(held.size(), 2u);
     const EntityId second = held[0] == first ? held[1] : held[0];
@@ -1154,9 +1154,9 @@ TEST_F(EquipmentVocabularyTest, ASecondRingGivenIsTheOneTheSequenceWearsAndARefu
 
     Entities().TryGet<ItemContainer>(Hero)->Accepts = Weapon;
     outcome = RunSequence(compiled, Hero, Hero);
-    EXPECT_EQ(outcome.FirstFailure, VerbAdmission::Refused);
-    EXPECT_EQ(outcome.FirstFailedCommand, 0u);
-    EXPECT_EQ(outcome.Failed, 2u) << "the refused give named no entry, so the equip reading it failed";
+    EXPECT_EQ(outcome.Commands.FirstFailure.Status, VerbAdmission::Refused);
+    EXPECT_EQ(outcome.Commands.FirstFailedStep, 0u);
+    EXPECT_EQ(outcome.Commands.Failed, 2u) << "the refused give named no entry, so the equip reading it failed";
     EXPECT_EQ(Records().size(), 1u);
     EXPECT_EQ(HeldEntries(Entities(), Hero).size(), 2u);
 }
@@ -1174,9 +1174,9 @@ TEST_F(EquipmentVocabularyTest, AnEquipWearsTheEntryASearchFindsWhenItsCommandRu
                                                           errors);
     ASSERT_TRUE(errors.empty()) << errors.front();
 
-    EXPECT_EQ(RunSequence(compiled, Hero, Hero).Failed, 1u) << "no ring is held yet, so the search answers nothing";
+    EXPECT_EQ(RunSequence(compiled, Hero, Hero).Commands.Failed, 1u) << "no ring is held yet, so the search answers nothing";
     const EntityId ring = Give(RingItem);
-    EXPECT_EQ(RunSequence(compiled, Hero, Hero).Failed, 0u);
+    EXPECT_EQ(RunSequence(compiled, Hero, Hero).Commands.Failed, 0u);
     ASSERT_EQ(Records().size(), 1u);
     EXPECT_EQ(ResolvePersistableRef(Entities(), Records()[0].Source), ring);
 }
@@ -1345,6 +1345,37 @@ TEST_F(EquipmentGateTest, UnequippingMidAbilityIsLockedThenEndsItsActivation)
     const std::vector<AbilityTraceRecord> ended = Traced(AbilityTraceEvent::Ended);
     ASSERT_FALSE(ended.empty());
     EXPECT_EQ(ended.back().EndReason, AbilityEndReason::GrantRevoked);
+}
+
+// The record waits while what the ring supplied runs, but a ring that was taken away is gone by the end of
+// the tick, and what it did to its wearer with it.
+TEST_F(EquipmentGateTest, AnItemTakenAwayMidAbilityHoldsNothingIntoTheNextTick)
+{
+    const EntityId ring = Give(WardRing);
+    ASSERT_EQ(Gear().Equip(Hero, ring).Refusal, EquipmentRefusal::None);
+    Step();
+    Request(Ward);
+    Step();
+    ASSERT_NE(LiveGrantOf(Ward), nullptr);
+    Entities().TryGet<GameplayTagContainer>(Hero)->Erase(Attacking);
+    ASSERT_EQ(Inventory(Entities(), FixedSimTime{}).Remove(ring, 0).Refusal, InventoryRefusal::None);
+
+    Step();
+    TickEffects(Entities());
+    EXPECT_FALSE(Entities().IsAlive(ring));
+    EXPECT_EQ(EffectsOn(), 0u);
+    Step();
+    EXPECT_EQ(LiveGrantOf(Ward), nullptr);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).back().EndReason, AbilityEndReason::GrantRevoked);
+}
+
+TEST(EquipmentKit, ItemsLeaveBeforeTheTicksEffectsEnd)
+{
+    EngineSchedule schedule;
+    RegisterAbilityKitSystems(schedule);
+    RegisterEquipmentSystems(schedule);
+    schedule.After<InventorySystem, EffectLifetimeSystem>();
+    EXPECT_DEATH(schedule.Init(), "cycle") << "the order is declared, so its opposite cannot be";
 }
 
 TEST_F(EquipmentGateTest, TheLastBombFinishesItsThrowBeforeItsSlotHolds)

@@ -1,0 +1,65 @@
+#include "LogicStepKindList.h"
+
+#include <logic/steps/LogicStepCompiler.h>
+#include <logic/steps/LogicStepReader.h>
+#include <logic/steps/VerbCall.h>
+
+#include <array>
+
+namespace
+{
+struct HoldStepDesc
+{
+    VerbCallDesc Call;
+    // The step whose end lets go; empty holds until the state ends.
+    std::string Until;
+};
+
+struct CompiledHoldStep
+{
+    CompiledVerbCall Call;
+    std::uint16_t Until = kNoLogicStep;
+};
+
+bool ReadHoldStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
+{
+    HoldStepDesc hold;
+    if (authored.TextOr("until") == out.Key)
+        return reading.Refuse(where, "'until' names another step");
+    return ReadVerbCall(authored, "hold", where, hold.Call, reading)
+        && reading.OptionalName(authored, "until", "a step", where, hold.Until)
+        && reading.Exit("failed", authored.Find("failed"), where, out) && SetLogicBody(out, std::move(hold));
+}
+
+bool CompileHoldStep(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
+                     CompiledLogicStep& out)
+{
+    const HoldStepDesc& authored = LogicBodyOf<HoldStepDesc>(desc);
+    CompiledHoldStep compiled;
+    if (CompileVerbCall(authored.Call, VerbKind::Lease, where, compilation.Values, compiled.Call) == nullptr)
+        return false;
+    if (!authored.Until.empty())
+    {
+        const std::optional<std::uint16_t> until = compilation.StepNamed(authored.Until, where);
+        if (!until)
+            return false;
+        compiled.Until = *until;
+    }
+    return SetLogicBody(out, std::move(compiled));
+}
+
+constexpr std::array<std::string_view, 3> kMembers = { "arguments", "until", "failed" };
+} // namespace
+
+const LogicStepKind kHoldStep{
+    .Member = "hold",
+    .Label = "Hold",
+    .Summary = "Keeps something so until the state ends, or a step it names does.",
+    .Part = LogicStepPart::Hold,
+    .Members = kMembers,
+    .InCommands = false,
+    .Read = ReadHoldStep,
+    .Result = nullptr,
+    .Compile = CompileHoldStep,
+    .Run = nullptr,
+};

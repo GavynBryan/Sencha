@@ -1,0 +1,27 @@
+#include "StartHearing.h"
+
+#include <logic/steps/LogicStepCompiler.h>
+
+bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts,
+                   const AuthoredDescReading& reading)
+{
+    const std::string_view text =
+        authored.Find(kIfRunningMember) != nullptr ? authored.TextOr(kIfRunningMember) : "ignore";
+    restarts = text == "restart";
+    return restarts || text == "ignore" || reading.Refuse(where, "'if_running' is \"ignore\" or \"restart\"");
+}
+
+std::optional<DataFieldSchema> StartHearingResult(const LogicStepDesc& desc, const LogicStepEnvironment& environment)
+{
+    return HeardEventPayload(LogicBodyOf<StartHearingDesc>(desc).Event, environment.Events);
+}
+
+bool CompileStartHearing(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
+                         CompiledLogicStep& out)
+{
+    const StartHearingDesc& authored = LogicBodyOf<StartHearingDesc>(desc);
+    CompiledStartHearing compiled{ .Event = {}, .Restarts = authored.Restarts };
+    return CompileHeardEvent(authored.Event, where, out.Result, compilation.Values,
+                             compilation.Environment().Events, compiled.Event)
+        && SetLogicBody(out, std::move(compiled));
+}

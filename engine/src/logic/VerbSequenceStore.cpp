@@ -140,12 +140,7 @@ const CompiledVerbSequence* VerbSequenceStore::Resolve(VerbSequenceKey sequence,
 
     PortsFor(PortTable, world, entry.Event, entry.PortNames, entry.Ports);
     VerbSequenceEnvironment environment;
-    environment.Bindings.Verbs = FindVerbRegistry(world);
-    environment.Bindings.Tags = world.TryGetResource<GameplayTagRegistry>();
-    environment.Bindings.Assets = assets;
-    environment.Bindings.DataAssets = dataAssets;
-    environment.Queries = FindAuthoredQueryRegistry(world);
-    environment.Components = &world;
+    environment.Steps = LogicStepEnvironmentOf(world, assets, dataAssets);
     environment.Ports = entry.Ports;
 
     entry.Diagnostics = entry.ReadErrors;

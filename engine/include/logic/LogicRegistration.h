@@ -2,6 +2,7 @@
 
 #include <logic/Counter.h>
 #include <logic/decision/DecisionAgent.h>
+#include <logic/decision/TargetAim.h>
 #include <logic/EffectReactions.h>
 #include <logic/Responses.h>
 #include <logic/ResponsesSerializer.h>
@@ -13,7 +14,7 @@
 // Authored logic and the state it keeps: responses, which answer the
 // events they listen for, effect reactions, which answer the
 // effects applied to it, and counters, the named numbers level data sets and tests.
-using LogicComponents = ComponentSet<Responses, EffectReactions, DecisionAgent, Counter>;
+using LogicComponents = ComponentSet<Responses, EffectReactions, DecisionAgent, TargetAim, Counter>;
 
 inline void RegisterLogicComponents(ComponentRegistrar& registrar)
 {
