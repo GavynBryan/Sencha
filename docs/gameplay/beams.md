@@ -32,8 +32,12 @@ beam for one hold.
 `BeamState` is a World resource on every runtime World; beams are refused
 (`unavailable`) unless attachments are installed, which only a machine that
 presents does. Each beam is an empty attachment at its start, the mesh mounted
-on it with a `Span` (`docs/gameplay/spans.md`), and for an end effect an entity
-placed at the end. The beam owns them and ends them; the span never does.
+on it with a `Span` (`docs/gameplay/spans.md`), and for an end effect an empty
+attachment mounted on it too, placed each frame where the span is drawn to. All
+three are attachments of `from`, so they go where it goes: into another
+partition with it, and out with it. The beam owns them and ends them; the span
+never does. The end effect is held by the end itself, so one beam ending never
+ends another's effect, even for the same holder.
 `PlaceBeams` runs each frame after attachments are placed and before spans are,
 so all three are drawn where this frame draws them.
 
@@ -43,6 +47,6 @@ and with the attachments its holder held. At most `kMostBeams` (32) show at
 once on one machine; a new one past that is refused (`queue_full`) and counted
 in `Overflowed`.
 
-A beam is straight: one aimed through a world link is drawn to where its owner
-says it ends, not on through (`docs/deferred.md`, "A span through a world
-link").
+A beam is straight: one aimed through a world link is drawn to the aperture,
+not on through (`docs/deferred.md`, "A span through a world link"). A `from`
+that is gone, or names nothing, is refused before anything is made.

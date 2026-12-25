@@ -51,7 +51,7 @@ enum class BeamResult : std::uint8_t
 
 // A World resource, on a machine that presents: the beams it shows. Each owns
 // the entities it draws with and ends them; a beam whose holder or start is
-// gone ends with it.
+// gone ends with it, and its entities follow its start into another partition.
 class BeamState
 {
 public:
@@ -72,7 +72,9 @@ private:
         EntityId From{};
         EntityId Anchor{};
         EntityId Mesh{};
-        // Where its end effect is held; none without one.
+        // Where its end effect is held, mounted on the anchor so it goes where the
+        // beam's start goes; none without one. It is the effect's holder too, so
+        // ending one beam's effect never ends another's.
         EntityId End{};
         float Width = 0.0f;
         DataAssetHandle EndEffect{};
@@ -83,8 +85,10 @@ private:
     BeamResult Change(World& world, Shown& shown, const BeamSpec& spec);
     BeamResult Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const;
     void HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect) const;
+    [[nodiscard]] EntityId MountEnd(World& world, const Shown& shown) const;
     void End(World& world, const Shown& shown) const;
     bool Place(World& world, Shown& shown, const CameraEffectClock& now, double presentationAlpha) const;
+    static void PlaceEnd(World& world, const Shown& shown, double presentationAlpha);
 
     PresentationWriterId Writer;
     std::vector<Shown> Beams;

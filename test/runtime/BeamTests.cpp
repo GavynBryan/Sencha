@@ -3,10 +3,13 @@
 #include "AttachmentFixture.h"
 #include "GeneratedVerbCall.h"
 
+#include <attach/LeasedMesh.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
 #include <beam/BeamVerbs.h>
 #include <beam/Beams.h>
+#include <ecs/PartitionFollowers.h>
+#include <particles/ParticleRuntime.h>
 #include <span/Span.h>
 #include <time/SimClock.h>
 
@@ -39,10 +42,10 @@ struct Beams : ::testing::Test, AttachFixture
 
     // vfx.beam_hold from the body's hand, ending as `end` says.
     VerbAdmission Hold(LeaseStep step, std::string_view follows, const AuthoredValue& point = {},
-                       const AuthoredValue& target = {}, float range = 30.0f)
+                       const AuthoredValue& target = {}, float range = 30.0f, EntityId from = {})
     {
         AuthoredArguments arguments(13);
-        arguments.Set(0, AuthoredValue::Entity(Body));
+        arguments.Set(0, AuthoredValue::Entity(from.IsValid() ? from : Body));
         arguments.Set(1, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::Material, "asset://materials/prop.smat" }));
         arguments.Set(3, AuthoredValue::Enum(std::string(follows)));
@@ -60,10 +63,10 @@ struct Beams : ::testing::Test, AttachFixture
         return CallGeneratedVerb(*Operations, AuthoredApiDefinition<BeamOperations>::Name_Hold, call).Status;
     }
 
-    VerbAdmission Timed(const Vec3d& to, float seconds)
+    VerbAdmission Timed(const Vec3d& to, float seconds, EntityId from = {})
     {
         AuthoredArguments arguments(9);
-        arguments.Set(0, AuthoredValue::Entity(Body));
+        arguments.Set(0, AuthoredValue::Entity(from.IsValid() ? from : Body));
         arguments.Set(1, Point(to));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
         arguments.Set(3, AuthoredValue::Asset(AssetRef{ AssetType::Material, "asset://materials/prop.smat" }));
@@ -89,6 +92,33 @@ struct Beams : ::testing::Test, AttachFixture
             (void)Clock.BeginFixedTick();
             Clock.EndFixedTick();
         }
+    }
+
+    // A beam held by Holder from `from` to five metres in front, with an end effect, shown
+    // through the state: a verb finds its effect in data assets this World has none of.
+    BeamResult HoldWithEndEffect(EntityId from, const CameraEnvelope& envelope = {})
+    {
+        LeasedMesh drawn;
+        EXPECT_EQ(LeaseMesh(Entities, AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" },
+                            AssetRef{ AssetType::Material, "asset://materials/prop.smat" }, drawn),
+                  LeasedMeshResult::Leased);
+        const BeamSpec spec{ .From = from,
+                             .To = { .Anchor = SpanAnchor::Point, .Offset = Vec3d(0.0f, 0.0f, -5.0f) },
+                             .Mesh = drawn.MeshHandle(),
+                             .Materials = drawn.MaterialsHandle(),
+                             .EndEffect = DataAssetHandle{ .Index = 1, .Generation = 1 } };
+        return Entities.GetResource<BeamState>().Show(
+            Entities, spec, CameraEffectTiming::Held(envelope, Clock.GetTickIndex(), EntityId{}, Holder));
+    }
+
+    [[nodiscard]] std::size_t Attached(StoragePartitionId partition) const
+    {
+        std::size_t count = 0;
+        const World& reader = Entities;
+        reader.ForEachComponent<Attachment>([&](EntityId entity, const Attachment&) {
+            count += reader.GetEntityPartition(entity) == partition ? 1u : 0u;
+        });
+        return count;
     }
 
     [[nodiscard]] std::size_t Shown() const { return Entities.GetResource<BeamState>().Count(); }
@@ -163,6 +193,68 @@ TEST_F(Beams, ABeamGoesWhenLetGoWhenItsHolderGoesAndWhenItsTimeIsUp)
     Frame();
     Frame();
     EXPECT_EQ(Shown(), 0u) << "its holder, which it starts at, is gone";
+}
+
+TEST_F(Beams, ABeamFadingOutLeavesTheEndEffectOfTheOneThatTookItsPlace)
+{
+    const ParticleRuntime& particles = Entities.AddResource<ParticleRuntime>();
+    const CameraEnvelope fading{ .Release = 0.5f };
+    ASSERT_EQ(HoldWithEndEffect(Body, fading), BeamResult::Shown);
+    Frame();
+    // Let go, then held again by the same holder, as a phase that ends and one that begins.
+    Entities.GetResource<BeamState>().Release(Holder, Clock.GetTickIndex(), Clock.GetFixedDt());
+    ASSERT_EQ(HoldWithEndEffect(Body, fading), BeamResult::Shown);
+    EXPECT_EQ(Shown(), 2u) << "the first fades while the second shows";
+    EXPECT_EQ(particles.PendingRequests(), 2u);
+
+    Ticks(60);
+    Frame();
+    EXPECT_EQ(Shown(), 1u) << "the first has faded";
+    EXPECT_EQ(particles.PendingRequests(), 1u) << "ending the first ends its own end effect, not the second's";
+}
+
+TEST_F(Beams, ABeamsEntitiesGoWithItsStartIntoAnotherPartitionAndOutliveTheZoneItLeft)
+{
+    (void)Entities.AddResource<ParticleRuntime>();
+    ASSERT_EQ(HoldWithEndEffect(Body), BeamResult::Shown);
+    Frame();
+    EXPECT_EQ(Attached(kZone), 3u) << "its anchor, its mesh and its end";
+
+    ASSERT_TRUE(Entities.MoveEntityToPartition(Body, kElsewhere));
+    (void)DispatchPartitionMoves(Entities);
+    EXPECT_EQ(Attached(kElsewhere), 3u) << "all three follow the start";
+    (void)Entities.DestroyPartition(kZone);
+    Frame();
+    EXPECT_EQ(Shown(), 1u) << "the zone it left unloading takes nothing of it";
+}
+
+TEST_F(Beams, ABeamFromAStartThatIsGoneIsRefusedAndMakesNothing)
+{
+    const EntityId gone = MakeBody(kZone);
+    Entities.DestroyEntity(gone);
+    EXPECT_EQ(Timed(Vec3d(0.0f, 0.0f, -5.0f), 0.1f, gone), VerbAdmission::Refused);
+    EXPECT_EQ(Hold(LeaseStep::Acquire, "point", Point(Vec3d(0.0f, 0.0f, -5.0f)), {}, 30.0f, gone),
+              VerbAdmission::Refused);
+    EXPECT_EQ(Shown(), 0u);
+    EXPECT_EQ(Attached(kZone), 0u);
+}
+
+TEST_F(Beams, AHeldBeamMovedToAnotherStartLastsAsLongAsThatStart)
+{
+    Holder = { .Entity = Entities.CreateEntity(kZone), .Key = 9 };
+    const EntityId other = MakeBody(kZone);
+    ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(Vec3d(0.0f, 0.0f, -5.0f))), VerbAdmission::Accepted);
+    ASSERT_EQ(Hold(LeaseStep::Update, "point", Point(Vec3d(0.0f, 0.0f, -5.0f)), {}, 30.0f, other),
+              VerbAdmission::Accepted);
+    Frame();
+    Entities.DestroyEntity(Body);
+    Frame();
+    Frame();
+    EXPECT_EQ(Shown(), 1u) << "the start it left is gone, not the one it has";
+    Entities.DestroyEntity(other);
+    Frame();
+    Frame();
+    EXPECT_EQ(Shown(), 0u);
 }
 
 TEST_F(Beams, PastTheMostBeamsANewOneIsRefusedAndCounted)

@@ -5,9 +5,19 @@
 #include <particles/ParticleRuntime.h>
 #include <presentation/HeldEffects.h>
 #include <render/StaticMeshComponent.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+
+namespace
+{
+// Who holds a beam's end effect: its end, which no other beam shares.
+LeaseOwner EndEffectHolder(EntityId end)
+{
+    return LeaseOwner{ .Entity = end };
+}
+} // namespace
 
 BeamState::BeamState(World& world)
     : Writer(RegisterPresentationWriter(world, "beams"))
@@ -18,6 +28,8 @@ BeamResult BeamState::Show(World& world, const BeamSpec& spec, const CameraEffec
 {
     if (!AttachmentsInstalled(world))
         return BeamResult::NotPresenting;
+    if (!spec.From.IsValid() || !world.IsAlive(spec.From))
+        return BeamResult::NoStart;
     const auto held = std::ranges::find_if(Beams, [&](const Shown& shown) {
         return timing.Holder.IsSet() && shown.Timing.Holder == timing.Holder
             && shown.Timing.ReleaseAt == CameraEffectTiming::kHeld;
@@ -75,6 +87,7 @@ BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
     if (const BeamResult anchored = Anchor(world, shown.Anchor, spec, shown.Timing.Holder);
         anchored != BeamResult::Shown)
         return anchored;
+    shown.From = spec.From;
     if (StaticMeshComponent* mesh = world.TryGet<StaticMeshComponent>(shown.Mesh);
         mesh != nullptr && (mesh->Mesh != spec.Mesh || mesh->Materials != spec.Materials))
     {
@@ -104,21 +117,29 @@ BeamResult BeamState::Anchor(World& world, EntityId anchor, const BeamSpec& spec
 void BeamState::HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect) const
 {
     ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>();
-    if (particles != nullptr && shown.EndEffect.IsValid())
-        (void)particles->Release(shown.Timing.Holder);
+    if (particles != nullptr && shown.End.IsValid())
+        (void)particles->Release(EndEffectHolder(shown.End));
     shown.EndEffect = effect;
-    if (particles == nullptr || !effect.IsValid() || !shown.Timing.Holder.IsSet())
+    if (particles == nullptr || !effect.IsValid())
         return;
     if (!shown.End.IsValid())
-    {
-        shown.End = world.CreateEntity(world.GetEntityPartition(shown.Anchor));
-        world.AddComponent<LocalTransform>(shown.End, LocalTransform{});
-        world.AddComponent<WorldTransform>(shown.End, WorldTransform{});
-    }
-    (void)particles->Enqueue(ParticleSpawnRequest{ .Effect = effect,
-                                                   .Kind = ParticleInstanceKind::Held,
-                                                   .Holder = shown.Timing.Holder,
-                                                   .Anchor = { .Entity = shown.End } });
+        shown.End = MountEnd(world, shown);
+    if (shown.End.IsValid())
+        (void)particles->Enqueue(ParticleSpawnRequest{ .Effect = effect,
+                                                       .Kind = ParticleInstanceKind::Held,
+                                                       .Holder = EndEffectHolder(shown.End),
+                                                       .Anchor = { .Entity = shown.End } });
+}
+
+// An empty attachment on the anchor, which a frame places at the beam's end.
+EntityId BeamState::MountEnd(World& world, const Shown& shown) const
+{
+    const EntityId end = world.CreateEntity(world.GetEntityPartition(shown.Anchor));
+    const AttachPlacement placement{ .Offset = Transform3f::Identity(), .Owner = { Writer, shown.Timing.Holder } };
+    if (AttachToOrigin(world, shown.Anchor, end, placement) == AttachResult::Attached)
+        return end;
+    world.DestroyEntity(end);
+    return {};
 }
 
 void BeamState::Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds)
@@ -129,12 +150,11 @@ void BeamState::Release(const LeaseOwner& holder, std::uint64_t tick, double tic
 void BeamState::End(World& world, const Shown& shown) const
 {
     ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>();
-    if (particles != nullptr && shown.EndEffect.IsValid())
-        (void)particles->Release(shown.Timing.Holder);
+    if (particles != nullptr && shown.End.IsValid())
+        (void)particles->Release(EndEffectHolder(shown.End));
+    // The mesh and the end are mounted on the anchor and go with it.
     if (world.IsAlive(shown.Anchor))
         DestroyAttachment(world, shown.Anchor);
-    if (shown.End.IsValid() && world.IsAlive(shown.End))
-        world.DestroyEntity(shown.End);
 }
 
 bool BeamState::Place(World& world, Shown& shown, const CameraEffectClock& now, double presentationAlpha) const
@@ -146,18 +166,27 @@ bool BeamState::Place(World& world, Shown& shown, const CameraEffectClock& now, 
     const float across = shown.Width * shown.Timing.Level(elapsed);
     local->Value.Scale.X = across;
     local->Value.Scale.Y = across;
-    const SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh);
-    if (shown.End.IsValid() && ends != nullptr)
-        if (const std::optional<Vec3d> end = DrawnSpanEnd(world, ends->To, presentationAlpha))
-            world.TryGet<LocalTransform>(shown.End)->Value.Position = *end;
+    PlaceEnd(world, shown, presentationAlpha);
     return true;
+}
+
+// The end effect where the span is drawn to, in the anchor's frame as this frame draws it.
+void BeamState::PlaceEnd(World& world, const Shown& shown, double presentationAlpha)
+{
+    LocalTransform* local = world.IsAlive(shown.End) ? world.TryGet<LocalTransform>(shown.End) : nullptr;
+    const SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh);
+    if (local == nullptr || ends == nullptr)
+        return;
+    const std::optional<Vec3d> from = DrawnSpanEnd(world, ends->From, presentationAlpha);
+    const std::optional<Vec3d> to = DrawnSpanEnd(world, ends->To, presentationAlpha);
+    if (from && to)
+        local->Value.Position = PresentationPoseOf(world, shown.Anchor, presentationAlpha)
+                                    .InverseTransformPoint(SpanReachBeforeLinks(world, *from, *to));
 }
 
 void BeamState::Update(World& world, const CameraEffectClock& now, double presentationAlpha)
 {
-    for (Shown& shown : Beams)
-        if (shown.Timing.Holder.IsSet() && !world.IsAlive(shown.Timing.Holder.Entity))
-            shown.Timing.ReleaseAfter(now.Tick == 0 ? 0 : now.Tick - 1, now.TickSeconds);
+    ReleaseEffectsOfDeadHolders(Beams, world, now);
     std::erase_if(Beams, [&](Shown& shown) {
         if (Place(world, shown, now, presentationAlpha))
             return false;
