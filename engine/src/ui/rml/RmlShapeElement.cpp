@@ -86,9 +86,9 @@ void RmlShapeElement::OnPropertyChange(const Rml::PropertyIdSet& changed)
 
 RmlShapePaint RmlShapeElement::PaintNow()
 {
-    const auto colour = [this](Rml::PropertyId id) {
-        const Rml::Property* property = GetProperty(id);
-        return property != nullptr ? property->Get<Rml::Colourb>() : Rml::Colourb(0, 0, 0, 0);
+    const auto colour = [this](Rml::PropertyId property) {
+        const Rml::Property* painted = GetProperty(property);
+        return painted != nullptr ? painted->Get<Rml::Colourb>() : Rml::Colourb(0, 0, 0, 0);
     };
     const Rml::Property* width = GetProperty(StrokeWidth);
     return { .Fill = colour(FillColor),

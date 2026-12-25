@@ -9,7 +9,8 @@ struct SENCHA_EVENT("link.crossed")
        SENCHA_LABEL("Crossed")
        SENCHA_PHRASE("{source} is passed through[ by {instigator}]")
        SENCHA_CATEGORY("Links")
-       SENCHA_DESCRIPTION("Someone passed through this link, delivered at both of its apertures.")
+       SENCHA_DESCRIPTION("Someone passed through this link. Heard at both of its apertures, and once by what listens "
+                          "anywhere.")
 LinkCrossed
 {
     SENCHA_FIELD("instigator")

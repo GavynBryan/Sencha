@@ -151,7 +151,7 @@ public:
             archive.End();
         }
         archive.End();
-        return archive.Ok() && Place(world, entity, { .List = EntitySlotStoreOf(world).Lists().Make(slots) });
+        return archive.Ok() && Place(world, entity, { .List = EntitySlotStoreOf(world).Lists().Make(slots) }, context);
     }
 };
 } // namespace
