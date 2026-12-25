@@ -850,7 +850,7 @@ hears it. Its receipt says whether anyone did:
 | Outcome | Means |
 |---|---|
 | `Unheard` | nobody listens for it here; nothing was encoded or queued |
-| `Heard` | a subscriber will hear it, or a receiver kept it; `Admitted` counts the authored answers that will run |
+| `Heard` | someone listens for it here. `Admitted` counts the authored answers that will run, which is none when each is cooling down or had no room |
 | `Refused` | the event is not declared, its payload is not what was declared (an unlisted enum choice, a non-finite number; one error per event), the queue is full, or the dispatcher is closing. Nobody heard it, so announcing it again is safe |
 
 One happening with an end at each of several entities, such as crossing a link,
@@ -866,8 +866,8 @@ There are two ways to listen from C++:
 - **Receive**, for a system that judges each announcement as it is made and
   keeps the ones it will act on (`ResponsesSystem`). `AuthoredAnnouncement::Hold`
   encodes it on the first call and shares that one occurrence with everyone who
-  keeps it, until the last lets go. A full queue refuses an announcement before
-  any receiver is offered it.
+  keeps it, until the last lets go. While it is offered something a receiver
+  announces nothing and adds or removes no receiver, which a debug build asserts.
 
 The engine drains the subscribers' queue once per fixed tick, right after fixed
 logic and before physics:
@@ -918,7 +918,12 @@ budget, for content that legitimately does that much in one burst.
 occurrence being delivered does not count against it, so a subscriber can
 always queue its reaction while one waiting place is free, even when the queue
 was full as the drain began. An announcement a full queue has no room for is
-refused and counted, never dropped silently.
+refused, counted and logged, never dropped silently, and refused for everyone:
+receivers are not offered it either. That is what makes announcing it again safe,
+as an attribute crossing is, since nobody hears it twice. The price is that a
+producer that does not try again loses it for its authored answers too, though it
+is the subscribers' queue that was full. Only an event with a subscriber can meet
+a full queue.
 
 ## Reading the generated code
 

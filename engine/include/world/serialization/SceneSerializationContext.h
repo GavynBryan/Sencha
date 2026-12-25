@@ -26,6 +26,15 @@ enum class SceneRecordPurpose : std::uint8_t
     Save,
 };
 
+// What a load finds in the row of a component the entity already has.
+enum class LoadedRow : std::uint8_t
+{
+    // A value, whose hooks give back what it held.
+    Live,
+    // No value yet: a batch importer made the entity at its final signature.
+    Unwritten,
+};
+
 // An entity field a read named by a persistent id that is not resident yet.
 struct UnresolvedEntityReference
 {
@@ -54,6 +63,7 @@ struct SceneSerializationContext
     std::span<const PackageMember> PackageMembers;
     // Set by the entity record writer for the components it writes.
     SceneRecordPurpose Purpose = SceneRecordPurpose::Authoring;
+    LoadedRow Rows = LoadedRow::Live;
     // Set by a serializer while it writes or reads a component of this World,
     // for the entity fields it names by persistent id.
     const World* Entities = nullptr;

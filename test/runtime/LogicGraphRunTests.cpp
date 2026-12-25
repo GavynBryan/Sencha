@@ -445,11 +445,11 @@ TEST(LogicGraphSystem, OneThatSleepsKeepsItsHoldsAndDoesNotRunItsWaitsDown)
         R"({"key": "first", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}, "next": "pause"},
            {"key": "pause", "wait": 0.3, "next": "then"}, )" + Open("then", 1)));
     world.Tick(2);
-    const StoragePartitionSet awake = std::exchange(world.Awake, {});
+    world.Sleep();
     world.Tick(20);
     EXPECT_EQ(world.Lamps.Held.size(), 1u);
     EXPECT_EQ(world.StateOf(gate), "only");
-    world.Awake = awake;
+    world.Wake();
     world.Tick();
     EXPECT_TRUE(world.Doors.Opened.empty());
     world.Tick();
@@ -542,6 +542,9 @@ TEST(LogicGraphSystem, SaysWhoWouldAnswerAnEventNow)
     world.Doors.Ready = false;
     EXPECT_EQ(answer(button), AuthoredEventReadiness::Blocked);
     world.Doors.Ready = true;
+    world.Sleep();
+    EXPECT_EQ(answer(button), AuthoredEventReadiness::Unanswered) << "its zone runs no logic";
+    world.Wake();
     EXPECT_EQ(world.Signal(button), 1u);
     world.Tick();
     ASSERT_EQ(world.StateOf(gate), "open");

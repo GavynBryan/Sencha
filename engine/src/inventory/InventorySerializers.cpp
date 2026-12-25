@@ -67,7 +67,7 @@ namespace
                     && entry.Definition.IsValid());
             ClampEntryCount(world, entity, entry, context);
             archive.End();
-            return named && archive.Ok() && Place(world, entity, entry);
+            return named && archive.Ok() && Place(world, entity, entry, context);
         }
     };
 }

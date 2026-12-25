@@ -126,7 +126,7 @@ public:
             }
         }
 
-        return Place(world, entity, tuning);
+        return Place(world, entity, tuning, context);
     }
 };
 } // namespace

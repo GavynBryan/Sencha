@@ -200,7 +200,7 @@ public:
         // What did not read is kept as authored and reported; the rest still loads.
         for (const std::string& error : definitions.Sets.Diagnostics(responses.Set))
             context.Logging->GetLogger<SceneSerializationContext>().Warn("Responses: {}", error);
-        return Place(world, entity, responses);
+        return Place(world, entity, responses, context);
     }
 };
 } // namespace

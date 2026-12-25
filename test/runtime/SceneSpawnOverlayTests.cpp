@@ -301,7 +301,7 @@ namespace
             }
             archive.End();
             archive.End();
-            return archive.Ok() && Place(world, entity, slots);
+            return archive.Ok() && Place(world, entity, slots, context);
         }
 
     private:
