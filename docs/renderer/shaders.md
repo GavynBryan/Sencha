@@ -21,6 +21,8 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `fluid_ripple_mask.vert.glsl`, `.frag.glsl` | vertex, fragment | `kFluidRippleMaskVertSpv`, `kFluidRippleMaskFragSpv`, where a `FluidRippleMap` has water |
 | `fluid_ripple_step.frag.glsl`, `fluid_ripple_dip.frag.glsl` | fragment | `kFluidRippleStepFragSpv`, `kFluidRippleDipFragSpv`, one step of the waves on fluids and one push on them |
 | `fluid_ripple_map.frag.glsl` | fragment | `kFluidRippleMapFragSpv`, how those waves lean and lift a surface |
+| `skin_pose.comp.glsl` | compute | `kSkinPoseCompSpv`, the posed vertices of one skinned mesh |
+| `reflection_blur.comp.glsl` | compute | `kReflectionBlurCompSpv`, one level of a room's picture ([reflections.md](reflections.md#the-blur)) |
 | `mesh_view.glsli` | include | frame UBO block and its structs |
 | `clip_depth.glsli` | include | the depth convention ([depth.md](depth.md)) |
 | `fullscreen_triangle.glsli` | include | one triangle over the target at the far plane, from no vertex buffer |
@@ -35,6 +37,7 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `fluid_surface.glsli`, `fluid_ripples.glsli` | include | what a fluid's surface reads of its material, and of the waves on it, in either stage |
 | `light_reach.glsli` | include | what of a light or light image reaches a point: the tests every light loop shares, falloff and cone |
 | `lighting.glsli` | include | direct-light terms and shadow visibility composition |
+| `specular_lobe.glsli` | include | how sharp a surface's highlight is for its roughness, for the lights and the reflections |
 | `scene_depth.glsli` | include | how far behind a blended fragment the opaque scene lies |
 | `scene_behind.glsli` | include | that along the eye's ray, and the scene's colour, for a material shader |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
@@ -76,6 +79,10 @@ graph TD
   pq --> frame
   pq --> reach[light_reach.glsli]
   light --> reach
+  light --> lobe[specular_lobe.glsli]
+  blur[reflection_blur.comp.glsl] --> lobe
+  dbg --> refl[reflection_sampling.glsli]
+  refl -.reads.-> frame
   pf[particle_billboard.frag.glsl] --> frame
   pf --> sd[scene_depth.glsli]
   sd --> depth
@@ -112,8 +119,8 @@ by `mesh_forward.frag.glsl`.
 
 `mesh_debug_view.frag.glsl` defines `SENCHA_DEBUG_VIEWS` before including
 `shadow_sampling.glsli`, which is what pulls in the raw (nearest,
-non-comparison) samplers at set 2 bindings 3 and 4. The production shader never
-sees those bindings, and shipping layouts stop at binding 2.
+non-comparison) samplers at set 2 bindings 4 and 5. The production shader never
+sees those bindings, and shipping layouts stop at binding 3.
 
 ## Projecting from the eye
 
