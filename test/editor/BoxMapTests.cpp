@@ -46,6 +46,20 @@ TEST(BoxMapLayout, ABoxIsAColumnAfterTheOneThatLeadsToItAndNoneLieOnEachOther)
             EXPECT_FALSE(laid.Boxes[i].Overlaps(laid.Boxes[other])) << i << " and " << other;
 }
 
+TEST(BoxMapLayout, AnArrowsLabelLiesClearOfTheBoxesItJoins)
+{
+    BoxMap map{ .Boxes = { { .Key = "a", .Title = "A" }, { .Key = "b", .Title = "B" } },
+                .Arrows = { { .Key = "there", .From = 0, .To = 1, .Label = std::string(60, 'w') },
+                            { .Key = "back", .From = 1, .To = 0, .Label = std::string(60, 'w') } } };
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    for (const Rect2d& label : laid.Labels)
+        for (const Rect2d& box : laid.Boxes)
+            EXPECT_FALSE(label.Overlaps(box));
+    const float labelled = laid.Boxes[1].Min().X;
+    map.Arrows.front().Label = map.Arrows.back().Label = {};
+    EXPECT_LT(LayOutBoxMap(map).Boxes[1].Min().X, labelled) << "with no labels they stand closer";
+}
+
 TEST(BoxMapLayout, PuttingOneBoxMovesNoOther)
 {
     const LaidOutBoxMap before = LayOutBoxMap(Branching());

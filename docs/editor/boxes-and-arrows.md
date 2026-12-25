@@ -34,7 +34,8 @@ later one no group has reached starts another below, so the owner's order says w
 read first.
 The columns are worked out as if no box had been put by hand, so putting one moves no
 other. Boxes are placed and moved in steps of 10 units, and a box drawn at a scale of
-one is 200 pixels wide with 11-pixel text.
+one is 200 pixels wide with 11-pixel text. Columns with a labelled arrow between them
+stand far enough apart for the label to lie clear of both.
 
 An arrow leaves from an **outlet**, a named place on a box's right side, and curves into
 the left of the other. One without an outlet runs straight from edge to edge, beside any
