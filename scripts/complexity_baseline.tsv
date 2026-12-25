@@ -329,7 +329,7 @@
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
-79	engine/src/app/Engine.cpp	Engine::Run
+78	engine/src/app/Engine.cpp	Engine::Run
 65	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
 41	engine/src/app/EngineFramePhases.cpp	Engine::RegisterPresentationFramePhases
 22	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
