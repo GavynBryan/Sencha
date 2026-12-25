@@ -15,6 +15,7 @@
 class AuthoredEventDispatcher;
 class EngineSchedule;
 class Logger;
+class SystemOrder;
 class VerbDispatcher;
 class World;
 struct FixedLogicContext;
@@ -103,6 +104,7 @@ public:
     ArenaScoreSystem(ArenaScoreOperation& operation, VerbDispatcher& dispatcher,
                      AuthoredEventDispatcher* events, Logger& log);
 
+    static void Order(SystemOrder& order);
     void FixedLogic(FixedLogicContext& ctx);
     void Shutdown();
 

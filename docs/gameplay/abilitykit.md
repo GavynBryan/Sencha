@@ -196,7 +196,7 @@ Cue, cue presentation
 
 ## Frame order
 
-All in fixed logic, ordered with `After<>`:
+All in fixed logic, after the responses of the tick, ordered with `After<>`:
 
 1. `ActorTimeSystem` -- each actor's clock from its time leases.
 2. `AbilitySystem` -- the pass ("Runtime"); on a client, its predicted pass.
