@@ -18,11 +18,13 @@
 #include <render/extract/ParticleExtraction.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/transform/TransformHistory.h>
 #include <zone/CrossingAdmission.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <span>
@@ -815,10 +817,17 @@ TEST(ParticleOwnGravity, AnyNumberOfWorkersMovesThemAlikeOnEveryGround)
 
 namespace
 {
+enum class HandPose : std::uint8_t
+{
+    FromTheBody,
+    // The hand has a WorldTransformHistory, which then decides what is drawn of it.
+    ItsOwn,
+};
+
 // A body in front of an opening, another hanging from it, and an effect on that one.
 struct HangingEmitter
 {
-    HangingEmitter(const Doorway& doorway, const GravityFrame& gravityFrame)
+    HangingEmitter(const Doorway& doorway, const GravityFrame& gravityFrame, HandPose handPose = HandPose::FromTheBody)
         : Opening(doorway)
         , Drops(Content.Add("asset://fx/drops.sdata", std::format(R"({{ "emitters": [ {} ] }})", kDrops)))
     {
@@ -827,6 +836,8 @@ struct HangingEmitter
         Hand = Spawn(partition, { Vec3d(0.0f, 0.0f, 0.1f), Quatf::Identity(), Vec3d::One() });
         Entities().AddComponent(Hand, Parent{ Body });
         Entities().AddComponent(Body, WorldTransformHistory{});
+        if (handPose == HandPose::ItsOwn)
+            Entities().AddComponent(Hand, WorldTransformHistory{});
         if (!FallsAsTheWorldDoes(gravityFrame))
             Entities().AddComponent<GravityFrame>(Body, gravityFrame);
         Partitions.Add(partition);
@@ -850,21 +861,38 @@ struct HangingEmitter
     // The tick in which the body goes through, half way along it.
     void Cross()
     {
-        Entities().TryGet<LocalTransform>(Body)->Value.Position = Opening.Along(DockSide::A, 0.0f);
-        Entities().TryGet<WorldTransform>(Body)->Value.Position = Opening.Along(DockSide::A, 0.0f);
-        RigidRelocation relocation = RelocationThrough(Entities(), Opening.Link, DockSide::A);
-        relocation.TickFraction = 0.5f;
-        ASSERT_EQ(RelocateEntity(Entities(), Body, relocation).Outcome, RelocationOutcome::Relocated);
-        const Vec3d on = Opening.Along(DockSide::B, -0.5f);
-        Entities().TryGet<LocalTransform>(Body)->Value.Position = on;
-        Entities().TryGet<WorldTransform>(Body)->Value.Position = on;
+        GoThrough(Opening, 0.5f);
         Capture();
+    }
+
+    void GoThrough(const Doorway& doorway, float tickFraction)
+    {
+        PutBodyAt(doorway.Along(DockSide::A, 0.0f));
+        RigidRelocation relocation = RelocationThrough(Entities(), doorway.Link, DockSide::A);
+        relocation.TickFraction = tickFraction;
+        ASSERT_EQ(RelocateEntity(Entities(), Body, relocation).Outcome, RelocationOutcome::Relocated);
+        PutBodyAt(doorway.Along(DockSide::B, -0.5f));
+    }
+
+    void PutBodyAt(const Vec3d& position)
+    {
+        Entities().TryGet<LocalTransform>(Body)->Value.Position = position;
+        Entities().TryGet<WorldTransform>(Body)->Value.Position = position;
     }
 
     void Hold(std::uint64_t key)
     {
         EXPECT_TRUE(Content.Runtime.Enqueue({ .Effect = Drops, .Seed = key, .Kind = ParticleInstanceKind::Held,
                                               .Holder = { .Entity = Body, .Key = key }, .Anchor = { .Entity = Hand } }));
+    }
+
+    // Every effect, however long it has been there.
+    void ExpectAllFallBy(const GravityFrame& gravityFrame, std::size_t effects)
+    {
+        const std::vector<GravityFrame> given = Given();
+        EXPECT_EQ(given.size(), effects);
+        for (const GravityFrame& each : given)
+            ExpectNear(UpOf(each), UpOf(gravityFrame));
     }
 
     void Draw(double alpha, double seconds = 1.0 / 60.0)
@@ -898,67 +926,132 @@ std::vector<TurnedUp> FloorWallAndSlope()
     return { { "on the floor", Quatf::Identity() }, TurnsOntoWallsAndCeiling()[2],
              { "on no axis at all", TurnedByDegrees(37.0f, 71.0f, -112.0f) } };
 }
+
+struct EntityCrossing
+{
+    std::string Name;
+    Quatf Room;
+    Quatf Hall;
+    LinkGravity Gravity;
+};
+
+std::vector<EntityCrossing> EveryEntityCrossing()
+{
+    const std::vector<TurnedUp> grounds = FloorWallAndSlope();
+    std::vector<EntityCrossing> crossings;
+    for (const LinkGravity gravity : { LinkGravity::Preserved, LinkGravity::Carried })
+        for (const TurnedUp& room : grounds)
+            for (const TurnedUp& hall : grounds)
+                crossings.push_back({ room.Name + ", " + hall.Name + (gravity == LinkGravity::Carried ? ", carried" : ", preserved"),
+                                      room.Rotation, hall.Rotation, gravity });
+    return crossings;
+}
 } // namespace
 
 // Only a root carries a gravity frame, and it is the far side's from the tick the root crosses in, though frames of
 // that tick are drawn from before the opening.
 TEST(ParticleOwnGravity, AnEffectOnAChildFallsAsItsRootDoesOnTheSideItIsDrawn)
 {
-    const std::vector<TurnedUp> grounds = FloorWallAndSlope();
-    for (const LinkGravity link : { LinkGravity::Preserved, LinkGravity::Carried })
-        for (const TurnedUp& room : grounds)
-            for (const TurnedUp& hall : grounds)
-            {
-                SCOPED_TRACE(room.Name + ", " + hall.Name + (link == LinkGravity::Carried ? ", carried" : ", preserved"));
-                const Doorway doorway(room.Rotation, hall.Rotation, link);
-                const GravityFrame before = On(room.Rotation);
-                HangingEmitter fixture(doorway, before);
-                const auto expectAll = [&](const GravityFrame& gravityFrame, std::size_t effects) {
-                    const std::vector<GravityFrame> given = fixture.Given();
-                    EXPECT_EQ(given.size(), effects);
-                    for (const GravityFrame& each : given)
-                        ExpectNear(UpOf(each), UpOf(gravityFrame));
-                };
-                fixture.Hold(1);
-                fixture.Draw(1.0);
-                expectAll(before, 1);
+    for (const EntityCrossing& crossing : EveryEntityCrossing())
+        for (const HandPose handPose : { HandPose::FromTheBody, HandPose::ItsOwn })
+        {
+            SCOPED_TRACE(crossing.Name + (handPose == HandPose::ItsOwn ? ", a hand with a history" : ""));
+            const Doorway doorway(crossing.Room, crossing.Hall, crossing.Gravity);
+            const GravityFrame before = On(crossing.Room);
+            HangingEmitter fixture(doorway, before, handPose);
+            fixture.Hold(1);
+            fixture.Draw(1.0);
+            fixture.ExpectAllFallBy(before, 1);
 
-                fixture.Cross();
-                fixture.Hold(2);
-                fixture.Draw(0.2);
-                expectAll(before, 2);
-                // The next frame runs no tick, so it has no relocation of its own to ask.
-                ClearFrameRelocations(fixture.Entities());
-                fixture.Draw(0.4);
-                expectAll(before, 2);
+            fixture.Cross();
+            fixture.Hold(2);
+            fixture.Draw(0.2);
+            fixture.ExpectAllFallBy(before, 2);
+            // The next frame runs no tick, so it has no relocation of its own to ask.
+            ClearFrameRelocations(fixture.Entities());
+            fixture.Draw(0.4);
+            fixture.ExpectAllFallBy(before, 2);
 
-                fixture.Draw(0.8);
-                expectAll(GravityFrameOf(fixture.Entities(), fixture.Body), 2);
-                expectAll(GravityFramePast(doorway.Link, DockSide::A, before), 2);
-            }
+            fixture.Draw(0.8);
+            fixture.ExpectAllFallBy(GravityFrameOf(fixture.Entities(), fixture.Body), 2);
+            fixture.ExpectAllFallBy(GravityFramePast(doorway.Link, DockSide::A, before), 2);
+        }
 }
 
 // Frames that run no tick still draw the body from before the opening, and the frame's record of its crossing is gone.
 TEST(ParticleOwnGravity, FirstPlacedInAFrameWithoutATickItFallsAsItsAnchorIsDrawnFalling)
 {
-    const std::vector<TurnedUp> grounds = FloorWallAndSlope();
-    for (const LinkGravity link : { LinkGravity::Preserved, LinkGravity::Carried })
-        for (const TurnedUp& room : grounds)
-            for (const TurnedUp& hall : grounds)
-            {
-                SCOPED_TRACE(room.Name + ", " + hall.Name + (link == LinkGravity::Carried ? ", carried" : ", preserved"));
-                const Doorway doorway(room.Rotation, hall.Rotation, link);
-                const GravityFrame before = On(room.Rotation);
-                HangingEmitter fixture(doorway, before);
-                fixture.Cross();
-                ClearFrameRelocations(fixture.Entities());
-                fixture.Hold(1);
-                fixture.Draw(0.4);
-                ASSERT_EQ(fixture.Given().size(), 1u);
-                ExpectNear(UpOf(fixture.Given().front()), UpOf(before));
-                fixture.Draw(0.8);
-                ExpectNear(UpOf(fixture.Given().front()), UpOf(GravityFramePast(doorway.Link, DockSide::A, before)));
-            }
+    for (const EntityCrossing& crossing : EveryEntityCrossing())
+        for (const HandPose handPose : { HandPose::FromTheBody, HandPose::ItsOwn })
+        {
+            SCOPED_TRACE(crossing.Name + (handPose == HandPose::ItsOwn ? ", a hand with a history" : ""));
+            const Doorway doorway(crossing.Room, crossing.Hall, crossing.Gravity);
+            const GravityFrame before = On(crossing.Room);
+            HangingEmitter fixture(doorway, before, handPose);
+            fixture.Cross();
+            ClearFrameRelocations(fixture.Entities());
+            fixture.Hold(1);
+            fixture.Draw(0.4);
+            fixture.ExpectAllFallBy(before, 1);
+            fixture.Draw(0.8);
+            fixture.ExpectAllFallBy(GravityFramePast(doorway.Link, DockSide::A, before), 1);
+        }
+}
+
+// Through a second doorway later in the same tick. It is drawn before the first until it is past both.
+TEST(ParticleOwnGravity, ThroughTwoOpeningsInOneTickItFallsAsBeforeTheFirstUntilItIsDrawnPastBoth)
+{
+    const Doorway second(TurnedByDegrees(0.0f, 0.0f, 90.0f), TurnedByDegrees(180.0f, 0.0f, 0.0f), LinkGravity::Carried);
+    for (const EntityCrossing& crossing : EveryEntityCrossing())
+    {
+        SCOPED_TRACE(crossing.Name);
+        const Doorway first(crossing.Room, crossing.Hall, crossing.Gravity);
+        const GravityFrame before = On(crossing.Room);
+        HangingEmitter fixture(first, before);
+        fixture.Hold(1);
+        fixture.Draw(1.0);
+
+        fixture.GoThrough(first, 0.25f);
+        fixture.GoThrough(second, 0.75f);
+        fixture.Capture();
+        fixture.Hold(2);
+        for (const double alpha : { 0.1, 0.5, 0.7 })
+        {
+            fixture.Draw(alpha);
+            fixture.ExpectAllFallBy(before, 2);
+        }
+        fixture.Draw(0.9);
+        const GravityFrame between = GravityFramePast(first.Link, DockSide::A, before);
+        fixture.ExpectAllFallBy(GravityFramePast(second.Link, DockSide::A, between), 2);
+    }
+}
+
+// As a machine that mirrors it moves it: at once and with no path. A snap keeps no up from before it, so an effect
+// first placed before the capture that closes it falls by the frame the body has by then.
+TEST(ParticleOwnGravity, AcrossAMirroredSnapOnlyWhatWasPlacedBeforeItStillFallsAsItDid)
+{
+    const GravityFrame wall = On(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const GravityFrame ceiling = On(TurnedByDegrees(180.0f, 0.0f, 0.0f));
+    const Doorway doorway(Quatf::Identity(), Quatf::Identity(), LinkGravity::Preserved);
+    HangingEmitter fixture(doorway, wall);
+    World& world = fixture.Entities();
+    fixture.Hold(1);
+    fixture.Draw(1.0);
+
+    fixture.PutBodyAt(doorway.Along(DockSide::B, -0.5f));
+    RequestTransformHistorySnapForSerial(world, fixture.Body);
+    ++world.TryGet<RelocationSerial>(fixture.Body)->Value;
+    ASSERT_TRUE(SetGravityFrame(world, fixture.Body, ceiling.Rotation, { "test" }));
+    fixture.Hold(2);
+    fixture.Draw(0.5);
+    const std::vector<GravityFrame> given = fixture.Given();
+    ASSERT_EQ(given.size(), 2u);
+    ExpectNear(UpOf(given[0]), UpOf(wall));
+    ExpectNear(UpOf(given[1]), UpOf(ceiling));
+
+    fixture.Capture();
+    fixture.Draw(0.5);
+    fixture.ExpectAllFallBy(ceiling, 2);
 }
 
 namespace
