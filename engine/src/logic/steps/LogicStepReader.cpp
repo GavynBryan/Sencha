@@ -44,7 +44,10 @@ bool ReadStep(const JsonValue& authored, std::span<const std::string_view> share
     out.About = AuthoredTextMember(authored, kind->Member);
     const std::string where = out.About.empty() ? place : std::format("{} '{}'", place, out.About);
     if (!OnlyKnownMembers(authored, *kind, shared, where, reading))
+    {
+        out.StopsOnFailure = true;
         return false;
+    }
     out.StopsOnFailure = false;
     if (!kind->Read(authored, where, out, reading))
         return false;

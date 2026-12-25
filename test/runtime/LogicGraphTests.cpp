@@ -180,12 +180,26 @@ TEST(LogicGraphReading, BranchesInsideBranchesAreEachLookedAtOnce)
     EXPECT_EQ(Problem(Steps(BranchesWithin(60))), "");
 }
 
+TEST(LogicGraphReading, SaysWhichAssetsItNeedsLoaded)
+{
+    LogicGraphWorld world;
+    const DataAssetCompileResult read = world.Types.Find(kLogicGraphType)->Compile(*JsonParse(Steps(
+        R"({"key": "first", "graph": {"data": "asset://graphs/inner.sdata"}, "next": "guard"},
+           {"key": "guard", "hold": "scene.spawn_hold",
+            "arguments": {"scene": {"asset": "asset://scenes/guard.sscene"}, "at": {"slot": "door"}}})")));
+    ASSERT_NE(read.Value, nullptr) << read.Error;
+    std::vector<std::string> needed;
+    for (const AssetRef& asset : read.Dependencies)
+        needed.push_back(asset.Path);
+    EXPECT_EQ(needed, (std::vector<std::string>{ "asset://graphs/inner.sdata", "asset://scenes/guard.sscene" }));
+}
+
 TEST(LogicGraphMeasuring, ListsInsideListsNeverCountRoundToAFew)
 {
     // Sixteen to the sixteenth is nothing at all in 64 bits.
     const std::string problem = Problem(Steps(ListsWithin(16)));
-    EXPECT_TRUE(Says(problem, "1048577 flows at once; a graph has at most 64")) << problem;
-    EXPECT_TRUE(Says(problem, "steps in one tick; a graph has at most 4096")) << problem;
+    EXPECT_TRUE(Says(problem, "1048577 flows at once; at most 64")) << problem;
+    EXPECT_TRUE(Says(problem, "steps in one tick; at most 4096")) << problem;
 }
 
 TEST(LogicGraphMeasuring, CountsStepsFlowsAndTheLongestRun)
@@ -215,6 +229,10 @@ TEST(LogicGraphMeasuring, CountsStepsFlowsAndTheLongestRun)
               "arguments": {"target": {"port": "self"}}}], "steps": [{"key": "begin", "on_enter": true},
               {"key": "other", "on_signal": "Test.Red"}]}]})",
           { 3, 2, 2, false } },
+        // Both starts lead to the one step, so it can run for each.
+        { R"({"states": [{"key": "only", "steps": [{"key": "begin", "on_enter": true, "next": "a"},
+              {"key": "other", "on_signal": "Test.Red", "next": "a"}, {"key": "a", "wait": 1}]}]})",
+          { 3, 2, 4, false } },
         // It goes to a state that ends at once.
         { States(R"({"key": "one", "steps": [{"key": "begin", "on_enter": true, "next": "go"}, {"key": "go", "go_to": "two"}]},
                     {"key": "two", "steps": [{"key": "begin", "on_enter": true, "next": "end"}, {"key": "end", "end": true}]})"),
@@ -276,6 +294,13 @@ TEST(LogicGraphMeasuring, TakesAGraphAtEachLimitAndRefusesOnePast)
                         {"key": "again", "for_each": "doors", "as": "two", "in_turn": true, "do": "in"}, )"
                      + Chain(inside, "in"));
     };
+    // Thirty-two flows down one chain of 127, and `alone` of one step.
+    const auto shared = [](std::size_t alone) {
+        std::string starts;
+        for (std::size_t i = 0; i < 32 + alone; ++i)
+            starts += std::format(R"({{"key": "b{}", "on_enter": true{}}}, )", i, i < 32 ? R"(, "next": "first")" : "");
+        return States(std::format(R"({{"key": "only", "steps": [{}{}]}})", starts, Chain(127)));
+    };
     struct Limit
     {
         std::string At;
@@ -283,13 +308,14 @@ TEST(LogicGraphMeasuring, TakesAGraphAtEachLimitAndRefusesOnePast)
         std::string_view Says;
     };
     const Limit limits[] = {
-        { states(kMostLogicStates), states(kMostLogicStates + 1), "33 states; a graph has at most 32" },
-        { slots(kMostLogicSlots), slots(kMostLogicSlots + 1), "17 slots; a graph has at most 16" },
-        { variables(kMostLogicVariables), variables(kMostLogicVariables + 1), "65 variables; a graph has at most 64" },
-        { exits(kMostLogicExits), exits(kMostLogicExits + 1), "257 exits; a graph has at most 256" },
-        { steps(kMostLogicSteps), steps(kMostLogicSteps + 1), "257 steps; a graph has at most 256" },
-        { flows(kMostLogicFlows), flows(kMostLogicFlows + 1), "65 flows at once; a graph has at most 64" },
-        { run(15), run(16), "4114 steps in one tick; a graph has at most 4096" },
+        { states(kMostLogicStates), states(kMostLogicStates + 1), "33 states; at most 32" },
+        { slots(kMostLogicSlots), slots(kMostLogicSlots + 1), "17 slots; at most 16" },
+        { variables(kMostLogicVariables), variables(kMostLogicVariables + 1), "65 variables; at most 64" },
+        { exits(kMostLogicExits), exits(kMostLogicExits + 1), "257 exits; at most 256" },
+        { steps(kMostLogicSteps), steps(kMostLogicSteps + 1), "257 steps; at most 256" },
+        { flows(kMostLogicFlows), flows(kMostLogicFlows + 1), "65 flows at once; at most 64" },
+        { run(15), run(16), "4114 steps in one tick; at most 4096" },
+        { shared(0), shared(1), "4097 steps in one tick; at most 4096" },
     };
     for (const Limit& limit : limits)
     {
@@ -326,7 +352,7 @@ TEST(LogicGraphCompiling, TakesAsManyStepsWithTheGraphsItRunsAsTheLimitAndNoMore
     EXPECT_EQ(world.Compile(kGraph).Measure.Steps, kMostLogicStepsUnfolded);
     ASSERT_EQ(world.Load(kInner, Plain(Chain(92))), "");
     (void)world.Compile(kGraph);
-    EXPECT_TRUE(world.Reported("1035 steps with those of the graphs it runs; a graph has at most 1024"));
+    EXPECT_TRUE(world.Reported("1035 steps with those of the graphs it runs; at most 1024"));
 
     // It stops short of unfolding the rest.
     ASSERT_EQ(world.Load(kInner, Plain(Chain(253))), "");
@@ -348,7 +374,7 @@ TEST(LogicGraphCompiling, CountsTheConditionsAndValuesOfEveryGraphItRuns)
     EXPECT_EQ(world.Compile(kGraph).Table.Conditions.size(), kMostLogicConditions);
     ASSERT_EQ(world.Load(kInner, asks(kMostLogicConditions / 2 + 1)), "");
     (void)world.Compile(kGraph);
-    EXPECT_TRUE(world.Reported("8194 conditions, all told; a graph has at most 8192"));
+    EXPECT_TRUE(world.Reported("8194 conditions, all told; at most 8192"));
 
     // Sixty-four variables in each of the graphs it runs, over "self" and the two slots.
     std::string variables;
@@ -359,7 +385,7 @@ TEST(LogicGraphCompiling, CountsTheConditionsAndValuesOfEveryGraphItRuns)
     EXPECT_EQ(world.Compile(kGraph).Table.Inputs, 3u + 63u * 64u);
     ASSERT_EQ(world.Load(kGraph, Runs(64)), "");
     (void)world.Compile(kGraph);
-    EXPECT_TRUE(world.Reported("4099 values, all told; a graph has at most 4096"));
+    EXPECT_TRUE(world.Reported("4099 values, all told; at most 4096"));
 }
 
 TEST(LogicGraphCompiling, CountsTheStepsOfEveryGraphItRuns)
@@ -372,7 +398,7 @@ TEST(LogicGraphCompiling, CountsTheStepsOfEveryGraphItRuns)
 
     ASSERT_EQ(world.Load("asset://graphs/five.sdata", Runs(5)), "");
     (void)world.Compile("asset://graphs/five.sdata");
-    EXPECT_TRUE(world.Reported("1276 steps with those of the graphs it runs; a graph has at most 1024"));
+    EXPECT_TRUE(world.Reported("1276 steps with those of the graphs it runs; at most 1024"));
 }
 
 TEST(LogicGraphCompiling, RefusesAGraphThatRunsItselfByWhateverWay)

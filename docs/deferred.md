@@ -834,7 +834,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   loaded zone (the entity-reference property), but no query source, and an
   entity cannot be picked by clicking it in a view. A command that is an `if`, a
   `signal` or an `announce` shows as a verb with no name, and `on_refused` does
-  not show; choosing a verb for such a row spoils it.
+  not show; choosing a verb for such a row spoils it, and one with `on_refused`
+  keeps the reasons of the verb it had.
 - **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
   sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
   for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`

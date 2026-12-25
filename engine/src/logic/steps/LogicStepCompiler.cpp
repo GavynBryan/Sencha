@@ -97,7 +97,8 @@ LogicStepCompiler::LogicStepCompiler(const LogicStepEnvironment& environment, st
 bool LogicStepCompiler::CheckRoom() const
 {
     return CheckLogicLimits(
-        std::array{ LogicLimit{ "values, all told", Table.Inputs, kMostLogicValues },
+        std::array{ LogicLimit{ "steps, all told", Table.Steps.size(), kNoLogicStep },
+                    LogicLimit{ "values, all told", Table.Inputs, kMostLogicValues },
                     LogicLimit{ "conditions, all told", Table.Conditions.size(),
                                 kMostLogicConditions } },
         Diagnostics);
