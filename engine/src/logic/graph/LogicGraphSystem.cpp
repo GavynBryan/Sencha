@@ -102,7 +102,7 @@ void LogicGraphSystem::Offer(Placed& placed, AuthoredAnnouncement& announcement,
     const LogicHeardEvent& heard = run.Inbox.emplace_back(LogicHeardEvent{
         .Occurrence = std::move(occurrence),
         .SourceIdentity = source,
-        .Tick = announcement.HappenedAt().value_or(now),
+        .Tick = static_cast<std::int64_t>(announcement.HappenedAt().value_or(now)),
         .Serial = ++run.NextSerial,
     });
     if (LogicGraphWouldAct(run, heard, HostAt(now, 0.0), Judging))
@@ -124,7 +124,7 @@ void LogicGraphSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAv
             return;
         const LogicHeardEvent asked{ .Occurrence = occurrence,
                                      .SourceIdentity = source,
-                                     .Tick = Host.Clock.GetTickIndex(),
+                                     .Tick = static_cast<std::int64_t>(Host.Clock.GetTickIndex()),
                                      .Serial = placed->Run.NextSerial + 1 };
         answer.Readiness = std::max(answer.Readiness, ReadinessOf(*placed, asked));
     }
