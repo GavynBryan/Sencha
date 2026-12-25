@@ -19,8 +19,8 @@ struct LogicMapSource
     // The graph's data, with all it inherits.
     const JsonValue& Data;
     const AuthoringNames& Names;
-    std::span<const LogicGraphProblem> Problems{};
-    std::span<const LogicGraphProblem> Advice{};
+    std::span<const DataValidationError> Problems{};
+    std::span<const DataValidationError> Advice{};
     // Keys of what is selected.
     std::span<const std::string> Selected{};
 };

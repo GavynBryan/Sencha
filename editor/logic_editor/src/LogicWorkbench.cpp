@@ -279,22 +279,18 @@ const LogicWorkbench::Shown& LogicWorkbench::Map()
     return MapShown;
 }
 
-std::vector<Problem> LogicWorkbench::Problems()
+std::vector<Problem> LogicWorkbench::Advice()
 {
     const Reading& read = Read();
-    std::vector<Problem> problems;
+    std::vector<Problem> advice;
     if (read.Outline == nullptr)
-        return problems;
+        return advice;
     const DocumentRef document = Documents.RefOf(*Graph());
     const std::string_view name = PathLeaf(read.From.Path);
-    const auto report = [&](const std::vector<LogicGraphProblem>& said, ProblemSeverity severity) {
-        for (const LogicGraphProblem& problem : said)
-            problems.push_back({ .Severity = severity, .Message = std::format("{}: {}", name, problem.Message),
-                                 .Location = problem.Path, .Document = document });
-    };
-    report(read.Problems, ProblemSeverity::Error);
-    report(read.Advice, ProblemSeverity::Info);
-    return problems;
+    for (const DataValidationError& said : read.Advice)
+        advice.push_back({ .Severity = ProblemSeverity::Info, .Message = std::format("{}: {}", name, said.Message),
+                           .Location = said.Path, .Document = document });
+    return advice;
 }
 
 bool LogicWorkbench::Edit(const std::function<bool(JsonValue& data)>& change)

@@ -384,7 +384,8 @@ each kind of step and each verb by name.
   problem in the list. The whole graph is checked, with the graphs it runs, as
   it is edited; it can be saved unfinished.
 - **A graph can inherit another** (`"extends"`). It then states only what it
-  changes, element by element by key.
+  changes, element by element by key, and each of those can be reverted. What it
+  inherits keeps its name.
 
 To place one, give an entity a **Logic Graph** and pick the asset. Its settings
 show below it, each at its default until it is set, and the entity gets **Entity

@@ -6,7 +6,9 @@
 #include <core/json/JsonValue.h>
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class DataDocument;
@@ -52,6 +54,8 @@ private:
     PropertyEditResult Replace(JsonValue whole, DataEdit edit);
 
     [[nodiscard]] IDataSubtypeAuthoring* AuthoringOf(const DataDocument& document) const;
+    // Nothing for a key the shown document's subtype leaves to its schema.
+    std::optional<PropertyEditResult> PreviewSubtypeEdit(std::string_view key, std::string_view value);
 
     DataDocumentSet& Documents;
     std::function<DataDocument*()> Shown;

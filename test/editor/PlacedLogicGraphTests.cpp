@@ -135,11 +135,14 @@ TEST_F(PlacedLogicGraphTest, ASlotForAComponentThatIsNotThereTakesNothing)
 
 TEST_F(PlacedLogicGraphTest, AListTakesAsManyAsItsGraphSaysInTheOrderPutThere)
 {
-    const std::string first = IdOf(Named("First"));
+    const EntityId one = Named("First");
+    const std::string first = IdOf(one);
     const std::string second = IdOf(Named("Second"));
     const std::string third = IdOf(Named("Third"));
     ASSERT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.0", first), PropertyEditResult::Applied);
     EXPECT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.1", first), PropertyEditResult::Refused) << "in it already";
+    EXPECT_FALSE(Offers("EntitySlots:slots.guards.1", one)) << "so it is not offered there";
+    EXPECT_TRUE(Offers("EntitySlots:slots.guards.0", one));
     ASSERT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.1", second), PropertyEditResult::Applied);
     EXPECT_FALSE(Row("EntitySlots:slots.guards.2").has_value()) << "it is full";
     EXPECT_EQ(Rows.CommitEdit("EntitySlots:slots.guards.2", third), PropertyEditResult::Refused);

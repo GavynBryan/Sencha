@@ -9,7 +9,6 @@
 #include "data/DataCreation.h"
 #include "data/DataDocument.h"
 #include "data/DataDocumentSheet.h"
-#include "data/DataPath.h"
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
 #include "input/SdlEventTranslation.h"
@@ -33,6 +32,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <utility>
 
 namespace
@@ -245,13 +245,8 @@ void KairoWorkspace::Tick(FrameUpdateContext&)
 
 void KairoWorkspace::PublishProblems()
 {
-    std::vector<Problem> problems = Workbench->Problems();
-    const std::optional<DocumentRef> graph = Sheet->ActiveRef();
-    const bool explained = std::ranges::find(problems, ProblemSeverity::Error, &Problem::Severity) != problems.end();
-    for (Problem& problem : Sheet->Problems())
-        // The document's own check says in one line what the graph's says step by step.
-        if (!explained || problem.Document != graph || problem.Location != kDataPathRoot)
-            problems.push_back(std::move(problem));
+    std::vector<Problem> problems = Sheet->Problems();
+    std::ranges::move(Workbench->Advice(), std::back_inserter(problems));
     Problems.Publish(kProblemSource, std::move(problems));
 }
 

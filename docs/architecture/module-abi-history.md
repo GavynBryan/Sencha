@@ -4559,3 +4559,16 @@ and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeRe
 (`OverLimit`) from what never travels, and an entity that is not here (`Absent`) from a tag this build lacks (`Unknown`). An ability's
 sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
 `kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
+
+## v260
+
+**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is and
+for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits. The reader
+and Kyusu read one declaration. `LogicStepResults` answers which earlier answers a step can read. `VerbSequenceNames` and
+`LogicGraphNames` list what each may read, and `CompileLogicGraph` takes a graph that is in no file yet.
+
+A `LogicGraph` brings `EntitySlots` with it, as a derived component.
+
+`PatchFrom` takes the patch it replaces and keeps what that states and the result still holds. A field that names an
+entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor. No save, wire or cooked
+format changes.

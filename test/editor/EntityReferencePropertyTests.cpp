@@ -434,6 +434,8 @@ TEST_F(EntityReferenceTest, AComponentsOwnFieldNamesAnyEntityInTheWorld)
 
     ASSERT_EQ(source.CommitEdit(key, lamp.Value), PropertyEditResult::Applied);
     EXPECT_EQ(targetOf(lever), lamp.Value);
+    EXPECT_FALSE(std::as_const(components).TryGet<ReferenceProbe>(lever.Entity)->Target.Entity.IsValid())
+        << "its handle in the attic is something else's in the cellar";
     EXPECT_EQ(row().Reading, "Lamp \xC2\xB7 Attic");
     EXPECT_EQ(source.CommitEdit(key, "0000000000005afe"), PropertyEditResult::Refused) << "no such entity";
     EXPECT_EQ(source.CommitEdit(key, "nowhere"), PropertyEditResult::Refused);
@@ -444,6 +446,7 @@ TEST_F(EntityReferenceTest, AComponentsOwnFieldNamesAnyEntityInTheWorld)
                              SelectableRef::EntitySelection(registry, chain.Entity) });
     EXPECT_TRUE(row().Mixed);
     ASSERT_EQ(source.CommitEdit(key, chain.Value), PropertyEditResult::Applied);
+    EXPECT_EQ(std::as_const(components).TryGet<ReferenceProbe>(lever.Entity)->Target.Entity, chain.Entity);
     EXPECT_EQ(targetOf(lever), chain.Value);
     EXPECT_EQ(targetOf(chain), chain.Value);
     commands.Undo();

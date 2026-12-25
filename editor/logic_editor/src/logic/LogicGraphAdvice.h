@@ -9,4 +9,4 @@
 
 // What a graph that runs may still get wrong: a flow that waits for something which can have happened already,
 // where a query would still answer for it (SENCHA_EVENT_ANSWERED_BY).
-[[nodiscard]] std::vector<LogicGraphProblem> AdviseOnLogicGraph(const JsonValue& data, const AuthoringNames& names);
+[[nodiscard]] std::vector<DataValidationError> AdviseOnLogicGraph(const JsonValue& data, const AuthoringNames& names);

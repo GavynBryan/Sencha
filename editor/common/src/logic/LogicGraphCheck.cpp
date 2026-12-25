@@ -62,7 +62,7 @@ bool IsAbout(std::string_view message, std::string_view said)
     return said.back() == '/' || said.back() == '\'' || (std::isalnum(static_cast<unsigned char>(next)) == 0 && next != '_');
 }
 
-LogicGraphProblem Placed(std::string message, std::span<const NamedPlace> places)
+DataValidationError Placed(std::string message, std::span<const NamedPlace> places)
 {
     for (const NamedPlace& place : places)
         if (IsAbout(message, place.Said))
@@ -101,8 +101,8 @@ void ReadDataNamed(const LogicGraphDesc& graph, const DataDocumentStore& documen
 }
 } // namespace
 
-std::vector<LogicGraphProblem> CheckLogicGraph(const JsonValue& data, std::string_view path, const World& names,
-                                               const AssetRegistry& assets, const DataDocumentStore& documents)
+std::vector<DataValidationError> CheckLogicGraph(const JsonValue& data, std::string_view path, const World& names,
+                                                 const AssetRegistry& assets, const DataDocumentStore& documents)
 {
     std::vector<std::string> messages;
     LogicGraphDesc graph;
@@ -114,7 +114,7 @@ std::vector<LogicGraphProblem> CheckLogicGraph(const JsonValue& data, std::strin
         (void)CompileLogicGraph(graph, path, LogicStepEnvironmentOf(names, &assets, &named), compiled, messages);
     }
     const std::vector<NamedPlace> places = PlacesIn(data);
-    std::vector<LogicGraphProblem> problems;
+    std::vector<DataValidationError> problems;
     for (std::string& message : messages)
         problems.push_back(Placed(std::move(message), places));
     return problems;

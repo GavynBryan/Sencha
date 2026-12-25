@@ -7,6 +7,7 @@
 #include "LogicWorkbench.h"
 #include "data/DataDocument.h"
 #include "logic/LogicGraphAdvice.h"
+#include "logic/LogicGraphCheck.h"
 #include "map/LogicMapKeys.h"
 
 #include <core/json/JsonStringify.h>
@@ -76,6 +77,12 @@ protected:
         return std::ranges::any_of(In(1, "steps"), [&](const JsonValue& step) {
             return step.Find("key")->AsString() == key;
         });
+    }
+
+    std::vector<DataValidationError> Wrong()
+    {
+        return CheckLogicGraph(*Bench->Data(), Bench->Graph()->VirtualPath(), Project.Vocabulary.Names().Names(),
+                               Project.Assets.Registry, Project.Store);
     }
 
     void Change(const std::function<void(JsonValue& data)>& change)
@@ -190,8 +197,7 @@ TEST_F(LogicWorkbenchTest, ABoxStaysWhereItIsPutAndThatIsOneStep)
     EXPECT_NE(Bench->Map().Revision, before);
     ASSERT_TRUE(BoxAt(kMoving)->At);
     EXPECT_FLOAT_EQ(BoxAt(kMoving)->At->X, 400.0f);
-    EXPECT_TRUE(Bench->Problems().empty() || Bench->Problems().front().Severity == ProblemSeverity::Info)
-        << "running reads nothing of it: " << Bench->Problems().front().Message;
+    EXPECT_TRUE(Wrong().empty()) << "running reads nothing of it: " << Wrong().front().Message;
     ASSERT_TRUE(Undo());
     EXPECT_FALSE(BoxAt(kResting)->At);
     EXPECT_FALSE(BoxAt(kMoving)->At);
@@ -405,7 +411,7 @@ TEST_F(LogicWorkbenchTest, WhatDidAForEachIsNoLongerNamedOnceItIsDeleted)
     Bench->Select({ StepBox("open") });
     Bench->DeleteSelected();
     EXPECT_EQ(Said("each", "do"), "");
-    EXPECT_FALSE(Bench->Problems().empty()) << "it says it has nothing to do";
+    EXPECT_FALSE(Wrong().empty()) << "it says it has nothing to do";
 }
 
 TEST_F(LogicWorkbenchTest, RevealingShowsTheRowAndMovesTheMapOnlyToAnotherState)
@@ -498,28 +504,28 @@ TEST_F(LogicWorkbenchTest, AProblemIsOnTheBoxItIsAboutAndShownFromTheList)
     const std::string added = Bench->Selected().front();
     ASSERT_NE(BoxAt(added), nullptr);
     EXPECT_EQ(BoxAt(added)->Tone, MapTone::Failed) << "nothing leads to it";
-    const std::vector<Problem> problems = Bench->Problems();
-    const auto wrong = std::ranges::find(problems, ProblemSeverity::Error, &Problem::Severity);
-    ASSERT_NE(wrong, problems.end());
+    const std::vector<DataValidationError> wrong = Wrong();
+    ASSERT_EQ(wrong.size(), 1u);
     const std::optional<LogicGraphElement> selected = Bench->SelectedElement();
     ASSERT_TRUE(selected);
-    EXPECT_EQ(wrong->Location, std::format("$.data.states[1].steps[{}]", selected->Index));
+    EXPECT_EQ(wrong.front().Path, std::format("$.data.states[1].steps[{}]", selected->Index));
     Bench->Leave();
     EXPECT_EQ(BoxAt(kMoving)->Tone, MapTone::Failed) << "and on the state it is in";
-    Bench->Reveal(wrong->Location);
+    Bench->Reveal(wrong.front().Path);
     EXPECT_EQ(Bench->Inside(), 1u);
     EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ added });
 }
 
 TEST_F(LogicWorkbenchTest, AWaitForWhatCanBeMissedIsAdvisedOnOnceItsQueryIsKnown)
 {
-    const std::vector<LogicGraphProblem> advice = AdviseOnLogicGraph(*Bench->Data(), Bench->Outline()->Names());
+    const std::vector<DataValidationError> advice = AdviseOnLogicGraph(*Bench->Data(), Bench->Outline()->Names());
     ASSERT_EQ(advice.size(), 1u) << "the one step that waits for an event";
     EXPECT_EQ(advice.front().Path, StepPath("listen"));
     Bench->Enter(1);
     EXPECT_EQ(BoxAt(StepBox("listen"))->Tone, MapTone::Warned);
-    for (const Problem& problem : Bench->Problems())
-        EXPECT_EQ(problem.Severity, ProblemSeverity::Info) << problem.Message;
+    ASSERT_EQ(Bench->Advice().size(), 1u);
+    EXPECT_EQ(Bench->Advice().front().Severity, ProblemSeverity::Info);
+    EXPECT_EQ(Bench->Advice().front().Location, StepPath("listen"));
 }
 
 TEST_F(LogicWorkbenchTest, TheExplorersListTheGraphAndEverythingAStateTakes)

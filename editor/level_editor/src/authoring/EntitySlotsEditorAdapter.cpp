@@ -83,6 +83,13 @@ const IComponentSerializer* SceneFormOf(std::string_view component)
     return EditorSceneSerializers().FindByType(MakeComponentTypeId(component));
 }
 
+// One entity stands in a slot once, so its other places are not offered it again.
+bool StandsElsewhere(const EntitySlot& slot, std::size_t place, PersistentEntityId entity)
+{
+    const auto at = std::ranges::find(slot.Entities, entity, &PersistableRef::Target);
+    return at != slot.Entities.end() && static_cast<std::size_t>(at - slot.Entities.begin()) != place;
+}
+
 EntityReferenceFilter Fitting(const SlotAsked& asked)
 {
     if (asked.Component.empty())
@@ -241,7 +248,18 @@ public:
     {
         const std::optional<SlotKeyParts> at = ParseSlotKey(key);
         const std::optional<SlotAsked> asked = at ? AskedFor(context, at->Slot) : std::nullopt;
-        return asked && PlaceIn(at->Part) ? std::optional(Fitting(*asked)) : std::nullopt;
+        const std::optional<std::size_t> place = at ? PlaceIn(at->Part) : std::nullopt;
+        if (!asked || !place)
+            return std::nullopt;
+        const Slots slots = SlotsOn(std::as_const(context.Scene).GetRegistry().Components, context.Entity);
+        const EntitySlot* slot = FindEntitySlot(slots, at->Slot);
+        const EntityReferenceFilter fitting = Fitting(*asked);
+        return EntityReferenceFilter{ .Admits = [fits = fitting.Admits, place = *place,
+                                                 held = slot != nullptr ? *slot : EntitySlot{}](
+                                                    const EntityReferenceSubject& subject) {
+            return (!fits || fits(subject))
+                && !StandsElsewhere(held, place, subject.Document.GetScene().PersistentIdOf(subject.Entity));
+        } };
     }
 
     PropertyEditResult SetInspectorValue(EditorComponentInspectorContext& context, std::string_view key,
@@ -295,11 +313,7 @@ private:
         const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
         const std::optional<EntityReferenceSubject> picked =
             target ? AdmittedEntityReference(context.World, Fitting(asked), *target) : std::nullopt;
-        if (!picked)
-            return std::nullopt;
-        // An entity is only named by its handle within its own document.
-        const bool here = &picked->Document == &context.Document;
-        return PersistableRef{ .Entity = here ? picked->Entity : EntityId{}, .Target = *target };
+        return picked ? std::optional(ReferenceKeptIn(context.Document, *picked, *target)) : std::nullopt;
     }
 
     template <typename Edit>

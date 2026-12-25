@@ -74,7 +74,8 @@ public:
         std::uint64_t Revision = 0;
     };
     [[nodiscard]] const Shown& Map();
-    [[nodiscard]] std::vector<Problem> Problems();
+    // What the graph could do better; what stops it is the sheet's to say.
+    [[nodiscard]] std::vector<Problem> Advice();
 
     // What a gesture on the map asks for. True when it still wants a step chosen, which AddStep then puts there.
     bool Take(const MapAsk& ask);
@@ -110,8 +111,8 @@ private:
         // As it was read, to follow what is looked at into what it becomes.
         JsonValue Data;
         std::unique_ptr<LogicGraphOutline> Outline;
-        std::vector<LogicGraphProblem> Problems;
-        std::vector<LogicGraphProblem> Advice;
+        std::vector<DataValidationError> Problems;
+        std::vector<DataValidationError> Advice;
     };
 
     [[nodiscard]] Source Now();

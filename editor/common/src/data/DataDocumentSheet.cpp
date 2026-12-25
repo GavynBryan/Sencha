@@ -1,11 +1,13 @@
 #include "data/DataDocumentSheet.h"
 
 #include "data/DataDocument.h"
+#include "data/DataPath.h"
 #include "project/ProjectFileSteps.h"
 #include "prompts/DocumentPrompts.h"
 #include "text/PathLeaf.h"
 
 #include <format>
+#include <iterator>
 #include <utility>
 
 DataDocumentSheet::DataDocumentSheet(DataDocumentSet& documents, PromptQueue& prompts,
@@ -149,11 +151,25 @@ void DataDocumentSheet::CloseActive(std::function<void(const std::string& path)>
                       });
 }
 
+std::vector<DataValidationError> DataDocumentSheet::ErrorsIn(const DataDocument& document) const
+{
+    std::vector<DataValidationError> errors = document.ValidationErrors();
+    const IDataSubtypeAuthoring* authoring = Authoring.Find(document.Subtype());
+    std::vector<DataValidationError> own;
+    if (authoring != nullptr)
+        own = authoring->Problems(document);
+    // Said once: what its subtype says of its parts takes the place of the one line about the whole.
+    if (!own.empty())
+        std::erase_if(errors, [](const DataValidationError& error) { return error.Path == kDataPathRoot; });
+    errors.insert(errors.end(), std::make_move_iterator(own.begin()), std::make_move_iterator(own.end()));
+    return errors;
+}
+
 std::vector<Problem> DataDocumentSheet::Problems() const
 {
     std::vector<Problem> problems;
     for (DataDocument* document : Set.Documents())
-        for (const DataValidationError& error : document->ValidationErrors())
+        for (const DataValidationError& error : ErrorsIn(*document))
             problems.push_back({ .Severity = ProblemSeverity::Error,
                                  .Message = std::format("{}: {}", PathLeaf(document->VirtualPath()), error.Message),
                                  .Location = error.Path,

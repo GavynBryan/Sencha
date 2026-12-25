@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,12 +37,11 @@ constexpr std::string_view kWholeProblem = "$.data!";
 struct ReadGraph
 {
     JsonValue Data;
-    std::string Path;
     std::uint64_t Names = 0;
     // The documents', since what the graphs it runs take shows here.
     std::uint64_t Documents = 0;
     std::unique_ptr<LogicGraphOutline> Outline;
-    std::vector<LogicGraphProblem> Problems;
+    std::vector<DataValidationError> Problems;
 };
 
 class LogicGraphAuthoring final : public IDataSubtypeAuthoring
@@ -68,6 +68,12 @@ public:
             std::erase_if(nodes, [](const PropertyNode& node) { return node.Key == kWholeProblem; });
         if (!nodes.empty() && nodes.front().Key == kDataPathRoot)
             AppendProblems(nodes.front().Children, 0, kDataPathRoot, graph);
+    }
+
+    [[nodiscard]] std::vector<DataValidationError> Problems(const DataDocument& document) const override
+    {
+        const JsonValue* data = document.WholeData();
+        return data != nullptr ? Reading(*data, document.VirtualPath()).Problems : std::vector<DataValidationError>{};
     }
 
     [[nodiscard]] DataSubtypeEdit Write(std::string_view key, std::string_view value, JsonValue& data,
@@ -129,13 +135,17 @@ private:
     const ReadGraph& Reading(const JsonValue& data, const std::string& path) const
     {
         const VocabularyCatalog& names = Vocabulary.Names();
-        if (Last.Outline != nullptr && Last.Path == path && Last.Names == Vocabulary.Revision()
-            && Last.Documents == Documents.Revision() && JsonEquals(Last.Data, data))
-            return Last;
-        Last = { .Data = data, .Path = path, .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
-                 .Outline = std::make_unique<LogicGraphOutline>(data, names, LogicGraphsIn(Documents)),
-                 .Problems = CheckLogicGraph(data, path, names.Names(), Assets.Registry, Documents) };
-        return Last;
+        const auto stands = [&](const ReadGraph& read) {
+            return read.Names == Vocabulary.Revision() && read.Documents == Documents.Revision();
+        };
+        if (const auto found = Read.find(path);
+            found != Read.end() && stands(found->second) && JsonEquals(found->second.Data, data))
+            return found->second;
+        std::erase_if(Read, [&](const auto& read) { return !stands(read.second); });
+        return Read.insert_or_assign(path, ReadGraph{
+            .Data = data, .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
+            .Outline = std::make_unique<LogicGraphOutline>(data, names, LogicGraphsIn(Documents)),
+            .Problems = CheckLogicGraph(data, path, names.Names(), Assets.Registry, Documents) }).first->second;
     }
 
     static DataSubtypeEdit PerformOnElement(JsonValue& data, const LogicGraphElement& element, std::string_view verb)
@@ -155,7 +165,7 @@ private:
             // Its own rows are added after, and are finished as they are.
             RefineAll(nodes[i].Children, graph);
             if (nodes[i].Key == kStart)
-                nodes[i].Descriptor = StartRow(graph).Descriptor;
+                OfferStates(nodes[i], graph);
             else if (const std::optional<LogicGraphListKey> list = ParseLogicGraphListKey(graph.Data, nodes[i].Key))
                 OfferSteps(nodes[i], *list, graph);
             else if (const std::optional<LogicGraphKey> at = ParseLogicGraphKey(graph.Data, nodes[i].Key);
@@ -167,11 +177,13 @@ private:
         }
     }
 
-    static PropertyNode StartRow(const ReadGraph& graph)
+    static void OfferStates(PropertyNode& start, const ReadGraph& graph)
     {
         const std::vector<std::string>& states = graph.Outline->States();
-        return OpenChoiceProperty(std::string(kStart), "Starts in", { states.begin(), states.end() },
-                                  ReadMemberString(graph.Data, "start"), "The state it starts in.");
+        PropertyNode choice = OpenChoiceProperty(std::string(kStart), "Starts in", { states.begin(), states.end() },
+                                                 ReadMemberString(graph.Data, "start"), "The state it starts in.");
+        choice.Descriptor.Verbs = std::move(start.Descriptor.Verbs);
+        start.Descriptor = std::move(choice.Descriptor);
     }
 
     static void OfferSteps(PropertyNode& row, const LogicGraphListKey& list, const ReadGraph& graph)
@@ -186,7 +198,7 @@ private:
                                       const ReadGraph& graph)
     {
         std::vector<PropertyNode> notes;
-        for (const LogicGraphProblem& problem : graph.Problems)
+        for (const DataValidationError& problem : graph.Problems)
             if (problem.Path == path)
                 notes.push_back(NoteProperty(std::format("{}{}{}", path, kProblemKey, notes.size()), "Problem",
                                              problem.Message));
@@ -197,7 +209,8 @@ private:
     RuntimeAssets& Assets;
     DataDocumentStore& Documents;
     ProjectVocabulary& Vocabulary;
-    mutable ReadGraph Last;
+    // By the path of each open graph; what no longer stands goes when one is read again.
+    mutable std::map<std::string, ReadGraph> Read;
 };
 } // namespace
 

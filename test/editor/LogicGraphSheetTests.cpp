@@ -4,9 +4,11 @@
 #include "../support/LiftGraphContent.h"
 
 #include "data/DataDocumentSet.h"
+#include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "logic/LogicGraphAuthoring.h"
+#include "prompts/PromptQueue.h"
 #include "properties/PropertyTree.h"
 
 #include <core/json/JsonStringify.h>
@@ -25,6 +27,8 @@
 
 namespace
 {
+constexpr std::string_view kInheritedPauseTime = "$.data.states{moving}.steps{pause}.wait.value";
+
 // A step and an exit that each read what they heard, both by the name "press".
 constexpr std::string_view kDoorData = R"({
   "slots": [{ "key": "button" }],
@@ -78,6 +82,13 @@ protected:
         return *Lift;
     }
 
+    DataDocument& ShowExpress()
+    {
+        Project.WriteExpress();
+        Lift = &Open(kExpress);
+        return *Lift;
+    }
+
     // Every row, however deep.
     std::vector<PropertyNode> All()
     {
@@ -99,6 +110,11 @@ protected:
         const PropertyNode* found = FindProperty(nodes, key);
         EXPECT_NE(found, nullptr) << key;
         return found != nullptr ? *found : PropertyNode{};
+    }
+
+    static bool Offers(const PropertyNode& node, std::string_view verb)
+    {
+        return std::ranges::find(node.Descriptor.Verbs, verb, &PropertyVerb::Id) != node.Descriptor.Verbs.end();
     }
 
     PropertyEditResult Give(std::string_view key, std::string_view value)
@@ -324,38 +340,88 @@ TEST_F(LogicGraphSheetTest, AVariablesTypeIsChosenAndTakesWhatNoLongerFitsWithIt
 
 TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
 {
-    Project.WriteExpress();
-    Lift = &Open(kExpress);
-    DataDocument& express = *Lift;
+    DataDocument& express = ShowExpress();
     ASSERT_NE(express.WholeData(), nullptr);
-    std::string pause;
-    for (const PropertyNode& row : All())
-        if (row.Key.ends_with("{pause}.wait") || row.Key.ends_with("{pause}.wait.value"))
-            pause = row.Key;
-    ASSERT_FALSE(pause.empty()) << "an inherited step is keyed by its key";
-    ASSERT_EQ(Give(pause, "0.25"), PropertyEditResult::Applied);
+    ASSERT_EQ(Give(kInheritedPauseTime, "0.25"), PropertyEditResult::Applied);
     const std::string stated = Said(*express.Data());
     EXPECT_NE(stated.find("pause"), std::string::npos) << stated;
     EXPECT_EQ(stated.find("race"), std::string::npos) << "what it leaves alone it does not state: " << stated;
 }
 
-TEST_F(LogicGraphSheetTest, AnInheritedStateCanBeGivenAnotherNameOrTakenAway)
+TEST_F(LogicGraphSheetTest, AnInheritedStateKeepsItsNameAndCanBeTakenAway)
 {
-    Project.WriteExpress();
-    Lift = &Open(kExpress);
-    DataDocument& express = *Lift;
-    ASSERT_EQ(Give("$.data.states{resting}.key", "idle"), PropertyEditResult::Applied);
+    DataDocument& express = ShowExpress();
     const auto names = [&](std::string_view key) {
         return std::ranges::any_of(express.WholeData()->Find("states")->AsArray(), [&](const JsonValue& state) {
             return state.Find("key")->AsString() == key;
         });
     };
-    EXPECT_TRUE(names("idle"));
-    EXPECT_FALSE(names("resting"));
-    EXPECT_EQ(express.WholeData()->Find("start")->AsString(), "idle");
-    EXPECT_TRUE(Problems().empty()) << Problems().front();
+    EXPECT_TRUE(Row("$.data.states{resting}.key").Descriptor.ReadOnly);
+    EXPECT_EQ(Give("$.data.states{resting}.key", "idle"), PropertyEditResult::Refused);
+    EXPECT_TRUE(names("resting"));
 
     ASSERT_EQ(Properties->Act("$.data.states{moving}", "remove", {}), PropertyEditResult::Applied);
     EXPECT_FALSE(names("moving"));
-    EXPECT_TRUE(names("idle"));
+    EXPECT_TRUE(names("resting"));
+}
+
+TEST_F(LogicGraphSheetTest, WhatOneThatInheritsChangedCanBeRevertedToWhatItInherits)
+{
+    DataDocument& express = ShowExpress();
+    constexpr std::string_view pause = "$.data.states{moving}.steps{pause}";
+    EXPECT_FALSE(Offers(Row(pause), "revert")) << "nothing is set here to revert";
+    ASSERT_EQ(Give(kInheritedPauseTime, "0.25"), PropertyEditResult::Applied);
+    ASSERT_TRUE(Offers(Row(pause), "revert"));
+    ASSERT_EQ(Give("$.data.start", "moving"), PropertyEditResult::Applied);
+    ASSERT_TRUE(Offers(Row("$.data.start"), "revert"));
+
+    ASSERT_EQ(Properties->Act(pause, "revert", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(Properties->Act("$.data.start", "revert", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Said(*express.Data()), "{}");
+    EXPECT_EQ(express.WholeData()->Find("start")->AsString(), "resting");
+}
+
+TEST_F(LogicGraphSheetTest, ANameGivenAgainIsOneStepToUndo)
+{
+    const std::string before = Said(*Lift->Data());
+    ASSERT_EQ(Give("$.data.states[1].key", "travelling"), PropertyEditResult::Applied);
+    ASSERT_NE(Said(*Lift->Data()), before);
+    Project.Store.StepDocument(Lift->VirtualPath(), DocumentStep::Undo);
+    EXPECT_EQ(Said(*Lift->Data()), before);
+}
+
+TEST_F(LogicGraphSheetTest, ANewGraphIsMadeEditedSavedAndReadAgainAsItWas)
+{
+    std::string error;
+    Lift = Set->Create(kLogicGraphType, "graphs/bell", error);
+    ASSERT_NE(Lift, nullptr) << error;
+    const std::string path = Lift->VirtualPath();
+    ASSERT_EQ(Properties->Act("$.data.states", "add", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(Properties->Act("$.data.states[0].steps", "add", "Wait"), PropertyEditResult::Applied);
+    ASSERT_EQ(Give("$.data.states[0].key", "ringing"), PropertyEditResult::Applied);
+    const std::string edited = Said(*Lift->Data());
+    ASSERT_EQ(Project.Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::Saved) << "it may be saved unfinished";
+
+    ASSERT_TRUE(Set->Close(*Set->IndexOf(path), DirtyDisposition::Discard, error)) << error;
+    Lift = &Open(path);
+    EXPECT_EQ(Said(*Lift->Data()), edited);
+    EXPECT_NE(edited.find("ringing"), std::string::npos);
+}
+
+TEST_F(LogicGraphSheetTest, WhatIsWrongInEachOpenGraphIsListedAtItsStep)
+{
+    PromptQueue prompts;
+    DataDocumentSheet sheet(*Set, prompts, [&](DataSubtypeAuthoringRegistry& registry) {
+        (void)registry.Register(CreateLogicGraphAuthoring(Project.Assets, Project.Store, Project.Vocabulary));
+    }, nullptr);
+    EXPECT_TRUE(sheet.Problems().empty()) << sheet.Problems().front().Message;
+    ASSERT_EQ(Properties->Act("$.data.states[1].steps", "add", "Wait"), PropertyEditResult::Applied);
+    const std::size_t added = State(1).Find("steps")->AsArray().size() - 1;
+    Show("door", LogicGraphDocument(R"({ "states": [{ "key": "shut", "steps": [{ "key": "lost", "wait": 1.0 }] }] })"));
+
+    const std::vector<Problem> problems = sheet.Problems();
+    ASSERT_EQ(problems.size(), 2u);
+    EXPECT_EQ(problems[0].Location, std::format("$.data.states[1].steps[{}]", added));
+    EXPECT_TRUE(problems[0].Message.starts_with("lift.sdata: ")) << problems[0].Message;
+    EXPECT_EQ(problems[1].Location, "$.data.states[0].steps[0]") << "the one that is not shown is checked as well";
 }

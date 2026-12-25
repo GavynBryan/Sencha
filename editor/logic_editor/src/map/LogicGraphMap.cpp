@@ -138,9 +138,9 @@ private:
     }
 
     // What is said about the element at `path`, on the last box.
-    void Report(std::string_view path, std::span<const LogicGraphProblem> said, MapTone tone)
+    void Report(std::string_view path, std::span<const DataValidationError> said, MapTone tone)
     {
-        for (const LogicGraphProblem& problem : said)
+        for (const DataValidationError& problem : said)
         {
             if (problem.Path != path)
                 continue;
@@ -186,7 +186,7 @@ private:
     {
         const std::string within = std::format("{}.", path);
         const auto count = std::ranges::count_if(
-            Graph.Problems, [&](const LogicGraphProblem& problem) { return problem.Path.starts_with(within); });
+            Graph.Problems, [&](const DataValidationError& problem) { return problem.Path.starts_with(within); });
         if (count == 0)
             return;
         NoteOnLast(count == 1 ? std::string("1 problem inside") : std::format("{} problems inside", count),

@@ -22,9 +22,9 @@ const AuthoredQueryDefinition* AnswersForWait(const JsonValue& step, const Autho
 }
 } // namespace
 
-std::vector<LogicGraphProblem> AdviseOnLogicGraph(const JsonValue& data, const AuthoringNames& names)
+std::vector<DataValidationError> AdviseOnLogicGraph(const JsonValue& data, const AuthoringNames& names)
 {
-    std::vector<LogicGraphProblem> advice;
+    std::vector<DataValidationError> advice;
     const JsonValue::Array& states = JsonElementsOf(FindMember(data, "states"));
     for (std::size_t state = 0; state < states.size(); ++state)
     {
