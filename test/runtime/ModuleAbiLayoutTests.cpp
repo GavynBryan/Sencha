@@ -5,10 +5,12 @@
 // change too). The static_asserts fail at compile time; the TEST mirrors them in
 // the suite. (docs/architecture/hardening-and-consolidation.md W6.)
 
+#include <anatomy/PosedHitBody.h>  // PosedHitBody
 #include <app/GameModuleAbi.h>  // GameModuleAbi
 #include <graphics/RenderFeature.h>  // RenderFeatureServices, RenderFrame
 #include <movement/components/MotionChannels.h>  // LocomotionOutput, MotionRequest
 #include <navigation/NavigationTypes.h>  // NavLocation, NavRegion
+#include <physics/HitRegionResolver.h>  // HitStrike
 #include <render/extract/Camera.h>  // CameraRenderData
 #include <world/WorldGravity.h>  // WorldGravity, Gravity
 
@@ -55,6 +57,11 @@ static_assert(sizeof(MotionRequest) == 44, "MotionRequest size changed");
 static_assert(offsetof(LocomotionOutput, SpeedLimit) == 28, "LocomotionOutput layout changed");
 static_assert(offsetof(LocomotionOutput, AllowGroundSnap) == 32, "LocomotionOutput layout changed");
 static_assert(sizeof(LocomotionOutput) == 36, "LocomotionOutput size changed");
+
+static_assert(sizeof(PosedHitBody) == 24, "PosedHitBody size changed");
+
+// A game's own weapon asks which part it struck with one.
+static_assert(sizeof(HitStrike) == 40, "HitStrike size changed");
 
 static_assert(sizeof(WorldGravity) == 4, "WorldGravity size changed");
 static_assert(offsetof(Gravity, Up) == 0, "Gravity layout changed");

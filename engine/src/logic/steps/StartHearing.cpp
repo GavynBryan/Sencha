@@ -5,8 +5,8 @@
 bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts,
                    const AuthoredDescReading& reading)
 {
-    const std::string text =
-        authored.Find(kIfRunningMember) != nullptr ? AuthoredTextMember(authored, kIfRunningMember) : "ignore";
+    const std::string_view text =
+        authored.Find(kIfRunningMember) != nullptr ? authored.TextOr(kIfRunningMember) : "ignore";
     restarts = text == "restart";
     return restarts || text == "ignore" || reading.Refuse(where, "'if_running' is \"ignore\" or \"restart\"");
 }

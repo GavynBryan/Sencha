@@ -68,10 +68,10 @@ DataFieldSchema LogicVariableTypeField()
 bool ReadLogicVariableType(const JsonValue& authored, std::string_view where, DataFieldSchema& out,
                            const AuthoredDescReading& reading)
 {
-    const auto type = std::ranges::find(kVariableTypes, AuthoredTextMember(authored, "type"), &VariableType::Name);
+    const auto type = std::ranges::find(kVariableTypes, authored.TextOr("type"), &VariableType::Name);
     if (type == kVariableTypes.end())
         return reading.Refuse(where, "'type' is the kind of value it keeps");
-    out = MakeDataField(type->Kind, AuthoredTextMember(authored, "key"), {});
+    out = MakeDataField(type->Kind, std::string(authored.TextOr("key")), {});
     const bool chosen = type->Kind == DataFieldKind::Enum;
     const bool reference = type->Kind == DataFieldKind::AssetRef || type->Kind == DataFieldKind::DataAssetRef;
     if ((!chosen && authored.Find("choices") != nullptr) || (!reference && authored.Find("of") != nullptr))
