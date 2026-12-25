@@ -72,7 +72,10 @@ public:
                 read = world.InitializeComponent<LogicGraph>(entity, graph);
             else
                 world.AddComponent<LogicGraph>(entity, graph);
-            if (running && !LoadLogicGraphProgress(world, entity, *running))
+            const bool goesOn = running && LoadLogicGraphProgress(world, entity, *running);
+            if (!goesOn)
+                ForgetLogicGraphProgress(world, entity);
+            if (running && !goesOn)
                 context.Logging->GetLogger<SceneSerializationContext>().Warn(
                     "LogicGraph: how far it had got does not read; it starts from its beginning");
         }

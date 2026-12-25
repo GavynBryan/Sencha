@@ -142,6 +142,8 @@ private:
     // The commands it was asked to run, at least one.
     std::size_t Run(FixedLogicContext& ctx, ResponseDefinitions& definitions, const WaitingResponse& activation);
     void RecordRun(FixedLogicContext& ctx, const WaitingResponse& activation);
+    // Of those that have not waited for their zone.
+    [[nodiscard]] bool IsQueueFull() const;
     [[nodiscard]] bool SpentThisPass(const WaitingResponse& activation) const;
     void DropAnswered();
     void ReportRefusal(World& world, ResponseDefinitions& definitions, const WaitingResponse& activation,

@@ -109,6 +109,7 @@ private:
         LogicGraphSnapshot::Flow out{
             .Step = PathOf(flow.At, flow.Instance),
             .Kind = std::string(Table.Steps[flow.At].Kind->Member),
+            .Ready = flow.Is == LogicFlow::Status::Ready,
             .Began = KeyOf(flow.Began),
             .Part = PartAt[flow.Part],
             .Parent = FlowNumber(flow.Parent),

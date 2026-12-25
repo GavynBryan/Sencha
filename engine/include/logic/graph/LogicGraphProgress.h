@@ -35,3 +35,5 @@ struct LogicGraphProgress
 [[nodiscard]] std::optional<JsonValue> SavedLogicGraphProgress(const World& world, EntityId entity);
 // False when it does not read, and the graph then starts from its beginning.
 bool LoadLogicGraphProgress(World& world, EntityId entity, const JsonValue& saved);
+// The graph starts from its beginning, if it had got anywhere.
+void ForgetLogicGraphProgress(World& world, EntityId entity);

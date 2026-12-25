@@ -130,15 +130,18 @@ SavedResponseMemory SaveResponseMemory(const World& world, EntityId entity, std:
     return saved;
 }
 
-bool LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, const SavedResponseMemory& saved)
+LoadedResponseMemory LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, const SavedResponseMemory& saved)
 {
     ResponseMemory& memory = ResponseMemoryOf(world);
-    bool any = false;
+    LoadedResponseMemory loaded;
     for (const JsonValue& cooldown : saved.Cooling)
     {
         const std::uint64_t remaining = WholeNumberOrNone(cooldown, kRemainingTicks);
         if (remaining == 0)
+        {
+            loaded.Broken = true;
             continue;
+        }
         const JsonValue* instigator = cooldown.Find(kInstigator);
         const PersistentEntityId whose = instigator != nullptr && instigator->IsString()
             ? PersistentEntityIdFromString(instigator->AsString()).value_or(PersistentEntityId{})
@@ -146,19 +149,22 @@ bool LoadResponseMemory(World& world, EntityId entity, std::uint64_t keyHash, co
         memory.Cool(entity, { .KeyHash = keyHash,
                               .Instigator = { .Entity = {}, .Target = whose },
                               .Until = static_cast<std::uint64_t>(memory.Tick + static_cast<std::int64_t>(remaining)) });
-        any = true;
+        loaded.Any = true;
     }
     for (const JsonValue& waiting : saved.Waiting)
     {
         RecalledOccurrence recalled = OccurrenceFromSavedForm(waiting, memory.Recalled, world);
         if (!recalled.Occurrence)
+        {
+            loaded.Broken = true;
             continue;
+        }
         memory.Loaded.push_back({ .Recipient = entity,
                                   .KeyHash = keyHash,
                                   .Recalled = std::move(recalled),
                                   .Turn = WholeNumberOrNone(waiting, kTurn),
                                   .RemainingTicks = WholeNumberOrNone(waiting, kRemainingTicks) });
-        any = true;
+        loaded.Any = true;
     }
-    return any;
+    return loaded;
 }

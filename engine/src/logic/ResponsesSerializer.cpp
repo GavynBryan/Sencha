@@ -102,9 +102,12 @@ JsonValue TakeMember(JsonValue& binding, std::string_view key)
     return taken;
 }
 
+// One that is no list is a list of one, which its reader finds broken.
 JsonValue::Array ListIn(JsonValue value)
 {
-    return value.IsArray() ? std::move(value.AsArray()) : JsonValue::Array{};
+    if (value.IsArray())
+        return std::move(value.AsArray());
+    return value.IsNull() ? JsonValue::Array{} : JsonValue::Array{ std::move(value) };
 }
 
 // Leaves the bindings as they were authored.
@@ -192,8 +195,12 @@ public:
                 continue;
             if (state.Consumed)
                 responses.Consumed |= 1u << static_cast<std::uint32_t>(index);
-            if (LoadResponseMemory(world, entity, key, state.Remembered))
+            const LoadedResponseMemory loaded = LoadResponseMemory(world, entity, key, state.Remembered);
+            if (loaded.Any)
                 responses.Remembers = 1;
+            if (loaded.Broken)
+                context.Logging->GetLogger<SceneSerializationContext>().Warn(
+                    "Responses: some of what '{}' waited for or was cooling from does not read, and is forgotten", state.Key);
         }
         if (responses.Remembers != 0)
             memory.Remembering.push_back(entity);

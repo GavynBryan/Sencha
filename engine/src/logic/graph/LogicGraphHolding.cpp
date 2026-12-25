@@ -318,18 +318,27 @@ void LogicGraphHolding::HoldForState(std::uint16_t part, const CompiledLogicStat
     LetGo();
     for (std::uint16_t step = state.FirstHold; step < state.EndStep; ++step)
     {
-        LogicHold& hold = HoldAt(step, instance);
-        if (hold.Is != LogicHold::Status::Free)
+        LogicHold* hold = ClaimForState(part, step);
+        if (hold == nullptr)
             continue;
         LogicGraphScratch::WantedHold& wanted = Scratch.Wanted[step - state.FirstHold];
-        hold.Step = step;
-        hold.Instance = instance;
-        hold.Part = part;
-        hold.Flow = kNoLogicFlow;
-        hold.Instigator = Run.Parts[part].Instigator;
-        std::swap(hold.Given, wanted.Given);
-        AcquireUnless(hold, wanted.Missing);
+        std::swap(hold->Given, wanted.Given);
+        AcquireUnless(*hold, wanted.Missing);
     }
+}
+
+LogicHold* LogicGraphHolding::ClaimForState(std::uint16_t part, std::uint16_t step)
+{
+    const LogicPartRun& run = Run.Parts[part];
+    LogicHold& hold = HoldAt(step, run.Instance);
+    if (hold.Is != LogicHold::Status::Free)
+        return nullptr;
+    hold.Step = step;
+    hold.Instance = run.Instance;
+    hold.Part = part;
+    hold.Flow = kNoLogicFlow;
+    hold.Instigator = run.Instigator;
+    return &hold;
 }
 
 // What it is given stays as it was when it was first read.

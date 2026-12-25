@@ -7,9 +7,7 @@
 
 VerbRegistry& InstallVerbRegistry(World& world)
 {
-    if (VerbRegistry* existing = world.TryGetResource<VerbRegistry>())
-        return *existing;
-    return world.AddResource<VerbRegistry>();
+    return world.EnsureResource<VerbRegistry>();
 }
 
 void InstallAuthoredVocabulary(World& world)
