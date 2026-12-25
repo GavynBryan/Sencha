@@ -13,6 +13,7 @@
 // A table made with no World, for BindSelectionTable to bind into one.
 // Docs: docs/gameplay/selection.md.
 
+// As many as SelectionContext::Unavailable can rule out. Options after them can be asked about, not ruled out.
 inline constexpr std::uint32_t kMaxSelectionOptions = 64;
 inline constexpr std::uint32_t kMaxSelectionConsiderations = 32;
 

@@ -173,7 +173,7 @@ const SelectionWeight& SelectionRun::Weigh(std::uint32_t option)
         return *weight;
     const std::span<const SelectionConsideration> considerations = Table.Options()[option].Considerations;
     const OptionTraceWriter writer(Trace, option, considerations.size());
-    const bool unavailable = option < 64 && (Context.Unavailable >> option & 1u) != 0;
+    const bool unavailable = option < kMaxSelectionOptions && (Context.Unavailable >> option & 1u) != 0;
     if (unavailable)
         writer.Unavailable();
     const auto measure = [this](const SelectionConsideration& consideration) { return Measure(consideration); };

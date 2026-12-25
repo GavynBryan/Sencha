@@ -197,7 +197,7 @@ namespace
         if (option >= had.size() || ChangedSince(last, option))
             return kNoDecisionOption;
         const auto same = std::ranges::find_if(to.Options, [&](const BoundDecisionOption& candidate) {
-            return candidate.TableName == had[option].TableName && RunsTheSame(candidate.Action, had[option].Action);
+            return candidate.QualifiedName == had[option].QualifiedName && RunsTheSame(candidate.Action, had[option].Action);
         });
         return same != to.Options.end() ? static_cast<std::uint32_t>(same - to.Options.begin()) : kNoDecisionOption;
     }

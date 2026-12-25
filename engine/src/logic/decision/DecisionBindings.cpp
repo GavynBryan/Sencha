@@ -131,9 +131,7 @@ void DecisionBindings::ResolveTactics(const World& world, BoundDecisionProfile& 
     const std::vector<BoundDecisionOption> before = std::exchange(bound.Options, {});
     for (std::size_t index = 0; index < bound.Graph.Tactics.size(); ++index)
     {
-        BoundDecisionOption& option = bound.Options.emplace_back(
-            ResolveOption(world, bound.Profile, bound.Graph.TacticNames[index], bound.Tactics.ActionOf(index)));
-        option.Name = bound.Graph.Tactics[index].Name;
+        BoundDecisionOption& option = bound.Options.emplace_back(ResolveOption(world, bound, index));
         option.ChangedIn = index < before.size() && RunsTheSame(before[index].Action, option.Action) ? before[index].ChangedIn
                                                                                                   : bound.Revision;
     }
@@ -159,17 +157,22 @@ void DecisionBindings::ReportTagsPastTheMost(const BoundDecisionProfile& bound) 
                            DecisionProfileText(bound.Profile), carried.size(), kMostTacticTags));
 }
 
-BoundDecisionOption DecisionBindings::ResolveOption(const World& world, const DecisionProfile& profile, std::string name,
-                                                    const DecisionAction& action) const
+BoundDecisionOption DecisionBindings::ResolveOption(const World& world, const BoundDecisionProfile& bound,
+                                                    std::size_t index) const
 {
-    BoundDecisionOption out{ .Name = name, .TableName = std::move(name), .Action = action };
-    const std::string& claim = action.Claim.Tag;
-    out.ClaimTag = ResolveTag(world, profile, std::format("option '{}' claims", out.Name), claim);
+    BoundDecisionOption out{ .Name = bound.Graph.Tactics[index].Name,
+                             .QualifiedName = bound.Graph.TacticNames[index],
+                             .Action = bound.Tactics.ActionOf(index) };
+    const std::string& claim = out.Action.Claim.Tag;
+    out.ClaimTag = ResolveTag(world, bound.Profile, std::format("option '{}' claims", out.QualifiedName), claim);
     out.Usable = claim.empty() || out.ClaimTag.IsValid();
-    for (const std::string& tag : action.Tags)
-        if (const GameplayTagId found = ResolveTag(world, profile, std::format("option '{}' is tagged", out.Name), tag);
-            found.IsValid())
+    for (const std::string& tag : out.Action.Tags)
+    {
+        const GameplayTagId found =
+            ResolveTag(world, bound.Profile, std::format("option '{}' is tagged", out.QualifiedName), tag);
+        if (found.IsValid())
             out.Tags.push_back(found);
+    }
     return out;
 }
 
@@ -196,7 +199,7 @@ bool DecisionBindings::IsGranted(const World& world, EntityId agent, BoundDecisi
         return true;
     if (!bound.WarnedNotGranted && Use.Log != nullptr)
         Use.Log->Warn("{} runs option '{}' by '{}', which {}; the option is not chosen until it is",
-                      DecisionProfileText(profile.Profile), bound.TableName, bound.Action.Ability,
+                      DecisionProfileText(profile.Profile), bound.QualifiedName, bound.Action.Ability,
                       bound.Ability.IsValid() ? "its agent is not granted" : "is not a defined ability");
     bound.WarnedNotGranted = true;
     return false;

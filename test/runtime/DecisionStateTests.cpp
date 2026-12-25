@@ -103,7 +103,10 @@ TEST(DecisionStates, AProfileThatDoesNotFitSaysWhy)
                                     "curve": { "shape": "linear", "low": 0, "high": 1 } } } ] })"),
                   "an exit's condition passes or fails");
     ExpectRefused(CalmAndAngry(kWhenNear, "", R"("switch_margin": 0.2,)"), "each state has one");
-    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "first", "switch_margin": 0.2,)"), "'switch_margin' does nothing");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "first", "switch_margin": 0.2,)"),
+                  "which only 'choose': 'best' uses");
+    ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "near_best", "band_width": 0.1, "switch_margin": 0.2,)"),
+                  "which only 'choose': 'best' uses");
     ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("choose": "near_best",)"), "a 'band_width' above 0");
     ExpectRefused(CalmAndAngry(kWhenNear, "", "", R"("band_width": 0.1,)"), "needs both 'choose': 'near_best'");
     ExpectRefused(R"({ "name": "brute", "hostile": "test.hostile", "states": [ { "name": "calm", "tactics": [] } ] })",

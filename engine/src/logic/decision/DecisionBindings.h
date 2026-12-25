@@ -23,7 +23,7 @@ struct BoundDecisionOption
 {
     std::string Name{};
     // With its state's name, which no other option of the profile shares.
-    std::string TableName{};
+    std::string QualifiedName{};
     DecisionAction Action{};
     AbilityId Ability{};
     GameplayTagId ClaimTag{};
@@ -117,8 +117,8 @@ private:
     void ResolveTactics(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ReportStateProblems(const BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ReportTagsPastTheMost(const BoundDecisionProfile& bound) const;
-    [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const DecisionProfile& profile,
-                                                    std::string name, const DecisionAction& action) const;
+    [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const BoundDecisionProfile& bound,
+                                                    std::size_t index) const;
     [[nodiscard]] GameplayTagId ResolveTag(const World& world, const DecisionProfile& profile, std::string_view what,
                                            std::string_view tag) const;
     [[nodiscard]] BoundPlace* FindPlace(const DecisionAction& action);

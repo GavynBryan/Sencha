@@ -215,8 +215,8 @@ where to.
 
 - **`choose`** is `best`, the highest score; `near_best`, any that scores within `band_width` of
   the best, so that agents alike do not all act alike; or `first`, the first in the list whose
-  needs hold. `near_best` draws again at each decision, so give its tactics a `hold_for`. With
-  `first` there is nothing to score, so `prefers` and `switch_margin` are refused.
+  needs hold. `near_best` draws again at each decision, so give its tactics a `hold_for`. Only
+  `best` takes a `switch_margin`, and `first` scores nothing, so it refuses `prefers` as well.
 - **`exits`** are looked at in order, after those in `from_any_state`, and the first that can be
   taken is. All the conditions under `when` must hold; two exits to one state are an "or".
 - **`on`** waits for something to happen: `done`, a tactic's ability has just ended (the one

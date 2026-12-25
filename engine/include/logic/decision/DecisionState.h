@@ -118,7 +118,7 @@ struct SENCHA_RECORD DecisionState
     DecisionChoice Choose = DecisionChoice::Best;
 
     SENCHA_FIELD("switch_margin") SENCHA_LABEL("Switch margin")
-    SENCHA_TOOLTIP("How much more another tactic must score to replace the current one.") SENCHA_MIN(0) SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("How much more another tactic must score to replace the current one, when the best is chosen.") SENCHA_MIN(0) SENCHA_OPTIONAL
     float SwitchMargin = 0.0f;
 
     SENCHA_FIELD("band_width") SENCHA_LABEL("Band width")
