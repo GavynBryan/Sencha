@@ -263,11 +263,10 @@ TEST(LogicGraphFollowing, ATextAtTheLimitIsToldAndALongerOneIsCountedAndTheRestI
 {
     const auto leftOut = [](std::size_t length) {
         FollowedGraphs graphs;
-        graphs.Place(std::format(R"({{"parameters": [{{"key": "note", "type": "string", "default_text": "{}"}}],
-                                      "variables": [{{"key": "said", "type": "string"}}],
+        graphs.Place(std::format(R"({{"variables": [{{"key": "said", "type": "string"}}],
                                       "states": [{{"key": "one", "steps": [
                                           {{"key": "begin", "on_enter": true, "next": "say"}},
-                                          {{"key": "say", "set": "said", "to": {{"param": "note"}}}}]}}]}})",
+                                          {{"key": "say", "set": "said", "to": {{"const": "{}"}}}}]}}]}})",
                                  std::string(length, 'a')),
                      0x10);
         graphs.Tick();
