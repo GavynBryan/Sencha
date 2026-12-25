@@ -692,7 +692,7 @@ for every host, so a game gets authored UI drawing without assembling anything.
 
 ```
 .rml + the .rcss files it imports
-        |  UiPackageImporter (dev-only, SENCHA_ENABLE_COOK)
+        |  UiPackageImporter (sencha_cook)
         v
      .sui  ---- declares ---->  Font / Texture assets
         |                        (referenced, never inlined)
@@ -820,17 +820,17 @@ so a broken document is not retried at frame rate.
 
 Kyusu watches its own UI root, so editing the editor's interface while the editor
 is running is a save-and-look loop rather than a restart. The watcher, reloader
-and importer assembly is the engine's `SourceReloadRoots`
-(`engine/include/assets/hotreload/`), owned by `RuntimeContent`; the UI
-previewer (`editor/ui_preview/`) adds the project's roots, the engine's and the
-editor's own to it and shows the open document rebuilt on every save, with the
+and importer assembly is the cook library's `SourceReloadRoots`
+(`cook/include/assets/hotreload/`), owned by Kyusu's `ProjectSession` over the
+project's roots, the engine's and the editor's own; the UI previewer
+(`editor/ui_preview/`) shows the open document rebuilt on every save, with the
 diagnostics above among the editor's problems.
 
 ### Testing a layout
 
 `sencha::testing` is the engine's header-only test support for a game's own
 tests; a game links it beside `sencha::engine` and the GoogleTest it finds
-itself, and it exists wherever the cook layer does. `UiLayout`
+itself, and it brings `sencha::cook` with it. `UiLayout`
 (`sencha/testing/UiLayoutTest.h`) lays out a document from its sources with no
 window and no device: it holds a temporary content root (`Content()`, which
 copies a game's `assets/ui` in or writes files), cooks and mounts it as a game's

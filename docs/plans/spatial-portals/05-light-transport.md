@@ -19,9 +19,9 @@ Read at `fbe262a3`.
 |---|---|
 | Light kinds | Point and spot. No directional light. |
 | Bake contribution | Per light: `None` (realtime only), `Indirect` (realtime direct, baked bounce into probes), `Direct` (baked into the lightmap, also kept in the forward set flagged baked for movable receivers, never shadowed at runtime). There is no separate mobility field. |
-| Baked direct | Per-zone lightmap atlas, RGB9E5. Kernel `engine/src/assets/cook/DirectLightBake.cpp`. |
+| Baked direct | Per-zone lightmap atlas, RGB9E5. Kernel `cook/src/assets/cook/DirectLightBake.cpp`. |
 | Ambient occlusion | R8, sharing the atlas layout. |
-| Probes | L1 volumes, at most 8 active. Kernel `engine/src/assets/cook/ProbeBake.cpp`. |
+| Probes | L1 volumes, at most 8 active. Kernel `cook/src/assets/cook/ProbeBake.cpp`. |
 | Occlusion | `TriangleBvh` over render geometry, built per zone by `BuildDocumentOcclusionBvh`, including "halo" triangles from neighbouring zones within probe-ray reach. |
 | Cook scope | `CollectWorldCookInput` loads every zone and hands each zone the others' halos; then `ExecuteDocumentCook` runs per zone. Only triangles cross zones. A zone's bake lights come from that zone's document alone. |
 | Fingerprints | `ComputeDocumentCookFingerprints`: per step, with the occlusion step including the content hashes of reachable halo zones. |

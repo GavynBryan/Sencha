@@ -132,7 +132,7 @@ in section 4.
 ### B1. Shared static-collision triangle source
 
 - Move `CollectCellTriangles` out of `editor/kyusu/src/document/CellArtifactCook.cpp`
-  into `engine/include/assets/cook/StaticCollisionGeometry.h` / `engine/src/assets/cook/StaticCollisionGeometry.cpp`:
+  into `cook/include/assets/cook/StaticCollisionGeometry.h` / `cook/src/assets/cook/StaticCollisionGeometry.cpp`:
   - `AppendCellCollisionTriangles(const BrushCell&, Vec3d offset, positions, indices)`
     appends one cell's triangles. The collision bake passes a zero offset, so
     it stays cell-local; navigation passes the cell origin, so it gets world
@@ -233,7 +233,7 @@ in section 4.
 
 ### B6. Structured cook diagnostics
 
-- `engine/include/assets/cook/CookDiagnostic.h` (cook-only) defines
+- `cook/include/assets/cook/CookDiagnostic.h` (cook-only) defines
   `CookDiagnostic { Severity (Info|Warning|Error); CookDiagnosticSource Kind (NavigationSettings|NavLink); uint64_t SourceId; std::string Rule; std::string Message; }`.
 - `DocumentCookResult` gains `std::vector<CookDiagnostic> Diagnostics`.
   - An `Error` fails the cook.
@@ -271,7 +271,7 @@ in section 4.
   `LocalTransform`, so parented links are correct.
   - It also gains an optional parsed `NavigationSettings`.
 - **Engine cook function.**
-  `engine/include/assets/cook/NavigationCook.h` / `engine/src/assets/cook/NavigationCook.cpp`
+  `cook/include/assets/cook/NavigationCook.h` / `cook/src/assets/cook/NavigationCook.cpp`
   exposes `CookZoneNavigation(const NavigationCookInput&) -> NavigationCookResult`
   (the `NavigationFile` plus diagnostics; the Kyusu step encodes and stages it).
   - Input: the geometry from B1, settings, links, and area volumes. The

@@ -115,11 +115,11 @@ component sources; there is no brush source. The modifier row already shows a
 **Cook.** Per zone document: `CollectCookBrushes` evaluates, builds lightmap
 charts per face, and tessellates each piece in world space. Then
 `ExecuteDocumentCook` (`document/DocumentCook.cpp`) clusters whole pieces into
-grid cells by bounds centre (`engine/src/assets/cook/BrushClustering.cpp`),
+grid cells by bounds centre (`cook/src/assets/cook/BrushClustering.cpp`),
 lays out the lightmap atlas, bakes each cell's render mesh and its collision
 from the same triangles, then navigation, occlusion, lightmap and probes. The
 only weld is an exact `memcmp` of the whole vertex per material section
-(`engine/src/assets/cook/MeshCook.cpp`). There is no hidden-face removal, no
+(`cook/src/assets/cook/MeshCook.cpp`). There is no hidden-face removal, no
 T-junction handling and no face merging. Zones are separate documents; nothing
 splits or stitches geometry across them.
 

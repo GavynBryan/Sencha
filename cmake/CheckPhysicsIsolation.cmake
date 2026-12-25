@@ -1,13 +1,12 @@
 # Enforces the physics backend firewall: Jolt is an implementation detail of the
 # physics module and must not leak anywhere else.
 #
-#   - No engine file outside engine/src/physics/ may include a Jolt header
+#   - No engine or cook file outside engine/src/physics/ may include a Jolt header
 #     (<Jolt/...>) or name a Jolt type (JPH::). Public physics headers
 #     (engine/include/physics/) are held to this too: the whole point of the
 #     PIMPL firewall is that they expose mechanism-named types, never JPH.
-#   - The one sanctioned exception is the collision-shape cook, which bakes Jolt
-#     shapes. It is dev/cook-only (SENCHA_ENABLE_COOK), excluded from the runtime
-#     build, so it cannot drag Jolt into a shipped runtime.
+#   - The cook bakes shapes through the neutral signature in
+#     physics/CollisionShapeBuild.h, so there is no cook exception.
 #
 # Matches JPH:: (not JPH_) on purpose: JPH_* are Jolt config macros that appear
 # legitimately in the allowed files; JPH:: is a type/namespace use, which is the
@@ -26,7 +25,6 @@ get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 # that belongs here, on the record.
 set(PHYSICS_ALLOWED
     "/engine/src/physics/"
-    "/engine/src/assets/cook/CollisionShapeCook.cpp"
 )
 
 set(VIOLATIONS "")
@@ -34,6 +32,8 @@ set(VIOLATIONS "")
 file(GLOB_RECURSE ENGINE_FILES
     "${REPO}/engine/include/*"
     "${REPO}/engine/src/*"
+    "${REPO}/cook/*.h"
+    "${REPO}/cook/*.cpp"
 )
 foreach(file ${ENGINE_FILES})
     set(allowed FALSE)
@@ -70,4 +70,4 @@ if(VIOLATIONS)
 endif()
 
 list(LENGTH ENGINE_FILES engine_count)
-message(STATUS "physics isolation OK (Jolt confined to engine/src/physics/ + the cook)")
+message(STATUS "physics isolation OK (Jolt confined to engine/src/physics/)")

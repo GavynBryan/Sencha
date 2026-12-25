@@ -138,9 +138,9 @@ never against the open level file's location. Kyusu mounts the project into
 the engine's asset stack once (`ProjectSession`) and watches its authored
 sources there, hot-swapping resident assets in place, so a save from any tool
 shows up live. The assembly -- watcher, reloader, importer set, throttled poll
--- is the engine's `SourceReloadRoots` (`assets/hotreload/`), which
-`RuntimeContent` owns and polls; an editor adds roots to
-`RuntimeContent::SourceReload()`.
+-- is the cook library's `SourceReloadRoots` (`assets/hotreload/`). The session
+owns the one instance, polls it once a frame, and hands it to the workspaces that
+re-cook or rescan (`ProjectSession::Sources`).
 
 ## Include convention
 

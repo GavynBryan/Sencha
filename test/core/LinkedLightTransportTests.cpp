@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LinkedLightTransport.h>
@@ -479,5 +477,3 @@ TEST(LinkedLightTransport, SerialAndWorkerProbeBakesAreBitIdentical)
     EXPECT_GT(serial.Linked.ProbeRaysCrossing, 0u);
     EXPECT_GT(serial.Linked.PathsLit, 0u);
 }
-
-#endif

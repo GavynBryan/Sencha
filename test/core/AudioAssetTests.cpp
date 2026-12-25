@@ -13,7 +13,6 @@
 #include <core/logging/LoggingProvider.h>
 #include "../support/CookedContent.h"
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AudioCook.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/data/DataAssetCache.h>
@@ -22,7 +21,6 @@
 #include <audio/MusicTrack.h>
 #include <core/assets/AssetKindRegistry.h>
 #include "AudioOggFixture.h"
-#endif
 
 #include <gtest/gtest.h>
 
@@ -387,8 +385,6 @@ TEST(AssetSystemAudio, WrongTypeAndMissingRecordFailCleanly)
     EXPECT_FALSE(assets.LoadLease("asset://materials/red.smat", AssetType::Audio).IsValid());
 }
 
-#ifdef SENCHA_ENABLE_COOK
-
 // -- WAV/OGG -> .sclip, end to end through import-on-demand --------------------------
 
 namespace
@@ -611,5 +607,3 @@ TEST(AudioClipImport, GarbageSourceFailsWithoutArtifacts)
     EXPECT_EQ(stats.Failed, 1u);
     EXPECT_FALSE(registry.Contains("asset://audio/broken.ogg"));
 }
-
-#endif // SENCHA_ENABLE_COOK

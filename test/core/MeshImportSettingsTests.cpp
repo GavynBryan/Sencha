@@ -3,8 +3,6 @@
 
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <assets/cook/MeshImportSettings.h>
 
 #include <span>
@@ -143,5 +141,3 @@ TEST(MeshImportSettings, AClipPathNamesItsSourceAndItsKey)
     EXPECT_FALSE(MeshClipSourceOf("asset://chars/hero.blend").has_value());
     EXPECT_FALSE(MeshClipSourceOf("asset://chars/hero.blend#anim:").has_value());
 }
-
-#endif // SENCHA_ENABLE_COOK
