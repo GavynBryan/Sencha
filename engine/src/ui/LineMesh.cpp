@@ -10,9 +10,9 @@ namespace
 {
 // How wide a head is beside how long.
 constexpr float kHeadBreadth = 0.8f;
-// How long the mean of a corner's two normals is, squared: a right angle's. Sharper ones are cut off, not
-// brought to a point.
-constexpr float kSharpestPoint = 0.5f;
+// How long the mean of a corner's two normals is, squared: just under a right angle's. Sharper ones are cut
+// off, not brought to a point.
+constexpr float kSharpestPoint = 0.499f;
 constexpr float kSamePlace = 1e-3f;
 
 std::vector<Vec2d> PlacesOf(std::span<const Vec2d> points)
@@ -116,6 +116,9 @@ void AppendLineMesh(const LineShape& shape, float feather, CoverageMesh& mesh)
     {
         const Vec2d tip = places.back();
         const Vec2d base = TakeOffEnd(places, shape.Head);
+        // One no longer than its head can end where it began, and then points nowhere.
+        if ((tip - base).Magnitude() <= kSamePlace)
+            return;
         const Vec2d across = Beside(base, tip) * (shape.Head * kHeadBreadth * 0.5f);
         // The line runs on under the head, so no seam shows where they meet.
         places.back() = base + (tip - base).Normalized() * feather;

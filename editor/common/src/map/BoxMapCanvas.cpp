@@ -33,7 +33,14 @@ void BoxMapCanvas::FrameAll()
     const float margin = kMargin * PixelScale;
     const Rect2d area(Ground.Position + Vec2d(margin, margin), Ground.Size - Vec2d(margin, margin) * 2.0f);
     View = MapView::Framing(Laid.Bounds(), area, { .Least = Zoom().Least, .Most = PixelScale });
-    WasFramed = true;
+    WasFramed = area.Size.X > 0.0f && area.Size.Y > 0.0f;
+}
+
+void BoxMapCanvas::Cancel()
+{
+    Pointer.Cancel();
+    Pointer.Leave();
+    LayOut();
 }
 
 void BoxMapCanvas::LayOut()
@@ -60,7 +67,10 @@ bool BoxMapCanvas::IsOnGround(const InputEvent& event) const
 BoxMapPointer::Took BoxMapCanvas::OnInput(const InputEvent& event)
 {
     if (!Pointer.IsHeld() && !IsOnGround(event))
+    {
+        Pointer.Leave();
         return {};
+    }
     BoxMapPointer::Took took = Pointer.Take(event, { .Map = Map, .Laid = Laid, .View = View, .Zoom = Zoom(),
                                                      .Reach = kReach * PixelScale });
     LayOut();

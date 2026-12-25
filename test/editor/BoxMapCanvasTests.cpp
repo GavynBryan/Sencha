@@ -168,6 +168,15 @@ TEST_F(BoxMapCanvasTest, AnArrowsEndIsTakenElsewhereAndTheArrowIsNotDrawnTwiceMe
     EXPECT_EQ(std::get<MapReconnect>(asked).To, "a");
 }
 
+TEST_F(BoxMapCanvasTest, AnArrowsEndLetGoWhereItWasAsksForNothing)
+{
+    EXPECT_TRUE(std::holds_alternative<std::monostate>(Drag(EndOfArrow(), EndOfArrow() - Vec2d(5.0f, 0.0f))));
+    EXPECT_TRUE(std::holds_alternative<std::monostate>(Drag(EndOfArrow(), kB + Vec2d(60.0f, 20.0f))));
+    const MapAsk taken = Drag(EndOfArrow(), EndOfArrow() - Vec2d(60.0f, 0.0f));
+    ASSERT_TRUE(std::holds_alternative<MapReconnect>(taken));
+    EXPECT_FALSE(std::get<MapReconnect>(taken).To.has_value());
+}
+
 TEST_F(BoxMapCanvasTest, ADragOverTheGroundSelectsWhatItTouches)
 {
     const MapAsk asked = Drag(Vec2d(230.0f, -30.0f), Vec2d(410.0f, 215.0f));
@@ -195,6 +204,44 @@ TEST_F(BoxMapCanvasTest, WhateverCutsAGestureShortAsksForNothingAndPutsEverythin
             EXPECT_EQ(places(), before);
             EXPECT_TRUE(std::holds_alternative<std::monostate>(LetGo()));
         }
+}
+
+TEST_F(BoxMapCanvasTest, CancelledByItsOwnerItShowsTheMapAsItWasGiven)
+{
+    const Vec2d inside = kB + Vec2d(60.0f, 20.0f);
+    const auto places = [&] {
+        std::vector<Rect2d> at;
+        for (const MapMark& mark : Canvas.Draw().Plates)
+            at.push_back(mark.At);
+        return at;
+    };
+    const std::vector<Rect2d> before = places();
+    Press(InWindow(inside));
+    MoveTo(InWindow(inside + Vec2d(80.0f, 80.0f)));
+    EXPECT_TRUE(Canvas.IsHeld());
+    ASSERT_NE(places(), before);
+    Canvas.Cancel();
+    EXPECT_FALSE(Canvas.IsHeld());
+    EXPECT_EQ(places(), before);
+}
+
+TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
+{
+    const auto lit = [&] { return std::ranges::count(Canvas.Draw().Plates, true, &MapMark::Lit); };
+    MoveTo(InWindow(kB + Vec2d(60.0f, 20.0f)));
+    EXPECT_EQ(lit(), 1);
+    MoveTo({ 20.0f, 20.0f });
+    EXPECT_EQ(lit(), 0);
+}
+
+TEST_F(BoxMapCanvasTest, AMapShownBeforeThereIsRoomIsFramedOnceThereIs)
+{
+    BoxMapCanvas canvas;
+    canvas.Show(TwoBoxes(), Rect2d{}, 1.0f);
+    canvas.Show(TwoBoxes(), Ground, 1.0f);
+    const std::vector<MapMark> plates = canvas.Draw().Plates;
+    ASSERT_FALSE(plates.empty());
+    EXPECT_EQ(plates.front().At, Canvas.Draw().Plates.front().At);
 }
 
 TEST_F(BoxMapCanvasTest, KeysReachOthersOnlyWhileNothingIsHeld)
@@ -226,6 +273,8 @@ TEST_F(BoxMapCanvasTest, APressElsewhereInTheWindowIsNotTheMaps)
 {
     const PointerDownEvent outside{ .Position = { 20.0f, 20.0f }, .Button = MouseButton::Left, .Modifiers = {} };
     EXPECT_EQ(Canvas.OnInput(outside).Consumed, InputConsumed::No);
+    const PointerUpEvent letGo{ .Position = { 600.0f, 400.0f }, .Button = MouseButton::Left, .Modifiers = {} };
+    EXPECT_EQ(Canvas.OnInput(letGo).Consumed, InputConsumed::No) << "whoever was pressed is waiting for it";
 }
 
 TEST_F(BoxMapCanvasTest, OnlyWhatIsOnTheGroundIsDrawnAndSmallTextIsLeftOut)

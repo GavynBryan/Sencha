@@ -8,11 +8,11 @@
 class BoxMapCanvas
 {
 public:
-    // The first map shown is framed whole. `pixelScale` is the window's own.
+    // The first map shown on a ground with any room is framed whole. `pixelScale` is the window's own.
     void Show(BoxMap map, const Rect2d& ground, float pixelScale);
     void FrameAll();
     // Of the owner's own accord: another document, or the canvas hidden.
-    void Cancel() { Pointer.Cancel(); }
+    void Cancel();
     // A press on it is not over yet, so what follows is its to hear wherever the pointer goes.
     [[nodiscard]] bool IsHeld() const { return Pointer.IsHeld(); }
 

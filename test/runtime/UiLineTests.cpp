@@ -94,9 +94,11 @@ TEST_F(UiLineTest, AHeadEndsItAtItsLastPoint)
 
 TEST_F(UiLineTest, ACornerIsPointedAndASpikeIsCutOff)
 {
-    const Reach corner = ReachOf(Draw(R"(points="20,80 80,80 80,20")"), 255);
-    EXPECT_NEAR(corner.Right, 84.5f, 0.01f);
-    EXPECT_NEAR(corner.Bottom, 84.5f, 0.01f) << "the corner is filled";
+    const std::vector<UiVertex> corner = Draw(R"(points="20,80 80,80 80,20")");
+    EXPECT_TRUE(std::ranges::any_of(corner, [](const UiVertex& vertex) {
+        return Alpha(vertex) == 255 && std::abs(vertex.Position.X - 84.5f) < 0.01f
+            && std::abs(vertex.Position.Y - 84.5f) < 0.01f;
+    })) << "the corner is cut off";
 
     const Reach spike = ReachOf(Draw(R"(points="45,90 50,20 55,90")"), 0);
     EXPECT_GT(spike.Top, 20.0f - 6.0f) << "a plot's spike stands above its own value";
@@ -116,4 +118,5 @@ TEST_F(UiLineTest, NothingIsDrawnForOnePointOrNoStroke)
     EXPECT_TRUE(Draw(R"(points="20,50")").empty());
     EXPECT_TRUE(Draw(R"(points="20,50 80,50")", "stroke-color: transparent;").empty());
     EXPECT_TRUE(Draw("").empty());
+    EXPECT_TRUE(Draw(R"(points="0,0 4,0 0,0" head="5")", "stroke-width: 2px;").empty()) << "its head has no way to point";
 }

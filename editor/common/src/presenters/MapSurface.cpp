@@ -45,6 +45,8 @@ constexpr std::array<std::string_view, 5> kToneNames = { "plain", "quiet", "live
 constexpr std::array<std::string_view, 7> kKindNames = {
     "plate", "title", "text", "outlet", "label", "dot", "marquee",
 };
+static_assert(kToneNames.size() == static_cast<std::size_t>(MapTone::Failed) + 1);
+static_assert(kKindNames.size() == static_cast<std::size_t>(MapMarkKind::Marquee) + 1);
 
 std::string NameOf(MapTone tone)
 {

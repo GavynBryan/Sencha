@@ -27,7 +27,15 @@ struct MapHit
     friend bool operator==(const MapHit&, const MapHit&) = default;
 };
 
-// What is at `point`, or within `reach` of it for the parts too thin to point at. Map units.
-[[nodiscard]] MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, float reach);
+struct MapReach
+{
+    // How near is near enough for the parts too thin to point at, in map units.
+    float Near = 0.0f;
+    // They are drawn, so they can be pointed at.
+    bool Labels = true;
+};
+
+// What is at `point`, the parts drawn over the others first.
+[[nodiscard]] MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, const MapReach& reach);
 // The box at `point`, whatever else is there.
 [[nodiscard]] std::optional<std::size_t> MapBoxAt(const LaidOutBoxMap& laid, Vec2d point);

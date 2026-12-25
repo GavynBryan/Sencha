@@ -80,13 +80,15 @@ public:
 
     [[nodiscard]] Took Take(const InputEvent& event, const Shown& shown);
     void Cancel();
+    // The pointer is over something else.
+    void Leave() { LastSeen.reset(); }
 
     [[nodiscard]] bool IsHeld() const { return Is != Phase::Resting; }
     // Puts the boxes being dragged where they would land.
     void ShowDrag(BoxMap& map) const;
     [[nodiscard]] std::optional<LooseArrow> Loose() const;
     [[nodiscard]] std::optional<Rect2d> Marquee() const;
-    // Where the pointer last was, in window pixels.
+    // Where the pointer is, in window pixels.
     [[nodiscard]] std::optional<Vec2d> Over() const { return LastSeen; }
 
 private:
@@ -107,8 +109,9 @@ private:
         MapPart Part = MapPart::Ground;
         std::string Key;
         std::optional<std::string> Outlet;
-        // Where an arrow drawn from it begins.
+        // Where an arrow drawn from it begins, and where one held by its end led.
         Vec2d Start{};
+        Vec2d End{};
         ModifierFlags Modifiers{};
     };
 
@@ -118,6 +121,7 @@ private:
     [[nodiscard]] MapAsk Release(const PointerUpEvent& up, const Shown& shown);
     [[nodiscard]] MapAsk FinishDrag(Phase finished, const Shown& shown) const;
     [[nodiscard]] MapAsk Click(GestureRecognizer::Result click) const;
+    [[nodiscard]] MapAsk Reconnected(const Shown& shown) const;
     [[nodiscard]] MapAsk Marked(const Shown& shown) const;
 
     Phase Is = Phase::Resting;

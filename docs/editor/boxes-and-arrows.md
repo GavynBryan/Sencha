@@ -29,24 +29,27 @@ map that changes under a held pointer cannot move the wrong box.
 ## Where boxes go
 
 A box without a place of its own is put a column after the first box that leads to it,
-in the order of the arrows. One that nothing leads to starts a group below the others.
+in the order of the arrows. The first box of the map starts the first group, and each
+later one no group has reached starts another below, so the owner's order says what is
+read first.
 The columns are worked out as if no box had been put by hand, so putting one moves no
 other. Boxes are placed and moved in steps of 10 units, and a box drawn at a scale of
 one is 200 pixels wide with 11-pixel text.
 
 An arrow leaves from an **outlet**, a named place on a box's right side, and curves into
 the left of the other. One without an outlet runs straight from edge to edge, beside any
-other between the same two boxes; one back to its own box is a loop on top.
+other between the same two boxes; one back to its own box is a loop on top. However many
+join the same two boxes, no two lie on each other: they move closer together.
 
 ## What the hands do
 
 | | |
 |---|---|
-| Click | Select; with Ctrl or Shift, turn on or off |
+| Click | Select; with Ctrl or Shift, turn on or off. An arrow's label is part of it, and where arrows meet the selected one is taken |
 | Double click on a box | Open it |
 | Drag a box | Move it, with the others when it is selected |
 | Drag from an outlet | Draw an arrow: to a box, or to the ground, which the owner may take as a new box |
-| Drag an arrow's end | Lead it elsewhere; on the ground, to nothing |
+| Drag an arrow's end | Lead it elsewhere; on the ground, to nothing; let go where it was, nothing changes |
 | Drag over the ground | Select what it touches |
 | Middle or right drag | Pan |
 | Wheel | Zoom about the pointer, from a quarter to twice the size |
@@ -63,4 +66,4 @@ proportional to its boxes and arrows.
 `MapSurface` takes a `MapDrawing`, not a `BoxMap`: plates and text, lines over those,
 and marks over the lines, each in one of five tones. Kyusu's world map is drawn by it
 too (`level_editor/src/ui/WorldMapDrawing`), from zones at their footprint, and is seen
-through the same `MapView`.
+through the same `MapView`; its zones are not a `BoxMap`, and it has its own pointer.

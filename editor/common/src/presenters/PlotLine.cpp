@@ -35,5 +35,12 @@ std::vector<Vec2d> PlotLine(std::span<const TimelineSample> samples, double star
             line.push_back(place(*second));
         next = stop;
     }
+    // One value is held for a column: a point alone draws nothing.
+    if (line.size() == 1)
+    {
+        const float width = 1.0f / static_cast<float>(kPlotColumns);
+        line.front().X = std::min(line.front().X, 1.0f - width);
+        line.push_back(line.front() + Vec2d(width, 0.0f));
+    }
     return line;
 }
