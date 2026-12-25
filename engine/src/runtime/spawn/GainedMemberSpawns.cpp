@@ -17,6 +17,7 @@
 #include <zone/ZoneStateStore.h>
 
 #include <algorithm>
+#include <utility>
 
 GainedMemberSpawns::GainedMemberSpawns(RuntimeWorld& world, SceneSpawnService& spawns, LoggingProvider& logging,
                                        AuthoredEventDispatcher* events)
@@ -27,9 +28,17 @@ GainedMemberSpawns::GainedMemberSpawns(RuntimeWorld& world, SceneSpawnService& s
 {
 }
 
-void GainedMemberSpawns::WithdrawIfUnasked()
+void GainedMemberSpawns::WithdrawIfForgotten(const GainedSpawnRequests& requests)
 {
-    const GainedSpawnRequests* requests = WorldState.Entities().TryGetResource<GainedSpawnRequests>();
+    if (std::exchange(TimesForgotten, requests.TimesCleared()) == requests.TimesCleared())
+        return;
+    for (const Spawning& spawning : InFlight)
+        (void)Spawns.RequestDespawn(spawning.Spawn);
+    InFlight.clear();
+}
+
+void GainedMemberSpawns::WithdrawIfUnasked(const GainedSpawnRequests* requests)
+{
     const auto asked = [&](const GainedSpawnRequest& inFlight) {
         return requests != nullptr && std::ranges::any_of(requests->Entries(), [&](const GainedSpawnRequest& request) {
                    return request.Scope == inFlight.Scope && request.Id == inFlight.Id
@@ -49,9 +58,11 @@ void GainedMemberSpawns::WithdrawIfUnasked()
 
 void GainedMemberSpawns::Request()
 {
-    WithdrawIfUnasked();
     World& world = WorldState.Entities();
     GainedSpawnRequests* requests = world.TryGetResource<GainedSpawnRequests>();
+    if (requests != nullptr)
+        WithdrawIfForgotten(*requests);
+    WithdrawIfUnasked(requests);
     if (requests == nullptr || requests->Entries().empty())
         return;
 
@@ -140,7 +151,7 @@ void GainedMemberSpawns::Keep(const GainedSpawnRequest& asked, EntityId root)
 void GainedMemberSpawns::AnnounceEnd(const GainedSpawnRequest& asked, EntityId root)
 {
     const World& world = WorldState.Entities();
-    const EntityId at = ResolvePersistableRef(world, asked.AskedAt);
+    const EntityId at = ResolvePersistableRef(world, asked.AskedAtEntity);
     if (!asked.New || Events == nullptr || !world.IsAlive(at))
         return;
     if (root.IsValid())

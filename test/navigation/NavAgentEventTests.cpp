@@ -70,6 +70,28 @@ protected:
             Harness->Step();
     }
 
+    NavRequestState SaveOnceOverAndLoad(NavAgentHarness& harness, Vec3d to)
+    {
+        const Vec3d start(2.0f, 0.0f, 5.0f);
+        const EntityId agent = harness.SpawnAgent(start);
+        (void)harness.GoTo(agent, to);
+        Settle(agent);
+        const JsonValue saved = harness.SaveOrder(agent);
+        harness.Entities().DestroyEntity(agent);
+        Heard.Ends.clear();
+
+        const EntityId loaded = harness.SpawnAgent(start);
+        harness.LoadOrder(loaded, saved);
+        const NavRequestId order = std::as_const(harness.Entities()).TryGet<NavAgentRequest>(loaded)->Id;
+        EXPECT_NE(ReadNavigation(harness.Entities(), loaded, order).Phase, NavAgentPhase::Planning)
+            << "over, though navigation has not looked at it yet";
+        for (int tick = 0; tick < 30; ++tick)
+            harness.Step();
+        EXPECT_TRUE(Heard.Ends.empty());
+        EXPECT_LE(NavPlanarDistance(harness.Position(loaded), start), 0.1f) << "it set off again";
+        return ReadNavigation(harness.Entities(), loaded, order);
+    }
+
     LoggingProvider Logging;
     std::unique_ptr<NavAgentHarness> Harness;
     std::unique_ptr<AuthoredEventDispatcher> Events;
@@ -130,4 +152,17 @@ TEST_F(NavAgentEvents, AnOrderReplacedOrStoppedAnnouncesNothing)
     (void)CancelNavigation(harness.Entities(), agent);
     Settle(agent);
     EXPECT_TRUE(Heard.Ends.empty());
+}
+
+TEST_F(NavAgentEvents, AnOrderThatHadArrivedWhenItWasSavedStaysOver)
+{
+    const NavRequestState loaded = SaveOnceOverAndLoad(Walk(LongHall()), Vec3d(8.0f, 0.0f, 5.0f));
+    EXPECT_EQ(loaded.Phase, NavAgentPhase::Arrived);
+}
+
+TEST_F(NavAgentEvents, AnOrderThatHadFailedWhenItWasSavedStaysOver)
+{
+    const NavRequestState loaded = SaveOnceOverAndLoad(Walk(TwoIslands()), Vec3d(18.0f, 0.0f, 5.0f));
+    EXPECT_EQ(loaded.Phase, NavAgentPhase::Failed);
+    EXPECT_EQ(loaded.Failure, NavAgentFailure::NoPath);
 }

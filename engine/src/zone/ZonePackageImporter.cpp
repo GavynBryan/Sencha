@@ -366,7 +366,7 @@ std::optional<GainedSpawnRequest> SourceRequest(const GainedZoneMember& member, 
     request.Root = source->Root;
     request.Patch = std::move(source->Patch);
     request.New = source->New;
-    request.AskedAt.Target = source->AskedAt;
+    request.AskedAtEntity.Target = source->AskedAtEntity;
     request.Replicated = source->Replicated;
     return request;
 }

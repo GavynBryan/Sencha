@@ -134,7 +134,7 @@ struct SourceGainedMember
     JsonValue Patch{};
     // Asked for and never made yet: `Root` is then where the source is placed. Whoever asked, if it has an id.
     bool New = false;
-    PersistentEntityId AskedAt{};
+    PersistentEntityId AskedAtEntity{};
     bool Replicated = false;
 };
 
