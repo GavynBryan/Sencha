@@ -20,8 +20,8 @@ inline constexpr std::string_view kLockIn = R"({
     "label": "Lock-in",
     "parameters": [{ "key": "settle", "default": 1.5 }],
     "slots": [
-        { "key": "volume", "component": "Collider" },
-        { "key": "doors", "component": "PhysicsJoint", "most": 4 },
+        { "key": "volume", "component": "sencha.physics.collider" },
+        { "key": "doors", "component": "sencha.physics.joint", "most": 4 },
         { "key": "places", "most": 6 } ],
     "states": [
         { "key": "waiting",
@@ -81,7 +81,7 @@ inline constexpr std::string_view kTwoWaves = R"({
 inline constexpr std::string_view kTimedPuzzle = R"({
     "label": "Timed puzzle",
     "parameters": [{ "key": "time", "default": 5 }],
-    "slots": [{ "key": "first" }, { "key": "second" }, { "key": "door", "component": "PhysicsJoint" }],
+    "slots": [{ "key": "first" }, { "key": "second" }, { "key": "door", "component": "sencha.physics.joint" }],
     "variables": [{ "key": "who", "type": "entity" }],
     "states": [
         { "key": "unsolved",
@@ -126,7 +126,7 @@ inline constexpr std::string_view kLift = R"({
     "label": "Lift",
     "parameters": [{ "key": "height", "default": 6 }],
     "slots": [
-        { "key": "platform", "component": "PhysicsJoint" }, { "key": "lower_call" }, { "key": "upper_call" }],
+        { "key": "platform", "component": "sencha.physics.joint" }, { "key": "lower_call" }, { "key": "upper_call" }],
     "states": [
         { "key": "down",
           "holds": [{ "key": "stay", "hold": "joint.motor_hold",
