@@ -377,12 +377,6 @@ void AbilityWorkspace::PublishProblems()
     std::vector<Problem> problems = Workbench->Problems();
     for (Problem& problem : Sheet->Problems())
         problems.push_back(std::move(problem));
-    std::string signature;
-    for (const Problem& problem : problems)
-        signature += problem.Message + problem.Location + "\n";
-    if (signature == ProblemSignature)
-        return;
-    ProblemSignature = std::move(signature);
     Problems.Publish(kProblemSource, std::move(problems));
 }
 

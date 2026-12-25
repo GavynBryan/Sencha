@@ -87,6 +87,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload, each with an optional `SENCHA_LABEL` and `SENCHA_TOOLTIP`. |
 | `SENCHA_EVENT_SOURCE(C)` | event | The component a source entity is expected to carry. |
 | `SENCHA_EVENT_INSTIGATOR(key)` | event | The key of the `EntityId` field that is who is responsible. Commands answering the event carry it as their instigator, and an instigator's cooldown is kept by it. |
+| `SENCHA_EVENT_ANSWERED_BY(query)` | event | The query that still answers for it once it is past, as `sensor.occupants` does for `sensor.enter`. The Kairo workspace offers it to a flow that could have missed the event (`docs/editor/kairo-workspace.md`). |
 | `SENCHA_RECORD` | struct | A result answered whole, or a record inside a data type: its `SENCHA_FIELD` members are the record's. |
 | `SENCHA_DATA_TYPE(name, version)` | struct | A structured-data asset type (see "Data types"). |
 | `SENCHA_OPTIONAL` | data member | May be left out of the file; it then keeps its initialiser. |
@@ -104,6 +105,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |
 | `SENCHA_ASSET(Kind)` | `AssetRef` parameter, `std::string` data member | The `AssetType` the value names (`Reference.AssetTypeFilter`). |
 | `SENCHA_DATA_ASSET(subtype)` | `AuthoredDataRef` parameter, `std::string` data member | A structured-data asset of that subtype, written as the literal or the constant naming it. |
+| `SENCHA_PHRASE(text)` | verb, lease, query, event | How it reads with what it is given: see "Phrases". |
 | `SENCHA_LABEL`, `SENCHA_DESCRIPTION`, `SENCHA_CATEGORY` | any | Presentation only. On a parameter, the description is its `Summary`. |
 
 A data member is a member of a `SENCHA_RECORD` or `SENCHA_DATA_TYPE` struct.
@@ -210,6 +212,36 @@ Some types go one way only:
 A declaration that breaks a rule is refused by the generator or by a
 `static_assert` in the companion, naming the header, line, declaration and
 parameter.
+
+### Phrases
+
+`SENCHA_PHRASE` says how a verb, lease, query or event reads once it has been
+given something, so that a sheet, a map and a log can all say *Hold gate shut*
+where the content says `joint.motor_hold`. It is one line over the declaration's
+own names:
+
+```cpp
+SENCHA_PHRASE("Launch {target} along {direction}[ at {speed}]")
+```
+
+- `{name}` is an argument, by its key. On an event it is a field of the payload,
+  or `{source}`, the entity it happens at.
+- `[ … ]` is said only when every name in it was given. A name that may be left
+  out stands only in brackets, and on an event every field of the payload may be.
+- A verb or lease is an order ("Launch …"), a query with a yes or no is a
+  clause ("{agent}'s order is over"), any other query is what it answers
+  ("how {agent}'s order stands"), and an event is a clause ("{source} is
+  entered").
+
+A phrase that names what the declaration does not have, or leaves a brace open,
+is refused as the declaration is registered (`ValidateAuthoredPhrase`). One that
+has none is said by its name. It is presentation and never part of the contract:
+changing one breaks no content.
+
+`SayAuthoredPhrase` (`authored/AuthoredPhrase.h`) puts the words in. The editor
+finds them, for graphs, responses and abilities alike, in
+`editor/common/src/vocabulary/AuthoredWords.h`, and each kind of step has a phrase
+of its own over its members (`logic-graphs.md`, "Adding a kind of step").
 
 ## Registering and binding
 

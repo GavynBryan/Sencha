@@ -122,8 +122,7 @@ bool LeadExitTo(const ElementAt& at, JsonValue& exit, std::string_view state)
     const bool ends = state == kGraphEnds;
     if (!ends && std::ranges::find(at.Sheet.Outline.States(), state) == at.Sheet.Outline.States().end())
         return false;
-    EraseMember(exit, ends ? kLeadsTo : kEnds);
-    SetMember(exit, ends ? kEnds : kLeadsTo, ends ? JsonValue(true) : JsonValue(std::string(state)));
+    LeadLogicStateExit(exit, ends ? std::string_view() : state);
     return true;
 }
 
@@ -179,6 +178,19 @@ const ElementRows* RowsOf(std::string_view list)
     return found != std::end(kElementRows) ? &*found : nullptr;
 }
 } // namespace
+
+std::string LogicGraphElementTitle(const JsonValue& data, const LogicGraphElement& element,
+                                   const LogicGraphOutline& outline)
+{
+    const JsonValue* titled = FindLogicGraphElement(data, element);
+    if (titled == nullptr)
+        return {};
+    const ElementRows* rows = RowsOf(element.List);
+    const LogicGraphSheet sheet{ .Outline = outline, .DataTypes = {} };
+    const ElementAt at{ data, element, sheet };
+    return rows != nullptr ? rows->Title(at, *titled)
+                           : WordsForNamed(at.Wording(), element.List, ReadMemberString(*titled, kKey));
+}
 
 void AppendLogicGraphElementRows(const JsonValue& data, const LogicGraphElement& element,
                                  const LogicGraphSheet& sheet, PropertyNode& card)

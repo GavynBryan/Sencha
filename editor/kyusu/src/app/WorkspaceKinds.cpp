@@ -5,6 +5,7 @@
 #include "AbilityWorkspace.h"
 #include "AnimationWorkspace.h"
 #include "DataWorkspace.h"
+#include "KairoWorkspace.h"
 #include "MaterialWorkspace.h"
 #include "ParticleWorkspace.h"
 #include "ProjectWorkspace.h"
@@ -12,6 +13,7 @@
 #include "UiPreviewWorkspace.h"
 #include "authoring/AnimationPredicateAuthoring.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
+#include "logic/LogicGraphAuthoring.h"
 
 #include <memory>
 
@@ -23,7 +25,8 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
     // Every workspace that shows data documents reads them the same way.
     const DataSubtypeAuthoringSetup authorings = [&session](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
-        RegisterLogicSubtypeAuthoring(registry, session.Assets(), session.DataDocuments(), session.Vocabulary());
+        (void)registry.Register(
+            CreateLogicGraphAuthoring(session.Assets(), session.DataDocuments(), session.Vocabulary()));
         RegisterAnimationSubtypeAuthoring(registry);
         RegisterParticleSubtypeAuthoring(registry);
     };
@@ -84,6 +87,18 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         },
         .Opens = { { ".sdata", "ability.definition" } },
         .Creates = { NewAbilityAction() },
+    });
+    kinds.push_back(WorkspaceKind{
+        .Id = "logic",
+        // The name designers know logic graphs by.
+        .DisplayName = "Kairo",
+        .Create = [&engine, &session, &prompts, &actions, &problems, authorings] {
+            return std::make_unique<KairoWorkspace>(engine, *session.Project(), session.Vocabulary(),
+                                                    session.Documents(), session.DataDocuments(), session.Files(),
+                                                    prompts, actions, problems, authorings);
+        },
+        .Opens = { { ".sdata", "logic.graph" } },
+        .Creates = { NewLogicGraphAction() },
     });
     kinds.push_back(WorkspaceKind{
         .Id = "particles",

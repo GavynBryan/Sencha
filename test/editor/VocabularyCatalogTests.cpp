@@ -111,6 +111,22 @@ TEST(VocabularyCatalog, EveryNameTheEngineDeclaresSaysItselfInAPhrase)
     expectPhrases(*declared.Events);
 }
 
+TEST(VocabularyCatalog, WhatAnswersForAnEventAfterwardsIsADeclaredQuery)
+{
+    const VocabularyCatalog catalog;
+    const AuthoringNames declared = catalog.Declared();
+    std::size_t answered = 0;
+    for (const AuthoredEventId id : declared.Events->Live())
+    {
+        const AuthoredEventDefinition& event = *declared.Events->Get(id);
+        if (event.AnsweredBy.empty())
+            continue;
+        ++answered;
+        EXPECT_NE(declared.Query(event.AnsweredBy), nullptr) << event.Name << " names '" << event.AnsweredBy << "'";
+    }
+    EXPECT_GT(answered, 0u);
+}
+
 TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRuntime)
 {
     VocabularyCatalog catalog;

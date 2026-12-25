@@ -34,6 +34,10 @@ struct AuthoredEventDefinition
     // The entity payload field naming who is responsible for the occurrence,
     // or empty. A response's commands carry it as their instigator.
     std::string Instigator;
+
+    // The query that still answers for it once it is past, for an editor to offer
+    // whoever could have missed it. Empty where none does.
+    std::string AnsweredBy;
 };
 
 inline constexpr std::uint16_t kNoAuthoredMember = 0xFFFF;

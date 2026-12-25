@@ -260,6 +260,7 @@ struct EventFacts
     std::string Identity;
     std::string Source;          // as annotated
     std::string Instigator;      // the key of the field that is who is responsible
+    std::string AnsweredBy;      // the query that answers for it afterwards
     PresentationFacts Shown;
     std::vector<EventFieldFacts> Fields;
     unsigned Line = 0;
@@ -396,6 +397,7 @@ public:
             else if (Split(text, "sencha.event=", value))         { event.Identity = value; isEvent = true; }
             else if (Split(text, "sencha.event_source=", value))  { event.Source = value; eventOnly = true; }
             else if (Split(text, "sencha.event_instigator=", value)) { event.Instigator = value; eventOnly = true; }
+            else if (Split(text, "sencha.event_answered_by=", value)) { event.AnsweredBy = value; eventOnly = true; }
             else if (Split(text, "sencha.label=", value))         { event.Shown.Label = value; presented = true; }
             else if (Split(text, "sencha.description=", value))   { event.Shown.Description = value; presented = true; }
             else if (Split(text, "sencha.phrase=", value))        { event.Shown.Phrase = value; eventOnly = true; }
@@ -2313,6 +2315,8 @@ void EmitEvent(std::ostream& out, const EventFacts& event, const std::string& lo
     }
     if (!event.Instigator.empty())
         out << "        definition.Instigator = " << Literal(event.Instigator) << ";\n";
+    if (!event.AnsweredBy.empty())
+        out << "        definition.AnsweredBy = " << Literal(event.AnsweredBy) << ";\n";
     EmitMemberSchemas(out, event.Fields, "definition.Payload");
     out << "        return definition;\n    }\n";
 

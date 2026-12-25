@@ -373,12 +373,6 @@ void ParticleWorkspace::PublishProblems()
         problems.push_back({ .Severity = ProblemSeverity::Warning,
                              .Message = std::format("The preview cannot play it: {}", Player->Error()),
                              .Document = Workbench->Documents.RefOf(*effect) });
-    std::string signature;
-    for (const Problem& problem : problems)
-        signature += problem.Message + problem.Location + "\n";
-    if (signature == ProblemSignature)
-        return;
-    ProblemSignature = std::move(signature);
     Problems.Publish(kProblemSource, std::move(problems));
 }
 

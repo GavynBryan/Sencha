@@ -136,7 +136,6 @@ private:
     DocumentSourceSet& Sources;
     ProblemList& Problems;
     PromptQueue::Asker Prompts;
-    std::string ProblemSignature;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
     TreeOutline AssetOutline;

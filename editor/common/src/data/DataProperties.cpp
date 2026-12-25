@@ -13,8 +13,6 @@
 
 #include <core/assets/AssetRefCodec.h>
 #include <core/composition/Composition.h>
-#include <core/composition/CompositionPatch.h>
-#include <core/composition/JsonComposition.h>
 #include <core/metadata/DataSchema.h>
 
 #include <algorithm>
@@ -595,12 +593,9 @@ PropertyEditResult DataProperties::Change(std::string_view key,
 
 PropertyEditResult DataProperties::Replace(JsonValue whole, DataEdit edit)
 {
-    return Rewrite([&](JsonValue& data, const DataDocument& document, const DataFieldSchema& root) {
-        data = ComposedOf(document) == nullptr
-            ? std::move(whole)
-            : PatchFrom(document.InheritedData(), whole, &root, &data).value_or(JsonValue(JsonValue::Object{}));
-        return PropertyEditResult::Applied;
-    }, edit);
+    DataDocument* document = Shown ? Shown() : nullptr;
+    return document != nullptr && Documents.ApplyWhole(*document, std::move(whole), edit) ? PropertyEditResult::Applied
+                                                                                         : PropertyEditResult::Gone;
 }
 
 bool DataProperties::BeginEdit(std::string_view key)

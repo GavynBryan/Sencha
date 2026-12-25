@@ -16,6 +16,7 @@ class Logger;
 class World;
 
 struct SENCHA_EVENT("counter.changed")
+       SENCHA_EVENT_ANSWERED_BY("counter.value")
        SENCHA_LABEL("Counter changed")
        SENCHA_PHRASE("a counter changes at {source}[: {name}][ to {value}]")
        SENCHA_CATEGORY("Counters")

@@ -8,6 +8,7 @@
 
 struct SENCHA_EVENT("sensor.enter")
        SENCHA_EVENT_INSTIGATOR("activator")
+       SENCHA_EVENT_ANSWERED_BY("sensor.occupants")
        SENCHA_LABEL("Enter")
        SENCHA_PHRASE("{source} is entered[ by {activator}]")
        SENCHA_CATEGORY("Sensor")
@@ -36,6 +37,7 @@ SensorStayed
 
 struct SENCHA_EVENT("sensor.exit")
        SENCHA_EVENT_INSTIGATOR("activator")
+       SENCHA_EVENT_ANSWERED_BY("sensor.occupants")
        SENCHA_LABEL("Exit")
        SENCHA_PHRASE("{source} is left[ by {activator}]")
        SENCHA_CATEGORY("Sensor")

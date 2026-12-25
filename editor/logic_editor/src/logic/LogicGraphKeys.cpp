@@ -102,3 +102,14 @@ std::string LogicGraphElementPath(const LogicGraphElement& element)
         ? std::format("{}.{}[{}].{}[{}]", kDataPathRoot, kStates, element.State, element.List, element.Index)
         : std::format("{}.{}[{}]", kDataPathRoot, element.List, element.Index);
 }
+
+std::string LogicGraphElementPathByKey(const JsonValue& data, const LogicGraphElement& element)
+{
+    const auto named = [&](const LogicGraphElement& each) {
+        const JsonValue* found = FindLogicGraphElement(data, each);
+        return std::format(".{}{{{}}}", each.List, found != nullptr ? ReadMemberString(*found, "key") : std::string());
+    };
+    const std::string state =
+        IsLogicStateList(element.List) ? named({ .List = kStates, .Index = element.State }) : std::string();
+    return std::format("{}{}{}", kDataPathRoot, state, named(element));
+}

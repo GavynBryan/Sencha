@@ -57,6 +57,8 @@ wires, which wait and go on. What answers at once and is then over is a response
   when its `on_event` is heard and its `when` holds, or, with no event, once
   its `when` holds.
 - A state's **`holds`** last exactly as long as it does.
+- **`drawn_at`**, on a state, a step, a hold or an exit, is where the editor's map
+  draws it, `[x, y]`. Running reads nothing of it.
 
 Reading checks everything that needs no World and reports every problem, each
 with the way to it: `fighting/settle: leads to 'nowhere', which the state does
@@ -307,10 +309,12 @@ and when it is over, and is counted in `LogicGraphSystem::Counters`.
 
 ## Editing a graph
 
-A graph opens in the Data workspace as a sheet: its settings, slots and
-variables, then its states, each with its exits, its holds and its steps. A
-step's card says what it does and shows what that takes. **Add** on a list of
-steps offers each kind of step and each verb by name.
+A graph opens in the Kairo workspace as a map of its states, and of the steps
+in each (`docs/editor/kairo-workspace.md`). The card beside it, and the Data
+workspace, show the same graph as a sheet: its settings, slots and variables,
+then its states, each with its exits, its holds and its steps. A step's card
+says what it does and shows what that takes. **Add** on a list of steps offers
+each kind of step and each verb by name.
 
 - **Everything named is picked.** A step's `next`, an exit's state, a slot, a
   variable or an earlier answer is chosen from what can stand there, so a step
@@ -358,6 +362,8 @@ of a flow it is (`LogicStepPart`), and one that needs its flow kept has no `Run`
 The editor needs nothing more. An entry's `What` is the member that says a step is
 of the kind, with the label and summary the editor offers it by, and `Members`
 are the others it takes, each a `LogicStepMember`: its name, its form, a label
-and whether it has to be there. The reader refuses any other member, and the
-sheet lays out a row for each by its form. A form the editor has no rows for is
+and whether it has to be there. The reader refuses any other member, the sheet
+lays out a row for each by its form, and the map draws an outlet for each that
+leads to a step. `Phrase` is how one reads, over those members
+(`authored-api.md`, "Phrases"). A form the editor has no rows for is
 a new `LogicMemberRowForm`, listed in `LogicMemberRows.cpp`.

@@ -1,5 +1,8 @@
 #include "data/DataDocumentSet.h"
 
+#include <core/composition/CompositionPatch.h>
+#include <core/composition/JsonComposition.h>
+
 #include <algorithm>
 #include <format>
 
@@ -161,6 +164,20 @@ void DataDocumentSet::ApplyEdit(DataDocument& document, JsonValue root, DataEdit
     Documents_.Validate(document);
     if (edit == DataEdit::Step)
         Documents_.CommitEdit(document);
+}
+
+bool DataDocumentSet::ApplyWhole(DataDocument& document, JsonValue whole, DataEdit edit)
+{
+    const DataSchema* schema = Documents_.SchemaOf(document);
+    JsonValue root = document.CopyRoot();
+    JsonValue* data = root.Find("data");
+    if (schema == nullptr || data == nullptr)
+        return false;
+    *data = document.WholeData() == document.Data()
+        ? std::move(whole)
+        : PatchFrom(document.InheritedData(), whole, &schema->Root, data).value_or(JsonValue(JsonValue::Object{}));
+    ApplyEdit(document, std::move(root), edit);
+    return true;
 }
 
 bool DataDocumentSet::Accepts(std::string_view subtype) const

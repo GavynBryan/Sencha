@@ -817,6 +817,7 @@ struct AuthoredApiDefinition<GoldenTorchLitEvent>
         definition.DisplayName = "Lit";
         definition.SourceComponent = AuthoredComponentIdentity<GoldenTorch>();
         definition.Instigator = "instigator";
+        definition.AnsweredBy = "test.torch.lit";
         {
             DataFieldSchema member;
             member.Key = "instigator";

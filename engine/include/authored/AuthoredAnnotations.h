@@ -55,6 +55,8 @@
 #define SENCHA_EVENT_SOURCE(type)    SENCHA_ANNOTATE("sencha.event_source=" #type)
 // The key of the entity field that is who is responsible: SENCHA_EVENT_INSTIGATOR("activator").
 #define SENCHA_EVENT_INSTIGATOR(key) SENCHA_ANNOTATE("sencha.event_instigator=" key)
+// The query that still answers for it once it is past: SENCHA_EVENT_ANSWERED_BY("sensor.occupants").
+#define SENCHA_EVENT_ANSWERED_BY(query) SENCHA_ANNOTATE("sencha.event_answered_by=" query)
 // A result of SENCHA_FIELD members, answered whole, or a record inside a data type.
 #define SENCHA_RECORD                SENCHA_ANNOTATE("sencha.record")
 // A structured-data asset type: SENCHA_DATA_TYPE("game.settings", 1). Takes

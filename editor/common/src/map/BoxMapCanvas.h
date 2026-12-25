@@ -13,6 +13,8 @@ public:
     void FrameAll();
     // Of the owner's own accord: another document, or the canvas hidden.
     void Cancel() { Pointer.Cancel(); }
+    // A press on it is not over yet, so what follows is its to hear wherever the pointer goes.
+    [[nodiscard]] bool IsHeld() const { return Pointer.IsHeld(); }
 
     [[nodiscard]] BoxMapPointer::Took OnInput(const InputEvent& event);
     [[nodiscard]] MapDrawing Draw() const;

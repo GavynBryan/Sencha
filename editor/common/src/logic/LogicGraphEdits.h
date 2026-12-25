@@ -33,9 +33,11 @@ void RenameLogicStepAnswer(JsonValue& data, std::size_t state, std::string_view 
 // number for a variable or a setting, a way out for a state. For a step or a hold, `choice` says which.
 [[nodiscard]] bool AddLogicGraphElement(JsonValue& data, std::string_view list, std::size_t state,
                                         std::string_view choice, const LogicGraphOutline& outline);
-// Adds a step just after another, between it and the step it went on to.
-[[nodiscard]] bool AddLogicStepAfter(JsonValue& data, const LogicGraphElement& step, std::string_view choice,
-                                     const LogicGraphOutline& outline);
+// Adds a step where an outlet of another leads (LogicOutlets.h), between it and the step it led to.
+[[nodiscard]] bool AddLogicStepAt(JsonValue& data, const LogicGraphElement& step, std::string_view outlet,
+                                  std::string_view choice, const LogicGraphOutline& outline);
+// Leads a state's exit to another, or ends the graph there when `state` is empty.
+void LeadLogicStateExit(JsonValue& exit, std::string_view state);
 // A copy just after it, under a key of its own.
 [[nodiscard]] bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& element);
 // What led to a step then leads to the one after it.

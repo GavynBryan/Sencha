@@ -1,32 +1,23 @@
 // A graph edited as a sheet, through the same document, properties and undo as any other data: every row
 // is one the graph's own words lay out, and an edit that would break what names something carries it along.
 
-#include "../support/LooseContent.h"
+#include "../support/LiftGraphContent.h"
 
 #include "data/DataDocumentSet.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
-#include "documents/DocumentSourceSet.h"
 #include "logic/LogicGraphAuthoring.h"
 #include "properties/PropertyTree.h"
-#include "vocabulary/ProjectVocabulary.h"
 
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
 #include <core/json/JsonStringify.h>
-#include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <memory>
-#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -34,70 +25,23 @@
 
 namespace
 {
-constexpr std::string_view kLift = "asset://graphs/lift.sdata";
-constexpr std::string_view kExpress = "asset://graphs/express.sdata";
-
-// One of every kind of step, and something that names each thing there is to name.
-constexpr std::string_view kLiftData = R"({
-  "parameters": [{ "key": "settle", "default": 1.5 }],
-  "slots": [{ "key": "car" }, { "key": "doors", "most": 4 }, { "key": "button" }],
-  "variables": [{ "key": "trips", "type": "integer", "starts": 0 }, { "key": "caller", "type": "entity" }],
-  "start": "resting",
-  "states": [
-    { "key": "resting",
-      "exits": [{ "key": "called", "on_event": "sensor.enter", "at": { "slot": "button" }, "to": "moving" }] },
-    { "key": "moving",
-      "holds": [{ "key": "shut", "hold": "joint.motor_hold", "arguments": { "joint": { "slot": "car" }, "mode": "position", "target": 0.0 } }],
-      "exits": [{ "key": "lost", "when": { "gone": { "slot": "car" } }, "end": true }],
-      "steps": [
-        { "key": "start", "on_enter": true, "next": "count" },
-        { "key": "count", "set": "trips", "to": 1, "next": "settle" },
-        { "key": "settle", "wait": { "param": "settle" }, "next": "each" },
-        { "key": "each", "for_each": "doors", "as": "door", "do": "open", "next": "branch" },
-        { "key": "open", "hold": "joint.motor_hold", "arguments": { "joint": { "result": "door" }, "mode": "position", "target": 1.0 }, "until": "arrive" },
-        { "key": "branch", "if": { "value": { "variable": "trips" }, "greater": 3 }, "then": "arrive", "else": "pick" },
-        { "key": "pick", "choose": "random", "options": [{ "then": "both" }, { "then": "race" }], "none": "both" },
-        { "key": "both", "all_of": ["pause", "pause_too"], "next": "arrive" },
-        { "key": "pause", "wait": 1.0 },
-        { "key": "pause_too", "wait_until": { "gone": { "slot": "button" } } },
-        { "key": "race", "first_of": [{ "do": "listen" }, { "do": "timeout" }], "next": "arrive" },
-        { "key": "listen", "wait_for": "sensor.enter", "at": { "slot": "button" }, "as": "heard" },
-        { "key": "timeout", "wait": { "between": [2, 9] } },
-        { "key": "arrive", "go_to": "resting" },
-        { "key": "pressed", "on_event": "sensor.enter", "at": { "slot": "button" }, "as": "press", "next": "remember" },
-        { "key": "remember", "set": "caller", "to": { "result": "press", "member": "activator" }, "next": "tell" },
-        { "key": "tell", "signal": "Lift.Called", "at": { "slot": "car" }, "next": "leave" },
-        { "key": "leave", "end": true } ] } ]
-})";
-
-std::string DocumentOf(std::string_view data)
-{
-    return std::format(R"({{ "type": "logic.graph", "version": 1, "data": {} }})", data);
-}
-
 class LogicGraphSheetTest : public ::testing::Test
 {
 protected:
     void SetUp() override
     {
-        std::filesystem::create_directories(Root / "graphs");
-        std::ofstream(Root / "graphs/lift.sdata") << DocumentOf(kLiftData);
-        std::ofstream(Root / "graphs/words.sdata")
-            << R"({ "type": "gameplay.tag_declarations", "version": 1, "data": { "tags": ["Lift.Called"] } })";
-        (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
-        Set = std::make_unique<DataDocumentSet>(Store, DataDocumentSetConfig{ .ContentRoot = Root, .Subtypes = {} });
-        Authoring.Register(CreateLogicGraphAuthoring(Assets, Store, Vocabulary));
+        Set = std::make_unique<DataDocumentSet>(
+            Project.Store, DataDocumentSetConfig{ .ContentRoot = Project.Root, .Subtypes = {} });
+        Authoring.Register(CreateLogicGraphAuthoring(Project.Assets, Project.Store, Project.Vocabulary));
         Properties = std::make_unique<DataProperties>(*Set, [this] { return Set->Active(); }, &Authoring);
         Lift = &Open(kLift);
     }
 
     void TearDown() override
     {
-        Sources.DiscardAll();
+        Project.Sources.DiscardAll();
         Properties.reset();
         Set.reset();
-        std::error_code ignored;
-        std::filesystem::remove_all(Root, ignored);
     }
 
     DataDocument& Open(std::string_view path)
@@ -162,14 +106,7 @@ protected:
         return std::format("$.data.states[1].steps[{}]", at - steps.begin());
     }
 
-    std::filesystem::path Root = std::filesystem::temp_directory_path()
-        / std::format("sencha_graph_sheet_{}", std::random_device{}());
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    RuntimeAssets Assets{ Logging, Serializers };
-    DocumentSourceSet Sources;
-    DataDocumentStore Store{ Assets, Sources };
-    ProjectVocabulary Vocabulary{ Assets, {} };
+    LiftGraphContent Project;
     DataSubtypeAuthoringRegistry Authoring;
     std::unique_ptr<DataDocumentSet> Set;
     std::unique_ptr<DataProperties> Properties;
@@ -300,9 +237,7 @@ TEST_F(LogicGraphSheetTest, AVariablesTypeIsChosenAndTakesWhatNoLongerFitsWithIt
 
 TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
 {
-    std::ofstream(Root / "graphs/express.sdata")
-        << R"({ "type": "logic.graph", "version": 1, "extends": "asset://graphs/lift.sdata", "data": {} })";
-    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    Project.WriteExpress();
     DataDocument& express = Open(kExpress);
     ASSERT_NE(express.WholeData(), nullptr);
     std::string settle;

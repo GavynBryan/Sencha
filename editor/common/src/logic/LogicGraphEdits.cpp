@@ -4,6 +4,7 @@
 #include "data/FirstFreeKey.h"
 #include "data/JsonObjectEdit.h"
 #include "logic/LogicGraphReferences.h"
+#include "logic/LogicOutlets.h"
 #include "logic/LogicStepRows.h"
 
 #include <core/json/JsonParser.h>
@@ -20,6 +21,8 @@ namespace
 constexpr std::string_view kStates = "states";
 constexpr std::string_view kKey = "key";
 constexpr std::string_view kAnswer = "as";
+constexpr std::string_view kLeadsTo = "to";
+constexpr std::string_view kEnds = "end";
 
 // What a new element of each list is, and how the rest of the graph names one.
 struct GraphList
@@ -183,25 +186,34 @@ bool AddLogicGraphElement(JsonValue& data, std::string_view list, std::size_t st
     return true;
 }
 
-bool AddLogicStepAfter(JsonValue& data, const LogicGraphElement& step, std::string_view choice,
-                       const LogicGraphOutline& outline)
+bool AddLogicStepAt(JsonValue& data, const LogicGraphElement& step, std::string_view outlet, std::string_view choice,
+                    const LogicGraphOutline& outline)
 {
     JsonValue* before = step.List == kLogicFlowSteps ? FindLogicGraphElement(data, step) : nullptr;
-    const LogicStepKind* kind = before != nullptr ? LogicStepKindOf(*before) : nullptr;
-    std::optional<JsonValue> added = kind != nullptr && kind->Part != LogicStepPart::Finish
-        ? NewLogicStep(choice, outline.StepAt(step.State, step.List, {}))
-        : std::nullopt;
-    const LogicStepKind* addedKind = added ? LogicStepKindOf(*added) : nullptr;
-    if (addedKind == nullptr || addedKind->Part == LogicStepPart::Start)
+    if (before == nullptr)
+        return false;
+    const std::vector<LogicOutlet> outlets = LogicOutletsOf(*before);
+    const auto from = std::ranges::find(outlets, outlet, &LogicOutlet::Key);
+    std::optional<JsonValue> added =
+        from != outlets.end() ? NewLogicStep(choice, outline.StepAt(step.State, step.List, {})) : std::nullopt;
+    const LogicStepKind* kind = added ? LogicStepKindOf(*added) : nullptr;
+    if (kind == nullptr || kind->Part == LogicStepPart::Start)
         return false;
     JsonValue& state = *FindState(data, step.State);
     const std::string key = KeyBeside(KeyFor(*added), KeysBeside(state, step.List));
-    if (const JsonValue* next = FindMember(*before, kLogicNextMember.Name);
-        next != nullptr && addedKind->Part != LogicStepPart::Finish)
-        SetMember(*added, kLogicNextMember.Name, *next);
-    SetMember(*before, kLogicNextMember.Name, JsonValue(key));
+    if (!from->To.empty() && kind->Part != LogicStepPart::Finish)
+        SetMember(*added, kLogicNextMember.Name, JsonValue(from->To));
+    if (!LeadLogicOutlet(*before, outlet, key))
+        return false;
     InsertDataArrayElement(*FindMember(state, step.List), step.Index + 1, Keyed(key, *added));
     return true;
+}
+
+void LeadLogicStateExit(JsonValue& exit, std::string_view state)
+{
+    EraseMember(exit, state.empty() ? kLeadsTo : kEnds);
+    SetMember(exit, state.empty() ? kEnds : kLeadsTo,
+              state.empty() ? JsonValue(true) : JsonValue(std::string(state)));
 }
 
 bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& element)
@@ -214,6 +226,8 @@ bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& elemen
     // Two steps of a state cannot answer to one name.
     if (const std::string answer = ReadMemberString(copy, kAnswer); HoldsSteps(element.List) && !answer.empty())
         SetMember(copy, kAnswer, JsonValue(KeyBeside(answer, AnswersIn(*owner))));
+    // Nor be drawn in one place.
+    EraseMember(copy, kLogicDrawnAt);
     InsertDataArrayElement(*FindMember(*owner, element.List), element.Index + 1, std::move(copy));
     return true;
 }

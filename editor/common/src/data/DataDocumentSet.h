@@ -80,6 +80,9 @@ public:
     // `root` as the document's new root, validated, and told to every view of
     // it once it is a step.
     void ApplyEdit(DataDocument& document, JsonValue root, DataEdit edit);
+    // Makes the document's data say `whole`, stating only what differs from what it inherits. False when it
+    // has no data, or no schema to tell by.
+    bool ApplyWhole(DataDocument& document, JsonValue whole, DataEdit edit);
 
 private:
     [[nodiscard]] bool Accepts(std::string_view subtype) const;
