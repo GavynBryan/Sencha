@@ -12,8 +12,9 @@ step of the shared journal.
 ## What it shows
 
 **The graph's states**, each a box that lists what it holds and what begins in it, with
-an arrow for every way from one to another. An exit's arrow says when it is taken. A
-step that goes to a state has a quieter one, named after the step.
+an arrow for every way from one to another. An exit's arrow has its name, then when it is
+taken as far as there is room; its card says it whole. A step that goes to a state has
+a quieter one, named after the step.
 
 **Inside a state**, its flows: each step is a box joined by a wire to the step after
 it, with an outlet for every way on. A step reads as a sentence ("Hold *gate* shut"),

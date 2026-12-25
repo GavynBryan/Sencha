@@ -73,7 +73,9 @@ public:
         for (std::size_t i = 0; i < states.size(); ++i)
         {
             ForEachIn(kLogicStateExits, i, [&](const LogicGraphElement& element, const JsonValue& exit) {
-                AddWayOut(element, exit, LogicStateExitSentence(exit, Wording), MapTone::Plain);
+                AddWayOut(element, exit,
+                          std::format("{}: {}", ReadMemberString(exit, kKey), LogicStateExitSentence(exit, Wording)),
+                          MapTone::Plain);
             });
             ForEachIn(kLogicFlowSteps, i, [&](const LogicGraphElement& element, const JsonValue& step) {
                 AddWayOut(element, step, ReadMemberString(step, kKey), MapTone::Quiet);

@@ -137,7 +137,8 @@ TEST_F(LogicWorkbenchTest, TheStatesAreJoinedByTheirExitsAndTheStepsThatGoToOne)
     ASSERT_NE(called, nullptr);
     EXPECT_EQ(called->From, 0u);
     EXPECT_EQ(called->To, 1u);
-    EXPECT_FALSE(called->Label.empty()) << "it says when it is taken";
+    EXPECT_TRUE(called->Label.starts_with("called: ") && called->Label.size() > std::string_view("called: ").size())
+        << called->Label << ": its name first, then when it is taken";
     const MapArrow* arrives = ArrowAt(StepBox("arrive"));
     ASSERT_NE(arrives, nullptr) << "a step that goes to a state";
     EXPECT_EQ(arrives->To, 0u);
