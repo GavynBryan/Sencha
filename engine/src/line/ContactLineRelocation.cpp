@@ -1,6 +1,7 @@
 #include <line/ContactLineRegistration.h>
 
 #include <line/ContactLineSystem.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
@@ -23,8 +24,11 @@ namespace
             if (WorldTransform* placed = world.TryGet<WorldTransform>(line))
                 placed->Value = frame.Mapping * placed->Value;
             if (WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(line))
-                CarryWorldTransformHistory(
-                    *history, PoseCarry{ .Mapping = frame.Mapping, .Turn = frame.Mapping.Rotation }, frame.TickFraction);
+                CarryWorldTransformHistory(*history,
+                                           PoseCarry{ .Mapping = frame.Mapping,
+                                                      .Turn = frame.Mapping.Rotation,
+                                                      .RootUpBefore = UpOf(world, line) },
+                                           frame.TickFraction);
         });
     }
 
