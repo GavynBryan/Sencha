@@ -324,6 +324,9 @@ gave 0.179 to 0.187 ms for the moves. `docs/physics/benchmarks/body-of-parts.jso
 | magenta | a sensor |
 | orange | a character's capsule or its parts, dark while shots pass it |
 
+The shapes nearest the eye are drawn first, until 12,288 lines are used: 1,024 boxes, or 236 capsules. The rest are counted
+(`PhysicsBodyLinesSystem::LeftOut`) and said once in the log, when it starts and when it ends.
+
 Triangle meshes are left out, being most of a level, and so are the copies kept at links of bodies already drawn.
 `CollectBodyPrimitives` (`physics/BodyPrimitives.h`) gives the same primitives to any tool, for the bodies in a box. It takes
 no lock on the world, so call it on the owner thread and not during a step.

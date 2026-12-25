@@ -1636,7 +1636,8 @@ int Engine::Run(Game& game)
                 PosedHitBodySystem::Services{ .Physics = &physics->GetSimulation(),
                                               .Movers = &physics->GetCharacterMovers(),
                                               .Log = &LoggingState.GetLogger<PosedHitBodySystem>() });
-            EngineSystems.Register<PhysicsBodyLinesSystem>(ConsoleState->Registry(), physics->GetSimulation());
+            EngineSystems.Register<PhysicsBodyLinesSystem>(ConsoleState->Registry(), physics->GetSimulation(),
+                                                           &LoggingState.GetLogger<PhysicsBodyLinesSystem>());
             LetAbilityCuesFindSurfaces(EngineSystems, physics->GetSimulation());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,

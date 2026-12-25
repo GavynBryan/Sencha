@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/logging/Logger.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
@@ -50,7 +51,8 @@ struct ImmediatePipelineConfig
 };
 
 // Uploads a per-frame span of vertices to scratch and draws it into a region
-// of the target under one view's push constants. A new vertex format is a
+// of the target under one view's push constants. Where scratch has no room for
+// all of it, the whole primitives from its front that fit are drawn. A new vertex format is a
 // config and shaders, never another copy of this plumbing. Hosts use the typed
 // ImmediatePipeline below; this is its one implementation, over bytes.
 class ImmediateBytePipeline
@@ -66,21 +68,33 @@ public:
                          std::uint32_t instanceCount, bool onTop);
 
     void SetCullMode(VkCullModeFlags mode);
-    [[nodiscard]] std::size_t MaxScratchVerticesPerSubmit() const;
 
 private:
+    // A prefix of one submitted stream, in this frame's scratch.
+    struct Uploaded
+    {
+        VkBuffer Buffer = VK_NULL_HANDLE;
+        VkDeviceSize Offset = 0;
+        std::uint32_t Elements = 0;
+    };
+
     [[nodiscard]] VkPipeline EnsurePipeline(const FrameContext& frame, bool onTop);
     // Empty `instances` binds the vertices alone.
     void Record(const FrameContext& frame, const Rect2d& region, const CameraRenderData& camera,
-                std::span<const std::byte> vertices, std::span<const std::byte> instances,
-                std::uint32_t drawVertices, std::uint32_t drawInstances, bool onTop);
+                std::span<const std::byte> vertices, std::span<const std::byte> instances, bool onTop);
+    // How many elements of binding 0 make something that can be drawn alone.
+    [[nodiscard]] std::uint32_t VerticesPerPrimitive(std::uint32_t submitted) const;
+    // As many whole groups of `group` elements as there is room for.
+    [[nodiscard]] Uploaded Upload(std::span<const std::byte> bytes, std::uint32_t stride, std::uint32_t group);
+    void CloseFrameOfFailures(const FrameContext& frame);
 
     ImmediatePipelineConfig Config;
     std::uint32_t VertexStride = 0;
     VulkanBufferService* Buffers = nullptr;
     GpuFrameScratch* Scratch = nullptr;
     Logger* Log = nullptr;
-    bool LoggedOverflow = false;
+    RepeatedFailureLog Overflows;
+    std::uint32_t FrameOfOverflows = 0; // FrameContext::FrameInFlightIndex
     ShaderPairPipeline ShaderPair;
     std::string DepthTestedName;
     std::string OnTopName;
@@ -118,8 +132,6 @@ public:
     }
 
     void SetCullMode(VkCullModeFlags mode) { Bytes.SetCullMode(mode); }
-
-    [[nodiscard]] std::size_t MaxScratchVerticesPerSubmit() const { return Bytes.MaxScratchVerticesPerSubmit(); }
 
 private:
     ImmediateBytePipeline Bytes;

@@ -119,6 +119,13 @@ refuses and counts past itself; see
 [particles/runtime.md](../particles/runtime.md#limits) and
 [particles.md](particles.md#budget-and-scratch).
 
+### Debug lines
+
+| Limit | Default | Set by | Past it | Counted in | Tested by |
+|---|---|---|---|---|---|
+| Lines of `physics.debug.draw` | 12,288, 672 KiB: about half of the 1279 KiB of scratch that every optional draw shares, so that other channels' lines and decals keep room | `kMostPhysicsBodyLines` (`debug/PhysicsBodyLines.h`), fixed | the shapes farthest from the eye are not drawn | `PhysicsBodyLinesSystem::LeftOut`; logged once at each end of a run of frames with any | `PhysicsBodyLines.WhatIsNearestTheEyeIsDrawnUntilTheLinesRunOutAndTheRestIsSaidOnce` |
+| One immediate-mode submission: debug lines, editor overlays | none of its own: what the shared scratch still has | structural (`ScratchTag::ImmediateVertices`, Optional pool) | the whole lines or triangles from its front that fit are drawn, and the rest are not | logged by `ImmediateBytePipeline` once at each end of a run of frames that lost some, with how many | `FrameScratchRing.ElementGrantsShrinkToWhatTheSliceHolds`, for the grant it draws |
+
 ### Decals
 
 | Limit | Default | Set by | Past it | Counted in | Tested by |

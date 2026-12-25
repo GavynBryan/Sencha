@@ -1,12 +1,16 @@
 #include <debug/PhysicsBodyLines.h>
 
 #include <app/GameContexts.h>
+#include <camera/PresentedFrame.h>
+#include <core/logging/ReachedLimits.h>
 #include <debug/DebugLines.h>
 #include <math/geometry/3d/WireShapes.h>
 
+#include <algorithm>
+
 namespace
 {
-constexpr int kSegmentsPerTurn = 16;
+constexpr int kSegmentsPerTurn = 12;
 const Aabb3d kEverywhere(Vec3d(-1.0e6f, -1.0e6f, -1.0e6f), Vec3d(1.0e6f, 1.0e6f, 1.0e6f));
 
 Vec4 Dimmed(const Vec4& color)
@@ -14,19 +18,33 @@ Vec4 Dimmed(const Vec4& color)
     return { color.X * 0.4f, color.Y * 0.4f, color.Z * 0.4f, color.W };
 }
 
-void AppendPrimitive(DebugLineList& lines, const CollisionShape& shape, const Vec4& color)
+template <typename Emit>
+void EmitPrimitive(const CollisionShape& shape, const Emit& emit)
 {
-    const auto emit = [&](const Vec3d& from, const Vec3d& to) { lines.AddOnTop(from, to, color); };
     if (shape.Type == CollisionShapeType::Box)
         EmitBoxEdges(shape.Center, shape.Orientation, shape.HalfExtents, emit);
     else
         EmitCapsuleEdges(shape.Center, shape.Orientation, shape.Radius,
                          shape.Type == CollisionShapeType::Capsule ? shape.HalfHeight : 0.0f, kSegmentsPerTurn, emit);
 }
+
+std::size_t LinesOf(const CollisionShape& shape)
+{
+    std::size_t lines = 0;
+    EmitPrimitive(shape, [&](const Vec3d&, const Vec3d&) { ++lines; });
+    return lines;
+}
+
+Vec3d EyeOf(const World& world)
+{
+    const PresentedFrame* frame = TryPresentedFrame(world);
+    return frame != nullptr && frame->Valid ? frame->View.Pose.Position : Vec3d::Zero();
+}
 } // namespace
 
-PhysicsBodyLinesSystem::PhysicsBodyLinesSystem(ConsoleRegistry& console, const PhysicsWorld& physics)
+PhysicsBodyLinesSystem::PhysicsBodyLinesSystem(ConsoleRegistry& console, const PhysicsWorld& physics, Logger* log)
     : Simulation(physics)
+    , Log(log)
     , Lines(&console, { .CVar = "physics.debug.draw",
                         .Channel = "physics",
                         .Owner = "physics",
@@ -43,8 +61,28 @@ void PhysicsBodyLinesSystem::FrameUpdate(FrameUpdateContext& ctx)
         return;
     Found.clear();
     CollectBodyPrimitives(Simulation, kEverywhere, Found);
-    for (const BodyPrimitive& primitive : Found)
-        AppendPrimitive(*lines, primitive.Shape, PhysicsBodyLineColor(primitive));
+    const Vec3d eye = EyeOf(ctx.Entities);
+    Nearest.clear();
+    for (std::uint32_t i = 0; i < Found.size(); ++i)
+        Nearest.emplace_back(CollisionShapeDistance(Found[i].Shape, eye), i);
+    std::ranges::sort(Nearest);
+
+    std::size_t drawn = 0;
+    for (std::size_t room = kMostPhysicsBodyLines; drawn < Nearest.size(); ++drawn)
+    {
+        const BodyPrimitive& primitive = Found[Nearest[drawn].second];
+        const std::size_t needed = LinesOf(primitive.Shape);
+        if (needed > room)
+            break;
+        room -= needed;
+        EmitPrimitive(primitive.Shape, [&, color = PhysicsBodyLineColor(primitive)](const Vec3d& from, const Vec3d& to) {
+            lines->AddOnTop(from, to, color);
+        });
+    }
+    LeftOutThisFrame = static_cast<std::uint32_t>(Nearest.size() - drawn);
+    const ReachedLimit limit{ .Times = LeftOutThisFrame, .Limit = "The lines physics.debug.draw has",
+                              .What = "shapes farthest from the eye not drawn" };
+    LogReachedLimits({ &limit, 1 }, { &Overflows, 1 }, Log);
 }
 
 Vec4 PhysicsBodyLineColor(const BodyPrimitive& primitive)
