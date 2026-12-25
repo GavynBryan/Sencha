@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 // Where boxes go, where arrows run between them, and what is under a point.
 
@@ -101,10 +102,61 @@ TEST(ArrowRoute, ABoxThatLeadsToItselfHasALoopAndBoxesOnEachOtherStillHaveALine)
     EXPECT_TRUE(OnEdgeOf(box, loop.front()));
     EXPECT_TRUE(OnEdgeOf(box, loop.back()));
     EXPECT_NE(loop.front(), loop.back());
-    EXPECT_GE(RouteBetweenBoxes(box, box, 0.0f).size(), 2u);
     EXPECT_EQ(RouteBetweenBoxes(box, Rect2d(10.0f, 5.0f, 200.0f, 40.0f), 0.0f).size(), 2u);
     EXPECT_EQ(PointAlongRoute(std::vector{ Vec2d(0.0f, 0.0f), Vec2d(10.0f, 0.0f), Vec2d(10.0f, 10.0f) }, 0.75f),
               Vec2d(10.0f, 5.0f));
+}
+
+TEST(ArrowRoute, NoTwoArrowsBetweenTheSameBoxesLieOnEachOther)
+{
+    const Vec2d places[] = { Vec2d(400.0f, 0.0f), Vec2d(0.0f, 200.0f), Vec2d(0.0f, 0.0f) };
+    for (const Vec2d other : places)
+        for (const std::size_t to : { 0u, 1u })
+        {
+            BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", other) }, .Arrows = {} };
+            for (std::size_t i = 0; i < 9; ++i)
+                map.Arrows.push_back({ .Key = std::to_string(i), .From = i % 2 == 0 ? 0 : to, .To = i % 2 == 0 ? to : 0 });
+            const LaidOutBoxMap laid = LayOutBoxMap(map);
+            for (std::size_t i = 0; i < 9; ++i)
+                for (std::size_t j = i + 1; j < 9; ++j)
+                {
+                    const float apart = (PointAlongRoute(laid.Arrows[i], 0.5f) - PointAlongRoute(laid.Arrows[j], 0.5f)).Magnitude();
+                    EXPECT_GT(apart, 1.0f) << i << " and " << j << ", to " << to;
+                }
+        }
+}
+
+TEST(ArrowRoute, FromAnOutletBackToItsOwnBoxItGoesAround)
+{
+    BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)) },
+                .Arrows = { { .Key = "aa", .From = 0, .Outlet = 0, .To = 0 } } };
+    map.Boxes[0].Outlets = { { "again", "Again" } };
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    EXPECT_EQ(laid.Arrows[0].back().X, laid.Boxes[0].Min().X);
+    for (int i = 1; i < 20; ++i)
+        EXPECT_FALSE(laid.Boxes[0].Contains(PointAlongRoute(laid.Arrows[0], static_cast<float>(i) / 20.0f))) << i;
+}
+
+TEST(BoxMapHit, WhereArrowsMeetTheSelectedOneIsFoundFirst)
+{
+    BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", Vec2d(400.0f, 0.0f)) },
+                .Arrows = { { .Key = "yes", .From = 0, .Outlet = 0, .To = 1 }, { .Key = "no", .From = 0, .Outlet = 1, .To = 1 } } };
+    map.Boxes[0].Outlets = { { "yes", "Yes" }, { "no", "No" } };
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    const Vec2d meet = laid.Arrows[0].back();
+    EXPECT_EQ(HitBoxMap(map, laid, meet, { .Near = 6.0f }), (MapHit{ MapPart::ArrowEnd, 1 }));
+    map.Arrows[0].Selected = true;
+    EXPECT_EQ(HitBoxMap(map, laid, meet, { .Near = 6.0f }), (MapHit{ MapPart::ArrowEnd, 0 }));
+}
+
+TEST(BoxMapHit, ALabelIsPartOfItsArrowWhileItIsDrawn)
+{
+    BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", Vec2d(0.0f, 400.0f)) },
+                .Arrows = { { .Key = "ab", .From = 0, .To = 1, .Label = "when the wave is over" } } };
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    const Vec2d inLabel = laid.Labels[0].Center() + Vec2d(40.0f, 0.0f);
+    EXPECT_EQ(HitBoxMap(map, laid, inLabel, { .Near = 6.0f }), (MapHit{ MapPart::Arrow, 0 }));
+    EXPECT_EQ(HitBoxMap(map, laid, inLabel, { .Near = 6.0f, .Labels = false }), MapHit{});
 }
 
 TEST(BoxMapHit, FindsTheThinPartsBeforeTheBoxesUnderThem)
@@ -115,7 +167,7 @@ TEST(BoxMapHit, FindsTheThinPartsBeforeTheBoxesUnderThem)
     map.Boxes[0].Outlets = { { "next", "Next" } };
     map.Boxes[0].StartsArrows = true;
     const LaidOutBoxMap laid = LayOutBoxMap(map);
-    const auto hit = [&](Vec2d at) { return HitBoxMap(map, laid, at, 6.0f); };
+    const auto hit = [&](Vec2d at) { return HitBoxMap(map, laid, at, { .Near = 6.0f }); };
     const auto outlet = [&](std::optional<std::size_t> which) { return MapOutletPoint(map.Boxes[0], laid.Boxes[0], which); };
     EXPECT_EQ(hit(outlet(0) + Vec2d(3.0f, 0.0f)), (MapHit{ MapPart::Outlet, 0, 0 }));
     EXPECT_EQ(hit(outlet(std::nullopt)), (MapHit{ MapPart::Outlet, 0, std::nullopt }));

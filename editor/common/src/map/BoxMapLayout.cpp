@@ -15,6 +15,14 @@ constexpr float kBetweenBoxes = 30.0f;
 constexpr float kBetweenGroups = 60.0f;
 // Between arrows that join the same two boxes.
 constexpr float kBetweenArrows = 16.0f;
+// Between arrows that go around their own box.
+constexpr float kBetweenRounds = 6.0f;
+
+constexpr float kMostLabelWidth = 160.0f;
+// Of an ordinary letter, and no less: the text is measured only when it is drawn.
+constexpr float kLetterWidth = 6.0f;
+// Nearer the box an arrow leaves than the one it reaches, where several often meet.
+constexpr float kLabelAlong = 0.4f;
 
 using Metrics = MapBoxMetrics;
 
@@ -98,28 +106,62 @@ private:
     std::vector<bool> Placed;
 };
 
-// The arrows between two boxes side by side, each way counted from the same side.
-std::vector<float> SideSteps(const BoxMap& map)
+// Which of the arrows that join the same two boxes one is.
+struct AmongAlike
+{
+    std::size_t Place = 0;
+    std::size_t Count = 1;
+};
+
+// By their place in the map. One from an outlet is alone: its outlet keeps it apart.
+std::vector<AmongAlike> CountAlike(const BoxMap& map)
 {
     const auto pairOf = [](const MapArrow& arrow) { return std::minmax({ arrow.From, arrow.To }); };
     std::map<std::pair<std::size_t, std::size_t>, std::size_t> together;
-    for (const MapArrow& arrow : map.Arrows)
-        if (!arrow.Outlet)
-            ++together[pairOf(arrow)];
-    std::map<std::pair<std::size_t, std::size_t>, std::size_t> passed;
-    std::vector<float> steps;
-    for (const MapArrow& arrow : map.Arrows)
+    std::vector<AmongAlike> alike(map.Arrows.size());
+    for (std::size_t i = 0; i < map.Arrows.size(); ++i)
+        if (!map.Arrows[i].Outlet)
+            alike[i].Place = together[pairOf(map.Arrows[i])]++;
+    for (std::size_t i = 0; i < map.Arrows.size(); ++i)
+        if (!map.Arrows[i].Outlet)
+            alike[i].Count = together[pairOf(map.Arrows[i])];
+    return alike;
+}
+
+// How far along `room` it goes, all of them as far apart as fits.
+float PlaceAlong(float room, const AmongAlike& one)
+{
+    if (one.Count < 2)
+        return 0.0f;
+    return static_cast<float>(one.Place) * std::min(kBetweenArrows, room / static_cast<float>(one.Count - 1));
+}
+
+std::vector<Vec2d> RouteOf(const MapArrow& arrow, const AmongAlike& alike, const BoxMap& map,
+                           const std::vector<Rect2d>& places)
+{
+    const Rect2d& from = places[arrow.From];
+    const Rect2d& to = places[arrow.To];
+    if (arrow.Outlet)
     {
-        if (arrow.Outlet)
-        {
-            steps.push_back(0.0f);
-            continue;
-        }
-        const auto pair = pairOf(arrow);
-        const float place = static_cast<float>(passed[pair]++) - static_cast<float>(together[pair] - 1) * 0.5f;
-        steps.push_back((arrow.From <= arrow.To ? place : -place) * kBetweenArrows);
+        const Vec2d start = MapOutletPoint(map.Boxes[arrow.From], from, arrow.Outlet);
+        return arrow.From == arrow.To ? RouteAroundBox(start, to, static_cast<float>(*arrow.Outlet) * kBetweenRounds)
+                                      : RouteToBox(start, to);
     }
-    return steps;
+    // Of two boxes in the same place there is only one to lead back to.
+    if (arrow.From == arrow.To || (to.Center() - from.Center()).Magnitude() <= 0.0f)
+        return RouteBackToBox(from, PlaceAlong(RoomOnTopOfBox(from), alike));
+    const float room = 2.0f * RoomBetweenBoxes(from, to);
+    const AmongAlike last{ .Place = alike.Count - 1, .Count = alike.Count };
+    const float aside = PlaceAlong(room, alike) - PlaceAlong(room, last) * 0.5f;
+    // Each way is counted from the same side.
+    return RouteBetweenBoxes(from, to, arrow.From < arrow.To ? aside : -aside);
+}
+
+Rect2d LabelOf(const MapArrow& arrow, const std::vector<Vec2d>& route)
+{
+    const float text = static_cast<float>(arrow.Label.size()) * kLetterWidth;
+    const Vec2d size(std::min(text, kMostLabelWidth) + 2.0f * Metrics::kPadding, Metrics::kNote);
+    return Rect2d::FromCenterSize(PointAlongRoute(route, kLabelAlong), size);
 }
 } // namespace
 
@@ -148,22 +190,15 @@ Vec2d MapOutletPoint(const MapBox& box, const Rect2d& at, std::optional<std::siz
 
 LaidOutBoxMap LayOutBoxMap(const BoxMap& map)
 {
-    LaidOutBoxMap laid{ .Boxes = ColumnPlacing(map).Place(), .Arrows = {} };
+    LaidOutBoxMap laid{ .Boxes = ColumnPlacing(map).Place(), .Arrows = {}, .Labels = {} };
     for (std::size_t i = 0; i < map.Boxes.size(); ++i)
         if (map.Boxes[i].At)
             laid.Boxes[i].Position = *map.Boxes[i].At;
-    const std::vector<float> steps = SideSteps(map);
+    const std::vector<AmongAlike> alike = CountAlike(map);
     for (std::size_t i = 0; i < map.Arrows.size(); ++i)
     {
-        const MapArrow& arrow = map.Arrows[i];
-        const Rect2d& from = laid.Boxes[arrow.From];
-        const Rect2d& to = laid.Boxes[arrow.To];
-        if (arrow.Outlet)
-            laid.Arrows.push_back(RouteToBox(MapOutletPoint(map.Boxes[arrow.From], from, arrow.Outlet), to));
-        else if (arrow.From == arrow.To)
-            laid.Arrows.push_back(RouteBackToBox(from, steps[i]));
-        else
-            laid.Arrows.push_back(RouteBetweenBoxes(from, to, steps[i]));
+        laid.Arrows.push_back(RouteOf(map.Arrows[i], alike[i], map, laid.Boxes));
+        laid.Labels.push_back(LabelOf(map.Arrows[i], laid.Arrows.back()));
     }
     return laid;
 }

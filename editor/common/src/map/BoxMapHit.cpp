@@ -32,6 +32,22 @@ std::optional<MapHit> HitOutlet(const BoxMap& map, const LaidOutBoxMap& laid, Ve
     }
     return std::nullopt;
 }
+
+// The last arrow `isHit` says yes to, a selected one before any other: where several meet, the one in hand.
+template <typename IsHit>
+std::optional<std::size_t> LastArrow(const BoxMap& map, IsHit&& isHit)
+{
+    std::optional<std::size_t> found;
+    for (std::size_t i = map.Arrows.size(); i-- > 0;)
+    {
+        if ((found && !map.Arrows[i].Selected) || !isHit(i))
+            continue;
+        found = i;
+        if (map.Arrows[i].Selected)
+            break;
+    }
+    return found;
+}
 } // namespace
 
 std::optional<std::size_t> MapBoxAt(const LaidOutBoxMap& laid, Vec2d point)
@@ -43,17 +59,19 @@ std::optional<std::size_t> MapBoxAt(const LaidOutBoxMap& laid, Vec2d point)
     return std::nullopt;
 }
 
-MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, float reach)
+MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, const MapReach& reach)
 {
-    if (const std::optional<MapHit> outlet = HitOutlet(map, laid, point, reach))
+    const float near = reach.Near;
+    if (const std::optional<MapHit> outlet = HitOutlet(map, laid, point, near))
         return *outlet;
-    for (std::size_t i = laid.Arrows.size(); i-- > 0;)
-        if (IsWithinReach(laid.Arrows[i].back(), point, reach))
-            return { MapPart::ArrowEnd, i };
+    if (const auto arrow = LastArrow(map, [&](std::size_t i) { return IsWithinReach(laid.Arrows[i].back(), point, near); }))
+        return { MapPart::ArrowEnd, *arrow };
+    const auto isOnLabel = [&](std::size_t i) { return !map.Arrows[i].Label.empty() && laid.Labels[i].Contains(point); };
+    if (const auto arrow = reach.Labels ? LastArrow(map, isOnLabel) : std::nullopt)
+        return { MapPart::Arrow, *arrow };
     if (const std::optional<std::size_t> box = MapBoxAt(laid, point))
         return { MapPart::Box, *box };
-    for (std::size_t i = laid.Arrows.size(); i-- > 0;)
-        if (PassesNear(laid.Arrows[i], point, reach))
-            return { MapPart::Arrow, i };
+    if (const auto arrow = LastArrow(map, [&](std::size_t i) { return PassesNear(laid.Arrows[i], point, near); }))
+        return { MapPart::Arrow, *arrow };
     return {};
 }

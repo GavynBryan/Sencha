@@ -26,6 +26,12 @@ float TimeToLeave(const Rect2d& box, Vec2d inside, Vec2d direction)
     return std::min(along(inside.X, direction.X, box.Min().X, box.Max().X),
                     along(inside.Y, direction.Y, box.Min().Y, box.Max().Y));
 }
+
+// Where an arrow from an outlet comes in.
+Vec2d TitleEdge(const Rect2d& box)
+{
+    return box.Min() + Vec2d(0.0f, MapBoxMetrics::kTitle * 0.5f);
+}
 } // namespace
 
 std::vector<Vec2d> RouteToPoint(Vec2d from, Vec2d to)
@@ -45,18 +51,13 @@ std::vector<Vec2d> RouteToPoint(Vec2d from, Vec2d to)
 
 std::vector<Vec2d> RouteToBox(Vec2d from, const Rect2d& to)
 {
-    return RouteToPoint(from, to.Min() + Vec2d(0.0f, MapBoxMetrics::kTitle * 0.5f));
+    return RouteToPoint(from, TitleEdge(to));
 }
 
 std::vector<Vec2d> RouteBetweenBoxes(const Rect2d& from, const Rect2d& to, float aside)
 {
     const Vec2d middles = to.Center() - from.Center();
-    const float length = middles.Magnitude();
-    if (length <= 0.0f)
-        return RouteBackToBox(from, aside);
-    // Never past the smaller side, so the line still starts and ends inside both.
-    const float room = std::min({ from.Width(), from.Height(), to.Width(), to.Height() }) * 0.4f;
-    const Vec2d shift = Vec2d(-middles.Y, middles.X) * (std::clamp(aside, -room, room) / length);
+    const Vec2d shift = Vec2d(-middles.Y, middles.X) * (aside / middles.Magnitude());
     const Vec2d start = from.Center() + shift;
     const Vec2d end = to.Center() + shift;
     const float leaves = TimeToLeave(from, start, middles);
@@ -67,13 +68,32 @@ std::vector<Vec2d> RouteBetweenBoxes(const Rect2d& from, const Rect2d& to, float
     return { start + middles * leaves, end - middles * enters };
 }
 
+float RoomBetweenBoxes(const Rect2d& from, const Rect2d& to)
+{
+    return std::min({ from.Width(), from.Height(), to.Width(), to.Height() }) * 0.4f;
+}
+
 std::vector<Vec2d> RouteBackToBox(const Rect2d& box, float aside)
 {
-    const float right = box.Max().X - kLoopInset - std::abs(aside);
+    const float right = box.Max().X - kLoopInset - aside;
     const float left = right - kLoopWidth;
     const float top = box.Min().Y;
-    const float over = top - kLoopHeight - std::abs(aside);
+    const float over = top - kLoopHeight - aside;
     return { { left, top }, { left, over }, { right, over }, { right, top } };
+}
+
+float RoomOnTopOfBox(const Rect2d& box)
+{
+    return std::max(0.0f, box.Width() - 2.0f * kLoopInset - kLoopWidth);
+}
+
+std::vector<Vec2d> RouteAroundBox(Vec2d from, const Rect2d& box, float aside)
+{
+    const float right = box.Max().X + kLoopInset + aside;
+    const float left = box.Min().X - kLoopInset - aside;
+    const float over = box.Min().Y - kLoopHeight - aside;
+    const Vec2d in = TitleEdge(box);
+    return { from, { right, from.Y }, { right, over }, { left, over }, { left, in.Y }, in };
 }
 
 Vec2d PointAlongRoute(std::span<const Vec2d> route, float fraction)

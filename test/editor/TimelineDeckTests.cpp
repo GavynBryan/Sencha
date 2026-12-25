@@ -35,10 +35,23 @@ TEST(PlotLine, ALongClockKeepsItsSpikesInABoundedNumberOfPoints)
     EXPECT_EQ(std::ranges::count(line, 0.0f, &Vec2d::Y), 1) << "one tick's spike is still there";
 }
 
+TEST(PlotLine, OneSampleAloneIsHeldForAColumn)
+{
+    const std::vector<TimelineSample> samples = { { 0.0, 1.0 }, { 5.0, 1.0 }, { 10.0, 2.0 } };
+    for (const double start : { 4.0, 3.0 })
+    {
+        const std::vector<Vec2d> line = PlotLine(samples, start, start + 2.0);
+        ASSERT_EQ(line.size(), 2u) << start;
+        EXPECT_NEAR(line[1].X - line[0].X, 1.0f / static_cast<float>(kPlotColumns), 1e-5f);
+        EXPECT_EQ(line[0].Y, 0.5f);
+        EXPECT_EQ(line[1].Y, 0.5f);
+        EXPECT_LE(line[1].X, 1.0f);
+    }
+}
+
 TEST(PlotLine, WhatIsOffTheClockIsNotDrawn)
 {
     const std::vector<TimelineSample> samples = { { 0.0, 1.0 }, { 5.0, 1.0 }, { 10.0, 2.0 } };
-    EXPECT_EQ(LinePoints(PlotLine(samples, 4.0, 6.0)), "0.5,0.5");
     EXPECT_TRUE(PlotLine(samples, 20.0, 30.0).empty());
     EXPECT_TRUE(PlotLine({}, 0.0, 10.0).empty());
     EXPECT_TRUE(PlotLine(samples, 0.0, 0.0).empty());

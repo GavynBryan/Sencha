@@ -9,19 +9,14 @@ namespace
 {
 using Metrics = MapBoxMetrics;
 
-// Below this many window pixels text is a smudge.
-constexpr float kLeastFont = 5.0f;
 constexpr float kDot = 8.0f;
-constexpr float kLabelWidth = 160.0f;
-// Nearer the box an arrow leaves than the one it reaches, where several often meet.
-constexpr float kLabelAlong = 0.4f;
 
 class BoxMapPainter
 {
 public:
     explicit BoxMapPainter(const BoxMapDrawingRequest& request)
         : Asked(request)
-        , CanRead(Metrics::kFont * request.View.Scale >= kLeastFont)
+        , CanRead(request.View.Scale >= Metrics::kLeastTextScale)
     {
         Out.Ground = request.Ground;
         Out.Font = Metrics::kFont * request.View.Scale;
@@ -33,7 +28,7 @@ public:
             PaintBox(Asked.Map.Boxes[i], Asked.Laid.Boxes[i], Asked.Hot == i);
         for (std::size_t i = 0; i < Asked.Map.Arrows.size(); ++i)
             if (!Asked.Loose || Asked.Loose->Holds != Asked.Map.Arrows[i].Key)
-                PaintArrow(Asked.Map.Arrows[i], Asked.Laid.Arrows[i]);
+                PaintArrow(i);
         if (Asked.Loose)
             AddLine(RouteToPoint(Asked.Loose->From, Asked.Loose->To), MapTone::Live, true);
         if (Asked.Marquee)
@@ -71,14 +66,13 @@ private:
             AddDot(MapOutletPoint(box, at, std::nullopt));
     }
 
-    void PaintArrow(const MapArrow& arrow, const std::vector<Vec2d>& route)
+    void PaintArrow(std::size_t index)
     {
-        AddLine(route, arrow.Tone, arrow.Selected);
-        if (!CanRead || arrow.Label.empty())
-            return;
-        const Rect2d at = Rect2d::FromCenterSize(PointAlongRoute(route, kLabelAlong), { kLabelWidth, Metrics::kNote });
-        Add(Out.Over, { .Kind = MapMarkKind::Label, .At = at, .Text = arrow.Label, .Tone = arrow.Tone,
-                        .Lit = arrow.Selected });
+        const MapArrow& arrow = Asked.Map.Arrows[index];
+        AddLine(Asked.Laid.Arrows[index], arrow.Tone, arrow.Selected);
+        if (CanRead && !arrow.Label.empty())
+            Add(Out.Over, { .Kind = MapMarkKind::Label, .At = Asked.Laid.Labels[index], .Text = arrow.Label,
+                            .Tone = arrow.Tone, .Lit = arrow.Selected });
     }
 
     void AddDot(Vec2d at)

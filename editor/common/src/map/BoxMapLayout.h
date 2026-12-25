@@ -13,6 +13,8 @@ struct MapBoxMetrics
     static constexpr float kPadding = 6.0f;
     // Text is this tall in a box drawn at one pixel for each unit.
     static constexpr float kFont = 11.0f;
+    // A smaller scale than this makes a smudge of it, so none is drawn.
+    static constexpr float kLeastTextScale = 5.0f / kFont;
     // Boxes are placed and moved in steps of this.
     static constexpr float kGrid = 10.0f;
 };
@@ -22,6 +24,8 @@ struct LaidOutBoxMap
 {
     std::vector<Rect2d> Boxes;
     std::vector<std::vector<Vec2d>> Arrows;
+    // Where an arrow's label is written.
+    std::vector<Rect2d> Labels;
 
     // Around every box; empty at the origin when there is none.
     [[nodiscard]] Rect2d Bounds() const;

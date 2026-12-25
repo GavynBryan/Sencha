@@ -40,7 +40,7 @@ BoxMapPointer::Took BoxMapPointer::Take(const InputEvent& event, const Shown& sh
         return { InputConsumed::Yes };
     }
     if (const auto* up = std::get_if<PointerUpEvent>(&event))
-        return { InputConsumed::Yes, Release(*up, shown) };
+        return IsHeld() ? Took{ InputConsumed::Yes, Release(*up, shown) } : Took{};
     if (const auto* wheel = std::get_if<WheelEvent>(&event))
     {
         shown.View.Zoom(wheel->Position, wheel->Delta, shown.Zoom);
@@ -75,8 +75,10 @@ void BoxMapPointer::Press(const PointerDownEvent& down, const Shown& shown)
     Is = Phase::Pressed;
     Recognizer.Press(AsPointer(down.Position, down.Modifiers));
     From = At = shown.View.ToMap(down.Position);
-    const MapHit hit = HitBoxMap(shown.Map, shown.Laid, From, shown.Reach / shown.View.Scale);
-    Held = { .Part = hit.Part, .Key = {}, .Outlet = {}, .Start = {}, .Modifiers = down.Modifiers };
+    const MapHit hit = HitBoxMap(shown.Map, shown.Laid, From,
+                                 { .Near = shown.Reach / shown.View.Scale,
+                                   .Labels = shown.View.Scale >= MapBoxMetrics::kLeastTextScale });
+    Held = { .Part = hit.Part, .Key = {}, .Outlet = {}, .Start = {}, .End = {}, .Modifiers = down.Modifiers };
     switch (hit.Part)
     {
     case MapPart::Ground: break;
@@ -91,6 +93,7 @@ void BoxMapPointer::Press(const PointerDownEvent& down, const Shown& shown)
     case MapPart::ArrowEnd:
         Held.Key = shown.Map.Arrows[hit.Index].Key;
         Held.Start = shown.Laid.Arrows[hit.Index].front();
+        Held.End = shown.Laid.Arrows[hit.Index].back();
         break;
     }
 }
@@ -127,7 +130,7 @@ void BoxMapPointer::BeginDrag(const Shown& shown)
 
 MapAsk BoxMapPointer::Release(const PointerUpEvent& up, const Shown& shown)
 {
-    if (Is == Phase::Resting || up.Button != Button)
+    if (up.Button != Button)
         return {};
     LastSeen = up.Position;
     At = shown.View.ToMap(up.Position);
@@ -160,7 +163,7 @@ MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
     {
     case Phase::Marking: return Marked(shown);
     case Phase::Connecting: return MapConnect{ Held.Key, Held.Outlet, KeyOfBoxAt(shown, At), NearestGridPoint(At) };
-    case Phase::Reconnecting: return MapReconnect{ Held.Key, KeyOfBoxAt(shown, At) };
+    case Phase::Reconnecting: return Reconnected(shown);
     case Phase::Moving:
     {
         BoxMap moved = shown.Map;
@@ -177,6 +180,18 @@ MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
     case Phase::Panning: break;
     }
     return {};
+}
+
+// An end let go where it was, or on the box it already leads to, asks for nothing.
+MapAsk BoxMapPointer::Reconnected(const Shown& shown) const
+{
+    if ((At - Held.End).Magnitude() <= shown.Reach / shown.View.Scale)
+        return {};
+    std::optional<std::string> to = KeyOfBoxAt(shown, At);
+    const auto arrow = std::ranges::find(shown.Map.Arrows, Held.Key, &MapArrow::Key);
+    if (arrow == shown.Map.Arrows.end() || to == shown.Map.Boxes[arrow->To].Key)
+        return {};
+    return MapReconnect{ Held.Key, std::move(to) };
 }
 
 MapAsk BoxMapPointer::Marked(const Shown& shown) const

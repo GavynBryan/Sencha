@@ -40,7 +40,8 @@ MapNote StateNote(WorldMapZoneState state)
 void DrawZone(const WorldMapZone& zone, float pixelScale, bool hot, std::vector<MapMark>& out)
 {
     out.push_back({ .Kind = MapMarkKind::Plate, .At = zone.Plate, .Tone = ToneOf(zone), .Lit = hot });
-    std::vector<MapNote> notes = { { zone.Name }, StateNote(zone.State) };
+    const MapTone named = zone.State == WorldMapZoneState::Closed ? MapTone::Quiet : MapTone::Plain;
+    std::vector<MapNote> notes = { { zone.Name, named }, StateNote(zone.State) };
     if (zone.Here)
         notes.push_back({ "camera", MapTone::Live });
     if (zone.Problem)
