@@ -31,7 +31,8 @@ void ReflectionCaptureFeature::MakeImages()
 {
     if (Images != ImageState::NotMade)
         return;
-    Images = Recorder.CreateImages() && Bindings->CreateReflectionCubes() ? ImageState::Ready : ImageState::Failed;
+    const bool made = Bindings->CreateReflectionCubes() && Recorder.CreateImages(Bindings->GetReflectionCubes());
+    Images = made ? ImageState::Ready : ImageState::Failed;
     if (Images == ImageState::Failed && Log != nullptr)
         Log->Warn("The images reflections are pictured in could not be made; surfaces reflect no room");
 }
@@ -74,7 +75,7 @@ void ReflectionCaptureFeature::RecordFaces(const RenderFrame& frame)
             RecordContent(inner, face);
         });
     if (job.CompletesThePicture())
-        Recorder.CopyCubeTo(frame.Backend->Cmd, Bindings->GetReflectionCubesImage(), job.Slot * kReflectionCubeFaces);
+        Recorder.BlurIntoSlot(frame.Backend->Cmd, job.Slot);
     Captures.Schedule.ConfirmFacesDrawn();
 }
 

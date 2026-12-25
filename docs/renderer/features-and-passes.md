@@ -214,7 +214,7 @@ driver for `MeshForwardPass`.
 
 ### `ReflectionCaptureFeature` (Offscreen)
 
-Draws the faces extraction chose of one room's picture, after the shadows and the linked views, and copies the
+Draws the faces extraction chose of one room's picture, after the shadows and the linked views, and blurs the
 picture into its slot when it is whole ([reflections.md](reflections.md)). It draws the sky and then
 `MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`.
 
@@ -483,7 +483,7 @@ Set 2, owned by `LightBindings`. Every forward pipeline binds it.
 | 0 | the spot shadow atlas, compared | lit everywhere |
 | 1 | the point shadow cubes, compared | lit everywhere |
 | 2 | the probe volumes, three textures each | no light |
-| 3 | the reflection cubes, eight of 128 x 128 | black |
+| 3 | the reflection cubes, eight of 128 x 128 with seven levels by roughness | black |
 | 4, 5 | the atlas and the cubes again, not compared, for the debug views of profiling builds | as 0 and 1 |
 
 No binding is partially bound, so each names an image at all times: a single cleared texel until its own is

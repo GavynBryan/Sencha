@@ -94,9 +94,9 @@ All go in `docs/renderer/constraints.md` with the ticket that adds them.
 |---|---|---|
 | Volumes with a cube | 8, fixed: it sizes the image and the view block | those nearest the eye hold them; a holder counts as a quarter nearer, so two do not trade. The rest look as without a volume. Counted, and logged once at each end |
 | Faces drawn a frame | 1, `render.reflections.faces_per_frame` | they wait; six frames and one blur a volume |
-| Memory | 8.4 MiB for the slots, 1 MiB for the working cube, its depth *est.* 0.13 MiB; made with the first volume seen | fixed |
+| Memory | 8 MiB for the slots, 1 MiB for the working cube, its depth *est.* 0.13 MiB; made with the first volume seen | fixed |
 | Cost of a covered pixel | *est.* 0.1 to 0.2 ms at 1080p on the Intel GPU for a full view; limit 0.3 | the ticket does not merge |
-| Cost of a face | *est.* under 0.5 ms on the Intel GPU | measured; the working cube is smaller if not |
+| Cost of a face | *est.* under 0.5 ms on the Intel GPU; measured 0.42 ms with the blur, 0.08 ms without | the working cube is smaller |
 
 ## Tickets
 
@@ -133,7 +133,16 @@ removes.
 
 ### R4. The picture, blurred by roughness
 
-- The compute pass from the working cube to a slot's mips, with goldens of the mips.
+- **Done.** `ReflectionBlurPass` writes a slot's seven levels from the working cube, and the debug view `reflection_blur` shows
+  them all at once, with a golden.
+- **The blur is the lights' highlight**, `SpecularExponent`, rather than the usual microfacet curve: a lamp and its reflection
+  then look equally wide on the same surface.
+- **Removes:** the copy into the slot; the views `LightBindings` kept for the point shadow cubes, now
+  `VulkanImageService::GetPartView`; that service's own handle slots, now `HandlePool`; the descriptor setup
+  `SkinnedPosePass` had to itself, now `ComputePassLayout`; and the roughness of a highlight written out in four places.
+- **Measured** on the integrated Intel GPU (RPL-P, 1280 x 720, `golden_reflections`, a face a frame, eight runs, other work on
+  the processor): the frame that finishes a picture takes 0.35 ms more than one that draws a face, 0.42 ms in all. The
+  copy took 0.05 ms more. Nothing afterwards.
 
 ### R5. Surfaces that reflect
 

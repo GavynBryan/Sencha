@@ -26,12 +26,25 @@ const uint DEBUG_BAKED_DIRECT = 12u;
 const uint DEBUG_LIGHTMAP_TEXELS = 13u;
 const uint DEBUG_BAKED_AO = 14u;
 const uint DEBUG_REFLECTIONS = 15u;
+const uint DEBUG_REFLECTION_BLUR = 16u;
 
 vec3 HeatColor(float value)
 {
     float t = clamp(value, 0.0, 1.0);
     return clamp(vec3(1.5 * t, 1.5 - abs(3.0 * t - 1.5), 1.5 * (1.0 - t)),
                  0.0, 1.0);
+}
+
+// The room's picture laid back over the room: it lines up with the walls, and what moves is missing from it.
+// Blurred as for one roughness at the volume's low x side and another at its high one. Black with no picture.
+vec3 RoomPictureHere(float roughnessAtLowX, float roughnessAtHighX)
+{
+    uint covering = ReflectionVolumeAt(inWorldPos);
+    if (covering == frame.ReflectionVolumeCount)
+        return vec3(0.0);
+    GpuReflectionVolume volume = frame.ReflectionVolumes[covering];
+    float across = (inWorldPos.x - volume.BoxMinSlot.x) / (volume.BoxMaxWeight.x - volume.BoxMinSlot.x);
+    return SampleReflectionToward(volume, inWorldPos, mix(roughnessAtLowX, roughnessAtHighX, across));
 }
 
 void main()
@@ -70,8 +83,8 @@ void main()
     if (frame.DebugView == DEBUG_ROUGHNESS)
     {
         float roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
-        float exponent = exp2(mix(11.0, 1.0, roughness));
-        outColor = vec4(roughness, log2(exponent) / 11.0, 1.0 - roughness, 1.0);
+        float exponent = SpecularExponent(roughness);
+        outColor = vec4(roughness, log2(exponent) / log2(SpecularExponent(0.0)), 1.0 - roughness, 1.0);
         return;
     }
     if (frame.DebugView == DEBUG_OVERDRAW)
@@ -115,19 +128,19 @@ void main()
 
     if (frame.DebugView == DEBUG_REFLECTIONS)
     {
-        // The room's picture laid back over the room: it lines up with the walls, and what moves is
-        // missing from it. Black where no volume has a picture.
-        uint volume = ReflectionVolumeAt(inWorldPos);
-        outColor = vec4(volume == frame.ReflectionVolumeCount
-                            ? vec3(0.0)
-                            : SampleReflectionToward(frame.ReflectionVolumes[volume], inWorldPos), 1.0);
+        outColor = vec4(RoomPictureHere(0.0, 0.0), 1.0);
+        return;
+    }
+    if (frame.DebugView == DEBUG_REFLECTION_BLUR)
+    {
+        outColor = vec4(RoomPictureHere(0.0, 1.0), 1.0);
         return;
     }
 
     vec3 viewDirection = normalize(frame.ViewPositionTime.xyz - inWorldPos);
     float roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
     float metallic = clamp(pushData.MetallicFactor * orm.b, 0.0, 1.0);
-    float specularExponent = exp2(mix(11.0, 1.0, roughness));
+    float specularExponent = SpecularExponent(roughness);
     vec3 specularTint = mix(vec3(1.0), baseColor.rgb, metallic);
     float diffuseWrap = max(frame.DiffuseWrap, 0.0);
 
