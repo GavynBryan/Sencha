@@ -4543,7 +4543,8 @@ A material with no ORM texture is as metallic as its `metallic_factor` says. It 
 factor, which is 0 unless a material sets it.
 
 A finished picture goes into its slot in the frame after its last face, as a job of its own: `ReflectionCaptureJob::FillsSlot`
-takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`.
+takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`. `CubeOf` and
+`ReflectionCaptureExtraction::AppendPictured` take a `ViewDrawn`: whether the view is drawn before that job or after it.
 
 The mesh pass draws a view with `RenderLightSet::NeedsReflectionPipelines` by pipelines of their own.
 `MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
