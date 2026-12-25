@@ -64,10 +64,10 @@ struct LogicMemberChoice
 
 struct LogicStepMember
 {
-    std::string_view Name;
+    std::string_view Name{};
     LogicMemberForm Form = LogicMemberForm::Mark;
-    std::string_view Label;
-    std::string_view Summary;
+    std::string_view Label{};
+    std::string_view Summary{};
     bool Needed = false;
     std::span<const LogicMemberChoice> Choices{};
     std::span<const LogicStepMember> Each{};
