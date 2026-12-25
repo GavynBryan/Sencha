@@ -10,6 +10,7 @@
 #include "document/EditorDocument.h"
 
 #include <core/json/JsonStringify.h>
+#include <logic/EntitySlots.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -285,6 +286,15 @@ TEST_F(ResponsesAuthoringTest, ABehaviorIsSetToListenToAnotherEntityOrToAnyInUnd
     ASSERT_EQ(Set("responses:b.use.from_slot", "lever"), PropertyEditResult::Applied);
     EXPECT_EQ(listens().From, ResponseHearing::Slot);
     EXPECT_EQ(listens().FromSlot, "lever");
+    const auto problems = [&] {
+        const std::vector<PropertyNode> nodes = Inspector->Nodes();
+        const PropertyNode* listed = Find(nodes, "responses:problems");
+        return listed != nullptr ? listed->Children.front().Value : std::string{};
+    };
+    EXPECT_EQ(problems(), "binding 'use': this entity has no slot named 'lever'");
+    SetEntitySlots(Entities(), door, std::array{ EntitySlot{ .Key = "lever", .Entities = {} } });
+    EXPECT_EQ(problems(), "") << "a slot that is empty for now may be filled later";
+    Entities().RemoveComponent<EntitySlots>(door);
     Workspace.Commands.Undo();
     Workspace.Commands.Undo();
 

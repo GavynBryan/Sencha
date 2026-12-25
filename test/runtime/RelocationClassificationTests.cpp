@@ -123,6 +123,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.flight_session",
     "sencha.local_look_control",
     "sencha.aim_facing",
+    "sencha.target_aim",
     "sencha.input_action_source_ref",
     "sencha.participant_control",
     "sencha.local_participant",

@@ -33,6 +33,13 @@ public:
         Offered = &value;
     }
 
+    // Answers that `input` is not known, whatever is kept there.
+    void OfferUnheard(std::uint16_t input)
+    {
+        OfferedInput = input;
+        Offered = nullptr;
+    }
+
     [[nodiscard]] AuthoredReading Find(std::uint16_t input, AuthoredValue& scratch) const override;
     [[nodiscard]] AuthoredValue* Writable(std::uint16_t input) override;
 

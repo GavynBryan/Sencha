@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/Quat.h>
+#include <math/Vec.h>
 
 #include <numbers>
 
@@ -11,6 +12,13 @@ struct AimAngles
     float Yaw = 0.0f;
     float Pitch = 0.0f;
 };
+
+// The aim that points along `direction`, of any length but zero.
+[[nodiscard]] AimAngles AimAlong(const Vec3d& direction);
+
+// `from` turned towards `to`, its yaw the shorter way round, by at most `most` radians of each. The yaw counts on from
+// `from` and is not folded into one turn.
+[[nodiscard]] AimAngles StepAim(const AimAngles& from, const AimAngles& to, float most);
 
 struct PitchLimits
 {
