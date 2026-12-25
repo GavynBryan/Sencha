@@ -562,33 +562,44 @@ bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContex
     if (!EnsureVariant(frame, layer, {}))
         return false;
 
-    const bool drawnInPartMayDraw = ctx.Queue.HasItemsDrawnInPart() || ctx.Queue.LinksActive();
-    if (drawnInPartMayDraw && DrawnInPartFamily != OnDemandFamilyState::Failed)
-        RecordOnDemandBuild(DrawnInPartFamily,
-                            EnsureDrawnInPartShaders() && EnsureVariantOfEveryLayer(frame, { .DrawnInPart = 1 }),
-                            "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
-                            "whole, and so do the walls links' openings lie on");
-
-    if (NeedsLightImageFamily(ctx.Lights) && LightImageFamily != OnDemandFamilyState::Failed)
-    {
-        const bool built = EnsureLightImageShaders() && EnsureVariantWholeAndInPart(frame, { .LightImages = 1 });
-        RecordOnDemandBuild(LightImageFamily, built,
-                            "The light image pipelines did not build; light carried through links is not drawn");
-        ViewVariant.LightImages = built ? LightImageVariantOf(ctx.Lights) : 0u;
-    }
-
-    // Ready says that none failed. A debug view and an outline have none, so a later view may still build them.
-    if (ctx.Lights.NeedsReflectionPipelines && RoomReflectionFamily != OnDemandFamilyState::Failed)
-    {
-        const bool built =
-            EnsureVariantWholeAndInPart(frame, { .RoomReflections = 1 })
-            && (LightImageFamily != OnDemandFamilyState::Ready
-                || EnsureVariantWholeAndInPart(frame, { .LightImages = 1, .RoomReflections = 1 }));
-        RecordOnDemandBuild(RoomReflectionFamily, built,
-                            "The pipelines that reflect rooms did not build; surfaces reflect nothing");
-        ViewVariant.RoomReflections = built ? 1u : 0u;
-    }
+    EnsureDrawnInPartFamily(frame, ctx.Queue);
+    EnsureLightImageFamily(frame, ctx.Lights);
+    EnsureRoomReflectionFamily(frame, ctx.Lights);
     return true;
+}
+
+void MeshForwardPass::EnsureDrawnInPartFamily(const FrameContext& frame, const RenderQueue& queue)
+{
+    const bool mayDraw = queue.HasItemsDrawnInPart() || queue.LinksActive();
+    if (!mayDraw || DrawnInPartFamily == OnDemandFamilyState::Failed)
+        return;
+    RecordOnDemandBuild(DrawnInPartFamily,
+                        EnsureDrawnInPartShaders() && EnsureVariantOfEveryLayer(frame, { .DrawnInPart = 1 }),
+                        "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
+                        "whole, and so do the walls links' openings lie on");
+}
+
+void MeshForwardPass::EnsureLightImageFamily(const FrameContext& frame, const RenderLightSet& lights)
+{
+    if (!NeedsLightImageFamily(lights) || LightImageFamily == OnDemandFamilyState::Failed)
+        return;
+    const bool built = EnsureLightImageShaders() && EnsureVariantWholeAndInPart(frame, { .LightImages = 1 });
+    RecordOnDemandBuild(LightImageFamily, built,
+                        "The light image pipelines did not build; light carried through links is not drawn");
+    ViewVariant.LightImages = built ? LightImageVariantOf(lights) : 0u;
+}
+
+// Ready says that none failed. A debug view and an outline have none, so a later view may still build them.
+void MeshForwardPass::EnsureRoomReflectionFamily(const FrameContext& frame, const RenderLightSet& lights)
+{
+    if (!lights.NeedsReflectionPipelines || RoomReflectionFamily == OnDemandFamilyState::Failed)
+        return;
+    const bool built = EnsureVariantWholeAndInPart(frame, { .RoomReflections = 1 })
+                    && (LightImageFamily != OnDemandFamilyState::Ready
+                        || EnsureVariantWholeAndInPart(frame, { .LightImages = 1, .RoomReflections = 1 }));
+    RecordOnDemandBuild(RoomReflectionFamily, built,
+                        "The pipelines that reflect rooms did not build; surfaces reflect nothing");
+    ViewVariant.RoomReflections = built ? 1u : 0u;
 }
 
 std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx)

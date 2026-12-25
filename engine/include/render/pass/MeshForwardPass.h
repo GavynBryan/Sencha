@@ -214,6 +214,10 @@ private:
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
     // The families the view's items draw with, for each variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer);
+    // Those built on demand, in this order: each also builds its crosses with the ones before it.
+    void EnsureDrawnInPartFamily(const FrameContext& frame, const RenderQueue& queue);
+    void EnsureLightImageFamily(const FrameContext& frame, const RenderLightSet& lights);
+    void EnsureRoomReflectionFamily(const FrameContext& frame, const RenderLightSet& lights);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
     {
         return ::DrawnClipPlane(DrawnInPartFamily, item.ClipPlane);

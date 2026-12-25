@@ -53,23 +53,30 @@ void FluidRippleExtraction::Extract(World& world, const StoragePartitionSet& par
     map.GravityStrength = gravity.Strength;
     map.Impulses.assign(impulses->All().begin(), impulses->All().end());
 
-    Surfaces.In(world).ForEachChunkIn(partitions, [&](auto& view) {
-        const auto drawn = view.template Read<StaticMeshComponent>();
-        const auto places = view.template Read<WorldTransform>();
-        for (std::uint32_t index = 0; index < view.Count(); ++index)
-        {
-            const GpuStaticMesh* mesh = drawn[index].Visible ? meshes.Get(drawn[index].Mesh) : nullptr;
-            if (mesh == nullptr)
-                continue;
-            const Mat4 toWorld = places[index].Value.ToMat4();
-            const Aabb3d bounds = TransformAabb(mesh->LocalBounds, toWorld);
-            if (!ReachesMap(map.Place, bounds))
-                continue;
-            map.Surfaces.push_back({ .VertexBuffer = mesh->VertexBuffer,
-                                     .IndexBuffer = mesh->IndexBuffer,
-                                     .IndexCount = mesh->IndexCount,
-                                     .World = toWorld });
-            map.IsSeen = map.IsSeen || IsInAView(views, bounds);
-        }
-    });
+    // Every drawn mesh of `tops` that lies on the map, as one the waves run on or one they turn back at.
+    const auto addTops = [&](auto& tops, bool areSolid) {
+        tops.In(world).ForEachChunkIn(partitions, [&](auto& view) {
+            const auto drawn = view.template Read<StaticMeshComponent>();
+            const auto places = view.template Read<WorldTransform>();
+            for (std::uint32_t index = 0; index < view.Count(); ++index)
+            {
+                const GpuStaticMesh* mesh = drawn[index].Visible ? meshes.Get(drawn[index].Mesh) : nullptr;
+                if (mesh == nullptr)
+                    continue;
+                const Mat4 toWorld = places[index].Value.ToMat4();
+                const Aabb3d bounds = TransformAabb(mesh->LocalBounds, toWorld);
+                if (!ReachesMap(map.Place, bounds))
+                    continue;
+                map.Surfaces.push_back({ .VertexBuffer = mesh->VertexBuffer,
+                                         .IndexBuffer = mesh->IndexBuffer,
+                                         .IndexCount = mesh->IndexCount,
+                                         .World = toWorld,
+                                         .IsSolid = areSolid });
+                map.IsSeen = map.IsSeen || (!areSolid && IsInAView(views, bounds));
+            }
+        });
+    };
+    addTops(Surfaces, false);
+    if (world.IsRegistered<FluidSolidTile>())
+        addTops(Solids, true);
 }

@@ -1,0 +1,87 @@
+// The built-in shading of a lit surface: for the engine's own mesh shader, and for a material shader that decides only
+// what the surface is like. Include mesh_view, shadow_sampling, probe_sampling, reflection_sampling, mesh_material and
+// lighting first.
+
+struct LitSurface
+{
+    vec3 BaseColor;
+    vec3 GeometricNormal; // the mesh's, which shadows are looked up along
+    vec3 Normal;          // as the light meets it
+    float Occlusion;
+    float Roughness;
+    float Metallic;
+};
+
+// All the light `surface` sends to the eye from this fragment: ambient, reflected, direct, through links and baked.
+vec3 StandardLighting(LitSurface surface)
+{
+    vec3 viewDirection = normalize(frame.ViewPositionTime.xyz - inWorldPos);
+
+    float hemi = 0.5 + 0.5 * surface.Normal.y;
+    vec3 ambientColor = mix(frame.AmbientGround.rgb, frame.AmbientSky.rgb, hemi);
+    ambientColor = SampleProbeAmbient(inWorldPos, surface.Normal, ambientColor);
+    ambientColor = max(ambientColor, vec3(max(frame.MinAmbient, 0.0)));
+
+    RoomReflection room = ReflectRoom(inWorldPos, reflect(-viewDirection, surface.Normal), surface.Roughness);
+    // Metal scatters no light, but outside every volume it keeps what it scatters, or it would be black.
+    vec3 diffuseColor = surface.BaseColor * (1.0 - surface.Metallic * room.Weight);
+
+    // Baked AO joins the material's own occlusion channel on the light of the
+    // surroundings only; direct light, baked direct, and emission stay untouched.
+    float bakedAo = SampleBakedAo();
+    vec3 lit = diffuseColor * ambientColor * surface.Occlusion * bakedAo;
+    float roomStrength = room.Weight * pushData.SpecularIntensity * surface.Occlusion * bakedAo;
+    // A double-sided surface seen from behind keeps its front's normal, so the cosine may be negative.
+    float facing = abs(dot(surface.Normal, viewDirection));
+    lit += room.Radiance * roomStrength
+        * RoomReflectance(surface.BaseColor, surface.Metallic, surface.Roughness, facing);
+
+    float specularExponent = SpecularExponent(surface.Roughness);
+    vec3 specularTint = mix(vec3(1.0), surface.BaseColor, surface.Metallic);
+    float diffuseWrap = max(frame.DiffuseWrap, 0.0);
+
+    bool chartedReceiver = pushData.LightmapTextureIndex != 0xFFFFFFFFu;
+    uint count = min(frame.LightCount, MAX_LIGHTS);
+    for (uint i = 0u; i < count; ++i)
+    {
+        GpuLight light = frame.Lights[i];
+        CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(light, inWorldPos)
+
+        float shadowVisibility = ResolveFilteredShadowVisibility(
+            light, inWorldPos, surface.GeometricNormal);
+        DirectLightTerms terms = EvaluateDirectLight(
+            light, inWorldPos, surface.Normal, viewDirection, diffuseWrap,
+            specularExponent, shadowVisibility);
+
+        lit += diffuseColor * terms.Diffuse * terms.Radiance;
+        lit += specularTint * terms.Specular * terms.Radiance;
+    }
+
+#ifdef MESH_LIGHT_IMAGES
+    uint imageCount = min(frame.LightImageCount, MAX_LIGHT_IMAGES);
+    for (uint i = 0u; i < imageCount; ++i)
+    {
+        GpuLightImage image = frame.LightImages[i];
+        CONTINUE_UNLESS_LIGHT_LIVE(image.Light, chartedReceiver);
+        CONTINUE_UNLESS_LIGHT_IN_RANGE(image.Light, inWorldPos)
+        if (!LightImageReaches(image, inWorldPos))
+            continue;
+
+        float shadowVisibility = ResolveLightImageShadowVisibility(image, inWorldPos, surface.GeometricNormal);
+        DirectLightTerms terms = EvaluateDirectLight(
+            image.Light, inWorldPos, surface.Normal, viewDirection, diffuseWrap,
+            specularExponent, shadowVisibility);
+        lit += diffuseColor * terms.Diffuse * terms.Radiance;
+        lit += specularTint * terms.Specular * terms.Radiance;
+    }
+#endif
+
+    // Baked static direct diffuse (diffuse only, no specular). The lights
+    // that fed this term are skipped by the loop above on charted receivers,
+    // so it does not double-count. Zero on unbaked meshes.
+    if (frame.BakedDirectEnabled != 0u)
+        lit += diffuseColor * SampleBakedDirect();
+
+    return lit;
+}

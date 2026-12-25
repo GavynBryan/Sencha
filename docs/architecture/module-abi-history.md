@@ -4535,9 +4535,20 @@ cooked format changes.
 
 ## v258
 
+**What is solid of a fluid's surface is drawn.** A prefab that `fluid.solidify` takes may carry a `StaticMesh`, whose mesh
+`FluidSolidMeshSystem` replaces with the slab the tile collides as, and waves turn back at it. `FluidRippleSurface` gains
+`IsSolid`. `StaticMeshCache::Create` and `UploadMeshGeometryToGpu` take where the mesh's buffers live, device memory unless
+told.
+
+**A material shader can use the built-in lighting.** `standard_lighting.glsli` is new among the shader includes: a shader
+fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked format changes.
+
+## v259
+
 **Lit surfaces and fluids in a reflection volume reflect the picture of their room.** The SDK installs
 `reflection_sampling.glsli`, with which a game's own material shader does the same (`ReflectRoom`, `RoomReflectance`), and
-`ReflectionVolume` is on Kyusu's create list.
+`ReflectionVolume` is on Kyusu's create list. A shader that calls `StandardLighting` reflects too, and has to
+include `reflection_sampling.glsli`, after `probe_sampling.glsli`.
 
 A material with no ORM texture is as metallic as its `metallic_factor` says. It was never metallic before, whatever the
 factor, which is 0 unless a material sets it.
