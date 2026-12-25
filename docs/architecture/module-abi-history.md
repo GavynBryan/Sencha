@@ -4331,10 +4331,11 @@ no longer defined for anything, and an engine built without the cook has the ABI
 
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a strike's
 effects and delivers `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and scales the
-region struck. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches.
-`ProjectileSystem::HitScale` is gone, and its `NextSeed` draws from `NextShotSeed` (`strike/ShotSeeds.h`), a World
-resource a trace shares. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are
-authority-only.
+region struck; `ApplyStrikeEffect` and `TakesStrikeEffects` are the one rule for what a strike's effect reaches.
+`FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches. `ProjectileSystem::HitScale`
+and `ProjectileSystem::NextSeed` are gone: every launch and trace draws from `NextShotSeed` (`strike/ShotSeeds.h`), a
+World resource, and `ProjectileOperations` takes the World it seeds in. The verbs `strike.trace` and `strike.area`
+(`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only.
 
 `movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
 `MovementOperations::Impulse` takes `alongGround` last.
@@ -4342,8 +4343,8 @@ authority-only.
 **A mesh stretched between two ends is a `Span`.** `Span` and `SpanEnds` (`span/Span.h`, scene chunk `SPAN`) replace
 `ContactLineSpan` (`CLSP`), and `PlaceSpans` replaces `PlaceContactLines`; a contact line runs its prefab's spans from
 its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an offset from an aim names, which
-`ContactLineRoot` now answers with. A scene that named "Contact Line Span" names "Span", and a map cooked with one is
-cooked again.
+`ContactLineRoot` now answers with. `SpanReachBeforeLinks` stops a span at the first link aperture it passes. A scene
+that named "Contact Line Span" names "Span", and a map cooked with one is cooked again.
 
 **A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
 contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `AbilityPresentationSystem` updates a held lease that
@@ -4352,5 +4353,7 @@ declares it whenever the arguments it reads change. `AbilityPresentationState::S
 **Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
 runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`
 (`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams.
+`ReleaseEffectsOfDeadHolders` (`presentation/HeldEffects.h`) is the first half of `RetireHeldEffects`, for a pool
+that ends its own.
 
 No save or wire format changes.

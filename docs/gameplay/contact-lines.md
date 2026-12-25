@@ -107,3 +107,9 @@ A phase can hold `line.extend` for the whole activation with `"scope":
 
 A line lives on the authority alone: it is not replicated, so a client draws
 none (`docs/deferred.md`). It cannot wrap round a corner, and it cannot be shot.
+
+A line is never restored. `line.extend` marks nothing `KeptWithZone`, and
+`ContactLineState` has no saved form, so a save leaves it out, a zone that
+unloads takes it with its partition and comes back without it, and a late joiner
+is never sent one. Its spans' ends are set once, when it is thrown; a line that
+came back some other way would draw nothing until it set them again.
