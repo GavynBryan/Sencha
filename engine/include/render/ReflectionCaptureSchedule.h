@@ -19,7 +19,7 @@ struct PlacedReflectionVolume
     std::uint64_t Content = 0;
 };
 
-// The faces a frame draws, all of one volume.
+// What a frame does for one volume's picture: draws some of its faces or, once all six are drawn, puts it in Slot.
 struct ReflectionCaptureJob
 {
     // As it was when its first face was drawn.
@@ -28,8 +28,7 @@ struct ReflectionCaptureJob
     std::uint32_t FaceCount = 0;
     std::uint32_t Slot = 0;
 
-    // The slot is to be filled once these are drawn.
-    [[nodiscard]] bool CompletesThePicture() const { return FirstFace + FaceCount == kReflectionCubeFaces; }
+    [[nodiscard]] bool FillsSlot() const { return FirstFace == kReflectionCubeFaces; }
 };
 
 // A picture that surfaces in the volume can show.
@@ -41,7 +40,15 @@ struct ReflectionCube
     float Weight = 0.0f;
 };
 
-// Which volumes hold a cube slot, whose picture is taken next, and which faces of it a frame draws.
+// Views through links are drawn before the frame's job, and see the slot it fills as it was. The main view is drawn
+// after it, and a job that fills a slot is never put off.
+enum class ViewDrawn : std::uint8_t
+{
+    BeforeTheJob,
+    AfterTheJob,
+};
+
+// Which volumes hold a cube slot, whose picture is taken next, and what a frame does for it.
 // docs/renderer/reflections.md.
 class ReflectionCaptureSchedule
 {
@@ -61,12 +68,14 @@ public:
 
     void Update(const Frame& frame);
 
-    // Comes again next frame unless ConfirmFacesDrawn is called.
+    // Comes again next frame unless ConfirmJobDone is called.
     [[nodiscard]] const std::optional<ReflectionCaptureJob>& Job() const { return FrameJob; }
-    void ConfirmFacesDrawn();
+    void ConfirmJobDone();
+    // For a frame that may not come to Update.
+    void DropJob() { FrameJob.reset(); }
 
-    // None until the volume's first picture is done.
-    [[nodiscard]] std::optional<ReflectionCube> CubeOf(RenderEntityKey volume) const;
+    // As a view of this frame sees it. None until the volume's first picture is confirmed to be in its slot.
+    [[nodiscard]] std::optional<ReflectionCube> CubeOf(RenderEntityKey volume, ViewDrawn view) const;
     [[nodiscard]] std::uint32_t VolumesWithoutSlot() const { return WithoutSlot; }
 
     // Every picture is taken again, and shown until then.
@@ -120,10 +129,11 @@ private:
     void AssignSlots();
     void MarkWhatChanged();
     void BeginNextCapture();
-    void ChooseFaces(std::uint32_t budget);
+    void ChooseJob(std::uint32_t faceBudget);
 
     void Release(std::uint32_t slot);
     [[nodiscard]] static bool IsShown(const Slot& slot);
+    [[nodiscard]] bool IsFilledThisFrame(std::uint32_t slot) const;
     [[nodiscard]] std::optional<std::uint32_t> SlotHeldBy(RenderEntityKey volume) const;
     [[nodiscard]] std::uint32_t FirstFreeSlot() const;
 
