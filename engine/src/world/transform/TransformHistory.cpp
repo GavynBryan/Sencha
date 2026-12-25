@@ -128,6 +128,7 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry&
         history.CrossingTranslation = carry.Mapping.Position;
         history.CrossingTurn = carry.Turn;
         history.CrossingShift = carry.Shift;
+        history.CrossingRootUpBefore = carry.RootUpBefore;
         history.CrossedAt = fraction;
         history.State = HistoryState::Carrying;
         return;

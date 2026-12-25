@@ -33,6 +33,7 @@
 #include <render/StaticMeshComponent.h>
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
@@ -50,6 +51,7 @@ constexpr std::uint8_t kFire = 0;
 struct Shown
 {
     std::vector<std::pair<std::int64_t, float>> Calls;
+    std::vector<std::optional<GravityFrame>> GravityFrames;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
@@ -58,6 +60,7 @@ struct Shown
         (void)invocation.Arguments->TryGetInt(1, count);
         (void)invocation.Arguments->TryGetVector(0, where);
         Calls.emplace_back(count, static_cast<float>(where.Components[0]));
+        GravityFrames.push_back(invocation.GravityFrame != nullptr ? std::optional(*invocation.GravityFrame) : std::nullopt);
         return VerbAdmission::Accepted;
     }
 };
@@ -324,6 +327,20 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
     ASSERT_EQ(Showings.Calls.size(), 2u);
     EXPECT_EQ(Showings.Calls[0].first, 7) << "on the plate";
     EXPECT_EQ(Showings.Calls[1].first, 8) << "on nothing";
+}
+
+TEST_F(AbilityPresentation, AnImpactIsToldWhichWayTheShotFellAndTheActorsOwnCueIsNot)
+{
+    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    Step();
+    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .GravityFrame = wall });
+    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    Step();
+    ASSERT_EQ(Showings.GravityFrames.size(), 2u);
+    ASSERT_TRUE(Showings.GravityFrames[0].has_value());
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall));
+    EXPECT_FALSE(Showings.GravityFrames[1].has_value());
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)

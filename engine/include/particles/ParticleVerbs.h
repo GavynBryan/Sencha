@@ -33,12 +33,13 @@ public:
     SENCHA_CATEGORY("Particles")
     SENCHA_DESCRIPTION("Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused.")
     SENCHA_COSMETIC
-    VerbAdmission Emit(SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it spawns.")
+    VerbAdmission Emit(const VerbInvocation& invocation,
+                       SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it spawns.")
                            SENCHA_DATA_ASSET(kParticleEffectType) AuthoredDataRef effect,
                        SENCHA_ARG("point") SENCHA_LABEL("Point") SENCHA_DESCRIPTION("Where, in world space.")
                            Vec3d point,
                        SENCHA_ARG("normal") SENCHA_LABEL("Normal")
-                           SENCHA_DESCRIPTION("Which way a cone faces; up when unset or zero.")
+                           SENCHA_DESCRIPTION("Which way a cone faces; the up of whatever emits it when unset or zero.")
                                SENCHA_WIDGET("direction") std::optional<Vec3d> normal = std::nullopt,
                        SENCHA_ARG("seed") SENCHA_LABEL("Seed")
                            SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")

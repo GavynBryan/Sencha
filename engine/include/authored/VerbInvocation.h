@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <type_traits>
 
+struct GravityFrame;
+
 //=============================================================================
 // What an operation is handed, and what it answers
 //
@@ -146,6 +148,10 @@ struct VerbInvocation
     // says that participant may do.
     EntityId Instigator;
 
+    // What a cosmetic operation shows falls by this; null when it falls as Producer does.
+    // Borrowed, as Arguments are.
+    const ::GravityFrame* GravityFrame = nullptr;
+
     // The fixed tick the request was produced in, or zero from a producer on
     // the frame clock. What an operation that runs a predicted tick twice keys
     // its "already applied" on, so a replayed tick does not admit twice.
@@ -194,6 +200,8 @@ struct VerbInvocationSource
     EntityId Instigator{};
     std::uint64_t Tick = 0;
     AuthoredScope Scope = AuthoredScope::Gameplay;
+    // Alive until the call returns.
+    const ::GravityFrame* GravityFrame = nullptr;
     // For a producer that runs on the authority alone: a cosmetic verb it runs is presented by the other machines
     // too. Set on one that each machine runs for itself, it would be presented twice.
     bool RelayToPeers = false;

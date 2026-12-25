@@ -151,8 +151,10 @@ private:
                 state.Guessed[state.NextGuessed++ % kAbilityGuessedCueMemory] = occurrence;
             else if (std::ranges::find(state.Guessed, occurrence) != std::end(state.Guessed))
                 continue;
+            // Copied: a verb may move the log it is in.
+            const std::optional<GravityFrame> gravityFrame = entry.GravityFrame;
             Cues.Once(entry.Cue, { .Actor = actor, .Target = entry.Target, .Point = entry.Point, .Normal = entry.Normal,
-                              .Seed = entry.Seq, .Count = 1 });
+                              .Seed = entry.Seq, .Count = 1, .GravityFrame = gravityFrame ? &*gravityFrame : nullptr });
         }
         // First sight takes the log as it stands, so serials far along compare from there.
         if (first)
