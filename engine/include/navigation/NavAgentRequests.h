@@ -57,3 +57,10 @@ struct NavRequestState
 // What became of `request`. An order the follower has not taken up yet reads
 // as Planning, or Cancelled for a cancel.
 [[nodiscard]] NavRequestState ReadNavigation(const World& world, EntityId agent, NavRequestId request);
+// What became of the agent's order, whichever it is.
+[[nodiscard]] NavRequestState ReadLatestNavigation(const World& world, EntityId agent);
+
+// Whether `progress` is about `order`. A loaded order has no id until the follower takes it up.
+[[nodiscard]] bool IsTakenUp(const NavAgentRequest& order, const NavAgentProgress& progress);
+// The id after every one the agent has had.
+[[nodiscard]] NavRequestId NextOrderId(const NavAgentRequest& order, const NavAgentProgress& progress);
