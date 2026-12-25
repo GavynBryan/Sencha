@@ -13,7 +13,7 @@ class ReflectionCaptureFrame
 public:
     ReflectionCaptureSchedule Schedule;
 
-    // A frame that extracts nothing more does nothing for a picture.
+    // Drops the last frame's job and faces, in case this one does not come to extracting its own.
     void BeginFrame()
     {
         Schedule.DropJob();

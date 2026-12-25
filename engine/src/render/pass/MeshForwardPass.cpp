@@ -95,7 +95,7 @@ namespace
         return { .Id = 3, .Value = static_cast<std::uint32_t>(variant.DrawnInPart) };
     }
 
-    // ROOMS_MAY_BE_REFLECTED in reflection_sampling.glsli.
+    // REFLECTS_ROOMS in reflection_sampling.glsli.
     ShaderSpecializationConstant RoomReflectionsConstant(MeshDrawVariant variant)
     {
         return { .Id = 4, .Value = static_cast<std::uint32_t>(variant.RoomReflections) };
@@ -577,7 +577,8 @@ bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContex
         ViewVariant.LightImages = built ? LightImageVariantOf(ctx.Lights) : 0u;
     }
 
-    if (ctx.Lights.RoomsMayBeReflected && RoomReflectionFamily != OnDemandFamilyState::Failed)
+    // Ready says that none failed. A debug view and an outline have none, so a later view may still build them.
+    if (ctx.Lights.NeedsReflectionPipelines && RoomReflectionFamily != OnDemandFamilyState::Failed)
     {
         const bool built =
             EnsureVariantWholeAndInPart(frame, { .RoomReflections = 1 })

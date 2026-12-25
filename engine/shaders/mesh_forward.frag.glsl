@@ -43,7 +43,7 @@ void main()
     float diffuseWrap = max(frame.DiffuseWrap, 0.0);
 
     RoomReflection room = ReflectRoom(inWorldPos, reflect(-viewDirection, normal), roughness);
-    // Metal scatters no light. In no volume it is shown as if it did, with nothing there to reflect.
+    // Metal scatters no light, but outside every volume it keeps what it scatters, or it would be black.
     vec3 diffuseColor = baseColor.rgb * (1.0 - metallic * room.Weight);
 
     // Baked AO joins the material's own occlusion channel on the light of the
@@ -51,8 +51,9 @@ void main()
     float materialAo = clamp(orm.r, 0.0, 1.0);
     float bakedAo = SampleBakedAo();
     vec3 lit = diffuseColor * ambientColor * materialAo * bakedAo;
-    float roomShare = room.Weight * pushData.SpecularIntensity * materialAo * bakedAo;
-    lit += room.Radiance * roomShare
+    float roomStrength = room.Weight * pushData.SpecularIntensity * materialAo * bakedAo;
+    // A double-sided surface seen from behind keeps its front's normal, so the cosine may be negative.
+    lit += room.Radiance * roomStrength
         * RoomReflectance(baseColor.rgb, metallic, roughness, abs(dot(normal, viewDirection)));
 
     bool chartedReceiver = pushData.LightmapTextureIndex != 0xFFFFFFFFu;

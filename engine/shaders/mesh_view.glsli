@@ -7,7 +7,7 @@ const uint MAX_SPOT_SHADOWS = 8u;
 const uint MAX_POINT_SHADOWS = 4u;
 const uint MAX_PROBE_VOLUMES = 8u;
 const uint MAX_REFLECTION_VOLUMES = 8u;
-const uint REFLECTION_CUBE_LEVELS = 7u;
+const uint REFLECTION_CUBE_LEVELS = 7u; // kReflectionCubeLevels
 const uint MAX_OPENING_CUTS = 16u;
 const uint PROBE_VOLUME_CHANNELS = 3u;
 

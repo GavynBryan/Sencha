@@ -19,7 +19,7 @@ struct PlacedReflectionVolume
     std::uint64_t Content = 0;
 };
 
-// What a frame does for one volume's picture: some of its faces, or once all are drawn, the slot it goes into.
+// What a frame does for one volume's picture: draws some of its faces or, once all six are drawn, puts it in Slot.
 struct ReflectionCaptureJob
 {
     // As it was when its first face was drawn.
@@ -40,14 +40,15 @@ struct ReflectionCube
     float Weight = 0.0f;
 };
 
-// Whether a view is drawn before the frame's job, and so sees the slot it fills as it was, or after it.
+// Views through links are drawn before the frame's job, and see the slot it fills as it was. The main view is drawn
+// after it, and a job that fills a slot is never put off.
 enum class ViewDrawn : std::uint8_t
 {
     BeforeTheJob,
     AfterTheJob,
 };
 
-// Which volumes hold a cube slot, whose picture is taken next, and which faces of it a frame draws.
+// Which volumes hold a cube slot, whose picture is taken next, and what a frame does for it.
 // docs/renderer/reflections.md.
 class ReflectionCaptureSchedule
 {
@@ -70,7 +71,7 @@ public:
     // Comes again next frame unless ConfirmJobDone is called.
     [[nodiscard]] const std::optional<ReflectionCaptureJob>& Job() const { return FrameJob; }
     void ConfirmJobDone();
-    // For a frame that has no Update of its own.
+    // For a frame that may not come to Update.
     void DropJob() { FrameJob.reset(); }
 
     // As a view of this frame sees it. None until the volume's first picture is confirmed to be in its slot.

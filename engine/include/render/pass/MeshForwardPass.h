@@ -90,8 +90,8 @@ enum class MaterialComposite : std::uint32_t
     return MaterialComposite::Opaque;
 }
 
-// What a draw's shaders do beyond its layer and material, each 0 for without and 1 for with. A view that
-// needs none of it runs shaders that hold none of it.
+// What a draw's shaders do beyond its layer and material, so that one that needs none of it runs none of it.
+// Each indexes an array: 0 without, 1 with. DrawnInPart is the item's (VariantOf), the others the view's.
 struct MeshDrawVariant
 {
     std::size_t DrawnInPart = 0;
@@ -207,8 +207,9 @@ private:
     void DestroyLightImageShaders();
     // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
     [[nodiscard]] bool EnsureVariant(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant);
-    // For every layer: any may be the first to draw with it. Not when drawn in part, until that family is there.
+    // For every layer: any may be the first to draw with it.
     [[nodiscard]] bool EnsureVariantOfEveryLayer(const FrameContext& frame, MeshDrawVariant variant);
+    // And drawn in part too, if that family is there.
     [[nodiscard]] bool EnsureVariantWholeAndInPart(const FrameContext& frame, MeshDrawVariant variant);
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
     // The families the view's items draw with, for each variant they use.
@@ -306,7 +307,7 @@ private:
     OnDemandFamilyState LightImageFamily = OnDemandFamilyState::NotBuilt;
     // Needs no modules of its own: a specialization constant tells its pipelines from the others.
     OnDemandFamilyState RoomReflectionFamily = OnDemandFamilyState::NotBuilt;
-    // What every draw of the view has, of the families that built.
+    // What EnsureFamilies found the view's draws to need, of the families that built.
     MeshDrawVariant ViewVariant{};
     // The DrawContext's slot, for the frame uniform and the family selection.
     std::uint8_t ActiveOutlineSlot = 0;
@@ -349,7 +350,7 @@ private:
         }
     };
     using LayerPipelinesByRoomReflections = std::array<LayerPipelines, kRoomReflectionVariantCount>;
-    // By light image variant.
+    // [LightImages][RoomReflections] of a MeshDrawVariant.
     std::array<LayerPipelinesByRoomReflections, kLightImageVariantCount> ShadedPipelines;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;

@@ -329,7 +329,7 @@ TEST(ReflectionCaptureExtraction, PicturesAreLitByTheMainViewsSettings)
         EXPECT_EQ(face.Lights.AmbientSky, room.Main.Lights.AmbientSky);
         EXPECT_TRUE(face.Lights.SkyEnabled);
         EXPECT_EQ(face.Lights.ReflectionVolumeCount, 0u) << "a picture reflects nothing itself";
-        EXPECT_FALSE(face.Lights.RoomsMayBeReflected);
+        EXPECT_FALSE(face.Lights.NeedsReflectionPipelines);
     }
 }
 
@@ -365,7 +365,7 @@ TEST(ReflectionCaptureExtraction, OnlyAViewWithAVolumeThatIsOrWillBePicturedMayR
     const auto mayReflect = [&](const StoragePartitionSet& partitions) {
         RenderLightSet lights;
         room.Extraction.AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
-        return lights.RoomsMayBeReflected;
+        return lights.NeedsReflectionPipelines;
     };
     StoragePartitionSet onlyTheRoom;
     onlyTheRoom.Add(kRoom);

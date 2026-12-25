@@ -122,7 +122,7 @@ void ReflectionCaptureExtraction::AppendPictured(const StoragePartitionSet& part
         if (!partitions.Contains(volume.Partition))
             continue;
         if (TakesPictures)
-            lights.RoomsMayBeReflected = true;
+            lights.NeedsReflectionPipelines = true;
         if (const std::optional<ReflectionCube> cube = schedule.CubeOf(volume.Placed.Key, view))
             (void)lights.AddReflectionVolume(
                 MakeGpuReflectionVolume(volume.Placed.Box, cube->CapturePoint, cube->Slot, cube->Weight));

@@ -1,9 +1,10 @@
 # Reflections
 
-A **reflection volume** is a box a designer fits to a room. Every lit mesh and fluid in it reflects a picture of
-that room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or
-stone surface shows it the more the flatter it is looked along. Particles reflect nothing. A surface outside every volume looks as it would without them.
-In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections: press Play.
+A **reflection volume** is a box a designer fits to a room. Every lit mesh and fluid in it reflects a picture of that
+room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or stone surface
+shows it the more the flatter it is looked along. Particles reflect nothing. A surface outside every volume looks as it
+would without them. In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections:
+press Play.
 
 ## The volume
 
@@ -29,8 +30,8 @@ same calls give the same answers, whatever order the volumes are listed in.
 - **One picture at a time**, a few faces a frame, into a working cube that goes into the slot in the frame
   after the last of them. A slot holds a whole picture or none. All six faces are taken from the place the
   volume had at the first. Until that one is drawn, another volume may still go before it.
-- **Filling the slot is a job of its own**, `FillsSlot`, because views are built before anything is drawn and say where
-  each picture was taken from. Faces can be put off after that, and filling cannot, so the frame that fills
+- **Filling the slot is a job of its own**, `FillsSlot`. Views are built before anything is drawn, and say where each
+  picture was taken from. Drawing faces may still be put off after that; filling a slot may not. So the frame that fills
   a slot already shows the new picture from its own place. What is seen through a link is drawn before the slot is filled,
   and shows the old picture from the old place (`ViewDrawn`). A first picture shows from the frame after.
 - **Whose turn.** Volumes with no picture yet go first, the nearest before the others. Then those out of
@@ -51,10 +52,10 @@ same calls give the same answers, whatever order the volumes are listed in.
   under it, not where a far-off one would. This is exact for the room's sides. What stands in the middle of the
   room is shown as if it were painted on the wall behind it, and so out of place, as is a room that is no box.
 - **How blurred.** By the surface's roughness, from the slot's levels.
-- **How strongly.** `RoomReflectance`: 4% straight on, or a metal's own colour, rising along the surface to
-  all of it. A rough surface rises less, to `1 - roughness`, or every painted wall would be a mirror at its far end.
-  A material's `specular_factor` scales it as it does the lights' highlights, so a full mirror has it at 1; the default is 0.5.
-  Its occlusion, painted and baked, darkens it.
+- **How strongly.** `RoomReflectance`: 4% straight on, or a metal's own colour, rising along the surface to all of it. A
+  rough surface rises less, to `1 - roughness`, or every painted wall would be a mirror at its far end. A material's
+  `specular_factor` scales it as it does the lights' highlights, so a full mirror needs it at 1. At its default of 0.5
+  metal shows half of the room. Its occlusion, painted and baked, darkens it.
 - **Metal loses its diffuse light** in a volume, ambient and lights' alike, since real metal has none. Outside one it
   keeps it, having nothing to reflect. As the first picture fades in, the one gives way to the other.
 - **A fluid** seen from above shows the room where it would show the ambient colour. From below it mirrors its own depths, as before.
@@ -67,7 +68,7 @@ highlight. They fall on the same place when the light is at its mesh.
 
 A view with no volume runs shaders that hold none of this, so it pays nothing for it. The mesh pass keeps the others
 beside them (`MeshDrawVariant::RoomReflections`), and draws with those from the first frame a volume stands in the view's
-partitions (`RenderLightSet::RoomsMayBeReflected`), before it is pictured: that frame builds the pipelines, which takes tens of
+partitions (`RenderLightSet::NeedsReflectionPipelines`), before it is pictured: that frame builds the pipelines, which takes tens of
 milliseconds, and the frame that first shows the picture builds none.
 
 ## What a picture shows
@@ -100,8 +101,9 @@ orders this after the frames that still read the slot, so nothing waits for a fr
 
 The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
 shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
-`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures, but for putting a finished one in its slot. A frame draws all of its faces or
-none, so a level that keeps them waiting needs a smaller number or a larger scratch.
+`render.reflections.faces_per_frame` is how many a frame draws; 0 draws none, though a picture already drawn still goes
+into its slot. A frame draws all of its faces or none, so a level that keeps them waiting needs a smaller number or a
+larger scratch.
 
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
 whose box a point is in (`FindReflectionVolume`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
@@ -138,13 +140,14 @@ low x side to 1 at its high one.
 
 ## Out of date
 
-A picture is out of date once `HashReflectedContent` gives another number than when its first face was
-drawn. One that changes while it is being taken is finished and taken again, even if the change is undone
-meanwhile, since some of its faces show it. The number covers the box and the capture point, the still lights whose range
-reaches the box, whether each has had its shadow yet, the lighting settings and probe volumes of the main view
-(`RenderLightSet`), and the visible zones within 200 m (`kReflectionReach`, `ZonePlacement::ZoneHeldIn`). A light that loses its
-shadow slot changes nothing until a picture is taken in which it has none; from then on it counts as never having had
-one. So does a light whose shadow was pictured out of date, as one behind the camera is after something near it changed. Which shadow slot a light holds does not count, nor the order anything is listed in.
+A picture is out of date once `HashReflectedContent` gives another number than when its first face was drawn. One that
+changes while it is being taken is finished and taken again, even if the change is undone meanwhile, since some of its
+faces show it. The number covers the box and the capture point, the still lights whose range reaches the box, whether
+each has had its shadow yet, the lighting settings and probe volumes of the main view (`RenderLightSet`), and the
+visible zones within 200 m (`kReflectionReach`, `ZonePlacement::ZoneHeldIn`). A light that loses its shadow slot changes
+nothing until a picture is taken in which it has none; from then on it counts as never having had one. So does a light
+whose shadow was pictured out of date, as one behind the camera is after something near it changed. Which shadow slot a
+light holds does not count, nor the order anything is listed in.
 
 It does not cover a light that shines only on what is seen past the room, through a doorway say: the
 picture shows that as it was. If it counted, one blinking lamp within 200 m would keep every room being pictured for good.

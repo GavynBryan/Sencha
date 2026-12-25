@@ -40,7 +40,7 @@ void DrawFrame(ReflectionCaptureSchedule& schedule, const std::vector<PlacedRefl
     schedule.ConfirmJobDone();
 }
 
-// The volume whose picture the next frames finish, at all its faces in one and its slot in another.
+// The volume whose picture the next frames finish: one draws all its faces, and one puts it in its slot.
 std::optional<std::uint32_t> NextPictured(ReflectionCaptureSchedule& schedule,
                                           const std::vector<PlacedReflectionVolume>& volumes)
 {

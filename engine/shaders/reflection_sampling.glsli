@@ -2,10 +2,10 @@
 layout(set = 2, binding = 3) uniform samplerCubeArray ReflectionCubes;
 
 // False compiles the reflecting out, for a view with nothing to reflect: MeshDrawVariant::RoomReflections.
-layout(constant_id = 4) const bool ROOMS_MAY_BE_REFLECTED = false;
+layout(constant_id = 4) const bool REFLECTS_ROOMS = false;
 
-// The first that holds the point counts. Keep the read of the volume inside the loop: by an index of each pixel's own
-// it costs far more.
+// The first that holds the point counts. Read inside the loop: returning its index and reading by that is far slower,
+// since the index differs from pixel to pixel.
 bool FindReflectionVolume(vec3 worldPos, out GpuReflectionVolume volume)
 {
     for (uint index = 0u; index < frame.ReflectionVolumeCount; ++index)
@@ -42,10 +42,10 @@ struct RoomReflection
 RoomReflection ReflectRoom(vec3 worldPos, vec3 direction, float roughness)
 {
     GpuReflectionVolume volume;
-    if (!ROOMS_MAY_BE_REFLECTED || !FindReflectionVolume(worldPos, volume))
+    if (!REFLECTS_ROOMS || !FindReflectionVolume(worldPos, volume))
         return RoomReflection(vec3(0.0), 0.0);
-    vec3 reflected = PointOnBoxAlong(volume, worldPos, direction);
-    return RoomReflection(SampleReflectionToward(volume, reflected, roughness), volume.BoxMaxWeight.w);
+    vec3 onTheWall = PointOnBoxAlong(volume, worldPos, direction);
+    return RoomReflection(SampleReflectionToward(volume, onTheWall, roughness), volume.BoxMaxWeight.w);
 }
 
 // How far a surface's reflectance has risen: from 0 seen straight on to 1 seen along it.
@@ -56,7 +56,7 @@ float SchlickRise(float cosine)
     return squared * squared * grazing;
 }
 
-// The share of the room a surface shows, by colour. The rougher it is, the less that rises.
+// The share of the room a surface shows, by colour. It rises towards grazing, the less the rougher the surface.
 vec3 RoomReflectance(vec3 baseColor, float metallic, float roughness, float cosine)
 {
     const float DIELECTRIC_FACING = 0.04;
