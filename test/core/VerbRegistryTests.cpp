@@ -316,3 +316,16 @@ TEST(VerbContractTest, PresentationDiffersFromContract)
     right.Children.front().Numeric.Maximum = 100.0;
     EXPECT_FALSE(AuthoredContractsMatch(left, right));
 }
+
+TEST(VerbContractTest, AListTakesAListOfTheSameKindOfElement)
+{
+    const auto listOf = [](DataFieldKind element) {
+        DataFieldSchema list;
+        list.Kind = DataFieldKind::Array;
+        list.Children.emplace_back().Kind = element;
+        return list;
+    };
+    EXPECT_TRUE(AuthoredFieldTakes(listOf(DataFieldKind::Entity), listOf(DataFieldKind::Entity)));
+    EXPECT_FALSE(AuthoredFieldTakes(listOf(DataFieldKind::Entity), listOf(DataFieldKind::Int)));
+    EXPECT_FALSE(AuthoredFieldTakes(listOf(DataFieldKind::Entity), listOf(DataFieldKind::Entity).Children.front()));
+}
