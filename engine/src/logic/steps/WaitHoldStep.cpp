@@ -31,13 +31,17 @@ bool CompileWaitHoldStep(const LogicStepDesc& desc, const std::string& where, Lo
     return SetLogicBody(out, std::move(compiled));
 }
 
-constexpr std::array<std::string_view, 1> kMembers = { "failed" };
+constexpr std::array<LogicStepMember, 1> kMembers = { {
+    { .Name = "failed", .Form = LogicMemberForm::Exit, .Label = "If it fails",
+      .Summary = "Where the flow goes when what is held cannot be." },
+} };
 } // namespace
 
 const LogicStepKind kWaitHoldStep{
-    .Member = "wait_hold",
-    .Label = "Wait for a hold",
-    .Summary = "Waits until what is held has completed.",
+    .What = { .Name = "wait_hold",
+              .Form = LogicMemberForm::HoldStep,
+              .Label = "Wait for a hold",
+              .Summary = "Waits until what is held has completed." },
     .Part = LogicStepPart::Wait,
     .Members = kMembers,
     .InCommands = false,

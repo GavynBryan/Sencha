@@ -5,8 +5,8 @@
 #include <authored/AuthoredValueCompiler.h>
 #include <authored/AuthoredValueDesc.h>
 #include <core/metadata/DataSchema.h>
+#include <logic/steps/LogicStepMember.h>
 
-#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -15,7 +15,16 @@
 
 // The event a step or a state's exit waits to hear, and what must be true of it.
 
-inline constexpr std::array<std::string_view, 5> kHeardEventMembers = { "at", "anywhere", "with", "when", "as" };
+inline constexpr LogicStepMember kHeardAt{ .Name = "at", .Form = LogicMemberForm::Entity, .Label = "Happening at",
+                                           .Summary = "The entity it happens at. Left out, it is this one." };
+inline constexpr LogicStepMember kHeardAnywhere{ .Name = "anywhere", .Form = LogicMemberForm::Toggle,
+                                                 .Label = "Anywhere", .Summary = "Whatever it happens at." };
+inline constexpr LogicStepMember kHeardWith{ .Name = "with", .Form = LogicMemberForm::Matches,
+                                             .Summary = "Heard only when it carries exactly this." };
+inline constexpr LogicStepMember kHeardWhen{ .Name = "when", .Form = LogicMemberForm::Conditions, .Label = "Only when",
+                                             .Summary = "Every condition must hold for it to be heard." };
+inline constexpr LogicStepMember kHeardAs{ .Name = "as", .Form = LogicMemberForm::ResultName, .Label = "Call it",
+                                           .Summary = "What conditions and later steps call what it carries." };
 
 struct HeardEventDesc
 {

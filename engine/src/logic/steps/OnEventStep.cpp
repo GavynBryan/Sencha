@@ -13,13 +13,14 @@ bool ReadOnEventStep(const JsonValue& authored, const std::string& where, LogicS
         && ReadHeardEvent(authored, "on_event", where, start.Event, reading) && SetLogicBody(out, std::move(start));
 }
 
-constexpr std::array<std::string_view, 6> kMembers = { "at", "anywhere", "with", "when", "as", kIfRunningMember };
+constexpr std::array kMembers = { kHeardAt, kHeardAnywhere, kHeardWith, kHeardWhen, kHeardAs, kIfRunning };
 } // namespace
 
 const LogicStepKind kOnEventStep{
-    .Member = "on_event",
-    .Label = "When something happens",
-    .Summary = "Begins a flow when an event happens at an entity, or anywhere.",
+    .What = { .Name = "on_event",
+              .Form = LogicMemberForm::Event,
+              .Label = "When something happens",
+              .Summary = "Begins a flow when an event happens at an entity, or anywhere." },
     .Part = LogicStepPart::Start,
     .Members = kMembers,
     .InCommands = false,

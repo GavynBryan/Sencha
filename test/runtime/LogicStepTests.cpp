@@ -103,21 +103,21 @@ TEST(LogicStepKind, IsToldByOneMemberThatNoOtherKindHas)
     std::set<std::string_view> named;
     for (const LogicStepKind* kind : LogicStepKinds())
     {
-        EXPECT_TRUE(named.insert(kind->Member).second) << kind->Member;
-        EXPECT_FALSE(kind->Label.empty() || kind->Summary.empty()) << kind->Member;
-        EXPECT_NE(kind->Read, nullptr) << kind->Member;
-        EXPECT_NE(kind->Compile, nullptr) << kind->Member;
+        EXPECT_TRUE(named.insert(kind->What.Name).second) << kind->What.Name;
+        EXPECT_FALSE(kind->What.Label.empty() || kind->What.Summary.empty()) << kind->What.Name;
+        EXPECT_NE(kind->Read, nullptr) << kind->What.Name;
+        EXPECT_NE(kind->Compile, nullptr) << kind->What.Name;
     }
     for (const LogicStepKind* kind : LogicStepKinds())
-        for (const std::string_view member : kind->Members)
-            EXPECT_FALSE(Says(named, member)) << kind->Member << " has " << member;
+        for (const std::string_view member : LogicMemberNames(kind->Members))
+            EXPECT_FALSE(Says(named, member)) << kind->What.Name << " has " << member;
 }
 
 TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)
 {
     for (const LogicStepKind* kind : LogicStepKinds())
         if (kind->InCommands)
-            EXPECT_TRUE(kind->Part == LogicStepPart::Act && kind->Run != nullptr) << kind->Member;
+            EXPECT_TRUE(kind->Part == LogicStepPart::Act && kind->Run != nullptr) << kind->What.Name;
 }
 
 TEST_F(LogicStepFlow, AVerbGoesTheWayItHasForTheReasonItRefused)
@@ -331,10 +331,10 @@ TEST(LogicStepReading, SaysWhatIsWrongWithAStep)
         { R"({"key": "first", "choose": "last", "options": [{}]})", "'choose' is \"first\"" },
         { R"({"key": "first", "choose": "random", "options": []})", "'options' is a list" },
         { R"({"key": "first", "choose": "random", "options": [{"weight": 0}]})", "'weight' is a number above zero" },
-        { R"({"key": "first", "set": "took"})", "'to' is the value it is set to" },
-        { R"({"key": "first", "signal": "Lift.Stop"})", "'at' is the entity whose graph it signals" },
+        { R"({"key": "first", "set": "took"})", "'to' is needed" },
+        { R"({"key": "first", "signal": "Lift.Stop"})", "'at' is needed" },
         { R"({"key": "first", "for_each": "doors", "do": "first"})", "'as'" },
-        { R"({"key": "first", "for_each": "doors", "as": "one"})", "'do' is the step it starts for each" },
+        { R"({"key": "first", "for_each": "doors", "as": "one"})", "'do' is needed" },
         { R"({"key": "first", "first_of": [{"then": "first"}]})", "a branch is {do, then}" },
         { R"({"key": "first", "all_of": []})", "'all_of' lists the steps it starts" },
         { R"({"key": "first", "verb": "test.open", "on_failure": "halt"})", "'on_failure' is" },

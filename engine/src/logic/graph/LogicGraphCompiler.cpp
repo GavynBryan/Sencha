@@ -224,7 +224,7 @@ std::uint64_t DigestOf(const CompiledLogicGraph& graph)
     std::string places = std::format("{} {} {} {}", graph.Table.Values, graph.Table.Holds, graph.Measure.Flows,
                                      graph.Runs);
     for (const CompiledLogicStep& step : graph.Table.Steps)
-        places += std::format("\n{} {} {}", step.Key, step.Kind->Member, step.Body != nullptr);
+        places += std::format("\n{} {} {}", step.Key, step.Kind->What.Name, step.Body != nullptr);
     for (const LogicInputName& input : graph.Table.InputNames)
         places += std::format("\n{}", input.Key);
     for (const CompiledLogicGraphPart& part : graph.Parts)

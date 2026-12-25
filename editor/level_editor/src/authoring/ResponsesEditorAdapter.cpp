@@ -18,9 +18,11 @@
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
 #include <ecs/World.h>
+#include <logic/EntitySlots.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <logic/SensorEvents.h>
+#include <logic/VerbSequenceCompiler.h>
 #include <physics/components/Collider.h>
 
 #include <algorithm>
@@ -138,28 +140,22 @@ std::string HeadingOf(const World& world, const std::string& key, std::string_vi
     return std::format("On {} \xC2\xB7 {}", name, key);
 }
 
-// What a binding's sequence may read: the entity, where the event happened, then its payload.
-struct BindingVocabulary
+// What a binding's sequence may read: the entity, where the event happened, its payload, then the entity's slots.
+AuthoringNames BindingNames(const World& world, EntityId entity, std::string_view on)
 {
-    std::vector<std::string> Names;
-    std::vector<SequencePort> Ports;
-
-    std::string Instigator;
-
-    // New commands start aimed at whoever caused the occurrence, as a bumper
-    // launches whoever entered it.
-    VerbSequenceVocabulary Of(const World& world, std::string_view on)
-    {
-        VerbSequenceStore::PortsFor(kResponsePorts, world, on, Names, Ports);
-        const AuthoredEventRegistry* events = FindAuthoredEventRegistry(world);
-        const AuthoredEventDefinition* event = events != nullptr ? events->Get(events->Find(on)) : nullptr;
-        Instigator = event != nullptr ? event->Instigator : std::string();
-        return VerbSequenceVocabulary{ .Verbs = FindVerbRegistry(world),
-                                       .Queries = FindAuthoredQueryRegistry(world),
-                                       .Ports = Ports,
-                                       .StartingPort = Instigator };
-    }
-};
+    std::vector<std::string> portNames;
+    std::vector<SequencePort> ports;
+    VerbSequenceStore::PortsFor(kResponsePorts, world, on, portNames, ports);
+    std::vector<std::string> slots;
+    for (const EntitySlot& slot : EntitySlotsOf(world, entity))
+        slots.push_back(slot.Key);
+    AuthoringNames names = AuthoringNamesOf(world, VerbSequenceNames(ports, slots));
+    names.PlacedEntities = true;
+    // New commands start aimed at whoever caused the occurrence, as a bumper launches whoever entered it.
+    if (const AuthoredEventDefinition* event = names.Event(on))
+        names.StartsAt = event->Instigator;
+    return names;
+}
 
 // "b.<key>.<rest>"; keys are stable keys, so they hold no dot.
 struct BindingKey
@@ -202,12 +198,11 @@ bool MaySense(const JsonValue& binding, bool levelTrigger)
 
 // Rewrites the binding's sequence; false when `edit` refuses.
 template <typename Edit>
-bool EditSequence(const World& world, JsonValue& binding, Edit&& edit)
+bool EditSequence(const World& world, EntityId entity, JsonValue& binding, Edit&& edit)
 {
     const JsonValue* sequence = FindMember(binding, "sequence");
-    BindingVocabulary vocabulary;
     std::optional<JsonValue> edited = edit(sequence != nullptr ? *sequence : EmptyVerbSequence(),
-                                           vocabulary.Of(world, ReadMemberString(binding, "on")));
+                                           BindingNames(world, entity, ReadMemberString(binding, "on")));
     if (edited)
         SetMember(binding, "sequence", std::move(*edited));
     return edited.has_value();
@@ -370,7 +365,7 @@ public:
                 ordered.emplace_back(key, &binding);
         std::ranges::sort(ordered, {}, &std::pair<std::string, const JsonValue*>::first);
         for (const auto& [key, binding] : ordered)
-            list.Children.push_back(BindingCard(world, key, *binding, levelTrigger));
+            list.Children.push_back(BindingCard(world, context.Entity, key, *binding, levelTrigger));
 
         std::vector<PropertyNode> nodes;
         if (!problems.empty())
@@ -398,8 +393,8 @@ public:
         const std::string_view rest = parsed->Rest;
         if (rest.starts_with(kSequencePrefix))
         {
-            if (!EditSequence(world, *binding, [&](const JsonValue& sequence, const VerbSequenceVocabulary& vocabulary) {
-                    return SetVerbSequenceValue(sequence, vocabulary, rest.substr(kSequencePrefix.size()), value);
+            if (!EditSequence(world, context.Entity, *binding, [&](const JsonValue& sequence, const AuthoringNames& names) {
+                    return SetVerbSequenceValue(sequence, names, rest.substr(kSequencePrefix.size()), value);
                 }))
                 return PropertyEditResult::Refused;
             return Commit(context, before, std::move(after));
@@ -448,8 +443,8 @@ public:
         }
         if (!parsed->Rest.starts_with(kSequencePrefix))
             return PropertyEditResult::Refused;
-        if (!EditSequence(world, *binding, [&](const JsonValue& sequence, const VerbSequenceVocabulary& vocabulary) {
-                return ActOnVerbSequence(sequence, vocabulary, parsed->Rest.substr(kSequencePrefix.size()), verb,
+        if (!EditSequence(world, context.Entity, *binding, [&](const JsonValue& sequence, const AuthoringNames& names) {
+                return ActOnVerbSequence(sequence, names, parsed->Rest.substr(kSequencePrefix.size()), verb,
                                          choice);
             }))
             return PropertyEditResult::Refused;
@@ -489,8 +484,8 @@ public:
     }
 
 private:
-    static PropertyNode BindingCard(const World& world, const std::string& key, const JsonValue& binding,
-                                    bool levelTrigger)
+    static PropertyNode BindingCard(const World& world, EntityId entity, const std::string& key,
+                                    const JsonValue& binding, bool levelTrigger)
     {
         const std::vector<std::string> events = EventChoices(world, MaySense(binding, levelTrigger));
         const std::string on = ReadMemberString(binding, "on");
@@ -498,12 +493,8 @@ private:
         PropertyNode card = GroupProperty(std::string(kBindingPrefix) + key, HeadingOf(world, key, on));
         card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
 
-        std::vector<std::string_view> options(events.begin(), events.end());
-        if (std::ranges::find(options, on) == options.end())
-            options.push_back(on);
-        const std::size_t current = static_cast<std::size_t>(std::ranges::find(options, on) - options.begin());
-        card.Children.push_back(ChoiceProperty(prefix + "on", "Answers", options, current,
-                                               "The event that runs this binding."));
+        card.Children.push_back(OpenChoiceProperty(prefix + "on", "Answers", { events.begin(), events.end() }, on,
+                                                   "The event that runs this binding."));
         const ResponseHearing hearing = HearingOf(binding);
         card.Children.push_back(ChoiceProperty(prefix + "from", "Happening at", kPlaces,
                                                static_cast<std::size_t>(hearing),
@@ -533,9 +524,8 @@ private:
                                                ReadMemberString(binding, "cooldown_scope") == "instigator" ? 1 : 0));
 
         const JsonValue* sequence = FindMember(binding, "sequence");
-        BindingVocabulary vocabulary;
         std::vector<PropertyNode> rows = VerbSequenceRows(sequence != nullptr ? *sequence : EmptyVerbSequence(),
-                                                          vocabulary.Of(world, on), {});
+                                                          BindingNames(world, entity, on), {});
         PrefixPropertyKeys(rows, prefix + std::string(kSequencePrefix));
         card.Children.insert(card.Children.end(), std::make_move_iterator(rows.begin()),
                              std::make_move_iterator(rows.end()));

@@ -54,9 +54,10 @@ bool CompileWaitStep(const LogicStepDesc& desc, const std::string& where, LogicS
 } // namespace
 
 const LogicStepKind kWaitStep{
-    .Member = "wait",
-    .Label = "Wait",
-    .Summary = "Waits some seconds, or a time drawn between two.",
+    .What = { .Name = "wait",
+              .Form = LogicMemberForm::Seconds,
+              .Label = "Wait",
+              .Summary = "Waits some seconds, or a time drawn between two." },
     .Part = LogicStepPart::Wait,
     .Members = {},
     .InCommands = false,

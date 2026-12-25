@@ -3,13 +3,12 @@
 #include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepCompiler.h>
 
-bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts,
-                   const AuthoredDescReading& reading)
+bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts, const LogicStepReading& reading)
 {
-    const std::string text =
-        authored.Find(kIfRunningMember) != nullptr ? AuthoredTextMember(authored, kIfRunningMember) : "ignore";
-    restarts = text == "restart";
-    return restarts || text == "ignore" || reading.Refuse(where, "'if_running' is \"ignore\" or \"restart\"");
+    std::size_t chosen = 0;
+    const bool read = reading.Choice(authored, kIfRunning, where, chosen);
+    restarts = chosen == 1;
+    return read;
 }
 
 std::optional<DataFieldSchema> StartHearingResult(const LogicStepDesc& desc, const LogicStepEnvironment& environment)

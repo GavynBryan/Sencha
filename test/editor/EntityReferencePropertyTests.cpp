@@ -222,7 +222,7 @@ TEST_F(EntityReferenceTest, AResponsesCommandMayNameAnEntityAnywhereInTheWorld)
                                                      .Entity = lever.Entity };
     const std::unique_ptr<IEditorComponentAdapter> responses = MakeResponsesEditorAdapter();
     const std::optional<EntityReferenceFilter> filter =
-        responses->ReferenceFilter(inspector, "b.enter.s.k0.arg.target.value");
+        responses->ReferenceFilter(inspector, "b.enter.s.k0.arguments.target.value");
     ASSERT_TRUE(filter.has_value());
     EXPECT_EQ(filter->Within, nullptr);
     EXPECT_FALSE(responses->ReferenceFilter(inspector, "bindings").has_value());
@@ -353,7 +353,7 @@ TEST_F(EntityReferenceTest, AResponsesCommandIsAimedAtAnEntityInAnotherZoneThrou
         const std::function<void(const std::vector<PropertyNode>&)> walk = [&](const std::vector<PropertyNode>& nodes) {
             for (const PropertyNode& node : nodes)
             {
-                if (node.Key.ends_with("k0.arg.subject.value"))
+                if (node.Key.ends_with("k0.arguments.subject.value"))
                     found = node;
                 walk(node.Children);
             }

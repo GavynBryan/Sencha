@@ -168,22 +168,24 @@ TEST_F(AbilityWorkbenchTest, AnOpsArgumentsAreLaidOutFromItsContractAndSetAsStep
     AbilityArgumentProperties arguments(*Bench, {});
     Bench->Select("o_trace");
     const std::vector<PropertyNode> nodes = arguments.Nodes();
-    const PropertyNode* range = Find(nodes, "arg.range.value");
+    const PropertyNode* range = Find(nodes, "arguments.range.value");
     ASSERT_NE(range, nullptr) << "physics.trace declares a range";
     EXPECT_EQ(range->Value, "80");
-    EXPECT_EQ(Find(nodes, "arg.origin.source")->Value, "Port");
-    EXPECT_EQ(Find(nodes, "arg.origin.value")->Value, "aim.origin");
+    EXPECT_EQ(Find(nodes, "arguments.origin.source")->Value, "Port");
+    EXPECT_EQ(Find(nodes, "arguments.origin.value")->Value, "aim.origin");
 
-    ASSERT_EQ(arguments.CommitEdit("arg.range.value", "40"), PropertyEditResult::Applied);
+    ASSERT_EQ(arguments.CommitEdit("arguments.range.value", "40"), PropertyEditResult::Applied);
     EXPECT_EQ(FindMember(ArgumentOf("o_trace", "range"), "const")->AsNumber(), 40.0);
-    EXPECT_EQ(arguments.CommitEdit("arg.range.value", "far"), PropertyEditResult::Refused);
-    ASSERT_EQ(arguments.CommitEdit("arg.origin.source", "Local"), PropertyEditResult::Applied);
-    ASSERT_EQ(arguments.CommitEdit("arg.origin.value", "Hit.point"), PropertyEditResult::Applied);
+    EXPECT_EQ(arguments.CommitEdit("arguments.range.value", "far"), PropertyEditResult::Refused);
+    ASSERT_EQ(arguments.CommitEdit("arguments.origin.source", "Local"), PropertyEditResult::Applied);
+    ASSERT_EQ(arguments.CommitEdit("arguments.origin.value", "Hit.normal"), PropertyEditResult::Applied);
     EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "local"), "l_hit");
-    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "field"), "point");
+    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "field"), "normal");
+    EXPECT_EQ(arguments.CommitEdit("arguments.origin.value", "Charge"), PropertyEditResult::Refused)
+        << "a charge is a number, and an origin is a point";
     Sources.Undo();
-    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "local"), "l_charge")
-        << "one step each: back to the first local the switch to a local took";
+    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "field"), "point")
+        << "one step each: back to the first point the switch to a local took";
 }
 
 TEST_F(AbilityWorkbenchTest, ANumberArgumentCanReadAParameter)
@@ -194,13 +196,13 @@ TEST_F(AbilityWorkbenchTest, ANumberArgumentCanReadAParameter)
     }));
     AbilityArgumentProperties arguments(*Bench, {});
     Bench->Select("o_trace");
-    ASSERT_EQ(arguments.CommitEdit("arg.range.source", "Parameter"), PropertyEditResult::Applied);
+    ASSERT_EQ(arguments.CommitEdit("arguments.range.source", "Parameter"), PropertyEditResult::Applied);
     EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "range"), "param"), "reach");
     const std::vector<PropertyNode> nodes = arguments.Nodes();
-    EXPECT_EQ(Find(nodes, "arg.range.source")->Value, "Parameter");
-    EXPECT_EQ(Find(nodes, "arg.range.value")->Value, "reach");
-    EXPECT_EQ(arguments.CommitEdit("arg.range.value", "nowhere"), PropertyEditResult::Refused);
-    EXPECT_EQ(arguments.CommitEdit("arg.origin.source", "Parameter"), PropertyEditResult::Refused)
+    EXPECT_EQ(Find(nodes, "arguments.range.source")->Value, "Parameter");
+    EXPECT_EQ(Find(nodes, "arguments.range.value")->Value, "reach");
+    EXPECT_EQ(arguments.CommitEdit("arguments.range.value", "nowhere"), PropertyEditResult::Refused);
+    EXPECT_EQ(arguments.CommitEdit("arguments.origin.source", "Parameter"), PropertyEditResult::Refused)
         << "a parameter is a number, and an origin is a point";
 }
 

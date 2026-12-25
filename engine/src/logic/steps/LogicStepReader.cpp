@@ -10,40 +10,38 @@ namespace
 {
 constexpr std::array<std::string_view, 2> kWiredMembers = { "key", "next" };
 
-const LogicStepKind* KindOf(const JsonValue& authored)
-{
-    const auto found = std::ranges::find_if(
-        LogicStepKinds(), [&](const LogicStepKind* kind) { return authored.Find(kind->Member) != nullptr; });
-    return found != LogicStepKinds().end() ? *found : nullptr;
-}
-
 std::string KindsTaken(const LogicStepReading& reading)
 {
     std::string names;
     for (const LogicStepKind* kind : LogicStepKinds())
         if (reading.TakesKind(*kind))
-            names += std::format("{}'{}'", names.empty() ? "" : ", ", kind->Member);
+            names += std::format("{}'{}'", names.empty() ? "" : ", ", kind->What.Name);
     return names;
 }
 
-bool OnlyKnownMembers(const JsonValue& authored, const LogicStepKind& kind, std::span<const std::string_view> shared,
-                      std::string_view where, const AuthoredDescReading& reading)
+// Every member it needs, and none it does not take.
+bool HasItsMembers(const JsonValue& authored, const LogicStepKind& kind, std::span<const std::string_view> shared,
+                   std::string_view where, const AuthoredDescReading& reading)
 {
-    std::vector<std::string_view> own(kind.Members.begin(), kind.Members.end());
-    own.push_back(kind.Member);
-    return reading.OnlyMembers(authored, own, shared, where);
+    std::vector<std::string_view> own = LogicMemberNames(kind.Members);
+    own.push_back(kind.What.Name);
+    bool ok = reading.OnlyMembers(authored, own, shared, where);
+    for (const LogicStepMember& member : kind.Members)
+        if (member.Needed && authored.Find(member.Name) == nullptr)
+            ok = reading.Refuse(where, std::format("'{}' is needed. {}", member.Name, member.Summary));
+    return ok;
 }
 
 // `shared` are the members it takes whatever its kind.
 bool ReadStep(const JsonValue& authored, std::span<const std::string_view> shared, const std::string& place,
               LogicStepDesc& out, LogicStepReading& reading)
 {
-    const LogicStepKind* kind = KindOf(authored);
+    const LogicStepKind* kind = LogicStepKindOf(authored);
     if (kind == nullptr || !reading.TakesKind(*kind))
         return reading.Refuse(place, std::format("says what it does with one of {}", KindsTaken(reading)));
-    out.About = AuthoredTextMember(authored, kind->Member);
+    out.About = AuthoredTextMember(authored, kind->What.Name);
     const std::string where = out.About.empty() ? place : std::format("{} '{}'", place, out.About);
-    if (!OnlyKnownMembers(authored, *kind, shared, where, reading) || !kind->Read(authored, where, out, reading))
+    if (!HasItsMembers(authored, *kind, shared, where, reading) || !kind->Read(authored, where, out, reading))
         return false;
     out.Kind = kind;
     return true;
@@ -63,16 +61,11 @@ public:
     {
         bool ok = true;
         for (std::size_t i = 0; i < commands.size(); ++i)
-            ok = Command(commands[i], KeyOf(name, i), i + 1 < commands.size() ? KeyOf(name, i + 1) : then) && ok;
+            ok = Command(commands[i], LogicCommandKey(name, i), i + 1 < commands.size() ? LogicCommandKey(name, i + 1) : then) && ok;
         return ok;
     }
 
 private:
-    static std::string KeyOf(const std::string& name, std::size_t index)
-    {
-        return std::format("{} {}", name, index + 1);
-    }
-
     bool Command(const JsonValue& authored, const std::string& key, const std::string& next)
     {
         LogicStepDesc step;
@@ -94,8 +87,8 @@ private:
         bool ok = true;
         for (const LogicStepReading::CommandsAtExit& exit : reading.Commands())
         {
-            const std::string name = std::format("{} {}", Steps[step].Key, Steps[step].Exits[exit.Exit].Name);
-            Steps[step].Exits[exit.Exit].To = KeyOf(name, 0);
+            const std::string name = LogicCommandListAt(Steps[step].Key, Steps[step].Exits[exit.Exit].Name);
+            Steps[step].Exits[exit.Exit].To = LogicCommandKey(name, 0);
             ok = Read(exit.Commands->AsArray(), name, after) && ok;
         }
         return ok;
@@ -114,9 +107,42 @@ bool ReadWiredStep(const JsonValue& authored, const std::string& place, LogicSte
 }
 } // namespace
 
+std::string LogicCommandKey(std::string_view list, std::size_t index)
+{
+    return std::format("{} {}", list, index + 1);
+}
+
+std::string LogicCommandListAt(std::string_view command, std::string_view exit)
+{
+    return std::format("{} {}", command, exit);
+}
+
 bool LogicStepReading::TakesKind(const LogicStepKind& kind) const
 {
     return kind.InCommands || Spelling == LogicStepSpelling::Keys;
+}
+
+bool LogicStepReading::Choice(const JsonValue& authored, const LogicStepMember& member, std::string_view where,
+                              std::size_t& out) const
+{
+    out = 0;
+    if (authored.Find(member.Name) == nullptr)
+        return true;
+    const auto chosen = std::ranges::find(member.Choices, AuthoredTextMember(authored, member.Name),
+                                          &LogicMemberChoice::Name);
+    if (chosen != member.Choices.end())
+    {
+        out = static_cast<std::size_t>(chosen - member.Choices.begin());
+        return true;
+    }
+    std::string names;
+    for (const LogicMemberChoice& choice : member.Choices)
+        names += std::format("{}\"{}\"",
+                             names.empty()                          ? ""
+                             : &choice == &member.Choices.back()    ? " or "
+                                                                    : ", ",
+                             choice.Name);
+    return Refuse(where, std::format("'{}' is {}", member.Name, names));
 }
 
 bool LogicStepReading::Branch(std::string name, const JsonValue* authored, std::string_view where, LogicStepDesc& step)
@@ -178,5 +204,5 @@ bool ReadLogicCommands(const JsonValue* authored, std::vector<LogicStepDesc>& ou
         reading.Errors.push_back("'commands' is a list");
         return false;
     }
-    return CommandLine(out, reading).Read(authored->AsArray(), "command", {});
+    return CommandLine(out, reading).Read(authored->AsArray(), std::string(kLogicCommandList), {});
 }
