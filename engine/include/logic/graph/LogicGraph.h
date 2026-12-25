@@ -58,7 +58,7 @@ struct ComponentTraits<LogicGraph> : SchemaAssetOwnership<LogicGraph>
 struct LogicGraphPlacements
 {
     LogicGraphSettingLists Settings;
-    // Counts every LogicGraph added and removed.
+    // Counts every LogicGraph added, removed and loaded over.
     std::uint64_t Changes = 0;
 };
 
