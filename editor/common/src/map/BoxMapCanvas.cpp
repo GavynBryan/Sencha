@@ -8,7 +8,7 @@
 namespace
 {
 constexpr MapZoomLimits kZoom{ .Least = 0.25f, .Most = 2.0f };
-// Left around a map that is framed whole.
+// Left around a framed map.
 constexpr float kMargin = 40.0f;
 constexpr float kReach = 7.0f;
 } // namespace
@@ -32,7 +32,7 @@ void BoxMapCanvas::FrameAll()
 {
     const float margin = kMargin * PixelScale;
     const Rect2d area(Ground.Position + Vec2d(margin, margin), Ground.Size - Vec2d(margin, margin) * 2.0f);
-    View = MapView::Framing(Laid.Bounds(), area, { .Least = Zoom().Least, .Most = PixelScale });
+    View = MapView::Framing(Laid.Bounds(), area, { .Least = MapBoxMetrics::kLeastFramedScale * PixelScale, .Most = PixelScale });
     WasFramed = area.Size.X > 0.0f && area.Size.Y > 0.0f;
 }
 

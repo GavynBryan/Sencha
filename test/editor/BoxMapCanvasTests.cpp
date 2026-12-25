@@ -94,6 +94,21 @@ TEST_F(BoxMapCanvasTest, TheFirstMapIsShownWholeAndLaterOnesAreSeenFromTheSamePl
     EXPECT_EQ(InWindow(kA), before);
 }
 
+TEST_F(BoxMapCanvasTest, AMapTooWideToReadWholeIsFramedFromItsBeginning)
+{
+    BoxMap wide = TwoBoxes();
+    for (int i = 0; i < 8; ++i)
+        wide.Boxes.push_back({ .Key = std::to_string(i), .Title = "Later", .At = Vec2d(700.0f + 300.0f * static_cast<float>(i), 0.0f) });
+    BoxMapCanvas canvas;
+    canvas.Show(wide, Ground, 1.0f);
+    const MapDrawing drawing = canvas.Draw();
+    EXPECT_GE(drawing.Font, 8.99f);
+    const auto first = std::ranges::find(drawing.Plates, MapMarkKind::Plate, &MapMark::Kind);
+    ASSERT_NE(first, drawing.Plates.end());
+    EXPECT_TRUE(Ground.Contains(first->At.Min()) && Ground.Contains(first->At.Max()));
+    EXPECT_LT(first->At.Min().X, Ground.Min().X + 60.0f) << "and not from the middle";
+}
+
 TEST_F(BoxMapCanvasTest, AClickSelectsWhatIsUnderIt)
 {
     const MapAsk box = Click(kB + Vec2d(60.0f, 20.0f));
