@@ -426,8 +426,8 @@ change to any of them moves its revision.
   answers `Step = Release` and never looks for dead holders. Code that holds
   something without a verb has nobody to do this for it and lets go itself, from
   the `OnRemove` of the component that holds. An effect is the exception: equipment
-  and others apply them with an owner and no verb, so `TickEffects` ends one whose
-  owner is gone, in the tick it went.
+  and others apply them with an owner and no verb, so `TickEffects` also ends one
+  whose owner is gone, on its next pass.
 - **How a hold stands.** A lease whose definition `Completes` can be over while
   still held. `StandingOf(world, verb, owner)` answers `Held`, `Completed` (a timed
   burst ran out, a reel arrived) or `Failed` (a tether's anchor is gone), and

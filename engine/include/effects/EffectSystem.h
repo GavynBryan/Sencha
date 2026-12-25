@@ -94,7 +94,7 @@ void FoldActiveEffects(World& world);
 void ResolveAttributesWithEffects(World& world);
 
 // Scheduled runtime variants: only effects whose target is in an active
-// partition advance or fold.
+// partition advance or fold. One whose target or owner is gone ends wherever it is.
 void TickEffects(
     World& world,
     const StoragePartitionSet& partitions);

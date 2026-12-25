@@ -3,6 +3,7 @@
 #include <abilities/AbilitySystem.h>
 #include <app/EngineSchedule.h>
 #include <ecs/World.h>
+#include <effects/EffectLifetimeSystem.h>
 #include <inventory/InventorySerializers.h>
 #include <inventory/InventorySystem.h>
 #include <inventory/ItemCostProvider.h>
@@ -29,4 +30,6 @@ void RegisterInventorySystems(EngineSchedule& schedule)
         return;
     schedule.Register<InventorySystem>();
     schedule.After<InventorySystem, AbilitySystem>();
+    // What an item taken away was doing to its wearer ends in the same tick.
+    schedule.After<EffectLifetimeSystem, InventorySystem>();
 }
