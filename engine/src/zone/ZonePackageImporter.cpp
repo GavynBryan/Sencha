@@ -232,7 +232,9 @@ bool ImportComponent(
         }
 
         JsonReadArchive archive(*component.SerializedJson);
+        const LoadedRow rows = std::exchange(sceneContext->Rows, LoadedRow::Unwritten);
         const bool loaded = serializer->LoadIntoWorld(archive, entity, world, *sceneContext);
+        sceneContext->Rows = rows;
         if (loaded && archive.Ok())
             return true;
         const auto content = std::ranges::find(unpatched, component.Type, &PackageComponent::Type);

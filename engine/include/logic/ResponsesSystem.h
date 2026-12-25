@@ -167,6 +167,8 @@ private:
     void CollectListeners(ResponseDefinitions& definitions, const Place& place, std::vector<EntityId>& out);
     [[nodiscard]] static bool ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place);
     [[nodiscard]] const Responses* ResponsesOf(EntityId entity) const;
+    // Null too while its zone runs no logic.
+    [[nodiscard]] const Responses* AwakeResponsesOf(EntityId entity) const;
 
     ResponseAvailability Judge(AuthoredAnnouncement& announcement);
     void JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
