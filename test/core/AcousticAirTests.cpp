@@ -1,7 +1,7 @@
 // A place in open air is never answered as solid, and a place in something solid never as air.
 
-#include "../../engine/src/assets/cook/AcousticAirGraph.h"
-#include "../../engine/src/assets/cook/AcousticCellDivision.h"
+#include "../../cook/src/assets/cook/AcousticAirGraph.h"
+#include "../../cook/src/assets/cook/AcousticCellDivision.h"
 #include "../support/AcousticBaking.h"
 
 #include <jobs/JobSystem.h>

@@ -11,7 +11,6 @@
 #include <assets/texture/TextureData.h>
 #include "../support/CookedContent.h"
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/cook/TextureCook.h>
 #include <assets/cook/SvgRasterize.h>
@@ -19,7 +18,6 @@
 #include <core/assets/AssetRegistry.h>
 #include <bc7decomp.h>
 #include <MemoryCookOutput.h>
-#endif
 
 #include <gtest/gtest.h>
 
@@ -78,7 +76,6 @@ namespace
         return texture;
     }
 
-#ifdef SENCHA_ENABLE_COOK
     Image MakeCheckerImage(uint32_t size)
     {
         Image image = MakeImage(size, size);
@@ -92,7 +89,6 @@ namespace
             }
         return image;
     }
-#endif
 } // namespace
 
 // -- TextureData structure -------------------------------------------------------
@@ -233,8 +229,6 @@ TEST(StexRoundTrip, RejectsPixelRangesThatOverflowTheHeaderArithmetic)
     EXPECT_FALSE(LoadStexFromBytes(farOffset, out, &error));
     EXPECT_EQ(error, "stex: pixel data out of range");
 }
-
-#ifdef SENCHA_ENABLE_COOK
 
 // -- Texture cook -------------------------------------------------------------------
 
@@ -393,8 +387,6 @@ TEST(TextureCook, Bc7BlocksDecodeBackToTheSourceColor)
     }
 }
 
-#endif // SENCHA_ENABLE_COOK
-
 // -- TextureAssetLoader sniffing ------------------------------------------------------
 
 namespace
@@ -450,8 +442,6 @@ TEST(TextureAssetLoaderStex, CorruptStexFailsStagingWithError)
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("stex"), std::string::npos);
 }
-
-#ifdef SENCHA_ENABLE_COOK
 
 // -- PNG -> .stex, end to end through import-on-demand --------------------------------
 
@@ -566,8 +556,6 @@ TEST(PngTextureImport, SuffixedSourcesCookToTaggedFormats)
     EXPECT_EQ(texture.Usage, TextureUsage::Normal);
     EXPECT_EQ(texture.Mips.size(), 5u);
 }
-
-#endif // SENCHA_ENABLE_COOK
 
 // -- Import settings (sidecar) ------------------------------------------------
 

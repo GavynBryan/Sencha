@@ -1239,9 +1239,8 @@ and world states, and annotate levels that were built by hand.
 
 **Progress notes (in flight):**
 - The engine boundary (owner approved 2026-10-14): `SnapshotNavMesh`
-  (`engine/include/navigation/tooling/NavMeshSnapshot.h`) gives one profile's
-  polygons, portals and borders as plain data. It is compiled only with
-  `SENCHA_ENABLE_COOK` and sits outside the ABI fingerprint, and nothing at
+  (`engine/include/navigation/NavMeshSnapshot.h`) gives one profile's
+  polygons, portals and borders as plain data, and nothing at
   runtime calls it. Only `spatial.crossing_without_dock` and the space
   proposals need it. The space graph maps `NavCollectReachable`'s regions to
   spaces, and opening crossings use `NavRaycast`, so reachability is still

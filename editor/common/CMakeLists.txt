@@ -39,7 +39,7 @@ add_library(editor_common STATIC
     ${EDITOR_COMMON_GENERATED_HEADERS}
 )
 
-target_link_libraries(editor_common PUBLIC sencha::engine)
+target_link_libraries(editor_common PUBLIC sencha::cook)
 if(WIN32)
     target_link_libraries(editor_common PRIVATE ws2_32)
 endif()
