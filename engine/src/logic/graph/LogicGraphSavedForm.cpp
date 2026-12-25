@@ -2,6 +2,7 @@
 
 #include <authored/SavedAuthoredValue.h>
 #include <authored/SavedOccurrence.h>
+#include <core/json/JsonWholeNumber.h>
 #include <world/serialization/RemainingTicks.h>
 
 #include <algorithm>
@@ -108,17 +109,13 @@ public:
     Whole Number(const JsonValue& from, std::string_view key, Whole fallback = {})
     {
         const JsonValue* number = from.Find(key);
-        Read = Read && (number == nullptr || number->IsNumber());
-        return number != nullptr && number->IsNumber() ? static_cast<Whole>(number->AsNumber()) : fallback;
+        return number != nullptr ? Number<Whole>(*number) : fallback;
     }
     LogicPath Path(const JsonValue& from)
     {
         LogicPath path{ .Key = Text(from, kStep), .At = {} };
         for (const JsonValue& place : List(from, kList))
-        {
-            Read = Read && place.IsNumber();
-            path.At.push_back(place.IsNumber() ? static_cast<std::uint16_t>(place.AsNumber()) : std::uint16_t{ 0 });
-        }
+            path.At.push_back(Number<std::uint16_t>(place));
         return path;
     }
     PersistableRef Entity(const JsonValue& from, std::string_view key)
@@ -132,12 +129,29 @@ public:
         Read = Read && value.has_value();
         return value ? std::move(*value) : AuthoredValue{};
     }
+    LogicChoicePlace Place(const JsonValue& choice)
+    {
+        const LogicChoicePlace place{ .Next = Number<std::uint32_t>(choice, "next"),
+                                      .Taken = Number<std::uint32_t>(choice, "taken") };
+        Read = Read && place.Next < kMostLogicOptions;
+        return place;
+    }
     std::vector<AuthoredValue> Values(const JsonValue& from, std::string_view key)
     {
         std::vector<AuthoredValue> values;
         for (const JsonValue& value : List(from, key))
             values.push_back(Value(value));
         return values;
+    }
+    std::vector<Snapshot::Given> Given(const JsonValue& hold)
+    {
+        std::vector<Snapshot::Given> given;
+        const JsonValue* saved = hold.Find("given");
+        Read = Read && (saved == nullptr || saved->IsObject());
+        if (saved != nullptr && saved->IsObject())
+            for (const auto& [argument, value] : saved->AsObject())
+                given.push_back({ .Argument = argument, .Is = Value(value) });
+        return given;
     }
     const JsonValue::Array& List(const JsonValue& from, std::string_view key)
     {
@@ -148,6 +162,14 @@ public:
     }
 
 private:
+    template<typename Whole>
+    Whole Number(const JsonValue& saved)
+    {
+        const std::optional<Whole> number = JsonWholeNumber<Whole>(saved);
+        Read = Read && number.has_value();
+        return number.value_or(Whole{});
+    }
+
     const World& Entities;
     bool Read = true;
 };
@@ -218,7 +240,11 @@ JsonValue SavedHold(const Snapshot::Hold& hold, const World& world)
     saved.Text("is", std::string(std::ranges::find(kHoldStatuses, hold.Is, &HoldStatusName::Is)->Name));
     saved.Number("part", hold.Part);
     saved.Index("flow", hold.Flow);
-    saved.Values("given", hold.Given);
+    JsonValue::Object given;
+    for (const Snapshot::Given& one : hold.Given)
+        given.emplace_back(one.Argument, SavedFormOfValue(one.Is, world));
+    if (!given.empty())
+        saved.Add("given", std::move(given));
     saved.Entity(kBy, hold.Instigator);
     return saved.Take();
 }
@@ -232,7 +258,7 @@ Snapshot::Hold ReadHold(const JsonValue& saved, SavedReading& reading)
              .Is = status != kHoldStatuses.end() ? status->Is : LogicHold::Status::Waiting,
              .Part = reading.Number<std::uint16_t>(saved, "part"),
              .Flow = reading.Number(saved, "flow", kNoLogicFlow),
-             .Given = reading.Values(saved, "given"),
+             .Given = reading.Given(saved),
              .Instigator = reading.Entity(saved, kBy),
              .Lease = 0 };
 }
@@ -351,9 +377,7 @@ std::optional<LogicGraphSnapshot> SnapshotFromSavedForm(const JsonValue& saved, 
         if (const JsonValue* is = value.Find("value"))
             out.Values.push_back({ .Input = reading.Path(value), .Is = reading.Value(*is) });
     for (const JsonValue& choice : reading.List(saved, "choices"))
-        out.Choices.push_back({ .Step = reading.Text(choice, kStep),
-                                .Place = { .Next = reading.Number<std::uint32_t>(choice, "next"),
-                                           .Taken = reading.Number<std::uint32_t>(choice, "taken") } });
+        out.Choices.push_back({ .Step = reading.Text(choice, kStep), .Place = reading.Place(choice) });
     out.Drawn = reading.Number<std::uint32_t>(saved, "drawn");
     ReadEvents(saved, reading, pool, world, out);
     return reading.Ok() && HangsTogether(out) ? std::optional(std::move(out)) : std::nullopt;

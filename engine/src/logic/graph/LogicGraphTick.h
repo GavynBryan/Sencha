@@ -10,6 +10,7 @@
 #include <optional>
 
 struct CompiledLogicJoin;
+struct CompiledLogicSlot;
 struct CompiledLogicStart;
 struct CompiledLogicWait;
 
@@ -28,6 +29,8 @@ public:
     void EnterState(std::uint16_t part, std::uint16_t state, PersistableRef instigator);
     // To what it starts at.
     void SetVariable(std::uint16_t part, const CompiledLogicVariable& variable);
+    // To what the step `flow` is at gives the graph it runs.
+    void FillSlot(std::uint16_t flow, const CompiledLogicSlot& slot);
 
 private:
     // Its entity has gone, or it has ended: no flow runs on.

@@ -68,6 +68,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -2527,6 +2528,17 @@ TEST_F(ResponsesFixture, WhatWaitedAsItWasSavedRunsInTheSameOrderWithTheSamePayl
     EXPECT_EQ(play(), whole);
     EXPECT_NE(StateOf(loaded).Consumed, 0u);
     EXPECT_EQ(ResponseMemoryOf(WorldState).Recalled.InUse(), 0u);
+}
+
+TEST_F(ResponsesFixture, ACooldownWhoseTicksDoNotReadIsNone)
+{
+    for (const std::string_view ticks : { "-4", "1e30", "0.5", "\"4\"" })
+    {
+        const std::string cooling = std::format(R"("cooldown": 5, "cooling": [{{"remaining_ticks": {}}}])", ticks);
+        const JsonValue saved = *JsonParse(
+            std::format(R"({{"bindings": {}}})", Bindings({ Binding("hit", "test.struck", kRecordSelf, cooling) })));
+        EXPECT_EQ(Announce(LoadedFrom(saved), TestStruck{ {}, Charge, {} }), 1u) << ticks;
+    }
 }
 
 TEST_F(ResponsesFixture, WhatWasLoadedWaitsUntilItsZoneRuns)

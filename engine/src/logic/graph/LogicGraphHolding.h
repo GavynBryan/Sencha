@@ -4,11 +4,14 @@
 
 #include <authored/LeaseKeys.h>
 #include <logic/graph/LogicGraphRunner.h>
+#include <logic/graph/LogicGraphSnapshot.h>
 
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
+
+struct CompiledVerbCall;
 
 struct LogicLeaseAsked
 {
@@ -18,6 +21,14 @@ struct LogicLeaseAsked
 
 // Whether both ask one verb for the same thing.
 [[nodiscard]] bool AsksForTheSameLease(const LogicLeaseAsked& left, const LogicLeaseAsked& right);
+
+// What a hold's verb was given before, by argument, and by which steps; those are null when only the values are known.
+struct LogicHoldBefore
+{
+    const CompiledLogicSteps* Steps = nullptr;
+    const CompiledVerbCall* Call = nullptr;
+    const std::vector<LogicGraphSnapshot::Given>& Given;
+};
 
 // What a running graph holds: taking it, looking how it stands, and letting it go.
 // docs/gameplay/logic-graphs.md, "Holding".
@@ -31,6 +42,10 @@ public:
     // Lets go of what the part's last state held and `state` does not, then takes the rest of
     // what `state` holds. What both hold is never let go.
     void HoldForState(std::uint16_t part, const CompiledLogicState& state);
+
+    // Gives `hold` what it was given `before`, reading anew only what now comes from somewhere else.
+    // False when it then asks for something else than it did, or cannot be read yet.
+    bool GiveAsBefore(LogicHold& hold, const LogicHoldBefore& before);
 
     // Tries again what waits, and asks what is held how it stands.
     void Look();
@@ -52,6 +67,8 @@ public:
     void PassOn(std::uint16_t flow, std::uint16_t to);
 
 private:
+    [[nodiscard]] std::optional<AuthoredAbsence> ReadInput(const CompiledAuthoredValue& input, LogicPlace place,
+                                                           AuthoredValue& out);
     // Why something it is given could not be read, when that is so.
     std::optional<AuthoredAbsence> ReadGiven(std::uint16_t step, LogicPlace place, std::vector<CompiledAuthoredValue>& out);
     void ReadWanted(std::uint16_t part, const CompiledLogicState& state);

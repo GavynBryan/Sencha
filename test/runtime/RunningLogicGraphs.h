@@ -95,14 +95,19 @@ class RunningLogicGraphs : public LogicGraphWorld
 public:
     static constexpr double kTick = 0.1;
 
-    RunningLogicGraphs()
+    // A `host` knows its components already.
+    explicit RunningLogicGraphs(World* host = nullptr)
+        : LogicGraphWorld(host)
     {
-        ComponentRegistrar registrar(Entities);
-        registrar.Add<LogicGraph>();
-        registrar.Add<EntitySlots>();
-        registrar.Add<PersistentIdComponent>();
-        registrar.Add<GameplayTagContainer>();
-        Verbs->SetEntityIndex(&Entities.AddResource<PersistentEntityIndex>());
+        if (host == nullptr)
+        {
+            ComponentRegistrar registrar(Entities);
+            registrar.Add<LogicGraph>();
+            registrar.Add<EntitySlots>();
+            registrar.Add<PersistentIdComponent>();
+            registrar.Add<GameplayTagContainer>();
+        }
+        Verbs->SetEntityIndex(&Entities.EnsureResource<PersistentEntityIndex>());
         DeclareHolds();
         System = &RegisterLogicGraphSystem(Schedule, Entities,
                                            { .Clock = Clock, .Verbs = *Verbs, .Events = *Events, .Queries = &*Queries,

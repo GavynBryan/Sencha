@@ -224,9 +224,16 @@ follow one rule.
   first reached. One that had completed or failed is not, and stays so for a later
   `wait_hold`. After an edit the leases never lapse: one that still asks for the
   same is kept, one that does not is let go, and what the state holds that it did
-  not is taken.
+  not is taken. It asks for the same when each argument comes from where it did, or
+  comes to what it was. So a variable that has changed since is no edit, and another
+  slot is. A state that starts again keeps what it still holds and lets go of what its
+  flows held. Only a graph whose state is gone lets go of everything, and what its
+  first state asks for is then taken anew, even when it is the same.
 - **Variables and answers** keep their values. A variable that an edit adds, or
   whose type it changes, starts as it would have.
+- **Slots of a graph inside another** keep what they were given when it was started.
+  One that an edit adds is filled from the step that runs the graph. A changed fill
+  waits for the next time that step runs.
 - **Choices** go on in their order, and drawn times from the same seed.
 - **`for_each` keeps the list** it was given as it was reached, so changing the slot
   meanwhile neither skips an entity nor visits one twice.
@@ -243,7 +250,9 @@ takes that up when it first gives the graph its compiled form, in the first tick
 its zone is awake. Events announced between the load and that tick are kept for it,
 within the same limit, and until then a new save writes what was loaded with them.
 A save with a part that does not read is refused whole, and the graph starts from its
-beginning; a tag that is no longer declared reads as no value.
+beginning; a tag that is no longer declared reads as no value. What reads `"running"`
+reads every form of it there has been: a later layout goes under another name, as a
+later form of a gained member does (`docs/gameplay/saves.md`).
 
 What a graph did before it was brought back is not in its history, which starts
 with *goes on from where it was*.
