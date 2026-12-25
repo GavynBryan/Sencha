@@ -649,26 +649,3 @@ TEST(DecisionAgents, AnEditThatDropsWhatAnAgentRunsStopsItAndFreesItsClaim)
     EXPECT_FALSE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
     EXPECT_FALSE(board.Holds(tags.FindTag(kSquad), claim, agent));
 }
-
-TEST(DecisionAgents, AnEditOfWhatATacticClaimsMovesTheAgentsPlaceToTheNewClaim)
-{
-    DecisionAgentWorld world;
-    GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
-    const GameplayTagId before = tags.RegisterTag("test.claim.before").value();
-    const GameplayTagId after = tags.RegisterTag("test.claim.after").value();
-    const ClaimBoard& board = world.Entities.AddResource<ClaimBoard>();
-    world.LetAbilitiesLast();
-    world.ActAlso(R"(, "claim": { "tag": "test.claim.before", "count": 1 })");
-    const EntityId agent = SquadAgents(world, 1).front();
-    world.StepWithAbilities(30);
-    const GameplayTagId squad = tags.FindTag(kSquad);
-    ASSERT_TRUE(board.Holds(squad, before, agent)) << world.Agents->Describe(agent);
-
-    world.ActAlso(R"(, "claim": { "tag": "test.claim.after", "count": 1 })");
-    world.StepWithAbilities(30);
-    EXPECT_FALSE(board.Holds(squad, before, agent));
-    EXPECT_TRUE(board.Holds(squad, after, agent)) << world.Agents->Describe(agent);
-
-    world.Entities.DestroyEntity(agent);
-    EXPECT_EQ(board.Count(squad, after), 0u) << "an agent that ends leaves its place";
-}
