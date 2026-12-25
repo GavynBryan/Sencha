@@ -877,14 +877,15 @@ namespace EngineConsoleBuiltins
             .Help = "Development forward view: none, world_normals, normal_map, "
                     "normal_delta, diffuse, specular, emission, roughness, "
                     "light_complexity, shadow, shadow_raw, overdraw, "
-                    "baked_direct, lightmap_texels, baked_ao, or reflections.",
+                    "baked_direct, lightmap_texels, baked_ao, reflections, "
+                    "or reflection_blur.",
             .Source = { "renderer defaults" },
             .EnumValues = {
                 "none", "world_normals", "normal_map", "normal_delta",
                 "diffuse", "specular", "emission", "roughness",
                 "light_complexity", "shadow", "shadow_raw", "overdraw",
                 "baked_direct", "lightmap_texels", "baked_ao",
-                "reflections",
+                "reflections", "reflection_blur",
             },
         });
 #endif
