@@ -9,13 +9,13 @@
 //=============================================================================
 // ProjectileHit
 //
-// Something was struck: delivered at the entity struck, for whatever responses
-// it has (docs/gameplay/responses.md). The kind is the projectile's hit kind, so
+// Something was struck: announced at the entity struck, for whatever listens
+// there (docs/gameplay/responses.md). The kind is the projectile's hit kind, so
 // a response that should answer one kind of shot reads a tag rather than a
-// different event. Splash is not a strike, and is not delivered.
+// different event. Splash is not a strike, and is not announced.
 //
 // The occurrence does not need a projectile to make it. A hitscan weapon that
-// means the same thing to what it hits delivers the same struct, with no
+// means the same thing to what it hits announces the same struct, with no
 // projectile entity.
 //=============================================================================
 struct SENCHA_EVENT("projectile.hit")
