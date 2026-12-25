@@ -18,6 +18,7 @@ class EditorDocument;
 class SelectionService;
 class World;
 class WorldDocument;
+struct PersistableRef;
 
 struct EntityReferenceSubject
 {
@@ -40,6 +41,10 @@ struct EntityReferenceFilter
 [[nodiscard]] std::optional<EntityReferenceSubject> AdmittedEntityReference(WorldDocument& world,
                                                                             const EntityReferenceFilter& filter,
                                                                             PersistentEntityId target);
+// What a field in `holder` keeps of `named`. A handle means something else in another document, so it is kept only
+// within its own.
+[[nodiscard]] PersistableRef ReferenceKeptIn(const EditorDocument& holder, const EntityReferenceSubject& named,
+                                             PersistentEntityId target);
 
 enum class EntityReferenceState : std::uint8_t
 {

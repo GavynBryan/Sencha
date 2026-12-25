@@ -4567,6 +4567,8 @@ for each other member, in place of bare names, and `LogicStateExitMembers()` doe
 and Kyusu read one declaration. `LogicStepResults` answers which earlier answers a step can read. `VerbSequenceNames` and
 `LogicGraphNames` list what each may read, and `CompileLogicGraph` takes a graph that is in no file yet.
 
+A `LogicGraph` brings `EntitySlots` with it, as a derived component.
+
 `PatchFrom` takes the patch it replaces and keeps what that states and the result still holds. A field that names an
 entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor. No save, wire or cooked
 format changes.

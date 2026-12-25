@@ -197,7 +197,7 @@ bool WriteReference(WorldDocument& world, const RuntimeField& leaf, std::string_
             target.has_value() ? AdmittedEntityReference(world, {}, *target) : std::nullopt;
         if (!named.has_value())
             return false;
-        reference = { .Entity = named->Entity, .Target = *target };
+        reference = ReferenceKeptIn(world.FocusDocument(), *named, *target);
     }
     std::memcpy(component + leaf.Offset, &reference, sizeof(reference));
     return true;

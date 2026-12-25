@@ -215,6 +215,14 @@ std::string Provenance(const CompositionOrigin& origin)
     return {};
 }
 
+void OfferRevert(PropertyNode& node)
+{
+    constexpr std::string_view revert = "revert";
+    std::vector<PropertyVerb>& verbs = node.Descriptor.Verbs;
+    if (std::ranges::find(verbs, revert, &PropertyVerb::Id) == verbs.end())
+        verbs.push_back({ .Id = std::string(revert), .Label = "Revert to inherited" });
+}
+
 void Freeze(PropertyNode& node)
 {
     node.Descriptor.ReadOnly = true;
@@ -349,12 +357,21 @@ private:
             node.Descriptor.Tooltip.empty() ? from : std::format("{} — {}", from, node.Descriptor.Tooltip);
         if (origin->Layer == CompositionLayer::Local
             && FindDataValue(Composing->Inherited, Composing->Root, path) != nullptr)
-            node.Descriptor.Verbs.push_back({ .Id = "revert", .Label = "Revert to inherited" });
+            OfferRevert(node);
         const bool conflicted = std::ranges::any_of(Composing->Report.Diagnostics, [&](const CompositionDiagnostic& found) {
             return found.Code == "include_conflict" && found.Path == reported;
         });
         if (conflicted && !Composing->Includes.empty())
             node.Descriptor.Verbs.push_back({ .Id = "take", .Label = "Take value from", .Choices = Composing->Includes });
+    }
+
+    // Whether the document itself states anything of what is at `path`.
+    [[nodiscard]] bool StatesWithin(const std::string& path) const
+    {
+        const std::string reported = ReportPath(path);
+        return std::ranges::any_of(Composing->Report.Provenance, [&](const auto& origin) {
+            return origin.second.Layer == CompositionLayer::Local && DataPathIsUnder(origin.first, reported);
+        });
     }
 
     [[nodiscard]] bool IsRemoved(const std::string& path) const
@@ -408,6 +425,17 @@ private:
         }
     }
 
+    // An inherited element keeps its key. What it changes can be reverted here as well, since a subtype that lays out
+    // its members itself has no row to revert them by.
+    void KeepInherited(PropertyNode& card, std::string_view key) const
+    {
+        for (PropertyNode& row : card.Children)
+            if (row.Key == std::format("{}.{}", card.Key, key))
+                row.Descriptor.ReadOnly = true;
+        if (StatesWithin(card.Key))
+            OfferRevert(card);
+    }
+
     void KeyedElements(PropertyNode& array, const JsonValue& value, const DataFieldSchema& field,
                        const DataFieldSchema& element, const DataFieldSchema& key, const std::string& path) const
     {
@@ -428,13 +456,13 @@ private:
             card.Descriptor.Folded = field.Editor.Widget == "cards";
             const bool isInherited = inherited != nullptr && FindKeyedElement(*inherited, field, name) != nullptr;
             if (appendOnly && isInherited)
+            {
                 Freeze(card);
-            else
-                card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
+                continue;
+            }
+            card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
             if (isInherited)
-                for (PropertyNode& row : card.Children)
-                    if (row.Key == elementPath + "." + key.Key)
-                        row.Descriptor.ReadOnly = true;
+                KeepInherited(card, key.Key);
         }
         if (inherited == nullptr)
             return;
@@ -498,6 +526,14 @@ std::optional<std::string_view> RenamedElement(std::string_view path, const Data
     if (key == nullptr || key->Key != steps->back().Key)
         return std::nullopt;
     return element;
+}
+
+// By its key an element is told from a new one, so one that is inherited keeps it.
+bool RenamesInherited(const DataDocument& document, const DataFieldSchema& root, std::string_view path)
+{
+    const std::optional<std::string_view> element =
+        ComposedOf(document) != nullptr ? RenamedElement(path, root) : std::nullopt;
+    return element.has_value() && FindDataValue(document.InheritedData(), root, *element) != nullptr;
 }
 } // namespace
 
@@ -604,19 +640,26 @@ bool DataProperties::BeginEdit(std::string_view key)
     return true;
 }
 
+std::optional<PropertyEditResult> DataProperties::PreviewSubtypeEdit(std::string_view key, std::string_view value)
+{
+    const DataDocument* document = Shown ? Shown() : nullptr;
+    const IDataSubtypeAuthoring* authoring = document != nullptr ? AuthoringOf(*document) : nullptr;
+    const DataSchema* schema = authoring != nullptr ? Documents.Store().SchemaOf(*document) : nullptr;
+    if (schema == nullptr || document->Data() == nullptr)
+        return std::nullopt;
+    if (RenamesInherited(*document, schema->Root, key))
+        return PropertyEditResult::Refused;
+    JsonValue data = *document->WholeData();
+    const DataSubtypeEdit written = authoring->Write(key, value, data, *schema);
+    if (written == DataSubtypeEdit::Applied)
+        return Replace(std::move(data), DataEdit::Preview);
+    return written != DataSubtypeEdit::NotMine ? std::optional(PropertyEditResultOf(written)) : std::nullopt;
+}
+
 PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string_view value)
 {
-    if (const DataDocument* document = Shown ? Shown() : nullptr)
-        if (const IDataSubtypeAuthoring* authoring = AuthoringOf(*document))
-            if (const DataSchema* schema = Documents.Store().SchemaOf(*document); schema && document->Data())
-            {
-                JsonValue data = *document->WholeData();
-                const DataSubtypeEdit written = authoring->Write(key, value, data, *schema);
-                if (written == DataSubtypeEdit::Applied)
-                    return Replace(std::move(data), DataEdit::Preview);
-                if (written != DataSubtypeEdit::NotMine)
-                    return PropertyEditResultOf(written);
-            }
+    if (const std::optional<PropertyEditResult> taken = PreviewSubtypeEdit(key, value))
+        return *taken;
     if (key.ends_with(kSwitch))
         return Change(key.substr(0, key.size() - 1), [value](JsonValue& held, const DataFieldSchema& field) {
             const std::optional<bool> on = ParseToggle(value);

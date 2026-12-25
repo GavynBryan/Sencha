@@ -66,8 +66,8 @@
 19	editor/common/src/data/DataPatch.cpp	RenameKeyedElement
 48	editor/common/src/data/DataProperties.cpp	DataProperties::Act
 20	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
-22	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
-18	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
+16	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
+16	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text
 17	editor/common/src/operations/OperationArguments.cpp	SplitPairs
