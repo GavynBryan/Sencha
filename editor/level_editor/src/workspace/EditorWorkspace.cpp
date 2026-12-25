@@ -13,8 +13,8 @@
 
 #include "EditorTheme.h"
 #include "authoring/GameplayVocabularyAdapters.h"
-#include "authoring/EquipmentStateEditorAdapter.h"
 #include "authoring/EntitySlotsEditorAdapter.h"
+#include "authoring/EquipmentStateEditorAdapter.h"
 #include "authoring/HeldEditorAdapter.h"
 #include "authoring/JointEditorAdapter.h"
 #include "authoring/LogicGraphEditorAdapter.h"

@@ -60,7 +60,7 @@ void HeldSceneSpawns::FixedLogic(FixedLogicContext& context)
     for (Spawned& spawned : Held)
         if (NoteRoots(context.Entities, spawned) && spawned.Roots.size() == 1
             && context.Entities.IsAlive(spawned.Roots.front()))
-            ReplicateAsPrefab(context.Entities, spawned.Roots.front(), spawned.Scene);
+            ReplicateSpawnedPrefab(context.Entities, spawned.Roots.front(), spawned.Scene);
 }
 
 void HeldSceneSpawns::ZoneResidency(ZoneResidencyContext& context)
