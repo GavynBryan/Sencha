@@ -8,6 +8,7 @@
 #include "mesh_view.glsli"
 #include "shadow_sampling.glsli"
 #include "probe_sampling.glsli"
+#include "reflection_sampling.glsli"
 #include "mesh_material.glsli"
 #include "lighting.glsli"
 #include "scene_behind.glsli"
@@ -55,9 +56,7 @@ vec2 DriftingSlope(SurfaceAxes axes)
 
 float SchlickReflectance(float cosine)
 {
-    float grazing = 1.0 - clamp(cosine, 0.0, 1.0);
-    float squared = grazing * grazing;
-    return FACING_REFLECTANCE + (1.0 - FACING_REFLECTANCE) * squared * squared * grazing;
+    return FACING_REFLECTANCE + (1.0 - FACING_REFLECTANCE) * SchlickRise(cosine);
 }
 
 // From below, light past the critical angle is all turned back: the window overhead is round.
@@ -95,6 +94,12 @@ vec3 AmbientToward(vec3 direction)
 {
     vec3 sky = mix(frame.AmbientGround.rgb, frame.AmbientSky.rgb, 0.5 + 0.5 * direction.y);
     return max(SampleProbeAmbient(inWorldPos, direction, sky), vec3(max(frame.MinAmbient, 0.0)));
+}
+
+vec3 RoomToward(vec3 direction)
+{
+    RoomReflection room = ReflectRoom(inWorldPos, direction, clamp(pushData.RoughnessFactor, 0.0, 1.0));
+    return mix(AmbientToward(direction), room.Radiance, room.Weight);
 }
 
 // How much the surface shows of the light on it: of the diffuse light, by colour, and of the highlights.
@@ -181,7 +186,7 @@ void main()
     vec3 mirrorward = reflect(-toEye, rippled);
     // The fluid's own colour is seen through the surface from above, and mirrored by it from below.
     float fluidShown = above ? hidden * (1.0 - reflected) : reflected * FluidLightToward(dot(mirrorward, up));
-    vec3 roomMirrored = above ? AmbientToward(mirrorward) * reflected : vec3(0.0);
+    vec3 roomMirrored = above ? RoomToward(mirrorward) * reflected : vec3(0.0);
     LightWeights weights = LightWeights(mix(pushData.BaseColor.rgb * fluidShown, vec3(1.0), foam), 1.0 - foam);
 
     // Blending leaves this much of what is straight behind, blended surfaces there included, so what is
