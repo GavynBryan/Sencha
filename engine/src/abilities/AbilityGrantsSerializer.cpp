@@ -326,7 +326,7 @@ public:
         if (!archive.Ok())
             return false;
 
-        return Place(world, entity, MakeAbilityGrants(world, grants));
+        return Place(world, entity, MakeAbilityGrants(world, grants), context);
     }
 };
 } // namespace

@@ -4,7 +4,7 @@
 #include <ecs/World.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
-#include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
 #include <logic/SensorEvents.h>
 #include <time/SimClock.h>
 

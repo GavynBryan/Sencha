@@ -158,7 +158,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `counter.changed` | — | `name: tag`<br>`value: int [-2147483648 .. 2147483647]`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
-| `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
+| `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link. Heard at both of its apertures, and once by what listens anywhere. |
 | `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag`<br>`surface: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
 | `sensor.enter` | — | `activator: entity` | activator | Something entered the volume. |
 | `sensor.exit` | — | `activator: entity` | activator | Something left the volume. |

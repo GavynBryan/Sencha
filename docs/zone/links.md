@@ -1118,8 +1118,8 @@ walk it. Cook and play it as the portal demo
   is applied. A host without the system, and prediction replay, meet a vanished
   link in `AdvanceLinkCrossing` instead: the crossing ends as `Abandoned` where
   the character stands, with no placement.
-- **Event.** A commit delivers `link.crossed`, the character as instigator, to
-  both apertures through `ResponsesSystem`.
+- **Event.** A commit announces `link.crossed` at both apertures, with the character as
+  instigator.
 - **Local collision.** The sets follow the active links ("Static collision
   in the opening").
 - **Back behind an exit.** A character held for going back behind an exit

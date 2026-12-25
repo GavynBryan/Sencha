@@ -51,7 +51,7 @@ class InteractUseOperations
 public:
     // With `sets`, the aim meets the local collision sets at the apertures it passes.
     InteractUseOperations(const World& world, const PhysicsWorld& physics, ResponsesSystem& responses,
-                          const LocalCollisionSets* sets = nullptr);
+                          AuthoredEventDispatcher& events, const LocalCollisionSets* sets = nullptr);
 
     SENCHA_VERB("interact.use")
     SENCHA_LABEL("Use")
@@ -76,6 +76,7 @@ private:
     const World* Entities;
     PhysicsQueries Physics;
     ResponsesSystem* Responses;
+    AuthoredEventDispatcher* Events;
     const LocalCollisionSets* Sets;
 };
 

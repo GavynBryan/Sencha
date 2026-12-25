@@ -16,11 +16,11 @@
 #include <string_view>
 #include <vector>
 
+class AuthoredEventDispatcher;
 class EngineSchedule;
 class INetPrefabSpawner;
 class PhysicsWorld;
 class ProjectileSystem;
-class ResponsesSystem;
 class World;
 struct FixedLogicContext;
 struct FixedSimTime;
@@ -47,7 +47,7 @@ public:
         INetPrefabSpawner* Prefabs = nullptr;
         ProjectileSystem* Projectiles = nullptr;
         // Where strikes are delivered; none in a host without responses.
-        ResponsesSystem* Responses = nullptr;
+        AuthoredEventDispatcher* Events = nullptr;
     };
 
     ContactLineSystem(World& world, const Services& services);
