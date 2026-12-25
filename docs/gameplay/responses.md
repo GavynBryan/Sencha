@@ -266,8 +266,7 @@ An announcement is offered to `ResponsesSystem` as it is made. On the authority
 it is matched, by pre-resolved event id, against the bindings of the entity it
 happened at, found by a cached component id, and against those listening there
 by name or anywhere, found in `ResponseListeners` by event and place. No entity
-is scanned. Everyone who answers does so in entity order, whatever order they
-were loaded in.
+is scanned. Everyone who answers does so in entity order.
 
 Only when a binding answers is the payload encoded -- once, checked against the
 declaration, and shared by every binding and subscriber that keeps it. A binding
@@ -298,7 +297,9 @@ binding, in key order. At most `logic.responses.command_budget` commands run a
 pass; what the budget does not reach waits, in order. A full queue
 (`logic.responses.queue_capacity`) refuses the occurrence, and the announcement's
 receipt says how many bindings admitted it and how many had no room; the refusal
-is counted and logged once.
+is counted and logged once. Every entity that answers takes a place, so the queue
+bounds how many can answer one event: a prefab whose binding listens `anywhere`,
+placed more often than the queue is long, fills it with one announcement.
 
 ### Policy and state
 
@@ -510,9 +511,12 @@ and conditions mean what they mean for any binding.
 would answer an event at a subject now, without announcing it: responses, and a
 logic graph that waits for it (`docs/gameplay/logic-graphs.md`). Nothing is
 queued, counted or changed, and responses evaluate it with a runner and ports of
-their own, so it is safe from inside a running response. The bindings that listen to the
-subject by name, or have it in the slot they listen to, are its responses too; those that listen anywhere are not, or an
-alarm that hears every use would make every wall usable. `FindUseCandidate`
+their own, so it is safe from inside a running response. The bindings that listen
+to the subject by name, or have it in the slot they listen to, are its responses
+too, unless their zone runs no logic; those that listen anywhere are not, or an
+alarm that hears every use would make every wall usable. So such an alarm hears
+the uses of things that answer a use, and not a press at a bare wall, which is no
+use of anything. `FindUseCandidate`
 (`logic/InteractUse.h`) is the verb's own lookup with that answer attached: what
 a press would reach for, for a prompt to name. The answer has three levels --
 `Unanswered` (nothing answers: not a candidate), `Blocked`, `Available` --

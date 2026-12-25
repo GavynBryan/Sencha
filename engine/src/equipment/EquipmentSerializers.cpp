@@ -192,7 +192,7 @@ namespace
             if (archive.HasField(kRecords) && !ReadRecords(archive, worn, world, context))
                 return false;
             archive.End();
-            return archive.Ok() && Place(world, entity, MakeEquipmentState(world, worn));
+            return archive.Ok() && Place(world, entity, MakeEquipmentState(world, worn), context);
         }
     };
 }

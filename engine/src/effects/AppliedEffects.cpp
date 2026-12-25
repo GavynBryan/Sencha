@@ -220,7 +220,7 @@ public:
         archive.End();
         if (!archive.Ok())
             return false;
-        return Place(world, entity, row);
+        return Place(world, entity, row, context);
     }
 };
 } // namespace
