@@ -93,7 +93,8 @@ Two tags say why an entity's pose is wanted, and each is brought, through
 
 So a skinned mesh beside a rig is posed where there is a window, a rig nobody
 reads is not posed at all, and simulation that needs a pose gets one with a
-window and without. Nothing in the engine brings the second tag yet.
+window and without. The parts that shots strike bring the second tag, for a rig that
+names an `anatomy` (`docs/gameplay/anatomy.md`).
 
 What brings `AnimSimulatedPoseConsumer` belongs on the entity from its spawn. A
 rig that drives no gameplay starts playing when something first wants its pose, so

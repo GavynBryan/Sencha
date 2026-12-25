@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "build": "release-codegen",
+  "metrics": [
+    { "name": "posed_hit_bodies.256x18.system_median", "unit": "ms", "value": 0.765679 },
+    { "name": "posed_hit_bodies.256x18.system_p95", "unit": "ms", "value": 0.827164 },
+    { "name": "posed_hit_bodies.256x18.poses_median", "unit": "ms", "value": 0.259515 }
+  ]
+}

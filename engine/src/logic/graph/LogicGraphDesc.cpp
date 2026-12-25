@@ -93,7 +93,7 @@ bool ReadSlots(const JsonValue& data, std::vector<LogicSlot>& out, const Authore
 bool ReadVariable(const JsonValue& authored, LogicVariableDesc& out, const AuthoredDescReading& reading)
 {
     static constexpr std::array<std::string_view, 5> kMembers = { "key", "type", "choices", "of", "starts" };
-    out.Key = AuthoredTextMember(authored, "key");
+    out.Key = authored.TextOr("key");
     const std::string where = std::format("variable '{}'", out.Key);
     const JsonValue* starts = authored.Find("starts");
     return reading.OnlyMembers(authored, kMembers, where) && ReadLogicVariableType(authored, where, out.Field, reading)
@@ -114,7 +114,7 @@ bool ReadWhereExitLeads(const JsonValue& authored, const std::string& where, Log
 bool ReadStateExit(const JsonValue& authored, const std::string& path, LogicStateExitDesc& out,
                    const AuthoredDescReading& reading)
 {
-    out.Key = AuthoredTextMember(authored, "key");
+    out.Key = authored.TextOr("key");
     const std::string where = std::format("{}exit '{}'", path, out.Key);
     if (!reading.OnlyMembers(authored, LogicMemberNames(kExitMembers), kKeyed, where)
         || !ReadWhereExitLeads(authored, where, out, reading)
@@ -148,7 +148,7 @@ bool ReadStateHolds(const JsonValue& authored, const std::string& path, LogicSta
         return true;
     bool ok = true;
     for (const JsonValue& hold : holds->AsArray())
-        ok = LeadsNowhere(hold, std::format("{}{} (held as long as its state)", path, AuthoredTextMember(hold, "key")),
+        ok = LeadsNowhere(hold, std::format("{}{} (held as long as its state)", path, hold.TextOr("key")),
                           reading)
             && ok;
     const std::size_t first = out.Steps.size();
@@ -159,7 +159,7 @@ bool ReadStateHolds(const JsonValue& authored, const std::string& path, LogicSta
 
 bool ReadState(const JsonValue& authored, LogicStateDesc& out, const AuthoredDescReading& reading)
 {
-    out.Key = AuthoredTextMember(authored, "key");
+    out.Key = authored.TextOr("key");
     const std::string path = out.Key + "/";
     bool ok = ReadLogicSteps(authored.Find("steps"), path, out.Steps, reading);
     ok = ReadStateHolds(authored, path, out, reading) && ok;
@@ -176,7 +176,7 @@ bool FindStart(const JsonValue& data, LogicGraphDesc& graph, std::vector<std::st
         errors.push_back("it has no states");
         return false;
     }
-    const std::string start = AuthoredTextMember(data, "start");
+    const std::string_view start = data.TextOr("start");
     if (start.empty())
         return true;
     if (const std::optional<std::size_t> found = FindLogicState(graph, start))

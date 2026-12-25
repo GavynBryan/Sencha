@@ -151,3 +151,21 @@ TEST(HitRegions, AStrikeOnATargetWithNoPartsLandsOnNone)
     ASSERT_TRUE(point) << "a strike that starts inside a part lands on it";
     EXPECT_NEAR(point->Distance, 0.0f, 1e-4f);
 }
+
+TEST(HitRegions, AStrikeIsOnTheRegionItNamesAndOtherwiseOnThePlacedOneItGoesInto)
+{
+    RegionWorld world;
+    const EntityId target = world.Body(Vec3d(10, 0, 0));
+    (void)world.Part(target, "region.torso", CollisionShape::MakeSphere(0.2f), Vec3d(10, 0, 0));
+    const GameplayTagId head = *world.Tags->RegisterTag("region.head");
+    HitStrike strike{ .Target = target, .Direction = Vec3d(1, 0, 0), .Distance = 9.0f };
+
+    HitRegionResolver resolver;
+    EXPECT_EQ(resolver.RegionStruck(world.Entities, strike), world.Tags->FindTag("region.torso"))
+        << "under the surface that was struck";
+    strike.Region = head;
+    EXPECT_EQ(resolver.RegionStruck(world.Entities, strike), head);
+    strike.Region = {};
+    strike.Distance = 7.0f;
+    EXPECT_FALSE(resolver.RegionStruck(world.Entities, strike).IsValid()) << "deeper than a body";
+}
