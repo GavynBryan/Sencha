@@ -34,6 +34,10 @@ std::uint16_t AuthoredValueCompiler::Condition(const AuthoredConditionDesc& desc
     {
     case AuthoredConditionForm::Entity: out.Resolved = EntityCondition(desc, where, out); break;
     case AuthoredConditionForm::Tag: out.Resolved = TagCondition(desc, where, out); break;
+    case AuthoredConditionForm::Gone:
+        out.Kind = AuthoredConditionKind::Gone;
+        out.Resolved = ValueOfKind(desc.Subject, DataFieldKind::Entity, "an entity", where, out.Subject);
+        break;
     case AuthoredConditionForm::Query: out.Resolved = QueryCondition(desc, where, out); break;
     case AuthoredConditionForm::Compare: out.Resolved = Comparison(desc, where, out); break;
     case AuthoredConditionForm::All: out.Kind = AuthoredConditionKind::All; break;

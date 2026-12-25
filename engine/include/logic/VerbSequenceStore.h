@@ -59,39 +59,26 @@ public:
     [[nodiscard]] std::uint64_t CompileCount() const { return Compiles; }
 
 private:
-    struct Stamp
-    {
-        CatalogStamp Verbs;
-        CatalogStamp Queries;
-        CatalogStamp Events;
-        std::size_t Tags = 0;
-        bool operator==(const Stamp&) const = default;
-    };
-
     struct Entry
     {
         std::string Text;
         std::string Event;
         JsonValue Source;
         VerbSequenceDesc Desc;
-        std::vector<AssetRef> DataDependencies;
+        std::vector<std::string> DataDependencies;
         std::vector<std::string> ReadErrors;
         CompiledVerbSequence Compiled;
         std::vector<std::string> Diagnostics;
         std::vector<std::string> PortNames;
         std::vector<SequencePort> Ports;
-        Stamp CompiledAgainst;
-        // One per data dependency, as the cache held it at the compile.
-        std::vector<DataAssetStamp> DataStamps;
+        VocabularyStamp CompiledAgainst;
+        DataAssetStamps Data;
         bool Built = false;
     };
 
-    [[nodiscard]] static Stamp StampOf(const World& world);
-    [[nodiscard]] static bool DataCurrent(const Entry& entry, const DataAssetCache* dataAssets);
-
     std::vector<SequencePort> PortTable;
     std::unordered_map<VerbSequenceKey, Entry> Entries;
-    Stamp Current;
+    VocabularyStamp Current;
     const World* RevalidatedFor = nullptr;
     std::uint64_t Compiles = 0;
 };

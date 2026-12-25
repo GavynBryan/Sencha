@@ -4,6 +4,7 @@
 #include <abilities/AbilityDefinitionResolve.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityKit.h>
+#include <abilities/AbilityLeases.h>
 #include <abilities/AbilityActivations.h>
 #include <anim/AnimRequestSet.h>
 #include <app/EngineSchedule.h>
@@ -325,7 +326,8 @@ AbilityPreviewTickRecord AbilityPreviewSession::RunTick(std::uint64_t tick)
     });
     for (const AbilityRecord& held : AbilityRecordsOf(world, FixtureEntity))
         if (held.State != AbilityRecordState::Free)
-            record.Records.push_back(held);
+            record.Activations.push_back(
+                { .Record = held, .LeasesHeld = Verbs->LeasesUnder(AbilityLeaseKeys(FixtureEntity, held)).size() });
     const AttributeRegistry& attributes = world.GetResource<AttributeRegistry>();
     const AttributeSet& set = *static_cast<const World&>(world).TryGet<AttributeSet>(FixtureEntity);
     for (std::uint32_t id = 1; id <= attributes.Size(); ++id)

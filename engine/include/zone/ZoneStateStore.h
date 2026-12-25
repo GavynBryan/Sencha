@@ -199,6 +199,8 @@ public:
 
     [[nodiscard]] bool IsRecordedDestroyed(ZoneStateScope scope, PersistentEntityId id) const;
     [[nodiscard]] std::size_t RecordedDestroyedCount(ZoneStateScope scope) const;
+    // Over every zone of the level, in no order. Reads each zone's kept record.
+    [[nodiscard]] std::vector<PersistentEntityId> RecordedDestroyedIn(const LevelReference& level) const;
     // Never for an entity this store has no record of.
     [[nodiscard]] ZoneStateForgetting ForgettingOf(ZoneStateScope scope, PersistentEntityId id) const;
     [[nodiscard]] const JsonValue* PatchOf(ZoneStateScope scope, PersistentEntityId id) const;

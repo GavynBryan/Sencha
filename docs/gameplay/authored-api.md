@@ -429,6 +429,12 @@ change to any of them moves its revision.
   the `OnRemove` of the component that holds. An effect is the exception: equipment
   and others apply them with an owner and no verb, so `TickEffects` also ends one
   whose owner is gone, on its next pass.
+- **What one holder holds.** An entity can hold for several things at once: two
+  abilities, what presents them, a graph. Each numbers its leases with
+  `LeaseKeys`, a range no other holder of that entity uses, made from what kind
+  of holder it is and its identity. The dispatcher's list is then the only one:
+  `LeasesUnder(keys)` is what the holder has, and `ReleaseLeases(keys)` lets go
+  of it all, or of what a predicate picks, newest first.
 - **How a hold stands.** A lease whose definition `Completes` can be over while
   still held. `StandingOf(world, verb, owner)` answers `Held`, `Completed` (a timed
   burst ran out, a reel arrived) or `Failed` (a tether's anchor is gone), and
@@ -652,6 +658,8 @@ attribute.list [entity]   every attribute, with its base and current value
 ```
 
 The entity is read as the verb command reads one and is `@me` when left out.
+`graph.waiting [entity]` and `graph.history [entity]` say the same of logic graphs
+(`docs/gameplay/logic-graphs.md`), and of every graph when no entity is given.
 There is no command to grant, revoke or change: `verb ability.grant`, `verb
 ability.revoke` and `verb effect.apply` already do that.
 
@@ -722,9 +730,14 @@ each keep their own JSON and their own compiler, and share everything after that
   parameters, locals, attributes and trigger. A new producer implements that one
   function and gets every condition.
 - **Placed entities.** A constant that names a placed entity is whichever entity
-  carries the identity at the moment it is read.
+  carries the identity at the moment it is read, and so is an input that names
+  one that way (`AuthoredValue::PersistentEntity`), alone or in a list, which
+  then holds those that are here. A producer that keeps a value for later reads
+  it with `ReadToKeep`, which leaves the identity in it. A verb given one that is
+  not here is refused as an `UnresolvedReference`.
 - **Conditions.** A comparison of a value with others, an entity by its
-  components and tags, a tag by a tag query, and all, any and not of those. They
+  components and tags, whether an entity is gone, a tag by a tag query, and all,
+  any and not of those. They
   stand in one table and name each other by index.
 - **Comparing.** Numbers compare as doubles, in any of six ways. True or false,
   text, a choice, a tag and an entity are only equal or not. A compiler refuses
@@ -736,7 +749,7 @@ A condition answers yes, no or not known.
 |---|---|---|
 | A value the comparison fits | yes | no |
 | Nothing: a query that is `Unavailable`, a local that is unset | no | yes |
-| Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, a query asked of a placed entity that is not here | not known | not known |
+| Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, anything read of or through an entity that is not here | not known | not known |
 | A query that could not be asked: arguments it refuses, nobody to answer it, an answer it did not declare | not known | not known |
 | A condition its World could not resolve | not known | not known |
 
@@ -744,6 +757,10 @@ Only yes passes. "All" is not known when no part is no and one is not known;
 "any", when no part is yes and one is not known. A placed entity that is not
 here is known to be none of those that are, so comparing with it is a plain no
 for `equals` and yes for `not_equals`.
+
+`{"gone": <entity>}` is the one question an absent entity answers: yes when it
+ended or was never given, no when it is here or its zone is only not loaded
+(`docs/zone/membership.md`, "Gone or only away").
 
 ## Events
 

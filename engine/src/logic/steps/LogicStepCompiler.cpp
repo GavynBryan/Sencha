@@ -71,6 +71,24 @@ private:
     std::vector<std::vector<std::size_t>> Next;
     std::vector<std::vector<bool>> After;
 };
+
+std::size_t MostInList(const LogicStepBlock& block, const LogicStepDesc& forEach)
+{
+    const auto list = std::ranges::find_if(block.Names, [&](const AuthoredName& name) {
+        return name.Kind == AuthoredNameKind::Slot && name.Name == forEach.Shape.List;
+    });
+    return list != block.Names.end() ? std::max<std::size_t>(list->Field.MaxElements.value_or(1), 1) : 1;
+}
+
+// The entity a list is at is one for each branch working through it; any other answer is its step's.
+std::uint16_t FrameOfResult(const LogicStepBlock& block, const LogicStepDesc& step,
+                            std::span<const std::uint16_t> frames, std::size_t index)
+{
+    const std::vector<std::size_t> inside = step.Shape.Join == LogicJoin::Each
+        ? LogicStepsAfter(block.Steps, step, LogicWires::Inside)
+        : std::vector<std::size_t>{};
+    return inside.empty() ? frames[index] : frames[inside.front()];
+}
 } // namespace
 
 LogicStepEnvironment LogicStepEnvironmentOf(const World& world, const AssetRegistry* assets,
@@ -91,14 +109,60 @@ LogicStepCompiler::LogicStepCompiler(const LogicStepEnvironment& environment, st
     : Env(environment)
     , Diagnostics(diagnostics)
 {
-    Table.Inputs = inputs;
+    for (std::uint16_t i = 0; i < inputs; ++i)
+        (void)AddInput(0);
+}
+
+std::uint16_t LogicStepCompiler::AddInput(std::uint16_t frame)
+{
+    Table.Inputs.push_back({ .Frame = frame, .First = Table.Values });
+    Table.Values += Table.Frames[frame].Instances;
+    return static_cast<std::uint16_t>(Table.Inputs.size() - 1);
+}
+
+std::uint16_t LogicStepCompiler::AddFrame(std::uint16_t outer, std::size_t copies)
+{
+    // Each instance runs a flow of its own, and a graph with this many flows is refused once it is measured.
+    constexpr std::size_t kMostInstances = 255;
+    const std::size_t instances = std::min(Table.Frames[outer].Instances * copies, kMostInstances);
+    Table.Frames.push_back({ .Outer = outer, .Copies = static_cast<std::uint16_t>(copies),
+                             .Instances = static_cast<std::uint16_t>(instances) });
+    return static_cast<std::uint16_t>(Table.Frames.size() - 1);
+}
+
+std::vector<std::uint16_t> LogicStepCompiler::FramesOf(const LogicStepBlock& block)
+{
+    std::vector<std::uint16_t> frames(block.Steps.size(), block.Frame);
+    std::vector<bool> placed(block.Steps.size());
+    std::vector<std::pair<std::size_t, std::uint16_t>> open;
+    for (std::size_t i = 0; i < block.Steps.size(); ++i)
+        if (block.Steps[i].Kind != nullptr && block.Steps[i].Kind->Part == LogicStepPart::Start)
+            open.emplace_back(i, block.Frame);
+    while (!open.empty())
+    {
+        const auto [at, frame] = open.back();
+        open.pop_back();
+        if (placed[at])
+            continue;
+        placed[at] = true;
+        frames[at] = frame;
+        const LogicStepDesc& step = block.Steps[at];
+        for (const std::size_t next : LogicStepsAfter(block.Steps, step, LogicWires::Onward))
+            open.emplace_back(next, frame);
+        const std::vector<std::size_t> heads = LogicStepsAfter(block.Steps, step, LogicWires::Inside);
+        const std::uint16_t inner =
+            step.Shape.Join == LogicJoin::Each && step.Shape.Together ? AddFrame(frame, MostInList(block, step)) : frame;
+        for (const std::size_t head : heads)
+            open.emplace_back(head, inner);
+    }
+    return frames;
 }
 
 bool LogicStepCompiler::CheckRoom() const
 {
     return CheckLogicLimits(
         std::array{ LogicLimit{ "steps, all told", Table.Steps.size(), kMostTableSteps },
-                    LogicLimit{ "values, all told", Table.Inputs, kMostLogicValues },
+                    LogicLimit{ "values, all told", Table.Values, kMostLogicValues },
                     LogicLimit{ "conditions, all told", Table.Conditions.size(),
                                 kMostLogicConditions } },
         Diagnostics);
@@ -108,6 +172,7 @@ std::uint16_t LogicStepCompiler::Append(const LogicStepBlock& block)
 {
     const std::uint16_t first = static_cast<std::uint16_t>(Table.Steps.size());
     BlockResults results(block);
+    const std::vector<std::uint16_t> frames = FramesOf(block);
     std::vector<bool> usable(block.Steps.size(), true);
     for (std::size_t i = 0; i < block.Steps.size(); ++i)
     {
@@ -116,12 +181,13 @@ std::uint16_t LogicStepCompiler::Append(const LogicStepBlock& block)
         step.Key = block.Path + desc.Key;
         step.About = desc.About;
         step.Kind = desc.Kind;
+        step.Frame = frames[i];
         step.StopsOnFailure = desc.StopsOnFailure;
         if (desc.Kind == nullptr || desc.Kind->Result == nullptr)
             continue;
         if (std::optional<DataFieldSchema> field = desc.Kind->Result(desc, Env))
         {
-            step.Result = AddInput();
+            step.Result = AddInput(FrameOfResult(block, desc, frames, i));
             usable[i] = results.Add(i, std::move(*field), step.Result);
             if (!usable[i])
                 Diagnostics.push_back(std::format("{}: result '{}' is already named by another step",
@@ -165,6 +231,16 @@ bool LogicStepCompilation::IsHold(std::uint16_t step) const
 {
     const LogicStepKind* kind = Block.Steps[step - First].Kind;
     return kind != nullptr && kind->Part == LogicStepPart::Hold;
+}
+
+std::uint16_t LogicStepCompilation::AddHold(const CompiledLogicStep& step, std::uint16_t until)
+{
+    CompiledLogicSteps& table = Compiler.Table;
+    if (until != kNoLogicStep)
+        table.Steps[until].EndsHolds = true;
+    const std::uint16_t first = table.Holds;
+    table.Holds = static_cast<std::uint16_t>(first + table.Frames[step.Frame].Instances);
+    return first;
 }
 
 std::uint16_t LogicStepCompilation::AddGraph(LogicGraphUse use, const CompiledLogicStep& step)

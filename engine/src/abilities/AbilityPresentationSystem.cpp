@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cassert>
 #include <array>
+#include <utility>
 #include <span>
 #include <vector>
 
@@ -35,63 +36,78 @@ public:
 
     void Actor(EntityId actor)
     {
-        AbilityPresentationState* state = Entities.TryGet<AbilityPresentationState>(actor);
         const World& reader = Entities;
-        const ActiveAbilities* active = reader.TryGet<ActiveAbilities>(actor);
-        const AbilityCueLog* log = reader.TryGet<AbilityCueLog>(actor);
-        const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor);
+        const AbilityPresentationState* stored = reader.TryGet<AbilityPresentationState>(actor);
         const AbilityActivations* activations = reader.TryGetResource<AbilityActivations>();
-        if (state == nullptr || active == nullptr || log == nullptr || activations == nullptr)
+        if (stored == nullptr || activations == nullptr || reader.TryGet<ActiveAbilities>(actor) == nullptr
+            || reader.TryGet<AbilityCueLog>(actor) == nullptr)
             return;
-        const bool first = state->Follow == AbilityPresentationFollow::Unseen;
-        if (guessed != nullptr)
-            Discrete(actor, guessed->Log, *state, state->GuessedCueSeen, first, true);
-        Discrete(actor, *log, *state, state->CueSeen, first, false);
+        // Followed in a copy, written back at the end: a verb a presentation runs may
+        // add to the actor and move its rows, so nothing of it is held across one.
+        AbilityPresentationState state = *stored;
+        const bool first = state.Follow == AbilityPresentationFollow::Unseen;
+        if (const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor))
+            Discrete(actor, guessed->Log, state, state.GuessedCueSeen, first, true);
+        if (const AbilityCueLog* log = reader.TryGet<AbilityCueLog>(actor))
+            Discrete(actor, *log, state, state.CueSeen, first, false);
+        FollowRecords(actor, *activations, state, first);
+        state.Follow = AbilityPresentationFollow::Following;
+        if (AbilityPresentationState* written = Entities.TryGet<AbilityPresentationState>(actor))
+            *written = state;
+    }
 
-        // A record is followed by its identity, not its slot: one the wire or a
-        // guess moved to another slot keeps what has been shown of it.
-        const auto previous = std::to_array(state->Records);
+private:
+    // A record is followed by its identity, not its slot: one the wire or a
+    // guess moved to another slot keeps what has been shown of it.
+    void FollowRecords(EntityId actor, const AbilityActivations& activations, AbilityPresentationState& state,
+                       bool first)
+    {
+        const auto previous = std::to_array(state.Records);
         std::array<bool, kAbilitySlotCapacity> carried{};
         for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
         {
-            static const AbilityRecord kNone{};
-            const AbilityRecord& record = IsAbilityRecordShadowed(*active, *activations, slot) ? kNone : activations->Record(*active, slot);
-            state->Records[slot] = {};
+            const ActiveAbilities* active = std::as_const(Entities).TryGet<ActiveAbilities>(actor);
+            if (active == nullptr)
+                return;
+            const AbilityRecord record = IsAbilityRecordShadowed(*active, activations, slot)
+                                             ? AbilityRecord{}
+                                             : activations.Record(*active, slot);
+            state.Records[slot] = {};
             for (std::size_t was = 0; was < kAbilitySlotCapacity && record.State != AbilityRecordState::Free; ++was)
                 if (!carried[was] && previous[was].Activation == record.Identity && record.Identity != 0)
                 {
-                    state->Records[slot] = previous[was];
+                    state.Records[slot] = previous[was];
                     carried[was] = true;
                     break;
                 }
-            if (state->Records[slot].Activation == 0 && record.State != AbilityRecordState::Free)
-                for (AbilityPresentationState::Shown& departed : state->Departed)
+            if (state.Records[slot].Activation == 0 && record.State != AbilityRecordState::Free)
+                for (AbilityPresentationState::Shown& departed : state.Departed)
                     if (departed.Activation == record.Identity && record.Identity != 0)
                     {
-                        state->Records[slot] = departed;
-                        state->Records[slot].SustainedPhase = kAbilityNotSustained;
+                        state.Records[slot] = departed;
+                        state.Records[slot].SustainedPhase = kAbilityNotSustained;
                         departed = {};
                         break;
                     }
-            Record(actor, record, state->Records[slot], first);
+            Record(actor, record, state.Records[slot], first);
         }
         for (std::size_t was = 0; was < kAbilitySlotCapacity; ++was)
             if (!carried[was] && previous[was].Activation != 0)
             {
-                Gone(actor, previous[was]);
-                state->Departed[state->NextDeparted++ % kAbilitySlotCapacity] = previous[was];
+                StopSustaining(actor, previous[was]);
+                state.Departed[state.NextDeparted++ % kAbilitySlotCapacity] = previous[was];
             }
-        state->Follow = AbilityPresentationFollow::Following;
+    }
+    // The actor holds each sustained presentation under the present entry and the lease it is.
+    static LeaseKeys KeysOf(EntityId actor, std::uint64_t activation)
+    {
+        return { actor, "ability presentation", activation };
     }
 
-private:
-    // A sustained presentation is held by the actor, keyed by the activation, the
-    // present entry and the lease, so letting go names exactly what was taken.
-    static LeaseOwner OwnerOf(EntityId actor, std::uint64_t activation, std::size_t present, std::size_t binding)
+    static std::uint16_t NumberOf(std::size_t present, std::size_t binding)
     {
         assert(present < kAbilityMaxPhasePresents && binding < kAbilityMaxSustainedPresentations);
-        return { .Entity = actor,
-                 .Key = (activation & ~std::uint64_t{ 0xFFFF }) | (static_cast<std::uint64_t>(present) << 8) | binding };
+        return static_cast<std::uint16_t>((present << 8) | binding);
     }
 
     // Past the count a lease key can name, two bindings would hold one lease;
@@ -111,37 +127,30 @@ private:
                 {
                     const CompiledVerbBinding& held = presentation->Sustain[binding];
                     (void)Verbs.AcquireLease(held, Cues.InputsOf(held, occurrence),
-                                             OwnerOf(actor, activation, present, binding), Cues.Source(actor));
+                                             KeysOf(actor, activation).Owner(NumberOf(present, binding)),
+                                             Cues.Source(actor));
                 }
         }
-    }
-
-    void Unsustain(EntityId actor, std::uint64_t activation, const AbilityPhase& phase)
-    {
-        for (std::size_t present = 0; present < phase.Present.size(); ++present)
-            if (const CuePresentationLibrary::Presentation* presentation = Library.Find(phase.Present[present]))
-                for (std::size_t binding = 0; binding < SustainedCount(*presentation); ++binding)
-                    (void)Verbs.ReleaseLease(presentation->Sustain[binding].Verb,
-                                             OwnerOf(actor, activation, present, binding), Cues.Source(actor));
     }
 
     // A log's entries since `seen`; a guessed log's are remembered.
     void Discrete(EntityId actor, const AbilityCueLog& log, AbilityPresentationState& state, std::uint16_t& seen,
                   bool first, bool guessing)
     {
-        std::array<const AbilityCueEntry*, kAbilityCueLogCapacity> pending{};
+        // Copied: a verb may move the log they are in.
+        std::array<AbilityCueEntry, kAbilityCueLogCapacity> pending{};
         std::size_t count = 0;
         for (const AbilityCueEntry& entry : log.Entries)
             if (entry.Seq != 0 && (first || AbilityCueAfter(entry.Seq, seen)))
-                pending[count++] = &entry;
+                pending[count++] = entry;
         const std::uint16_t from = seen;
         std::sort(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(count),
-                  [from](const AbilityCueEntry* a, const AbilityCueEntry* b) {
-                      return static_cast<std::uint16_t>(a->Seq - from) < static_cast<std::uint16_t>(b->Seq - from);
+                  [from](const AbilityCueEntry& a, const AbilityCueEntry& b) {
+                      return static_cast<std::uint16_t>(a.Seq - from) < static_cast<std::uint16_t>(b.Seq - from);
                   });
         for (std::size_t i = 0; i < count; ++i)
         {
-            const AbilityCueEntry& entry = *pending[i];
+            const AbilityCueEntry& entry = pending[i];
             seen = entry.Seq;
             // An actor seen for the first time presents only what is still recent.
             if (first && entry.Tick + kAbilityCueWindowTicks < Tick)
@@ -151,23 +160,19 @@ private:
                 state.Guessed[state.NextGuessed++ % kAbilityGuessedCueMemory] = occurrence;
             else if (std::ranges::find(state.Guessed, occurrence) != std::end(state.Guessed))
                 continue;
-            // Copied: a verb may move the log it is in.
-            const std::optional<GravityFrame> gravityFrame = entry.GravityFrame;
             Cues.Once(entry.Cue, { .Actor = actor, .Target = entry.Target, .Point = entry.Point, .Normal = entry.Normal,
-                              .Seed = entry.Seq, .Count = 1, .GravityFrame = gravityFrame ? &*gravityFrame : nullptr });
+                              .Seed = entry.Seq, .Count = 1,
+                              .GravityFrame = entry.GravityFrame ? &*entry.GravityFrame : nullptr });
         }
         // First sight takes the log as it stands, so serials far along compare from there.
         if (first)
             seen = static_cast<std::uint16_t>(log.NextSeq - 1);
     }
 
-    void Gone(EntityId actor, const AbilityPresentationState::Shown& shown)
+    void StopSustaining(EntityId actor, const AbilityPresentationState::Shown& shown)
     {
-        if (shown.SustainedPhase == kAbilityNotSustained)
-            return;
-        if (const AbilityDefinition* gone = Abilities.Get(shown.Ability);
-            gone != nullptr && shown.SustainedPhase < gone->Phases.size())
-            Unsustain(actor, shown.Activation, gone->Phases[shown.SustainedPhase]);
+        if (shown.SustainedPhase != kAbilityNotSustained)
+            Verbs.ReleaseLeases(KeysOf(actor, shown.Activation), Cues.Source(actor));
     }
 
     void Record(EntityId actor, const AbilityRecord& record, AbilityPresentationState::Shown& shown, bool first)
@@ -178,7 +183,6 @@ private:
         {
             shown = {};
             shown.Activation = record.Identity;
-            shown.Ability = record.Key.Ability;
             shown.Pulses = first ? record.Pulse : 0;
         }
         const AbilityDefinition* definition = Abilities.Get(record.Key.Ability);
@@ -203,9 +207,7 @@ private:
             Update(actor, shown, definition, wanted, occurrence);
             return;
         }
-        if (shown.SustainedPhase != kAbilityNotSustained && definition != nullptr
-            && shown.SustainedPhase < definition->Phases.size())
-            Unsustain(actor, shown.Activation, definition->Phases[shown.SustainedPhase]);
+        StopSustaining(actor, shown);
         if (presents)
             Sustain(actor, shown.Activation, definition->Phases[record.Phase], occurrence);
         shown.SustainedPhase = wanted;
@@ -248,7 +250,8 @@ private:
                     Before.assign(before.begin(), before.end());
                     const std::span<const AuthoredValue> now = Cues.InputsOf(bound, occurrence);
                     if (!std::ranges::equal(Before, now))
-                        (void)Verbs.UpdateLease(bound, now, OwnerOf(actor, shown.Activation, present, binding),
+                        (void)Verbs.UpdateLease(bound, now,
+                                                KeysOf(actor, shown.Activation).Owner(NumberOf(present, binding)),
                                                 Cues.Source(actor));
                 }
         Hold(shown, occurrence);

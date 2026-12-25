@@ -7,7 +7,7 @@
 #include <authored/VerbDispatcher.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
-#include <logic/ResponsesSystem.h>
+#include <logic/CommandOrder.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 
@@ -40,10 +40,9 @@ ArenaScoreSystem::ArenaScoreSystem(ArenaScoreOperation& operation, VerbDispatche
 {
 }
 
-// An award a response asks for counts on the tick it was asked for.
 void ArenaScoreSystem::Order(SystemOrder& order)
 {
-    order.After<ResponsesSystem>();
+    OrderAfterCommandsAreRun(order);
 }
 
 void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)

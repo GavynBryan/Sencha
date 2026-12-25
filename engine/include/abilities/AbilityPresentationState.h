@@ -1,7 +1,6 @@
 #pragma once
 
 #include <abilities/AbilityCapacity.h>
-#include <abilities/AbilityId.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
@@ -30,7 +29,6 @@ struct SENCHA_COMPONENT("sencha.ability_presentation_state") AbilityPresentation
     {
         // The record's identity (AbilityActivationIdentity); zero for an empty slot.
         std::uint64_t Activation = 0;
-        AbilityId Ability;
         std::uint32_t Pulses = 0;
         std::uint8_t SustainedPhase = kAbilityNotSustained;
         // What the sustained presentation was last given of the record, so one

@@ -7,8 +7,10 @@
 #include <authored/VerbRegistry.h>
 #include <authored/VerbTrace.h>
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <span>
 #include <type_traits>
@@ -117,6 +119,24 @@ public:
     // implementation: an unbound provider holds nothing.
     VerbAdmission ReleaseLease(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source = {});
 
+    // What a holder holds under its keys, by key. Valid until a lease is taken or let go.
+    [[nodiscard]] std::span<const HeldLease> LeasesUnder(const LeaseKeys& keys) const { return Leases.Under(keys); }
+    // Lets go of each of them that `which` picks, newest first, so a hold taken on top of
+    // another goes before it.
+    template<std::predicate<const HeldLease&> Which>
+    void ReleaseLeases(const LeaseKeys& keys, const VerbInvocationSource& source, Which&& which)
+    {
+        std::vector<HeldLease> going = std::exchange(LettingGo, {});
+        going.clear();
+        std::ranges::copy_if(LeasesUnder(keys), std::back_inserter(going), which);
+        ReleaseNewestFirst(going, source);
+        LettingGo = std::move(going);
+    }
+    void ReleaseLeases(const LeaseKeys& keys, const VerbInvocationSource& source)
+    {
+        ReleaseLeases(keys, source, [](const HeldLease&) { return true; });
+    }
+
     // How what `owner` holds through `lease` stands: Held, for a lease that never
     // completes; Failed, once what it is held on has ended; otherwise as its
     // provider answers. Mints and traces nothing.
@@ -194,6 +214,7 @@ private:
     [[nodiscard]] bool HoldsDeclaredSubtype(const DataFieldSchema& expected, const AuthoredValue& input) const;
     // Records the hold `owner` has of `lease`, on the target the arguments just resolved name.
     void TakeHold(VerbId lease, const LeaseOwner& owner);
+    void ReleaseNewestFirst(std::vector<HeldLease>& going, const VerbInvocationSource& source);
     VerbAnswer Call(Implementation& entry, const VerbInvocation& invocation);
     void Deliver(const VerbDefinition& definition, VerbId verb, AuthoredValue& result);
     [[nodiscard]] VerbInvocation Begin(VerbId verb, const VerbInvocationSource& source);
@@ -217,6 +238,7 @@ private:
 
     HeldLeases Leases;
     std::vector<HeldLease> Abandoned;
+    std::vector<HeldLease> LettingGo;
 
     // Reused across calls so a warmed no-argument invocation allocates nothing.
     AuthoredArguments Scratch;

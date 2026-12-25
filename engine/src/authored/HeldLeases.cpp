@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <iterator>
 #include <tuple>
+#include <utility>
 
 namespace
 {
@@ -14,20 +15,31 @@ auto KeyOf(const HeldLease& held)
 }
 } // namespace
 
-void HeldLeases::Take(const HeldLease& held)
+void HeldLeases::Take(HeldLease held)
 {
     const auto at = std::ranges::lower_bound(Held, KeyOf(held), {}, KeyOf);
     if (at != Held.end() && KeyOf(*at) == KeyOf(held))
-        *at = held;
-    else
-        Held.insert(at, held);
+    {
+        at->Target = held.Target;
+        return;
+    }
+    held.Order = ++LastOrder;
+    Held.insert(at, held);
 }
 
 const HeldLease* HeldLeases::Find(VerbId lease, const LeaseOwner& owner) const
 {
-    const auto key = KeyOf(HeldLease{ .Lease = lease, .Owner = owner, .Target = {} });
+    const auto key = KeyOf(HeldLease{ .Lease = lease, .Owner = owner });
     const auto at = std::ranges::lower_bound(Held, key, {}, KeyOf);
     return at != Held.end() && KeyOf(*at) == key ? &*at : nullptr;
+}
+
+std::span<const HeldLease> HeldLeases::Under(const LeaseKeys& keys) const
+{
+    const auto byKey = [](const HeldLease& held) { return std::pair(held.Owner.Entity, held.Owner.Key); };
+    const auto first = std::ranges::lower_bound(Held, std::pair(keys.Entity(), keys.First()), {}, byKey);
+    const auto last = std::ranges::upper_bound(Held, std::pair(keys.Entity(), keys.Last()), {}, byKey);
+    return { first, last };
 }
 
 void HeldLeases::LetGo(VerbId lease, const LeaseOwner& owner)

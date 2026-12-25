@@ -145,3 +145,46 @@ private:
     std::vector<HandleType> Unreferenced;
     Counters Counts;
 };
+
+// A reference of its own to a list, for whoever reads it after the row that names it may have gone.
+// Must not outlive the pool.
+template <typename Pool>
+class HeldList
+{
+public:
+    HeldList() = default;
+    HeldList(Pool& pool, typename Pool::HandleType list)
+        : From(&pool)
+        , List(list)
+    {
+        From->Retain(List);
+    }
+    HeldList(HeldList&& other) noexcept
+        : From(std::exchange(other.From, nullptr))
+        , List(std::exchange(other.List, {}))
+    {
+    }
+    HeldList& operator=(HeldList&& other) noexcept
+    {
+        std::swap(From, other.From);
+        std::swap(List, other.List);
+        return *this;
+    }
+    ~HeldList()
+    {
+        if (From != nullptr)
+            From->Release(List);
+    }
+
+    // Whether it holds `list`; one that holds nothing holds no list, not even an invalid one.
+    [[nodiscard]] bool IsOf(typename Pool::HandleType list) const { return From != nullptr && List == list; }
+
+    [[nodiscard]] auto Read() const
+    {
+        return From != nullptr ? std::as_const(*From).Read(List) : decltype(std::as_const(*From).Read(List)){};
+    }
+
+private:
+    Pool* From = nullptr;
+    typename Pool::HandleType List{};
+};
