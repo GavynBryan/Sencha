@@ -394,7 +394,9 @@ is told as a lasting fact (`docs/architecture/lasting-facts.md`) rather than as
 something that happened: each machine takes the same lease, and lets go when the
 authority does. One who joins in the middle hears the storm that is on. A hold on
 an entity that is not here is taken as it arrives, and taken again if it goes and
-comes back (`PresentedHolds`).
+comes back (`PresentedHolds`). One this machine cannot take for any other reason is
+not tried again until the authority takes it otherwise: `net_status` counts those,
+and the log says when there begins to be one.
 
 `net_status` counts the losses under "cosmetics": the first three on the host,
 the last on the client. The host logs when losses start and when they have

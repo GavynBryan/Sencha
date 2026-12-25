@@ -26,8 +26,7 @@ bool PresentedHolds::Keep(VerbDispatcher& verbs, const World& world, const Prese
     return hold->Is != Status::Waiting;
 }
 
-void PresentedHolds::Take(const PresentedHoldName& name, const CompiledVerbBinding& binding,
-                          std::span<const AuthoredValue> inputs, const VerbInvocationSource& source)
+PresentedHolds::Hold& PresentedHolds::Name(const PresentedHoldName& name)
 {
     auto hold = std::ranges::lower_bound(Holds, name, {}, &Hold::Name);
     if (hold == Holds.end() || hold->Name != name)
@@ -35,10 +34,31 @@ void PresentedHolds::Take(const PresentedHoldName& name, const CompiledVerbBindi
         const std::uint64_t order = ++LastOrder;
         hold = Holds.insert(hold, { .Name = name, .Owner = LeaseKeys(name.Of, Kind, order).Owner(0), .Order = order });
     }
-    hold->Binding = binding;
-    hold->Inputs.assign(inputs.begin(), inputs.end());
-    hold->Source = source;
-    hold->Named = hold->Asked = true;
+    hold->Named = true;
+    return *hold;
+}
+
+void PresentedHolds::Take(const PresentedHoldName& name, const CompiledVerbBinding& binding,
+                          std::span<const AuthoredValue> inputs, const VerbInvocationSource& source)
+{
+    Hold& hold = Name(name);
+    hold.Binding = binding;
+    hold.Inputs.assign(inputs.begin(), inputs.end());
+    hold.Source = source;
+    hold.Asked = true;
+}
+
+void PresentedHolds::Refuse(VerbDispatcher& verbs, const PresentedHoldName& name)
+{
+    Hold& hold = Name(name);
+    if (hold.Is == Status::Held)
+        (void)verbs.ReleaseLease(hold.Binding.Verb, hold.Owner);
+    hold.Is = Status::Refused;
+}
+
+std::size_t PresentedHolds::CountOf(Status status) const
+{
+    return static_cast<std::size_t>(std::ranges::count(Holds, status, &Hold::Is));
 }
 
 void PresentedHolds::EndPass(VerbDispatcher& verbs, const VerbInvocationSource& source)
