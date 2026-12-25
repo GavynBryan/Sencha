@@ -8,8 +8,7 @@ PersistentEntityId MintRuntimePersistentId(World& world)
 {
     if (!IsSimulationAuthority(world))
         return {};
-    PersistentIdMint& mint = world.HasResource<PersistentIdMint>() ? world.GetResource<PersistentIdMint>()
-                                                                    : world.AddResource<PersistentIdMint>();
+    PersistentIdMint& mint = world.EnsureResource<PersistentIdMint>();
     return PersistentEntityId{ PersistentEntityIdRuntimeBit | mint.Next++ };
 }
 

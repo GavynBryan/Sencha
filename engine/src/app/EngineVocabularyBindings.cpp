@@ -19,16 +19,19 @@
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
+#include <physics/SensorQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
+#include <runtime/spawn/SceneSpawnVerbs.h>
 #include <save/SavedGameVocabulary.h>
 #include <save/SavedGames.h>
 #include <seat/SeatVerbs.h>
@@ -156,10 +159,16 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
     Generated.push_back(BindAuthoredApi(&verbs, &queries, lines));
 }
 
-void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
-                                               VerbDispatcher& verbs, const LocalCollisionSets* sets)
+void EngineVocabularyBindings::BindFluidSolids(FluidSolidSystem& solids, VerbDispatcher& verbs)
 {
-    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, sets);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, solids));
+}
+
+void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, AuthoredEventDispatcher& events,
+                                               VerbDispatcher& verbs,
+                                               const LocalCollisionSets* sets)
+{
+    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, events, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 
@@ -169,13 +178,22 @@ void EngineVocabularyBindings::BindPhysics(const PhysicsWorld& physics, Authored
     Decisions->PredictThrough(physics);
     Physics = std::make_unique<PhysicsQueryOperations>(physics, Entities, sets);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Physics));
+    Sensors = std::make_unique<SensorQueries>(Entities);
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *Sensors));
 }
 
-void EngineVocabularyBindings::BindJoints(const JointBinding& joints, VerbDispatcher& verbs,
+void EngineVocabularyBindings::BindJoints(JointBinding& joints, VerbDispatcher& verbs,
                                           AuthoredQueryDispatcher& queries)
 {
     Joints = std::make_unique<JointOperations>(Entities, joints);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Joints));
+}
+
+void EngineVocabularyBindings::BindSceneSpawns(RuntimeWorld& runtime, const SceneSpawnService& spawns,
+                                               HeldSceneSpawns& held, VerbDispatcher& verbs)
+{
+    SceneSpawns = std::make_unique<SceneSpawnOperations>(runtime, spawns, held);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *SceneSpawns));
 }
 
 void EngineVocabularyBindings::BindVehicles(const VehicleBinding& vehicles, PhysicsWorld& physics,

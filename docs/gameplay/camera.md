@@ -144,8 +144,7 @@ something a game makes readable through one still reads when the other is off.
 **The envelope** (`camera/CameraEffectTiming.h`) is shared: `attack`, `hold`
 and `release` seconds on smoothstep ramps. A held effect rises over `attack`,
 stays at full strength for as long as its lease is held (`hold` does not
-apply), and on release falls from wherever it had reached. A holder whose
-entity is gone lets go.
+apply), and on release falls from wherever it had reached.
 
 **Time** is the fixed clock's: the last completed tick plus the frame's alpha.
 An effect started by a tick's presentation is zero seconds old once that tick

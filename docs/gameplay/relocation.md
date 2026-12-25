@@ -569,6 +569,8 @@ it cross. A relocation is carried instead:
   comes out of it. What it is moved by beyond the mapping, to where it stands up
   clear of the rim, is kept apart (`PoseCarry::Shift`) and drawn only after the
   plane, over the rest of the tick;
+- the root's own up from before the relocation is kept beside them (`CrossingRootUpBefore`), since a link that carries
+  gravity has turned the live frame already. `RootUpBeforeCrossing` gives it to what must go by the side drawn;
 - the next capture clears it.
 
 A tick fraction means where in the tick that the next capture closes the entity

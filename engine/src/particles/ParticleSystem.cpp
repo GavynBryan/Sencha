@@ -151,7 +151,7 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
         { stats.RefusedContactMarks, "particles.max_contact_marks", "contact marks refused" },
         { stats.RefusedLocalCollision, "world space for collision", "local-space starts of colliding effects refused" },
         { stats.RefusedCrossings, linkedLimit,
-          "particles expired at an aperture or anchor paths not laid through a link" },
+          "particle crossings refused" },
     };
     static_assert(std::size(limits) == std::tuple_size_v<decltype(Refusals)>);
     LogReachedLimits(limits, Refusals, Log);
@@ -174,8 +174,7 @@ ParticleSystem& RegisterParticleSystem(EngineSchedule& schedule, World& world, D
     limits.SpawnRequests = RegisterLimit(console, "particles.max_spawn_requests", defaults.SpawnRequests, 65536.0,
                                          "The most vfx.emit requests one frame admits. Past it, vfx.emit answers "
                                          "QueueFull. Set before startup.");
-    if (!world.HasResource<ParticleRuntime>())
-        world.AddResource<ParticleRuntime>(limits);
+    world.EnsureResource<ParticleRuntime>(limits);
 
     ParticleSystem& system = schedule.Register<ParticleSystem>(effects, &logging.GetLogger<ParticleSystem>(), &console, sources);
     (void)console.RegisterCVar({

@@ -75,7 +75,8 @@ Each component declares whether a save holds it
 The engine's `Identity` components are `PersistentIdComponent` and
 `SceneInstance`. Its `Saved` ones are `GameplayTagContainer` (the baseline),
 `AttributeSet` (the bases), `AbilityGrants` (the lasting kinds),
-`EquipmentState`, `Responses`, `Counter`, `ItemEntry`, `ItemContainer`,
+`EquipmentState`, `Responses`, `LogicGraph` (how far it has got, `docs/gameplay/logic-graphs.md`,
+"Remembering"), `EntitySlots`, `Counter`, `ItemEntry`, `ItemContainer`,
 `ItemPickup`, `Held`, `LookOrientation`, `RigidBody` (velocities and sleep
 included, `docs/physics/rigid-bodies.md`), `PhysicsJoint` (its motor, whether it is
 broken and the break told, and where its ends were placed; same page, "Authored joints"), `VehicleControls`
@@ -268,8 +269,8 @@ a level entity's baseline, so one at rest writes nothing):
 - **Alertness.** `DecisionAgent` keeps its engagement and last contact
   (`docs/gameplay/decision-agent.md`); a loaded agent starts its clock and
   chooses again from what it last knew, and perception finds its target again.
-- **Orders.** `NavAgentRequest` keeps its order and takes a fresh id when it is
-  read; a follow order on a body that lands later is held, not lost
+- **Orders.** `NavAgentRequest` keeps its order and gets a fresh id when the follower
+  takes it up; a follow order on a body that lands later is held, not lost
   (`docs/navigation/runtime.md`, "Orders"). The route is planned again.
 - **Place and facing.** A `CharacterController` holds placement ("Placement");
   `LookOrientation` is saved.
@@ -563,13 +564,23 @@ it in its holder's zone (`docs/gameplay/inventory.md`, "Where a drop lands").
   into the zone's partition with the patch composed over its root and the
   member's id given to the root at publication. The pump that publishes it is
   followed at once by marking the root kept and standing it at its saved
-  transform, so no capture sees it unmarked. Until then a capture keeps the
+  transform, so no capture sees it unmarked. A member that was replicated says
+  so (`"replicated": true`) and goes on replicating as its source's prefab. Until then a capture keeps the
   member as it was read, and a record it holds waits for it in the zone's
   partition instead of being dropped (`docs/gameplay/held-records.md`,
   "Import"); a detach before it lands keeps both, and withdraws the spawn. A
   member whose spawn fails, or that publishes without a root it can keep, is
   dropped from the store and logged, and so are the records it held. Every
   level change forgets the requests, as it forgets `PendingReferences`.
+- **A scene asked for while the game runs** (`scene.spawn`,
+  `docs/gameplay/authored-api.md`, "Spawning a scene") waits in the same
+  requests. A capture before it lands writes it as a `from_source` member with
+  two more keys: `"new": true`, since it has never been made and its transform
+  is therefore where its scene is placed rather than where its root stood, and
+  `asked_at_entity`, the persistent id of the entity it was asked for at. So a save or
+  an unload in between loses neither the scene nor the news of it. An older
+  build ignores both: it makes the scene with its root standing at the place
+  itself, and tells nobody.
 
 A kept projectile is a member saved from its source; only a prefab that says
 `kept` makes one (`docs/gameplay/projectiles.md`, "Kept in a save").
@@ -622,9 +633,9 @@ entity.
 - **Replication.** `NetReplicated` is not a saved component, and no record,
   patch or held record names it: code marks an entity replicated at run time.
   A `moved` member says so beside its record instead (`"replicated": true`,
-  present only when set, read from the live entity at capture), and so does a
-  hunting entry, so a remade member or hunter goes on replicating. An older
-  build reads neither form. A kept run-time entity written `whole` does not
+  present only when set, read from the live entity at capture), and so do a
+  `from_source` member and a hunting entry, so a remade member or hunter goes
+  on replicating. An older build reads none of the three. A kept run-time entity written `whole` does not
   say it (`docs/deferred.md`, "Replication of a whole member"), nor does an
   authored entity at home, whose patch holds only saved components.
 - **Without level state.** The pointer holds for the session and is not saved,
@@ -654,8 +665,8 @@ resident authored entity's baseline and each gained member's kept record, the
 store keeps an image of its rows (`ZoneCaptureImage`,
 `zone/ZoneCaptureImage.h`): the bytes, as the last capture read them, of every
 component the capture writes for it whose serializer says equal bytes always
-write the same saved form (`IComponentSerializer::SavedFormFromRowAlone`). A
-capture compares the entity with its image first:
+write the same saved form (`IComponentSerializer::SavedFormFromRowAlone`, which is
+shown the row and answers from nothing else). A capture compares the entity with its image first:
 
 - When it carries the same serialized components (its archetype, or one that
   differs only in components no serializer writes, such as the link a physics
@@ -700,13 +711,14 @@ Which serializers say their saved form follows their row:
   never renames an id, so the name an id writes is fixed for the process.
 - **Hand-written**, per case: `responses` (a binding set is content-addressed
   and never changes in a World, so its key in the row stands for the same
-  bindings), `GameplayTags` and `Attributes` (names from registries that only
+  bindings, except while the row says that a cooldown or a waiting response is
+  remembered beside it), `GameplayTags` and `Attributes` (names from registries that only
   grow, so an id in the row always names the same tag or attribute),
   `ItemEntry` (a definition path, likewise). `Counter`, `ItemPickup` and
   `ItemContainer` are generated and say yes as named ids do.
   `AbilityGrants`, `EquipmentState`,
   `CharacterMovement`, `AppliedEffects` (written from what its entity is under,
-  not from its row) and every other hand-written serializer answer no.
+  not from its row), `LogicGraph` (a running graph is not in its row) and every other hand-written serializer answer no.
 
 The comparison, the per-entity image and their cost are measured in
 `docs/plans/evidence/level-state/results.md` ("Capture at scale"). What it does
@@ -1022,8 +1034,9 @@ The process tick is monotonic and is never restored, and no saved form holds an
 absolute tick. A restore to an earlier tick inside one process would silence
 every sensor response until the tick passed its old value, leave response
 cooldowns stale and repeat ability activation identities; nothing a save keeps
-needs it. So a duration is saved as the time left (an effect's
-`remaining_ticks`, a projectile's `remaining` seconds), a loaded projectile's
+needs it. So a duration is saved as the time left (`remaining_ticks`,
+`world/serialization/RemainingTicks.h`, for an effect, a response's cooldown and a
+graph's wait; a projectile's `remaining` seconds), a loaded projectile's
 launch tick is the tick it is loaded on, and game code that is a function of
 time saves its own elapsed time (Loss Function's `Sway` keeps its cycle). The
 animation clock is presentation and restarts. Every saved form is checked by a
@@ -1049,7 +1062,9 @@ What a quicksave anywhere, loaded later, gives back:
 | **A reload, a charge, a long action in progress** | **Lost.** It ends; the player starts it again |
 | **An NPC's attack in progress** | **Lost.** It decides again within its decision interval, from what it knew |
 | **Animation poses** | **Lost.** Everything starts from its idle pose and blends |
-| **A rate-limited trigger's cooldown** | Kept within one run of the game, since the tick is monotonic. **Lost after quitting**: system memory with no saved form |
+| A rate-limited trigger's cooldown, and a response that was about to run | Kept, with the time left (`docs/gameplay/responses.md`, "What persists") |
+| A logic graph: the state it is in, what each flow waits for, what it holds | Kept ("Remembering", `docs/gameplay/logic-graphs.md`) |
+| **A game system's own memory** | **Lost after quitting** unless it registers a section |
 | **The first few frames** | Actors and props act before the body and members saved from their source land; a game holds its cover until `RestoreStatus()` is `BodiesRestored` |
 | **A corpse, a broken object's debris** | The game's saved state ("Characters and actors"): kept if the game marks it so |
 | **Contact-exact physics** | A stack may settle by a hair; the simulation diverges from the unsaved one |

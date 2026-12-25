@@ -1,13 +1,26 @@
 #include "DecisionStateGraph.h"
 
 #include <authored/AuthoredQueryRegistry.h>
+#include <core/containers/GraphWalk.h>
 #include <logic/decision/DecisionVocabulary.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 
 namespace
 {
+    [[nodiscard]] SelectionMode ModeOf(DecisionChoice choice)
+    {
+        switch (choice)
+        {
+        case DecisionChoice::Best: return SelectionMode::Best;
+        case DecisionChoice::NearBest: return SelectionMode::PickFromBand;
+        case DecisionChoice::First: return SelectionMode::First;
+        }
+        return SelectionMode::Best;
+    }
+
     [[nodiscard]] std::uint32_t FindState(const DecisionProfile& profile, std::string_view name)
     {
         return static_cast<std::uint32_t>(profile.FindState(name) - profile.States.data());
@@ -81,19 +94,11 @@ namespace
     // Which states an agent can come to be in.
     [[nodiscard]] std::vector<bool> FindReachable(const DecisionStateGraph& graph)
     {
-        std::vector<bool> reached(graph.States.size(), false);
-        std::vector<std::uint32_t> next{ graph.Start };
-        while (!next.empty())
-        {
-            const std::uint32_t state = next.back();
-            next.pop_back();
-            if (reached[state])
-                continue;
-            reached[state] = true;
+        std::vector<std::vector<std::size_t>> after(graph.States.size());
+        for (std::size_t state = 0; state < after.size(); ++state)
             for (const BoundDecisionExit& exit : graph.States[state].Exits)
-                next.push_back(exit.To);
-        }
-        return reached;
+                after[state].push_back(exit.To);
+        return ReachableFrom(std::array<std::size_t, 1>{ graph.Start }, after);
     }
 
     [[nodiscard]] bool MayHaveNothingToRun(const BoundDecisionState& state, const SelectionTable& table)
@@ -139,19 +144,13 @@ DecisionStateGraph MakeDecisionStateGraph(const DecisionProfile& profile)
     }
     for (const DecisionState& state : profile.States)
     {
-        const SelectionMode mode = state.Choose == DecisionChoice::First ? SelectionMode::First : SelectionMode::Best;
-        AddTactics(graph, state.Tactics, { .Mode = mode, .SwitchMargin = state.SwitchMargin }, state.Name);
+        AddTactics(graph, state.Tactics,
+                   { .Mode = ModeOf(state.Choose), .SwitchMargin = state.SwitchMargin, .BandWidth = state.BandWidth },
+                   state.Name);
         graph.States.back().StayAtLeast = state.StayAtLeast;
     }
     graph.Start = profile.Start.empty() ? 0 : FindState(profile, profile.Start);
     AddExits(graph, profile);
-    return graph;
-}
-
-DecisionStateGraph MakeDecisionStateGraph(const SelectionTable& table)
-{
-    DecisionStateGraph graph;
-    graph.States.emplace_back().Tactics = WholeTable(table);
     return graph;
 }
 

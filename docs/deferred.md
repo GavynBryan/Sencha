@@ -251,8 +251,8 @@ do the work and delete the entry.
 - **What:** `HandlePool<Tag, T>` (`engine/include/core/handle/HandlePool.h`) is
   the one generational slot container; presentations use it. Older owners
   still keep their own slots, generation counters and free lists.
-- **Where:** `VulkanImageService`, `VulkanBufferService`, `VulkanShaderCache`,
-  `RenderTargetStore`, and `UiSurfaceTargetRenderFeature`'s bindings.
+- **Where:** `VulkanBufferService`, `VulkanShaderCache`, `RenderTargetStore`, and
+  `UiSurfaceTargetRenderFeature`'s bindings.
 - **Trigger:** the next change to how any of them allocates, resolves or frees
   a handle moves that owner onto `HandlePool` in the same change.
 
@@ -539,19 +539,6 @@ do the work and delete the entry.
 - **Trigger:** a measured lost trigger tap (a semi-automatic weapon on a trigger
   that drops shots at the frame rates players run).
 
-## An animation hold whose holder is gone
-
-- **What:** an `anim.hold` lease whose owner's entity ends without releasing it is
-  reported as orphaned and stays held, the existing rule for any Held request a
-  producer forgot. Plan §11 asks lease providers to end such holds themselves (the
-  pull rule), as effects already do.
-- **Where:** `AnimRequestOperations::Hold` (`engine/src/anim/AnimRequestVerbs.cpp`)
-  and the orphan report in `NoteAnimRequestOutcomes`
-  (`engine/src/anim/AnimContentSystem.cpp`).
-- **Trigger:** an ability that holds animation on an entity other than the actor
-  running it. An actor's own holds die with it, so CTX Charge and every Stage 10
-  ability are covered; the first ability that poses another entity is not.
-
 ## Bodies that go on pushing a dilated character
 
 - **What:** the backend compares a body's velocity, which is in the world's time, with
@@ -749,9 +736,9 @@ do the work and delete the entry.
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`,
-  `LightWalk` and `JumpExecutionSystem`.
-- **Impact:** the same few lines in six places.
+- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`, `LightWalk` and
+  `JumpExecutionSystem`.
+- **Impact:** the same few lines in five places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -759,23 +746,10 @@ do the work and delete the entry.
 From `docs/plans/navigation-agent.md` (section 11). The agents themselves are
 described in `docs/navigation/runtime.md`, "Agents".
 
-- **A traversal carried out by an ability or a lease.**
-  - *What:* an executor that starts an ability or acquires a lease for a
-    crossing and finishes when it does.
-  - *What's blocking it:* an `AbilityRequest` carries no position and is not
-    tied to the record it starts, and a lease that completes cannot say whether
-    it succeeded.
-  - *Where:* `navigation/NavTraversal.h`, `abilities/AbilityRequestQueue.h`,
-    `VerbDefinition::Completes`.
-  - *Trigger:* the first crossing that needs animation or an ability (a ladder,
-    a mantle, a door).
 - **Binding traversal kinds to executors from data.**
   - *What:* today a game module calls `RegisterNavTraversal`.
   - *Trigger:* the first content that binds a kind without module code, likely
     the roadmap's data-authored enemy.
-- **`navigation.arrived` / `navigation.failed` authored events.**
-  - *What:* push delivery of an order's end; the queries answer it by polling.
-  - *Trigger:* the first push consumer. Logic graphs are it: `docs/plans/kairo.md`, ticket 7.
 - **Facing the direction of travel.**
   - *What:* the follower writes no facing; `LookOrientation` with `AimFacing`
     owns rotation.
@@ -858,7 +832,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   and an entity named by identity; both run and are tested. The inspector
   offers constants, ports, results and an entity picked by name from every
   loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view.
+  entity cannot be picked by clicking it in a view. A command that is an `if`, a
+  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
+  not show; choosing a verb for such a row spoils it, and one with `on_refused`
+  keeps the reasons of the verb it had.
 - **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
   sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
   for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
@@ -904,18 +881,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the owner's walkthrough of trigger authoring, or a designer
   asking to aim a bumper in the view.
 
-## Skipping the encode of an unheard publish, and source-indexed subscribers
-
-- **What:** `AuthoredEventDispatcher::Publish` encodes, validates and queues
-  every occurrence whether or not anything subscribes, and delivery scans every
-  subscriber of the event to filter by source (`MatchingSubscribers`). Targeted
-  responses never go through it, so no frequent producer publishes today.
-- **Where:** `engine/src/authored/AuthoredEventDispatcher.cpp`, `Enqueue` and
-  `MatchingSubscribers`; `test/runtime/ResponsesDeliveryBench.cpp` measures
-  publish and drain beside delivery.
-- **Trigger:** logic graphs (`docs/plans/kairo.md`, ticket 3), the first consumer with many source-filtered
-  subscriptions, or a producer that publishes a per-contact event globally.
-
 ## Verbs a mod's content may not run
 
 - **What:** any response, and later any logic graph, may name any verb, `save.delete` and
@@ -941,13 +906,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Captured payload size
 
-- **What:** an admitted response captures its ports as `AuthoredValue`s, which
-  carry a string and a vector beside the scalar, so a three-value payload and
-  its entry measure 344 bytes (`ResponsesDeliveryBench`: 10,000 waiting
-  responses, 3,440,000 bytes). Warmed, nothing allocates.
-- **Where:** `ResponsesSystem::Activation` and `ResponsesSystem::Values`
-  (`engine/include/logic/ResponsesSystem.h`).
-- **Trigger:** a producer admitting thousands of responses a tick, or a memory
+- **What:** a kept event holds its payload as `AuthoredValue`s, which carry a
+  string and a vector beside the scalar and so take 88 bytes each. An event is
+  held once however many wait on it, and warmed, nothing allocates.
+- **Where:** `AuthoredOccurrence::Payload`
+  (`engine/include/authored/AuthoredOccurrence.h`).
+- **Trigger:** a producer whose events wait in their thousands, or a memory
   budget pass over the simulation.
 
 ## Predicting a firer's own projectile
@@ -963,17 +927,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   prefab flown on the command timeline; match it to the authority's projectile
   by instigator and launch tick when that arrives, and retire the guess. The
   guess strikes nothing.
-
-## Hit regions that follow animation
-
-- **What:** a `HitRegion` sits where its entity stands, so a character's parts
-  follow its capsule and turn but not its pose. An authority without a window
-  poses a character that carries `AnimSimulatedPoseConsumer`; nothing brings it yet.
-- **Where:** `physics/components/HitRegion.h`, `HitRegionResolver`; poses in
-  `anim/AnimPosePool.h`.
-- **Trigger:** the first animated character whose parts must move with its
-  pose, such as a crouch or a reaching arm a shot should miss. That consumer
-  derives `AnimSimulatedPoseConsumer` and reads the slot's `Simulated` pose.
 
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
@@ -1050,19 +1003,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with many dormant zones whose attachments show in a
   frame profile, or a measured placement pass over the 0.25 ms budget.
 
-## One holder-death rule for lease providers
-
-- **What:** each lease provider ends what a dead holder held its own way:
-  `AudioOperations::Sweep`, the movement and effect holds, and attachments
-  through `PlaceAttachments`. A shared holds table could own that rule once.
-- **Where:** `engine/src/audio/AudioVerbs.cpp`, `engine/src/movement/MovementVerbs.cpp`,
-  `engine/src/effects/`, `engine/src/attach/`.
-- **Trigger:** a fourth lease provider that needs to end holds when its holder
-  dies. Presentation contributions (mesh overrides, outlines, post effects) end
-  theirs through one rule, `PresentationContributions::SweepDeadHolders`, run by
-  `PresentationLifetimeSystem`; they are cosmetic and local, so they do not count
-  toward this trigger for the simulation's leases.
-
 ## A surface that shows its fluid's flow
 
 - **What:** a volume's `flow` carries what is in it, and nothing on its surface shows which way.
@@ -1074,9 +1014,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Waves that meet what stands in a fluid
 
-- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **What:** the waves on a fluid turn back at the edge of its surface and at a solid patch on it, and run through a post,
+  a crate or a swimmer.
 - **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
-  mesh covers.
+  mesh covers, but for the meshes `FluidRippleExtraction` lists as solid.
 - **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
   be cut out of its surface at the cook; what moves has to be drawn each time it does.
 - **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
@@ -1346,26 +1287,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** Kyusu authoring for prefab extends: the first designer who
   builds a prefab chain in Kyusu rather than by hand.
 
-## A response binding naming another member of its prefab
-
-- **What:** a response binding's `entity` argument names an entity by persistent
-  id and resolves through `PersistentEntityIndex` when it runs. It does not
-  follow a copy:
-  - A spawn strips authored identity (`SmapPackageOptions::StripAuthoredIdentity`),
-    so a spawned member carries no id and a binding naming it finds nothing.
-    `PersistableRef` fields resolve between a spawn's members at import
-    (`SceneSerializationContext::PackageMembers`); a binding's argument does
-    not, because `ResponsesSerializer` keeps it as authored text.
-  - A placement renames the `DataFieldKind::Entity` fields a component's
-    `CompositionSchema` declares. A binding's argument is not one: bindings are
-    keyed by authored keys, which a record schema cannot describe, so a placed
-    prefab's binding still names the source's id.
-- **Where:** `engine/src/logic/ResponsesSerializer.cpp`,
-  `RenameMemberReferences` in
-  `editor/common/src/scene_source/SceneComposition.cpp`.
-- **Trigger:** the first prefab whose response binding names another of its
-  own members.
-
 ## Prefab harvest pins
 
 - **What:** Kyusu rebuilds a derived prefab's patches from a diff of live state
@@ -1418,19 +1339,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a quest that resets its own state, a new-game-plus, or a run
   that starts over. Then add `counter.clear {name, holder?}`, publishing
   `counter.changed` for each counter it unsets.
-
-## An entity reacting to a counter changing elsewhere
-
-- **What:** `counter.changed` reaches native subscribers of the World's event
-  dispatcher. A response answers occurrences delivered at its own entity, so
-  level data cannot open a gate the moment the last switch's counter is set;
-  it can only test the counter when something is delivered to the gate.
-- **Where:** `logic/CounterVocabulary.cpp` (the publish),
-  `logic/ResponsesSystem.h` (delivery at an entity).
-- **Trigger:** content that must react to progress made somewhere else without
-  being touched, such as a gate opening once every switch in a room is thrown.
-  Then let an entity subscribe its responses to a global event, filtered by a
-  condition, through one mechanism rather than one per event.
 
 ## Journals and objectives
 
@@ -1859,23 +1767,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## System memory with no saved form
 
 - **What:** what a system keeps in memory rather than on an entity has no
-  saved form unless it registers a section. The responses system's rate limits
-  (`ResponsesSystem::Cooldowns`, an absolute tick per entity) last within one
-  run, since the process tick is monotonic, and are gone after quitting, so a
-  rate-limited trigger can be fired again by quitting and loading. A game
-  system's own memory is the same.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`; `SavedGames::RegisterSection`.
-- **Trigger:** the first rate-limited trigger a player can farm by quitting and
-  reloading. Then give that memory a section of its own, writing time left
-  rather than an absolute tick (`docs/gameplay/saves.md`, "Ticks").
+  saved form unless it registers a section, so it is gone after quitting. The
+  engine's own that a player could notice are saved with the entities they are
+  about (cooldowns, waiting responses, running graphs); a game system's is up to it.
+- **Where:** `SavedGames::RegisterSection`.
+- **Trigger:** a game system whose memory a player can reset by quitting and
+  reloading. Then give it a section, writing time left rather than an absolute tick
+  (`docs/gameplay/saves.md`, "Ticks").
 
 ## The frames before a restored body lands
 
 - **What:** a restored level's actors act from the frame their zone is
   published, and the body and source-spawned members land a few frames later.
   An order or a sensor naming the body waits for it (`PendingReferences`,
-  "occupied" seeds), but an NPC can take a step or a decision in the gap. A
-  game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
+  "occupied" seeds), but an NPC can take a step or a decision in the gap, and a
+  response or a graph that was saved with the body as its instigator can run and
+  find nobody. A game holds its cover until `RestoreStatus()` reports `BodiesRestored`.
 - **Where:** `engine/src/participant_spawn/ParticipantBodySpawns.cpp`, the zone
   import in `engine/src/zone/ZonePackageImporter.cpp`.
 - **Trigger:** a game that cannot cover the gap. Then hold a restored level's
@@ -1955,19 +1862,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   one not yet visited.
 - **Where:** `engine/src/zone/ZoneStateStore.cpp`, `engine/src/save/SavedGame.cpp`.
 - **Trigger:** a shipped game that renames levels between releases.
-
-## A sequence branching on a command's refusal reason
-
-- **What:** a sequence command's `on_failure` distinguishes only accepted from
-  not accepted. The grammar kept for it is `"on_refused": { "container_full":
-  [commands], "*": [commands] }` beside `on_failure`, compiled to reason codes
-  against the verb's declared `Refusals`.
-- **Where:** `engine/src/logic/VerbSequence.cpp` (`ReadCommand`),
-  `VerbSequenceCompiler.cpp` and `VerbSequenceRunner.cpp`, which already carries
-  the failed command's detail in `SequenceOutcome`.
-- **Trigger:** the first authored response that must react differently to two
-  reasons, such as a pickup that posts "inventory full" from authored data, or
-  the first HUD message that would otherwise need a C++ special case.
 
 ## A verb op's result kept in an ability local
 
@@ -2437,21 +2331,34 @@ described in `docs/navigation/runtime.md`, "Agents".
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
 
-## Particle quads locked to an axis other than world up
+## Particle quads drawn along the surface struck
 
-- **What:** `upright` and `flat` facing lock to world up, so a splash ring cannot
-  lie on a wall or a ceiling, and a contact effect played facing a surface's
-  normal still lies flat on the ground.
-- **Where:** `QuadOf` in `engine/src/render/extract/ParticleExtraction.cpp`.
+- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
+  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
+  or a slope.
+- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
   The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only the choice of axis is
-  missing.
+  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
+  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
 - **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
   facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (world
-  up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
-  particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
-  turn in the high half of `EmissiveShape`, so the record does not grow.
+- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
+  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
+  its turn in the high half of `EmissiveShape`, so the record does not grow.
+
+## Which way an effect falls on another machine
+
+- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
+  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
+  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
+  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
+  so is every machine for a held or placed effect, a shot's trail among them.
+- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
+  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
+- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
+  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
+- **Trigger:** the first game with players on several machines and a link that carries gravity.
+- **Consumer:** that game.
 
 ## The aperture test for emitters far from every link
 
@@ -2715,6 +2622,23 @@ described in `docs/navigation/runtime.md`, "Agents".
   wrapper (a format decision) or such entities are written `moved` without an
   origin, as kept children already are.
 
+## A spawned scene with several entities at its top
+
+- **What:** `scene.spawn_hold` accepts a scene with several entities at its
+  top, but only the authority sees it. A replicated entity names the scene it is
+  the single root of, and a client builds the whole scene for each one named, so
+  naming the scene on every root would build it once per root.
+- **Where:** `HeldSceneSpawns::FixedLogic`
+  (`engine/src/runtime/spawn/HeldSceneSpawns.cpp`), `NetSpawnPrefab`
+  (`engine/include/net/NetSpawnPrefab.h`), `NetPrefabSpawner`.
+- **Blocked by:** the replicated form. `NetSpawnPrefab` would have to say which
+  of the scene's entities this is and which spawn it belongs to, and a client
+  would have to join the roots of one spawn, which changes the wire format.
+- **Consumer:** Kairo graphs that hold a wave as one scene
+  (`docs/plans/kairo.md`, section 9).
+- **Trigger:** a networked level that holds such a scene, or the next change to
+  the replicated form of a spawn.
+
 ## Linked views in Kyusu viewports
 
 - **What:** a Kyusu viewport draws an aperture as its outline and an arrow, not
@@ -2753,7 +2677,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   fade out an image whose contribution at the view is weak, and drop it before it takes
   a slot.
 - **Where:** `LightImageSelection::Select` (`render/LightImageSelection.h`) and the
-  image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
+  image loop in `engine/shaders/standard_lighting.glsli`;
   costs in `docs/renderer/linked-lights.md`, "Cost".
 - **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
   When every link carried it, play in a Debug build lost frame time enough that it became
@@ -3204,13 +3128,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** the loose objects a character on a wall drops, throws or carries, and the particles it gives off, fall to
-  the World's floor, and a seat it leaves puts it out upright. Its shots fall its own way. What it carries is held
+- **What:** the loose objects a character on a wall drops, throws or carries fall to
+  the World's floor, and a seat it leaves puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
   upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
-  `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
+- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
   floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
@@ -3232,8 +3155,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** an agent whose up is not the World's is refused every order (`NavAgentFailure::NotAlongWorldUp`), since
   a route lies on the World's floors.
-- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`,
-  `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
+- **Where:** `WhyItMayNotWalk` in `NavAgentSystem.cpp`; what assumes world up behind it is `NavTraversal.cpp`
+  and `EngineZoneRules.cpp`'s landing, which stands a hunter along world up.
 - **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity.
   A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.

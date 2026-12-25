@@ -2,12 +2,14 @@
 
 #include <authored/AuthoredEvaluator.h>
 #include <authored/VerbDispatcher.h>
+#include <logic/EntitySlots.h>
 #include <logic/VerbSequence.h>
+#include <logic/steps/LogicStepRun.h>
 
-#include <cstdint>
 #include <span>
 #include <vector>
 
+class AuthoredEventDispatcher;
 class AuthoredQueryDispatcher;
 class GameplayTagRegistry;
 class World;
@@ -18,25 +20,19 @@ struct SequenceRun
 {
     const World& Entities;
     VerbDispatcher& Verbs;
+    AuthoredEventDispatcher* Events = nullptr;
     const AuthoredQueryDispatcher* Queries = nullptr;
     const GameplayTagRegistry* Tags = nullptr;
-    std::span<const AuthoredValue> Ports;
-    VerbInvocationSource Source;
+    std::span<const AuthoredValue> Ports{};
+    std::span<const EntitySlot> Slots{};
+    VerbInvocationSource Source{};
 };
 
 struct SequenceOutcome
 {
     // Every condition held, so the commands ran.
     bool Held = false;
-    std::uint32_t Invoked = 0;
-    std::uint32_t Failed = 0;
-    // A failed command whose policy is Stop ended the run.
-    bool Stopped = false;
-    // The first failed command's answer, Accepted when none failed.
-    VerbAdmission FirstFailure = VerbAdmission::Accepted;
-    std::uint16_t FirstFailureDetail = 0;
-    // Its index among the sequence's commands.
-    std::uint32_t FirstFailedCommand = 0;
+    LogicFlowOutcome Commands;
 };
 
 // Owner-thread. Holds scratch so a warmed run allocates nothing for its inputs.
@@ -45,16 +41,11 @@ class VerbSequenceRunner
 public:
     [[nodiscard]] bool Holds(const CompiledVerbSequence& sequence, const SequenceRun& run);
 
-    // Conditions, then every command in authored order. A failed command is one
-    // the dispatcher did not accept, one whose value could not be read, or one
-    // that never compiled; its policy decides whether the rest still run.
+    // Conditions, then its commands from the first.
     SequenceOutcome Run(const CompiledVerbSequence& sequence, const SequenceRun& run);
 
 private:
-    [[nodiscard]] VerbAnswer Invoke(const CompiledSequenceCommand& command, const AuthoredReadContext& context,
-                                    const SequenceRun& run);
-
     AuthoredEvaluator Evaluator;
-    // What the commands named, for the run under way: absent until a command answers.
+    // What the commands answered, for the run under way: absent until a command answers.
     std::vector<AuthoredValue> Results;
 };

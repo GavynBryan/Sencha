@@ -93,8 +93,7 @@ const NavTraversalExecutor* NavTraversalExecutors::Resolve(const GameplayTagRegi
 
 bool RegisterNavTraversal(World& world, GameplayTagId kind, NavTraversalExecutor executor)
 {
-    if (!world.HasResource<NavTraversalExecutors>())
-        world.AddResource<NavTraversalExecutors>();
+    world.EnsureResource<NavTraversalExecutors>();
     return world.GetResource<NavTraversalExecutors>().Register(kind, executor);
 }
 
@@ -187,8 +186,7 @@ NavTraversalResult NavTraverseByAbility(NavTraversalFrame& frame)
         }
         queue->Push({ .Kind = AbilityRequestKind::Activate, .Actor = frame.Agent, .Ability = ability,
                       .Instigator = frame.Agent });
-        if (!world.HasResource<NavAbilityCrossings>())
-            world.AddResource<NavAbilityCrossings>();
+        world.EnsureResource<NavAbilityCrossings>();
         ForgetCrossing(world, frame.Agent);
         world.GetResource<NavAbilityCrossings>().Active.push_back(crossing);
         frame.Memory = ability.Value + 1;
@@ -260,4 +258,13 @@ std::optional<Vec3d> NavAnchoredRelease(const Vec3d& entry, const Vec3d& exit, c
     if (std::sqrt(off.X * off.X + off.Z * off.Z) > kReleaseReach || release.Y < exit.Y + centre.Y)
         return std::nullopt;
     return release;
+}
+
+const NavAbilityCrossing* NavAbilityCrossingOf(const World& world, EntityId agent)
+{
+    const NavAbilityCrossings* crossings = world.TryGetResource<NavAbilityCrossings>();
+    if (crossings == nullptr)
+        return nullptr;
+    const auto found = std::ranges::find(crossings->Active, agent, &NavAbilityCrossing::Agent);
+    return found != crossings->Active.end() ? &*found : nullptr;
 }

@@ -360,6 +360,7 @@ protected:
         }
         for (std::size_t a = 0; a < values.size(); ++a)
             values[a].Flags = HeldActions[a] ? InputActionFlags::Held : InputActionFlags::None;
+        Verbs->ReleaseAbandoned(Entities, Now);
         AdvanceActorTime(Entities, Now);
         RunAbilityPass(Entities, Host, FixedSimTime{ .DeltaSeconds = kTickSeconds, .TickIndex = Now }, nullptr, Settings);
         ResolveAttributesWithEffects(Entities);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "SkeletonJointNames.h"
+#include <anim/SkeletonJointNames.h>
 
 #include <anim/AnimRigBinding.h>
 
@@ -74,6 +74,7 @@ struct AnimRigBinder
     // The skeleton masks and sockets name joints of; null when the rig names none
     // or it is not loaded.
     [[nodiscard]] const SkeletonData* BindSkeleton(const AnimRigData& rig);
+    void BindAnatomy(const AnimRigData& rig);
     // After layers: each layer's bone mask over the skeleton.
     void BindMasks(const AnimRigData& rig, const SkeletonData* skeleton, const SkeletonJointNames& jointNames);
     void BindSockets(const AnimRigData& rig, const SkeletonData* skeleton, const SkeletonJointNames& jointNames);

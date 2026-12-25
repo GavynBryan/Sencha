@@ -19,6 +19,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityLocals.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityPresentationState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/ActiveAbilities.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/anatomy/PosedHitBody.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimContentState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimDecisionLog.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimEventCursor.h"
@@ -54,7 +55,10 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/inventory/InventoryComponents.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/Counter.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/EffectReactions.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/EntitySlots.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/graph/LogicGraph.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAgent.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/TargetAim.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/Responses.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/JumpState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementIntent.h"
@@ -86,6 +90,8 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/CharacterMoverLink.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/CharacterMoverSuspended.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/Collider.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidSolid.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidSolidTile.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidVolume.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/HitRegion.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/PhysicsBodyLink.h"
@@ -516,6 +522,16 @@ sencha_embed_spirv(
     VAR_NAME kSkinPoseCompSpv
     OUT_HEADER _skin_pose_comp_header
 )
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_blur.comp.glsl"
+    STAGE comp
+    OUTPUT_SPV _reflection_blur_comp_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_reflection_blur_comp_spv}"
+    VAR_NAME kReflectionBlurCompSpv
+    OUT_HEADER _reflection_blur_comp_header
+)
 # Authored UI. Compiled with the rest because the rendering half only exists
 # when Vulkan does, and this whole block is already inside that condition.
 if(SENCHA_ENABLE_UI)
@@ -662,6 +678,7 @@ list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
     "${_linked_view_surface_vert_header}"
     "${_linked_view_surface_frag_header}"
     "${_skin_pose_comp_header}"
+    "${_reflection_blur_comp_header}"
     "${_fullscreen_vert_header}"
     "${_output_present_frag_header}"
     "${_sencha_fade_frag_header}"
@@ -773,6 +790,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/carry/CarryEndedEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/carry/CarryVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/seat/SeatVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/fluid/FluidSolidSystem.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/line/ContactLineSystem.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/AttributeCrossed.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ClaimVocabulary.h"
@@ -782,12 +800,15 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionTactic.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionVocabulary.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/graph/LogicGraphDesc.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/InteractUse.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ResponseVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/SensorEvents.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/steps/LogicSignal.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/math/DistanceFalloff.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/LinkCrossedEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationEvents.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/pawn/PawnSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/pawn/PawnVerbs.h"
@@ -796,12 +817,15 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointBrokenEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/PhysicsAuthoredQueries.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/SensorQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/VehicleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileHit.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/PresentationSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkDefinition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/runtime/spawn/SceneSpawnEvents.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/runtime/spawn/SceneSpawnVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/save/SavedGameVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/candidates/CandidatePoint.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
@@ -1221,6 +1245,12 @@ endif()
 # The shader includes a module compiles into its own SPIR-V.
 set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_sampling.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/probe_sampling.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/lighting.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/light_reach.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/specular_lobe.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/standard_lighting.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material_values.glsli"

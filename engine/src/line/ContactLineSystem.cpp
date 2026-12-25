@@ -4,6 +4,7 @@
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredNameResolver.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredSchema.h>
@@ -13,7 +14,6 @@
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <math/geometry/3d/ShortestTurnFromUp.h>
@@ -53,10 +53,15 @@ constexpr std::uint8_t kBlockedTicksToCut = 2;
 constexpr float kShortestLine = 0.05f;
 constexpr float kMostRetractSeconds = 3.0f;
 
-// Left where it landed, with nothing holding it.
+// Meant to stay where it lands, with nothing holding it.
+bool IsLeftOut(const ContactLineState& state)
+{
+    return state.Kept && !state.Owner.IsSet() && state.Stage != ContactLineStage::Retracting;
+}
+
 bool IsStuck(const ContactLineState& state)
 {
-    return state.Kept && !state.Owner.IsSet() && state.Stage == ContactLineStage::Anchored;
+    return IsLeftOut(state) && state.Stage == ContactLineStage::Anchored;
 }
 
 void BeginRetract(ContactLineState& state)
@@ -113,7 +118,7 @@ VerbAdmission ContactLineSystem::EndExtend(const VerbInvocation& invocation)
     return VerbAdmission::Accepted;
 }
 
-bool ContactLineSystem::ExtendHolds(const LeaseOwner& owner) const
+LeaseStanding ContactLineSystem::ExtendStanding(const LeaseOwner& owner) const
 {
     const World& world = *Entities;
     bool out = false;
@@ -121,7 +126,7 @@ bool ContactLineSystem::ExtendHolds(const LeaseOwner& owner) const
         world.ForEachComponent<ContactLineState>([&](EntityId, const ContactLineState& state) {
             out = out || (state.Owner == owner && state.Stage != ContactLineStage::Retracting);
         });
-    return out;
+    return out ? LeaseStanding::Held : LeaseStanding::Completed;
 }
 
 void ContactLineSystem::LetGo(const LeaseOwner& owner, std::uint64_t tick)
@@ -488,12 +493,12 @@ void ContactLineSystem::Strike(EntityId line, const ContactLineState& state, Gam
                                .HasPoint = true, .HasDirection = true };
     if (state.Effect.IsValid() && world.HasComponent<AttributeSet>(target))
         (void)ApplyEffect(world, target, state.Effect, now, LeaseOwner{}, 1.0f, source);
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = state.Instigator,
-                                                             .Projectile = line,
-                                                             .Kind = kind,
-                                                             .Point = point,
-                                                             .Normal = away });
+    if (Host.Events != nullptr)
+        (void)Host.Events->Announce(target, ProjectileHit{ .Instigator = state.Instigator,
+                                                           .Projectile = line,
+                                                           .Kind = kind,
+                                                           .Point = point,
+                                                           .Normal = away });
 }
 
 void ContactLineSystem::CueAt(const ContactLineState& state, EntityId line, GameplayTagId cue, const Vec3d& point,
@@ -562,7 +567,7 @@ void RetractKeptContactLines(World& world, EntityId instigator)
     if (!world.IsRegistered<ContactLineState>())
         return;
     world.ForEachComponent<ContactLineState>([&](EntityId, ContactLineState& state) {
-        if (state.Instigator == instigator && IsStuck(state))
+        if (state.Instigator == instigator && IsLeftOut(state))
             BeginRetract(state);
     });
 }

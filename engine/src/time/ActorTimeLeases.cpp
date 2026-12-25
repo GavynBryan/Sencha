@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 
 bool AcquireActorTimeLease(ActorTimeLeases& leases, const LeaseOwner& owner, std::int64_t scaleQ16,
                            std::uint64_t tick)
@@ -36,6 +37,13 @@ void ReleaseActorTimeLeases(ActorTimeLeases& leases, const LeaseOwner& owner, st
         }
         leases.History[leases.HistoryCount++] = ended;
     }
+}
+
+void DisownActorTimeLeases(ActorTimeLeases& leases, const LeaseOwner& owner)
+{
+    for (ActorTimeLease& lease : std::span(leases.Active, leases.ActiveCount))
+        if (lease.Owner == owner)
+            lease.Owner = {};
 }
 
 void PruneActorTimeHistory(ActorTimeLeases& leases, std::uint64_t tick)

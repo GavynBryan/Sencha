@@ -10,8 +10,10 @@
 #include "document/EditorDocument.h"
 
 #include <core/json/JsonStringify.h>
+#include <logic/EntitySlots.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
+#include <world/identity/PersistentIdComponent.h>
 
 #include <array>
 #include <memory>
@@ -249,4 +251,58 @@ TEST_F(ResponsesAuthoringTest, ATakeNamesItsEntryAndAnEquipReadsItInUndoableStep
     Workspace.Commands.Redo();
     Workspace.Commands.Redo();
     EXPECT_EQ(Sequence(brush), configured);
+}
+
+TEST_F(ResponsesAuthoringTest, ABehaviorIsSetToListenToAnotherEntityOrToAnyInUndoableSteps)
+{
+    const EntityId lever = AddBrush({ 4, 0.5, 0 }, { 0.2f, 0.5, 0.2f });
+    const EntityId door = AddBrush({ 0, 0.5, 0 }, { 1, 0.5, 1 });
+    SelectEntity(door);
+    static constexpr std::array<std::string_view, 1> kBehaviors = { "responses" };
+    Workspace.Actions.AddComponentsToBrushes(kBehaviors);
+    ASSERT_EQ(Inspector->Act("responses:bindings", "add", "interact.use"), PropertyEditResult::Applied);
+    const auto listens = [&] {
+        return ResponseDefinitionsOf(Entities()).Sets.Bindings(Entities().TryGet<Responses>(door)->Set).front();
+    };
+
+    EXPECT_EQ(Find(Inspector->Nodes(), "responses:b.use.from")->Value, "This entity");
+    EXPECT_EQ(Find(Inspector->Nodes(), "responses:b.use.from_entity"), nullptr);
+    EXPECT_EQ(Set("responses:b.use.on", "sensor.enter"), PropertyEditResult::Refused) << "the door senses nothing";
+
+    ASSERT_EQ(Set("responses:b.use.from", "Another entity"), PropertyEditResult::Applied);
+    ASSERT_NE(Find(Inspector->Nodes(), "responses:b.use.from_entity"), nullptr);
+    EXPECT_NE(Find(Inspector->Nodes(), "responses:problems"), nullptr) << "it names no entity yet";
+    const PersistentEntityId identity = Entities().TryGet<PersistentIdComponent>(lever)->Id;
+    ASSERT_EQ(Set("responses:b.use.from_entity", PersistentEntityIdToString(identity)), PropertyEditResult::Applied);
+    EXPECT_EQ(Set("responses:b.use.from_entity", "the lever"), PropertyEditResult::Refused);
+    EXPECT_EQ(listens().From, ResponseHearing::Entity);
+    EXPECT_EQ(listens().FromEntity, identity);
+    EXPECT_EQ(Find(Inspector->Nodes(), "responses:problems"), nullptr);
+    EXPECT_EQ(Set("responses:b.use.on", "sensor.enter"), PropertyEditResult::Applied) << "what it names may sense";
+
+    ASSERT_EQ(Set("responses:b.use.from", "An entity in a slot"), PropertyEditResult::Applied);
+    EXPECT_EQ(Set("responses:b.use.from_entity", PersistentEntityIdToString(identity)), PropertyEditResult::Refused);
+    EXPECT_EQ(Set("responses:b.use.from_slot", "two words"), PropertyEditResult::Refused);
+    ASSERT_EQ(Set("responses:b.use.from_slot", "lever"), PropertyEditResult::Applied);
+    EXPECT_EQ(listens().From, ResponseHearing::Slot);
+    EXPECT_EQ(listens().FromSlot, "lever");
+    const auto problems = [&] {
+        const std::vector<PropertyNode> nodes = Inspector->Nodes();
+        const PropertyNode* listed = Find(nodes, "responses:problems");
+        return listed != nullptr ? listed->Children.front().Value : std::string{};
+    };
+    EXPECT_EQ(problems(), "binding 'use': this entity has no slot named 'lever'");
+    SetEntitySlots(Entities(), door, std::array{ EntitySlot{ .Key = "lever", .Entities = {} } });
+    EXPECT_EQ(problems(), "") << "a slot that is empty for now may be filled later";
+    Entities().RemoveComponent<EntitySlots>(door);
+    Workspace.Commands.Undo();
+    Workspace.Commands.Undo();
+
+    ASSERT_EQ(Set("responses:b.use.from", "Any entity"), PropertyEditResult::Applied);
+    EXPECT_EQ(listens().From, ResponseHearing::Anywhere);
+    Workspace.Commands.Undo();
+    EXPECT_EQ(listens().FromEntity, identity);
+    ASSERT_EQ(Set("responses:b.use.from", "This entity"), PropertyEditResult::Applied);
+    EXPECT_EQ(ResponseBindingsSource(Entities(), door)->Find("use")->Find("from"), nullptr)
+        << "the default was written down";
 }

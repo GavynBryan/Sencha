@@ -93,7 +93,8 @@ Two tags say why an entity's pose is wanted, and each is brought, through
 
 So a skinned mesh beside a rig is posed where there is a window, a rig nobody
 reads is not posed at all, and simulation that needs a pose gets one with a
-window and without. Nothing in the engine brings the second tag yet.
+window and without. The parts that shots strike bring the second tag, for a rig that
+names an `anatomy` (`docs/gameplay/anatomy.md`).
 
 What brings `AnimSimulatedPoseConsumer` belongs on the entity from its spawn. A
 rig that drives no gameplay starts playing when something first wants its pose, so
@@ -314,7 +315,7 @@ which becomes the parent of every event the request plays.
 
 A Held request is its producer's to end. Animation never ends one for it: a held
 request still held a pass after its source or owner ended -- the producer's pass
-to let go -- is reported once as orphaned (the decision log's `RequestOrphaned`,
+to let go; one held through `anim.hold` is let go for it -- is reported once as orphaned (the decision log's `RequestOrphaned`,
 `AnimRequestReport::Orphaned`, `anim.risk`, and a warning) and stays
 held.
 

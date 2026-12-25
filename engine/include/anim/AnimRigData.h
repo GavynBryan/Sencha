@@ -10,6 +10,8 @@
 #include <vector>
 
 inline constexpr std::string_view kAnimRigType = "animation.rig";
+// The type of what AnatomyPath names. What it holds is read above anim/, which knows no physics.
+inline constexpr std::string_view kAnimRigAnatomyType = "anatomy";
 
 enum class AnimLayerMode : std::uint8_t
 {
@@ -76,6 +78,7 @@ struct AnimRigSocket
 struct AnimRigData
 {
     std::string SkeletonPath;
+    std::string AnatomyPath;
     std::string FactSchemaPath;
     std::string RequestSchemaPath;
     AnimFactCapacity FactCapacity = AnimFactCapacity::Small;

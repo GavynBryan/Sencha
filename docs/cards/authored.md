@@ -22,17 +22,18 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 
 ## 4. Central decisions
 
-- `VerbDispatcher::Dispatch` (`engine/src/authored/VerbDispatcher.cpp:207`): runs a bound operation or returns the reason it refused.
+- `VerbDispatcher::Dispatch` (`engine/src/authored/VerbDispatcher.cpp:300`): runs a bound operation or returns the reason it refused.
 - `Drain` (`engine/include/authored/AuthoredEventDispatcher.h:128`): delivers occurrences FIFO until the queue empties or the budget is spent.
-- `AuthoredValueSatisfiesField` (`engine/src/authored/AuthoredValue.cpp:221`): decides whether a value fits a declared field.
+- `AuthoredValueSatisfiesField` (`engine/src/authored/AuthoredValue.cpp:240`): decides whether a value fits a declared field.
 - `ValidateAuthoredField` (`engine/src/authored/AuthoredSchema.cpp:90`): accepts or refuses a field declaration.
+- `AuthoredValueCompiler::Value` (`engine/src/authored/AuthoredValueCompiler.cpp:179`): resolves one authored value against the names, queries and constants it may read, and refuses the wrong kind.
 
 ## 5. Invariants
 
-- Publishing only queues: `AuthoredEventDispatchTest.PublishingOnlyQueues` (`test/core/AuthoredEventDispatchTests.cpp`).
+- A subscriber never runs inside an announcement: `AuthoredEventDispatchTest.AnnouncingOnlyQueuesForSubscribers` (`test/core/AuthoredEventDispatchTests.cpp`).
 - A chain of reactions completes in one drain without nesting: `AuthoredEventDispatchTest.AChainOfReactionsCompletesInOneDrainWithoutNesting` (`test/core/AuthoredEventDispatchTests.cpp`).
 - A full queue refuses rather than drops: `AuthoredEventDispatchTest.AFullQueueRefusesRatherThanDropping` (`test/core/AuthoredEventDispatchTests.cpp`).
-- A warmed publish and drain allocate nothing: `AuthoredEventDispatchTest.AWarmedPublishAndDrainAllocateNothing` (`test/core/AuthoredEventDispatchTests.cpp`).
+- A warmed announcement and drain allocate nothing: `AuthoredEventDispatchTest.AWarmedAnnounceAndDrainAllocateNothing` (`test/core/AuthoredEventDispatchTests.cpp`).
 - Dispatch refuses to re-enter itself: `VerbDispatchTest.DispatchRefusesToReenterItself` (`test/core/VerbDispatchTests.cpp`).
 - A conflict in one catalog publishes nothing in any: `VocabularyScopeTest.AConflictInOneCatalogPublishesNothingInAny` (`test/core/AuthoredCatalogTests.cpp`).
 - Narrowing is refused, not wrapped: `AuthoredValueTraits.NarrowingIsRefusedNotWrapped` (`test/core/AuthoredValueTraitsTests.cpp`).
@@ -44,8 +45,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 
 ## 6. Size
 
-- 5,997 lines in 49 files.
-- CCN 39 `AuthoredValueSatisfiesField` (`engine/src/authored/AuthoredValue.cpp:221`); CCN 31 `ValidateAuthoredField` (`engine/src/authored/AuthoredSchema.cpp:90`); CCN 31 `VerbDispatcher::Dispatch` (`engine/src/authored/VerbDispatcher.cpp:207`).
+- 10,352 lines in 87 files.
+- CCN 36 `AuthoredValueSatisfiesField` (`engine/src/authored/AuthoredValue.cpp:240`); CCN 31 `ValidateAuthoredField` (`engine/src/authored/AuthoredSchema.cpp:90`); CCN 31 `VerbDispatcher::Dispatch` (`engine/src/authored/VerbDispatcher.cpp:300`).
 
 ## 7. Docs that contradict the code
 

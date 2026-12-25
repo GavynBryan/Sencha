@@ -6,19 +6,17 @@
 #include <app/GameContexts.h>
 #include <assets/runtime/AssetSystem.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredNameResolver.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/serialization/JsonArchive.h>
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
 #include <math/geometry/3d/FacingRotation.h>
-#include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/NetTickEstimator.h>
 #include <net/ReplicationInterpolation.h>
@@ -31,6 +29,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <runtime/spawn/PrefabRootComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <world/GravityFrame.h>
@@ -39,7 +38,6 @@
 #include <world/relocation/Relocation.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
-#include <world/serialization/ComponentSerializer.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/CrossingAdmission.h>
@@ -147,12 +145,9 @@ ProjectileSystem::ProjectileSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
 {
-    if (world.TryGetResource<ProjectileCount>() == nullptr)
-        world.AddResource<ProjectileCount>();
-    if (world.TryGetResource<ProjectileDefinitions>() == nullptr)
-        world.AddResource<ProjectileDefinitions>();
-    if (world.TryGetResource<ProjectileStops>() == nullptr)
-        world.AddResource<ProjectileStops>();
+    world.EnsureResource<ProjectileCount>();
+    world.EnsureResource<ProjectileDefinitions>();
+    world.EnsureResource<ProjectileStops>();
     Scratch.reserve(256);
     Overlaps.reserve(64);
     if (Host.Console != nullptr)
@@ -169,23 +164,14 @@ AssetId ProjectileSystem::PrefabOf(std::string_view path) const
 
 AssetId ProjectileSystem::PrefabOf(const AssetRef& reference) const
 {
-    return reference.Id.IsValid() ? reference.Id : PrefabOf(reference.Path);
+    return Host.Assets != nullptr ? Host.Assets->IdOf(reference, AssetType::Scene) : reference.Id;
 }
 
 std::optional<Projectile> ProjectileSystem::AuthoredOf(AssetId prefab) const
 {
     if (Host.Prefabs == nullptr || Host.Logging == nullptr)
         return std::nullopt;
-    const std::optional<JsonValue> record =
-        Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<Projectile>());
-    if (!record.has_value())
-        return std::nullopt;
-    SceneSerializationContext context(*Host.Logging);
-    JsonReadArchive archive(*record);
-    Projectile projectile;
-    if (!SceneComponentSerialization::LoadFields(archive, projectile, context, Entities))
-        return std::nullopt;
-    return projectile;
+    return AuthoredPrefabRoot<Projectile>(*Host.Prefabs, prefab, *Entities, *Host.Logging);
 }
 
 std::uint64_t ProjectileSystem::NextSeed(EntityId instigator, std::uint64_t tick)
@@ -318,8 +304,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
-    MarkReplicated(world, root);
-    NameNetSpawnPrefab(world, root, launch.Prefab);
+    ReplicateSpawnedPrefab(world, root, launch.Prefab);
 
     ++LaunchCount;
     outcome = ProjectileLaunchResult::Launched;
@@ -401,8 +386,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
         return false;
     motion->Definition = *index;
     flight->LaunchTick = tick;
-    MarkReplicated(world, projectile);
-    NameNetSpawnPrefab(world, projectile, prefab);
+    ReplicateSpawnedPrefab(world, projectile, prefab);
     return true;
 }
 
@@ -619,6 +603,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                              .Point = hit.Point,
                              .Normal = hit.Normal,
                              .SurfaceKind = hit.SurfaceKind,
+                             .Region = hit.Region,
                              .Level = StruckLevel(*Entities, hit),
                              .From = resumed,
                              .Direction = heading };
@@ -662,11 +647,11 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
     ++StrikeCount;
 
     const EntityId target = contact.Entity;
-    // Past the surface by a body's depth, so a part behind the one struck first is still crossed.
-    constexpr float kRegionDepth = 2.0f;
-    const std::optional<HitRegionHit> region =
-        Regions.Resolve(world, target, contact.From, contact.Direction, contact.Distance + kRegionDepth);
-    const GameplayTagId part = region ? region->Region : GameplayTagId{};
+    const GameplayTagId part = Regions.RegionStruck(world, { .Target = target,
+                                                             .Region = contact.Region,
+                                                             .From = contact.From,
+                                                             .Direction = contact.Direction,
+                                                             .Distance = contact.Distance });
     ApplyEffects(motion.Magnitude, definition, target, EffectId{}, now,
                  EffectSource{ .Instigator = instigator,
                                .Point = contact.Point,
@@ -674,14 +659,14 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
                                .HasPoint = true,
                                .HasDirection = true },
                  HitScale(definition, target, part));
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = instigator,
-                                                            .Projectile = projectile,
-                                                            .Kind = definition.Definition.HitKind,
-                                                            .Point = contact.Point,
-                                                            .Normal = contact.Normal,
-                                                            .Region = part,
-                                                            .SurfaceKind = contact.SurfaceKind });
+    if (Host.Events != nullptr)
+        (void)Host.Events->Announce(target, ProjectileHit{ .Instigator = instigator,
+                                                           .Projectile = projectile,
+                                                           .Kind = definition.Definition.HitKind,
+                                                           .Point = contact.Point,
+                                                           .Normal = contact.Normal,
+                                                           .Region = part,
+                                                           .SurfaceKind = contact.SurfaceKind });
     return true;
 }
 
@@ -765,7 +750,8 @@ void ProjectileSystem::Cue(EntityId instigator, EntityId projectile, GameplayTag
 {
     constexpr std::uint16_t kProjectileCues = 0x5052;
     AppendSourcedCue(*Entities, instigator, kProjectileCues, projectile,
-                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target });
+                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target,
+                                      .GravityFrame = GravityFrameOf(*Entities, projectile) });
 }
 
 void ProjectileSystem::Recall(EntityId projectile, std::uint64_t tick)

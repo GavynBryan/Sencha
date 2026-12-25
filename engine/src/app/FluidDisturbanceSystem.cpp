@@ -10,6 +10,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <render/FluidImpulses.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 
 #include <algorithm>
@@ -160,8 +161,7 @@ void FluidDisturbanceSystem::Disturb(World& world, const MovingThing& moving, st
         const std::optional<FluidSample> fluid = FluidAt(world, PhysicsQueries(*Physics), level, made->Point);
         if (!fluid)
             continue;
-        if (!world.HasResource<FluidImpulses>())
-            world.AddResource<FluidImpulses>();
+        world.EnsureResource<FluidImpulses>();
         world.GetResource<FluidImpulses>().Add({ .Centre = made->Point,
                                                  .Radius = moving.Motion.Radius,
                                                  .Strength = made->Strength,
@@ -179,8 +179,10 @@ void FluidDisturbanceSystem::Splash(const World& world, const MovingThing& movin
     const CuePresentationLibrary* library = world.TryGetResource<CuePresentationLibrary>();
     if (volume == nullptr || library == nullptr)
         return;
+    const GravityFrame worldFrame;
     CuePresenter(world, *library, *Verbs, tick).Once(volume->SplashCue, { .Actor = moving.Entity,
                                                                    .Point = made.Point,
                                                                    .Normal = fluid.Surface.Normal,
-                                                                   .Strength = made.Strength });
+                                                                   .Strength = made.Strength,
+                                                                   .GravityFrame = &worldFrame });
 }

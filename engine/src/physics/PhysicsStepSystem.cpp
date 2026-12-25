@@ -6,7 +6,8 @@
 #include <world/transform/TransformPropagation.h>
 
 PhysicsStepSystem::PhysicsStepSystem()
-    : Bodies(Simulation)
+    : FluidSolids(Shapes)
+    , Bodies(Simulation)
     , Vehicles(Simulation)
     , Joints(Simulation)
     , Buoyancy(Simulation)
@@ -23,11 +24,7 @@ void PhysicsStepSystem::ZoneResidency(ZoneResidencyContext& ctx)
 {
     for (const ZoneResidencyChange& change : ctx.Changes)
     {
-        const bool detaching =
-            change.Kind == ZoneResidencyChangeKind::Detaching;
-        const bool leftPhysics =
-            change.Previous.Physics && !change.Current.Physics;
-        if (!detaching && !leftPhysics)
+        if (!change.LeavesPhysics())
             continue;
 
         // Final visit happens while the partition and its entities are still
@@ -47,6 +44,7 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
                             ctx.Config.Runtime.TransformForceFullPropagation);
     // Before the sync, which makes bodies a level authored asleep: a change wakes only those already here.
     Simulation.SetGravity(WorldGravityOf(ctx.Entities).Acceleration());
+    FluidSolids.Sync(ctx.Entities, ctx.Partitions);
     Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions, dt);
     Vehicles.SyncToPhysics(ctx.Entities, ctx.Partitions);
     Joints.SyncToPhysics(ctx.Entities, ctx.Partitions, Bodies.BodySetVersion());
@@ -67,6 +65,7 @@ void PhysicsStepSystem::SyncBodiesBetweenTicks(World& world)
     const StoragePartitionSet partitions = Bodies.HeldPartitions();
     if (world.IsRegistered<WorldTransform>())
         PropagateTransforms(world, partitions, TransformPropagationDomain::Simulation);
+    FluidSolids.Sync(world, partitions);
     Bodies.SyncBodies(world, partitions);
 }
 

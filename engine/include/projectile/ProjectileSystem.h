@@ -25,6 +25,7 @@
 #include <vector>
 
 class AssetSystem;
+class AuthoredEventDispatcher;
 class AuthoredQueryDispatcher;
 class ConsoleRegistry;
 class INetPrefabSpawner;
@@ -33,7 +34,6 @@ class LoggingProvider;
 class NetTickEstimator;
 class PhysicsWorld;
 class ReplicationInterpolation;
-class ResponsesSystem;
 class World;
 struct FixedLogicContext;
 struct FixedSimTime;
@@ -162,7 +162,7 @@ public:
         // Resolves a prefab named by path. Without it only AssetIds launch.
         AssetSystem* Assets = nullptr;
         // Where strikes are delivered; none in a host without responses.
-        ResponsesSystem* Responses = nullptr;
+        AuthoredEventDispatcher* Events = nullptr;
         // How a client knows which authority tick it is presenting. Absent on a
         // machine that is never a client.
         const NetTickEstimator* Clock = nullptr;
@@ -221,8 +221,9 @@ private:
         Vec3d Point = Vec3d::Zero();
         Vec3d Normal = Vec3d::Zero();
         GameplayTagId SurfaceKind{};
+        GameplayTagId Region{};
         bool Level = false;
-        // The swept path, which hit regions are resolved along.
+        // The swept path, which placed hit regions are resolved along.
         Vec3d From = Vec3d::Zero();
         Vec3d Direction = Vec3d::Forward();
     };

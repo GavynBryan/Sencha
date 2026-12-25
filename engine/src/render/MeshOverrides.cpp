@@ -173,8 +173,7 @@ MeshOverrideOutcome SetMeshOverride(World& world, EntityId entity, MeshOverrideC
         refused.Result = MeshOverrideResult::NoMesh;
         return refused;
     }
-    if (!world.HasResource<MeshOverrideContributions>())
-        world.AddResource<MeshOverrideContributions>();
+    world.EnsureResource<MeshOverrideContributions>();
     if (!world.HasComponent<MeshOverrides>(entity))
         world.AddComponent<MeshOverrides>(entity);
 

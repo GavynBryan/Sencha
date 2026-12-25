@@ -3,41 +3,24 @@
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredBindingToken.h>
 #include <authored/AuthoredEventRegistry.h>
+#include <authored/AuthoredEventSubscribers.h>
+#include <authored/AuthoredOccurrence.h>
 #include <authored/AuthoredValue.h>
 #include <authored/VerbId.h>
+#include <core/containers/BoundedRing.h>
 #include <ecs/EntityId.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <type_traits>
 #include <vector>
 
 class Logger;
 class World;
-
-// The verb request whose operation published an occurrence, and the occurrence
-// being delivered at the time. Either may be absent.
-struct AuthoredEventCause
-{
-    InvocationId Invocation;
-    AuthoredEventSequence Event;
-};
-
-// Payload is valid only for the duration of the call.
-struct AuthoredEventDelivery
-{
-    AuthoredEventId Event;
-    AuthoredEventSequence Sequence;
-    // The first occurrence of the chain this one belongs to.
-    AuthoredEventSequence Root;
-    EntityId Source;
-    const AuthoredArguments* Payload = nullptr;
-    AuthoredEventCause Cause;
-    std::uint64_t Tick = 0;
-};
 
 struct AuthoredEventTraceRecord
 {
@@ -65,11 +48,95 @@ struct AuthoredEventDrainResult
     std::size_t QuarantinedRoots = 0;
 };
 
+enum class AuthoredAnnounceOutcome : std::uint8_t
+{
+    // Nobody listens for it here: nothing was encoded or queued.
+    Unheard,
+    // Someone listens for it here. Whether an authored answer will run is the receipt's Admitted.
+    Heard,
+    // Undeclared, a payload the declaration does not allow, a full queue, or closed admission. Nobody heard it.
+    Refused,
+};
+
+struct AuthoredEventReceipt
+{
+    AuthoredAnnounceOutcome Outcome = AuthoredAnnounceOutcome::Unheard;
+    // Authored answers that will run for it, and those turned away for want of room.
+    std::uint32_t Admitted = 0;
+    std::uint32_t NoRoom = 0;
+};
+
+enum class AuthoredEventReadiness : std::uint8_t
+{
+    Unanswered,
+    // Something here listens for it, and would not act on it now.
+    Blocked,
+    Available,
+};
+
+// What an event would bring about if it were announced now.
+struct AuthoredEventAvailability
+{
+    AuthoredEventReadiness Readiness = AuthoredEventReadiness::Unanswered;
+    // False on a machine that is not told everything the answer rests on.
+    bool RuntimeStateKnown = true;
+};
+
+struct AuthoredAnnounceOptions
+{
+    InvocationId Cause{};
+    std::optional<std::uint64_t> HappenedAt{};
+};
+
 class AuthoredEventDispatcher;
 
 using AuthoredEventSubscription =
     AuthoredBindingToken<AuthoredEventDispatcher, AuthoredEventSubscriptionKey,
                          AuthoredEventSubscriptionGeneration>;
+
+using AuthoredEventReceiverToken =
+    AuthoredBindingToken<AuthoredEventDispatcher, AuthoredEventReceiverKey, AuthoredEventSubscriptionGeneration>;
+
+// An event as its producer states it, not yet encoded. Reads the producer's
+// struct, so it is gone before that is.
+class AuthoredAnnouncement
+{
+public:
+    [[nodiscard]] const AuthoredEventAddress& At() const { return Address; }
+    [[nodiscard]] std::optional<std::uint64_t> HappenedAt() const { return Options.HappenedAt; }
+
+    // Encodes on the first call; empty when the declaration does not allow the payload.
+    [[nodiscard]] HeldOccurrence Hold();
+
+private:
+    friend AuthoredEventDispatcher;
+    using EncodeFn = void (*)(const void*, AuthoredArguments&);
+
+    enum class Encoding : std::uint8_t
+    {
+        NotAsked,
+        Kept,
+        Refused,
+    };
+
+    AuthoredAnnouncement(AuthoredEventDispatcher& events, AuthoredEventAddress address, const void* published,
+                         EncodeFn encode, const AuthoredAnnounceOptions& options)
+        : Events(events)
+        , Address(address)
+        , Published(published)
+        , Encode(encode)
+        , Options(options)
+    {
+    }
+
+    AuthoredEventDispatcher& Events;
+    AuthoredEventAddress Address;
+    const void* Published;
+    EncodeFn Encode;
+    AuthoredAnnounceOptions Options;
+    Encoding State = Encoding::NotAsked;
+    HeldOccurrence Kept;
+};
 
 template<typename E>
 concept HasAuthoredEvent = requires(const E& event, AuthoredArguments& payload) {
@@ -77,10 +144,9 @@ concept HasAuthoredEvent = requires(const E& event, AuthoredArguments& payload) 
     AuthoredApiDefinition<E>::Encode(event, payload);
 };
 
-// Buffered, per-tick delivery of authored events. Publish only queues; Drain
-// delivers FIFO until the queue is empty or the budget is spent. Delivery,
-// runaway-chain quarantine and capacity rules are in
-// docs/gameplay/authored-api.md. Owner-thread only.
+// Tells whoever listens that something happened: receivers at once, native
+// subscribers at the next Drain, first in first out. Owner-thread only.
+// docs/gameplay/authored-api.md, "Events".
 class AuthoredEventDispatcher
 {
 public:
@@ -98,20 +164,60 @@ public:
 
     [[nodiscard]] const AuthoredEventRegistry& Registry() const { return Events; }
 
-    // False when not queued: undeclared, a payload the declaration refuses, a
-    // full queue, or closed admission.
+    // `source` is the entity it happened at, or invalid for none.
     template<HasAuthoredEvent E>
-    bool Publish(EntityId source, const E& event, InvocationId cause = {})
+    AuthoredEventReceipt Announce(EntityId source, const E& event, const AuthoredAnnounceOptions& options = {})
     {
-        return Enqueue(Resolve<E>(), source, cause, &event,
-                       [](const void* published, AuthoredArguments& payload) {
-                           AuthoredApiDefinition<E>::Encode(*static_cast<const E*>(published),
-                                                            payload);
-                       });
+        return AnnounceErased({ &source, 1 }, IdOf<E>(), &event, &EncodeAs<E>, options);
+    }
+
+    // An event content put together itself: one value for each field its declaration has, in order.
+    // Refused when the handle is stale.
+    AuthoredEventReceipt AnnounceAuthored(EntityId source, const AuthoredEventHandle& event,
+                                          const AuthoredArguments& payload,
+                                          const AuthoredAnnounceOptions& options = {});
+
+    // One happening with an end at each valid entity: each hears it at itself,
+    // and whoever listens anywhere hears it once, at the first.
+    template<HasAuthoredEvent E>
+    AuthoredEventReceipt AnnounceAtEach(std::span<const EntityId> places, const E& event,
+                                        const AuthoredAnnounceOptions& options = {})
+    {
+        return AnnounceErased(places, IdOf<E>(), &event, &EncodeAs<E>, options);
+    }
+
+    // Asks the receivers who would answer it at `source`. Nobody hears it, and whoever
+    // listens anywhere does not count. docs/gameplay/responses.md, "Availability".
+    template<HasAuthoredEvent E>
+    [[nodiscard]] AuthoredEventAvailability Availability(EntityId source, const E& event)
+    {
+        return JudgeErased(source, IdOf<E>(), &event, &EncodeAs<E>);
+    }
+
+    // Offers every announcement to `target` as it is made, in the order received.
+    // It adds what it admitted to the receipt, and announces and receives nothing
+    // until it returns. `Judge` raises the readiness of one that is only asked
+    // about, and never lowers it.
+    template<auto Take, auto Judge = nullptr, typename T>
+        requires std::is_invocable_v<decltype(Take), T&, AuthoredAnnouncement&, AuthoredEventReceipt&>
+    [[nodiscard]] AuthoredEventReceiverToken Receive(T& target)
+    {
+        JudgeFn judge = nullptr;
+        if constexpr (std::is_invocable_v<decltype(Judge), T&, AuthoredAnnouncement&, AuthoredEventAvailability&>)
+            judge = [](void* self, AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer) {
+                std::invoke(Judge, *static_cast<T*>(self), announcement, answer);
+            };
+        return ReceiveErased(
+            &target,
+            [](void* self, AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt) {
+                std::invoke(Take, *static_cast<T*>(self), announcement, receipt);
+            },
+            judge);
     }
 
     // An invalid source hears every entity. A stale handle subscribes nothing,
-    // and a subscription stops hearing the event once its contract moves.
+    // and a subscription stops hearing the event once its contract moves. It
+    // hears what is announced after it is made.
     template<auto Deliver, typename T>
         requires std::is_invocable_v<decltype(Deliver), T&, const AuthoredEventDelivery&>
     [[nodiscard]] AuthoredEventSubscription Subscribe(const AuthoredEventHandle& event,
@@ -134,7 +240,7 @@ public:
     // Waiting occurrences, not counting the one being delivered. Applied once
     // the queue is empty.
     void SetCapacity(std::size_t capacity);
-    [[nodiscard]] std::size_t Capacity() const { return Ring.size() - 1; }
+    [[nodiscard]] std::size_t Capacity() const { return Queue.Capacity() - 1; }
 
     // Consecutive exhausted drains before a chain is quarantined.
     void SetQuarantineAfter(std::size_t drains) { QuarantineAfter = drains == 0 ? 1 : drains; }
@@ -149,9 +255,14 @@ public:
     [[nodiscard]] bool IsAdmitting() const { return Admitting; }
 
     [[nodiscard]] bool IsDraining() const { return Draining; }
-    [[nodiscard]] std::size_t Queued() const { return Count; }
-    [[nodiscard]] std::size_t SubscriptionCount() const;
+    [[nodiscard]] std::size_t Queued() const { return Queue.Size(); }
+    [[nodiscard]] std::size_t SubscriptionCount() const { return Subscribers.LiveCount(); }
     [[nodiscard]] std::uint64_t RefusedCount() const { return Refused; }
+    // Payloads encoded: at most one for each place an event is announced at, and for each question about who would
+    // answer one.
+    [[nodiscard]] std::uint64_t EncodedCount() const { return Encoded; }
+    // Occurrences someone still keeps.
+    [[nodiscard]] std::size_t OccurrencesHeld() const { return Occurrences.InUse(); }
 
     [[nodiscard]] const AuthoredEventQuarantine* LastQuarantine() const
     {
@@ -160,39 +271,29 @@ public:
 
 private:
     friend AuthoredEventSubscription;
+    friend AuthoredEventReceiverToken;
+    friend AuthoredAnnouncement;
 
-    using EncodeFn = void (*)(const void*, AuthoredArguments&);
-    using DeliverFn = void (*)(void*, const AuthoredEventDelivery&);
+    using EncodeFn = AuthoredAnnouncement::EncodeFn;
+    using DeliverFn = AuthoredEventSubscribers::DeliverFn;
+    using TakeFn = void (*)(void*, AuthoredAnnouncement&, AuthoredEventReceipt&);
+    using JudgeFn = void (*)(void*, AuthoredAnnouncement&, AuthoredEventAvailability&);
 
-    struct Occurrence
+    struct Waiting
     {
-        AuthoredEventId Event;
-        AuthoredEventRevision Contract;
-        AuthoredEventSequence Sequence;
-        AuthoredEventSequence Root;
-        EntityId Source;
-        AuthoredEventCause Cause;
-        // Storage is reused across publishes.
-        AuthoredArguments Payload;
+        HeldOccurrence Occurrence;
+        // The subscriptions made before it was announced.
+        std::uint64_t LastSubscription = 0;
     };
 
-    struct Subscriber
+    struct Receiver
     {
-        std::uint64_t Serial = 0;
+        AuthoredEventReceiverKey Key;
         AuthoredEventSubscriptionGeneration Generation;
-        AuthoredEventRevision Contract;
-        EntityId Source;
         void* Target = nullptr;
-        DeliverFn Deliver = nullptr;
-        bool Live = true;
-    };
-
-    // Sorted by Serial. Removed entries stay as tombstones until they
-    // outnumber live ones, and never while a drain is walking the list.
-    struct SubscriberList
-    {
-        std::vector<Subscriber> List;
-        std::size_t Tombstones = 0;
+        TakeFn Take = nullptr;
+        // Null for one that never answers.
+        JudgeFn Judge = nullptr;
     };
 
     struct InFlight
@@ -208,7 +309,13 @@ private:
     };
 
     template<typename E>
-    AuthoredEventId Resolve() const
+    static void EncodeAs(const void* published, AuthoredArguments& payload)
+    {
+        AuthoredApiDefinition<E>::Encode(*static_cast<const E*>(published), payload);
+    }
+
+    template<typename E>
+    AuthoredEventId IdOf() const
     {
         struct Cache
         {
@@ -224,24 +331,28 @@ private:
         return cache.Id;
     }
 
-    bool Enqueue(AuthoredEventId event, EntityId source, InvocationId cause,
-                 const void* published, EncodeFn encode);
-    [[nodiscard]] bool PayloadSatisfies(const AuthoredEventDefinition& definition,
-                                        const AuthoredArguments& payload) const;
+    AuthoredEventReceipt AnnounceErased(std::span<const EntityId> places, AuthoredEventId event,
+                                        const void* published, EncodeFn encode,
+                                        const AuthoredAnnounceOptions& options);
+    [[nodiscard]] AuthoredAnnouncement ComposeErased(EntityId source, AuthoredEventId event, const void* published,
+                                                     EncodeFn encode, const AuthoredAnnounceOptions& options);
+    [[nodiscard]] AuthoredEventAvailability JudgeErased(EntityId source, AuthoredEventId event, const void* published,
+                                                        EncodeFn encode);
+    void Offer(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt);
+    [[nodiscard]] bool QueueFor(AuthoredAnnouncement& announcement);
+    [[nodiscard]] HeldOccurrence EncodeOccurrence(const AuthoredAnnouncement& announcement);
+    [[nodiscard]] bool HasRoom(AuthoredEventId event);
 
     [[nodiscard]] AuthoredEventSubscription SubscribeErased(const AuthoredEventHandle& event,
                                                             EntityId source, void* target,
                                                             DeliverFn deliver);
     void Release(AuthoredEventSubscriptionKey key, AuthoredEventSubscriptionGeneration generation);
+    [[nodiscard]] AuthoredEventReceiverToken ReceiveErased(void* target, TakeFn take, JudgeFn judge);
+    void Release(AuthoredEventReceiverKey key, AuthoredEventSubscriptionGeneration generation);
 
-    void Deliver(const Occurrence& occurrence, std::uint64_t tick);
-    [[nodiscard]] std::size_t MatchingSubscribers(const Occurrence& occurrence) const;
-    void CompactIfSparse(SubscriberList& subscribers);
-    void CompactSubscribers();
+    void Deliver(const Waiting& waiting, std::uint64_t tick);
     void ApplyPendingCapacity();
     void HandleExhaustion(std::uint64_t tick, AuthoredEventDrainResult& result);
-    void Discard(AuthoredEventSequence root, std::size_t& discarded);
-    [[nodiscard]] std::vector<AuthoredEventTraceRecord> TraceSnapshot() const;
     void ReportTrace(const char* heading) const;
     void CheckSource(AuthoredEventId event, EntityId source);
     [[nodiscard]] static bool ReportOnce(std::vector<bool>& reported, AuthoredEventId event);
@@ -249,35 +360,36 @@ private:
     const AuthoredEventRegistry& Events;
     Logger& Log;
     std::shared_ptr<AuthoredEventSubscription::Link> Link;
+    std::shared_ptr<AuthoredEventReceiverToken::Link> ReceiverLink;
+
+    // Before everything that holds an occurrence, so it ends after them.
+    AuthoredOccurrencePool Occurrences;
 
     // One slot more than Capacity(), which the occurrence being delivered
     // occupies. Never resized while anything is queued.
-    std::vector<Occurrence> Ring;
-    std::size_t Head = 0;
-    std::size_t Count = 0;
+    BoundedRing<Waiting> Queue{ kDefaultCapacity + 1 };
     std::size_t PendingCapacity = 0;
 
-    // Indexed by the event's slot.
-    std::vector<SubscriberList> Subscribers;
-    std::uint64_t NextSubscription = 0;
-    std::uint32_t NextSubscriptionGeneration = 0;
-    bool SubscribersDirty = false;
+    AuthoredEventSubscribers Subscribers;
+    std::vector<Receiver> Receivers;
+    std::uint32_t NextReceiver = 0;
+    std::uint32_t NextGeneration = 0;
 
     std::uint64_t NextSequence = 0;
     std::size_t Budget = kDefaultBudget;
     std::size_t QuarantineAfter = 2;
     bool Admitting = true;
     bool Draining = false;
+    bool Offering = false;
     bool TrapOnQuarantine = false;
     std::uint64_t Refused = 0;
+    std::uint64_t Encoded = 0;
     bool QueueFullReported = false;
 
     std::optional<InFlight> Delivering;
     std::vector<Suspect> Suspects;
 
-    std::array<AuthoredEventTraceRecord, kTraceDepth> TraceRing{};
-    std::size_t TraceNext = 0;
-    std::size_t TraceSize = 0;
+    BoundedRing<AuthoredEventTraceRecord> Recent{ kTraceDepth };
 
     AuthoredEventQuarantine Quarantine;
     bool HasQuarantine = false;

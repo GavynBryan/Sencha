@@ -3,6 +3,7 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 #include <assets/runtime/AssetStandIns.h>
 #include <assets/runtime/RegisterAssetKind.h>
+#include <anatomy/AnatomyData.h>
 #include <anim/AnimBehaviorSet.h>
 #include <anim/AnimFactSchema.h>
 #include <anim/AnimRequestSchema.h>
@@ -15,7 +16,7 @@
 #include <authored/VerbBindingData.h>
 #include <logic/EffectReactionProfile.h>
 #include <logic/decision/DecisionTactic.h>
-#include <logic/selection/SelectionTableData.h>
+#include <logic/graph/LogicGraphDesc.h>
 #include <spatial/acoustic/AcousticMaterialsData.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
@@ -130,6 +131,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterAnimRequestSchema(DataTypes, DataSchemas);
     RegisterAnimFactSchema(DataTypes, DataSchemas);
     RegisterAnimRigData(DataTypes, DataSchemas);
+    RegisterAnatomyData(DataTypes, DataSchemas);
     RegisterAnimBehaviorSet(DataTypes, DataSchemas);
     RegisterAnimSelectorData(DataTypes, DataSchemas);
     RegisterAnimSlotMapData(DataTypes, DataSchemas);
@@ -156,8 +158,8 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
     (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
-    RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterDecisionTacticData(DataTypes, DataSchemas);
+    RegisterLogicGraphData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);
 
     // A reference store is its own stager and store, so it takes the mesh

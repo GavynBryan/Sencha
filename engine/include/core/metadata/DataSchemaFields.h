@@ -70,6 +70,16 @@ namespace DataField
         return field;
     }
 
+    // An optional list shown as one row for each element, titled by its member `title`.
+    inline DataFieldSchema Cards(std::string key, std::string display, DataFieldSchema element,
+                                 std::string title = "key")
+    {
+        DataFieldSchema field = ArrayOf(std::move(key), std::move(display), {}, std::move(element));
+        field.Editor.Widget = "cards";
+        field.Editor.TitleKey = std::move(title);
+        return field;
+    }
+
     // Present or null; `required` says whether the member may be left out.
     inline DataFieldSchema Optional(std::string key, std::string display, std::string summary,
                                     DataFieldSchema value, bool required = false)

@@ -88,6 +88,16 @@ public:
 
     [[nodiscard]] std::span<const AuthoredValue> Children() const { return Children_; }
 
+    // Puts the value `replace` answers in place of every Entity inside this one.
+    template<typename Replace>
+    void ReplaceEntities(Replace&& replace)
+    {
+        if (EntityId entity; TryGetEntity(entity))
+            *this = replace(entity);
+        for (AuthoredValue& child : Children_)
+            child.ReplaceEntities(replace);
+    }
+
     friend bool operator==(const AuthoredValue&, const AuthoredValue&) = default;
 
 private:
@@ -111,6 +121,9 @@ private:
 
 // Kind, range and enum choice. The one place values and schemas are related.
 [[nodiscard]] bool AuthoredValueSatisfiesField(const AuthoredValue& value, const DataFieldSchema& field);
+// One value for each field, in order, each satisfying its own.
+[[nodiscard]] bool AuthoredValuesSatisfyFields(std::span<const AuthoredValue> values,
+                                               std::span<const DataFieldSchema> fields);
 
 // Values indexed by their field's position in the declaring record.
 // Copying one over another keeps the storage it has, so a reused pack stops allocating once warmed.

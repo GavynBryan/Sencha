@@ -6,9 +6,10 @@ sample in the World's `SensorOverlaps` resource. It never invokes gameplay
 callbacks. Fixed logic can consume that sample on the following tick, before
 movement composition and physics. Consumers must check authority, entity
 liveness and domain participation again before executing gameplay.
-`ResponsesSystem` is the engine's consumer: it delivers `sensor.enter`,
-`sensor.stay` and `sensor.exit` at each volume that has responses
-(`docs/gameplay/responses.md`).
+`SensorEventSystem` (`logic/SensorEventSystem.h`) is the engine's consumer: on
+the following tick it announces `sensor.enter`, `sensor.stay` and `sensor.exit`
+at each volume, on every machine from what its own physics saw. What answers
+them decides whether it may (`docs/gameplay/responses.md`).
 
 The physics scene retains the non-static, non-sensor body candidates. The
 character mover pool retains `CharacterVirtual` candidates, which have no body
@@ -72,6 +73,18 @@ is what an entity is or is going through now, and can change.
 A save keeps who was inside. Load one from before a filter was added, and whoever the filter
 now keeps out exits, so a counter whose conditions the filter replaced goes down once for
 someone it never counted.
+
+## Asking who is inside
+
+An event says that something crossed. `sensor.occupants` says how many are inside now, with a
+tag or without (`physics/SensorQueries.h`), so a logic graph that starts to listen while the
+player already stands in the volume is not left waiting for an Enter that came before.
+
+It answers from the last sample, the one whose events fixed logic hears this tick. It is not
+known yet, which is neither yes nor no in a condition, while the volume has no body, as before
+its first sample or while its zone sleeps, while an occupant from a save is awaited, and while
+one that was inside when its zone slept has not been sampled again. An entity with no trigger
+collider has no answer.
 
 ## What left while nothing was checking
 

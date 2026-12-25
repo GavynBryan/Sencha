@@ -1,9 +1,12 @@
 #pragma once
 
 #include <authored/AuthoredEventId.h>
+#include <authored/AuthoredEventRegistry.h>
 #include <authored/BindingDependencyStamp.h>
+#include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
+#include <logic/ResponseListeners.h>
 #include <logic/ResponseSetKey.h>
 #include <logic/VerbSequenceKey.h>
 #include <logic/VerbSequenceStore.h>
@@ -29,6 +32,18 @@ enum class ResponseCooldownScope : std::uint8_t
     Instigator,
 };
 
+// Where the event a binding answers happens.
+enum class ResponseHearing : std::uint8_t
+{
+    // At the entity the binding belongs to.
+    Self,
+    // At the one placed entity the binding names.
+    Entity,
+    // At any entity in one of the slots of the entity the binding belongs to.
+    Slot,
+    Anywhere,
+};
+
 struct ResponseBindingDesc
 {
     // The binding's identity: what overrides, verbs and remembered state name.
@@ -39,6 +54,9 @@ struct ResponseBindingDesc
     std::uint64_t DefinitionHash = 0;
     // The declared event it answers; empty when the binding does not read.
     std::string On;
+    ResponseHearing From = ResponseHearing::Self;
+    PersistentEntityId FromEntity;
+    std::string FromSlot;
     bool StartsEnabled = true;
     bool Once = false;
     float CooldownSeconds = 0.0f;
@@ -50,9 +68,7 @@ struct CompiledResponseBinding
 {
     // Invalid when `On` names no declared event: the binding never matches.
     AuthoredEventId Event{};
-    AuthoredEventRevision Revision{};
-    // Which port carries the event's instigator, or none.
-    std::uint8_t InstigatorPort = kNoSequencePort;
+    std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
 
 // A set's bindings in key order, and what the World made of each.
@@ -89,6 +105,12 @@ public:
     // interned.
     [[nodiscard]] ResponseSetView Resolve(ResponseSetKey set, const World& world);
 
+    // The sets with a binding that answers an event somewhere other than at its
+    // own entity, in the order interned.
+    [[nodiscard]] std::span<const ResponseSetKey> ListeningElsewhere() const { return Elsewhere; }
+    [[nodiscard]] bool ListensElsewhere(ResponseSetKey set) const;
+    [[nodiscard]] const CatalogStamp& CompilesAgainst() const { return Current; }
+
     [[nodiscard]] std::span<const std::string> Diagnostics(ResponseSetKey set) const;
     [[nodiscard]] std::size_t Size() const { return Entries.size(); }
 
@@ -103,21 +125,23 @@ private:
         std::vector<std::string> Diagnostics;
         CatalogStamp CompiledAgainst;
         std::uint32_t StartsDisabled = 0;
+        bool ListensElsewhere = false;
         bool Built = false;
     };
 
     void Compile(Entry& entry, const World& world);
 
     std::unordered_map<ResponseSetKey, Entry> Entries;
+    std::vector<ResponseSetKey> Elsewhere;
     CatalogStamp Current;
     bool Revalidated = false;
 };
 
-// Every response sequence reads the entity it belongs to first, then the
-// payload its event declares.
-inline constexpr std::uint8_t kResponseSelfPort = 0;
-inline constexpr std::array<SequencePort, 1> kResponsePorts = { {
+// Every response sequence reads the entity it belongs to, then the entity the
+// event happened at, then the payload its event declares.
+inline constexpr std::array<SequencePort, 2> kResponsePorts = { {
     { "self", DataFieldKind::Entity },
+    { "source", DataFieldKind::Entity },
 } };
 
 // The World's response definitions, created on first use.
@@ -125,6 +149,10 @@ struct ResponseDefinitions
 {
     VerbSequenceStore Sequences{ kResponsePorts };
     ResponseSetStore Sets;
+    ResponseListeners Listeners;
+
+    void StartListening(EntityId entity, ResponseSetKey set);
+    void StopListening(EntityId entity, ResponseSetKey set);
 };
 
 [[nodiscard]] ResponseDefinitions& ResponseDefinitionsOf(World& world);

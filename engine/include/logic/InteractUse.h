@@ -2,11 +2,11 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/VerbInvocation.h>
 #include <authored/VerbRegistry.h>
 #include <controller/Aim.h>
 #include <ecs/EntityId.h>
-#include <logic/ResponsesSystem.h>
 #include <math/Vec.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsQueries.h>
@@ -36,13 +36,13 @@ struct UseCandidate
     EntityId Target{};
     Vec3d Point = Vec3d::Zero();
     float Distance = 0.0f;
-    ResponseAvailability Availability{};
+    AuthoredEventAvailability Availability{};
     // The link the aim reached it by; Point is past it.
     std::optional<LinkPassage> Through{};
 };
 
 // Read-only; `ray.Direction` is a unit vector. Reaches through one link of `world` that a traveller may enter.
-[[nodiscard]] UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world,
+[[nodiscard]] UseCandidate FindUseCandidate(AuthoredEventDispatcher& events, const World& world,
                                             const PhysicsQueries& physics, const LocalCollisionSets* sets,
                                             EntityId activator, const Aim& ray, float range);
 
@@ -50,7 +50,7 @@ class InteractUseOperations
 {
 public:
     // With `sets`, the aim meets the local collision sets at the apertures it passes.
-    InteractUseOperations(const World& world, const PhysicsWorld& physics, ResponsesSystem& responses,
+    InteractUseOperations(const World& world, const PhysicsWorld& physics, AuthoredEventDispatcher& events,
                           const LocalCollisionSets* sets = nullptr);
 
     SENCHA_VERB("interact.use")
@@ -75,7 +75,7 @@ public:
 private:
     const World* Entities;
     PhysicsQueries Physics;
-    ResponsesSystem* Responses;
+    AuthoredEventDispatcher* Events;
     const LocalCollisionSets* Sets;
 };
 

@@ -616,19 +616,19 @@ TEST_F(AttributeLimits, ACrossingTheQueueRefusesIsOfferedAgainAtTheNextSettle)
     const EntityId shooter = world.CreateEntity();
     Hit(first, damage, shooter);
     Hit(second, damage, shooter);
-    AnnounceAttributeCrossings(world, Tick(), events, nullptr);
+    AnnounceAttributeCrossings(world, Tick(), events);
     EXPECT_EQ(events.RefusedCount(), 1u);
     (void)events.Drain(1);
     ASSERT_EQ(heard.Crossings.size(), 1u);
 
-    AnnounceAttributeCrossings(world, Tick(), events, nullptr);
+    AnnounceAttributeCrossings(world, Tick(), events);
     (void)events.Drain(2);
     ASSERT_EQ(heard.Crossings.size(), 2u) << "the refused one, once";
     EXPECT_EQ(heard.Crossings[1].Attribute, "Health");
     EXPECT_EQ(heard.Crossings[1].Direction, ThresholdDirection::Fell);
     EXPECT_FLOAT_EQ(heard.Crossings[1].After, 0.0f);
 
-    AnnounceAttributeCrossings(world, Tick(), events, nullptr);
+    AnnounceAttributeCrossings(world, Tick(), events);
     (void)events.Drain(3);
     EXPECT_EQ(heard.Crossings.size(), 2u);
 }

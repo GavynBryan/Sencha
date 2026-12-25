@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredHandle.h>
 #include <core/identity/StrongId.h>
+#include <ecs/EntityId.h>
 
 #include <cstdint>
 
@@ -17,10 +18,12 @@ using AuthoredEventRevision = StrongId<struct AuthoredEventRevisionTag, std::uin
 // Publication order within one dispatcher.
 using AuthoredEventSequence = StrongId<struct AuthoredEventSequenceTag, std::uint64_t>;
 
-// Serials only increase, so each event's subscriber list is sorted by them.
+// Serials only increase, so each subscriber list is sorted by them.
 struct AuthoredEventSubscriptionKey
 {
     AuthoredEventId Event{};
+    // The one entity heard; invalid for every entity.
+    EntityId Source{};
     std::uint64_t Serial = 0;
 
     [[nodiscard]] bool IsValid() const { return Serial != 0; }
@@ -30,6 +33,8 @@ struct AuthoredEventSubscriptionKey
 
 using AuthoredEventSubscriptionGeneration =
     StrongId<struct AuthoredEventSubscriptionGenerationTag, std::uint32_t>;
+
+using AuthoredEventReceiverKey = StrongId<struct AuthoredEventReceiverTag, std::uint32_t>;
 
 using AuthoredEventHandle =
     AuthoredHandle<AuthoredEventCatalogId, AuthoredEventId, AuthoredEventRevision>;

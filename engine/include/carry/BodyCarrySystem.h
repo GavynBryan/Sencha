@@ -16,9 +16,9 @@
 #include <span>
 #include <vector>
 
+class AuthoredEventDispatcher;
 class CharacterMoverPool;
 class PhysicsWorld;
-class ResponsesSystem;
 class World;
 struct BodySweep;
 struct LinkCrossingEvent;
@@ -36,7 +36,7 @@ public:
         PhysicsWorld* Physics = nullptr;
         CharacterMoverPool* Movers = nullptr;
         // Null where nothing hears that a carry ended.
-        ResponsesSystem* Responses = nullptr;
+        AuthoredEventDispatcher* Events = nullptr;
     };
 
     // Seconds a body may stay past its break distance without coming nearer.
@@ -121,7 +121,7 @@ private:
 
     PhysicsWorld* Simulation;
     CharacterMoverPool* Movers;
-    ResponsesSystem* Responses;
+    AuthoredEventDispatcher* Events;
     std::vector<Hold> Holds; // sorted by carrier, which is the order endings are told in
     CarriedPairs PassThrough;
     // Kept between ticks to spare an allocation each.

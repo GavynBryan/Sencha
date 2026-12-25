@@ -27,8 +27,7 @@ void RecordLinkCrossing(LinkCrossings& log, LinkCrossingEvent event)
 
 LinkCrossings& EnsureLinkCrossings(World& world)
 {
-    return world.HasResource<LinkCrossings>() ? world.GetResource<LinkCrossings>()
-                                              : world.AddResource<LinkCrossings>();
+    return world.EnsureResource<LinkCrossings>();
 }
 
 LinkCrossingReplay::LinkCrossingReplay(World& world)

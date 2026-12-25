@@ -1,10 +1,10 @@
 #include <carry/BodyCarrySystem.h>
 
 #include <app/GameContexts.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <carry/CarryHold.h>
 #include <controller/Aim.h>
 #include <ecs/World.h>
-#include <logic/ResponsesSystem.h>
 #include <math/IsFinite.h>
 #include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/ApertureFrame.h>
@@ -28,6 +28,7 @@
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <ranges>
 #include <span>
@@ -195,7 +196,7 @@ bool Conflicts(std::span<const Claim> kept, const Claim& claim)
 BodyCarrySystem::BodyCarrySystem(const Services& services)
     : Simulation(services.Physics)
     , Movers(services.Movers)
-    , Responses(services.Responses)
+    , Events(services.Events)
     , PassThrough(*services.Physics, services.Movers)
 {
 }
@@ -209,9 +210,7 @@ void BodyCarrySystem::ZoneResidency(ZoneResidencyContext& ctx)
     World& world = ctx.Entities;
     const auto isLeaving = [&](EntityId entity) {
         return world.IsAlive(entity) && std::ranges::any_of(ctx.Changes, [&](const ZoneResidencyChange& change) {
-                   return change.Partition == world.GetEntityPartition(entity)
-                       && (change.Kind == ZoneResidencyChangeKind::Detaching
-                           || (change.Previous.Physics && !change.Current.Physics));
+                   return change.Partition == world.GetEntityPartition(entity) && change.LeavesPhysics();
                });
     };
     std::erase_if(Holds, [&](const Hold& hold) {
@@ -522,14 +521,12 @@ void BodyCarrySystem::Tell(World& world, EntityId carrier, EntityId body, CarryE
     if (world.IsAlive(carrier))
         if (BodyCarry* carry = world.TryGet<BodyCarry>(carrier))
             carry->Body = {};
-    if (Responses == nullptr)
+    if (Events == nullptr)
         return;
     const CarryEnded ended{ .Carrier = world.IsAlive(carrier) ? carrier : EntityId{},
                             .Body = world.IsAlive(body) ? body : EntityId{},
                             .Reason = reason };
-    for (const EntityId told : { ended.Carrier, ended.Body })
-        if (told.IsValid())
-            (void)Responses->Deliver(told, ended);
+    (void)Events->AnnounceAtEach(std::array{ ended.Carrier, ended.Body }, ended);
 }
 
 CarryReach BodyCarrySystem::ReachOf(const World& world, EntityId carrier, EntityId body) const

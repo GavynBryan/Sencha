@@ -46,6 +46,17 @@ struct ZoneResidencyChange
     StoragePartitionId Partition = PersistentStoragePartition;
     ZoneParticipation Previous;
     ZoneParticipation Current;
+
+    [[nodiscard]] bool EndsLogic() const
+    {
+        return Kind == ZoneResidencyChangeKind::Detaching || (Previous.Logic && !Current.Logic);
+    }
+
+    // Whether what its partition holds in the physics world has to go now.
+    [[nodiscard]] bool LeavesPhysics() const
+    {
+        return Kind == ZoneResidencyChangeKind::Detaching || (Previous.Physics && !Current.Physics);
+    }
 };
 
 // One frame's stable participation view over a single entity World. The
@@ -126,6 +137,8 @@ public:
     // partition (its world scene), or invalid when it imported nothing there.
     void SetPersistentStateScope(ZoneStateScope scope) { PersistentStateScope_ = scope; }
     [[nodiscard]] ZoneStateScope PersistentStateScope() const { return PersistentStateScope_; }
+    // Invalid for a partition no zone holds.
+    [[nodiscard]] ZoneStateScope StateScopeOf(StoragePartitionId partition) const;
     [[nodiscard]] std::size_t ZoneCount() const;
 
     // Owner thread, outside any query. Each moved root keeps its generational id

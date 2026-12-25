@@ -4329,10 +4329,226 @@ no longer defined for anything, and an engine built without the cook has the ABI
 
 ## v246
 
+**How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
+times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}`
+and `decision.running_tactic {tag}`. A game that kept a timer of its own for a rest between attacks can drop it. A relocated
+agent keeps its clocks.
+
+An agent holds a claim for as long as the option it covers runs. It let go when it chose another, even if that one then
+found nowhere to go and the first ran on, so a second agent could take the place. `DecisionAgent` loses `ClaimOption`;
+`ClaimBoard` gains `CanTake` and `MoveTo`.
+
+`CompileAuthoredQueryCall` takes the World's `GameplayTagRegistry`, so a selection table, a candidate slot and a candidate
+measure can ask a query about a tag, written `{ "tag": "<name>" }` as a verb's argument is. All three refused one before.
+`CompileAuthoredTag` (`authored/AuthoredTag.h`) resolves it for them and for verbs.
+
+`line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
+air. No save, wire, scene or cooked format changes.
+
+## v247
+
+**A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
+(`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
+`GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
+public, and `GetPartView` gives a view of one level of some layers, which `LightBindings` kept for the point shadow cubes
+itself. No save, wire, scene or cooked format changes.
+
+## v248
+
+**An event is announced once, and whoever listens hears it.** `AuthoredEventDispatcher::Announce(entity, event,
+{.Cause, .HappenedAt})` replaces both `AuthoredEventDispatcher::Publish` and `ResponsesSystem::Deliver`; a producer that
+called both calls it once. It returns an `AuthoredEventReceipt`: `Outcome` in place of `Publish`'s bool, `Admitted` in place
+of `Deliver`'s count. `Compose` makes an announcement nobody hears, `AnnounceAtEach` one at several entities, and `Receive`
+offers a system each announcement as it is made. What nobody listens for is neither encoded nor queued, and says `Unheard`.
+A subscription hears what is announced after it was made, and no longer what was already waiting.
+
+Producers take an `AuthoredEventDispatcher` where they took a `ResponsesSystem`: `JointBreakSystem`, `BodyCarrySystem`,
+`ContactLineSystem`, `ProjectileSystem`, `LinkTraversalSystem`, `InteractUseOperations`, `AnnounceAttributeCrossings` and
+`EngineVocabularyBindings::BindInteraction`. `DeliverLinkCrossed` is `AnnounceLinkCrossed`. Those that run on a client
+announce there too; responses still run on the authority alone.
+
+`RegisterResponsesSystem` takes a `ResponsesSystem::Services`. Sensor events and `SensorInteractions` are in
+`logic/SensorEventSystem.h`, registered with `RegisterSensorEventSystem`. `ResponsesSystem::Counters` has `Offered` in place
+of `Delivered`, and no `Encoded` (`AuthoredEventDispatcher::EncodedCount`), `InvalidPayloads` or `SensorOverflows`.
+
+A response binding may say where it listens, with `from`, and its sequence reads a `source` port. Bindings written
+before mean what they did; an engine older than this refuses one that says `from`. The port `source` hides a
+payload field of that name, as `self` always did, and a binding to such an event is now reported.
+
+An event that was only published before, such as `counter.changed` at its holder, now reaches a response at that entity. One
+announced once per entity to reach many bindings is announced once, and those bindings say `"from": "anywhere"`.
+
+**A load over a component the entity has replaces it.** `OnRemove` runs for the value that was there, where it was
+forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
+`LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
+save, wire or cooked format changes.
+
+## v249
+
+**Part of a fluid's surface can turn solid and back.** The verb `fluid.solidify` names a prefab whose root carries the new
+`FluidSolid` and a `Collider`. The engine keeps where it is solid in a new saved and replicated component,
+`FluidSolidTile`, on spawns of that prefab (`docs/physics/fluid-volumes.md`, "Solid patches"). `PhysicsStepSystem` gives them
+their collision. `ReplicateSpawnedPrefab`, `AssetSystem::IdOf` and `AuthoredPrefabRoot` are what projectiles did for
+themselves. `CollisionShapeLease` moved to its own header. The replication table's hash changes, so a build refuses an older
+peer. Nothing already saved or cooked changes.
+
+## v250
+
+**`selection.table` is not an asset any more.** A profile chooses among states or one list of tactics: `DecisionProfile`
+loses `Table`, `Options`, `PlanFor` and `AddOption`, `DecisionOptionPlan` is gone, and `Name` is required. A file that
+names a `table` is refused when it loads. `SelectionTableData.h`, `SelectionTableBinding`, `CompileSelectionTableDesc` and
+`MakeSelectionTableSchema` go with it.
+
+A `SelectionGroup` alone says how its options are chosen among: `SelectionTableDesc` and `SelectionTable` lose the mode, the
+switch margin, the band width and the interrupt, and `WholeTable` is gone. `SelectionRun` takes no `World`. A state may
+`choose` `near_best`, with a `band_width`, as a table could with `pick_from_band`. Only `best` takes a `switch_margin`.
+
+An edit of a tactic's file that changes its ability or claim stops an agent running it at its next decision. It went on
+with the old one until it next chose another. No save, wire, scene or cooked format changes.
+
+## v251
+
+**A hold says how it stands, and ends with its holder in one place.** `SENCHA_LEASE_STANDING` replaces
+`SENCHA_LEASE_HOLDS`: a lease answers `LeaseStanding` (held, completed or failed) where it answered a bool, and
+`VerbDispatcher::StandingOf(world, lease, owner)` replaces `LeaseHolds`. The dispatcher keeps every hold it accepted
+(`HeldLeases`) and `ReleaseAbandoned` lets go of those whose holder has ended, at the start of each fixed tick. The sweeps
+providers had are gone: `AudioOperations::Sweep`, `ClaimBoard::Prune`, and `RetireHeldEffects`, which is now
+`DropExpiredEffects` and takes no World. `ClaimBoard`'s other calls take none either. A game that holds something
+without a verb lets go of it itself.
+
+**A scene can be made by a verb.** `scene.spawn_hold` and `scene.spawn` (`SceneSpawnOperations`, `HeldSceneSpawns`), bound by
+`EngineVocabularyBindings::BindSceneSpawns`, and the events `scene.spawned` and `scene.spawn_failed`. `GainedSpawnRequest`
+holds `New`, `AskedAtEntity` and `Replicated`, `GainedMemberSpawns` takes the event dispatcher, and `RequestGainedSpawn` asks
+for one. The console commands `scene.spawn` and `scene.despawn` are `spawn` and `despawn`.
+
+`joint.motor_hold` drives a joint over its own motor, so `JointOperations` and `BindJoints` take a `JointBinding` they may
+change. `sensor.occupants` counts what is in a sensor. A query may answer an `AuthoredQueryAnswer<T>`, which can say that
+the answer is not known yet. `NavAgentSystem::SetEvents` lets an agent announce `navigation.arrived` and
+`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. A loaded order has no id until the follower takes
+it up, so `ComponentTraits<NavAgentRequest>` is gone, and `ReadLatestNavigation`, `IsTakenUp` and `NextOrderId` are new. `IsReplicated` moved from
+`net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
+
+A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
+`failure`). Older saves load as they are, but for a solid fluid tile saved at v249 or v250, which comes back solid but unnamed: other
+machines do not see it, and a later `fluid.solidify` does not count it. An older build ignores the keys. No wire or cooked
+format changes.
+
+## v252
+
+**A character is struck where its pose is.** An `anatomy` (`anatomy/AnatomyData.h`, `docs/gameplay/anatomy.md`) is a new data
+asset that says what parts a character has. `animation.rig` gains an optional `anatomy`, `AnimRigData` `AnatomyPath` and
+`AnimBoundRig` `Anatomy`. `PosedHitBodySystem` and the component `PosedHitBody` keep the parts, and hosts publish
+`AnatomyBindings`. A character whose rig names no anatomy is struck on its capsule as before.
+
+`HitRegionResolver` gains `RegionStruck`, which takes a `HitStrike`. A game's gun should ask it, where it called `Resolve`
+with two metres added: that misses the region a part names. **It also has to ask as a shot**: `kShotQuery` as the query's
+`Collision`, or the `Shot` profile for `physics.trace`. A ray on the default filter still strikes the capsule first and
+names no part.
+
+`PhysicsWorld::SetCollisionFilter` on a character's capsule no longer lets shots through a character that has an anatomy,
+since its parts are struck instead. A `CharacterController::Profile` that does not meet `Shot` does, on both.
+
+`AssetStaging`, `DataAssetCompileResult` and `DataDefinitionStaging` gain `OptionalDependencies`, what an asset loads
+without (`docs/assets/pipeline.md`, "Without a dependency"). A compile that fills none in works as before.
+`AssetSystem::LoadFailure` gains `Sources`, what the failed attempt read, and `AssetSystem` gains `WhatCouldMend`.
+`CollisionShapeDistance` joins `physics/CollisionShape.h`, and `ImmediatePipeline` loses `MaxScratchVerticesPerSubmit`: a
+submission with no room for all of it draws what fits.
+
+`physics.debug.draw` draws every body (`debug/PhysicsBodyLines.h`), from `CollectBodyPrimitives` (`physics/BodyPrimitives.h`).
+`WireCircle` and the wire shapes are in `math/geometry/3d/WireShapes.h`, `SkeletonJointNames` in `anim/SkeletonJointNames.h`,
+and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
+(`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
+
+## v253
+
+**Every authored list of steps has one form.** A response's commands are `LogicStepDesc` and compile into a
+`CompiledLogicSteps` table, in place of `SequenceCommandDesc` and `CompiledSequenceCommand`. Each kind of step is one
+`LogicStepKind`, listed by `LogicStepKinds()`. `SequenceValueDesc`, `SequenceConditionDesc` and what goes with them are
+`AuthoredValueDesc`, `AuthoredConditionDesc` and `AuthoredArgumentDesc` in `authored/`, compiled by `AuthoredValueCompiler`.
+`VerbSequenceEnvironment` holds a `LogicStepEnvironment`, and `SequenceOutcome` a `LogicFlowOutcome` in place of its counts.
+
+**The `logic.graph` asset** is read, checked and compiled (`LogicGraphDesc`, `MeasureLogicGraph`, `CompileLogicGraph`);
+nothing runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an event authored data names, and
+`logic.signalled` is the one a `signal` step announces. A command may branch on why it was refused, with `on_refused`;
+responses written before mean what they did, and one holds at most 4,096 commands (`kMostTableSteps`). A graph's slot names
+a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
+format changes.
+
+## v254
+
+**Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
+far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
+(`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
+its own decision system before `TargetAimSystem`.
+
+New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
+and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.
+
+## v255
+
+**Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
+name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
+start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.
+`GravityFramePast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
+`BeforeLatestJump`. A drawn pose keeps the up its root had before the crossing it is blended over: `WorldTransformHistory` gains
+`CrossingRootUpBefore` (12 bytes), `PoseCarry` and `RelocationFrame` gain `RootUpBefore`, and `RootUpBeforeCrossing` answers.
+
+**A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
+is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
+invocation. No save, scene or cooked format changes, and what is sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
+table's hash, though, so a build refuses an older peer.
+
+## v256
+
+**Logic graphs run.** The components `LogicGraph` and `EntitySlots`, run by `LogicGraphSystem` on the authority, with
+`graph.waiting` and `graph.history` on the console. A response's `from` and its conditions may name an entity slot.
+
+**Whoever answers an event says whether it would.** `AuthoredEventDispatcher::Availability(source, event)` asks every receiver
+and returns an `AuthoredEventAvailability`, in place of `ResponsesSystem::Availability` and `ResponseAvailability`.
+`Receive` takes the call that judges beside the one that takes, and `Compose` is no longer public. `FindUseCandidate`,
+`InteractUseOperations` and `BindInteraction` take the dispatcher and no `ResponsesSystem`.
+
+**A holder's leases are a range of keys.** `LeaseKeys` gives the owners one holder may hold under, and
+`VerbDispatcher::LeasesUnder` and `ReleaseLeases` answer for the range. An ability no longer keeps its own list:
+`AbilityHeldLease`, `kAbilityRecordLeaseCapacity` and `AbilityRecord`'s `Leases` and `LeaseCount` are gone, and
+`AbilityLeaseOwner` is `AbilityLeaseKeys`.
+
+**An editor lends a module's components to what the engine loads.** `Engine::SceneSerializers()` can be written to, and
+`LentComponentSerializers` (`world/serialization/`) takes a module's serializers back, for `Engine` as for the editors.
+
+`OrderBeforeCommandsAreApplied` and `OrderAfterCommandsAreRun` are the declared places of a system that runs commands.
+`BoundedRing::Push` takes its value, and `ListPool.h` gains `HeldList`. A save
+gains the `sencha.entity_slots` component of an entity that has it. No wire or cooked format changes.
+
+## v257
+
+**What a graph and a response were doing is saved.** A `LogicGraph` saves where it stands (`LogicGraphSnapshot`,
+`LogicGraphProgress`), and `Responses` what waits and what is cooling (`ResponseMemory`), so both go on after a load, after
+their zone unloads and comes home, and after an edit in the editor. `ResponsesSystem` keeps its queue and its cooldowns in
+that memory, and is no longer copyable.
+
+`IComponentSerializer::SavedFormFromRowAlone` is given the row, so that a component can answer for one entity and not for
+its type. `SnapshotOf` takes the `VerbDispatcher` and `LogicGraphProgress` keeps a pointer to it, so that a save asks each hold how it
+stands. `World::EnsureResource<T>` finds a resource or adds it. `JsonWholeNumber<T>` reads a whole number that fits, or
+none. Older saves load, and what they do not say starts afresh; an older build ignores the new keys. No wire or
+cooked format changes.
+
+## v258
+
+**What is solid of a fluid's surface is drawn.** A prefab that `fluid.solidify` takes may carry a `StaticMesh`, whose mesh
+`FluidSolidMeshSystem` replaces with the slab the tile collides as, and waves turn back at it. `FluidRippleSurface` gains
+`IsSolid`. `StaticMeshCache::Create` and `UploadMeshGeometryToGpu` take where the mesh's buffers live, device memory unless
+told.
+
+**A material shader can use the built-in lighting.** `standard_lighting.glsli` is new among the shader includes: a shader
+fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked format changes.
+
+## v259
+
 **A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
 (`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
 `MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
 `BodyDesc` gains `IsFollowed`, `PhysicsWorld` the same question of a body, and `CollectDynamicBodies` is
 `CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
-and not how (`BodyCarryWire`), and `CarriedPairs` is new. `MarkReplicated` (`net/NetReplicationComponents.h`) is the
-one way to mark an entity to be sent. Net protocol 24. No save, scene or cooked format changes.
+and not how (`BodyCarryWire`), and `CarriedPairs` is new. Net protocol 24. No save, scene or
+cooked format changes.

@@ -2,8 +2,10 @@
 
 #include <ecs/World.h>
 
+bool IsReplicated(const World& world, EntityId entity) { return world.HasComponent<NetReplicated>(entity); }
+
 void MarkReplicated(World& world, EntityId entity)
 {
-    if (world.IsAlive(entity) && world.IsRegistered<NetReplicated>() && !world.HasComponent<NetReplicated>(entity))
+    if (world.IsRegistered<NetReplicated>() && world.IsAlive(entity) && !IsReplicated(world, entity))
         world.AddComponent<NetReplicated>(entity);
 }

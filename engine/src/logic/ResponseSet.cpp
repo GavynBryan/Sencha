@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <string_view>
 
 namespace
@@ -22,26 +23,78 @@ std::uint64_t HashText(std::string_view text)
     return hash != 0 ? hash : 1;
 }
 
-bool ReadScope(const JsonValue& value, ResponseCooldownScope& out)
-{
-    const std::string text = value.IsString() ? value.AsString() : std::string();
-    if (text == "binding")
-        out = ResponseCooldownScope::Binding;
-    else if (text == "instigator")
-        out = ResponseCooldownScope::Instigator;
-    else
-        return false;
-    return true;
-}
-
-void ReadFlag(const JsonValue& value, std::string_view where, std::string_view member, bool& out,
-              std::vector<std::string>& errors)
+bool ReadFlag(const JsonValue& value, bool& out)
 {
     if (value.IsBool())
         out = value.AsBool();
-    else
-        errors.push_back(std::format("{}: '{}' is true or false", where, member));
+    return value.IsBool();
 }
+
+bool ReadOn(const JsonValue& value, ResponseBindingDesc& out)
+{
+    if (value.IsString())
+        out.On = value.AsString();
+    return !out.On.empty();
+}
+
+bool ReadFromSlot(const JsonValue& slot, ResponseBindingDesc& out)
+{
+    out.From = ResponseHearing::Slot;
+    if (slot.IsString())
+        out.FromSlot = slot.AsString();
+    return IsValidStableKey(out.FromSlot);
+}
+
+bool ReadFrom(const JsonValue& value, ResponseBindingDesc& out)
+{
+    if (const JsonValue* slot = value.IsObject() && value.AsObject().size() == 1 ? value.Find("slot") : nullptr)
+        return ReadFromSlot(*slot, out);
+    const JsonValue* entity = value.IsObject() && value.AsObject().size() == 1 ? value.Find("entity") : nullptr;
+    const std::optional<PersistentEntityId> identity =
+        entity != nullptr && entity->IsString() ? PersistentEntityIdFromString(entity->AsString()) : std::nullopt;
+    if (identity)
+    {
+        out.From = ResponseHearing::Entity;
+        out.FromEntity = *identity;
+        return true;
+    }
+    const std::string text = value.IsString() ? value.AsString() : std::string();
+    out.From = text == "anywhere" ? ResponseHearing::Anywhere : ResponseHearing::Self;
+    return text == "anywhere" || text == "self";
+}
+
+bool ReadCooldown(const JsonValue& value, ResponseBindingDesc& out)
+{
+    if (!value.IsNumber() || !(value.AsNumber() >= 0.0))
+        return false;
+    out.CooldownSeconds = static_cast<float>(value.AsNumber());
+    return true;
+}
+
+bool ReadScope(const JsonValue& value, ResponseBindingDesc& out)
+{
+    const std::string text = value.IsString() ? value.AsString() : std::string();
+    out.CooldownScope = text == "instigator" ? ResponseCooldownScope::Instigator : ResponseCooldownScope::Binding;
+    return text == "instigator" || text == "binding";
+}
+
+struct BindingMember
+{
+    std::string_view Name;
+    bool (*Read)(const JsonValue& value, ResponseBindingDesc& out);
+    std::string_view Expects;
+};
+
+constexpr BindingMember kBindingMembers[] = {
+    { "on", ReadOn, "names a declared event" },
+    { "from", ReadFrom, "is \"self\", \"anywhere\", {\"entity\": \"<id>\"} or {\"slot\": \"<key>\"}" },
+    { "enabled", [](const JsonValue& value, ResponseBindingDesc& out) { return ReadFlag(value, out.StartsEnabled); },
+      "is true or false" },
+    { "once", [](const JsonValue& value, ResponseBindingDesc& out) { return ReadFlag(value, out.Once); },
+      "is true or false" },
+    { "cooldown", ReadCooldown, "is seconds, zero or more" },
+    { "cooldown_scope", ReadScope, "is \"binding\" or \"instigator\"" },
+};
 
 // One binding's members. Any that is not understood is reported, and the binding then answers nothing: it may
 // have been what held the rest back.
@@ -59,48 +112,23 @@ void ReadBinding(const std::string& key, const JsonValue& authored, VerbSequence
         return;
     }
 
-    JsonValue sequence = EmptyVerbSequence();
-    for (const auto& [member, value] : authored.AsObject())
+    for (const auto& [name, value] : authored.AsObject())
     {
-        if (member == "on")
+        const auto member = std::ranges::find(kBindingMembers, std::string_view(name), &BindingMember::Name);
+        if (member != std::ranges::end(kBindingMembers))
         {
-            if (value.IsString() && !value.AsString().empty())
-                out.On = value.AsString();
-            else
-                errors.push_back(std::format("{}: 'on' names a declared event", where));
+            if (!member->Read(value, out))
+                errors.push_back(std::format("{}: '{}' {}", where, name, member->Expects));
         }
-        else if (member == "enabled")
+        else if (name != "sequence")
         {
-            ReadFlag(value, where, member, out.StartsEnabled, errors);
-        }
-        else if (member == "once")
-        {
-            ReadFlag(value, where, member, out.Once, errors);
-        }
-        else if (member == "cooldown")
-        {
-            if (value.IsNumber() && value.AsNumber() >= 0.0)
-                out.CooldownSeconds = static_cast<float>(value.AsNumber());
-            else
-                errors.push_back(std::format("{}: 'cooldown' is seconds, zero or more", where));
-        }
-        else if (member == "cooldown_scope")
-        {
-            if (!ReadScope(value, out.CooldownScope))
-                errors.push_back(std::format("{}: 'cooldown_scope' is \"binding\" or \"instigator\"", where));
-        }
-        else if (member == "sequence")
-        {
-            sequence = value;
-        }
-        else
-        {
-            errors.push_back(std::format("{}: unknown member '{}'", where, member));
+            errors.push_back(std::format("{}: unknown member '{}'", where, name));
         }
     }
     if (authored.Find("on") == nullptr)
         errors.push_back(std::format("{}: 'on' names the declared event it answers", where));
-    out.Sequence = sequences.Intern(sequence, out.On);
+    const JsonValue* sequence = authored.Find("sequence");
+    out.Sequence = sequences.Intern(sequence != nullptr ? *sequence : EmptyVerbSequence(), out.On);
     if (errors.size() != reported)
         out.On.clear();
 }
@@ -168,8 +196,11 @@ ResponseSetKey ResponseSetStore::Intern(const JsonValue& bindings, VerbSequenceS
         ReadBinding(member->first, member->second, sequences, binding, entry.ReadErrors);
         if (!binding.StartsEnabled)
             entry.StartsDisabled |= 1u << entry.Bindings.size();
+        entry.ListensElsewhere |= binding.From != ResponseHearing::Self && !binding.On.empty();
         entry.Bindings.push_back(std::move(binding));
     }
+    if (entry.ListensElsewhere)
+        Elsewhere.push_back(key);
     return key;
 }
 
@@ -190,6 +221,12 @@ std::uint32_t ResponseSetStore::StartsDisabled(ResponseSetKey set) const
 {
     const auto found = Entries.find(set);
     return found != Entries.end() ? found->second.StartsDisabled : 0;
+}
+
+bool ResponseSetStore::ListensElsewhere(ResponseSetKey set) const
+{
+    const auto found = Entries.find(set);
+    return found != Entries.end() && found->second.ListensElsewhere;
 }
 
 void ResponseSetStore::Revalidate(const World& world)
@@ -218,11 +255,7 @@ void ResponseSetStore::Compile(Entry& entry, const World& world)
         }
         CompiledResponseBinding& compiled = entry.Compiled[i];
         compiled.Event = event;
-        compiled.Revision = events->Revision(event);
-        const std::vector<DataFieldSchema>& payload = definition->Payload.Children;
-        const auto instigator = std::ranges::find(payload, definition->Instigator, &DataFieldSchema::Key);
-        if (!definition->Instigator.empty() && instigator != payload.end())
-            compiled.InstigatorPort = static_cast<std::uint8_t>(kResponsePorts.size() + (instigator - payload.begin()));
+        compiled.InstigatorMember = InstigatorMemberOf(*definition);
         if (binding.CooldownScope == ResponseCooldownScope::Instigator && definition->Instigator.empty())
             entry.Diagnostics.push_back(std::format("binding '{}': '{}' names no instigator, so its cooldown is "
                                                     "the whole binding's",
@@ -257,8 +290,19 @@ std::span<const std::string> ResponseSetStore::Diagnostics(ResponseSetKey set) c
 
 ResponseDefinitions& ResponseDefinitionsOf(World& world)
 {
-    ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>();
-    return definitions != nullptr ? *definitions : world.AddResource<ResponseDefinitions>();
+    return world.EnsureResource<ResponseDefinitions>();
+}
+
+void ResponseDefinitions::StartListening(EntityId entity, ResponseSetKey set)
+{
+    if (Sets.ListensElsewhere(set))
+        Listeners.Add(entity, set);
+}
+
+void ResponseDefinitions::StopListening(EntityId entity, ResponseSetKey set)
+{
+    if (Sets.ListensElsewhere(set))
+        Listeners.Remove(entity, set);
 }
 
 JsonValue EmptyResponseBindings()
@@ -291,6 +335,8 @@ bool SetResponseBindings(World& world, EntityId entity, const JsonValue& binding
         disabled = (responses->Disabled & from) != 0 ? (disabled | to) : (disabled & ~to);
         consumed |= (responses->Consumed & from) != 0 ? to : 0;
     }
+    definitions.StopListening(entity, responses->Set);
+    definitions.StartListening(entity, next);
     responses->Set = next;
     responses->Disabled = disabled;
     responses->Consumed = consumed;

@@ -14,6 +14,7 @@
 #include <world/serialization/IComponentSerializer.h>
 #include <world/serialization/SceneAssetFieldIo.h>
 #include <world/serialization/SceneFieldCodec.h>
+#include <world/serialization/WriteLoadedRow.h>
 
 #include <algorithm>
 #include <cassert>
@@ -353,7 +354,7 @@ public:
         }
     }
 
-    bool SavedFormFromRowAlone() const override
+    bool SavedFormFromRowAlone(const void* /*row*/) const override
     {
         static const bool alone = SceneComponentSerialization::SavedFormFromRowAlone<Component>();
         return alone;
@@ -471,13 +472,8 @@ public:
             return false;
         }
 
-        // A batch importer creates the entity at its final archetype signature,
-        // so the column is already there and Traits::Add would read the presence
-        // as a duplicate. Write in place instead; OnAdd still fires exactly once.
-        // Rows the editor's document path loads into are never pre-created, so
-        // that path always takes the branch below.
         const bool added = world.HasComponent<Component>(entity)
-            ? world.InitializeComponent<Component>(entity, component)
+            ? WriteLoadedRow(world, entity, component, context.Rows)
             : Traits::Add(world, entity, component);
 
         // Either the entity's copy now owns its own reference, taken by OnAdd,

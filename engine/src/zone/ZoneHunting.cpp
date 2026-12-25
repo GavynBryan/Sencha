@@ -353,8 +353,7 @@ void ZoneHuntTravel::Start(RuntimeWorld& runtime, const WorldPartitionRuntime&,
                                                 .Profile = traits.Profile,
                                                 .Quarry = quarry,
                                                 .Position = stands != nullptr ? stands->Value.Position : Vec3d::Zero(),
-                                                .Replicated = world.IsRegistered<NetReplicated>()
-                                                    && world.HasComponent<NetReplicated>(hunter.Entity) },
+                                                .Replicated = IsReplicated(world, hunter.Entity) },
                               forgotten);
             ++Total.Started;
         }
@@ -582,6 +581,5 @@ void ZoneHuntTravel::AdvanceRecord(const Step& step, ZoneStateScope at, HuntingZ
 
 ZoneHuntTravel& EnsureZoneHuntTravel(World& world)
 {
-    return world.HasResource<ZoneHuntTravel>() ? world.GetResource<ZoneHuntTravel>()
-                                               : world.AddResource<ZoneHuntTravel>();
+    return world.EnsureResource<ZoneHuntTravel>();
 }

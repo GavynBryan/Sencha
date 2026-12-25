@@ -20,14 +20,18 @@
 #include <gameplay_tags/GameplayTagVerbs.h>
 #include <inventory/InventoryVocabulary.h>
 #include <logic/CounterVocabulary.h>
+#include <runtime/spawn/SceneSpawnEvents.h>
+#include <runtime/spawn/SceneSpawnVerbs.h>
 #include <save/SavedGameVocabulary.h>
 #include <logic/InteractUse.h>
 #include <logic/ResponseVerbs.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementVerbs.h>
 #include <logic/decision/DecisionVocabulary.h>
+#include <navigation/NavigationEvents.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <pawn/PawnKit.h>
 #include <pawn/PawnVerbs.h>
@@ -35,6 +39,7 @@
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
+#include <physics/SensorQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileVerbs.h>
@@ -79,9 +84,13 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<ProjectileOperations>(&scope, nullptr);
     DeclareAuthoredEvent<ProjectileHit>(eventScope);
     DeclareAuthoredApi<ContactLineSystem>(&scope, &queryScope);
+    DeclareAuthoredApi<FluidSolidSystem>(&scope, nullptr);
     DeclareAuthoredApi<InteractUseOperations>(&scope, nullptr);
     DeclareAuthoredEvent<InteractUse>(eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
+    DeclareAuthoredApi<SceneSpawnOperations>(&scope, nullptr);
+    DeclareAuthoredEvent<SceneSpawned>(eventScope);
+    DeclareAuthoredEvent<SceneSpawnFailed>(eventScope);
     DeclareAuthoredEvent<LinkCrossed>(eventScope);
     DeclareAuthoredApi<JointOperations>(&scope, &queryScope);
     DeclareAuthoredEvent<JointBroken>(eventScope);
@@ -89,7 +98,10 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredEvent<CarryEnded>(eventScope);
     DeclareAuthoredApi<SeatOperations>(&scope, &queryScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
+    DeclareAuthoredApi<SensorQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
+    DeclareAuthoredEvent<NavigationArrived>(eventScope);
+    DeclareAuthoredEvent<NavigationFailed>(eventScope);
     DeclareAuthoredApi<CounterOperations>(&scope, &queryScope);
     DeclareAuthoredEvent<CounterChanged>(eventScope);
     DeclareAuthoredEvent<AttributeCrossed>(eventScope);

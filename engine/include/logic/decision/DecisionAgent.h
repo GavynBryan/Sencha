@@ -2,7 +2,9 @@
 
 #include <abilities/AbilityId.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/ComponentTraits.h>
 #include <ecs/EntityId.h>
+#include <logic/decision/TacticClocks.h>
 #include <math/Vec.h>
 
 #include <cstdint>
@@ -35,6 +37,7 @@ DecisionAgent
     std::uint32_t Option = kNoDecisionOption;
     float OptionSeconds = 0.0f;
     AbilityId Running;
+    TacticClocks SinceTactics;
 
     bool HasDestination = false;
     Vec3d Destination = Vec3d::Zero();
@@ -64,12 +67,16 @@ DecisionAgent
     float SecondsSinceSeen = 1000.0f;
     // Since its target's own eyes last saw it.
     float SecondsUnseenByTarget = 1000.0f;
-
-    // The option whose claim it holds a place in.
-    std::uint32_t ClaimOption = kNoDecisionOption;
 };
 
 static_assert(std::is_trivially_copyable_v<DecisionAgent>);
+
+// Its place in a claim goes with it.
+template <>
+struct ComponentTraits<DecisionAgent>
+{
+    static void OnRemove(const DecisionAgent& agent, World& world, EntityId entity);
+};
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/decision/DecisionAgent.sencha.h>

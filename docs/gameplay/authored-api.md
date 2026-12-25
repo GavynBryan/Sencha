@@ -12,7 +12,7 @@ bindings, and the logic graphs that come next (`docs/plans/kairo.md`):
 Each is ordinary C++ with annotations. `sencha-component-codegen` reads the
 annotations and writes the header's companion: the contract each declaration
 states and the adapter that turns authored values into a C++ call. Declaring
-the vocabulary, binding the implementation and publishing an event stay
+the vocabulary, binding the implementation and announcing an event stay
 explicit calls in the game's own code.
 
 ## Declaring
@@ -76,7 +76,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_VERB(id)` | method | An operation content may request. Returns `VerbAdmission`, `VerbAnswer`, `VerbRefusal<E>` or `VerbResult<T, E>` (see "What a verb answers"). |
 | `SENCHA_LEASE(id)` | method | The acquire half of a lease: its arguments and its contract. Returns as a verb does, but never a `VerbResult`. |
 | `SENCHA_LEASE_RELEASE(id)` | method | The release half: takes only `const VerbInvocation&` and returns `VerbAdmission` or `VerbAnswer`. Every lease has one. |
-| `SENCHA_LEASE_HOLDS(id)` | const method | Whether an owner's hold goes on: takes `const LeaseOwner&`, returns `bool`. A `SENCHA_COMPLETES` lease has one and no other lease may. |
+| `SENCHA_LEASE_STANDING(id)` | const method | How an owner's hold stands: takes `const LeaseOwner&`, returns `LeaseStanding`. A `SENCHA_COMPLETES` lease has one and no other lease may. |
 | `SENCHA_COSMETIC` | verb, lease | `Scope = Cosmetic`, `Prediction = Presentation`. |
 | `SENCHA_PREDICTION(p)` | verb, lease | `AuthorityOnly` (the default) or `Simulation`. A cosmetic verb names none. |
 | `SENCHA_COMPLETES` | lease | `Completes = true`: the hold can finish while held. |
@@ -121,9 +121,9 @@ serialized.
 
 `SENCHA_TARGET("key", Component)` is an entity argument the author is
 expected to pick from entities carrying `Component`. `SENCHA_EVENT_SOURCE` says
-the same about the entity an event is published from. Both are **authoring
+the same about the entity an event is announced at. Both are **authoring
 metadata**: they decide what an editor offers, not what the runtime accepts.
-An implementation still checks the entity it was handed, and publishing an
+An implementation still checks the entity it was handed, and announcing an
 event does not check its source — a development build warns once per event
 when a source lacks the declared component, and nothing more. The named type
 itself must be a component — declared by `SENCHA_COMPONENT` or
@@ -419,14 +419,28 @@ change to any of them moves its revision.
   it `Step = Release` with the owner and no arguments, and the implementation
   ends whatever that owner holds through it. Each refuses the other kind
   (`KindMismatch`), an acquire with no owner is `InvalidArguments`, and a
-  release from inside a dispatch is `Reentrant`. An effect hold whose owner's
-  entity has gone ends in the next lifetime pass; an animation hold in that
-  state is reported as orphaned, like any Held request its producer forgot.
-  A lease whose definition `Completes` can finish while still held (a timed
-  burst runs out, a tether's anchor goes); `LeaseHolds(verb, owner)` asks its
-  provider with `Step = Probe`, answered `Accepted` while the hold goes on. A
-  lease that does not complete is never probed, so a provider written before the
-  probe existed never sees one; `Completes` is part of the contract.
+  release from inside a dispatch is `Reentrant`.
+- **When a holder ends.** The dispatcher remembers every hold it accepted
+  (`HeldLeases`). At the start of each fixed tick `ReleaseAbandoned` releases,
+  as of the tick before, those whose owner's entity has ended. A provider only
+  answers `Step = Release` and never looks for dead holders. Code that holds
+  something without a verb has nobody to do this for it and lets go itself, from
+  the `OnRemove` of the component that holds. An effect is the exception: equipment
+  and others apply them with an owner and no verb, so `TickEffects` also ends one
+  whose owner is gone, on its next pass.
+- **What one holder holds.** An entity can hold for several things at once: two
+  abilities, what presents them, a graph. Each numbers its leases with
+  `LeaseKeys`, a range no other holder of that entity uses, made from what kind
+  of holder it is and its identity. The dispatcher's list is then the only one:
+  `LeasesUnder(keys)` is what the holder has, and `ReleaseLeases(keys)` lets go
+  of it all, or of what a predicate picks, newest first.
+- **How a hold stands.** A lease whose definition `Completes` can be over while
+  still held. `StandingOf(world, verb, owner)` answers `Held`, `Completed` (a timed
+  burst ran out, a reel arrived) or `Failed` (a tether's anchor is gone), and
+  whoever holds it still lets go. It asks the provider with `Step = Probe`, except
+  that a hold on an entity that has ended, by the lease's first `SENCHA_TARGET`,
+  has failed whatever its provider would say. A lease that does not complete is
+  always `Held` and is never probed; `Completes` is part of the contract.
 - **Scope.** `Gameplay` or `Cosmetic`. A producer states its own scope in
   `VerbInvocationSource::Scope`, and a cosmetic producer that names a gameplay
   verb is refused (`ScopeMismatch`): presentation can never change simulation.
@@ -450,14 +464,14 @@ SENCHA_LEASE("movement.burst") SENCHA_PREDICTION(Simulation) SENCHA_COMPLETES
 VerbAnswer Burst(const VerbInvocation& invocation, SENCHA_TARGET("target", CharacterMovement) EntityId target,
                  SENCHA_ARG("speed") SENCHA_MIN(0) float speed = 10.0f);
 SENCHA_LEASE_RELEASE("movement.burst") VerbAnswer EndBurst(const VerbInvocation& invocation);
-SENCHA_LEASE_HOLDS("movement.burst")   bool BurstHolds(const LeaseOwner& owner) const;
+SENCHA_LEASE_STANDING("movement.burst") LeaseStanding BurstStanding(const LeaseOwner& owner) const;
 ```
 
 The generated adapter switches on `invocation.Step`: `Release` calls the release
-method, `Probe` the holds method (a lease that does not complete is never
+method, `Probe` the standing method (a lease that does not complete is never
 probed, and its adapter answers `Refused` to one), and `Acquire` decodes the
 arguments and calls the annotated method. The generator refuses a lease without
-a release, a completing lease without a holds method, a holds method on a lease
+a release, a completing lease without a standing method, a standing method on a lease
 that does not complete, a release that takes arguments, and a result on a lease.
 
 ## What a verb answers
@@ -574,6 +588,43 @@ in the reference into a World's dispatchers; the runtime and the Ability Workben
 both bind through it. The movement leases are described in
 `docs/gameplay/movement.md`, "Held motion".
 
+## Spawning a scene
+
+Two operations make a scene at an entity, in the zone that entity is in, at its
+place and heading and at the scene's own size. They differ in who the scene
+belongs to.
+
+- **`scene.spawn` makes one that stays.** Its zone keeps it as any gained member
+  (`docs/gameplay/saves.md`, "What a zone gained"): it is saved, unloads and
+  returns with the zone, and nothing removes it but the game. The scene has one
+  entity at its top, since that is what a zone keeps. Loading takes time, so the
+  operation answers at once and `scene.spawned`, with the entity at the scene's
+  top, or `scene.spawn_failed` is announced at the same entity later. A save or
+  an unload in between delays that announcement and does not lose it, as long as
+  the entity it was asked at has a persistent id.
+- **`scene.spawn_hold` makes one that is there while held.** Nothing about it is
+  saved: whoever holds it takes the hold again after a load, and the scene is
+  made afresh as it was placed. It is held while it loads, complete once
+  everything that stood at the top of the scene is gone, and failed if the scene
+  cannot be made or a zone unloads with any of it. Something one of them dropped
+  or let go of does not count. One that walked into another zone does, and
+  outlives the zone it was made in. Letting go removes what is left of the scene,
+  or withdraws it if it is still loading.
+
+What comes back after a load is therefore decided by how much one hold covers.
+One hold for three guards in one scene brings back all three; one hold each, at
+three spawn points, brings back only those not yet beaten, once the logic
+that takes the holds remembers which are done.
+
+Both run on the authority. The scene is replicated by its top entity and the
+name of the scene, from which every other machine builds the rest. A held scene
+with several entities at its top cannot be named that way and is seen only by
+the authority (`docs/deferred.md`, "A spawned scene with several entities at its
+top"), so in a networked game take one hold for each.
+
+The console's `spawn` and `despawn` place a scene with neither: it is not saved,
+not replicated and announced to nobody.
+
 ## From the console
 
 Every declared verb and query can be run from the developer console:
@@ -606,6 +657,8 @@ attribute.list [entity]   every attribute, with its base and current value
 ```
 
 The entity is read as the verb command reads one and is `@me` when left out.
+`graph.waiting [entity]` and `graph.history [entity]` say the same of logic graphs
+(`docs/gameplay/logic-graphs.md`), and of every graph when no entity is given.
 There is no command to grant, revoke or change: `verb ability.grant`, `verb
 ability.revoke` and `verb effect.apply` already do that.
 
@@ -653,6 +706,11 @@ and observational. The implementation receives a `const` target.
   contract). A condition never has to read `false` as "this entity has no
   torch".
 
+A method says which by its return type. `T` always has an answer. `std::optional<T>`
+has one or does not apply. `AuthoredQueryAnswer<T>` (`authored/AuthoredQueryAnswer.h`)
+is a value or the status that says why there is none, for a query that can be asked
+before anything can answer it.
+
 An implementation that throws propagates the exception to the caller and
 leaves the dispatcher usable.
 
@@ -671,9 +729,14 @@ each keep their own JSON and their own compiler, and share everything after that
   parameters, locals, attributes and trigger. A new producer implements that one
   function and gets every condition.
 - **Placed entities.** A constant that names a placed entity is whichever entity
-  carries the identity at the moment it is read.
+  carries the identity at the moment it is read, and so is an input that names
+  one that way (`AuthoredValue::PersistentEntity`), alone or in a list, which
+  then holds those that are here. A producer that keeps a value for later reads
+  it with `ReadToKeep`, which leaves the identity in it. A verb given one that is
+  not here is refused as an `UnresolvedReference`.
 - **Conditions.** A comparison of a value with others, an entity by its
-  components and tags, a tag by a tag query, and all, any and not of those. They
+  components and tags, whether an entity is gone, a tag by a tag query, and all,
+  any and not of those. They
   stand in one table and name each other by index.
 - **Comparing.** Numbers compare as doubles, in any of six ways. True or false,
   text, a choice, a tag and an entity are only equal or not. A compiler refuses
@@ -685,7 +748,7 @@ A condition answers yes, no or not known.
 |---|---|---|
 | A value the comparison fits | yes | no |
 | Nothing: a query that is `Unavailable`, a local that is unset | no | yes |
-| Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, a query asked of a placed entity that is not here | not known | not known |
+| Not known: a query that is `NotYetKnown`, an input its producer cannot tell yet, anything read of or through an entity that is not here | not known | not known |
 | A query that could not be asked: arguments it refuses, nobody to answer it, an answer it did not declare | not known | not known |
 | A condition its World could not resolve | not known | not known |
 
@@ -693,6 +756,10 @@ Only yes passes. "All" is not known when no part is no and one is not known;
 "any", when no part is yes and one is not known. A placed entity that is not
 here is known to be none of those that are, so comparing with it is a plain no
 for `equals` and yes for `not_equals`.
+
+`{"gone": <entity>}` is the one question an absent entity answers: yes when it
+ended or was never given, no when it is here or its zone is only not loaded
+(`docs/zone/membership.md`, "Gone or only away").
 
 ## Events
 
@@ -705,27 +772,51 @@ VerbAdmission TorchSystem::Ignite(const VerbInvocation& invocation, EntityId ent
     if (torch->Lit)
         return VerbAdmission::Accepted;  // nothing changed, nothing announced
     torch->Lit = true;
-    Events_.Publish(entity, TorchLitEvent{ .Instigator = invocation.Instigator }, invocation.Id);
+    Events_.Announce(entity, TorchLitEvent{ .Instigator = invocation.Instigator }, { .Cause = invocation.Id });
     return VerbAdmission::Accepted;
 }
 ```
 
-`Publish` only queues, and only an occurrence whose payload its declaration
-allows: an unlisted enum choice or a non-finite number is refused at publish,
-with one error per event. The engine drains the queue once per fixed tick, right
-after fixed logic and before physics:
+`AuthoredEventDispatcher::Announce` is the one way to say that something
+happened, at an entity or, with an invalid one, at none. It does not say who
+hears it. Its receipt says whether anyone did:
+
+| Outcome | Means |
+|---|---|
+| `Unheard` | nobody listens for it here; nothing was encoded or queued |
+| `Heard` | someone listens for it here. `Admitted` counts the authored answers that will run, which is none when each is cooling down or had no room |
+| `Refused` | the event is not declared, its payload is not what was declared (an unlisted enum choice, a non-finite number; one error per event), the queue is full, or the dispatcher is closing. Nobody heard it, so announcing it again is safe |
+
+One happening with an end at each of several entities, such as crossing a link,
+is one `AnnounceAtEach`: each end hears it, and whoever listens anywhere hears
+it once.
+
+There are two ways to listen from C++:
+
+- **Subscribe**, to one event, at one entity or at any. A subscriber is told at
+  the drain, below. It is found by its event and entity, so a subscriber to
+  another entity costs an announcement nothing. It hears what is announced after
+  it subscribed.
+- **Receive**, for a system that judges each announcement as it is made and
+  keeps the ones it will act on (`ResponsesSystem`). `AuthoredAnnouncement::Hold`
+  encodes it on the first call and shares that one occurrence with everyone who
+  keeps it, until the last lets go. While it is offered something a receiver
+  announces nothing and adds or removes no receiver, which a debug build asserts.
+
+The engine drains the subscribers' queue once per fixed tick, right after fixed
+logic and before physics:
 
 - occurrences are delivered first in first out, each to its subscribers in the
   order they subscribed, optionally filtered to one source entity. A
   subscription is made with a handle and hears only the contract it resolved:
   if the payload's declaration changes, it stops hearing the event until it
   subscribes again;
-- anything published during the drain joins the tail and is delivered by the
+- anything announced during the drain joins the tail and is delivered by the
   same drain, until the queue is empty. A chain — rotate A, A rotated, rotate
   B, B rotated, rotate C — completes in one tick, with no call nested inside
   another. No verb dispatch is in progress during a drain, so a subscriber
   invoking a verb is an ordinary request;
-- an event published outside fixed logic, or during physics, is delivered at
+- an event announced outside fixed logic, or during physics, is delivered at
   the next tick's drain;
 - a chain completes in one tick only when the verbs it invokes act immediately.
   A verb that queues its work, as the arena's score does, applies it at the
@@ -760,8 +851,13 @@ budget, for content that legitimately does that much in one burst.
 `authored.events.queue_capacity` bounds how many occurrences may wait. The
 occurrence being delivered does not count against it, so a subscriber can
 always queue its reaction while one waiting place is free, even when the queue
-was full as the drain began. Publishing into a full queue is refused and
-counted, never dropped silently.
+was full as the drain began. An announcement a full queue has no room for is
+refused, counted and logged, never dropped silently, and refused for everyone:
+receivers are not offered it either. That is what makes announcing it again safe,
+as an attribute crossing is, since nobody hears it twice. The price is that a
+producer that does not try again loses it for its authored answers too, though it
+is the subscribers' queue that was full. Only an event with a subscriber can meet
+a full queue.
 
 ## Reading the generated code
 
@@ -787,4 +883,4 @@ The test that answers "who does what" is always a search in ordinary C++:
 | Who owns its dependencies? | The provider object's constructor. |
 | Who registered it? | The game's `OnRegisterVocabulary`. |
 | Who made it live? | The `BindAuthoredApi` call. |
-| Who announced this event? | `Publish` with the event type. |
+| Who announced this event? | `Announce` with the event type. |

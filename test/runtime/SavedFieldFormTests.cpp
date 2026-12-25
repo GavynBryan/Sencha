@@ -134,7 +134,7 @@ TEST(SavedFieldForms, ARunTimeFieldIsOnNoWireItsComponentDoesNotTravelAndAReplic
     ASSERT_NE(velocity, nullptr);
     EXPECT_EQ(velocity->Persistence(), ComponentPersistence::Saved);
     EXPECT_FALSE(velocity->Authorable());
-    EXPECT_TRUE(velocity->SavedFormFromRowAlone());
+    EXPECT_TRUE(velocity->SavedFormFromRowAlone(velocity->DefaultBytes().data()));
 }
 
 TEST(SavedFieldForms, AnEntityFieldIsWrittenAsItsTargetsIdOrAsNothingAndAWriteMintsNone)
@@ -147,7 +147,7 @@ TEST(SavedFieldForms, AnEntityFieldIsWrittenAsItsTargetsIdOrAsNothingAndAWriteMi
     const JsonValue unnamed = world.Write(world.Orders, agent, SceneRecordPurpose::Save);
     EXPECT_EQ(unnamed.Find("target"), nullptr) << JsonStringify(unnamed);
     EXPECT_FALSE(world.Entities.HasComponent<PersistentIdComponent>(stranger)) << "a write minted an id";
-    EXPECT_FALSE(world.Orders.SavedFormFromRowAlone()) << "an entity field is written through a lookup";
+    EXPECT_FALSE(world.Orders.SavedFormFromRowAlone(world.Entities.TryGet<NavAgentRequest>(agent))) << "an entity field is written through a lookup";
 
     const EntityId player = world.Identified(kPlayer);
     world.Entities.TryGet<NavAgentRequest>(agent)->Target = player;
@@ -156,7 +156,7 @@ TEST(SavedFieldForms, AnEntityFieldIsWrittenAsItsTargetsIdOrAsNothingAndAWriteMi
     EXPECT_EQ(named.Find("target")->AsString(), PersistentEntityIdToString(kPlayer));
 }
 
-TEST(SavedFieldForms, ALoadedReferenceToAResidentTargetResolvesAtOnceAndALoadedOrderTakesAnId)
+TEST(SavedFieldForms, ALoadedReferenceToAResidentTargetResolvesAtOnceAndALoadedOrderHasNoId)
 {
     FormWorld world;
     const EntityId player = world.Identified(kPlayer);
@@ -167,7 +167,7 @@ TEST(SavedFieldForms, ALoadedReferenceToAResidentTargetResolvesAtOnceAndALoadedO
     const NavAgentRequest& loaded = *world.Entities.TryGet<NavAgentRequest>(world.Read(world.Orders, saved));
     EXPECT_EQ(loaded.Target, player);
     EXPECT_TRUE(loaded.Follow);
-    EXPECT_TRUE(loaded.Id.IsValid()) << "a loaded order with no id is never adopted";
+    EXPECT_FALSE(loaded.Id.IsValid()) << "the follower gives it one as it takes it up";
     EXPECT_EQ(world.Entities.TryGetResource<PendingReferences>(), nullptr)
         << "a reference that resolved left something waiting";
 }

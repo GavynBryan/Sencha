@@ -9,6 +9,7 @@
 #include <perception/PerceptionVocabulary.h>
 #include <physics/MotionPrediction.h>
 #include <physics/PhysicsQueries.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -161,6 +162,18 @@ std::optional<float> DecisionQueries::OptionSeconds(EntityId agent) const
     return decision != nullptr ? std::optional(decision->OptionSeconds) : std::nullopt;
 }
 
+std::optional<bool> DecisionQueries::RunningTactic(EntityId agent, GameplayTagId tag) const
+{
+    const DecisionAgent* decision = AgentOf(*Entities, agent);
+    return decision != nullptr ? std::optional(decision->SinceTactics.IsRunning(tag)) : std::nullopt;
+}
+
+std::optional<float> DecisionQueries::SecondsSinceTactic(EntityId agent, GameplayTagId tag) const
+{
+    const DecisionAgent* decision = AgentOf(*Entities, agent);
+    return decision != nullptr ? std::optional(decision->SinceTactics.SecondsSince(tag)) : std::nullopt;
+}
+
 std::optional<float> DecisionQueries::StateSeconds(EntityId agent) const
 {
     const DecisionAgent* decision = AgentOf(*Entities, agent);
@@ -204,7 +217,7 @@ std::optional<Vec3d> DecisionQueries::PredictedPosition(EntityId agent, double s
     if (Physics == nullptr)
         return decision->ContactPosition + decision->ContactVelocity * ahead;
     return PredictMotion(PhysicsQueries(*Physics), decision->ContactPosition, decision->ContactVelocity, ahead,
-                         decision->Target);
+                         decision->Target, { .Up = UpOf(*Entities, decision->Target) });
 }
 
 std::optional<std::vector<Vec3d>> DecisionQueries::Visited(EntityId agent) const

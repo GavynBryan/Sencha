@@ -97,7 +97,8 @@ alone would not do, since a turn about up needs a zero and a direction has none 
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
 (`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
-(`docs/gameplay/projectiles.md`, "Which way it falls"). Rigid bodies and particles are
+(`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
+(`docs/particles/runtime.md`, "Which way they fall"). Rigid bodies are
 still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
@@ -322,9 +323,9 @@ senses nothing and no sensor senses it, and a query that leaves characters out l
 as well on its default channels (`kShotTargetCollision`). Channels that meet a character's stop that
 character, the one it belongs to included.
 
-Making one does not change the character's capsule, which is around the parts and is struck first. Take Shot off
-the capsule with `SetCollisionFilter`, and the character is struck where its limbs are, and a shot between
-the legs goes on.
+Making one does not change the character's capsule, which is around the parts and is struck first. `PosedHitBodySystem`
+takes Shot off the capsule of a character that has an anatomy, so that it is struck where its limbs are
+(`docs/gameplay/anatomy.md`).
 
 - **A hit** names the region of the part struck (`RaycastHit::Region`, `ShapeSweepHit::Region`), through a
   link too. An overlap names the entity once however many parts it touches.
@@ -347,6 +348,25 @@ the legs goes on.
 (the gate is 1 ms), 0.17 ms for 256 shots at them from in front of all of them, and 0.018 ms for the step after. Those
 are medians of 3000 ticks, optimized (profile preset), on one pinned core of a machine busy with other work; seven runs
 gave 0.179 to 0.187 ms for the moves. `docs/physics/benchmarks/body-of-parts.json` is the fastest.
+
+## Seeing bodies
+
+`physics.debug.draw 1` draws every sphere, box and capsule of every body, over the scene and where it is this moment.
+
+| Colour | A body |
+|---|---|
+| grey | static |
+| blue | kinematic |
+| green | dynamic, dark while it sleeps |
+| magenta | a sensor |
+| orange | a character's capsule or its parts, dark while shots pass it |
+
+The shapes nearest the eye are drawn first, until 12,288 lines are used: 1,024 boxes, or 236 capsules. The rest are counted
+(`PhysicsBodyLinesSystem::LeftOut`) and said once in the log, when it starts and when it ends.
+
+Triangle meshes are left out, being most of a level, and so are the copies kept at links of bodies already drawn.
+`CollectBodyPrimitives` (`physics/BodyPrimitives.h`) gives the same primitives to any tool, for the bodies in a box. It takes
+no lock on the world, so call it on the owner thread and not during a step.
 
 ## Impulses and mass
 
@@ -1103,6 +1123,12 @@ tells it no second time.
 
 **From a level's logic.** `joint.set_motor` drives a hinge or a slider, in degrees or metres, and
 `joint.position` reads one (`docs/reference/vocabulary.md`). Game code writes the component.
+
+`joint.set_motor` writes the component, so a save keeps it. `joint.motor_hold` drives the joint only
+while it is held: the binding keeps who holds it and never writes the component, so a save made
+meanwhile keeps the joint's own motor. Several may hold one joint. The latest drives it, and when
+that lets go the one before it does. A joint made again while held is driven as it is held. One whose
+zone unloads is another entity when it comes back, and is driven by its own motor until it is held again.
 
 **Portals.** A joint does not pass through a portal. When a relocation carries some of what a
 joint ties and not the rest, the joint breaks. Both ends of one crossing together stay joined,

@@ -79,6 +79,7 @@ ProjectSession::~ProjectSession()
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
+    ModuleSerializers.TakeBack();
     ModuleLoader.Unload(GameModule);
 }
 
@@ -143,6 +144,8 @@ void ProjectSession::LoadModule(const std::string& modulePath)
     // Workspaces borrow the module's registrations and never run its game, but
     // a data asset type may still reach the engine it was written against.
     GameModule.Instance->AttachEngine(Host);
+    // What the engine loads names the game's components too: a prefab that data spawns.
+    ModuleSerializers = LendModuleSerializers(*GameModule.Instance, Host.SceneSerializers());
     RegisterGameDataAssets(*GameModule.Instance, Assets());
     GameModule.Instance->OnRegisterMaterialShaders(Host.MaterialShaders());
     for (const std::string& refusal : Host.MaterialShaders().Refusals())

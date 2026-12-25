@@ -13,7 +13,7 @@ first-person camera, or any particular game.
 | `ProjectileFlight` (`projectile/ProjectileState.h`) | what every machine knows: instigator, launch tick, end tick |
 | `ProjectileMotion` | the authority's working state while it flies; never leaves the authority |
 | `projectile.launch` (`projectile/ProjectileVerbs.h`) | the authored way to launch one |
-| `projectile.hit` (`projectile/ProjectileHit.h`) | the occurrence delivered at what it strikes |
+| `projectile.hit` (`projectile/ProjectileHit.h`) | the event announced at what it strikes |
 
 ## Authoring one
 
@@ -126,7 +126,7 @@ characters are struck through the body each carries (`CharacterBody` in
 `docs/gameplay/movement.md`) unless `hits_characters` is false.
 
 Contacts are taken nearest first. Each is struck at most once in the
-projectile's life: its effects are applied, `projectile.hit` is delivered at it,
+projectile's life: its effects are applied, `projectile.hit` is announced at it,
 and the impact cue is appended. Level geometry with no entity of its own is cued
 and stops the projectile, and is told nothing. A projectile then passes through
 what carries its `passes_through` tag while its hits last, and ends against
@@ -206,14 +206,14 @@ clear line from the end point when it needs sight.
 
 ### What a strike is not
 
-Splash is not a strike: it applies effects and delivers nothing. A projectile's
-consequences are effects, the delivery and the cue, and nothing else: damage is
+Splash is not a strike: it applies effects and announces nothing. A projectile's
+consequences are effects, the announcement and the cue, and nothing else: damage is
 an effect, death is the owning system's, and anything a struck entity does about
 being struck is its responses' (`docs/gameplay/responses.md`).
 
 `projectile.hit` carries `instigator`, `projectile`, `kind`, `point`, `normal`,
 `region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. A hitscan weapon that means
-the same thing delivers the same `ProjectileHit` with no projectile, so a door
+the same thing announces the same `ProjectileHit` with no projectile, so a door
 that opens to any shot answers one event.
 
 ## Hit regions
@@ -223,20 +223,22 @@ its own entity's frame and a gameplay tag. It belongs to its entity or its
 entity's parent, so a character's head is a child entity placed at the head. It
 collides with nothing and no query sees it.
 
-A strike resolves afterwards (`HitRegionResolver`, `physics/HitRegionResolver.h`):
-along the projectile's path from where it was this tick, past the contact by
-2 m, the part of the struck entity the ray enters first wins, ties going to the
-higher priority. `RaycastShape` in `physics/PhysicsQueries.h` is the one-shape
-ray test it uses. The region rides `projectile.hit`, and the projectile's
+`HitRegionResolver::RegionStruck` (`physics/HitRegionResolver.h`) says which part a
+strike landed on, for projectiles and for a game's own guns. A character with an
+anatomy is struck on a part that names its region itself
+(`docs/gameplay/anatomy.md`), and that is the answer. Otherwise it looks for a
+`HitRegion`: along the path from where the projectile was this tick, past the
+contact by 2 m, the part of the struck entity the ray enters first wins, ties
+going to the higher priority. `RaycastShape` in `physics/PhysicsQueries.h` is the
+one-shape ray test it uses. The region rides `projectile.hit`, and the projectile's
 `hit_scale_query`, if any, is asked `{target, region, kind}` before effects
 apply; an answer that is not a finite non-negative number applies them as
 authored. A strike that crosses no part has no region. Splash has none and is
 never scaled.
 
-What a region means is the game's: the engine never names a head. Regions sit
-where the entity stands, so they follow a character's capsule and turn, not its
-animation; regions anchored to joints wait for an animated enemy
-(`docs/deferred.md`).
+What a region means is the game's: the engine never names a head. A `HitRegion` sits
+where its entity stands, so it suits a character with no skeleton. One that is
+animated has an anatomy, whose parts move with its pose.
 
 ## Across machines
 
@@ -266,7 +268,9 @@ other machine moves one or applies anything.
   `projectile.linger_ticks` before it goes, so that its end reaches every peer
   even when it lived for less than a snapshot interval.
 - **Cues.** The impact cue rides the instigator's `AbilityCueLog`, which already
-  replicates, so whatever presents an ability's cues presents a projectile's.
+  replicates, so whatever presents an ability's cues presents a projectile's. The entry keeps the way the shot fell where
+  it struck (`AbilityCueEntry::GravityFrame`), so its sparks fall that way. That is not sent: another machine shows them falling as the
+  instigator does (`docs/deferred.md`, "Which way an effect falls on another machine").
 
 Never replicated: `ProjectileMotion` -- velocity, remaining life, what it has
 struck. A client could not use it without second-guessing the authority. A save

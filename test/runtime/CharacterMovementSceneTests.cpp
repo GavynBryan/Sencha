@@ -85,7 +85,7 @@ TEST(CharacterMovementScene, TheModeIsANamedFieldWrittenByNameAndLeftOutWhileALe
     JsonWriteArchive leased;
     ASSERT_TRUE(world.Serializer->Save(leased, climbing, world.Entities, world.Context));
     EXPECT_EQ(JsonStringify(leased.TakeValue()), R"({})");
-    EXPECT_FALSE(world.Serializer->SavedFormFromRowAlone());
+    EXPECT_FALSE(world.Serializer->SavedFormFromRowAlone(world.Entities.TryGet<CharacterMovement>(climbing)));
 
     const EntityId unnamed = world.Entities.CreateEntity();
     ASSERT_TRUE(world.Load(unnamed, R"({})"));

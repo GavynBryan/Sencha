@@ -11,6 +11,7 @@
 #include <effects/EffectRegistry.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/serialization/RemainingTicks.h>
 #include <world/serialization/TypedComponentSerializer.h>
 #include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
@@ -26,7 +27,6 @@ namespace
     constexpr std::string_view kEffects = "effects";
     constexpr std::string_view kKey = "key";
     constexpr std::string_view kEffect = "effect";
-    constexpr std::string_view kRemainingTicks = "remaining_ticks";
     constexpr std::string_view kTicksToPeriod = "ticks_to_period";
     constexpr std::string_view kScale = "scale";
     constexpr std::string_view kOwner = "owner";
@@ -220,7 +220,7 @@ public:
         archive.End();
         if (!archive.Ok())
             return false;
-        return Place(world, entity, row);
+        return Place(world, entity, row, context);
     }
 };
 } // namespace

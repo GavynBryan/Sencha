@@ -232,7 +232,9 @@ bool ImportComponent(
         }
 
         JsonReadArchive archive(*component.SerializedJson);
+        const LoadedRow rows = std::exchange(sceneContext->Rows, LoadedRow::Unwritten);
         const bool loaded = serializer->LoadIntoWorld(archive, entity, world, *sceneContext);
+        sceneContext->Rows = rows;
         if (loaded && archive.Ok())
             return true;
         const auto content = std::ranges::find(unpatched, component.Type, &PackageComponent::Type);
@@ -363,6 +365,9 @@ std::optional<GainedSpawnRequest> SourceRequest(const GainedZoneMember& member, 
     request.Source = source->Source;
     request.Root = source->Root;
     request.Patch = std::move(source->Patch);
+    request.New = source->New;
+    request.AskedAtEntity.Target = source->AskedAtEntity;
+    request.Replicated = source->Replicated;
     return request;
 }
 
@@ -618,10 +623,7 @@ void MakeGainedMember(GainedMaking& making, const GainedEntityState& member)
     }
     if (request.has_value())
     {
-        GainedSpawnRequests& spawning = world.HasResource<GainedSpawnRequests>()
-            ? world.GetResource<GainedSpawnRequests>()
-            : world.AddResource<GainedSpawnRequests>();
-        spawning.Add(*request);
+        RequestGainedSpawn(world, *request);
         return;
     }
     const EntityId entity = world.CreateEntity(making.Partition);
@@ -807,7 +809,7 @@ void SeedOccupancy(World& world, const ZoneStateStore& store, ZoneStateScope sco
     if (pairs.empty())
         return;
     SensorOverlaps& overlaps =
-        world.HasResource<SensorOverlaps>() ? world.GetResource<SensorOverlaps>() : world.AddResource<SensorOverlaps>();
+        world.EnsureResource<SensorOverlaps>();
     overlaps.ForgetAwaitedIf([&](const SensorSeed& seed) {
         return std::ranges::any_of(pairs, [&](const SensorSeed& pair) { return pair.Sensor == seed.Sensor; });
     });
@@ -830,6 +832,7 @@ bool ImportPackageIntoPartitionImpl(
 
     const auto fail = [&](std::string message)
     {
+        const PersistentEntityIndex::Leaving leaving(world.TryGetResource<PersistentEntityIndex>());
         for (auto it = entities.rbegin(); it != entities.rend(); ++it)
             if (it->IsValid() && world.IsAlive(*it))
                 world.DestroyEntity(*it);

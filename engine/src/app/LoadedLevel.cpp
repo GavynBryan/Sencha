@@ -618,10 +618,11 @@ void LoadedLevel::Unload(UnloadedState state)
                          WorldSceneHeld(runtime.Entities(), WorldSceneScope, WorldSceneEntities), ZoneCapture::Detach);
     // Only what a world scene imported. The persistent partition also holds
     // whatever the game put there, and this owns none of that.
-    for (EntityId entity : WorldSceneEntities)
     {
-        if (runtime.Entities().IsAlive(entity))
-            runtime.Entities().DestroyEntity(entity);
+        const PersistentEntityIndex::Leaving leaving(runtime.Entities().TryGetResource<PersistentEntityIndex>());
+        for (EntityId entity : WorldSceneEntities)
+            if (runtime.Entities().IsAlive(entity))
+                runtime.Entities().DestroyEntity(entity);
     }
     WorldSceneEntities.clear();
     if (runtime.Entities().IsAlive(WorldSceneCollision.Collider))

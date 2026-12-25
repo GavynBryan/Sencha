@@ -1,3 +1,4 @@
+#include <anatomy/PosedHitBodySystem.h>
 #include <ecs/WorldComponentSchema.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsRegistration.h>
@@ -10,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -48,6 +50,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.attachment",
     "sencha.attachment_set",
     "sencha.navigation.link",
+    "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
     "sencha.active_abilities",
@@ -78,6 +81,8 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.particle_emitter",
     "World Link",
     "Dock Gate Binding",
+    "sencha.entity_slots",
+    "sencha.logic_graph",
     "sencha.navigation.link_state",
     "sencha.navigation.geometry",
     "sencha.navigation.agent",
@@ -89,6 +94,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.physics.collider",
     "sencha.sensor_filter",
     "sencha.fluid_volume",
+    "sencha.fluid_solid",
     "sencha.physics.character_controller",
     "sencha.physics.vehicle",
     "sencha.physics.vehicle_controls",
@@ -117,6 +123,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.flight_session",
     "sencha.local_look_control",
     "sencha.aim_facing",
+    "sencha.target_aim",
     "sencha.input_action_source_ref",
     "sencha.participant_control",
     "sencha.local_participant",
@@ -165,6 +172,7 @@ struct ClassifiedWorld
         , Runtime(Schema)
     {
         InstallPhysicsBackendRelocation(Runtime.Entities(), Physics, Movers);
+        Struck.emplace(Runtime.Entities(), PosedHitBodySystem::Services{ .Physics = &Physics, .Movers = &Movers });
     }
 
     static WorldComponentSchema EngineSchema()
@@ -187,6 +195,7 @@ struct ClassifiedWorld
     PhysicsWorld Physics;
     CharacterMoverPool Movers{ Physics };
     RuntimeWorld Runtime;
+    std::optional<PosedHitBodySystem> Struck;
 };
 
 bool Exempt(std::string_view name)

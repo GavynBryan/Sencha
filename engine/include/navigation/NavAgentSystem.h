@@ -7,6 +7,7 @@
 #include <memory>
 #include <span>
 
+class AuthoredEventDispatcher;
 class ConsoleRegistry;
 class DataAssetCache;
 class JobSystem;
@@ -49,6 +50,9 @@ public:
     ~NavAgentSystem();
     NavAgentSystem(const NavAgentSystem&) = delete;
     NavAgentSystem& operator=(const NavAgentSystem&) = delete;
+
+    // Hears how each order ends (navigation/NavigationEvents.h). Must outlive this; null announces nothing.
+    void SetEvents(AuthoredEventDispatcher* events);
 
     void FixedLogic(FixedLogicContext& ctx);
 

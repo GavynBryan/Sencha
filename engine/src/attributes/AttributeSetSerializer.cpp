@@ -57,7 +57,7 @@ public:
             && WriteAttributes(archive, *set, *attributes);
     }
 
-    bool SavedFormFromRowAlone() const override { return true; }
+    bool SavedFormFromRowAlone(const void* /*row*/) const override { return true; }
 
     bool SaveDefault(IWriteArchive& archive) const override
     {
@@ -84,7 +84,7 @@ public:
             context.Logging->GetLogger<SceneSerializationContext>().Warn(
                 "attribute '{}' was not loaded: an entity holds at most {} attributes", name, AttributeSet::Capacity);
 
-        return Place(world, entity, set);
+        return Place(world, entity, set, context);
     }
 };
 } // namespace

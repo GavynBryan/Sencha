@@ -155,8 +155,7 @@ void PawnKit::Prepare(World& world, const SpawnedParticipantBody& body)
 
 void InstallPawnVocabulary(World& world)
 {
-    if (!world.HasResource<GameplayTagRegistry>())
-        world.AddResource<GameplayTagRegistry>();
+    world.EnsureResource<GameplayTagRegistry>();
     (void)world.GetResource<GameplayTagRegistry>().RegisterTag(kPlayerStartTag);
 }
 

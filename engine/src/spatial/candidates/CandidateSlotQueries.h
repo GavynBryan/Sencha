@@ -14,7 +14,7 @@ class AuthoredQueryDispatcher;
 // answer with places: an entity, a point, a CandidatePoint, or a list of any of them.
 [[nodiscard]] std::optional<CandidateEvaluation::SlotQuery> BindSlotQuery(const CandidateSlotDesc& slot,
                                                                           std::uint8_t index,
-                                                                          const AuthoredQueryRegistry* queries,
+                                                                          const CandidateBindEnvironment& environment,
                                                                           std::vector<std::string>& errors);
 
 // Adds the places `query` answers `asker` with to `points`: none while it has no answer.

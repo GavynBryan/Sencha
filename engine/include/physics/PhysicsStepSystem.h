@@ -7,6 +7,7 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/FluidBuoyancy.h>
+#include <physics/FluidSolidColliders.h>
 #include <physics/JointBinding.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
@@ -45,6 +46,7 @@ public:
         return Bodies;
     }
     [[nodiscard]] BodiesAtApertures& GetBodiesAtApertures() { return AtApertures; }
+    [[nodiscard]] JointBinding& GetJoints() { return Joints; }
     [[nodiscard]] const JointBinding& GetJoints() const { return Joints; }
     [[nodiscard]] const VehicleBinding& GetVehicles() const { return Vehicles; }
     // Must outlive this.
@@ -60,6 +62,7 @@ public:
 private:
     CollisionShapeCache Shapes;
     PhysicsWorld Simulation;
+    FluidSolidColliders FluidSolids;
     RigidBodyBinding Bodies;
     VehicleBinding Vehicles;
     JointBinding Joints;

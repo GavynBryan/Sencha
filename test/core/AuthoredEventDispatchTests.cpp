@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -97,6 +99,8 @@ struct Listener
 class AuthoredEventDispatchTest : public ::testing::Test
 {
 protected:
+    using enum AuthoredAnnounceOutcome;
+
     void SetUp() override
     {
         AuthoredEventRegistrationScope scope(Registry, "test");
@@ -125,13 +129,13 @@ protected:
 };
 } // namespace
 
-TEST_F(AuthoredEventDispatchTest, PublishingOnlyQueues)
+TEST_F(AuthoredEventDispatchTest, AnnouncingOnlyQueuesForSubscribers)
 {
     Listener listener;
     AuthoredEventSubscription subscription =
         Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, listener);
-    ASSERT_TRUE(Events->Publish(EntityId{}, TestOther{}));
-    EXPECT_TRUE(listener.Heard.empty()) << "a subscriber ran inside Publish";
+    ASSERT_EQ(Events->Announce(EntityId{}, TestOther{}).Outcome, Heard);
+    EXPECT_TRUE(listener.Heard.empty()) << "a subscriber ran inside Announce";
     EXPECT_EQ(Events->Queued(), 1u);
 
     const AuthoredEventDrainResult result = Events->Drain(7);
@@ -148,8 +152,8 @@ TEST_F(AuthoredEventDispatchTest, OccurrencesAreFirstInFirstOutAndSubscribersHea
     AuthoredEventSubscription a = Events->Subscribe<&Listener::Deliver>(PingEvent, EntityId{}, first);
     AuthoredEventSubscription b = Events->Subscribe<&Listener::Deliver>(PingEvent, EntityId{}, second);
 
-    (void)Events->Publish(EntityId{}, TestPing{ .Count = 10 });
-    (void)Events->Publish(EntityId{}, TestPing{ .Count = 20 });
+    (void)Events->Announce(EntityId{}, TestPing{ .Count = 10 });
+    (void)Events->Announce(EntityId{}, TestPing{ .Count = 20 });
     (void)Events->Drain(1);
 
     EXPECT_EQ(order, (std::vector<int>{ 1, 2, 1, 2 }));
@@ -166,8 +170,8 @@ TEST_F(AuthoredEventDispatchTest, ASourceFilterHearsOnlyItsEntity)
     AuthoredEventSubscription filtered = Events->Subscribe<&Listener::Deliver>(OtherEvent, a, onlyA);
     AuthoredEventSubscription open = Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, everyone);
 
-    (void)Events->Publish(a, TestOther{});
-    (void)Events->Publish(b, TestOther{});
+    (void)Events->Announce(a, TestOther{});
+    (void)Events->Announce(b, TestOther{});
     (void)Events->Drain(1);
     ASSERT_EQ(onlyA.Heard.size(), 1u);
     EXPECT_EQ(onlyA.Heard.front().Source, a);
@@ -176,7 +180,7 @@ TEST_F(AuthoredEventDispatchTest, ASourceFilterHearsOnlyItsEntity)
 
 namespace
 {
-// Acts immediately, then publishes.
+// Acts immediately, then announces it.
 class Rotator
 {
 public:
@@ -186,7 +190,7 @@ public:
         if (!invocation.Arguments->TryGetEntity(0, target))
             return VerbAdmission::InvalidArguments;
         Rotations.push_back(Rotation{ target, invocation.Id, invocation.Parent });
-        (void)Events->Publish(target, TestRotated{}, invocation.Id);
+        (void)Events->Announce(target, TestRotated{}, { .Cause = invocation.Id });
         return VerbAdmission::Accepted;
     }
 
@@ -290,7 +294,7 @@ TEST_F(AuthoredEventDispatchTest, AChainOfReactionsCompletesInOneDrainWithoutNes
 
 namespace
 {
-// Publishes the event it reacts to, forever.
+// Announces the event it reacts to, forever.
 struct Echo
 {
     AuthoredEventDispatcher* Events = nullptr;
@@ -299,7 +303,7 @@ struct Echo
     static void Deliver(Echo& self, const AuthoredEventDelivery&)
     {
         ++self.Calls;
-        (void)self.Events->Publish(EntityId{}, TestPing{ .Count = self.Calls });
+        (void)self.Events->Announce(EntityId{}, TestPing{ .Count = self.Calls });
     }
 };
 } // namespace
@@ -312,14 +316,14 @@ TEST_F(AuthoredEventDispatchTest, ARunawayChainIsQuarantinedOnTheSecondExhausted
     Listener bystander;
     AuthoredEventSubscription other = Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, bystander);
 
-    (void)Events->Publish(EntityId{}, TestPing{});
+    (void)Events->Announce(EntityId{}, TestPing{});
     const AuthoredEventDrainResult first = Events->Drain(1);
     EXPECT_TRUE(first.BudgetExceeded);
     EXPECT_EQ(first.Remaining, 1u) << "what was left is kept for the next drain";
     EXPECT_EQ(first.QuarantinedRoots, 0u) << "one exhausted drain is a burst, not yet a runaway";
     EXPECT_EQ(Events->LastQuarantine(), nullptr);
 
-    (void)Events->Publish(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
     const AuthoredEventDrainResult second = Events->Drain(2);
     EXPECT_TRUE(second.BudgetExceeded);
     EXPECT_EQ(second.QuarantinedRoots, 1u);
@@ -347,7 +351,7 @@ TEST_F(AuthoredEventDispatchTest, ABurstThatDrainsCleanlyNextTimeIsNeverQuaranti
     AuthoredEventSubscription subscription =
         Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, listener);
     for (int index = 0; index < 15; ++index)
-        (void)Events->Publish(EntityId{}, TestOther{});
+        (void)Events->Announce(EntityId{}, TestOther{});
 
     EXPECT_TRUE(Events->Drain(1).BudgetExceeded);
     const AuthoredEventDrainResult second = Events->Drain(2);
@@ -360,16 +364,19 @@ TEST_F(AuthoredEventDispatchTest, ABurstThatDrainsCleanlyNextTimeIsNeverQuaranti
 TEST_F(AuthoredEventDispatchTest, AFullQueueRefusesRatherThanDropping)
 {
     Events->SetCapacity(2);
-    EXPECT_TRUE(Events->Publish(EntityId{}, TestOther{}));
-    EXPECT_TRUE(Events->Publish(EntityId{}, TestOther{}));
-    EXPECT_FALSE(Events->Publish(EntityId{}, TestOther{}));
+    Listener listener;
+    AuthoredEventSubscription subscription =
+        Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, listener);
+    EXPECT_EQ(Events->Announce(EntityId{}, TestOther{}).Outcome, Heard);
+    EXPECT_EQ(Events->Announce(EntityId{}, TestOther{}).Outcome, Heard);
+    EXPECT_EQ(Events->Announce(EntityId{}, TestOther{}).Outcome, Refused);
     EXPECT_EQ(Events->RefusedCount(), 1u);
     EXPECT_EQ(Events->Drain(1).Delivered, 2u);
 }
 
 TEST_F(AuthoredEventDispatchTest, AnEventThisCatalogNeverDeclaredIsRefused)
 {
-    EXPECT_FALSE(Events->Publish(EntityId{}, TestUndeclared{}));
+    EXPECT_EQ(Events->Announce(EntityId{}, TestUndeclared{}).Outcome, Refused);
     EXPECT_EQ(Events->Queued(), 0u);
     EXPECT_EQ(Events->RefusedCount(), 1u);
 }
@@ -393,8 +400,8 @@ TEST_F(AuthoredEventDispatchTest, ADrainFromInsideADeliveryIsRefused)
     Nester nester{ .Events = &*Events };
     AuthoredEventSubscription subscription =
         Events->Subscribe<&Nester::Deliver>(OtherEvent, EntityId{}, nester);
-    (void)Events->Publish(EntityId{}, TestOther{});
-    (void)Events->Publish(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
     EXPECT_EQ(Events->Drain(1).Delivered, 2u);
     EXPECT_EQ(nester.NestedDelivered, 0u);
 }
@@ -422,7 +429,7 @@ struct Rearranger
 };
 } // namespace
 
-TEST_F(AuthoredEventDispatchTest, SubscriptionsChangedDuringADeliveryApplyFromTheNextOccurrence)
+TEST_F(AuthoredEventDispatchTest, ASubscriptionReleasedDuringADeliveryEndsAtOnceAndOneMadeHearsWhatIsAnnouncedNext)
 {
     Listener late;
     Listener doomed;
@@ -433,18 +440,22 @@ TEST_F(AuthoredEventDispatchTest, SubscriptionsChangedDuringADeliveryApplyFromTh
         Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, doomed);
     rearranger.Doomed = &doomedSubscription;
 
-    (void)Events->Publish(EntityId{}, TestOther{});
-    (void)Events->Publish(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
     (void)Events->Drain(1);
 
     EXPECT_TRUE(doomed.Heard.empty());
+    EXPECT_TRUE(late.Heard.empty()) << "it heard what was announced before it subscribed";
+
+    (void)Events->Announce(EntityId{}, TestOther{});
+    (void)Events->Drain(2);
     ASSERT_EQ(late.Heard.size(), 1u);
-    EXPECT_EQ(late.Heard.front().Sequence.Value, 2u);
+    EXPECT_EQ(late.Heard.front().Sequence.Value, 3u);
 }
 
 namespace
 {
-// Publishes while reading its own payload.
+// Announces while reading its own payload.
 struct Crowder
 {
     AuthoredEventDispatcher* Events = nullptr;
@@ -457,7 +468,7 @@ struct Crowder
         if (before == 1)
         {
             for (std::int64_t index = 0; index < 8; ++index)
-                (void)self.Events->Publish(EntityId{}, TestPing{ .Count = 100 + index });
+                (void)self.Events->Announce(EntityId{}, TestPing{ .Count = 100 + index });
         }
         std::int64_t after = -1;
         (void)delivery.Payload->TryGetInt(0, after);
@@ -466,13 +477,13 @@ struct Crowder
 };
 } // namespace
 
-TEST_F(AuthoredEventDispatchTest, APayloadStaysValidWhileItsSubscriberPublishes)
+TEST_F(AuthoredEventDispatchTest, APayloadStaysValidWhileItsSubscriberAnnounces)
 {
     Events->SetCapacity(16);
     Crowder crowder{ .Events = &*Events };
     AuthoredEventSubscription subscription =
         Events->Subscribe<&Crowder::Deliver>(PingEvent, EntityId{}, crowder);
-    (void)Events->Publish(EntityId{}, TestPing{ .Count = 1 });
+    (void)Events->Announce(EntityId{}, TestPing{ .Count = 1 });
     (void)Events->Drain(1);
     ASSERT_EQ(crowder.Read.size(), 9u);
     EXPECT_EQ(crowder.Read.front(), 1);
@@ -493,10 +504,10 @@ TEST_F(AuthoredEventDispatchTest, ASubscriptionOutlivingItsDispatcherIsInert)
 TEST_F(AuthoredEventDispatchTest, AClosedDispatcherRefusesAnnouncements)
 {
     Events->CloseAdmission();
-    EXPECT_FALSE(Events->Publish(EntityId{}, TestOther{}));
+    EXPECT_EQ(Events->Announce(EntityId{}, TestOther{}).Outcome, Refused);
 }
 
-TEST_F(AuthoredEventDispatchTest, AWarmedPublishAndDrainAllocateNothing)
+TEST_F(AuthoredEventDispatchTest, AWarmedAnnounceAndDrainAllocateNothing)
 {
     Listener listener;
     AuthoredEventSubscription subscription =
@@ -505,7 +516,7 @@ TEST_F(AuthoredEventDispatchTest, AWarmedPublishAndDrainAllocateNothing)
     for (std::size_t round = 0; round < 2; ++round)
     {
         for (std::size_t index = 0; index < Events->Capacity(); ++index)
-            (void)Events->Publish(EntityId{}, TestPing{ .Count = 1 });
+            (void)Events->Announce(EntityId{}, TestPing{ .Count = 1 });
         (void)Events->Drain(round);
     }
     listener.Heard.clear();
@@ -517,13 +528,13 @@ TEST_F(AuthoredEventDispatchTest, AWarmedPublishAndDrainAllocateNothing)
     for (int round = 0; round < kRounds; ++round)
     {
         for (int index = 0; index < kPerRound; ++index)
-            (void)Events->Publish(EntityId{}, TestPing{ .Count = index });
+            (void)Events->Announce(EntityId{}, TestPing{ .Count = index });
         (void)Events->Drain(static_cast<std::uint64_t>(round));
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
-    EXPECT_EQ(AllocationCount(), before) << "a warmed scalar publish and drain allocated";
+    EXPECT_EQ(AllocationCount(), before) << "a warmed scalar announcement and drain allocated";
     EXPECT_EQ(listener.Heard.size(), static_cast<std::size_t>(kRounds * kPerRound));
-    std::printf("authored events: %.1f ns per published and delivered occurrence (this build)\n",
+    std::printf("authored events: %.1f ns per announced and delivered occurrence (this build)\n",
                 std::chrono::duration<double, std::nano>(elapsed).count() / (kRounds * kPerRound));
 }
 
@@ -540,7 +551,7 @@ struct Countdown
         std::int64_t count = 0;
         (void)delivery.Payload->TryGetInt(0, count);
         if (count > 0)
-            (void)self.Events->Publish(EntityId{}, TestPing{ .Count = count - 1 });
+            (void)self.Events->Announce(EntityId{}, TestPing{ .Count = count - 1 });
     }
 };
 } // namespace
@@ -553,14 +564,14 @@ TEST_F(AuthoredEventDispatchTest, TheCutoffIsForSustainedWorkAndItsThresholdIsCo
         Events->Subscribe<&Countdown::Deliver>(PingEvent, EntityId{}, chain);
 
     // 26 occurrences: finite, but more than two budgets' worth.
-    (void)Events->Publish(EntityId{}, TestPing{ .Count = 25 });
+    (void)Events->Announce(EntityId{}, TestPing{ .Count = 25 });
     (void)Events->Drain(1);
     EXPECT_EQ(Events->Drain(2).QuarantinedRoots, 1u);
     EXPECT_EQ(chain.Heard, 20);
 
     Events->SetQuarantineAfter(3);
     chain.Heard = 0;
-    (void)Events->Publish(EntityId{}, TestPing{ .Count = 25 });
+    (void)Events->Announce(EntityId{}, TestPing{ .Count = 25 });
     (void)Events->Drain(3);
     (void)Events->Drain(4);
     const AuthoredEventDrainResult last = Events->Drain(5);
@@ -578,7 +589,7 @@ struct Echoer
 
     static void Deliver(Echoer& self, const AuthoredEventDelivery&)
     {
-        if (self.Events->Publish(EntityId{}, TestOther{}))
+        if (self.Events->Announce(EntityId{}, TestOther{}).Outcome == AuthoredAnnounceOutcome::Heard)
             ++self.Accepted;
     }
 };
@@ -594,9 +605,9 @@ TEST_F(AuthoredEventDispatchTest, AReactionIsQueuedEvenWhenTheQueueStartedFull)
     AuthoredEventSubscription others =
         Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, after);
 
-    ASSERT_TRUE(Events->Publish(EntityId{}, TestPing{}));
-    ASSERT_TRUE(Events->Publish(EntityId{}, TestPing{}));
-    ASSERT_FALSE(Events->Publish(EntityId{}, TestPing{})) << "the queue holds two waiting";
+    ASSERT_EQ(Events->Announce(EntityId{}, TestPing{}).Outcome, Heard);
+    ASSERT_EQ(Events->Announce(EntityId{}, TestPing{}).Outcome, Heard);
+    ASSERT_EQ(Events->Announce(EntityId{}, TestPing{}).Outcome, Refused) << "the queue holds two waiting";
     const std::uint64_t refusedBefore = Events->RefusedCount();
 
     EXPECT_EQ(Events->Drain(1).Delivered, 4u);
@@ -636,7 +647,7 @@ struct AuthoredApiDefinition<TestRatio>
     }
 };
 
-TEST_F(AuthoredEventDispatchTest, APayloadTheDeclarationDoesNotAllowIsRefusedAtPublish)
+TEST_F(AuthoredEventDispatchTest, APayloadTheDeclarationDoesNotAllowIsRefusedWhenAnnounced)
 {
     {
         AuthoredEventDefinition mood;
@@ -657,14 +668,19 @@ TEST_F(AuthoredEventDispatchTest, APayloadTheDeclarationDoesNotAllowIsRefusedAtP
         (void)scope.Declare(std::move(ratio));
         ASSERT_TRUE(scope.Commit());
     }
+    Listener listener;
+    AuthoredEventSubscription moods =
+        Events->Subscribe<&Listener::Deliver>(Registry.Resolve("test.mood"), EntityId{}, listener);
+    AuthoredEventSubscription ratios =
+        Events->Subscribe<&Listener::Deliver>(Registry.Resolve("test.ratio"), EntityId{}, listener);
 
-    EXPECT_FALSE(Events->Publish(EntityId{}, TestMood{ .Choice = "sulky" }));
-    EXPECT_FALSE(Events->Publish(EntityId{}, TestRatio{ .Value = std::numeric_limits<double>::quiet_NaN() }));
+    EXPECT_EQ(Events->Announce(EntityId{}, TestMood{ .Choice = "sulky" }).Outcome, Refused);
+    EXPECT_EQ(Events->Announce(EntityId{}, TestRatio{ .Value = std::numeric_limits<double>::quiet_NaN() }).Outcome, Refused);
     EXPECT_EQ(Events->Queued(), 0u);
     EXPECT_EQ(Events->RefusedCount(), 2u);
 
-    EXPECT_TRUE(Events->Publish(EntityId{}, TestMood{ .Choice = "calm" }));
-    EXPECT_TRUE(Events->Publish(EntityId{}, TestRatio{ .Value = 0.5 }));
+    EXPECT_EQ(Events->Announce(EntityId{}, TestMood{ .Choice = "calm" }).Outcome, Heard);
+    EXPECT_EQ(Events->Announce(EntityId{}, TestRatio{ .Value = 0.5 }).Outcome, Heard);
     EXPECT_EQ(Events->Queued(), 2u);
 }
 
@@ -694,7 +710,7 @@ TEST_F(AuthoredEventDispatchTest, ASubscriberHearsOnlyTheContractItResolved)
     AuthoredEventSubscription currentSubscription =
         Events->Subscribe<&Listener::Deliver>(Registry.Resolve("test.ping"), EntityId{}, current);
 
-    (void)Events->Publish(EntityId{}, TestPing{ .Count = 5 });
+    (void)Events->Announce(EntityId{}, TestPing{ .Count = 5 });
     (void)Events->Drain(1);
     EXPECT_TRUE(old.Heard.empty()) << "a subscriber was handed a payload layout it was not written for";
     EXPECT_EQ(current.Heard.size(), 1u);
@@ -730,7 +746,7 @@ TEST_F(AuthoredEventDispatchTest, ReleasingManySubscriptionsKeepsTheRestInOrder)
         subscriptions[index].Reset();
     EXPECT_EQ(Events->SubscriptionCount(), 100u);
 
-    (void)Events->Publish(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
     (void)Events->Drain(1);
     ASSERT_EQ(order.size(), 100u);
     for (std::size_t index = 0; index < order.size(); ++index)
@@ -758,7 +774,7 @@ TEST_F(AuthoredEventDispatchTest, ASubscriberThatThrowsLeavesTheDispatcherUsable
     Thrower thrower;
     AuthoredEventSubscription subscription =
         Events->Subscribe<&Thrower::Deliver>(OtherEvent, EntityId{}, thrower);
-    (void)Events->Publish(EntityId{}, TestOther{});
+    (void)Events->Announce(EntityId{}, TestOther{});
 
     EXPECT_THROW((void)Events->Drain(1), std::runtime_error);
     EXPECT_FALSE(Events->IsDraining());
@@ -766,4 +782,160 @@ TEST_F(AuthoredEventDispatchTest, ASubscriberThatThrowsLeavesTheDispatcherUsable
     thrower.Throw = false;
     EXPECT_EQ(Events->Drain(2).Delivered, 1u);
     EXPECT_EQ(thrower.Heard, 2);
+}
+
+TEST_F(AuthoredEventDispatchTest, WhatNobodyListensForIsNeitherEncodedNorQueued)
+{
+    const EntityId a{ .Index = 1, .Generation = 1 };
+    const EntityId b{ .Index = 2, .Generation = 1 };
+    Listener listener;
+    AuthoredEventSubscription elsewhere = Events->Subscribe<&Listener::Deliver>(PingEvent, a, listener);
+    EXPECT_EQ(Events->Announce(b, TestPing{}).Outcome, Unheard);
+    EXPECT_EQ(Events->Announce(a, TestOther{}).Outcome, Unheard);
+    EXPECT_EQ(Events->Queued(), 0u);
+    EXPECT_EQ(Events->EncodedCount(), 0u);
+    EXPECT_EQ(Events->RefusedCount(), 0u);
+
+    EXPECT_EQ(Events->Announce(a, TestPing{}).Outcome, Heard);
+    EXPECT_EQ(Events->EncodedCount(), 1u);
+}
+
+TEST_F(AuthoredEventDispatchTest, SubscribersToOneEntityAndToAnyHearInTheOrderTheySubscribed)
+{
+    const EntityId a{ .Index = 1, .Generation = 1 };
+    std::vector<int> order;
+    std::vector<Listener> listeners{ { 1, &order }, { 2, &order }, { 3, &order }, { 4, &order } };
+    std::vector<AuthoredEventSubscription> subscriptions;
+    for (std::size_t index = 0; index < listeners.size(); ++index)
+        subscriptions.push_back(Events->Subscribe<&Listener::Deliver>(
+            OtherEvent, index % 2 == 0 ? a : EntityId{}, listeners[index]));
+    (void)Events->Announce(a, TestOther{});
+    (void)Events->Drain(1);
+    EXPECT_EQ(order, (std::vector<int>{ 1, 2, 3, 4 }));
+}
+
+TEST_F(AuthoredEventDispatchTest, OneHappeningAtTwoEntitiesIsHeardAtEachAndOnceByWhoHearsAnywhere)
+{
+    const EntityId a{ .Index = 1, .Generation = 1 };
+    const EntityId b{ .Index = 2, .Generation = 1 };
+    Listener atB;
+    Listener anywhere;
+    AuthoredEventSubscription first = Events->Subscribe<&Listener::Deliver>(OtherEvent, b, atB);
+    AuthoredEventSubscription second = Events->Subscribe<&Listener::Deliver>(OtherEvent, EntityId{}, anywhere);
+
+    const EntityId ends[] = { EntityId{}, a, b };
+    EXPECT_EQ(Events->AnnounceAtEach(ends, TestOther{}).Outcome, Heard);
+    (void)Events->Drain(1);
+    EXPECT_EQ(atB.Heard.size(), 1u);
+    ASSERT_EQ(anywhere.Heard.size(), 1u);
+    EXPECT_EQ(anywhere.Heard.front().Source, a);
+
+    const EntityId nowhere[] = { EntityId{}, EntityId{} };
+    EXPECT_EQ(Events->AnnounceAtEach(nowhere, TestOther{}).Outcome, Unheard);
+}
+
+namespace
+{
+// Keeps what it is offered, as a response waiting to run does.
+struct Keeper
+{
+    std::vector<HeldOccurrence> Kept;
+    bool Keeps = true;
+    int Offered = 0;
+
+    void Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt)
+    {
+        ++Offered;
+        if (!Keeps)
+            return;
+        Kept.push_back(announcement.Hold());
+        ++receipt.Admitted;
+    }
+};
+
+struct SaysHowReady
+{
+    AuthoredEventReadiness Says = AuthoredEventReadiness::Unanswered;
+    int Asked = 0;
+    bool HeardAnywhere = true;
+
+    void Take(AuthoredAnnouncement&, AuthoredEventReceipt&) {}
+    void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer)
+    {
+        ++Asked;
+        HeardAnywhere = announcement.At().HeardAnywhere;
+        answer.Readiness = std::max(answer.Readiness, Says);
+    }
+};
+} // namespace
+
+TEST_F(AuthoredEventDispatchTest, AReceiverIsOfferedEachAnnouncementAtOnceAndSharesOneEncoding)
+{
+    Keeper first;
+    Keeper second;
+    Listener listener;
+    AuthoredEventReceiverToken a = Events->Receive<&Keeper::Take>(first);
+    AuthoredEventReceiverToken b = Events->Receive<&Keeper::Take>(second);
+    AuthoredEventSubscription subscription = Events->Subscribe<&Listener::Deliver>(PingEvent, EntityId{}, listener);
+
+    const AuthoredEventReceipt receipt = Events->Announce(EntityId{}, TestPing{ .Count = 5 }, { .HappenedAt = 7 });
+    EXPECT_EQ(receipt.Outcome, Heard);
+    EXPECT_EQ(receipt.Admitted, 2u);
+    EXPECT_EQ(Events->EncodedCount(), 1u);
+    EXPECT_EQ(Events->OccurrencesHeld(), 1u);
+    ASSERT_EQ(first.Kept.size(), 1u);
+    EXPECT_EQ(first.Kept[0]->HappenedAt, 7u);
+
+    (void)Events->Drain(1);
+    second.Kept.clear();
+    std::int64_t count = 0;
+    EXPECT_TRUE(first.Kept[0]->Payload.TryGetInt(0, count)) << "a drain ended what a receiver still keeps";
+    EXPECT_EQ(count, 5);
+    first.Kept.clear();
+    EXPECT_EQ(Events->OccurrencesHeld(), 0u);
+
+    first.Keeps = false;
+    b.Reset();
+    EXPECT_EQ(Events->Announce(EntityId{}, TestOther{}).Outcome, Unheard);
+    EXPECT_EQ(first.Offered, 2);
+    EXPECT_EQ(second.Offered, 1) << "a released receiver was offered another";
+}
+
+TEST_F(AuthoredEventDispatchTest, WhatTheQueueHasNoRoomForIsOfferedToNoReceiver)
+{
+    Events->SetCapacity(1);
+    Keeper keeper;
+    Listener listener;
+    AuthoredEventReceiverToken receiving = Events->Receive<&Keeper::Take>(keeper);
+    AuthoredEventSubscription subscription = Events->Subscribe<&Listener::Deliver>(PingEvent, EntityId{}, listener);
+    EXPECT_EQ(Events->Announce(EntityId{}, TestPing{}).Admitted, 1u);
+    const AuthoredEventReceipt full = Events->Announce(EntityId{}, TestPing{});
+    EXPECT_EQ(full.Outcome, Refused);
+    EXPECT_EQ(full.Admitted, 0u);
+    EXPECT_EQ(keeper.Offered, 1) << "answered, and announced again it would be answered twice";
+    keeper.Kept.clear();
+}
+
+TEST_F(AuthoredEventDispatchTest, AskingWhoWouldAnswerTellsNobodyAndStopsAtOneThatWould)
+{
+    Keeper keeper;
+    AuthoredEventReceiverToken receiving = Events->Receive<&Keeper::Take>(keeper);
+    EXPECT_EQ(Events->Availability(EntityId{}, TestPing{ .Count = 3 }).Readiness, AuthoredEventReadiness::Unanswered)
+        << "it says nothing of what it would answer";
+
+    SaysHowReady shut{ .Says = AuthoredEventReadiness::Blocked };
+    SaysHowReady open{ .Says = AuthoredEventReadiness::Available };
+    SaysHowReady last{ .Says = AuthoredEventReadiness::Blocked };
+    const std::array judging{ Events->Receive<&SaysHowReady::Take, &SaysHowReady::Judge>(shut),
+                              Events->Receive<&SaysHowReady::Take, &SaysHowReady::Judge>(open),
+                              Events->Receive<&SaysHowReady::Take, &SaysHowReady::Judge>(last) };
+    const AuthoredEventAvailability answer = Events->Availability(EntityId{}, TestPing{ .Count = 3 });
+    EXPECT_EQ(answer.Readiness, AuthoredEventReadiness::Available);
+    EXPECT_TRUE(answer.RuntimeStateKnown);
+    EXPECT_EQ(shut.Asked + open.Asked, 2);
+    EXPECT_EQ(last.Asked, 0);
+    EXPECT_FALSE(open.HeardAnywhere) << "whoever listens anywhere says nothing of this place";
+    EXPECT_EQ(keeper.Offered, 0);
+    EXPECT_EQ(Events->Queued(), 0u);
+    EXPECT_EQ(Events->OccurrencesHeld(), 0u);
 }

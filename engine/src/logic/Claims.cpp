@@ -8,29 +8,30 @@
 #include <algorithm>
 #include <cmath>
 
-void ClaimBoard::Prune(const World& world)
-{
-    std::erase_if(Places, [&](const Place& place) { return !world.IsAlive(place.Holder.Entity); });
-}
-
-bool ClaimBoard::Take(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
-                      std::uint32_t capacity)
+bool ClaimBoard::CanTake(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
+                         std::uint32_t capacity) const
 {
     if (!holder.IsSet() || !group.IsValid() || !claim.IsValid())
         return false;
-    Prune(world);
-    std::uint32_t held = 0;
-    for (const Place& place : Places)
-    {
-        if (place.Group != group || place.Claim != claim)
-            continue;
-        if (place.Holder == holder)
-            return true;
-        ++held;
-    }
-    if (held >= capacity)
+    return std::ranges::find(Places, Place{ group, claim, holder }) != Places.end() || Count(group, claim) < capacity;
+}
+
+bool ClaimBoard::Take(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity)
+{
+    if (!CanTake(group, claim, holder, capacity))
         return false;
-    Places.push_back({ group, claim, holder });
+    const Place place{ group, claim, holder };
+    if (std::ranges::find(Places, place) == Places.end())
+        Places.push_back(place);
+    return true;
+}
+
+bool ClaimBoard::MoveTo(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity)
+{
+    if (!Take(group, claim, holder, capacity))
+        return false;
+    const Place taken{ group, claim, holder };
+    std::erase_if(Places, [&](const Place& place) { return place.Holder == holder && place != taken; });
     return true;
 }
 
@@ -46,16 +47,16 @@ void ClaimBoard::ReleaseAll(const LeaseOwner& holder)
     std::erase_if(Places, [&](const Place& place) { return place.Holder == holder; });
 }
 
-std::uint32_t ClaimBoard::Count(const World& world, GameplayTagId group, GameplayTagId claim) const
+std::uint32_t ClaimBoard::Count(GameplayTagId group, GameplayTagId claim) const
 {
     return static_cast<std::uint32_t>(std::ranges::count_if(Places, [&](const Place& place) {
-        return place.Group == group && place.Claim == claim && world.IsAlive(place.Holder.Entity);
+        return place.Group == group && place.Claim == claim;
     }));
 }
 
-bool ClaimBoard::Holds(const World& world, GameplayTagId group, GameplayTagId claim, EntityId entity) const
+bool ClaimBoard::Holds(GameplayTagId group, GameplayTagId claim, EntityId entity) const
 {
-    return world.IsAlive(entity) && std::ranges::any_of(Places, [&](const Place& place) {
+    return std::ranges::any_of(Places, [&](const Place& place) {
         return place.Group == group && place.Claim == claim && place.Holder.Entity == entity;
     });
 }

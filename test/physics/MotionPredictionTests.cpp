@@ -49,3 +49,13 @@ TEST(MotionPrediction, SomethingStandingStillStaysPut)
     const Vec3d from(1.0f, 2.0f, 3.0f);
     EXPECT_EQ(PredictMotion(PhysicsQueries(world), from, Vec3d(0.0f, -9.0f, 0.0f), 1.0f, {}), from);
 }
+
+TEST(MotionPrediction, SomethingOnAWallWalksOnAlongTheWall)
+{
+    PhysicsWorld world;
+    Box(world, Vec3d(-0.5f, 0.0f, 0.0f), Vec3d(0.5f, 50.0f, 50.0f));
+    const Vec3d ahead = PredictMotion(PhysicsQueries(world), Vec3d(1.0f, 0.0f, 0.0f), Vec3d(-2.0f, 4.0f, 0.0f), 1.0f, {},
+                                      { .Up = Vec3d(1.0f, 0.0f, 0.0f) });
+    EXPECT_NEAR(ahead.Y, 4.0f, 1.0e-3f);
+    EXPECT_NEAR(ahead.X, 1.0f, 1.0e-3f) << "how fast it falls is not where it walks";
+}

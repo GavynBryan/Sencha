@@ -14,7 +14,7 @@ shows its effect without any game code. The runtime behind it is described in
 |---|---|---|
 | `effect` | data asset (`particle.effect`) | what it spawns |
 | `point` | vector3 | where, in world space |
-| `normal` | vector3, optional | which way a cone faces; up when unset or zero |
+| `normal` | vector3, optional | which way a cone faces; the up of whatever emits it when unset or zero |
 | `seed` | int, default 0 | the same seed spawns the same particles; 0 picks new ones each time |
 | `scale` | float, default 1 | how large it plays, 0.01 to 1: where its particles start, how fast they leave and how large they are. Gravity, counts and lifetimes stay, and a contact effect takes the scale too |
 
@@ -31,6 +31,10 @@ expired. Answers:
 | `Refused` | the effect is not resident, is not a `particle.effect`, or is endless (it would never end by itself) |
 | `InvalidArguments` | the point or normal is not finite |
 | `QueueFull` | the frame's spawn requests are at `particles.max_spawn_requests` |
+
+What it plays falls the way of whatever asked for it: the character on a wall whose cue, animation or response it is.
+A shot's impact falls the way the shot did where it struck, and a splash as water does. Nothing is authored for this
+([particles/runtime.md](../particles/runtime.md), "Which way they fall").
 
 There is no other way to start particles from gameplay: no native spawn call
 and no effect parameters but `scale`, only these two verbs and the placed component.
@@ -49,9 +53,11 @@ the aura of a charging ability, the smoke from a burning hand.
 | `socket` | string, optional | a socket of the target's rig; the target's origin when absent or empty |
 | `position`, `rotation` | vector3, optional | offset from the socket in its space, metres and pitch/yaw/roll degrees; a cone faces the turned up axis |
 | `space` | `world` (default) or `local` | world leaves particles behind as the target moves; local keeps them with it (they follow its position and turn, not its scale). An effect that collides is refused in `local` |
-| `on_release` | `expire` (default), `destroy`, `continue` | how it ends when let go or when its holder dies |
+| `on_release` | `expire` (default), `destroy`, `continue` | how it ends when let go |
 | `on_target_lost` | `expire` (default), `destroy`, `continue` | how it ends when the target is destroyed |
 | `seed` | int, default 0 | as for `vfx.emit` |
+
+Its particles fall the way the target does, or the way of what the target hangs from.
 
 `expire` stops spawning and lets the particles fade; `destroy` removes them at
 once; `continue` leaves the effect where it was last drawn to finish its
@@ -160,7 +166,7 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `speed` | `[0, 0]` | metres a second it starts at |
 | `size` | `[0.1, 0.1]` | metres wide: a quad's width, a ribbon's width, the ball a mesh fits in |
 | `rotation`, `spin` | `[0, 0]` | starting turn in degrees, and degrees a second; a particle that comes to rest stops turning; not for a ribbon |
-| `gravity` | 0 | multiplies the world's gravity; negative rises |
+| `gravity` | 0 | how much of the world's gravity pulls it, against the up of whatever emits it: to the wall, for somebody standing on that wall; negative rises |
 | `acceleration` | none | metres a second squared, world space, added to gravity |
 | `drag` | 0 | how quickly it slows, per second |
 | `size_over_life`, `opacity_over_life` | 1 | keys `{ "at", "value" }` over life from 0 to 1, straight lines between them |
@@ -189,7 +195,7 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `contact_effect` | none | a `particle.effect` played where a particle strikes, facing away from the surface |
 | `contact_mark` | none | a `decal.mark` left on the surface where a particle strikes, such as a scorch or a drop of blood ([decals.md](../renderer/decals.md#marks)) |
 | `contact_chance` | 1 | the share of particles whose contacts play the contact effect and leave the contact mark: the same particles do both |
-| `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along world up, turning only about it), `flat` (lies flat facing up, turned by its rotation) |
+| `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along the up of whatever emits it, turning only about that), `flat` (lies across that up, like a puddle on its floor, turned by its rotation) |
 | `stretch` | 0.05 | `velocity` only: seconds of travel the quad is drawn longer by |
 | `max_stretch` | 1 | `velocity` only: the most, in metres, the stretch adds to its length |
 
@@ -256,7 +262,7 @@ so turning it off and on again loses nothing.
 A world-space effect's particles go on through a link they reach
 (`docs/particles/runtime.md`, "Through a link"). At most four of an effect's
 emitters may hold particles through links at once (one linked state for each
-emitter, link and side entered, four together): the rest expire at the aperture
+emitter, link, side entered and way of falling past it, four together): the rest expire at the aperture
 and are counted as `RefusedCrossings`.
 
 Which members an emitter reads, given its other settings, is one table,

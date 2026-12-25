@@ -7,7 +7,6 @@
 
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -115,11 +114,6 @@ std::optional<Quatf> CanonicalGravityFrame(const Quatf& rotation)
     return Quatf{ frame.X + 0.0f, frame.Y + 0.0f, frame.Z + 0.0f, frame.W + 0.0f };
 }
 
-bool SameFrameBytes(const GravityFrame& a, const GravityFrame& b)
-{
-    return std::memcmp(&a, &b, sizeof(GravityFrame)) == 0;
-}
-
 bool FallsAsTheWorldDoes(const World& world, EntityId entity)
 {
     const GravityFrame* frame = world.TryGetIfRegistered<GravityFrame>(entity);
@@ -131,17 +125,9 @@ Quatf UnitRotationOf(const GravityFrame& frame)
     return UnitRotation(frame.Rotation);
 }
 
-Vec3d UpOf(const GravityFrame& frame)
-{
-    return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : RotatedUp(frame.Rotation);
-}
+Vec3d TurnedUpOf(const GravityFrame& frame) { return RotatedUp(frame.Rotation); }
 
 Vec3d UpOf(const World& world, EntityId entity) { return GravityOf(world, entity).Up; }
-
-Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
-{
-    return FallsAsTheWorldDoes(frame) ? worldGravity : Gravity{ .Up = UpOf(frame), .Strength = worldGravity.Strength };
-}
 
 Gravity GravityOf(const World& world, EntityId entity)
 {

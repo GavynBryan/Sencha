@@ -59,10 +59,9 @@ namespace
 
     bool IsCosmetic(const World& world, EntityId entity)
     {
-        const bool replicated = world.IsRegistered<NetReplicated>() && world.HasComponent<NetReplicated>(entity);
         const bool interpolated =
             world.IsRegistered<WorldTransformHistory>() && world.HasComponent<WorldTransformHistory>(entity);
-        return !replicated && !interpolated;
+        return !IsReplicated(world, entity) && !interpolated;
     }
 
     // The body an entity is worn by when it is itself an attachment, else itself.
@@ -501,11 +500,6 @@ void PlaceAttachments(World& world, double presentationAlpha)
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
             const Attachment& attachment = attachments[i];
-            if (attachment.Owner.Holder.Entity.IsValid() && !reader.IsAlive(attachment.Owner.Holder.Entity))
-            {
-                runtime->PendingDestroy.push_back(view.Entity(i));
-                continue;
-            }
             if (attachment.Binding == AttachmentBinding::Origin || !reader.IsAlive(attachment.Root))
                 continue;
             const AnimPoseState* state = posed ? reader.TryGet<AnimPoseState>(attachment.Root) : nullptr;

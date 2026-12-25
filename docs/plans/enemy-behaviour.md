@@ -268,7 +268,7 @@ than the gap between decisions are reported by name.
   whose conditions may never hold is not: that cannot be known from the file.
 - `on: "done"` is also taken when something else ends the ability, such as a stagger.
 - What a state's tactics ask of the time in it is answered as if the enemy were there already.
-- `seconds_since_left` comes with the Threader in 4.6, the first that needs it.
+- `seconds_since_left` came with the Threader in 4.6, the first that needed it, as `decision.seconds_since_tactic`.
 
 **4.4 to 4.6 The enemies move**, one merge each: Soldier, Praying Man, Threader. Before each,
 twenty recorded arena fights; after, twenty more. Compared: time in each option, time to first
@@ -341,12 +341,47 @@ Each enemy names in its exits what its gates only implied.
   them, and must be noticed by all four and hurt. In that minute some Praying Men die by the
   enemies' own attacks: a Soldier's round hurts whoever is in its way, and no tactic asks who that is.
 
+*The Threader, as built (4.6):*
+
+- Five states: `fight`, `press`, `climb`, `chained` and `search`. That nearly everything it does needs its
+  chain free was a gate on nine of its fourteen options; it is now `chained`, which it enters from any state.
+- It enters `chained` once its chain is stuck and no throw is under way (`decision.running_tactic`), so the
+  end of a throw is not cut off, and a throw that sticks after the Threader has turned to something else is
+  answered at once.
+- Two Threaders threw at once in 11 fights of 25, where the old one hardly ever did. An agent let its claim
+  go when it chose another tactic, even one that then found nowhere to go, and the throw it covered ran on.
+  The engine now holds a claim for as long as what it covers runs, for every enemy.
+- A query in a table could not be asked about a tag. It can now, as a verb can.
+- `hold_chain` was to be mended before the comparison. It no longer has a score to mend: `chained` takes the
+  first it can.
+- A rest between leaps is `decision.seconds_since_tactic`, which times the last tactic with a tag. It is by
+  tag and not by state, as planned, because one rest covers three tactics in three states. The game's own
+  timers of leaps and of attacks are gone, and a component with them.
+- A chain ran 21 m because a throw still in the air when a ride or a leap began stuck afterwards, and nothing
+  drew it home. `line.retract` now takes one still in the air too.
+- The near and wide search are one place file with parameters.
+- Compared from 25 starts in each of twelve arenas, it passes as many as the old one in each, give or take a
+  fight, and more in two. Pressing, it now throws before it closes in: the old one chased a player who kept
+  backing away for up to 23 s without a throw. That took its losses from 14 of 300 to 8.
+- Two more things it does differently on purpose. With its chain stuck and a player rushing it while there is an
+  opening, it leaps clear and does not ride in: the old table scored both alike and took the first listed.
+  And a target 1.5 to 3 m from it that it cannot throw at is too close to press, so it goes on taking an angle
+  after 8 s where it once stood still.
+
 **4.7 The old way goes.** A profile no longer names a table, and `selection.table` stops being an
 asset of its own. The scorer stays as it is.
 An edit of a tactic's own file that changes its ability or claim also reaches an enemy running it:
 today the enemy goes on with the old one until it next switches, and only an edit of the enemy's file
 is followed at once.
 *Removes:* the join by name between two files, and with it a kind of error step 1 had to report.
+
+*As built (4.7):*
+
+- A table could pick at random among options that scored nearly alike, and nothing else could. A
+  state now says it with `choose: near_best` and `band_width`, so nothing a table did is lost but
+  `interrupt`, whose place exits took.
+- An enemy running a tactic is moved only when an edit changes that tactic's ability or claim. A
+  new tag, or an edit of another tactic, leaves what it runs and its place in line alone.
 
 **4.8 A misspelled key is an error.** `arguments` and `entities` may hold any key, so the whole
 file has to be let off; the leave moves to those two fields.
@@ -359,6 +394,17 @@ leaves no second reader behind.
 
 **5.1 Aiming** moves to the engine: turn rate, lead, error that settles.
 *Removes:* `AimWriter` from the game; its 25-branch function is split by what it does.
+
+*As built (5.1):*
+
+- It is a component on the enemy's prefab, `TargetAim`, and not part of the profile: it sits beside
+  the eyes and the senses it works with, and enemies sharing a profile may aim differently.
+- Two faults went with the move. The game's version worked its angles out along the World's up, wrong
+  for an enemy under turned gravity; and it took every projectile to fly straight.
+- One small addition: an enemy whose projectile falls aims high enough to hit. Projectiles could
+  fall already, and nothing could aim one.
+- Stopping an enemy deciding no longer stops it aiming. Loss Function's seizure grants the tag that
+  holds the look as well.
 
 **5.2 Group measures** move: how many of a group stand within a distance, what share have reached a
 place, the last time any of them saw the target. What a rally is, and when a pack is in position,

@@ -3,6 +3,7 @@
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <ecs/EntityId.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <spatial/candidates/CandidatePoint.h>
 
@@ -12,7 +13,7 @@
 class PhysicsWorld;
 class World;
 
-// What an agent's tables, places and abilities read of its decision (DecisionAgent),
+// What an agent's tactics, places and abilities read of its decision (DecisionAgent),
 // what it sees of its target this tick and what it remembers of it (ObservationMemory).
 class DecisionQueries
 {
@@ -116,6 +117,21 @@ public:
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Seconds the agent has held its current option.")
     std::optional<float> OptionSeconds(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
+
+    SENCHA_QUERY("decision.running_tactic")
+    SENCHA_LABEL("Running tactic")
+    SENCHA_CATEGORY("Decision")
+    SENCHA_DESCRIPTION("Whether the agent is running a tactic carrying the tag.")
+    std::optional<bool> RunningTactic(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
+                                      SENCHA_ARG("tag") SENCHA_LABEL("Tag") GameplayTagId tag) const;
+
+    SENCHA_QUERY("decision.seconds_since_tactic")
+    SENCHA_UNITS("s")
+    SENCHA_LABEL("Seconds since tactic")
+    SENCHA_CATEGORY("Decision")
+    SENCHA_DESCRIPTION("Seconds since a tactic carrying the tag last ended; 1000 if none has, or while one runs, so its own start cannot rule it out.")
+    std::optional<float> SecondsSinceTactic(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
+                                            SENCHA_ARG("tag") SENCHA_LABEL("Tag") GameplayTagId tag) const;
 
     SENCHA_QUERY("decision.state_seconds")
     SENCHA_UNITS("s")

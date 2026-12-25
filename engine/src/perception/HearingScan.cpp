@@ -16,8 +16,7 @@ bool StagePerceptionStimulus(World& world, const PerceptionStimulus& stimulus)
 {
     if (!IsSimulationAuthority(world) || !(stimulus.Radius >= 0.0f))
         return false;
-    if (!world.HasResource<PerceptionStimuli>())
-        world.AddResource<PerceptionStimuli>();
+    world.EnsureResource<PerceptionStimuli>();
     world.GetResource<PerceptionStimuli>().Staged.push_back(stimulus);
     return true;
 }

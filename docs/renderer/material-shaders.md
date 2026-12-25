@@ -52,6 +52,22 @@ material shader's surfaces with their own shaders.
 blended material that names the shader is in view. Either costs that frame a second scope over the scene, and the
 colour a copy of it ([frame.md](frame.md#scene-post-and-output)).
 
+### The built-in lighting
+
+A shader that only decides what a surface is like leaves the lights to the engine: it fills in a `LitSurface` and calls
+`StandardLighting`, which is what a material without a shader draws with. It takes these includes in this order:
+
+```glsl
+#include "mesh_view.glsli"
+#include "shadow_sampling.glsli"
+#include "probe_sampling.glsli"
+#include "mesh_material.glsli"
+#include "lighting.glsli"
+#include "standard_lighting.glsli"
+```
+
+A material shader has no variant that draws light carried through links.
+
 ### Moving the mesh
 
 A shader may bring a vertex stage, which includes `mesh_vertex.glsli` and calls `WriteMeshVertex` with where in the

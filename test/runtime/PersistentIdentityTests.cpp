@@ -178,6 +178,53 @@ TEST(PersistentIdentity, ZoneDetachClearsExactlyItsEntries)
     EXPECT_EQ(IndexOf(runtime).Count(), 2u);
 }
 
+TEST(PersistentIdentity, OneThatDiedHasEndedAndOneWhoseZoneLeftIsAway)
+{
+    RuntimeWorld runtime(IdentitySchema());
+    RuntimeZoneRecord& zone = runtime.AttachZone(ZoneId{ 1 }, LiveZone());
+    FinishResidency(runtime);
+    World& world = runtime.Entities();
+    const auto identified = [&](StoragePartitionId partition, std::uint64_t id) {
+        const EntityId entity = world.CreateEntity(partition);
+        world.AddComponent<PersistentIdComponent>(entity, { PersistentEntityId{ id } });
+        return entity;
+    };
+    const EntityId dies = identified(zone.Partition, 0x61);
+    const EntityId stays = identified(zone.Partition, 0x62);
+
+    world.DestroyEntity(dies);
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{ 0x61 }).Presence, EntityPresence::Ended);
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{ 0x62 }).Presence, EntityPresence::Here);
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{ 0x62 }).Entity, stays);
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{}).Presence, EntityPresence::None);
+
+    ASSERT_TRUE(runtime.RequestDetach(ZoneId{ 1 }));
+    runtime.FlushLifecycleRequests();
+    FinishResidency(runtime);
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{ 0x61 }).Presence, EntityPresence::Ended) << "its zone left after it";
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{ 0x62 }).Presence, EntityPresence::Away);
+
+    const EntityId again = identified(PersistentStoragePartition, 0x61);
+    EXPECT_EQ(FindEntity(world, PersistentEntityId{ 0x61 }).Entity, again) << "made again, it is here";
+    EXPECT_FALSE(IndexOf(runtime).HasEnded(PersistentEntityId{ 0x61 }));
+}
+
+TEST(PersistentIdentity, OnlyTheLongestEndedAreForgottenPastTheBound)
+{
+    PersistentEntityIndex index;
+    constexpr std::uint64_t kBound = PersistentEntityIndex::kEndedKept;
+    for (std::uint64_t id = 1; id <= kBound * 2; ++id)
+        index.NoteEnded(PersistentEntityId{ id });
+    EXPECT_EQ(index.EndedForgotten(), 0u);
+    EXPECT_TRUE(index.HasEnded(PersistentEntityId{ 1 }));
+
+    index.NoteEnded(PersistentEntityId{ kBound * 2 + 1 });
+    EXPECT_EQ(index.EndedForgotten(), kBound);
+    EXPECT_FALSE(index.HasEnded(PersistentEntityId{ 1 }));
+    EXPECT_TRUE(index.HasEnded(PersistentEntityId{ kBound + 1 }));
+    EXPECT_TRUE(index.HasEnded(PersistentEntityId{ kBound * 2 + 1 }));
+}
+
 TEST(PersistentIdMint, MintsAreUniqueAndInTheRuntimeNamespace)
 {
     World world;
@@ -283,6 +330,17 @@ TEST(PersistableRef, AReferenceFollowsItsTargetThroughARestream)
     EXPECT_EQ(ResolvePersistableRef(world.Entities, held), after);
     RefreshPersistableRef(world.Entities, held);
     EXPECT_EQ(held.Entity, after);
+}
+
+TEST(PersistableRef, AnEntityWithNoIdentityHasEndedOnceItIsNotAlive)
+{
+    IndexedWorld world;
+    const EntityId bare = world.Entities.CreateEntity();
+    const PersistableRef held = PersistableRefOf(world.Entities, bare);
+    EXPECT_EQ(FindEntity(world.Entities, held).Presence, EntityPresence::Here);
+    world.Entities.DestroyEntity(bare);
+    EXPECT_EQ(FindEntity(world.Entities, held).Presence, EntityPresence::Ended);
+    EXPECT_EQ(FindEntity(world.Entities, PersistableRef{}).Presence, EntityPresence::None);
 }
 
 TEST(PersistableRef, ReadingAReferenceToAnEntityWithNoIdentityHoldsItButCannotPersistIt)

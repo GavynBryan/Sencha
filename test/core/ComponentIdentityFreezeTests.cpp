@@ -101,6 +101,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.body_carry",                    0xBCB563517DCE41F5ull },
     { "sencha.seat",                          0xF66572FE246AE5E0ull },
     { "sencha.seat_occupancy",                0xBE3E0C469DE692EEull },
+    { "sencha.posed_hit_body",                0x7F6F4B2019389F67ull },
     { "sencha.gameplay_tag_container",        0x8AD70174123D7D06ull },
     { "sencha.attribute_set",                 0xCBAB285D411E9BC8ull },
     { "sencha.ability_grants",                0xED200FDB07495669ull },
@@ -123,6 +124,8 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.motion_request",                0xEEE111979D546B91ull },
     { "sencha.mode_transition_request",       0x182610060AE27BEAull },
     { "sencha.cling_session",                 0x78AA21E9EB51419Dull },
+    { "sencha.fluid_solid",                   0x384872FD8F901103ull },
+    { "sencha.fluid_solid_tile",              0x078B4CD44520C460ull },
     { "sencha.flight_session",                0xACD1FA3B9ACE52F8ull },
     { "sencha.look_orientation",              0x457DFC612E50E277ull },
     { "sencha.local_look_control",            0xE888F26C210DFF94ull },
@@ -178,6 +181,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "SoundBlocker",        0x477635D61118FCBEull, MakeFourCC('S','B','L','K'), 0x10427324EFF1C088ull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
     { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x736DAFE90534837Eull },
+    { "TargetAim",           0x4028ACFFB7BEB6CEull, MakeFourCC('T','A','I','M'), 0x262B457A7F20EC0Bull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },
     { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x2F358003864E196Bull },
     { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0xA9C1371616B78853ull },
@@ -188,6 +192,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
+    { "fluid_solid",         0x384872FD8F901103ull, MakeFourCC('F','S','L','D'), 0x577C1EFD4A556A6Cull },
+    { "fluid_solid_tile",    0x078B4CD44520C460ull, MakeFourCC('F','S','T','L'), 0xA4CA1F9ED57C71C8ull },
     { "persistent_id",       0xBB21CC0122FC1DD8ull, MakeFourCC('P','S','I','D'), 0x90C7B65C7C437615ull },
     { "scene_instance",      0x17084CA474E1957Full, MakeFourCC('S','N','I','N'), 0x7CBC4D3D4F625039ull },
 };
@@ -213,11 +219,11 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "scene_instance",
         "sencha.movement_tuning_source",
         "sencha.navigation.agent",
-        "sencha.navigation.agent_request",
         "sencha.mesh_overrides",
         "sencha.attachment_set",
         "sencha.attachment",
         "sencha.physics.vehicle",
+        "sencha.posed_hit_body",
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving

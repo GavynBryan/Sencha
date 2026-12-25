@@ -21,19 +21,12 @@ void AnimRigBinder::BindSockets(const AnimRigData& rig, const SkeletonData* skel
             continue;
 
         const SkeletonJointNames::Match found = jointNames.Find(socket.Joint);
-        if (found.Result == SkeletonJointNames::Status::Unknown)
+        if (found.Result != SkeletonJointNames::Status::Found)
         {
-            Warning("anim.socket.joint_unknown", Out.RigPath, field,
-                    std::format("'{}' has no joint named '{}', so nothing can attach to '{}'.", rig.SkeletonPath,
-                                socket.Joint, socket.Name));
-            continue;
-        }
-        if (found.Result == SkeletonJointNames::Status::Ambiguous)
-        {
-            Warning("anim.socket.joint_ambiguous", Out.RigPath, field,
-                    std::format("'{}' has more than one joint named '{}', so nothing can attach to '{}'; "
-                                "reimport it so every joint has its own name.",
-                                rig.SkeletonPath, socket.Joint, socket.Name));
+            const bool unknown = found.Result == SkeletonJointNames::Status::Unknown;
+            Warning(unknown ? "anim.socket.joint_unknown" : "anim.socket.joint_ambiguous", Out.RigPath, field,
+                    std::format("{}. Until then nothing can attach to '{}'.",
+                                DescribeJointNameFault(found.Result, rig.SkeletonPath, socket.Joint), socket.Name));
             continue;
         }
         Out.SocketsByName.emplace(socket.Name,

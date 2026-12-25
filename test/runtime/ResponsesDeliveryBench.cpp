@@ -1,13 +1,5 @@
-// What a targeted delivery costs, and what it must not do.
-//
-// Timings are printed, not asserted: a Debug build's numbers describe the shape
-// for a handoff, not a gate. What is asserted is the shape the design promises:
-// a delivery to an entity without Responses, or with none that match, encodes
-// nothing, queues nothing and allocates nothing; a matching delivery encodes
-// once and, warmed, allocates nothing to admit or to run; and global
-// subscribers to the same event change none of it, because Deliver never
-// touches the dispatcher. The queue and the budget are sized so that no
-// admitted work is dropped or left waiting.
+// Timings are printed, not asserted: a Debug build's numbers describe a shape.
+// The queues and budgets are sized so that no admitted work is dropped or left waiting.
 
 #include "AllocationCounter.h"
 #include "../component_codegen/GoldenAuthoredApi.h"
@@ -105,11 +97,11 @@ struct Listener
 
 struct Measured
 {
-    double DeliverNanos = 0.0;
+    double AnnounceNanos = 0.0;
     double PassNanos = 0.0;
-    std::size_t DeliverAllocations = 0;
+    std::size_t AnnounceAllocations = 0;
     std::size_t PassAllocations = 0;
-    std::size_t QueueBytes = 0;
+    std::uint64_t Encoded = 0;
     ResponsesSystem::Counters Counts;
 };
 
@@ -163,8 +155,10 @@ public:
         Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(Entities),
                                                            Logging.GetLogger<DeliveryBench>());
         Logic.Add(StoragePartitionId::Default());
-        System = &RegisterResponsesSystem(Schedule, Entities, Clock, *Verbs, nullptr, nullptr, nullptr, Console,
-                                          Logging);
+        Events->SetCapacity(2 * kDeliveries);
+        Events->SetBudget(static_cast<std::size_t>(kSubscribers + 1) * 2 * kDeliveries);
+        System = &RegisterResponsesSystem(Schedule, Entities, { .Clock = Clock, .Verbs = *Verbs, .Events = *Events },
+                                          Console, Logging);
         System->SetCapacity(4 * kDeliveries);
         System->SetCommandBudget(1u << 20);
         Schedule.Init();
@@ -227,24 +221,27 @@ public:
             Pass();
             const ResponsesSystem::Counters before = System->Stats();
             const std::size_t allocations = AllocationCount();
+            const std::uint64_t encoded = Events->EncodedCount();
             const auto start = std::chrono::steady_clock::now();
             for (const EntityId subject : subjects)
-                (void)System->Deliver(subject, BenchStruck{ subject, attack });
-            const auto delivered = std::chrono::steady_clock::now();
-            measured.DeliverAllocations = AllocationCount() - allocations;
-            measured.QueueBytes = System->QueueBytes();
+                (void)Events->Announce(subject, BenchStruck{ subject, attack });
+            const auto announced = std::chrono::steady_clock::now();
+            measured.AnnounceAllocations = AllocationCount() - allocations;
+            measured.Encoded = Events->EncodedCount() - encoded;
+            Waiting = Events->Queued();
+            EXPECT_EQ(Events->Drain(Clock.GetTickIndex()).Remaining, 0u) << "a subscriber was left waiting";
 
             const std::size_t passAllocations = AllocationCount();
+            const auto passing = std::chrono::steady_clock::now();
             Pass();
             const auto ran = std::chrono::steady_clock::now();
             measured.PassAllocations = AllocationCount() - passAllocations;
-            measured.DeliverNanos = std::chrono::duration<double, std::nano>(delivered - start).count() / kDeliveries;
-            measured.PassNanos = std::chrono::duration<double, std::nano>(ran - delivered).count() / kDeliveries;
+            measured.AnnounceNanos = std::chrono::duration<double, std::nano>(announced - start).count() / kDeliveries;
+            measured.PassNanos = std::chrono::duration<double, std::nano>(ran - passing).count() / kDeliveries;
             const ResponsesSystem::Counters& after = System->Stats();
             measured.Counts = ResponsesSystem::Counters{
-                .Delivered = after.Delivered - before.Delivered,
+                .Offered = after.Offered - before.Offered,
                 .Admitted = after.Admitted - before.Admitted,
-                .Encoded = after.Encoded - before.Encoded,
                 .Gated = after.Gated - before.Gated,
                 .Activations = after.Activations - before.Activations,
                 .Invoked = after.Invoked - before.Invoked,
@@ -279,18 +276,20 @@ public:
     HandTouch Touching;
     VerbBindingToken TouchToken;
     Listener Heard;
+    // What the last round left for the subscribers to hear.
+    std::size_t Waiting = 0;
     std::vector<AuthoredEventSubscription> Subscriptions;
     ResponsesSystem* System = nullptr;
 };
 
 void Report(const char* name, const Measured& m)
 {
-    std::printf("[responses bench] %-34s deliver %8.1f ns  pass %8.1f ns  allocs deliver %zu pass %zu  "
-                "queue %zu B  delivered %llu admitted %llu encoded %llu gated %llu ran %llu invoked %llu "
+    std::printf("[responses bench] %-34s announce %8.1f ns  pass %8.1f ns  allocs announce %zu pass %zu  "
+                "offered %llu admitted %llu encoded %llu gated %llu ran %llu invoked %llu "
                 "refused %llu\n",
-                name, m.DeliverNanos, m.PassNanos, m.DeliverAllocations, m.PassAllocations, m.QueueBytes,
-                static_cast<unsigned long long>(m.Counts.Delivered), static_cast<unsigned long long>(m.Counts.Admitted),
-                static_cast<unsigned long long>(m.Counts.Encoded), static_cast<unsigned long long>(m.Counts.Gated),
+                name, m.AnnounceNanos, m.PassNanos, m.AnnounceAllocations, m.PassAllocations,
+                static_cast<unsigned long long>(m.Counts.Offered), static_cast<unsigned long long>(m.Counts.Admitted),
+                static_cast<unsigned long long>(m.Encoded), static_cast<unsigned long long>(m.Counts.Gated),
                 static_cast<unsigned long long>(m.Counts.Activations),
                 static_cast<unsigned long long>(m.Counts.Invoked), static_cast<unsigned long long>(m.Counts.Refused));
 }
@@ -300,6 +299,8 @@ constexpr const char* kConditionFails = R"({"hit": {"on": "bench.struck", "seque
     "conditions": [{"tag": "attack", "tags": {"any": ["Bench.Attack.Charge"]}}],
     "commands": [{"verb": "bench.nothing", "arguments": {"target": {"port": "self"}}}]}}})";
 constexpr const char* kCommandsRun = R"({"hit": {"on": "bench.struck", "sequence": {
+    "commands": [{"verb": "bench.nothing", "arguments": {"target": {"port": "self"}}}]}}})";
+constexpr const char* kHeardAnywhere = R"({"hit": {"on": "bench.struck", "from": "anywhere", "sequence": {
     "commands": [{"verb": "bench.nothing", "arguments": {"target": {"port": "self"}}}]}}})";
 constexpr const char* kTouchedByHand = R"({"hit": {"on": "bench.struck", "sequence": {
     "commands": [{"verb": "bench.touch_by_hand", "arguments": {"target": {"port": "self"}}}]}}})";
@@ -314,27 +315,28 @@ void RunAll(bool subscribed)
     if (subscribed)
         bench.Subscribe();
     const char* suffix = subscribed ? " +100 subscribers" : "";
+    const std::uint64_t heard = subscribed ? kDeliveries : 0;
 
     const Measured none = bench.Run(bench.Place(nullptr), bench.Charge);
     Report((std::string("no Responses") + suffix).c_str(), none);
-    EXPECT_EQ(none.Counts.Delivered, 0u);
-    EXPECT_EQ(none.Counts.Encoded, 0u);
-    EXPECT_EQ(none.DeliverAllocations, 0u) << "a delivery to an entity without responses allocated";
+    EXPECT_EQ(none.Counts.Offered, 0u);
+    EXPECT_EQ(none.Encoded, heard);
+    EXPECT_EQ(none.AnnounceAllocations, 0u) << "an announcement at an entity without responses allocated";
 
     const Measured other = bench.Run(bench.Place(kOtherEvent), bench.Charge);
     Report((std::string("Responses, no matching event") + suffix).c_str(), other);
-    EXPECT_EQ(other.Counts.Delivered, static_cast<std::uint64_t>(kDeliveries));
-    EXPECT_EQ(other.Counts.Encoded, 0u) << "a delivery no binding answers was encoded";
+    EXPECT_EQ(other.Counts.Offered, static_cast<std::uint64_t>(kDeliveries));
+    EXPECT_EQ(other.Encoded, heard) << "an event no binding answers was encoded for one";
     EXPECT_EQ(other.Counts.Admitted, 0u);
-    EXPECT_EQ(other.DeliverAllocations, 0u);
+    EXPECT_EQ(other.AnnounceAllocations, 0u);
 
     const Measured gated = bench.Run(bench.Place(kConditionFails), bench.Default);
     Report((std::string("match, condition fails") + suffix).c_str(), gated);
-    EXPECT_EQ(gated.Counts.Encoded, static_cast<std::uint64_t>(kDeliveries));
+    EXPECT_EQ(gated.Encoded, static_cast<std::uint64_t>(kDeliveries));
     EXPECT_EQ(gated.Counts.Admitted, static_cast<std::uint64_t>(kDeliveries));
     EXPECT_EQ(gated.Counts.Gated, static_cast<std::uint64_t>(kDeliveries));
     EXPECT_EQ(gated.Counts.Refused, 0u);
-    EXPECT_EQ(gated.DeliverAllocations, 0u) << "a warmed matching delivery allocated";
+    EXPECT_EQ(gated.AnnounceAllocations, 0u) << "a warmed announcement that was answered allocated";
     EXPECT_EQ(gated.PassAllocations, 0u) << "a warmed pass of failing conditions allocated";
 
     const Measured ran = bench.Run(bench.Place(kCommandsRun), bench.Charge);
@@ -342,7 +344,7 @@ void RunAll(bool subscribed)
     EXPECT_EQ(ran.Counts.Activations, static_cast<std::uint64_t>(kDeliveries));
     EXPECT_EQ(ran.Counts.Invoked, static_cast<std::uint64_t>(kDeliveries));
     EXPECT_EQ(ran.Counts.Refused, 0u);
-    EXPECT_EQ(ran.DeliverAllocations, 0u);
+    EXPECT_EQ(ran.AnnounceAllocations, 0u);
     EXPECT_EQ(ran.PassAllocations, 0u) << "a warmed pass that runs commands allocated";
 
     for (const auto& [name, bindings] : { std::pair{ "match, hand reader runs", kTouchedByHand },
@@ -359,54 +361,38 @@ void RunAll(bool subscribed)
     const Measured refused = bench.Run(bench.Place(kCommandsRefused), bench.Charge);
     Report((std::string("match, command refused, logged") + suffix).c_str(), refused);
     EXPECT_EQ(refused.Counts.Failed, static_cast<std::uint64_t>(kDeliveries));
-    EXPECT_EQ(refused.DeliverAllocations, 0u);
+    EXPECT_EQ(refused.AnnounceAllocations, 0u);
     EXPECT_EQ(refused.PassAllocations, 0u) << "a warmed pass of refusals already logged allocated";
 
-    EXPECT_EQ(bench.Events->Queued(), 0u) << "Deliver reached the global dispatcher";
-    EXPECT_EQ(bench.Heard.Heard, 0u);
+    EXPECT_EQ(bench.Waiting, heard);
+    EXPECT_EQ(bench.Events->OccurrencesHeld(), 0u);
 }
 } // namespace
 
-TEST(ResponsesDeliveryBench, TargetedDeliveryCostsWhatTheEntityAnswers)
+TEST(ResponsesDeliveryBench, AnAnnouncementCostsWhatIsAnswered)
 {
     RunAll(false);
 }
 
-TEST(ResponsesDeliveryBench, GlobalSubscribersChangeNothingAboutTargetedDelivery)
+TEST(ResponsesDeliveryBench, SubscribersShareTheOneEncoding)
 {
     RunAll(true);
 }
 
-// For comparison: the dispatcher's global path encodes, validates and queues
-// every publish, with or without anyone listening.
-TEST(ResponsesDeliveryBench, ReferenceGlobalPublish)
+// Every binding answered here belongs to one entity, listening for whatever happens to any of the subjects.
+TEST(ResponsesDeliveryBench, OneListenerAnywhereAnswersEverySubject)
 {
-    for (const bool subscribed : { false, true })
-    {
-        DeliveryBench bench;
-        bench.Events->SetCapacity(2 * kDeliveries);
-        bench.Events->SetBudget(static_cast<std::size_t>(kSubscribers + 1) * 2 * kDeliveries);
-        if (subscribed)
-            bench.Subscribe();
-        double publishNanos = 0.0;
-        double drainNanos = 0.0;
-        std::size_t allocations = 0;
-        for (int round = 0; round < 2; ++round)
-        {
-            const std::size_t before = AllocationCount();
-            const auto start = std::chrono::steady_clock::now();
-            for (int i = 0; i < kDeliveries; ++i)
-                (void)bench.Events->Publish(EntityId{}, BenchStruck{ EntityId{}, bench.Charge });
-            const auto published = std::chrono::steady_clock::now();
-            const AuthoredEventDrainResult drained = bench.Events->Drain(static_cast<std::uint64_t>(round + 1));
-            EXPECT_EQ(drained.Remaining, 0u) << "the reference drain stopped short";
-            const auto finished = std::chrono::steady_clock::now();
-            allocations = AllocationCount() - before;
-            publishNanos = std::chrono::duration<double, std::nano>(published - start).count() / kDeliveries;
-            drainNanos = std::chrono::duration<double, std::nano>(finished - published).count() / kDeliveries;
-        }
-        std::printf("[responses bench] %-34s publish %8.1f ns  drain %8.1f ns  allocs %zu\n",
-                    subscribed ? "Publish +100 subscribers" : "Publish, no subscribers", publishNanos, drainNanos,
-                    allocations);
-    }
+    DeliveryBench bench;
+    const std::optional<JsonValue> listening = JsonParse(kHeardAnywhere);
+    ASSERT_TRUE(listening.has_value());
+    const EntityId listener = bench.Entities.CreateEntity();
+    bench.Entities.AddComponent<Responses>(listener, Responses{});
+    ASSERT_TRUE(SetResponseBindings(bench.Entities, listener, *listening));
+
+    const Measured ran = bench.Run(bench.Place(nullptr), bench.Charge);
+    Report("one listener, anywhere", ran);
+    EXPECT_EQ(ran.Counts.Offered, static_cast<std::uint64_t>(kDeliveries));
+    EXPECT_EQ(ran.Counts.Invoked, static_cast<std::uint64_t>(kDeliveries));
+    EXPECT_EQ(ran.AnnounceAllocations, 0u);
+    EXPECT_EQ(ran.PassAllocations, 0u);
 }

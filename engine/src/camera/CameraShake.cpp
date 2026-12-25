@@ -66,7 +66,7 @@ void CameraShakeState::Update(const World& world, EntityId camera, Vec3d cameraP
 {
     Presented = {};
     PresentedCamera = camera;
-    RetireHeldEffects(Shakes, world, now);
+    DropExpiredEffects(Shakes, now);
     if (Settings.Scale <= 0.0f || !camera.IsValid())
         return;
     for (const CameraShakeInstance& shake : Shakes)

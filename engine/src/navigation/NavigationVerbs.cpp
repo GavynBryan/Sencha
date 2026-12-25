@@ -6,30 +6,16 @@
 
 namespace
 {
-    const NavAgentProgress* ProgressOf(const World& world, EntityId agent)
-    {
-        return world.IsRegistered<NavAgentProgress>() ? world.TryGet<NavAgentProgress>(agent) : nullptr;
-    }
-
-    // Where the agent's latest order stands, one navigation has yet to hear of included.
     std::optional<NavRequestState> LatestOrder(const World& world, EntityId agent)
     {
-        const NavAgentRequest* order = world.TryGetIfRegistered<NavAgentRequest>(agent);
-        return order != nullptr && ProgressOf(world, agent) != nullptr
-            ? std::optional(ReadNavigation(world, agent, order->Id))
-            : std::nullopt;
+        const NavRequestState latest = ReadLatestNavigation(world, agent);
+        return latest.Standing != NavRequestStanding::NoAgent ? std::optional(latest) : std::nullopt;
     }
 
-    template <Vec3d NavAbilityCrossing::*Point, bool NeedsAnchor>
-    std::optional<Vec3d> CrossingPoint(const World& world, EntityId agent)
+    std::optional<Vec3d> CrossingPoint(const World& world, EntityId agent, Vec3d NavAbilityCrossing::*point)
     {
-        const NavAbilityCrossings* crossings = world.TryGetResource<NavAbilityCrossings>();
-        if (crossings == nullptr)
-            return std::nullopt;
-        for (const NavAbilityCrossing& crossing : crossings->Active)
-            if (crossing.Agent == agent && (!NeedsAnchor || crossing.Anchored))
-                return crossing.*Point;
-        return std::nullopt;
+        const NavAbilityCrossing* crossing = NavAbilityCrossingOf(world, agent);
+        return crossing != nullptr ? std::optional(crossing->*point) : std::nullopt;
     }
 
     VerbAdmission AdmissionFor(NavRequestId issued)
@@ -85,28 +71,29 @@ std::optional<NavAgentFailure> NavigationOperations::Failure(EntityId agent) con
 
 std::optional<float> NavigationOperations::Remaining(EntityId agent) const
 {
-    const NavAgentProgress* progress = ProgressOf(*Entities, agent);
+    const NavAgentProgress* progress = Entities->TryGetIfRegistered<NavAgentProgress>(agent);
     const NavAgentRequest* order = Entities->TryGetIfRegistered<NavAgentRequest>(agent);
-    const bool planned = progress != nullptr && order != nullptr && progress->Request == order->Id;
+    const bool planned = progress != nullptr && order != nullptr && IsTakenUp(*order, *progress);
     return planned ? std::optional(progress->Remaining) : std::nullopt;
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingStart(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Start, false>(*Entities, agent);
+    return CrossingPoint(*Entities, agent, &NavAbilityCrossing::Start);
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingExit(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Exit, false>(*Entities, agent);
+    return CrossingPoint(*Entities, agent, &NavAbilityCrossing::Exit);
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingAnchor(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Anchor, true>(*Entities, agent);
+    const NavAbilityCrossing* crossing = NavAbilityCrossingOf(*Entities, agent);
+    return crossing != nullptr && crossing->Anchored ? std::optional(crossing->Anchor) : std::nullopt;
 }
 
 std::optional<Vec3d> NavigationOperations::CrossingRelease(EntityId agent) const
 {
-    return CrossingPoint<&NavAbilityCrossing::Release, false>(*Entities, agent);
+    return CrossingPoint(*Entities, agent, &NavAbilityCrossing::Release);
 }

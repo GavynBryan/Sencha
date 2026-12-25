@@ -25,7 +25,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Light images per view | 8 | `kMaxLightImages` | `mesh_view.glsli` `MAX_LIGHT_IMAGES` |
 | Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
 | Reflection volumes with a cube | 8, those nearest the eye; the rest look as with no volume and are counted by `VolumesWithoutSlot` | `kMaxReflectionCubes`, tested by `ReflectionCaptureSchedule.TheNearestEightHaveCubesAndTheRestAreCounted` | |
-| Reflection images | one cube array of 128 x 128 RGBA16F, 6 MiB, a working cube of 0.75 MiB, and one face's colour and depth, held from the first picture taken; none in a game without reflection volumes | `kReflectionCubeExtent`, `kMaxReflectionCubes`; surfaces reflect no room when they cannot be made, logged once | |
+| Reflection images | one cube array of 128 x 128 RGBA16F with seven levels, 8 MiB, a working cube of 1 MiB with its own, and one face's colour and depth, held from the first picture taken; none in a game without reflection volumes | `kReflectionCubeExtent`, `kReflectionCubeLevels`, `kMaxReflectionCubes`; surfaces reflect no room when they cannot be made, logged once | |
 | Faces of a room's picture drawn in a frame | 1, live, 0 to 6 | `render.reflections.faces_per_frame`. Put off, counted in `reflection_faces_put_off_count` and logged at each end, when the main view and the faces do not both fit the frame scratch or a shadow was dropped: `ViewScratch.ViewsBesideTheMainViewFitWholeOrNotAtAll` | |
 | How far a reflection volume's picture sees | 200 m; a zone further off puts no picture out of date | `kReflectionReach`, tested by `ReflectedContent.StaysAsItIsWhenThePictureWould` | |
 | View UBO size | 8064 bytes | `sizeof(MeshViewUniforms)`, asserted | |
@@ -118,6 +118,13 @@ steps and thin emission and refuse nothing. Each
 refuses and counts past itself; see
 [particles/runtime.md](../particles/runtime.md#limits) and
 [particles.md](particles.md#budget-and-scratch).
+
+### Debug lines
+
+| Limit | Default | Set by | Past it | Counted in | Tested by |
+|---|---|---|---|---|---|
+| Lines of `physics.debug.draw` | 12,288, 672 KiB: about half of the 1279 KiB of scratch that every optional draw shares, so that other channels' lines and decals keep room | `kMostPhysicsBodyLines` (`debug/PhysicsBodyLines.h`), fixed | the shapes farthest from the eye are not drawn | `PhysicsBodyLinesSystem::LeftOut`; logged once at each end of a run of frames with any | `PhysicsBodyLines.WhatIsNearestTheEyeIsDrawnUntilTheLinesRunOutAndTheRestIsSaidOnce` |
+| One immediate-mode submission: debug lines, editor overlays | none of its own: what the shared scratch still has | structural (`ScratchTag::ImmediateVertices`, Optional pool) | the whole lines or triangles from its front that fit are drawn, and the rest are not | logged by `ImmediateBytePipeline` once at each end of a run of frames that lost some, with how many, and counted with the scratch failures of the frame | `FrameScratchRing.ElementGrantsShrinkToWhatTheSliceHolds` for the grant, `FrameScratchRing.APartialGrantCountsAsAFailureWhereTheRestIsDropped` for the count, `ImmediatePipeline.WhatIsDrawnAloneIsAWholePrimitive` for where it is cut |
 
 ### Decals
 

@@ -39,7 +39,10 @@ struct SENCHA_COMPONENT("sencha.net_replicated") NetReplicated
 static_assert(std::is_empty_v<NetReplicated>,
               "NetReplicated is a tag: presence is its whole meaning");
 
-// Marks a live entity, once. Nothing in a World that knows no replication. Structural: not from inside a query.
+// Whether the authority tells other machines of `entity`, so that one it has not named yet will be. What this turns
+// away and has no name already can never be named to them.
+[[nodiscard]] bool IsReplicated(const World& world, EntityId entity);
+// Nothing in a World that replicates nothing, or for an entity that has ended.
 void MarkReplicated(World& world, EntityId entity);
 
 //-----------------------------------------------------------------------------

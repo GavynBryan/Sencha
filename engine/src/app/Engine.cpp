@@ -10,12 +10,16 @@
 #include <effects/EffectLifetimeSystem.h>
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
+#include <logic/graph/LogicGraphSystem.h>
 #include <movement/FootfallSystem.h>
-#include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
+#include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
+#include <fluid/FluidSolidMeshSystem.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <projectile/ProjectileSystem.h>
 #include <effects/AttributeResolveSystem.h>
@@ -70,6 +74,7 @@
 #include <app/Game.h>
 #include <app/GameDataAssets.h>
 #include <app/LevelCommands.h>
+#include <app/LogicGraphCommands.h>
 #include <app/ActorReadoutCommands.h>
 #include <app/VocabularyCommands.h>
 #include <audio/AudioService.h>
@@ -88,11 +93,13 @@
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
 #include <debug/GravityFrameLines.h>
+#include <debug/PhysicsBodyLines.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
 #include <runtime/FrameDriver.h>
 #include <runtime/spawn/GainedMemberSpawns.h>
+#include <runtime/spawn/HeldSceneSpawns.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
@@ -181,6 +188,13 @@ namespace
     {
         if (AbilityPresentationSystem* presenter = systems.Get<AbilityPresentationSystem>())
             presenter->SetPhysics(&physics);
+    }
+
+    // Where the game registered navigation agents.
+    void LetAgentsSayTheyArrived(EngineSchedule& systems, AuthoredEventDispatcher& events)
+    {
+        if (NavAgentSystem* agents = systems.Get<NavAgentSystem>())
+            agents->SetEvents(&events);
     }
 
     void RequireWholeKit(bool vocabulary, bool systems, std::string_view kit, std::string_view install,
@@ -536,6 +550,7 @@ void Engine::Shutdown()
     // After the systems that hold them, before the World they read.
     GameServicesState.reset();
     CandidateEvaluatorState.reset();
+    GainedSpawnState.reset();
     EventDispatcherState.reset();
     QueryDispatcherState.reset();
     VerbDispatcherState.reset();
@@ -552,7 +567,6 @@ void Engine::Shutdown()
     // Before the world they borrow, and before the asset system whose scenes
     // the prefab spawner holds resident.
     NetPrefabState.reset();
-    GainedSpawnState.reset();
     SpawnServiceState.reset();
     RuntimeWorldState.reset();
 #ifdef SENCHA_ENABLE_DEBUG_UI
@@ -848,9 +862,7 @@ void Engine::PublishSimulationAuthority()
     if (RuntimeWorldState == nullptr)
         return;
     ::World& entities = RuntimeWorldState->Entities();
-    SimulationAuthority& fact = entities.HasResource<SimulationAuthority>()
-        ? entities.GetResource<SimulationAuthority>()
-        : entities.AddResource<SimulationAuthority>();
+    SimulationAuthority& fact = entities.EnsureResource<SimulationAuthority>();
     fact.Authoritative = NetState == nullptr || NetState->Role() != NetSessionRole::Client;
     fact.TickOffset = !fact.Authoritative && NetClockState.HasEstimate() ? NetClockState.Offset() : 0;
 
@@ -1252,11 +1264,7 @@ int Engine::Run(Game& game)
     ComponentRegistrar gameComponents(
         &RuntimeComponentSchemaState, &serializers, &ReplicationLayoutState);
     game.OnRegisterComponents(gameComponents);
-    // What the module registered, so shutdown can retract exactly that while
-    // the module is still mapped. The game does not repeat the list to take it
-    // back; a list repeated is a list that can disagree with itself.
-    const std::span<const ComponentTypeId> added = gameComponents.AddedSerializers();
-    GameSerializerTypes.assign(added.begin(), added.end());
+    GameSerializers = { serializers, gameComponents.AddedSerializers() };
 
     std::string missingRuntimeComponent;
     if (!RuntimeComponentSchemaCoversSerializers(
@@ -1266,7 +1274,7 @@ int Engine::Run(Game& game)
     {
         LoggingState.GetLogger<Engine>().Error(
             "Runtime component schema is missing storage for serialized component '{}'.", missingRuntimeComponent);
-        RetractGameComponents();
+        GameSerializers.TakeBack();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
     }
@@ -1280,7 +1288,7 @@ int Engine::Run(Game& game)
             "Replicated component table is invalid ({}): {}.",
             ReplicationLayoutErrorToString(ReplicationLayoutState.Error()),
             ReplicationLayoutState.ErrorDetail());
-        RetractGameComponents();
+        GameSerializers.TakeBack();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
     }
@@ -1293,7 +1301,7 @@ int Engine::Run(Game& game)
     {
         LoggingState.GetLogger<Engine>().Error(
             "Runtime component schema is missing storage for replicated component '{}'.", missingReplicatedComponent);
-        RetractGameComponents();
+        GameSerializers.TakeBack();
         RuntimeComponentSchemaState = WorldComponentSchema{};
         return 1;
     }
@@ -1331,7 +1339,6 @@ int Engine::Run(Game& game)
     SpawnServiceState = std::make_unique<SceneSpawnService>(
         *RuntimeWorldState, RuntimeComponentSchemaState, SceneSerializerRegistry,
         Tasks(), LoggingState);
-    GainedSpawnState = std::make_unique<GainedMemberSpawns>(*RuntimeWorldState, *SpawnServiceState, LoggingState);
     NetPrefabState = std::make_unique<NetPrefabSpawner>(
         RuntimeComponentSchemaState, SceneSerializerRegistry, LoggingState);
 
@@ -1385,10 +1392,9 @@ int Engine::Run(Game& game)
             for (const std::string& error : errors)
                 LoggingState.GetLogger<Engine>().Error("Vocabulary installation failed: {}", error);
             NetPrefabState.reset();
-            GainedSpawnState.reset();
             SpawnServiceState.reset();
             RuntimeWorldState.reset();
-            RetractGameComponents();
+            GameSerializers.TakeBack();
             RuntimeComponentSchemaState = WorldComponentSchema{};
             return 1;
         }
@@ -1404,11 +1410,12 @@ int Engine::Run(Game& game)
         EventDispatcherState = std::make_unique<AuthoredEventDispatcher>(
             *FindAuthoredEventRegistry(entities), LoggingState.GetLogger<AuthoredEventDispatcher>());
         EventDispatcherState->SetWorld(&entities);
+        GainedSpawnState = std::make_unique<GainedMemberSpawns>(*RuntimeWorldState, *SpawnServiceState, LoggingState,
+                                                                EventDispatcherState.get());
         RegisterAuthoredEventCVars();
         // Authoritative until a session says otherwise, which is the answer
         // for every process a session never touches.
-        if (!entities.HasResource<SimulationAuthority>())
-            entities.AddResource<SimulationAuthority>();
+        entities.EnsureResource<SimulationAuthority>();
     }
 
     // The content stack, before the game exists as far as content is concerned:
@@ -1464,6 +1471,7 @@ int Engine::Run(Game& game)
     RegisterDecalMarkCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
+    RegisterLogicGraphCommands(console, *this);
 
     console.AdvancePhase(ConsolePhase::EngineReady);
 
@@ -1525,12 +1533,24 @@ int Engine::Run(Game& game)
     RegisterInputSystems(EngineSystems, ContentState->Assets().DataAssets, LoggingState,
                          &RuntimeLoop.GetDiscontinuityBus());
     // Responses are the engine's too: a scene whose entities carry them runs them in a
-    // process whose game registered nothing, and a game's own systems deliver
-    // to them through Schedule().Get<ResponsesSystem>(). With nothing waiting
-    // and no sensor sample to read, a tick costs a resource lookup.
-    (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(), RuntimeLoop.GetSimulationClock(),
-                                  *VerbDispatcherState, QueryDispatcherState.get(), &ContentState->Assets().Registry,
-                                  &ContentState->Assets().DataAssets, console.Registry(), LoggingState);
+    // process whose game registered nothing.
+    (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(),
+                                  ResponsesSystem::Services{ .Clock = RuntimeLoop.GetSimulationClock(),
+                                                             .Verbs = *VerbDispatcherState,
+                                                             .Events = *EventDispatcherState,
+                                                             .Queries = QueryDispatcherState.get(),
+                                                             .Assets = &ContentState->Assets().Registry,
+                                                             .DataAssets = &ContentState->Assets().DataAssets },
+                                  console.Registry(), LoggingState);
+    (void)RegisterLogicGraphSystem(EngineSystems, RuntimeWorldState->Entities(),
+                                   LogicGraphSystem::Services{ .Clock = RuntimeLoop.GetSimulationClock(),
+                                                               .Verbs = *VerbDispatcherState,
+                                                               .Events = *EventDispatcherState,
+                                                               .Queries = QueryDispatcherState.get(),
+                                                               .Assets = &ContentState->Assets().Registry,
+                                                               .DataAssets = &ContentState->Assets().DataAssets },
+                                   console.Registry(), LoggingState);
+    (void)RegisterSensorEventSystem(EngineSystems, RuntimeWorldState->Entities(), *EventDispatcherState, LoggingState);
     if (ReadsBackAction(Configuration))
     {
         EngineSystems.Register<PauseInputSystem>(PauseStateInstance, BackRouterInstance);
@@ -1577,11 +1597,13 @@ int Engine::Run(Game& game)
                                         .Verbs = VerbDispatcherState.get(),
                                         .Log = &LoggingState.GetLogger<EffectReactionSystem>() });
     EngineSystems.After<EffectReactionSystem, EffectLifetimeSystem>();
-    EngineSystems.After<EffectReactionSystem, ResponsesSystem>();
 
     // Answered whether or not the game registers perception: a World nobody
     // scans has an empty frame, which answers Unavailable.
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
+    VocabularyBindings->BindSceneSpawns(*RuntimeWorldState, *SpawnServiceState,
+                                        EngineSystems.Register<HeldSceneSpawns>(*SpawnServiceState),
+                                        *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindAttributes(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
@@ -1612,12 +1634,6 @@ int Engine::Run(Game& game)
         VocabularyBindings->BindInventory(*VerbDispatcherState, *QueryDispatcherState);
     if (EngineSystems.Has<EquipmentSystem>())
         VocabularyBindings->BindEquipment(*VerbDispatcherState, *QueryDispatcherState);
-    // A response's movement operations write the channels the movement producers
-    // and composition read, so a launch lands on the step after the sample that
-    // saw the activator, and a jump, root motion or held burst that tick acts on
-    // it as on any earlier write.
-    if (EngineSystems.Has<LocomotionSystem>())
-        EngineSystems.After<LocomotionSystem, ResponsesSystem>();
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
@@ -1629,6 +1645,13 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
+            EngineSystems.Register<PosedHitBodySystem>(
+                RuntimeWorldState->Entities(),
+                PosedHitBodySystem::Services{ .Physics = &physics->GetSimulation(),
+                                              .Movers = &physics->GetCharacterMovers(),
+                                              .Log = &LoggingState.GetLogger<PosedHitBodySystem>() });
+            EngineSystems.Register<PhysicsBodyLinesSystem>(ConsoleState->Registry(), physics->GetSimulation(),
+                                                           &LoggingState.GetLogger<PhysicsBodyLinesSystem>());
             LetAbilityCuesFindSurfaces(EngineSystems, physics->GetSimulation());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,
@@ -1636,19 +1659,16 @@ int Engine::Run(Game& game)
             const BodyCarrySystem& carries = EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
-                                           .Responses = EngineSystems.Get<ResponsesSystem>() });
+                                           .Events = EventDispatcherState.get() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
             VocabularyBindings->BindCarrying(physics->GetSimulation(), carries, *VerbDispatcherState,
                                              *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
-            if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
-            {
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState,
-                                                    physics->GetCharacterMovers().LocalCollision());
-                EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
-                EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
-            }
+            VocabularyBindings->BindInteraction(physics->GetSimulation(), *EventDispatcherState, *VerbDispatcherState,
+                                                physics->GetCharacterMovers().LocalCollision());
+            EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *EventDispatcherState);
+            EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             // Projectiles fly through the physics the game registered, so a game
             // without physics launches none. After the ability pass, which is
             // where most launches come from, so a projectile flies on the tick it
@@ -1660,7 +1680,7 @@ int Engine::Run(Game& game)
                                             .LocalCollision = physics->GetCharacterMovers().LocalCollision(),
                                             .Prefabs = NetPrefabState.get(),
                                             .Assets = &ContentState->Assets().Assets,
-                                            .Responses = EngineSystems.Get<ResponsesSystem>(),
+                                            .Events = EventDispatcherState.get(),
                                             .Clock = &NetClockState,
                                             .Interpolation = &InterpolationState,
                                             .Console = &console.Registry(),
@@ -1680,12 +1700,20 @@ int Engine::Run(Game& game)
                 ContactLineSystem::Services{ .Physics = &physics->GetSimulation(),
                                              .Prefabs = NetPrefabState.get(),
                                              .Projectiles = &projectiles,
-                                             .Responses = EngineSystems.Get<ResponsesSystem>() });
+                                             .Events = EventDispatcherState.get() });
             EngineSystems.After<ContactLineSystem, ProjectileSystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindFluidSolids(
+                EngineSystems.Register<FluidSolidSystem>(
+                    RuntimeWorldState->Entities(),
+                    FluidSolidSystem::Services{ .Physics = &physics->GetSimulation(),
+                                                .Prefabs = NetPrefabState.get(),
+                                                .Assets = &ContentState->Assets().Assets,
+                                                .Logging = &LoggingState }),
+                *VerbDispatcherState);
             EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
         EngineSystems.Register<AcousticVolumeSystem>();
@@ -1693,7 +1721,7 @@ int Engine::Run(Game& game)
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
                                                                        EngineSystems.Get<BodyCarrySystem>());
-        traversal.Responses = EngineSystems.Get<ResponsesSystem>();
+        traversal.Events = EventDispatcherState.get();
         traversal.Streaming = [this] { return WorldStreaming(); };
         traversal.Console = &console.Registry();
         traversal.Log = &LoggingState.GetLogger<LinkTraversalSystem>();
@@ -1723,6 +1751,7 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidViewSystem>(*simulation, PostEffectTypes, console.Registry());
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
+            EngineSystems.Register<FluidSolidMeshSystem>(*ContentState->Assets().StaticMeshes);
             RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
             DecalMarks& marks = RegisterDecalMarks(RuntimeWorldState->Entities(), console.Registry(),
                                                    Graphics().Frames.GetFramesInFlight());
@@ -1756,6 +1785,7 @@ int Engine::Run(Game& game)
         physics->SetLog(&LoggingState.GetLogger<PhysicsStepSystem>());
         physics->SetDataAssets(&ContentState->Assets().DataAssets);
     }
+    LetAgentsSayTheyArrived(EngineSystems, *EventDispatcherState);
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 
@@ -1937,7 +1967,7 @@ int Engine::Run(Game& game)
     // serializers while the module is still mapped (the host unloads it after Run
     // returns). A module-owned serializer left in the registry would be freed at
     // exit, after dlclose, against unmapped code.
-    RetractGameComponents();
+    GameSerializers.TakeBack();
 
     // Game component entries contain concrete registration function pointers
     // instantiated in the game module. Clear them before Engine::Run returns and
@@ -2020,13 +2050,6 @@ void Engine::PushRenderStatsFrame()
             InstrumentationBundle.Capture->Append(*timing, FrameRenderStats);
     }
 #endif
-}
-
-void Engine::RetractGameComponents()
-{
-    for (ComponentTypeId type : GameSerializerTypes)
-        (void)SceneSerializerRegistry.Remove(type);
-    GameSerializerTypes.clear();
 }
 
 void Engine::CreateDebugOverlay()

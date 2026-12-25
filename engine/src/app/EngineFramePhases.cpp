@@ -10,7 +10,6 @@
 #include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
 #include <logic/AttributeCrossed.h>
-#include <logic/ResponsesSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
 #include <app/PresentationPhase.h>
@@ -45,6 +44,7 @@
 #include <physics/components/CharacterMoverLink.h>
 #include <net/NetMessageRouter.h>
 #include <net/NetOwnership.h>
+#include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/ReplicationSnapshot.h>
 #include <participant/LocalControl.h>
@@ -117,6 +117,12 @@ namespace
 
 namespace
 {
+    void ReleaseAbandonedLeases(Engine& engine, const World& entities, std::uint64_t starting)
+    {
+        if (VerbDispatcher* verbs = engine.TryVerbs())
+            verbs->ReleaseAbandoned(entities, starting);
+    }
+
     void DrainAndSettle(Engine& engine, World& entities, const StoragePartitionSet& logic, std::uint64_t tick)
     {
         // Chains announced during fixed logic complete this tick.
@@ -126,7 +132,7 @@ namespace
         // Attributes are final for the tick from here; what they crossed is heard at the next drain.
         const std::span<const AttributeCrossing> crossings = SettleAttributes(entities, logic);
         if (events != nullptr)
-            AnnounceAttributeCrossings(entities, crossings, *events, engine.Schedule().Get<ResponsesSystem>());
+            AnnounceAttributeCrossings(entities, crossings, *events);
     }
 
     // The poses of a zone that simulates no more are captured no more.
@@ -910,8 +916,7 @@ void Engine::RegisterSimulationFramePhases()
             displaced->ReportRefusals(displacedLog);
         if (RecentLinkExits* exits = entities.TryGetResource<RecentLinkExits>())
             exits->ReportRefusals(exitsLog);
-        FocusPartitions& focus = entities.HasResource<FocusPartitions>() ? entities.GetResource<FocusPartitions>()
-                                                                          : entities.AddResource<FocusPartitions>();
+        FocusPartitions& focus = entities.EnsureResource<FocusPartitions>();
         if (hunted != nullptr)
             hunted->FocusPartitions(runtimeWorld, focus.Partitions);
         else
@@ -968,6 +973,7 @@ void Engine::RegisterSimulationFramePhases()
             .Partitions = zones.Logic,
             .TicksLeftInFrame = ticksLeft,
         };
+        ReleaseAbandonedLeases(engine, entities, ctx.CurrentTick.TickIndex);
         engine.Schedule().RunFixedLogic(logic);
 
         DrainAndSettle(engine, entities, zones.Logic, ctx.CurrentTick.TickIndex);

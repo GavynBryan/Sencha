@@ -51,17 +51,11 @@ namespace
         ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
         if (store == nullptr || !world.IsRegistered<PersistentIdComponent>() || !IsSimulationAuthority(world))
             return;
-        const auto scopeOf = [&](StoragePartitionId partition) {
-            if (partition == PersistentStoragePartition)
-                return runtime.PersistentStateScope();
-            const RuntimeZoneRecord* zone = runtime.FindPartition(partition);
-            return zone != nullptr ? zone->StateScope : ZoneStateScope{};
-        };
         const bool holds = world.IsRegistered<Held>();
         for (const EntityPartitionMove& move : moves)
         {
-            const ZoneStateScope from = scopeOf(move.Previous);
-            const ZoneStateScope to = scopeOf(move.Current);
+            const ZoneStateScope from = runtime.StateScopeOf(move.Previous);
+            const ZoneStateScope to = runtime.StateScopeOf(move.Current);
             if (!from.IsValid() || !to.IsValid() || !world.IsAlive(move.Entity)
                 || (holds && world.HasComponent<Held>(move.Entity)))
                 continue;
@@ -191,6 +185,7 @@ bool RuntimeWorld::CancelZoneImport(ZoneId zone)
         return false;
 
     const StoragePartitionId partition = record->Partition;
+    const PersistentEntityIndex::Leaving leaving(Entities_.TryGetResource<PersistentEntityIndex>());
     ParkHeldRecords(Entities_, record->StateScope, IdentifiedEntitiesIn(Entities_, partition));
     (void)DispatchPartitionMoves(Entities_);
     (void)Entities_.DestroyPartition(partition);
@@ -484,7 +479,10 @@ void RuntimeWorld::FinalizeResidencyProcessing()
         // Backend scenes receive the residency batch before this point. Entity
         // hooks then run through the ordinary World destruction path while
         // simulation-scoped World resources and zone resources are still alive.
-        (void)Entities_.DestroyPartition(change.Partition);
+        {
+            const PersistentEntityIndex::Leaving leaving(Entities_.TryGetResource<PersistentEntityIndex>());
+            (void)Entities_.DestroyPartition(change.Partition);
+        }
         [[maybe_unused]] const std::size_t erased = PartitionByZone_.erase(change.Zone);
         assert(erased == 1 && "Detaching zone was missing from ZoneId index");
         ZonesByPartition_[change.Partition.Value].reset();
@@ -664,4 +662,12 @@ void RuntimeWorld::RecordDetaching(
 
     existing->Kind = ZoneResidencyChangeKind::Detaching;
     existing->Current = ZoneParticipation{};
+}
+
+ZoneStateScope RuntimeWorld::StateScopeOf(StoragePartitionId partition) const
+{
+    if (partition == PersistentStoragePartition)
+        return PersistentStateScope_;
+    const RuntimeZoneRecord* zone = FindPartition(partition);
+    return zone != nullptr ? zone->StateScope : ZoneStateScope{};
 }

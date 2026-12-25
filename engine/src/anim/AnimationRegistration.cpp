@@ -46,12 +46,9 @@ void InstallAnimationVocabulary(World& world)
         for (const char* layer : { "anim.layer.base", "anim.layer.upper" })
             (void)tags->RegisterTag(layer);
     }
-    if (!world.HasResource<AnimFactProviders>())
-        world.AddResource<AnimFactProviders>();
-    if (!world.HasResource<AnimRigLimits>())
-        world.AddResource<AnimRigLimits>();
-    if (!world.HasResource<AnimRequestJournal>())
-        world.AddResource<AnimRequestJournal>();
+    world.EnsureResource<AnimFactProviders>();
+    world.EnsureResource<AnimRigLimits>();
+    world.EnsureResource<AnimRequestJournal>();
     // Movement asks this what carries a character; animation answers from the
     // clip its base layer plays.
     if (!world.HasResource<RootMotionSource>())

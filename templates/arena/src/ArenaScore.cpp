@@ -7,6 +7,7 @@
 #include <authored/VerbDispatcher.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <logic/CommandOrder.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 
@@ -37,6 +38,11 @@ ArenaScoreSystem::ArenaScoreSystem(ArenaScoreOperation& operation, VerbDispatche
     , Events(events)
     , Log(log)
 {
+}
+
+void ArenaScoreSystem::Order(SystemOrder& order)
+{
+    OrderAfterCommandsAreRun(order);
 }
 
 void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
@@ -103,13 +109,13 @@ void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)
         // Amount is at least one, so every applied award is a change.
         if (Events != nullptr)
         {
-            (void)Events->Publish(match,
-                                  ArenaScoreChangedEvent{
-                                      .Side = award.Side,
-                                      .Amount = award.Amount,
-                                      .Instigator = award.Instigator,
-                                  },
-                                  award.Id);
+            (void)Events->Announce(match,
+                                   ArenaScoreChangedEvent{
+                                       .Side = award.Side,
+                                       .Amount = award.Amount,
+                                       .Instigator = award.Instigator,
+                                   },
+                                   { .Cause = award.Id });
         }
     }
     Batch.clear();

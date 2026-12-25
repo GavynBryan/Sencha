@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <format>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -116,12 +117,15 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
 
     AssetStaging staged = stager->LoadStaged(*record, *Registry.CatalogSnapshot());
     if (!staged.IsValid())
-        return FailLoad(recordPath, type, std::move(staged.Error));
+        return FailLoad(recordPath, type, std::move(staged.Error), std::move(staged.Sources));
 
+    std::vector<std::string> sources = staged.Sources;
     AssetCommitOutcome committed = Commit(std::move(staged));
     if (committed.IsValid())
         return std::move(committed.Handle);
-    return FailLoad(recordPath, type, CommitFailureReason(recordPath, committed));
+    if (!committed.FailedDependency.empty())
+        std::ranges::move(WhatCouldMend(committed.FailedDependency), std::back_inserter(sources));
+    return FailLoad(recordPath, type, CommitFailureReason(recordPath, committed), std::move(sources));
 }
 
 std::string AssetSystem::CommitFailureReason(std::string_view path, const AssetCommitOutcome& outcome)
@@ -135,10 +139,11 @@ std::string AssetSystem::CommitFailureReason(std::string_view path, const AssetC
     return std::format("'{}' depends on '{}', which did not load", path, outcome.FailedDependency);
 }
 
-AssetLease AssetSystem::FailLoad(std::string_view path, AssetType type, std::string reason)
+AssetLease AssetSystem::FailLoad(std::string_view path, AssetType type, std::string reason,
+                                 std::vector<std::string> sources)
 {
     Log.Error("{}", reason);
-    RecordFailure(path, type, std::move(reason));
+    RecordFailure(path, type, std::move(reason), std::move(sources));
 
     const AssetKindRegistration* kind = KindRegistry.Find(type);
     if (kind == nullptr || !kind->StandIn)
@@ -146,6 +151,15 @@ AssetLease AssetSystem::FailLoad(std::string_view path, AssetType type, std::str
     if (AssetLease standIn = TryAcquireLease(path, type); standIn.IsValid())
         return standIn;
     return kind->StandIn(path);
+}
+
+std::vector<std::string> AssetSystem::WhatCouldMend(std::string_view path) const
+{
+    std::vector<std::string> paths{ std::string(path) };
+    for (const LoadFailure& failure : Failures)
+        if (failure.Path == path)
+            std::ranges::copy(failure.Sources, std::back_inserter(paths));
+    return paths;
 }
 
 void AssetSystem::RetryStandIns(AsyncTaskQueue& tasks)
@@ -213,20 +227,22 @@ const AssetRecord* AssetSystem::RecordToRestage(const AssetStaging& staged) cons
     return changed(record->Path) || std::ranges::any_of(staged.Sources, changed) ? record : nullptr;
 }
 
-void AssetSystem::RecordFailure(std::string_view path, AssetType type, std::string reason)
+void AssetSystem::RecordFailure(std::string_view path, AssetType type, std::string reason,
+                                std::vector<std::string> sources)
 {
     const auto found = std::ranges::find_if(Failures, [&](const LoadFailure& failure) {
         return failure.Path == path && failure.Type == type;
     });
     if (found != Failures.end())
     {
+        found->Sources = std::move(sources);
         if (found->Reason == reason)
             return;
         found->Reason = std::move(reason);
     }
     else
     {
-        Failures.push_back({ std::string(path), std::move(reason), type });
+        Failures.push_back({ std::string(path), std::move(reason), type, std::move(sources) });
     }
     ++FailuresVersion;
 }
@@ -295,7 +311,7 @@ bool AssetSystem::Reload(AssetStaging&& staged)
     if (!staged.IsValid())
     {
         Log.Error("reload of '{}' failed: {}", path, staged.Error);
-        RecordFailure(path, type, std::move(staged.Error));
+        RecordFailure(path, type, std::move(staged.Error), std::move(staged.Sources));
         return false;
     }
 
@@ -320,6 +336,14 @@ bool AssetSystem::Reload(AssetStaging&& staged)
     ClearFailure(path, type);
     ++Reloads;
     return true;
+}
+
+AssetId AssetSystem::IdOf(const AssetRef& reference, AssetType expectedType) const
+{
+    if (reference.Id.IsValid() || reference.Path.empty())
+        return reference.Id;
+    const AssetRecord* record = Resolve(reference.Path, expectedType);
+    return record != nullptr ? record->Id : AssetId{};
 }
 
 const AssetRecord* AssetSystem::Resolve(std::string_view path, AssetType expectedType) const
