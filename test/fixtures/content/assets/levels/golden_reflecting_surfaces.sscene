@@ -1,0 +1,4046 @@
+{
+  "id": "5375c64fbd69fe29",
+  "format_version": 3,
+  "settings": {
+    "default_material": "asset://materials/dev/gray.smat"
+  },
+  "brush_meshes": {
+    "1": {
+      "vertices": [
+        [
+          -2.75,
+          -0.75,
+          -4.5
+        ],
+        [
+          2.75,
+          -0.75,
+          -4.5
+        ],
+        [
+          2.75,
+          0.75,
+          -4.5
+        ],
+        [
+          -2.75,
+          0.75,
+          -4.5
+        ],
+        [
+          -2.75,
+          -0.75,
+          4.5
+        ],
+        [
+          2.75,
+          -0.75,
+          4.5
+        ],
+        [
+          2.75,
+          0.75,
+          4.5
+        ],
+        [
+          -2.75,
+          0.75,
+          4.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/polished_floor.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/polished_floor.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/polished_floor.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/polished_floor.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/polished_floor.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/polished_floor.smat"
+        }
+      ]
+    },
+    "2": {
+      "vertices": [
+        [
+          -2.75,
+          -0.25,
+          -4.5
+        ],
+        [
+          2.75,
+          -0.25,
+          -4.5
+        ],
+        [
+          2.75,
+          0.25,
+          -4.5
+        ],
+        [
+          -2.75,
+          0.25,
+          -4.5
+        ],
+        [
+          -2.75,
+          -0.25,
+          4.5
+        ],
+        [
+          2.75,
+          -0.25,
+          4.5
+        ],
+        [
+          2.75,
+          0.25,
+          4.5
+        ],
+        [
+          -2.75,
+          0.25,
+          4.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/gray.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/gray.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/gray.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/gray.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/gray.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/gray.smat"
+        }
+      ]
+    },
+    "3": {
+      "vertices": [
+        [
+          -5.5,
+          -0.25,
+          -4.5
+        ],
+        [
+          5.5,
+          -0.25,
+          -4.5
+        ],
+        [
+          5.5,
+          0.25,
+          -4.5
+        ],
+        [
+          -5.5,
+          0.25,
+          -4.5
+        ],
+        [
+          -5.5,
+          -0.25,
+          4.5
+        ],
+        [
+          5.5,
+          -0.25,
+          4.5
+        ],
+        [
+          5.5,
+          0.25,
+          4.5
+        ],
+        [
+          -5.5,
+          0.25,
+          4.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        }
+      ]
+    },
+    "4": {
+      "vertices": [
+        [
+          -0.25,
+          -2.5,
+          -4.0
+        ],
+        [
+          0.25,
+          -2.5,
+          -4.0
+        ],
+        [
+          0.25,
+          2.5,
+          -4.0
+        ],
+        [
+          -0.25,
+          2.5,
+          -4.0
+        ],
+        [
+          -0.25,
+          -2.5,
+          4.0
+        ],
+        [
+          0.25,
+          -2.5,
+          4.0
+        ],
+        [
+          0.25,
+          2.5,
+          4.0
+        ],
+        [
+          -0.25,
+          2.5,
+          4.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/red.smat"
+        }
+      ]
+    },
+    "5": {
+      "vertices": [
+        [
+          -0.25,
+          -2.0,
+          -4.0
+        ],
+        [
+          0.25,
+          -2.0,
+          -4.0
+        ],
+        [
+          0.25,
+          2.0,
+          -4.0
+        ],
+        [
+          -0.25,
+          2.0,
+          -4.0
+        ],
+        [
+          -0.25,
+          -2.0,
+          4.0
+        ],
+        [
+          0.25,
+          -2.0,
+          4.0
+        ],
+        [
+          0.25,
+          2.0,
+          4.0
+        ],
+        [
+          -0.25,
+          2.0,
+          4.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        }
+      ]
+    },
+    "6": {
+      "vertices": [
+        [
+          -5.5,
+          -2.5,
+          -0.25
+        ],
+        [
+          5.5,
+          -2.5,
+          -0.25
+        ],
+        [
+          5.5,
+          2.5,
+          -0.25
+        ],
+        [
+          -5.5,
+          2.5,
+          -0.25
+        ],
+        [
+          -5.5,
+          -2.5,
+          0.25
+        ],
+        [
+          5.5,
+          -2.5,
+          0.25
+        ],
+        [
+          5.5,
+          2.5,
+          0.25
+        ],
+        [
+          -5.5,
+          2.5,
+          0.25
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/green.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/green.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/green.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/green.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/green.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/green.smat"
+        }
+      ]
+    },
+    "7": {
+      "vertices": [
+        [
+          -5.5,
+          -2.5,
+          -0.25
+        ],
+        [
+          5.5,
+          -2.5,
+          -0.25
+        ],
+        [
+          5.5,
+          2.5,
+          -0.25
+        ],
+        [
+          -5.5,
+          2.5,
+          -0.25
+        ],
+        [
+          -5.5,
+          -2.5,
+          0.25
+        ],
+        [
+          5.5,
+          -2.5,
+          0.25
+        ],
+        [
+          5.5,
+          2.5,
+          0.25
+        ],
+        [
+          -5.5,
+          2.5,
+          0.25
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/plain.smat"
+        }
+      ]
+    },
+    "8": {
+      "vertices": [
+        [
+          -0.5,
+          -0.075,
+          -1.0
+        ],
+        [
+          0.5,
+          -0.075,
+          -1.0
+        ],
+        [
+          0.5,
+          0.075,
+          -1.0
+        ],
+        [
+          -0.5,
+          0.075,
+          -1.0
+        ],
+        [
+          -0.5,
+          -0.075,
+          1.0
+        ],
+        [
+          0.5,
+          -0.075,
+          1.0
+        ],
+        [
+          0.5,
+          0.075,
+          1.0
+        ],
+        [
+          -0.5,
+          0.075,
+          1.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        }
+      ]
+    },
+    "9": {
+      "vertices": [
+        [
+          -0.4,
+          -0.075,
+          -0.4
+        ],
+        [
+          0.4,
+          -0.075,
+          -0.4
+        ],
+        [
+          0.4,
+          0.075,
+          -0.4
+        ],
+        [
+          -0.4,
+          0.075,
+          -0.4
+        ],
+        [
+          -0.4,
+          -0.075,
+          0.4
+        ],
+        [
+          0.4,
+          -0.075,
+          0.4
+        ],
+        [
+          0.4,
+          0.075,
+          0.4
+        ],
+        [
+          -0.4,
+          0.075,
+          0.4
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/lamp.smat"
+        }
+      ]
+    },
+    "10": {
+      "vertices": [
+        [
+          -0.75,
+          -0.9,
+          -0.05
+        ],
+        [
+          0.75,
+          -0.9,
+          -0.05
+        ],
+        [
+          0.75,
+          0.9,
+          -0.05
+        ],
+        [
+          -0.75,
+          0.9,
+          -0.05
+        ],
+        [
+          -0.75,
+          -0.9,
+          0.05
+        ],
+        [
+          0.75,
+          -0.9,
+          0.05
+        ],
+        [
+          0.75,
+          0.9,
+          0.05
+        ],
+        [
+          -0.75,
+          0.9,
+          0.05
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/blue.smat"
+        }
+      ]
+    },
+    "11": {
+      "vertices": [
+        [
+          -1.2,
+          -1.3,
+          -0.05
+        ],
+        [
+          1.2,
+          -1.3,
+          -0.05
+        ],
+        [
+          1.2,
+          1.3,
+          -0.05
+        ],
+        [
+          -1.2,
+          1.3,
+          -0.05
+        ],
+        [
+          -1.2,
+          -1.3,
+          0.05
+        ],
+        [
+          1.2,
+          -1.3,
+          0.05
+        ],
+        [
+          1.2,
+          1.3,
+          0.05
+        ],
+        [
+          -1.2,
+          1.3,
+          0.05
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/mirror.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/mirror.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/mirror.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/mirror.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/mirror.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/mirror.smat"
+        }
+      ]
+    },
+    "12": {
+      "vertices": [
+        [
+          -0.5,
+          -0.7,
+          -0.5
+        ],
+        [
+          0.5,
+          -0.7,
+          -0.5
+        ],
+        [
+          0.5,
+          0.7,
+          -0.5
+        ],
+        [
+          -0.5,
+          0.7,
+          -0.5
+        ],
+        [
+          -0.5,
+          -0.7,
+          0.5
+        ],
+        [
+          0.5,
+          -0.7,
+          0.5
+        ],
+        [
+          0.5,
+          0.7,
+          0.5
+        ],
+        [
+          -0.5,
+          0.7,
+          0.5
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/brushed_metal.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/brushed_metal.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/brushed_metal.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/brushed_metal.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/brushed_metal.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/brushed_metal.smat"
+        }
+      ]
+    },
+    "13": {
+      "vertices": [
+        [
+          -0.2,
+          -1.0,
+          -0.2
+        ],
+        [
+          0.2,
+          -1.0,
+          -0.2
+        ],
+        [
+          0.2,
+          1.0,
+          -0.2
+        ],
+        [
+          -0.2,
+          1.0,
+          -0.2
+        ],
+        [
+          -0.2,
+          -1.0,
+          0.2
+        ],
+        [
+          0.2,
+          -1.0,
+          0.2
+        ],
+        [
+          0.2,
+          1.0,
+          0.2
+        ],
+        [
+          -0.2,
+          1.0,
+          0.2
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/red.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/red.smat"
+        }
+      ]
+    },
+    "14": {
+      "vertices": [
+        [
+          -2.5,
+          -0.425,
+          -4.0
+        ],
+        [
+          2.5,
+          -0.425,
+          -4.0
+        ],
+        [
+          2.5,
+          0.425,
+          -4.0
+        ],
+        [
+          -2.5,
+          0.425,
+          -4.0
+        ],
+        [
+          -2.5,
+          -0.425,
+          4.0
+        ],
+        [
+          2.5,
+          -0.425,
+          4.0
+        ],
+        [
+          2.5,
+          0.425,
+          4.0
+        ],
+        [
+          -2.5,
+          0.425,
+          4.0
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/still_water.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/still_water.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/still_water.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/still_water.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/still_water.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/still_water.smat"
+        }
+      ]
+    },
+    "15": {
+      "vertices": [
+        [
+          -0.6,
+          -0.7,
+          -0.6
+        ],
+        [
+          0.6,
+          -0.7,
+          -0.6
+        ],
+        [
+          0.6,
+          0.7,
+          -0.6
+        ],
+        [
+          -0.6,
+          0.7,
+          -0.6
+        ],
+        [
+          -0.6,
+          -0.7,
+          0.6
+        ],
+        [
+          0.6,
+          -0.7,
+          0.6
+        ],
+        [
+          0.6,
+          0.7,
+          0.6
+        ],
+        [
+          -0.6,
+          0.7,
+          0.6
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ],
+          "material": "asset://materials/dev/polished_shell.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ],
+          "material": "asset://materials/dev/polished_shell.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ],
+          "material": "asset://materials/dev/polished_shell.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ],
+          "material": "asset://materials/dev/polished_shell.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ],
+          "material": "asset://materials/dev/polished_shell.smat"
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ],
+          "material": "asset://materials/dev/polished_shell.smat"
+        }
+      ]
+    }
+  },
+  "entities": [
+    {
+      "id": "43d85892ec1d7da0",
+      "components": {
+        "name": {
+          "value": "Floor"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -2.75,
+              -2.75,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 1
+        }
+      }
+    },
+    {
+      "id": "6b9086ff076ce2ef",
+      "components": {
+        "name": {
+          "value": "Pool bottom"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              2.75,
+              -3.25,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 2
+        }
+      }
+    },
+    {
+      "id": "63529c3b77330bdb",
+      "components": {
+        "name": {
+          "value": "Ceiling"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0.0,
+              2.25,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 3
+        }
+      }
+    },
+    {
+      "id": "1fe0f51bf17fd374",
+      "components": {
+        "name": {
+          "value": "Right wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              5.25,
+              -0.5,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 4
+        }
+      }
+    },
+    {
+      "id": "06a3209ca6233255",
+      "components": {
+        "name": {
+          "value": "Left wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -5.25,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 5
+        }
+      }
+    },
+    {
+      "id": "1413b446e6a16a3b",
+      "components": {
+        "name": {
+          "value": "Front wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0.0,
+              -0.5,
+              4.25
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 6
+        }
+      }
+    },
+    {
+      "id": "2f96ecbf1cfb10f6",
+      "components": {
+        "name": {
+          "value": "Back wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0.0,
+              -0.5,
+              -4.25
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 7
+        }
+      }
+    },
+    {
+      "id": "6f2938807814e8a2",
+      "components": {
+        "name": {
+          "value": "Lamp"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              1.7,
+              1.925,
+              -0.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 8
+        }
+      }
+    },
+    {
+      "id": "30bcace73f1f65a8",
+      "components": {
+        "name": {
+          "value": "Lamp by the wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3.6,
+              1.925,
+              -2.1
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 9
+        }
+      }
+    },
+    {
+      "id": "0d0d7f438b33e968",
+      "components": {
+        "name": {
+          "value": "Sign on the back wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              2.75,
+              0.1,
+              -3.95
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 10
+        }
+      }
+    },
+    {
+      "id": "1fea11ac92edcf45",
+      "components": {
+        "name": {
+          "value": "Mirror on the back wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3.0,
+              -0.1,
+              -3.95
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 11
+        }
+      }
+    },
+    {
+      "id": "5d976d90035b7399",
+      "components": {
+        "name": {
+          "value": "Block of brushed metal"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -0.9,
+              -1.3,
+              -2.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 12
+        }
+      }
+    },
+    {
+      "id": "343e4b36377b9aa2",
+      "components": {
+        "name": {
+          "value": "Post"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3.4,
+              -1.0,
+              0.2
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 13
+        }
+      }
+    },
+    {
+      "id": "174e4158478c281d",
+      "components": {
+        "name": {
+          "value": "Pool"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              2.5,
+              -2.575,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 14
+        },
+        "volume": {},
+        "volume_sensor": {},
+        "fluid_volume": {
+          "ripple": 0.0
+        }
+      }
+    },
+    {
+      "id": "6f08e64eea959c21",
+      "components": {
+        "name": {
+          "value": "light"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              1.7,
+              1.4,
+              -0.5
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1.0,
+            0.97,
+            0.9
+          ],
+          "intensity": 14.0,
+          "range": 16.0,
+          "enabled": true,
+          "cast_shadows": true,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.0,
+          "shadow_bias_scale": 1.0,
+          "bake_contribution": "none"
+        }
+      }
+    },
+    {
+      "id": "31d914f8c4069545",
+      "components": {
+        "name": {
+          "value": "Reflections"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              -0.5,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "ReflectionVolume": {
+          "half_extents": [
+            5.0,
+            2.5,
+            4.0
+          ],
+          "capture_offset": [
+            -0.5,
+            0.5,
+            0.5
+          ],
+          "priority": 0
+        }
+      }
+    },
+    {
+      "id": "6186c5bb28dbd25e",
+      "components": {
+        "name": {
+          "value": "Shell seen from inside"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -4.3,
+              -1.3,
+              3.1
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 15
+        }
+      }
+    }
+  ]
+}
