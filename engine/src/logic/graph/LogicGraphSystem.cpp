@@ -129,12 +129,16 @@ void LogicGraphSystem::KeepForLoaded(AuthoredAnnouncement& announcement, Persist
             loaded.Events.back().Tick -= Progress.Tick;
 }
 
+bool LogicGraphSystem::HearsNow(const LogicGraphRun& run, AuthoredEventId event) const
+{
+    return run.Graph != nullptr && !run.HasEnded() && run.Graph->FindHears(event) != nullptr && CanHear(run.Self);
+}
+
 void LogicGraphSystem::Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
                              AuthoredEventReceipt& receipt)
 {
     LogicGraphRun& run = placed.Run;
-    if (run.Graph == nullptr || run.HasEnded() || run.Graph->FindHears(announcement.At().Event) == nullptr
-        || !CanHear(run.Self) || Progress.Loaded.contains(run.Self))
+    if (!HearsNow(run, announcement.At().Event) || Progress.Loaded.contains(run.Self))
         return;
     if (!Keep(run.Inbox, announcement, source, receipt))
         return;
@@ -162,7 +166,7 @@ void LogicGraphSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAv
     CollectAsked(announcement.At(), source);
     for (Placed* placed : Asked)
     {
-        if (placed->Run.Graph == nullptr || placed->Run.Graph->FindHears(announcement.At().Event) == nullptr)
+        if (!HearsNow(placed->Run, announcement.At().Event))
             continue;
         const HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)

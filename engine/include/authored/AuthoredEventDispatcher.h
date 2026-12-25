@@ -52,6 +52,7 @@ enum class AuthoredAnnounceOutcome : std::uint8_t
 {
     // Nobody listens for it here: nothing was encoded or queued.
     Unheard,
+    // Someone listens for it here. Whether an authored answer will run is the receipt's Admitted.
     Heard,
     // Undeclared, a payload the declaration does not allow, a full queue, or closed admission. Nobody heard it.
     Refused,
@@ -194,8 +195,9 @@ public:
     }
 
     // Offers every announcement to `target` as it is made, in the order received.
-    // It adds what it admitted to the receipt. `Judge` raises the readiness of one
-    // that is only asked about, and never lowers it.
+    // It adds what it admitted to the receipt, and announces and receives nothing
+    // until it returns. `Judge` raises the readiness of one that is only asked
+    // about, and never lowers it.
     template<auto Take, auto Judge = nullptr, typename T>
         requires std::is_invocable_v<decltype(Take), T&, AuthoredAnnouncement&, AuthoredEventReceipt&>
     [[nodiscard]] AuthoredEventReceiverToken Receive(T& target)
@@ -377,6 +379,7 @@ private:
     std::size_t QuarantineAfter = 2;
     bool Admitting = true;
     bool Draining = false;
+    bool Offering = false;
     bool TrapOnQuarantine = false;
     std::uint64_t Refused = 0;
     std::uint64_t Encoded = 0;
