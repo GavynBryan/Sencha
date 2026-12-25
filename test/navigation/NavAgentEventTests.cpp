@@ -2,6 +2,7 @@
 
 #include "NavAgentHarness.h"
 
+#include <authored/AuthoredApi.h>
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <core/logging/LoggingProvider.h>
@@ -19,9 +20,9 @@ namespace
 struct EndOfAnOrder
 {
     std::string_view Event;
-    EntityId Agent;
-    EntityId Subject;
-    std::string Reason;
+    EntityId Agent{};
+    EntityId Subject{};
+    std::string Reason{};
     friend bool operator==(const EndOfAnOrder&, const EndOfAnOrder&) = default;
 };
 
