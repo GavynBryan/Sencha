@@ -17,7 +17,6 @@
 #include <string>
 #include <vector>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/BlendCook.h>
 #include <assets/cook/CookedCache.h>
@@ -28,7 +27,6 @@
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/json/JsonValue.h>
-#endif
 
 namespace
 {
@@ -64,8 +62,6 @@ namespace
         std::filesystem::path Root;
     };
 } // namespace
-
-#ifdef SENCHA_ENABLE_COOK
 
 namespace
 {
@@ -747,8 +743,6 @@ TEST(ImportOnDemand, AnImportedAssetGoesByTheIdItsSidecarStates)
     }
     EXPECT_EQ(importer.ImportCount, 2) << "the second run was warm";
 }
-
-#endif // SENCHA_ENABLE_COOK
 
 TEST(ImportOnDemand, EditedImportSettingsSidecarRecooks)
 {

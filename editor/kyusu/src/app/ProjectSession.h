@@ -11,6 +11,7 @@
 
 #include <app/GameModuleLoader.h>
 #include <assets/cook/ContentImporters.h>
+#include <assets/hotreload/SourceReloadRoots.h>
 #include <core/io/FileLock.h>
 
 #include <memory>
@@ -52,8 +53,10 @@ public:
     // Pictures of content files, for every workspace and the shelf: materials
     // and textures from one texture cache, other kinds as workspaces provide.
     [[nodiscard]] AssetPictures& Pictures() { return PictureSources; }
-    // Once a frame: lists for a game what was saved or made since the last, and
-    // keeps the pictures.
+    // Every source a workspace shows live, re-cooked in place when its file changes.
+    [[nodiscard]] SourceReloadRoots& Sources() { return WatchedSources; }
+    // Once a frame: re-cooks changed sources, writes saved and new files into the
+    // manifest a game reads, and keeps the pictures.
     void Update();
     // Which of the project's files name which, as last read by a shelf.
     [[nodiscard]] ReferenceIndex& References() { return ContentReferences; }
@@ -90,6 +93,8 @@ private:
     LoadedModule GameModule;
     MaterialLibrary MaterialList;
     DocumentSourceSet Journal;
+    // After the journal, which its filters ask.
+    SourceReloadRoots WatchedSources;
     DataDocumentStore DataDocumentFiles;
     AssetPictures PictureSources;
     ReferenceIndex ContentReferences;

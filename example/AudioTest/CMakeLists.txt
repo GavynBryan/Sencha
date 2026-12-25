@@ -2,7 +2,7 @@ add_executable(AudioTest
     main.cpp
 )
 
-target_link_libraries(AudioTest PRIVATE engine)
+target_link_libraries(AudioTest PRIVATE sencha::cook)
 sencha_warnings(AudioTest)
 
 # Source audio (WAV) is committed under assets/ and cooked to .sclip by

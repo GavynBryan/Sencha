@@ -407,8 +407,8 @@ rectangle as an `ApertureFrame` too, read and written by the same code.
 
 `ApertureClaims` (`zone/ApertureClaims.h`) counts which links name each
 aperture, for the authored rules and for resolution alike. The world cook's
-files (`WorldTopologyCook`, `WorldLinkValidation`) build only with
-`SENCHA_ENABLE_COOK`.
+files (`WorldTopologyCook`, `WorldLinkValidation`) are in the cook library
+(`cook/include/zone/`).
 
 The cook checks nothing behind an aperture: none is needed. A character
 collides with the aperture's local collision set while it is in the opening
