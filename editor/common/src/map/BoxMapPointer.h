@@ -22,7 +22,8 @@ struct MapSelect
 };
 struct MapOpen
 {
-    std::string Box;
+    // A box or an arrow.
+    std::string Key;
 };
 struct MapMove
 {
