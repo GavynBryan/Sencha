@@ -171,7 +171,7 @@ that set it: `criterion 4 'candidates.measure.facing' (set by 'least_turn')`.
 A slot's `query` is an authored query that answers with an entity, a point, a
 `CandidatePoint` (a point with a facing, an entity, or both) or a list of any of
 them. Its first required Entity argument is the querier, and `arguments` holds its
-constants. It is asked once, before generation. An unavailable or empty answer
+constants, a gameplay tag as `{ "tag": "<name>" }`. It is asked once, before generation. An unavailable or empty answer
 leaves the slot unfilled, which ends the run if the slot is required. The caller may
 fill a slot by index instead, whether or not it names a query, and what the caller
 gives is used. An evaluation has at most 255 slots (`kMaxCandidateSlots`); one with

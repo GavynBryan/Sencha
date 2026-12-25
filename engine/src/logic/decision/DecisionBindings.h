@@ -128,6 +128,7 @@ private:
     void ResolveTactics(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolvePlans(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ReportStateProblems(const BoundDecisionProfile& bound, const SelectionTable& table) const;
+    void ReportTagsPastTheMost(const BoundDecisionProfile& bound) const;
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;
     [[nodiscard]] BoundDecisionOption ResolveOption(const World& world, const DecisionProfile& profile,
                                                     std::string name, const DecisionAction* action) const;
