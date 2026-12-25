@@ -251,8 +251,8 @@ do the work and delete the entry.
 - **What:** `HandlePool<Tag, T>` (`engine/include/core/handle/HandlePool.h`) is
   the one generational slot container; presentations use it. Older owners
   still keep their own slots, generation counters and free lists.
-- **Where:** `VulkanImageService`, `VulkanBufferService`, `VulkanShaderCache`,
-  `RenderTargetStore`, and `UiSurfaceTargetRenderFeature`'s bindings.
+- **Where:** `VulkanBufferService`, `VulkanShaderCache`, `RenderTargetStore`, and
+  `UiSurfaceTargetRenderFeature`'s bindings.
 - **Trigger:** the next change to how any of them allocates, resolves or frees
   a handle moves that owner onto `HandlePool` in the same change.
 
@@ -904,18 +904,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the owner's walkthrough of trigger authoring, or a designer
   asking to aim a bumper in the view.
 
-## Skipping the encode of an unheard publish, and source-indexed subscribers
-
-- **What:** `AuthoredEventDispatcher::Publish` encodes, validates and queues
-  every occurrence whether or not anything subscribes, and delivery scans every
-  subscriber of the event to filter by source (`MatchingSubscribers`). Targeted
-  responses never go through it, so no frequent producer publishes today.
-- **Where:** `engine/src/authored/AuthoredEventDispatcher.cpp`, `Enqueue` and
-  `MatchingSubscribers`; `test/runtime/ResponsesDeliveryBench.cpp` measures
-  publish and drain beside delivery.
-- **Trigger:** logic graphs (`docs/plans/kairo.md`, ticket 3), the first consumer with many source-filtered
-  subscriptions, or a producer that publishes a per-contact event globally.
-
 ## Verbs a mod's content may not run
 
 - **What:** any response, and later any logic graph, may name any verb, `save.delete` and
@@ -941,13 +929,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Captured payload size
 
-- **What:** an admitted response captures its ports as `AuthoredValue`s, which
-  carry a string and a vector beside the scalar, so a three-value payload and
-  its entry measure 344 bytes (`ResponsesDeliveryBench`: 10,000 waiting
-  responses, 3,440,000 bytes). Warmed, nothing allocates.
-- **Where:** `ResponsesSystem::Activation` and `ResponsesSystem::Values`
-  (`engine/include/logic/ResponsesSystem.h`).
-- **Trigger:** a producer admitting thousands of responses a tick, or a memory
+- **What:** a kept event holds its payload as `AuthoredValue`s, which carry a
+  string and a vector beside the scalar and so take 88 bytes each. An event is
+  held once however many wait on it, and warmed, nothing allocates.
+- **Where:** `AuthoredOccurrence::Payload`
+  (`engine/include/authored/AuthoredOccurrence.h`).
+- **Trigger:** a producer whose events wait in their thousands, or a memory
   budget pass over the simulation.
 
 ## Predicting a firer's own projectile
@@ -1106,6 +1093,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Missing prerequisite:** values of one drawn mesh that its material's shader reads.
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
+
+## Drawing a solid patch on a fluid
+
+- **What:** a patch `fluid.solidify` makes can be stood on and is not drawn, and waves run on under it.
+- **Where:** `FluidSolidTriangles` (`engine/src/physics/FluidSolidShape.cpp`) works out the slab, for collision alone.
+- **Consumer:** the next change to solid patches: a mesh of the same slab in the prefab's material, with the
+  fluid's waves and swell kept under it.
+- **Trigger:** the first game that calls `fluid.solidify` in a level a player sees.
 
 ## Waves that meet what stands in a fluid
 
@@ -1383,9 +1378,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## A response binding naming another member of its prefab
 
-- **What:** a response binding's `entity` argument names an entity by persistent
-  id and resolves through `PersistentEntityIndex` when it runs. It does not
-  follow a copy:
+- **What:** a response binding names an entity by persistent id: as an `entity`
+  argument, resolved through `PersistentEntityIndex` when it runs, and as the
+  one it listens to (`from`). Neither follows a copy:
   - A spawn strips authored identity (`SmapPackageOptions::StripAuthoredIdentity`),
     so a spawned member carries no id and a binding naming it finds nothing.
     `PersistableRef` fields resolve between a spawn's members at import
@@ -1398,8 +1393,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/src/logic/ResponsesSerializer.cpp`,
   `RenameMemberReferences` in
   `editor/common/src/scene_source/SceneComposition.cpp`.
-- **Trigger:** the first prefab whose response binding names another of its
-  own members.
+- **Trigger:** `docs/plans/kairo.md`, ticket 5: a graph's slots do follow
+  copies, and responses use the same ones.
 
 ## Prefab harvest pins
 
@@ -1453,19 +1448,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a quest that resets its own state, a new-game-plus, or a run
   that starts over. Then add `counter.clear {name, holder?}`, publishing
   `counter.changed` for each counter it unsets.
-
-## An entity reacting to a counter changing elsewhere
-
-- **What:** `counter.changed` reaches native subscribers of the World's event
-  dispatcher. A response answers occurrences delivered at its own entity, so
-  level data cannot open a gate the moment the last switch's counter is set;
-  it can only test the counter when something is delivered to the gate.
-- **Where:** `logic/CounterVocabulary.cpp` (the publish),
-  `logic/ResponsesSystem.h` (delivery at an entity).
-- **Trigger:** content that must react to progress made somewhere else without
-  being touched, such as a gate opening once every switch in a room is thrown.
-  Then let an entity subscribe its responses to a global event, filtered by a
-  condition, through one mechanism rather than one per event.
 
 ## Journals and objectives
 

@@ -1,15 +1,22 @@
 #include <gtest/gtest.h>
 
 #include <abilities/AbilityKit.h>
+#include <abilities/AbilitySystem.h>
 #include <app/EngineSchedule.h>
+#include <authored/AuthoredEventDispatcher.h>
+#include <authored/VerbDispatcher.h>
+#include <authored/WorldVocabulary.h>
 #include <controller/ControllerRegistration.h>
 #include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
+#include <core/console/ConsoleRegistry.h>
 #include <core/logging/LogHistory.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <input/InputFrame.h>
 #include <input/InputRegistration.h>
+#include <logic/ResponsesSystem.h>
+#include <logic/SensorEventSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/LocomotionSystem.h>
 #include <movement/MovementDefs.h>
@@ -26,6 +33,8 @@
 #include <pawn/PawnSteeringSystem.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <time/ActorTimeSystem.h>
+#include <time/SimClock.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cstdint>
@@ -195,6 +204,45 @@ int PlaceIn(const std::vector<ScheduleSystemTiming>& ran, const std::type_info& 
     return -1;
 }
 } // namespace
+
+TEST(GameplayPipeline, WhatAResponseAsksForIsAppliedOnTheTickItWasAskedFor)
+{
+    GameplayScheduleHarness harness;
+    LoggingProvider logging;
+    ConsoleRegistry console;
+    InstallAuthoredVocabulary(harness.WorldState);
+    VerbDispatcher verbs(*FindVerbRegistry(harness.WorldState));
+    AuthoredEventDispatcher events(*FindAuthoredEventRegistry(harness.WorldState),
+                                   logging.GetLogger<AuthoredEventDispatcher>());
+    FixedSimulationLoop clock;
+    // Registered last: the order is declared, not registered.
+    RegisterAbilityKitSystems(harness.Schedule);
+    RegisterMovementSystems(harness.Schedule, harness.DataAssets);
+    (void)RegisterResponsesSystem(harness.Schedule, harness.WorldState,
+                                  { .Clock = clock, .Verbs = verbs, .Events = events }, console, logging);
+    (void)RegisterSensorEventSystem(harness.Schedule, harness.WorldState, events, logging);
+    harness.Schedule.Init();
+    harness.Schedule.SetTimingEnabled(true);
+
+    FixedLogicContext context{
+        .Config = harness.Config,
+        .Runtime = harness.Runtime,
+        .Time = FixedSimTime{ .DeltaSeconds = 0.10, .TickIndex = 1 },
+        .Entities = harness.WorldState,
+        .Partitions = harness.ActivePartitions,
+    };
+    harness.Schedule.RunFixedLogic(context);
+
+    const std::vector<ScheduleSystemTiming> ran = harness.Schedule.CollectTimings();
+    const int sensors = PlaceIn(ran, typeid(SensorEventSystem));
+    const int responses = PlaceIn(ran, typeid(ResponsesSystem));
+    ASSERT_GE(sensors, 0);
+    EXPECT_LT(sensors, responses);
+    EXPECT_LT(responses, PlaceIn(ran, typeid(ActorTimeSystem)));
+    EXPECT_LT(responses, PlaceIn(ran, typeid(AbilitySystem)));
+    EXPECT_LT(responses, PlaceIn(ran, typeid(LocomotionSystem)));
+    harness.Schedule.Shutdown();
+}
 
 TEST(GameplayPipeline, ASteeringRuleRunsAfterSteeringAndBeforeMovement)
 {

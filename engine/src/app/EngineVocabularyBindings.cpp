@@ -21,6 +21,7 @@
 #include <beam/BeamVerbs.h>
 #include <particles/ParticleVerbs.h>
 #include <strike/StrikeVerbs.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
@@ -155,13 +156,13 @@ void EngineVocabularyBindings::BindProjectiles(ProjectileSystem& projectiles, Ve
 }
 
 void EngineVocabularyBindings::BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets,
-                                           ResponsesSystem* responses, const AuthoredQueryDispatcher& queries,
+                                           AuthoredEventDispatcher* events, const AuthoredQueryDispatcher& queries,
                                            VerbDispatcher& verbs)
 {
     Strikes = std::make_unique<StrikeOperations>(
         Entities, Clock,
         StrikeOperations::Services{
-            .Physics = &physics, .LocalCollision = sets, .Responses = responses, .Queries = &queries });
+            .Physics = &physics, .LocalCollision = sets, .Events = events, .Queries = &queries });
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Strikes));
 }
 
@@ -171,10 +172,16 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
     Generated.push_back(BindAuthoredApi(&verbs, &queries, lines));
 }
 
-void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
-                                               VerbDispatcher& verbs, const LocalCollisionSets* sets)
+void EngineVocabularyBindings::BindFluidSolids(FluidSolidSystem& solids, VerbDispatcher& verbs)
 {
-    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, sets);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, solids));
+}
+
+void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
+                                               AuthoredEventDispatcher& events, VerbDispatcher& verbs,
+                                               const LocalCollisionSets* sets)
+{
+    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, events, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 

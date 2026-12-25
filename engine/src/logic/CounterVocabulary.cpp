@@ -153,7 +153,7 @@ VerbAdmission CounterOperations::Write(const VerbInvocation& invocation, Gamepla
                       write.Saturated == CounterBound::Maximum ? "largest value" : "smallest value");
     }
     if (write.Changed && Events != nullptr)
-        (void)Events->Publish(holder, CounterChanged{ .Name = name, .Value = write.Value, .Holder = holder },
-                              invocation.Id);
+        (void)Events->Announce(holder, CounterChanged{ .Name = name, .Value = write.Value, .Holder = holder },
+                               { .Cause = invocation.Id });
     return VerbAdmission::Accepted;
 }

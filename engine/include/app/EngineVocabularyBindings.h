@@ -25,6 +25,7 @@ class CarryOperations;
 class CharacterMoverPool;
 class SeatOperations;
 class ContactLineSystem;
+class FluidSolidSystem;
 class CounterOperations;
 class DataAssetCache;
 class DecalMarkOperations;
@@ -114,11 +115,12 @@ public:
 
     // projectile.launch, answered by `projectiles`, which must outlive this.
     void BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs);
-    void BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets, ResponsesSystem* responses,
+    void BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets, AuthoredEventDispatcher* events,
                      const AuthoredQueryDispatcher& queries, VerbDispatcher& verbs);
 
     // line.extend, line.cut and the line.* queries, answered by `lines`, which must outlive this.
     void BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+    void BindFluidSolids(FluidSolidSystem& solids, VerbDispatcher& verbs);
 
     // decal.place, on a machine that presents. All three must outlive this.
     void BindDecalMarks(DecalMarks& marks, MaterialCache& materials, const DataAssetCache& definitions,
@@ -136,7 +138,8 @@ public:
     void BindEquipment(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // `physics`, `responses` and `sets` must outlive this.
-    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, VerbDispatcher& verbs,
+    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, AuthoredEventDispatcher& events,
+                         VerbDispatcher& verbs,
                          const LocalCollisionSets* sets = nullptr);
 
 private:

@@ -12,8 +12,8 @@
 
 #include <span>
 
+class AuthoredEventDispatcher;
 class AuthoredQueryDispatcher;
-class ResponsesSystem;
 class World;
 struct FixedSimTime;
 
@@ -46,17 +46,17 @@ bool ApplyStrikeEffect(World& world, EntityId target, EffectId effect, const Fix
 //
 // What every strike does to what it struck, whatever struck it -- a projectile,
 // a contact line, a trace: applies its effects to a target that has attributes,
-// as from where it struck and the way it went, then delivers projectile.hit at
+// as from where it struck and the way it went, then announces projectile.hit at
 // the target (docs/gameplay/strikes.md). The cue a strike makes is its source's,
 // appended with AppendSourcedCue. The authority's only; owner thread.
 //=============================================================================
 class StrikeDelivery
 {
 public:
-    // Either may be null: without responses nothing is told, and without queries
+    // Either may be null: without events nothing is told, and without queries
     // every strike applies as authored.
-    StrikeDelivery(ResponsesSystem* responses, const AuthoredQueryDispatcher* queries)
-        : Responses(responses)
+    StrikeDelivery(AuthoredEventDispatcher* events, const AuthoredQueryDispatcher* queries)
+        : Events(events)
         , Queries(queries)
     {
     }
@@ -75,7 +75,7 @@ public:
                                        const Vec3d& direction, float distance);
 
 private:
-    ResponsesSystem* Responses;
+    AuthoredEventDispatcher* Events;
     const AuthoredQueryDispatcher* Queries;
     HitRegionResolver Regions;
     AuthoredArguments ScaleArguments;

@@ -29,6 +29,7 @@
 #include <logic/decision/DecisionVocabulary.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <pawn/PawnKit.h>
 #include <pawn/PawnVerbs.h>
@@ -83,6 +84,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredEvent<ProjectileHit>(eventScope);
     DeclareAuthoredApi<StrikeOperations>(&scope, nullptr);
     DeclareAuthoredApi<ContactLineSystem>(&scope, &queryScope);
+    DeclareAuthoredApi<FluidSolidSystem>(&scope, nullptr);
     DeclareAuthoredApi<InteractUseOperations>(&scope, nullptr);
     DeclareAuthoredEvent<InteractUse>(eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);

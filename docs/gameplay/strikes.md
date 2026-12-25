@@ -8,8 +8,9 @@ it, a strike does the same two things, in one place (`StrikeDelivery`,
 1. It applies its effects to the target, if the target has attributes, with the
    instigator as who applied them and the strike's point and direction as where
    they came from, so a hit reaction pushes the right way.
-2. It delivers `projectile.hit` at the target, for whatever responses it has
-   (`docs/gameplay/responses.md`), whether or not it has attributes.
+2. It announces `projectile.hit` at the target, for the target's responses and
+   whoever else listens (`docs/gameplay/responses.md`), whether or not it has
+   attributes.
 
 Nothing happens to a target that is gone, or that is the instigator. The cue a
 strike makes belongs to what made it, and goes to the instigator's cue log with

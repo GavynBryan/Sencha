@@ -45,7 +45,7 @@ TEST(InteractUse, LookingAtNothingFindsNothingAndUsesNothing)
     EXPECT_FALSE(harness.Candidate().Target.IsValid());
     harness.Use();
     EXPECT_TRUE(harness.Marks.empty());
-    EXPECT_EQ(harness.Pass->Stats().Delivered, 0u);
+    EXPECT_EQ(harness.Pass->Stats().Offered, 0u);
 }
 
 TEST(InteractUse, AWallInFrontOfATerminalIsWhatTheRayStrikes)
@@ -84,7 +84,7 @@ TEST(InteractUse, SomethingBeyondTheReachIsNotACandidate)
     EXPECT_TRUE(harness.Marks.empty());
 }
 
-TEST(InteractUse, FindingACandidateDeliversNothing)
+TEST(InteractUse, FindingACandidateAnnouncesNothing)
 {
     UseHarness harness;
     const TerminalAndSwitch scene(harness);
@@ -93,9 +93,8 @@ TEST(InteractUse, FindingACandidateDeliversNothing)
     harness.Steps(2);
 
     const ResponsesSystem::Counters& stats = harness.Pass->Stats();
-    EXPECT_EQ(stats.Delivered, 0u);
+    EXPECT_EQ(stats.Offered, 0u);
     EXPECT_EQ(stats.Admitted, 0u);
-    EXPECT_EQ(stats.Encoded, 0u);
     EXPECT_EQ(harness.Pass->Pending(), 0u);
     EXPECT_TRUE(harness.Marks.empty());
 }
@@ -213,7 +212,7 @@ TEST(InteractUse, OnlyTheAuthorityUses)
     VerbInvocation invocation;
     invocation.Verb = harness.Verbs->Registry().Find(AuthoredApiDefinition<InteractUseOperations>::Name_Use);
     invocation.Arguments = &arguments;
-    InteractUseOperations operations(harness.Entities(), harness.Physics(), *harness.Pass);
+    InteractUseOperations operations(harness.Entities(), harness.Physics(), *harness.Pass, *harness.Events);
     EXPECT_EQ(CallGeneratedVerb(operations, AuthoredApiDefinition<InteractUseOperations>::Name_Use, invocation,
                                 &harness.Entities())
                   .Status,
@@ -226,7 +225,7 @@ TEST(InteractUse, TheVerbSaysWhyItDidNotUse)
     UseHarness harness;
     (void)harness.Usable(harness.Ahead(0.0f, 2.0f), UseBinding(1));
     harness.Step();
-    InteractUseOperations operations(harness.Entities(), harness.Physics(), *harness.Pass);
+    InteractUseOperations operations(harness.Entities(), harness.Physics(), *harness.Pass, *harness.Events);
     const auto use = [&](double range) {
         AuthoredArguments arguments;
         arguments.Resize(4);

@@ -27,7 +27,7 @@ StrikeOperations::StrikeOperations(World& world, const FixedSimulationLoop& cloc
     : Entities(&world)
     , Clock(&clock)
     , Host(services)
-    , Delivery(services.Responses, services.Queries)
+    , Delivery(services.Events, services.Queries)
 {
     Reach.reserve(kMostAreaStrikes);
 }

@@ -14,7 +14,6 @@
 #include <string_view>
 
 class AuthoredEventDispatcher;
-class ResponsesSystem;
 class World;
 struct AuthoredEventDelivery;
 
@@ -72,10 +71,10 @@ AttributeCrossed
 // A delivered attribute.crossed, read back; none for any other payload.
 [[nodiscard]] std::optional<AttributeCrossed> ReadAttributeCrossed(const AuthoredEventDelivery& delivery);
 
-// Publishes each crossing for subscribers and offers it to its entity's own
-// responses. One the queue refuses is offered again at the next settle.
+// Announces each crossing at its entity. One the queue refuses is offered again
+// at the next settle.
 void AnnounceAttributeCrossings(World& world, std::span<const AttributeCrossing> crossings,
-                                AuthoredEventDispatcher& events, ResponsesSystem* responses);
+                                AuthoredEventDispatcher& events);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/AttributeCrossed.sencha.h>

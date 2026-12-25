@@ -14,6 +14,7 @@
 #include <app/GameContexts.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
@@ -153,12 +154,15 @@ protected:
         Tokens.push_back(Dispatcher->Bind(Verbs->Find("test.record"), *Record));
 
         Logic.Add(StoragePartitionId::Default());
-        Responses = &RegisterResponsesSystem(Schedule, WorldState, Loop, *Dispatcher, Queries.get(), nullptr,
-                                             nullptr, Console, Logging);
+        Events = std::make_unique<AuthoredEventDispatcher>(*FindAuthoredEventRegistry(WorldState),
+                                                           Logging.GetLogger<AuthoredEventDispatcher>());
+        Responses = &RegisterResponsesSystem(
+            Schedule, WorldState,
+            { .Clock = Loop, .Verbs = *Dispatcher, .Events = *Events, .Queries = Queries.get() }, Console, Logging);
         System = &RegisterProjectileSystem(Schedule, WorldState,
                                            ProjectileSystem::Services{ .Physics = &Physics,
                                                                        .Prefabs = &Prefabs,
-                                                                       .Responses = Responses,
+                                                                       .Events = Events.get(),
                                                                        .Clock = &Clock,
                                                                        .Interpolation = &Interpolation,
                                                                        .Console = &Console,
@@ -168,7 +172,8 @@ protected:
         Launcher.emplace(WorldState, *System);
         Launched = BindAuthoredApi(Dispatcher.get(), nullptr, *Launcher);
         Striker.emplace(WorldState, Loop,
-                        StrikeOperations::Services{ .Physics = &Physics, .Responses = Responses, .Queries = Queries.get() });
+                        StrikeOperations::Services{
+                            .Physics = &Physics, .Events = Events.get(), .Queries = Queries.get() });
         Schedule.Init();
 
         Shooter = WorldState.CreateEntity();
@@ -408,6 +413,7 @@ protected:
     GameplayTagId Shot;
     VerbRegistry* Verbs = nullptr;
     std::unique_ptr<VerbDispatcher> Dispatcher;
+    std::unique_ptr<AuthoredEventDispatcher> Events;
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
     std::vector<Recorded> Calls;
     std::unique_ptr<RecordingOperation> Record;

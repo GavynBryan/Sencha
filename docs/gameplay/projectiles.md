@@ -13,7 +13,7 @@ first-person camera, or any particular game.
 | `ProjectileFlight` (`projectile/ProjectileState.h`) | what every machine knows: instigator, launch tick, end tick |
 | `ProjectileMotion` | the authority's working state while it flies; never leaves the authority |
 | `projectile.launch` (`projectile/ProjectileVerbs.h`) | the authored way to launch one |
-| `projectile.hit` (`projectile/ProjectileHit.h`) | the occurrence delivered at what it strikes |
+| `projectile.hit` (`projectile/ProjectileHit.h`) | the event announced at what it strikes |
 
 ## Authoring one
 
@@ -126,7 +126,7 @@ characters are struck through the body each carries (`CharacterBody` in
 `docs/gameplay/movement.md`) unless `hits_characters` is false.
 
 Contacts are taken nearest first. Each is struck at most once in the
-projectile's life: its effects are applied, `projectile.hit` is delivered at it,
+projectile's life: its effects are applied, `projectile.hit` is announced at it,
 and the impact cue is appended. Level geometry with no entity of its own is cued
 and stops the projectile, and is told nothing. A projectile then passes through
 what carries its `passes_through` tag while its hits last, and ends against
@@ -206,14 +206,14 @@ clear line from the end point when it needs sight.
 
 ### What a strike is not
 
-Splash is not a strike: it applies effects and delivers nothing. A projectile's
-consequences are effects, the delivery and the cue, and nothing else: damage is
+Splash is not a strike: it applies effects and announces nothing. A projectile's
+consequences are effects, the announcement and the cue, and nothing else: damage is
 an effect, death is the owning system's, and anything a struck entity does about
 being struck is its responses' (`docs/gameplay/responses.md`).
 
 `projectile.hit` carries `instigator`, `projectile`, `kind`, `point`, `normal`,
 `region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. `strike.trace`
-delivers the same `ProjectileHit` with no projectile, so a door that opens to
+announces the same `ProjectileHit` with no projectile, so a door that opens to
 any shot answers one event. Strikes, splash and `strike.trace` share their
 delivery and their area (`docs/gameplay/strikes.md`).
 

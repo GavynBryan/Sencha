@@ -24,6 +24,7 @@
 #include <vector>
 
 class AssetSystem;
+class AuthoredEventDispatcher;
 class AuthoredQueryDispatcher;
 class ConsoleRegistry;
 class INetPrefabSpawner;
@@ -32,7 +33,6 @@ class LoggingProvider;
 class NetTickEstimator;
 class PhysicsWorld;
 class ReplicationInterpolation;
-class ResponsesSystem;
 class World;
 struct FixedLogicContext;
 struct FixedSimTime;
@@ -161,7 +161,7 @@ public:
         // Resolves a prefab named by path. Without it only AssetIds launch.
         AssetSystem* Assets = nullptr;
         // Where strikes are delivered; none in a host without responses.
-        ResponsesSystem* Responses = nullptr;
+        AuthoredEventDispatcher* Events = nullptr;
         // How a client knows which authority tick it is presenting. Absent on a
         // machine that is never a client.
         const NetTickEstimator* Clock = nullptr;

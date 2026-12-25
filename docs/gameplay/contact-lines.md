@@ -74,14 +74,14 @@ starts it home; nothing else depends on a line being let go.
 |---|---|---|
 | `line.extend {instigator, line, projectile, at?, keep?, offset?}` | lease, completes | throws a line, at a point or along the aim; complete once it has started home or ended |
 | `line.cut {instigator}` | verb | ends every line the instigator has out |
-| `line.retract {instigator}` | verb | draws home every line it has left anchored |
+| `line.retract {instigator}` | verb | draws home every kept line it has let go of, stuck or still in the air |
 | `line.anchored {instigator}` | query | whether it is holding a line anchored |
 | `line.anchored_within {instigator, point, distance}` | query | whether it is holding one anchored that close to a point |
 | `line.anchor {instigator}` | query | where the line it is holding is anchored |
 
 A throw is committed: letting go while it flies changes nothing until it stops,
-when it stays if `keep` was given and comes home if not. `line.cut` ends a throw
-in the air along with its line, so no tip goes on without one. Something solid
+when it stays if `keep` was given and comes home if not. `line.cut` and `line.retract`
+end a throw in the air along with its line, so no tip goes on without one. Something solid
 across the line cuts it only once it is out, since in flight the tip has just
 come that way.
 

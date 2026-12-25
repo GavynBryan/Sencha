@@ -452,7 +452,7 @@ TEST_F(GoldenAuthoredApiTest, AMemberQueryReadsTheRowAndIsUnavailableWithoutOne)
     EXPECT_EQ(Queries->Evaluate(lit, onBare, result), AuthoredQueryStatus::Unavailable);
 }
 
-TEST_F(GoldenAuthoredApiTest, AnEventDeclaresItsPayloadAndPublishesItEncoded)
+TEST_F(GoldenAuthoredApiTest, AnEventDeclaresItsPayloadAndIsAnnouncedEncoded)
 {
     const AuthoredEventRegistry& events = *FindAuthoredEventRegistry(Entities);
     const AuthoredEventId lit = events.Find("test.torch.lit");
@@ -470,8 +470,9 @@ TEST_F(GoldenAuthoredApiTest, AnEventDeclaresItsPayloadAndPublishesItEncoded)
         dispatcher.Subscribe<&HeardBrightness::Deliver>(events.Resolve("test.torch.lit"), EntityId{}, heard);
 
     const EntityId torch = Entities.CreateEntity();
-    EXPECT_TRUE(dispatcher.Publish(torch, GoldenTorchLitEvent{ .Brightness = GoldenLamp::Dim }));
-    EXPECT_TRUE(dispatcher.Publish(torch, GoldenTorchExtinguishedEvent{}));
+    EXPECT_EQ(dispatcher.Announce(torch, GoldenTorchLitEvent{ .Brightness = GoldenLamp::Dim }).Outcome,
+              AuthoredAnnounceOutcome::Heard);
+    EXPECT_EQ(dispatcher.Announce(torch, GoldenTorchExtinguishedEvent{}).Outcome, AuthoredAnnounceOutcome::Unheard);
     (void)dispatcher.Drain(1);
     ASSERT_EQ(heard.Brightness.size(), 1u);
     EXPECT_EQ(heard.Brightness.front(), "dim");

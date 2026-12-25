@@ -18,13 +18,13 @@
 #include <string_view>
 #include <vector>
 
+class AuthoredEventDispatcher;
 class AuthoredQueryDispatcher;
 struct LinkedRaycastHit;
 struct FixedSimTime;
 class FixedSimulationLoop;
 class LocalCollisionSets;
 class PhysicsWorld;
-class ResponsesSystem;
 class World;
 
 // The most an area strike reaches of what its effect can change; past it the rest are not struck, and counted.
@@ -41,8 +41,8 @@ public:
         const PhysicsWorld* Physics = nullptr;
         // The static geometry at link apertures; without it a trace meets the level's there.
         const LocalCollisionSets* LocalCollision = nullptr;
-        // Where strikes are delivered; none in a host without responses.
-        ResponsesSystem* Responses = nullptr;
+        // Where a strike's projectile.hit is announced; none tells nobody.
+        AuthoredEventDispatcher* Events = nullptr;
         // Answers a trace's hit scale query.
         const AuthoredQueryDispatcher* Queries = nullptr;
     };

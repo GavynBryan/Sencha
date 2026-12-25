@@ -151,10 +151,11 @@ optional mip chain, whole-image view.
 | `ViewType` | Supported operations |
 |---|---|
 | `VK_IMAGE_VIEW_TYPE_2D` | create, view, `Upload`, `UploadMips`, runtime mip generation |
-| `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY` | create, view, clear through a command buffer (what the shadow cube pool needs) |
+| `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY` | create, view, runtime mip generation (`RecordMipChain`); no upload, since only the GPU writes them |
 | `VK_IMAGE_VIEW_TYPE_3D` | create, view, `Upload` as one region spanning all depth slices (what probe volumes need) |
 
-Anything else is rejected. `Upload` and `UploadMips` leave the image in
+Anything else is rejected. `GetPartView` gives a view of one level of some layers, for a pass that draws into or
+writes a part of an image; it is made when first asked for and goes with the image. `Upload` and `UploadMips` leave the image in
 `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`, which is the layout the bindless
 descriptor array assumes for every bound image. `UploadMips` takes a packed blob
 plus a per-level region table and is the path cooked textures use, since the
@@ -356,11 +357,15 @@ anything it returns.
 pipeline has no other state. Entries are compared linearly rather than
 hashed: there are a handful of them and the desc compares in two loads.
 
-The one consumer is `SkinnedPosePass`, the pre-skin dispatch (pipeline
-Decision N). It records in the Offscreen phase, which opens no rendering
-scope, so a compute-only feature needs no new phase and no special casing;
-it owns its own descriptor pools (one per frame in flight, reset before
-that slot's jobs allocate) and its own barrier.
+`ComputePassLayout` holds what else such a pass needs, its one descriptor set
+layout and the pipeline layout over it, and makes pools and sets that fit them.
+
+There are two passes. Both record in the Offscreen phase, which opens no
+rendering scope, so compute needs no phase of its own, and both own their
+barriers. `SkinnedPosePass`, the pre-skin dispatch (pipeline Decision N), has a
+descriptor pool per frame in flight, reset before that slot's jobs allocate.
+`ReflectionBlurPass` ([reflections.md](reflections.md#the-blur)) works on two images that stay the same, so its sets
+are written once.
 
 ## Barriers
 

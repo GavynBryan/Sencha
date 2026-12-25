@@ -4329,13 +4329,79 @@ no longer defined for anything, and an engine built without the cook has the ABI
 
 ## v246
 
+**How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
+times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}`
+and `decision.running_tactic {tag}`. A game that kept a timer of its own for a rest between attacks can drop it. A relocated
+agent keeps its clocks.
+
+An agent holds a claim for as long as the option it covers runs. It let go when it chose another, even if that one then
+found nowhere to go and the first ran on, so a second agent could take the place. `DecisionAgent` loses `ClaimOption`;
+`ClaimBoard` gains `CanTake` and `MoveTo`.
+
+`CompileAuthoredQueryCall` takes the World's `GameplayTagRegistry`, so a selection table, a candidate slot and a candidate
+measure can ask a query about a tag, written `{ "tag": "<name>" }` as a verb's argument is. All three refused one before.
+`CompileAuthoredTag` (`authored/AuthoredTag.h`) resolves it for them and for verbs.
+
+`line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
+air. No save, wire, scene or cooked format changes.
+
+## v247
+
+**A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
+(`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
+`GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
+public, and `GetPartView` gives a view of one level of some layers, which `LightBindings` kept for the point shadow cubes
+itself. No save, wire, scene or cooked format changes.
+
+## v248
+
+**An event is announced once, and whoever listens hears it.** `AuthoredEventDispatcher::Announce(entity, event,
+{.Cause, .HappenedAt})` replaces both `AuthoredEventDispatcher::Publish` and `ResponsesSystem::Deliver`; a producer that
+called both calls it once. It returns an `AuthoredEventReceipt`: `Outcome` in place of `Publish`'s bool, `Admitted` in place
+of `Deliver`'s count. `Compose` makes an announcement nobody hears, `AnnounceAtEach` one at several entities, and `Receive`
+offers a system each announcement as it is made. What nobody listens for is neither encoded nor queued, and says `Unheard`.
+A subscription hears what is announced after it was made, and no longer what was already waiting.
+
+Producers take an `AuthoredEventDispatcher` where they took a `ResponsesSystem`: `JointBreakSystem`, `BodyCarrySystem`,
+`ContactLineSystem`, `ProjectileSystem`, `LinkTraversalSystem`, `InteractUseOperations`, `AnnounceAttributeCrossings` and
+`EngineVocabularyBindings::BindInteraction`. `DeliverLinkCrossed` is `AnnounceLinkCrossed`. Those that run on a client
+announce there too; responses still run on the authority alone.
+
+`RegisterResponsesSystem` takes a `ResponsesSystem::Services`. Sensor events and `SensorInteractions` are in
+`logic/SensorEventSystem.h`, registered with `RegisterSensorEventSystem`. `ResponsesSystem::Counters` has `Offered` in place
+of `Delivered`, and no `Encoded` (`AuthoredEventDispatcher::EncodedCount`), `InvalidPayloads` or `SensorOverflows`.
+
+A response binding may say where it listens, with `from`, and its sequence reads a `source` port. Bindings written
+before mean what they did; an engine older than this refuses one that says `from`. The port `source` hides a
+payload field of that name, as `self` always did, and a binding to such an event is now reported.
+
+An event that was only published before, such as `counter.changed` at its holder, now reaches a response at that entity. One
+announced once per entity to reach many bindings is announced once, and those bindings say `"from": "anywhere"`.
+
+**A load over a component the entity has replaces it.** `OnRemove` runs for the value that was there, where it was
+forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
+`LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
+save, wire or cooked format changes.
+
+## v249
+
+**Part of a fluid's surface can turn solid and back.** The verb `fluid.solidify` names a prefab whose root carries the new
+`FluidSolid` and a `Collider`. The engine keeps where it is solid in a new saved and replicated component,
+`FluidSolidTile`, on spawns of that prefab (`docs/physics/fluid-volumes.md`, "Solid patches"). `PhysicsStepSystem` gives them
+their collision. `ReplicateSpawnedPrefab`, `AssetSystem::IdOf` and `AuthoredPrefabRoot` are what projectiles did for
+themselves. `CollisionShapeLease` moved to its own header. The replication table's hash changes, so a build refuses an older
+peer. Nothing already saved or cooked changes.
+
+## v250
+
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a strike's
-effects and delivers `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and scales the
+effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and scales the
 region struck; `ApplyStrikeEffect` and `TakesStrikeEffects` are the one rule for what a strike's effect reaches.
 `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches. `ProjectileSystem::HitScale`
 and `ProjectileSystem::NextSeed` are gone: every launch and trace draws from `NextShotSeed` (`strike/ShotSeeds.h`), a
 World resource, and `ProjectileOperations` takes the World it seeds in. The verbs `strike.trace` and `strike.area`
-(`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only.
+(`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and announce through the `AuthoredEventDispatcher` their
+`Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
 
 `movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
 `MovementOperations::Impulse` takes `alongGround` last.

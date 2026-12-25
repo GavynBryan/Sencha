@@ -1,10 +1,10 @@
 #include <strike/StrikeDelivery.h>
 
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
-#include <logic/ResponsesSystem.h>
 
 #include <cmath>
 
@@ -35,8 +35,8 @@ void StrikeDelivery::Deliver(World& world, const Strike& strike, std::span<const
                                .HasDirection = strike.Direction.SqrMagnitude() > 0.0f };
     for (const StrikeEffect& applied : effects)
         (void)ApplyStrikeEffect(world, target, applied.Effect, now, applied.Scale, source);
-    if (Responses != nullptr)
-        (void)Responses->Deliver(target, strike.Hit);
+    if (Events != nullptr)
+        (void)Events->Announce(target, strike.Hit);
 }
 
 float StrikeDelivery::Scale(AuthoredQueryHandle query, EntityId target, GameplayTagId region, GameplayTagId kind)

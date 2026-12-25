@@ -99,6 +99,8 @@ static void OnRemove(const T& component, World& world, EntityId entity);
 |-----------------------------------------|--------------------|----------------------------------|
 | `world.AddComponent<T>(entity, value)`  | `OnAdd` for non-empty T | Immediately, inline              |
 | `world.RemoveComponent<T>(entity)`      | `OnRemove` for non-empty T | Before the entity moves archetype|
+| `world.ReplaceComponent<T>(entity, value)` | `OnAdd` for the new value, then `OnRemove` for the old | Immediately, inline |
+| a serializer loading over a component the entity has | the same, or neither when the value is the same | Immediately, inline |
 | `world.DestroyEntity(entity)`           | `OnRemove` for every non-empty hooked component | Before the row is removed |
 | `cmds.AddComponent<T>(entity, value)`   | `OnAdd` for non-empty T | During `CommandBuffer::Flush`    |
 | `cmds.RemoveComponent<T>(entity)`       | `OnRemove` for non-empty T | During `CommandBuffer::Flush`    |

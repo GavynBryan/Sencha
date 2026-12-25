@@ -8,7 +8,6 @@
 #include <authored/AuthoredNameResolver.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/serialization/JsonArchive.h>
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -29,16 +28,16 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
-#include <strike/StrikeArea.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
+#include <runtime/spawn/PrefabRootComponent.h>
+#include <strike/StrikeArea.h>
 #include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
-#include <world/serialization/ComponentSerializer.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/CrossingAdmission.h>
@@ -142,7 +141,7 @@ void ComponentTraits<ProjectileMotion>::OnRemove(const ProjectileMotion&, World&
 ProjectileSystem::ProjectileSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
-    , Delivery(services.Responses, services.Queries)
+    , Delivery(services.Events, services.Queries)
 {
     if (world.TryGetResource<ProjectileCount>() == nullptr)
         world.AddResource<ProjectileCount>();
@@ -166,23 +165,14 @@ AssetId ProjectileSystem::PrefabOf(std::string_view path) const
 
 AssetId ProjectileSystem::PrefabOf(const AssetRef& reference) const
 {
-    return reference.Id.IsValid() ? reference.Id : PrefabOf(reference.Path);
+    return Host.Assets != nullptr ? Host.Assets->IdOf(reference, AssetType::Scene) : reference.Id;
 }
 
 std::optional<Projectile> ProjectileSystem::AuthoredOf(AssetId prefab) const
 {
     if (Host.Prefabs == nullptr || Host.Logging == nullptr)
         return std::nullopt;
-    const std::optional<JsonValue> record =
-        Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<Projectile>());
-    if (!record.has_value())
-        return std::nullopt;
-    SceneSerializationContext context(*Host.Logging);
-    JsonReadArchive archive(*record);
-    Projectile projectile;
-    if (!SceneComponentSerialization::LoadFields(archive, projectile, context, Entities))
-        return std::nullopt;
-    return projectile;
+    return AuthoredPrefabRoot<Projectile>(*Host.Prefabs, prefab, *Entities, *Host.Logging);
 }
 
 std::optional<std::uint32_t> ProjectileSystem::Resolve(AssetId prefab, EntityId root)
@@ -296,9 +286,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
-    if (!world.HasComponent<NetReplicated>(root))
-        world.AddComponent<NetReplicated>(root, NetReplicated{});
-    NameNetSpawnPrefab(world, root, launch.Prefab);
+    ReplicateSpawnedPrefab(world, root, launch.Prefab);
 
     ++LaunchCount;
     outcome = ProjectileLaunchResult::Launched;
@@ -380,9 +368,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
         return false;
     motion->Definition = *index;
     flight->LaunchTick = tick;
-    if (!world.HasComponent<NetReplicated>(projectile))
-        world.AddComponent<NetReplicated>(projectile, NetReplicated{});
-    NameNetSpawnPrefab(world, projectile, prefab);
+    ReplicateSpawnedPrefab(world, projectile, prefab);
     return true;
 }
 

@@ -11,7 +11,7 @@
 #include <memory>
 
 // Authored logic and the state it keeps: responses, which answer the
-// occurrences delivered at their entity, effect reactions, which answer the
+// events they listen for, effect reactions, which answer the
 // effects applied to it, and counters, the named numbers level data sets and tests.
 using LogicComponents = ComponentSet<Responses, EffectReactions, DecisionAgent, Counter>;
 
