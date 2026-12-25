@@ -66,9 +66,53 @@ struct EnumSchema<NavDestinationKind>
     };
 };
 
-// The agent's current order. Written only through RequestNavigation and
-// CancelNavigation; the follower reads it. A save keeps the order, and a loaded
-// order takes an id of its own.
+enum class NavAgentFailure : std::uint8_t
+{
+    None,
+    NoZone,
+    ZoneUnavailable,
+    ProfileUnavailable,
+    StartOffNavigation,
+    DestinationOffNavigation,
+    DestinationInOtherZone,
+    NoPath,
+    SearchLimitReached,
+    RouteTooLong,
+    TargetLost,
+    Stuck,
+    TraversalFailed,
+    TraversalUnsupported,
+    TakenOverByInput,
+    // Its up is not the World's, and routes lie on the World's floors.
+    NotAlongWorldUp,
+};
+
+template <>
+struct EnumSchema<NavAgentFailure>
+{
+    static constexpr std::array Values = {
+        EnumValue{ NavAgentFailure::None, "none" },
+        EnumValue{ NavAgentFailure::NoZone, "no_zone" },
+        EnumValue{ NavAgentFailure::ZoneUnavailable, "zone_unavailable" },
+        EnumValue{ NavAgentFailure::ProfileUnavailable, "profile_unavailable" },
+        EnumValue{ NavAgentFailure::StartOffNavigation, "start_off_navigation" },
+        EnumValue{ NavAgentFailure::DestinationOffNavigation, "destination_off_navigation" },
+        EnumValue{ NavAgentFailure::DestinationInOtherZone, "destination_in_other_zone" },
+        EnumValue{ NavAgentFailure::NoPath, "no_path" },
+        EnumValue{ NavAgentFailure::SearchLimitReached, "search_limit_reached" },
+        EnumValue{ NavAgentFailure::RouteTooLong, "route_too_long" },
+        EnumValue{ NavAgentFailure::TargetLost, "target_lost" },
+        EnumValue{ NavAgentFailure::Stuck, "stuck" },
+        EnumValue{ NavAgentFailure::TraversalFailed, "traversal_failed" },
+        EnumValue{ NavAgentFailure::TraversalUnsupported, "traversal_unsupported" },
+        EnumValue{ NavAgentFailure::TakenOverByInput, "taken_over_by_input" },
+        EnumValue{ NavAgentFailure::NotAlongWorldUp, "not_along_world_up" },
+    };
+};
+
+// The agent's current order. Given only through RequestNavigation and
+// CancelNavigation; the follower reads it, and writes how it ended. A save keeps
+// the order, and a loaded order takes an id of its own.
 struct SENCHA_COMPONENT("sencha.navigation.agent_request")
        SENCHA_SCHEMA("Nav Agent Request")
        SENCHA_SCENE_CHUNK("NAGR")
@@ -92,6 +136,11 @@ NavAgentRequest
     // else is full speed.
     SENCHA_FIELD("speed_scale") SENCHA_RUNTIME
     float SpeedScale = 1.0f;
+    // It ended by itself: it arrived, unless Failure says why it did not.
+    SENCHA_FIELD("ended") SENCHA_RUNTIME
+    bool Ended = false;
+    SENCHA_FIELD("failure") SENCHA_RUNTIME
+    NavAgentFailure Failure = NavAgentFailure::None;
 };
 
 enum class NavAgentPhase : std::uint8_t
@@ -107,27 +156,6 @@ enum class NavAgentPhase : std::uint8_t
     // At the dock's mouth on its own side, toward an entity in a zone it may not
     // enter; it goes on when the entity comes back into its zone.
     HeldAtZoneEdge,
-};
-
-enum class NavAgentFailure : std::uint8_t
-{
-    None,
-    NoZone,
-    ZoneUnavailable,
-    ProfileUnavailable,
-    StartOffNavigation,
-    DestinationOffNavigation,
-    DestinationInOtherZone,
-    NoPath,
-    SearchLimitReached,
-    RouteTooLong,
-    TargetLost,
-    Stuck,
-    TraversalFailed,
-    TraversalUnsupported,
-    TakenOverByInput,
-    // Its up is not the World's, and routes lie on the World's floors.
-    NotAlongWorldUp,
 };
 
 enum class NavRepathReason : std::uint8_t
@@ -152,29 +180,6 @@ struct EnumSchema<NavAgentPhase>
         EnumValue{ NavAgentPhase::Holding, "holding" },     EnumValue{ NavAgentPhase::Arrived, "arrived" },
         EnumValue{ NavAgentPhase::Failed, "failed" },       EnumValue{ NavAgentPhase::Cancelled, "cancelled" },
         EnumValue{ NavAgentPhase::HeldAtZoneEdge, "held_at_zone_edge" },
-    };
-};
-
-template <>
-struct EnumSchema<NavAgentFailure>
-{
-    static constexpr std::array Values = {
-        EnumValue{ NavAgentFailure::None, "none" },
-        EnumValue{ NavAgentFailure::NoZone, "no_zone" },
-        EnumValue{ NavAgentFailure::ZoneUnavailable, "zone_unavailable" },
-        EnumValue{ NavAgentFailure::ProfileUnavailable, "profile_unavailable" },
-        EnumValue{ NavAgentFailure::StartOffNavigation, "start_off_navigation" },
-        EnumValue{ NavAgentFailure::DestinationOffNavigation, "destination_off_navigation" },
-        EnumValue{ NavAgentFailure::DestinationInOtherZone, "destination_in_other_zone" },
-        EnumValue{ NavAgentFailure::NoPath, "no_path" },
-        EnumValue{ NavAgentFailure::SearchLimitReached, "search_limit_reached" },
-        EnumValue{ NavAgentFailure::RouteTooLong, "route_too_long" },
-        EnumValue{ NavAgentFailure::TargetLost, "target_lost" },
-        EnumValue{ NavAgentFailure::Stuck, "stuck" },
-        EnumValue{ NavAgentFailure::TraversalFailed, "traversal_failed" },
-        EnumValue{ NavAgentFailure::TraversalUnsupported, "traversal_unsupported" },
-        EnumValue{ NavAgentFailure::TakenOverByInput, "taken_over_by_input" },
-        EnumValue{ NavAgentFailure::NotAlongWorldUp, "not_along_world_up" },
     };
 };
 

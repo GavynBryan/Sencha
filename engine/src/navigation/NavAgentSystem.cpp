@@ -292,13 +292,13 @@ struct NavAgentSystem::State
         return DeltaSeconds > 0.0f ? static_cast<std::uint64_t>(std::ceil(seconds / DeltaSeconds)) : 0;
     }
 
-    void End(World& world, EntityId agent, NavAgentProgress& progress, NavAgentPhase phase,
-             NavAgentFailure failure)
+    // With no failure, it arrived.
+    void End(World& world, EntityId agent, NavAgentProgress& progress, NavAgentFailure failure)
     {
         AbortCrossing(world, agent, progress);
-        progress.Phase = phase;
+        progress.Phase = EndedPhase(failure);
         progress.Failure = failure;
-        if (phase == NavAgentPhase::Failed)
+        if (progress.Phase == NavAgentPhase::Failed)
             ++LastStats.Failures;
         Slots.Release(progress.RouteSlot);
         progress.RouteSlot = kNavNoRouteSlot;
@@ -306,18 +306,22 @@ struct NavAgentSystem::State
         const bool inputWritesTheIntent = failure == NavAgentFailure::TakenOverByInput;
         if (!inputWritesTheIntent)
             ZeroIntent(world, agent);
-        AnnounceEnd(world, agent, progress);
+        NavAgentRequest* order = world.TryGet<NavAgentRequest>(agent);
+        if (order == nullptr)
+            return;
+        order->Ended = true;
+        order->Failure = failure;
+        AnnounceEnd(agent, *order);
     }
 
-    void AnnounceEnd(const World& world, EntityId agent, const NavAgentProgress& progress)
+    void AnnounceEnd(EntityId agent, const NavAgentRequest& order)
     {
-        const NavAgentRequest* order = world.TryGet<NavAgentRequest>(agent);
-        if (Events == nullptr || order == nullptr)
+        if (Events == nullptr)
             return;
-        if (progress.Phase == NavAgentPhase::Arrived)
-            (void)Events->Announce(agent, NavigationArrived{ .Subject = order->Target });
+        if (EndedPhase(order.Failure) == NavAgentPhase::Arrived)
+            (void)Events->Announce(agent, NavigationArrived{ .Subject = order.Target });
         else
-            (void)Events->Announce(agent, NavigationFailed{ .Reason = progress.Failure, .Subject = order->Target });
+            (void)Events->Announce(agent, NavigationFailed{ .Reason = order.Failure, .Subject = order.Target });
     }
 
     void Replan(World& world, EntityId agent, NavAgentProgress& progress, NavRouteSlot& slot,
@@ -421,7 +425,7 @@ struct NavAgentSystem::State
         slot.AvoidUntilTick[free] = Tick + TicksFor(Settings.AvoidSeconds);
         if (++slot.CrossingFailures >= 2)
         {
-            End(world, agent, progress, NavAgentPhase::Failed, NavAgentFailure::TraversalFailed);
+            End(world, agent, progress, NavAgentFailure::TraversalFailed);
             return;
         }
         slot.ReplanningAroundFailedCrossing = true;
@@ -473,6 +477,12 @@ struct NavAgentSystem::State
             ZeroIntent(world, agent);
             return;
         }
+        if (order.Ended)
+        {
+            progress.Phase = EndedPhase(order.Failure);
+            progress.Failure = order.Failure;
+            return;
+        }
         progress.Phase = NavAgentPhase::Planning;
         progress.RouteSlot = Slots.Acquire(agent);
         Queue.Queue(agent, order.Id, NavPlanClass::Blocking, Tick, Settings.RefreshDeferTicks);
@@ -490,7 +500,7 @@ struct NavAgentSystem::State
             return;
         if (const NavAgentFailure barred = WhyItMayNotWalk(world, agent); barred != NavAgentFailure::None)
         {
-            End(world, agent, *progress, NavAgentPhase::Failed, barred);
+            End(world, agent, *progress, barred);
             return;
         }
         NavRouteSlot* slot = SlotOf(agent, *progress);
@@ -505,21 +515,21 @@ struct NavAgentSystem::State
         const std::optional<ZoneId> zone = Runtime.ZoneOf(agent);
         if (!zone)
         {
-            End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::NoZone);
+            End(world, agent, *progress, NavAgentFailure::NoZone);
             return;
         }
         const std::optional<Vec3d> target = TargetPosition(world, *order);
         if (!target)
         {
             if (!AwaitsTarget(world, agent, *order))
-                End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::TargetLost);
+                End(world, agent, *progress, NavAgentFailure::TargetLost);
             return;
         }
         const std::optional<ZoneId> targetZone = TargetZone(world, *order, *target);
         const bool elsewhere = targetZone && *targetZone != *zone;
         if (elsewhere && order->Kind != NavDestinationKind::Entity && !MayCrossZones(world, agent))
         {
-            End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::DestinationInOtherZone);
+            End(world, agent, *progress, NavAgentFailure::DestinationInOtherZone);
             return;
         }
         if (progress->Phase == NavAgentPhase::HeldAtZoneEdge)
@@ -601,7 +611,7 @@ struct NavAgentSystem::State
         if (config == nullptr || order == nullptr || slot == nullptr || self == nullptr)
             return false;
         const auto fail = [&](NavAgentFailure failure) {
-            End(world, agent, *progress, NavAgentPhase::Failed, failure);
+            End(world, agent, *progress, failure);
             return false;
         };
         const std::optional<ZoneId> zone = Runtime.ZoneOf(agent);
@@ -738,7 +748,7 @@ struct NavAgentSystem::State
                 return;
             }
         }
-        End(world, agent, *progress, NavAgentPhase::Failed,
+        End(world, agent, *progress,
             FailureForSearchStatus(output.Status, slot->ReplanningAroundFailedCrossing));
     }
 
@@ -809,7 +819,7 @@ struct NavAgentSystem::State
             ZeroIntent(world, agent);
             return;
         }
-        End(world, agent, progress, NavAgentPhase::Arrived, NavAgentFailure::None);
+        End(world, agent, progress, NavAgentFailure::None);
     }
 
     void Follow(World& world, EntityId agent)
@@ -954,7 +964,7 @@ struct NavAgentSystem::State
         MovementIntent* intent = world.TryGet<MovementIntent>(agent);
         if (executor == nullptr || intent == nullptr)
         {
-            End(world, agent, progress, NavAgentPhase::Failed, NavAgentFailure::TraversalUnsupported);
+            End(world, agent, progress, NavAgentFailure::TraversalUnsupported);
             return;
         }
         progress.Phase = NavAgentPhase::Traversing;
@@ -1064,7 +1074,7 @@ struct NavAgentSystem::State
             return false;
         if (++slot.StuckReplans > Settings.StuckRepaths)
         {
-            End(world, agent, progress, NavAgentPhase::Failed, NavAgentFailure::Stuck);
+            End(world, agent, progress, NavAgentFailure::Stuck);
             return true;
         }
         Replan(world, agent, progress, slot, NavRepathReason::Stuck);
