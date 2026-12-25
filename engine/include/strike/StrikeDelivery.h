@@ -4,6 +4,7 @@
 #include <authored/AuthoredValue.h>
 #include <ecs/EntityId.h>
 #include <effects/EffectId.h>
+#include <effects/EffectSource.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <physics/HitRegionResolver.h>
@@ -31,6 +32,14 @@ struct StrikeEffect
     EffectId Effect{};
     float Scale = 1.0f;
 };
+
+// Whether a strike's effects can change `target`: it is there and has attributes.
+[[nodiscard]] bool TakesStrikeEffects(const World& world, EntityId target);
+
+// Applies `scale` of `effect` to `target` as from `source`, when the effect is
+// valid and the target takes strike effects. False when it does not.
+bool ApplyStrikeEffect(World& world, EntityId target, EffectId effect, const FixedSimTime& now, float scale,
+                       const EffectSource& source);
 
 //=============================================================================
 // StrikeDelivery

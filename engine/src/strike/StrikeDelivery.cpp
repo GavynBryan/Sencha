@@ -8,6 +8,20 @@
 
 #include <cmath>
 
+bool TakesStrikeEffects(const World& world, EntityId target)
+{
+    return world.IsAlive(target) && world.HasComponent<AttributeSet>(target);
+}
+
+bool ApplyStrikeEffect(World& world, EntityId target, EffectId effect, const FixedSimTime& now, float scale,
+                       const EffectSource& source)
+{
+    if (!effect.IsValid() || !TakesStrikeEffects(world, target))
+        return false;
+    (void)ApplyEffect(world, target, effect, now, LeaseOwner{}, scale, source);
+    return true;
+}
+
 void StrikeDelivery::Deliver(World& world, const Strike& strike, std::span<const StrikeEffect> effects,
                              const FixedSimTime& now)
 {
@@ -20,8 +34,7 @@ void StrikeDelivery::Deliver(World& world, const Strike& strike, std::span<const
                                .HasPoint = true,
                                .HasDirection = strike.Direction.SqrMagnitude() > 0.0f };
     for (const StrikeEffect& applied : effects)
-        if (applied.Effect.IsValid() && world.IsAlive(target) && world.HasComponent<AttributeSet>(target))
-            (void)ApplyEffect(world, target, applied.Effect, now, LeaseOwner{}, applied.Scale, source);
+        (void)ApplyStrikeEffect(world, target, applied.Effect, now, applied.Scale, source);
     if (Responses != nullptr)
         (void)Responses->Deliver(target, strike.Hit);
 }

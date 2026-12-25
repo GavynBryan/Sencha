@@ -5,7 +5,6 @@
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/AssetSystem.h>
-#include <attributes/AttributeSet.h>
 #include <authored/AuthoredNameResolver.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -676,17 +675,14 @@ void ProjectileSystem::ApplyEffects(float magnitude, const ResolvedProjectile& d
                                     EffectId override, const FixedSimTime& now, const EffectSource& source)
 {
     World& world = *Entities;
-    if (!world.IsAlive(target) || !world.HasComponent<AttributeSet>(target))
-        return;
     if (override.IsValid())
     {
-        (void)ApplyEffect(world, target, override, now, LeaseOwner{}, 1.0f, source);
+        (void)ApplyStrikeEffect(world, target, override, now, 1.0f, source);
         return;
     }
-    if (definition.HitEffect.IsValid())
-        (void)ApplyEffect(world, target, definition.HitEffect, now, LeaseOwner{}, 1.0f, source);
-    if (definition.ScaledEffect.IsValid() && magnitude > 0.0f && world.IsAlive(target))
-        (void)ApplyEffect(world, target, definition.ScaledEffect, now, LeaseOwner{}, magnitude, source);
+    (void)ApplyStrikeEffect(world, target, definition.HitEffect, now, 1.0f, source);
+    if (magnitude > 0.0f)
+        (void)ApplyStrikeEffect(world, target, definition.ScaledEffect, now, magnitude, source);
 }
 
 void ProjectileSystem::Splash(ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,

@@ -1,12 +1,10 @@
 #include <strike/StrikeVerbs.h>
 
 #include <abilities/AbilityCueLog.h>
-#include <attributes/AttributeSet.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <controller/Aim.h>
 #include <ecs/World.h>
 #include <effects/EffectRegistry.h>
-#include <effects/EffectSystem.h>
 #include <math/geometry/3d/ConeScatter.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsQueries.h>
@@ -165,10 +163,6 @@ VerbAdmission StrikeOperations::Area(const VerbInvocation& invocation, EntityId 
     // From the centre, so whatever it reaches is pushed outward.
     const EffectSource source{ .Instigator = instigator, .Point = point, .HasPoint = true };
     for (const EntityId target : Reach)
-        if (world.IsAlive(target) && world.HasComponent<AttributeSet>(target))
-        {
-            (void)ApplyEffect(world, target, applied, now, LeaseOwner{}, scale, source);
-            ++ReachedCount;
-        }
+        ReachedCount += ApplyStrikeEffect(world, target, applied, now, scale, source) ? 1u : 0u;
     return VerbAdmission::Accepted;
 }
