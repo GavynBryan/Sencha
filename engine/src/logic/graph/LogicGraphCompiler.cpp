@@ -3,6 +3,7 @@
 #include "HeardInGraph.h"
 
 #include <assets/data/DataAssetCache.h>
+#include <core/hash/ContentHash.h>
 #include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepKind.h>
 
@@ -234,6 +235,20 @@ private:
     LogicStepCompiler Steps;
     std::vector<std::string> Data;
 };
+
+std::uint64_t DigestOf(const CompiledLogicGraph& graph)
+{
+    std::string places = std::format("{} {} {} {}", graph.Table.Values, graph.Table.Holds, graph.Measure.Flows,
+                                     graph.Runs);
+    for (const CompiledLogicStep& step : graph.Table.Steps)
+        places += std::format("\n{} {} {}", step.Key, step.Kind->Member, step.Body != nullptr);
+    for (const LogicInputName& input : graph.Table.InputNames)
+        places += std::format("\n{}", input.Key);
+    for (const CompiledLogicGraphPart& part : graph.Parts)
+        for (const CompiledLogicState& state : part.States)
+            places += std::format("\n{} {}", state.Key, state.Exits.size());
+    return HashBytes64(places);
+}
 } // namespace
 
 std::shared_ptr<const LogicGraphDesc> FindLogicGraph(const DataAssetCache* assets, std::string_view path,
@@ -264,6 +279,7 @@ bool CompileLogicGraph(std::string_view path, std::span<const AuthoredParameterV
         FindLogicGraph(environment.Values.Bindings.DataAssets, path, given, problems);
     const bool ok = graph != nullptr && GraphUnfolder(path, environment, problems).Unfold(*graph, out);
     out.Data.emplace_back(path);
+    out.Digest = ok ? DigestOf(out) : 0;
     errors.insert(errors.end(), problems.begin(), problems.end());
     return ok;
 }

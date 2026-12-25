@@ -17,9 +17,6 @@ class Logger;
 // How long the authority keeps a verb it cannot send yet, and how late one may arrive and still run.
 inline constexpr double kNetCosmeticWaitSeconds = 0.5;
 inline constexpr double kNetCosmeticLateSeconds = 1.0;
-// A peer with this much of its reliable window taken gets no cosmetic verbs, so they never take the room
-// its zones and cvars need.
-inline constexpr std::size_t kNetCosmeticReliableShare = kNetReliableWindow / 2;
 
 struct NetSimulationTick
 {
@@ -67,11 +64,11 @@ public:
 
     // Authority, once a frame before the snapshot: at most one reliable datagram for each peer. What does
     // not fit waits, for kNetCosmeticWaitSeconds. A peer that joins later gets only what was still waiting.
-    PublishStats Publish(NetSession& session, const VerbRegistry& verbs, const NetVerbNames& names,
+    PublishStats Publish(NetSession& session, const VerbRegistry& verbs, const NetWireNames& names,
                          NetSimulationTick now);
 
     // Client. `now` is the authority's, from the newest snapshot applied. False when the payload is malformed.
-    [[nodiscard]] bool Receive(std::span<const std::byte> payload, VerbDispatcher& verbs, const NetVerbNames& names,
+    [[nodiscard]] bool Receive(std::span<const std::byte> payload, VerbDispatcher& verbs, const NetWireNames& names,
                                NetSimulationTick now);
 
     // Once a frame; logs when verbs start being lost, and when that has stopped.
@@ -92,7 +89,7 @@ private:
 
     void DropExpired(NetSimulationTick now);
     // Moves each logged verb that can be named into Encoded, while the identities of what died this tick are known.
-    void Encode(const VerbRegistry& verbs, const NetVerbNames& names);
+    void Encode(const VerbRegistry& verbs, const NetWireNames& names);
     // Moves the oldest encoded verbs into the batch, as many as fit. Answers how many.
     std::uint32_t Pack(NetWriter& batch);
 

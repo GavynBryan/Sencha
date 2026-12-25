@@ -48,7 +48,7 @@ vec4 SampleBaseColor()
 vec3 SampleOrm()
 {
     if (pushData.OrmTextureIndex == 0xFFFFFFFFu)
-        return vec3(1.0, 1.0, 0.0);
+        return vec3(1.0);
     return texture(BindlessTextures[pushData.OrmTextureIndex], inUv0).rgb;
 }
 
