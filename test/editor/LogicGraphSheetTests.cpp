@@ -8,9 +8,11 @@
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "logic/LogicGraphAuthoring.h"
+#include "logic/LogicGraphReferences.h"
 #include "prompts/PromptQueue.h"
 #include "properties/PropertyTree.h"
 
+#include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <logic/steps/LogicStepKind.h>
 
@@ -222,6 +224,16 @@ TEST_F(LogicGraphSheetTest, ANameGivenAgainIsGivenEverywhere)
 
     EXPECT_EQ(Give("$.data.states[1].key", "idle"), PropertyEditResult::Refused) << "taken";
     EXPECT_EQ(Give("$.data.slots[2].key", ""), PropertyEditResult::Refused);
+}
+
+TEST(LogicGraphReferences, AnArgumentNamedLikeAReadingKeepsWhatItSays)
+{
+    auto graph = JsonParse(R"({ "states": [ { "key": "a", "steps": [ { "key": "take", "do": "equip",
+        "arguments": { "slot": "hand", "from": { "slot": "hand" } } } ] } ] })");
+    ASSERT_TRUE(graph.has_value());
+    ReplaceLogicReferences(*graph, LogicReferenceKind::Slot, "hand", "glove");
+    const JsonValue& take = graph->Find("states")->AsArray()[0].Find("steps")->AsArray()[0];
+    EXPECT_EQ(JsonStringify(*take.Find("arguments")), R"({"slot":"hand","from":{"slot":"glove"}})");
 }
 
 TEST_F(LogicGraphSheetTest, AnAnswerGivenAnotherNameIsReadByItWhereItCanBeRead)
