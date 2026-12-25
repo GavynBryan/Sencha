@@ -17,6 +17,7 @@
 #include <input/InputRegistration.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/SensorEventSystem.h>
+#include <logic/graph/LogicGraphSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/LocomotionSystem.h>
 #include <movement/MovementDefs.h>
@@ -205,7 +206,7 @@ int PlaceIn(const std::vector<ScheduleSystemTiming>& ran, const std::type_info& 
 }
 } // namespace
 
-TEST(GameplayPipeline, WhatAResponseAsksForIsAppliedOnTheTickItWasAskedFor)
+TEST(GameplayPipeline, WhatAResponseOrAGraphAsksForIsAppliedOnTheTickItWasAskedFor)
 {
     GameplayScheduleHarness harness;
     LoggingProvider logging;
@@ -218,6 +219,8 @@ TEST(GameplayPipeline, WhatAResponseAsksForIsAppliedOnTheTickItWasAskedFor)
     // Registered last: the order is declared, not registered.
     RegisterAbilityKitSystems(harness.Schedule);
     RegisterMovementSystems(harness.Schedule, harness.DataAssets);
+    (void)RegisterLogicGraphSystem(harness.Schedule, harness.WorldState,
+                                   { .Clock = clock, .Verbs = verbs, .Events = events }, console, logging);
     (void)RegisterResponsesSystem(harness.Schedule, harness.WorldState,
                                   { .Clock = clock, .Verbs = verbs, .Events = events }, console, logging);
     (void)RegisterSensorEventSystem(harness.Schedule, harness.WorldState, events, logging);
@@ -238,9 +241,11 @@ TEST(GameplayPipeline, WhatAResponseAsksForIsAppliedOnTheTickItWasAskedFor)
     const int responses = PlaceIn(ran, typeid(ResponsesSystem));
     ASSERT_GE(sensors, 0);
     EXPECT_LT(sensors, responses);
-    EXPECT_LT(responses, PlaceIn(ran, typeid(ActorTimeSystem)));
-    EXPECT_LT(responses, PlaceIn(ran, typeid(AbilitySystem)));
-    EXPECT_LT(responses, PlaceIn(ran, typeid(LocomotionSystem)));
+    const int graphs = PlaceIn(ran, typeid(LogicGraphSystem));
+    EXPECT_LT(responses, graphs);
+    EXPECT_LT(graphs, PlaceIn(ran, typeid(ActorTimeSystem)));
+    EXPECT_LT(graphs, PlaceIn(ran, typeid(AbilitySystem)));
+    EXPECT_LT(graphs, PlaceIn(ran, typeid(LocomotionSystem)));
     harness.Schedule.Shutdown();
 }
 
