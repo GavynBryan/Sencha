@@ -1,6 +1,6 @@
 # anatomy
 
-Snapshot `55662c18c` (2026-12-24). Layer: gameplay simulation, above anim and physics, which know neither it nor each other.
+Snapshot `4a48676b7` (2026-12-24). Layer: gameplay simulation, above anim and physics, which know neither it nor each other.
 
 ## 1. Frame phases
 
@@ -43,7 +43,7 @@ Snapshot `55662c18c` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ## 6. Size
 
-- 1,032 lines in 9 files.
+- 1,034 lines in 9 files.
 - CCN 11 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PartsOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
 
 ## 7. Docs that contradict the code
