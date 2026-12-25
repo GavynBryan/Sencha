@@ -26,13 +26,16 @@ std::vector<std::string_view> KeysOfItsList(const JsonValue& data, const LogicGr
     return keys;
 }
 
+bool NamesOnlyOne(const std::vector<std::string_view>& keys, std::string_view key)
+{
+    return !key.empty() && std::ranges::count(keys, key) == 1;
+}
+
 bool IsToldByKey(const JsonValue& data, const LogicGraphElement& element)
 {
     const std::vector<std::string_view> keys = KeysOfItsList(data, element);
-    if (element.Index >= keys.size())
-        return false;
-    const std::string_view key = keys[element.Index];
-    return !key.empty() && key.find_first_of("{}#") == std::string_view::npos && std::ranges::count(keys, key) == 1;
+    return element.Index < keys.size() && NamesOnlyOne(keys, keys[element.Index])
+        && keys[element.Index].find_first_of("{}#") == std::string_view::npos;
 }
 } // namespace
 
@@ -72,13 +75,13 @@ std::optional<LogicGraphElement> FollowLogicGraphElement(const JsonValue& before
     if (element.Index >= were.size())
         return std::nullopt;
     const std::string_view key = were[element.Index];
-    if (const auto same = std::ranges::find(are, key); !key.empty() && same != are.end())
+    if (NamesOnlyOne(were, key) && NamesOnlyOne(are, key))
     {
-        followed.Index = static_cast<std::size_t>(same - are.begin());
+        followed.Index = static_cast<std::size_t>(std::ranges::find(are, key) - are.begin());
         return followed;
     }
-    // Given another key, it is where it was, under one the list did not have.
-    const bool renamed = were.size() == are.size()
+    // Where it was: under a key that does not tell it, or another one that the list did not have.
+    const bool stayed = were.size() == are.size()
         && (are[element.Index] == key || std::ranges::find(were, are[element.Index]) == were.end());
-    return renamed ? std::optional(followed) : std::nullopt;
+    return stayed ? std::optional(followed) : std::nullopt;
 }

@@ -26,6 +26,9 @@ struct ExplorerRow
     // What it is as of now beyond the above: for Files, the kinds it offers,
     // the one in use and the ones withheld.
     std::function<void(WorkspaceExplorerInfo&)> Describe = {};
+    // For one where choosing an item adds it: a double click, which chooses it with each press and as
+    // a commit besides, adds one.
+    bool TakesDoubleClickAsOne = false;
     // It was put away, whatever was chosen in it.
     std::function<void()> Closed = {};
 };
@@ -40,9 +43,9 @@ public:
 
     [[nodiscard]] std::vector<WorkspaceExplorerInfo> Infos() const;
     [[nodiscard]] ExplorerPage Explore(const ExplorerQuery& query) const;
-    void Choose(std::string_view explorer, std::string_view key, ExplorerChoice choice, std::size_t mark) const;
+    void Choose(std::string_view explorer, std::string_view key, ExplorerChoice choice, std::size_t mark);
 
-    void Closed(std::string_view explorer) const;
+    void Closed(std::string_view explorer);
 
     // The workspace wants `explorer` open, where its action would close one that is.
     void Ask(std::string_view explorer) { Asked = explorer; }
@@ -56,4 +59,6 @@ private:
 
     std::vector<ExplorerRow> Rows;
     std::string Asked;
+    // The item double clicked, until the click its second press ends in.
+    std::string DoubleClicked;
 };

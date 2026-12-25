@@ -342,6 +342,7 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                              else
                                  InsertOp(key);
                          },
+                         .TakesDoubleClickAsOne = true,
                          .Closed = [this] { InsertSlot.clear(); } });
 }
 

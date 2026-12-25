@@ -51,6 +51,8 @@ public:
     void Leave();
     // One for each part of a graph there is to look at.
     [[nodiscard]] std::uint64_t Place() const { return PlaceShown; }
+    // One for each thing a sheet has been about; an edit to that thing keeps it.
+    [[nodiscard]] std::uint64_t Subject() const { return SubjectShown; }
 
     // Keys of the map (LogicMapKeys.h), only of what is there.
     [[nodiscard]] const std::vector<std::string>& Selected();
@@ -140,6 +142,7 @@ private:
     std::string Followed;
     std::optional<std::size_t> InsideState;
     std::uint64_t PlaceShown = 1;
+    std::uint64_t SubjectShown = 1;
     std::vector<std::string> SelectedKeys;
     std::string FocusPath;
     std::optional<LogicStepWanted> Wanted;

@@ -197,6 +197,7 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                              else
                                  Workbench->AddStep(chosen.Choice);
                          },
+                         .TakesDoubleClickAsOne = true,
                          .Closed = [this] { Workbench->WantNoStep(); } });
 }
 
@@ -421,10 +422,14 @@ WorkspaceSelectionFacet KairoWorkspace::Selection()
         return {};
     const std::string graph(PathLeaf(Workbench->Graph()->VirtualPath()));
     if (const std::size_t count = Workbench->Selected().size(); count > 1)
-        return { .Title = std::format("{} selected", count), .Subtitle = graph, .Actions = { DeleteAction().Id } };
+        return { .Title = std::format("{} selected", count),
+                 .Revision = Workbench->Subject(),
+                 .Subtitle = graph,
+                 .Actions = { DeleteAction().Id } };
     if (const std::optional<LogicGraphElement> selected = Workbench->SelectedElement())
     {
         WorkspaceSelectionFacet facet{ .Title = LogicGraphElementTitle(*Workbench->Data(), *selected, *outline),
+                                       .Revision = Workbench->Subject(),
                                        .Subtitle = graph,
                                        .Actions = { DuplicateAction().Id, DeleteAction().Id },
                                        .Sections = { { .Heading = {}, .Source = PartFields.get() } },
@@ -435,11 +440,13 @@ WorkspaceSelectionFacet KairoWorkspace::Selection()
     }
     if (const std::optional<std::size_t> state = Workbench->Inside())
         return { .Title = LogicGraphElementTitle(*Workbench->Data(), { .List = "states", .Index = *state }, *outline),
+                 .Revision = Workbench->Subject(),
                  .Subtitle = graph,
                  .Actions = { SaveAction().Id, ExplorerTable::ActionOf(kStepsExplorer) },
                  .Sections = { { .Heading = {}, .Source = PartFields.get() } },
                  .Focus = Workbench->Focus() };
     return { .Title = graph,
+             .Revision = Workbench->Subject(),
              .Actions = { SaveAction().Id, std::string(kAddState), std::string(kClose) },
              .Sections = Sheet->Sections(),
              .Focus = Workbench->Focus() };

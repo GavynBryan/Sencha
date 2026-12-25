@@ -36,6 +36,17 @@ std::string GraphRunAt(const JsonValue& data, std::string_view box)
         return {};
     return ReadMemberString(*FindMember(*step, kind->What.Name), "data");
 }
+
+// An outlet of a list is told by its place there, which is the same one's only while the list is as long.
+bool IsSameOutlet(const JsonValue& was, const JsonValue& is, std::string_view outlet)
+{
+    const std::vector<LogicOutlet> before = LogicOutletsOf(was);
+    const auto found = std::ranges::find(before, outlet, &LogicOutlet::Key);
+    if (found == before.end() || !found->Index)
+        return true;
+    return std::ranges::count(before, found->Member, &LogicOutlet::Member)
+        == std::ranges::count(LogicOutletsOf(is), found->Member, &LogicOutlet::Member);
+}
 } // namespace
 
 LogicWorkbench::LogicWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
@@ -116,7 +127,10 @@ void LogicWorkbench::Follow(const JsonValue& before)
     std::vector<std::string> kept;
     for (const std::string& key : SelectedKeys)
         if (const std::optional<LogicMapPart> part = ParseLogicMapKey(before, key))
-            if (const std::optional<LogicGraphElement> same = FollowLogicGraphElement(before, now, part->Element))
+            if (const std::optional<LogicGraphElement> same = FollowLogicGraphElement(before, now, part->Element);
+                same
+                && IsSameOutlet(*FindLogicGraphElement(before, part->Element), *FindLogicGraphElement(now, *same),
+                                part->Outlet))
                 kept.push_back(LogicMapKey(now, *same, part->Outlet));
     std::erase_if(kept, [&](const std::string& key) { return !IsThere(key); });
     SelectedKeys = std::move(kept);
@@ -137,6 +151,7 @@ void LogicWorkbench::GoTo(std::optional<std::size_t> state)
 {
     InsideState = state;
     ++PlaceShown;
+    ++SubjectShown;
     Select({});
 }
 
@@ -176,6 +191,8 @@ void LogicWorkbench::Select(std::vector<std::string> keys)
 {
     (void)Read();
     std::erase_if(keys, [&](const std::string& key) { return !IsThere(key); });
+    if (keys != SelectedKeys)
+        ++SubjectShown;
     SelectedKeys = std::move(keys);
     FocusPath.clear();
     WantNoStep();

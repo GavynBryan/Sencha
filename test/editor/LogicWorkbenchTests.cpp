@@ -444,7 +444,49 @@ TEST_F(LogicWorkbenchTest, AnElementItsKeyDoesNotTellIsCalledByItsPlace)
     std::set<std::string> keys;
     for (const MapBox& box : Bench->Map().Map.Boxes)
         EXPECT_TRUE(keys.insert(box.Key).second) << box.Key;
-    EXPECT_NE(BoxAt("$.data.states[1].steps[2]"), nullptr);
+    const std::string second = "$.data.states[1].steps[2]";
+    EXPECT_NE(BoxAt(second), nullptr);
+
+    Bench->Select({ second });
+    Bench->Take(MapMove{ { { second, Vec2d(10.0f, 20.0f) } } });
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ second }) << "and not the first of that key";
+    Change([](JsonValue& data) {
+        JsonValue::Array& steps = data.Find("states")->AsArray()[1].Find("steps")->AsArray();
+        *steps[2].Find("key") = JsonValue(std::string("count_again"));
+    });
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ StepBox("count_again") }) << "a key of its own at last";
+}
+
+TEST_F(LogicWorkbenchTest, AWireOfAListIsLetGoWhenItsPlaceMayBeAnothers)
+{
+    Bench->Enter(1);
+    const std::string second = StepBox("race") + "#first_of.1.do";
+    Bench->Select({ second });
+    Bench->Take(MapMove{ { { StepBox("race"), Vec2d(10.0f, 20.0f) } } });
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ second });
+    Change([](JsonValue& data) {
+        for (JsonValue& step : data.Find("states")->AsArray()[1].Find("steps")->AsArray())
+            if (JsonValue* branches = step.Find("first_of"))
+                branches->AsArray().push_back(branches->AsArray().front());
+    });
+    EXPECT_TRUE(Bench->Selected().empty());
+}
+
+TEST_F(LogicWorkbenchTest, ASheetsSubjectIsAnotherOnlyWhenSomethingElseIsShown)
+{
+    Bench->Enter(1);
+    Bench->Select({ StepBox("settle") });
+    const std::uint64_t subject = Bench->Subject();
+    Bench->Take(MapMove{ { { StepBox("settle"), Vec2d(10.0f, 20.0f) } } });
+    Bench->Select({ StepBox("settle") });
+    EXPECT_EQ(Bench->Subject(), subject);
+    Bench->Select({ StepBox("count") });
+    EXPECT_NE(Bench->Subject(), subject);
+    const std::uint64_t count = Bench->Subject();
+    Project.WriteExpress();
+    Open(kExpress);
+    (void)Bench->Selected();
+    EXPECT_NE(Bench->Subject(), count) << "another graph";
 }
 
 TEST_F(LogicWorkbenchTest, AProblemIsOnTheBoxItIsAboutAndShownFromTheList)

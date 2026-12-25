@@ -67,3 +67,26 @@ TEST(ExplorerTable, AWorkspaceAsksForOneOnceAndIsToldWhenItIsPutAway)
     table.Closed("rigs");
     EXPECT_EQ(closed, 1);
 }
+
+TEST(ExplorerTable, ADoubleClickWhereChoosingAddsIsOneChoice)
+{
+    ActionCatalog catalog;
+    ActionContext context;
+    ExplorerTable table;
+    std::vector<std::string> added;
+    table.Offer(catalog, context,
+                { .Id = "steps",
+                  .Title = "Steps",
+                  .Choose = [&](std::string_view key, ExplorerChoice, std::size_t) { added.emplace_back(key); },
+                  .TakesDoubleClickAsOne = true });
+    const auto doubleClick = [&](std::string_view key) {
+        for (const ExplorerChoice choice : { ExplorerChoice::Pick, ExplorerChoice::Commit, ExplorerChoice::Pick })
+            table.Choose("steps", key, choice, 0);
+    };
+    doubleClick("wait");
+    EXPECT_EQ(added, std::vector<std::string>{ "wait" });
+    table.Choose("steps", "wait", ExplorerChoice::Pick, 0);
+    EXPECT_EQ(added.size(), 2u) << "a click after it adds another";
+    doubleClick("choose");
+    EXPECT_EQ(added.size(), 3u);
+}

@@ -42,21 +42,23 @@ the whole graph's.
 Escape lets go of whatever is held, then of what is selected, then leaves the state.
 
 Three explorers: **Graphs** (A) opens another, **States and Steps** (E) is the whole
-graph as an outline, and **Add a Step** (O) lists every kind of step, verb and lease, with what each does. A
-step chosen there goes where a wire was let go, or on the selected wire, or after the
-selected step and before the one it led to, or on its own. Putting the list away
-forgets the wire. Something chosen in another list is brought into view, and the map is
-framed again only for another state.
+graph as an outline, and **Add a Step** (O) lists every kind of step, verb and lease,
+with what each does. A click adds one, and so does a double click. A step chosen there
+goes where a wire was let go, or on the selected wire, or after the selected step and
+before the one it led to, or on its own. Putting the list away forgets the wire.
+Something chosen in another list is brought into view, and the map is framed again only
+for another state.
 
 A box that was put somewhere says so in the document, as the element's `drawn_at`. The
 rest are laid out, and so is always the box where the graph ends, which is nothing in the
 document. Nothing that runs reads it.
 
-What is selected, and the state shown, stay the same ones through undo, redo, a rename and
-an edit made elsewhere: they go by key, and by place only where a key is missing or used
-twice. A new step or a copy is written last in its list, so that a graph that inherits the
-others states nothing but it. The copy of an exit follows the original, since exits are
-asked in order.
+What is selected, and the state shown, stay the same ones through undo, redo, a rename
+and an edit made elsewhere: they go by key, and by place only where a key is missing or
+used twice. A selected wire of a list, such as one of several branches, is let go when
+the list grows or shrinks. A new step or a copy is written last in its list, so that a
+graph that inherits the others states nothing but it. The copy of an exit follows the
+original, since exits are asked in order.
 
 ## What is wrong, and what may be
 

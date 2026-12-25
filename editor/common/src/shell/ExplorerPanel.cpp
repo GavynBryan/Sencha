@@ -171,7 +171,7 @@ bool ExplorerPanel::Closed(TransientSurfaces::Id id)
     OpenTransient = 0;
     const std::string closed = std::exchange(ShownId, {});
     if (IWorkspace* workspace = Host.Workspaces.ActiveIn(Host.Presentation))
-        if (const ExplorerTable* explorers = workspace->Explorers())
+        if (ExplorerTable* explorers = workspace->Explorers())
             explorers->Closed(closed);
     return true;
 }
