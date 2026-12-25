@@ -27,6 +27,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `HitRegionResolver::RegionStruck` (`engine/include/physics/HitRegionResolver.h`): which part of an entity a strike landed on, consumed by projectile and a game's guns.
 - `CollectBodyPrimitives` (`engine/include/physics/BodyPrimitives.h`): the primitives of the bodies in a box, consumed by `physics.debug.draw`.
 - `RaycastThroughLinks`, `SweepShapeThroughLinks` (`engine/include/physics/LinkedPhysicsQueries.h`): the same continued through one world link, meeting the local collision sets at its apertures, consumed by `physics.trace` and projectiles (`docs/zone/links.md`, "Queries through a link").
+- `RayStartFromOwner`, `RaycastFromOwner` (`engine/include/zone/OwnedRay.h`): which side of a link what somebody fires or aims starts on, consumed by projectiles, contact lines, the authored queries, `interact.use` and carrying (`docs/zone/links.md`, "Which side a shot starts on").
 - The bodies a reporting body touches, `ContactEvent` (`engine/include/physics/PhysicsContacts.h`): no consumer yet (`docs/deferred.md`, "Authored contact reporting").
 - The joints a step broke, `BrokenConstraint` (`engine/include/physics/PhysicsConstraintTypes.h`): consumed by `JointBinding`, whose `Broken` (`engine/include/physics/JointBinding.h`) `JointBreakSystem` (`engine/include/app/JointBreakSystem.h`) delivers to responses as `joint.broken`.
 - Sensor enter, stay and exit, `SensorOccurrence` (`engine/include/physics/SensorOverlaps.h:26`): consumed by logic responses.

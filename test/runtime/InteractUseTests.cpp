@@ -2,6 +2,8 @@
 
 #include "../support/LinkedZonesFixture.h"
 
+#include <controller/AimOrigin.h>
+
 namespace
 {
 struct TerminalAndSwitch
@@ -443,4 +445,21 @@ TEST(InteractUse, TheAimDoesNotReachThroughAnEndThatLetsNobodyIn)
     UseHarness harness;
     (void)TerminalThroughADoorAhead(harness, DockDirectionBToA);
     EXPECT_FALSE(harness.Candidate().Target.IsValid());
+}
+
+// A step from walking in, their eye is through the door and the rest of them is not.
+TEST(InteractUse, AnEyePastTheDoorUsesWhatIsBehindIt)
+{
+    UseHarness harness;
+    const EntityId terminal = TerminalThroughADoorAhead(harness, DockDirectionBoth);
+    harness.Entities().AddComponent<AimOrigin>(harness.Pawn, AimOrigin{ Vec3d(0.0f, 0.0f, -1.3f) });
+
+    const UseCandidate candidate = harness.Candidate();
+    EXPECT_EQ(candidate.Target, terminal);
+    EXPECT_NEAR(candidate.Distance, 0.5f, 1e-3f);
+    EXPECT_NEAR(candidate.Point.X, 39.2f, 1e-3f);
+    ASSERT_TRUE(candidate.Through.has_value()) << "what was found is not in the room they stand in";
+    EXPECT_EQ(candidate.Through->Id, kDoorAhead);
+    harness.Use();
+    EXPECT_EQ(harness.Values(), (std::vector<double>{ 1 }));
 }

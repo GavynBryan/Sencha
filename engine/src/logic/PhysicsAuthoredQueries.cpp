@@ -1,7 +1,7 @@
 #include <logic/PhysicsAuthoredQueries.h>
 
 #include <ecs/World.h>
-#include <physics/LinkedPhysicsQueries.h>
+#include <zone/OwnedRay.h>
 
 #include <algorithm>
 #include <span>
@@ -28,8 +28,8 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
     const PhysicsQueryFilter filter{ .IncludeTriggers = true,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    const LinkedRaycastHit traced = RaycastThroughLinks(Physics, ActiveLinksOf(Entities), Sets, origin,
-                                                        direction.Normalized(), range, filter);
+    const LinkedRaycastHit traced = RaycastFromOwner(Entities, ignore.value_or(EntityId{}), Physics, Sets, origin,
+                                                     direction.Normalized(), range, filter);
     const RaycastHit& hit = traced.Hit;
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
@@ -47,7 +47,8 @@ std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radi
     const PhysicsQueryFilter filter{ .IncludeTriggers = true,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    Physics.OverlapShape(CollisionShape::MakeSphere(radius), position, Quatf::Identity(), entities, filter);
+    const Vec3d centre = RayStartFromOwner(Entities, ignore.value_or(EntityId{}), position, Vec3d::Forward(), Sets).Origin;
+    Physics.OverlapShape(CollisionShape::MakeSphere(radius), centre, Quatf::Identity(), entities, filter);
     return entities;
 }
 

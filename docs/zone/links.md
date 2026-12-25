@@ -1365,7 +1365,42 @@ line into an aperture meets whatever stands behind it and is not clear. A projec
 sweep uses it and relocates the projectile through the link
 (`docs/gameplay/projectiles.md`, "Through a world link"). Sensor sweeps, the
 character mover and `physics.overlap` do not: a character crosses by its own
-traversal, and an overlap is where it is.
+traversal, and an overlap reaches through no opening from where it is.
+
+### Which side a shot starts on
+
+A character goes through a link when their middle does, and what they hold or see with may be a metre ahead of it or behind.
+`RayStartFromOwner` (`zone/OwnedRay.h`) is the one answer to where what they fire or aim starts: it follows the straight line
+from the owner's middle to the origin through the links on the way, and gives the origin, the direction and the
+gravity frame past them, and which openings those are (`RayStart::Past`). `RaycastFromOwner` is `RaycastThroughLinks`
+from there. Its `Through` is the last opening between the owner and the hit, at distance zero where the ray started past it, and
+none where the ray came back to the side they stand on.
+
+- **Which openings.** Those a query with `LinkEntry::Travel` passes: `Directions` let one in, the far zone is in Physics,
+  and the local collision sets are built. The end somebody has just come out of counts too when it lets nobody in, for
+  as long as `RecentLinkExits` keeps it, since what trails behind them is still in it.
+- **How far.** To `kOwnersReach`, which is `kStraddlingRootReach`, 2.5 m from the owner: as far as what they hold is drawn
+  through an opening. An origin farther off was put there on purpose, such as a shot that comes down from above a
+  target, and is not taken through an opening the line to it happens to cross. An origin with no owner stays too.
+- **Whose middle.** Something that hangs from a mover, such as a gun on a vehicle, is on the side that mover's middle is, as
+  a relocation moves them together. A thing nothing moves is where it was placed.
+- **Once.** What goes in is in the owner's space, so it is asked once for a shot, where the world is met. `AimOf` and
+  `aim.origin` stay in the owner's space for that reason, and a caller that hands its origin to `ProjectileSystem::Launch`
+  does not ask.
+- **Cost.** With no active link, one component read. Otherwise the owner's place, a distance, and a test of each active
+  end, as `ContinueThroughLinks`.
+
+| Asks | For |
+|---|---|
+| `ProjectileSystem::Launch`, and so `projectile.launch` | where a shot starts, which way it falls and the zone it is in |
+| `physics.trace`, `physics.overlap` | the origin, when it has an `ignore`: that is whose it is |
+| `FindUseCandidate`, and so `interact.use` | the activator's ray |
+| `CarryReachOf`, and a hold through a link | the carrier's eye |
+| `ContactLineSystem` | which opening a line has to start from (`docs/gameplay/contact-lines.md`) |
+
+These do not: `physics.clear_path`, which asks about a line in one space; `TargetAim`, whose look is kept in its owner's
+space and is carried when the shot is fired; sight (`docs/deferred.md`, "Sight through a link"); and `decals.leave`, which starts
+from the drawn view, carried through already.
 
 ## Cameras
 

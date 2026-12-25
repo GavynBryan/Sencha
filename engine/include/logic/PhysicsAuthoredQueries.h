@@ -66,7 +66,8 @@ public:
     SENCHA_QUERY("physics.trace")
     SENCHA_LABEL("Trace")
     SENCHA_CATEGORY("Physics")
-    SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop.")
+    SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop. From an origin the ignored "
+                       "entity holds through a link, it starts on the far side.")
     std::optional<PhysicsTraceAnswer> Trace(
         SENCHA_ARG("origin") SENCHA_LABEL("Origin") Vec3d origin,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
@@ -82,7 +83,8 @@ public:
     SENCHA_QUERY("physics.overlap")
     SENCHA_LABEL("Overlap")
     SENCHA_CATEGORY("Physics")
-    SENCHA_DESCRIPTION("Every entity whose body overlaps a sphere.")
+    SENCHA_DESCRIPTION("Every entity whose body overlaps a sphere. At a position the ignored entity holds through a link, "
+                       "it is on the far side.")
     std::vector<EntityId> Overlap(
         SENCHA_ARG("position") SENCHA_LABEL("Position") Vec3d position,
         SENCHA_ARG("radius") SENCHA_LABEL("Radius") SENCHA_DESCRIPTION("In meters.") SENCHA_MIN(0.001) float radius,

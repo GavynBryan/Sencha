@@ -1,5 +1,7 @@
 #include <projectile/ProjectileSystem.h>
 
+#include "ShotPlacement.h"
+
 #include <abilities/AbilityCueLog.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <app/EngineSchedule.h>
@@ -42,9 +44,9 @@
 #include <world/transform/TransformHistory.h>
 #include <zone/CrossingAdmission.h>
 #include <zone/KeptWithZone.h>
+#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/ZoneMembership.h>
-#include <zone/ZonePlacement.h>
 #include <zone/ZoneStateMemory.h>
 
 #include <algorithm>
@@ -264,11 +266,10 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (known == definitions.ByPrefab.end() && Host.Prefabs->Prepare(launch.Prefab) != NetPrefabReadiness::Ready)
         return refuse(ProjectileLaunchResult::Unresolved);
 
-    const StoragePartitionId partition = ZonePartitionOf(world, launch.Instigator, launch.Origin)
-                                             .value_or(launch.Instigator.IsValid()
-                                                           ? world.GetEntityPartition(launch.Instigator)
-                                                           : StoragePartitionId::Default());
-    const EntityId root = Host.Prefabs->Instantiate(launch.Prefab, world, partition);
+    const RayStart start =
+        RayStartFromOwner(world, launch.Instigator, launch.Origin, launch.Direction, Host.LocalCollision);
+    const EntityId root =
+        Host.Prefabs->Instantiate(launch.Prefab, world, PartitionOfShot(world, launch.Instigator, launch.Origin, start));
     if (!root.IsValid())
         return refuse(ProjectileLaunchResult::Unresolved);
     const std::optional<std::uint32_t> index = Resolve(launch.Prefab, root);
@@ -281,10 +282,10 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (definition.Definition.Kept && KeepsLevelState(world))
         (void)KeepWithZone(world, root);
 
-    InheritGravityFrame(world, root, launch.Instigator);
+    InheritGravityFrame(world, root, start.Frame);
     const GravityFrame frame = GravityFrameOf(world, root);
     const Vec3d directionInFrame =
-        ScatterInCone(WorldToFrame(frame, launch.Direction.Normalized()), launch.SpreadDegrees, launch.Seed);
+        ScatterInCone(WorldToFrame(frame, start.Direction.Normalized()), launch.SpreadDegrees, launch.Seed);
     const Vec3d direction = FrameToWorld(frame, directionInFrame);
     world.AddComponent<ProjectileFlight>(root, ProjectileFlight{ .Instigator = launch.Instigator,
                                                                  .LaunchTick = launch.Tick != 0 ? launch.Tick
@@ -300,8 +301,9 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
                                 .Magnitude = launch.Magnitude,
                                 .SplashScale = launch.SplashScale,
                                 .Definition = *index });
-    PlaceSpawnedRoot(world, root, launch.Origin, FrameToWorld(frame, FacingRotation(directionInFrame)));
-    SeedZoneTraversal(world, root, launch.Origin);
+    PlaceSpawnedRoot(world, root, start.Origin, FrameToWorld(frame, FacingRotation(directionInFrame)));
+    SeedZoneTraversal(world, root, start.Origin);
+    RecordWhereShotStands(world, root, start);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
     ReplicateSpawnedPrefab(world, root, launch.Prefab);

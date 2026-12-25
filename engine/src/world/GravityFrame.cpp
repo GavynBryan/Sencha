@@ -206,16 +206,15 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
     return true;
 }
 
-void InheritGravityFrame(World& world, EntityId entity, EntityId maker)
+void InheritGravityFrame(World& world, EntityId entity, const GravityFrame& frame)
 {
-    const GravityFrame frameOfMaker = GravityFrameOf(world, maker);
     GravityFrame* ownFrame = world.IsRegistered<GravityFrame>() ? world.TryGet<GravityFrame>(entity) : nullptr;
     // One from its prefab would pull it that way instead, so it is overwritten even for a maker who falls as the World
     // does. With none it falls so already.
     if (ownFrame != nullptr)
-        *ownFrame = frameOfMaker;
-    else if (!FallsAsTheWorldDoes(frameOfMaker))
-        world.AddComponent<GravityFrame>(entity, frameOfMaker);
+        *ownFrame = frame;
+    else if (!FallsAsTheWorldDoes(frame))
+        world.AddComponent<GravityFrame>(entity, frame);
 }
 
 void EnsureGravityFrameForTilt(World& world, EntityId entity, const Quatf& worldTurn)

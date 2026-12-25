@@ -54,14 +54,15 @@ enum class DoorCollision : std::uint8_t
 struct BoltThroughLink
 {
     BoltThroughLink(const Transform3f& roomDoor, const Transform3f& hallDoor, DoorCollision collision,
-                    double tickSeconds = kDt, LinkGravity gravity = LinkGravity::Preserved)
+                    double tickSeconds = kDt, LinkGravity gravity = LinkGravity::Preserved,
+                    std::uint32_t directions = DockDirectionBoth)
         : TickSeconds(tickSeconds)
     {
         World& world = Zones.Entities();
         Physics.SetShapeCache(&CollisionShapes);
         Zones.Import(kRoom, ZoneWith({ { kRoomAperture, roomDoor } }));
         Zones.Import(kHall, ZoneWith({ { kHallAperture, hallDoor } }));
-        WorldLink door = Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
+        WorldLink door = Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture, directions);
         door.Gravity = gravity;
         Zones.Author({ door });
         Zones.Resolve();

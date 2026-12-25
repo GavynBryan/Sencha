@@ -4532,3 +4532,15 @@ its type. `SnapshotOf` takes the `VerbDispatcher` and `LogicGraphProgress` keeps
 stands. `World::EnsureResource<T>` finds a resource or adds it. `JsonWholeNumber<T>` reads a whole number that fits, or
 none. Older saves load, and what they do not say starts afresh; an older build ignores the new keys. No wire or
 cooked format changes.
+
+## v259
+
+**A shot starts on the side of a link its muzzle is.** `RayStartFromOwner` and `RaycastFromOwner` (`zone/OwnedRay.h`) are
+new: where what somebody fires or aims starts when it is past an opening they are not. `ProjectileSystem::Launch`,
+`physics.trace`, `physics.overlap`, `FindUseCandidate`, `CarryReachOf` and contact lines ask them, so a game that hands one an
+origin leaves it in its owner's space. A game that casts a ray of its own from an `AimOf` calls `RaycastFromOwner` in place of
+`RaycastThroughLinks`. `ContinuationPast` (`zone/ResolvedLinks.h`) is the rest of a segment past the end it crosses.
+
+`PhysicsAuthoredQueries.h` is in `logic/` and no longer in `physics/`: its trace asks what the zone layer knows.
+`InheritGravityFrame` takes the frame and not its maker. `ContactLineSystem::Services` gains `LocalCollision`. No wire,
+save, scene or cooked format changes.

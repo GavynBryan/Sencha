@@ -128,9 +128,10 @@ inline constexpr float kFallAlikeRadians = 1.0e-5f;
 // nothing, when the entity carries no frame or `rotation` is none. The body is left as it lies: its caller turns it.
 bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause);
 
-// Makes `entity`, which `maker` has just launched or dropped, fall the way its maker does now. A frame it already has
-// is overwritten. One without is given a frame only where its maker's up is not the World's, which changes the archetype.
-void InheritGravityFrame(World& world, EntityId entity, EntityId maker);
+// Makes `entity`, which somebody has just launched or dropped, fall by `frame`: its maker's, as any opening it starts
+// past leaves it. A frame it already has is overwritten. One without is given a frame only where `frame`'s up is not
+// the World's, which changes the archetype.
+void InheritGravityFrame(World& world, EntityId entity, const GravityFrame& frame);
 // For an `entity` about to be turned by `worldTurn`: adds a frame that turns nothing yet, so that SetGravityFrame has
 // one to turn. Does nothing where it has one already, where `worldTurn` leaves the World's up as it was, or in a World
 // without the component. Changes the archetype.

@@ -274,7 +274,8 @@ partition storing it, zone it stands in, that zone's partition}`.
   whose exit is in another zone and that names no transfer records the exit
   zone; one into the zone storing it, one that names a transfer, and one from
   the persistent partition forget the root. A further crossing replaces the
-  zone. So for links the zone stood in is exact: it is the exit zone of the last
+  zone. A shot that starts past an opening its instigator is not through is stored in the zone it
+  starts in; where that zone runs no logic it is stored with its instigator, and its launch records the zone. So for links the zone stood in is exact: it is the exit zone of the last
   link crossed.
 - **Who reads it.** `CollectDisplacedInto(world, partitions, out)` fills a
   `DisplacedInView` for the view's partitions: `Standing`, the entities stored in
@@ -306,7 +307,7 @@ partition storing it, zone it stands in, that zone's partition}`.
   linear in the entries, at most 256 checks per extractor per view; with no
   entries it is one resource lookup and the chunk walks test no row.
 
-Only link crossings write it. Not recorded, and drawn only where stored:
+Only link crossings and such a launch write it. Not recorded, and drawn only where stored:
 
 - an entity that stays stored through a **dock** (a projectile, a kinematic or
   static body): the membership step does not sweep rows that never cross, so

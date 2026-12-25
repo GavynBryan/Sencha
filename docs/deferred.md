@@ -2100,22 +2100,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
-## A muzzle on the other side of an opening from its owner
-
-- **What:** a character goes through a link when the middle of their body does, and their eye or the end of what they hold
-  may be up to about a metre ahead of it or behind. A shot fired in those ticks starts behind the plane of the opening, on
-  its owner's side of the link. Its gravity is right there, but it is not taken through, and it meets what is behind the
-  opening. Where the opening is set flat on a wall with an inside, as a box or a hull has, it strikes that wall at the
-  muzzle. A zone's cooked collision is a mesh, which has none: a shot with a radius flies on out of the wall, and one
-  without strikes the first face it comes to, from within.
-- **What a player sees:** going in, a shot in the tick or two before they are through goes nowhere, or on behind the wall
-  and not out of the other end. Coming out, a shot with a radius flies as it should from a cooked wall, and one without
-  is lost at the opening. A slow walk with a long weapon does it for longer.
-- **Where:** `ProjectileSystem::Launch` (`engine/src/projectile/ProjectileSystem.cpp`), which takes the origin as given.
-  `ContinueThroughLinks` from the middle of the owner to the muzzle would find the opening, for a shot and for a trace alike.
-- **Trigger:** a weapon whose muzzle stands well ahead of its owner's middle, or a player who sees a shot lost so.
-- **Consumer:** weapons fired while going through a link.
-
 ## A thin shelf just in front of a tilted exit
 
 - **What:** a character with no room where it comes out is moved out along the exit's
