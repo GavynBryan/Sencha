@@ -1,6 +1,6 @@
 // An agent turns its look to where its shot will meet its target, as fast and as exactly as its TargetAim allows.
 
-#include <abilities/AbilitySystem.h>
+#include <abilities/AbilityKit.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <controller/Aim.h>
@@ -14,7 +14,10 @@
 #include <logic/decision/TargetAimSystem.h>
 #include <math/Angle.h>
 #include <movement/components/CharacterFacts.h>
+#include <navigation/NavTraversal.h>
 #include <net/NetSpawnPrefab.h>
+#include <perception/PerceptionRegistration.h>
+#include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/CharacterController.h>
 #include <projectile/Projectile.h>
@@ -84,13 +87,12 @@ namespace
             Target = Entities.CreateEntity();
             Shooter = Entities.CreateEntity();
             TargetAim placed = aim;
-            placed.Placed = true;
+            placed.FacedAsPlaced = true;
             Entities.AddComponent(Shooter, placed);
             Entities.AddComponent(Shooter, WorldTransform{});
-            ObservationMemory memory;
+            ObservationMemory& memory = *Entities.TryGet<ObservationMemory>(Shooter);
             memory.Entries[0] = { .Subject = Target, .Sense = {}, .Position = kAhead, .Confidence = 1.0f, .Tracked = 10.0f };
             memory.Count = 1;
-            Entities.AddComponent(Shooter, memory);
             Entities.TryGet<DecisionAgent>(Shooter)->Target = Target;
 
             RegisterProjectileSystem(Schedule, Entities, { .Prefabs = &Prefabs, .Logging = &Logging });
@@ -210,7 +212,7 @@ TEST(TargetAim, WithNoTargetLooksTheWayItWasPlacedAndThenTheWayItGoes)
     aim.TurnRate = 0.0f;
     AimWorld world(aim);
     world.ForgetTarget();
-    world.Entities.TryGet<TargetAim>(world.Shooter)->Placed = false;
+    world.Entities.TryGet<TargetAim>(world.Shooter)->FacedAsPlaced = false;
     world.Entities.TryGet<WorldTransform>(world.Shooter)->Value.Rotation =
         Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(40.0f));
     world.Step();
@@ -226,7 +228,7 @@ TEST(TargetAim, WithNoTargetLooksTheWayItWasPlacedAndThenTheWayItGoes)
 TEST(TargetAim, ACharacterStillInWhatItWasPlacedInIsNotTurnedYet)
 {
     AimWorld world(Exact(0.0f));
-    world.Entities.TryGet<TargetAim>(world.Shooter)->Placed = false;
+    world.Entities.TryGet<TargetAim>(world.Shooter)->FacedAsPlaced = false;
     world.Entities.AddComponent(world.Shooter, CharacterController{});
     world.Entities.AddComponent(world.Shooter, Parent{ world.Target });
     world.Seen().Position = Vec3d(-10.0f, 0.0f, 0.0f);
@@ -247,12 +249,53 @@ TEST(TargetAim, OneWhoseGravityIsTurnedAimsAtItsTargetAllTheSame)
         world.Entities.AddComponent(world.Shooter, GravityFrame{ .Rotation = onAWall });
         world.Seen().Position = Vec3d(2.0f, 3.0f, -9.0f);
         world.Step();
-        const Aim aim = AimOf(world.Entities, world.Shooter);
-        const Vec3d up = onAWall.RotateVector(Vec3d::Up());
-        const Vec3d toward = world.Seen().Position.Normalized();
-        if (gravityScale == 0.0)
-            EXPECT_NEAR(aim.Direction.Dot(toward), 1.0f, 1.0e-4f);
-        else
-            EXPECT_GT(aim.Direction.Dot(up), toward.Dot(up) + 0.05f) << "it aims higher by its own up";
+        const Vec3d fired = AimOf(world.Entities, world.Shooter).Direction * kProjectileSpeed;
+        const Vec3d pull = onAWall.RotateVector(-Vec3d::Up()) * (9.81f * static_cast<float>(gravityScale));
+        const Vec3d level = Vec3d(0.0f, world.Seen().Position.Y, world.Seen().Position.Z);
+        const float seconds = level.Magnitude() / Vec3d(0.0f, fired.Y, fired.Z).Magnitude();
+        const Vec3d landed = fired * seconds + pull * (0.5f * seconds * seconds);
+        EXPECT_NEAR((landed - world.Seen().Position).Magnitude(), 0.0f, 0.02f);
     }
+}
+
+TEST(TargetAim, LeadsATargetAlongTheGroundThatTargetStandsOn)
+{
+    AimWorld world(Exact(1.0f));
+    BodyDesc wall;
+    wall.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 20.0f, 20.0f));
+    wall.Position = Vec3d(-1.5f, 0.0f, -10.0f);
+    wall.Motion = BodyMotion::Static;
+    wall.Layer = CollisionLayer::Static;
+    (void)world.Physics.AddBody(wall);
+    const Quatf onAWall = Quatf::FromAxisAngle(Vec3d(0.0f, 0.0f, 1.0f), ToRadians(-90.0f));
+    world.Entities.AddComponent(world.Target, GravityFrame{ .Rotation = onAWall });
+    world.Seen().Velocity = Vec3d(0.0f, kTargetSpeed, 0.0f);
+    world.Step();
+    EXPECT_NEAR(world.Look().Pitch, std::atan2(kTargetSpeed * 0.5f, 10.0f), 1.0e-3f) << "it is walking up the wall";
+}
+
+TEST(TargetAim, LooksAlongTheLineOfACrossingBeforeItsTarget)
+{
+    AimWorld world(Exact(1.0f));
+    NavAbilityCrossings& crossings = world.Entities.AddResource<NavAbilityCrossings>();
+    crossings.Active.push_back({ .Agent = world.Target, .Anchor = Vec3d(10.0f, 0.0f, 0.0f), .Anchored = true });
+    crossings.Active.push_back({ .Agent = world.Shooter, .Anchor = Vec3d(-10.0f, 0.0f, 0.0f), .Anchored = false });
+    world.Step();
+    EXPECT_NEAR(world.Look().Yaw, 0.0f, 1.0e-4f) << "its line is not fixed to anything yet";
+    crossings.Active.back().Anchored = true;
+    world.Step();
+    EXPECT_NEAR(world.Look().Yaw, ToRadians(90.0f), 1.0e-3f);
+}
+
+TEST(TargetAim, AGameThatTurnsNoBodiesToTheirLookMayStillAim)
+{
+    AimWorld world(Exact(1.0f));
+    EngineSchedule schedule;
+    RegisterPhysics(schedule);
+    RegisterPerception(schedule, nullptr);
+    RegisterAbilityKitSystems(schedule);
+    RegisterTargetAim(schedule, world.Logging);
+    schedule.Init();
+    EXPECT_NE(schedule.Get<TargetAimSystem>(), nullptr);
+    schedule.Shutdown();
 }

@@ -4440,5 +4440,5 @@ far it leads, how far off it is at first, the projectile it aims for and the tag
 (`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
 its own decision system before `TargetAimSystem`.
 
-New: `ThrowAngleTo`, `AimAlong` and `StepAim`. `MotionPredictionShape` gains `Up`, and `decision.predicted_position` follows
+New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`, and `decision.predicted_position` follows
 its target along the target's own ground. No save, wire or cooked format changes.

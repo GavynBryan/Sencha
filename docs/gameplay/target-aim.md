@@ -10,8 +10,8 @@ Tests: `test/runtime/TargetAimTests.cpp`; the throw itself in `test/math_geometr
 ## Giving it to an enemy
 
 Put `TargetAim` on the enemy's prefab, beside `AimOrigin` and its senses. It brings
-`DecisionAgent` (`decision-agent.md`) and `LookOrientation`; the target comes from the
-first, and where the target was last seen from `ObservationMemory`.
+`DecisionAgent` (`decision-agent.md`), which holds its target; `ObservationMemory`, which
+holds where that was last seen; and `LookOrientation`, which it turns.
 
 | Field | What it does |
 |---|---|
@@ -40,8 +40,7 @@ The first of these that applies:
 Before any of them it faces the way it was placed. A placed character waits for its mover
 to bind, since until then its own rotation is not the way it faces.
 
-A target beyond a falling projectile's reach is aimed at with the throw that goes about as
-far as it can.
+A target beyond a falling projectile's reach gets the throw that goes furthest that way.
 
 Everything is worked out in the entity's own gravity, as `LookOrientation` is
 (`docs/physics/rigid-bodies.md`, "An entity's own gravity"), and the target's motion in the
@@ -49,7 +48,8 @@ target's.
 
 ## Running it
 
-The game calls `RegisterTargetAim(schedule, logging)` after `RegisterPhysics`, and orders the
+The game calls `RegisterTargetAim(schedule, logging)` after `RegisterPhysics`, in a
+game that registers perception too, and orders the
 system that runs `DecisionAgents` before `TargetAimSystem`, so a look turns to the target chosen
 that tick. It runs on the authority only. The cost is one ground walk (at most eight casts)
 per aiming enemy a tick, and nothing for one whose target stands still. A `projectile` that is

@@ -61,13 +61,8 @@ namespace
     // Where a crossing it is making has fixed its line, which it looks along.
     std::optional<Vec3d> AnchorOfCrossing(const World& world, EntityId self)
     {
-        const NavAbilityCrossings* crossings = world.TryGetResource<NavAbilityCrossings>();
-        if (crossings == nullptr)
-            return std::nullopt;
-        const auto anchored = std::ranges::find_if(crossings->Active, [&](const NavAbilityCrossing& crossing) {
-            return crossing.Agent == self && crossing.Anchored;
-        });
-        return anchored != crossings->Active.end() ? std::optional(anchored->Anchor) : std::nullopt;
+        const NavAbilityCrossing* crossing = NavAbilityCrossingOf(world, self);
+        return crossing != nullptr && crossing->Anchored ? std::optional(crossing->Anchor) : std::nullopt;
     }
 
     std::optional<AimAngles> AimAlongMotion(const World& world, EntityId self, const GravityFrame& frame)
@@ -104,7 +99,8 @@ void TargetAimSystem::Order(SystemOrder& order)
 {
     // A look settles before the body turns to it and before an ability fires along it.
     order.After<ObservationMemorySystem>();
-    order.Before<AimFacingSystem, AbilitySystem>();
+    order.Before<AbilitySystem>();
+    order.BeforeIfPresent<AimFacingSystem>();
 }
 
 void TargetAimSystem::Init()
@@ -173,11 +169,11 @@ void TargetAimSystem::FixedLogic(FixedLogicContext& ctx)
             const EntityId self = view.Entity(row);
             TargetAim& aim = aims[row];
             LookOrientation& look = looks[row];
-            if (IsHeld(world, self, aim) || (!aim.Placed && AwaitsItsMover(world, self)))
+            if (IsHeld(world, self, aim) || (!aim.FacedAsPlaced && AwaitsItsMover(world, self)))
                 continue;
             const GravityFrame frame = GravityFrameOf(world, self);
             const Aimer aimer{ .Entities = world, .Self = self, .Frame = frame, .Eye = AimOf(world, self).Origin };
-            if (!std::exchange(aim.Placed, true))
+            if (!std::exchange(aim.FacedAsPlaced, true))
                 ApplyLook(look, StandingYaw(frame, transforms[row].Value.Rotation), 0.0f);
             const ObservationMemoryEntry* target = FindRemembered(memories[row], agents[row].Target);
             if (const std::optional<AimAngles> wanted = Wanted(aimer, aim, target, ctx.Time))

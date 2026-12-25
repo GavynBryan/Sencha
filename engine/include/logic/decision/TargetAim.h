@@ -6,6 +6,7 @@
 #include <ecs/ComponentTraits.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <logic/decision/DecisionAgent.h>
+#include <perception/ObservationMemory.h>
 
 #include <tuple>
 #include <type_traits>
@@ -44,7 +45,7 @@ TargetAim
 
     SENCHA_FIELD("projectile") SENCHA_OPTIONAL
     SENCHA_LABEL("Projectile")
-    SENCHA_TOOLTIP("The projectile prefab it aims for, as asset://prefabs/<name>.sscene: its speed says how far to lead, "
+    SENCHA_TOOLTIP("The projectile prefab it aims for, as asset://prefabs/<name>.smap: its speed says how far to lead, "
                    "its gravity how high to aim. Empty aims straight, as for a beam or a blow.")
     InlineString<192> Projectile;
 
@@ -54,7 +55,7 @@ TargetAim
     GameplayTagId HeldBy{};
 
     // Its look has been turned the way it was placed.
-    bool Placed = false;
+    bool FacedAsPlaced = false;
 };
 
 static_assert(std::is_trivially_copyable_v<TargetAim>);
@@ -62,7 +63,7 @@ static_assert(std::is_trivially_copyable_v<TargetAim>);
 template <>
 struct ComponentTraits<TargetAim>
 {
-    using DerivedComponents = std::tuple<DecisionAgent, LookOrientation>;
+    using DerivedComponents = std::tuple<DecisionAgent, LookOrientation, ObservationMemory>;
 };
 
 #if !defined(SENCHA_CODEGEN)

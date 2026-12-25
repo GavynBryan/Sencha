@@ -7,7 +7,7 @@ ability. It moves, aims and attacks through those abilities, never
 by itself.
 
 It joins three pieces that already stand alone: perception memory
-(`docs/spatial/perception.md`), selection tables (`selection.md`) and candidate
+(`docs/cards/perception.md`), selection tables (`selection.md`) and candidate
 evaluation (`docs/spatial/candidates.md`).
 
 Code: `engine/include/logic/decision/`, `engine/src/logic/decision/`.
