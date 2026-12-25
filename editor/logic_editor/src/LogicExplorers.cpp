@@ -54,7 +54,7 @@ std::vector<OutlineNode> LogicElementNodes(const JsonValue& data, const LogicGra
 {
     std::vector<OutlineNode> nodes;
     const auto add = [&](const LogicGraphElement& element, int depth) {
-        std::string key = LogicMapKey(element);
+        std::string key = LogicMapKey(data, element);
         const bool current = std::ranges::find(selected, key) != selected.end();
         nodes.push_back({ .Key = std::move(key), .Label = LogicGraphElementTitle(data, element, outline),
                           .Depth = depth, .Current = current });

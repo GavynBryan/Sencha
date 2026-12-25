@@ -28,5 +28,5 @@ struct LogicOutlet
 [[nodiscard]] std::vector<LogicOutlet> LogicOutletsOf(const JsonValue& step);
 
 // Leads the outlet to the step `to`, or nowhere when that is empty: a branch or an option that has to lead
-// somewhere then goes. False for no outlet of the step, and for one of its own that has to lead somewhere.
+// somewhere then goes, and a step that has to is found wrong by its reader. False for no outlet of the step.
 [[nodiscard]] bool LeadLogicOutlet(JsonValue& step, std::string_view outlet, std::string_view to);

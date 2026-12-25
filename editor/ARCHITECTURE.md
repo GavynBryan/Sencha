@@ -476,7 +476,8 @@ firewall above.
   selected. What a workspace lets a person browse is
   an explorer: a row in the `ExplorerTable` the workspace hands out
   (`IWorkspace::Explorers`), paged through its `Explore` and chosen from with
-  its `Choose`, so a new explorer is a row rather than a branch; a workspace
+  its `Choose`, so a new explorer is a row rather than a branch. A workspace that
+  wants one open asks (`Ask`) and hears when it is put away (`Closed`); a workspace
   whose work runs over time hands out an `IWorkspaceTimeline` for the deck.
   The Level's materials are
   `workspace/MaterialExplorer`, which the shell shows as a tray and opens from

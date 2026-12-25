@@ -76,10 +76,12 @@ const LogicWorkbench::Reading& LogicWorkbench::Read()
     Source now = Now();
     if (now == Last.From)
         return Last;
-    Last = { .From = std::move(now), .Outline = nullptr, .Problems = {}, .Advice = {} };
-    ForgetMap();
-    Follow();
+    const JsonValue before = std::move(Last.Data);
     const JsonValue* data = Data();
+    Last = { .From = std::move(now), .Data = data != nullptr ? *data : JsonValue(), .Outline = nullptr,
+             .Problems = {}, .Advice = {} };
+    ForgetMap();
+    WantNoStep();
     if (data != nullptr)
     {
         const VocabularyCatalog& names = Vocabulary.Names();
@@ -87,19 +89,37 @@ const LogicWorkbench::Reading& LogicWorkbench::Read()
         Last.Problems = CheckLogicGraph(*data, Last.From.Path, names.Names(), Assets);
         Last.Advice = AdviseOnLogicGraph(*data, Last.Outline->Names());
     }
-    if (InsideState && (data == nullptr || *InsideState >= CountStates(*data)))
-        GoTo(std::nullopt);
-    std::erase_if(SelectedKeys, [&](const std::string& key) { return !IsThere(key); });
+    Follow(before);
     return Last;
 }
 
-void LogicWorkbench::Follow()
+void LogicWorkbench::Follow(const JsonValue& before)
 {
-    if (Followed == Last.From.Path)
+    const JsonValue& now = Last.Data;
+    if (Followed != Last.From.Path)
+    {
+        Followed = Last.From.Path;
+        GoTo(CountStates(now) == 1 ? std::optional<std::size_t>(0) : std::nullopt);
         return;
-    Followed = Last.From.Path;
-    const JsonValue* data = Data();
-    GoTo(data != nullptr && CountStates(*data) == 1 ? std::optional<std::size_t>(0) : std::nullopt);
+    }
+    if (InsideState)
+    {
+        const std::optional<LogicGraphElement> state =
+            FollowLogicGraphElement(before, now, { .List = kStates, .Index = *InsideState });
+        if (!state)
+        {
+            GoTo(std::nullopt);
+            return;
+        }
+        InsideState = state->Index;
+    }
+    std::vector<std::string> kept;
+    for (const std::string& key : SelectedKeys)
+        if (const std::optional<LogicMapPart> part = ParseLogicMapKey(before, key))
+            if (const std::optional<LogicGraphElement> same = FollowLogicGraphElement(before, now, part->Element))
+                kept.push_back(LogicMapKey(now, *same, part->Outlet));
+    std::erase_if(kept, [&](const std::string& key) { return !IsThere(key); });
+    SelectedKeys = std::move(kept);
 }
 
 const LogicGraphOutline* LogicWorkbench::Outline()
@@ -131,7 +151,7 @@ void LogicWorkbench::Leave()
     const std::optional<std::size_t> left = Inside();
     GoTo(std::nullopt);
     if (left)
-        Select({ LogicMapKey({ .List = kStates, .Index = *left }) });
+        Select({ LogicMapKey(*Data(), { .List = kStates, .Index = *left }) });
 }
 
 bool LogicWorkbench::IsThere(std::string_view key) const
@@ -156,7 +176,7 @@ void LogicWorkbench::Select(std::vector<std::string> keys)
     std::erase_if(keys, [&](const std::string& key) { return !IsThere(key); });
     SelectedKeys = std::move(keys);
     FocusPath.clear();
-    Wanted.reset();
+    WantNoStep();
     ForgetMap();
 }
 
@@ -184,14 +204,17 @@ bool LogicWorkbench::IsStateSelected()
     return selected && selected->List == kStates;
 }
 
+std::string LogicWorkbench::RowOf(const LogicGraphElement& element)
+{
+    return Graph()->Composes() ? LogicGraphElementPathByKey(*Data(), element) : LogicGraphElementPath(element);
+}
+
 std::string LogicWorkbench::ShownPath()
 {
     std::optional<LogicGraphElement> shown = SelectedElement();
     if (!shown && InsideState)
         shown = LogicGraphElement{ .List = kStates, .Index = *InsideState };
-    if (!shown)
-        return {};
-    return Graph()->Composes() ? LogicGraphElementPathByKey(*Data(), *shown) : LogicGraphElementPath(*shown);
+    return shown ? RowOf(*shown) : std::string();
 }
 
 std::string LogicWorkbench::Focus()
@@ -207,12 +230,18 @@ void LogicWorkbench::Reveal(std::string_view path)
     (void)Read();
     const JsonValue* data = Data();
     const std::optional<LogicGraphKey> at = data != nullptr ? ParseLogicGraphKey(*data, path) : std::nullopt;
-    const bool inState = at && IsLogicStateList(at->Element.List);
-    GoTo(inState ? std::optional(at->Element.State) : std::nullopt);
-    if (inState || (at && at->Element.List == kStates))
-        Select({ LogicMapKey(at->Element) });
-    if (!at || !at->Rest.empty())
+    const std::optional<std::size_t> state =
+        at && IsLogicStateList(at->Element.List) ? std::optional(at->Element.State) : std::nullopt;
+    if (state != InsideState)
+        GoTo(state);
+    const bool isOnMap = state || (at && at->Element.List == kStates);
+    Select(isOnMap ? std::vector{ LogicMapKey(*data, at->Element) } : std::vector<std::string>{});
+    if (!at)
         FocusPath = std::string(path);
+    else if (!at->Rest.empty())
+        FocusPath = std::format("{}.{}", RowOf(at->Element), at->Rest);
+    else if (!isOnMap)
+        FocusPath = RowOf(at->Element);
 }
 
 const LogicWorkbench::Shown& LogicWorkbench::Map()
@@ -277,7 +306,7 @@ bool LogicWorkbench::Take(const MapAsk& ask)
     if (const auto* select = std::get_if<MapSelect>(&ask))
         TakeSelection(*select);
     else if (const auto* open = std::get_if<MapOpen>(&ask))
-        OpenBox(open->Box);
+        OpenPart(open->Key);
     else if (const auto* move = std::get_if<MapMove>(&ask))
         (void)Edit([&](JsonValue& data) { return MoveOnLogicMap(data, move->Places); });
     else if (const auto* lead = std::get_if<MapReconnect>(&ask))
@@ -287,19 +316,21 @@ bool LogicWorkbench::Take(const MapAsk& ask)
     return false;
 }
 
-void LogicWorkbench::OpenBox(const std::string& box)
+void LogicWorkbench::OpenPart(const std::string& key)
 {
     const JsonValue* data = Data();
     if (data == nullptr)
         return;
-    if (const std::optional<std::size_t> state = LogicStateLedTo(*data, box))
+    if (const std::optional<LogicMapPart> part = ParseLogicMapKey(*data, key); !part || !part->Outlet.empty())
+        return;
+    if (const std::optional<std::size_t> state = LogicStateLedTo(*data, key))
     {
         GoTo(state);
         return;
     }
     // One that cannot be opened is among the graph's problems already.
     std::string error;
-    if (const std::string graph = GraphRunAt(*data, box); !graph.empty())
+    if (const std::string graph = GraphRunAt(*data, key); !graph.empty())
         (void)Documents.OpenOrFocus(graph, error);
 }
 
@@ -336,8 +367,9 @@ void LogicWorkbench::AddStep(std::string_view choice)
     else if (const std::optional<LogicGraphElement> selected = SelectedElement();
              selected && selected->List == kLogicFlowSteps)
     {
+        const std::string outlet = ParseLogicMapKey(*Data(), SelectedKeys.front())->Outlet;
         wanted.After = selected;
-        wanted.Outlet = "next";
+        wanted.Outlet = outlet.empty() ? "next" : outlet;
     }
     const auto add = [&](JsonValue& data) { return AddStepOnLogicMap(data, wanted, choice, *outline); };
     if (Add(add) || !wanted.After)
@@ -377,9 +409,8 @@ void LogicWorkbench::DuplicateSelected()
 {
     if (const std::optional<LogicGraphElement> original = SelectedElement())
         (void)Add([&](JsonValue& data) -> std::optional<std::string> {
-            LogicGraphElement copy = *original;
-            ++copy.Index;
-            return DuplicateLogicGraphElement(data, *original) ? std::optional(LogicMapKey(copy)) : std::nullopt;
+            const std::optional<LogicGraphElement> copy = DuplicateLogicGraphElement(data, *original);
+            return copy ? std::optional(LogicMapKey(data, *copy)) : std::nullopt;
         });
 }
 

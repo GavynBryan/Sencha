@@ -25,7 +25,6 @@ class AbilityPreviewSession;
 class AbilityProblemProperties;
 class AbilityStageRenderFeature;
 class AbilityWorkbench;
-class ActionContextStack;
 class ContentPicture;
 struct AbilityPaletteEntry;
 class DataCreation;
@@ -142,7 +141,6 @@ private:
     TreeOutline ElementOutline;
     TreeOutline PaletteOutline;
     CardSubject Subject = CardSubject::Document;
-    const ActionContextStack* WindowActions = nullptr;
     Rect2d ContentRect{};
     // What a drag on the strip carries, and the slot an op is wanted in.
     std::string Carried;

@@ -62,7 +62,7 @@ public:
     [[nodiscard]] std::string ShownPath();
     // A property path to bring forward: a problem's, or what the selected wire is written as.
     [[nodiscard]] std::string Focus();
-    // Shows and selects what is at `path`.
+    // Shows and selects what is at `path`, whichever way its elements are told.
     void Reveal(std::string_view path);
 
     // The part shown, as boxes and arrows. `Revision` moves on whenever they do.
@@ -76,8 +76,11 @@ public:
 
     // What a gesture on the map asks for. True when it still wants a step chosen, which AddStep then puts there.
     bool Take(const MapAsk& ask);
-    // As AddLogicStepVerb offers it: where a gesture wanted one, else after the step selected, else on its own.
+    // As AddLogicStepVerb offers it: where a gesture wanted one, else on the wire or after the step selected,
+    // else on its own.
     void AddStep(std::string_view choice);
+    // No step is chosen after all for where a gesture wanted one.
+    void WantNoStep() { Wanted.reset(); }
     // Held for as long as the state shown lasts.
     void AddHold(std::string_view choice);
     void AddState();
@@ -102,6 +105,8 @@ private:
     struct Reading
     {
         Source From;
+        // As it was read, to follow what is looked at into what it becomes.
+        JsonValue Data;
         std::unique_ptr<LogicGraphOutline> Outline;
         std::vector<LogicGraphProblem> Problems;
         std::vector<LogicGraphProblem> Advice;
@@ -110,12 +115,15 @@ private:
     [[nodiscard]] Source Now();
     [[nodiscard]] const Reading& Read();
     void ForgetMap() { MapShown.Revision = 0; }
-    // Takes the graph now shown as the one that is looked at.
-    void Follow();
+    // Keeps to the state and the elements looked at in `before` wherever they are in the graph now, or takes up
+    // another graph from its start.
+    void Follow(const JsonValue& before);
+    // The key its rows on a sheet begin with.
+    [[nodiscard]] std::string RowOf(const LogicGraphElement& element);
     [[nodiscard]] bool IsThere(std::string_view key) const;
     void GoTo(std::optional<std::size_t> state);
     void TakeSelection(const MapSelect& select);
-    void OpenBox(const std::string& box);
+    void OpenPart(const std::string& key);
     // True when it still wants a step chosen.
     bool Connect(const MapConnect& arrow);
     // `change` made to the graph as one step; false, and nothing changed, when it refuses.

@@ -48,3 +48,22 @@ TEST(ExplorerTable, ARowIsItsActionItsEntryAndWherePagingAndChoosingGo)
     table.Choose("missing", "hero", ExplorerChoice::Pick, 0);
     EXPECT_EQ(chosen, std::vector<std::string>{ "rigs:hero" });
 }
+
+TEST(ExplorerTable, AWorkspaceAsksForOneOnceAndIsToldWhenItIsPutAway)
+{
+    ActionCatalog catalog;
+    ActionContext context;
+    ExplorerTable table;
+    int closed = 0;
+    table.Offer(catalog, context, { .Id = "rigs", .Title = "Rigs", .Closed = [&] { ++closed; } });
+    table.Offer(catalog, context, { .Id = "joints", .Title = "Joints" });
+    EXPECT_TRUE(table.TakeAsked().empty());
+    table.Ask("rigs");
+    EXPECT_EQ(table.TakeAsked(), "rigs");
+    EXPECT_TRUE(table.TakeAsked().empty());
+    table.Closed("joints");
+    table.Closed("missing");
+    EXPECT_EQ(closed, 0);
+    table.Closed("rigs");
+    EXPECT_EQ(closed, 1);
+}

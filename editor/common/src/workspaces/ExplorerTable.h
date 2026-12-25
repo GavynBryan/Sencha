@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class ActionContext;
@@ -25,6 +26,8 @@ struct ExplorerRow
     // What it is as of now beyond the above: for Files, the kinds it offers,
     // the one in use and the ones withheld.
     std::function<void(WorkspaceExplorerInfo&)> Describe = {};
+    // It was put away, whatever was chosen in it.
+    std::function<void()> Closed = {};
 };
 
 // A workspace's explorers as one table: each row's `explorer.<id>` action,
@@ -39,10 +42,18 @@ public:
     [[nodiscard]] ExplorerPage Explore(const ExplorerQuery& query) const;
     void Choose(std::string_view explorer, std::string_view key, ExplorerChoice choice, std::size_t mark) const;
 
+    void Closed(std::string_view explorer) const;
+
+    // The workspace wants `explorer` open, where its action would close one that is.
+    void Ask(std::string_view explorer) { Asked = explorer; }
+    // The one asked for since this was last called; empty for none.
+    [[nodiscard]] std::string TakeAsked() { return std::exchange(Asked, {}); }
+
     [[nodiscard]] static std::string ActionOf(std::string_view explorer) { return "explorer." + std::string(explorer); }
 
 private:
     [[nodiscard]] const ExplorerRow* Find(std::string_view explorer) const;
 
     std::vector<ExplorerRow> Rows;
+    std::string Asked;
 };

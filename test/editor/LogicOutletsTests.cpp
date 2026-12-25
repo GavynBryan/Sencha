@@ -66,11 +66,9 @@ TEST(LogicOutlets, EveryOneIsLedAndCutWhereItIsRead)
             ASSERT_TRUE(LeadLogicOutlet(step, outlet.Key, "elsewhere")) << outlet.Key;
             EXPECT_EQ(LedTo(step, outlet.Key), "elsewhere") << JsonStringify(step);
             const std::size_t led = LogicOutletsOf(step).size();
-            if (LeadLogicOutlet(step, outlet.Key, {}))
-            {
-                EXPECT_TRUE(LedTo(step, outlet.Key) != "elsewhere" || LogicOutletsOf(step).size() < led)
-                    << JsonStringify(step);
-            }
+            EXPECT_TRUE(LeadLogicOutlet(step, outlet.Key, {})) << outlet.Key;
+            EXPECT_TRUE(LedTo(step, outlet.Key) != "elsewhere" || LogicOutletsOf(step).size() < led)
+                << JsonStringify(step);
             ++tried;
         }
     EXPECT_GT(tried, 20u);

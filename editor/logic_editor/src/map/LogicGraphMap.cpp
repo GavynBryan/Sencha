@@ -1,6 +1,7 @@
 #include "map/LogicGraphMap.h"
 
 #include "data/JsonObjectEdit.h"
+#include "logic/LogicGraphKeys.h"
 #include "logic/LogicGraphOutline.h"
 #include "logic/LogicOutlets.h"
 #include "logic/LogicStepWords.h"
@@ -124,13 +125,14 @@ private:
     {
         std::vector<std::string> lines = WrapWords(sentence, kLineLetters, kSentenceLines);
         lines.resize(std::max<std::size_t>(lines.size(), 1));
-        const std::string key = LogicMapKey(element);
+        const std::string key = LogicMapKey(Graph.Data, element);
         Map.Boxes.push_back({ .Key = key, .Title = lines.front(), .At = LogicDrawnAt(written), .Width = kBoxWidth,
                               .Selected = IsSelected(key) });
         for (std::size_t i = 1; i < lines.size(); ++i)
             NoteOnLast(std::move(lines[i]), MapTone::Plain);
-        Report(key, Graph.Problems, MapTone::Failed);
-        Report(key, Graph.Advice, MapTone::Warned);
+        const std::string path = LogicGraphElementPath(element);
+        Report(path, Graph.Problems, MapTone::Failed);
+        Report(path, Graph.Advice, MapTone::Warned);
     }
 
     // What is said about the element at `path`, on the last box.
@@ -164,7 +166,7 @@ private:
                 NoteOnLast(LogicStepSentence(step, Wording), MapTone::Quiet);
         });
         CutNotes();
-        ReportWithin(LogicMapKey(element));
+        ReportWithin(LogicGraphElementPath(element));
     }
 
     void CutNotes()
@@ -209,7 +211,7 @@ private:
                                                                        : std::nullopt;
         if (!to)
             return;
-        std::string key = LogicMapKey(element);
+        std::string key = LogicMapKey(Graph.Data, element);
         const bool selected = IsSelected(key);
         Map.Arrows.push_back({ .Key = std::move(key), .From = element.State, .To = *to, .Label = std::move(label),
                                .Tone = tone, .Selected = selected });
@@ -244,7 +246,7 @@ private:
         for (std::size_t i = 0; i < outlets.size(); ++i)
             if (const std::optional<std::size_t> to = PlaceOf(steps, outlets[i].To))
             {
-                std::string key = LogicMapKey(element, outlets[i].Key);
+                std::string key = LogicMapKey(Graph.Data, element, outlets[i].Key);
                 const bool selected = IsSelected(key);
                 Map.Arrows.push_back({ .Key = std::move(key), .From = element.Index, .Outlet = i, .To = *to,
                                        .Selected = selected });

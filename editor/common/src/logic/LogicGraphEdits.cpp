@@ -230,7 +230,8 @@ bool AddLogicStepAt(JsonValue& data, const LogicGraphElement& step, std::string_
         SetMember(*added, kLogicNextMember.Name, JsonValue(from->To));
     if (!LeadLogicOutlet(*before, outlet, key))
         return false;
-    InsertDataArrayElement(*FindMember(state, step.List), step.Index + 1, Keyed(key, *added));
+    JsonValue& steps = *FindMember(state, step.List);
+    InsertDataArrayElement(steps, steps.Size(), Keyed(key, *added));
     return true;
 }
 
@@ -241,12 +242,12 @@ void LeadLogicStateExit(JsonValue& exit, std::string_view state)
               state.empty() ? JsonValue(true) : JsonValue(std::string(state)));
 }
 
-bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& element)
+std::optional<LogicGraphElement> DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& element)
 {
     JsonValue* owner = WhereNamed(data, element.List, element.State);
     const JsonValue* original = FindLogicGraphElement(std::as_const(data), element);
     if (owner == nullptr || original == nullptr || !original->IsObject())
-        return false;
+        return std::nullopt;
     JsonValue copy = Keyed(KeyBeside(ReadMemberString(*original, kKey), KeysBeside(*owner, element.List)), *original);
     // Two steps of a state cannot answer to one name.
     if (const std::string answer = ReadMemberString(copy, kAnswer); HoldsSteps(element.List) && !answer.empty())
@@ -257,8 +258,11 @@ bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& elemen
     }
     // Nor be drawn in one place.
     EraseMember(copy, kLogicDrawnAt);
-    InsertDataArrayElement(*FindMember(*owner, element.List), element.Index + 1, std::move(copy));
-    return true;
+    JsonValue& elements = *FindMember(*owner, element.List);
+    LogicGraphElement added = element;
+    added.Index = element.List == kLogicStateExits ? element.Index + 1 : elements.Size();
+    InsertDataArrayElement(elements, added.Index, std::move(copy));
+    return added;
 }
 
 bool DeleteLogicGraphElement(JsonValue& data, const LogicGraphElement& element)

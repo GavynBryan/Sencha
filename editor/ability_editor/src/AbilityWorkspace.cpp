@@ -341,7 +341,8 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                                  PaletteOutline.Flip(key);
                              else
                                  InsertOp(key);
-                         } });
+                         },
+                         .Closed = [this] { InsertSlot.clear(); } });
 }
 
 void AbilityWorkspace::DeleteSelected()
@@ -441,8 +442,7 @@ void AbilityWorkspace::ShowStrip()
             break;
         case AbilityStripAsk::Add:
             InsertSlot = request.Key;
-            if (WindowActions != nullptr)
-                (void)WindowActions->Invoke(ExplorerTable::ActionOf(kPaletteExplorer));
+            ExplorerRows.Ask(kPaletteExplorer);
             break;
         case AbilityStripAsk::AddPhase:
             AddPhase();
@@ -472,7 +472,6 @@ void AbilityWorkspace::SetVisible(bool visible)
 
 void AbilityWorkspace::MoveTo(const WorkspaceWindow& window)
 {
-    WindowActions = window.Actions;
     if (Strip != nullptr)
         Strip->MoveTo(window.Interactive);
     if (Picture != nullptr)

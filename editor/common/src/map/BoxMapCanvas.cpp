@@ -2,6 +2,7 @@
 
 #include "map/BoxMapDrawing.h"
 
+#include <algorithm>
 #include <type_traits>
 #include <utility>
 
@@ -34,6 +35,24 @@ void BoxMapCanvas::FrameAll()
     const Rect2d area(Ground.Position + Vec2d(margin, margin), Ground.Size - Vec2d(margin, margin) * 2.0f);
     View = MapView::Framing(Laid.Bounds(), area, { .Least = Zoom().Least, .Most = PixelScale });
     WasFramed = area.Size.X > 0.0f && area.Size.Y > 0.0f;
+}
+
+void BoxMapCanvas::BringIntoView(std::string_view key)
+{
+    const auto box = std::ranges::find(Map.Boxes, key, &MapBox::Key);
+    const auto arrow = std::ranges::find(Map.Arrows, key, &MapArrow::Key);
+    if (box == Map.Boxes.end() && arrow == Map.Arrows.end())
+        return;
+    const Rect2d at = View.ToWindow(box != Map.Boxes.end()
+                                        ? Laid.Boxes[static_cast<std::size_t>(box - Map.Boxes.begin())]
+                                        : Laid.Labels[static_cast<std::size_t>(arrow - Map.Arrows.begin())]);
+    // Its start is what is seen of one with no room.
+    const auto into = [](float low, float high, float least, float most) {
+        return std::max(least - low, std::min(0.0f, most - high));
+    };
+    const float margin = kMargin * PixelScale;
+    View.Pan({ into(at.Min().X, at.Max().X, Ground.Min().X + margin, Ground.Max().X - margin),
+               into(at.Min().Y, at.Max().Y, Ground.Min().Y + margin, Ground.Max().Y - margin) });
 }
 
 void BoxMapCanvas::Cancel()

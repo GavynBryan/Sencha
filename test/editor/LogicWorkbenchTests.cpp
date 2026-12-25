@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -25,8 +26,8 @@
 
 namespace
 {
-constexpr std::string_view kResting = "$.data.states[0]";
-constexpr std::string_view kMoving = "$.data.states[1]";
+constexpr std::string_view kResting = "$.data.states{resting}";
+constexpr std::string_view kMoving = "$.data.states{moving}";
 
 class LogicWorkbenchTest : public ::testing::Test
 {
@@ -57,14 +58,31 @@ protected:
     }
 
     // The map's key for the step `key` of the second state.
-    std::string StepBox(std::string_view key)
+    static std::string StepBox(std::string_view key) { return std::format("{}.steps{{{}}}", kMoving, key); }
+
+    // Where problems and an ordinary sheet say that step is.
+    std::string StepPath(std::string_view key)
     {
         const JsonValue::Array& steps = In(1, "steps");
         for (std::size_t i = 0; i < steps.size(); ++i)
             if (steps[i].Find("key")->AsString() == key)
-                return std::format("{}.steps[{}]", kMoving, i);
+                return std::format("$.data.states[1].steps[{}]", i);
         ADD_FAILURE() << "no step " << key;
         return {};
+    }
+
+    bool HasStep(std::string_view key)
+    {
+        return std::ranges::any_of(In(1, "steps"), [&](const JsonValue& step) {
+            return step.Find("key")->AsString() == key;
+        });
+    }
+
+    void Change(const std::function<void(JsonValue& data)>& change)
+    {
+        JsonValue data = *Bench->Data();
+        change(data);
+        ASSERT_TRUE(Bench->Documents.ApplyWhole(*Bench->Graph(), std::move(data), DataEdit::Step));
     }
 
     std::string Said(std::string_view step, std::string_view member)
@@ -97,6 +115,12 @@ protected:
         return could;
     }
 
+    void Redo()
+    {
+        ASSERT_TRUE(Bench->Graph()->CanRedo());
+        Bench->Graph()->Redo();
+    }
+
     LiftGraphContent Project;
     std::unique_ptr<LogicWorkbench> Bench;
 };
@@ -109,7 +133,7 @@ TEST_F(LogicWorkbenchTest, TheStatesAreJoinedByTheirExitsAndTheStepsThatGoToOne)
     ASSERT_EQ(map.Boxes.size(), 3u) << "two states, and the end one exit leads to";
     EXPECT_EQ(map.Boxes[0].Key, kResting);
     EXPECT_EQ(map.Boxes[2].Key, kLogicMapEnd);
-    const MapArrow* called = ArrowAt("$.data.states[0].exits[0]");
+    const MapArrow* called = ArrowAt("$.data.states{resting}.exits{called}");
     ASSERT_NE(called, nullptr);
     EXPECT_EQ(called->From, 0u);
     EXPECT_EQ(called->To, 1u);
@@ -179,8 +203,8 @@ TEST_F(LogicWorkbenchTest, AWireIsDrawnLedElsewhereAndCut)
     EXPECT_FALSE(Bench->Take(MapConnect{ .From = settle, .Outlet = "next", .To = StepBox("arrive") }));
     EXPECT_EQ(Said("settle", "next"), R"("arrive")");
     EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ settle + "#next" });
-    EXPECT_EQ(Bench->ShownPath(), settle) << "the card is the step's";
-    EXPECT_EQ(Bench->Focus(), settle + ".next") << "at the wire's own row";
+    EXPECT_EQ(Bench->ShownPath(), StepPath("settle")) << "the card is the step's";
+    EXPECT_EQ(Bench->Focus(), StepPath("settle") + ".next") << "at the wire's own row";
 
     Bench->Take(MapReconnect{ .Arrow = settle + "#next", .To = StepBox("each") });
     EXPECT_EQ(Said("settle", "next"), R"("each")");
@@ -241,7 +265,7 @@ TEST_F(LogicWorkbenchTest, AStateIsMadeWhereAnArrowIsLetGo)
     EXPECT_EQ(In(0, "exits").back().Find("to")->AsString(), key);
     Bench->StartHere();
     EXPECT_EQ(Bench->Data()->Find("start")->AsString(), key);
-    Bench->Take(MapReconnect{ .Arrow = "$.data.states[0].exits[0]", .To = std::string(kLogicMapEnd) });
+    Bench->Take(MapReconnect{ .Arrow = "$.data.states{resting}.exits{called}", .To = std::string(kLogicMapEnd) });
     EXPECT_EQ(In(0, "exits").front().Find("to"), nullptr);
     EXPECT_TRUE(In(0, "exits").front().Find("end")->AsBool());
 }
@@ -276,6 +300,153 @@ TEST_F(LogicWorkbenchTest, AGraphThatInheritsStatesOnlyWhatItsMapChanges)
     EXPECT_EQ(stated.find("race"), std::string::npos) << stated;
 }
 
+TEST_F(LogicWorkbenchTest, AStepAddedToAGraphThatInheritsIsAllThatItStates)
+{
+    Project.WriteExpress();
+    Open(kExpress);
+    Bench->Enter(1);
+    Bench->Select({ StepBox("count") });
+    Bench->AddStep("Wait");
+    EXPECT_NE(Said("count", "next"), R"("settle")");
+    std::string stated = JsonStringify(*Bench->Graph()->Data());
+    EXPECT_EQ(stated.find("race"), std::string::npos) << stated;
+    Bench->Select({ StepBox("tell") });
+    Bench->DuplicateSelected();
+    stated = JsonStringify(*Bench->Graph()->Data());
+    EXPECT_NE(stated.find("tell_2"), std::string::npos) << stated;
+    EXPECT_EQ(stated.find("race"), std::string::npos) << stated;
+}
+
+TEST_F(LogicWorkbenchTest, WhatIsSelectedStaysTheSameWhenOthersComeAndGo)
+{
+    Bench->Enter(1);
+    const std::vector<std::string> settle{ StepBox("settle") };
+    Bench->Select({ StepBox("count") });
+    Bench->DeleteSelected();
+    Bench->Select(settle);
+    ASSERT_TRUE(Undo());
+    EXPECT_EQ(Bench->Selected(), settle);
+    Bench->DeleteSelected();
+    EXPECT_FALSE(HasStep("settle"));
+    EXPECT_TRUE(HasStep("count"));
+
+    ASSERT_TRUE(Undo());
+    Bench->Select({ StepBox("count") });
+    Bench->AddStep("Wait");
+    ASSERT_TRUE(Undo());
+    EXPECT_TRUE(Bench->Selected().empty()) << "what was added is gone, and nothing takes its place";
+}
+
+TEST_F(LogicWorkbenchTest, TheStateShownStaysTheSameWhenAnotherIsDeletedOrRestored)
+{
+    Bench->Select({ std::string(kResting) });
+    Bench->DeleteSelected();
+    ASSERT_TRUE(Undo());
+    Bench->Enter(1);
+    Bench->Select({ StepBox("count") });
+    const std::uint64_t place = Bench->Place();
+    Redo();
+    EXPECT_EQ(Bench->Inside(), 0u) << "it is the first now";
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ StepBox("count") });
+    ASSERT_TRUE(Undo());
+    EXPECT_EQ(Bench->Inside(), 1u);
+    EXPECT_EQ(Bench->Place(), place) << "and it is seen from where it was";
+}
+
+TEST_F(LogicWorkbenchTest, WhatIsRenamedStaysSelectedAndShown)
+{
+    Bench->Enter(1);
+    Bench->Select({ StepBox("settle") });
+    Change([](JsonValue& data) {
+        ASSERT_TRUE(RenameLogicGraphElement(data, { .List = kLogicFlowSteps, .Index = 2, .State = 1 }, "calm"));
+        ASSERT_TRUE(RenameLogicGraphElement(data, { .List = "states", .Index = 1 }, "riding"));
+    });
+    EXPECT_EQ(Bench->Inside(), 1u);
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ "$.data.states{riding}.steps{calm}" });
+    ASSERT_TRUE(Undo());
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ StepBox("settle") });
+}
+
+TEST_F(LogicWorkbenchTest, AWireLetGoOnTheGroundIsForgottenOnceNoStepIsChosenForIt)
+{
+    const MapConnect dropped{ .From = StepBox("branch"), .Outlet = "then", .To = std::nullopt, .At = Vec2d(500.0f, 80.0f) };
+    Bench->Enter(1);
+    const auto forgets = [&](const std::function<void()>& meanwhile) {
+        ASSERT_TRUE(Bench->Take(dropped));
+        meanwhile();
+        Bench->AddStep("Wait");
+        EXPECT_EQ(Said("branch", "then"), R"("arrive")");
+        ASSERT_TRUE(Undo());
+    };
+    forgets([&] { Bench->WantNoStep(); });
+    forgets([&] {
+        Change([](JsonValue& data) {
+            ASSERT_TRUE(DeleteLogicGraphElement(data, { .List = kLogicFlowSteps, .Index = 1, .State = 1 }));
+        });
+    });
+}
+
+TEST_F(LogicWorkbenchTest, AStepIsAddedOnTheWireSelected)
+{
+    Bench->Enter(1);
+    Bench->Select({ StepBox("branch") + "#then" });
+    Bench->AddStep("Wait");
+    const std::optional<LogicGraphElement> added = Bench->SelectedElement();
+    ASSERT_TRUE(added);
+    const std::string key = FindLogicGraphElement(*Bench->Data(), *added)->Find("key")->AsString();
+    EXPECT_EQ(Said("branch", "then"), std::format("\"{}\"", key));
+    EXPECT_EQ(Said(key, "next"), R"("arrive")");
+}
+
+TEST_F(LogicWorkbenchTest, WhatDidAForEachIsNoLongerNamedOnceItIsDeleted)
+{
+    Bench->Enter(1);
+    Bench->Select({ StepBox("open") });
+    Bench->DeleteSelected();
+    EXPECT_EQ(Said("each", "do"), "");
+    EXPECT_FALSE(Bench->Problems().empty()) << "it says it has nothing to do";
+}
+
+TEST_F(LogicWorkbenchTest, RevealingShowsTheRowAndMovesTheMapOnlyToAnotherState)
+{
+    Bench->Enter(1);
+    const std::uint64_t place = Bench->Place();
+    Bench->Reveal(StepPath("settle") + ".wait");
+    EXPECT_EQ(Bench->Place(), place);
+    EXPECT_EQ(Bench->Selected(), std::vector<std::string>{ StepBox("settle") });
+    EXPECT_EQ(Bench->Focus(), StepPath("settle") + ".wait");
+    Bench->Reveal("$.data.variables[0]");
+    EXPECT_FALSE(Bench->Inside()) << "a variable is on the graph's own card";
+    EXPECT_TRUE(Bench->Selected().empty());
+    EXPECT_EQ(Bench->Focus(), "$.data.variables[0]");
+
+    Project.WriteExpress();
+    Open(kExpress);
+    Bench->Reveal("$.data.states[1].steps[2].wait");
+    EXPECT_EQ(Bench->Focus(), "$.data.states{moving}.steps{settle}.wait") << "as its sheet is keyed";
+}
+
+TEST_F(LogicWorkbenchTest, ADoubleClickFollowsAnExitAndNotAWire)
+{
+    Bench->Take(MapOpen{ "$.data.states{resting}.exits{called}" });
+    EXPECT_EQ(Bench->Inside(), 1u);
+    Bench->Take(MapOpen{ StepBox("settle") + "#next" });
+    EXPECT_EQ(Bench->Inside(), 1u);
+}
+
+TEST_F(LogicWorkbenchTest, AnElementItsKeyDoesNotTellIsCalledByItsPlace)
+{
+    Change([](JsonValue& data) {
+        JsonValue::Array& steps = data.Find("states")->AsArray()[1].Find("steps")->AsArray();
+        *steps[2].Find("key") = JsonValue(std::string("count"));
+    });
+    Bench->Enter(1);
+    std::set<std::string> keys;
+    for (const MapBox& box : Bench->Map().Map.Boxes)
+        EXPECT_TRUE(keys.insert(box.Key).second) << box.Key;
+    EXPECT_NE(BoxAt("$.data.states[1].steps[2]"), nullptr);
+}
+
 TEST_F(LogicWorkbenchTest, AProblemIsOnTheBoxItIsAboutAndShownFromTheList)
 {
     Bench->Enter(1);
@@ -287,7 +458,9 @@ TEST_F(LogicWorkbenchTest, AProblemIsOnTheBoxItIsAboutAndShownFromTheList)
     const std::vector<Problem> problems = Bench->Problems();
     const auto wrong = std::ranges::find(problems, ProblemSeverity::Error, &Problem::Severity);
     ASSERT_NE(wrong, problems.end());
-    EXPECT_EQ(wrong->Location, added);
+    const std::optional<LogicGraphElement> selected = Bench->SelectedElement();
+    ASSERT_TRUE(selected);
+    EXPECT_EQ(wrong->Location, std::format("$.data.states[1].steps[{}]", selected->Index));
     Bench->Leave();
     EXPECT_EQ(BoxAt(kMoving)->Tone, MapTone::Failed) << "and on the state it is in";
     Bench->Reveal(wrong->Location);
@@ -299,7 +472,7 @@ TEST_F(LogicWorkbenchTest, AWaitForWhatCanBeMissedIsAdvisedOnOnceItsQueryIsKnown
 {
     const std::vector<LogicGraphProblem> advice = AdviseOnLogicGraph(*Bench->Data(), Bench->Outline()->Names());
     ASSERT_EQ(advice.size(), 1u) << "the one step that waits for an event";
-    EXPECT_EQ(advice.front().Path, StepBox("listen"));
+    EXPECT_EQ(advice.front().Path, StepPath("listen"));
     Bench->Enter(1);
     EXPECT_EQ(BoxAt(StepBox("listen"))->Tone, MapTone::Warned);
     for (const Problem& problem : Bench->Problems())

@@ -135,6 +135,7 @@ public:
 
     SENCHA_QUERY("decision.running_tactic")
     SENCHA_LABEL("Running tactic")
+    SENCHA_PHRASE("{agent} is running a tactic tagged {tag}")
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Whether the agent is running a tactic carrying the tag.")
     std::optional<bool> RunningTactic(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
@@ -143,6 +144,7 @@ public:
     SENCHA_QUERY("decision.seconds_since_tactic")
     SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds since tactic")
+    SENCHA_PHRASE("how long ago {agent} ended a tactic tagged {tag}")
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Seconds since a tactic carrying the tag last ended; 1000 if none has, or while one runs, so its own start cannot rule it out.")
     std::optional<float> SecondsSinceTactic(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,

@@ -1,12 +1,47 @@
 #include "map/LogicMapKeys.h"
 
+#include "data/JsonObjectEdit.h"
 #include "logic/LogicGraphKeys.h"
 
+#include <algorithm>
 #include <format>
+#include <vector>
 
-std::string LogicMapKey(const LogicGraphElement& element, std::string_view outlet)
+namespace
 {
-    const std::string path = LogicGraphElementPath(element);
+constexpr std::string_view kStates = "states";
+
+// The keys of the list `element` is in, in its order; empty for one without.
+std::vector<std::string_view> KeysOfItsList(const JsonValue& data, const LogicGraphElement& element)
+{
+    const JsonValue* owner = IsLogicStateList(element.List)
+        ? FindLogicGraphElement(data, { .List = kStates, .Index = element.State })
+        : &data;
+    std::vector<std::string_view> keys;
+    for (const JsonValue& each : JsonElementsOf(owner != nullptr ? FindMember(*owner, element.List) : nullptr))
+    {
+        const JsonValue* key = FindMember(each, "key");
+        keys.push_back(key != nullptr && key->IsString() ? std::string_view(key->AsString()) : std::string_view());
+    }
+    return keys;
+}
+
+bool IsToldByKey(const JsonValue& data, const LogicGraphElement& element)
+{
+    const std::vector<std::string_view> keys = KeysOfItsList(data, element);
+    if (element.Index >= keys.size())
+        return false;
+    const std::string_view key = keys[element.Index];
+    return !key.empty() && key.find_first_of("{}#") == std::string_view::npos && std::ranges::count(keys, key) == 1;
+}
+} // namespace
+
+std::string LogicMapKey(const JsonValue& data, const LogicGraphElement& element, std::string_view outlet)
+{
+    const bool inState = IsLogicStateList(element.List);
+    const bool named = IsToldByKey(data, element)
+        && (!inState || IsToldByKey(data, { .List = kStates, .Index = element.State }));
+    const std::string path = named ? LogicGraphElementPathByKey(data, element) : LogicGraphElementPath(element);
     return outlet.empty() ? path : std::format("{}#{}", path, outlet);
 }
 
@@ -18,4 +53,32 @@ std::optional<LogicMapPart> ParseLogicMapKey(const JsonValue& data, std::string_
         return std::nullopt;
     return LogicMapPart{ named->Element,
                          hash != std::string_view::npos ? std::string(key.substr(hash + 1)) : std::string() };
+}
+
+std::optional<LogicGraphElement> FollowLogicGraphElement(const JsonValue& before, const JsonValue& now,
+                                                         const LogicGraphElement& element)
+{
+    LogicGraphElement followed = element;
+    if (IsLogicStateList(element.List))
+    {
+        const std::optional<LogicGraphElement> state =
+            FollowLogicGraphElement(before, now, { .List = kStates, .Index = element.State });
+        if (!state)
+            return std::nullopt;
+        followed.State = state->Index;
+    }
+    const std::vector<std::string_view> were = KeysOfItsList(before, element);
+    const std::vector<std::string_view> are = KeysOfItsList(now, followed);
+    if (element.Index >= were.size())
+        return std::nullopt;
+    const std::string_view key = were[element.Index];
+    if (const auto same = std::ranges::find(are, key); !key.empty() && same != are.end())
+    {
+        followed.Index = static_cast<std::size_t>(same - are.begin());
+        return followed;
+    }
+    // Given another key, it is where it was, under one the list did not have.
+    const bool renamed = were.size() == are.size()
+        && (are[element.Index] == key || std::ranges::find(were, are[element.Index]) == were.end());
+    return renamed ? std::optional(followed) : std::nullopt;
 }

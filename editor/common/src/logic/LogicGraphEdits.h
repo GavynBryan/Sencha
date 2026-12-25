@@ -5,6 +5,7 @@
 #include <core/json/JsonValue.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -35,12 +36,15 @@ void FollowLogicAnswer(JsonValue& data, const LogicGraphElement& element, std::s
 // number for a variable or a setting, a way out for a state. For a step or a hold, `choice` says which.
 [[nodiscard]] bool AddLogicGraphElement(JsonValue& data, std::string_view list, std::size_t state,
                                         std::string_view choice, const LogicGraphOutline& outline);
-// Adds a step where an outlet of another leads (LogicOutlets.h), between it and the step it led to.
+// Adds a step where an outlet of another leads (LogicOutlets.h), between it and the step it led to: by its
+// wires, and last in the list, where a graph that inherits the others states nothing but it.
 [[nodiscard]] bool AddLogicStepAt(JsonValue& data, const LogicGraphElement& step, std::string_view outlet,
                                   std::string_view choice, const LogicGraphOutline& outline);
 // Leads a state's exit to another, or ends the graph there when `state` is empty.
 void LeadLogicStateExit(JsonValue& exit, std::string_view state);
-// A copy just after it, under a key of its own.
-[[nodiscard]] bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& element);
+// A copy under a key of its own, which it answers: last in its list, or just after the original for an exit,
+// since those are asked in order.
+[[nodiscard]] std::optional<LogicGraphElement> DuplicateLogicGraphElement(JsonValue& data,
+                                                                          const LogicGraphElement& element);
 // What led to a step then leads to the one after it.
 [[nodiscard]] bool DeleteLogicGraphElement(JsonValue& data, const LogicGraphElement& element);

@@ -196,7 +196,8 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                                  Workbench->AddHold(chosen.Choice);
                              else
                                  Workbench->AddStep(chosen.Choice);
-                         } });
+                         },
+                         .Closed = [this] { Workbench->WantNoStep(); } });
 }
 
 void KairoWorkspace::ChooseElement(std::string_view key, ExplorerChoice choice)
@@ -212,6 +213,7 @@ void KairoWorkspace::ChooseElement(std::string_view key, ExplorerChoice choice)
         return;
     }
     Subject = CardSubject::Graph;
+    Revealing = true;
     Workbench->Reveal(key);
     if (choice == ExplorerChoice::Commit && Workbench->IsStateSelected())
         Workbench->Enter(Workbench->SelectedElement()->Index);
@@ -270,6 +272,9 @@ void KairoWorkspace::ShowMap()
         Canvas.Show(map.Map, ContentRect, EditorUi::UiScale);
         if (elsewhere)
             Canvas.FrameAll();
+        else if (Revealing && !Workbench->Selected().empty())
+            Canvas.BringIntoView(Workbench->Selected().front());
+        Revealing = false;
         Shown = { .Map = map.Revision, .Place = Workbench->Place(), .Ground = ContentRect, .Scale = EditorUi::UiScale };
     }
     MapDrawing drawing = Canvas.Draw();
@@ -294,13 +299,14 @@ void KairoWorkspace::Interrupt()
 void KairoWorkspace::SetVisible(bool visible)
 {
     Visible = visible;
-    if (!visible)
-        Interrupt();
+    if (visible)
+        return;
+    Interrupt();
+    Workbench->WantNoStep();
 }
 
 void KairoWorkspace::MoveTo(const WorkspaceWindow& window)
 {
-    WindowActions = window.Actions;
     if (Surface != nullptr)
         Surface->MoveTo(window.Content);
 }
@@ -326,8 +332,8 @@ void KairoWorkspace::HandlePlatformEvent(PlatformEventContext& ctx)
     if (std::holds_alternative<std::monostate>(took.Asked))
         return;
     Subject = CardSubject::Graph;
-    if (Workbench->Take(took.Asked) && WindowActions != nullptr)
-        (void)WindowActions->Invoke(ExplorerTable::ActionOf(kStepsExplorer));
+    if (Workbench->Take(took.Asked))
+        ExplorerRows.Ask(kStepsExplorer);
 }
 
 bool KairoWorkspace::OwnsDocument(const DocumentRef& document) const
@@ -361,7 +367,7 @@ WorkspaceLocationFacet KairoWorkspace::Location() const
     WorkspaceLocationFacet facet{ .Parts = {}, .Hierarchy = std::string(kElementsExplorer) };
     const auto add = [&](const LogicGraphElement& element, bool selection) {
         facet.Parts.push_back({ .Label = LogicGraphElementTitle(*Workbench->Data(), element, *outline),
-                                .Key = LogicMapKey(element), .Selection = selection });
+                                .Key = LogicMapKey(*Workbench->Data(), element), .Selection = selection });
     };
     if (const std::optional<std::size_t> state = Workbench->Inside())
         add({ .List = "states", .Index = *state }, false);
@@ -394,6 +400,7 @@ bool KairoWorkspace::RevealProblem(const Problem& problem)
     if (!problem.Document || !OwnsDocument(*problem.Document))
         return false;
     ShowDocument(problem.Document->Key);
+    Revealing = true;
     Workbench->Reveal(problem.Location);
     return true;
 }

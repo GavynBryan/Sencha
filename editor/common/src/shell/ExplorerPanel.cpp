@@ -169,7 +169,10 @@ bool ExplorerPanel::Closed(TransientSurfaces::Id id)
     if (id == 0 || id != OpenTransient)
         return false;
     OpenTransient = 0;
-    ShownId.clear();
+    const std::string closed = std::exchange(ShownId, {});
+    if (IWorkspace* workspace = Host.Workspaces.ActiveIn(Host.Presentation))
+        if (const ExplorerTable* explorers = workspace->Explorers())
+            explorers->Closed(closed);
     return true;
 }
 
@@ -208,11 +211,21 @@ void ExplorerPanel::Claim(const std::vector<WorkspaceExplorerInfo>& explorers)
         Close();
 }
 
+void ExplorerPanel::ShowAsked(IWorkspace* workspace)
+{
+    ExplorerTable* table = workspace != nullptr ? workspace->Explorers() : nullptr;
+    if (table == nullptr)
+        return;
+    if (std::string asked = table->TakeAsked(); !asked.empty() && asked != ShownId)
+        Show(std::move(asked));
+}
+
 void ExplorerPanel::Publish(IWorkspace* workspace)
 {
     UiService& ui = Host.Ui;
     const std::vector<WorkspaceExplorerInfo> explorers = InfosOf(workspace);
     Claim(explorers);
+    ShowAsked(workspace);
     const auto shown = std::ranges::find(explorers, ShownId, &WorkspaceExplorerInfo::Id);
     if (shown == explorers.end() || workspace == nullptr)
     {

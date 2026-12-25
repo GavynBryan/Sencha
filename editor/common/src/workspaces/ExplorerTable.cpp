@@ -43,6 +43,12 @@ void ExplorerTable::Choose(std::string_view explorer, std::string_view key, Expl
         row->Choose(key, choice, mark);
 }
 
+void ExplorerTable::Closed(std::string_view explorer) const
+{
+    if (const ExplorerRow* row = Find(explorer); row != nullptr && row->Closed)
+        row->Closed();
+}
+
 const ExplorerRow* ExplorerTable::Find(std::string_view explorer) const
 {
     const auto found = std::ranges::find(Rows, explorer, &ExplorerRow::Id);

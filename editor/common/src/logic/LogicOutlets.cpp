@@ -169,8 +169,6 @@ bool LeadLogicOutlet(JsonValue& step, std::string_view outlet, std::string_view 
         return LeadRefusal(step, *led, to);
     if (led->Index)
         return LeadElement(step, *led, to);
-    if (to.empty() && led->Member->Needed)
-        return false;
     WriteName(step, led->Member->Name, to);
     return true;
 }

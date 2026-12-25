@@ -230,6 +230,25 @@ TEST_F(BoxMapCanvasTest, CancelledByItsOwnerItShowsTheMapAsItWasGiven)
     EXPECT_EQ(places(), before);
 }
 
+TEST_F(BoxMapCanvasTest, WhatIsAskedForIsBroughtIntoViewAndNothingMovesWhenItIsSeen)
+{
+    BoxMap map = TwoBoxes();
+    map.Boxes.push_back({ .Key = "far", .Title = "Far", .At = Vec2d(5000.0f, 0.0f) });
+    map.Arrows.push_back({ .Key = "far away", .From = 1, .To = 2, .Label = "later" });
+    Show(std::move(map));
+    const Vec2d before = InWindow(kA);
+    Canvas.BringIntoView("b");
+    Canvas.BringIntoView("missing");
+    EXPECT_EQ(InWindow(kA), before);
+    Canvas.BringIntoView("far");
+    const std::vector<MapMark> plates = Canvas.Draw().Plates;
+    const auto far = std::ranges::find(plates, "Far", &MapMark::Text);
+    ASSERT_NE(far, plates.end());
+    EXPECT_TRUE(Ground.Contains(far->At.Min()) && Ground.Contains(far->At.Max()));
+    Canvas.BringIntoView("far away");
+    EXPECT_EQ(std::ranges::count(Canvas.Draw().Over, "later", &MapMark::Text), 1);
+}
+
 TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
 {
     const auto lit = [&] { return std::ranges::count(Canvas.Draw().Plates, true, &MapMark::Lit); };

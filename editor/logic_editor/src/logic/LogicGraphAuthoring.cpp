@@ -141,7 +141,7 @@ private:
     static DataSubtypeEdit PerformOnElement(JsonValue& data, const LogicGraphElement& element, std::string_view verb)
     {
         if (verb == "duplicate")
-            return DataSubtypeEditOf(DuplicateLogicGraphElement(data, element));
+            return DataSubtypeEditOf(DuplicateLogicGraphElement(data, element).has_value());
         // A graph that inherits removes what another only deletes.
         if (verb == "delete" || verb == "remove")
             return DataSubtypeEditOf(DeleteLogicGraphElement(data, element));

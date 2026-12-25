@@ -43,11 +43,20 @@ Escape lets go of whatever is held, then of what is selected, then leaves the st
 
 Three explorers: **Graphs** (A) opens another, **States and Steps** (E) is the whole
 graph as an outline, and **Add a Step** (O) lists every kind of step, verb and lease, with what each does. A
-step chosen there goes where a wire was let go, or after the selected step and before
-the one it led to, or on its own.
+step chosen there goes where a wire was let go, or on the selected wire, or after the
+selected step and before the one it led to, or on its own. Putting the list away
+forgets the wire. Something chosen in another list is brought into view, and the map is
+framed again only for another state.
 
 A box that was put somewhere says so in the document, as the element's `drawn_at`. The
-rest are laid out. Nothing that runs reads it.
+rest are laid out, and so is always the box where the graph ends, which is nothing in the
+document. Nothing that runs reads it.
+
+What is selected, and the state shown, stay the same ones through undo, redo, a rename and
+an edit made elsewhere: they go by key, and by place only where a key is missing or used
+twice. A new step or a copy is written last in its list, so that a graph that inherits the
+others states nothing but it. The copy of an exit follows the original, since exits are
+asked in order.
 
 ## What is wrong, and what may be
 
@@ -67,7 +76,7 @@ as the engine's are.
 |---|---|
 | `LogicWorkbench` | The open graph, which part is shown, what is selected, and every edit as one step. It needs no window |
 | `map/LogicGraphMap` | The graph as a `BoxMap` |
-| `map/LogicMapKeys` | What each box and arrow is called: an element's path, and its outlet |
+| `map/LogicMapKeys` | What each box and arrow is called: an element's path by keys, and its outlet; and which element one has become after a change |
 | `map/LogicGraphMapEdits` | What a finished gesture does to the document's data |
 | `logic/LogicGraphAdvice` | The advice above |
 | `logic/LogicGraphAuthoring` | A graph as a sheet, here and in the Data workspace |
@@ -77,5 +86,4 @@ as the engine's are.
 The ways on from a step are read from what its kind declares
 (`editor/common/src/logic/LogicOutlets`), so a new kind of step has its outlets here
 without a change (`logic-graphs.md`, "Adding a kind of step"). The map is built again
-only when the document, the project's names, the part shown or the selection changes, in
-time proportional to the graph.
+only when the document, the project's names, the part shown or the selection changes.

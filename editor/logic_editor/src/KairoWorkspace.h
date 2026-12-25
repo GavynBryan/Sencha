@@ -14,7 +14,6 @@
 #include <memory>
 #include <string>
 
-class ActionContextStack;
 class DataCreation;
 class DataDocumentSheet;
 class DataDocumentStore;
@@ -108,7 +107,8 @@ private:
     TreeOutline ElementOutline;
     TreeOutline StepOutline;
     CardSubject Subject = CardSubject::Graph;
-    const ActionContextStack* WindowActions = nullptr;
+    // What was selected elsewhere than on the map is to be brought into view.
+    bool Revealing = false;
     Rect2d ContentRect{};
     bool Visible = false;
 };

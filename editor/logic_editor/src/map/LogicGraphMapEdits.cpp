@@ -67,7 +67,7 @@ std::optional<std::string> AddExit(JsonValue& data, std::size_t from, std::strin
         return std::nullopt;
     const LogicGraphElement added = LastOf(data, kLogicStateExits, from);
     LeadLogicStateExit(*FindLogicGraphElement(data, added), to);
-    return LogicMapKey(added);
+    return LogicMapKey(data, added);
 }
 
 // What an arrow between states stands for, led to another.
@@ -113,7 +113,7 @@ std::optional<std::string> ConnectOnLogicMap(JsonValue& data, const MapConnect& 
     if (!arrow.Outlet || to.empty()
         || !LeadLogicOutlet(*FindLogicGraphElement(data, from->Element), *arrow.Outlet, to))
         return std::nullopt;
-    return LogicMapKey(from->Element, *arrow.Outlet);
+    return LogicMapKey(data, from->Element, *arrow.Outlet);
 }
 
 bool LeadOnLogicMap(JsonValue& data, const MapReconnect& arrow)
@@ -141,7 +141,7 @@ std::optional<std::string> AddStateOnLogicMap(JsonValue& data, std::optional<Vec
         DrawAt(*FindLogicGraphElement(data, added), *at);
     if (before && !AddExit(data, before->Element.Index, KeyOf(data, added), outline))
         return std::nullopt;
-    return LogicMapKey(added);
+    return LogicMapKey(data, added);
 }
 
 std::optional<std::string> AddStepOnLogicMap(JsonValue& data, const LogicStepWanted& wanted, std::string_view choice,
@@ -151,9 +151,7 @@ std::optional<std::string> AddStepOnLogicMap(JsonValue& data, const LogicStepWan
                                   : AddLogicGraphElement(data, kLogicFlowSteps, wanted.State, choice, outline);
     if (!did)
         return std::nullopt;
-    LogicGraphElement added = LastOf(data, kLogicFlowSteps, wanted.State);
-    if (wanted.After)
-        added.Index = wanted.After->Index + 1;
+    const LogicGraphElement added = LastOf(data, kLogicFlowSteps, wanted.State);
     // Beside a step put by hand, which the map's own columns say nothing of.
     std::optional<Vec2d> at = wanted.At;
     if (!at && wanted.After)
@@ -161,7 +159,7 @@ std::optional<std::string> AddStepOnLogicMap(JsonValue& data, const LogicStepWan
             at = *before + kBesideStep;
     if (at)
         DrawAt(*FindLogicGraphElement(data, added), *at);
-    return LogicMapKey(added);
+    return LogicMapKey(data, added);
 }
 
 std::optional<std::string> AddHoldOnLogicMap(JsonValue& data, std::size_t state, std::string_view choice,
@@ -169,7 +167,7 @@ std::optional<std::string> AddHoldOnLogicMap(JsonValue& data, std::size_t state,
 {
     if (!AddLogicGraphElement(data, kLogicStateHolds, state, choice, outline))
         return std::nullopt;
-    return LogicMapKey(LastOf(data, kLogicStateHolds, state));
+    return LogicMapKey(data, LastOf(data, kLogicStateHolds, state));
 }
 
 bool DeleteOnLogicMap(JsonValue& data, std::span<const std::string> keys)
