@@ -83,12 +83,17 @@ void LogicGraphSystem::Take(AuthoredAnnouncement& announcement, AuthoredEventRec
         Offer(*placed, announcement, source, receipt);
 }
 
+bool LogicGraphSystem::HearsNow(const LogicGraphRun& run, AuthoredEventId event) const
+{
+    return run.Graph != nullptr && !run.HasEnded() && run.Graph->FindHears(event) != nullptr
+        && Entities.IsAlive(run.Self) && !Dormant.Contains(Entities.GetEntityPartition(run.Self));
+}
+
 void LogicGraphSystem::Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
                              AuthoredEventReceipt& receipt)
 {
     LogicGraphRun& run = placed.Run;
-    if (run.Graph == nullptr || run.HasEnded() || run.Graph->FindHears(announcement.At().Event) == nullptr
-        || !Entities.IsAlive(run.Self) || Dormant.Contains(Entities.GetEntityPartition(run.Self)))
+    if (!HearsNow(run, announcement.At().Event))
         return;
     if (run.Inbox.size() >= EventCapacity)
     {
@@ -118,7 +123,7 @@ void LogicGraphSystem::Judge(AuthoredAnnouncement& announcement, AuthoredEventAv
     CollectListeners(announcement.At(), source, Asked);
     for (Placed* placed : Asked)
     {
-        if (placed->Run.Graph == nullptr || placed->Run.Graph->FindHears(announcement.At().Event) == nullptr)
+        if (!HearsNow(placed->Run, announcement.At().Event))
             continue;
         const HeldOccurrence occurrence = announcement.Hold();
         if (!occurrence)

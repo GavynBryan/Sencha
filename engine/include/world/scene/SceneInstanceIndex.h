@@ -31,7 +31,10 @@ public:
         const auto it = Groups_.find(id);
         if (it == Groups_.end())
             return;
-        std::erase(it->second, entity);
+        // Once for each time it was registered: a replaced component is registered before it goes.
+        if (const auto last = std::ranges::find(it->second.rbegin(), it->second.rend(), entity);
+            last != it->second.rend())
+            it->second.erase(std::next(last).base());
         if (it->second.empty())
             Groups_.erase(it);
     }

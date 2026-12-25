@@ -14,6 +14,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
+#include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -111,6 +112,18 @@ public:
 
     ~RunningLogicGraphs() { Schedule.Shutdown(); }
 
+    // The zone everything is placed in stops running logic, and runs it again.
+    void Sleep()
+    {
+        Awake = {};
+        TellOfLogic({});
+    }
+    void Wake()
+    {
+        Awake.Add(StoragePartitionId::Default());
+        TellOfLogic({ .Logic = true });
+    }
+
     EntityId Named(std::uint64_t identity)
     {
         const EntityId entity = Entities.CreateEntity();
@@ -197,6 +210,16 @@ public:
     TestHolds Lamps;
 
 private:
+    void TellOfLogic(ZoneParticipation now)
+    {
+        ZoneResidencyChange change;
+        change.Kind = ZoneResidencyChangeKind::ParticipationChanged;
+        change.Partition = StoragePartitionId::Default();
+        change.Current = now;
+        ZoneResidencyContext residency{ .Config = Config, .Entities = Entities, .Changes = { &change, 1 } };
+        Schedule.RunZoneResidency(residency);
+    }
+
     void DeclareHolds()
     {
         VerbRegistrationScope verbs(*FindVerbRegistry(Entities), "test.holds");

@@ -4347,4 +4347,12 @@ of `Delivered`, and no `Encoded` (`AuthoredEventDispatcher::EncodedCount`), `Inv
 
 A response binding may say where it listens, with `from`, and its sequence reads a `source` port. Bindings written
 before mean what they did; an engine older than this refuses one that says `from`. The port `source` hides a
-payload field of that name, as `self` always did, and a binding to such an event is now reported. No save, wire or cooked format changes.
+payload field of that name, as `self` always did, and a binding to such an event is now reported.
+
+An event that was only published before, such as `counter.changed` at its holder, now reaches a response at that entity. One
+announced once per entity to reach many bindings is announced once, and those bindings say `"from": "anywhere"`.
+
+**A load over a component the entity has replaces it.** `OnRemove` runs for the value that was there, where it was
+forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
+`LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
+save, wire or cooked format changes.

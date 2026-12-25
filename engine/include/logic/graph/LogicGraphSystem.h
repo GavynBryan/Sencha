@@ -102,6 +102,8 @@ private:
     };
 
     void Take(AuthoredAnnouncement& announcement, AuthoredEventReceipt& receipt);
+    // It is running, its zone runs logic and it has a step that hears the event.
+    [[nodiscard]] bool HearsNow(const LogicGraphRun& run, AuthoredEventId event) const;
     void Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
                AuthoredEventReceipt& receipt);
     void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);

@@ -146,6 +146,8 @@ private:
     [[nodiscard]] bool ListensAt(const ResponseBindingDesc& binding, EntityId recipient, const Place& place) const;
     [[nodiscard]] const Responses* ResponsesOf(EntityId entity) const;
     [[nodiscard]] HeldList<EntitySlotLists> SlotsHeldFor(EntityId recipient) const;
+    // Null too while its zone runs no logic.
+    [[nodiscard]] const Responses* AwakeResponsesOf(EntityId entity) const;
 
     void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
     void JudgeBindings(ResponseDefinitions& definitions, EntityId recipient, const Place& place,
