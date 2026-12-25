@@ -17,6 +17,8 @@
 #include <logic/graph/LogicGraphCompiler.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepRun.h>
+#include <physics/components/Collider.h>
+#include <physics/components/PhysicsJoint.h>
 
 #include <gtest/gtest.h>
 
@@ -93,6 +95,8 @@ public:
     explicit LogicGraphWorld(World* host = nullptr)
         : Entities(host != nullptr ? *host : Own.emplace())
     {
+        Entities.RegisterComponent<Collider>();
+        Entities.RegisterComponent<PhysicsJoint>();
         InstallAuthoredVocabulary(Entities);
         EXPECT_TRUE(InstallEngineVocabulary(Entities));
         DeclareTestWords();

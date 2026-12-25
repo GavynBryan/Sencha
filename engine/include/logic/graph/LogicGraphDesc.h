@@ -40,7 +40,7 @@ struct SENCHA_RECORD LogicSlot
     std::string Label{};
 
     SENCHA_FIELD("component") SENCHA_LABEL("Component")
-    SENCHA_TOOLTIP("A component the entity should have; the picker offers only those that do.") SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("The identity of a component it should have; the picker offers only what has it.") SENCHA_OPTIONAL
     std::string Component{};
 
     SENCHA_FIELD("most") SENCHA_LABEL("Most")
