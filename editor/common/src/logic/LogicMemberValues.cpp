@@ -164,8 +164,8 @@ bool KeepConditions(const LogicMemberEdit& edit)
 
 bool SetCondition(const LogicMemberEdit& edit, std::string_view value)
 {
-    return SetAuthoredCondition(ConditionListIn(edit.Owner, edit.Member.Name), edit.Members.Names, edit.Part, value)
-        && KeepConditions(edit);
+    JsonValue* conditions = FindMember(edit.Owner, edit.Member.Name);
+    return conditions != nullptr && SetAuthoredCondition(*conditions, edit.Members.Names, edit.Part, value);
 }
 
 bool ActOnConditions(const LogicMemberEdit& edit, std::string_view verb, std::string_view choice)
