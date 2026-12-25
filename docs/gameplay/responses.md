@@ -193,8 +193,8 @@ What is written wrongly is reported, and never lets more run than was meant:
 - **A binding** with a member it does not have, or one that does not read,
   answers nothing.
 - **A command** fails in its turn. The commands after it run unless its
-  `on_failure` is `stop`, that does not read, the command has a member no
-  command has, which may be that one misspelled, or it says nothing that it does
+  `on_failure` is `stop`, that does not read, the command has a member its
+  kind does not take, which may be that one misspelled, or it says nothing that it does
   and does not say `continue`.
 - **More than 4,096 values or 8,192 conditions** in one response, each part of a
   condition counted, is reported as it compiles, and none of its commands run.
