@@ -174,6 +174,9 @@ TEST(NetLastingFacts, APeerThatStopsAnsweringKeepsHalfItsReliableRoomForTheRest)
     EXPECT_LE(session.HostSession.FindPeer(peer)->Channels.ReliableWindowUsed(), kNetContentReliableShare);
     for (int i = 0; i < 400 && session.Told.Count() < facts.size(); ++i)
     {
+        // What a client has received goes back on what it sends, as its commands do each frame.
+        const std::byte command{ 0x7F };
+        EXPECT_TRUE(session.ClientSession.Send(PeerId{}, NetChannelKind::UnreliableSequenced, std::span(&command, 1)));
         (void)session.Known(1);
         (void)session.Tell(facts);
     }
