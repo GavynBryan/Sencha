@@ -47,6 +47,11 @@ NavRequestId CancelNavigation(World& world, EntityId agent)
     return IssueOrder(world, agent, NavAgentRequest{});
 }
 
+NavAgentPhase EndedPhase(NavAgentFailure failure)
+{
+    return failure == NavAgentFailure::None ? NavAgentPhase::Arrived : NavAgentPhase::Failed;
+}
+
 NavRequestState ReadNavigation(const World& world, EntityId agent, NavRequestId request)
 {
     if (!world.IsRegistered<NavAgentRequest>() || !world.IsRegistered<NavAgentProgress>())
@@ -57,6 +62,8 @@ NavRequestState ReadNavigation(const World& world, EntityId agent, NavRequestId 
         return {};
     if (order->Id != request)
         return { NavRequestStanding::Superseded, NavAgentPhase::Idle, NavAgentFailure::None };
+    if (order->Ended)
+        return { NavRequestStanding::Current, EndedPhase(order->Failure), order->Failure };
     if (progress->Request != request)
     {
         const NavAgentPhase pending =

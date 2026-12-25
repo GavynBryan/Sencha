@@ -8,6 +8,7 @@
 #include <world/identity/PersistableRef.h>
 #include <zone/ZoneStateScope.h>
 
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -23,10 +24,10 @@ struct GainedSpawnRequest
     AssetId Source{};
     Transform3f Root = Transform3f::Identity();
     JsonValue Patch{};
-    // Never made yet: `Root` is where its scene is placed, not where its root stood, and `AskedAt`, if any, is
+    // Never made yet: `Root` is where its scene is placed, not where its root stood, and `AskedAtEntity`, if any, is
     // told how it ends.
     bool New = false;
-    PersistableRef AskedAt{};
+    PersistableRef AskedAtEntity{};
     bool Replicated = false;
 };
 
@@ -39,7 +40,13 @@ public:
     void Remove(ZoneStateScope scope, PersistentEntityId id);
     // At its zone's detach: the store keeps what was not made yet.
     void ForgetZone(ZoneStateScope scope);
-    void Clear() { Waiting.clear(); }
+    // At a level change, after which nothing asked for before it is wanted or missed.
+    void Clear()
+    {
+        Waiting.clear();
+        ++Clears;
+    }
+    [[nodiscard]] std::uint32_t TimesCleared() const { return Clears; }
 
     [[nodiscard]] bool Awaits(ZoneStateScope scope, PersistentEntityId id) const;
     [[nodiscard]] bool AwaitsHolder(PersistentEntityId id) const;
@@ -47,6 +54,7 @@ public:
 
 private:
     std::vector<GainedSpawnRequest> Waiting;
+    std::uint32_t Clears = 0;
 };
 
 void RequestGainedSpawn(World& world, GainedSpawnRequest request);

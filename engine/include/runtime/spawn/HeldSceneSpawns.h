@@ -45,7 +45,7 @@ private:
         bool Unloaded = false;
     };
 
-    // False when it is not published yet, or was noted before.
+    // Notes what stands at the top of a scene once it is published, and is true that one time.
     bool NoteRoots(const World& world, Spawned& spawned) const;
 
     SceneSpawnService& Spawns;

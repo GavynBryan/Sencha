@@ -50,7 +50,7 @@ VerbRefusal<SceneSpawnRefusal> SceneSpawnOperations::Spawn(const AssetRef& scene
                                 .Root = place.Root,
                                 .Patch = JsonValue(JsonValue::Object{}),
                                 .New = true,
-                                .AskedAt = PersistableRefOf(world, at),
+                                .AskedAtEntity = PersistableRefOf(world, at),
                                 .Replicated = true });
     return SceneSpawnRefusal::None;
 }

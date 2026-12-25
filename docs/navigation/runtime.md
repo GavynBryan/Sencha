@@ -259,10 +259,12 @@ An order that ends by itself is announced at its agent: `navigation.arrived`, or
 `navigation.failed` with the reason (`navigation/NavigationEvents.h`). Both name the entity it
 was sent to, if one. One that is stopped or replaced announces nothing, since whoever did it
 knows. A following order goes on after it reaches its subject, so it announces only its failure.
+An order that is over stays over, with how it ended: neither a load nor a relocation
+gives it again.
 
 A save keeps the order (`docs/gameplay/saves.md`, "Characters and actors"):
-its kind, point, target, whether it follows, its arrive radius and speed
-scale, all run-time fields, and not its id. A loaded order with a destination
+its kind, point, target, whether it follows, its arrive radius, speed
+scale and how it ended, all run-time fields, and not its id. A loaded order with a destination
 and no id takes one as it is added (`ComponentTraits<NavAgentRequest>::OnAdd`),
 so the follower adopts it; its route is planned again. A loaded entity target
 not resident yet (a body lands frames after its zone) is awaited in
@@ -270,7 +272,7 @@ not resident yet (a body lands frames after its zone) is awaited in
 in `Planning` instead of ending it as `TargetLost`. A new order forgets what
 the load left waiting.
 
-A relocated agent's order is requested again with a fresh id, a point order's
+A relocated agent's standing order is requested again with a fresh id, a point order's
 point mapped, so the route is planned where it arrived
 (`docs/gameplay/relocation.md`).
 

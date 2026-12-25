@@ -31,8 +31,7 @@ struct NavDestination
 };
 
 // Replaces the agent's current order with a new one and returns its id; an
-// invalid id when `agent` is not a live NavAgent. The only writers of
-// NavAgentRequest are these two.
+// invalid id when `agent` is not a live NavAgent. Nothing else gives an order.
 NavRequestId RequestNavigation(World& world, EntityId agent, const NavDestination& destination);
 // Ends the current order. Progress reports Cancelled under the returned id.
 NavRequestId CancelNavigation(World& world, EntityId agent);
@@ -44,6 +43,9 @@ enum class NavRequestStanding : std::uint8_t
     Superseded,
     NoAgent,
 };
+
+// The phase of an order that ended by itself.
+[[nodiscard]] NavAgentPhase EndedPhase(NavAgentFailure failure);
 
 struct NavRequestState
 {

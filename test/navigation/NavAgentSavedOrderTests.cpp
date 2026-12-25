@@ -1,35 +1,13 @@
 #include "NavAgentHarness.h"
 
-#include <core/logging/LoggingProvider.h>
-#include <core/serialization/JsonArchive.h>
 #include <world/identity/PendingReferences.h>
 #include <world/identity/PersistentIdComponent.h>
-#include <world/serialization/ComponentSerializer.h>
 
 #include <gtest/gtest.h>
 
 namespace
 {
     constexpr PersistentEntityId kLeader{ 0x00000000000000c3ull };
-
-    JsonValue SaveOrder(NavAgentHarness& harness, EntityId agent)
-    {
-        LoggingProvider logging;
-        SceneSerializationContext context(logging);
-        context.Purpose = SceneRecordPurpose::Save;
-        JsonWriteArchive archive;
-        EXPECT_TRUE(ComponentSerializer<NavAgentRequest>{}.Save(archive, agent, harness.Entities(), context));
-        return archive.TakeValue();
-    }
-
-    void LoadOrder(NavAgentHarness& harness, EntityId agent, const JsonValue& saved)
-    {
-        LoggingProvider logging;
-        SceneSerializationContext context(logging);
-        JsonReadArchive archive(saved);
-        ComponentSerializer<NavAgentRequest> orders;
-        EXPECT_TRUE(orders.LoadIntoWorld(archive, agent, harness.Entities(), context));
-    }
 
     EntityId Leader(NavAgentHarness& harness, Vec3d feet)
     {
@@ -45,13 +23,13 @@ TEST(NavAgentSavedOrders, AWalkOrderLoadedIntoAnotherRunIsTakenUpAndFinishes)
     const EntityId walker = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
     (void)harness.GoTo(walker, Vec3d(17.0f, 0.0f, 3.0f));
     harness.Step();
-    const JsonValue saved = SaveOrder(harness, walker);
+    const JsonValue saved = harness.SaveOrder(walker);
     harness.Entities().DestroyEntity(walker);
     for (int tick = 0; tick < 7; ++tick)
         harness.Step();
 
     const EntityId loaded = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
-    LoadOrder(harness, loaded, saved);
+    harness.LoadOrder(loaded, saved);
     ASSERT_TRUE(harness.StepUntil([&] { return harness.HasEnded(loaded); }, 60 * 30));
     EXPECT_EQ(harness.Progress(loaded).Phase, NavAgentPhase::Arrived) << NavStatusName(harness.Progress(loaded).LastQuery);
     EXPECT_LE(NavPlanarDistance(harness.Position(loaded), Vec3d(17.0f, 0.0f, 3.0f)), 0.75f);
@@ -64,12 +42,12 @@ TEST(NavAgentSavedOrders, AFollowOrderWaitsForItsTargetToArriveAndThenFollows)
     const EntityId follower = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
     (void)RequestNavigation(harness.Entities(), follower, NavDestination::AtEntity(leader, true));
     harness.Step();
-    const JsonValue saved = SaveOrder(harness, follower);
+    const JsonValue saved = harness.SaveOrder(follower);
     harness.Entities().DestroyEntity(follower);
     harness.Entities().DestroyEntity(leader);
 
     const EntityId loaded = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
-    LoadOrder(harness, loaded, saved);
+    harness.LoadOrder(loaded, saved);
     for (int tick = 0; tick < 60; ++tick)
         harness.Step();
     EXPECT_NE(harness.Progress(loaded).Phase, NavAgentPhase::Failed)
@@ -93,12 +71,12 @@ TEST(NavAgentSavedOrders, AnOrderGivenWhileALoadedOneWaitsReplacesIt)
     const EntityId leader = Leader(harness, Vec3d(5.0f, 0.0f, 3.0f));
     const EntityId follower = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
     (void)RequestNavigation(harness.Entities(), follower, NavDestination::AtEntity(leader, true));
-    const JsonValue saved = SaveOrder(harness, follower);
+    const JsonValue saved = harness.SaveOrder(follower);
     harness.Entities().DestroyEntity(follower);
     harness.Entities().DestroyEntity(leader);
 
     const EntityId loaded = harness.SpawnAgent(Vec3d(3.0f, 0.0f, 3.0f));
-    LoadOrder(harness, loaded, saved);
+    harness.LoadOrder(loaded, saved);
     (void)harness.GoTo(loaded, Vec3d(17.0f, 0.0f, 3.0f));
     EXPECT_FALSE(harness.Entities().GetResource<PendingReferences>().Awaits(loaded,
                                                                              ResolveComponentTypeId<NavAgentRequest>()));
