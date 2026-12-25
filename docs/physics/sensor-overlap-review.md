@@ -44,9 +44,8 @@ gameplay policy, event bus, worker lane, or second collision world.
    shape, mesh, and most body configuration are captured at body creation.
    Structural reconciliation does not compare configuration values. Supplying
    configuration before initial binding is supported; mutating a resident collider
-   is not. The follow-up is generic configuration reconciliation in `RigidBodyBinding`, due
-   before runtime collider edits or Kyusu physics hot reload. See
-   [deferred work](../deferred.md#runtime-collider-configuration-reconciliation).
+   is not. Done since, in `RigidBodyBinding`
+   ([Editing a live body](rigid-bodies.md#editing-a-live-body)).
 6. **Existing guarantees retained.** Full generational identity, sorted pairs,
    Enter/Stay/Exit, transient Enter-then-Exit, initial occupancy, bounded storage,
    whole-sample overflow rejection, teardown forgetting, and owner-thread fixed

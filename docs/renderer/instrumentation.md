@@ -204,8 +204,8 @@ The serialized format is the machine-analysis interface, not a log: a
 schema-versioned envelope (`RenderCapture::kSchemaVersion`), stable keys, explicit units
 (`_ms`, `_bytes`, `_count`).
 
-A `_gpu_ms` column is read back when the frame's slot comes round again, so it is the time of a frame
-`kMaxFramesInFlight` rows earlier. Beside a count in the same row it is a different frame's.
+A `_gpu_ms` column is read back when the frame's slot comes round again, so it is the time of the frame
+`GraphicsConfig::FramesInFlight` rows earlier, two by default. The counts beside it in its row are not that frame's.
 
 `SetEnvironment` records device, driver, validation state, and build identity
 (the git short SHA is resolved at configure time into the binary). A capture

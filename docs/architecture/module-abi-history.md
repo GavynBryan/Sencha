@@ -4309,6 +4309,14 @@ cooked format changes.
 
 ## v244
 
+**An edited collider reaches its body.** Writing a `Collider`, a `RigidBody` or a scale on an entity that has a body acts
+on the next tick: the body is changed, or made again with a new `PhysicsBodyId`. A character follows its
+`CharacterController.Profile`. `RigidBodyBinding` gains `SyncBodies` and `HeldPartitions`, and `PhysicsStepSystem`
+`SyncBodiesBetweenTicks`, which a client runs before it replays its pawn. `Collider` and `RigidBody` compare with `==`.
+A game that wrote one of these and relied on nothing happening will see it happen. No save, wire, scene or cooked format changes.
+
+## v245
+
 **A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
 (`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
 `GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
