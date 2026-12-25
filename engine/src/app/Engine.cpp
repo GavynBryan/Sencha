@@ -13,7 +13,6 @@
 #include <logic/SensorEventSystem.h>
 #include <logic/graph/LogicGraphSystem.h>
 #include <movement/FootfallSystem.h>
-#include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
 #include <anim/AnimFactProviders.h>
@@ -1598,7 +1597,6 @@ int Engine::Run(Game& game)
                                         .Verbs = VerbDispatcherState.get(),
                                         .Log = &LoggingState.GetLogger<EffectReactionSystem>() });
     EngineSystems.After<EffectReactionSystem, EffectLifetimeSystem>();
-    EngineSystems.After<EffectReactionSystem, LogicGraphSystem>();
 
     // Answered whether or not the game registers perception: a World nobody
     // scans has an empty frame, which answers Unavailable.
@@ -1636,12 +1634,6 @@ int Engine::Run(Game& game)
         VocabularyBindings->BindInventory(*VerbDispatcherState, *QueryDispatcherState);
     if (EngineSystems.Has<EquipmentSystem>())
         VocabularyBindings->BindEquipment(*VerbDispatcherState, *QueryDispatcherState);
-    // A response's or a graph's movement operations write the channels the movement producers
-    // and composition read, so a launch lands on the step after the sample that
-    // saw the activator, and a jump, root motion or held burst that tick acts on
-    // it as on any earlier write.
-    if (EngineSystems.Has<LocomotionSystem>())
-        EngineSystems.After<LocomotionSystem, LogicGraphSystem>();
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
@@ -1691,7 +1683,6 @@ int Engine::Run(Game& game)
                 EngineSystems.After<ProjectileSystem, AbilitySystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ProjectileSystem>();
-            EngineSystems.After<ProjectileSystem, LogicGraphSystem>();
             EngineSystems.After<EffectReactionSystem, ProjectileSystem>();
             VocabularyBindings->BindProjectiles(projectiles, *VerbDispatcherState);
 

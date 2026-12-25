@@ -9,6 +9,7 @@
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <logic/CommandOrder.h>
 #include <logic/EntitySlots.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/graph/LogicGraphWaiting.h>
@@ -32,6 +33,7 @@ LogicGraphSystem::LogicGraphSystem(World& world, const Services& services, Logge
 void LogicGraphSystem::Order(SystemOrder& order)
 {
     order.AfterIfPresent<ResponsesSystem>();
+    OrderBeforeCommandsAreApplied(order);
 }
 
 const LogicGraphRun* LogicGraphSystem::RunOf(EntityId entity) const

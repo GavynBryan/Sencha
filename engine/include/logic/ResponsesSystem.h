@@ -27,6 +27,7 @@ class DataAssetCache;
 class EngineSchedule;
 class Logger;
 class LoggingProvider;
+class SystemOrder;
 struct FixedLogicContext;
 struct Responses;
 struct ZoneResidencyContext;
@@ -51,6 +52,8 @@ public:
     ~ResponsesSystem() { Shutdown(); }
     ResponsesSystem(const ResponsesSystem&) = delete;
     ResponsesSystem& operator=(const ResponsesSystem&) = delete;
+
+    static void Order(SystemOrder& order);
 
     void FixedLogic(FixedLogicContext& ctx);
     void ZoneResidency(ZoneResidencyContext& ctx);
