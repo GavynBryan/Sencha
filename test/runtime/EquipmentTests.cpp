@@ -9,12 +9,14 @@
 #include <abilities/AbilitySystem.h>
 #include <ecs/WorldComponentSchema.h>
 #include <effects/ActiveEffect.h>
+#include <effects/EffectLifetimeSystem.h>
 #include <effects/EffectRegistry.h>
 #include <effects/EffectSystem.h>
 #include <equipment/Equipment.h>
 #include <equipment/EquipmentSystem.h>
 #include <equipment/WornGrantEntries.h>
 #include <equipment/EquipmentVocabulary.h>
+#include <app/EngineSchedule.h>
 #include <app/EngineVocabulary.h>
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -1345,6 +1347,37 @@ TEST_F(EquipmentGateTest, UnequippingMidAbilityIsLockedThenEndsItsActivation)
     const std::vector<AbilityTraceRecord> ended = Traced(AbilityTraceEvent::Ended);
     ASSERT_FALSE(ended.empty());
     EXPECT_EQ(ended.back().EndReason, AbilityEndReason::GrantRevoked);
+}
+
+// The record waits while what the ring supplied runs, but a ring that was taken away is gone by the end of
+// the tick, and what it did to its wearer with it.
+TEST_F(EquipmentGateTest, AnItemTakenAwayMidAbilityHoldsNothingIntoTheNextTick)
+{
+    const EntityId ring = Give(WardRing);
+    ASSERT_EQ(Gear().Equip(Hero, ring).Refusal, EquipmentRefusal::None);
+    Step();
+    Request(Ward);
+    Step();
+    ASSERT_NE(LiveGrantOf(Ward), nullptr);
+    Entities().TryGet<GameplayTagContainer>(Hero)->Erase(Attacking);
+    ASSERT_EQ(Inventory(Entities(), FixedSimTime{}).Remove(ring, 0).Refusal, InventoryRefusal::None);
+
+    Step();
+    TickEffects(Entities());
+    EXPECT_FALSE(Entities().IsAlive(ring));
+    EXPECT_EQ(EffectsOn(), 0u);
+    Step();
+    EXPECT_EQ(LiveGrantOf(Ward), nullptr);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).back().EndReason, AbilityEndReason::GrantRevoked);
+}
+
+TEST(EquipmentKit, ItemsLeaveBeforeTheTicksEffectsEnd)
+{
+    EngineSchedule schedule;
+    RegisterAbilityKitSystems(schedule);
+    RegisterEquipmentSystems(schedule);
+    schedule.After<InventorySystem, EffectLifetimeSystem>();
+    EXPECT_DEATH(schedule.Init(), "cycle") << "the order is declared, so its opposite cannot be";
 }
 
 TEST_F(EquipmentGateTest, TheLastBombFinishesItsThrowBeforeItsSlotHolds)

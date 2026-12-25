@@ -326,6 +326,20 @@ TEST_F(EffectFixture, RemovingByOwnerEndsOnlyThatOwnersEffects)
     EXPECT_EQ(Tags(hero).StackCount(marked), 2u);
 }
 
+TEST_F(EffectFixture, AnEffectWhoseOwnerIsGoneEndsOnTheNextPass)
+{
+    const GameplayTagId marked = *tags->RegisterTag("State.Marked");
+    const EffectId mark = Marker("Mark", marked, 0.0f);
+    EntityId hero = MakeActor(100.0f, 5.0f);
+    const EntityId holder = world.CreateEntity();
+
+    const EntityId held = ApplyEffect(world, hero, mark, At(0), LeaseOwner{ holder, 7 });
+    world.DestroyEntity(holder);
+    Pass();
+    EXPECT_FALSE(world.IsAlive(held));
+    EXPECT_FALSE(Tags(hero).HasExact(marked));
+}
+
 TEST_F(EffectFixture, AnEffectWhoseDefinitionIsGoneStillRevokesItsTags)
 {
     const GameplayTagId marked = *tags->RegisterTag("State.Marked");
