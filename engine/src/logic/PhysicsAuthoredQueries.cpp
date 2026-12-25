@@ -1,4 +1,4 @@
-#include <physics/PhysicsAuthoredQueries.h>
+#include <logic/PhysicsAuthoredQueries.h>
 
 #include <ecs/World.h>
 #include <physics/LinkedPhysicsQueries.h>

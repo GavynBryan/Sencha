@@ -123,5 +123,5 @@ private:
 };
 
 #if !defined(SENCHA_CODEGEN)
-#  include <physics/PhysicsAuthoredQueries.sencha.h>
+#  include <logic/PhysicsAuthoredQueries.sencha.h>
 #endif

@@ -25,7 +25,7 @@
 #include <logic/CounterVocabulary.h>
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointVerbs.h>
-#include <physics/PhysicsAuthoredQueries.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/SensorQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileSystem.h>

@@ -38,7 +38,7 @@
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
-#include <physics/PhysicsAuthoredQueries.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/SensorQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileHit.h>
