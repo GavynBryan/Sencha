@@ -18,7 +18,7 @@ void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs
     {
         if (hold.ToRelay == nullptr)
             continue;
-        const NetFactKey key{ .Kind = NetFactKind::HeldVerb, .Id = hold.Order };
+        const NetFactKey key{ .Kind = kNetHeldVerbFact, .Id = hold.Order };
         const ZoneId zone = zoneOf(hold.Owner.Entity);
         if (facts.Keep(key, zone, hold.Taken))
             continue;
@@ -37,11 +37,11 @@ void NetHeldVerbPresenter::TakeAsTold(const NetFactStore::Fact& fact, VerbDispat
     NetCosmeticVerb verb;
     CompiledVerbBinding binding;
     const NetDecodeResult read = NetDecodeCosmeticVerb(fact.Bytes, names, verb);
-    if (read == NetDecodeResult::Unknown)
+    if (read == NetDecodeResult::Absent)
         return;
     if (read == NetDecodeResult::Ok
         && NetBindCosmeticVerb(verb, VerbKind::Lease, verbs.Registry(), binding) == VerbAdmission::Accepted)
-        Holds.Take(name, binding, {}, { .Producer = name.Of, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
+        Holds.Take(verbs, name, binding, {}, { .Producer = name.Of, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
     else
         Holds.Refuse(verbs, name);
 }
@@ -58,12 +58,12 @@ void NetHeldVerbPresenter::ReportRefused(Logger& log)
 void NetHeldVerbPresenter::Present(World& world, VerbDispatcher& verbs, const NetWireNames& names,
                                    const NetFactStore& facts, std::uint64_t tick)
 {
-    const std::span<const NetFactStore::Fact> told = facts.Of(NetFactKind::HeldVerb);
+    const std::span<const NetFactStore::Fact> told = facts.Of(kNetHeldVerbFact);
     if (told.empty() && Holds.Count() == 0)
         return;
     if (!world.IsAlive(Holder))
         Holder = world.CreateEntity();
-    Holds.BeginPass();
+    Holds.BeginPass(tick);
     std::uint64_t newest = LastTold;
     for (const NetFactStore::Fact& fact : told)
     {

@@ -7,9 +7,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <format>
 #include <iterator>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -57,6 +60,20 @@ public:
         Net.Exchange(2);
         for (const std::vector<std::byte>& payload : std::exchange(Net.Received, {}))
             EXPECT_TRUE(Told.Receive(payload));
+        Follow();
+    }
+
+    // As the authority would tell it now, in place of what it told.
+    void Tell(const NetFactKey& key, std::span<const std::byte> bytes)
+    {
+        std::vector<std::byte> payload(bytes.size() + 64);
+        NetWriter writer(payload);
+        writer.WriteU8(static_cast<std::uint8_t>(NetPayloadKind::LastingFacts));
+        writer.WriteU8(1);
+        writer.WriteU8(static_cast<std::uint8_t>(key.Kind));
+        writer.WriteU64(key.Id);
+        writer.WriteBytes(bytes, bytes.size());
+        EXPECT_TRUE(Told.Receive(writer.Written()));
         Follow();
     }
 
@@ -213,6 +230,97 @@ TEST(LogicGraphFollowing, KnowsOneSpawnedPlayerFromAnotherByWhoTheyAreHere)
     EXPECT_EQ(prompt(mirrors[0]).Readiness, AuthoredEventReadiness::Available);
     EXPECT_EQ(prompt(mirrors[1]).Readiness, AuthoredEventReadiness::Blocked);
     EXPECT_TRUE(prompt(mirrors[1]).RuntimeStateKnown);
+}
+
+TEST(LogicGraphFollowing, WhetherItListensAtSomethingNotHereYetIsNotKnownAndNoOneElseIsAnyLessSure)
+{
+    FollowedGraphs graphs;
+    const EntityId spawned = graphs.Host.Entities.CreateEntity();
+    const EntityId mirror = graphs.Client.Entities.CreateEntity();
+    (void)graphs.Host.Named(0x31);
+    (void)graphs.Client.Named(0x31);
+    graphs.Replicated[spawned] = NetEntityId{ 5 };
+    (void)graphs.Host.Place(kGate, { SlotGiven("button", { spawned }) }, 0x10);
+    (void)graphs.Client.Place(kGate, {}, 0x10);
+    (void)graphs.Host.Place(kGate, { SlotNamed("button", { 0x31 }) }, 0x11);
+    (void)graphs.Client.Place(kGate, { SlotNamed("button", { 0x31 }) }, 0x11);
+    graphs.Tick();
+    const auto prompt = [&](EntityId at) {
+        return graphs.Client.Events->Availability(at, LogicSignalled{ .Signal = graphs.Client.Tags.FindTag("Test.Red") });
+    };
+    EXPECT_EQ(prompt(mirror).Readiness, AuthoredEventReadiness::Unanswered);
+    EXPECT_FALSE(prompt(mirror).RuntimeStateKnown);
+
+    graphs.Mirrored[NetEntityId{ 5 }] = mirror;
+    for (int frame = 0; frame < 16; ++frame)
+        graphs.Follow();
+    EXPECT_EQ(prompt(mirror).Readiness, AuthoredEventReadiness::Available);
+    EXPECT_TRUE(prompt(mirror).RuntimeStateKnown);
+    EXPECT_TRUE(graphs.Prompt(graphs.Client, 0x31).RuntimeStateKnown);
+}
+
+TEST(LogicGraphFollowing, ATextAtTheLimitIsToldAndALongerOneIsCountedAndTheRestIsToldWithoutIt)
+{
+    const auto leftOut = [](std::size_t length) {
+        FollowedGraphs graphs;
+        graphs.Place(std::format(R"({{"parameters": [{{"key": "note", "type": "string", "default_text": "{}"}}],
+                                      "variables": [{{"key": "said", "type": "string"}}],
+                                      "states": [{{"key": "one", "steps": [
+                                          {{"key": "begin", "on_enter": true, "next": "say"}},
+                                          {{"key": "say", "set": "said", "to": {{"param": "note"}}}}]}}]}})",
+                                 std::string(length, 'a')),
+                     0x10);
+        graphs.Tick();
+        EXPECT_EQ(graphs.Client.StateOf(graphs.With(graphs.Client, 0x10)), "one");
+        EXPECT_EQ(graphs.Facts.RefusedNow(), 0u);
+        return graphs.Facts.LeftOutNow();
+    };
+    EXPECT_EQ(leftOut(kNetMaxValueTextBytes), 0u);
+    EXPECT_EQ(leftOut(kNetMaxValueTextBytes + 1), 1u);
+}
+
+TEST(LogicGraphFollowing, WhatNamesAPlaceTheGraphDoesNotHaveOrEndsMidwayIsNotFollowed)
+{
+    FollowedGraphs graphs;
+    graphs.Place(R"({"variables": [{"key": "amount", "type": "number"}], "states": [{"key": "only",
+        "holds": [{"key": "lamp", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}}],
+        "steps": [{"key": "begin", "on_enter": true, "next": "one"},
+                  {"key": "one", "set": "amount", "to": 1, "next": "pause"}, {"key": "pause", "wait": 100}]}]})",
+                 0x10);
+    graphs.Tick(2);
+    const EntityId there = graphs.With(graphs.Client, 0x10);
+    const NetFactStore::Fact fact = graphs.Told.Of(kLogicGraphFact).front();
+    const auto isFollowed = [&](std::span<const std::byte> bytes) {
+        graphs.Tell(fact.Key, fact.Bytes);
+        EXPECT_EQ(graphs.Client.StateOf(there), "only");
+        graphs.Tell(fact.Key, bytes);
+        return !Says(graphs.Client.System->DescribeWaiting(there)[1], "has not told");
+    };
+    constexpr std::size_t kNameBytes = 9;
+    for (std::size_t length = kNameBytes; length < fact.Bytes.size(); ++length)
+        EXPECT_FALSE(isFollowed(std::span(fact.Bytes).first(length))) << length;
+
+    struct Place
+    {
+        const char* Of;
+        std::size_t At;
+    };
+    constexpr Place kPlaces[] = {
+        { "whether it ended", 17 },
+        { "how many parts", 18 },   { "a part", 20 },          { "its state", 22 },
+        { "how many flows", 24 },   { "a flow", 26 },          { "how it stands", 28 },
+        { "its step", 30 },         { "its part", 32 },        { "its instance", 34 },
+        { "how many holds", 48 },   { "a hold", 50 },          { "how that stands", 52 },
+        { "the hold's step", 54 },  { "the hold's part", 56 }, { "the hold's instance", 58 },
+        { "how many values", 60 },  { "a value", 64 },         { "its length", 68 },
+    };
+    for (const Place& place : kPlaces)
+    {
+        std::vector<std::byte> bytes = fact.Bytes;
+        ASSERT_LT(place.At + 1, bytes.size());
+        bytes[place.At] = bytes[place.At + 1] = std::byte{ 0xFF };
+        EXPECT_FALSE(isFollowed(bytes)) << place.Of;
+    }
 }
 
 TEST(LogicGraphFollowing, OneThatWasCompiledOtherwiseIsNotFollowedAndSaysSoOnce)

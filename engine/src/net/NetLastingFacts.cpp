@@ -16,9 +16,6 @@ enum class WireEntry : std::uint8_t
     Over = 2,
 };
 
-constexpr std::size_t kKeyBytes = 10;
-constexpr std::size_t kLengthBytes = 2;
-
 void WriteKey(NetWriter& writer, WireEntry entry, const NetFactKey& key)
 {
     writer.WriteU8(static_cast<std::uint8_t>(entry));
@@ -34,8 +31,7 @@ bool ReadKey(NetReader& reader, WireEntry& entry, NetFactKey& key)
         return false;
     entry = static_cast<WireEntry>(rawEntry);
     key.Kind = static_cast<NetFactKind>(rawKind);
-    return (entry == WireEntry::Is || entry == WireEntry::Over)
-        && (key.Kind == NetFactKind::HeldVerb || key.Kind == NetFactKind::LogicGraph);
+    return entry == WireEntry::Is || entry == WireEntry::Over;
 }
 } // namespace
 
@@ -70,7 +66,8 @@ bool NetFactPublisher::Keep(const NetFactKey& key, ZoneId zone, std::uint64_t ve
     return fact->Version == version || Now < fact->SetAt + kNetFactRestSeconds;
 }
 
-void NetFactPublisher::Set(const NetFactKey& key, ZoneId zone, std::uint64_t version, std::span<const std::byte> bytes)
+void NetFactPublisher::Set(const NetFactKey& key, ZoneId zone, std::uint64_t version, std::span<const std::byte> bytes,
+                           std::uint32_t leftOut)
 {
     Fact* fact = Name(key);
     if (fact == nullptr)
@@ -80,6 +77,7 @@ void NetFactPublisher::Set(const NetFactKey& key, ZoneId zone, std::uint64_t ver
     fact->Version = version;
     fact->SetAt = Now;
     fact->Refused = bytes.size() > kNetMaxFactBytes;
+    fact->LeftOut = leftOut;
     if (fact->Refused || (fact->Order != 0 && std::ranges::equal(fact->Bytes, bytes)))
         return;
     fact->Order = ++LastOrder;
@@ -93,13 +91,14 @@ void NetFactPublisher::Refuse(const NetFactKey& key, ZoneId zone, std::uint64_t 
 }
 
 void NetFactPublisher::Put(const NetFactKey& key, ZoneId zone, std::uint64_t version, NetEncodeResult wrote,
-                           std::span<const std::byte> bytes)
+                           std::span<const std::byte> bytes, std::uint32_t leftOut)
 {
     switch (wrote)
     {
-    case NetEncodeResult::Ok: return Set(key, zone, version, bytes);
+    case NetEncodeResult::Ok: return Set(key, zone, version, bytes, leftOut);
     case NetEncodeResult::Unnamed: return Wait(key);
-    case NetEncodeResult::Unsendable: return Refuse(key, zone, version);
+    case NetEncodeResult::Unsendable:
+    case NetEncodeResult::OverLimit: return Refuse(key, zone, version);
     }
 }
 
@@ -111,6 +110,14 @@ void NetFactPublisher::EndPass()
 std::size_t NetFactPublisher::RefusedNow() const
 {
     return static_cast<std::size_t>(std::ranges::count_if(Facts, &Fact::Refused));
+}
+
+std::size_t NetFactPublisher::LeftOutNow() const
+{
+    std::size_t leftOut = 0;
+    for (const Fact& fact : Facts)
+        leftOut += fact.LeftOut;
+    return leftOut;
 }
 
 NetFactPublisher::Peer& NetFactPublisher::PeerOf(PeerId id)
@@ -144,16 +151,16 @@ std::span<const std::byte> NetFactPublisher::Pack(Peer& peer)
 {
     // One that does not fit a datagram goes in a message of its own.
     Message.resize(std::max(kNetMaxFragmentPayloadBytes,
-                            Due.empty() ? 0 : kNetPayloadKindBytes + kKeyBytes + kLengthBytes + Due.back()->Bytes.size()));
+                            Due.empty() ? 0 : kNetPayloadKindBytes + kNetFactKeyBytes + kNetFactLengthBytes + Due.back()->Bytes.size()));
     NetWriter writer(Message);
     writer.WriteU8(static_cast<std::uint8_t>(NetPayloadKind::LastingFacts));
-    for (; !Over.empty() && writer.Size() + kKeyBytes <= Message.size(); Over.pop_back())
+    for (; !Over.empty() && writer.Size() + kNetFactKeyBytes <= Message.size(); Over.pop_back())
     {
         WriteKey(writer, WireEntry::Over, Over.back());
         std::erase_if(peer.Knows, [&](const Told& told) { return told.Key == Over.back(); });
     }
     while (Over.empty() && !Due.empty()
-           && writer.Size() + kKeyBytes + kLengthBytes + Due.back()->Bytes.size() <= Message.size())
+           && writer.Size() + kNetFactKeyBytes + kNetFactLengthBytes + Due.back()->Bytes.size() <= Message.size())
     {
         const Fact& fact = *Due.back();
         WriteKey(writer, WireEntry::Is, fact.Key);
@@ -177,11 +184,11 @@ NetFactPublisher::PublishStats NetFactPublisher::Publish(NetSession& session,
     {
         Peer& peer = PeerOf(id);
         CollectDue(peer, holdsZone);
-        while (!(Over.empty() && Due.empty()) && session.HasReliableRoomForContent(id))
+        while (!(Over.empty() && Due.empty()))
         {
             const std::vector<Told> before = peer.Knows;
             const std::span<const std::byte> message = Pack(peer);
-            if (!session.Send(id, NetChannelKind::ReliableOrdered, message))
+            if (!session.Send(id, NetChannelKind::ReliableOrdered, message, NetReliableUse::LastingFacts))
             {
                 peer.Knows = before;
                 break;
@@ -193,7 +200,7 @@ NetFactPublisher::PublishStats NetFactPublisher::Publish(NetSession& session,
     return stats;
 }
 
-void NetFactPublisher::ReportRefused(Logger& log)
+void NetFactPublisher::ReportUntold(Logger& log)
 {
     const RepeatedFailureLog::Report report = Refusing.EndPeriod(RefusedNow());
     if (report.Started)
@@ -201,6 +208,12 @@ void NetFactPublisher::ReportRefused(Logger& log)
                  "net_status counts them");
     if (report.Ended)
         log.Info("net: every hold and logic graph can be sent again, after {} frame(s)", report.Ended->Periods);
+    const RepeatedFailureLog::Report parts = LeavingOut.EndPeriod(LeftOutNow());
+    if (parts.Started)
+        log.Warn("net: a logic graph holds a value too long to be sent to the other players, who judge its conditions "
+                 "without it; net_status counts them");
+    if (parts.Ended)
+        log.Info("net: no logic graph holds a value too long to be sent any more, after {} frame(s)", parts.Ended->Periods);
 }
 
 bool NetFactStore::Receive(std::span<const std::byte> payload)

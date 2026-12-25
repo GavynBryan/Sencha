@@ -27,8 +27,8 @@
 #include <utility>
 #include <vector>
 
-// The frame's half of the relay: a hosting engine sends what its content started, and a client engine runs what
-// arrives. The other machine is a bare session the test owns.
+// The frame's half of what content shows on other machines: a hosting engine sends what its content started and what
+// it holds, and a client engine runs and holds what arrives. The other machine is a bare session the test owns.
 
 namespace
 {
@@ -39,9 +39,9 @@ NetIdentity SharedIdentity()
     return NetIdentity{ .ModuleFingerprint = 7, .WorldIdentity = 9, .FixedTickRateMilliHz = 60000 };
 }
 
-bool IsCosmetic(const std::vector<std::byte>& payload)
+bool IsOf(NetPayloadKind kind, const std::vector<std::byte>& payload)
 {
-    return !payload.empty() && static_cast<NetPayloadKind>(payload[0]) == NetPayloadKind::CosmeticVerb;
+    return !payload.empty() && static_cast<NetPayloadKind>(payload[0]) == kind;
 }
 
 struct FlashCounter
@@ -121,7 +121,7 @@ public:
     {
         const double now = ++Frames / 60.0;
         for (NetSession::Delivery& delivery : Other.Pump(now))
-            if (IsCosmetic(delivery.Payload))
+            if (IsOf(Wanted, delivery.Payload))
                 Arrived.push_back(std::move(delivery.Payload));
         Other.Flush(now);
         const NetSession& client = Session->Role() == NetSessionRole::Client ? *Session : Other;
@@ -132,6 +132,8 @@ public:
     }
 
     NetSession& Other;
+    // What is kept of what the other machine receives.
+    NetPayloadKind Wanted = NetPayloadKind::CosmeticVerb;
     UdpTransport Transport;
     NetSession* Session = nullptr;
     FlashCounter Counter;
@@ -174,12 +176,19 @@ public:
     void Run(std::string_view verb, AuthoredArguments arguments, std::uint64_t tick)
     {
         VerbDispatcher& verbs = *GetEngine().TryVerbs();
+        EXPECT_TRUE(verbs.Invoke(BindingOf(verb, std::move(arguments)), {}, { .Tick = tick, .RelayToPeers = true })
+                        .Accepted());
+    }
+
+    CompiledVerbBinding BindingOf(std::string_view verb, AuthoredArguments arguments)
+    {
+        const VerbRegistry& verbs = GetEngine().TryVerbs()->Registry();
         CompiledVerbBinding binding;
-        binding.Catalog = verbs.Registry().Catalog();
-        binding.Verb = verbs.Registry().Find(verb);
-        binding.Revision = verbs.Registry().Revision(binding.Verb);
+        binding.Catalog = verbs.Catalog();
+        binding.Verb = verbs.Find(verb);
+        binding.Revision = verbs.Revision(binding.Verb);
         binding.Constants = std::move(arguments);
-        EXPECT_TRUE(verbs.Invoke(binding, {}, { .Tick = tick, .RelayToPeers = true }).Accepted());
+        return binding;
     }
 };
 
@@ -246,6 +255,81 @@ public:
 
     bool Played = false;
     std::uint64_t Lost = 0;
+};
+
+// Holds the weather from the first tick, and lets go once the other machine has been told of it.
+class HoldingGame final : public HostGame
+{
+public:
+    explicit HoldingGame(NetSession& other)
+        : HostGame(other)
+    {
+        Wanted = NetPayloadKind::LastingFacts;
+    }
+
+    void OnTick(World& world, std::uint64_t tick) override
+    {
+        VerbDispatcher& verbs = *GetEngine().TryVerbs();
+        const VerbInvocationSource source{ .Tick = tick, .RelayToPeers = true };
+        if (!Owner.IsSet())
+        {
+            Owner = { .Entity = world.CreateEntity(), .Key = 1 };
+            AuthoredArguments rain(4);
+            rain.Set(0, AuthoredValue::DataAsset({ .Type = AssetType::Data, .Path = "asset://rain.sdata" }));
+            rain.Set(3, AuthoredValue::Float(1.0));
+            Rain = BindingOf("audio.loop", std::move(rain));
+            EXPECT_TRUE(verbs.AcquireLease(Rain, {}, Owner, source).Accepted());
+        }
+        else if (Arrived.size() == 1 && verbs.IsHeld(Rain.Verb, Owner))
+            (void)verbs.ReleaseLease(Rain.Verb, Owner, source);
+    }
+
+    CompiledVerbBinding Rain;
+    LeaseOwner Owner;
+};
+
+// Joins a machine that holds something, and leaves while it is still held.
+class ShowingGame final : public RelayGame
+{
+public:
+    ShowingGame(NetSession& host, std::vector<std::byte> payload)
+        : RelayGame(host)
+        , Payload(std::move(payload))
+    {
+    }
+
+    void Join() override { ASSERT_TRUE(Session->Connect(Other.LocalAddress(), SharedIdentity())); }
+    void OnJoined() override
+    {
+        VerbDispatcher& verbs = *GetEngine().TryVerbs();
+        LoopToken = verbs.Bind(verbs.Registry().Find("audio.loop"), *this);
+        Other.Broadcast(NetChannelKind::ReliableOrdered, Payload);
+    }
+    void OnTick(World&, std::uint64_t) override
+    {
+        if (Showing && ++TicksShown == 10)
+            Session->Disconnect("left");
+        else if (!Showing && TicksShown >= 10)
+            GetEngine().RequestExit();
+    }
+    void OnShutdown(GameShutdownContext& ctx) override
+    {
+        LoopToken.Reset();
+        RelayGame::OnShutdown(ctx);
+    }
+
+    VerbAdmission Invoke(const VerbInvocation& invocation)
+    {
+        Showing = invocation.Step == LeaseStep::Acquire;
+        TimesTaken += Showing ? 1 : 0;
+        return VerbAdmission::Accepted;
+    }
+
+    std::vector<std::byte> Payload;
+    VerbBindingToken LoopToken;
+    bool Showing = false;
+    int TimesTaken = 0;
+    int TicksShown = 0;
 };
 
 class JoiningGame final : public RelayGame
@@ -328,6 +412,48 @@ TEST(CosmeticRelayFrame, ASoundAtAPointOnAnEntityNoOtherMachineIsToldOfIsHeardTh
     ASSERT_EQ(game.Heard.Played, 1);
     EXPECT_FALSE(game.Heard.Target.IsValid());
     EXPECT_EQ(game.Heard.Point.Components[1], 2.0);
+}
+
+TEST(CosmeticRelayFrame, AHostTellsWhatItsContentHoldsAndAClientHoldsItUntilItLeaves)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    std::vector<std::byte> payload;
+    {
+        UdpTransport transport;
+        NetSession client(transport);
+        HoldingGame game(client);
+        Application app(0, nullptr);
+        ASSERT_EQ(app.Run(game), 0);
+        ASSERT_EQ(game.Arrived.size(), 2u) << "told once when it joined, and once that it is over";
+        payload = game.Arrived.front();
+    }
+
+    UdpTransport transport;
+    NetSession host(transport);
+    ASSERT_TRUE(host.Host(0, SharedIdentity()));
+    ShowingGame game(host, payload);
+    Application app(0, nullptr);
+    ASSERT_EQ(app.Run(game), 0);
+    EXPECT_EQ(game.TimesTaken, 1);
+    EXPECT_GE(game.TicksShown, 10);
+    EXPECT_FALSE(game.Showing) << "what a machine was told goes with the session";
+}
+
+TEST(CosmeticRelayVocabulary, WhateverIsShownOnAnEntityForAsLongAsItIsHeldSaysWhichEntityThatIs)
+{
+    World world;
+    InstallAuthoredVocabulary(world);
+    ASSERT_TRUE(InstallEngineVocabulary(world));
+    const VerbRegistry& verbs = *FindVerbRegistry(world);
+    for (const char* name : { "audio.loop", "vfx.attach", "presentation.attach", "presentation.light", "camera.shake.hold",
+                              "camera.fov_scale.hold" })
+    {
+        const VerbDefinition* verb = verbs.Get(verbs.Find(name));
+        ASSERT_NE(verb, nullptr) << name;
+        ASSERT_TRUE(verb->HeldOn.has_value()) << name;
+        const DataFieldSchema& field = verb->Arguments.Children[*verb->HeldOn];
+        EXPECT_TRUE(field.Key == "target" || field.Key == "subject") << name << ": " << field.Key;
+    }
 }
 
 TEST(CosmeticRelayVocabulary, ACameraEffectForOneThingsViewIsNeverSentAsOneForEveryView)

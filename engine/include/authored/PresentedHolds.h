@@ -25,6 +25,9 @@ struct PresentedHoldName
     friend auto operator<=>(const PresentedHoldName&, const PresentedHoldName&) = default;
 };
 
+// Why one was refused may pass by itself: an asset still loading, every voice in use.
+inline constexpr std::uint64_t kRefusedHoldRetryTicks = 60;
+
 // The holds one machine takes to show something that lasts. Whoever knows what is going on names, in
 // each pass, everything there is to show; whatever goes unnamed is let go of as the pass ends.
 class PresentedHolds
@@ -36,14 +39,14 @@ public:
     {
     }
 
-    void BeginPass();
-    // False when it is to be taken: it is new, or what it is on was not here or has gone.
+    void BeginPass(std::uint64_t tick);
+    // False when it is to be taken: it is new, what it is on was not here or has gone, or it was refused
+    // kRefusedHoldRetryTicks ago.
     [[nodiscard]] bool Keep(VerbDispatcher& verbs, const World& world, const PresentedHoldName& name);
-    // It is taken as the pass ends. Refused for any reason but that what it is on is not here, it is not
-    // asked for again.
-    void Take(const PresentedHoldName& name, const CompiledVerbBinding& binding, std::span<const AuthoredValue> inputs,
-              const VerbInvocationSource& source);
-    // It cannot be taken as it was named, and is not asked for again until it is named otherwise.
+    // It is taken as the pass ends, in place of what went by `name`: refused, nothing is held by it.
+    void Take(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
+              std::span<const AuthoredValue> inputs, const VerbInvocationSource& source);
+    // It cannot be taken as it was named.
     void Refuse(VerbDispatcher& verbs, const PresentedHoldName& name);
     // Lets go, newest first, and only then takes, so that two of one thing are never held at once.
     void EndPass(VerbDispatcher& verbs, const VerbInvocationSource& source);
@@ -69,6 +72,7 @@ private:
         VerbInvocationSource Source{};
         // Counts up with each hold taken.
         std::uint64_t Order = 0;
+        std::uint64_t RefusedAt = 0;
         Status Is = Status::Waiting;
         bool Named = false;
         bool Asked = false;
@@ -78,6 +82,7 @@ private:
     Hold& Name(const PresentedHoldName& name);
     void LetGo(VerbDispatcher& verbs, const VerbInvocationSource& source);
     void TakeAsked(VerbDispatcher& verbs);
+    static void Release(VerbDispatcher& verbs, Hold& hold);
     [[nodiscard]] std::size_t CountOf(Status status) const;
 
     std::string_view Kind;
@@ -86,4 +91,5 @@ private:
     // Places in Holds.
     std::vector<std::size_t> Turns;
     std::uint64_t LastOrder = 0;
+    std::uint64_t Tick = 0;
 };

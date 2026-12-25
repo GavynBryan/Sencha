@@ -43,7 +43,7 @@ void LogicGraphSystem::NameFacts(const NetWireNames& names, const NetZoneOfEntit
         if (Following || !run.IsStarted() || run.Parts.front().Is == LogicPartRun::Status::Idle
             || !Entities.IsAlive(run.Self))
             continue;
-        const NetFactKey key{ .Kind = NetFactKind::LogicGraph, .Id = PackEntity(run.Self) };
+        const NetFactKey key{ .Kind = kLogicGraphFact, .Id = PackEntity(run.Self) };
         const ZoneId zone = zoneOf(run.Self);
         if (facts.Keep(key, zone, run.Changes))
             continue;
@@ -52,9 +52,10 @@ void LogicGraphSystem::NameFacts(const NetWireNames& names, const NetZoneOfEntit
         // No other machine has the entity it is on.
         if (wrote == NetEncodeResult::Unsendable)
             continue;
+        std::uint32_t tooLong = 0;
         if (wrote == NetEncodeResult::Ok)
-            wrote = WriteLogicGraphRun(run, tick, names, writer);
-        facts.Put(key, zone, run.Changes, wrote, writer.Written());
+            wrote = WriteLogicGraphRun(run, tick, names, writer, tooLong);
+        facts.Put(key, zone, run.Changes, wrote, writer.Written(), tooLong);
     }
 }
 
@@ -100,7 +101,7 @@ void LogicGraphSystem::Follow(const NetFactStore& facts, const NetWireNames& nam
 {
     if (!Following)
         return;
-    const std::span<const NetFactStore::Fact> told = facts.Of(NetFactKind::LogicGraph);
+    const std::span<const NetFactStore::Fact> told = facts.Of(kLogicGraphFact);
     for (const std::unique_ptr<Placed>& placed : Graphs)
     {
         placed->Run.Now = tick;

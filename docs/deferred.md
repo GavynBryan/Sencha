@@ -3575,3 +3575,12 @@ described in `docs/navigation/runtime.md`, "Agents".
   crossfade is interrupted is what `StartInertialization` already samples.
 - **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
 - **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.
+
+## The switch in Loss Function's use playground still destroys its gate
+
+- **What:** the gate should rise on a motor, as the graph playground's do. A client sees a destroyed entity go, and
+  does not see one the host moves, so until then it would walk into a doorway it sees as shut.
+- **Where:** `assets/levels/use_playground.sscene` in Loss Function; `prefabs/lift_gate.sscene` there is the gate to
+  place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
+- **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
+- **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.

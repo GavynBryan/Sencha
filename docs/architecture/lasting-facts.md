@@ -37,20 +37,37 @@ the fact stays in the store for as long as it is so.
 
 | `NetFactKind` | Named by | Read by |
 |---|---|---|
-| `HeldVerb`: a cosmetic lease the authority took with `RelayToPeers` | `NetNameHeldVerbs` | `NetHeldVerbPresenter`, which holds the same lease here |
-| `LogicGraph`: how far a graph has got | `LogicGraphSystem::NameFacts` | `LogicGraphSystem::Follow` (`docs/gameplay/logic-graphs.md`, "On other machines") |
+| `kNetHeldVerbFact`, 1: a cosmetic lease the authority took with `RelayToPeers` | `NetNameHeldVerbs` | `NetHeldVerbPresenter`, which holds the same lease here |
+| `kLogicGraphFact`, 2: how far a graph has got | `LogicGraphSystem::NameFacts` | `LogicGraphSystem::Follow` (`docs/gameplay/logic-graphs.md`, "On other machines") |
 
-Another kind is another number in `NetFactKind`, somebody who names its facts
+`NetLastingFacts` knows neither: a kind is a number that whoever has the facts
+declares. Another kind is another number in this table, somebody who names its facts
 between `BeginPass` and `EndPass` in `PublishContent`, and somebody who reads
 `NetFactStore::Of` in `FollowContent` (`app/NetContentPhases.cpp`).
+
+## What is held here because it is held there
+
+`PresentedHolds` takes the lease a fact speaks of, and keeps it as the authority does.
+
+- **Taken again by the same holder, it takes the place of what that holder had.** That is
+  what every cosmetic lease does with a second acquire, so a machine that hears of a
+  change asks once more and never lets go first.
+- **What it is on may not be here.** It is taken once that arrives, let go when that
+  goes, and taken again when it comes back. The lease says which of its arguments that is
+  (`SENCHA_TARGET`), and the generator refuses a cosmetic lease on an entity that does not.
+- **What is refused here is asked for again about once a second**
+  (`kRefusedHoldRetryTicks`). The reason may pass by itself: a sound that is still
+  loading, every voice in use. Meanwhile nothing is held, and it is counted. A tag this
+  build does not have is refused too.
 
 ## Limits
 
 | Limit | Value | Past it |
 |---|---|---|
-| One fact (`kNetMaxFactBytes`) | a quarter of the largest reliable message, as a zone's account | no peer is told it, and it is over for those who knew it. The rest go on. The host logs when there begins to be one and when there is none left, and `net_status` counts them |
+| One fact (`kNetMaxFactBytes`) | what fits all of the window that facts have, about 9 KB | no peer is told it, and it is over for those who knew it. The rest go on. The host logs when there begins to be one and when there is none left, and `net_status` counts them |
+| One value a logic graph holds (`kMostLogicGraphValueBytes`) | 2,048 bytes; a text in it 256 bytes, a list or record 64 values and three deep | the rest of the graph is told and that value is not: conditions on it are not known there. The host logs when there begins to be one and when there is none left, and `net_status` counts them |
 | How often one fact is told again (`kNetFactRestSeconds`) | every 0.1 s | told as it is then |
-| A peer's reliable window | half of it, shared with cosmetic verbs (`kNetContentReliableShare`) | told in later frames; the other half is for zones, cvars and a game's messages |
+| A peer's reliable window, 32 datagrams | 8 for facts (`kNetFactReliableShare`), beside 16 for cosmetic verbs (`kNetCosmeticReliableShare`) | told in later frames. Neither takes the other's, and the 8 that are left are for zones, cvars and a game's messages |
 
 `net_status` gives the traffic as "fact" and the counts under "holds and graphs".
 Naming is work proportional to the facts there are, encoding to those that changed.
