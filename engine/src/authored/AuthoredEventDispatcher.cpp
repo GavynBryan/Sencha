@@ -134,6 +134,7 @@ AuthoredEventReceipt AuthoredEventDispatcher::AnnounceErased(std::span<const Ent
                                                              const void* published, EncodeFn encode,
                                                              const AuthoredAnnounceOptions& options)
 {
+    assert(!Offering && "a receiver announces after it returns, not while it is offered something");
     AuthoredEventReceipt receipt;
     if (!Admitting || Events.Get(event) == nullptr)
     {
@@ -170,8 +171,12 @@ void AuthoredEventDispatcher::Offer(AuthoredAnnouncement& announcement, Authored
 {
     const bool offered = QueueFor(announcement);
     if (offered)
+    {
+        Offering = true;
         for (const Receiver& receiver : Receivers)
             receiver.Take(receiver.Target, announcement, receipt);
+        Offering = false;
+    }
 
     if (!offered || announcement.State == AuthoredAnnouncement::Encoding::Refused)
     {
@@ -266,6 +271,7 @@ void AuthoredEventDispatcher::Release(AuthoredEventSubscriptionKey key,
 
 AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, TakeFn take, JudgeFn judge)
 {
+    assert(!Offering && "receivers do not change while they are offered something");
     const Receiver receiver{ .Key = AuthoredEventReceiverKey{ ++NextReceiver },
                              .Generation = AuthoredEventSubscriptionGeneration{ ++NextGeneration },
                              .Target = target,
@@ -277,6 +283,7 @@ AuthoredEventReceiverToken AuthoredEventDispatcher::ReceiveErased(void* target, 
 
 void AuthoredEventDispatcher::Release(AuthoredEventReceiverKey key, AuthoredEventSubscriptionGeneration generation)
 {
+    assert(!Offering && "receivers do not change while they are offered something");
     std::erase_if(Receivers, [&](const Receiver& receiver) {
         return receiver.Key == key && receiver.Generation == generation;
     });

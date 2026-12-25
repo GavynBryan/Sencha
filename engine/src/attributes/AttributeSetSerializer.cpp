@@ -84,7 +84,7 @@ public:
             context.Logging->GetLogger<SceneSerializationContext>().Warn(
                 "attribute '{}' was not loaded: an entity holds at most {} attributes", name, AttributeSet::Capacity);
 
-        return Place(world, entity, set);
+        return Place(world, entity, set, context);
     }
 };
 } // namespace
