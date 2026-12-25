@@ -9,7 +9,7 @@
 namespace
 {
 constexpr MapZoomLimits kZoom{ .Least = 0.25f, .Most = 2.0f };
-// Left around a map that is framed whole.
+// Left around a framed map.
 constexpr float kMargin = 40.0f;
 constexpr float kReach = 7.0f;
 } // namespace
@@ -26,7 +26,7 @@ void BoxMapCanvas::Show(BoxMap map, const MapGround& ground, float pixelScale)
     Ground = ground;
     PixelScale = pixelScale;
     LayOut();
-    if (!Given.Boxes.empty() && (From == Seen::NotYet || (From == Seen::Whole && moved)))
+    if (!Given.Boxes.empty() && (From == Seen::NotYet || (From == Seen::Framed && moved)))
         FrameAll();
 }
 
@@ -34,8 +34,8 @@ void BoxMapCanvas::FrameAll()
 {
     const float margin = kMargin * PixelScale;
     const Rect2d area(Ground.Clear.Position + Vec2d(margin, margin), Ground.Clear.Size - Vec2d(margin, margin) * 2.0f);
-    View = MapView::Framing(Laid.Bounds(), area, { .Least = Zoom().Least, .Most = PixelScale });
-    From = area.Size.X > 0.0f && area.Size.Y > 0.0f ? Seen::Whole : Seen::NotYet;
+    View = MapView::Framing(Laid.Bounds(), area, { .Least = MapBoxMetrics::kLeastFramedScale * PixelScale, .Most = PixelScale });
+    From = area.Size.X > 0.0f && area.Size.Y > 0.0f ? Seen::Framed : Seen::NotYet;
 }
 
 void BoxMapCanvas::BringIntoView(std::string_view key)

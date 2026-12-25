@@ -58,6 +58,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/EntitySlots.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/graph/LogicGraph.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAgent.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/TargetAim.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/Responses.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/JumpState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementIntent.h"

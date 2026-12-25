@@ -15,6 +15,8 @@ struct MapBoxMetrics
     static constexpr float kFont = 11.0f;
     // A smaller scale than this makes a smudge of it, so none is drawn.
     static constexpr float kLeastTextScale = 5.0f / kFont;
+    // A map is framed no smaller than this, which is still read at a glance.
+    static constexpr float kLeastFramedScale = 9.0f / kFont;
     // Boxes are placed and moved in steps of this.
     static constexpr float kGrid = 10.0f;
 };

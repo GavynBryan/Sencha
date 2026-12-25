@@ -139,6 +139,7 @@ private:
     std::vector<ProjectFile> Files;
 
     Reading Last;
+    std::vector<AssetLease> GraphsRun;
     std::string Followed;
     std::optional<std::size_t> InsideState;
     std::uint64_t PlaceShown = 1;

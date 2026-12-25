@@ -97,7 +97,7 @@ const LogicWorkbench::Reading& LogicWorkbench::Read()
     {
         const VocabularyCatalog& names = Vocabulary.Names();
         Last.Outline = std::make_unique<LogicGraphOutline>(*data, names, LogicGraphsIn(Documents.Store()));
-        Last.Problems = CheckLogicGraph(*data, Last.From.Path, names.Names(), Assets);
+        Last.Problems = CheckLogicGraph(*data, Last.From.Path, names.Names(), Assets, GraphsRun);
         Last.Advice = AdviseOnLogicGraph(*data, Last.Outline->Names());
     }
     Follow(before);

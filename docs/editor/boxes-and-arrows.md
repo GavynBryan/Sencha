@@ -67,7 +67,8 @@ something is held no key reaches anything else.
 ## What is drawn
 
 Only what lies on the ground is drawn, and text that would be under 5 pixels is left
-out. A map is laid out again whenever it is shown and after every event, in time
+out. A framed map keeps its text at 9 pixels or more, and one too large for that is seen
+from its beginning. A map is laid out again whenever it is shown and after every event, in time
 proportional to its boxes and arrows, and while a selection is dragged, to its boxes for
 each one held.
 

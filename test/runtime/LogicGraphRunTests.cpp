@@ -196,6 +196,134 @@ TEST(LogicGraphRun, AHoldThatIsRefusedGoesTheWayOfFailed)
     }));
 }
 
+TEST(LogicGraphRun, TheHistorySaysWhichConditionKeptItFromGoingOn)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "if": [{"key": "is_ready", "query": "test.ready"}], "then": "well", "else": "pick"},
+           {"key": "pick", "choose": "first", "options": [{"when": [{"query": "test.ready"}], "do": "well"}, {"do": "badly"}]}, )"
+        + Open("well", 1) + ", " + Open("badly", 2)));
+    world.Tick();
+    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state only", "only/first: is_ready answered no",
+                                         "only/first ran, and went on to only/pick",
+                                         "only/pick (first) may not go on to only/well: condition 1 answered no",
+                                         "only/pick (first) ran, and went on to only/badly",
+                                         "only/badly (test.open) ran, and went on to its end" }));
+}
+
+TEST(LogicGraphRun, TheHistorySaysWhyAnEventWasTurnedAway)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    const EntityId gate = world.Place(R"({"states": [{"key": "shut",
+        "exits": [{"key": "called", "on_event": "logic.signalled", "with": {"signal": "Test.Red"}, "when": [{"query": "test.ready"}], "end": true}],
+        "steps": [{"key": "again", "on_event": "logic.signalled", "when": [{"key": "is_ready", "query": "test.ready"}], "next": "wait"},
+                  {"key": "wait", "wait": 1}]}]})");
+    world.Tick();
+    (void)world.Signal(gate);
+    (void)world.Signal(gate, "Storm.Calm");
+    world.Tick();
+    const Lines did = world.DidOn(gate);
+    EXPECT_EQ(std::ranges::count(did, "exit 'called' of state shut turned its event away: condition 1 answered no"), 1)
+        << "another signal is not the one it listens for";
+    EXPECT_EQ(std::ranges::count_if(did, [](const std::string& line) {
+        return line.starts_with("shut/again") && line.ends_with("turned its event away: is_ready answered no");
+    }), 2);
+}
+
+TEST(LogicGraphRun, AWaitThatTurnsAnEventAwayGoesOnWaitingAndTheNextOneIsStillAsked)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    const EntityId gate = world.Place(R"({"states": [{"key": "shut", "steps": [
+        {"key": "begin", "on_enter": true, "next": "both"},
+        {"key": "both", "all_of": [{"do": "strict"}, {"do": "other"}, {"do": "easy"}]},
+        {"key": "strict", "wait_for": "logic.signalled", "when": [{"query": "test.ready"}]},
+        {"key": "other", "wait_for": "logic.signalled", "with": {"signal": "Storm.Calm"}},
+        {"key": "easy", "wait_for": "logic.signalled"}]}]})");
+    world.Tick();
+    (void)world.Signal(gate);
+    world.Tick(2);
+    const auto count = [&](std::string_view key, std::string_view how) {
+        return std::ranges::count_if(world.DidOn(gate), [&](const std::string& line) {
+            return line.starts_with(key) && line.ends_with(how);
+        });
+    };
+    EXPECT_EQ(count("shut/strict", "turned its event away: condition 1 answered no"), 1);
+    EXPECT_EQ(count("shut/other", "turned its event away: condition 1 answered no"), 0) << "it waits for another signal";
+    EXPECT_EQ(count("shut/easy", "heard what it waited for"), 1);
+    world.Doors.Ready = true;
+    (void)world.Signal(gate);
+    world.Tick();
+    EXPECT_EQ(count("shut/strict", "heard what it waited for"), 1);
+}
+
+TEST(LogicGraphRun, TheHistorySaysHowAWaitEnded)
+{
+    for (const auto& [stands, says] : { std::pair{ LeaseStanding::Completed, "only/gone (first) saw only/first complete" },
+                                        std::pair{ LeaseStanding::Failed, "only/gone (first) saw only/first fail" } })
+    {
+        RunningLogicGraphs world;
+        const EntityId gate = world.Place(OneState(
+            R"({"key": "first", "hold": "test.task", "arguments": {"target": {"port": "self"}}, "next": "gone"},
+               {"key": "gone", "wait_hold": "first", "next": "told", "failed": "told"},
+               {"key": "told", "wait_for": "logic.signalled", "next": "until"},
+               {"key": "until", "wait_until": [{"query": "test.ready"}], "next": "time"}, {"key": "time", "wait": 0.1})"));
+        world.Tick();
+        world.Tasks.SetAll(stands);
+        world.Tick();
+        (void)world.Signal(gate);
+        world.Tick(4);
+        const Lines did = world.DidOn(gate);
+        const auto said = [&](std::string_view key, std::string_view how) {
+            return std::ranges::any_of(did, [&](const std::string& line) { return line.starts_with(key) && line.ends_with(how); });
+        };
+        EXPECT_EQ(std::ranges::count(did, says), 1) << testing::PrintToString(did);
+        EXPECT_TRUE(said("only/told", "heard what it waited for") && said("only/until", "saw its conditions hold")
+                    && said("only/time", "waited long enough"))
+            << testing::PrintToString(did);
+    }
+}
+
+TEST(LogicGraphRun, TheHistorySaysWhatStoppedAFlow)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(R"({"states": [
+        {"key": "one", "exits": [{"key": "on", "on_signal": "Encounter.Done", "to": "two"}], "steps": [
+            {"key": "begin", "on_enter": true, "next": "race"},
+            {"key": "race", "first_of": [{"do": "short"}, {"do": "long"}], "next": "rest"},
+            {"key": "short", "wait": 0.1}, {"key": "long", "wait": 9}, {"key": "rest", "wait": 9},
+            {"key": "told", "on_signal": "Test.Red", "if_running": "restart", "next": "told_rest"}, {"key": "told_rest", "wait": 9}]},
+        {"key": "two", "steps": [{"key": "begin", "on_enter": true, "next": "rest"}, {"key": "rest", "wait": 9}]}]})");
+    world.Tick(3);
+    (void)world.Signal(gate);
+    world.Tick();
+    (void)world.Signal(gate);
+    world.Tick();
+    (void)world.Signal(gate, "Encounter.Done");
+    world.Tick();
+    world.Entities.RemoveComponent<LogicGraph>(gate);
+    world.Tick();
+    const Lines did = world.DidOn(gate);
+    for (const auto& [key, why] : { std::pair{ "one/long", "another was first" }, std::pair{ "one/told_rest", "it began again" },
+                                    std::pair{ "one/rest", "its state was left" }, std::pair{ "two/rest", "the graph was stopped" } })
+        EXPECT_EQ(std::ranges::count_if(did, [&](const std::string& line) {
+            return line.starts_with(key) && line.ends_with(std::format("was stopped: {}", why));
+        }), 1) << key << testing::PrintToString(did);
+}
+
+TEST(LogicGraphRun, AFlowThatLeavesByItsOwnStepIsNotSaidToBeStopped)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(R"({"states": [
+        {"key": "one", "steps": [{"key": "begin", "on_enter": true, "next": "go"}, {"key": "go", "go_to": "two"}]},
+        {"key": "two", "steps": [{"key": "begin", "on_enter": true, "next": "end"}, {"key": "end", "end": true}]}]})");
+    world.Tick(3);
+    EXPECT_EQ(world.StateOf(gate), "ended");
+    EXPECT_TRUE(std::ranges::none_of(world.DidOn(gate), [](const std::string& line) { return Says(line, "stopped"); }));
+}
+
 TEST(LogicGraphRun, AHoldEndsWithTheStepItIsHeldUntil)
 {
     RunningLogicGraphs world;
@@ -613,6 +741,26 @@ TEST(LogicGraphSystem, SaysWhatEachIsWaitingFor)
     EXPECT_EQ(lines[3], "  shut/pause waits 1.50 s more");
     EXPECT_EQ(lines[4], "  shut/lamp (test.lamp) waits for what it is on to be here");
     EXPECT_GT(world.System->DescribeWaiting().size(), lines.size());
+}
+
+TEST(LogicGraphSystem, SaysWhatAnEventIsToBeAskedAndThatAGraphRunsAnother)
+{
+    RunningLogicGraphs world;
+    world.Doors.Ready = false;
+    ASSERT_EQ(world.Load("asset://graphs/inner.sdata", R"({"states": [{"key": "one", "exits": [
+        {"key": "told", "on_signal": "Test.Red", "end": true}]}]})"), "");
+    const EntityId gate = world.Place(R"({"states": [{"key": "shut",
+        "exits": [{"key": "called", "on_event": "logic.signalled", "as": "call", "end": true, "when": [
+            {"key": "is_ready", "query": "test.ready"}, {"key": "nobody", "gone": {"result": "call", "member": "instigator"}}]}],
+        "steps": [{"key": "begin", "on_enter": true, "next": "inner"},
+                  {"key": "inner", "graph": {"data": "asset://graphs/inner.sdata"}}]}]})");
+    world.Tick();
+    const std::vector<std::string> lines = world.System->DescribeWaiting(gate);
+    const auto has = [&](std::string_view line) { return std::ranges::find(lines, line) != lines.end(); };
+    EXPECT_TRUE(has("  leaves shut by 'called' on 'logic.signalled' when is_ready: no; nobody: not known;"))
+        << testing::PrintToString(lines);
+    EXPECT_TRUE(has("  shut/inner waits for the graph it runs to end")) << testing::PrintToString(lines);
+    EXPECT_TRUE(has("  leaves shut/inner/one by 'told' on 'logic.signalled'")) << testing::PrintToString(lines);
 }
 
 TEST(LogicGraphSystem, ASteadyTickAllocatesNothing)

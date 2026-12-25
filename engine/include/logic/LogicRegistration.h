@@ -2,6 +2,7 @@
 
 #include <logic/Counter.h>
 #include <logic/decision/DecisionAgent.h>
+#include <logic/decision/TargetAim.h>
 #include <logic/EffectReactions.h>
 #include <logic/EntitySlots.h>
 #include <logic/EntitySlotsSerializer.h>
@@ -18,7 +19,7 @@
 // entities by; graphs, which run over time; responses, which answer events; effect
 // reactions, which answer the effects applied to it; and counters, the named numbers
 // level data sets and tests.
-using LogicComponents = ComponentSet<EntitySlots, LogicGraph, Responses, EffectReactions, DecisionAgent, Counter>;
+using LogicComponents = ComponentSet<EntitySlots, LogicGraph, Responses, EffectReactions, DecisionAgent, TargetAim, Counter>;
 
 inline void RegisterLogicComponents(ComponentRegistrar& registrar)
 {

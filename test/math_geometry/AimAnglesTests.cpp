@@ -165,3 +165,24 @@ TEST(PoseMapping, TakesTheCentreWhereTheMappingDoesAndKeepsWorldUp)
         }
     }
 }
+
+TEST(AimAngles, AnAimAlongADirectionPointsThatWay)
+{
+    for (const Vec3d& direction : { Vec3d(0, 0, -1), Vec3d(1, 0, 0), Vec3d(-2, 3, 1), Vec3d(0, -1, 0), Vec3d(0.1f, 9, 0.2f) })
+    {
+        const Vec3d pointed = DirectionOf(AimAlong(direction));
+        EXPECT_NEAR((pointed - direction.Normalized()).Magnitude(), 0.0f, 1.0e-4f) << direction.X << " " << direction.Y;
+    }
+}
+
+TEST(AimAngles, AStepTurnsTheShorterWayRoundAndNoFurtherThanItMay)
+{
+    const AimAngles from{ .Yaw = kHalfTurn - 0.1f, .Pitch = 0.0f };
+    const AimAngles across{ .Yaw = -kHalfTurn + 0.1f, .Pitch = 0.3f };
+    const AimAngles part = StepAim(from, across, 0.05f);
+    EXPECT_NEAR(part.Yaw, kHalfTurn - 0.05f, 1.0e-5f);
+    EXPECT_NEAR(part.Pitch, 0.05f, 1.0e-6f);
+    const AimAngles whole = StepAim(from, across, 1.0f);
+    EXPECT_NEAR(whole.Yaw, kHalfTurn + 0.1f, 1.0e-5f) << "counted on, not folded back";
+    EXPECT_NEAR(whole.Pitch, 0.3f, 1.0e-6f);
+}

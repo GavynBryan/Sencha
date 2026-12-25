@@ -182,10 +182,32 @@ std::optional<BindingKey> ParseBindingKey(std::string_view key)
 std::string FreshKey(const JsonValue& bindings, std::string_view on)
 {
     const std::size_t dot = on.rfind('.');
-    std::string base(dot == std::string_view::npos ? on : on.substr(dot + 1));
+    std::string_view base = dot == std::string_view::npos ? on : on.substr(dot + 1);
     if (!IsValidStableKey(base))
         base = "response";
     return FirstFreeKey(base, [&](const std::string& key) { return FindMember(bindings, key) != nullptr; });
+}
+
+// What keeps the entity's bindings from running as they are written.
+void AddBindingProblems(World& world, EntityId entity, ResponseDefinitions& definitions,
+                        std::vector<std::string>& problems)
+{
+    const Responses* responses = std::as_const(world).TryGet<Responses>(entity);
+    if (responses == nullptr)
+        return;
+    (void)definitions.Sets.Resolve(responses->Set, world);
+    for (const std::string& diagnostic : definitions.Sets.Diagnostics(responses->Set))
+        problems.push_back(diagnostic);
+    for (const ResponseBindingDesc& binding : definitions.Sets.Bindings(responses->Set))
+    {
+        if (binding.From == ResponseHearing::Slot
+            && FindEntitySlot(EntitySlotsOf(world, entity), binding.FromSlot) == nullptr)
+            problems.push_back(std::format("binding '{}': this entity has no slot named '{}'", binding.Key,
+                                           binding.FromSlot));
+        (void)definitions.Sequences.Resolve(binding.Sequence, world, nullptr, nullptr);
+        for (const std::string& diagnostic : definitions.Sequences.Diagnostics(binding.Sequence))
+            problems.push_back(std::format("binding '{}': {}", binding.Key, diagnostic));
+    }
 }
 
 // Whether what it listens to may be a sensor. Another entity is not looked at: it may be in a zone not open here.
@@ -332,18 +354,7 @@ public:
         if (levelTrigger)
             if (std::string unsensed = UnsensedReason(world, context.Scene, context.Entity); !unsensed.empty())
                 problems.push_back(std::move(unsensed));
-        if (const Responses* responses = world.TryGet<Responses>(context.Entity); responses != nullptr)
-        {
-            (void)definitions.Sets.Resolve(responses->Set, world);
-            for (const std::string& diagnostic : definitions.Sets.Diagnostics(responses->Set))
-                problems.push_back(diagnostic);
-            for (const ResponseBindingDesc& binding : definitions.Sets.Bindings(responses->Set))
-            {
-                (void)definitions.Sequences.Resolve(binding.Sequence, world, nullptr, nullptr);
-                for (const std::string& diagnostic : definitions.Sequences.Diagnostics(binding.Sequence))
-                    problems.push_back(std::format("binding '{}': {}", binding.Key, diagnostic));
-            }
-        }
+        AddBindingProblems(world, context.Entity, definitions, problems);
 
         std::vector<std::string> notes;
         const std::vector<std::string> events = EventChoices(world, levelTrigger, &notes);

@@ -38,7 +38,7 @@ private:
     {
         NotYet,
         // Framed, and not moved since.
-        Whole,
+        Framed,
         AsMoved,
     };
 

@@ -32,5 +32,6 @@ struct MapView
 
     // All of `onMap` as large as `area` allows, in its middle.
     [[nodiscard]] static MapView Framing(const Rect2d& onMap, const Rect2d& area);
+    // One that `limits` keeps from fitting is seen from its beginning.
     [[nodiscard]] static MapView Framing(const Rect2d& onMap, const Rect2d& area, const MapZoomLimits& limits);
 };
