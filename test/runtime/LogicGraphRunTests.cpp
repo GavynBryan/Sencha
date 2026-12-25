@@ -286,7 +286,7 @@ TEST(LogicGraphRun, AFlowThatComesToAGraphStillRunningEnds)
     EXPECT_EQ(world.Signal(gate), 1u);
     world.Tick();
     const Lines did = world.DidOn(gate);
-    EXPECT_EQ(std::ranges::count(did, "entered state one"), 1) << "it is not begun again";
+    EXPECT_EQ(std::ranges::count(did, "entered state only/first/one"), 1) << "it is not begun again";
     EXPECT_TRUE(std::ranges::any_of(did, [](const std::string& line) { return Says(line, "was still running"); }));
     world.Tick(8);
     EXPECT_EQ(world.Amounts(), (std::vector<double>{ 1 }));
