@@ -34,7 +34,7 @@ bool ReadGraphStep(const JsonValue& authored, const std::string& where, LogicSte
 {
     GraphStepDesc graph;
     if (!ReadGraphPath(authored, where, out, reading)
-        || !ReadAuthoredArguments(authored.Find("slots"), std::format("{} slot", where), graph.Slots, reading))
+        || !ReadAuthoredArguments(authored, "slots", std::format("{} slot", where), graph.Slots, reading))
         return false;
     std::string problem;
     if (const JsonValue* settings = authored.Find("parameters");

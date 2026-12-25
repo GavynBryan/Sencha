@@ -3,6 +3,7 @@
 #include "LogicStateShape.h"
 
 #include <core/containers/GraphWalk.h>
+#include <logic/steps/LogicLimits.h>
 #include <logic/steps/LogicStepKind.h>
 
 #include <algorithm>
@@ -12,13 +13,6 @@
 
 namespace
 {
-std::optional<std::size_t> StateNumber(const LogicGraphDesc& graph, std::string_view key)
-{
-    const auto found = std::ranges::find(graph.States, key, &LogicStateDesc::Key);
-    return found != graph.States.end() ? std::optional(static_cast<std::size_t>(found - graph.States.begin()))
-                                       : std::nullopt;
-}
-
 // Every state one leads to, by an exit or a step of its own.
 std::vector<std::string_view> StatesAfter(const LogicStateDesc& state)
 {
@@ -37,7 +31,7 @@ bool CheckStatesReached(const LogicGraphDesc& graph, std::vector<std::string>& e
     for (std::size_t i = 0; i < after.size(); ++i)
         for (const std::string_view key : StatesAfter(graph.States[i]))
         {
-            const std::optional<std::size_t> to = StateNumber(graph, key);
+            const std::optional<std::size_t> to = FindLogicState(graph, key);
             if (to)
                 after[i].push_back(*to);
             else if (!key.empty())
@@ -73,7 +67,7 @@ FinishAtOnce FinishesReachedAtOnce(const LogicGraphDesc& graph, const std::vecto
         if (step.Shape.State.empty())
             finish.EndsGraph = true;
         else
-            finish.States.push_back(*StateNumber(graph, step.Shape.State));
+            finish.States.push_back(*FindLogicState(graph, step.Shape.State));
     }
     return finish;
 }
@@ -87,22 +81,6 @@ bool CanEndAtOnce(const LogicGraphDesc& graph, const std::vector<LogicStateShape
            });
 }
 
-struct Limit
-{
-    std::string_view What;
-    std::size_t Has = 0;
-    std::size_t Most = 0;
-};
-
-bool CheckLimits(std::span<const Limit> limits, std::vector<std::string>& errors)
-{
-    const std::size_t before = errors.size();
-    for (const Limit& limit : limits)
-        if (limit.Has > limit.Most)
-            errors.push_back(std::format("{} {}; a graph has at most {}", limit.Has, limit.What, limit.Most));
-    return errors.size() == before;
-}
-
 std::size_t OwnSteps(const LogicGraphDesc& graph)
 {
     std::size_t steps = 0;
@@ -110,15 +88,25 @@ std::size_t OwnSteps(const LogicGraphDesc& graph)
         steps += state.Steps.size();
     return steps;
 }
+
+std::size_t OwnExits(const LogicGraphDesc& graph)
+{
+    std::size_t exits = 0;
+    for (const LogicStateDesc& state : graph.States)
+        exits += state.Exits.size();
+    return exits;
+}
 } // namespace
 
 std::optional<LogicGraphMeasure> MeasureLogicGraph(const LogicGraphDesc& graph, const LogicGraphsWithin& within,
                                                    std::vector<std::string>& errors)
 {
-    if (!CheckLimits(std::array{ Limit{ "states", graph.States.size(), kMostLogicStates },
-                                 Limit{ "slots", graph.Slots.size(), kMostLogicSlots },
-                                 Limit{ "steps", OwnSteps(graph), kMostLogicSteps } },
-                     errors)
+    if (!CheckLogicLimits(std::array{ LogicLimit{ "states", graph.States.size(), kMostLogicStates },
+                                      LogicLimit{ "slots", graph.Slots.size(), kMostLogicSlots },
+                                      LogicLimit{ "variables", graph.Variables.size(), kMostLogicVariables },
+                                      LogicLimit{ "exits", OwnExits(graph), kMostLogicExits },
+                                      LogicLimit{ "steps", OwnSteps(graph), kMostLogicSteps } },
+                          errors)
         || !CheckStatesReached(graph, errors))
         return std::nullopt;
     std::vector<LogicStateShape> shapes;
@@ -137,8 +125,10 @@ std::optional<LogicGraphMeasure> MeasureLogicGraph(const LogicGraphDesc& graph, 
         total.LongestRun += state.LongestRun;
     }
     total.EndsAtOnce = CanEndAtOnce(graph, shapes);
-    const std::array limits{ Limit{ "steps with those of the graphs it runs", total.Steps, kMostLogicStepsUnfolded },
-                             Limit{ "flows at once", total.Flows, kMostLogicFlows },
-                             Limit{ "steps in one tick", total.LongestRun, kLongestLogicRun } };
-    return CheckLimits(limits, errors) ? std::optional(total) : std::nullopt;
+    const std::array limits{
+        LogicLimit{ "steps with those of the graphs it runs", total.Steps, kMostLogicStepsUnfolded },
+        LogicLimit{ "flows at once", total.Flows, kMostLogicFlows },
+        LogicLimit{ "steps in one tick", total.LongestRun, kLongestLogicRun },
+    };
+    return CheckLogicLimits(limits, errors) ? std::optional(total) : std::nullopt;
 }

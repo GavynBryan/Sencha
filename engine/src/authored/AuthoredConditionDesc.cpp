@@ -97,7 +97,7 @@ bool ReadQuery(const JsonValue& authored, std::string_view where, AuthoredCondit
     return reading.OnlyMembers(authored, kMembers, where)
         && reading.Name(authored, "query", "a query", where, out.Subject.Query)
         && ReadExpectation(authored, where, out.Require, reading)
-        && ReadAuthoredArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Subject.Query),
+        && ReadAuthoredArguments(authored, "arguments", std::format("{} '{}'", where, out.Subject.Query),
                                  out.Subject.Arguments, reading);
 }
 
