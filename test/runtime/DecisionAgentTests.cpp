@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -597,6 +598,66 @@ TEST(DecisionAgents, AnEditOfItsProfileDoesNotRestartWhatItRuns)
     world.StepWithAbilities(10);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << "it went on with what \"act\" no longer runs: "
                                                        << world.Agents->Describe(agent);
+}
+
+TEST(DecisionAgents, AClaimIsHeldForAsLongAsWhatItCoversRuns)
+{
+    constexpr std::string_view nowhere = R"({
+        "slots": [{ "name": "contact", "query": "decision.contact_ahead", "required": false }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "contact" } }],
+        "selection": { "mode": "best" } })";
+    for (const auto& [next, places, runs] : { std::tuple{ "finds nowhere to go", nowhere, 8u },
+                                              std::tuple{ "waits for a place run", kWhereItStands, 0u } })
+    {
+        SCOPED_TRACE(next);
+        DecisionAgentWorld world;
+        GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+        const GameplayTagId claim = tags.RegisterTag("test.claim.act").value();
+        const ClaimBoard& board = world.Entities.AddResource<ClaimBoard>();
+        AbilityDefinition waits;
+        waits.Phases.emplace_back();
+        (void)world.Entities.GetResource<AbilityRegistry>().Define(kActAbility, waits);
+        world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.act", .Count = 1 };
+        world.Profile.Options[1].Action.Position = "asset://data/test/here.sdata";
+        world.RunPlaces(places);
+        world.PlaceRuns = runs;
+        const EntityId agent = SquadAgents(world, 1).front();
+        world.StepWithAbilities(30);
+        ASSERT_TRUE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+
+        world.Mood.Eager = 0.0f;
+        for (int tick = 0; tick < 30; ++tick)
+        {
+            world.StepWithAbilities(1);
+            ASSERT_EQ(board.Holds(world.Entities, tags.FindTag(kSquad), claim, agent),
+                      IsAbilityLive(world.Entities, agent, world.Act))
+                << "tick " << tick << ": " << world.Agents->Describe(agent);
+        }
+    }
+}
+
+TEST(DecisionAgents, AnEditThatDropsWhatAnAgentRunsStopsItAndFreesItsClaim)
+{
+    DecisionAgentWorld world;
+    GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+    const GameplayTagId claim = tags.RegisterTag("test.claim.act").value();
+    const ClaimBoard& board = world.Entities.AddResource<ClaimBoard>();
+    AbilityDefinition waits;
+    waits.Phases.emplace_back();
+    (void)world.Entities.GetResource<AbilityRegistry>().Define(kActAbility, waits);
+    world.Profile.Options[0].Action.Claim = { .Tag = "test.claim.act", .Count = 1 };
+    world.Profile.Options[1].Action.Position = "asset://data/test/here.sdata";
+    world.RunPlaces(kWhereItStands);
+    world.PlaceRuns = 0;
+    const EntityId agent = SquadAgents(world, 1).front();
+    world.StepWithAbilities(30);
+    ASSERT_TRUE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+
+    world.Mood.Eager = 0.0f;
+    world.Profile.Options[0].Action.Ability = std::string(kIdleAbility);
+    world.StepWithAbilities(30);
+    EXPECT_FALSE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+    EXPECT_FALSE(board.Holds(world.Entities, tags.FindTag(kSquad), claim, agent));
 }
 
 TEST(DecisionAgents, AnEditOfWhatAnOptionClaimsMovesTheAgentsPlaceToTheNewClaim)

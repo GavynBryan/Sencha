@@ -49,7 +49,8 @@ A `selection.table` `.sdata` asset.
   there is no other way to feed a table. `entities` map the query's Entity
   arguments to table entities, and its first required one is the querier when
   none is named. `arguments` holds its constants, compiled against the query's
-  declaration when the table binds. The query must answer Bool, Int or Float.
+  declaration when the table binds; a gameplay tag is written `{ "tag": "<name>" }`,
+  as a verb's is. The query must answer Bool, Int or Float.
 - Considerations that ask the same query of the same entities with the same
   constants share one question, asked at most once a run and only when a rule
   is reached that needs it.

@@ -48,7 +48,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `joint.set_motor` | instant | gameplay / authority_only | `joint: entity`<br>`mode: choice(off, velocity, position)`<br>`target: float = 0`<br>`strength?: float [0 ..]` | — | `no_motor`<br>`out_of_range` | Sets the motor of a hinge or a slider. It stays as set, through a save too. |
 | `line.cut` | instant | gameplay / authority_only | `instigator: entity` | — | — | Ends every line the instigator has out, where it is, striking nothing more. |
 | `line.extend` | lease, completes | gameplay / authority_only | `instigator: entity`<br>`line: asset (Scene)`<br>`projectile: asset (Scene)`<br>`at?: vector3`<br>`keep?: bool`<br>`offset?: vector3` | — | — | Throws a line with a projectile and keeps it out while held. Letting go draws it home. |
-| `line.retract` | instant | gameplay / authority_only | `instigator: entity` | — | — | Draws home every line the instigator has left anchored. |
+| `line.retract` | instant | gameplay / authority_only | `instigator: entity` | — | — | Draws home every kept line the instigator has let go of, stuck or still in the air. |
 | `movement.burst` | lease, completes | gameplay / simulation | `target: entity`<br>`direction: vector3`<br>`speed: float = 10 [0 ..]`<br>`seconds: float = 0 [0 ..]`<br>`rises: bool = false` | — | — | Drives the character at a velocity while held, or for a time. |
 | `movement.impulse` | instant | gameplay / authority_only | `target: entity`<br>`direction: vector3`<br>`speed: float = 1 [0 ..]`<br>`rise: float = 0 [0 ..]` | — | — | Adds a velocity to the character's, on top of whatever it was moving at: a shove. |
 | `movement.launch` | instant | gameplay / authority_only | `target: entity`<br>`direction: vector3`<br>`speed: float = 10 [0 ..]`<br>`rise: float = 0 [0 ..]` | — | — | Sets the character moving at a velocity, whatever it was moving at; it keeps that momentum afterwards. |
@@ -97,7 +97,9 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `decision.option_seconds` | `agent: entity` | `float (s)` | Seconds the agent has held its current option. |
 | `decision.position_quality` | `agent: entity` | `float` | What the place the agent goes to scored when it was chosen; 0 with none, or once it is stale. |
 | `decision.predicted_position` | `agent: entity`<br>`seconds: float = 1.2 [0 ..] (s)` | `vector3` | Where the target will be in the seconds if it keeps going, stopping at walls and ledges. |
+| `decision.running_tactic` | `agent: entity`<br>`tag: tag` | `bool` | Whether the agent is running a tactic carrying the tag. |
 | `decision.seconds_since_contact` | `agent: entity` | `float (s)` | Seconds since the agent last knew where its target was; unavailable until it has known. |
+| `decision.seconds_since_tactic` | `agent: entity`<br>`tag: tag` | `float (s)` | Seconds since a tactic carrying the tag last ended; 1000 if none has, or while one runs, so its own start cannot rule it out. |
 | `decision.seconds_unseen_by_target` | `agent: entity` | `float (s)` | Seconds since the agent's target last saw it. |
 | `decision.sees_target` | `agent: entity` | `bool` | Whether the agent sees its target this tick; hearing it is not enough. |
 | `decision.state_seconds` | `agent: entity` | `float (s)` | Seconds the agent has been in its state; unavailable until it first decides. |

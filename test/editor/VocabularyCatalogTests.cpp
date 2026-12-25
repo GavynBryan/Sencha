@@ -173,7 +173,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
     EXPECT_EQ(verbs[70].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
-    ASSERT_EQ(queries.size(), 63u);
+    ASSERT_EQ(queries.size(), 65u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
     EXPECT_EQ(queries[4].Name, AuthoredApiDefinition<CarryOperations>::Name_Carrying);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<CarryOperations>::Name_Body);
@@ -204,7 +204,7 @@ TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     // After the physics, navigation, counter, inventory and equipment queries, which the engine's own scope declares first.
-    ASSERT_EQ(queries.size(), 63u);
+    ASSERT_EQ(queries.size(), 65u);
     const std::size_t sees = static_cast<std::size_t>(std::ranges::find(queries, std::string(AuthoredApiDefinition<PerceptionOperations>::Name_Sees), &VocabularyCatalog::QueryRow::Name) - queries.begin());
     ASSERT_LT(sees, queries.size());
     EXPECT_EQ(queries[sees + 0].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Sees);

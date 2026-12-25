@@ -469,6 +469,21 @@ TEST_F(ContactLines, ThrowLetGoInFlightStaysIfKeptAndComesHomeIfNot)
     EXPECT_EQ(LinesOut(), 0u) << "nothing holds it and it was not meant to stay";
 }
 
+TEST_F(ContactLines, AKeptThrowLetGoInFlightCanBeDrawnHomeBeforeItSticks)
+{
+    Holder = LeaseOwner{ .Entity = Shooter, .Key = 7 };
+    Keep = true;
+    Wall(Vec3d(10.5f, 0.0f, 0.0f), Vec3d(0.5f, 3.0f, 3.0f));
+    Throw(Vec3d(10.0f, 0.0f, 0.0f));
+    Tick(3);
+    RetractKeptContactLines(WorldState, Shooter);
+    EXPECT_EQ(WorldState.TryGet<ContactLineState>(LineEntity())->Stage, ContactLineStage::Extending) << "still held";
+    LetGo();
+    RetractKeptContactLines(WorldState, Shooter);
+    Tick(60);
+    EXPECT_EQ(LinesOut(), 0u) << "it never reached the wall to stick in it";
+}
+
 TEST_F(ContactLines, CuttingAThrowEndsItsTipToo)
 {
     Holder = LeaseOwner{ .Entity = Shooter, .Key = 7 };
