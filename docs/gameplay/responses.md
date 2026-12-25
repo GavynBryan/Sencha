@@ -287,10 +287,10 @@ and policy, the tick it happened in, and the occurrence.
 | announced by a subscriber during the drain | the next tick's pass |
 
 The pass runs ahead of every engine system that applies what a command asks for
-(`logic/CommandOrder.h`), as the graphs' pass after it does, so an ability, a time scale or a movement order asked
-for by a response takes effect on that tick. A game's own system that applies
-queued requests says the same of itself, with `OrderAfterCommandsAreRun(order)`.
-Without it, the request may wait a tick.
+(`logic/CommandOrder.h`), as the graphs' pass after it does, so an ability, a
+time scale or a movement order asked for by a response takes effect on that
+tick. A game's own system that applies queued requests says the same of itself,
+with `OrderAfterCommandsAreRun(order)`. Without it, the request may wait a tick.
 
 Within a pass, responses run first-in first-out, each sequence's commands in
 authored order. An occurrence that several bindings answer is one entry per
