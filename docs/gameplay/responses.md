@@ -15,7 +15,8 @@ same thing with different data.
 | `AuthoredEventDispatcher` (`authored/AuthoredEventDispatcher.h`) | encoding an announcement once, if anyone hears it, and offering it to subscribers and receivers | what they do about it |
 | `ResponseListeners` (`logic/ResponseListeners.h`) | which entities' bindings listen elsewhere, by event and place | whether they answer |
 | `Responses` + `ResponsesSystem` (`logic/Responses.h`, `logic/ResponsesSystem.h`) | whether an entity answers, per-binding policy and state, the queue, authority, budget, liveness | detection; anything over time |
-| `VerbSequence` (`logic/VerbSequence*.h`) | what runs: conditions, then verbs in order, reading named ports | activation policy |
+| `VerbSequence` (`logic/VerbSequence*.h`) | what runs: conditions, then steps in a line, reading named ports | activation policy |
+| `LogicStepKind` (`logic/steps/`) | what each kind of step is, for responses and for logic graphs (`docs/gameplay/logic-graphs.md`) | who runs it |
 
 **A producer says what happened, and never to whom.**
 `AuthoredEventDispatcher::Announce(entity, event)` is the one way to tell anyone.
@@ -173,7 +174,7 @@ link, and not while its carrier is reloading:
   { "not": { "entity": "carrier", "tags": { "any": ["Weapon.Reloading"] } } } ]
 ```
 
-Conditions nest at most eight deep (`kSequenceConditionDepth`); a deeper one is
+Conditions nest at most eight deep (`kAuthoredConditionDepth`); a deeper one is
 refused when it is read, so evaluating is bounded.
 
 What is written wrongly is reported, and never lets more run than was meant:
@@ -185,8 +186,14 @@ What is written wrongly is reported, and never lets more run than was meant:
 - **A binding** with a member it does not have, or one that does not read,
   answers nothing.
 - **A command** fails in its turn. The commands after it run unless its
-  `on_failure` is `stop`, that does not read, or the command has a member no
-  command has, which may be that one misspelled.
+  `on_failure` is `stop`, that does not read, the command has a member its
+  kind does not take, which may be that one misspelled, or it says nothing that it does
+  and does not say `continue`.
+- **More than 4,096 commands, 4,096 values or 8,192 conditions** in one response,
+  each part of a condition counted, is reported as it compiles, and none of its
+  commands run.
+- **An `if`** with a condition, or a part of one, that does not resolve is a
+  command that fails: neither its `then` nor its `else` runs.
 
 ### Query conditions
 
@@ -227,6 +234,30 @@ that reads an absent result fails with `InvalidArguments` naming the argument,
 under its own failure policy. A sequence that names no result keeps no result
 slots and costs nothing more to run. Content that names a result is refused by
 an engine older than this, as `unknown member`.
+
+### Choosing between commands
+
+Commands are the simplest logic graph, a line of steps none of which waits, and
+are read, compiled and run as a graph's steps are
+(`docs/gameplay/logic-graphs.md`, "Steps"). Beside `verb`, a command may be an
+`if`, a `signal` or an `announce`. Where a graph's step names the step an exit
+leads to, a command holds a list of commands. They run in place, and then the
+line goes on:
+
+```json
+"commands": [
+  { "verb": "inventory.take", "on_failure": "stop",
+    "arguments": { "pickup": { "port": "self" }, "into": { "port": "activator" } },
+    "on_refused": { "container_full": [ { "verb": "game.say", "arguments": { "line": { "const": "full" } } } ],
+                    "*": [ { "announce": "game.pickup_refused" } ] } },
+  { "if": { "entity": "activator", "tags": { "any": ["Participant.Hurt"] } },
+    "then": [ { "verb": "counter.add", "arguments": { "name": { "tag": "Count.Taken" } } } ] } ]
+```
+
+`on_refused` names the reasons the verb declares, and `"*"` for any other
+failure. With `on_failure` `stop` the line ends once those commands have run. A
+command inside another is known in diagnostics by the way to it: `command 1
+container_full 2`.
 
 ## Runtime semantics
 
@@ -499,7 +530,7 @@ entity); when it is full, one line says further failures are counted and not
 logged. The set empties when a zone detaches, which every level change does.
 `logic.responses.log_refusals` turns the lines off; it is on by default in
 development builds and off in release builds, and the counters do not depend on
-it. `SequenceOutcome` carries the first failed command's index, admission and
+it. `LogicFlowOutcome` carries the first failed step, its verb, admission and
 detail. `ResponsesSystem::Stats()` counts entities an announcement was matched
 against, admissions, gated and run responses, invoked and failed commands,
 refused admissions and abandoned responses. `test/runtime/ResponsesDeliveryBench.cpp` measures announcement and pass

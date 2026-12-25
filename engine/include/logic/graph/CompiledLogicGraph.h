@@ -1,0 +1,72 @@
+#pragma once
+
+#include <authored/AuthoredCondition.h>
+#include <core/metadata/DataSchema.h>
+#include <logic/graph/LogicGraphShape.h>
+#include <logic/steps/CompiledLogicSteps.h>
+#include <logic/steps/HeardEvent.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// A graph as one World compiled it, with every graph it runs unfolded into one table.
+
+inline constexpr std::uint16_t kNoLogicState = 0xFFFF;
+// The input every graph in the table reads its own entity at.
+inline constexpr std::uint16_t kLogicSelfInput = 0;
+
+struct CompiledLogicExit
+{
+    std::string Key;
+    // Its event is invalid for an exit that asks only its conditions, `Heard.When`.
+    CompiledHeardEvent Heard;
+    // Among the graph's own states; kNoLogicState ends the graph.
+    std::uint16_t To = kNoLogicState;
+};
+
+struct CompiledLogicState
+{
+    // The whole way to it: "fight/wave/spawning".
+    std::string Key;
+    std::uint16_t FirstStep = 0;
+    // Where its holds begin among them, and where its steps end.
+    std::uint16_t FirstHold = 0;
+    std::uint16_t EndStep = 0;
+    std::vector<CompiledLogicExit> Exits;
+};
+
+struct CompiledLogicSlot
+{
+    std::string Key;
+    DataFieldSchema Field;
+    std::uint16_t Input = kNoAuthoredInput;
+};
+
+struct CompiledLogicVariable
+{
+    std::string Key;
+    DataFieldSchema Field;
+    std::uint16_t Input = kNoAuthoredInput;
+    // Read as the graph starts, once its slots are filled.
+    CompiledAuthoredValue Starts;
+};
+
+// One of the graphs in the table: its own first, then one for each step that runs another.
+struct CompiledLogicGraphPart
+{
+    std::vector<CompiledLogicState> States;
+    std::uint16_t Start = 0;
+    std::vector<CompiledLogicSlot> Slots;
+    std::vector<CompiledLogicVariable> Variables;
+    // The step that runs it, and the part that step is in; none for the first.
+    std::uint16_t RunBy = kNoLogicStep;
+    std::uint16_t Within = 0;
+};
+
+struct CompiledLogicGraph
+{
+    CompiledLogicSteps Table;
+    std::vector<CompiledLogicGraphPart> Parts;
+    LogicGraphMeasure Measure;
+};

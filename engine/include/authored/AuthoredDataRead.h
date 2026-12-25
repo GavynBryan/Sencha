@@ -4,6 +4,7 @@
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetRefCodec.h>
 #include <core/json/JsonValue.h>
+#include <core/metadata/DataSchemaFields.h>
 
 #include <cmath>
 #include <concepts>
@@ -281,6 +282,15 @@ template<typename T>
     if (dependencies != nullptr)
         *dependencies = std::move(reading.Dependencies);
     return true;
+}
+
+// An optional list of a record type, shown as one row for each, titled by its key.
+template<typename Record>
+[[nodiscard]] DataFieldSchema AuthoredRecordCards(std::string key, std::string label)
+{
+    DataFieldSchema element;
+    AuthoredValueTraits<Record>::Describe(element);
+    return DataField::Cards(std::move(key), std::move(label), std::move(element));
 }
 
 // The innermost field of an optional or a list: where a member's bounds and

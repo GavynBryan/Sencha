@@ -13,19 +13,23 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 - Entities' authored responses, `Responses` (`engine/include/logic/Responses.h:24`), and their sets, `ResponseSetStore` (`engine/include/logic/ResponseSet.h:67`).
 - Trigger-volume overlaps and interaction requests, `SensorInteractions` (`engine/include/logic/SensorEventSystem.h:21`), announced by `SensorEventSystem`.
 - Announced events, through `ResponsesSystem::Take` (`engine/src/logic/ResponsesSystem.cpp`).
+- Logic graphs, `logic.graph` data assets read by `ReadLogicGraph` (`engine/include/logic/graph/LogicGraphDesc.h`).
 - Module dependencies: app, assets, authored, controller, core, ecs, gameplay_tags, math, physics, time, world, zone.
 
 ## 3. Outputs
 
-- Verb invocations, through `VerbSequenceRunner` (`engine/include/logic/VerbSequenceRunner.h:39`): consumed by every module that declares verbs.
+- Verb invocations, through `VerbSequenceRunner` (`engine/include/logic/VerbSequenceRunner.h:37`): consumed by every module that declares verbs.
 - Use targets, `FindUseCandidate` (`engine/include/logic/InteractUse.h:48`): consumed by the interact verb, `InteractUseOperations` (`engine/include/logic/InteractUse.h:53`).
-- Compiled sequences, `CompileVerbSequence` (`engine/include/logic/VerbSequenceCompiler.h:26`): consumed by responses.
+- Compiled sequences, `CompileVerbSequence` (`engine/include/logic/VerbSequenceCompiler.h:19`): consumed by responses.
+- Compiled graphs, `CompileLogicGraph` (`engine/include/logic/graph/LogicGraphCompiler.h`): one table of steps, with the graphs it runs unfolded into it.
 
 ## 4. Central decisions
 
-- `ResponsesSystem::RunQueue` (`engine/src/logic/ResponsesSystem.cpp:379`): runs admitted activations in order within the tick's budget.
-- `ResponsesSystem::Judge` (`engine/src/logic/ResponsesSystem.cpp:171`): decides whether an occurrence finds a ready binding on its subject.
-- `SequenceCompilation::Value` (`engine/src/logic/VerbSequenceCompiler.cpp:263`): resolves one authored value against ports, queries and constants.
+- `ResponsesSystem::RunQueue` (`engine/src/logic/ResponsesSystem.cpp:323`): runs admitted activations in order within the tick's budget.
+- `ResponsesSystem::Judge` (`engine/src/logic/ResponsesSystem.cpp:154`): decides whether an occurrence finds a ready binding on its subject.
+- `LogicStepKinds` (`engine/src/logic/steps/LogicStepKinds.cpp`): every kind of step there is; the reader, compiler and runner know none by name.
+- `RunLogicFlow` (`engine/src/logic/steps/LogicStepRun.cpp`): which step follows one that was done, or that failed.
+- `LogicStateShape::Check` (`engine/src/logic/graph/LogicStateShape.cpp`): whether every step of a state is reached and every loop waits.
 
 ## 5. Invariants
 
@@ -33,6 +37,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 - A fast crossing still enters and exits: `ResponsesFixture.AFastCrossingStillEntersAndExits` (`test/runtime/ResponsesTests.cpp`).
 - A client runs nothing: `ResponsesFixture.AClientRunsNothing` (`test/runtime/ResponsesTests.cpp`).
 - Activations past the budget wait for the next pass in order: `ResponsesFixture.ActivationsPastTheBudgetWaitForTheNextPassInOrder` (`test/runtime/ResponsesTests.cpp`).
+- Every way round a loop waits: `LogicGraphReading.EveryWayRoundWaits` (`test/runtime/LogicGraphTests.cpp`).
+- A graph is taken at each limit and refused past it: `LogicGraphMeasuring.TakesAGraphAtEachLimitAndRefusesOnePast` (`test/runtime/LogicGraphTests.cpp`).
 - Only the authority uses: `InteractUse.OnlyTheAuthorityUses` (`test/runtime/InteractUseTests.cpp`).
 
 ### Unchecked
@@ -41,8 +47,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 
 ## 6. Size
 
-- 4,223 lines in 30 files.
-- CCN 22 `ResponsesSystem::RunQueue` (`engine/src/logic/ResponsesSystem.cpp:379`); CCN 19 `ResponsesSystem::Judge` (`engine/src/logic/ResponsesSystem.cpp:171`); CCN 18 `SequenceCompilation::Value` (`engine/src/logic/VerbSequenceCompiler.cpp:263`).
+- 13,145 lines in 135 files.
+- No function is over CCN 15; the highest is `ResponseSetStore::Intern` (`engine/src/logic/ResponseSet.cpp:138`).
 
 ## 7. Docs that contradict the code
 
