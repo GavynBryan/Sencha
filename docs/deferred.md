@@ -2353,20 +2353,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
   its turn in the high half of `EmissiveShape`, so the record does not grow.
 
-## Which way a pulse falls on another machine, just after its actor turns over
-
-- **What:** a pulse's cue, as a gun that fires while its trigger is held makes, and what a phase presents fall as their
-  actor does on the machine that shows them. For another player that is the actor as drawn, some ticks behind the pulse. In the
-  ticks after that player goes through a link that carries gravity, their pulses' sparks fall the old way there. A cue
-  written to the log is told its own way (`docs/gameplay/abilitykit.md`, "Presentation").
-- **Where:** `AbilityRecord::LastPoint` and the fields beside it (`engine/include/abilities/ActiveAbilities.h`), which would
-  keep the frame of the last hit, `ActiveAbilitiesWire.h`, which would send it, and `Presenter::Record`
-  (`engine/src/abilities/AbilityPresentationSystem.cpp`), which leaves it to the actor.
-- **Why not now:** it is another record on the wire, which every firing actor changes at each publish. A frame costs it 16
-  bytes when it changes, and each of its records a bit more at each publish. What that costs a crowd wants measuring first.
-- **Trigger:** a game with players on several machines, a link that carries gravity and a gun fired while its trigger is held.
-- **Consumer:** that game.
-
 ## The aperture test for emitters far from every link
 
 - **What:** while any link is active, `FindApertures` tests every world-space

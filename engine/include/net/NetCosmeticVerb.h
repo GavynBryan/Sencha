@@ -27,7 +27,7 @@ struct NetCosmeticVerb
 {
     std::string Verb;
     AuthoredArguments Arguments;
-    // The authority's own: what the verb shows falls by it here as it did there.
+    // The frame the verb was shown with on the authority, and is shown with here.
     ::GravityFrame GravityFrame{};
 };
 
@@ -52,8 +52,8 @@ enum class NetVerbEncode : std::uint8_t
     Unsendable,
 };
 
-// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated. A gravity frame that
-// turns nothing adds nothing: a verb without one is shown by that.
+// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated. A gravity frame is
+// written only where it tilts up (GravityFrameToldToEffect). A verb without one is shown falling the World's way.
 [[nodiscard]] NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
                                                   const GravityFrame& gravityFrame, const NetVerbNames& names,
                                                   NetWriter& out);

@@ -4535,14 +4535,14 @@ cooked format changes.
 
 ## v258
 
-**A cue and a relayed cosmetic verb are told which way they fall.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no
-longer optional: what made the cue sets it, since nothing falls back to the actor, and left alone it is the World's. The
-ability pass sets the actor's. `ReplicationCodec<AbilityCueLog>` sends it as a list. `CosmeticVerbRecord` and `NetCosmeticVerb`
-gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
+**What an effect falls by is told to every machine.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no longer
+optional. `AppendAbilityCue` and `AppendSourcedCue` take it as an argument. `AbilityRecord` gains `LastGravityFrame`, the
+actor's at its latest pulse, and `PhaseGravityFrame`, the actor's as it entered a phase that presents something. The codecs of
+`AbilityCueLog` and `ActiveAbilities` send these as lists, so both take a `ReplicationImage`. `CosmeticVerbRecord` and
+`NetCosmeticVerb` gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
 
-The dispatcher answers which way a cosmetic verb's effect falls, from the World given to `SetWorld`,
-which was `SetAuthority`:
+`VerbDispatcher::SetAuthority` is now `SetWorld`: the dispatcher also reads there which way a cosmetic verb's effect falls.
 `VerbInvocation::GravityFrame` is set for each cosmetic verb it calls and each cosmetic lease it acquires, so an operation
 reads it and never asks the producer. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
-from, and `net/NetGravityFrame.h` puts one into a message. `kNetProtocolVersion` is 24 and the replication table hash moves.
-No save, scene or cooked format changes.
+from, `GravityFrameToldToEffect` leaves out a turn that is only about up, and `net/NetGravityFrame.h` puts a frame into a
+message. `kNetProtocolVersion` is 24 and the replication table hash moves. No save, scene or cooked format changes.

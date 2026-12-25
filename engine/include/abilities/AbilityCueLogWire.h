@@ -101,8 +101,8 @@ template <>
 struct ReplicationCodec<AbilityCueLog>
 {
     using Wire = AbilityCueLogWire;
-    // The gravity frame of each entry, as the component of that name is sent. It ends at the last that turns anything, so
-    // a log with none costs the one bit that says the list is as it was.
+    // The gravity frame of each entry, as the component of that name is sent, and only when it changes. Always as many as
+    // there are entries: a list that grew would send every element it grew by.
     using Lists = std::tuple<ReplicatedListOf<GravityFrame, kAbilityCueLogCapacity>>;
     static constexpr std::string_view ListNames[] = { "gravity_frames" };
     static void ToWire(const ReplicationWireContext& context, const AbilityCueLog& log, ReplicationImage& image);

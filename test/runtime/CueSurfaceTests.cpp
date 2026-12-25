@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../support/TurnedUps.h"
+
 #include <abilities/CuePresentationData.h>
 #include <abilities/CuePresentationLibrary.h>
 #include <abilities/CuePresenter.h>
@@ -114,8 +116,8 @@ TEST_F(CueBySurface, EveryVerbIsToldWhichWayThingsFellWhereItHappened)
 {
     ASSERT_TRUE(Declare(Cue(std::format(R"("once": {}, "by_surface": [ {{ "once": {} }} ])", Say("always"), Say("other"))))
                     .empty());
-    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
-    const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
     Entities.RegisterComponent<GravityFrame>();
     Verbs->SetWorld(&Entities);
     const EntityId onTheCeiling = Entities.CreateEntity();

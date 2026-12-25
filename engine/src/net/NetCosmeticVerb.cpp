@@ -30,9 +30,10 @@ enum class WireValue : std::uint8_t
     PersistentEntity = 11,
 };
 
-// In the byte that counts the arguments: a gravity frame follows them.
+// The byte that counts the arguments, and whose highest bit says that a gravity frame follows them.
 constexpr std::uint8_t kHasGravityFrame = 0x80;
-static_assert(kNetMaxVerbArguments < kHasGravityFrame);
+constexpr std::uint8_t kArgumentCountMask = 0x7F;
+static_assert(kNetMaxVerbArguments <= kArgumentCountMask);
 
 void WriteKind(NetWriter& writer, WireValue kind)
 {
@@ -285,13 +286,14 @@ NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredAr
     if (verb.Name.empty() || arguments.Size() > kNetMaxVerbArguments || arguments.Size() != fields.size())
         return NetVerbEncode::Unsendable;
     out.WriteString(verb.Name, kNetMaxVerbNameBytes);
-    const bool turned = !TurnsNothing(gravityFrame);
-    out.WriteU8(static_cast<std::uint8_t>(arguments.Size() | (turned ? kHasGravityFrame : 0u)));
+    const GravityFrame told = GravityFrameToldToEffect(gravityFrame);
+    const bool hasFrame = !TurnsNothing(told);
+    out.WriteU8(static_cast<std::uint8_t>(arguments.Size() | (hasFrame ? kHasGravityFrame : 0u)));
     for (std::size_t slot = 0; slot < fields.size(); ++slot)
         if (const NetVerbEncode wrote = WriteValue(out, names, arguments.At(slot), fields[slot]);
             wrote != NetVerbEncode::Ok)
             return wrote;
-    if (turned && !NetWriteGravityFrame(out, gravityFrame))
+    if (hasFrame && !NetWriteGravityFrame(out, told))
         return NetVerbEncode::Unsendable;
     return out.Overflowed() ? NetVerbEncode::Unsendable : NetVerbEncode::Ok;
 }
@@ -302,8 +304,8 @@ NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetV
     std::uint8_t countAndFlag = 0;
     if (!reader.ReadString(out.Verb, kNetMaxVerbNameBytes) || out.Verb.empty() || !reader.ReadU8(countAndFlag))
         return NetVerbDecode::Malformed;
-    const bool turned = (countAndFlag & kHasGravityFrame) != 0;
-    const std::size_t count = countAndFlag & (kHasGravityFrame - 1u);
+    const bool hasFrame = (countAndFlag & kHasGravityFrame) != 0;
+    const std::size_t count = countAndFlag & kArgumentCountMask;
     if (count > kNetMaxVerbArguments)
         return NetVerbDecode::Malformed;
     out.Arguments.Resize(count);
@@ -318,7 +320,7 @@ NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetV
             overall = read;
         out.Arguments.Set(slot, std::move(value));
     }
-    const std::optional<GravityFrame> gravityFrame = turned ? NetReadGravityFrame(reader) : GravityFrame{};
+    const std::optional<GravityFrame> gravityFrame = hasFrame ? NetReadGravityFrame(reader) : GravityFrame{};
     if (!gravityFrame)
         return NetVerbDecode::Malformed;
     out.GravityFrame = *gravityFrame;

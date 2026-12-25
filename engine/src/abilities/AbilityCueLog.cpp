@@ -3,8 +3,9 @@
 #include <core/hash/Fnv1a.h>
 #include <ecs/World.h>
 
-std::uint16_t AppendAbilityCue(AbilityCueLog& log, AbilityCueEntry entry)
+std::uint16_t AppendAbilityCue(AbilityCueLog& log, const GravityFrame& gravityFrame, AbilityCueEntry entry)
 {
+    entry.GravityFrame = gravityFrame;
     // Zero marks an empty entry, so the serial skips it on wrap.
     if (log.NextSeq == 0)
         log.NextSeq = 1;
@@ -17,7 +18,7 @@ std::uint16_t AppendAbilityCue(AbilityCueLog& log, AbilityCueEntry entry)
 }
 
 void AppendSourcedCue(World& world, EntityId instigator, std::uint16_t family, EntityId source,
-                      AbilityCueEntry entry)
+                      const GravityFrame& gravityFrame, AbilityCueEntry entry)
 {
     if (!entry.Cue.IsValid() || !world.IsAlive(instigator) || !world.IsRegistered<AbilityCueLog>())
         return;
@@ -26,7 +27,7 @@ void AppendSourcedCue(World& world, EntityId instigator, std::uint16_t family, E
         return;
     entry.Activation = (static_cast<std::uint64_t>(family) << 48) ^ (static_cast<std::uint64_t>(source.Index) << 24)
                      ^ (entry.Tick & 0xFFFFFFull);
-    (void)AppendAbilityCue(*log, entry);
+    (void)AppendAbilityCue(*log, gravityFrame, entry);
 }
 
 std::uint64_t AbilityCueOccurrence(const AbilityCueEntry& entry)

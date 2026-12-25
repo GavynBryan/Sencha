@@ -172,12 +172,13 @@ private:
         }
         const AbilityDefinition* definition = Abilities.Get(record.Key.Ability);
         const bool known = definition != nullptr && record.Phase < definition->Phases.size();
-        const CueOccurrence occurrence{ .Actor = actor, .Target = record.LastTarget, .Point = record.LastPoint,
+        CueOccurrence occurrence{ .Actor = actor, .Target = record.LastTarget, .Point = record.LastPoint,
                                      .Normal = record.LastNormal, .Seed = record.Pulse, .Count = 1 };
         if (record.Pulse > shown.Pulses && known)
         {
             CueOccurrence pulsed = occurrence;
             pulsed.Count = std::min(record.Pulse - shown.Pulses, kAbilityPulsesPerOccurrence);
+            pulsed.GravityFrame = &record.LastGravityFrame;
             for (const std::uint16_t op : definition->Phases[record.Phase].PulseOps)
                 if (definition->Ops[op].Kind == AbilityOpKind::Cue)
                     Cues.Once(definition->Ops[op].Cue, pulsed);
@@ -191,7 +192,10 @@ private:
             return;
         StopSustaining(actor, shown);
         if (presents)
+        {
+            occurrence.GravityFrame = &record.PhaseGravityFrame;
             Sustain(actor, shown.Activation, definition->Phases[record.Phase], occurrence);
+        }
         shown.SustainedPhase = wanted;
     }
 

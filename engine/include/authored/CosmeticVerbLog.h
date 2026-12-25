@@ -15,7 +15,7 @@ struct CosmeticVerbRecord
     VerbId Verb;
     AuthoredArguments Arguments;
     std::uint64_t Tick = 0;
-    // What the verb showed here fell by this.
+    // The frame the verb was shown with here, and is shown with on the machines it is sent to.
     ::GravityFrame GravityFrame{};
 };
 

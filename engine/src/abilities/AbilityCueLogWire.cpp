@@ -16,25 +16,19 @@ std::array<const AbilityCueWireEntry*, kAbilityCueLogCapacity> EntriesOf(const A
 {
     return { &wire.E0, &wire.E1, &wire.E2, &wire.E3, &wire.E4, &wire.E5, &wire.E6, &wire.E7 };
 }
-
-std::size_t EntriesUpToTheLastTurned(const AbilityCueLog& log)
-{
-    std::size_t count = kAbilityCueLogCapacity;
-    while (count > 0 && TurnsNothing(log.Entries[count - 1].GravityFrame))
-        --count;
-    return count;
-}
 }
 
 void ReplicationCodec<AbilityCueLog>::ToWire(const ReplicationWireContext& context, const AbilityCueLog& log,
                                              ReplicationImage& image)
 {
+    const std::span<GravityFrame> frames = image.Resize<GravityFrame>(0, kAbilityCueLogCapacity);
     AbilityCueLogWire& wire = image.HeadAs<AbilityCueLogWire>();
     const auto entries = EntriesOf(wire);
     for (std::size_t i = 0; i < kAbilityCueLogCapacity; ++i)
     {
         AbilityCueWireEntry& out = *entries[i];
         out = AbilityCueWireEntry{};
+        frames[i] = GravityFrame{};
         const AbilityCueEntry& entry = log.Entries[i];
         if (entry.Seq == 0)
             continue;
@@ -46,13 +40,10 @@ void ReplicationCodec<AbilityCueLog>::ToWire(const ReplicationWireContext& conte
         out.Words.Values[2] = entry.Ordinal;
         out.Point = entry.Point;
         out.Normal = entry.Normal;
+        frames[i] = GravityFrameToldToEffect(entry.GravityFrame);
     }
     wire.Counters.Values[0] = log.NextSeq;
     wire.Counters.Values[1] = log.Overwritten;
-
-    const std::span<GravityFrame> frames = image.Resize<GravityFrame>(0, EntriesUpToTheLastTurned(log));
-    for (std::size_t i = 0; i < frames.size(); ++i)
-        frames[i] = log.Entries[i].GravityFrame;
 }
 
 void ReplicationCodec<AbilityCueLog>::FromWire(const ReplicationWireContext& context, const ReplicationImage& image,

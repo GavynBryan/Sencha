@@ -6,8 +6,10 @@
 #include <core/metadata/TypeSchema.h>
 #include <math/MathSchemas.h>
 #include <net/ReplicationLayout.h>
+#include <world/GravityFrame.h>
 
 #include <cstdint>
+#include <tuple>
 
 // What a record says to every machine that presents it: its activation, phase,
 // pulses, last hit and end. Leases, owned tags and the trigger stay with the
@@ -45,6 +47,12 @@ struct ActiveAbilitiesWire
     ActiveAbilityWireRecord R0, R1, R2, R3, R4, R5;
 };
 
+// AbilityRecord's LastGravityFrame and PhaseGravityFrame.
+struct ActiveAbilityWireFrames
+{
+    GravityFrame Last;
+    GravityFrame Phase;
+};
 
 template <>
 struct PackedScalarGroup<ActiveAbilityWireWords>
@@ -92,9 +100,23 @@ struct TypeSchema<ActiveAbilitiesWire>
 };
 
 template <>
+struct TypeSchema<ActiveAbilityWireFrames>
+{
+    static constexpr std::string_view Name = "active_ability_wire_frames";
+    static auto Fields()
+    {
+        return std::tuple{ MakeField("last", &ActiveAbilityWireFrames::Last),
+                           MakeField("phase", &ActiveAbilityWireFrames::Phase) };
+    }
+};
+
+template <>
 struct ReplicationCodec<ActiveAbilities>
 {
     using Wire = ActiveAbilitiesWire;
-    static void ToWire(const ReplicationWireContext& context, const ActiveAbilities& active, ActiveAbilitiesWire& wire);
-    static void FromWire(const ReplicationWireContext& context, const ActiveAbilitiesWire& wire, ActiveAbilities& active);
+    // One element a record, each frame sent only when it changes, as AbilityCueLog's are.
+    using Lists = std::tuple<ReplicatedListOf<ActiveAbilityWireFrames, kAbilityRecordCapacity>>;
+    static constexpr std::string_view ListNames[] = { "gravity_frames" };
+    static void ToWire(const ReplicationWireContext& context, const ActiveAbilities& active, ReplicationImage& image);
+    static void FromWire(const ReplicationWireContext& context, const ReplicationImage& image, ActiveAbilities& active);
 };

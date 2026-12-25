@@ -505,9 +505,8 @@ void ContactLineSystem::CueAt(const ContactLineState& state, EntityId line, Game
                               std::uint64_t tick)
 {
     constexpr std::uint16_t kLineCues = 0x434C;
-    AppendSourcedCue(*Entities, state.Instigator, kLineCues, line,
-                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = Vec3d::Zero(), .Target = {},
-                                      .GravityFrame = GravityFrameOfRoot(*Entities, state.Instigator) });
+    AppendSourcedCue(*Entities, state.Instigator, kLineCues, line, GravityFrameOfRoot(*Entities, state.Instigator),
+                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = Vec3d::Zero(), .Target = {} });
 }
 
 void ContactLineSystem::RecallTip(const ContactLineState& state, std::uint64_t tick)

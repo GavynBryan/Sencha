@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "../support/TurnedUps.h"
+
 #include <authored/CosmeticVerbLog.h>
 #include <authored/VerbBinding.h>
 #include <authored/VerbDispatcher.h>
@@ -30,11 +32,6 @@
 namespace
 {
 constexpr double kTickSeconds = 1.0 / 60.0;
-
-GravityFrame StandingOn(float pitch, float roll)
-{
-    return { *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(pitch, 0.0f, roll))) };
-}
 
 DataFieldSchema Optional(DataFieldSchema inner)
 {
@@ -284,29 +281,68 @@ NetCosmeticVerb SoundFalling(const GravityFrame& gravityFrame)
 }
 } // namespace
 
-TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndCostsNothingWhereItTurnsNothing)
+// What SoundFalling costs: the verb's name and the count of its arguments, then the argument's kind and its value.
+constexpr std::size_t kLengthPrefix = sizeof(std::uint16_t);
+constexpr std::size_t kCountByte = 1;
+constexpr std::size_t kWithoutAFrame = kLengthPrefix + std::string_view("audio.play").size() + kCountByte + 1 + 1;
+// One field, so one bit says that it is present; the four floats then end within the byte after them.
+constexpr std::size_t kPresenceBits = 1;
+constexpr std::size_t kEncodedFrame = (kPresenceBits + 8 * sizeof(Quatf) + 7) / 8;
+
+TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndIsSentOnlyWhereItTiltsUp)
 {
-    // The name with its length, the count, and the argument with its kind.
-    constexpr std::size_t kWithoutAFrame = 2 + 10 + 1 + 2;
     const NetVerbNames names;
     NetCosmeticVerb back;
-    // The last one again after the others: what was decoded before leaves nothing.
-    for (const GravityFrame& sent : { GravityFrame{}, StandingOn(0.0f, 90.0f), StandingOn(37.0f, -112.0f),
-                                      GravityFrame{ *CanonicalGravityFrame(Quatf::FromAxisAngle(Vec3d::Up(), 1.0f)) },
-                                      GravityFrame{} })
+    struct Told
     {
+        const char* Name;
+        GravityFrame Falls;
+        bool Sent;
+    };
+    // The floor again after the others: what was decoded before leaves nothing.
+    for (const Told& told : { Told{ "on the floor", {}, false },
+                              Told{ "on a wall", GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)), true },
+                              Told{ "on no axis at all", GravityFrameTurnedBy(TurnedByDegrees(37.0f, 71.0f, -112.0f)), true },
+                              Told{ "on the floor, turned about up", GravityFrameTurnedBy(TurnedByDegrees(0.0f, 57.0f, 0.0f)), false },
+                              Told{ "on the floor", {}, false } })
+    {
+        SCOPED_TRACE(told.Name);
         NetVerbEncode status = NetVerbEncode::Unsendable;
-        const std::vector<std::byte> bytes = Encoded(SoundFalling(sent), names, status);
+        const std::vector<std::byte> bytes = Encoded(SoundFalling(told.Falls), names, status);
         ASSERT_EQ(status, NetVerbEncode::Ok);
-        EXPECT_EQ(bytes.size(), TurnsNothing(sent) ? kWithoutAFrame : kWithoutAFrame + 19) << sent.Rotation;
+        EXPECT_EQ(bytes.size(), kWithoutAFrame + (told.Sent ? kLengthPrefix + kEncodedFrame : 0));
         ASSERT_EQ(NetDecodeCosmeticVerb(bytes, names, back), NetVerbDecode::Ok);
-        EXPECT_TRUE(SameFrameBytes(back.GravityFrame, sent)) << back.GravityFrame.Rotation << " and not " << sent.Rotation;
+        EXPECT_TRUE(SameFrameBytes(back.GravityFrame, told.Sent ? told.Falls : GravityFrame{})) << back.GravityFrame.Rotation;
+        EXPECT_EQ(UpOf(back.GravityFrame), UpOf(told.Falls));
 
         for (std::size_t length = 0; length < bytes.size(); ++length)
             EXPECT_EQ(NetDecodeCosmeticVerb(std::span(bytes).first(length), names, back), NetVerbDecode::Malformed) << length;
         std::vector<std::byte> trailing = bytes;
         trailing.push_back(std::byte{ 0 });
         EXPECT_EQ(NetDecodeCosmeticVerb(trailing, names, back), NetVerbDecode::Malformed);
+    }
+}
+
+// The highest bit of the count says that a frame follows, and the rest is still held to the most arguments.
+TEST(NetCosmeticVerbWire, ACountAboveTheMostArgumentsIsRefusedWithAFrameOrWithout)
+{
+    const NetVerbNames names;
+    NetVerbEncode status = NetVerbEncode::Unsendable;
+    std::vector<std::byte> bytes =
+        Encoded(SoundFalling(GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f))), names, status);
+    ASSERT_EQ(status, NetVerbEncode::Ok);
+    const std::size_t countAt = kWithoutAFrame - 1 - 1 - kCountByte;
+    constexpr std::uint8_t kFrameFollows = 0x80;
+    ASSERT_EQ(std::to_integer<std::uint8_t>(bytes[countAt]), kFrameFollows | 1u);
+    // Enough for every argument a count may claim, each a bool: the count alone is at fault.
+    bytes.resize(bytes.size() + 2 * 0x7F, std::byte{ 0 });
+    for (const std::uint8_t count : { std::uint8_t(kNetMaxVerbArguments + 1), std::uint8_t(0x7F),
+                                      std::uint8_t(kFrameFollows | (kNetMaxVerbArguments + 1)), std::uint8_t(0xFF) })
+    {
+        bytes[countAt] = std::byte{ count };
+        NetCosmeticVerb back;
+        EXPECT_EQ(NetDecodeCosmeticVerb(bytes, names, back), NetVerbDecode::Malformed) << int(count);
+        EXPECT_EQ(back.Arguments.Size(), 0u) << int(count) << ": refused before anything is made room for";
     }
 }
 
@@ -325,8 +361,8 @@ TEST(NetCosmeticVerbWire, AGravityFrameThatIsNotFiniteIsTakenByNeitherEnd)
     // As a hostile authority may write one.
     const auto forged = [&](bool present, const Quatf& rotation) {
         NetVerbEncode status = NetVerbEncode::Unsendable;
-        std::vector<std::byte> bytes = Encoded(SoundFalling(StandingOn(0.0f, 90.0f)), names, status);
-        NetBitWriter writer{ std::span(bytes).last(17) };
+        std::vector<std::byte> bytes = Encoded(SoundFalling(GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f))), names, status);
+        NetBitWriter writer{ std::span(bytes).last(kEncodedFrame) };
         writer.WriteBool(present);
         for (const float component : { rotation.X, rotation.Y, rotation.Z, rotation.W })
             writer.WriteFloat(component);
@@ -391,14 +427,13 @@ TEST(NetCosmeticRelay, ASoundTheAuthorityStartsIsHeardOnceOnEveryMachine)
     EXPECT_FALSE(joined.Client.Heard[0].Target.IsValid());
 }
 
-// What the authority's own content shows falls as whoever ran it does, unless that says another way, and it is shown
-// by one answer everywhere.
-TEST(NetCosmeticRelay, WhatAVerbShowsFallsTheSameWayOnEveryMachine)
+// It falls as its producer does when it runs, unless the source names another way.
+TEST(NetCosmeticRelay, AVerbIsShownFallingTheSameWayOnEveryMachineThoughItsProducerTurnsOverBeforeItIsSent)
 {
     JoinedMachines joined;
     World& host = joined.Host.WorldState;
-    const GravityFrame wall = StandingOn(0.0f, 90.0f);
-    const GravityFrame ceiling = StandingOn(180.0f, 0.0f);
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
     const EntityId onTheWall = host.CreateEntity();
     host.AddComponent<GravityFrame>(onTheWall, wall);
     const EntityId inItsHand = host.CreateEntity();

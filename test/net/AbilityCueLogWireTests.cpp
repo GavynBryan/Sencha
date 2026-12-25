@@ -3,93 +3,83 @@
 
 #include <gtest/gtest.h>
 
+#include "../support/OwedToAPeer.h"
 #include "../support/TurnedUps.h"
+#include "ReplicatedPair.h"
+#include "StubPrefabSpawner.h"
 
 #include <abilities/AbilityCueLog.h>
-#include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <net/NetReplicationComponents.h>
 #include <net/ReplicationCodec.h>
 #include <net/ReplicationImage.h>
-#include <net/ReplicationLayout.h>
-#include <net/ReplicationWireContext.h>
 #include <world/GravityFrame.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <span>
+#include <utility>
 #include <vector>
 
 namespace
 {
-GravityFrame On(const Quatf& ground) { return { *CanonicalGravityFrame(ground) }; }
+constexpr std::size_t kFrameBits = 8 * sizeof(Quatf);
 
-struct CueWire
+struct SeenActor
 {
-    CueWire()
+    SeenActor()
     {
-        EXPECT_TRUE(Layout.AddCodec<AbilityCueLog>()) << Layout.ErrorDetail();
-        Component = Layout.Find(ResolveComponentTypeId<AbilityCueLog>());
-        Struck = *Entities.AddResource<GameplayTagRegistry>().RegisterTag("cue.struck");
+        for (World* world : { &Machines.Authority, &Machines.Client })
+            (void)world->AddResource<GameplayTagRegistry>().RegisterTag("cue.struck");
+        Actor = Machines.Authority.CreateEntity();
+        Machines.Authority.AddComponent<NetReplicated>(Actor);
+        Machines.Authority.AddComponent<AbilityCueLog>(Actor, AbilityCueLog{});
+        Send();
     }
 
-    [[nodiscard]] ReplicationWireContext Context() const { return { .Entities = &Entities, .Entity = {} }; }
-
-    [[nodiscard]] AbilityCueEntry Cue(const GravityFrame& gravityFrame) const
+    void MakeCue(const GravityFrame& gravityFrame)
     {
-        return { .Cue = Struck, .Activation = 77, .Op = 3, .Tick = 40, .Point = Vec3d(1.0f, 2.0f, 3.0f),
-                 .Normal = Vec3d::Up(), .Target = {}, .GravityFrame = gravityFrame };
+        const GameplayTagId struck = Machines.Authority.GetResource<GameplayTagRegistry>().FindTag("cue.struck");
+        // Every part of it differs from that of the cue it writes over.
+        const float shift = static_cast<float>(++CuesMade);
+        (void)AppendAbilityCue(*Machines.Authority.TryGet<AbilityCueLog>(Actor), gravityFrame,
+                               { .Cue = struck, .Activation = CuesMade, .Op = 3, .Tick = 40, .Point = Vec3d(shift, 2.0f, 3.0f),
+                                 .Normal = Quatf::FromAxisAngle(Vec3d::Right(), 0.3f * shift).RotateVector(Vec3d::Up()),
+                                 .Target = {} });
     }
 
-    [[nodiscard]] ReplicationImage ImageOf(const AbilityCueLog& log) const
+    void Send() { Machines.Replicate(++Tick, Prefabs, Interpolation); }
+
+    [[nodiscard]] OwedToAPeer Owed()
     {
-        ReplicationImage image(*Component);
-        ReplicationCodec<AbilityCueLog>::ToWire(Context(), log, image);
-        return image;
+        Machines.Changes.Update(Machines.Authority, Machines.Layout, Machines.Identity, ++Machines.Generation);
+        return OwedOf<AbilityCueLog>(Machines.Layout, Machines.Changes, Machines.Peer, Machines.Identity.TryFind(Actor));
     }
 
-    // What changed from `before` to `after`, as a snapshot writes it.
-    struct Sent
+    std::size_t BitsOfOneMore(const GravityFrame& gravityFrame)
     {
-        std::vector<std::byte> Bytes;
-        std::size_t Bits = 0;
-    };
-
-    [[nodiscard]] Sent Delta(const ReplicationImage& before, const ReplicationImage& after) const
-    {
-        const std::uint64_t changed = ReplicationChangedFields(*Component, after.Bytes(), before.Bytes());
-        const ReplicatedList& list = Component->Lists[0];
-        std::vector<std::uint64_t> elements;
-        if ((changed & ListBit()) != 0)
-            for (std::size_t i = 0; i < after.Count(0); ++i)
-            {
-                const std::span<const std::byte> now = after.Elements(0).subspan(i * list.Stride, list.Stride);
-                const std::span<const std::byte> was = i < before.Count(0)
-                    ? before.Elements(0).subspan(i * list.Stride, list.Stride)
-                    : std::span<const std::byte>(list.ElementDefault);
-                elements.push_back(ReplicationChangedElementRuns(list, now, was));
-            }
-        Sent sent{ .Bytes = std::vector<std::byte>(1024) };
-        NetBitWriter writer(sent.Bytes);
-        EXPECT_TRUE(ReplicationEncodeComponent(*Component, after.Bytes(), changed, writer, elements));
-        sent.Bits = writer.BitsWritten();
-        EXPECT_EQ(sent.Bits, ReplicationEncodedComponentBits(*Component, after.Bytes(), changed, elements));
-        return sent;
+        MakeCue(gravityFrame);
+        const std::size_t bits = Owed().Bits;
+        Send();
+        return bits;
     }
 
-    [[nodiscard]] std::uint64_t ListBit() const { return std::uint64_t{ 1 } << Component->Fields.size(); }
-
-    [[nodiscard]] ReplicationDecodeError Receive(std::span<const std::byte> bytes, ReplicationImage& mirrored) const
+    [[nodiscard]] const AbilityCueLog& Made() const
     {
-        NetBitReader reader(bytes);
-        return ReplicationDecodeImage(*Component, reader, mirrored);
+        return *std::as_const(Machines.Authority).TryGet<AbilityCueLog>(Actor);
+    }
+    [[nodiscard]] const AbilityCueLog& Received() const
+    {
+        return *Machines.Client.TryGet<AbilityCueLog>(Machines.Mirror(Actor));
     }
 
-    ReplicationLayout Layout;
-    const ReplicatedComponent* Component = nullptr;
-    World Entities;
-    GameplayTagId Struck;
+    ReplicatedPair Machines;
+    StubPrefabSpawner Prefabs;
+    ReplicationInterpolation Interpolation;
+    EntityId Actor;
+    std::uint64_t Tick = 0;
+    std::uint64_t CuesMade = 0;
 };
 } // namespace
 
@@ -97,96 +87,103 @@ struct CueWire
 // several cues.
 TEST(AbilityCueLogWire, EveryCueArrivesWithTheWayItFallsAsTheRingGoesRound)
 {
-    CueWire wire;
-    const std::array ways{ GravityFrame{}, On(TurnedByDegrees(0.0f, 0.0f, 90.0f)), GravityFrame{},
-                           On(TurnedByDegrees(37.0f, 71.0f, -112.0f)), On(TurnedByDegrees(0.0f, 50.0f, 0.0f)) };
-    AbilityCueLog log;
-    AbilityCueLog received;
-    ReplicationImage known = wire.ImageOf(log);
-    ReplicationImage mirrored = known;
+    SeenActor seen;
+    const std::array ways{ GravityFrame{}, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)), GravityFrame{},
+                           GravityFrameTurnedBy(TurnedByDegrees(37.0f, 71.0f, -112.0f)),
+                           GravityFrameTurnedBy(TurnedByDegrees(180.0f, 50.0f, 0.0f)) };
     for (std::size_t made = 0; made < 3 * kAbilityCueLogCapacity;)
     {
         for (const std::size_t upTo = made + 1 + made % 3; made < upTo; ++made)
-            (void)AppendAbilityCue(log, wire.Cue(ways[made % ways.size()]));
-        const ReplicationImage now = wire.ImageOf(log);
-        ASSERT_EQ(wire.Receive(wire.Delta(known, now).Bytes, mirrored), ReplicationDecodeError::None);
-        known = now;
-        ReplicationCodec<AbilityCueLog>::FromWire(wire.Context(), mirrored, received);
+            seen.MakeCue(ways[made % ways.size()]);
+        seen.Send();
         for (std::size_t slot = 0; slot < kAbilityCueLogCapacity; ++slot)
         {
-            EXPECT_EQ(received.Entries[slot].Seq, log.Entries[slot].Seq);
-            EXPECT_TRUE(SameFrameBytes(received.Entries[slot].GravityFrame, log.Entries[slot].GravityFrame))
-                << "slot " << slot << " after " << made << " cues";
+            const AbilityCueEntry& sent = seen.Made().Entries[slot];
+            const AbilityCueEntry& arrived = seen.Received().Entries[slot];
+            EXPECT_EQ(arrived.Seq, sent.Seq);
+            EXPECT_TRUE(SameFrameBytes(arrived.GravityFrame, sent.GravityFrame)) << "slot " << slot << " after " << made;
         }
     }
-    // Nobody is turned any more, and nothing of it is left to send.
+    // Nobody is turned any more.
     for (std::size_t made = 0; made < kAbilityCueLogCapacity; ++made)
-        (void)AppendAbilityCue(log, wire.Cue({}));
-    const ReplicationImage unturned = wire.ImageOf(log);
-    EXPECT_EQ(unturned.Count(0), 0u);
-    ASSERT_EQ(wire.Receive(wire.Delta(known, unturned).Bytes, mirrored), ReplicationDecodeError::None);
-    ReplicationCodec<AbilityCueLog>::FromWire(wire.Context(), mirrored, received);
-    for (const AbilityCueEntry& entry : received.Entries)
+        seen.MakeCue({});
+    seen.Send();
+    for (const AbilityCueEntry& entry : seen.Received().Entries)
         EXPECT_TRUE(TurnsNothing(entry.GravityFrame));
 }
 
-TEST(AbilityCueLogWire, ACueCostsOneBitMoreWhereNobodyIsTurnedAndATurnOnlyOnceASlot)
+TEST(AbilityCueLogWire, ACueOnTheFloorCostsOneBitForItsFrameAndASlotIsSentAFrameOnlyWhenItChanges)
 {
-    CueWire wire;
-    // A presence bit for each run, then the ticks, the words, the point, the normal and the counters.
-    constexpr std::size_t kBeforeCuesHadAWayToFall = 33 + 192 + 96 + 48 + 24 + 64;
-    constexpr std::size_t kFrame = 128;
-    const auto costOfOne = [&](AbilityCueLog& log, const GravityFrame& gravityFrame) {
-        const ReplicationImage before = wire.ImageOf(log);
-        (void)AppendAbilityCue(log, wire.Cue(gravityFrame));
-        return wire.Delta(before, wire.ImageOf(log)).Bits;
-    };
-    AbilityCueLog unturned;
-    EXPECT_EQ(costOfOne(unturned, {}), kBeforeCuesHadAWayToFall + 1);
+    constexpr std::size_t kRunsAnEntry = 4;
+    constexpr std::size_t kPresenceBits = kRunsAnEntry * kAbilityCueLogCapacity + 1;
+    constexpr std::size_t kCueWithoutAFrame = kPresenceBits + 8 * sizeof(AbilityCueWireTicks) + 8 * sizeof(AbilityCueWireWords)
+                                            + 3 * kAbilityHitPointBits + 3 * kAbilityHitNormalBits
+                                            + 8 * sizeof(AbilityCueWireCounters);
+    constexpr std::size_t kListIsAsItWas = 1;
+    SeenActor onTheFloor;
+    EXPECT_EQ(onTheFloor.BitsOfOneMore({}), kCueWithoutAFrame + kListIsAsItWas);
 
-    const GravityFrame wall = On(TurnedByDegrees(0.0f, 0.0f, 90.0f));
-    AbilityCueLog turned;
-    std::size_t frames = 0;
+    // As someone keeps who went through a doorway that turned them about up.
+    SeenActor turnedAboutUp;
+    const GravityFrame yawed = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 57.0f, 0.0f));
+    EXPECT_EQ(turnedAboutUp.BitsOfOneMore(yawed), kCueWithoutAFrame + kListIsAsItWas);
+    EXPECT_EQ(UpOf(turnedAboutUp.Received().Entries[1].GravityFrame), UpOf(yawed));
+
+    // The length of the list, a bit for each of its frames, and the frame that changed.
+    constexpr std::size_t kOneFrame = 8 + kAbilityCueLogCapacity + kFrameBits;
+    static_assert(kAbilityCueLogCapacity < 0x80, "A length under 128 is one group of eight bits.");
+    SeenActor onAWall;
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    // Half round the ring on the floor first: the slots before the one that turns are not sent with it.
+    for (std::size_t made = 0; made < kAbilityCueLogCapacity / 2; ++made)
+        EXPECT_EQ(onAWall.BitsOfOneMore({}), kCueWithoutAFrame + kListIsAsItWas);
     for (std::size_t made = 0; made < 3 * kAbilityCueLogCapacity; ++made)
-        frames += costOfOne(turned, wall) > kBeforeCuesHadAWayToFall + kFrame ? 1u : 0u;
-    EXPECT_EQ(frames, kAbilityCueLogCapacity) << "a slot that falls as it did is not sent its frame again";
+        EXPECT_EQ(onAWall.BitsOfOneMore(wall),
+                  kCueWithoutAFrame + kListIsAsItWas + (made < kAbilityCueLogCapacity ? kOneFrame : 0))
+            << made << ": once a slot, for every cue after falls as the one before it there did";
 }
 
-TEST(AbilityCueLogWire, AWayToFallThatIsNotFiniteIsRefusedAndAnyOtherAnswersAnUp)
+TEST(AbilityCueLogWire, AFrameThatIsNotFiniteIsRefusedAndAnyOtherGivesAnUp)
 {
-    CueWire wire;
-    const ReplicationImage empty = wire.ImageOf({});
-    AbilityCueLog log;
-    (void)AppendAbilityCue(log, wire.Cue(On(TurnedByDegrees(0.0f, 0.0f, 90.0f))));
-    const CueWire::Sent sound = wire.Delta(empty, wire.ImageOf(log));
+    SeenActor seen;
+    const ReplicatedComponent& component = *seen.Machines.Layout.Find(ResolveComponentTypeId<AbilityCueLog>());
+    const ReplicationImage empty(component);
+    // The turned one is in the last slot, so its frame's four floats end the component.
+    constexpr std::size_t kLastSlot = kAbilityCueLogCapacity - 1;
+    for (std::size_t slot = 1; slot < kLastSlot; ++slot)
+        seen.MakeCue({});
+    seen.MakeCue(GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+    ASSERT_FALSE(TurnsNothing(seen.Made().Entries[kLastSlot].GravityFrame));
+    const OwedToAPeer sound = seen.Owed();
 
-    // The frame's four floats come last. As a hostile authority may write them.
-    const auto forged = [&](const Quatf& rotation) {
+    // As a hostile authority may write them.
+    const auto receiveForged = [&](const Quatf& rotation, ReplicationImage& mirrored) {
         std::vector<std::byte> bytes(sound.Bytes.size());
         NetBitReader reader(sound.Bytes);
         NetBitWriter writer(bytes);
-        for (std::size_t bit = 0; bit < sound.Bits - 128; ++bit)
+        for (std::size_t bit = 0; bit < sound.Bits - kFrameBits; ++bit)
         {
             bool set = false;
             EXPECT_TRUE(reader.ReadBool(set));
             writer.WriteBool(set);
         }
-        for (const float component : { rotation.X, rotation.Y, rotation.Z, rotation.W })
-            writer.WriteFloat(component);
-        return bytes;
+        for (const float value : { rotation.X, rotation.Y, rotation.Z, rotation.W })
+            writer.WriteFloat(value);
+        NetBitReader forged(bytes);
+        return ReplicationDecodeImage(component, forged, mirrored);
     };
     for (const float notFinite : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
     {
         ReplicationImage mirrored = empty;
-        EXPECT_NE(wire.Receive(forged(Quatf(0.0f, notFinite, 0.0f, 1.0f)), mirrored), ReplicationDecodeError::None);
+        EXPECT_NE(receiveForged(Quatf(0.0f, notFinite, 0.0f, 1.0f), mirrored), ReplicationDecodeError::None);
     }
     for (const Quatf& rotation : { Quatf(0.0f, 0.0f, 0.0f, 0.0f), Quatf(3.0f, -9.0f, 4.0f, 0.5f),
                                    Quatf(1.0e30f, 0.0f, 1.0e30f, 0.0f), Quatf(1.0e-30f, 0.0f, 0.0f, 0.0f) })
     {
         ReplicationImage mirrored = empty;
-        ASSERT_EQ(wire.Receive(forged(rotation), mirrored), ReplicationDecodeError::None) << rotation;
+        ASSERT_EQ(receiveForged(rotation, mirrored), ReplicationDecodeError::None) << rotation;
         AbilityCueLog received;
-        ReplicationCodec<AbilityCueLog>::FromWire(wire.Context(), mirrored, received);
-        EXPECT_NEAR(UpOf(received.Entries[1].GravityFrame).Magnitude(), 1.0f, 1.0e-6f) << rotation;
+        ReplicationCodec<AbilityCueLog>::FromWire({ .Entities = &seen.Machines.Client, .Entity = {} }, mirrored, received);
+        EXPECT_NEAR(UpOf(received.Entries[kLastSlot].GravityFrame).Magnitude(), 1.0f, 1.0e-6f) << rotation;
     }
 }

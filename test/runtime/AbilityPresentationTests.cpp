@@ -38,6 +38,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../support/TurnedUps.h"
+
 #include "CountedPathStore.h"
 #include "ParticleTestContent.h"
 
@@ -278,7 +280,7 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
                     .empty());
     Step();
     for (const float height : { 1.0f, 30.0f })
-        AppendSourcedCue(Entities, Actor, 1, Actor,
+        AppendSourcedCue(Entities, Actor, 1, Actor, {},
                          AbilityCueEntry{ .Cue = impact, .Tick = Now, .Point = Vec3d(0.0f, height, 0.0f),
                                           .Normal = Vec3d::Up(), .Target = {} });
     Step();
@@ -291,32 +293,37 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
 TEST_F(AbilityPresentation, ACueFallsAsWhatMadeItDidWhenItWasMade)
 {
     const Quatf onTheFloor = Quatf::Identity();
-    const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
     Entities.AddComponent<GravityFrame>(Actor, ceiling);
-    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
     Grant(kShot);
     Step();
-    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .GravityFrame = wall });
+    AppendSourcedCue(Entities, Actor, 1, Actor, wall, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
     Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } }, false);
     ASSERT_TRUE(SetGravityFrame(Entities, Actor, onTheFloor, { "test" }));
     Step();
     ASSERT_EQ(Showings.GravityFrames.size(), 2u);
-    EXPECT_TRUE(SameFrameBytes(Showings.GravityFrames[0].value(), wall)) << "a shot's impact, as the shot fell";
-    EXPECT_TRUE(SameFrameBytes(Showings.GravityFrames[1].value(), ceiling)) << "the ability's own, as the actor fell";
+    ASSERT_TRUE(Showings.GravityFrames[0].has_value() && Showings.GravityFrames[1].has_value());
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall)) << "a shot's impact, as the shot fell";
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[1], ceiling)) << "the ability's own, as the actor fell";
 }
 
-TEST_F(AbilityPresentation, APulseFallsAsTheActorDoesWhenItIsShown)
+// The actor turns over after the tick of the pulse and before it is presented.
+TEST_F(AbilityPresentation, APulseFallsAsTheActorDidWhenItWasMade)
 {
-    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
-    Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Entities.AddComponent<GravityFrame>(Actor, wall);
     Grant(kAutomatic);
     Step({ { kFire, InputEdgeKind::Press } });
     Steps(2, false);
-    ASSERT_TRUE(SetGravityFrame(Entities, Actor, wall.Rotation, { "test" }));
+    ASSERT_TRUE(SetGravityFrame(Entities, Actor, Quatf::Identity(), { "test" }));
     Step();
-    ASSERT_EQ(Showings.GravityFrames.size(), 1u);
-    EXPECT_TRUE(SameFrameBytes(Showings.GravityFrames[0].value(), wall));
+    Step();
+    ASSERT_EQ(Showings.GravityFrames.size(), 2u);
+    ASSERT_TRUE(Showings.GravityFrames[0].has_value() && Showings.GravityFrames[1].has_value());
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall)) << "on tick 2, on the wall";
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[1], GravityFrame{})) << "on tick 4, back on the floor";
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)

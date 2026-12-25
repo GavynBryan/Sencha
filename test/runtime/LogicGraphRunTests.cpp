@@ -1,5 +1,6 @@
 #include "AllocationCounter.h"
 #include "RunningLogicGraphs.h"
+#include "../support/TurnedUps.h"
 
 #include <authored/CosmeticVerbLog.h>
 #include <logic/CounterVocabulary.h>
@@ -846,7 +847,7 @@ TEST(LogicGraphSystem, WhatAGraphShowsIsSentWithTheWayItsEntityFalls)
     CosmeticVerbLog log;
     world.Verbs->SetWorld(&world.Entities);
     world.Verbs->SetCosmeticLog(&log);
-    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     const EntityId shrine = world.Place(OneState(R"({"key": "first", "verb": "test.show", "arguments": {"target": {"port": "self"}}})"));
     world.Entities.AddComponent<GravityFrame>(shrine, wall);
     world.Tick();

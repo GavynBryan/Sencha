@@ -29,7 +29,7 @@ struct AbilityCueEntry
     // Which of the op's cues at this target this tick it is, from zero, counted by
     // the pass that made it rather than by what the ring still holds.
     std::uint8_t Ordinal = 0;
-    // What presents it falls by this on every machine: of what made it, as that fell when and where it did.
+    // Of whatever made the cue, as it was then. Sent, so what presents the cue falls by it on every machine.
     ::GravityFrame GravityFrame{};
 };
 
@@ -52,14 +52,14 @@ struct SENCHA_COMPONENT("sencha.ability_predicted_cues") AbilityPredictedCues
     AbilityCueLog Log;
 };
 
-// Appends `entry` under the next serial number, which it returns.
-std::uint16_t AppendAbilityCue(AbilityCueLog& log, AbilityCueEntry entry);
+// Appends `entry` under the next serial number, which it returns. `gravityFrame`, of what made the cue, becomes the entry's.
+std::uint16_t AppendAbilityCue(AbilityCueLog& log, const GravityFrame& gravityFrame, AbilityCueEntry entry);
 
 // Appends to `instigator`'s log, if it keeps one, a cue `source` made outside any
 // ability. Its activation is drawn from `family`, the source and the tick, which
 // no ability activation shares.
 void AppendSourcedCue(World& world, EntityId instigator, std::uint16_t family, EntityId source,
-                      AbilityCueEntry entry);
+                      const GravityFrame& gravityFrame, AbilityCueEntry entry);
 
 // One occurrence as every machine names it: the activation, op, tick, target and
 // ordinal, which a guess and the authority's entry for it share.

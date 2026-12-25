@@ -665,12 +665,15 @@ Three channels carry what happened, all in replicated state:
   carries its ordinal among the op's entries at that target that tick, counted by
   the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
   presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
-  Code that appends one with `AppendSourcedCue` sets that (`AbilityCueEntry::GravityFrame`); left alone it is the World's.
+  Code that appends one has to give that frame (`AppendAbilityCue`, `AppendSourcedCue`).
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
-  automatic weapon costs no log entries. What presents one falls as the actor does on that machine.
+  automatic weapon costs no log entries. The record keeps which way the actor fell then (`LastGravityFrame`), and what
+  presents the pulse falls by that on every machine. Pulses shown as one occurrence fall as the last of them.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
-  that phase is live, and released when it ends or the record goes.
+  that phase is live, and released when it ends or the record goes. What such a cue shows once falls as the actor did
+  when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
+  and one snapshot may tell of both. What is held falls as what it is attached to does.
 
 `AbilityPresentationSystem` runs only where something presents (`AbilityHost::
 Presents`, set when the engine renders). It keeps a machine-local
@@ -695,9 +698,10 @@ ability by `AbilityRegistry::WireKey` (its path's `NameWireKey`), a tag by
 `WireTag`, an entity as a wire entity. Each record is split into runs by how often
 they change, so a pulse resends only its count and hit, and the hit is sent at
 `kAbilityHitPointBits` and `kAbilityHitNormalBits` (about three centimetres and a
-degree). The way each cue falls is a list beside the log's entries, which costs one bit where nobody's gravity is turned
-(`docs/plans/networking.md`, section 7.5). A receiving machine gets the cue log and presentation state with the
-records (`ActiveAbilities` derives both), and presents them with the same
+degree). The gravity frames of the log's entries are a list beside them, and those of the records another, each frame sent
+only when it changes: one bit a list where nobody's gravity is turned (`docs/plans/networking.md`, section 7.5). A
+receiving machine gets the cue log and presentation state with the records (`ActiveAbilities` derives both), and presents
+them with the same
 `AbilityPresentationSystem` and the same first-sight rule.
 
 The actor's own state goes to its owner, who predicts with it: `AbilityGrants`
@@ -781,7 +785,8 @@ The owner presents its guesses at once: discrete cues go to its machine-local
 occurrence (`AbilityCueOccurrence`: activation, op, tick, target and ordinal, and not where it is or which way it falls) so
 the authority's entry for it is not presented again, and an entry the guess did not
 make, such as a target only the authority struck, still is. Records are followed by identity, not slot, and one
-that went away and comes back on the wire is not presented again.
+that went away and comes back on the wire is not presented again. A guess's pulses fall by the owner's own frame, as the
+guess is what is presented while it stands.
 
 ## Authoring
 
@@ -816,11 +821,11 @@ The CTX modes are three more grants: keys 2 and 3 toggle abilities owning
 
 Measured by `scripts/bench_abilities.sh` (profile preset, performance cores):
 
-Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
-`AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
+Per actor with grants, 1,308 bytes on its row: `AbilityCueLog` 712,
+`AbilityPresentationState` 464, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
-grant adds 32 in `AbilityGrantLists`, and each running or lingering activation 688
+grant adds 32 in `AbilityGrantLists`, and each running or lingering activation 648
 in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 

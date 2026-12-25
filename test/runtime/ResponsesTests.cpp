@@ -3,6 +3,8 @@
 #include "GeneratedVerbCall.h"
 #include <gtest/gtest.h>
 
+#include "../support/TurnedUps.h"
+
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <app/JointBreakSystem.h>
@@ -2954,7 +2956,8 @@ struct ShownFalling
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
-        Falls.push_back(*invocation.GravityFrame);
+        EXPECT_NE(invocation.GravityFrame, nullptr);
+        Falls.push_back(invocation.GravityFrame != nullptr ? *invocation.GravityFrame : GravityFrame{});
         return VerbAdmission::Accepted;
     }
 };
@@ -2965,7 +2968,7 @@ TEST_F(ResponsesFixture, WhatAResponseShowsFallsAsWhatAnsweredDoesOnEveryMachine
 {
     const EntityId bell = PlaceSensor("sensor.enter", R"({"commands": [
         {"verb": "test.sound", "arguments": {"target": {"port": "self"}}}]})");
-    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     const EntityId onTheWall = WorldState.CreateEntity();
     WorldState.AddComponent<GravityFrame>(onTheWall, wall);
     WorldState.AddComponent(bell, Parent{ onTheWall });

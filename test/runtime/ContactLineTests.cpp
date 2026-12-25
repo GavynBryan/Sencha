@@ -362,7 +362,7 @@ TEST_F(ContactLines, WhatItsCutShowsFallsAsWhoeverThrewItDoes)
     Wall(Vec3d(10.5f, 0.0f, 0.0f), Vec3d(0.5f, 3.0f, 3.0f));
     Throw(Vec3d(10.0f, 0.0f, 0.0f));
     Tick(20);
-    const GravityFrame onAWall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const GravityFrame onAWall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     WorldState.AddComponent<GravityFrame>(Shooter, onAWall);
     AuthoredArguments arguments(1);
     arguments.Set(0, AuthoredValue::Entity(Shooter));

@@ -7,6 +7,7 @@
 
 #include "ReplicatedPair.h"
 #include "StubPrefabSpawner.h"
+#include "../support/TurnedUps.h"
 #include "../support/LinkedZonesFixture.h"
 
 #include <abilities/AbilityCueLog.h>
@@ -292,7 +293,7 @@ TEST(ProjectileReplication, WhatAShotsEndShowsFallsHereAsTheShotDidThere)
         ASSERT_NE(arrived, nullptr);
         ASSERT_EQ(made.Entries[1].Seq, 1u) << "it went off";
         ASSERT_EQ(arrived->Entries[1].Seq, 1u);
-        const Vec3d up = UpOf(GravityFrame{ *CanonicalGravityFrame(fired.Falls) });
+        const Vec3d up = UpOf(GravityFrameTurnedBy(fired.Falls));
         EXPECT_LT((UpOf(arrived->Entries[1].GravityFrame) - up).Magnitude(), 1.0e-5f);
         EXPECT_TRUE(SameFrameBytes(arrived->Entries[1].GravityFrame, made.Entries[1].GravityFrame));
     }
