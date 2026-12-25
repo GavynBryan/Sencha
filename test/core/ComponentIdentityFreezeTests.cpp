@@ -213,7 +213,6 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "scene_instance",
         "sencha.movement_tuning_source",
         "sencha.navigation.agent",
-        "sencha.navigation.agent_request",
         "sencha.mesh_overrides",
         "sencha.attachment_set",
         "sencha.attachment",
