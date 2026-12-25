@@ -26,6 +26,13 @@ std::string RanText(const LogicGraphRecord& record, const VerbRegistry& verbs)
     return std::format("{} ran, and went on to {}", StepText(record), then);
 }
 
+std::string HoldFailedText(const LogicGraphRecord& record, const VerbRegistry& verbs)
+{
+    return std::format("{} {}", StepText(record),
+                       record.Answer.Accepted() ? std::string("cannot do what it was held for")
+                                                : DescribeVerbAnswer(verbs, record.Verb, record.Answer));
+}
+
 const CompiledLogicState& StateIn(const LogicGraphRecord& record)
 {
     return record.Graph->Parts[record.Part].States[record.State];
@@ -49,10 +56,7 @@ std::string DescribeLogicGraphRecord(const LogicGraphRecord& record, const VerbR
     case LogicGraphDid::FoundItRunning:
         return std::format("{} was still running, and the flow that came to it ended", StepText(record));
     case LogicGraphDid::HoldCompleted: return std::format("{} completed what it holds", StepText(record));
-    case LogicGraphDid::HoldFailed:
-        return std::format("{} {}", StepText(record),
-                           record.Answer.Accepted() ? std::string("cannot do what it was held for")
-                                                    : DescribeVerbAnswer(verbs, record.Verb, record.Answer));
+    case LogicGraphDid::HoldFailed: return HoldFailedText(record, verbs);
     case LogicGraphDid::LeftState:
         return std::format("left state {} by exit '{}'", StateIn(record).Key, StateIn(record).Exits[record.Exit].Key);
     case LogicGraphDid::SlotEmpty: return std::format("slot '{}' is not given", SlotIn(record));
