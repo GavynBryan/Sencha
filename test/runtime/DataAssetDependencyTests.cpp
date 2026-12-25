@@ -75,6 +75,19 @@ TEST(DataAssetDependencies, ALoadedValueHoldsWhatItDeclared)
     EXPECT_FALSE(chain.Resident("asset://animation/base.facts.sdata"));
 }
 
+TEST(DataAssetDependencies, ALogicGraphHoldsTheGraphsItRuns)
+{
+    DependencyChain chain;
+    chain.Write("inner.sdata", R"({ "type": "logic.graph", "version": 1, "data": { "states": [ { "key": "only" } ] } })");
+    chain.Write("outer.sdata", R"({ "type": "logic.graph", "version": 1, "data": { "states": [ { "key": "only", "steps": [
+        { "key": "begin", "on_enter": true, "next": "run" },
+        { "key": "run", "graph": { "data": "asset://animation/inner.sdata" } } ] } ] } })");
+    chain.Rescan();
+    const AssetLease graph = chain.Assets.Assets.LoadLease("asset://animation/outer.sdata", AssetType::Data);
+    ASSERT_TRUE(graph);
+    EXPECT_TRUE(chain.Resident("asset://animation/inner.sdata"));
+}
+
 TEST(DataAssetDependencies, AMissingDependencyFailsTheLoad)
 {
     DependencyChain chain;

@@ -64,11 +64,14 @@ bool CompileHeardEvent(const HeardEventDesc& desc, const std::string& where, std
     out.Payload = payload;
     out.InstigatorMember = InstigatorMemberOf(*event);
     out.Anywhere = desc.Anywhere;
+    // Where and what to listen for is settled before anything is heard.
+    values.SetInputReadable(payload, false);
     bool ok = desc.Anywhere
         || values.ValueOfKind(desc.At.value_or(NamedValueDesc(AuthoredNameKind::Port, "self")), DataFieldKind::Entity,
                               "an entity", where, out.At);
     for (const AuthoredArgumentDesc& given : desc.With)
         ok = CompileFieldMatch(given, event->Payload, where, payload, values, out.When) && ok;
+    values.SetInputReadable(payload, true);
     const std::vector<std::uint16_t> conditions = values.EachCondition(desc.When, std::format("{} condition", where));
     out.When.insert(out.When.end(), conditions.begin(), conditions.end());
     return ok;

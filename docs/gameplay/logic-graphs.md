@@ -47,7 +47,7 @@ wires, which wait and go on. What answers at once and is then over is a response
 - **`variables`** are what a running graph keeps under a name, across states.
   `type` is `number`, `integer`, `bool`, `string`, `choice` (which lists its
   `choices`), `tag`, `entity`, `vector`, `asset` or `data` (which say what `of`).
-  `starts` is read as the graph starts, from its slots and nothing else. Without
+  `starts` is read as the graph starts, from its entity and its slots and nothing else. Without
   it the variable has no value until it is set.
 - **`parameters`** are settings, as an ability has them: `{"param": "settle"}`
   wherever a number stands is filled in before the graph is read. One that stands
@@ -56,7 +56,7 @@ wires, which wait and go on. What answers at once and is then over is a response
 - **`start`** is the state it begins in; the first one when left out.
 - A state's **`exits`** lead `to` another state, or are the `end`. One is taken
   when its `on_event` is heard and its `when` holds, or, with no event, once
-  its `when` holds.
+  its `when` holds. A list of conditions with nothing in it holds, wherever one stands.
 - A state's **`holds`** last exactly as long as it does.
 
 Reading checks each step's form, its wires and the limits, and reports every
@@ -67,9 +67,9 @@ variable, a result, a verb, an event, a tag.
 ## Steps
 
 One member says what a step is. `next` is the step after it, and left out, the
-flow ends there. Any other exit left out leads where `next` does, but for the
-`unknown` of an `if`, which leads where its `else` does. A step that ends its flow
-has no `next`.
+flow ends there. Any other exit left out leads where `next` does, but for two: the
+`unknown` of an `if` leads where its `else` does, and a `wait_hold` with no `failed`
+goes on waiting for a hold that failed. A step that ends its flow has no `next`.
 
 | Member | Does | Other members |
 |---|---|---|
@@ -308,7 +308,8 @@ there but not in this state, or not on these terms.
 
 They are counted when a graph is read, and counted again with everything it runs
 when it compiles. One past a limit is refused then, and never cut short while it
-runs. The constants are in `LogicGraphShape.h` and `LogicLimits.h`.
+runs. The constants are in `LogicGraphShape.h` and `LogicLimits.h`, and the options of a
+`choose` in `ChooseStep.cpp`.
 
 | A graph has at most | |
 |---|---|
@@ -321,10 +322,12 @@ runs. The constants are in `LogicGraphShape.h` and `LogicLimits.h`.
 | 8,192 conditions, each part of one counted | with those of the graphs it runs |
 | 32 options in one `choose` | its own |
 | 64 flows at once | with those of the graphs it runs |
-| 4,096 steps one flow could run in a tick | with those of the graphs it runs, and steps in a `for_each` counted once for each entity its list may hold |
+| 4,096 steps in one tick, were each of its flows to begin once | with those of the graphs it runs, steps in a `for_each` counted once for each entity its list may hold, and a step that several starts lead to once for each |
 
-The last is an upper bound rather than a measurement: no step comes round twice
-without a wait, so a run is at most every step once.
+The last is an upper bound rather than a measurement: a flow comes to no step twice
+without a wait, so its run is at most every step it leads to once. An event that
+happens more than once in a tick can begin its flow each time, which this does not
+count.
 
 While graphs run, two more hold. Each is a cvar, reports both when it is reached
 and when it is over, and is counted in `LogicGraphSystem::Counters`.
