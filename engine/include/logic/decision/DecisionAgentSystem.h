@@ -52,7 +52,7 @@ struct DecisionPlace
 struct DecisionOption
 {
     std::string_view Name;
-    // The gameplay tags its tactic, or its plan, carries.
+    // The gameplay tags its tactic carries.
     std::span<const GameplayTagId> Tags;
 };
 
@@ -61,7 +61,7 @@ struct DecisionHooks
 {
     // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
-    // A profile's table or tactics bound, or bound again: what the game prepares per profile.
+    // A profile's tactics bound, or bound again: what the game prepares per profile.
     std::function<void(const DecisionProfile&)> Bound{};
     // Every tick before its clocks run: the game's own clocks, and whether it decides.
     std::function<DecisionTurn(World&, EntityId, float elapsed)> Turn{};
@@ -105,7 +105,7 @@ struct DecisionRunSettings
 };
 
 // Decides for every DecisionAgent on its own clock, on the authority: a target
-// from memory, an option from the profile's tactics or table, a place for it, and
+// from memory, an option from the profile's tactics, a place for it, and
 // its ability requested by name. The game owns the system that calls Run, and
 // supplies hooks for what it adds; its rules and places read authored queries. docs/gameplay/decision-agent.md.
 class DecisionAgents

@@ -51,7 +51,7 @@ The engine owns:
 The game owns:
 
 - the system that calls `DecisionAgents::Run`, and when it is scheduled;
-- its own facts, declared as authored queries and named by its tactics, tables and places;
+- its own facts, declared as authored queries and named by its tactics and places;
 - what it adds through hooks: its own clocks, and what an option means to it beyond its ability;
 - death, aim and presentation.
 
@@ -104,8 +104,7 @@ fact one enemy uses costs the others nothing.
 `DecisionProfile` is a `SENCHA_RECORD` (`docs/gameplay/authored-api.md`, "Data
 types") that a game puts in its own data type with `SENCHA_INLINE`, so its keys
 sit at the top of the game's file. It chooses among the tactics of the **state** it is
-in, among one list of **tactics**, or among the options of a selection **table**: one of
-the three, never two.
+in, or among one list of **tactics**: one of the two, never both.
 
 ### Tactics
 
@@ -144,8 +143,8 @@ The agent's file lists the tactics it may choose, and says for each when it want
 ```
 
 - **`needs`** only pass or fail (`require`), and are the tactic's. **`prefers`** only
-  score (`score`), and are the agent's. Either is written as a table's consideration is
-  (`selection.md`); it may ask about `querier`, the agent, and `target`.
+  score (`score`), and are the agent's. Either is a consideration, written as `selection.md`
+  says; it may ask about `querier`, the agent, and `target`.
 - **What an agent may change** is what the tactic declares in `parameters`
   (`docs/gameplay/authored-api.md`, "Parameters"). `{ "param": key }` goes wherever the
   tactic has a number: a need's bounds or arguments, a claim's count or share, a value
@@ -154,7 +153,7 @@ The agent's file lists the tactics it may choose, and says for each when it want
   agent (`docs/assets/composition.md`) changes one tactic by it. One tactic may be listed
   twice under two names with different values.
 - **`hold_for`** keeps it that many seconds once chosen. `switch_margin` is how much better
-  another must score to replace it; a table has its own.
+  another must score to replace it.
 - **`tags`** are what the game knows it by, given to `OptionEnded` and `OptionChosen`. A
   game counts attacks by a tag, not by a list of names. `decision.seconds_since_tactic` times each,
   up to eight over all the tactics of a profile (`kMostTacticTags`).
@@ -163,6 +162,24 @@ The tactics become the selection table of `selection.md` when the profile binds:
 for each, in the order listed, asking its needs and then its preferences. So a listed tactic is the
 *option* the rest of this page speaks of, at most 64 of them over all its states, with 32 rules
 each. They are made again when a tactic's file, the queries or the registered tags change.
+
+A place is chosen again when one of these happens:
+
+- it is older than `position_seconds`;
+- the target has moved more than `reposition_distance` from where it was when
+  the place was chosen;
+- with `replace_on_arrival`, the agent has reached it.
+
+Tactics may share a place evaluation and give its parameters different values in
+`position_parameters` (`docs/spatial/candidates.md`, "Parameters"). It is bound once
+for each set of values.
+
+A tactic whose evaluation finds nowhere is ruled out for `unavailable_seconds`, and
+so is one whose ability the ability system refuses to start (a cost it cannot pay, an
+activation condition that fails). The agent hears of a refusal at its next pass,
+through `AbilityRequestRefusals`, and decides again at once. The conditions are not
+asked before choosing: the ability already running is cancelled first, and may own the
+very tag the new one is waiting to see gone.
 
 ### States
 
@@ -196,8 +213,10 @@ where to.
 }
 ```
 
-- **`choose`** is `best`, the highest score, or `first`, the first in the list whose needs
-  hold. With `first` there is nothing to score, so `prefers` and `switch_margin` are refused.
+- **`choose`** is `best`, the highest score; `near_best`, any that scores within `band_width` of
+  the best, so that agents alike do not all act alike; or `first`, the first in the list whose
+  needs hold. `near_best` draws again at each decision, so give its tactics a `hold_for`. Only
+  `best` takes a `switch_margin`, and `first` scores nothing, so it refuses `prefers` as well.
 - **`exits`** are looked at in order, after those in `from_any_state`, and the first that can be
   taken is. All the conditions under `when` must hold; two exits to one state are an "or".
 - **`on`** waits for something to happen: `done`, a tactic's ability has just ended (the one
@@ -222,8 +241,8 @@ one the agent left for another. It brings the next decision forward to the next 
 is taken is settled then, and not asked again. An agent with nothing to run and no exit to take
 stops, and decides again on its clock.
 
-An agent given another profile, or an edit of the one it has, moves to it at its next decision, even
-from an ability that commits. It keeps its state where the new one has a state of that name, or else
+An agent given another profile, or an edit of the one it has or of the tactic it runs, moves to it at
+its next decision, even from an ability that commits. It keeps its state where the new one has a state of that name, or else
 begins in the start state. It goes on with what it runs where the new one has that by the same name,
 with the same ability and claim, and is stopped otherwise.
 
@@ -234,55 +253,9 @@ Time in a state runs on while the game holds the agent. `Describe` prints the st
 agent to it with the values that did, and what became of each exit. A variant of the agent changes a
 state or its tactics by name; `exits` have no names, so a list of them is replaced whole.
 
-### A table
-
-A profile that names a `table` plans each of its options. The plans are the game's to
-declare: a game record inlines `DecisionOptionPlan` (an option's name and a
-`DecisionAction`, which is what a tactic does, too) beside its own members, and the game's
-`Finish` hands each to `DecisionProfile::AddOption`, which refuses a second plan for the
-same option.
-
-```json
-{
-  "hostile": "faction.player",
-  "table": "asset://data/combat/soldier.table.sdata",
-  "decision_seconds": 0.25,
-  "unavailable_seconds": 1.0,
-  "options": [
-    { "option": "flank", "ability": "asset://abilities/move.sdata",
-      "position": "asset://data/combat/fighting_position.sdata",
-      "position_parameters": [ { "key": "least_turn", "value": 90 } ],
-      "reposition_distance": 4, "position_seconds": 8, "replace_on_arrival": false,
-      "claim": { "tag": "claim.flank", "count": 1, "share": 0.25 } },
-    { "option": "search", "ability": "asset://abilities/move.sdata",
-      "position": "asset://data/combat/search.sdata", "marks_visited": true },
-    { "option": "chase", "ability": "asset://abilities/move.sdata", "to_last_seen": true },
-    { "option": "reel", "ability": "asset://abilities/reel.sdata", "commits": true }
-  ]
-}
-```
-
-Options may share a place evaluation and give its parameters different values in
-`position_parameters` (`docs/spatial/candidates.md`, "Parameters"). It is bound once
-for each set of values.
-
-A place is chosen again when one of these happens:
-
-- it is older than `position_seconds`;
-- the target has moved more than `reposition_distance` from where it was when
-  the place was chosen;
-- with `replace_on_arrival`, the agent has reached it.
-
-An option whose evaluation finds nowhere is ruled out for `unavailable_seconds`, and
-so is one whose ability the ability system refuses to start (a cost it cannot pay, an
-activation condition that fails). The agent hears of a refusal at its next pass,
-through `AbilityRequestRefusals`, and decides again at once. The conditions are not
-asked before choosing: the option already running is cancelled first, and may own the
-very tag the new ability is waiting to see gone.
-
 ## When content does not fit
 
-Names in a profile, its tactics or table, and its place evaluations are matched when they bind,
+Names in a profile, its tactics and its place evaluations are matched when they bind,
 and again when any of them reloads. What does not match is logged once a binding,
 with the name, and the profile or file it came from. An option it breaks is never
 chosen, and the agent's other options go on. An exit to a state the profile does not have, or
@@ -290,7 +263,6 @@ one that names a tactic its state does not list, is an error when the file loads
 
 | Fault | Logged as | The option |
 |---|---|---|
-| an option of the table with no plan in the profile | error | ruled out |
 | a rule that asks a query nothing declares, or with arguments it does not take | error, naming the option | the agent does not decide |
 | a tactic that is missing, does not load, or is given a parameter it does not declare | error, naming the tactic and its file | the agent does not decide |
 | a state nothing leads to | warning | never reached |
@@ -300,13 +272,11 @@ one that names a tactic its state does not list, is an error when the file loads
 | one of its `tags` that is not a registered gameplay tag | error | runs without the tag |
 | more than eight different `tags` over a profile's tactics | error, with how many | runs, but of the tags the one ended longest ago is forgotten, and reads as never |
 | an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
-| a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
-| a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |
+| a place evaluation or an ability that does not load | as a tactic that does not load, once until an asset is added or edited, when it is tried again | the agent does not decide |
+| a place evaluation path that names another type of data file | error, with the reason | ruled out each time it is tried |
 | a place evaluation that does not bind, is given a parameter it does not declare, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
 | a place evaluation's slot that names no query | error | runs if the slot is not required |
-| a plan for an option the table does not have | error | none to rule out |
 | a `hostile` tag that is not a registered gameplay tag | error | the agent never has a target |
-| a table entity other than `querier` and `target` | error | what reads it has no value |
 
 A place run holds 256 candidates, 16 criteria and 4096 reachable regions, one buffer
 shared by every agent.
@@ -336,7 +306,7 @@ an entity: the pass holds pointers to the agents it is deciding for.
 | Hook | Called |
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
-| `Bound` | when a profile's tactics or table bind, or bind again |
+| `Bound` | when a profile's tactics bind, or bind again |
 | `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `Prepare` | once the target is known, before anything is asked |
