@@ -20,8 +20,7 @@ bool AuthoredDescReading::OnlyMembers(const JsonValue& object, std::span<const s
 {
     bool ok = true;
     for (const auto& [key, value] : object.AsObject())
-        if (!std::ranges::contains(allowed, std::string_view(key))
-            && !std::ranges::contains(alsoAllowed, std::string_view(key)))
+        if (std::ranges::find(allowed, key) == allowed.end() && std::ranges::find(alsoAllowed, key) == alsoAllowed.end())
             ok = Refuse(where, std::format("unknown member '{}'", key));
     return ok;
 }

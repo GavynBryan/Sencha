@@ -15,6 +15,7 @@
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 #include <variant>
 
@@ -378,9 +379,10 @@ void JointBinding::DriveMotor(const Record& record)
 {
     if (!record.Constraint.IsValid())
         return;
-    const auto driving = std::ranges::find_last(MotorHolds, record.Entity, &MotorHold::Joint).begin();
+    const auto newestFirst = MotorHolds | std::views::reverse;
+    const auto driving = std::ranges::find(newestFirst, record.Entity, &MotorHold::Joint);
     Simulation->SetJointMotor(record.Constraint,
-                              driving != MotorHolds.end() ? driving->Motor : MotorOf(record.Seen));
+                              driving != newestFirst.end() ? driving->Motor : MotorOf(record.Seen));
 }
 
 void JointBinding::SyncFromPhysics(World& world)
