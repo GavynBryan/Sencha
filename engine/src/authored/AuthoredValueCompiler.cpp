@@ -64,6 +64,14 @@ bool AuthoredValueCompiler::Report(std::string_view where, std::string_view mess
     return false;
 }
 
+void AuthoredValueCompiler::SetInputReadable(std::uint16_t input, bool readable)
+{
+    Readable.resize(Names.size(), true);
+    for (std::size_t i = 0; i < Names.size(); ++i)
+        if (Names[i].Input == input)
+            Readable[i] = readable;
+}
+
 const AuthoredName* AuthoredValueCompiler::Find(const AuthoredNameDesc& name, std::string_view where)
 {
     for (std::size_t i = 0; i < Names.size(); ++i)

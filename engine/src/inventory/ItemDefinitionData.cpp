@@ -9,6 +9,7 @@
 #include <authored/AuthoredDataRead.h>
 #include <core/assets/AssetRefCodec.h>
 #include <core/json/JsonValue.h>
+#include <core/metadata/DataSchemaFields.h>
 #include <ecs/World.h>
 #include <effects/EffectDefinition.h>
 #include <effects/EffectRegistry.h>
@@ -23,17 +24,9 @@
 
 namespace
 {
-    DataFieldSchema List(std::string key, std::string label, DataFieldSchema element)
-    {
-        DataFieldSchema list = MakeOptionalDataField(DataFieldKind::Array, std::move(key), std::move(label));
-        list.Editor.Widget = "cards";
-        list.Children.push_back(std::move(element));
-        return list;
-    }
-
     DataFieldSchema TagList(std::string key, std::string label)
     {
-        return List(std::move(key), std::move(label), MakeDataField(DataFieldKind::GameplayTag, "tag", "Tag"));
+        return DataField::Cards(std::move(key), std::move(label), MakeDataField(DataFieldKind::GameplayTag, "tag", "Tag"), {});
     }
 
     DataFieldSchema UseSchema()
@@ -91,8 +84,8 @@ namespace
         DataFieldSchema require = MakeOptionalDataField(DataFieldKind::Record, "require", "Requires of its wearer",
                                                         "Checked when it is equipped, never while it is worn.");
         require.Children.push_back(MakeTagQueryNamesField("tags", "Wearer's tags"));
-        equip.Children = { List("occupies", "Occupies", MakeDataField(DataFieldKind::String, "slot", "Slot or group")),
-                           List("effects", "Effects", std::move(equipEffect)),
+        equip.Children = { DataField::Cards("occupies", "Occupies", MakeDataField(DataFieldKind::String, "slot", "Slot or group"), {}),
+                           DataField::Cards("effects", "Effects", std::move(equipEffect), {}),
                            TagList("lock_tags", "Locked while it holds"),
                            std::move(require) };
 
@@ -125,11 +118,11 @@ namespace
                                  std::move(stack),
                                  std::move(keep),
                                  std::move(take),
-                                 List("attributes", "Its own attributes", std::move(attribute)),
+                                 DataField::Cards("attributes", "Its own attributes", std::move(attribute), {}),
                                  UseSchema(),
                                  std::move(equip),
-                                 List("grants", "Its grants' parameters", std::move(grant)),
-                                 List("properties", "Properties", std::move(property)) };
+                                 DataField::Cards("grants", "Its grants' parameters", std::move(grant), {}),
+                                 DataField::Cards("properties", "Properties", std::move(property), {}) };
         return schema;
     }
 
