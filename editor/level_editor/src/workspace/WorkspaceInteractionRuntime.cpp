@@ -44,6 +44,8 @@ void WorkspaceInteractionRuntime::Rebuild(const WorkspaceInteractionInputs& inpu
     // A gesture in flight ends here: its interaction takes the context per
     // call, so one left running would commit into the incoming document.
     CancelGestures();
+    if (Tools != nullptr)
+        Tools->PutBack();
     Placement.Clear();
     Dispatcher.reset();
     Context.reset();
@@ -95,6 +97,7 @@ void WorkspaceInteractionRuntime::Rebuild(const WorkspaceInteractionInputs& inpu
 
     // Lets a tool hand off to another (the edge cut switches to Select after a cut).
     Context->ActivateTool = [this](std::string_view id) { Tools->Activate(id); };
+    Context->PutToolBack = [this] { Tools->PutBack(); };
 
     Dispatcher = std::make_unique<ViewportToolDispatcher>(
         inputs.Layout,
@@ -161,6 +164,16 @@ void WorkspaceInteractionRuntime::CancelGestures()
         Interactions.Cancel(*Context);
     if (Tools != nullptr)
         Tools->Cancel();
+}
+
+bool WorkspaceInteractionRuntime::PickEntity(EntityPick pick)
+{
+    if (Tools == nullptr)
+        return false;
+    Tools->PutBack();
+    EntityPicking.WaitFor(std::move(pick));
+    Tools->Borrow(EntityPicking);
+    return true;
 }
 
 void WorkspaceInteractionRuntime::CommitActiveTool()

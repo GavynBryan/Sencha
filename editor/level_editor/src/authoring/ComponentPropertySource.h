@@ -1,5 +1,6 @@
 #pragma once
 
+#include "document/tools/EntityPickTool.h"
 #include "properties/AssetCandidates.h"
 #include "properties/PropertySource.h"
 
@@ -25,6 +26,7 @@ class IEditorComponentAdapter;
 class SelectionService;
 class WorldDocument;
 struct EditorComponentInspectorContext;
+struct EntityReferenceFilter;
 struct IComponentSerializer;
 struct RuntimeField;
 
@@ -62,6 +64,10 @@ public:
     // Whether the field is one the component's sheet shows on this entity.
     [[nodiscard]] bool ShowsField(EntityId entity, ComponentTypeId type, std::string_view field) const;
 
+    // How a reference is set by clicking its target in a view, for a host that has views.
+    using PointAtEntity = std::function<bool(EntityPick)>;
+    void PointWith(PointAtEntity point) { Point = std::move(point); }
+
     [[nodiscard]] std::vector<PropertyNode> Nodes() const override;
     bool BeginEdit(std::string_view key) override;
     PropertyEditResult PreviewEdit(std::string_view key, std::string_view value) override;
@@ -86,7 +92,8 @@ public:
     [[nodiscard]] std::vector<AssetCandidate> AssetChoices(std::string_view key) const;
     // The same, as the paths an edit takes.
     [[nodiscard]] std::vector<std::string> Candidates(std::string_view key) const override;
-    // What an adapter's entity-reference property may name, by its filter.
+    // What an entity-reference property may name: any entity for a component's own
+    // field, and what its filter admits for an adapter's.
     [[nodiscard]] std::vector<EntityReferenceChoice> ReferenceChoices(std::string_view key) const override;
 
 private:
@@ -111,12 +118,13 @@ private:
         std::string_view Key;
     };
     [[nodiscard]] AdapterProperty AdapterPropertyOf(std::string_view key) const;
-    // What an adapter's property holds when it is an entity reference.
-    [[nodiscard]] static std::optional<std::string> ReferenceValue(const AdapterProperty& property,
-                                                                   const EditorComponentInspectorContext& context);
-    // A reference cleared, or its target selected.
+    // What a property holds when it is an entity reference, a field's or an adapter's.
+    [[nodiscard]] std::optional<std::string> ReferenceValue(std::string_view key) const;
+    [[nodiscard]] std::optional<EntityReferenceFilter> ReferenceFilterOf(std::string_view key) const;
+    // A reference cleared, its target selected, or a new target asked for from the views.
     [[nodiscard]] PropertyEditResult ActOnReference(std::string_view key, std::string_view value,
                                                     std::string_view verb);
+    [[nodiscard]] bool PointAt(std::string_view key);
     [[nodiscard]] EditorComponentInspectorContext InspectorContext(EntityId entity) const;
     // The adapter's rows among the field rows, and without those that say nothing.
     void FitRows(PropertyNode& group, const IEditorComponentAdapter& adapter, std::span<const EntityId> holders) const;
@@ -135,6 +143,7 @@ private:
     [[nodiscard]] PropertyEditResult ActOnComponents(const std::vector<EntityId>& entities, std::string_view key,
                                                      std::string_view verb, std::string_view choice);
     [[nodiscard]] PropertyEditResult CommitAsset(const Field& field, std::string_view path);
+    [[nodiscard]] bool Write(const Field& field, std::string_view value, std::byte* component) const;
     PropertyEditResult Stage(std::string_view key, const Writer& write);
     PropertyEditResult Finish(std::string_view key, const Writer& write);
     // The open edit ended with each holder at `afters`, as one step.
@@ -164,6 +173,7 @@ private:
     const EditorComponentAdapterRegistry& Adapters;
 
     std::vector<ComponentTypeId> ShownElsewhere;
+    PointAtEntity Point;
 
     EditPhase Phase = EditPhase::Idle;
     std::string EditingKey;

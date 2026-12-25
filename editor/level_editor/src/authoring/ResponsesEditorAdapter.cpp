@@ -2,6 +2,7 @@
 
 #include "authoring/AffordanceStrokes.h"
 #include "commands/CommandStack.h"
+#include "data/FirstFreeKey.h"
 #include "data/JsonObjectEdit.h"
 #include "document/BrushComponents.h"
 #include "document/EditorDocument.h"
@@ -184,10 +185,7 @@ std::string FreshKey(const JsonValue& bindings, std::string_view on)
     std::string base(dot == std::string_view::npos ? on : on.substr(dot + 1));
     if (!IsValidStableKey(base))
         base = "response";
-    std::string key = base;
-    for (int suffix = 2; FindMember(bindings, key) != nullptr; ++suffix)
-        key = std::format("{}_{}", base, suffix);
-    return key;
+    return FirstFreeKey(base, [&](const std::string& key) { return FindMember(bindings, key) != nullptr; });
 }
 
 // Whether what it listens to may be a sensor. Another entity is not looked at: it may be in a zone not open here.

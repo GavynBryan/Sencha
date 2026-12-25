@@ -14,8 +14,10 @@
 #include "EditorTheme.h"
 #include "authoring/GameplayVocabularyAdapters.h"
 #include "authoring/EquipmentStateEditorAdapter.h"
+#include "authoring/EntitySlotsEditorAdapter.h"
 #include "authoring/HeldEditorAdapter.h"
 #include "authoring/JointEditorAdapter.h"
+#include "authoring/LogicGraphEditorAdapter.h"
 #include "authoring/BrushModifierEditorAdapter.h"
 
 #include "authoring/ColliderEditorAdapter.h"
@@ -219,6 +221,8 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeHeldEditorAdapter());
     Affordances->Registry().Register(MakeEquipmentStateEditorAdapter());
     Affordances->Registry().Register(MakeResponsesEditorAdapter());
+    Affordances->Registry().Register(MakeEntitySlotsEditorAdapter());
+    Affordances->Registry().Register(MakeLogicGraphEditorAdapter());
     Affordances->Registry().Register(MakeStrideCycleEditorAdapter());
     Affordances->Registry().Register(MakeImmersionEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());

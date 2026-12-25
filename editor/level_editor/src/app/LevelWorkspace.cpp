@@ -360,6 +360,8 @@ void LevelWorkspace::BuildSelectionSources()
     Uv->Offer(Catalog, ActionHandlers);
     Components = std::make_unique<ComponentPropertySource>(Workspace->World, Workspace->Selection, *Commands,
                                                            Workspace->Affordances->Registry());
+    Components->PointWith(
+        [this](EntityPick pick) { return Workspace->Interaction.PickEntity(std::move(pick)); });
     // The sheet's title is the name and its subtitle the id.
     Components->ShowElsewhere({ ResolveComponentTypeId<EntityNameComponent>(),
                                 ResolveComponentTypeId<PersistentIdComponent>() });

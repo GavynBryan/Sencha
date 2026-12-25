@@ -18,6 +18,7 @@ namespace EntityReferenceVerbs
 {
 inline constexpr std::string_view Clear = "clear";
 inline constexpr std::string_view Select = "select";
+inline constexpr std::string_view Point = "point"; // at the entity, in a view
 } // namespace EntityReferenceVerbs
 
 // `value` empty reads as `none`. Whoever knows the documents says how a set one

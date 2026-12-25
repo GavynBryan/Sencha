@@ -20,6 +20,7 @@
 
 #include <assets/runtime/AssetSystem.h>
 #include <core/assets/AssetRegistry.h>
+#include <world/identity/PersistableRef.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/IComponentSerializer.h>
 #include <world/serialization/NamedIdVocabulary.h>
@@ -55,6 +56,8 @@ PropertyKind KindOf(const RuntimeField& field)
 {
     if (field.Names != nullptr)
         return PropertyKind::Choice;
+    if (field.EntityReference)
+        return PropertyKind::EntityReference;
     if (field.Asset != AssetType::Unknown)
         return PropertyKind::Asset;
     if (field.InlineText)
@@ -77,6 +80,13 @@ std::string FieldKey(std::string_view component, const RuntimeField& field)
 
 constexpr char kAdapterSeparator = ':';
 
+PersistableRef ReadReference(const RuntimeField& field, const std::byte* component)
+{
+    PersistableRef reference;
+    std::memcpy(&reference, component + field.Offset, sizeof(reference));
+    return reference;
+}
+
 bool Overridden(const RuntimeField& field, const std::byte* live, const std::vector<std::byte>& baseline)
 {
     if (live == nullptr || field.Asset != AssetType::Unknown || field.ReadOnly)
@@ -84,6 +94,9 @@ bool Overridden(const RuntimeField& field, const std::byte* live, const std::vec
     const std::size_t span = field.Size * field.Count;
     if (field.Offset + span > baseline.size())
         return false;
+    // The live handle beside the identity is this session's own.
+    if (field.EntityReference)
+        return ReadReference(field, live).Target != ReadReference(field, baseline.data()).Target;
     return std::memcmp(live + field.Offset, baseline.data() + field.Offset, span) != 0;
 }
 
@@ -168,6 +181,28 @@ bool WriteName(const World& world, const RuntimeField& leaf, std::string_view va
     return true;
 }
 
+std::string ReferenceText(const RuntimeField& field, const std::byte* component)
+{
+    const PersistentEntityId target = ReadReference(field, component).Target;
+    return target.IsValid() ? PersistentEntityIdToString(target) : std::string{};
+}
+
+bool WriteReference(WorldDocument& world, const RuntimeField& leaf, std::string_view value, std::byte* component)
+{
+    PersistableRef reference;
+    if (!value.empty())
+    {
+        const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
+        const std::optional<EntityReferenceSubject> named =
+            target.has_value() ? AdmittedEntityReference(world, {}, *target) : std::nullopt;
+        if (!named.has_value())
+            return false;
+        reference = { .Entity = named->Entity, .Target = *target };
+    }
+    std::memcpy(component + leaf.Offset, &reference, sizeof(reference));
+    return true;
+}
+
 bool WriteValue(const World& world, const RuntimeField& leaf, std::optional<std::size_t> element,
                 std::string_view value, std::byte* bytes)
 {
@@ -175,6 +210,16 @@ bool WriteValue(const World& world, const RuntimeField& leaf, std::optional<std:
         return !element.has_value() && WriteName(world, leaf, value, bytes);
     return element.has_value() ? ParseRuntimeFieldElement(leaf, *element, value, bytes)
                                : ParseRuntimeField(leaf, value, bytes);
+}
+
+void OfferPointing(std::vector<PropertyNode>& nodes)
+{
+    for (PropertyNode& node : nodes)
+    {
+        if (node.Descriptor.Kind == PropertyKind::EntityReference && !node.Descriptor.ReadOnly)
+            node.Descriptor.Verbs.push_back({ .Id = std::string(EntityReferenceVerbs::Point), .Label = "Click It in a View" });
+        OfferPointing(node.Children);
+    }
 }
 
 bool WriteOffset(const RuntimeField& leaf, std::optional<std::size_t> element, double delta, std::byte* bytes)
@@ -361,6 +406,30 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
             for (const EnumOption& option : field.Enum)
                 node.Descriptor.Choices.emplace_back(option.Name);
             holdsAssets |= field.Asset != AssetType::Unknown;
+            const auto offerReset = [&](PropertyNode& shown) {
+                bool differs = false;
+                for (std::size_t i = 0; i < holders.size(); ++i)
+                    differs |= baselines[i] != nullptr && Overridden(field, bytes[i], *baselines[i]);
+                if (!differs)
+                    return;
+                shown.Descriptor.Verbs.push_back({ .Id = "reset", .Label = "Reset to Source" });
+                overridden = true;
+            };
+
+            if (field.EntityReference)
+            {
+                std::vector<std::string> values;
+                for (const std::byte* held : bytes)
+                    values.push_back(ReferenceText(field, held));
+                Agree(node, values);
+                PropertyNode reference =
+                    EntityReferenceProperty(std::move(node.Key), std::move(node.Descriptor.Label),
+                                            std::move(node.Value), "None", std::move(node.Descriptor.Tooltip));
+                reference.Mixed = node.Mixed;
+                offerReset(reference);
+                group.Children.push_back(std::move(reference));
+                continue;
+            }
 
             if (field.Names != nullptr)
             {
@@ -374,14 +443,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 for (const std::byte* held : bytes)
                     values.push_back(NameText(world, field, held));
                 Agree(node, values);
-                bool differs = false;
-                for (std::size_t i = 0; i < holders.size(); ++i)
-                    differs |= baselines[i] != nullptr && Overridden(field, bytes[i], *baselines[i]);
-                if (differs)
-                {
-                    node.Descriptor.Verbs.push_back({ .Id = "reset", .Label = "Reset to Source" });
-                    overridden = true;
-                }
+                offerReset(node);
                 group.Children.push_back(std::move(node));
                 continue;
             }
@@ -405,14 +467,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                         node.Children.push_back(std::move(part));
                     }
                 }
-                bool differs = false;
-                for (std::size_t i = 0; i < holders.size(); ++i)
-                    differs |= baselines[i] != nullptr && Overridden(field, bytes[i], *baselines[i]);
-                if (differs)
-                {
-                    node.Descriptor.Verbs.push_back({ .Id = "reset", .Label = "Reset to Source" });
-                    overridden = true;
-                }
+                offerReset(node);
                 group.Children.push_back(std::move(node));
                 continue;
             }
@@ -513,6 +568,8 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
         nodes.push_back(std::move(derived));
     }
     ShowEntityReferences(nodes, WorldDoc);
+    if (Point)
+        OfferPointing(nodes);
     return nodes;
 }
 
@@ -682,6 +739,14 @@ bool ComponentPropertySource::BeginEdit(std::string_view key)
     return true;
 }
 
+bool ComponentPropertySource::Write(const Field& field, std::string_view value, std::byte* component) const
+{
+    if (field.Leaf->EntityReference)
+        return WriteReference(WorldDoc, *field.Leaf, value, component);
+    const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
+    return WriteValue(world, *field.Leaf, field.Element, value, component);
+}
+
 PropertyEditResult ComponentPropertySource::Stage(std::string_view key, const Writer& write)
 {
     if (key.find(kAdapterSeparator) != std::string_view::npos)
@@ -778,10 +843,7 @@ PropertyEditResult ComponentPropertySource::Run(std::vector<std::unique_ptr<ICom
 
 PropertyEditResult ComponentPropertySource::PreviewEdit(std::string_view key, std::string_view value)
 {
-    const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
-    return Stage(key, [value, &world](const Field& field, std::byte* bytes) {
-        return WriteValue(world, *field.Leaf, field.Element, value, bytes);
-    });
+    return Stage(key, [this, value](const Field& field, std::byte* bytes) { return Write(field, value, bytes); });
 }
 
 PropertyEditResult ComponentPropertySource::PreviewEditBy(std::string_view key, double delta)
@@ -814,10 +876,7 @@ PropertyEditResult ComponentPropertySource::CommitEdit(std::string_view key, std
         CancelEdit(key);
         return CommitAsset(*field, value);
     }
-    const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
-    return Finish(key, [value, &world](const Field& field, std::byte* bytes) {
-        return WriteValue(world, *field.Leaf, field.Element, value, bytes);
-    });
+    return Finish(key, [this, value](const Field& field, std::byte* bytes) { return Write(field, value, bytes); });
 }
 
 PropertyEditResult ComponentPropertySource::CommitEditBy(std::string_view key, double delta)
@@ -870,6 +929,10 @@ PropertyEditResult ComponentPropertySource::Act(std::string_view key, std::strin
     // would restore over it.
     if (Phase != EditPhase::Idle)
         CancelEdit(EditingKey);
+    if (verb == EntityReferenceVerbs::Clear || verb == EntityReferenceVerbs::Select
+        || verb == EntityReferenceVerbs::Point)
+        if (const std::optional<std::string> reference = ReferenceValue(key))
+            return ActOnReference(key, *reference, verb);
     if (key.find(kAdapterSeparator) != std::string_view::npos)
     {
         const AdapterProperty property = AdapterPropertyOf(key);
@@ -878,9 +941,6 @@ PropertyEditResult ComponentPropertySource::Act(std::string_view key, std::strin
         if (!property.Holder.IsValid())
             return PropertyEditResult::Refused;
         EditorComponentInspectorContext context = InspectorContext(property.Holder);
-        if (verb == EntityReferenceVerbs::Clear || verb == EntityReferenceVerbs::Select)
-            if (const std::optional<std::string> reference = ReferenceValue(property, context))
-                return ActOnReference(key, *reference, verb);
         return property.Adapter->ActInspector(context, property.Key, verb, choice);
     }
     return ActOnComponents(entities, key, verb, choice);
@@ -897,14 +957,32 @@ ComponentPropertySource::AdapterProperty ComponentPropertySource::AdapterPropert
                             .Key = key.substr(separator + 1) };
 }
 
-std::optional<std::string> ComponentPropertySource::ReferenceValue(const AdapterProperty& property,
-                                                                   const EditorComponentInspectorContext& context)
+std::optional<std::string> ComponentPropertySource::ReferenceValue(std::string_view key) const
 {
-    const std::vector<PropertyNode> nodes = property.Adapter->InspectorNodes(context);
+    if (const std::optional<Field> field = Resolve(key); field.has_value() && field->Leaf->EntityReference)
+    {
+        const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
+        const auto* component = static_cast<const std::byte*>(world.GetComponentRaw(Entity(), field->Component));
+        return component != nullptr ? std::optional(ReferenceText(*field->Leaf, component)) : std::nullopt;
+    }
+    const AdapterProperty property = AdapterPropertyOf(key);
+    if (property.Adapter == nullptr || !property.Holder.IsValid())
+        return std::nullopt;
+    const std::vector<PropertyNode> nodes = property.Adapter->InspectorNodes(InspectorContext(property.Holder));
     const PropertyNode* node = FindProperty(nodes, property.Key);
     if (node == nullptr || node->Descriptor.Kind != PropertyKind::EntityReference)
         return std::nullopt;
     return node->Value;
+}
+
+std::optional<EntityReferenceFilter> ComponentPropertySource::ReferenceFilterOf(std::string_view key) const
+{
+    if (const std::optional<Field> field = Resolve(key); field.has_value() && field->Leaf->EntityReference)
+        return EntityReferenceFilter{};
+    const AdapterProperty property = AdapterPropertyOf(key);
+    if (property.Adapter == nullptr || !property.Holder.IsValid())
+        return std::nullopt;
+    return property.Adapter->ReferenceFilter(InspectorContext(property.Holder), property.Key);
 }
 
 PropertyEditResult ComponentPropertySource::ActOnReference(std::string_view key, std::string_view value,
@@ -912,19 +990,40 @@ PropertyEditResult ComponentPropertySource::ActOnReference(std::string_view key,
 {
     if (verb == EntityReferenceVerbs::Clear)
         return CommitEdit(key, {});
+    if (verb == EntityReferenceVerbs::Point)
+        return PointAt(key) ? PropertyEditResult::Applied : PropertyEditResult::Refused;
     return SelectEntityReference(WorldDoc, Selection, Commands, value) ? PropertyEditResult::Applied
                                                                      : PropertyEditResult::Refused;
 }
 
+bool ComponentPropertySource::PointAt(std::string_view key)
+{
+    if (!Point || !ReferenceFilterOf(key).has_value())
+        return false;
+    const std::vector<PropertyNode> nodes = Nodes();
+    const PropertyNode* node = FindProperty(nodes, key);
+    if (node == nullptr)
+        return false;
+    const auto identityOf = [this](EntityId entity) {
+        return WorldDoc.FocusDocument().GetScene().PersistentIdOf(entity);
+    };
+    return Point({ .For = node->Descriptor.Label,
+                   .Admits =
+                       [this, identityOf, key = std::string(key)](EntityId entity) {
+                           const std::optional<EntityReferenceFilter> filter = ReferenceFilterOf(key);
+                           return filter.has_value()
+                               && AdmittedEntityReference(WorldDoc, *filter, identityOf(entity)).has_value();
+                       },
+                   .Take = [this, identityOf, key = std::string(key)](EntityId entity) {
+                       (void)CommitEdit(key, PersistentEntityIdToString(identityOf(entity)));
+                   } });
+}
+
 std::vector<EntityReferenceChoice> ComponentPropertySource::ReferenceChoices(std::string_view key) const
 {
-    const AdapterProperty property = AdapterPropertyOf(key);
-    if (property.Adapter == nullptr || !property.Holder.IsValid())
+    if (!ReferenceValue(key).has_value())
         return {};
-    const EditorComponentInspectorContext context = InspectorContext(property.Holder);
-    if (!ReferenceValue(property, context).has_value())
-        return {};
-    const std::optional<EntityReferenceFilter> filter = property.Adapter->ReferenceFilter(context, property.Key);
+    const std::optional<EntityReferenceFilter> filter = ReferenceFilterOf(key);
     return filter.has_value() ? EntityReferenceCandidates(WorldDoc, *filter) : std::vector<EntityReferenceChoice>{};
 }
 

@@ -1,6 +1,7 @@
 #include "logic/LogicGraphEdits.h"
 
 #include "data/DataArrayEdit.h"
+#include "data/FirstFreeKey.h"
 #include "data/JsonObjectEdit.h"
 #include "logic/LogicGraphReferences.h"
 #include "logic/LogicStepRows.h"
@@ -85,13 +86,9 @@ std::vector<std::string> AnswersIn(const JsonValue& state)
     return answers;
 }
 
-// `wanted`, or that with the first number that is free: "wait", "wait_2".
-std::string FreeKey(std::string_view wanted, const std::vector<std::string>& taken)
+std::string KeyBeside(std::string_view wanted, const std::vector<std::string>& taken)
 {
-    std::string key(wanted);
-    for (std::size_t number = 2; std::ranges::find(taken, key) != taken.end(); ++number)
-        key = std::format("{}_{}", wanted, number);
-    return key;
+    return FirstFreeKey(wanted, [&](const std::string& key) { return std::ranges::find(taken, key) != taken.end(); });
 }
 
 // What a new step is called: the last word of its verb, or the member that says what it is.
@@ -178,7 +175,7 @@ bool AddLogicGraphElement(JsonValue& data, std::string_view list, std::size_t st
     if (!members)
         return false;
     const std::string wanted = HoldsSteps(list) ? KeyFor(*members) : std::string(added->FirstKey);
-    JsonValue element = Keyed(FreeKey(wanted, KeysBeside(*owner, list)), *members);
+    JsonValue element = Keyed(KeyBeside(wanted, KeysBeside(*owner, list)), *members);
     if (FindMember(*owner, list) == nullptr)
         SetMember(*owner, list, JsonValue(JsonValue::Array{}));
     JsonValue& elements = *FindMember(*owner, list);
@@ -198,7 +195,7 @@ bool AddLogicStepAfter(JsonValue& data, const LogicGraphElement& step, std::stri
     if (addedKind == nullptr || addedKind->Part == LogicStepPart::Start)
         return false;
     JsonValue& state = *FindState(data, step.State);
-    const std::string key = FreeKey(KeyFor(*added), KeysBeside(state, step.List));
+    const std::string key = KeyBeside(KeyFor(*added), KeysBeside(state, step.List));
     if (const JsonValue* next = FindMember(*before, kLogicNextMember.Name);
         next != nullptr && addedKind->Part != LogicStepPart::Finish)
         SetMember(*added, kLogicNextMember.Name, *next);
@@ -213,10 +210,10 @@ bool DuplicateLogicGraphElement(JsonValue& data, const LogicGraphElement& elemen
     const JsonValue* original = FindLogicGraphElement(std::as_const(data), element);
     if (owner == nullptr || original == nullptr || !original->IsObject())
         return false;
-    JsonValue copy = Keyed(FreeKey(ReadMemberString(*original, kKey), KeysBeside(*owner, element.List)), *original);
+    JsonValue copy = Keyed(KeyBeside(ReadMemberString(*original, kKey), KeysBeside(*owner, element.List)), *original);
     // Two steps of a state cannot answer to one name.
     if (const std::string answer = ReadMemberString(copy, kAnswer); HoldsSteps(element.List) && !answer.empty())
-        SetMember(copy, kAnswer, JsonValue(FreeKey(answer, AnswersIn(*owner))));
+        SetMember(copy, kAnswer, JsonValue(KeyBeside(answer, AnswersIn(*owner))));
     InsertDataArrayElement(*FindMember(*owner, element.List), element.Index + 1, std::move(copy));
     return true;
 }

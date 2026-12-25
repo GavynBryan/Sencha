@@ -1,6 +1,7 @@
 #pragma once
 
 #include "document/placement/PlacementSession.h"
+#include "document/tools/EntityPickTool.h"
 #include "editmodes/EditSessionHost.h"
 #include "interaction/InteractionHost.h"
 #include "overlay/EditorOverlayState.h"
@@ -90,6 +91,10 @@ public:
     // while the document they edit is alive. No-op before the first Rebuild.
     void CancelGestures();
 
+    // The next entity clicked in a view goes to `pick`, and the tool in hand
+    // now comes back after it. False before the first Rebuild.
+    bool PickEntity(EntityPick pick);
+
     // Resolves the active tool's staged state ahead of a save or cook, each tool
     // deciding whether that means committing or reverting. No-op before the
     // first Rebuild.
@@ -107,6 +112,8 @@ public:
     std::unique_ptr<ToolContext> Context;
     std::unique_ptr<ViewportToolDispatcher> Dispatcher;
 
+    // Lent to the registry while an entity is being picked, so it outlives it.
+    EntityPickTool EntityPicking;
     // Editor-lifetime: built on the first rebuild, rebound afterwards.
     std::unique_ptr<ToolRegistry> Tools;
     // Non-owning; Sessions owns the session. Held so the overlay renderer can
