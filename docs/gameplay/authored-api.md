@@ -457,7 +457,9 @@ change to any of them moves its revision.
   as of the tick before, those whose owner's entity has ended. A provider only
   answers `Step = Release` and never looks for dead holders. Code that holds
   something without a verb has nobody to do this for it and lets go itself, from
-  the `OnRemove` of the component that holds.
+  the `OnRemove` of the component that holds. An effect is the exception: equipment
+  and others apply them with an owner and no verb, so `TickEffects` ends one whose
+  owner is gone, in the tick it went.
 - **What one holder holds.** An entity can hold for several things at once: two
   abilities, what presents them, a graph. Each numbers its leases with
   `LeaseKeys`, a range no other holder of that entity uses, made from what kind
