@@ -34,7 +34,7 @@ namespace
 
         const fs::path Root = fs::temp_directory_path()
             / ("sencha_cook_output_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
-        const DocumentCookPaths Paths{ .Target = "levels/hall", .Stem = "levels/hall" };
+        const DocumentCookPaths Paths = DeriveDocumentCookPaths(Root, "levels/hall.sscene", "hall", {}, 0);
         const std::vector<std::byte> Bytes{ std::byte{ 1 }, std::byte{ 2 } };
         CookArtifactTransaction Transaction{ Root, "levels/hall" };
         DocumentArtifactCatalog Catalog;

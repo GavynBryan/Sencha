@@ -291,7 +291,7 @@ TEST(LinkAuthoring, AWallLeaningALittleIsStoodUprightAndPastThatKeepsItsTilt)
         scene.RefreshDerivedTransforms();
         return *LinkFaceOf(scene, wall, FaceLooking(scene, wall, { 1, 0, 0 }), {});
     };
-    const float boundary = std::asin(kLinkFaceLean);
+    const float boundary = std::asin(kFaceLean);
     EXPECT_EQ(leanBy(0.9f * boundary).Frame.Up(), Vec3d::Up()) << "so the link's mapping keeps up up";
     const LinkFace leaning = leanBy(1.1f * boundary);
     EXPECT_NEAR(leaning.Frame.Up().Y, std::cos(1.1f * boundary), kNear);
@@ -306,7 +306,7 @@ TEST(LinkAuthoring, AFaceWithinTheWallsLeanOfHorizontalIsAFloorOrCeilingAndPastI
     EditorDocument document(logging);
     EditorScene& scene = document.GetScene();
     const EntityId slab = scene.CreateBrush({ 0, 0, 0 }, { 2, 0.5f, 3 });
-    const float boundary = std::asin(kLinkFaceLean);
+    const float boundary = std::asin(kFaceLean);
     for (const Vec3d looks : { Vec3d{ 0, 1, 0 }, Vec3d{ 0, -1, 0 } })
         for (const float side : { -1.0f, 1.0f })
         {

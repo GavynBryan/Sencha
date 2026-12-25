@@ -175,6 +175,24 @@ TEST_F(PreservedSidecarCookTest, WithdrawnCollisionIsNoLongerNamed)
     EXPECT_TRUE(Sidecars().Probes.has_value());
 }
 
+TEST_F(PreservedSidecarCookTest, AProfileChangedToWithdrawCollisionIsNotUpToDate)
+{
+    CookProfile profile = BuiltInCookProfiles().front();
+    profile.Id = "of_the_project";
+    const DocumentCookOptions options{ .Profile = &profile };
+    ASSERT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).Success);
+    ASSERT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).CacheHit);
+
+    std::ranges::find(profile.OutputPolicies, CookOutputFamilies::Collision, &CookOutputPolicy::Family)->Disposition =
+        CookOutputDisposition::Withdraw;
+    const DocumentCookResult result = CookDocument(Level, Root, nullptr, nullptr, options);
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_FALSE(result.CacheHit);
+    EXPECT_FALSE(Sidecars().Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kCollision));
+    EXPECT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).CacheHit);
+}
+
 TEST_F(PreservedSidecarCookTest, ALevelWithNothingLeftToStandOnDropsItsCollision)
 {
     WriteLevelWithoutBrushes();

@@ -52,11 +52,6 @@
 
 namespace
 {
-bool CooksInto(const DocumentCookRequest& request, std::string_view step, std::string_view family)
-{
-    return request.Selects(step) && request.Disposition(family) != CookOutputDisposition::Withdraw;
-}
-
 // Which of the steps that read the level's solids run.
 struct SolidSteps
 {
@@ -118,8 +113,8 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     if (progress.Cancelled(result))
         return result;
     const bool runReferencedAssets = request.Selects(CookStepIds::ReferencedAssets);
-    SolidSteps runs{ .Navigation = CooksInto(request, CookStepIds::Navigation, CookOutputFamilies::Navigation),
-                     .Acoustics = CooksInto(request, CookStepIds::Acoustics, CookOutputFamilies::Acoustics) };
+    SolidSteps runs{ .Navigation = request.Makes(CookStepIds::Navigation, CookOutputFamilies::Navigation),
+                     .Acoustics = request.Makes(CookStepIds::Acoustics, CookOutputFamilies::Acoustics) };
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const double cellSize = request.Profile.Bake.CellSize;
     std::vector<ProbeVolumeInput>& probeVolumes = snapshot.ProbeVolumes;
@@ -283,14 +278,14 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     sidecars.Navigation = catalog.SidecarRef(AssetType::Navigation);
     sidecars.Acoustics = catalog.SidecarRef(AssetType::Acoustics);
 
-    if (!WriteCookedSceneArtifacts(ctx, snapshot, pendingMeshes, cellEntities, sidecars))
+    if (!StageAssembledScene(ctx, snapshot, pendingMeshes, cellEntities, sidecars))
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,
                             std::move(pendingImports), snapshot))
         return result;
 
-    result.CellCount = cells.size();
+    result.CellCount = cells.size(); // the receipt keeps it
     if (!StageDocumentReceipt(ctx, sourceRel, geometryHash, profile, fingerprints,
                               reuse, plan, directLightmapArtifact,
                               ambientOcclusionArtifact, probeArtifact, ofSolids.Acoustics))
@@ -311,7 +306,6 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     result.Success = true;
     result.CookedScenePath = paths.Scene;
     result.ContentHash = geometryHash;
-    result.CellCount = cells.size();
     progress.Finish();
     return result;
 }

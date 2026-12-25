@@ -235,12 +235,12 @@ with its front (its own -Z, its forward) looking into that air, as wide and as
 tall as the smaller of the two faces, since both ends must match.
 
 A face is one of three, by one angle: how far it leans from vertical or from
-horizontal, as a sine, against `kLinkFaceLean` (about 10 degrees).
+horizontal, as a sine, against `kFaceLean` (about 10 degrees).
 
-- **Upright**, within `kLinkFaceLean` of vertical. The frame stands exactly upright,
+- **Upright**, within `kFaceLean` of vertical. The frame stands exactly upright,
   through the middle of the lean, so a link between two such walls keeps world up:
   +Y is straight up and the opening stands on the middle of the face's bottom edge.
-- **Floor or ceiling**, within `kLinkFaceLean` of horizontal. The frame keeps the
+- **Floor or ceiling**, within `kFaceLean` of horizontal. The frame keeps the
   face's true normal, so the opening lies in the face. It has no uphill, so no
   bottom edge: the opening lies in the middle of the box, and its top is along the
   edge nearest to a hint, laid in the face. In Kyusu the hint is the way the active

@@ -3,6 +3,7 @@
 #include "CookProfile.h"
 
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -35,6 +36,11 @@ struct ResolvedCookGraph
 };
 
 [[nodiscard]] std::span<const CookStepDefinition> DocumentCookSteps();
+// Those a profile can name, each with an output of its own.
+[[nodiscard]] inline auto ProfileSelectableSteps()
+{
+    return DocumentCookSteps() | std::views::filter(&CookStepDefinition::ProfileSelectable);
+}
 [[nodiscard]] const CookStepDefinition* FindDocumentCookStep(std::string_view id);
 [[nodiscard]] ResolvedCookGraph ResolveDocumentCookGraph(const CookProfile& profile);
 [[nodiscard]] CookOutputDisposition CookProfileOutputDisposition(

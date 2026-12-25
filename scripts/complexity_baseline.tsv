@@ -494,7 +494,7 @@
 19	level/src/cook/CookReceipt.cpp	ReadDocumentCookReceipt
 28	level/src/cook/DocumentCook.cpp	ExecuteDocumentCook
 23	level/src/cook/DocumentCookInput.cpp	BuildPassthroughScene
-36	level/src/cook/DocumentCookInput.cpp	CollectDocumentCookInput
+35	level/src/cook/DocumentCookInput.cpp	CollectDocumentCookInput
 17	level/src/cook/LinkCook.cpp	CookAuthoredLinks
 31	level/src/cook/WorldCook.cpp	CollectWorldCookInput
 23	level/src/document/BrushCuts.cpp	BrushCuts::CutInto

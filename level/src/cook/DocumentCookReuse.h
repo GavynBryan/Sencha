@@ -23,6 +23,13 @@
 // republishes nothing; the finer is a per-step reuse of what an earlier cook of
 // the source, for any target, made from the same input.
 
+[[nodiscard]] inline bool WithdrawsWhatIsPublished(const DocumentCookRequest& request, const DocumentCookReceipt& published)
+{
+    return std::ranges::any_of(published.PublishedOutputFamilies, [&request](std::string_view family) {
+        return request.Disposition(family) == CookOutputDisposition::Withdraw;
+    });
+}
+
 // A whole-document cache hit: the resolved identity matches the active
 // publication and every published artifact is on disk and unchanged. Returns the
 // filled result (and finishes progress) on a hit, or nullopt to cook.
@@ -35,7 +42,8 @@
 {
     if (request.ForceRebuild || !referencedAssetsFresh || !hasCachedReceipt
         || cachedReceipt.PublishedProfileId != request.Profile.Id
-        || cachedReceipt.PublishedFingerprint != documentHash)
+        || cachedReceipt.PublishedFingerprint != documentHash
+        || WithdrawsWhatIsPublished(request, cachedReceipt))
         return std::nullopt;
 
     CookedCacheIndex cachedIndex;

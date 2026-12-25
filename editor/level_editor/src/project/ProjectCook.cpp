@@ -78,8 +78,8 @@ namespace
     {
         std::vector<CookList> worlds;
         std::vector<std::string> others;
-        std::vector<std::string> cookedElsewhere = ScenesAGameCanAskFor(project);
-        std::vector<CookList> lists{ { .Scenes = cookedElsewhere } };
+        std::vector<std::string> covered = ScenesAGameCanAskFor(project);
+        std::vector<CookList> lists{ { .Scenes = covered } };
         const std::vector<std::filesystem::path> root{ project.AssetsRoot() };
         for (const ProjectFile& file : ScanProjectFiles(root))
         {
@@ -88,10 +88,10 @@ namespace
             if (file.Extension != kWorldExtension)
                 continue;
             worlds.push_back({ .World = file.FilePath });
-            std::ranges::move(ScenesHeldBy(file.FilePath), std::back_inserter(cookedElsewhere));
+            std::ranges::move(ScenesHeldBy(file.FilePath), std::back_inserter(covered));
         }
-        std::ranges::copy_if(others, std::back_inserter(lists.front().Scenes), [&cookedElsewhere](const std::string& scene) {
-            return std::ranges::find(cookedElsewhere, scene) == cookedElsewhere.end();
+        std::ranges::copy_if(others, std::back_inserter(lists.front().Scenes), [&covered](const std::string& scene) {
+            return std::ranges::find(covered, scene) == covered.end();
         });
         std::ranges::move(worlds, std::back_inserter(lists));
         return lists;

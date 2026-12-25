@@ -19,7 +19,7 @@ struct DocumentCookSnapshot;
 // entities (`cellEntities`) to it before compiling it. Owns the CookedScene progress
 // step. Returns false with the context result carrying the error or cancellation;
 // nothing is committed here.
-[[nodiscard]] bool WriteCookedSceneArtifacts(
+[[nodiscard]] bool StageAssembledScene(
     const DocumentCookContext& ctx,
     DocumentCookSnapshot& snapshot,
     const std::vector<CellMesh>& meshes,

@@ -268,6 +268,25 @@ TEST_F(PrefabCookTest, ASceneCookedBothWaysIsRecookedByItselfOnceWhenItsBaseIsSa
     EXPECT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging), std::vector<std::string>{ "levels/hall.sscene" });
 }
 
+TEST_F(PrefabCookTest, ASceneCookedUnderAnotherNameIsRecookedUnderIt)
+{
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
+    WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
+    EditorDocument hall(Logging);
+    ASSERT_TRUE(LoadDocumentForCook(hall, Root / "levels/hall.sscene", { &Root, 1 }, nullptr));
+    ASSERT_TRUE(CookDocument(hall, "night_hall", Root, Logging).Success);
+
+    std::string brighter = ReadText(Root / "prefabs/bulb.sscene");
+    const std::string_view was = "intensity: 7";
+    brighter.replace(brighter.find(was), was.size(), "intensity: 11");
+    WriteFile("prefabs/bulb.sscene", brighter);
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    EXPECT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, BuiltInCookProfiles(), kFullCookProfileId, Logging),
+              std::vector<std::string>{ "levels/hall.sscene" });
+    EXPECT_EQ(CookedIntensity(Root / ".cooked/levels/night_hall.smap"), 11.0);
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/hall.smap"));
+}
+
 TEST_F(PrefabCookTest, ARecookKeepsToTheProfileTheSceneWasLastCookedWith)
 {
     (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });

@@ -254,7 +254,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     for (std::size_t zoneIndex = 0;
          zoneIndex < data->Manifest.Zones.size(); ++zoneIndex)
     {
-        std::swap(halos[zoneIndex], halos.back());
+        std::swap(halos[zoneIndex], halos.back()); // so that all but the last are its neighbours
         const std::span<const ProbeHaloZone> neighbors(
             halos.data(), halos.size() - 1);
         const std::string levelName = scenePaths[zoneIndex].stem().generic_string();

@@ -116,3 +116,24 @@ TEST(ProjectTemplate, RefusesADirectoryThatIsNotATemplate)
         (fixture.Root / "nothing").string(), (fixture.Root / "out").string(), "", descriptor,
         &error));
 }
+
+#ifndef _WIN32
+TEST(ProjectTemplate, AFolderThatCannotBeReadIsAFailureNotAShorterProject)
+{
+    const TemplateRoot fixture;
+    const std::filesystem::path sources = fixture.Template / "src";
+    std::filesystem::permissions(sources, std::filesystem::perms::none);
+    std::error_code ec;
+    const bool readsAnything = !std::filesystem::is_empty(sources, ec) && !ec;
+
+    ProjectDescriptor descriptor;
+    std::string error;
+    const bool created = ProjectDescriptor::CreateFromTemplate(
+        fixture.Template.string(), (fixture.Root / "partial").string(), "", descriptor, &error);
+    std::filesystem::permissions(sources, std::filesystem::perms::owner_all);
+    if (readsAnything)
+        GTEST_SKIP() << "run by a user no permission stops";
+    EXPECT_FALSE(created);
+    EXPECT_FALSE(error.empty());
+}
+#endif

@@ -34,10 +34,8 @@ namespace
         CookProfile remade = profile;
         remade.TargetSteps.clear();
         remade.OutputPolicies.clear();
-        for (const CookStepDefinition& step : DocumentCookSteps())
+        for (const CookStepDefinition& step : ProfileSelectableSteps())
         {
-            if (!step.ProfileSelectable)
-                continue;
             const bool withdrawn = CookProfileOutputDisposition(profile, step.OutputFamily) == CookOutputDisposition::Withdraw;
             remade.OutputPolicies.push_back({ std::string(step.OutputFamily), withdrawn ? CookOutputDisposition::Withdraw
                                                                                         : CookOutputDisposition::Publish });
@@ -47,7 +45,7 @@ namespace
         return remade;
     }
 
-    DocumentCookResult CookFromDisk(const std::filesystem::path& scene,
+    DocumentCookResult CookFromDisk(const std::filesystem::path& scene, std::string_view levelName,
                                     std::span<const std::filesystem::path> contentRoots,
                                     const std::filesystem::path& assetsRoot, const CookProfile& profile,
                                     LoggingProvider& logging, RuntimeAssets* assets)
@@ -56,7 +54,7 @@ namespace
         DocumentCookResult unread;
         if (!LoadDocumentForCook(document, scene, contentRoots, assets, &unread.Error))
             return unread;
-        return CookDocument(document, scene.stem().generic_string(), assetsRoot, logging, assets,
+        return CookDocument(document, levelName, assetsRoot, logging, assets,
                             { .Profile = &profile });
     }
 }
@@ -78,28 +76,26 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
     for (const std::string& path : savedAssetPaths)
         saved.emplace_back(ContentRelativePath(path));
     std::vector<CookedEntryKey> dependents;
-    const auto cookedByItself = [](const CookedEntryKey& key) {
-        return key.Target == DocumentCookTarget(key.Source, std::filesystem::path(key.Source).stem().generic_string());
-    };
     for (const auto& [key, entry] : index.Entries())
-        if (cookedByItself(key)
+        if (!IsInWorldGeneration(key.Target)
             && std::ranges::any_of(entry.AdditionalSources, [&](const CookedAdditionalSource& read) {
                 return std::ranges::find(saved, read.RelPath) != saved.end();
             }))
             dependents.push_back(key);
 
     Logger& log = logging.GetLogger("DocumentRecook");
-    std::vector<std::string> recooked;
+    std::vector<std::string> tried;
     for (const CookedEntryKey& key : dependents)
     {
-        const std::string& dependent = recooked.emplace_back(key.Source);
+        const std::string& dependent = tried.emplace_back(key.Source);
         const std::filesystem::path scene = ResolveSceneSourceFile(contentRoots, AssetPathOf(dependent));
         const CookProfile profile = WithNothingPreserved(ProfileLastUsed(assetsRoot, key, profiles, defaultProfile));
-        const DocumentCookResult result = CookFromDisk(scene, contentRoots, assetsRoot, profile, logging, assets);
+        const std::string levelName = std::filesystem::path(key.Target).filename().generic_string();
+        const DocumentCookResult result = CookFromDisk(scene, levelName, contentRoots, assetsRoot, profile, logging, assets);
         if (result.Success)
             log.Info("recooked '{}': a scene it composes from was saved", dependent);
         else
             log.Error("recooking '{}' failed: {}", dependent, result.Error);
     }
-    return recooked;
+    return tried;
 }

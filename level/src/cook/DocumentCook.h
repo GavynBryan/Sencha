@@ -22,9 +22,8 @@
 #include <vector>
 
 // The level cook. Collection snapshots the document and asset state on the
-// owner thread. Execution consumes only that immutable snapshot and publishes
-// staged artifacts, so it serves a tool that waits for it and
-// the editor's background CookSession alike.
+// owner thread. Execution reads only that snapshot and publishes through a
+// CookArtifactTransaction, so it runs on a worker as well as where it was called.
 
 struct AcousticCookSummary
 {
@@ -154,13 +153,10 @@ private:
 
 // Cooks the authored level at `authoredLevelPath` into `assetsRoot`. Requires
 // RegisterDocumentSerializers() to have run (the cooked-scene assembly uses the
-// scene serializers for passthrough game components). Brush-only: passthrough
-// entities carrying asset-handle components (e.g. StaticMesh props) need the
-// live overload, which supplies the asset system to resolve their refs.
-// `logging` and `assets` are optional: null logging cooks silently (headless),
-// null assets cooks brush-only (passthrough asset-handle components need the
-// shared asset system to resolve their refs). The level cooks without a world
-// (CollectLevelCookInput); a world's zones cook through CookWorld.
+// scene serializers for passthrough game components). Null `logging` cooks
+// silently. Null `assets` cooks brushes only: a component that names an asset,
+// such as a StaticMesh prop, needs it to resolve. The level cooks without a
+// world (CollectLevelCookInput, LinkCook.h); a world's zones cook through CookWorld.
 [[nodiscard]] DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
                                         const std::filesystem::path& assetsRoot,
                                         LoggingProvider* logging = nullptr,

@@ -287,6 +287,23 @@ TEST_F(PlayLoopTest, AnUpToDateProjectCooksNothing)
     EXPECT_EQ(CookedFiles(), cooked) << "every scene was already up to date, so nothing was written";
 }
 
+TEST_F(PlayLoopTest, AProfilesIdIsLookedForBeforeAnothersName)
+{
+    AuthorScene("levels/range.sscene", 5.0f);
+    Open("levels/range.sscene");
+    CookProfile named = BuiltInCookProfiles().front();
+    named.Id = "first";
+    named.Name = "release";
+    CookProfile identified = named;
+    identified.Id = "release";
+    identified.Name = "Second";
+    Project.CookProfiles = { named, identified };
+    ASSERT_TRUE(Cook.StartById("release", false)) << Cook.GetStatus().LastError;
+    Pump();
+    ASSERT_NE(Cook.LastRecord(), nullptr) << Cook.GetStatus().LastError;
+    EXPECT_EQ(Cook.LastRecord()->ProfileId, "release");
+}
+
 TEST_F(PlayLoopTest, TheCookCommandUsesTheProjectsDefaultProfile)
 {
     AuthorScene("levels/range.sscene", 5.0f);

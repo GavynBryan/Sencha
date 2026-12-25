@@ -417,9 +417,9 @@ bool CookSession::StartById(std::string_view profileId,
 std::optional<CookProfile> CookSession::FindProfile(std::string_view profileId) const
 {
     const std::vector<CookProfile> profiles = AvailableProfiles();
-    const auto found = std::ranges::find_if(profiles, [profileId](const CookProfile& profile) {
-        return profile.Id == profileId || profile.Name == profileId;
-    });
+    auto found = std::ranges::find(profiles, profileId, &CookProfile::Id);
+    if (found == profiles.end())
+        found = std::ranges::find(profiles, profileId, &CookProfile::Name);
     return found != profiles.end() ? std::optional(*found) : std::nullopt;
 }
 
@@ -577,11 +577,7 @@ void CookSession::RegisterCommands(ConsoleRegistry& registry, std::string_view c
         if (index < args.size())
         {
             const std::string& candidate = args[index];
-            const std::vector<CookProfile> profiles = AvailableProfiles();
-            const bool isProfile = std::ranges::any_of(
-                profiles, [&candidate](const CookProfile& value)
-                { return value.Id == candidate || value.Name == candidate; });
-            if (isProfile)
+            if (FindProfile(candidate).has_value())
             {
                 profile = candidate;
                 ++index;

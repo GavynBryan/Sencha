@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
+bool StageAssembledScene(const DocumentCookContext& ctx,
                                DocumentCookSnapshot& snapshot,
                                const std::vector<CellMesh>& meshes,
                                JsonValue::Array& cellEntities,

@@ -16,18 +16,6 @@
 
 namespace
 {
-constexpr std::array<std::string_view, 8> kSteps{
-    CookStepIds::RenderMeshes,     CookStepIds::Collision,        CookStepIds::ReferencedAssets,
-    CookStepIds::DirectLightmap,   CookStepIds::AmbientOcclusion, CookStepIds::IrradianceProbes,
-    CookStepIds::Navigation,       CookStepIds::Acoustics,
-};
-
-constexpr std::array<std::string_view, 8> kOutputs{
-    CookOutputFamilies::Structure,      CookOutputFamilies::Collision,        CookOutputFamilies::ReferencedAssets,
-    CookOutputFamilies::DirectLightmap, CookOutputFamilies::AmbientOcclusion, CookOutputFamilies::IrradianceProbes,
-    CookOutputFamilies::Navigation,     CookOutputFamilies::Acoustics,
-};
-
 // In CookOutputDisposition's order.
 constexpr std::array<std::string_view, 3> kDispositions{ "Publish", "Preserve", "Withdraw" };
 
@@ -64,10 +52,9 @@ std::string Label(std::string_view id)
     return std::string(id);
 }
 
-CookOutputDisposition DispositionOf(const CookProfile& profile, std::string_view family)
+bool IsAStep(std::string_view CookStepDefinition::*naming, std::string_view name)
 {
-    const auto policy = std::ranges::find(profile.OutputPolicies, family, &CookOutputPolicy::Family);
-    return policy != profile.OutputPolicies.end() ? policy->Disposition : CookOutputDisposition::Preserve;
+    return std::ranges::any_of(ProfileSelectableSteps(), [&](const CookStepDefinition& step) { return step.*naming == name; });
 }
 
 bool Runs(const CookProfile& profile, std::string_view step)
@@ -251,12 +238,12 @@ std::vector<PropertyNode> CookProfileEditor::Nodes() const
     name.Value = profile.Name;
 
     std::vector<PropertyNode> steps;
-    for (const std::string_view step : kSteps)
-        steps.push_back(ToggleProperty(std::string(kStepPrefix) + std::string(step), Label(step), Runs(profile, step)));
+    for (const CookStepDefinition& step : ProfileSelectableSteps())
+        steps.push_back(ToggleProperty(std::string(kStepPrefix).append(step.Id), Label(step.Id), Runs(profile, step.Id)));
     std::vector<PropertyNode> outputs;
-    for (const std::string_view family : kOutputs)
-        outputs.push_back(ChoiceProperty(std::string(kOutputPrefix) + std::string(family), Label(family),
-                                         kDispositions, static_cast<std::size_t>(DispositionOf(profile, family))));
+    for (const CookStepDefinition& step : ProfileSelectableSteps())
+        outputs.push_back(ChoiceProperty(std::string(kOutputPrefix).append(step.OutputFamily), Label(step.OutputFamily),
+                                         kDispositions, static_cast<std::size_t>(CookProfileOutputDisposition(profile, step.OutputFamily))));
 
     std::vector<PropertyNode> cleanup;
     for (const CookBrushCleanupSwitch& step : kCookBrushCleanupSwitches)
@@ -367,7 +354,7 @@ PropertyEditResult CookProfileEditor::SetOwned(std::string_view key, std::string
     {
         const std::string_view step = key.substr(kStepPrefix.size());
         const std::optional<bool> on = ParseToggle(value);
-        if (!on.has_value() || std::ranges::find(kSteps, step) == kSteps.end())
+        if (!on.has_value() || !IsAStep(&CookStepDefinition::Id, step))
             return PropertyEditResult::Refused;
         if (*on)
             profile->TargetSteps.emplace_back(step);
@@ -378,7 +365,7 @@ PropertyEditResult CookProfileEditor::SetOwned(std::string_view key, std::string
     {
         const std::string_view family = key.substr(kOutputPrefix.size());
         const std::optional<std::size_t> choice = ParseChoice(value, kDispositions);
-        if (!choice.has_value() || std::ranges::find(kOutputs, family) == kOutputs.end())
+        if (!choice.has_value() || !IsAStep(&CookStepDefinition::OutputFamily, family))
             return PropertyEditResult::Refused;
         const auto disposition = static_cast<CookOutputDisposition>(*choice);
         const auto policy = std::ranges::find(profile->OutputPolicies, family, &CookOutputPolicy::Family);

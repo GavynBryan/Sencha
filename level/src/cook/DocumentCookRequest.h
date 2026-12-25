@@ -34,4 +34,9 @@ struct DocumentCookRequest
     {
         return CookProfileOutputDisposition(Profile, family);
     }
+
+    [[nodiscard]] bool Makes(std::string_view stepId, std::string_view family) const
+    {
+        return Selects(stepId) && Disposition(family) != CookOutputDisposition::Withdraw;
+    }
 };

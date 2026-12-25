@@ -657,20 +657,15 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     // Local selection flags drive lazy collection: gather only what the resolved
     // graph runs and the profile publishes. Selection itself lives in the graph
     // (request.Selects), never in a stored Run* boolean.
-    const auto selected = [&request](std::string_view step, std::string_view family)
-    {
-        return request.Selects(step)
-            && request.Disposition(family) != CookOutputDisposition::Withdraw;
-    };
     const bool selectDirect =
-        selected(CookStepIds::DirectLightmap, CookOutputFamilies::DirectLightmap);
+        request.Makes(CookStepIds::DirectLightmap, CookOutputFamilies::DirectLightmap);
     const bool selectAo =
-        selected(CookStepIds::AmbientOcclusion, CookOutputFamilies::AmbientOcclusion);
+        request.Makes(CookStepIds::AmbientOcclusion, CookOutputFamilies::AmbientOcclusion);
     const bool selectProbe =
-        selected(CookStepIds::IrradianceProbes, CookOutputFamilies::IrradianceProbes);
+        request.Makes(CookStepIds::IrradianceProbes, CookOutputFamilies::IrradianceProbes);
     const bool selectNavigation =
-        selected(CookStepIds::Navigation, CookOutputFamilies::Navigation);
-    const bool selectAcoustics = selected(CookStepIds::Acoustics, CookOutputFamilies::Acoustics);
+        request.Makes(CookStepIds::Navigation, CookOutputFamilies::Navigation);
+    const bool selectAcoustics = request.Makes(CookStepIds::Acoustics, CookOutputFamilies::Acoustics);
 
     snapshot.Lighting = LightingParamsOf(request.Profile.Bake);
     snapshot.Lighting.Ao.Enabled = selectAo;

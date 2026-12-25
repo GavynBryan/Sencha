@@ -8,8 +8,9 @@
 #include <vector>
 
 // Stages a set of cooked files under the assets root and replaces their active
-// paths as one rollback-capable commit. Callers register files in dependency
-// order and register the cooked scene or world manifest last.
+// paths as one rollback-capable commit: in the order they were staged, then the
+// withdrawals. A failed commit leaves its staging folder, which holds the backups,
+// for ClearAndHoldCookedFolders.
 class CookArtifactTransaction
 {
 public:

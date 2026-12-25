@@ -180,8 +180,6 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
     for (std::filesystem::recursive_directory_iterator it(source, ec), end; it != end;
          it.increment(ec))
     {
-        if (ec)
-            return setError("could not read '" + templateDirectory + "': " + ec.message());
         const std::filesystem::path relative = std::filesystem::relative(it->path(), source, ec);
         if (IsLocalState(relative))
         {
@@ -203,6 +201,8 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
         if (ec)
             return setError("could not copy '" + relative.string() + "': " + ec.message());
     }
+    if (ec) // what stopped the walk, which ends it as reaching the last file does
+        return setError("could not read '" + templateDirectory + "': " + ec.message());
 
     const std::string descriptorPath = (target / "project.senchaproj").string();
     if (!Load(descriptorPath, out, error))

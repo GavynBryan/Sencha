@@ -37,8 +37,8 @@ struct ProjectDescriptor
     bool Save(const std::string& path, std::string* error = nullptr);
 
     // A new project as a copy of a starter template: the template directory's
-    // files land in `directory` (minus a build tree, cook output, the asset id
-    // map, and per-user editor state, which a source template never carries
+    // files land in `directory` (minus a build tree, cook output
+    // and per-user editor state, which a source template never carries
     // but a working copy might), and the descriptor is renamed. `directory`
     // must not already hold a project.
     static bool CreateFromTemplate(const std::string& templateDirectory,
