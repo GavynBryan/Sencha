@@ -81,7 +81,6 @@ private:
         AnotherPrefab
     };
 
-    void ReplicateLoaded();
     void Shrink(const FixedLogicContext& ctx);
     void FindTiles();
     // The prefab a reference names, if it can be spawned now and has what a solid needs; invalid otherwise.
@@ -98,7 +97,6 @@ private:
     World* Entities;
     Services Host;
     CachedQuery<Query<Read<FluidSolidTile>, Read<LocalTransform>, Read<NetSpawnPrefab>>> Tiles;
-    CachedQuery<Query<With<FluidSolidTile>, Without<NetSpawnPrefab>>> Loaded;
     CachedQuery<Query<Read<FluidSolid>, With<FluidSolidTile>>> Shrinking;
     std::vector<TileRecord> Found; // scratch
 };
