@@ -60,7 +60,7 @@ namespace
         DataFieldSchema takeEffect = MakeOptionalDataField(DataFieldKind::Record, "take_effect", "Effect");
         takeEffect.Children = { MakeDataField(DataFieldKind::StableKey, "key", "Key"), std::move(effect) };
         DataFieldSchema take = MakeOptionalDataField(DataFieldKind::Record, "take", "When taken");
-        take.Children.push_back(List("effects", "Effects", std::move(takeEffect)));
+        take.Children.push_back(DataField::Cards("effects", "Effects", std::move(takeEffect), {}));
 
         DataFieldSchema attribute = MakeOptionalDataField(DataFieldKind::Record, "attribute", "Attribute");
         DataFieldSchema base = MakeOptionalDataField(DataFieldKind::Float, "base", "Starts at");
