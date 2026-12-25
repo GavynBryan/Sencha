@@ -10,6 +10,8 @@
 struct SENCHA_COMPONENT("ReflectionVolume")
        SENCHA_SCHEMA("ReflectionVolume")
        SENCHA_SCENE_CHUNK("RFVL")
+       SENCHA_PLACEABLE("Reflection Volume")
+       SENCHA_PLACE_ICON("reflection")
 ReflectionVolumeComponent
 {
     SENCHA_FIELD("half_extents")

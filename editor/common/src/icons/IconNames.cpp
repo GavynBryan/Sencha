@@ -29,6 +29,7 @@ constexpr NamedIcon kIcons[] = {
     { IconId::LightBulb, "light-bulb" },
     { IconId::LightSpot, "light-spot" },
     { IconId::Particles, "particles" },
+    { IconId::Reflection, "reflection" },
     { IconId::Flag, "flag" },
     { IconId::Pawn, "pawn" },
     { IconId::Empty, "empty" },

@@ -41,6 +41,9 @@ struct RenderLightSet
     std::uint32_t ReflectionVolumeCount = 0;
     // Of several that hold a point the first counts.
     GpuReflectionVolume ReflectionVolumes[kMaxReflectionCubes];
+    // True once a volume stands in the view, before it has a picture: the frame that first shows one should not
+    // have to build them.
+    bool NeedsReflectionPipelines = false;
     // Lights carried through links; they take no slot in Lights.
     std::uint32_t LightImageCount = 0;
     GpuLightImage LightImages[kMaxLightImages];
@@ -55,6 +58,7 @@ struct RenderLightSet
         PointShadowCount = 0;
         ProbeVolumeCount = 0;
         ReflectionVolumeCount = 0;
+        NeedsReflectionPipelines = false;
         LightImageCount = 0;
         LightImagesMayAppear = false;
     }
@@ -72,6 +76,7 @@ struct RenderLightSet
         if (ReflectionVolumeCount >= kMaxReflectionCubes)
             return false;
         ReflectionVolumes[ReflectionVolumeCount++] = volume;
+        NeedsReflectionPipelines = true;
         return true;
     }
 

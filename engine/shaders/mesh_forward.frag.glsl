@@ -5,6 +5,7 @@
 #include "mesh_view.glsli"
 #include "shadow_sampling.glsli"
 #include "probe_sampling.glsli"
+#include "reflection_sampling.glsli"
 #include "mesh_material.glsli"
 #include "lighting.glsli"
 #include "standard_lighting.glsli"
