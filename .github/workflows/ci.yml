@@ -131,6 +131,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # A shipped game has no cook beside its engine, and its modules must load in an
+      # engine built with one.
+      - name: Build the engine and host without the cook
+        run: |
+          cmake --preset ci -B build-ci-no-cook -DSENCHA_ENABLE_COOK=OFF \
+            -DCMAKE_PREFIX_PATH="${{ steps.sdl.outputs.prefix }}" \
+            -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
+            -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm
+          cmake --build build-ci-no-cook --parallel 4 --target app
+          cmp build-ci/engine/generated-public/app/GameModuleAbiFingerprint.h \
+              build-ci-no-cook/engine/generated-public/app/GameModuleAbiFingerprint.h
+
       # The SDK front door, proven the way a game developer meets it: install
       # the SDK, copy a template out of it -- the copy is what Kyusu's "new
       # project" does -- and build the copy against the installed SDK alone.

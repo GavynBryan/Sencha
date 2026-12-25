@@ -10,8 +10,6 @@
 
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <anim/AnimationClipSampling.h>
 #include <anim/SkinningPalette.h>
 #include <assets/animation/AnimationClipSerializer.h>
@@ -1095,5 +1093,3 @@ TEST(MeshCook, RiggedBlendCooksToWhatBlenderEvaluates)
                        endModel[rootJoint].Data[2][3] - startModel[rootJoint].Data[2][3]);
     ExpectVec3Near(travel, JsonVec3(JsonAt(*oracle, "object_travel")), 1e-3f, "root travel");
 }
-
-#endif // SENCHA_ENABLE_COOK

@@ -12,9 +12,7 @@
 #include <span>
 #include <vector>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/MeshCook.h>
-#endif
 
 namespace
 {
@@ -256,7 +254,6 @@ TEST(DecalClip, TrianglesThatShareAnEdgeAreCutAtTheSamePoint)
         }
 }
 
-#ifdef SENCHA_ENABLE_COOK
 TEST(DecalClip, ItsTangentsAreThoseTheCookWouldGiveIt)
 {
     for (const float mirror : { 1.0f, -1.0f })
@@ -278,4 +275,3 @@ TEST(DecalClip, ItsTangentsAreThoseTheCookWouldGiveIt)
         }
     }
 }
-#endif

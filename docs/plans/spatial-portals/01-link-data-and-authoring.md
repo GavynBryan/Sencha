@@ -14,7 +14,7 @@ cook emits and checks, and how a designer makes one.
 | `WorldDock` with `Vec2d HalfExtents`, its adapter and handles | same header; `editor/level_editor/src/authoring/WorldDockEditorAdapter.cpp` | The model for the aperture's rectangle, overlay and edge handles. |
 | `PersistableRef`, `PersistentEntityIndex`, `PendingReferences` | `engine/include/world/identity/` | Durable endpoint references and their lookup. |
 | World scene loaded into the persistent partition | `LoadedLevel::LoadWorld` in `engine/src/app/LoadedLevel.cpp` | Where the link entity lives at runtime. |
-| `CookWorldTopology`, `LinkEndpoint` in the manifest | `engine/src/zone/WorldTopologyCook.cpp`, `engine/include/zone/WorldPartitionManifest.h` | Cooked link topology. Gains aperture frames. |
+| `CookWorldTopology`, `LinkEndpoint` in the manifest | `cook/src/zone/WorldTopologyCook.cpp`, `engine/include/zone/WorldPartitionManifest.h` | Cooked link topology. Gains aperture frames. |
 | `ValidatePersistentIds` over every zone and the world scene | `editor/level_editor/src/document/WorldCook.cpp` | Why an id needs no zone qualifier. |
 | `WorldLinkRecipe`, the "Teleport Link To" verb | `editor/level_editor/src/document/EditorEntityRecipe.cpp`, `workspace/PartitionOutline.cpp` | The existing way a link is created. |
 | `MoveEntitiesToZoneCommand` | `editor/level_editor/src/document/commands/` | Precedent for one command writing two documents. |

@@ -4317,6 +4317,18 @@ A game that wrote one of these and relied on nothing happening will see it happe
 
 ## v245
 
+**The cook left the engine library.** What was under `assets/cook/` and `assets/hotreload/`, with
+`zone/WorldTopologyCook.h` and `zone/WorldLinkValidation.h`, is in `sencha_cook` (`sencha::cook`), under the same include
+paths. A tool that includes one links that library; `sencha::testing` brings it to a game's tests. `SENCHA_ENABLE_COOK` is
+no longer defined for anything, and an engine built without the cook has the ABI of one built with it.
+
+`RuntimeContent::SourceReload` is gone: a host that wants edited sources reloaded registers `SourceReloadSystem`, and
+`Application::Run` takes a function that is given the engine before the game sees it. `CookConvexHullTriangles` is
+`ConvexHullTriangles`, in `physics/CollisionShapeBuild.h` beside `BuildTriangleMeshBlob`, and
+`navigation/tooling/NavMeshSnapshot.h` is `navigation/NavMeshSnapshot.h`. No save, wire, scene or cooked format changes.
+
+## v246
+
 **How long ago an agent did something is the engine's to say.** `DecisionAgent` gains `SinceTactics`, a `TacticClocks` that
 times the last tactic with each of its `tags`, and rules read it with the new queries `decision.seconds_since_tactic {tag}`
 and `decision.running_tactic {tag}`. A game that kept a timer of its own for a rest between attacks can drop it. A relocated

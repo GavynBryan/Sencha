@@ -2,7 +2,7 @@
 // sibling, using the same importer set an editor uses on demand.
 //
 // This is how engine-owned content gets its committed artifacts. A shipping
-// game builds with SENCHA_ENABLE_COOK off and has no cooker in it at all, so
+// game has no cooker in it at all, so
 // anything the engine ships for a player to see -- the default pause menu and
 // the face it draws with -- has to be cooked ahead of time and committed, the
 // way editor/ui/.cooked already is. Re-run this after editing that content:
