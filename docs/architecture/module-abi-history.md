@@ -4459,7 +4459,7 @@ submission with no room for all of it draws what fits.
 and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
 (`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
 
-## v253
+## v254
 
 **Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
 far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
