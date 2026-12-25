@@ -5,8 +5,6 @@
 
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/runtime/ContentMount.h>
@@ -228,5 +226,3 @@ TEST(ReimportOneSource, FailsCleanlyForUnknownExtension)
     EXPECT_FALSE(ReimportOneSource(root.Str(), "tex/y.bogus", importers, logging, artifacts));
     EXPECT_TRUE(artifacts.empty());
 }
-
-#endif // SENCHA_ENABLE_COOK

@@ -17,15 +17,7 @@
 #include <memory>
 #include <optional>
 
-#ifdef SENCHA_ENABLE_COOK
-#include <assets/cook/AssetImporter.h>
-#include <assets/cook/BlendCook.h>
-#include <assets/cook/MeshCook.h>
-#include <assets/cook/TextureCook.h>
-#include <assets/hotreload/AssetHotReloader.h>
-#include <assets/hotreload/AssetSourceWatcher.h>
-#endif
-
+#include <assets/hotreload/SourceReloadRoots.h>
 
 class CubeDemoGame final : public Game
 {
@@ -50,13 +42,6 @@ private:
     InputContextLease FlyInput;
     DemoScene Demo;
 
-#ifdef SENCHA_ENABLE_COOK
-    PngTextureImporter HotReloadPngImporter;
-    GltfMeshImporter HotReloadGltfImporter;
-    BlendMeshImporter HotReloadBlendImporter;
-    AssetImporterRegistry HotReloadImporters;
-    std::optional<AssetSourceWatcher> Watcher;
-    std::optional<AssetHotReloader> Reloader;
-#endif
+    std::optional<SourceReloadRoots> Sources;
 
 };

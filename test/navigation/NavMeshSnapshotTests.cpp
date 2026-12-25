@@ -4,7 +4,7 @@
 
 #include "NavigationFixture.h"
 
-#include <navigation/tooling/NavMeshSnapshot.h>
+#include <navigation/NavMeshSnapshot.h>
 
 #include <gtest/gtest.h>
 

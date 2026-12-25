@@ -5,6 +5,7 @@
 #include <core/console/ConsoleStartupScript.h>
 #include <core/config/EngineConfig.h>
 
+#include <functional>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -37,7 +38,9 @@ public:
         return *this;
     }
 
-    int Run(Game& game);
+    // `beforeRun` is handed the engine before the game sees it, for the systems a
+    // host adds of its own.
+    int Run(Game& game, const std::function<void(Engine&)>& beforeRun = {});
 
     template<typename TGame, typename... Args>
     int Run(Args&&... args)

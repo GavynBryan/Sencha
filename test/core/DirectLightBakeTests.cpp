@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
-
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -248,5 +246,3 @@ TEST(TriangleBvh, CoincidentFlushFacesNeverReportBackfaceFirst)
             Vec3d(0.2f, 2.0f, 0.1f), Vec3d(0.0f, -1.0f, 0.0f), 100.0));
     }
 }
-
-#endif  // SENCHA_ENABLE_COOK
