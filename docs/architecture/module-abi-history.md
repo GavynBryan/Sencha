@@ -4306,3 +4306,11 @@ are as they were; `counter.changed` states the range its value always had.
 A cooked level that places `verb_relay` is refused, for it carries a component the engine does not have; nothing in the
 templates or in Loss Function does. A content manifest that lists a kind no asset has is refused too. No save, wire or
 cooked format changes.
+
+## v244
+
+**A room's picture is blurred for the roughness of what will show it.** Each reflection cube has seven levels
+(`kReflectionCubeLevels`), and `RenderDebugView` gains `ReflectionBlur`. `LightBindings::GetReflectionCubesImage` is
+`GetReflectionCubes` and returns the handle. `VulkanImageService` takes a mip chain for a cube array, `RecordMipChain` is
+public, and `GetPartView` gives a view of one level of some layers, which `LightBindings` kept for the point shadow cubes
+itself. No save, wire, scene or cooked format changes.

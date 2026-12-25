@@ -50,7 +50,7 @@ public:
                                               std::uint32_t face) const;
 
     // Its layers are the slots' faces, kReflectionCubeFaces a slot, readable between frames.
-    [[nodiscard]] VkImage GetReflectionCubesImage() const;
+    [[nodiscard]] ImageHandle GetReflectionCubes() const { return ReflectionCubes; }
 
     void TransitionAtlasForWrite(VkCommandBuffer commandBuffer);
     void TransitionAtlasForRead(VkCommandBuffer commandBuffer);
@@ -68,7 +68,6 @@ private:
     // plane, so what compares against it reads fully lit, and colour to black.
     [[nodiscard]] ImageHandle CreateCleared(const ImageCreateInfo& info);
     [[nodiscard]] bool ClearForSampling(ImageHandle image, const ImageCreateInfo& info);
-    void DestroyCubeFaceViews();
 
     VulkanImageService* Images = nullptr;
     VulkanUploadContextService* Upload = nullptr;
@@ -81,8 +80,6 @@ private:
     ImageHandle DummyShadowCube;   // 1x1, six-layer D16 cube array
     ImageHandle DummyProbeVolume;  // 1x1x1 RGBA16F 3D
     ImageHandle DummyReflectionCube;  // 1x1, six-layer RGBA16F cube array
-
-    VkImageView CubeFaceViews[kMaxPointShadows * kPointShadowFaceCount] = {};
 
     VkSampler ShadowSampler = VK_NULL_HANDLE;       // comparison, border-clamped
     VkSampler PointShadowSampler = VK_NULL_HANDLE;  // comparison, edge-clamped

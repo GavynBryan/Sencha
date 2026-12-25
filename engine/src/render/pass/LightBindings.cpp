@@ -192,6 +192,7 @@ bool LightBindings::ClearForSampling(ImageHandle image, const ImageCreateInfo& i
     VulkanBarriers::ImageTransition transition{};
     transition.Image = Images->GetImage(image);
     transition.AspectMask = info.AspectMask;
+    transition.LevelCount = info.MipLevels;
     transition.LayerCount = info.ArrayLayers;
     transition.OldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     transition.NewLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -201,7 +202,7 @@ bool LightBindings::ClearForSampling(ImageHandle image, const ImageCreateInfo& i
     transition.DstAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     VulkanBarriers::TransitionImage(cmd, transition);
 
-    const VkImageSubresourceRange whole{ info.AspectMask, 0, 1, 0, info.ArrayLayers };
+    const VkImageSubresourceRange whole{ info.AspectMask, 0, info.MipLevels, 0, info.ArrayLayers };
     const VkClearColorValue black{};
     if (info.AspectMask == VK_IMAGE_ASPECT_DEPTH_BIT)
         vkCmdClearDepthStencilImage(cmd, transition.Image, transition.NewLayout, &kClearToFarPlane, 1, &whole);
@@ -353,25 +354,12 @@ bool LightBindings::CreateCubePool()
         return false;
 
     for (std::uint32_t layer = 0; layer < layerCount; ++layer)
-    {
-        VkImageViewCreateInfo viewInfo{};
-        viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        viewInfo.image = Images->GetImage(CubePool);
-        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        viewInfo.format = VK_FORMAT_D16_UNORM;
-        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-        viewInfo.subresourceRange.levelCount = 1;
-        viewInfo.subresourceRange.baseArrayLayer = layer;
-        viewInfo.subresourceRange.layerCount = 1;
-        if (vkCreateImageView(Device, &viewInfo, nullptr, &CubeFaceViews[layer])
-            != VK_SUCCESS)
+        if (Images->GetPartView(CubePool, { .FirstLayer = layer }) == VK_NULL_HANDLE)
         {
-            DestroyCubeFaceViews();
             Images->Destroy(CubePool);
             CubePool = {};
             return false;
         }
-    }
 
     CubeLayout = Images->GetSampledLayout(CubePool);
     WritePointShadowCubes(CubePool);
@@ -388,7 +376,8 @@ bool LightBindings::CreateReflectionCubes()
     ReflectionCubes = CreateCleared(ImageCreateInfo{
         .Format = kReflectionCubeFormat,
         .Extent = { kReflectionCubeExtent, kReflectionCubeExtent },
-        .Usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .Usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .MipLevels = kReflectionCubeLevels,
         .ViewType = VK_IMAGE_VIEW_TYPE_CUBE_ARRAY,
         .ArrayLayers = kMaxReflectionCubes * kReflectionCubeFaces,
         .DebugName = "Reflection cubes",
@@ -397,16 +386,6 @@ bool LightBindings::CreateReflectionCubes()
         return false;
     WriteBinding(kReflectionCubesBinding, 0, ReflectionSampler, ReflectionCubes);
     return true;
-}
-
-void LightBindings::DestroyCubeFaceViews()
-{
-    for (VkImageView& view : CubeFaceViews)
-    {
-        if (view != VK_NULL_HANDLE)
-            vkDestroyImageView(Device, view, nullptr);
-        view = VK_NULL_HANDLE;
-    }
 }
 
 void LightBindings::Teardown()
@@ -435,7 +414,6 @@ void LightBindings::Teardown()
         vkDestroySampler(Device, RawPointShadowSampler, nullptr);
     RawPointShadowSampler = VK_NULL_HANDLE;
 #endif
-    DestroyCubeFaceViews();
     for (ImageHandle* image : { &Atlas, &CubePool, &ReflectionCubes, &DummyShadowMap, &DummyShadowCube,
                                 &DummyProbeVolume, &DummyReflectionCube })
     {
@@ -479,18 +457,12 @@ VkImage LightBindings::GetCubePoolImage() const
     return Images != nullptr ? Images->GetImage(CubePool) : VK_NULL_HANDLE;
 }
 
-VkImage LightBindings::GetReflectionCubesImage() const
-{
-    return Images != nullptr ? Images->GetImage(ReflectionCubes) : VK_NULL_HANDLE;
-}
-
 VkImageView LightBindings::GetCubeFaceView(std::uint32_t slot,
                                            std::uint32_t face) const
 {
-    const std::uint32_t layer = slot * kPointShadowFaceCount + face;
-    if (layer >= kMaxPointShadows * kPointShadowFaceCount)
+    if (slot >= kMaxPointShadows || face >= kPointShadowFaceCount)
         return VK_NULL_HANDLE;
-    return CubeFaceViews[layer];
+    return Images->GetPartView(CubePool, { .FirstLayer = slot * kPointShadowFaceCount + face });
 }
 
 void LightBindings::TransitionAtlasForWrite(VkCommandBuffer commandBuffer)

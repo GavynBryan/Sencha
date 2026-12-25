@@ -10,7 +10,10 @@
 #include <graphics/vulkan/VulkanUploadContextService.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cstring>
+#include <memory>
+#include <utility>
 
 namespace
 {
@@ -126,6 +129,55 @@ namespace
         t.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         VulkanBarriers::TransitionImage(cmd, t);
     }
+
+    struct MipLevel
+    {
+        VkImage Image = VK_NULL_HANDLE;
+        VkExtent2D BaseExtent{};
+        uint32_t Layers = 1;
+        uint32_t Level = 0;
+    };
+
+    struct LevelUse
+    {
+        VkImageLayout Layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkPipelineStageFlags2 Stages = 0;
+        VkAccessFlags2 Access = 0;
+    };
+
+    void TransitionLevel(VkCommandBuffer cmd, const MipLevel& level, const LevelUse& from, const LevelUse& to)
+    {
+        VulkanBarriers::TransitionImage(cmd, {
+            .Image = level.Image,
+            .OldLayout = from.Layout,
+            .NewLayout = to.Layout,
+            .SrcStage = from.Stages,
+            .DstStage = to.Stages,
+            .SrcAccess = from.Access,
+            .DstAccess = to.Access,
+            .BaseMipLevel = level.Level,
+            .LayerCount = level.Layers,
+        });
+    }
+
+    void BlitLevel(VkCommandBuffer cmd, const MipLevel& from, const MipLevel& to)
+    {
+        const auto layersOf = [](const MipLevel& level)
+        { return VkImageSubresourceLayers{ VK_IMAGE_ASPECT_COLOR_BIT, level.Level, 0, level.Layers }; };
+        const auto cornerOf = [](const MipLevel& level)
+        {
+            return VkOffset3D{ static_cast<int32_t>(MipExtent(level.BaseExtent.width, level.Level)),
+                               static_cast<int32_t>(MipExtent(level.BaseExtent.height, level.Level)), 1 };
+        };
+        const VkImageBlit blit{
+            .srcSubresource = layersOf(from),
+            .srcOffsets = { {}, cornerOf(from) },
+            .dstSubresource = layersOf(to),
+            .dstOffsets = { {}, cornerOf(to) },
+        };
+        vkCmdBlitImage(cmd, from.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to.Image,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+    }
 }
 
 VulkanImageService::VulkanImageService(
@@ -146,59 +198,18 @@ VulkanImageService::VulkanImageService(
         return;
     }
 
-    Entries.emplace_back(); // reserve slot 0
     Valid = true;
 }
 
 VulkanImageService::~VulkanImageService()
 {
-    for (size_t i = 1; i < Entries.size(); ++i)
-    {
-        auto& entry = Entries[i];
-        if (entry.View != VK_NULL_HANDLE)
-        {
-            vkDestroyImageView(Device, entry.View, nullptr);
-            entry.View = VK_NULL_HANDLE;
-        }
-        if (entry.DepthOnlyView != VK_NULL_HANDLE)
-        {
-            vkDestroyImageView(Device, entry.DepthOnlyView, nullptr);
-            entry.DepthOnlyView = VK_NULL_HANDLE;
-        }
-        if (entry.Image != VK_NULL_HANDLE)
-        {
-            vmaDestroyImage(Allocator, entry.Image, entry.Allocation);
-            entry.Image = VK_NULL_HANDLE;
-            entry.Allocation = VK_NULL_HANDLE;
-        }
-    }
-}
-
-ImageHandle VulkanImageService::MakeHandle(uint32_t index, uint32_t generation) const
-{
-    return ImageHandle{ index, generation };
-}
-
-VulkanImageService::ImageEntry* VulkanImageService::Resolve(ImageHandle handle)
-{
-    if (!handle.IsValid()) return nullptr;
-    const uint32_t index = handle.Index;
-    const uint32_t gen = handle.Generation;
-    if (index == 0 || index >= Entries.size()) return nullptr;
-    auto& entry = Entries[index];
-    if (entry.Generation != gen || entry.Image == VK_NULL_HANDLE) return nullptr;
-    return &entry;
-}
-
-const VulkanImageService::ImageEntry* VulkanImageService::Resolve(ImageHandle handle) const
-{
-    if (!handle.IsValid()) return nullptr;
-    const uint32_t index = handle.Index;
-    const uint32_t gen = handle.Generation;
-    if (index == 0 || index >= Entries.size()) return nullptr;
-    const auto& entry = Entries[index];
-    if (entry.Generation != gen || entry.Image == VK_NULL_HANDLE) return nullptr;
-    return &entry;
+    Entries.ForEach([this](ImageHandle, const ImageEntry& entry) {
+        for (const PartView& part : entry.PartViews)
+            vkDestroyImageView(Device, part.View, nullptr);
+        vkDestroyImageView(Device, entry.DepthOnlyView, nullptr);
+        vkDestroyImageView(Device, entry.View, nullptr);
+        vmaDestroyImage(Allocator, entry.Image, entry.Allocation);
+    });
 }
 
 bool VulkanImageService::ValidateCreateInfo(const ImageCreateInfo& info) const
@@ -229,10 +240,9 @@ bool VulkanImageService::ValidateCreateInfo(const ImageCreateInfo& info) const
         Log.Error("Cube-array images need square extents and a multiple of six layers");
         return false;
     }
-    if (info.ViewType != VK_IMAGE_VIEW_TYPE_2D
-        && (info.GenerateMips || info.MipLevels > 1))
+    if (is3d && (info.GenerateMips || info.MipLevels > 1))
     {
-        Log.Error("Mip chains are supported for 2D images only");
+        Log.Error("3D images have no mip chains");
         return false;
     }
     return true;
@@ -299,59 +309,35 @@ ImageHandle VulkanImageService::Create(const ImageCreateInfo& info)
                                       info.DebugName);
     }
 
-    uint32_t index;
-    if (!FreeSlots.empty())
-    {
-        index = FreeSlots.back();
-        FreeSlots.pop_back();
-    }
-    else
-    {
-        index = static_cast<uint32_t>(Entries.size());
-        Entries.emplace_back();
-    }
-
-    auto& entry = Entries[index];
-    entry.Image = image;
-    entry.Allocation = allocation;
-    entry.Format = info.Format;
-    entry.Extent = info.Extent;
-    entry.Depth = info.ViewType == VK_IMAGE_VIEW_TYPE_3D ? info.Depth : 1;
-    entry.AspectMask = info.AspectMask;
-    entry.MipLevels = mipLevels;
-    entry.GenerateMips = info.GenerateMips;
-    entry.ViewType = info.ViewType;
-    entry.ArrayLayers = info.ArrayLayers;
-    entry.Generation = entry.Generation + 1;
-    if (entry.Generation == 0)
-    {
-        entry.Generation = 1;
-    }
-
+    ImageEntry entry{
+        .Image = image,
+        .Allocation = allocation,
+        .Format = info.Format,
+        .Extent = info.Extent,
+        .Depth = is3d ? info.Depth : 1u,
+        .AspectMask = info.AspectMask,
+        .MipLevels = mipLevels,
+        .GenerateMips = info.GenerateMips,
+        .ViewType = info.ViewType,
+        .ArrayLayers = info.ArrayLayers,
+    };
     if (!CreateViews(entry, usage))
     {
-        vmaDestroyImage(Allocator, entry.Image, entry.Allocation);
-        entry.Image = VK_NULL_HANDLE;
-        entry.Allocation = VK_NULL_HANDLE;
-        FreeSlots.push_back(index);
+        vmaDestroyImage(Allocator, image, allocation);
         return {};
     }
-
-    return MakeHandle(index, entry.Generation);
+    return Entries.Emplace(std::move(entry));
 }
 
-VkImageView VulkanImageService::CreateView(const ImageEntry& entry, VkImageAspectFlags aspects)
+VkImageView VulkanImageService::CreateView(const ImageEntry& entry, VkImageViewType type,
+                                           const VkImageSubresourceRange& range)
 {
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = entry.Image;
-    viewInfo.viewType = entry.ViewType;
+    viewInfo.viewType = type;
     viewInfo.format = entry.Format;
-    viewInfo.subresourceRange.aspectMask = aspects;
-    viewInfo.subresourceRange.baseMipLevel = 0;
-    viewInfo.subresourceRange.levelCount = entry.MipLevels;
-    viewInfo.subresourceRange.baseArrayLayer = 0;
-    viewInfo.subresourceRange.layerCount = entry.ArrayLayers;
+    viewInfo.subresourceRange = range;
 
     VkImageView view = VK_NULL_HANDLE;
     const VkResult result = vkCreateImageView(Device, &viewInfo, nullptr, &view);
@@ -360,16 +346,21 @@ VkImageView VulkanImageService::CreateView(const ImageEntry& entry, VkImageAspec
     return view;
 }
 
+VkImageView VulkanImageService::CreateWholeView(const ImageEntry& entry, VkImageAspectFlags aspects)
+{
+    return CreateView(entry, entry.ViewType, { aspects, 0, entry.MipLevels, 0, entry.ArrayLayers });
+}
+
 bool VulkanImageService::CreateViews(ImageEntry& entry, VkImageUsageFlags usage)
 {
-    entry.View = CreateView(entry, entry.AspectMask);
+    entry.View = CreateWholeView(entry, entry.AspectMask);
     if (entry.View == VK_NULL_HANDLE)
         return false;
     const bool sampledDepth = (usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0
         && entry.AspectMask == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
     if (!sampledDepth)
         return true;
-    entry.DepthOnlyView = CreateView(entry, VK_IMAGE_ASPECT_DEPTH_BIT);
+    entry.DepthOnlyView = CreateWholeView(entry, VK_IMAGE_ASPECT_DEPTH_BIT);
     if (entry.DepthOnlyView != VK_NULL_HANDLE)
         return true;
     vkDestroyImageView(Device, entry.View, nullptr);
@@ -379,45 +370,50 @@ bool VulkanImageService::CreateViews(ImageEntry& entry, VkImageUsageFlags usage)
 
 void VulkanImageService::Destroy(ImageHandle handle)
 {
-    auto* entry = Resolve(handle);
+    const std::unique_ptr<ImageEntry> entry = Entries.Release(handle);
     if (entry == nullptr) return;
-
-    // Snapshot VK handles before nulling the entry so the slot can be
-    // reused immediately (Create bumps the generation on next alloc, making
-    // any surviving ImageHandle copies fail Resolve).
-    const VkImageView   view  = entry->View;
-    const VkImageView   depthOnlyView = entry->DepthOnlyView;
-    const VkImage       image = entry->Image;
-    const VmaAllocation alloc = entry->Allocation;
-
-    entry->View       = VK_NULL_HANDLE;
-    entry->DepthOnlyView = VK_NULL_HANDLE;
-    entry->Image      = VK_NULL_HANDLE;
-    entry->Allocation = VK_NULL_HANDLE;
-
-    const uint32_t index = handle.Index;
-    FreeSlots.push_back(index);
 
     // Defer the physical destroy until the GPU has retired all command buffers
     // that could reference these handles.
-    DeletionQueue->EnqueueImageDestroy({ Device, Allocator, view, depthOnlyView, image, alloc });
+    for (const PartView& part : entry->PartViews)
+        DeletionQueue->EnqueueImageDestroy({ .Device = Device, .View = part.View });
+    DeletionQueue->EnqueueImageDestroy({ Device, Allocator, entry->View, entry->DepthOnlyView, entry->Image,
+                                         entry->Allocation });
 }
 
 VkImage VulkanImageService::GetImage(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     return entry ? entry->Image : VK_NULL_HANDLE;
 }
 
 VkImageView VulkanImageService::GetView(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     return entry ? entry->View : VK_NULL_HANDLE;
+}
+
+VkImageView VulkanImageService::GetPartView(ImageHandle handle, const ImagePart& part)
+{
+    ImageEntry* entry = Entries.Find(handle);
+    if (entry == nullptr)
+        return VK_NULL_HANDLE;
+    assert(part.MipLevel < entry->MipLevels && part.FirstLayer + part.LayerCount <= entry->ArrayLayers
+           && "The part lies within the image");
+    const auto made = std::ranges::find(entry->PartViews, part, &PartView::Part);
+    if (made != entry->PartViews.end())
+        return made->View;
+
+    const VkImageView view = CreateView(
+        *entry, part.ViewType, { entry->AspectMask, part.MipLevel, 1, part.FirstLayer, part.LayerCount });
+    if (view != VK_NULL_HANDLE)
+        entry->PartViews.push_back({ part, view });
+    return view;
 }
 
 VkImageView VulkanImageService::GetSampledView(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     if (entry == nullptr)
         return VK_NULL_HANDLE;
     return entry->DepthOnlyView != VK_NULL_HANDLE ? entry->DepthOnlyView : entry->View;
@@ -425,26 +421,26 @@ VkImageView VulkanImageService::GetSampledView(ImageHandle handle) const
 
 VkImageLayout VulkanImageService::GetSampledLayout(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     const bool depth = entry != nullptr && (entry->AspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0;
     return depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 VkFormat VulkanImageService::GetFormat(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     return entry ? entry->Format : VK_FORMAT_UNDEFINED;
 }
 
 VkExtent2D VulkanImageService::GetExtent(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     return entry ? entry->Extent : VkExtent2D{};
 }
 
 uint32_t VulkanImageService::GetMipLevels(ImageHandle handle) const
 {
-    const auto* entry = Resolve(handle);
+    const auto* entry = Entries.Find(handle);
     return entry ? entry->MipLevels : 0;
 }
 
@@ -466,7 +462,7 @@ bool VulkanImageService::Upload(ImageHandle handle, const void* data, VkDeviceSi
 {
     if (data == nullptr || size == 0) return false;
 
-    auto* entry = Resolve(handle);
+    auto* entry = Entries.Find(handle);
     if (entry == nullptr)
     {
         Log.Error("Upload: invalid ImageHandle");
@@ -490,7 +486,7 @@ bool VulkanImageService::Upload(ImageHandle handle, const void* data, VkDeviceSi
     if (cmd == VK_NULL_HANDLE)
         return false;
 
-    TransitionChainToTransferDst(cmd, entry->Image, entry->MipLevels);
+    TransitionChainToTransferDst(cmd, entry->Image, entry->GenerateMips ? 1u : entry->MipLevels);
 
     // Copy staging into base mip.
     VkBufferImageCopy region{};
@@ -509,8 +505,8 @@ bool VulkanImageService::Upload(ImageHandle handle, const void* data, VkDeviceSi
         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
         1, &region);
 
-    if (entry->GenerateMips && entry->MipLevels > 1)
-        RecordMipChain(cmd, *entry);
+    if (entry->GenerateMips)
+        RecordMipChain(cmd, handle, kBindlessReaders);
     else
         TransitionChainToShaderRead(cmd, entry->Image, entry->MipLevels);
 
@@ -525,7 +521,7 @@ bool VulkanImageService::UploadMips(ImageHandle handle, const void* data, VkDevi
 {
     if (data == nullptr || size == 0 || regions.empty()) return false;
 
-    auto* entry = Resolve(handle);
+    auto* entry = Entries.Find(handle);
     if (entry == nullptr)
     {
         Log.Error("UploadMips: invalid ImageHandle");
@@ -582,88 +578,30 @@ bool VulkanImageService::UploadMips(ImageHandle handle, const void* data, VkDevi
     return ok;
 }
 
-void VulkanImageService::RecordMipChain(VkCommandBuffer cmd, ImageEntry& entry)
+void VulkanImageService::RecordMipChain(VkCommandBuffer cmd, ImageHandle handle, VkPipelineStageFlags2 readers)
 {
-    // Base mip is currently TRANSFER_DST (from the copy above). Transition it
-    // to TRANSFER_SRC so it can serve as the blit source for mip 1.
-    // Mips 1..N are still TRANSFER_DST from the initial whole-image transition.
-    int32_t mipWidth = static_cast<int32_t>(entry.Extent.width);
-    int32_t mipHeight = static_cast<int32_t>(entry.Extent.height);
+    const ImageEntry* entry = Entries.Find(handle);
+    assert(entry != nullptr && entry->GenerateMips && "Only an image that generates its mips may be blitted from");
 
-    for (uint32_t i = 1; i < entry.MipLevels; ++i)
+    const LevelUse replaced{ VK_IMAGE_LAYOUT_UNDEFINED, readers, 0 };
+    const LevelUse written{ VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                            VK_ACCESS_2_TRANSFER_WRITE_BIT };
+    const LevelUse blitted{ VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                            VK_ACCESS_2_TRANSFER_READ_BIT };
+    const LevelUse sampled{ VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT };
+
+    const MipLevel base{ entry->Image, entry->Extent, entry->ArrayLayers, 0 };
+    MipLevel above = base;
+    for (uint32_t level = 1; level < entry->MipLevels; ++level)
     {
-        // mip (i-1): TRANSFER_DST -> TRANSFER_SRC
-        {
-            VulkanBarriers::ImageTransition t{};
-            t.Image = entry.Image;
-            t.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            t.NewLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            t.SrcStage = VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT;
-            t.DstStage = VK_PIPELINE_STAGE_2_BLIT_BIT;
-            t.SrcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-            t.DstAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
-            t.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            t.BaseMipLevel = i - 1;
-            t.LevelCount = 1;
-            VulkanBarriers::TransitionImage(cmd, t);
-        }
-
-        const int32_t nextWidth = std::max(1, mipWidth / 2);
-        const int32_t nextHeight = std::max(1, mipHeight / 2);
-
-        VkImageBlit blit{};
-        blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        blit.srcSubresource.mipLevel = i - 1;
-        blit.srcSubresource.baseArrayLayer = 0;
-        blit.srcSubresource.layerCount = 1;
-        blit.srcOffsets[0] = { 0, 0, 0 };
-        blit.srcOffsets[1] = { mipWidth, mipHeight, 1 };
-        blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        blit.dstSubresource.mipLevel = i;
-        blit.dstSubresource.baseArrayLayer = 0;
-        blit.dstSubresource.layerCount = 1;
-        blit.dstOffsets[0] = { 0, 0, 0 };
-        blit.dstOffsets[1] = { nextWidth, nextHeight, 1 };
-
-        vkCmdBlitImage(
-            cmd,
-            entry.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            entry.Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            1, &blit,
-            VK_FILTER_LINEAR);
-
-        mipWidth = nextWidth;
-        mipHeight = nextHeight;
+        MipLevel below = base;
+        below.Level = level;
+        TransitionLevel(cmd, above, written, blitted);
+        TransitionLevel(cmd, below, replaced, written);
+        BlitLevel(cmd, above, below);
+        TransitionLevel(cmd, above, blitted, sampled);
+        above = below;
     }
-
-    // Final layout transition: everything -> SHADER_READ_ONLY.
-    // Mips 0..N-2 are in TRANSFER_SRC, mip N-1 is in TRANSFER_DST.
-    {
-        VulkanBarriers::ImageTransition t{};
-        t.Image = entry.Image;
-        t.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        t.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        t.SrcStage = VK_PIPELINE_STAGE_2_BLIT_BIT;
-        t.DstStage = kBindlessReaders;
-        t.SrcAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
-        t.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-        t.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        t.BaseMipLevel = 0;
-        t.LevelCount = entry.MipLevels - 1;
-        VulkanBarriers::TransitionImage(cmd, t);
-    }
-    {
-        VulkanBarriers::ImageTransition t{};
-        t.Image = entry.Image;
-        t.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        t.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        t.SrcStage = VK_PIPELINE_STAGE_2_BLIT_BIT;
-        t.DstStage = kBindlessReaders;
-        t.SrcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        t.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-        t.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        t.BaseMipLevel = entry.MipLevels - 1;
-        t.LevelCount = 1;
-        VulkanBarriers::TransitionImage(cmd, t);
-    }
+    TransitionLevel(cmd, above, written, sampled);
 }

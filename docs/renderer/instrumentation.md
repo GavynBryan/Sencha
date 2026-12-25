@@ -181,6 +181,7 @@ switches the forward pass to the debug pipeline family.
 | `lightmap_texels` | `LightmapTexels` | lightmap texel density |
 | `baked_ao` | `BakedAo` | the AO plane |
 | `reflections` | `Reflections` | what the room's picture holds of each surface, laid back over the room; black where no volume has one |
+| `reflection_blur` | `ReflectionBlur` | the same, sharp at the volume's low x side and as the roughest surface shows it at the high one |
 
 The production shader contains no debug branch. The debug family is a separate
 fragment shader compiled only when profiling is enabled.
@@ -202,6 +203,9 @@ happens inside the explicit serialize calls.
 The serialized format is the machine-analysis interface, not a log: a
 schema-versioned envelope (`RenderCapture::kSchemaVersion`), stable keys, explicit units
 (`_ms`, `_bytes`, `_count`).
+
+A `_gpu_ms` column is read back when the frame's slot comes round again, so it is the time of a frame
+`kMaxFramesInFlight` rows earlier. Beside a count in the same row it is a different frame's.
 
 `SetEnvironment` records device, driver, validation state, and build identity
 (the git short SHA is resolved at configure time into the binary). A capture

@@ -1,8 +1,8 @@
 # Reflections
 
 A **reflection volume** is a box a designer fits to a room. Its surfaces are to reflect a picture of
-that room, taken by the running game. The pictures are taken; so far only the debug view
-`render.debug.view reflections` shows them.
+that room, taken by the running game. The pictures are taken; so far only the debug views
+`reflections` and `reflection_blur` of `render.debug.view` show them.
 
 ## The volume
 
@@ -61,9 +61,9 @@ A picture reflects nothing itself: metal seen in it is lit but dull.
 
 `ReflectionCaptureFeature` draws a face with an ordinary camera (`ReflectionFaceCamera`) into a target in the scene's own
 formats, so the scene's pipelines serve it. A cube's faces are seen from outside, so `ReflectionCaptureRecorder` copies the
-image into the working cube mirrored left to right. When the sixth is in, the whole cube is copied into the slot's
+image into the working cube mirrored left to right. When the sixth is in, the whole cube is blurred into the slot's
 layers of the cube array of the lighting set ([features-and-passes.md](features-and-passes.md#the-lighting-set)). One queue
-orders these copies after the frames that still read the slot, so nothing waits for a frame to retire.
+orders this after the frames that still read the slot, so nothing waits for a frame to retire.
 
 The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
 shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
@@ -73,6 +73,23 @@ none, so a level that keeps them waiting needs a smaller number or a larger scra
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
 whose box a point is in (`ReflectionVolumeAt`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
 walls fitted to it are inside.
+
+## The blur
+
+A slot has seven levels, from 128 texels a side to 2. The first is the picture as it was drawn, for a mirror. Each further
+one is the picture as a rougher surface shows it, the last at roughness 1; a shader reads between two of them at
+`roughness * (levels - 1)` (`SampleReflectionToward`).
+
+`ReflectionBlurPass` writes all seven in one go, in the frame that draws the sixth face. A texel is the mean of 32 directions
+spread by the highlight the lights have at that roughness (`SpecularExponent`), so a lamp's highlight and the lamp's
+reflection are as wide as each other. A direction stands for the part of the room up to the next one, so it is read from a
+level of the working cube, each a plain half of the one above, whose texels are about that wide.
+
+The blur is that of a surface looked at straight on. Seen at a slant a rough floor would draw reflections out towards the
+eye; these stay round.
+
+`render.debug.view reflection_blur` lays the picture back over the room with the roughness going from 0 at the volume's
+low x side to 1 at its high one.
 
 ## Counters
 

@@ -57,6 +57,9 @@ inline constexpr std::uint32_t kProbeVolumeChannelCount = 3;
 inline constexpr std::uint32_t kMaxReflectionCubes = 8;
 inline constexpr std::uint32_t kReflectionCubeFaces = 6;
 inline constexpr std::uint32_t kReflectionCubeExtent = 128;
+// The first is as sharp as the picture, and the last blurred for the roughest surface.
+inline constexpr std::uint32_t kReflectionCubeLevels = 7;
+static_assert(kReflectionCubeExtent >> (kReflectionCubeLevels - 1) == 2);
 
 // A light carried through a link, with the far aperture measured from where the light then
 // stands: docs/renderer/linked-lights.md, "The record".

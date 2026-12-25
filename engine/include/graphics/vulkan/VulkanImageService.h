@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/handle/Handle.h>
+#include <core/handle/HandlePool.h>
 #include <core/logging/LoggingProvider.h>
 #include <graphics/ImageHandle.h>
 #include <graphics/vulkan/VulkanImageUploadValidation.h>
@@ -25,10 +25,9 @@ class VulkanUploadContextService;
 //
 // The service deliberately centers on the 90% path: 2D color images,
 // single array layer, optional mip chain, default whole-image view.
-// Cube-array images are supported only as far as the lighting descriptor
-// bindings need them (create, view, clear via command buffer). 3D images
-// additionally support Upload (one region spanning all depth slices, for
-// probe volumes); mip generation remains 2D single-layer only.
+// Cube-array images have mip chains too but no Upload: the renderer draws
+// into them. 3D images support Upload (one region spanning all depth
+// slices, for probe volumes) and have no mips.
 //
 // This service deals in Vulkan images, not "textures". A higher layer
 // (resource cache / asset system) composes ImageHandles with sampler
@@ -53,7 +52,8 @@ struct ImageCreateInfo
     VkImageUsageFlags Usage = VK_IMAGE_USAGE_SAMPLED_BIT;
     VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     uint32_t MipLevels = 1;          // 0 or 1 => single mip. >1 => explicit chain length.
-    bool GenerateMips = false;       // auto-blit mip chain from base after upload
+    // The full chain, filled from the base: after Upload, and by RecordMipChain.
+    bool GenerateMips = false;
     // Image dimensionality, driven by the default view: 2D (the common
     // case), CUBE_ARRAY (2D image, cube-compatible, ArrayLayers faces), or
     // 3D (Depth slices). Other view types are rejected.
@@ -61,6 +61,17 @@ struct ImageCreateInfo
     uint32_t Depth = 1;              // 3D only: extent depth
     uint32_t ArrayLayers = 1;        // CUBE_ARRAY only: total faces, multiple of 6
     const char* DebugName = nullptr;
+};
+
+// One level of some layers, for a pass that draws into them or writes them alone.
+struct ImagePart
+{
+    VkImageViewType ViewType = VK_IMAGE_VIEW_TYPE_2D;
+    uint32_t MipLevel = 0;
+    uint32_t FirstLayer = 0;
+    uint32_t LayerCount = 1;
+
+    bool operator==(const ImagePart&) const = default;
 };
 
 class VulkanImageService
@@ -106,10 +117,16 @@ public:
     bool UploadMips(ImageHandle handle, const void* data, VkDeviceSize size,
                     std::span<const MipUploadRegion> regions);
 
+    // For an image created with GenerateMips whose base is in TRANSFER_DST: fills each level from the one
+    // above it, on every layer, whatever the levels held. Leaves them all for `readers` to sample.
+    void RecordMipChain(VkCommandBuffer cmd, ImageHandle handle, VkPipelineStageFlags2 readers);
+
     // -- Accessors ----------------------------------------------------------
 
     [[nodiscard]] VkImage GetImage(ImageHandle handle) const;
     [[nodiscard]] VkImageView GetView(ImageHandle handle) const;
+    // Made when first asked for, and kept until the image is destroyed.
+    [[nodiscard]] VkImageView GetPartView(ImageHandle handle, const ImagePart& part);
     // What a shader samples the image through, and the layout it must be in when one does. Only the
     // depth of an image that also holds stencil can be sampled, so there it is a view of its own.
     [[nodiscard]] VkImageView GetSampledView(ImageHandle handle) const;
@@ -119,12 +136,19 @@ public:
     [[nodiscard]] uint32_t GetMipLevels(ImageHandle handle) const;
 
 private:
+    struct PartView
+    {
+        ImagePart Part;
+        VkImageView View = VK_NULL_HANDLE;
+    };
+
     struct ImageEntry
     {
         VkImage Image = VK_NULL_HANDLE;
         VkImageView View = VK_NULL_HANDLE;
         // Only when View cannot be sampled through.
         VkImageView DepthOnlyView = VK_NULL_HANDLE;
+        std::vector<PartView> PartViews{};
         VmaAllocation Allocation = VK_NULL_HANDLE;
         VkFormat Format = VK_FORMAT_UNDEFINED;
         VkExtent2D Extent{};
@@ -134,7 +158,6 @@ private:
         bool GenerateMips = false;
         VkImageViewType ViewType = VK_IMAGE_VIEW_TYPE_2D;
         uint32_t ArrayLayers = 1;
-        uint32_t Generation = 0;
     };
 
     Logger& Log;
@@ -144,12 +167,7 @@ private:
     VulkanDeletionQueueService* DeletionQueue = nullptr;
     bool Valid = false;
 
-    std::vector<ImageEntry> Entries;
-    std::vector<uint32_t> FreeSlots;
-
-    [[nodiscard]] ImageEntry* Resolve(ImageHandle handle);
-    [[nodiscard]] const ImageEntry* Resolve(ImageHandle handle) const;
-    [[nodiscard]] ImageHandle MakeHandle(uint32_t index, uint32_t generation) const;
+    HandlePool<ImageHandleTag, ImageEntry> Entries;
 
     [[nodiscard]] static ImageUploadTarget DescribeTarget(const ImageEntry& entry);
 
@@ -160,7 +178,8 @@ private:
     // The explicit, generated, or single-level mip count `info` asks for.
     [[nodiscard]] static uint32_t ResolveMipLevels(const ImageCreateInfo& info);
 
-    [[nodiscard]] VkImageView CreateView(const ImageEntry& entry, VkImageAspectFlags aspects);
+    [[nodiscard]] VkImageView CreateView(const ImageEntry& entry, VkImageViewType type,
+                                         const VkImageSubresourceRange& range);
+    [[nodiscard]] VkImageView CreateWholeView(const ImageEntry& entry, VkImageAspectFlags aspects);
     [[nodiscard]] bool CreateViews(ImageEntry& entry, VkImageUsageFlags usage);
-    void RecordMipChain(VkCommandBuffer cmd, ImageEntry& entry);
 };
