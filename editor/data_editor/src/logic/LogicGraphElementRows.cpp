@@ -202,10 +202,12 @@ bool SetLogicGraphElementRow(JsonValue& data, const LogicGraphKey& key, const Lo
     if (rows == nullptr || element == nullptr)
         return false;
     const std::string answered = ReadMemberString(*element, kAnswer);
+    if (key.Rest == kAnswer && IsLogicAnswerTaken(data, key.Element, value))
+        return false;
     if (!rows->Set({ key.Element, sheet }, *element, key.Rest, value))
         return false;
-    if (key.Rest == kAnswer && key.Element.List == kLogicFlowSteps)
-        RenameLogicStepAnswer(data, key.Element.State, answered, ReadMemberString(*element, kAnswer));
+    if (key.Rest == kAnswer)
+        FollowLogicAnswer(data, key.Element, answered);
     return true;
 }
 

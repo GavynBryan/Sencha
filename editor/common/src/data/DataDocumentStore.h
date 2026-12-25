@@ -81,6 +81,8 @@ public:
     void CancelEdit(DataDocument& document);
     void Validate(DataDocument& document);
     void Changed(DataDocument& document);
+    // Moves on whenever what any data asset says may have changed.
+    [[nodiscard]] std::uint64_t Revision() const { return Changes; }
     [[nodiscard]] bool Reload(DataDocument& document, std::string& error);
     // True when a push that was waiting reached a resident asset.
     [[nodiscard]] bool PushWaiting() { return Resident.PushWaiting(); }
@@ -128,4 +130,5 @@ private:
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;
     std::vector<std::pair<std::size_t, CloseObserver>> CloseObservers;
     std::size_t NextToken = 1;
+    std::uint64_t Changes = 0;
 };
