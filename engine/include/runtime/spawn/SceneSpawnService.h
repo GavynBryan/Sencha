@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/assets/AssetId.h>
+#include <core/assets/AssetRef.h>
 #include <core/identity/StrongId.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <ecs/EntityId.h>
@@ -107,6 +108,9 @@ public:
         StoragePartitionId partition = StoragePartitionId::Default(),
         SceneSpawnLifetime lifetime = SceneSpawnLifetime::Independent,
         SceneSpawnOverlay overlay = {});
+
+    // The scene `reference` names; invalid for one this content has not.
+    [[nodiscard]] AssetId SceneOf(const AssetRef& reference) const;
 
     // Ends a spawn whatever state it is in: a live group is destroyed at the
     // next pump; a request still staging or waiting is withdrawn and its

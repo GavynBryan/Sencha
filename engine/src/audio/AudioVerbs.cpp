@@ -61,7 +61,6 @@ VerbAdmission AudioOperations::Play(AuthoredDataRef sound, std::optional<EntityI
 VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, AuthoredDataRef sound,
                                     std::optional<EntityId> target, std::optional<Vec3d> point, float gain)
 {
-    Sweep();
     VerbAdmission admission = VerbAdmission::Accepted;
     const VoiceId voice = Start(
         sound, { .Gain = gain, .Looping = true, .Target = target.value_or(EntityId{}), .Point = point }, admission);
@@ -72,7 +71,6 @@ VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, AuthoredDa
 
 VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
 {
-    Sweep();
     SoundPlayer* sounds = Sounds();
     std::erase_if(Loops, [&](const std::pair<LeaseOwner, VoiceId>& loop) {
         if (loop.first != invocation.Owner)
@@ -118,16 +116,4 @@ VerbAdmission AudioOperations::EndMusic(const VerbInvocation& invocation)
 {
     ReleaseDataAssetsHeldBy<MusicTrack>(*Entities, { .Writer = WriterId, .Holder = invocation.Owner });
     return VerbAdmission::Accepted;
-}
-
-void AudioOperations::Sweep()
-{
-    SoundPlayer* sounds = Sounds();
-    std::erase_if(Loops, [&](const std::pair<LeaseOwner, VoiceId>& loop) {
-        if (Entities->IsAlive(loop.first.Entity))
-            return false;
-        if (sounds != nullptr)
-            sounds->LetGo(loop.second);
-        return true;
-    });
 }

@@ -118,7 +118,7 @@ VerbAdmission ContactLineSystem::EndExtend(const VerbInvocation& invocation)
     return VerbAdmission::Accepted;
 }
 
-bool ContactLineSystem::ExtendHolds(const LeaseOwner& owner) const
+LeaseStanding ContactLineSystem::ExtendStanding(const LeaseOwner& owner) const
 {
     const World& world = *Entities;
     bool out = false;
@@ -126,7 +126,7 @@ bool ContactLineSystem::ExtendHolds(const LeaseOwner& owner) const
         world.ForEachComponent<ContactLineState>([&](EntityId, const ContactLineState& state) {
             out = out || (state.Owner == owner && state.Stage != ContactLineStage::Retracting);
         });
-    return out;
+    return out ? LeaseStanding::Held : LeaseStanding::Completed;
 }
 
 void ContactLineSystem::LetGo(const LeaseOwner& owner, std::uint64_t tick)

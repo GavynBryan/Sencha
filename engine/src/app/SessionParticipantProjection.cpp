@@ -25,15 +25,6 @@ namespace
         return identity == nullptr ? kNetAuthorityPeer : identity->Peer;
     }
 
-    void AddReplicationMarker(World& world, EntityId entity)
-    {
-        if (world.IsAlive(entity) && world.IsRegistered<NetReplicated>()
-            && !world.HasComponent<NetReplicated>(entity))
-        {
-            world.AddComponent<NetReplicated>(entity, {});
-        }
-    }
-
     void SetIdentity(World& world, EntityId participant, std::uint32_t peer)
     {
         if (!world.IsRegistered<NetParticipantIdentity>())
@@ -133,7 +124,7 @@ SessionParticipantAdmission SessionParticipantProjection::Admit(
     {
         SetIdentity(world, participant,
                     peer.IsValid() ? peer.Value : kNetAuthorityPeer);
-        AddReplicationMarker(world, participant);
+        MarkReplicated(world, participant);
     }
 
     // Re-admission is observation, not a lifecycle event. In particular it
@@ -172,7 +163,7 @@ void SessionParticipantProjection::ProjectBody(
 
     const std::uint32_t peer = PeerOf(world, change.Participant);
     if (sessionActive)
-        AddReplicationMarker(world, change.Body);
+        MarkReplicated(world, change.Body);
     if (peer != kNetAuthorityPeer)
         NetSetOwner(world, change.Body, PeerId{ peer });
     ProjectControl(world, change.Control, peer);
@@ -196,10 +187,10 @@ void SessionParticipantProjection::ProjectSessionStart(World& world)
         // authority's. A peer's participant cannot predate the session it
         // arrived through.
         SetIdentity(world, participant, kNetAuthorityPeer);
-        AddReplicationMarker(world, participant);
+        MarkReplicated(world, participant);
         const ParticipantBodyChange body = DescribeExistingBody(world, participant);
         if (body.Body.IsValid())
-            AddReplicationMarker(world, body.Body);
+            MarkReplicated(world, body.Body);
     }
 }
 

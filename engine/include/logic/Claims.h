@@ -16,28 +16,25 @@ class World;
 // Places a group's members can hold in a claim with a capacity: a role only so
 // many may take, a token only so many may spend, a signal. A holder is a
 // LeaseOwner, so an ability that holds a claim through claims.hold lets go when
-// it ends, and a holder whose entity is gone holds nothing.
+// it ends. Whoever takes a place without the verb gives it back.
 // docs/gameplay/claims.md.
 class ClaimBoard
 {
 public:
     // Takes a place in `claim` within `group` for `holder`: true when it holds
     // one now, already did, or one of `capacity` was free.
-    bool Take(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
-              std::uint32_t capacity);
+    bool Take(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity);
     // Whether Take would answer true.
-    [[nodiscard]] bool CanTake(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
+    [[nodiscard]] bool CanTake(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
                                std::uint32_t capacity) const;
     // Take, letting go of every other place `holder` has; it keeps those when there is none to take.
-    bool MoveTo(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
-                std::uint32_t capacity);
+    bool MoveTo(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder, std::uint32_t capacity);
     void Release(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder);
     void ReleaseAll(const LeaseOwner& holder);
 
-    // Places held by living holders.
-    [[nodiscard]] std::uint32_t Count(const World& world, GameplayTagId group, GameplayTagId claim) const;
+    [[nodiscard]] std::uint32_t Count(GameplayTagId group, GameplayTagId claim) const;
     // Whether any of `entity`'s leases holds a place.
-    [[nodiscard]] bool Holds(const World& world, GameplayTagId group, GameplayTagId claim, EntityId entity) const;
+    [[nodiscard]] bool Holds(GameplayTagId group, GameplayTagId claim, EntityId entity) const;
 
 private:
     struct Place
@@ -48,8 +45,6 @@ private:
 
         bool operator==(const Place&) const = default;
     };
-
-    void Prune(const World& world);
 
     std::vector<Place> Places;
 };

@@ -2,6 +2,7 @@
 
 #include <abilities/AbilityId.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/ComponentTraits.h>
 #include <ecs/EntityId.h>
 #include <logic/decision/TacticClocks.h>
 #include <math/Vec.h>
@@ -69,6 +70,13 @@ DecisionAgent
 };
 
 static_assert(std::is_trivially_copyable_v<DecisionAgent>);
+
+// Its place in a claim goes with it.
+template <>
+struct ComponentTraits<DecisionAgent>
+{
+    static void OnRemove(const DecisionAgent& agent, World& world, EntityId entity);
+};
 
 #if !defined(SENCHA_CODEGEN)
 #  include <logic/decision/DecisionAgent.sencha.h>

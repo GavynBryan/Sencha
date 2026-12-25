@@ -18,8 +18,7 @@ class VerbDispatcher;
 class World;
 
 // The particle operations' provider. Cosmetic: they only queue requests for the
-// World's ParticleRuntime, which a machine that presents nothing lacks. A held
-// effect whose holder dies ends by its release policy (ParticleAnchoring).
+// World's ParticleRuntime, which a machine that presents nothing lacks.
 class ParticleOperations
 {
 public:
@@ -70,7 +69,7 @@ public:
             SENCHA_DESCRIPTION("World leaves particles behind as the target moves; local keeps them with it, and is refused for an effect that collides.")
                 ParticleSimulationSpace space = ParticleSimulationSpace::World,
         SENCHA_ARG("on_release") SENCHA_LABEL("On release")
-            SENCHA_DESCRIPTION("How it ends when let go, or when its holder is gone.")
+            SENCHA_DESCRIPTION("How it ends when let go.")
                 ParticleEndPolicy onRelease = ParticleEndPolicy::Expire,
         SENCHA_ARG("on_target_lost") SENCHA_LABEL("On target destroyed")
             SENCHA_DESCRIPTION("How it ends when the target is destroyed.")

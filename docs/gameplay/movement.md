@@ -611,15 +611,14 @@ owned by the lease's holder (`movement/components/HeldMotion.h`, every character
 carries them): two `MotionBursts` slots, one `TetherSession`, one
 `LocomotionModeLease`. The leases `movement.burst`, `movement.tether` and
 `movement.mode` (`MovementVerbs.h`) fill a slot on acquire and empty it on
-release; a slot whose holder's entity is gone empties when the character next
-steps, as every provider's pull rule asks.
+release.
 
 - **Burst:** a velocity, held or for a number of seconds of the character's time.
   The live bursts' velocities are summed and forced into the planar channel (and
   the up channel when one rises), over locomotion, jump and root motion. When it
   ends, the character keeps what it was moving at and slows as locomotion says.
-- **Tether:** a rope to an anchor entity (followed while it lives; the tether ends
-  when it does) or a point. Longer than its length, it forces a pull toward the
+- **Tether:** a rope to an anchor entity (followed while it lives; nothing pulls after,
+  and another holder may take the slot) or a point. Longer than its length, it forces a pull toward the
   anchor at its speed, never past taut in one step, so the character arrives at
   the rope's length.
   Given `until`, a point along the rope, it is a reel: the length becomes that
@@ -635,14 +634,15 @@ steps, as every provider's pull rule asks.
   character is asked back to free if it is still in the leased mode.
 
 A timed burst and a tether complete (`VerbDefinition::Completes`): the burst when
-its time is up, the tether when its anchor entity ends, so a phase holding one can
+its time is up, the tether when it arrives. A tether whose anchor entity has ended
+has failed, which is as over as complete, so a phase holding one can
 wait on `on: complete` (`docs/gameplay/abilitykit.md`, "Ability definitions"). A
 client predicts the three leases for its own pawn when the ability's prediction
 level is `simulation`; replay then steps them as it does the live tick.
 
 `StepHeldMotion` steps bursts and tethers for one step of the character's time.
 `HeldMotionSystem` calls it for undilated characters after root motion and
-before composition, and frees a mode whose holder is gone; `StepCharacterTick`
+before composition; `StepCharacterTick`
 calls it inside every step, so a dilated character and replay step held motion
 exactly as the live tick does, and the burst and tether slots are among the
 components replay resumes.

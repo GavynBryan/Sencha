@@ -133,8 +133,11 @@ namespace
         const SceneSpawnOverlay overlay =
             CaptureSpawnOverlay(world, entity, prefab, *serialization.Serializers, *serialization.Context);
         const LocalTransform* placed = world.TryGet<LocalTransform>(entity);
-        return EncodeSourceGainedMember(SourceGainedMember{
-            id, source, placed != nullptr ? placed->Value : Transform3f::Identity(), overlay.RootPatch });
+        return EncodeSourceGainedMember({ .Id = id,
+                                          .Source = source,
+                                          .Root = placed != nullptr ? placed->Value : Transform3f::Identity(),
+                                          .Patch = overlay.RootPatch,
+                                          .Replicated = IsReplicated(world, entity) });
     }
 
     // Its place is its LocalTransform, in its parent's frame, kept beside the record rather than in it.
@@ -160,8 +163,18 @@ namespace
             member.Parent = parentId->Id;
         member.Place = placed != nullptr ? placed->Value : Transform3f::Identity();
         member.Record = std::move(record);
-        member.Replicated = world.IsRegistered<NetReplicated>() && world.HasComponent<NetReplicated>(entity);
+        member.Replicated = IsReplicated(world, entity);
         return EncodeMovedGainedMember(member);
+    }
+
+    // One the zone was asked for since it was read, which no capture has written.
+    GainedEntityState AskedFor(const GainedSpawnRequest& request)
+    {
+        return { request.Id, ZoneStateForgetting::Never,
+                 EncodeSourceGainedMember({ .Id = request.Id, .Source = request.Source, .Root = request.Root,
+                                            .Patch = request.Patch, .New = request.New,
+                                            .AskedAtEntity = request.AskedAtEntity.Target,
+                                            .Replicated = request.Replicated }) };
     }
 
     void RecordGained(const World& world, ZoneStateStore& store, const ZoneStateSerialization& serialization,
@@ -172,9 +185,12 @@ namespace
         std::vector<std::pair<PersistentEntityId, ZoneCaptureImage>> images;
         if (const GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>())
             for (const GainedSpawnRequest& request : spawning->Entries())
-                if (request.Scope == scope)
-                    if (const GainedEntityState* waiting = store.GainedMemberOf(scope, request.Id))
-                        gained.push_back(*waiting);
+            {
+                if (request.Scope != scope)
+                    continue;
+                const GainedEntityState* read = store.GainedMemberOf(scope, request.Id);
+                gained.push_back(read != nullptr ? *read : AskedFor(request));
+            }
         Logger& log = serialization.Context->Logging->GetLogger<ZoneStateCapture>();
         std::vector<std::string> failed;
         for (const auto& [entity, id] : alive)

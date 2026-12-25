@@ -51,17 +51,11 @@ namespace
         ZoneStateStore* store = world.TryGetResource<ZoneStateStore>();
         if (store == nullptr || !world.IsRegistered<PersistentIdComponent>() || !IsSimulationAuthority(world))
             return;
-        const auto scopeOf = [&](StoragePartitionId partition) {
-            if (partition == PersistentStoragePartition)
-                return runtime.PersistentStateScope();
-            const RuntimeZoneRecord* zone = runtime.FindPartition(partition);
-            return zone != nullptr ? zone->StateScope : ZoneStateScope{};
-        };
         const bool holds = world.IsRegistered<Held>();
         for (const EntityPartitionMove& move : moves)
         {
-            const ZoneStateScope from = scopeOf(move.Previous);
-            const ZoneStateScope to = scopeOf(move.Current);
+            const ZoneStateScope from = runtime.StateScopeOf(move.Previous);
+            const ZoneStateScope to = runtime.StateScopeOf(move.Current);
             if (!from.IsValid() || !to.IsValid() || !world.IsAlive(move.Entity)
                 || (holds && world.HasComponent<Held>(move.Entity)))
                 continue;
@@ -664,4 +658,12 @@ void RuntimeWorld::RecordDetaching(
 
     existing->Kind = ZoneResidencyChangeKind::Detaching;
     existing->Current = ZoneParticipation{};
+}
+
+ZoneStateScope RuntimeWorld::StateScopeOf(StoragePartitionId partition) const
+{
+    if (partition == PersistentStoragePartition)
+        return PersistentStateScope_;
+    const RuntimeZoneRecord* zone = FindPartition(partition);
+    return zone != nullptr ? zone->StateScope : ZoneStateScope{};
 }

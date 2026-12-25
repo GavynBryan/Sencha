@@ -144,6 +144,7 @@ protected:
             (void)state.TickEdgeStorage().Append(edge);
         }
         values[0].Flags = Held ? InputActionFlags::Held : InputActionFlags::None;
+        Verbs->ReleaseAbandoned(Entities, Now);
         AdvanceActorTime(Entities, Now);
         RunAbilityPass(Entities, Host, FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = Now }, nullptr, Settings);
         ResolveAttributesWithEffects(Entities);
@@ -369,10 +370,16 @@ TEST_F(AbilityMovement, ATetherPullsTowardItsAnchorAndEndsWhenTheAnchorGoes)
     const float distance = (Position(anchor) - Position(Character)).Magnitude();
     EXPECT_LT(distance, 2.2f) << "pulled in to about the rope's length";
     EXPECT_GT(distance, 1.5f) << "and no further";
+    EXPECT_EQ(Provider.TetherStanding(holder), LeaseStanding::Held);
     Entities.DestroyEntity(anchor);
     Step();
-    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet())
-        << "its anchor is gone, so it is";
+    EXPECT_EQ(Provider.TetherStanding(holder), LeaseStanding::Failed);
+    EXPECT_EQ(Lease(AuthoredApiDefinition<MovementOperations>::Name_Tether, { .Entity = Character, .Key = 2 },
+                    { AuthoredValue::Entity(Character), AuthoredValue{},
+                      AuthoredValue::Vector({ .Components = { 0.0, 1.5, 0.0, 0.0 }, .Length = 3 }),
+                      AuthoredValue::Float(2.0), AuthoredValue::Float(12.0) }),
+              VerbAdmission::Accepted)
+        << "a tether that has failed gives way to another";
 }
 
 TEST_F(AbilityMovement, TheTightestLeashHoldsUnlessATetherIsPulling)
@@ -480,7 +487,7 @@ TEST_F(AbilityMovement, AGrappleEndsWhenWhatItGrabbedIsGone)
     EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet());
 }
 
-TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGoOrItsHolderGoes)
+TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGo)
 {
     Steps(2);
     const LeaseOwner holder{ .Entity = Character, .Key = 1 };
@@ -493,18 +500,6 @@ TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGoOrItsHolderGoes)
     Step();
     EXPECT_EQ(Entities.TryGet<CharacterMovement>(Character)->Mode,
               Entities.GetResource<LocomotionModeRegistry>().FreeMode());
-
-    const EntityId holderEntity = Entities.CreateEntity();
-    ASSERT_EQ(Lease(AuthoredApiDefinition<MovementOperations>::Name_Mode, { .Entity = holderEntity },
-                    { AuthoredValue::Entity(Character), AuthoredValue::String("movement.mode.flight") }),
-              VerbAdmission::Accepted);
-    Step();
-    ASSERT_EQ(Entities.TryGet<CharacterMovement>(Character)->Mode, Flight);
-    Entities.DestroyEntity(holderEntity);
-    Steps(2);
-    EXPECT_EQ(Entities.TryGet<CharacterMovement>(Character)->Mode,
-              Entities.GetResource<LocomotionModeRegistry>().FreeMode())
-        << "the holder is gone, so its mode is let go";
 }
 
 // Overclock as content and nothing else: a toggled phase holding a time scale and an

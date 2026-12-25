@@ -66,8 +66,18 @@ enum class LeaseStep : std::uint8_t
     None,
     Acquire,
     Release,
-    // Accepted while the owner's hold goes on; sent only to a lease that Completes.
+    // Answered with VerbAnswerOf a LeaseStanding; sent only to a lease that Completes.
     Probe,
+};
+
+// How a hold stands. Its holder still lets go of one that is over.
+enum class LeaseStanding : std::uint8_t
+{
+    Held,
+    // Over, having done what it was asked.
+    Completed,
+    // Over, and it cannot do what it was asked.
+    Failed,
 };
 
 [[nodiscard]] const char* VerbAdmissionName(VerbAdmission admission);

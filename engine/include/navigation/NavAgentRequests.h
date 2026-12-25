@@ -31,8 +31,7 @@ struct NavDestination
 };
 
 // Replaces the agent's current order with a new one and returns its id; an
-// invalid id when `agent` is not a live NavAgent. The only writers of
-// NavAgentRequest are these two.
+// invalid id when `agent` is not a live NavAgent. Nothing else gives an order.
 NavRequestId RequestNavigation(World& world, EntityId agent, const NavDestination& destination);
 // Ends the current order. Progress reports Cancelled under the returned id.
 NavRequestId CancelNavigation(World& world, EntityId agent);
@@ -45,6 +44,9 @@ enum class NavRequestStanding : std::uint8_t
     NoAgent,
 };
 
+// The phase of an order that ended by itself.
+[[nodiscard]] NavAgentPhase EndedPhase(NavAgentFailure failure);
+
 struct NavRequestState
 {
     NavRequestStanding Standing = NavRequestStanding::NoAgent;
@@ -55,3 +57,10 @@ struct NavRequestState
 // What became of `request`. An order the follower has not taken up yet reads
 // as Planning, or Cancelled for a cancel.
 [[nodiscard]] NavRequestState ReadNavigation(const World& world, EntityId agent, NavRequestId request);
+// What became of the agent's order, whichever it is.
+[[nodiscard]] NavRequestState ReadLatestNavigation(const World& world, EntityId agent);
+
+// Whether `progress` is about `order`. A loaded order has no id until the follower takes it up.
+[[nodiscard]] bool IsTakenUp(const NavAgentRequest& order, const NavAgentProgress& progress);
+// The id after every one the agent has had.
+[[nodiscard]] NavRequestId NextOrderId(const NavAgentRequest& order, const NavAgentProgress& progress);

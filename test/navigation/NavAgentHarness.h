@@ -10,6 +10,8 @@
 #include <attributes/AttributeSet.h>
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleService.h>
+#include <core/logging/LoggingProvider.h>
+#include <core/serialization/JsonArchive.h>
 #include <ecs/WorldComponentSchema.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <jobs/JobSystem.h>
@@ -30,6 +32,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <world/serialization/ComponentSerializer.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
 #include <zone/ResolvedLinks.h>
@@ -229,6 +232,25 @@ struct NavAgentHarness
         CVarMetadata* cvar = Console.Registry().FindCVar(name);
         ASSERT_NE(cvar, nullptr) << name;
         cvar->CurrentValue = std::move(value);
+    }
+
+    [[nodiscard]] JsonValue SaveOrder(EntityId agent)
+    {
+        LoggingProvider logging;
+        SceneSerializationContext context(logging);
+        context.Purpose = SceneRecordPurpose::Save;
+        JsonWriteArchive archive;
+        EXPECT_TRUE(ComponentSerializer<NavAgentRequest>{}.Save(archive, agent, Entities(), context));
+        return archive.TakeValue();
+    }
+
+    void LoadOrder(EntityId agent, const JsonValue& saved)
+    {
+        LoggingProvider logging;
+        SceneSerializationContext context(logging);
+        JsonReadArchive archive(saved);
+        ComponentSerializer<NavAgentRequest> orders;
+        EXPECT_TRUE(orders.LoadIntoWorld(archive, agent, Entities(), context));
     }
 
     [[nodiscard]] bool HasEnded(EntityId agent)
