@@ -215,7 +215,9 @@ TEST_F(VerbSequenceRowsTest, WhatTheRowsDoNotTouchIsKept)
 
 TEST_F(VerbSequenceRowsTest, AnOccurrencesTagIsConditionedOnWhereItHasATagPort)
 {
-    const std::vector<PropertyNode> plain = VerbSequenceRows(EmptyVerbSequence(), Vocabulary, {});
+    AuthoringNames tagless = Vocabulary;
+    std::erase_if(tagless.Sources, [](const ReadableSource& source) { return source.Kind->Member == "query"; });
+    const std::vector<PropertyNode> plain = VerbSequenceRows(EmptyVerbSequence(), tagless, {});
     const auto& choices = Find(plain, "conditions")->Descriptor.Verbs.front().Choices;
     EXPECT_EQ(std::ranges::find(choices, "Tag is\xE2\x80\xA6"), choices.end())
         << "a tag condition was offered where nothing carries a tag";
@@ -350,8 +352,8 @@ TEST_F(VerbSequenceRowsTest, ACommandNamesItsResultAndALaterOneReadsIt)
     std::vector<PropertyNode> rows = VerbSequenceRows(sequence, Vocabulary, {});
     ASSERT_NE(Find(rows, "k0.as"), nullptr) << "a verb that answers an entry offered no name for it";
     EXPECT_EQ(Find(rows, "k1.as"), nullptr) << "a verb that answers nothing offered a name";
-    EXPECT_NE(Find(rows, "k0")->Descriptor.Tooltip.find("container_full"), std::string::npos)
-        << "the card does not list the reasons its verb may refuse with";
+    EXPECT_NE(Find(rows, "k0.verb")->Descriptor.Tooltip.find("container_full"), std::string::npos)
+        << "the verb does not list the reasons it may refuse with";
     const auto& unnamed = Find(rows, "k1.arguments.entry.source")->Descriptor.Choices;
     EXPECT_EQ(std::ranges::find(unnamed, "Result of"), unnamed.end()) << "offered a result nothing named";
 

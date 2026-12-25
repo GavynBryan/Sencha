@@ -120,6 +120,8 @@ bool ChooseCompared(JsonValue& condition, const std::vector<ReadableValue>& comp
 // The comparison written as `from`, made `label` instead.
 bool ChangeComparison(JsonValue& condition, const DataFieldSchema& field, std::string_view from, std::string_view label)
 {
+    if (const AuthoredCompareName* chosen = CompareLabelled(label); chosen != nullptr && chosen->Name == from)
+        return true;
     const std::vector<std::string_view> unused = UnusedCompares(condition, field);
     if (std::ranges::find(unused, label) == unused.end())
         return false;
