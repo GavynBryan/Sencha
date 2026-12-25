@@ -166,3 +166,23 @@ TEST_F(NavAgentEvents, AnOrderThatHadFailedWhenItWasSavedStaysOver)
     EXPECT_EQ(loaded.Phase, NavAgentPhase::Failed);
     EXPECT_EQ(loaded.Failure, NavAgentFailure::NoPath);
 }
+
+TEST_F(NavAgentEvents, AnOrderThatWasOverStopsTheWalkItIsLoadedOver)
+{
+    NavAgentHarness& harness = Walk(LongHall());
+    const EntityId taken = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 3.0f));
+    (void)harness.GoTo(taken, Vec3d(38.0f, 0.0f, 3.0f));
+    harness.Entities().TryGet<GameplayTagContainer>(taken)->Grant(harness.Tag("movement.controlled"));
+    harness.Step();
+    ASSERT_EQ(harness.Progress(taken).Failure, NavAgentFailure::TakenOverByInput);
+    const JsonValue saved = harness.SaveOrder(taken);
+
+    // Nobody controls this one, whatever ended the order it is given.
+    const EntityId walker = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 7.0f));
+    (void)harness.GoTo(walker, Vec3d(38.0f, 0.0f, 7.0f));
+    ASSERT_TRUE(harness.StepUntil([&] { return !harness.AsksForNothing(walker); }, 60));
+    harness.LoadOrder(walker, saved);
+    harness.Step();
+    EXPECT_TRUE(harness.HasEnded(walker));
+    EXPECT_TRUE(harness.AsksForNothing(walker));
+}
