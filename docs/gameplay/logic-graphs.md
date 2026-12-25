@@ -211,6 +211,10 @@ A flow's hold lasts until the step it is `until` has ended, or its state has. Wh
 the flow ends first, the hold passes to the flow that started it, or to the state.
 A cancelled flow lets go of its own.
 
+A step holds one thing at a time. When another flow comes to a step that is holding,
+because two starts lead to it, what it held is let go and taken again, and is the later
+flow's from then on.
+
 ## What a graph is waiting for
 
 `LogicGraphSystem` keeps the last 4,096 things graphs did, and the console tells

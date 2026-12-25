@@ -218,9 +218,6 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host)
         if (placed->Stored == nullptr || placed->Revision == placed->Stored->Revision)
             continue;
         placed->Revision = placed->Stored->Revision;
-        // One that no longer compiles goes on as it was.
-        if (placed->Stored->Graph == nullptr)
-            continue;
         changed = true;
         LogicGraphRun& run = placed->Run;
         if (run.Graph != nullptr)

@@ -148,6 +148,51 @@ TEST(LogicGraphRun, KeepsWhatTwoStatesBothHoldAndLetsTheRestGo)
     EXPECT_EQ(world.Verbs->LeasesHeld(), 0u);
 }
 
+TEST(LogicGraphRun, AHoldHandedOnIsGivenWhatItsNewStepIsGiven)
+{
+    RunningLogicGraphs world;
+    const EntityId door = world.Named(0x21);
+    const EntityId gate = world.Place(R"({"slots": [{"key": "door"}],
+        "variables": [{"key": "n", "type": "number", "starts": 1}, {"key": "who", "type": "entity", "starts": {"slot": "door"}}],
+        "states": [
+            {"key": "one", "holds": [{"key": "lit", "hold": "test.lamp", "arguments": {"target": {"slot": "door"}, "amount": 1}}],
+             "exits": [{"key": "on", "on_event": "logic.signalled", "to": "two"}]},
+            {"key": "two", "holds": [{"key": "lit", "hold": "test.lamp", "arguments": {"target": {"slot": "door"}, "amount": {"variable": "n"}}}],
+             "exits": [{"key": "on", "on_event": "logic.signalled", "to": "three"}]},
+            {"key": "three", "holds": [{"key": "lit", "hold": "test.lamp", "arguments": {"amount": {"variable": "n"}, "target": {"variable": "who"}}}]}]})",
+        { SlotNamed("door", { 0x21 }) });
+    world.Tick();
+    for (const char* state : { "two", "three" })
+    {
+        (void)world.Signal(gate);
+        world.Tick();
+        ASSERT_EQ(world.StateOf(gate), state);
+        EXPECT_EQ(world.Lamps.TimesTaken, 1u) << "the same lamp, however it is asked for";
+    }
+    EXPECT_EQ(world.Lamps.Targets(), std::vector{ door });
+
+    // With its entity gone it is refused for that, not for how it was asked.
+    world.Entities.DestroyEntity(door);
+    world.Tick();
+    ASSERT_TRUE(world.Lamps.Held.empty());
+    EXPECT_EQ(world.DidOn(gate).back().find("arguments"), std::string::npos) << world.DidOn(gate).back();
+}
+
+TEST(LogicGraphRun, WhatIsPlacedAfterAnEditThatDoesNotCompileRunsTheLastOneThatDid)
+{
+    constexpr std::string_view kEdited = "asset://graphs/edited.sdata";
+    RunningLogicGraphs world;
+    ASSERT_EQ(world.Load(kEdited, OneState(Open("first", 1))), "");
+    const EntityId before = world.PlaceLoaded(kEdited);
+    world.Tick();
+    ASSERT_EQ(world.Load(kEdited, OneState(R"({"key": "first", "verb": "test.nothing"})")), "");
+    world.Tick();
+    const EntityId after = world.PlaceLoaded(kEdited);
+    world.Tick();
+    EXPECT_EQ(world.StateOf(before), world.StateOf(after));
+    EXPECT_NE(world.StateOf(after), "none");
+}
+
 TEST(LogicGraphRun, WhatHasOnePlacePassesFromAStateToTheNext)
 {
     RunningLogicGraphs world;
