@@ -83,7 +83,7 @@ bool ReadQuery(const JsonValue& authored, std::string_view where, AuthoredValueD
     return reading.OnlyMembers(authored, kMembers, kModifiers, where)
         && reading.Name(authored, "query", "a query", where, out.Query)
         && reading.OptionalName(authored, "member", "a member of the answer", where, out.Member)
-        && ReadAuthoredArguments(authored.Find("arguments"), std::format("{} '{}'", where, out.Query), out.Arguments,
+        && ReadAuthoredArguments(authored, "arguments", std::format("{} '{}'", where, out.Query), out.Arguments,
                                  reading);
 }
 
@@ -134,15 +134,16 @@ bool ReadAuthoredValue(const JsonValue& authored, std::string_view where, Author
     return ReadConstant(authored, where, out, reading);
 }
 
-bool ReadAuthoredArguments(const JsonValue* authored, std::string_view where, std::vector<AuthoredArgumentDesc>& out,
-                           const AuthoredDescReading& reading)
+bool ReadAuthoredArguments(const JsonValue& authored, std::string_view member, std::string_view where,
+                           std::vector<AuthoredArgumentDesc>& out, const AuthoredDescReading& reading)
 {
-    if (authored == nullptr)
+    const JsonValue* arguments = authored.Find(member);
+    if (arguments == nullptr)
         return true;
-    if (!authored->IsObject())
-        return reading.Refuse(where, "'arguments' is an object");
+    if (!arguments->IsObject())
+        return reading.Refuse(where, std::format("'{}' is an object", member));
     bool ok = true;
-    for (const auto& [key, value] : authored->AsObject())
+    for (const auto& [key, value] : arguments->AsObject())
     {
         AuthoredArgumentDesc argument;
         argument.Key = key;

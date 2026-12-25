@@ -68,7 +68,7 @@ public:
     // Where the block's first step is in the table; the others follow it in order.
     std::uint16_t Append(const LogicStepBlock& block);
 
-    [[nodiscard]] std::uint16_t AddInput() { return Table.Inputs++; }
+    [[nodiscard]] std::uint16_t AddInput() { return static_cast<std::uint16_t>(Table.Inputs++); }
     // Every graph asked for so far. The first is number 1: the table's own is 0.
     [[nodiscard]] const std::vector<LogicGraphUse>& GraphsUsed() const { return Uses; }
     [[nodiscard]] AuthoredValueCompiler ValuesOver(std::span<const AuthoredName> names)
@@ -76,6 +76,8 @@ public:
         return { Env.Values, names, Table.Conditions, Diagnostics };
     }
     [[nodiscard]] std::size_t StepCount() const { return Table.Steps.size(); }
+    // Past what a table holds, its numbers mean nothing: false once it has reported so.
+    [[nodiscard]] bool CheckRoom() const;
     [[nodiscard]] CompiledLogicSteps Take() { return std::move(Table); }
 
 private:

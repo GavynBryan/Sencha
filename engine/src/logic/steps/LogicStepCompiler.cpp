@@ -2,10 +2,12 @@
 
 #include <authored/WorldVocabulary.h>
 #include <core/containers/GraphWalk.h>
+#include <logic/steps/LogicLimits.h>
 #include <logic/steps/LogicStepKind.h>
 #include <logic/steps/LogicStepWires.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <utility>
 
@@ -90,6 +92,15 @@ LogicStepCompiler::LogicStepCompiler(const LogicStepEnvironment& environment, st
     , Diagnostics(diagnostics)
 {
     Table.Inputs = inputs;
+}
+
+bool LogicStepCompiler::CheckRoom() const
+{
+    return CheckLogicLimits(
+        std::array{ LogicLimit{ "values, all told", Table.Inputs, kMostLogicValues },
+                    LogicLimit{ "conditions, all told", Table.Conditions.size(),
+                                kMostLogicConditions } },
+        Diagnostics);
 }
 
 std::uint16_t LogicStepCompiler::Append(const LogicStepBlock& block)

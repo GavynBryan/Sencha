@@ -32,7 +32,7 @@ struct CompiledLogicSteps
 {
     std::vector<CompiledLogicStep> Steps;
     std::vector<CompiledAuthoredCondition> Conditions;
-    std::uint16_t Inputs = 0;
+    std::uint32_t Inputs = 0;
     // How many choices keep their place.
     std::uint16_t Choices = 0;
 };

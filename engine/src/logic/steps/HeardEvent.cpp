@@ -1,5 +1,7 @@
 #include <logic/steps/HeardEvent.h>
 
+#include <authored/AuthoredComparison.h>
+
 #include <algorithm>
 #include <format>
 #include <utility>
@@ -13,11 +15,15 @@ bool CompileFieldMatch(const AuthoredArgumentDesc& given, const DataFieldSchema&
     const auto field = std::ranges::find(payload.Children, given.Key, &DataFieldSchema::Key);
     if (field == payload.Children.end())
         return values.Report(where, std::format("the event has no field '{}'", given.Key));
+    const std::string named = std::format("{} '{}'", where, given.Key);
+    if (const std::string_view refusal = AuthoredComparisonRefusal(*field, AuthoredCompare::Equals, *field);
+        !refusal.empty())
+        return values.Report(named, refusal);
     CompiledAuthoredCondition condition;
     condition.Subject = CompiledInputValue(input);
     condition.Subject.Member = static_cast<std::int32_t>(field - payload.Children.begin());
     CompiledAuthoredComparison& equal = condition.Comparisons.emplace_back();
-    condition.Resolved = values.Value(given.Value, *field, std::format("{} '{}'", where, given.Key), equal.With);
+    condition.Resolved = values.Value(given.Value, *field, named, equal.With);
     const bool resolved = condition.Resolved;
     out.push_back(values.AddCondition(std::move(condition)));
     return resolved;
@@ -38,7 +44,7 @@ bool ReadHeardEvent(const JsonValue& authored, std::string_view member, std::str
         return reading.Refuse(where, "'at' or 'anywhere', not both");
     if (at != nullptr && !ReadAuthoredValue(*at, where, out.At.emplace(), reading))
         return false;
-    const bool matched = ReadAuthoredArguments(authored.Find("with"), where, out.With, reading);
+    const bool matched = ReadAuthoredArguments(authored, "with", where, out.With, reading);
     return ReadAuthoredConditions(authored, "when", std::format("{} condition", where), out.When, reading) && matched;
 }
 

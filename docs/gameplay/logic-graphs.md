@@ -55,14 +55,17 @@ wires, which wait and go on. What answers at once and is then over is a response
   its `when` holds.
 - A state's **`holds`** last exactly as long as it does.
 
-Reading checks everything that needs no World and reports every problem, each
-with the way to it: `fighting/settle: leads to 'nowhere', which the state does
-not have`.
+Reading checks each step's form, its wires and the limits, and reports every
+problem with the way to it: `fighting/settle: leads to 'nowhere', which the state
+does not have`. Compiling for a World checks what a step names: a slot, a
+variable, a result, a verb, an event, a tag.
 
 ## Steps
 
 One member says what a step is. `next` is the step after it, and left out, the
-flow ends there. Any other exit left out leads where `next` does.
+flow ends there. Any other exit left out leads where `next` does, but for the
+`unknown` of an `if`, which leads where its `else` does. A step that ends its flow
+has no `next`.
 
 | Member | Does | Other members |
 |---|---|---|
@@ -89,7 +92,8 @@ flow ends there. Any other exit left out leads where `next` does.
 
 A wait never passes in the tick it is reached, even when what it waits for is
 already so. That is what lets "every loop has a wait on the way round" promise
-that a graph cannot hang.
+that a graph cannot hang. A state's exits are first tried in the tick after it is
+entered, for the same reason.
 
 **Choosing.** `first` takes the first option whose `when` holds, `in_order` each
 in turn, `random` draws by `weight`, and `shuffled` draws so that each comes once
@@ -121,8 +125,8 @@ down, is refused.
 ## Limits
 
 They are counted when a graph is read, and counted again with everything it runs
-when it compiles. One past a limit is refused then, with the number it has, and
-never cut short while it runs. The constants are in `LogicGraphShape.h`.
+when it compiles. One past a limit is refused then, and never cut short while it
+runs. The constants are in `LogicGraphShape.h` and `LogicLimits.h`.
 
 | A graph has at most | |
 |---|---|
@@ -130,6 +134,10 @@ never cut short while it runs. The constants are in `LogicGraphShape.h`.
 | 256 steps, holds included | its own |
 | 1,024 steps | with those of the graphs it runs |
 | 16 slots, each a list of at most 16 | its own |
+| 64 variables, and 256 exits over all its states | its own |
+| 4,096 values: slots, variables, answers and events heard | with those of the graphs it runs |
+| 8,192 conditions, each part of one counted | with those of the graphs it runs |
+| 32 options in one `choose` | its own |
 | 64 flows at once | with those of the graphs it runs |
 | 4,096 steps one flow could run in a tick | with those of the graphs it runs, and steps in a `for_each` counted once for each entity its list may hold |
 
@@ -138,7 +146,8 @@ without a wait, so a run is at most every step once.
 
 ## Adding a kind of step
 
-Write its entry in a file of its own in `engine/src/logic/steps/`, name it in
+Write its entry in a file of its own in `engine/src/logic/steps/` (`graph` is in
+`engine/src/logic/graph/`, since it knows what a graph is), name it in
 `LogicStepKindList.h` and list it in `LogicStepKinds.cpp`. The reader, the shape
 checks, the compiler and the runner know no kind by name. An entry says what part
 of a flow it is (`LogicStepPart`), and one that needs its flow kept has no `Run`.

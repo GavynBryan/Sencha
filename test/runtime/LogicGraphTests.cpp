@@ -77,6 +77,12 @@ TEST(LogicGraphReading, SaysWhatIsWrongWithItsWires)
         { R"({"states": [{"key": "one", "exits": [{"key": "out", "when": [{"query": "test.ready"}]}]}]})",
           "leads 'to' a state, or is the 'end'" },
         { R"({"states": [{"key": "one", "exits": [{"key": "out", "to": "one"}]}]})", "says when it is taken" },
+        { R"({"states": [{"key": "one", "exits": [{"key": "out", "to": "one", "at": {"port": "self"}, "when": []}]}]})",
+          "'at' is about an 'on_event', and it has none" },
+        // What cannot be told goes the way of "else", so nothing takes `next`.
+        { Steps(R"({"key": "first", "if": {"query": "test.ready"}, "then": "a", "else": "b", "next": "c"},
+                   {"key": "a", "wait": 1}, {"key": "b", "wait": 1}, {"key": "c", "wait": 1})"),
+          "only/c: nothing leads to it" },
         { R"({"states": [{"key": "one", "holds": [{"key": "keep", "hold": "test.keep", "next": "keep"}]}]})",
           "held as long as its state" },
         { R"({"states": [{"key": "one", "holds": [{"key": "keep", "hold": "test.keep"}],
@@ -112,6 +118,14 @@ TEST(LogicGraphReading, EveryWayRoundWaits)
              {"key": "a", "wait": 1}, )" + Signal("b") + ", " + back, false },
         { R"({"key": "first", "first_of": [{"do": "a", "then": "back"}, {"do": "b", "then": "back"}]},
              {"key": "a", "wait": 1}, {"key": "b", "wait": 2}, )" + back, true },
+        // A branch that stops has ended.
+        { R"({"key": "first", "all_of": ["a"], "next": "back"}, {"key": "b", "wait": 1},
+             {"key": "a", "verb": "test.open", "arguments": {"target": {"port": "self"}}, "on_failure": "stop", "next": "b"}, )"
+              + back,
+          false },
+        // What cannot be told goes where "else" does, which waits.
+        { R"({"key": "first", "if": {"query": "test.ready"}, "then": "pause", "else": "pause"},
+             {"key": "pause", "wait": 1, "next": "back"}, )" + back, true },
         // The list may be empty.
         { R"({"key": "first", "for_each": "doors", "as": "one", "do": "a", "next": "back"}, {"key": "a", "wait": 1}, )" + back,
           false },
@@ -134,6 +148,43 @@ TEST(LogicGraphReading, NamesTheStepsOfALoopThatDoesNotWait)
 {
     EXPECT_EQ(Problem(Steps(Signal("first", "a") + ", " + Signal("a", "b") + ", " + Signal("b", "a"))),
               "only: 'a', 'b', and back to 'a' without waiting; a loop needs a wait on the way round");
+}
+
+namespace
+{
+// `depth` branches one inside another, each reached by the three ways out of an "if".
+std::string BranchesWithin(std::size_t depth)
+{
+    std::string steps;
+    for (std::size_t i = 0; i < depth; ++i)
+        steps += std::format(R"({{"key": "{}", "all_of": ["ask{}"]}},
+                                {{"key": "ask{}", "if": {{"query": "test.ready"}}, "next": "join{}"}}, )",
+                             i == 0 ? "first" : std::format("join{}", i), i, i, i + 1);
+    return steps + std::format(R"({{"key": "join{}", "wait": 1}})", depth);
+}
+
+// `depth` lists worked through one inside another.
+std::string ListsWithin(std::size_t depth)
+{
+    std::string steps;
+    for (std::size_t i = 0; i < depth; ++i)
+        steps += std::format(R"({{"key": "{}", "for_each": "doors", "as": "door{}", "do": "each{}"}}, )",
+                             i == 0 ? "first" : std::format("each{}", i), i, i + 1);
+    return steps + std::format(R"({{"key": "each{}", "wait": 1}})", depth);
+}
+} // namespace
+
+TEST(LogicGraphReading, BranchesInsideBranchesAreEachLookedAtOnce)
+{
+    EXPECT_EQ(Problem(Steps(BranchesWithin(60))), "");
+}
+
+TEST(LogicGraphMeasuring, ListsInsideListsNeverCountRoundToAFew)
+{
+    // Sixteen to the sixteenth is nothing at all in 64 bits.
+    const std::string problem = Problem(Steps(ListsWithin(16)));
+    EXPECT_TRUE(Says(problem, "flows at once; a graph has at most 64")) << problem;
+    EXPECT_TRUE(Says(problem, "steps in one tick; a graph has at most 4096")) << problem;
 }
 
 TEST(LogicGraphMeasuring, CountsStepsFlowsAndTheLongestRun)
@@ -193,6 +244,19 @@ TEST(LogicGraphMeasuring, TakesAGraphAtEachLimitAndRefusesOnePast)
             text += std::format(R"({}{{"key": "s{}"}})", i == 0 ? "" : ", ", i);
         return std::format(R"({{"slots": [{}], "states": [{{"key": "only"}}]}})", text);
     };
+    const auto variables = [](std::size_t count) {
+        std::string text;
+        for (std::size_t i = 0; i < count; ++i)
+            text += std::format(R"({}{{"key": "v{}", "type": "number"}})", i == 0 ? "" : ", ", i);
+        return std::format(R"({{"variables": [{}], "states": [{{"key": "only"}}]}})", text);
+    };
+    const auto exits = [](std::size_t count) {
+        std::string text;
+        for (std::size_t i = 0; i < count; ++i)
+            text += std::format(R"({}{{"key": "e{}", "when": [{{"query": "test.ready"}}], "end": true}})",
+                                i == 0 ? "" : ", ", i);
+        return States(std::format(R"({{"key": "only", "exits": [{}]}})", text));
+    };
     // One flow for the step that starts them.
     const auto flows = [](std::size_t count) {
         std::string names;
@@ -220,6 +284,8 @@ TEST(LogicGraphMeasuring, TakesAGraphAtEachLimitAndRefusesOnePast)
     const Limit limits[] = {
         { states(kMostLogicStates), states(kMostLogicStates + 1), "33 states; a graph has at most 32" },
         { slots(kMostLogicSlots), slots(kMostLogicSlots + 1), "17 slots; a graph has at most 16" },
+        { variables(kMostLogicVariables), variables(kMostLogicVariables + 1), "65 variables; a graph has at most 64" },
+        { exits(kMostLogicExits), exits(kMostLogicExits + 1), "257 exits; a graph has at most 256" },
         { steps(kMostLogicSteps), steps(kMostLogicSteps + 1), "257 steps; a graph has at most 256" },
         { flows(kMostLogicFlows), flows(kMostLogicFlows + 1), "65 flows at once; a graph has at most 64" },
         { run(15), run(16), "4114 steps in one tick; a graph has at most 4096" },
@@ -250,6 +316,50 @@ std::string Plain(std::string_view steps)
                        steps);
 }
 } // namespace
+
+TEST(LogicGraphCompiling, TakesAsManyStepsWithTheGraphsItRunsAsTheLimitAndNoMore)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kGraph, Runs(11)), "");
+    ASSERT_EQ(world.Load(kInner, Plain(Chain(91))), "");
+    EXPECT_EQ(world.Compile(kGraph).Measure.Steps, kMostLogicStepsUnfolded);
+    ASSERT_EQ(world.Load(kInner, Plain(Chain(92))), "");
+    (void)world.Compile(kGraph);
+    EXPECT_TRUE(world.Reported("1035 steps with those of the graphs it runs; a graph has at most 1024"));
+
+    // It stops short of unfolding the rest.
+    ASSERT_EQ(world.Load(kInner, Plain(Chain(253))), "");
+    (void)world.Compile(kGraph);
+    EXPECT_TRUE(world.Reported("more than 1024 steps with those of the graphs it runs"));
+}
+
+TEST(LogicGraphCompiling, CountsTheConditionsAndValuesOfEveryGraphItRuns)
+{
+    const auto asks = [](std::size_t count) {
+        std::string conditions;
+        for (std::size_t i = 0; i < count; ++i)
+            conditions += std::format(R"({}{{"query": "test.ready"}})", i == 0 ? "" : ", ");
+        return Plain(std::format(R"({{"key": "first", "if": [{}]}})", conditions));
+    };
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kGraph, Runs(2)), "");
+    ASSERT_EQ(world.Load(kInner, asks(kMostLogicConditions / 2)), "");
+    EXPECT_EQ(world.Compile(kGraph).Table.Conditions.size(), kMostLogicConditions);
+    ASSERT_EQ(world.Load(kInner, asks(kMostLogicConditions / 2 + 1)), "");
+    (void)world.Compile(kGraph);
+    EXPECT_TRUE(world.Reported("8194 conditions, all told; a graph has at most 8192"));
+
+    // Sixty-four variables in each of the graphs it runs, over "self" and the two slots.
+    std::string variables;
+    for (std::size_t i = 0; i < kMostLogicVariables; ++i)
+        variables += std::format(R"({}{{"key": "v{}", "type": "number"}})", i == 0 ? "" : ", ", i);
+    ASSERT_EQ(world.Load(kInner, std::format(R"({{"variables": [{}], "states": [{{"key": "only"}}]}})", variables)), "");
+    ASSERT_EQ(world.Load(kGraph, Runs(63)), "");
+    EXPECT_EQ(world.Compile(kGraph).Table.Inputs, 3u + 63u * 64u);
+    ASSERT_EQ(world.Load(kGraph, Runs(64)), "");
+    (void)world.Compile(kGraph);
+    EXPECT_TRUE(world.Reported("4099 values, all told; a graph has at most 4096"));
+}
 
 TEST(LogicGraphCompiling, CountsTheStepsOfEveryGraphItRuns)
 {

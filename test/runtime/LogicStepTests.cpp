@@ -191,6 +191,16 @@ TEST_F(LogicStepFlow, AnIfGoesOneWayWhenItHoldsAnotherWhenItDoesNotAndAThirdWhen
     EXPECT_EQ(Took(), 2.0) << "what cannot be told goes the way of no, when it has none of its own";
 }
 
+TEST(LogicChoices, SeedsNextToEachOtherDoNotDrawTheSameNumbersOneDrawApart)
+{
+    LogicChoices one;
+    LogicChoices next;
+    one.Seed = 7;
+    next.Seed = 8;
+    (void)one.Draw();
+    EXPECT_NE(one.Draw(), next.Draw());
+}
+
 TEST_F(LogicStepFlow, AnIfWithNoWayForItsAnswerGoesToNext)
 {
     Compile(R"({"key": "first", "if": [{"query": "test.ready"}], "then": "yes", "next": "either"},)"
@@ -325,10 +335,13 @@ TEST(LogicStepReading, SaysWhatIsWrongWithAStep)
 {
     const std::pair<std::string_view, std::string_view> wrong[] = {
         { R"({"key": "first"})", "says what it does with one of 'on_enter'" },
-        { R"({"key": "first", "wait": 1, "end": true})", "end" },
+        { R"({"key": "first", "wait": 1, "end": true})", "'end'" },
         { R"({"key": "first", "wait": 1, "nxt": "first"})", "nxt" },
         { R"({"key": "first", "wait": 1, "next": 3})", "'next' names the step it leads to" },
         { R"({"key": "first", "wait": {"between": [1]}})", "'between' is the shortest and the longest time" },
+        { R"({"key": "first", "wait": {"between": [9, 2]}})", "'between' gives the shortest time first" },
+        { R"({"key": "first", "end": true, "next": "first"})", "the flow ends at it, so it has no 'next'" },
+        { R"({"key": "first", "wait_for": "sensor.enter", "with": 3})", "'with' is an object" },
         { R"({"key": "first", "wait_until": []})", "'wait_until' lists what must be true" },
         { R"({"key": "first", "choose": "last", "options": [{}]})", "'choose' is \"first\"" },
         { R"({"key": "first", "choose": "random", "options": []})", "'options' is a list" },
@@ -351,6 +364,19 @@ TEST(LogicStepReading, SaysWhatIsWrongWithAStep)
         const std::string error = world.Load(kGraph, OneState(step));
         EXPECT_TRUE(Says(error, says)) << step << "\n  says: " << error;
     }
+}
+
+TEST(LogicStepReading, ChoosesAmongAsManyOptionsAsTheLimitAndNoMore)
+{
+    const auto choose = [](std::size_t count) {
+        std::string options;
+        for (std::size_t i = 0; i < count; ++i)
+            options += i == 0 ? "{}" : ", {}";
+        return OneState(std::format(R"({{"key": "first", "choose": "random", "options": [{}]}})", options));
+    };
+    LogicGraphWorld world;
+    EXPECT_EQ(world.Load(kGraph, choose(32)), "");
+    EXPECT_TRUE(Says(world.Load(kGraph, choose(33)), "chooses among at most 32 options"));
 }
 
 TEST(LogicStepCompiling, SaysWhatIsWrongWithAStep)

@@ -28,5 +28,8 @@ void CompileVerbSequence(const VerbSequenceDesc& desc,
     LogicStepCompiler steps(environment.Steps, out.Ports, diagnostics);
     out.Required = steps.ValuesOver(ports).EachCondition(desc.Conditions, "condition");
     steps.Append({ .Steps = desc.Commands, .Names = ports, .States = {}, .Path = {} });
-    out.Table = steps.Take();
+    if (steps.CheckRoom())
+        out.Table = steps.Take();
+    else
+        out.Required.clear();
 }

@@ -36,8 +36,10 @@ private:
     [[nodiscard]] std::vector<std::size_t> Starts() const;
     [[nodiscard]] LogicGraphMeasure GraphRunBy(std::size_t step) const;
     [[nodiscard]] std::size_t MostInList(const LogicStepDesc& step) const;
-    // The flow can go on from it in the tick it comes to it.
-    [[nodiscard]] bool PassesAtOnce(std::size_t step) const;
+    // Fills Passing, the steps of an inner branch before the step that joins it.
+    void FindPassing();
+    // The flow can go on from it in the tick it comes to it, going by the branches it joins.
+    [[nodiscard]] bool CanPassAtOnce(std::size_t step) const;
     // A flow that starts at `head` can end in the same tick.
     [[nodiscard]] bool EndsAtOnce(std::size_t head) const;
     [[nodiscard]] std::vector<std::vector<std::size_t>> WiresWithoutWaiting() const;
@@ -53,4 +55,7 @@ private:
     std::vector<Branch> Branches;
     // Which branch each flow step is in, once one leads to it.
     std::vector<std::optional<std::size_t>> BranchOf;
+    // The steps a flow can go on from in the tick it comes to them, and Onward for those alone.
+    std::vector<bool> Passes;
+    std::vector<std::vector<std::size_t>> Passing;
 };

@@ -26,8 +26,12 @@ bool ReadWaitBetween(const JsonValue& between, const std::string& where, WaitSte
 {
     if (!between.IsArray() || between.AsArray().size() != 2)
         return reading.Refuse(where, "'between' is the shortest and the longest time, in seconds");
-    return ReadAuthoredValue(between.AsArray()[0], where, out.From, reading)
-        && ReadAuthoredValue(between.AsArray()[1], where, out.To, reading);
+    const JsonValue& shortest = between.AsArray()[0];
+    const JsonValue& longest = between.AsArray()[1];
+    if (shortest.IsNumber() && longest.IsNumber() && shortest.AsNumber() > longest.AsNumber())
+        return reading.Refuse(where, "'between' gives the shortest time first");
+    return ReadAuthoredValue(shortest, where, out.From, reading)
+        && ReadAuthoredValue(longest, where, out.To, reading);
 }
 
 bool ReadWaitStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)

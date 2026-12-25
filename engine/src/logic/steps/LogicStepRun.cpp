@@ -34,9 +34,9 @@ LogicStepResult RunStep(const CompiledLogicStep& step, LogicStepRun& run)
 
 float LogicChoices::Draw()
 {
-    std::uint64_t state = Seed + Drawn++;
-    // Twice, so that seeds next to each other do not draw alike.
-    state = SplitMix64(state);
+    // Mixed before the draws are counted in, or the next seed would draw the same numbers one draw earlier.
+    std::uint64_t seed = Seed;
+    std::uint64_t state = SplitMix64(seed) + Drawn++;
     return SplitMix64Unit(state);
 }
 

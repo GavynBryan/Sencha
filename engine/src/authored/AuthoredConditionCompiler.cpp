@@ -5,6 +5,7 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <utility>
@@ -58,6 +59,13 @@ std::uint16_t AuthoredValueCompiler::AddCondition(CompiledAuthoredCondition cond
 {
     Conditions.push_back(std::move(condition));
     return static_cast<std::uint16_t>(Conditions.size() - 1);
+}
+
+bool AuthoredValueCompiler::AllResolved(std::span<const std::uint16_t> conditions) const
+{
+    return std::ranges::all_of(conditions, [this](std::uint16_t condition) {
+        return Conditions[condition].Resolved && AllResolved(Conditions[condition].Children);
+    });
 }
 
 bool AuthoredValueCompiler::Tags(const GameplayTagQueryNames& names, std::string_view where, GameplayTagQuery& out)
