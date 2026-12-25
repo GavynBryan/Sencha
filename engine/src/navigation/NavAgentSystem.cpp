@@ -22,6 +22,7 @@
 #include <navigation/DockNavigation.h>
 #include <zone/DockRoute.h>
 #include <navigation/NavAgent.h>
+#include <navigation/NavAgentRequests.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/NavRoutePlanning.h>
 #include <navigation/NavTileMesh.h>
@@ -265,6 +266,13 @@ struct NavAgentSystem::State
                 *intent = MovementIntent{};
     }
 
+    static void StopWalking(World& world, EntityId agent, NavAgentFailure ended)
+    {
+        const bool inputWritesTheIntent = ended == NavAgentFailure::TakenOverByInput;
+        if (!inputWritesTheIntent)
+            ZeroIntent(world, agent);
+    }
+
     bool Controlled(const World& world, EntityId agent) const
     {
         const MovementTags* tags = world.TryGetResource<MovementTags>();
@@ -303,9 +311,7 @@ struct NavAgentSystem::State
         Slots.Release(progress.RouteSlot);
         progress.RouteSlot = kNavNoRouteSlot;
         Queue.Remove(agent);
-        const bool inputWritesTheIntent = failure == NavAgentFailure::TakenOverByInput;
-        if (!inputWritesTheIntent)
-            ZeroIntent(world, agent);
+        StopWalking(world, agent, failure);
         NavAgentRequest* order = world.TryGet<NavAgentRequest>(agent);
         if (order == nullptr)
             return;
@@ -481,6 +487,7 @@ struct NavAgentSystem::State
         {
             progress.Phase = EndedPhase(order.Failure);
             progress.Failure = order.Failure;
+            StopWalking(world, agent, order.Failure);
             return;
         }
         progress.Phase = NavAgentPhase::Planning;
