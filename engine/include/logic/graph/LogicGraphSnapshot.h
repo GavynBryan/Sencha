@@ -41,6 +41,8 @@ struct LogicGraphSnapshot
         LogicPath Step;
         // The kind of step it was: another under the same key is another step.
         std::string Kind;
+        // It had come to the step and not run it.
+        bool Ready = false;
         std::string Began;
         std::uint16_t Part = 0;
         // The flow it was started by, and the first step of the branch it is.
