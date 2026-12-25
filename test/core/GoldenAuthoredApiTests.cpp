@@ -41,7 +41,7 @@ struct GoldenTorchLog
     std::vector<LeaseOwner> Ended;
     std::vector<std::string> Glints;
     int Fuelled = 0;
-    bool HoldGoesOn = true;
+    LeaseStanding Standing = LeaseStanding::Held;
     GoldenRefusal Douses = GoldenRefusal::None;
 };
 
@@ -93,6 +93,15 @@ std::optional<double> GoldenTorchSystem::BurnTime(EntityId torch) const
     return 12.5;
 }
 
+AuthoredQueryAnswer<std::int64_t> GoldenTorchSystem::Wicks(EntityId torch) const
+{
+    if (torch.Index == 7)
+        return AuthoredQueryStatus::NotYetKnown;
+    if (torch.Index == 8)
+        return AuthoredQueryStatus::Unavailable;
+    return 3;
+}
+
 VerbResult<EntityId, GoldenRefusal> GoldenTorchSystem::Light(EntityId torch, float fuel)
 {
     if (fuel == 0.0f)
@@ -117,9 +126,9 @@ VerbAnswer GoldenTorchSystem::EndHold(const VerbInvocation& invocation)
     return VerbAnswer{};
 }
 
-bool GoldenTorchSystem::HoldGoesOn(const LeaseOwner&) const
+LeaseStanding GoldenTorchSystem::HoldStanding(const LeaseOwner&) const
 {
-    return Log().HoldGoesOn;
+    return Log().Standing;
 }
 
 VerbAdmission GoldenTorchSystem::Flicker(std::int32_t)
@@ -325,7 +334,7 @@ TEST_F(GoldenAuthoredApiTest, AVerbReachesTheMethodWithEveryArgumentDecoded)
 {
     AuthoredApiBindings bindings = BindAuthoredApi(&*Verbs, &*Queries, Torches);
     EXPECT_TRUE(bindings.Unbound().empty());
-    EXPECT_EQ(bindings.BoundCount(), 13u);
+    EXPECT_EQ(bindings.BoundCount(), 14u);
 
     const EntityId torch = Entities.CreateEntity();
     const EntityId player = Entities.CreateEntity();
@@ -424,6 +433,27 @@ TEST_F(GoldenAuthoredApiTest, AnEmptyOptionalAnswerIsUnavailableNotAValue)
     EXPECT_DOUBLE_EQ(seconds, 12.5);
 }
 
+TEST_F(GoldenAuthoredApiTest, AnAnswerSaysWhetherItIsNotKnownYetOrDoesNotApply)
+{
+    AuthoredApiBindings bindings = BindAuthoredApi(&*Verbs, &*Queries, Torches);
+    const AuthoredQueryHandle query = Queries->Registry().Resolve("test.torch.wicks");
+    EXPECT_EQ(Queries->Registry().Get(query.Slot)->Result.Kind, DataFieldKind::Int);
+
+    AuthoredValue result;
+    const auto ask = [&](std::uint32_t index) {
+        EntityId torch;
+        torch.Index = index;
+        return Queries->Evaluate(query, std::vector{ AuthoredValue::Entity(torch) }, result);
+    };
+    EXPECT_EQ(ask(7), AuthoredQueryStatus::NotYetKnown);
+    EXPECT_EQ(ask(8), AuthoredQueryStatus::Unavailable);
+    EXPECT_TRUE(result.IsNone());
+    ASSERT_EQ(ask(9), AuthoredQueryStatus::Value);
+    std::int64_t wicks = 0;
+    ASSERT_TRUE(result.TryGetInt(wicks));
+    EXPECT_EQ(wicks, 3);
+}
+
 TEST_F(GoldenAuthoredApiTest, AMemberQueryReadsTheRowAndIsUnavailableWithoutOne)
 {
     AuthoredApiBindings bindings = BindAuthoredApi<GoldenTorch>(*Queries, std::as_const(Entities));
@@ -485,7 +515,7 @@ TEST_F(GoldenAuthoredApiTest, ADeclarationNamesItselfForCodeThatMustNameIt)
     EXPECT_EQ(Verb(AuthoredApiDefinition<GoldenTorchSystem>::Name_Hold).Name, "test.torch.hold");
 }
 
-TEST_F(GoldenAuthoredApiTest, ALeaseIsHeldReleasedAndAskedWhetherItsHoldGoesOn)
+TEST_F(GoldenAuthoredApiTest, ALeaseIsHeldReleasedAndAskedHowItStands)
 {
     const VerbDefinition& hold = Verb("test.torch.hold");
     EXPECT_EQ(hold.Kind, VerbKind::Lease);
@@ -503,9 +533,15 @@ TEST_F(GoldenAuthoredApiTest, ALeaseIsHeldReleasedAndAskedWhetherItsHoldGoesOn)
     ASSERT_TRUE(Verbs->AcquireLease(binding, { &input, 1 }, owner).Accepted());
     ASSERT_EQ(Log().Holds.size(), 1u);
     EXPECT_FLOAT_EQ(Log().Holds.front(), 2.5f);
-    EXPECT_TRUE(Verbs->LeaseHolds(binding.Verb, owner));
-    Log().HoldGoesOn = false;
-    EXPECT_FALSE(Verbs->LeaseHolds(binding.Verb, owner));
+    for (const LeaseStanding standing : { LeaseStanding::Held, LeaseStanding::Completed, LeaseStanding::Failed })
+    {
+        Log().Standing = standing;
+        EXPECT_EQ(Verbs->StandingOf(Entities, binding.Verb, owner), standing);
+    }
+    Log().Standing = LeaseStanding::Held;
+    Entities.DestroyEntity(torch);
+    EXPECT_EQ(Verbs->StandingOf(Entities, binding.Verb, owner), LeaseStanding::Failed)
+        << "what it is held on has ended, whatever its provider says";
     EXPECT_EQ(Verbs->ReleaseLease(binding.Verb, owner), VerbAdmission::Accepted);
     ASSERT_EQ(Log().Ended.size(), 1u);
     EXPECT_EQ(Log().Ended.front(), owner);

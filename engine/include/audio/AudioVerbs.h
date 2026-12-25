@@ -96,8 +96,6 @@ private:
     // Null where nothing can be heard.
     [[nodiscard]] const AudioSourceRuntime* Heard() const;
     VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
-    // Lets go of every loop whose holder's entity is gone, as the pull rule asks.
-    void Sweep();
 
     World* Entities;
     PresentationWriterId WriterId;

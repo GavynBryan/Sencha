@@ -270,12 +270,8 @@ TEST_F(LevelOccupancy, AnOccupantBeingSpawnedHasNotLeft)
 {
     InstallOccupied();
     Import(Yard());
-    GainedSpawnRequests& spawning = Entities().HasResource<GainedSpawnRequests>()
-        ? Entities().GetResource<GainedSpawnRequests>() : Entities().AddResource<GainedSpawnRequests>();
-    GainedSpawnRequest crate;
-    crate.Scope = Scope();
-    crate.Id = kCrate;
-    spawning.Add(std::move(crate));
+    RequestGainedSpawn(Entities(), { .Scope = Scope(), .Id = kCrate });
+    GainedSpawnRequests& spawning = Entities().GetResource<GainedSpawnRequests>();
     SeedOccupantsThatLeft(Entities());
     EXPECT_EQ(Entities().GetResource<SensorOverlaps>().Awaited().size(), 1u);
     spawning.Remove(Scope(), kCrate);

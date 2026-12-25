@@ -60,6 +60,8 @@ bool AcquireActorTimeLease(ActorTimeLeases& leases, const LeaseOwner& owner, std
                            std::uint64_t tick);
 // Released during `tick`, a lease holds through it. Every lease `owner` holds ends.
 void ReleaseActorTimeLeases(ActorTimeLeases& leases, const LeaseOwner& owner, std::uint64_t tick);
+// The same for an owner that does not know the tick: they hold until scales are next computed.
+void DisownActorTimeLeases(ActorTimeLeases& leases, const LeaseOwner& owner);
 // Drops history whose window has closed by `tick`.
 void PruneActorTimeHistory(ActorTimeLeases& leases, std::uint64_t tick);
 

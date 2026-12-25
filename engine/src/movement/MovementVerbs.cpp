@@ -2,6 +2,7 @@
 
 #include <ecs/Query.h>
 #include <ecs/World.h>
+#include <movement/HeldMotionStep.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MotionComposition.h>
 #include <movement/components/CharacterMovement.h>
@@ -41,21 +42,22 @@ bool HeldBy(const TetherSession& tether, const LeaseOwner& owner)
 } // namespace
 
 template <typename T>
-bool MovementOperations::Holds(std::optional<Query<Read<T>>>& everyone, const LeaseOwner& owner) const
+const T* MovementOperations::HeldSlot(std::optional<Query<Read<T>>>& everyone, const LeaseOwner& owner) const
 {
     if (!Entities->IsRegistered<T>())
-        return false;
+        return nullptr;
     const World& reader = *Entities;
     if (const T* own = Entities->IsAlive(owner.Entity) ? reader.TryGet<T>(owner.Entity) : nullptr;
         own != nullptr && HeldBy(*own, owner))
-        return true;
+        return own;
     if (!everyone)
         everyone.emplace(*Entities);
-    bool held = false;
+    const T* held = nullptr;
     everyone->ForEachChunk([&](auto& view) {
         const auto slots = view.template Read<T>();
-        for (std::uint32_t i = 0; i < view.Count() && !held; ++i)
-            held = HeldBy(slots[i], owner);
+        for (std::uint32_t i = 0; i < view.Count() && held == nullptr; ++i)
+            if (HeldBy(slots[i], owner))
+                held = &slots[i];
     });
     return held;
 }
@@ -87,9 +89,9 @@ VerbAdmission MovementOperations::EndBurst(const VerbInvocation& invocation)
     return VerbAdmission::Accepted;
 }
 
-bool MovementOperations::BurstHolds(const LeaseOwner& owner) const
+LeaseStanding MovementOperations::BurstStanding(const LeaseOwner& owner) const
 {
-    return Holds(Bursts, owner);
+    return HeldSlot(Bursts, owner) != nullptr ? LeaseStanding::Held : LeaseStanding::Completed;
 }
 
 VerbAdmission MovementOperations::Tether(const VerbInvocation& invocation, EntityId target,
@@ -110,7 +112,10 @@ VerbAdmission MovementOperations::Tether(const VerbInvocation& invocation, Entit
         reach = (*until - (followed ? followedPose->Value.Position : fixedPoint)).Magnitude();
     }
     TetherSession* tether = Entities->IsRegistered<TetherSession>() ? Entities->TryGet<TetherSession>(target) : nullptr;
-    if (tether == nullptr || (tether->Active.Owner.IsSet() && tether->Active.Owner != invocation.Owner))
+    if (tether == nullptr)
+        return VerbAdmission::Refused;
+    const struct Tether& active = tether->Active;
+    if (active.Owner.IsSet() && active.Owner != invocation.Owner && !AnchorGone(*Entities, active))
         return VerbAdmission::Refused;
     tether->Active = { .Owner = invocation.Owner,
                        .Anchor = followed ? *anchor : EntityId{},
@@ -130,9 +135,12 @@ VerbAdmission MovementOperations::EndTether(const VerbInvocation& invocation)
     return VerbAdmission::Accepted;
 }
 
-bool MovementOperations::TetherHolds(const LeaseOwner& owner) const
+LeaseStanding MovementOperations::TetherStanding(const LeaseOwner& owner) const
 {
-    return Holds(Tethers, owner);
+    const TetherSession* session = HeldSlot(Tethers, owner);
+    if (session == nullptr)
+        return LeaseStanding::Completed;
+    return AnchorGone(*Entities, session->Active) ? LeaseStanding::Failed : LeaseStanding::Held;
 }
 
 VerbAdmission MovementOperations::Mode(const VerbInvocation& invocation, EntityId target, std::string_view name)

@@ -315,7 +315,7 @@ which becomes the parent of every event the request plays.
 
 A Held request is its producer's to end. Animation never ends one for it: a held
 request still held a pass after its source or owner ended -- the producer's pass
-to let go -- is reported once as orphaned (the decision log's `RequestOrphaned`,
+to let go; one held through `anim.hold` is let go for it -- is reported once as orphaned (the decision log's `RequestOrphaned`,
 `AnimRequestReport::Orphaned`, `anim.risk`, and a warning) and stays
 held.
 

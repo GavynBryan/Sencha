@@ -201,10 +201,6 @@ private:
     std::size_t ProbeCursor = 0;
 };
 
-// Whether the authority tells other machines of `entity`, so that one it has not named yet will be. What this turns
-// away and has no name already can never be named to them.
-[[nodiscard]] bool IsReplicated(const World& world, EntityId entity);
-
 //-----------------------------------------------------------------------------
 // The authority's identity mint and its map into its own world.
 //-----------------------------------------------------------------------------

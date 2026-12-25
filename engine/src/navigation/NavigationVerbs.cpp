@@ -6,18 +6,10 @@
 
 namespace
 {
-    const NavAgentProgress* ProgressOf(const World& world, EntityId agent)
-    {
-        return world.IsRegistered<NavAgentProgress>() ? world.TryGet<NavAgentProgress>(agent) : nullptr;
-    }
-
-    // Where the agent's latest order stands, one navigation has yet to hear of included.
     std::optional<NavRequestState> LatestOrder(const World& world, EntityId agent)
     {
-        const NavAgentRequest* order = world.TryGetIfRegistered<NavAgentRequest>(agent);
-        return order != nullptr && ProgressOf(world, agent) != nullptr
-            ? std::optional(ReadNavigation(world, agent, order->Id))
-            : std::nullopt;
+        const NavRequestState latest = ReadLatestNavigation(world, agent);
+        return latest.Standing != NavRequestStanding::NoAgent ? std::optional(latest) : std::nullopt;
     }
 
     template <Vec3d NavAbilityCrossing::*Point, bool NeedsAnchor>
@@ -85,9 +77,9 @@ std::optional<NavAgentFailure> NavigationOperations::Failure(EntityId agent) con
 
 std::optional<float> NavigationOperations::Remaining(EntityId agent) const
 {
-    const NavAgentProgress* progress = ProgressOf(*Entities, agent);
+    const NavAgentProgress* progress = Entities->TryGetIfRegistered<NavAgentProgress>(agent);
     const NavAgentRequest* order = Entities->TryGetIfRegistered<NavAgentRequest>(agent);
-    const bool planned = progress != nullptr && order != nullptr && progress->Request == order->Id;
+    const bool planned = progress != nullptr && order != nullptr && IsTakenUp(*order, *progress);
     return planned ? std::optional(progress->Remaining) : std::nullopt;
 }
 

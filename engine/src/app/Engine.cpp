@@ -96,6 +96,7 @@
 #include <prediction/PawnStateReplay.h>
 #include <runtime/FrameDriver.h>
 #include <runtime/spawn/GainedMemberSpawns.h>
+#include <runtime/spawn/HeldSceneSpawns.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
@@ -184,6 +185,13 @@ namespace
     {
         if (AbilityPresentationSystem* presenter = systems.Get<AbilityPresentationSystem>())
             presenter->SetPhysics(&physics);
+    }
+
+    // Where the game registered navigation agents.
+    void LetAgentsSayTheyArrived(EngineSchedule& systems, AuthoredEventDispatcher& events)
+    {
+        if (NavAgentSystem* agents = systems.Get<NavAgentSystem>())
+            agents->SetEvents(&events);
     }
 
     void RequireWholeKit(bool vocabulary, bool systems, std::string_view kit, std::string_view install,
@@ -539,6 +547,7 @@ void Engine::Shutdown()
     // After the systems that hold them, before the World they read.
     GameServicesState.reset();
     CandidateEvaluatorState.reset();
+    GainedSpawnState.reset();
     EventDispatcherState.reset();
     QueryDispatcherState.reset();
     VerbDispatcherState.reset();
@@ -555,7 +564,6 @@ void Engine::Shutdown()
     // Before the world they borrow, and before the asset system whose scenes
     // the prefab spawner holds resident.
     NetPrefabState.reset();
-    GainedSpawnState.reset();
     SpawnServiceState.reset();
     RuntimeWorldState.reset();
 #ifdef SENCHA_ENABLE_DEBUG_UI
@@ -1334,7 +1342,6 @@ int Engine::Run(Game& game)
     SpawnServiceState = std::make_unique<SceneSpawnService>(
         *RuntimeWorldState, RuntimeComponentSchemaState, SceneSerializerRegistry,
         Tasks(), LoggingState);
-    GainedSpawnState = std::make_unique<GainedMemberSpawns>(*RuntimeWorldState, *SpawnServiceState, LoggingState);
     NetPrefabState = std::make_unique<NetPrefabSpawner>(
         RuntimeComponentSchemaState, SceneSerializerRegistry, LoggingState);
 
@@ -1388,7 +1395,6 @@ int Engine::Run(Game& game)
             for (const std::string& error : errors)
                 LoggingState.GetLogger<Engine>().Error("Vocabulary installation failed: {}", error);
             NetPrefabState.reset();
-            GainedSpawnState.reset();
             SpawnServiceState.reset();
             RuntimeWorldState.reset();
             RetractGameComponents();
@@ -1407,6 +1413,8 @@ int Engine::Run(Game& game)
         EventDispatcherState = std::make_unique<AuthoredEventDispatcher>(
             *FindAuthoredEventRegistry(entities), LoggingState.GetLogger<AuthoredEventDispatcher>());
         EventDispatcherState->SetWorld(&entities);
+        GainedSpawnState = std::make_unique<GainedMemberSpawns>(*RuntimeWorldState, *SpawnServiceState, LoggingState,
+                                                                EventDispatcherState.get());
         RegisterAuthoredEventCVars();
         // Authoritative until a session says otherwise, which is the answer
         // for every process a session never touches.
@@ -1588,6 +1596,9 @@ int Engine::Run(Game& game)
     // Answered whether or not the game registers perception: a World nobody
     // scans has an empty frame, which answers Unavailable.
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
+    VocabularyBindings->BindSceneSpawns(*RuntimeWorldState, *SpawnServiceState,
+                                        EngineSystems.Register<HeldSceneSpawns>(*SpawnServiceState),
+                                        *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindAttributes(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
@@ -1770,6 +1781,7 @@ int Engine::Run(Game& game)
         physics->SetLog(&LoggingState.GetLogger<PhysicsStepSystem>());
         physics->SetDataAssets(&ContentState->Assets().DataAssets);
     }
+    LetAgentsSayTheyArrived(EngineSystems, *EventDispatcherState);
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 

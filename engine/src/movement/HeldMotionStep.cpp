@@ -29,7 +29,7 @@ void Force(MotionAxisOverride& overrides, Vec3d velocity, Vec3d up, bool vertica
     overrides.ForcedUp = true;
 }
 
-void StepBursts(World& world, MotionBursts& bursts, MotionAxisOverride& overrides, float dt, Vec3d up)
+void StepBursts(MotionBursts& bursts, MotionAxisOverride& overrides, float dt, Vec3d up)
 {
     Vec3d sum = Vec3d::Zero();
     bool any = false;
@@ -38,11 +38,6 @@ void StepBursts(World& world, MotionBursts& bursts, MotionAxisOverride& override
     {
         if (!burst.Owner.IsSet())
             continue;
-        if (!world.IsAlive(burst.Owner.Entity))
-        {
-            burst = {};
-            continue;
-        }
         sum = sum + burst.Velocity;
         any = true;
         rises = rises || burst.Rises;
@@ -58,11 +53,11 @@ void StepBursts(World& world, MotionBursts& bursts, MotionAxisOverride& override
         Force(overrides, sum, up, rises);
 }
 
-void EndIfAbandoned(const World& world, Tether& tether)
+// A leash is a rope from its owner, and goes with either end.
+void EndIfCut(const World& world, Tether& leash)
 {
-    if (tether.Owner.IsSet()
-        && (!world.IsAlive(tether.Owner.Entity) || (tether.Anchor.IsValid() && !world.IsAlive(tether.Anchor))))
-        tether = {};
+    if (leash.Owner.IsSet() && (!world.IsAlive(leash.Owner.Entity) || AnchorGone(world, leash)))
+        leash = {};
 }
 
 // From the character to where `tether` holds it.
@@ -95,13 +90,12 @@ void Pull(Tether& tether, const Vec3d& toAnchor, MotionAxisOverride& overrides, 
 void StepTethers(const World& world, EntityId entity, TetherSession& session, MotionAxisOverride& overrides, float dt,
                  Vec3d up)
 {
-    EndIfAbandoned(world, session.Active);
     for (Tether& leash : session.Leashes)
-        EndIfAbandoned(world, leash);
+        EndIfCut(world, leash);
     const LocalTransform* self = world.TryGet<LocalTransform>(entity);
     if (self == nullptr)
         return;
-    if (session.Active.Owner.IsSet())
+    if (session.Active.Owner.IsSet() && !AnchorGone(world, session.Active))
     {
         if (const std::optional<Vec3d> offset = ToAnchor(world, self->Value.Position, session.Active))
             Pull(session.Active, *offset, overrides, dt, up);
@@ -131,6 +125,11 @@ const TetherSession* ReadSession(const World& world, EntityId character)
 }
 } // namespace
 
+bool AnchorGone(const World& world, const Tether& tether)
+{
+    return tether.Anchor.IsValid() && !world.IsAlive(tether.Anchor);
+}
+
 bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether)
 {
     return tether.Active.Owner.IsSet()
@@ -141,7 +140,7 @@ bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether)
 void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides, float dt, Vec3d up)
 {
     if (MotionBursts* bursts = world.TryGet<MotionBursts>(entity))
-        StepBursts(world, *bursts, overrides, dt, up);
+        StepBursts(*bursts, overrides, dt, up);
     if (TetherSession* tether = world.TryGet<TetherSession>(entity))
         StepTethers(world, entity, *tether, overrides, dt, up);
 }
@@ -194,25 +193,16 @@ void HeldMotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
     const auto visit = [&](auto& view) {
         const auto bursts = view.template Read<MotionBursts>();
         const auto tethers = view.template Read<TetherSession>();
-        const auto modes = view.template Read<LocomotionModeLease>();
         for (std::uint32_t row = 0; row < view.Count(); ++row)
-            if (HoldsMotion(bursts[row], tethers[row]) || modes[row].Owner.IsSet())
+            if (HoldsMotion(bursts[row], tethers[row]))
                 Held.push_back(view.Entity(row));
     };
     if (partitions != nullptr)
         Characters->ForEachChunkIn(*partitions, visit);
     else
         Characters->ForEachChunk(visit);
-    const LocomotionModeRegistry* modes = world.TryGetResource<LocomotionModeRegistry>();
     for (const EntityId character : Held)
     {
-        if (LocomotionModeLease* lease = world.TryGet<LocomotionModeLease>(character);
-            lease != nullptr && lease->Owner.IsSet() && !world.IsAlive(lease->Owner.Entity))
-        {
-            if (modes != nullptr)
-                (void)RequestLocomotionMode(world, character, modes->FreeMode(), ModeRequestClass::Explicit);
-            *lease = {};
-        }
         MotionAxisOverride* overrides = world.TryGet<MotionAxisOverride>(character);
         const LocomotionOutput* locomotion = static_cast<const World&>(world).TryGet<LocomotionOutput>(character);
         if (overrides == nullptr)

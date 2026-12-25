@@ -16,7 +16,6 @@
 #include <runtime/spawn/PrefabRootComponent.h>
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
-#include <world/scene/SceneInstance.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/KeptWithZone.h>
 #include <zone/ZoneStateMemory.h>
@@ -124,21 +123,7 @@ void FluidSolidSystem::FixedLogic(FixedLogicContext& ctx)
 {
     if (!Entities->IsRegistered<FluidSolidTile>() || !IsSimulationAuthority(*Entities))
         return;
-    ReplicateLoaded();
     Shrink(ctx);
-}
-
-// A tile a save brought back was made by the zone, which does not know that it travels.
-void FluidSolidSystem::ReplicateLoaded()
-{
-    std::vector<std::pair<EntityId, AssetId>> loaded;
-    Loaded.In(*Entities).ForEachChunk([&](auto& view) {
-        for (std::uint32_t row = 0; row < view.Count(); ++row)
-            if (const SceneInstance* made = std::as_const(*Entities).TryGet<SceneInstance>(view.Entity(row)))
-                loaded.emplace_back(view.Entity(row), made->Source);
-    });
-    for (const auto& [tile, prefab] : loaded)
-        ReplicateSpawnedPrefab(*Entities, tile, prefab);
 }
 
 void FluidSolidSystem::Shrink(const FixedLogicContext& ctx)

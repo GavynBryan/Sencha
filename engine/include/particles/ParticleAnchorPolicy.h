@@ -24,7 +24,7 @@ struct EnumSchema<ParticleSimulationSpace>
 };
 
 // How an anchored effect ends when what kept it going goes: its lease is let
-// go or its holder dies (on release), or the entity it follows is destroyed (on
+// go (on release), or the entity it follows is destroyed (on
 // loss). See docs/particles/runtime.md, "Instance kinds".
 enum class ParticleEndPolicy : std::uint8_t
 {

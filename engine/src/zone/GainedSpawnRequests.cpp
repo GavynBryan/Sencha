@@ -1,5 +1,7 @@
 #include <zone/GainedSpawnRequests.h>
 
+#include <ecs/World.h>
+
 #include <algorithm>
 #include <utility>
 
@@ -28,4 +30,12 @@ bool GainedSpawnRequests::Awaits(ZoneStateScope scope, PersistentEntityId id) co
 bool GainedSpawnRequests::AwaitsHolder(PersistentEntityId id) const
 {
     return std::ranges::any_of(Waiting, [&](const GainedSpawnRequest& request) { return request.Id == id; });
+}
+
+void RequestGainedSpawn(World& world, GainedSpawnRequest request)
+{
+    GainedSpawnRequests* requests = world.TryGetResource<GainedSpawnRequests>();
+    if (requests == nullptr)
+        requests = &world.AddResource<GainedSpawnRequests>();
+    requests->Add(std::move(request));
 }

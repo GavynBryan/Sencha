@@ -4394,6 +4394,47 @@ peer. Nothing already saved or cooked changes.
 
 ## v250
 
+**`selection.table` is not an asset any more.** A profile chooses among states or one list of tactics: `DecisionProfile`
+loses `Table`, `Options`, `PlanFor` and `AddOption`, `DecisionOptionPlan` is gone, and `Name` is required. A file that
+names a `table` is refused when it loads. `SelectionTableData.h`, `SelectionTableBinding`, `CompileSelectionTableDesc` and
+`MakeSelectionTableSchema` go with it.
+
+A `SelectionGroup` alone says how its options are chosen among: `SelectionTableDesc` and `SelectionTable` lose the mode, the
+switch margin, the band width and the interrupt, and `WholeTable` is gone. `SelectionRun` takes no `World`. A state may
+`choose` `near_best`, with a `band_width`, as a table could with `pick_from_band`. Only `best` takes a `switch_margin`.
+
+An edit of a tactic's file that changes its ability or claim stops an agent running it at its next decision. It went on
+with the old one until it next chose another. No save, wire, scene or cooked format changes.
+
+## v251
+
+**A hold says how it stands, and ends with its holder in one place.** `SENCHA_LEASE_STANDING` replaces
+`SENCHA_LEASE_HOLDS`: a lease answers `LeaseStanding` (held, completed or failed) where it answered a bool, and
+`VerbDispatcher::StandingOf(world, lease, owner)` replaces `LeaseHolds`. The dispatcher keeps every hold it accepted
+(`HeldLeases`) and `ReleaseAbandoned` lets go of those whose holder has ended, at the start of each fixed tick. The sweeps
+providers had are gone: `AudioOperations::Sweep`, `ClaimBoard::Prune`, and `RetireHeldEffects`, which is now
+`DropExpiredEffects` and takes no World. `ClaimBoard`'s other calls take none either. A game that holds something
+without a verb lets go of it itself.
+
+**A scene can be made by a verb.** `scene.spawn_hold` and `scene.spawn` (`SceneSpawnOperations`, `HeldSceneSpawns`), bound by
+`EngineVocabularyBindings::BindSceneSpawns`, and the events `scene.spawned` and `scene.spawn_failed`. `GainedSpawnRequest`
+holds `New`, `AskedAtEntity` and `Replicated`, `GainedMemberSpawns` takes the event dispatcher, and `RequestGainedSpawn` asks
+for one. The console commands `scene.spawn` and `scene.despawn` are `spawn` and `despawn`.
+
+`joint.motor_hold` drives a joint over its own motor, so `JointOperations` and `BindJoints` take a `JointBinding` they may
+change. `sensor.occupants` counts what is in a sensor. A query may answer an `AuthoredQueryAnswer<T>`, which can say that
+the answer is not known yet. `NavAgentSystem::SetEvents` lets an agent announce `navigation.arrived` and
+`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. A loaded order has no id until the follower takes
+it up, so `ComponentTraits<NavAgentRequest>` is gone, and `ReadLatestNavigation`, `IsTakenUp` and `NextOrderId` are new. `IsReplicated` moved from
+`net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
+
+A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
+`failure`). Older saves load as they are, but for a solid fluid tile saved at v249 or v250, which comes back solid but unnamed: other
+machines do not see it, and a later `fluid.solidify` does not count it. An older build ignores the keys. No wire or cooked
+format changes.
+
+## v252
+
 **A character is struck where its pose is.** An `anatomy` (`anatomy/AnatomyData.h`, `docs/gameplay/anatomy.md`) is a new data
 asset that says what parts a character has. `animation.rig` gains an optional `anatomy`, `AnimRigData` `AnatomyPath` and
 `AnimBoundRig` `Anatomy`. `PosedHitBodySystem` and the component `PosedHitBody` keep the parts, and hosts publish

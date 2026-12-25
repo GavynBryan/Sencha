@@ -310,6 +310,7 @@ AbilityPreviewTickRecord AbilityPreviewSession::RunTick(std::uint64_t tick)
                              .Time = SimulationClock.BeginFixedTick(),
                              .Entities = world,
                              .Partitions = AllPartitions };
+    Verbs->ReleaseAbandoned(world, tick);
     Schedule->Kit.RunFixedLogic(logic);
     PhysicsContext stepped{ .Config = Schedule->Config,
                             .Runtime = Schedule->Runtime,

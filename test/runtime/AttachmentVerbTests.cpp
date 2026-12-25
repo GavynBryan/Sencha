@@ -12,7 +12,6 @@
 namespace
 {
     using attach_test::AttachFixture;
-    using attach_test::kZone;
 
     struct VerbFixture : AttachFixture
     {
@@ -97,16 +96,6 @@ TEST(PresentationAttachLease, AcquiringAgainChangesThePropInPlace)
     EXPECT_EQ(fx.Worn(), std::vector<EntityId>{ shown });
     const World& reader = fx.Entities;
     EXPECT_EQ(reader.TryGet<Attachment>(shown)->Binding, AttachmentBinding::Origin);
-}
-
-TEST(PresentationAttachLease, AHolderThatDiesTakesItsPropWithinAFrame)
-{
-    VerbFixture fx;
-    const EntityId actor = fx.Entities.CreateEntity(kZone);
-    ASSERT_EQ(fx.Acquire({ .Entity = actor, .Key = 1 }, fx.Prop(fx.Body, "hand_r")), VerbAdmission::Accepted);
-    fx.Entities.DestroyEntity(actor);
-    PlaceAttachments(fx.Entities, 1.0);
-    EXPECT_TRUE(fx.Worn().empty()) << "no later acquire or release needed";
 }
 
 TEST(PresentationAttachLease, AWorldThatPresentsNothingCannotHoldAProp)

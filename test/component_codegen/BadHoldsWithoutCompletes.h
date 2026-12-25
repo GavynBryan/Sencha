@@ -15,6 +15,6 @@ public:
     VerbAdmission Glow(SENCHA_ARG("seconds") float seconds);
     SENCHA_LEASE_RELEASE("test.bad.glow")
     VerbAdmission EndGlow(const VerbInvocation& invocation);
-    SENCHA_LEASE_HOLDS("test.bad.glow")
-    bool GlowGoesOn(const LeaseOwner& owner) const;
+    SENCHA_LEASE_STANDING("test.bad.glow")
+    LeaseStanding GlowStanding(const LeaseOwner& owner) const;
 };

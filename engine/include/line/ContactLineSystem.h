@@ -77,8 +77,8 @@ public:
                                  std::optional<Vec3d> offset = std::nullopt);
     SENCHA_LEASE_RELEASE("line.extend")
     VerbAdmission EndExtend(const VerbInvocation& invocation);
-    SENCHA_LEASE_HOLDS("line.extend")
-    bool ExtendHolds(const LeaseOwner& owner) const;
+    SENCHA_LEASE_STANDING("line.extend")
+    LeaseStanding ExtendStanding(const LeaseOwner& owner) const;
 
     SENCHA_VERB("line.cut")
     SENCHA_LABEL("Cut lines")

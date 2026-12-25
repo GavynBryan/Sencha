@@ -195,7 +195,7 @@ the answer lies within the bounds, inclusive; a missing bound is open, and with
 neither any answer will do. A true or false answer reads as 1 or 0, and
 `"expect": true` is shorthand for `"require": {"expect": true}`, the default
 for those. A query that answers a number has to say its bounds. The `require`
-block is the one selection tables use (`math/ValueBounds.h`), and numbers
+block is the one selection considerations use (`math/ValueBounds.h`), and numbers
 compare as doubles, exactly for any integer a query can answer below 2^53.
 
 A query's argument can be another query's answer, at most eight deep

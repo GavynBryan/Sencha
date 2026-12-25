@@ -1,22 +1,25 @@
 #pragma once
 
-#include <core/identity/Id.h>
-#include <ecs/StoragePartitionId.h>
-#include <math/geometry/3d/Transform3d.h>
+#include <ecs/EntityId.h>
 #include <runtime/spawn/SceneSpawnService.h>
-#include <zone/ZoneStateScope.h>
+#include <zone/GainedSpawnRequests.h>
 
+#include <cstdint>
 #include <vector>
 
+class AuthoredEventDispatcher;
 class LoggingProvider;
 class RuntimeWorld;
 
-// Makes each gained member a zone's import wrote from its source (GainedSpawnRequests) through the spawn
-// service: docs/gameplay/saves.md, "What a zone gained". Owner thread, at the async drain.
+// Makes each gained member asked for from its source (GainedSpawnRequests), by a zone's import or by
+// scene.spawn, through the spawn service: docs/gameplay/saves.md, "What a zone gained". Owner thread, at the
+// async drain.
 class GainedMemberSpawns
 {
 public:
-    GainedMemberSpawns(RuntimeWorld& world, SceneSpawnService& spawns, LoggingProvider& logging);
+    // `events`, which may be null, hears how each new one ends (SceneSpawnEvents.h) and must outlive this.
+    GainedMemberSpawns(RuntimeWorld& world, SceneSpawnService& spawns, LoggingProvider& logging,
+                       AuthoredEventDispatcher* events);
 
     // Before the pump: spawns what an attached zone waits for and withdraws what nothing waits for any more.
     void Request();
@@ -27,17 +30,23 @@ public:
 private:
     struct Spawning
     {
-        ZoneStateScope Scope;
-        StoragePartitionId Partition;
-        PersistentEntityId Id;
-        Transform3f Root = Transform3f::Identity();
+        GainedSpawnRequest Asked;
         SceneSpawnId Spawn;
     };
 
-    void Forget(const Spawning& spawning, const char* why);
+    void Forget(const GainedSpawnRequest& asked, const char* why);
+    void WithdrawIfForgotten(const GainedSpawnRequests& requests);
+    void WithdrawIfUnasked(const GainedSpawnRequests* requests);
+    void Keep(const GainedSpawnRequest& asked, EntityId root);
+    // Of a new one: `root` is invalid when it could not be made.
+    void AnnounceEnd(const GainedSpawnRequest& asked, EntityId root);
+    // One its zone remembers is made when the zone returns, so it has not ended.
+    void AnnounceWithdrawn(const GainedSpawnRequest& asked);
 
     RuntimeWorld& WorldState;
     SceneSpawnService& Spawns;
     LoggingProvider& Logging;
+    AuthoredEventDispatcher* Events;
     std::vector<Spawning> InFlight;
+    std::uint32_t TimesForgotten = 0;
 };

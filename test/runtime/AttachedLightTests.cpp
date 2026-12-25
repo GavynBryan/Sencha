@@ -162,20 +162,6 @@ TEST(AttachedLight, EndsWithTheBodyThatWearsIt)
     EXPECT_EQ(fx.State.Count(), 0u);
 }
 
-TEST(AttachedLight, EndsWithAHolderThatNeverLetGo)
-{
-    LightFixture fx;
-    AttachedLightSpec spec = fx.Spec();
-    spec.Attachment.Placement.Owner = { {}, fx.Holder };
-    ASSERT_EQ(fx.State.Hold(fx.Entities, spec, kStart, fx.Holder), AttachResult::Attached);
-    const EntityId worn = fx.Worn();
-    fx.Entities.DestroyEntity(fx.Holder.Entity);
-    PlaceAttachments(fx.Entities, 0.0);
-    EXPECT_FALSE(fx.Entities.IsAlive(worn));
-    (void)fx.At(0.0);
-    EXPECT_EQ(fx.State.Count(), 0u);
-}
-
 TEST(AttachedLight, HoldingAgainChangesTheLightInPlace)
 {
     LightFixture fx;

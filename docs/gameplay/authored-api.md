@@ -76,7 +76,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_VERB(id)` | method | An operation content may request. Returns `VerbAdmission`, `VerbAnswer`, `VerbRefusal<E>` or `VerbResult<T, E>` (see "What a verb answers"). |
 | `SENCHA_LEASE(id)` | method | The acquire half of a lease: its arguments and its contract. Returns as a verb does, but never a `VerbResult`. |
 | `SENCHA_LEASE_RELEASE(id)` | method | The release half: takes only `const VerbInvocation&` and returns `VerbAdmission` or `VerbAnswer`. Every lease has one. |
-| `SENCHA_LEASE_HOLDS(id)` | const method | Whether an owner's hold goes on: takes `const LeaseOwner&`, returns `bool`. A `SENCHA_COMPLETES` lease has one and no other lease may. |
+| `SENCHA_LEASE_STANDING(id)` | const method | How an owner's hold stands: takes `const LeaseOwner&`, returns `LeaseStanding`. A `SENCHA_COMPLETES` lease has one and no other lease may. |
 | `SENCHA_COSMETIC` | verb, lease | `Scope = Cosmetic`, `Prediction = Presentation`. |
 | `SENCHA_PREDICTION(p)` | verb, lease | `AuthorityOnly` (the default) or `Simulation`. A cosmetic verb names none. |
 | `SENCHA_COMPLETES` | lease | `Completes = true`: the hold can finish while held. |
@@ -419,14 +419,20 @@ change to any of them moves its revision.
   it `Step = Release` with the owner and no arguments, and the implementation
   ends whatever that owner holds through it. Each refuses the other kind
   (`KindMismatch`), an acquire with no owner is `InvalidArguments`, and a
-  release from inside a dispatch is `Reentrant`. An effect hold whose owner's
-  entity has gone ends in the next lifetime pass; an animation hold in that
-  state is reported as orphaned, like any Held request its producer forgot.
-  A lease whose definition `Completes` can finish while still held (a timed
-  burst runs out, a tether's anchor goes); `LeaseHolds(verb, owner)` asks its
-  provider with `Step = Probe`, answered `Accepted` while the hold goes on. A
-  lease that does not complete is never probed, so a provider written before the
-  probe existed never sees one; `Completes` is part of the contract.
+  release from inside a dispatch is `Reentrant`.
+- **When a holder ends.** The dispatcher remembers every hold it accepted
+  (`HeldLeases`). At the start of each fixed tick `ReleaseAbandoned` releases,
+  as of the tick before, those whose owner's entity has ended. A provider only
+  answers `Step = Release` and never looks for dead holders. Code that holds
+  something without a verb has nobody to do this for it and lets go itself, from
+  the `OnRemove` of the component that holds.
+- **How a hold stands.** A lease whose definition `Completes` can be over while
+  still held. `StandingOf(world, verb, owner)` answers `Held`, `Completed` (a timed
+  burst ran out, a reel arrived) or `Failed` (a tether's anchor is gone), and
+  whoever holds it still lets go. It asks the provider with `Step = Probe`, except
+  that a hold on an entity that has ended, by the lease's first `SENCHA_TARGET`,
+  has failed whatever its provider would say. A lease that does not complete is
+  always `Held` and is never probed; `Completes` is part of the contract.
 - **Scope.** `Gameplay` or `Cosmetic`. A producer states its own scope in
   `VerbInvocationSource::Scope`, and a cosmetic producer that names a gameplay
   verb is refused (`ScopeMismatch`): presentation can never change simulation.
@@ -450,14 +456,14 @@ SENCHA_LEASE("movement.burst") SENCHA_PREDICTION(Simulation) SENCHA_COMPLETES
 VerbAnswer Burst(const VerbInvocation& invocation, SENCHA_TARGET("target", CharacterMovement) EntityId target,
                  SENCHA_ARG("speed") SENCHA_MIN(0) float speed = 10.0f);
 SENCHA_LEASE_RELEASE("movement.burst") VerbAnswer EndBurst(const VerbInvocation& invocation);
-SENCHA_LEASE_HOLDS("movement.burst")   bool BurstHolds(const LeaseOwner& owner) const;
+SENCHA_LEASE_STANDING("movement.burst") LeaseStanding BurstStanding(const LeaseOwner& owner) const;
 ```
 
 The generated adapter switches on `invocation.Step`: `Release` calls the release
-method, `Probe` the holds method (a lease that does not complete is never
+method, `Probe` the standing method (a lease that does not complete is never
 probed, and its adapter answers `Refused` to one), and `Acquire` decodes the
 arguments and calls the annotated method. The generator refuses a lease without
-a release, a completing lease without a holds method, a holds method on a lease
+a release, a completing lease without a standing method, a standing method on a lease
 that does not complete, a release that takes arguments, and a result on a lease.
 
 ## What a verb answers
@@ -574,6 +580,43 @@ in the reference into a World's dispatchers; the runtime and the Ability Workben
 both bind through it. The movement leases are described in
 `docs/gameplay/movement.md`, "Held motion".
 
+## Spawning a scene
+
+Two operations make a scene at an entity, in the zone that entity is in, at its
+place and heading and at the scene's own size. They differ in who the scene
+belongs to.
+
+- **`scene.spawn` makes one that stays.** Its zone keeps it as any gained member
+  (`docs/gameplay/saves.md`, "What a zone gained"): it is saved, unloads and
+  returns with the zone, and nothing removes it but the game. The scene has one
+  entity at its top, since that is what a zone keeps. Loading takes time, so the
+  operation answers at once and `scene.spawned`, with the entity at the scene's
+  top, or `scene.spawn_failed` is announced at the same entity later. A save or
+  an unload in between delays that announcement and does not lose it, as long as
+  the entity it was asked at has a persistent id.
+- **`scene.spawn_hold` makes one that is there while held.** Nothing about it is
+  saved: whoever holds it takes the hold again after a load, and the scene is
+  made afresh as it was placed. It is held while it loads, complete once
+  everything that stood at the top of the scene is gone, and failed if the scene
+  cannot be made or a zone unloads with any of it. Something one of them dropped
+  or let go of does not count. One that walked into another zone does, and
+  outlives the zone it was made in. Letting go removes what is left of the scene,
+  or withdraws it if it is still loading.
+
+What comes back after a load is therefore decided by how much one hold covers.
+One hold for three guards in one scene brings back all three; one hold each, at
+three spawn points, brings back only those not yet beaten, once the logic
+that takes the holds remembers which are done.
+
+Both run on the authority. The scene is replicated by its top entity and the
+name of the scene, from which every other machine builds the rest. A held scene
+with several entities at its top cannot be named that way and is seen only by
+the authority (`docs/deferred.md`, "A spawned scene with several entities at its
+top"), so in a networked game take one hold for each.
+
+The console's `spawn` and `despawn` place a scene with neither: it is not saved,
+not replicated and announced to nobody.
+
 ## From the console
 
 Every declared verb and query can be run from the developer console:
@@ -652,6 +695,11 @@ and observational. The implementation receives a `const` target.
   contract) and `Stale` (the handle belongs to another catalog or an older
   contract). A condition never has to read `false` as "this entity has no
   torch".
+
+A method says which by its return type. `T` always has an answer. `std::optional<T>`
+has one or does not apply. `AuthoredQueryAnswer<T>` (`authored/AuthoredQueryAnswer.h`)
+is a value or the status that says why there is none, for a query that can be asked
+before anything can answer it.
 
 An implementation that throws propagates the exception to the caller and
 leaves the dispatcher usable.

@@ -132,6 +132,8 @@ public:
     // partition (its world scene), or invalid when it imported nothing there.
     void SetPersistentStateScope(ZoneStateScope scope) { PersistentStateScope_ = scope; }
     [[nodiscard]] ZoneStateScope PersistentStateScope() const { return PersistentStateScope_; }
+    // Invalid for a partition no zone holds.
+    [[nodiscard]] ZoneStateScope StateScopeOf(StoragePartitionId partition) const;
     [[nodiscard]] std::size_t ZoneCount() const;
 
     // Owner thread, outside any query. Each moved root keeps its generational id

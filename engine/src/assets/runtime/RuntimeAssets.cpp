@@ -16,7 +16,6 @@
 #include <authored/VerbBindingData.h>
 #include <logic/EffectReactionProfile.h>
 #include <logic/decision/DecisionTactic.h>
-#include <logic/selection/SelectionTableData.h>
 #include <spatial/acoustic/AcousticMaterialsData.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
@@ -158,7 +157,6 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
     (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
-    RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterDecisionTacticData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);
 

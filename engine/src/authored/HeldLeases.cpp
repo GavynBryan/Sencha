@@ -1,0 +1,43 @@
+#include <authored/HeldLeases.h>
+
+#include <ecs/World.h>
+
+#include <algorithm>
+#include <iterator>
+#include <tuple>
+
+namespace
+{
+auto KeyOf(const HeldLease& held)
+{
+    return std::tuple(held.Owner.Entity, held.Owner.Key, held.Lease.Value);
+}
+} // namespace
+
+void HeldLeases::Take(const HeldLease& held)
+{
+    const auto at = std::ranges::lower_bound(Held, KeyOf(held), {}, KeyOf);
+    if (at != Held.end() && KeyOf(*at) == KeyOf(held))
+        *at = held;
+    else
+        Held.insert(at, held);
+}
+
+const HeldLease* HeldLeases::Find(VerbId lease, const LeaseOwner& owner) const
+{
+    const auto key = KeyOf(HeldLease{ .Lease = lease, .Owner = owner, .Target = {} });
+    const auto at = std::ranges::lower_bound(Held, key, {}, KeyOf);
+    return at != Held.end() && KeyOf(*at) == key ? &*at : nullptr;
+}
+
+void HeldLeases::LetGo(VerbId lease, const LeaseOwner& owner)
+{
+    if (const HeldLease* held = Find(lease, owner))
+        Held.erase(Held.begin() + (held - Held.data()));
+}
+
+void HeldLeases::CollectAbandoned(const World& world, std::vector<HeldLease>& out) const
+{
+    std::ranges::copy_if(Held, std::back_inserter(out),
+                         [&](const HeldLease& held) { return !world.IsAlive(held.Owner.Entity); });
+}

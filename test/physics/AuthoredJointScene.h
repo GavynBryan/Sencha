@@ -55,7 +55,7 @@ public:
     World& Entities() { return Runtime.Entities(); }
     const World& Reader() { return Runtime.Entities(); }
     PhysicsWorld& Simulation() { return Step.GetSimulation(); }
-    const JointBinding& Joints() { return Step.GetJoints(); }
+    JointBinding& Joints() { return Step.GetJoints(); }
 
     EntityId Place(const Transform3f& pose, StoragePartitionId partition = kHere)
     {
