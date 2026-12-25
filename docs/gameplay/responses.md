@@ -489,7 +489,7 @@ and conditions mean what they mean for any binding.
 `AuthoredEventDispatcher::Availability(subject, event)` asks whether anything
 would answer an event at a subject now, without announcing it: responses, and a
 logic graph that waits for it (`docs/gameplay/logic-graphs.md`). Nothing is
-queued, counted or changed, and responses evaluate it with a runner and ports of
+queued or changed, and responses evaluate it with a runner and ports of
 their own, so it is safe from inside a running response. The bindings that listen
 to the subject by name, or have it in the slot they listen to, are its responses
 too, unless their zone runs no logic; those that listen anywhere are not, or an
