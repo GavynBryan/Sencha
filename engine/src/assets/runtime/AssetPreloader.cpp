@@ -7,7 +7,9 @@
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 
+#include <algorithm>
 #include <format>
+#include <iterator>
 #include <utility>
 
 namespace
@@ -160,7 +162,7 @@ void AssetPreloader::RequestLoad(const AssetRecord& record, LoadWaiter waiter)
     {
         if (waiter.IsDependency())
         {
-            OnDependencyFinished(waiter.ParentPath, std::move(resident), /*failed*/ false);
+            OnDependencyFinished(waiter.ParentPath, record.Path, std::move(resident), /*failed*/ false);
         }
         else if (waiter.Preload)
         {
@@ -196,7 +198,7 @@ void AssetPreloader::OnAssetStaged(AssetType type,
 {
     if (!staging.IsValid())
     {
-        FailLoad(type, path, std::move(staging.Error));
+        FailLoad(type, path, std::move(staging.Error), std::move(staging.Sources));
         return;
     }
 
@@ -205,7 +207,7 @@ void AssetPreloader::OnAssetStaged(AssetType type,
     std::vector<std::string> edges;
     std::unordered_set<std::string> unique;
 
-    for (const AssetRef& declared : staging.Dependencies)
+    for (const AssetRef& declared : std::vector(staging.Dependencies))
     {
         if (declared.Path.empty() && !declared.Id.IsValid())
             continue;
@@ -219,13 +221,13 @@ void AssetPreloader::OnAssetStaged(AssetType type,
         if (record == nullptr || record->Type != current.Type)
         {
             const std::string reason = WhyUnusable(path, declared, current.Type, record);
-            if (AssetLease standIn = Assets.FailLoad(declared.Path, current.Type, reason); standIn.IsValid())
+            if (!TakeStandInOrGoWithout(staging, declared, reason, residentDependencies))
             {
-                residentDependencies.push_back(std::move(standIn));
-                continue;
+                std::ranges::move(Assets.WhatCouldMend(current.Path), std::back_inserter(staging.Sources));
+                FailLoad(type, path, reason, std::move(staging.Sources));
+                return;
             }
-            FailLoad(type, path, reason);
-            return;
+            continue;
         }
         // Gone without, as Begin goes without a manifest's.
         if (!Assets.HasStore(record->Type))
@@ -238,7 +240,8 @@ void AssetPreloader::OnAssetStaged(AssetType type,
         // both payloads waiting on each other forever.
         if (dependency.Path == path || WouldCreateCycle(path, dependency.Path))
         {
-            FailLoad(type, path, std::format("dependency cycle between '{}' and '{}'", path, dependency.Path));
+            FailLoad(type, path, std::format("dependency cycle between '{}' and '{}'", path, dependency.Path),
+                     std::move(staging.Sources));
             return;
         }
 
@@ -269,7 +272,26 @@ void AssetPreloader::OnAssetStaged(AssetType type,
         RequestLoad(dependency, LoadWaiter{ .ParentPath = path });
 }
 
+bool AssetPreloader::GoWithout(AssetStaging& staging, const std::string& path) const
+{
+    const auto declared = std::ranges::find_if(
+        staging.Dependencies, [&](const AssetRef& reference) { return Registry.Current(reference).Path == path; });
+    return declared != staging.Dependencies.end() && staging.GoWithout(*declared, Assets.WhatCouldMend(path));
+}
+
+bool AssetPreloader::TakeStandInOrGoWithout(AssetStaging& staging, const AssetRef& declared, const std::string& reason,
+                                            std::vector<AssetLease>& standIns)
+{
+    const AssetRef current = Registry.Current(declared);
+    AssetLease standIn = Assets.FailLoad(declared.Path, current.Type, reason);
+    if (!standIn.IsValid())
+        return staging.GoWithout(declared, Assets.WhatCouldMend(current.Path));
+    standIns.push_back(std::move(standIn));
+    return true;
+}
+
 void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
+                                          const std::string& path,
                                           AssetLease dependency,
                                           bool failed)
 {
@@ -278,10 +300,13 @@ void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
         return;
 
     PendingCommit& pending = it->second;
-    if (failed || !dependency.IsValid())
-        pending.DependencyFailed = true;
-    else
+    if (!failed && dependency.IsValid())
         pending.DependencyLeases.push_back(std::move(dependency));
+    else if (!GoWithout(pending.Staging, path))
+    {
+        pending.DependencyFailed = true;
+        std::ranges::move(Assets.WhatCouldMend(path), std::back_inserter(pending.Staging.Sources));
+    }
 
     if (pending.PendingDependencies > 0)
         --pending.PendingDependencies;
@@ -299,7 +324,8 @@ void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
 
     if (pending.DependencyFailed)
     {
-        FailLoad(pending.Type, parentPath, std::format("a dependency of '{}' did not load", parentPath));
+        FailLoad(pending.Type, parentPath, std::format("a dependency of '{}' did not load", parentPath),
+                 std::move(pending.Staging.Sources));
         return;
     }
 
@@ -318,22 +344,24 @@ void AssetPreloader::CommitReady(const std::string& path)
     PendingCommits.erase(it);
     DependencyEdges.erase(path);
 
+    std::vector<std::string> sources = pending.Staging.Sources;
     const AssetCommitOutcome created = Assets.Commit(std::move(pending.Staging));
     // The dependency leases outlive the commit that needed them and release
     // here; the committed asset holds its own references by now.
     if (!created.IsValid())
     {
-        FailLoad(pending.Type, path, AssetSystem::CommitFailureReason(path, created));
+        FailLoad(pending.Type, path, AssetSystem::CommitFailureReason(path, created), std::move(sources));
         return;
     }
     CompleteLoad(pending.Type, path, /*failed*/ false);
 }
 
-void AssetPreloader::FailLoad(AssetType type, const std::string& path, std::string reason)
+void AssetPreloader::FailLoad(AssetType type, const std::string& path, std::string reason,
+                              std::vector<std::string> sources)
 {
     // Held across the deliveries, so each waiter's reference is taken while
     // the stand-in is still there to take.
-    const AssetLease standIn = Assets.FailLoad(path, type, std::move(reason));
+    const AssetLease standIn = Assets.FailLoad(path, type, std::move(reason), std::move(sources));
     CompleteLoad(type, path, /*failed*/ !standIn.IsValid());
 }
 
@@ -372,7 +400,7 @@ void AssetPreloader::Deliver(const LoadWaiter& waiter,
 
     if (waiter.IsDependency())
     {
-        OnDependencyFinished(waiter.ParentPath, std::move(lease), deliveryFailed);
+        OnDependencyFinished(waiter.ParentPath, path, std::move(lease), deliveryFailed);
         return;
     }
 

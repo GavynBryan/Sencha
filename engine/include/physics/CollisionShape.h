@@ -81,6 +81,9 @@ struct CollisionShape
 // How far the shape goes from the body's origin along a unit direction in the body's frame.
 [[nodiscard]] float CollisionShapeReach(const CollisionShape& shape, const Vec3d& unitDirection);
 
+// From a point in the body's frame to the nearest of the shape, zero inside it.
+[[nodiscard]] float CollisionShapeDistance(const CollisionShape& shape, const Vec3d& point);
+
 // Whether a point in the body's frame is in the shape or on it.
 [[nodiscard]] bool CollisionShapeHolds(const CollisionShape& shape, const Vec3d& point);
 

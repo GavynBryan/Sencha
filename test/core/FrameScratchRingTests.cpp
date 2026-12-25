@@ -93,6 +93,17 @@ TEST(FrameScratchRing, ElementGrantsShrinkToWhatTheSliceHolds)
     EXPECT_EQ(ring.GetFailedAllocationCount(), 1u);
 }
 
+TEST(FrameScratchRing, APartialGrantCountsAsAFailureWhereTheRestIsDropped)
+{
+    FrameScratchRing ring(1, 1024);
+    ASSERT_TRUE(ring.AllocateElements(50, kInstanceStride, 16).IsValid());
+    ring.CountPartialGrantAsFailure();
+    EXPECT_EQ(ring.GetFailedAllocationCount(), 1u);
+
+    ring.BeginFrame();
+    EXPECT_EQ(ring.GetFailedAllocationCount(), 0u);
+}
+
 TEST(FrameScratchRing, AStreamTooLargeForTheSliceIsServedInPartAndAccountedFor)
 {
     // Runs all come out of one slice, so chunking does not raise a frame's

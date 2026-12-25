@@ -11,6 +11,7 @@
 #include <anim/AnimSlotMapData.h>
 #include <authored/VerbBindingData.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <math/VecJson.h>
 
 #include <algorithm>
 #include <format>
@@ -110,6 +111,8 @@ namespace
         schema.Root.Kind = DataFieldKind::Record;
         schema.Root.Children = {
             std::move(skeleton),
+            DataRef("anatomy", "Anatomy", "The parts a shot strikes. None leaves the character its capsule.",
+                    kAnimRigAnatomyType),
             DataRef("facts", "Fact schema", "The facts this rig's rules read. None makes a Prop rig.",
                     kAnimFactSchemaType),
             DataRef("requests", "Request schema", "The intents and params requests may carry.",
@@ -141,12 +144,13 @@ namespace
         return schema;
     }
 
-    // Shape-checked against the schema before compile, so three numbers.
-    Vec3d ReadSocketVector(const JsonValue& value)
+    // Empty where the rig names none.
+    std::string ReadReference(const JsonValue& data, std::string_view key, AssetType type, DataAssetCompileResult& result)
     {
-        const JsonValue::Array& xyz = value.AsArray();
-        return Vec3d(static_cast<float>(xyz[0].AsNumber()), static_cast<float>(xyz[1].AsNumber()),
-                     static_cast<float>(xyz[2].AsNumber()));
+        std::string path(data.TextOr(key));
+        if (!path.empty())
+            result.Dependencies.push_back(AssetRef{ type, path });
+        return path;
     }
 
     DataAssetCompileResult Compile(const JsonValue& data)
@@ -154,17 +158,13 @@ namespace
         DataAssetCompileResult result;
         auto rig = std::make_shared<AnimRigData>();
 
-        const auto optionalPath = [&](std::string_view key, AssetType type, std::string& out) {
-            if (const JsonValue* value = data.Find(key);
-                value != nullptr && value->IsString() && !value->AsString().empty())
-            {
-                out = value->AsString();
-                result.Dependencies.push_back(AssetRef{ type, out });
-            }
-        };
-        optionalPath("skeleton", AssetType::Skeleton, rig->SkeletonPath);
-        optionalPath("facts", AssetType::Data, rig->FactSchemaPath);
-        optionalPath("requests", AssetType::Data, rig->RequestSchemaPath);
+        rig->SkeletonPath = ReadReference(data, "skeleton", AssetType::Skeleton, result);
+        rig->AnatomyPath = ReadReference(data, "anatomy", AssetType::Data, result);
+        // A character with a fault in what shots strike still moves.
+        if (!rig->AnatomyPath.empty())
+            result.OptionalDependencies.push_back(result.Dependencies.back());
+        rig->FactSchemaPath = ReadReference(data, "facts", AssetType::Data, result);
+        rig->RequestSchemaPath = ReadReference(data, "requests", AssetType::Data, result);
 
         if (const JsonValue* capacity = data.Find("fact_capacity"))
             rig->FactCapacity = capacity->AsString() == "large" ? AnimFactCapacity::Large
@@ -316,10 +316,10 @@ namespace
                     return result;
                 }
                 if (const JsonValue* value = entry.Find("position"))
-                    socket.Offset.Position = ReadSocketVector(*value);
+                    socket.Offset.Position = ReadVec3(*value);
                 if (const JsonValue* value = entry.Find("rotation"))
                 {
-                    socket.Offset.Rotation = Quat<float>::FromPitchYawRollDegrees(ReadSocketVector(*value));
+                    socket.Offset.Rotation = Quat<float>::FromPitchYawRollDegrees(ReadVec3(*value));
                 }
                 rig->Sockets.push_back(std::move(socket));
             }

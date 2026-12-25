@@ -60,13 +60,8 @@ void ImmediateBytePipeline::Teardown()
 void ImmediateBytePipeline::Submit(const FrameContext& frame, const Rect2d& region, const CameraRenderData& camera,
                                    std::span<const std::byte> vertices, bool onTop)
 {
-    if (!ShaderPair.IsReady() || vertices.empty())
-        return;
-    const auto count = static_cast<std::uint32_t>(vertices.size() / VertexStride);
-    if (Config.InstanceExpansion > 0)
-        Record(frame, region, camera, vertices, {}, Config.InstanceExpansion, count, onTop);
-    else
-        Record(frame, region, camera, vertices, {}, count, 1, onTop);
+    if (!vertices.empty())
+        Record(frame, region, camera, vertices, {}, onTop);
 }
 
 void ImmediateBytePipeline::SubmitInstanced(const FrameContext& frame, const Rect2d& region,
@@ -77,13 +72,50 @@ void ImmediateBytePipeline::SubmitInstanced(const FrameContext& frame, const Rec
     const std::size_t instanceBytes = static_cast<std::size_t>(Config.InstanceStride) * instanceCount;
     if (vertices.empty() || instanceBytes == 0 || instances.size() < instanceBytes)
         return;
-    Record(frame, region, camera, vertices, instances.first(instanceBytes),
-           static_cast<std::uint32_t>(vertices.size() / VertexStride), instanceCount, onTop);
+    Record(frame, region, camera, vertices, instances.first(instanceBytes), onTop);
+}
+
+std::uint32_t ElementsPerPrimitive(const ImmediatePipelineConfig& config, std::uint32_t submitted)
+{
+    if (config.InstanceExpansion > 0)
+        return 1;
+    if (config.Topology == VK_PRIMITIVE_TOPOLOGY_LINE_LIST)
+        return 2;
+    return config.Topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST ? 3 : submitted;
+}
+
+ImmediateBytePipeline::Uploaded ImmediateBytePipeline::Upload(std::span<const std::byte> bytes, std::uint32_t stride,
+                                                              std::uint32_t group)
+{
+    const std::uint32_t groupBytes = stride * group;
+    const auto groups = static_cast<std::uint32_t>(bytes.size() / groupBytes);
+    const auto granted = Scratch->AllocateVertexElements(groups, groupBytes, ScratchTag::ImmediateVertices);
+    if (granted.Count > 0 && granted.Count < groups)
+        Scratch->CountPartialGrantAsFailure(ScratchTag::ImmediateVertices);
+    // The scratch error names no caller.
+    if (granted.Count < groups && Overflows.Record(groups - granted.Count) && Log != nullptr)
+        Log->Error("{}: drew the first {} of {} primitives; frame scratch had no room for the rest", Config.Name,
+                   granted.Count, groups);
+    if (granted.Count == 0)
+        return {};
+    std::memcpy(granted.Grant.Mapped, bytes.data(), std::size_t{ granted.Count } * groupBytes);
+    return { Buffers->GetBuffer(granted.Grant.Buffer), granted.Grant.Offset, granted.Count * group };
+}
+
+void ImmediateBytePipeline::CloseFrameOfFailures(const FrameContext& frame)
+{
+    if (frame.Retirement.Current == FrameOfOverflows)
+        return;
+    FrameOfOverflows = frame.Retirement.Current;
+    const auto ended = Overflows.EndPeriod();
+    if (ended && Log != nullptr)
+        Log->Info("{}: frame scratch has room again, after {} primitives dropped in {} frames", Config.Name,
+                  ended->Failures, ended->Periods);
 }
 
 void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& region, const CameraRenderData& camera,
                                    std::span<const std::byte> vertices, std::span<const std::byte> instances,
-                                   std::uint32_t drawVertices, std::uint32_t drawInstances, bool onTop)
+                                   bool onTop)
 {
     if (!ShaderPair.IsReady() || Scratch == nullptr || Buffers == nullptr)
         return;
@@ -97,28 +129,18 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     if (width <= 1.0f || height <= 1.0f)
         return;
 
-    const std::array<std::span<const std::byte>, 2> streams{ vertices, instances };
-    const std::uint32_t streamCount = instances.empty() ? 1 : 2;
-    std::array<VkBuffer, 2> buffers{};
-    std::array<VkDeviceSize, 2> offsets{};
-    for (std::uint32_t stream = 0; stream < streamCount; ++stream)
-    {
-        const std::span<const std::byte> bytes = streams[stream];
-        const auto allocation = Scratch->AllocateVertex(bytes.size(), ScratchTag::ImmediateVertices);
-        if (!allocation.IsValid())
-        {
-            // The scratch error names no caller. Once per failure streak.
-            if (Log != nullptr && !LoggedOverflow)
-                Log->Error("{}: dropped submission of {} vertices x {} instances ({} bytes) that exceeded frame scratch",
-                           Config.Name, drawVertices, drawInstances, vertices.size() + instances.size());
-            LoggedOverflow = true;
-            return;
-        }
-        std::memcpy(allocation.Mapped, bytes.data(), bytes.size());
-        buffers[stream] = Buffers->GetBuffer(allocation.Buffer);
-        offsets[stream] = allocation.Offset;
-    }
-    LoggedOverflow = false;
+    CloseFrameOfFailures(frame);
+    // A mesh drawn many times is drawn whole, and fewer times where not all of them fit.
+    const auto submitted = static_cast<std::uint32_t>(vertices.size() / VertexStride);
+    const std::uint32_t together = instances.empty() ? ElementsPerPrimitive(Config, submitted) : submitted;
+    const Uploaded mesh = Upload(vertices, VertexStride, together);
+    if (mesh.Elements == 0)
+        return;
+    const Uploaded placed = instances.empty() ? Uploaded{ .Elements = 1 } : Upload(instances, Config.InstanceStride, 1);
+    if (placed.Elements == 0)
+        return;
+    const std::array buffers{ mesh.Buffer, placed.Buffer };
+    const std::array offsets{ mesh.Offset, placed.Offset };
 
     const VkViewport viewport = ViewportOver(region.Min().X, region.Min().Y, width, height);
     const VkRect2D scissor = ScissorOver(region, frame.TargetExtent);
@@ -129,9 +151,12 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    vkCmdBindVertexBuffers(frame.Cmd, 0, streamCount, buffers.data(), offsets.data());
+    vkCmdBindVertexBuffers(frame.Cmd, 0, instances.empty() ? 1 : 2, buffers.data(), offsets.data());
     ShaderPair.Push(frame.Cmd, push);
-    vkCmdDraw(frame.Cmd, drawVertices, drawInstances, 0, 0);
+    if (Config.InstanceExpansion > 0)
+        vkCmdDraw(frame.Cmd, Config.InstanceExpansion, mesh.Elements, 0, 0);
+    else
+        vkCmdDraw(frame.Cmd, mesh.Elements, placed.Elements, 0, 0);
 }
 
 void ImmediateBytePipeline::SetCullMode(VkCullModeFlags mode)
@@ -141,11 +166,6 @@ void ImmediateBytePipeline::SetCullMode(VkCullModeFlags mode)
     Config.CullMode = mode;
     DepthTested.Reset();
     OnTop.Reset();
-}
-
-std::size_t ImmediateBytePipeline::MaxScratchVerticesPerSubmit() const
-{
-    return Scratch != nullptr ? static_cast<std::size_t>(Scratch->GetBytesPerFrame() / VertexStride) : 0;
 }
 
 VkPipeline ImmediateBytePipeline::EnsurePipeline(const FrameContext& frame, bool onTop)

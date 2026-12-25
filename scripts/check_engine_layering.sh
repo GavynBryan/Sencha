@@ -214,7 +214,21 @@ check "seat/ knows whose body sits, who is told or what watches" \
       '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(participant|participant_spawn|net|prediction|camera)/' \
       "$ENGINE/include/seat" "$ENGINE/src/seat"
 
-# N. The cook is a library over the engine (cook/), so the engine includes none of
+# N. A posed character is animated by anim/ and struck in physics/, and neither
+# knows of the other. anatomy/ is above both, as carry/ is above physics/, and
+# is where what a bone is made of meets where the bone is. It answers for a
+# character's body, not for who plays it, what draws it or what a hit does.
+check "anim/ knows what a bone is made of" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(physics|anatomy)/' \
+      "$ENGINE/include/anim" "$ENGINE/src/anim"
+check "physics/ knows what poses a body" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(anim|anatomy)/' \
+      "$ENGINE/include/physics" "$ENGINE/src/physics"
+check "anatomy/ knows who a character is, what draws it or what a hit does" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(participant|participant_spawn|net|prediction|camera|render|abilities|projectile)/' \
+      "$ENGINE/include/anatomy" "$ENGINE/src/anatomy"
+
+# O. The cook is a library over the engine (cook/), so the engine includes none of
 # its headers and is built the same whether or not it exists: the option that
 # builds it would otherwise change the module ABI.
 cook_headers="$(cd "$ROOT/cook/include" && find . -name '*.h' | sed 's#^\./##; s#\.#\\.#g' | paste -sd'|' -)"
