@@ -16,6 +16,7 @@
 #include <authored/WorldVocabulary.h>
 #include <core/json/JsonParser.h>
 #include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/graph/LogicGraph.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/graph/LogicGraphSystem.h>
@@ -387,16 +388,18 @@ public:
     {
         HostGame::OnStart(ctx);
         Graph = PlaceSignalledGraph(GetEngine());
+        Signal = *GetEngine().World().Entities().GetResource<GameplayTagRegistry>().RegisterTag("Test.Signal");
     }
 
     void OnTick(World&, std::uint64_t) override
     {
-        if (JoinedFrames == 0 && !Signalled)
-            Signalled = GetEngine().TryAuthoredEvents()->Announce(Graph, LogicSignalled{}).Admitted > 0;
+        if (!Signalled)
+            Signalled = GetEngine().TryAuthoredEvents()->Announce(Graph, LogicSignalled{ .Signal = Signal }).Admitted > 0;
         Reached = StateOfGraph(GetEngine(), Graph);
     }
 
     EntityId Graph;
+    GameplayTagId Signal;
     bool Signalled = false;
     std::string Reached;
 };
