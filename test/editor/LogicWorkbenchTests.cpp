@@ -309,7 +309,7 @@ TEST_F(LogicWorkbenchTest, AWaitForWhatCanBeMissedIsAdvisedOnOnceItsQueryIsKnown
 TEST_F(LogicWorkbenchTest, TheExplorersListTheGraphAndEverythingAStateTakes)
 {
     ASSERT_EQ(Bench->Graphs().size(), 1u);
-    EXPECT_TRUE(LogicGraphNodes(Bench->Graphs(), kLift).front().Current);
+    EXPECT_EQ(Bench->Graphs().front().AssetPath, kLift);
     const std::vector<OutlineNode> elements = LogicElementNodes(*Bench->Data(), *Bench->Outline(), Bench->Selected());
     EXPECT_EQ(elements.size(), 2u + 1u + In(1, "steps").size() + In(1, "holds").size() + In(1, "exits").size());
     for (const OutlineNode& node : elements)

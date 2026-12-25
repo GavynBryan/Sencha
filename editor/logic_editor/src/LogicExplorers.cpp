@@ -4,7 +4,6 @@
 #include "logic/LogicGraphElementRows.h"
 #include "logic/LogicStepRows.h"
 #include "map/LogicMapKeys.h"
-#include "text/PathLeaf.h"
 
 #include <algorithm>
 #include <format>
@@ -46,15 +45,6 @@ void AppendChoices(const LogicStepPlace& place, std::vector<OutlineNode>& nodes)
     }
 }
 } // namespace
-
-std::vector<OutlineNode> LogicGraphNodes(std::span<const ProjectFile> graphs, std::string_view open)
-{
-    std::vector<OutlineNode> nodes;
-    for (const ProjectFile& file : graphs)
-        nodes.push_back({ .Key = file.AssetPath, .Label = std::string(PathLeaf(file.AssetPath)),
-                          .Current = file.AssetPath == open });
-    return nodes;
-}
 
 std::vector<OutlineNode> LogicElementNodes(const JsonValue& data, const LogicGraphOutline& outline,
                                            std::span<const std::string> selected)

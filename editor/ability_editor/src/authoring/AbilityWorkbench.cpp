@@ -10,20 +10,12 @@
 
 #include <algorithm>
 
-namespace
-{
-DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
-{
-    return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
-             .Subtypes = { std::string(kAbilityDefinitionType), std::string(kEffectDefinitionType),
-                           std::string(kCuePresentationType) } };
-}
-} // namespace
-
 AbilityWorkbench::AbilityWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
                                    std::vector<std::filesystem::path> roots,
                                    ProjectVocabulary& vocabulary)
-    : Documents(store, ConfigFor(roots))
+    : Documents(store, DataDocumentsUnder(roots, { std::string(kAbilityDefinitionType),
+                                                   std::string(kEffectDefinitionType),
+                                                   std::string(kCuePresentationType) }))
     , Assets(assets)
     , Roots(std::move(roots))
     , Vocabulary(vocabulary)

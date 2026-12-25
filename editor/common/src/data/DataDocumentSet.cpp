@@ -6,6 +6,13 @@
 #include <algorithm>
 #include <format>
 
+DataDocumentSetConfig DataDocumentsUnder(std::span<const std::filesystem::path> roots,
+                                         std::vector<std::string> subtypes)
+{
+    return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
+             .Subtypes = std::move(subtypes) };
+}
+
 DataDocumentSet::DataDocumentSet(DataDocumentStore& store, DataDocumentSetConfig config)
     : Documents_(store)
     , Config(std::move(config))

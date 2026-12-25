@@ -21,6 +21,10 @@ struct DataDocumentSetConfig
     std::vector<std::string> Subtypes;
 };
 
+// One workspace's: these subtypes, new ones made in the first of the project's content roots.
+[[nodiscard]] DataDocumentSetConfig DataDocumentsUnder(std::span<const std::filesystem::path> roots,
+                                                       std::vector<std::string> subtypes);
+
 // How an edit lands in a document: within its open edit, opened if none is,
 // or as a step of its own.
 enum class DataEdit : std::uint8_t

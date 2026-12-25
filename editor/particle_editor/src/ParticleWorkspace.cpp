@@ -23,6 +23,7 @@
 #include "problems/ProblemList.h"
 #include "project/Project.h"
 #include "render/RenderFeatureDetach.h"
+#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <app/DefaultRenderPipeline.h>
@@ -269,7 +270,7 @@ void ParticleWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const DataDocument* open = Workbench->Effect();
                                  ExplorerPage page = EffectOutline.Explore(
-                                     ParticleEffectNodes(Workbench->Effects(),
+                                     ProjectFileNodes(Workbench->Effects(),
                                                          open != nullptr ? open->VirtualPath() : std::string_view{}),
                                      query);
                                  page.Actions = { NewParticleEffectAction().Id };

@@ -31,6 +31,7 @@
 #include "problems/ProblemList.h"
 #include "project/Project.h"
 #include "render/RenderFeatureDetach.h"
+#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <abilities/AbilityDefinitionData.h>
@@ -295,7 +296,7 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const DataDocument* open = Workbench->Ability();
                                  ExplorerPage page = AssetOutline.Explore(
-                                     AbilityAssetNodes(Workbench->Abilities(),
+                                     ProjectFileNodes(Workbench->Abilities(),
                                                        open != nullptr ? open->VirtualPath() : std::string_view{}),
                                      query);
                                  page.Actions = { NewAbilityAction().Id, "ability.refresh_names" };

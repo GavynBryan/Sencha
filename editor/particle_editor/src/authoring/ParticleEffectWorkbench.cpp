@@ -21,15 +21,10 @@ EmitterEditResult EmitterEditResultOf(DataArrayEditResult result)
     return EmitterEditResult::OutOfRange;
 }
 
-DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
-{
-    return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
-             .Subtypes = { std::string(kParticleEffectType) } };
-}
 } // namespace
 
 ParticleEffectWorkbench::ParticleEffectWorkbench(DataDocumentStore& store, std::vector<std::filesystem::path> roots)
-    : Documents(store, ConfigFor(roots))
+    : Documents(store, DataDocumentsUnder(roots, { std::string(kParticleEffectType) }))
     , Roots(std::move(roots))
 {
     RefreshAssets();

@@ -84,8 +84,7 @@ private:
     void ShowMap();
     void PublishProblems();
     bool OpenGraph(const std::string& path);
-    // An element by the map's key, and into it when it is a state that was `opened`.
-    void ShowElement(std::string_view key, bool opened);
+    void ChooseElement(std::string_view key, ExplorerChoice choice);
     // Out of whatever is innermost: what is selected, then the state.
     void StepBack();
     // Whatever is in hand let go of, and nothing it moved kept: a lost focus, a hidden tab.

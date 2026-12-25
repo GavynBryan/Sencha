@@ -1,7 +1,6 @@
 #include "authoring/AbilityExplorers.h"
 
 #include "authoring/AbilityElements.h"
-#include "text/PathLeaf.h"
 
 #include <array>
 #include <format>
@@ -34,16 +33,6 @@ std::string_view ListTitle(std::string_view list)
     return list;
 }
 } // namespace
-
-std::vector<OutlineNode> AbilityAssetNodes(std::span<const ProjectFile> abilities, std::string_view open)
-{
-    std::vector<OutlineNode> nodes;
-    nodes.reserve(abilities.size());
-    for (const ProjectFile& file : abilities)
-        nodes.push_back({ .Key = file.AssetPath, .Label = std::string(PathLeaf(file.AssetPath)),
-                          .Current = file.AssetPath == open });
-    return nodes;
-}
 
 std::vector<OutlineNode> AbilityElementNodes(const JsonValue& data, const AuthoringNames& names, std::string_view selected)
 {

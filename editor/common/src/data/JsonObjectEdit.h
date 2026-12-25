@@ -27,6 +27,15 @@
     return value != nullptr && value->IsString() ? value->AsString() : std::string{};
 }
 
+// The first of `entries`, a table with a row for each way an object may be written, whose `Member` this one has.
+template <typename Entries>
+[[nodiscard]] auto EntryByMember(const Entries& entries, const JsonValue& object)
+{
+    const auto found = std::ranges::find_if(
+        entries, [&](const auto& entry) { return FindMember(object, entry.Member) != nullptr; });
+    return found != std::ranges::end(entries) ? &*found : nullptr;
+}
+
 // What an authored list holds: nothing when it is absent or no list.
 [[nodiscard]] inline const JsonValue::Array& JsonElementsOf(const JsonValue* list)
 {

@@ -184,14 +184,6 @@ constexpr std::array<AuthoredConditionWords, 8> kConditions{ {
     { "not", WordsForNot },
 } };
 
-const AuthoredConditionWords* FormOf(std::span<const AuthoredConditionWords> forms, const JsonValue& condition)
-{
-    const auto form = std::ranges::find_if(forms, [&](const AuthoredConditionWords& each) {
-        return FindMember(condition, each.Member) != nullptr;
-    });
-    return form != forms.end() ? &*form : nullptr;
-}
-
 struct SaidCall
 {
     std::string_view Name;
@@ -282,9 +274,9 @@ std::string WordsForComparisons(const AuthoredWording& wording, const JsonValue&
 
 std::string WordsForCondition(const AuthoredWording& wording, const JsonValue& condition)
 {
-    const AuthoredConditionWords* form = FormOf(wording.Conditions, condition);
+    const AuthoredConditionWords* form = EntryByMember(wording.Conditions, condition);
     if (form == nullptr)
-        form = FormOf(kConditions, condition);
+        form = EntryByMember(kConditions, condition);
     return form != nullptr ? form->Say(wording, condition, *FindMember(condition, form->Member)) : std::string(kNothing);
 }
 

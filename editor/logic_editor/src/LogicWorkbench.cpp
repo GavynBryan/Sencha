@@ -21,12 +21,6 @@ namespace
 {
 constexpr std::string_view kStates = "states";
 
-DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
-{
-    return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
-             .Subtypes = { std::string(kLogicGraphType) } };
-}
-
 std::size_t CountStates(const JsonValue& data)
 {
     return JsonElementsOf(FindMember(data, kStates)).size();
@@ -46,7 +40,7 @@ std::string GraphRunAt(const JsonValue& data, std::string_view box)
 
 LogicWorkbench::LogicWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
                                std::vector<std::filesystem::path> roots, ProjectVocabulary& vocabulary)
-    : Documents(store, ConfigFor(roots))
+    : Documents(store, DataDocumentsUnder(roots, { std::string(kLogicGraphType) }))
     , Assets(assets)
     , Roots(std::move(roots))
     , Vocabulary(vocabulary)

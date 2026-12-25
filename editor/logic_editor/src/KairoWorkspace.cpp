@@ -18,6 +18,7 @@
 #include "project/Project.h"
 #include "text/PathLeaf.h"
 #include "ui/EditorUiStyle.h"
+#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <app/Engine.h>
@@ -144,7 +145,7 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const DataDocument* open = Workbench->Graph();
                                  ExplorerPage page = GraphOutline.Explore(
-                                     LogicGraphNodes(Workbench->Graphs(),
+                                     ProjectFileNodes(Workbench->Graphs(),
                                                      open != nullptr ? open->VirtualPath() : std::string_view{}),
                                      query);
                                  page.Actions = { NewLogicGraphAction().Id, std::string(kCheck) };
@@ -168,14 +169,8 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                                  page.Empty = outline != nullptr ? "Nothing in the graph says that." : "No graph is open.";
                                  return page;
                              },
-                         .Choose = [this](std::string_view key, ExplorerChoice choice, std::size_t) {
-                             if (choice == ExplorerChoice::Reveal)
-                                 ElementOutline.Reveal(std::string(key));
-                             else if (choice == ExplorerChoice::Open)
-                                 ElementOutline.Flip(key);
-                             else
-                                 ShowElement(key, choice == ExplorerChoice::Commit);
-                         } });
+                         .Choose = [this](std::string_view key, ExplorerChoice choice,
+                                          std::size_t) { ChooseElement(key, choice); } });
     ExplorerRows.Offer(catalog, ActionHandlers,
                        { .Id = std::string(kStepsExplorer), .Title = "Add a Step", .Icon = IconId::Add,
                          .Chords = { { SDLK_O, {} } },
@@ -204,11 +199,21 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                          } });
 }
 
-void KairoWorkspace::ShowElement(std::string_view key, bool opened)
+void KairoWorkspace::ChooseElement(std::string_view key, ExplorerChoice choice)
 {
+    if (choice == ExplorerChoice::Reveal)
+    {
+        ElementOutline.Reveal(std::string(key));
+        return;
+    }
+    if (choice == ExplorerChoice::Open)
+    {
+        ElementOutline.Flip(key);
+        return;
+    }
     Subject = CardSubject::Graph;
     Workbench->Reveal(key);
-    if (opened && Workbench->IsStateSelected())
+    if (choice == ExplorerChoice::Commit && Workbench->IsStateSelected())
         Workbench->Enter(Workbench->SelectedElement()->Index);
 }
 
