@@ -124,7 +124,9 @@ TEST(NetLastingFacts, OneWhoJoinsLateIsToldWhatIsSoNow)
         for (const NetSession::Delivery& delivery : late.Pump(session.Now))
             if (!delivery.Payload.empty()
                 && static_cast<NetPayloadKind>(delivery.Payload.front()) == NetPayloadKind::LastingFacts)
+            {
                 EXPECT_TRUE(told.Receive(delivery.Payload));
+            }
         late.Flush(session.Now);
     }
     ASSERT_EQ(told.Count(), 1u);

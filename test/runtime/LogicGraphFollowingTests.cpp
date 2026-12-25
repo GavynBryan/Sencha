@@ -184,7 +184,7 @@ TEST(LogicGraphFollowing, KnowsOneSpawnedPlayerFromAnotherByWhoTheyAreHere)
 TEST(LogicGraphFollowing, OneThatWasCompiledOtherwiseIsNotFollowedAndSaysSoOnce)
 {
     FollowedGraphs graphs;
-    (void)graphs.Host.Place(R"({"states": [{"key": "one"}, {"key": "two"}]})", {}, 0x10);
+    (void)graphs.Host.Place(R"({"states": [{"key": "two"}]})", {}, 0x10);
     (void)graphs.Client.Place(R"({"states": [{"key": "one"}]})", {}, 0x10);
     graphs.Tick(2);
     for (int frame = 0; frame < 40; ++frame)
