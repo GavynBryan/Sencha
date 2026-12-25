@@ -12,7 +12,6 @@
 namespace
 {
     using attach_test::AttachFixture;
-    using attach_test::kZone;
 
     struct VerbFixture : AttachFixture
     {
