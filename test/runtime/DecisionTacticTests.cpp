@@ -1,11 +1,9 @@
 // A tactic is written once and used by any agent, which says when it wants it and what to change;
-// an agent that lists tactics decides as one with a table does.
+// an edit of its file reaches an agent that is running it.
 
 #include "DecisionAgentWorld.h"
 
-#include <authored/AuthoredDataRead.h>
 #include <core/composition/JsonComposition.h>
-#include <core/json/JsonParser.h>
 #include <logic/Claims.h>
 #include <logic/decision/DecisionTactic.h>
 
@@ -37,14 +35,6 @@ namespace
             { "name": "rest", "tactic": "asset://data/test/rest.sdata", "prefers": [ { "query": "test.near", "score": { "weight": 1,
               "curve": { "shape": "linear", "direction": "falling", "low": 0, "high": 1 } } } ] } ] })";
 
-    std::string ReadProfile(std::string_view json, DecisionProfile& out)
-    {
-        std::string error;
-        EXPECT_TRUE(JsonParse(json)) << json;
-        (void)CheckAndReadAuthoredData(*JsonParse(json), out, error, "$");
-        return error;
-    }
-
     // Two tactics: "rush" while near and eager, "rest" while far.
     struct TacticWorld : DecisionAgentWorld
     {
@@ -54,8 +44,6 @@ namespace
             Attack = *tags.RegisterTag("test.attack");
             (void)tags.RegisterTag("test.claim.rush");
             Entities.AddResource<ClaimBoard>();
-            for (const std::string_view ability : { kActAbility, kIdleAbility })
-                AddDataFile(ability, "ability.definition", R"({ "phases": [ { "key": "run", "then": [ { "key": "done", "to": "end" } ] } ] })");
             AddDataFile(kRush, "decision.tactic", rush);
             AddDataFile(kRest, "decision.tactic", kRestTactic);
             const std::string error = ReadProfile(profile, Profile);
@@ -134,6 +122,8 @@ TEST(DecisionTactics, ATacticThatDoesNotFitSaysWhy)
     ExpectRefused(R"({ "ability": "asset://abilities/test/act.sdata", "position": "asset://data/test/here.sdata", "to_last_seen": true })",
                   "it goes both to a chosen place and to the last seen one");
     ExpectRefused(R"({ "ability": "asset://abilities/test/act.sdata", "postion": "asset://data/test/here.sdata" })", "$.postion");
+    EXPECT_TRUE(Compile(needing(R"({ "query": "test.near", "arguments": { "anything": 2 }, "require": { "min": 1 } })")).Ok)
+        << "a query's own arguments are checked against the query, when the tactic binds";
 }
 
 TEST(DecisionTactics, AProfileThatDoesNotFitSaysWhy)
@@ -142,21 +132,17 @@ TEST(DecisionTactics, AProfileThatDoesNotFitSaysWhy)
         return std::format(R"({{ "name": "brute", "hostile": "test.hostile", "tactics": [ {} ] }})", tactics);
     };
     constexpr std::string_view rush = R"({ "name": "rush", "tactic": "asset://data/test/rush.sdata" })";
-    ExpectProfileRefused(R"({ "hostile": "test.hostile" })", "it chooses from one of 'states', 'tactics' and a 'table'");
-    ExpectProfileRefused(R"({ "hostile": "test.hostile", "name": "brute", "table": "asset://data/test/choose.sdata",
-                              "tactics": [ { "name": "rush", "tactic": "asset://data/test/rush.sdata" } ] })",
-                         "it chooses from one of 'states', 'tactics' and a 'table'");
-    ExpectProfileRefused(R"({ "hostile": "test.hostile", "tactics": [ { "name": "rush", "tactic": "asset://data/test/rush.sdata" } ] })",
-                         "needs a 'name'");
-    ExpectProfileRefused(R"({ "hostile": "test.hostile", "table": "asset://data/test/choose.sdata", "switch_margin": 0.5 })",
-                         "'switch_margin' is for its own tactics");
+    ExpectProfileRefused(R"({ "hostile": "test.hostile", "name": "brute" })", "it chooses from 'states' or from 'tactics'");
+    ExpectProfileRefused(R"({ "hostile": "test.hostile", "name": "", "tactics": [ { "name": "rush", "tactic": "asset://data/test/rush.sdata" } ] })",
+                         "it needs a 'name'");
+    ExpectProfileRefused(R"({ "hostile": "test.hostile", "name": "brute", "table": "asset://data/test/choose.sdata" })", "$.table");
     ExpectProfileRefused(listing(std::format("{}, {}", rush, rush)), "$.tactics[1].name");
     ExpectProfileRefused(listing(R"({ "name": "rush", "tactic": "asset://data/test/rush.sdata",
                                       "prefers": [ { "query": "test.near", "require": { "min": 1 } } ] })"),
                          "preference 'test.near' only passes or fails");
 }
 
-TEST(DecisionTactics, AProfileListsAsManyTacticsAsATableHasOptions)
+TEST(DecisionTactics, AProfileListsSixtyFourTacticsAtMost)
 {
     const auto listing = [](std::uint32_t count) {
         std::string tactics;
@@ -223,6 +209,71 @@ TEST(DecisionTactics, AnEditedTacticIsUsedAsItIsNow)
                                  "needs": [ { "query": "test.eager", "require": { "min": 2 } } ] })");
     world.Step(30);
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle) << world.Agents->Describe(agent);
+}
+
+TEST(DecisionTactics, AnEditThatChangesWhatATacticRunsStopsTheAgentRunningIt)
+{
+    TacticWorld world;
+    world.LetAbilitiesLast();
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(30);
+    ASSERT_TRUE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+    world.EditTactic(kRush, R"({ "ability": "asset://abilities/test/idle.sdata", "commits": true })");
+    world.StepWithAbilities(30);
+    EXPECT_FALSE(IsAbilityLive(world.Entities, agent, world.Act))
+        << "it went on with what \"rush\" no longer runs: " << world.Agents->Describe(agent);
+    EXPECT_TRUE(IsAbilityLive(world.Entities, agent, world.Idle)) << world.Agents->Describe(agent);
+}
+
+TEST(DecisionTactics, AnEditThatChangesWhatATacticClaimsMovesTheAgentsPlaceToTheNewClaim)
+{
+    TacticWorld world;
+    world.LetAbilitiesLast();
+    GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
+    const GameplayTagId before = tags.FindTag("test.claim.rush");
+    const GameplayTagId after = *tags.RegisterTag("test.claim.charge");
+    const ClaimBoard& board = world.Entities.GetResource<ClaimBoard>();
+    const EntityId agent = SquadAgents(world, 1).front();
+    world.StepWithAbilities(30);
+    const GameplayTagId squad = tags.FindTag(kSquad);
+    ASSERT_TRUE(board.Holds(world.Entities, squad, before, agent)) << world.Agents->Describe(agent);
+    world.EditTactic(kRush, R"({ "ability": "asset://abilities/test/act.sdata", "claim": { "tag": "test.claim.charge", "count": 1 } })");
+    world.StepWithAbilities(30);
+    EXPECT_FALSE(board.Holds(world.Entities, squad, before, agent)) << world.Agents->Describe(agent);
+    EXPECT_TRUE(board.Holds(world.Entities, squad, after, agent)) << world.Agents->Describe(agent);
+}
+
+TEST(DecisionTactics, ATacticEditedAsItsAgentIsGivenAnotherProfileIsNotMistakenForWhatItRan)
+{
+    TacticWorld world;
+    world.LetAbilitiesLast();
+    world.OtherProfile = world.Profile;
+    world.OtherProfile.Name = "other brute";
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(30);
+    ASSERT_TRUE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+    world.EditTactic(kRush, R"({ "ability": "asset://abilities/test/idle.sdata" })");
+    // As another agent's decision would, before this one comes to its own.
+    (void)world.Agents->OptionAt(world.Entities, world.Profile, 0);
+    world.OnOtherProfile.push_back(agent);
+    world.StepWithAbilities(30);
+    EXPECT_FALSE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+}
+
+TEST(DecisionTactics, WhatAnAgentRunsGoesOnThroughAnEditThatDoesNotChangeIt)
+{
+    TacticWorld world;
+    world.LetAbilitiesLast();
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(60);
+    ASSERT_TRUE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
+    world.EditTactic(kRest, R"({ "ability": "asset://abilities/test/act.sdata" })");
+    world.EditTactic(kRush, R"({ "label": "Rush", "ability": "asset://abilities/test/act.sdata",
+                                 "claim": { "tag": "test.claim.rush", "count": 2 } })");
+    (void)world.Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.unrelated");
+    world.StepWithAbilities(30);
+    EXPECT_GT(world.StateOf(agent).OptionSeconds, 1.0f) << "it began again: " << world.Agents->Describe(agent);
+    EXPECT_TRUE(world.Ended.empty());
 }
 
 TEST(DecisionTactics, AnAgentWithATacticThatIsNotThereDoesNotDecideAndSaysWhichOnce)
