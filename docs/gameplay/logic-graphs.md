@@ -212,9 +212,11 @@ A flow's hold lasts until the step it is `until` has ended, or its state has. Wh
 the flow ends first, the hold passes to the flow that started it, or to the state.
 A cancelled flow lets go of its own.
 
-A step holds one thing at a time. When another flow comes to a step that is holding,
-because two starts lead to it, what it held is let go and taken again, and is the later
-flow's from then on.
+A step holds one thing at a time. When it is come to again, what it held is let go and
+taken again, and is that flow's from then on: by another start that leads to it, by a
+loop, or for the next entity of a `for_each` that is `in_turn`. A `for_each` that starts
+all at once holds one for each, and only a `wait_hold` inside it can wait for them: the
+step after it goes on once every one of those has.
 
 ## Remembering
 
