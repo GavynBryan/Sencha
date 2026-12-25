@@ -4344,3 +4344,17 @@ measure can ask a query about a tag, written `{ "tag": "<name>" }` as a verb's a
 
 `line.retract` and `RetractKeptContactLines` also draw home a kept line its thrower let go of while it was still in the
 air. No save, wire, scene or cooked format changes.
+
+## v247
+
+**`selection.table` is not an asset any more.** A profile chooses among states or one list of tactics: `DecisionProfile`
+loses `Table`, `Options`, `PlanFor` and `AddOption`, `DecisionOptionPlan` is gone, and `Name` is required. A file that
+names a `table` is refused when it loads. `SelectionTableData.h`, `SelectionTableBinding`, `CompileSelectionTableDesc` and
+`MakeSelectionTableSchema` go with it.
+
+A `SelectionGroup` alone says how its options are chosen among: `SelectionTableDesc` and `SelectionTable` lose the mode, the
+switch margin, the band width and the interrupt, and `WholeTable` is gone. `SelectionRun` takes no `World`. A state may
+`choose` `near_best`, with a `band_width`, as a table could with `pick_from_band`.
+
+An edit of a tactic's file that changes its ability or claim stops an agent running it at its next decision. It went on
+with the old one until it next chose another. No save, wire, scene or cooked format changes.
