@@ -92,7 +92,7 @@ public:
     SENCHA_LABEL("Retract lines")
     SENCHA_PHRASE("Draw home {instigator}'s lines")
     SENCHA_CATEGORY("Lines")
-    SENCHA_DESCRIPTION("Draws home every line the instigator has left anchored.")
+    SENCHA_DESCRIPTION("Draws home every kept line the instigator has let go of, stuck or still in the air.")
     VerbAdmission Retract(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator);
 
     SENCHA_QUERY("line.anchored")
@@ -185,7 +185,7 @@ void CollectContactLines(const World& world, std::vector<ContactLineSegment>& ou
 // Draws `line` home, whatever it is doing. A throw still in the air ends with it.
 void RetractContactLine(World& world, EntityId line);
 
-// Draws home every line `instigator` has let go of and left stuck.
+// Draws home every kept line `instigator` has let go of, stuck or still in the air.
 void RetractKeptContactLines(World& world, EntityId instigator);
 
 // Draws home every line that is one of `entities`, is out from one of them or is
