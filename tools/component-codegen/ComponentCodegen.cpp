@@ -173,7 +173,7 @@ enum class MethodRole
     Query,
     Lease,
     Release,
-    Holds,
+    Standing,
 };
 
 enum class VerbReturn
@@ -204,13 +204,13 @@ struct MethodFacts
     bool Completes = false;
     bool TakesInvocation = false;
     std::string Release;
-    std::string Holds;
+    std::string Standing;
     std::vector<ParamFacts> Params;
     clang::SourceLocation Where;
     unsigned Line = 0;
 
     bool Dispatched() const { return Role == MethodRole::Verb || Role == MethodRole::Lease; }
-    bool Entry() const { return Role != MethodRole::Release && Role != MethodRole::Holds; }
+    bool Entry() const { return Role != MethodRole::Release && Role != MethodRole::Standing; }
 };
 
 struct ProviderFacts
@@ -923,7 +923,7 @@ private:
                 else if (Split(text, "sencha.query=", value))            { facts.Identity = value; facts.Role = MethodRole::Query; ++roles; }
                 else if (Split(text, "sencha.lease=", value))            { facts.Identity = value; facts.Role = MethodRole::Lease; ++roles; }
                 else if (Split(text, "sencha.lease_release=", value))    { facts.Identity = value; facts.Role = MethodRole::Release; ++roles; }
-                else if (Split(text, "sencha.lease_holds=", value))      { facts.Identity = value; facts.Role = MethodRole::Holds; ++roles; }
+                else if (Split(text, "sencha.lease_standing=", value))      { facts.Identity = value; facts.Role = MethodRole::Standing; ++roles; }
                 else if (Split(text, "sencha.label=", value))            facts.Label = value;
                 else if (Split(text, "sencha.description=", value))      facts.Description = value;
                 else if (Split(text, "sencha.category=", value))         facts.Category = value;
@@ -953,7 +953,7 @@ private:
             {
                 Error(method->getLocation(),
                       "'" + typeName + "::" + name + "' needs exactly one of SENCHA_VERB, SENCHA_QUERY, "
-                      "SENCHA_LEASE, SENCHA_LEASE_RELEASE and SENCHA_LEASE_HOLDS");
+                      "SENCHA_LEASE, SENCHA_LEASE_RELEASE and SENCHA_LEASE_STANDING");
                 continue;
             }
             facts.Method = name;
@@ -988,7 +988,7 @@ private:
             if (!CheckClassification(method, facts, hasPrediction, what))
                 continue;
 
-            if (facts.Role == MethodRole::Release || facts.Role == MethodRole::Holds)
+            if (facts.Role == MethodRole::Release || facts.Role == MethodRole::Standing)
             {
                 if (CheckLeaseHalf(method, facts, what))
                     halves.push_back(std::move(facts));
@@ -1070,7 +1070,7 @@ private:
         case MethodRole::Query:   return "SENCHA_QUERY";
         case MethodRole::Lease:   return "SENCHA_LEASE";
         case MethodRole::Release: return "SENCHA_LEASE_RELEASE";
-        case MethodRole::Holds:   return "SENCHA_LEASE_HOLDS";
+        case MethodRole::Standing:   return "SENCHA_LEASE_STANDING";
         }
         return "";
     }
@@ -1190,11 +1190,11 @@ private:
                                 && method->getParamDecl(0)->getType()->isLValueReferenceType()
                                 && method->getParamDecl(0)->getType().getNonReferenceType().isConstQualified()
                                 && IsNamed(method->getParamDecl(0)->getType().getNonReferenceType(), "LeaseOwner");
-        if (!method->isConst() || !returned->isBooleanType() || !takesOwner)
+        if (!method->isConst() || !IsNamed(returned, "LeaseStanding") || !takesOwner)
         {
             Error(method->getLocation(),
-                  what + ": '" + facts.Method + "' is a const method returning bool and taking only "
-                  "const LeaseOwner&: whether the owner's hold goes on");
+                  what + ": '" + facts.Method + "' is a const method returning LeaseStanding and taking only "
+                  "const LeaseOwner&: how the owner's hold stands");
             return false;
         }
         return true;
@@ -1213,17 +1213,17 @@ private:
                 Error(half.Where, what + ": '" + half.Method + "' names no SENCHA_LEASE on this type");
                 continue;
             }
-            std::string& slot = half.Role == MethodRole::Release ? lease->Release : lease->Holds;
+            std::string& slot = half.Role == MethodRole::Release ? lease->Release : lease->Standing;
             if (!slot.empty())
             {
                 Error(half.Where, what + ": the lease already has '" + slot + "'");
                 continue;
             }
-            if (half.Role == MethodRole::Holds && !lease->Completes)
+            if (half.Role == MethodRole::Standing && !lease->Completes)
             {
                 Error(half.Where,
                       what + ": '" + half.Method + "' names a lease that does not complete; only a "
-                      "SENCHA_COMPLETES lease is asked whether a hold goes on");
+                      "SENCHA_COMPLETES lease is asked how a hold stands");
                 continue;
             }
             slot = half.Method;
@@ -1238,11 +1238,11 @@ private:
                       "SENCHA_LEASE(\"" + lease.Identity + "\"): the lease has no SENCHA_LEASE_RELEASE; "
                       "an owner must be able to let go");
             }
-            if (lease.Completes && lease.Holds.empty())
+            if (lease.Completes && lease.Standing.empty())
             {
                 Error(lease.Where,
                       "SENCHA_LEASE(\"" + lease.Identity + "\"): the lease completes but has no "
-                      "SENCHA_LEASE_HOLDS to say whether a hold goes on");
+                      "SENCHA_LEASE_STANDING to say how a hold stands");
             }
         }
     }
@@ -1841,6 +1841,9 @@ void EmitClassification(std::ostream& out, const MethodFacts& method)
         out << "        definition.Prediction = AuthoredPrediction::" << method.Prediction << ";\n";
     if (method.Completes)
         out << "        definition.Completes = true;\n";
+    const auto target = std::ranges::find_if(method.Params, &ParamFacts::Target);
+    if (method.Role == MethodRole::Lease && target != method.Params.end())
+        out << "        definition.HeldOn = " << (target - method.Params.begin()) << ";\n";
 }
 
 void EmitVerbAnswer(std::ostream& out, const MethodFacts& method)
@@ -1884,11 +1887,10 @@ void EmitVerb(std::ostream& out, const ProviderFacts& provider, const MethodFact
         out << "        if (invocation.Step == LeaseStep::Release)\n"
             << "            return AnswerAuthoredVerb(self." << method.Release << "(invocation), invocation.Result);\n"
             << "        if (invocation.Step == LeaseStep::Probe)\n";
-        if (method.Holds.empty())
+        if (method.Standing.empty())
             out << "            return VerbAnswer(VerbAdmission::Refused);\n";
         else
-            out << "            return self." << method.Holds
-                << "(invocation.Owner) ? VerbAnswer{} : VerbAnswer(VerbAdmission::Refused);\n";
+            out << "            return VerbAnswerOf(self." << method.Standing << "(invocation.Owner));\n";
     }
     EmitDecodes(out, method,
                 [](size_t index) { return "invocation.Arguments->At(" + std::to_string(index) + ")"; },

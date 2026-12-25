@@ -121,9 +121,9 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
     });
 
     registry.RegisterCommand({
-        .Name = "scene.spawn",
+        .Name = "spawn",
         .Owner = "engine",
-        .Usage = "scene.spawn <asset://...smap> [x y z]",
+        .Usage = "spawn <asset://...smap> [x y z]",
         .Help = "Spawn a cooked scene at the given position (origin by default).",
         .Flags = ConsoleCommandFlags::Cheat | ConsoleCommandFlags::AuthorityOnly,
         .RequiredPhase = ConsolePhase::GameLoaded,
@@ -131,7 +131,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                               std::span<const std::string> args) {
             ConsoleResult result;
             if (args.size() != 1 && args.size() != 4)
-                return ConsoleResult::WrongArguments("usage: scene.spawn <asset://...smap> [x y z]");
+                return ConsoleResult::WrongArguments("usage: spawn <asset://...smap> [x y z]");
             Transform3f root = Transform3f::Identity();
             if (args.size() == 4)
             {
@@ -142,7 +142,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                 }
                 catch (const std::exception&)
                 {
-                    return ConsoleResult::WrongArguments("scene.spawn: position must be three numbers");
+                    return ConsoleResult::WrongArguments("spawn: position must be three numbers");
                 }
             }
             const SceneSpawnId id = engine.Spawns().RequestSpawn(args[0], root);
@@ -153,9 +153,9 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
     });
 
     registry.RegisterCommand({
-        .Name = "scene.despawn",
+        .Name = "despawn",
         .Owner = "engine",
-        .Usage = "scene.despawn <spawn id>",
+        .Usage = "despawn <spawn id>",
         .Help = "Destroy a live scene spawn's entities.",
         .Flags = ConsoleCommandFlags::Cheat | ConsoleCommandFlags::AuthorityOnly,
         .RequiredPhase = ConsolePhase::GameLoaded,
@@ -163,7 +163,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
                               std::span<const std::string> args) {
             ConsoleResult result;
             if (args.size() != 1)
-                return ConsoleResult::WrongArguments("usage: scene.despawn <spawn id>");
+                return ConsoleResult::WrongArguments("usage: despawn <spawn id>");
             SceneSpawnId id{};
             try
             {
@@ -171,7 +171,7 @@ void RegisterLevelCommands(ConsoleService& console, Engine& engine)
             }
             catch (const std::exception&)
             {
-                return ConsoleResult::WrongArguments("scene.despawn: id must be a number");
+                return ConsoleResult::WrongArguments("despawn: id must be a number");
             }
             if (engine.Spawns().RequestDespawn(id))
                 result.Info("despawn queued");

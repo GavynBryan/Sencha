@@ -74,6 +74,18 @@ A save keeps who was inside. Load one from before a filter was added, and whoeve
 now keeps out exits, so a counter whose conditions the filter replaced goes down once for
 someone it never counted.
 
+## Asking who is inside
+
+An event says that something crossed. `sensor.occupants` says how many are inside now, with a
+tag or without (`physics/SensorQueries.h`), so a logic graph that starts to listen while the
+player already stands in the volume is not left waiting for an Enter that came before.
+
+It answers from the last sample, the one whose events fixed logic hears this tick. It is not
+known yet, which is neither yes nor no in a condition, while the volume has no body, as before
+its first sample or while its zone sleeps, while an occupant from a save is awaited, and while
+one that was inside when its zone slept has not been sampled again. An entity with no trigger
+collider has no answer.
+
 ## What left while nothing was checking
 
 A sensor that reported something inside reports Exit when that is no longer so, however

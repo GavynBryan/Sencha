@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredQueryAnswer.h>
 #include <authored/AuthoredValueTraits.h>
 #include <authored/VerbInvocation.h>
 #include <authored/VerbResult.h>
@@ -115,6 +116,9 @@ public:
     SENCHA_UNITS("s")
     std::optional<double> BurnTime(SENCHA_TARGET("torch", GoldenTorch) EntityId torch) const;
 
+    SENCHA_QUERY("test.torch.wicks")
+    AuthoredQueryAnswer<std::int64_t> Wicks(SENCHA_TARGET("torch", GoldenTorch) EntityId torch) const;
+
     SENCHA_VERB("test.torch.light")
     SENCHA_RESULT("flame", GoldenTorch)
     VerbResult<EntityId, GoldenRefusal> Light(
@@ -135,8 +139,8 @@ public:
                     SENCHA_ARG("seconds") SENCHA_MIN(0) SENCHA_MAX(30) float seconds = 1.0f);
     SENCHA_LEASE_RELEASE("test.torch.hold")
     VerbAnswer EndHold(const VerbInvocation& invocation);
-    SENCHA_LEASE_HOLDS("test.torch.hold")
-    bool HoldGoesOn(const LeaseOwner& owner) const;
+    SENCHA_LEASE_STANDING("test.torch.hold")
+    LeaseStanding HoldStanding(const LeaseOwner& owner) const;
 
     SENCHA_LEASE("test.torch.flicker")
     SENCHA_COSMETIC

@@ -12,9 +12,9 @@ void NameNetSpawnPrefab(World& world, EntityId root, AssetId scene)
 
 void ReplicateSpawnedPrefab(World& world, EntityId root, AssetId scene)
 {
-    if (!world.HasComponent<NetReplicated>(root))
-        world.AddComponent<NetReplicated>(root, NetReplicated{});
-    NameNetSpawnPrefab(world, root, scene);
+    MarkReplicated(world, root);
+    if (IsReplicated(world, root))
+        NameNetSpawnPrefab(world, root, scene);
 }
 
 bool NameNetSpawnPrefabOf(World& world, EntityId root)

@@ -4,15 +4,23 @@
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
+#include <authored/AuthoredApi.h>
+#include <authored/VerbBinding.h>
+#include <authored/VerbDispatcher.h>
+#include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
+#include <time/ActorTime.h>
+#include <time/ActorTimeVerbs.h>
 #include <world/EntityDestruction.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -133,10 +141,38 @@ struct Observations
     bool AliveInPostFixed = true;
     bool ChildAliveInPostFixed = true;
     bool Asked = false;
+    bool TookItsHold = false;
+    bool TickedOnceItWasGone = false;
+    std::size_t HoldsOnceItWasGone = 0;
 };
+
+bool HoldTimeOf(Engine& engine, World& world, EntityId holder, EntityId actor)
+{
+    world.AddComponent<ActorTime>(actor);
+    VerbBindingArgument target;
+    target.Key = "target";
+    target.Source = VerbArgumentSource::Input;
+    target.Text = "target";
+    VerbBindingArgument scale;
+    scale.Key = "scale";
+    scale.Literal = JsonValue(0.5);
+    VerbBindingDesc slow;
+    slow.Key = "slow";
+    slow.KeyId = MakeVerbBindingKey(slow.Key);
+    slow.VerbName = std::string(AuthoredApiDefinition<ActorTimeOperations>::Name_Scale);
+    slow.Inputs = { "target" };
+    slow.Arguments = { target, scale };
+    CompiledVerbBinding binding;
+    std::vector<std::string> errors;
+    if (!CompileVerbBinding(slow, MakeVerbBindingEnvironment(world), binding, errors))
+        return false;
+    const std::array inputs{ AuthoredValue::Entity(actor) };
+    return engine.TryVerbs()->AcquireLease(binding, inputs, LeaseOwner{ .Entity = holder, .Key = 1 }).Accepted();
+}
 
 struct AskingSystem
 {
+    Engine* Host = nullptr;
     Family* Target = nullptr;
     Observations* Seen = nullptr;
 
@@ -145,12 +181,14 @@ struct AskingSystem
         if (Seen->Asked)
             return;
         *Target = MakeFamily(ctx.Entities);
+        Seen->TookItsHold = HoldTimeOf(*Host, ctx.Entities, Target->Root, Target->Stranger);
         Seen->Asked = RequestEntityDestroy(ctx.Entities, Target->Root);
     }
 };
 
 struct WatchingSystem
 {
+    static constexpr int kMostFrames = 1000;
     Engine* Host = nullptr;
     Family* Target = nullptr;
     Observations* Seen = nullptr;
@@ -162,6 +200,11 @@ struct WatchingSystem
     {
         if (Seen->Asked && Target->Root.IsValid() && ctx.Entities.IsAlive(Target->Root))
             Seen->AliveLaterInThePass = true;
+        if (Seen->Asked && !ctx.Entities.IsAlive(Target->Root))
+        {
+            Seen->TickedOnceItWasGone = true;
+            Seen->HoldsOnceItWasGone = Host->TryVerbs()->LeasesHeld();
+        }
     }
 
     void PostFixed(PostFixedContext& ctx)
@@ -174,7 +217,7 @@ struct WatchingSystem
 
     void FrameUpdate(FrameUpdateContext&)
     {
-        if (++Frames >= 30)
+        if (Seen->TickedOnceItWasGone || ++Frames >= kMostFrames)
             Host->RequestExit();
     }
 };
@@ -198,6 +241,7 @@ public:
     void OnRegisterSystems(SystemRegisterContext& ctx) override
     {
         AskingSystem& asking = ctx.Schedule.Register<AskingSystem>();
+        asking.Host = &GetEngine();
         asking.Target = &Target;
         asking.Seen = &Seen;
         WatchingSystem& watching = ctx.Schedule.Register<WatchingSystem>();
@@ -230,4 +274,7 @@ TEST(EntityDestruction, TheFrameEndsWhatTheLogicPassAskedForBeforeTheTickMovesOn
     EXPECT_TRUE(game.Seen.AliveLaterInThePass) << "a later system in the same pass lost the entity";
     EXPECT_FALSE(game.Seen.AliveInPostFixed) << "the end of the pass did not end it";
     EXPECT_FALSE(game.Seen.ChildAliveInPostFixed);
+    ASSERT_TRUE(game.Seen.TookItsHold);
+    ASSERT_TRUE(game.Seen.TickedOnceItWasGone);
+    EXPECT_EQ(game.Seen.HoldsOnceItWasGone, 0u) << "the next tick began with a hold nobody has";
 }

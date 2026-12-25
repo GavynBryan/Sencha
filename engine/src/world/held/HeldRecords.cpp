@@ -114,8 +114,7 @@ namespace
             return;
         }
         (void)EnsurePersistentId(world, record);
-        if (world.IsRegistered<NetReplicated>() && !world.HasComponent<NetReplicated>(record))
-            world.AddComponent<NetReplicated>(record);
+        MarkReplicated(world, record);
         if (index.AwaitedHolderOf(record).IsValid())
         {
             AnchorTo(world, record, EntityId{});

@@ -10,7 +10,7 @@ class ConsoleService;
 class Engine;
 
 // Registers the console commands that load and inspect a level: map, world,
-// zone, zones, scene.spawn, scene.despawn.
+// zone, zones, spawn, despawn.
 //
 // They are the engine's because loading a cooked level has one meaning for
 // every game. Before this the engine owned the `map` name but not the ability

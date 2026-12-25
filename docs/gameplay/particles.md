@@ -49,7 +49,7 @@ the aura of a charging ability, the smoke from a burning hand.
 | `socket` | string, optional | a socket of the target's rig; the target's origin when absent or empty |
 | `position`, `rotation` | vector3, optional | offset from the socket in its space, metres and pitch/yaw/roll degrees; a cone faces the turned up axis |
 | `space` | `world` (default) or `local` | world leaves particles behind as the target moves; local keeps them with it (they follow its position and turn, not its scale). An effect that collides is refused in `local` |
-| `on_release` | `expire` (default), `destroy`, `continue` | how it ends when let go or when its holder dies |
+| `on_release` | `expire` (default), `destroy`, `continue` | how it ends when let go |
 | `on_target_lost` | `expire` (default), `destroy`, `continue` | how it ends when the target is destroyed |
 | `seed` | int, default 0 | as for `vfx.emit` |
 

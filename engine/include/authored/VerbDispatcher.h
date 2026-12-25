@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredBindingToken.h>
+#include <authored/HeldLeases.h>
 #include <authored/VerbBinding.h>
 #include <authored/VerbInvocation.h>
 #include <authored/VerbRegistry.h>
@@ -106,13 +107,18 @@ public:
                                                     const VerbInvocationSource& source = {});
 
     // Ends whatever `owner` holds through `lease`. Unavailable once the lease has no
-    // implementation: its provider ends holds whose owner's entity is gone, and an
-    // unbound provider holds nothing.
+    // implementation: an unbound provider holds nothing.
     VerbAdmission ReleaseLease(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source = {});
 
-    // Whether what `owner` holds through `lease` goes on: always, for a lease that
-    // never completes; otherwise as its provider answers. Mints and traces nothing.
-    [[nodiscard]] bool LeaseHolds(VerbId lease, const LeaseOwner& owner);
+    // How what `owner` holds through `lease` stands: Held, for a lease that never
+    // completes; Failed, once what it is held on has ended; otherwise as its
+    // provider answers. Mints and traces nothing.
+    [[nodiscard]] LeaseStanding StandingOf(const World& world, VerbId lease, const LeaseOwner& owner);
+
+    // Called as `starting` starts: releases, as of the tick before, every lease whose
+    // owner's entity has ended. Providers rely on it: none looks for holders that have gone.
+    void ReleaseAbandoned(const World& world, std::uint64_t starting);
+    [[nodiscard]] std::size_t LeasesHeld() const { return Leases.Count(); }
 
     // Where an entity constant resolves at each invocation. Borrowed and
     // outlived by its owner; null means a binding naming an entity is refused
@@ -199,6 +205,9 @@ private:
     // Indexed by the verb's dense slot, grown as verbs acquire implementations.
     // A registry id is dense and one-based by contract, so this needs no map.
     std::vector<Implementation> Implementations;
+
+    HeldLeases Leases;
+    std::vector<HeldLease> Abandoned;
 
     // Reused across calls so a warmed no-argument invocation allocates nothing.
     AuthoredArguments Scratch;

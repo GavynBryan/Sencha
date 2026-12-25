@@ -32,7 +32,7 @@ void CameraFovScaleState::Update(const World& world, EntityId camera, const Came
 {
     Presented = 1.0f;
     PresentedCamera = camera;
-    RetireHeldEffects(Pulses, world, now);
+    DropExpiredEffects(Pulses, now);
     if (Settings.Intensity <= 0.0f || !camera.IsValid())
         return;
     for (const CameraFovPulse& pulse : Pulses)

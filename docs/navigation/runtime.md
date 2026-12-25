@@ -237,9 +237,11 @@ does no work.
 ### Orders
 
 `RequestNavigation` (a point, or an entity to approach or follow) and
-`CancelNavigation` are the only writers of `NavAgentRequest`. Each order gets a
+`CancelNavigation` are the only ones to give an order, by writing
+`NavAgentRequest`; the follower adds how it ended. Each order gets a
 fresh per-agent `NavRequestId`, and `NavAgentProgress::Request` names the order
-its other fields describe. `ReadNavigation(world, agent, id)` answers for one
+its other fields describe. `ReadLatestNavigation(world, agent)` answers for whatever order the
+agent has, and `ReadNavigation(world, agent, id)` for one
 order: `Superseded` once another replaced it, so an old order's outcome is never
 read as a new one's. Content does the same through the `navigation.move_to`,
 `navigation.approach` and `navigation.stop` verbs and the `navigation.phase`,
@@ -255,17 +257,24 @@ an order failed, and `LastQuery` keeps the last search's own status apart from
 it: a crossing that fails with no way round is `TraversalFailed` with
 `LastQuery = NoPath`.
 
+An order that ends by itself is announced at its agent: `navigation.arrived`, or
+`navigation.failed` with the reason (`navigation/NavigationEvents.h`). Both name the entity it
+was sent to, if one. One that is stopped or replaced announces nothing, since whoever did it
+knows. A following order goes on after it reaches its subject, so it announces only its failure.
+An order that is over stays over, with how it ended: neither a load nor a relocation
+gives it again.
+
 A save keeps the order (`docs/gameplay/saves.md`, "Characters and actors"):
-its kind, point, target, whether it follows, its arrive radius and speed
-scale, all run-time fields, and not its id. A loaded order with a destination
-and no id takes one as it is added (`ComponentTraits<NavAgentRequest>::OnAdd`),
-so the follower adopts it; its route is planned again. A loaded entity target
+its kind, point, target, whether it follows, its arrive radius, speed
+scale and how it ended, all run-time fields, and not its id. The follower takes up a loaded
+order as a new one, whatever it was doing, and gives it the next id (`IsTakenUp`,
+`NextOrderId`); its route is planned again. A loaded entity target
 not resident yet (a body lands frames after its zone) is awaited in
 `PendingReferences`, and while it is, the sweep and the planner hold the order
 in `Planning` instead of ending it as `TargetLost`. A new order forgets what
 the load left waiting.
 
-A relocated agent's order is requested again with a fresh id, a point order's
+A relocated agent's standing order is requested again with a fresh id, a point order's
 point mapped, so the route is planned where it arrived
 (`docs/gameplay/relocation.md`).
 
