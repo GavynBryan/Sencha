@@ -156,7 +156,7 @@ TEST(SavedFieldForms, AnEntityFieldIsWrittenAsItsTargetsIdOrAsNothingAndAWriteMi
     EXPECT_EQ(named.Find("target")->AsString(), PersistentEntityIdToString(kPlayer));
 }
 
-TEST(SavedFieldForms, ALoadedReferenceToAResidentTargetResolvesAtOnceAndALoadedOrderTakesAnId)
+TEST(SavedFieldForms, ALoadedReferenceToAResidentTargetResolvesAtOnceAndALoadedOrderHasNoId)
 {
     FormWorld world;
     const EntityId player = world.Identified(kPlayer);
@@ -167,7 +167,7 @@ TEST(SavedFieldForms, ALoadedReferenceToAResidentTargetResolvesAtOnceAndALoadedO
     const NavAgentRequest& loaded = *world.Entities.TryGet<NavAgentRequest>(world.Read(world.Orders, saved));
     EXPECT_EQ(loaded.Target, player);
     EXPECT_TRUE(loaded.Follow);
-    EXPECT_TRUE(loaded.Id.IsValid()) << "a loaded order with no id is never adopted";
+    EXPECT_FALSE(loaded.Id.IsValid()) << "the follower gives it one as it takes it up";
     EXPECT_EQ(world.Entities.TryGetResource<PendingReferences>(), nullptr)
         << "a reference that resolved left something waiting";
 }
