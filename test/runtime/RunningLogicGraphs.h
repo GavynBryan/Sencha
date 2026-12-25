@@ -10,6 +10,7 @@
 #include <logic/EntitySlots.h>
 #include <logic/graph/LogicGraph.h>
 #include <logic/graph/LogicGraphSystem.h>
+#include <logic/steps/LogicSignal.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
@@ -29,7 +30,7 @@ public:
     struct Taken
     {
         LeaseOwner Owner;
-        EntityId Target;
+        EntityId Target{};
         double Amount = 0.0;
         LeaseStanding Stands = LeaseStanding::Held;
     };
