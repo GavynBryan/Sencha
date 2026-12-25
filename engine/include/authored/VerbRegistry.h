@@ -97,8 +97,10 @@ struct VerbDefinition
     AuthoredScope Scope = AuthoredScope::Gameplay;
     AuthoredPrediction Prediction = AuthoredPrediction::AuthorityOnly;
     // A lease whose hold can finish while still held, as a timed burst does; only
-    // such a lease's provider is asked (LeaseStep::Probe) whether a hold goes on.
+    // such a lease's provider is asked (LeaseStep::Probe) how a hold stands.
     bool Completes = false;
+    // The argument naming the entity a lease is held on. One that completes has failed once that entity ends.
+    std::optional<std::size_t> HeldOn;
 
     // The reasons it may refuse with. Part of the contract, by code and name.
     std::vector<VerbRefusalReason> Refusals;

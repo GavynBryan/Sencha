@@ -515,7 +515,7 @@ TEST(DecisionStates, ATacticThatCarriesOnKeepsItsClaimAndItsPlace)
     world.StepWithAbilities(20);
     const GameplayTagRegistry& tags = world.Entities.GetResource<GameplayTagRegistry>();
     const auto isClaimed = [&] {
-        return world.Entities.GetResource<ClaimBoard>().Holds(world.Entities, tags.FindTag(kSquad),
+        return world.Entities.GetResource<ClaimBoard>().Holds(tags.FindTag(kSquad),
                                                               tags.FindTag("test.claim.rush"), agent);
     };
     ASSERT_TRUE(isClaimed()) << world.Agents->Describe(agent);

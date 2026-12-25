@@ -4408,6 +4408,33 @@ with the old one until it next chose another. No save, wire, scene or cooked for
 
 ## v251
 
+**A hold says how it stands, and ends with its holder in one place.** `SENCHA_LEASE_STANDING` replaces
+`SENCHA_LEASE_HOLDS`: a lease answers `LeaseStanding` (held, completed or failed) where it answered a bool, and
+`VerbDispatcher::StandingOf(world, lease, owner)` replaces `LeaseHolds`. The dispatcher keeps every hold it accepted
+(`HeldLeases`) and `ReleaseAbandoned` lets go of those whose holder has ended, at the start of each fixed tick. The sweeps
+providers had are gone: `AudioOperations::Sweep`, `ClaimBoard::Prune`, and `RetireHeldEffects`, which is now
+`DropExpiredEffects` and takes no World. `ClaimBoard`'s other calls take none either. A game that holds something
+without a verb lets go of it itself.
+
+**A scene can be made by a verb.** `scene.spawn_hold` and `scene.spawn` (`SceneSpawnOperations`, `HeldSceneSpawns`), bound by
+`EngineVocabularyBindings::BindSceneSpawns`, and the events `scene.spawned` and `scene.spawn_failed`. `GainedSpawnRequest`
+holds `New`, `AskedAtEntity` and `Replicated`, `GainedMemberSpawns` takes the event dispatcher, and `RequestGainedSpawn` asks
+for one. The console commands `scene.spawn` and `scene.despawn` are `spawn` and `despawn`.
+
+`joint.motor_hold` drives a joint over its own motor, so `JointOperations` and `BindJoints` take a `JointBinding` they may
+change. `sensor.occupants` counts what is in a sensor. A query may answer an `AuthoredQueryAnswer<T>`, which can say that
+the answer is not known yet. `NavAgentSystem::SetEvents` lets an agent announce `navigation.arrived` and
+`navigation.failed`, and `NavAgentRequest` keeps `Ended` and `Failure`. A loaded order has no id until the follower takes
+it up, so `ComponentTraits<NavAgentRequest>` is gone, and `ReadLatestNavigation`, `IsTakenUp` and `NextOrderId` are new. `IsReplicated` moved from
+`net/ReplicationSnapshot.h` to `net/NetReplicationComponents.h`.
+
+A save gains optional keys on what a zone gained (`new`, `asked_at_entity`, `replicated`) and on a navigation order (`ended`,
+`failure`). Older saves load as they are, but for a solid fluid tile saved at v249 or v250, which comes back solid but unnamed: other
+machines do not see it, and a later `fluid.solidify` does not count it. An older build ignores the keys. No wire or cooked
+format changes.
+
+## v252
+
 **Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
 name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
 start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.
@@ -4417,6 +4444,5 @@ start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by
 
 **A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
 is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
-invocation. No save, scene or cooked format changes, and what is
-sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
+invocation. No save, scene or cooked format changes, and what is sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
 table's hash, though, so a build refuses an older peer.

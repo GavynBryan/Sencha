@@ -1069,6 +1069,12 @@ tells it no second time.
 **From a level's logic.** `joint.set_motor` drives a hinge or a slider, in degrees or metres, and
 `joint.position` reads one (`docs/reference/vocabulary.md`). Game code writes the component.
 
+`joint.set_motor` writes the component, so a save keeps it. `joint.motor_hold` drives the joint only
+while it is held: the binding keeps who holds it and never writes the component, so a save made
+meanwhile keeps the joint's own motor. Several may hold one joint. The latest drives it, and when
+that lets go the one before it does. A joint made again while held is driven as it is held. One whose
+zone unloads is another entity when it comes back, and is driven by its own motor until it is held again.
+
 **Portals.** A joint does not pass through a portal. When a relocation carries some of what a
 joint ties and not the rest, the joint breaks. Both ends of one crossing together stay joined,
 unless it has a place of its own: an end that is the world, or a pulley's wheels. Placing one end
@@ -1076,8 +1082,8 @@ somewhere else without a portal does not break it: the joint pulls the two toget
 
 **Over a network** nothing of a joint travels yet, nor do the bodies it holds (Stage 4 of
 `docs/plans/physics-overhaul.md`). A client makes the joint from the level and simulates its own
-copy. `joint.set_motor` acts only where the simulation has authority, so a door a lever drives
-does not open on a client.
+copy. `joint.set_motor` and `joint.motor_hold` act only where the simulation has authority, so a
+door a lever drives does not open on a client.
 
 Kyusu's side is in `docs/editor/level-design.md`, "Joints".
 

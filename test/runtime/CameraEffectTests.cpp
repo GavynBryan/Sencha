@@ -331,7 +331,7 @@ TEST(CameraShake, ManyShakesTogetherStayInsideTheLimits)
     EXPECT_FLOAT_EQ(views.ShakeAt(At(110)).Rotation.X, CameraShakeSettings{}.MaxAngle);
 }
 
-TEST(CameraShake, AHoldLetGoOrWhoseHolderIsGoneSettles)
+TEST(CameraShake, AHoldLetGoSettles)
 {
     Views views;
     CameraShakeProfile profile;
@@ -346,14 +346,6 @@ TEST(CameraShake, AHoldLetGoOrWhoseHolderIsGoneSettles)
     EXPECT_GT(views.ShakeAt(At(402)).Translation.Y, 0.0f) << "let go, it eases out";
     (void)views.ShakeAt(At(410));
     EXPECT_EQ(views.Shake().Count(), 0u);
-
-    views.Shake().Start({ .Timing = CameraEffectTiming::Held(profile.Envelope, 500, {}, holder), .Profile = profile, .Scale = 1.0f, .Seed = 0,
-                          .Point = std::nullopt },
-                        At(501));
-    views.Entities.DestroyEntity(views.Pawn);
-    (void)views.ShakeAt(At(502));
-    (void)views.ShakeAt(At(520));
-    EXPECT_EQ(views.Shake().Count(), 0u) << "a holder that is gone lets go";
 }
 
 // The view moves; the camera, and everything that aims from it, does not.

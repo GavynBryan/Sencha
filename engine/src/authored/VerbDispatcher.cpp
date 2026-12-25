@@ -3,6 +3,7 @@
 #include <assets/data/DataAssetCache.h>
 #include <authored/CosmeticVerbLog.h>
 #include <core/logging/Logger.h>
+#include <ecs/World.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentEntityIndex.h>
 
@@ -182,7 +183,14 @@ VerbInvocationResult VerbDispatcher::AcquireLease(const CompiledVerbBinding& bin
                                                   const LeaseOwner& owner,
                                                   const VerbInvocationSource& source)
 {
-    return Dispatch(binding, inputs, source, owner, LeaseStep::Acquire, nullptr);
+    const VerbInvocationResult result = Dispatch(binding, inputs, source, owner, LeaseStep::Acquire, nullptr);
+    if (!result.Accepted())
+        return result;
+    HeldLease held{ .Lease = binding.Verb, .Owner = owner, .Target = {} };
+    if (const std::optional<std::size_t> target = Verbs.Get(binding.Verb)->HeldOn)
+        (void)Scratch.TryGetEntity(*target, held.Target);
+    Leases.Take(held);
+    return result;
 }
 
 VerbAdmission VerbDispatcher::ReleaseLease(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source)
@@ -204,27 +212,45 @@ VerbAdmission VerbDispatcher::ReleaseLease(VerbId lease, const LeaseOwner& owner
         status = VerbAdmission::InvalidArguments;
     else
         status = Call(*entry, invocation).Status;
+    if (status != VerbAdmission::Reentrant)
+        Leases.LetGo(lease, owner);
 
     RecordTrace(status == VerbAdmission::Accepted ? VerbTraceEvent::Released : VerbTraceEvent::Rejected, status,
                 invocation);
     return status;
 }
 
-bool VerbDispatcher::LeaseHolds(VerbId lease, const LeaseOwner& owner)
+LeaseStanding VerbDispatcher::StandingOf(const World& world, VerbId lease, const LeaseOwner& owner)
 {
     const VerbDefinition* definition = Verbs.IsLive(lease) ? Verbs.Get(lease) : nullptr;
     if (definition == nullptr || definition->Kind != VerbKind::Lease || !owner.IsSet())
-        return false;
+        return LeaseStanding::Failed;
     if (!definition->Completes || Dispatching)
-        return true;
+        return LeaseStanding::Held;
     Implementation* entry = Find(lease);
     if (entry == nullptr || entry->Revision != Verbs.Revision(lease))
-        return false;
+        return LeaseStanding::Failed;
+    if (const HeldLease* held = Leases.Find(lease, owner);
+        held != nullptr && held->Target.IsValid() && !world.IsAlive(held->Target))
+        return LeaseStanding::Failed;
     VerbInvocation invocation;
     invocation.Verb = lease;
     invocation.Owner = owner;
     invocation.Step = LeaseStep::Probe;
-    return Call(*entry, invocation).Accepted();
+    const VerbAnswer answer = Call(*entry, invocation);
+    if (answer.Accepted())
+        return LeaseStanding::Held;
+    return answer.Detail == VerbAnswerOf(LeaseStanding::Completed).Detail ? LeaseStanding::Completed
+                                                                          : LeaseStanding::Failed;
+}
+
+void VerbDispatcher::ReleaseAbandoned(const World& world, std::uint64_t starting)
+{
+    const std::uint64_t ended = starting > 0 ? starting - 1 : 0;
+    Abandoned.clear();
+    Leases.CollectAbandoned(world, Abandoned);
+    for (const HeldLease& held : Abandoned)
+        (void)ReleaseLease(held.Lease, held.Owner, VerbInvocationSource{ .Producer = held.Owner.Entity, .Tick = ended });
 }
 
 bool VerbDispatcher::HoldsDeclaredSubtype(const DataFieldSchema& field, const AuthoredValue& input) const

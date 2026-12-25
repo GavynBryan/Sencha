@@ -58,7 +58,7 @@ trigger is held, and a tail. So are an engine, a minigun and a beam.
 
 Hold it with an `audio.loop` lease for as long as the ability fires. The start runs into the loop with no gap.
 When the lease ends, the tail begins in the next block mixed, a few milliseconds later, wherever the
-loop had got to. A holder that dies without ending its lease is noticed when the next `audio.loop` starts or ends.
+loop had got to. The lease of a holder that dies is ended at the next fixed tick.
 
 The tail goes on following the target, and is treated from then on like any sound played once. It holds
 its place on the bus, so a full `Reject` bus refuses the next burst until the tail is over. Give a rifle

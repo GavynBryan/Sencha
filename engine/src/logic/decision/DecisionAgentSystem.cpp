@@ -47,6 +47,12 @@ namespace
     // The holder key an agent's one claim is held under.
     constexpr std::uint64_t kClaimKey = 1;
 
+    void ReleaseClaim(World& world, EntityId agent)
+    {
+        if (ClaimBoard* board = world.TryGetResource<ClaimBoard>())
+            board->ReleaseAll(LeaseOwner{ agent, kClaimKey });
+    }
+
     struct DecidingAgent
     {
         EntityId Entity;
@@ -394,12 +400,6 @@ struct DecisionAgents::State
         return ClaimCapacity(claim.Count, claim.Share, GroupSize(world));
     }
 
-    static void ReleaseClaim(World& world, EntityId self)
-    {
-        if (ClaimBoard* board = world.TryGetResource<ClaimBoard>())
-            board->ReleaseAll(LeaseOwner{ self, kClaimKey });
-    }
-
     // Ruled out: an option that cannot be used, that the agent is not granted, or whose claim others have filled.
     std::uint64_t Unavailable(World& world, EntityId self, BoundDecisionProfile& runtime, const DecisionAgent& agent)
     {
@@ -415,7 +415,7 @@ struct DecisionAgents::State
             }
             const GameplayTagId claim = candidate.ClaimTag;
             if (claim.IsValid() && Group.IsValid() && board != nullptr
-                && !board->CanTake(world, Group, claim, LeaseOwner{ self, kClaimKey },
+                && !board->CanTake(Group, claim, LeaseOwner{ self, kClaimKey },
                                    ClaimCapacityFor(world, candidate.Action.Claim)))
                 unavailable |= Bit(index);
         }
@@ -527,7 +527,7 @@ struct DecisionAgents::State
             ReleaseClaim(world, self);
             return;
         }
-        [[maybe_unused]] const bool taken = claims->MoveTo(world, Group, option.ClaimTag, LeaseOwner{ self, kClaimKey },
+        [[maybe_unused]] const bool taken = claims->MoveTo(Group, option.ClaimTag, LeaseOwner{ self, kClaimKey },
                                                           ClaimCapacityFor(world, option.Action.Claim));
         assert(taken);
     }
@@ -973,13 +973,17 @@ std::string DecisionAgents::DescribeCost() const
                        static_cast<double>(spent.GroupCounts) / ticks);
 }
 
+void ComponentTraits<DecisionAgent>::OnRemove(const DecisionAgent&, World& world, EntityId entity)
+{
+    ReleaseClaim(world, entity);
+}
+
 void ForgetDecisionPlace(World& world, EntityId agent)
 {
     DecisionAgent* decisions = world.IsRegistered<DecisionAgent>() ? world.TryGet<DecisionAgent>(agent) : nullptr;
     if (decisions == nullptr)
         return;
-    if (ClaimBoard* board = world.TryGetResource<ClaimBoard>())
-        board->ReleaseAll(LeaseOwner{ agent, kClaimKey });
+    ReleaseClaim(world, agent);
     const std::uint32_t option = decisions->Option;
     const AbilityId running = decisions->Running;
     const TacticClocks sinceTactics = decisions->SinceTactics;

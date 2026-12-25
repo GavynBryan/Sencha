@@ -447,11 +447,6 @@ void ReplicationPeerState::Clear()
 // Identity
 //=============================================================================
 
-bool IsReplicated(const World& world, EntityId entity)
-{
-    return world.HasComponent<NetReplicated>(entity);
-}
-
 NetEntityId ReplicationAuthorityIdentity::IdFor(EntityId entity)
 {
     const auto it = Forward.find(entity);

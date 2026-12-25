@@ -621,7 +621,7 @@ TEST(DecisionAgents, AClaimIsHeldForAsLongAsWhatItCoversRuns)
         for (int tick = 0; tick < 30; ++tick)
         {
             world.StepWithAbilities(1);
-            ASSERT_EQ(board.Holds(world.Entities, tags.FindTag(kSquad), claim, agent),
+            ASSERT_EQ(board.Holds(tags.FindTag(kSquad), claim, agent),
                       IsAbilityLive(world.Entities, agent, world.Act))
                 << "tick " << tick << ": " << world.Agents->Describe(agent);
         }
@@ -647,5 +647,5 @@ TEST(DecisionAgents, AnEditThatDropsWhatAnAgentRunsStopsItAndFreesItsClaim)
     world.Profile.Tactics.erase(world.Profile.Tactics.begin());
     world.StepWithAbilities(30);
     EXPECT_FALSE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
-    EXPECT_FALSE(board.Holds(world.Entities, tags.FindTag(kSquad), claim, agent));
+    EXPECT_FALSE(board.Holds(tags.FindTag(kSquad), claim, agent));
 }

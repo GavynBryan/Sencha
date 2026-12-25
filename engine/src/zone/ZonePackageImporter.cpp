@@ -365,6 +365,9 @@ std::optional<GainedSpawnRequest> SourceRequest(const GainedZoneMember& member, 
     request.Source = source->Source;
     request.Root = source->Root;
     request.Patch = std::move(source->Patch);
+    request.New = source->New;
+    request.AskedAtEntity.Target = source->AskedAtEntity;
+    request.Replicated = source->Replicated;
     return request;
 }
 
@@ -385,8 +388,8 @@ bool ApplyMovedRecord(World& world, EntityId entity, const MovedGainedMember& me
         local->Value = member.Place;
     else
         world.AddComponent<LocalTransform>(entity, LocalTransform{ member.Place });
-    if (member.Replicated && world.IsRegistered<NetReplicated>() && !world.HasComponent<NetReplicated>(entity))
-        world.AddComponent<NetReplicated>(entity);
+    if (member.Replicated)
+        MarkReplicated(world, entity);
     return true;
 }
 
@@ -620,10 +623,7 @@ void MakeGainedMember(GainedMaking& making, const GainedEntityState& member)
     }
     if (request.has_value())
     {
-        GainedSpawnRequests& spawning = world.HasResource<GainedSpawnRequests>()
-            ? world.GetResource<GainedSpawnRequests>()
-            : world.AddResource<GainedSpawnRequests>();
-        spawning.Add(*request);
+        RequestGainedSpawn(world, *request);
         return;
     }
     const EntityId entity = world.CreateEntity(making.Partition);

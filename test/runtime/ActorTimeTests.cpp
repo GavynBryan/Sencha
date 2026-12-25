@@ -189,13 +189,12 @@ TEST(ActorTime, DilationSlowsTheClockAndNeverTheCadence)
     EXPECT_EQ(time.Clock().ScaleQ16, Q16(0.5));
 }
 
-TEST(ActorTime, ALeaseWhoseHolderIsGoneEndsTheTickAfter)
+TEST(ActorTime, ADisownedLeaseEndsTheTickAfter)
 {
     TimeWorld time;
-    const EntityId holder = time.Entities.CreateEntity();
-    ASSERT_TRUE(AcquireActorTimeLease(time.Leases(), LeaseOwner{ .Entity = holder }, Q16(0.5), 0));
+    ASSERT_TRUE(AcquireActorTimeLease(time.Leases(), Holder(1), Q16(0.5), 0));
     time.Step(3);
-    time.Entities.DestroyEntity(holder);
+    DisownActorTimeLeases(time.Leases(), Holder(1));
     time.Step();
     EXPECT_EQ(time.Clock().ScaleQ16, kActorTimeOne);
     EXPECT_EQ(time.Leases().ActiveCount, 0u);

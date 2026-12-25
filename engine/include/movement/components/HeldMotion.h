@@ -13,8 +13,7 @@
 // Motion a holder keeps a character in while it holds it: a burst of velocity,
 // a tether to an anchor, a locomotion mode. Every character carries the slots;
 // a slot whose Owner is unset holds nothing. Holders acquire and release them
-// through the movement leases, and a slot whose holder is gone ends when the
-// character next steps (docs/gameplay/movement.md, "Held motion").
+// through the movement leases (docs/gameplay/movement.md, "Held motion").
 //=============================================================================
 
 inline constexpr std::size_t kMotionBurstCapacity = 2;
@@ -40,7 +39,7 @@ inline constexpr std::size_t kLeashCapacity = 2;
 
 // A rope from the character to an anchor: longer than Length, it pulls the
 // character toward the anchor at Speed. An anchor entity is followed while it
-// lives, and the tether ends when it does; with none, Point is the anchor. One
+// lives, and nothing pulls after; with none, Point is the anchor. One
 // that Arrives is a reel: reaching Length it stops the character dead and ends.
 struct Tether
 {

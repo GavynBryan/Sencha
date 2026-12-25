@@ -173,6 +173,9 @@ void EndEffect(World& world, EntityId effect)
     if (GameplayTagContainer* tags = world.TryGet<GameplayTagContainer>(ae->Target))
         for (std::uint8_t i = 0; i < ae->GrantedTagCount; ++i)
             tags->Revoke(ae->GrantedTags[i]);
+    if (world.IsRegistered<ActorTimeLeases>())
+        if (ActorTimeLeases* leases = world.TryGet<ActorTimeLeases>(ae->Target))
+            DisownActorTimeLeases(*leases, LeaseOwner{ .Entity = effect });
     NoteUnresolved(world, ae->Target);
     world.DestroyEntity(effect);
 }
@@ -219,7 +222,7 @@ void TickEffectsImpl(
         {
             ActiveEffect& ae = effects[i];
             const EntityId self = world.ResolveEntityIndex(indices[i]);
-            if (!world.IsAlive(ae.Target) || (ae.Owner.IsSet() && !world.IsAlive(ae.Owner.Entity)))
+            if (!world.IsAlive(ae.Target))
             {
                 state.Ending.push_back(self);
                 continue;

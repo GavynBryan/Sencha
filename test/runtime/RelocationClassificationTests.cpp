@@ -37,7 +37,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.presentation_offset",
     "sencha.inherits_presentation_offset",
     "sencha.arrival_point",
-    "sencha.fluid_solid_tile",
     "sencha.link_aperture",
     "IrradianceVolume",
     "ReflectionVolume",
@@ -49,6 +48,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.attachment",
     "sencha.attachment_set",
     "sencha.navigation.link",
+    "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
     "sencha.active_abilities",

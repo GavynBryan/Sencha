@@ -73,9 +73,7 @@ void ParticleAnchoring::Place(World& world, const StoragePartitionSet& visible, 
                 Endings.push_back({ handle, LossPolicyOf(runtime, instance) });
             return;
         }
-        if (instance.Holder.IsSet() && !world.IsAlive(instance.Holder.Entity))
-            Endings.push_back({ handle, instance.OnRelease });
-        else if (!world.IsAlive(entity))
+        if (!world.IsAlive(entity))
             Endings.push_back({ handle, LossPolicyOf(runtime, instance) });
         else if (visible.Contains(world.GetEntityPartition(entity)))
             Following.push_back(handle);

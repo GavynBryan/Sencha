@@ -23,6 +23,7 @@ class BodyCarrySystem;
 class CarryOperations;
 class CharacterMoverPool;
 class SeatOperations;
+class SensorQueries;
 class ContactLineSystem;
 class FluidSolidSystem;
 class CounterOperations;
@@ -36,6 +37,7 @@ class EquipmentOperations;
 class FixedSimulationLoop;
 class GravityOperations;
 class GravityQueries;
+class HeldSceneSpawns;
 class InteractUseOperations;
 class InventoryOperations;
 class JointBinding;
@@ -54,8 +56,11 @@ class PhysicsWorld;
 class ProjectileSystem;
 class ResponseOperations;
 class ResponsesSystem;
+class RuntimeWorld;
 class SavedGameOperations;
 class SavedGames;
+class SceneSpawnOperations;
+class SceneSpawnService;
 class VehicleBinding;
 class VehicleOperations;
 class World;
@@ -92,13 +97,18 @@ public:
     // entity.gravity, answered from this World.
     void BindGravity(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
-    // physics.trace and physics.overlap answered from `physics` and its local collision
-    // `sets`, which must outlive this. decision.predicted_position then stops at its walls.
+    // The physics.* queries, answered from `physics` and its local collision `sets`, which must outlive
+    // this; decision.predicted_position then stops at its walls. And the sensor.* queries, from what this
+    // World's sensors saw.
     void BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
                      const LocalCollisionSets* sets = nullptr);
 
-    // joint.set_motor and joint.position, answered by `joints`, which must outlive this.
-    void BindJoints(const JointBinding& joints, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+    // joint.set_motor, joint.motor_hold and joint.position, answered by `joints`, which must outlive this.
+    void BindJoints(JointBinding& joints, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+
+    // scene.spawn and scene.spawn_hold. All three must outlive this.
+    void BindSceneSpawns(RuntimeWorld& runtime, const SceneSpawnService& spawns, HeldSceneSpawns& held,
+                         VerbDispatcher& verbs);
 
     // The vehicle.* queries, answered by `vehicles`, which must outlive this.
     void BindVehicles(const VehicleBinding& vehicles, PhysicsWorld& physics, VerbDispatcher& verbs,
@@ -164,7 +174,9 @@ private:
     std::unique_ptr<GravityQueries> EntityGravity;
     std::unique_ptr<GravityOperations> EntityGravityVerbs;
     std::unique_ptr<PhysicsQueryOperations> Physics;
+    std::unique_ptr<SensorQueries> Sensors;
     std::unique_ptr<JointOperations> Joints;
+    std::unique_ptr<SceneSpawnOperations> SceneSpawns;
     std::unique_ptr<VehicleOperations> Vehicles;
     std::unique_ptr<CarryOperations> Carrying;
     std::unique_ptr<SeatOperations> Seats;

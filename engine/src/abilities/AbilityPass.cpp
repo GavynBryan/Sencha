@@ -358,7 +358,7 @@ bool AbilityPass::HoldsCompleted(const AbilityActor& actor, std::size_t slot)
         if (!verbs.IsLive(held.Lease) || !verbs.Get(held.Lease)->Completes)
             continue;
         completing = true;
-        if (Host.Verbs->LeaseHolds(held.Lease, OwnerOf(actor, slot, held.Op)))
+        if (Host.Verbs->StandingOf(Entities, held.Lease, OwnerOf(actor, slot, held.Op)) == LeaseStanding::Held)
             return false;
     }
     return completing;

@@ -1,62 +1,36 @@
-#include "CapturedLog.h"
-
-#include "SmapSceneFixture.h"
+#include "GainingZone.h"
 
 #include <abilities/AbilityCueLog.h>
 #include <abilities/AbilityKit.h>
 #include <app/GameContexts.h>
-#include <assets/runtime/AssetSystem.h>
-#include <assets/runtime/RegisterAssetKind.h>
-#include <assets/scene/SceneAssetLoader.h>
-#include <assets/scene/SceneCache.h>
 #include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/LoggingProvider.h>
-#include <core/serialization/Serialize.h>
 #include <ecs/StoragePartitionSet.h>
-#include <ecs/WorldComponentSchema.h>
-#include <fluid/FluidSolidSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <inventory/Inventory.h>
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
-#include <jobs/AsyncTaskQueue.h>
-#include <math/MathSchemas.h>
 #include <net/NetReplicationComponents.h>
+#include <net/NetSpawnPrefab.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <physics/components/FluidSolid.h>
+#include <physics/components/FluidSolidTile.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
 #include <runtime/RuntimeFrameLoop.h>
-#include <runtime/spawn/GainedMemberSpawns.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
-#include <runtime/spawn/SceneSpawnOverlay.h>
-#include <runtime/spawn/SceneSpawnService.h>
-#include <world/ComponentRegistrar.h>
 #include <world/GravityFrame.h>
-#include <world/RuntimeComponentSchema.h>
-#include <world/RuntimeWorld.h>
-#include <world/build/EntityBuildPackage.h>
 #include <world/held/HeldRecordIndex.h>
 #include <world/held/HeldRecords.h>
-#include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
-#include <world/scene/SceneInstance.h>
-#include <world/scene/SceneInstanceIndex.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
-#include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
-#include <zone/GainedSpawnRequests.h>
 #include <zone/KeptWithZone.h>
-#include <zone/ZonePackageImporter.h>
 #include <zone/ZonePlacement.h>
-#include <zone/ZoneStateLists.h>
-#include <zone/ZoneStateMemory.h>
-#include <zone/ZoneStateStore.h>
 
 #include <gtest/gtest.h>
 
@@ -68,9 +42,6 @@
 
 namespace
 {
-    constexpr ZoneParticipation kLogic{ .Visible = false, .Physics = false, .Logic = true, .Audio = false };
-    constexpr ZoneId kRoom{ 0x71 };
-    const LevelReference kLevel{ .Kind = LevelKind::World, .Name = "armoury" };
     constexpr PersistentEntityId kFloor{ 0x10 };
     constexpr PersistentEntityId kShooter{ 0x20 };
     constexpr PersistentEntityId kNearBox{ 0x30 };
@@ -82,34 +53,18 @@ namespace
     constexpr AssetId kMortarRound{ 0x3084A20000000001ull };
     constexpr double kDt = 0.1;
 
-    WorldComponentSchema SchemaWith(ComponentSerializerRegistry& serializers)
-    {
-        WorldComponentSchema schema;
-        ComponentRegistrar registrar(&schema, &serializers, nullptr);
-        RegisterEngineComponents(registrar);
-        schema.Seal();
-        return schema;
-    }
-
-    JsonValue Placed(Vec3d at)
-    {
-        Transform3f place = Transform3f::Identity();
-        place.Position = at;
-        return JsonValue(JsonValue::Object{ { "local", ToJson(place) } });
-    }
-
     SmapContents Crate(float speed)
     {
         SmapContents contents;
         SmapEntityRecord root;
-        root.Components.emplace_back(MakeComponentTypeId("Transform"), Placed(Vec3d::Zero()));
+        root.Components.emplace_back(MakeComponentTypeId("Transform"), GainingZone::Placed(Vec3d::Zero()));
         root.Components.emplace_back(ResolveComponentTypeId<LookOrientation>(), *JsonParse(R"({"yaw":0})"));
         root.Components.emplace_back(ResolveComponentTypeId<Projectile>(),
                                      JsonValue(JsonValue::Object{ { "speed", JsonValue(static_cast<double>(speed)) } }));
         contents.Entities.push_back(std::move(root));
         SmapEntityRecord lid;
         lid.Parent = 0;
-        lid.Components.emplace_back(MakeComponentTypeId("Transform"), Placed(Vec3d{ 0.0, 0.5, 0.0 }));
+        lid.Components.emplace_back(MakeComponentTypeId("Transform"), GainingZone::Placed(Vec3d{ 0.0, 0.5, 0.0 }));
         contents.Entities.push_back(std::move(lid));
         return contents;
     }
@@ -118,7 +73,7 @@ namespace
     {
         SmapContents contents;
         SmapEntityRecord root;
-        root.Components.emplace_back(MakeComponentTypeId("Transform"), Placed(Vec3d::Zero()));
+        root.Components.emplace_back(MakeComponentTypeId("Transform"), GainingZone::Placed(Vec3d::Zero()));
         root.Components.emplace_back(ResolveComponentTypeId<Projectile>(), *JsonParse(std::string(R"({
             "speed": 10, "radius": 0.1, "lifetime": 5, "max_hits": 4,
             "passes_through": "Test.Penetrable", "impact_cue": "Cue.Test.Impact", "kept": )")
@@ -128,7 +83,7 @@ namespace
         contents.Entities.push_back(std::move(root));
         SmapEntityRecord fuse;
         fuse.Parent = 0;
-        fuse.Components.emplace_back(MakeComponentTypeId("Transform"), Placed(Vec3d{ -0.1, 0.0, 0.0 }));
+        fuse.Components.emplace_back(MakeComponentTypeId("Transform"), GainingZone::Placed(Vec3d{ -0.1, 0.0, 0.0 }));
         contents.Entities.push_back(std::move(fuse));
         return contents;
     }
@@ -137,55 +92,27 @@ namespace
     {
         SmapContents contents;
         SmapEntityRecord root;
-        root.Components.emplace_back(MakeComponentTypeId("Transform"), Placed(Vec3d::Zero()));
+        root.Components.emplace_back(MakeComponentTypeId("Transform"), GainingZone::Placed(Vec3d::Zero()));
         root.Components.emplace_back(ResolveComponentTypeId<FluidSolid>(),
                                      *JsonParse(R"({"thickness":0.2,"rise":0,"lasts":10})"));
         contents.Entities.push_back(std::move(root));
         return contents;
     }
 
-    EntityBuildPackage Room()
-    {
-        EntityBuildPackage package;
-        for (const PersistentEntityId id : { kFloor, kShooter, kNearBox, kFarBox })
-        {
-            const PackageEntityId entity = package.CreateEntity();
-            EXPECT_TRUE(package.AddComponent<PersistentIdComponent>(entity, { id }));
-            EXPECT_TRUE(package.SetPersistentId(entity, id));
-            EXPECT_TRUE(package.AddComponent<LocalTransform>(entity, LocalTransform{}));
-        }
-        return package;
-    }
-
-    struct SourceWorld
+    struct SourceWorld : GainingZone
     {
         explicit SourceWorld(std::uint64_t firstTick = 0, float crateSpeed = 10.0f, bool cratePublished = true)
-            : Log(Logging.AddSink<CapturedLog>())
-            , Context(Logging)
-            , Schema(SchemaWith(Serializers))
-            , Runtime(Schema)
-            , Tasks(0)
-            , Registry(Logging)
-            , Scenes(Logging)
-            , SceneLoader(Logging, &Scenes, &Serializers)
-            , Assets(Logging, Registry)
-            , Spawns(Runtime, Schema, Serializers, Tasks, Logging)
-            , Gained(Runtime, Spawns, Logging)
+            : GainingZone({ kFloor, kShooter, kNearBox, kFarBox })
             , Prefabs(Schema, Serializers, Logging)
             , Tick(firstTick)
         {
-            RegisterAssetKind(Assets, AssetType::Scene, SceneLoader, &Scenes);
-            Spawns.ConnectAssets(&Assets, &Scenes);
             Prefabs.ConnectAssets(&Assets, &Scenes);
-            const std::string test = ::testing::UnitTest::GetInstance()->current_test_info()->name();
             if (cratePublished)
-                Scenes_.push_back(
-                    std::make_unique<TempSmapScene>(Registry, Serializers, Crate(crateSpeed), test + "_crate", kCrate));
-            Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Shot(true), test + "_grenade", kGrenade));
-            Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Shot(false), test + "_bullet", kBullet));
-            Scenes_.push_back(
-                std::make_unique<TempSmapScene>(Registry, Serializers, Shot(true, 1.0f), test + "_mortar", kMortarRound));
-            Scenes_.push_back(std::make_unique<TempSmapScene>(Registry, Serializers, Crust(), test + "_crust", kCrust));
+                (void)Publish(Crate(crateSpeed), "crate", kCrate);
+            (void)Publish(Shot(true), "grenade", kGrenade);
+            (void)Publish(Shot(false), "bullet", kBullet);
+            (void)Publish(Shot(true, 1.0f), "mortar", kMortarRound);
+            (void)Publish(Crust(), "crust", kCrust);
             World& world = Entities();
             RegisterAbilityKit(world);
             InstallInventoryVocabulary(world);
@@ -193,7 +120,6 @@ namespace
             Impact = *world.GetResource<GameplayTagRegistry>().RegisterTag("Cue.Test.Impact");
             Arrows = world.GetResource<ItemRegistry>().Define("asset://items/arrow.sdata",
                                                               ItemDefinition{ .Name = "Arrow", .StackMax = 20 });
-            KeepLevelState();
             world.SetResource(ZonePlacement{ .PartitionAt = [this](const Vec3d&) -> std::optional<StoragePartitionId> {
                 const RuntimeZoneRecord* record = Runtime.FindZone(kRoom);
                 return record != nullptr ? std::optional(record->Partition) : std::nullopt;
@@ -205,52 +131,6 @@ namespace
                                              .Topology = {} });
             System = std::make_unique<ProjectileSystem>(
                 world, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &Prefabs, .Logging = &Logging });
-        }
-
-        void KeepLevelState()
-        {
-            Entities().SetResource(ZoneStateSerialization{
-                .Serializers = &Serializers, .Context = &Context, .SourcePackage = [this](AssetId source) {
-                    return SpawnSourcePackage(Assets, Scenes, Serializers, source);
-                } });
-            Entities().GetResource<ZoneStateStore>().KeepLevelState();
-        }
-
-        World& Entities() { return Runtime.Entities(); }
-        ZoneStateStore& Store() { return Entities().GetResource<ZoneStateStore>(); }
-        ZoneStateScope Scope() { return Store().Scope(kLevel, kRoom); }
-        EntityId Resolve(PersistentEntityId id) { return Entities().GetResource<PersistentEntityIndex>().TryResolve(id); }
-        PersistentEntityId IdOf(EntityId entity) { return Entities().TryGet<PersistentIdComponent>(entity)->Id; }
-        StoragePartitionId Partition() { return Runtime.FindZone(kRoom)->Partition; }
-
-        void FinishResidency()
-        {
-            Runtime.FlushLifecycleRequests();
-            (void)Runtime.BeginResidencyProcessing();
-            Runtime.FinalizeResidencyProcessing();
-        }
-
-        void Import()
-        {
-            ZoneImportError error;
-            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, kRoom, Room(), Serializers, Context, kLogic, &error, Scope()))
-                << error.Message;
-            FinishResidency();
-        }
-
-        void Detach()
-        {
-            ASSERT_TRUE(Runtime.RequestDetach(kRoom));
-            FinishResidency();
-        }
-
-        void Drain()
-        {
-            Gained.Request();
-            (void)Tasks.PumpWork();
-            (void)Tasks.DrainCompletions();
-            Spawns.Pump();
-            Gained.Settle();
         }
 
         EntityId Spawn(AssetId prefab, Vec3d at)
@@ -267,35 +147,6 @@ namespace
             const EntityId crate = Spawn(kCrate, at);
             EXPECT_TRUE(KeepWithZone(Entities(), crate));
             return crate;
-        }
-
-        std::vector<GainedZoneMember> Members()
-        {
-            for (const DurableLevelState& level : Store().ExportDurable())
-                for (const DurableZoneState& state : level.Zones)
-                    if (state.Zone == kRoom && state.Lists != nullptr)
-                        for (const ZoneStateList& list :
-                             DecodeZoneLists(*state.Lists).value_or(std::vector<ZoneStateList>{}))
-                            if (list.Name == kGainedZoneList)
-                                return DecodeGainedList(list.Payload).value_or(std::vector<GainedZoneMember>{});
-            return {};
-        }
-
-        std::vector<EntityId> GroupOf(EntityId root)
-        {
-            const SceneInstance* instance = Entities().TryGet<SceneInstance>(root);
-            if (instance == nullptr)
-                return {};
-            const std::span<const EntityId> members = Entities().GetResource<SceneInstanceIndex>().Entities(instance->Id);
-            return { members.begin(), members.end() };
-        }
-
-        EntityId ChildOf(EntityId root)
-        {
-            for (const EntityId member : GroupOf(root))
-                if (const Parent* parent = Entities().TryGet<Parent>(member); parent != nullptr && parent->Entity == root)
-                    return member;
-            return {};
         }
 
         void Box(PersistentEntityId id, Vec3d centre)
@@ -361,25 +212,11 @@ namespace
             return shot;
         }
 
-        LoggingProvider Logging;
-        CapturedLog& Log;
-        SceneSerializationContext Context;
-        ComponentSerializerRegistry Serializers;
-        WorldComponentSchema Schema;
-        RuntimeWorld Runtime;
-        AsyncTaskQueue Tasks;
-        AssetRegistry Registry;
-        SceneCache Scenes;
-        SceneAssetLoader SceneLoader;
-        AssetSystem Assets;
-        SceneSpawnService Spawns;
-        GainedMemberSpawns Gained;
         NetPrefabSpawner Prefabs;
         PhysicsWorld Physics;
         EngineConfig Config;
         RuntimeFrameLoop Frames;
         std::unique_ptr<ProjectileSystem> System;
-        std::vector<std::unique_ptr<TempSmapScene>> Scenes_;
         GameplayTagId Penetrable;
         GameplayTagId Impact;
         ItemId Arrows;
@@ -685,7 +522,6 @@ TEST(KeptProjectile, AKeptProjectileInAGameThatKeepsNoLevelStateIsNeverMarked)
     EXPECT_FALSE(world.Entities().HasComponent<PersistentIdComponent>(shot));
 }
 
-// The zone that brings one back does not know that it travels.
 TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
 {
     SourceWorld world;
@@ -696,6 +532,7 @@ TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
     const EntityId tile = world.Spawn(kCrust, Vec3d(7.5f, 2.0f, 0.0f));
     ASSERT_TRUE(tile.IsValid());
     world.Entities().AddComponent<FluidSolidTile>(tile, solid);
+    ReplicateSpawnedPrefab(world.Entities(), tile, kCrust);
     ASSERT_TRUE(KeepWithZone(world.Entities(), tile));
     const PersistentEntityId id = world.IdOf(tile);
 
@@ -709,16 +546,6 @@ TEST(KeptFluidSolid, ATileReturnsWithItsZoneAsItWasAndTravelsAgain)
     ASSERT_NE(fresh.Entities().TryGet<FluidSolidTile>(back), nullptr);
     EXPECT_EQ(fresh.Entities().TryGet<FluidSolidTile>(back)->Corners, solid.Corners);
     EXPECT_FLOAT_EQ(fresh.Entities().TryGet<FluidSolid>(back)->Lasts, 10.0f);
-
-    FluidSolidSystem system(fresh.Entities(), { .Physics = &fresh.Physics, .Prefabs = &fresh.Prefabs });
-    StoragePartitionSet partitions;
-    partitions.Add(fresh.Partition());
-    FixedLogicContext fixed{ .Config = fresh.Config,
-                             .Runtime = fresh.Frames,
-                             .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = 5000 },
-                             .Entities = fresh.Entities(),
-                             .Partitions = partitions };
-    system.FixedLogic(fixed);
     EXPECT_TRUE(fresh.Entities().HasComponent<NetReplicated>(back));
     ASSERT_NE(fresh.Entities().TryGet<NetSpawnPrefab>(back), nullptr);
     EXPECT_EQ(fresh.Entities().TryGet<NetSpawnPrefab>(back)->Scene, kCrust);

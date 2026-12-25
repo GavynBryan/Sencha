@@ -87,7 +87,7 @@ list through `Attachment::Next`, with no capacity limit, and hooks keep it exact
 | The body: death, relevance loss, `DestroyPartition` | Its `AttachmentSet`'s `OnRemove` queues the whole list |
 | The body moves partition | The `Parent` partition follower (`InstallParentFollower`) moves it, since each attachment's `Parent` names its mount |
 | A writer | `DestroyAttachmentsOf(writer)` |
-| The owner's holder entity | `PlaceAttachments` ends it the frame the holder is gone |
+| The entity holding it through `presentation.attach` | The lease is let go at the next fixed tick ([authored-api.md](authored-api.md), "When a holder ends") |
 
 A hook only queues, since hooks may not destroy entities; `PlaceAttachments`
 destroys what is queued before it places anything, so nothing outlives its
