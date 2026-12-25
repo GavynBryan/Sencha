@@ -101,6 +101,7 @@ void ChangeNamesInState(JsonValue& state, const ChangeName& change)
         ChangeNamesInList(state, list, change);
 }
 
+// A value reads by a member of its own ("slot": "gate"). Arguments are values by names that only look like one.
 void ReplaceInValues(JsonValue& value, std::string_view member, std::string_view from, std::string_view to)
 {
     if (value.IsArray())
@@ -109,7 +110,10 @@ void ReplaceInValues(JsonValue& value, std::string_view member, std::string_view
     if (!value.IsObject())
         return;
     for (auto& [name, held] : value.AsObject())
-        if (name == member && held.IsString() && held.AsString() == from)
+        if (name == "arguments" && held.IsObject())
+            for (auto& [argument, given] : held.AsObject())
+                ReplaceInValues(given, member, from, to);
+        else if (name == member && held.IsString() && held.AsString() == from)
             held = JsonValue(std::string(to));
         else if (name != "const" || member == "param")
             ReplaceInValues(held, member, from, to);

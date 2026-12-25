@@ -16,7 +16,6 @@
 #include "vocabulary/ProjectVocabulary.h"
 
 #include <assets/runtime/RuntimeAssets.h>
-#include <core/json/JsonEquals.h>
 #include <logic/graph/LogicGraphDesc.h>
 
 #include <algorithm>
@@ -37,6 +36,7 @@ constexpr std::string_view kWholeProblem = "$.data!";
 struct ReadGraph
 {
     JsonValue Data;
+    std::uint64_t Revision = 0;
     std::uint64_t Names = 0;
     // The documents', since what the graphs it runs take shows here.
     std::uint64_t Documents = 0;
@@ -58,10 +58,9 @@ public:
 
     void Refine(std::vector<PropertyNode>& nodes, const DataDocument& document, const DataSchema&) const override
     {
-        const JsonValue* data = document.WholeData();
-        if (data == nullptr)
+        if (document.WholeData() == nullptr)
             return;
-        const ReadGraph& graph = Reading(*data, document.VirtualPath());
+        const ReadGraph& graph = Reading(document);
         RefineAll(nodes, graph);
         // The document's own check says all of it in one line.
         if (!graph.Problems.empty())
@@ -72,8 +71,7 @@ public:
 
     [[nodiscard]] std::vector<DataValidationError> Problems(const DataDocument& document) const override
     {
-        const JsonValue* data = document.WholeData();
-        return data != nullptr ? Reading(*data, document.VirtualPath()).Problems : std::vector<DataValidationError>{};
+        return document.WholeData() != nullptr ? Reading(document).Problems : std::vector<DataValidationError>{};
     }
 
     [[nodiscard]] DataSubtypeEdit Write(std::string_view key, std::string_view value, JsonValue& data,
@@ -132,18 +130,20 @@ private:
         return { .Outline = outline, .DataTypes = Assets.DataTypes.Entries() };
     }
 
-    const ReadGraph& Reading(const JsonValue& data, const std::string& path) const
+    const ReadGraph& Reading(const DataDocument& document) const
     {
         const VocabularyCatalog& names = Vocabulary.Names();
         const auto stands = [&](const ReadGraph& read) {
             return read.Names == Vocabulary.Revision() && read.Documents == Documents.Revision();
         };
+        const std::string& path = document.VirtualPath();
         if (const auto found = Read.find(path);
-            found != Read.end() && stands(found->second) && JsonEquals(found->second.Data, data))
+            found != Read.end() && stands(found->second) && found->second.Revision == document.Revision())
             return found->second;
         std::erase_if(Read, [&](const auto& read) { return !stands(read.second); });
+        const JsonValue& data = *document.WholeData();
         return Read.insert_or_assign(path, ReadGraph{
-            .Data = data, .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
+            .Data = data, .Revision = document.Revision(), .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
             .Outline = std::make_unique<LogicGraphOutline>(data, names, LogicGraphsIn(Documents)),
             .Problems = CheckLogicGraph(data, path, names.Names(), Assets.Registry, Documents) }).first->second;
     }

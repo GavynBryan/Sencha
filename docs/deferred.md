@@ -1677,6 +1677,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   owner finding Kyusu's lists noisy for a game without inventory. Then the
   editor asks the loaded module which kits it installs and offers only those.
 
+## The level's own reading of the project's vocabulary
+
+- **What:** what a project's code can be told to do is read twice in Kyusu.
+  Data, Abilities and graphs share one World of it (`ProjectVocabulary`), rebuilt
+  when a document is saved. A level's responses ask the World of the level
+  itself, which also holds its entities and reads the declared names once, when
+  the level is opened. So a tag or a query declared and saved while a level is
+  open is offered to a graph at once, and to a response only when the level is
+  opened again.
+- **Where:** `EditorDocument.cpp` (what fills a level's World) and
+  `ResponsesEditorAdapter.cpp`, which hands it to the shared rows.
+- **Trigger:** a name that one offers and the other does not, met in authoring, or
+  the next adapter of a level that authors values or conditions. Then the level's
+  rows are given the project's vocabulary and keep their World for entities alone.
+
 ## Owner-only fields a former owner keeps
 
 - **What:** when ownership of an entity moves, the peer that lost it keeps the
