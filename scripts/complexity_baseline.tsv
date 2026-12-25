@@ -1,7 +1,5 @@
 # Functions over cyclomatic complexity 15 on the day they were
 # recorded: ccn, file, name. Written by scripts/check_complexity.py.
-34	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::CommitEdit
-22	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::Nodes
 31	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
 19	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::Apply
 17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
@@ -45,8 +43,8 @@
 19	editor/common/src/data/DataPatch.cpp	Erase
 27	editor/common/src/data/DataPatch.cpp	LocateInPatch
 19	editor/common/src/data/DataPatch.cpp	RenameKeyedElement
-49	editor/common/src/data/DataProperties.cpp	DataProperties::Act
-21	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
+48	editor/common/src/data/DataProperties.cpp	DataProperties::Act
+20	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
 22	editor/common/src/data/DataProperties.cpp	DataProperties::PreviewEdit
 19	editor/common/src/data/DataProperties.cpp	Layout::KeyedElements
 20	editor/common/src/data/DataProperties.cpp	Parse
@@ -229,7 +227,7 @@
 16	editor/ui_preview/src/authoring/UiPreviewModel.cpp	ValueFromJson
 23	engine/include/anim/AnimPlayback.h	ForEachAnimMark
 20	engine/include/core/composition/Composition.h	CompositionDetail::Composer::Merge
-33	engine/include/core/composition/CompositionPatch.h	PatchFrom
+31	engine/include/core/composition/CompositionPatch.h	PatchFrom
 21	engine/include/core/metadata/RuntimeSchema.h	RuntimeSchemaDetail::Collector::Field
 17	engine/include/core/serialization/Archive.h	ReadArchiveValue
 16	engine/include/ecs/World.h	World::RegisterComponent
@@ -308,7 +306,7 @@
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
-79	engine/src/app/Engine.cpp	Engine::Run
+78	engine/src/app/Engine.cpp	Engine::Run
 65	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
 41	engine/src/app/EngineFramePhases.cpp	Engine::RegisterPresentationFramePhases
 22	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
