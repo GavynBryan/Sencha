@@ -458,7 +458,11 @@ TEST_F(LogicGraphSheetTest, ANewGraphIsMadeEditedSavedAndReadAgainAsItWas)
     ASSERT_EQ(Properties->Act("$.data.states[0].steps", "add", "Wait"), PropertyEditResult::Applied);
     ASSERT_EQ(Give("$.data.states[0].key", "ringing"), PropertyEditResult::Applied);
     const std::string edited = Said(*Lift->Data());
-    ASSERT_EQ(Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::Saved) << "it may be saved unfinished";
+    ASSERT_FALSE(Lift->IsSemanticallyValid());
+    EXPECT_NE(Lift->ValidationErrors().front().Message.find("wait"), std::string::npos)
+        << Lift->ValidationErrors().front().Message;
+    ASSERT_EQ(Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::SavedWithProblems)
+        << "its wait says no time yet";
 
     ASSERT_TRUE(Set->Close(*Set->IndexOf(path), DirtyDisposition::Discard, error)) << error;
     Lift = &Open(path);
