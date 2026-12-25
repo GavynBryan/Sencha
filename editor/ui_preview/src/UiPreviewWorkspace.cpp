@@ -117,12 +117,12 @@ Vec3d PreviewGroundLinear()
 } // namespace
 
 UiPreviewWorkspace::UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, Game* module,
-                                       DocumentSourceSet& sources, PromptQueue& prompts, ActionCatalog& catalog,
-                                       ProblemList& problems, NoticeQueue& notices)
+                                       DocumentSourceSet& sources, SourceReloadRoots& watch, PromptQueue& prompts,
+                                       ActionCatalog& catalog, ProblemList& problems, NoticeQueue& notices)
     : EngineRef(engine)
     , Sources(sources)
     , Prompts(prompts.MakeAsker())
-    , Watch(engine.Content().SourceReload())
+    , Watch(watch)
     , Problems(problems)
     , Notices(notices)
 {
@@ -600,8 +600,7 @@ void UiPreviewWorkspace::LoadDocument(const std::string& packagePath)
 void UiPreviewWorkspace::RescanLibrary()
 {
     Library.Rescan();
-    if (Watch)
-        Watch->Rescan();
+    Watch.Rescan();
 }
 
 void UiPreviewWorkspace::SaveModel()

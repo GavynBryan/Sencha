@@ -17,7 +17,7 @@ class SurfaceProperties final : public IPropertySource
 {
 public:
     SurfaceProperties(UiPreviewSession& session, std::function<const DocumentEntry*()> document,
-                      const SourceReloadRoots* watch)
+                      const SourceReloadRoots& watch)
         : Session(session)
         , Document(std::move(document))
         , Watch(watch)
@@ -35,7 +35,7 @@ private:
 
     UiPreviewSession& Session;
     std::function<const DocumentEntry*()> Document;
-    const SourceReloadRoots* Watch = nullptr;
+    const SourceReloadRoots& Watch;
     // What the surface was when an edit began, put back if it is cancelled.
     struct Before
     {

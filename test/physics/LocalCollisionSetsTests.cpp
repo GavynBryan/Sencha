@@ -10,9 +10,7 @@
 
 #include <gtest/gtest.h>
 
-#ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/CollisionShapeCook.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -823,14 +821,12 @@ void RecordMeshMemory(Bench::Recorder& recorder)
     recorder.Record("mesh_at_cap.triangle_source_bytes", "bytes", static_cast<double>(sizeof(TriangleSource)));
     recorder.Record("mesh_at_cap.source_table_bytes", "bytes",
                     static_cast<double>(sizeof(TriangleSource) * (triangles.size() / 3)));
-#ifdef SENCHA_ENABLE_COOK
     std::vector<std::uint32_t> indices(triangles.size());
     for (std::size_t corner = 0; corner < indices.size(); ++corner)
         indices[corner] = static_cast<std::uint32_t>(corner);
     const CollisionShapeHandle plain = cache.LoadBlob(BakeCollisionBlob(triangles, indices));
     ASSERT_TRUE(plain.IsValid());
     recorder.Record("mesh_at_cap.unnumbered_bytes", "bytes", static_cast<double>(cache.SizeBytes(plain)));
-#endif
 }
 
 // Times the build the doc's cost table quotes (docs/physics/local-collision.md,

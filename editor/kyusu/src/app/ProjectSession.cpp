@@ -15,19 +15,21 @@
 #include <app/GameDataAssets.h>
 #include <app/RuntimeContent.h>
 #include <assets/cook/ContentImporters.h>
-#include <assets/hotreload/SourceReloadRoots.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/console/ConsoleService.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <render/EngineMaterialShaders.h>
 #include <ui/UiService.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <utility>
 
 ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projectPath)
     : Host(engine)
     , Importers(&engine.Jobs())
+    , WatchedSources(engine.Logging(), &engine.Jobs(), engine.Tasks(), engine.Content().Assets().Assets,
+                     engine.Content().Assets().Registry)
     , DataDocumentFiles(engine.Content().Assets(), Journal)
     , ContentNames(engine.Content().Assets(),
                    [this](VocabularyCatalog& names) {
@@ -76,8 +78,6 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
 
 ProjectSession::~ProjectSession()
 {
-    if (SourceReloadRoots* sources = Host.Content().SourceReload())
-        sources->SetReloadFilter({});
     if (ListedContent)
         ListedContent->Update();
     if (!GameModule.IsValid())
@@ -92,6 +92,7 @@ ProjectSession::~ProjectSession()
 
 void ProjectSession::Update()
 {
+    (void)WatchedSources.Poll(std::chrono::steady_clock::now());
     if (ListedContent)
         ListedContent->Update();
     UpdatePictures();
@@ -185,23 +186,20 @@ void ProjectSession::WatchSources()
     // Every root in the stack, the engine's own included, for every authored
     // source a workspace shows live: materials and their textures, data, and
     // the documents, stylesheets and fonts of authored UI.
-    SourceReloadRoots* sources = Host.Content().SourceReload();
-    if (sources == nullptr)
-        return;
     // A changed source an open document holds its own version of stays out of
     // the stack: the document pushed its working version there.
-    sources->SetReloadFilter([this](const std::filesystem::path& file) {
+    WatchedSources.SetReloadFilter([this](const std::filesystem::path& file) {
         return Journal.FileChangedOnDisk(file) != ExternalChange::Held;
     });
-    sources->SetHeldFilter([this](const std::filesystem::path& file) { return Journal.HoldsFile(file); });
+    WatchedSources.SetHeldFilter([this](const std::filesystem::path& file) { return Journal.HoldsFile(file); });
     const std::vector<std::string> extensions{ ".smat", ".sdata", ".png", ".meta", ".rml", ".rcss", ".ttf", ".otf" };
     for (const ContentRootPaths& root : Host.Content().Roots())
-        sources->AddRoot(root.Authored.string(), extensions);
+        WatchedSources.AddRoot(root.Authored.string(), extensions);
     if (Descriptor)
         for (const std::string& root : Descriptor->ContentRoots)
-            sources->AddRoot(root, extensions);
+            WatchedSources.AddRoot(root, extensions);
 #ifdef SENCHA_ENABLE_UI
     if (const std::filesystem::path ui = EditorUiDirectory(); !ui.empty())
-        sources->AddRoot(ui.string(), extensions);
+        WatchedSources.AddRoot(ui.string(), extensions);
 #endif
 }

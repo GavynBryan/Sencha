@@ -85,7 +85,7 @@ already handled.
 
 ### 1.2 `Image` carries an unenforced size invariant
 
-[`TextureCook.cpp`](../../engine/src/assets/cook/TextureCook.cpp) line 219 copies
+[`TextureCook.cpp`](../../cook/src/assets/cook/TextureCook.cpp) line 219 copies
 `texture.Mips[0].ByteSize` — which is `Width * Height * 4`, derived purely from
 the declared dimensions — out of `image.Pixels`. The only guard is
 `image.IsValid()`, and [`Image`](../../engine/include/assets/texture/Image.h) defines
@@ -194,7 +194,7 @@ refactor.
 
 ### 2.2 The glTF importers share a preamble and a mesh loop
 
-[`MeshCook.cpp`](../../engine/src/assets/cook/MeshCook.cpp) `ImportGltfScene`
+[`MeshCook.cpp`](../../cook/src/assets/cook/MeshCook.cpp) `ImportGltfScene`
 (line 761, 237 lines) and `ImportGltfMeshes` (line 662, 83 lines) open with an
 identical 30-line cgltf preamble — parse, error message, `CgltfDataPtr`,
 `cgltf_load_buffers` with the same external-URI rejection string, zero-mesh
@@ -203,7 +203,7 @@ resolution and primitive accumulation. `ImportGltfScene` additionally handles
 skeletons, skin remapping, and animation clips.
 
 Both are public API in
-[`MeshCook.h`](../../engine/include/assets/cook/MeshCook.h) with real separate
+[`MeshCook.h`](../../cook/include/assets/cook/MeshCook.h) with real separate
 callers, so neither can be deleted. Extract two anonymous-namespace helpers in
 the same file:
 

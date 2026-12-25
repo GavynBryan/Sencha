@@ -102,7 +102,7 @@ Runtime (exists):
   (`AssetId`, `GameplayTagId`, `ComponentTypeId`). Runtime `ZoneId` is currently a bare
   `uint32_t` wrapper outside this family; Section 3.1 migrates it.
 - The level cook (`editor/kyusu/src/document/DocumentCook.cpp` over
-  `engine/include/assets/cook/`): clusters brushes into world-grid cells, one relocatable
+  `cook/include/assets/cook/`): clusters brushes into world-grid cells, one relocatable
   cell-local `.smesh` plus `StaticMeshComponent` per cell, collision sidecar, cooked
   scene, content-hashed cache. The runtime loads one cooked scene into one zone
   (`ZoneId{1}`) today.
