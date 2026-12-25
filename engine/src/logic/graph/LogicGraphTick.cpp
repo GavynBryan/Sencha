@@ -278,7 +278,7 @@ void LogicGraphTick::RecordRan(std::uint16_t flow)
     {
         for (; settled != Scratch.Settled.cend() && settled->Step == ran.Step; ++settled)
             Record({ .Did = LogicGraphDid::ConditionSettled, .Part = part, .Step = settled->Step, .Exit = settled->Exit,
-                     .Condition = settled->Condition, .ConditionPlace = settled->Place, .Said = settled->Answer });
+                     .Condition = settled->Condition, .Said = settled->Answer });
         Record({ .Did = LogicGraphDid::RanStep, .Part = part, .Step = ran.Step, .Exit = ran.Exit, .Failed = ran.Failed,
                  .Answer = ran.Answer, .Verb = ran.Verb });
     }
@@ -601,8 +601,7 @@ bool LogicGraphTick::Takes(const CompiledHeardEvent& listens, const LogicHeardEv
     if (!judged || !judged->By)
         return judged.has_value();
     listener.Did = LogicGraphDid::TurnedEventAway;
-    listener.Condition = TermsOf(listens)[*judged->By];
-    listener.ConditionPlace = static_cast<std::uint16_t>(*judged->By);
+    listener.Condition = static_cast<std::uint16_t>(*judged->By);
     listener.Said = judged->Answer;
     Record(std::move(listener));
     return false;

@@ -324,7 +324,9 @@ music ends and the wave goes, with no step written for any of them.
 | Run orchestration as abilities on an invisible actor | Closest existing fit, but limited to four live records and eight locals, with no parallel flows, no entity slots and no saved form |
 | Embed Lua or JavaScript | Gives formulas, but loses static checks, saving mid-flow and visual authoring |
 
-## Limits (proposed; ticket 5 measures them)
+## Limits
+
+These stand as proposed: ticket 5 measured them (`LogicGraphBench`).
 
 | Limit | Value | When exceeded |
 |---|---|---|
@@ -421,6 +423,8 @@ hand-made ring becomes the `BoundedRing` that ability history uses.
 first; a Use prompt counts what a graph waits for, as it counts responses; a graph put off by the tick limit still gets its event; a claim with one place passes between states;
 no allocation in a steady tick; a bench sets the limits.
 *Writes:* `docs/gameplay/logic-graphs.md`.
+*Done.* `docs/gameplay/logic-graphs.md`, "Running", and `docs/gameplay/entity-slots.md`. Two graphs run one after another and never side by
+side, so there is no parallel run to agree with.
 
 **6. Remembering.** Saves, zones that sleep and unload, and reloading an edited graph, through the one rule in
 section 9. Older saves load as they are.

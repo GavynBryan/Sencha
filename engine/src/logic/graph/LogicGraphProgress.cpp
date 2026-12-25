@@ -20,7 +20,7 @@ std::optional<JsonValue> SavedLogicGraphProgress(const World& world, EntityId en
     const auto running = progress->Running.find(entity);
     if (running == progress->Running.end())
         return std::nullopt;
-    const LogicGraphSnapshot snapshot = SnapshotOf(*running->second, progress->Tick, world);
+    const LogicGraphSnapshot snapshot = SnapshotOf(*running->second, progress->Tick, world, *progress->Verbs);
     return snapshot.IsEmpty() ? std::nullopt : std::optional(SavedFormOfSnapshot(snapshot, world));
 }
 

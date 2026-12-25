@@ -1,9 +1,10 @@
 #include <logic/graph/LogicGraphSnapshot.h>
 
+#include "LogicGraphHolding.h"
 #include "LogicGraphPaths.h"
 
+#include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
-#include <authored/WorldVocabulary.h>
 #include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepKind.h>
 
@@ -15,11 +16,12 @@ namespace
 class SnapshotTaking
 {
 public:
-    SnapshotTaking(const LogicGraphRun& run, std::int64_t now, const World& world)
+    SnapshotTaking(const LogicGraphRun& run, std::int64_t now, const World& world, VerbDispatcher& verbs)
         : Run(run)
         , Table(run.Graph->Table)
         , Now(now)
-        , Verbs(FindVerbRegistry(world))
+        , Entities(world)
+        , Verbs(verbs)
         , PartAt(run.Parts.size(), 0)
         , FlowAt(run.Flows.size(), kNoLogicFlow)
     {
@@ -130,10 +132,10 @@ private:
     [[nodiscard]] LogicGraphSnapshot::Hold HoldOf(const LogicHold& hold) const
     {
         const CompiledVerbBinding& binding = LogicBodyOf<CompiledLogicHold>(Table.Steps[hold.Step]).Call.Binding;
-        const VerbDefinition* verb = Verbs != nullptr ? Verbs->Get(binding.Verb) : nullptr;
+        const VerbDefinition* verb = Verbs.Registry().Get(binding.Verb);
         LogicGraphSnapshot::Hold out{ .Step = PathOf(hold.Step, hold.Instance),
                                       .Verb = verb != nullptr ? verb->Name : std::string(),
-                                      .Is = hold.Is,
+                                      .Is = HoldStatusNow(Run, hold, Entities, Verbs),
                                       .Part = PartAt[hold.Part],
                                       .Flow = FlowNumber(hold.Flow),
                                       .Given = {},
@@ -162,14 +164,15 @@ private:
     const LogicGraphRun& Run;
     const CompiledLogicSteps& Table;
     std::int64_t Now;
-    const VerbRegistry* Verbs;
+    const World& Entities;
+    VerbDispatcher& Verbs;
     // Where each part and flow of the run is in the snapshot.
     std::vector<std::uint16_t> PartAt;
     std::vector<std::uint16_t> FlowAt;
 };
 } // namespace
 
-LogicGraphSnapshot SnapshotOf(const LogicGraphRun& run, std::int64_t now, const World& world)
+LogicGraphSnapshot SnapshotOf(const LogicGraphRun& run, std::int64_t now, const World& world, VerbDispatcher& verbs)
 {
-    return run.Graph != nullptr ? SnapshotTaking(run, now, world).Take() : LogicGraphSnapshot{};
+    return run.Graph != nullptr ? SnapshotTaking(run, now, world, verbs).Take() : LogicGraphSnapshot{};
 }
