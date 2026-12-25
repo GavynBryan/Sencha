@@ -59,5 +59,6 @@ private:
         Aiming;
 };
 
-// Call after RegisterPhysics, in a game that calls RegisterPerception too. A game's system that runs DecisionAgents orders itself before TargetAimSystem.
+// Call after RegisterPhysics, in a game that calls RegisterPerception too. A game's system that runs
+// DecisionAgents orders itself before TargetAimSystem.
 void RegisterTargetAim(EngineSchedule& schedule, LoggingProvider& logging);
