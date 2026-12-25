@@ -117,7 +117,7 @@ TEST_F(CueBySurface, EveryVerbIsToldWhichWayThingsFellWhereItHappened)
     const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
     const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
     Entities.RegisterComponent<GravityFrame>();
-    Verbs->SetAuthority(&Entities);
+    Verbs->SetWorld(&Entities);
     const EntityId onTheCeiling = Entities.CreateEntity();
     Entities.AddComponent<GravityFrame>(onTheCeiling, ceiling);
     (void)Play({ .Actor = onTheCeiling, .GravityFrame = &wall });

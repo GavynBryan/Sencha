@@ -165,7 +165,7 @@ GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& s
 {
     if (source.GravityFrame != nullptr)
         return *source.GravityFrame;
-    return Authority != nullptr ? GravityFrameOfRoot(*Authority, source.Producer) : GravityFrame{};
+    return SourceWorld != nullptr ? GravityFrameOfRoot(*SourceWorld, source.Producer) : GravityFrame{};
 }
 
 VerbAnswer VerbDispatcher::Call(Implementation& entry, const VerbInvocation& invocation)
@@ -354,8 +354,8 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         return reject(VerbAdmission::InvalidArguments);
     if (source.Scope == AuthoredScope::Cosmetic && definition.Scope != AuthoredScope::Cosmetic)
         return reject(VerbAdmission::ScopeMismatch);
-    if (definition.Prediction == AuthoredPrediction::AuthorityOnly && Authority != nullptr
-        && !IsSimulationAuthority(*Authority))
+    if (definition.Prediction == AuthoredPrediction::AuthorityOnly && SourceWorld != nullptr
+        && !IsSimulationAuthority(*SourceWorld))
         return reject(VerbAdmission::NotAuthority);
 
     const bool relayed = IsRelayed(definition, source, step);
@@ -376,7 +376,7 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         invocation.GravityFrame = &shownWith;
     }
     if (relayed)
-        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick, shownWith);
+        CosmeticLog->Record(SourceWorld, binding.Verb, Scratch, source.Tick, shownWith);
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;

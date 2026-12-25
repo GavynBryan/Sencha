@@ -148,7 +148,7 @@ public:
 
     // The World whose SimulationAuthority admits an AuthorityOnly verb, and in which a producer's gravity is read. With
     // none every such verb is admitted, and what a producer shows falls the default way.
-    void SetAuthority(const World* world) { Authority = world; }
+    void SetWorld(const World* world) { SourceWorld = world; }
 
     // Where a dynamic data-asset reference's subtype is read, for an input
     // whose field constrains one. Borrowed and outlived by its owner. Null
@@ -246,7 +246,7 @@ private:
     // Indexed like Implementations: whether a verb's defective result was reported.
     std::vector<bool> ResultDefectReported;
     const PersistentEntityIndex* Entities = nullptr;
-    const World* Authority = nullptr;
+    const World* SourceWorld = nullptr;
     const DataAssetCache* DataAssets = nullptr;
     std::uint64_t NextInvocation = 0;
     std::uint32_t NextGeneration = 0;

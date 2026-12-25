@@ -132,7 +132,7 @@ protected:
         Entities.AddResource<InputActionState>().Configure(1);
 
         Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(Entities));
-        Verbs->SetAuthority(&Entities);
+        Verbs->SetWorld(&Entities);
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(Entities));
         Bindings = std::make_unique<EngineVocabularyBindings>(Entities, Clock, *Verbs);
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show"), Showings));

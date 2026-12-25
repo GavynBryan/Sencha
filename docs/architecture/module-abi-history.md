@@ -4540,7 +4540,8 @@ longer optional: what made the cue sets it, since nothing falls back to the acto
 ability pass sets the actor's. `ReplicationCodec<AbilityCueLog>` sends it as a list. `CosmeticVerbRecord` and `NetCosmeticVerb`
 gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
 
-The dispatcher answers which way a cosmetic verb's effect falls, from the World given to `SetAuthority`:
+The dispatcher answers which way a cosmetic verb's effect falls, from the World given to `SetWorld`,
+which was `SetAuthority`:
 `VerbInvocation::GravityFrame` is set for each cosmetic verb it calls and each cosmetic lease it acquires, so an operation
 reads it and never asks the producer. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
 from, and `net/NetGravityFrame.h` puts one into a message. `kNetProtocolVersion` is 24 and the replication table hash moves.

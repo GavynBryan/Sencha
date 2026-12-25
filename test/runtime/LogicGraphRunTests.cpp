@@ -844,7 +844,7 @@ TEST(LogicGraphSystem, WhatAGraphShowsIsSentWithTheWayItsEntityFalls)
         ASSERT_TRUE(verbs.Commit());
     }
     CosmeticVerbLog log;
-    world.Verbs->SetAuthority(&world.Entities);
+    world.Verbs->SetWorld(&world.Entities);
     world.Verbs->SetCosmeticLog(&log);
     const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
     const EntityId shrine = world.Place(OneState(R"({"key": "first", "verb": "test.show", "arguments": {"target": {"port": "self"}}})"));

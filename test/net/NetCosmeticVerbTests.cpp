@@ -84,7 +84,7 @@ struct Machine
         (void)scope.Declare(std::move(viewOf));
         EXPECT_TRUE(scope.Commit());
         Dispatcher.SetEntityIndex(Index);
-        Dispatcher.SetAuthority(&WorldState);
+        Dispatcher.SetWorld(&WorldState);
     }
 
     void Present()

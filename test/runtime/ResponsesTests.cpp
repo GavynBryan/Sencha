@@ -2976,7 +2976,7 @@ TEST_F(ResponsesFixture, WhatAResponseShowsFallsAsWhatAnsweredDoesOnEveryMachine
     const VerbBindingToken shownHere = Dispatcher->Bind(Verbs->Find("test.sound"), here);
     const VerbBindingToken shownThere = otherMachine.Bind(Verbs->Find("test.sound"), there);
     CosmeticVerbLog log;
-    Dispatcher->SetAuthority(&WorldState);
+    Dispatcher->SetWorld(&WorldState);
     Dispatcher->SetCosmeticLog(&log);
     Step({ { bell, WorldState.CreateEntity() } });
     ASSERT_EQ(log.Records().size(), 1u);
