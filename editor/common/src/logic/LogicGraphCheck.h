@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/assets/AssetLease.h>
 #include <core/json/JsonValue.h>
 
 #include <string>
@@ -17,6 +18,8 @@ struct LogicGraphProblem
 };
 
 // What stops a graph's working data from running: read, then resolved against what `names` declares and the
-// graphs it runs. `path` is the asset's own.
+// graphs it runs. `path` is the asset's own. `runs` becomes the leases of those graphs: kept until the next
+// check, they are not loaded again for every edit.
 [[nodiscard]] std::vector<LogicGraphProblem> CheckLogicGraph(const JsonValue& data, std::string_view path,
-                                                             const World& names, RuntimeAssets& assets);
+                                                             const World& names, RuntimeAssets& assets,
+                                                             std::vector<AssetLease>& runs);
