@@ -4,6 +4,7 @@
 #include "documents/DocumentSourceSet.h"
 #include "project/ContentRootListing.h"
 #include "project/MaterialLibrary.h"
+#include "project/ModuleSerializers.h"
 #include "project/AssetAdoption.h"
 #include "project/Project.h"
 #include "project/ReferenceIndex.h"
@@ -94,6 +95,7 @@ private:
     ContentImporterSet Importers;
     GameModuleLoader ModuleLoader;
     LoadedModule GameModule;
+    LentComponentSerializers ModuleSerializers;
     MaterialLibrary MaterialList;
     DocumentSourceSet Journal;
     // After the journal, which its filters ask.

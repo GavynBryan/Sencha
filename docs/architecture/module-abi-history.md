@@ -4513,6 +4513,9 @@ and returns an `AuthoredEventAvailability`, in place of `ResponsesSystem::Availa
 `AbilityHeldLease`, `kAbilityRecordLeaseCapacity` and `AbilityRecord`'s `Leases` and `LeaseCount` are gone, and
 `AbilityLeaseOwner` is `AbilityLeaseKeys`.
 
+**An editor lends a module's components to what the engine loads.** `Engine::SceneSerializers()` can be written to, and
+`LentComponentSerializers` (`world/serialization/`) takes a module's serializers back, for `Engine` as for the editors.
+
 `OrderBeforeCommandsAreApplied` and `OrderAfterCommandsAreRun` are the declared places of a system that runs commands.
 `BoundedRing::Push` takes its value, and `ListPool.h` gains `HeldList`. A save
 gains the `sencha.entity_slots` component of an entity that has it. No wire or cooked format changes.

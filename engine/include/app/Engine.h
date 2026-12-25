@@ -51,6 +51,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/TimingHistory.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/LentComponentSerializers.h>
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
 #include <profiling/RenderCapture.h>
@@ -436,6 +437,8 @@ public:
     {
         return SceneSerializerRegistry;
     }
+    // For an editor, which borrows a game module's components without running its game.
+    [[nodiscard]] ComponentSerializerRegistry& SceneSerializers() { return SceneSerializerRegistry; }
 
     // Every post effect type this process can run; a game adds to it from
     // Game::OnRegisterPostEffects.
@@ -626,11 +629,6 @@ private:
     // Nothing in a process with no overlay.
     void SaveDebugWindows();
 
-    // Removes the serializers the game module registered. Must run while the
-    // module is still mapped: the serializer objects were constructed by it,
-    // and freeing one afterwards runs a destructor that is no longer there.
-    void RetractGameComponents();
-
     // The run scope: what Run releases itself, before it returns, rather than
     // leaving to Shutdown. See docs/architecture/engine-lifetime.md.
     [[nodiscard]] bool RunScopeReleased() const;
@@ -641,9 +639,7 @@ private:
 
     EngineConfig Configuration;
     ComponentSerializerRegistry SceneSerializerRegistry;
-    // Component identities the game module's registration added serializers
-    // for, recorded so teardown does not need the game to list them again.
-    std::vector<ComponentTypeId> GameSerializerTypes;
+    LentComponentSerializers GameSerializers;
     LoggingProvider LoggingState;
     std::unique_ptr<DebugService> DebugState;
     std::unique_ptr<ConsoleService> ConsoleState;
