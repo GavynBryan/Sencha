@@ -396,6 +396,31 @@ TEST(LogicGraphCompiling, AListInTurnNeedsOnePlace)
     ASSERT_TRUE(world.Errors.empty()) << world.Errors.front();
     EXPECT_EQ(graph.Table.Frames.size(), 1u);
     EXPECT_EQ(graph.Table.Values, graph.Table.Inputs.size());
+
+TEST(LogicGraphCompiling, TextSettingsReachTheGraphsItRuns)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load("asset://graphs/inner.sdata", R"({
+        "parameters": [{ "key": "said", "type": "tag" }],
+        "states": [{ "key": "only", "steps": [
+            { "key": "start", "on_enter": true, "next": "count" },
+            { "key": "count", "verb": "counter.set", "arguments": { "name": { "tag": { "param": "said" } }, "value": 1 } }] }] })"),
+              "");
+    ASSERT_EQ(world.Load(kGraph, R"({
+        "parameters": [{ "key": "tag", "type": "tag" }],
+        "states": [{ "key": "only", "steps": [
+            { "key": "start", "on_enter": true, "next": "run" },
+            { "key": "run", "graph": { "data": "asset://graphs/inner.sdata" },
+              "parameters": [{ "key": "said", "text": { "param": "tag" } }] }] }] })"),
+              "");
+    const auto compiles = [&](std::string_view tag) {
+        const AuthoredParameterValue given{ .Key = "tag", .Value = {}, .Text = std::string(tag) };
+        (void)world.Compile(kGraph, std::span(&given, 1));
+        return world.Errors.empty();
+    };
+    EXPECT_TRUE(compiles("Puzzle.Solved"));
+    EXPECT_FALSE(compiles("Puzzle.Nowhere"));
+    EXPECT_TRUE(world.Reported("Puzzle.Nowhere"));
 }
 
 class LogicGraphFixtures : public ::testing::Test
