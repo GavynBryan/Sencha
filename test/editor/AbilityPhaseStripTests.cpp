@@ -4,6 +4,7 @@
 
 #include "AbilityPhaseStrip.h"
 #include "authoring/AbilityStrip.h"
+#include "vocabulary/AuthoringNames.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/json/JsonParser.h>
