@@ -116,6 +116,7 @@ public:
         System->SetLogRefusals(true);
         Schedule.Init();
         Awake.Add(StoragePartitionId::Default());
+        RunFixedLogic();
     }
 
     ~RunningLogicGraphs() { Schedule.Shutdown(); }
@@ -165,12 +166,7 @@ public:
         for (int i = 0; i < count; ++i)
         {
             Clock.EndFixedTick();
-            const FixedSimTime now{ .DeltaSeconds = kTick, .TickIndex = Clock.GetTickIndex() };
-            Verbs->ReleaseAbandoned(Entities, now.TickIndex);
-            FixedLogicContext fixed{
-                .Config = Config, .Runtime = Frames, .Time = now, .Entities = Entities, .Partitions = Awake
-            };
-            Schedule.RunFixedLogic(fixed);
+            RunFixedLogic();
         }
     }
 
@@ -218,6 +214,17 @@ public:
     TestHolds Lamps;
 
 private:
+    // Between two calls of Tick it is still the tick that ran last, after its graphs.
+    void RunFixedLogic()
+    {
+        const FixedSimTime now{ .DeltaSeconds = kTick, .TickIndex = Clock.GetTickIndex() };
+        Verbs->ReleaseAbandoned(Entities, now.TickIndex);
+        FixedLogicContext fixed{
+            .Config = Config, .Runtime = Frames, .Time = now, .Entities = Entities, .Partitions = Awake
+        };
+        Schedule.RunFixedLogic(fixed);
+    }
+
     void TellOfLogic(ZoneParticipation now)
     {
         ZoneResidencyChange change;
