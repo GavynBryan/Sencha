@@ -34,8 +34,7 @@ namespace
 {
 void RecordOverrideTie(World& world, const EffectOverrideTie& tie)
 {
-    EffectOverrideTies& ties = world.HasResource<EffectOverrideTies>() ? world.GetResource<EffectOverrideTies>()
-                                                                        : world.AddResource<EffectOverrideTies>();
+    EffectOverrideTies& ties = world.EnsureResource<EffectOverrideTies>();
     if (std::ranges::find(ties.Seen, tie) == ties.Seen.end())
         ties.Seen.push_back(tie);
 }
@@ -413,9 +412,7 @@ void NoteCause(EffectPassState& state, const EffectCause& cause)
 
 EffectPassState& PassStateOf(World& world)
 {
-    if (EffectPassState* state = world.TryGetResource<EffectPassState>())
-        return *state;
-    return world.AddResource<EffectPassState>();
+    return world.EnsureResource<EffectPassState>();
 }
 
 std::uint64_t RefusedNanAttributeWrites(const World& world)

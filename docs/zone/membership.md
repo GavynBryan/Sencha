@@ -384,6 +384,33 @@ written whole only until the origin's next import, which makes it from
 content, lays its record over it and drops the pointer and the member, so it
 is an authored change again and its later captures are patches.
 
+## Gone or only away
+
+A reference to an entity that is not in the world means one of two things, and
+content must be able to tell them apart: the entity ended (it was destroyed), or
+it left with its zone and comes back with it. `FindEntity`
+(`world/identity/PersistableRef.h`) answers which, for an id or a reference:
+none, here, away or ended.
+
+`PersistentEntityIndex` keeps the ended identities. An identified entity that is
+destroyed has ended, unless a `PersistentEntityIndex::Leaving` scope is open:
+the zone detach, a cancelled or failed import, the world scene's unload and the
+parking of held records each open one. An id registered again is no longer
+ended.
+
+A level change (`LevelChange::RestateEnded`) forgets the ended ids content
+authored and reads the next level's from its records
+(`ZoneStateStore::RecordedDestroyedIn`), so a restored level knows what ended in
+zones it has not loaded. Ids minted while playing stay ended through travel and
+are forgotten by a new game or a restore.
+
+At least the 32,768 most recently ended ids are kept and at most twice that.
+Past it the longest ended are forgotten, are counted
+(`PersistentEntityIndex::EndedForgotten`), and read as away.
+
+An entity that ended in a zone whose state is forgotten at detach stays ended
+until the zone's next import makes it again.
+
 ## Client sync
 
 A client never sweeps. It mirrors which zone the authority holds each entity

@@ -65,6 +65,12 @@ struct AbilityPreviewHit
     Vec3d Normal;
 };
 
+struct AbilityPreviewActivation
+{
+    AbilityRecord Record;
+    std::size_t LeasesHeld = 0;
+};
+
 // What one tick of the preview did, as the inspector, the deck and the stage read it.
 struct AbilityPreviewTickRecord
 {
@@ -72,8 +78,8 @@ struct AbilityPreviewTickRecord
     std::vector<AbilityPreviewAction> Applied;
     // The fixture's, in the order the pass recorded them.
     std::vector<AbilityTraceRecord> Trace;
-    // The fixture's occupied records after the tick.
-    std::vector<AbilityRecord> Records;
+    // The fixture's occupied slots after the tick.
+    std::vector<AbilityPreviewActivation> Activations;
     // Each attribute's current value, by attribute id from one.
     std::vector<float> Attributes;
     std::int64_t ScaleQ16 = kActorTimeOne;

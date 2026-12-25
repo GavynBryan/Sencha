@@ -17,6 +17,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/held/HeldRecords.h>
 #include <world/identity/PendingReferences.h>
+#include <world/identity/PersistentEntityIndex.h>
 #include <zone/GainedSpawnRequests.h>
 #include <zone/ZoneStateStore.h>
 
@@ -117,6 +118,7 @@ void LevelChange::Commit()
     const std::optional<LevelReference> leaving = level.Loaded();
     level.Unload(Forgets(request, leaving) ? UnloadedState::Forgotten : UnloadedState::Captured);
     ForgetFor(world, request);
+    RestateEnded(world, request);
     if (RestoredBodies* restored = world.TryGetResource<RestoredBodies>())
         *restored = RestoredBodies{};
     ClearResources<PendingReferences, GainedSpawnRequests, ParticleRuntime, DecalMarks>(world);
@@ -212,6 +214,21 @@ void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request)
             memory->Install(request.Remembered());
         return DestroyHeldRecords(world);
     }
+}
+
+// What a level authored ended in that level alone, so it is read again from the level's own record; what
+// was spawned while playing stays ended for as long as the game goes on.
+void LevelChange::RestateEnded(World& world, const LevelChangeRequest& request)
+{
+    PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    if (identities == nullptr)
+        return;
+    const bool gameGoesOn = request.Kind() == LevelChangeKind::Travel;
+    identities->ForgetEndedIf(
+        [&](PersistentEntityId id) { return !gameGoesOn || IsAuthoredPersistentEntityId(id); });
+    if (const ZoneStateStore* memory = world.TryGetResource<ZoneStateStore>())
+        for (const PersistentEntityId id : memory->RecordedDestroyedIn(request.Level()))
+            identities->NoteEnded(id);
 }
 
 bool LevelChange::BodiesArrived(const World& world) const

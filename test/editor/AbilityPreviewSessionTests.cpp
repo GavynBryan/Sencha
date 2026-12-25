@@ -115,11 +115,11 @@ TEST_F(AbilityPreviewTest, RewindingReplaysTheScriptToTheSameTicks)
     const AbilityPreviewTickRecord& after = At(15);
     ASSERT_EQ(after.Trace.size(), before.Trace.size());
     EXPECT_EQ(after.Attributes, before.Attributes);
-    ASSERT_EQ(after.Records.size(), before.Records.size());
-    for (std::size_t i = 0; i < after.Records.size(); ++i)
+    ASSERT_EQ(after.Activations.size(), before.Activations.size());
+    for (std::size_t i = 0; i < after.Activations.size(); ++i)
     {
-        EXPECT_EQ(after.Records[i].Phase, before.Records[i].Phase);
-        EXPECT_EQ(after.Records[i].State, before.Records[i].State);
+        EXPECT_EQ(after.Activations[i].Record.Phase, before.Activations[i].Record.Phase);
+        EXPECT_EQ(after.Activations[i].Record.State, before.Activations[i].Record.State);
     }
 }
 

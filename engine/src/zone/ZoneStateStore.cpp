@@ -872,6 +872,33 @@ std::size_t ZoneStateStore::RecordedDestroyedCount(ZoneStateScope scope) const
     return record != nullptr ? record->Destroyed.size() : 0;
 }
 
+std::vector<PersistentEntityId> ZoneStateStore::RecordedDestroyedIn(const LevelReference& level) const
+{
+    std::vector<PersistentEntityId> destroyed;
+    const ZoneStateLevelId id = FindLevel(level);
+    const auto append = [&](const ZoneRecord& record) {
+        for (const auto& [entity, forgotten] : record.Destroyed)
+            destroyed.push_back(PersistentEntityId{ entity });
+    };
+    for (const auto& [key, record] : Zones_)
+    {
+        if (key.Level != id.Value)
+            continue;
+        if (record.Parsed)
+        {
+            append(record);
+            continue;
+        }
+        // Read apart, so a zone that is away stays kept as a save holds it.
+        ZoneRecord read;
+        read.Parsed = false;
+        read.Encoded = record.Encoded;
+        Parse(read);
+        append(read);
+    }
+    return destroyed;
+}
+
 ZoneStateForgetting ZoneStateStore::ForgettingOf(ZoneStateScope scope, PersistentEntityId id) const
 {
     const ZoneRecord* record = Find(scope);

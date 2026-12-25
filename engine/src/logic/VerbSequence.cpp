@@ -15,7 +15,7 @@ bool ReadVerbSequence(const JsonValue& authored,
         errors.push_back("a sequence is {\"conditions\": [...], \"commands\": [...]}");
         return false;
     }
-    const AuthoredDescReading reading{ dependencies, errors };
+    const AuthoredDescReading reading{ dependencies, errors, &out.Slots };
     const bool known = reading.OnlyMembers(authored, kMembers, "sequence");
     const bool conditions = ReadAuthoredConditions(authored, "conditions", "condition", out.Conditions, reading);
     // What is not known may be the conditions, misspelled.

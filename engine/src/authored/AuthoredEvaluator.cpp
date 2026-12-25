@@ -5,10 +5,13 @@
 #include <ecs/World.h>
 #include <gameplay_tags/EntityMatch.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <world/identity/PersistentEntityIndex.h>
+#include <world/identity/PersistableRef.h>
 #include <world/transform/TransformComponents.h>
 
+#include <algorithm>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -19,7 +22,7 @@ ConditionAnswer YesIf(bool holds)
 
 ConditionAnswer WithoutValue(const AuthoredReading& reading)
 {
-    return reading.Known ? ConditionAnswer::No : ConditionAnswer::NotKnown;
+    return reading.Absence == AuthoredAbsence::Nothing ? ConditionAnswer::No : ConditionAnswer::NotKnown;
 }
 
 ConditionAnswer Opposite(ConditionAnswer answer)
@@ -46,32 +49,49 @@ AuthoredReading MemberOf(const AuthoredReading& whole, std::int32_t member)
     return { .Value = &members[static_cast<std::size_t>(member)] };
 }
 
-bool NamesPlacedEntity(const CompiledAuthoredValue& value)
+bool NamesByIdentity(const AuthoredValue& value)
 {
-    return value.Source == AuthoredValueSource::Constant
-        && value.Constant.Kind() == AuthoredValueKind::PersistentEntity;
+    return value.Kind() == AuthoredValueKind::PersistentEntity || std::ranges::any_of(value.Children(), NamesByIdentity);
 }
 
-// Whichever entity carries the identity now. One that is not here may only not be loaded.
-AuthoredReading PlacedEntity(const AuthoredValue& constant, const World& world, AuthoredValue& scratch)
+EntityId EntityHere(const AuthoredValue& named, const World& world)
 {
     PersistentEntityId identity;
-    const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
-    const EntityId entity = index != nullptr && constant.TryGetPersistentEntity(identity)
-        ? index->TryResolve(identity)
-        : EntityId{};
-    if (!entity.IsValid())
-        return AuthoredReading::NotKnown();
-    scratch = AuthoredValue::Entity(entity);
+    return named.TryGetPersistentEntity(identity) ? FindEntity(world, identity).Entity : EntityId{};
+}
+
+// `found` with whichever entities carry the identities it names now.
+AuthoredReading EntitiesHere(const AuthoredReading& found, const World& world, AuthoredValue& scratch)
+{
+    if (found.Value == nullptr || !NamesByIdentity(*found.Value))
+        return found;
+    PersistentEntityId identity;
+    if (!found.Value->TryGetPersistentEntity(identity))
+    {
+        AuthoredValue here = WithEntitiesHere(*found.Value, world);
+        scratch = std::move(here);
+        return { .Value = &scratch };
+    }
+    const FoundEntity entity = FindEntity(world, identity);
+    if (entity.Presence != EntityPresence::Here)
+        return AuthoredReading::Without(entity.Presence == EntityPresence::Away ? AuthoredAbsence::Away
+                                                                                : AuthoredAbsence::Gone);
+    scratch = AuthoredValue::Entity(entity.Entity);
     return { .Value = &scratch };
+}
+
+// What is read through an entity: it does not itself name one, so that one not being here leaves it not known.
+AuthoredReading ThroughEntity(const AuthoredReading& entity)
+{
+    return entity.NamesAbsentEntity() ? AuthoredReading::NotKnown() : entity;
 }
 
 AuthoredReading TurnIntoWorld(const AuthoredReadContext& context, std::uint16_t frame, AuthoredValue& value)
 {
     AuthoredValue scratch;
-    const AuthoredReading reading = context.Inputs.Find(frame, scratch);
+    const AuthoredReading reading = EntitiesHere(context.Inputs.Find(frame, scratch), context.Entities, scratch);
     if (reading.Value == nullptr)
-        return reading;
+        return ThroughEntity(reading);
     EntityId entity;
     Vec3d vector;
     if (!reading.Value->TryGetEntity(entity) || !context.Entities.IsAlive(entity)
@@ -104,6 +124,20 @@ bool ScaleBy(float scale, AuthoredValue& value)
 }
 } // namespace
 
+AuthoredValue WithEntitiesHere(const AuthoredValue& value, const World& world)
+{
+    if (value.Kind() == AuthoredValueKind::PersistentEntity)
+        return AuthoredValue::Entity(EntityHere(value, world));
+    if (value.Kind() != AuthoredValueKind::Array && value.Kind() != AuthoredValueKind::Record)
+        return value;
+    const bool list = value.Kind() == AuthoredValueKind::Array;
+    std::vector<AuthoredValue> members;
+    for (const AuthoredValue& member : value.Children())
+        if (!list || member.Kind() != AuthoredValueKind::PersistentEntity || EntityHere(member, world).IsValid())
+            members.push_back(WithEntitiesHere(member, world));
+    return list ? AuthoredValue::Array(std::move(members)) : AuthoredValue::Record(std::move(members));
+}
+
 AuthoredReading AuthoredEvaluator::Ask(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
                                        std::uint32_t depth, AuthoredValue& answer)
 {
@@ -117,7 +151,7 @@ AuthoredReading AuthoredEvaluator::Ask(const CompiledAuthoredValue& value, const
     for (std::size_t i = 0; i < arguments.size(); ++i)
         if (const AuthoredReading read = ReadInto(value.Arguments[i], context, depth + 1, arguments[i]);
             read.Value == nullptr)
-            return read;
+            return ThroughEntity(read);
     switch (context.Queries->Evaluate(value.Query, arguments, answer))
     {
     case AuthoredQueryStatus::Value: return { .Value = &answer };
@@ -126,17 +160,22 @@ AuthoredReading AuthoredEvaluator::Ask(const CompiledAuthoredValue& value, const
     }
 }
 
-AuthoredReading AuthoredEvaluator::Find(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
-                                        std::uint32_t depth, AuthoredValue& scratch)
+AuthoredReading AuthoredEvaluator::FindUnresolved(const CompiledAuthoredValue& value,
+                                                  const AuthoredReadContext& context, std::uint32_t depth,
+                                                  AuthoredValue& scratch)
 {
     AuthoredReading found{ .Value = &value.Constant };
     if (value.Source == AuthoredValueSource::Input)
         found = context.Inputs.Find(value.Input, scratch);
     else if (value.Source == AuthoredValueSource::Query)
         found = Ask(value, context, depth, scratch);
-    else if (NamesPlacedEntity(value))
-        found = PlacedEntity(value.Constant, context.Entities, scratch);
-    found = MemberOf(found, value.Member);
+    return MemberOf(found, value.Member);
+}
+
+AuthoredReading AuthoredEvaluator::Find(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
+                                        std::uint32_t depth, AuthoredValue& scratch)
+{
+    const AuthoredReading found = EntitiesHere(FindUnresolved(value, context, depth, scratch), context.Entities, scratch);
     const bool turned = value.Frame != kNoAuthoredInput;
     if (found.Value == nullptr || (!turned && !value.Scale))
         return found;
@@ -176,6 +215,22 @@ bool AuthoredEvaluator::Read(const CompiledAuthoredValue& value, const AuthoredR
     return false;
 }
 
+AuthoredReading AuthoredEvaluator::ReadToKeep(const CompiledAuthoredValue& value, const AuthoredReadContext& context,
+                                              AuthoredValue& out)
+{
+    AuthoredValue scratch;
+    if (const AuthoredReading found = FindUnresolved(value, context, 0, scratch);
+        found.Value != nullptr && NamesByIdentity(*found.Value))
+    {
+        out = *found.Value;
+        return { .Value = &out };
+    }
+    const AuthoredReading read = ReadInto(value, context, 0, out);
+    if (read.Value == nullptr)
+        out = AuthoredValue{};
+    return read;
+}
+
 ConditionAnswer AuthoredEvaluator::Compared(const CompiledAuthoredCondition& condition,
                                             const AuthoredReadContext& context)
 {
@@ -188,11 +243,10 @@ ConditionAnswer AuthoredEvaluator::Compared(const CompiledAuthoredCondition& con
     {
         AuthoredValue scratch;
         const AuthoredReading with = Find(comparison.With, context, 0, scratch);
-        // A placed entity that is not here is none of those that are.
-        const bool elsewhere = with.Value == nullptr && NamesPlacedEntity(comparison.With);
-        if (elsewhere && comparison.Compare == AuthoredCompare::NotEquals)
+        // An entity that is not here is none of those that are.
+        if (with.NamesAbsentEntity() && comparison.Compare == AuthoredCompare::NotEquals)
             continue;
-        if (with.Value == nullptr && !with.Known && !elsewhere)
+        if (with.Value == nullptr && with.Absence == AuthoredAbsence::NotKnown)
             answer = ConditionAnswer::NotKnown;
         else if (with.Value == nullptr || !AuthoredComparisonHolds(*subject.Value, comparison.Compare, *with.Value))
             return ConditionAnswer::No;
@@ -209,7 +263,7 @@ ConditionAnswer AuthoredEvaluator::TagValuesFit(std::span<const CompiledAuthored
         AuthoredValue scratch;
         const AuthoredReading named = Find(value, context, 0, scratch);
         GameplayTagId tag;
-        if (!named.Known)
+        if (named.Value == nullptr && named.Absence != AuthoredAbsence::Nothing)
             answer = ConditionAnswer::NotKnown;
         else if (named.Value != nullptr && named.Value->TryGetTag(tag) && tag.IsValid()
                  && (context.Tags == nullptr || EntityHoldsTag(context.Entities, entity, tag, *context.Tags) != held))
@@ -234,6 +288,19 @@ ConditionAnswer AuthoredEvaluator::EntityFits(const CompiledAuthoredCondition& c
                 TagValuesFit(condition.Lacks, entity, false, context));
 }
 
+ConditionAnswer AuthoredEvaluator::EntityGone(const CompiledAuthoredCondition& condition,
+                                              const AuthoredReadContext& context)
+{
+    AuthoredValue scratch;
+    const AuthoredReading subject = Find(condition.Subject, context, 0, scratch);
+    EntityId entity;
+    if (subject.Value != nullptr)
+        return YesIf(!subject.Value->TryGetEntity(entity) || !context.Entities.IsAlive(entity));
+    if (subject.Absence == AuthoredAbsence::NotKnown)
+        return ConditionAnswer::NotKnown;
+    return YesIf(subject.Absence != AuthoredAbsence::Away);
+}
+
 ConditionAnswer AuthoredEvaluator::TagFits(const CompiledAuthoredCondition& condition,
                                            const AuthoredReadContext& context)
 {
@@ -246,20 +313,20 @@ ConditionAnswer AuthoredEvaluator::TagFits(const CompiledAuthoredCondition& cond
                  && condition.Tags.Matches(tag, *context.Tags));
 }
 
-ConditionAnswer AuthoredEvaluator::Combined(std::span<const CompiledAuthoredCondition> table,
-                                            std::span<const std::uint16_t> conditions, ConditionAnswer decisive,
-                                            const AuthoredReadContext& context)
+ConditionsSettled AuthoredEvaluator::Combined(std::span<const CompiledAuthoredCondition> table,
+                                              std::span<const std::uint16_t> conditions, ConditionAnswer decisive,
+                                              const AuthoredReadContext& context)
 {
-    ConditionAnswer answer = Opposite(decisive);
-    for (const std::uint16_t condition : conditions)
+    ConditionsSettled settled{ .Answer = Opposite(decisive), .By = std::nullopt };
+    for (std::size_t i = 0; i < conditions.size(); ++i)
     {
-        const ConditionAnswer each = Answer(table, condition, context);
+        const ConditionAnswer each = Answer(table, conditions[i], context);
         if (each == decisive)
-            return decisive;
-        if (each == ConditionAnswer::NotKnown)
-            answer = ConditionAnswer::NotKnown;
+            return { .Answer = decisive, .By = i };
+        if (each == ConditionAnswer::NotKnown && settled.Answer != ConditionAnswer::NotKnown)
+            settled = { .Answer = ConditionAnswer::NotKnown, .By = i };
     }
-    return answer;
+    return settled;
 }
 
 ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondition> table, std::uint16_t index,
@@ -273,8 +340,9 @@ ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondit
     case AuthoredConditionKind::Compare: return Compared(condition, context);
     case AuthoredConditionKind::Entity: return EntityFits(condition, context);
     case AuthoredConditionKind::Tag: return TagFits(condition, context);
-    case AuthoredConditionKind::All: return Combined(table, condition.Children, ConditionAnswer::No, context);
-    case AuthoredConditionKind::Any: return Combined(table, condition.Children, ConditionAnswer::Yes, context);
+    case AuthoredConditionKind::Gone: return EntityGone(condition, context);
+    case AuthoredConditionKind::All: return Combined(table, condition.Children, ConditionAnswer::No, context).Answer;
+    case AuthoredConditionKind::Any: return Combined(table, condition.Children, ConditionAnswer::Yes, context).Answer;
     case AuthoredConditionKind::Not:
         return condition.Children.empty() ? ConditionAnswer::NotKnown
                                           : Opposite(Answer(table, condition.Children.front(), context));
@@ -285,6 +353,13 @@ ConditionAnswer AuthoredEvaluator::Answer(std::span<const CompiledAuthoredCondit
 ConditionAnswer AuthoredEvaluator::AnswerAll(std::span<const CompiledAuthoredCondition> table,
                                              std::span<const std::uint16_t> required,
                                              const AuthoredReadContext& context)
+{
+    return SettleAll(table, required, context).Answer;
+}
+
+ConditionsSettled AuthoredEvaluator::SettleAll(std::span<const CompiledAuthoredCondition> table,
+                                               std::span<const std::uint16_t> required,
+                                               const AuthoredReadContext& context)
 {
     return Combined(table, required, ConditionAnswer::No, context);
 }
@@ -305,8 +380,9 @@ VerbAnswer AuthoredEvaluator::ReadVerbInputs(const CompiledVerbBinding& binding,
 {
     VerbInputs.resize(inputs.size());
     for (std::size_t i = 0; i < inputs.size(); ++i)
-        if (!Read(inputs[i], context, VerbInputs[i]))
-            return VerbArgumentAnswer(VerbAdmission::InvalidArguments,
+        if (const AuthoredReading read = ReadInto(inputs[i], context, 0, VerbInputs[i]); read.Value == nullptr)
+            return VerbArgumentAnswer(read.NamesAbsentEntity() ? VerbAdmission::UnresolvedReference
+                                                               : VerbAdmission::InvalidArguments,
                                       binding.Inputs[i].Destinations.front().ArgumentSlot);
     return {};
 }

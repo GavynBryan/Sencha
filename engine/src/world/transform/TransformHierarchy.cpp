@@ -61,7 +61,6 @@ void InstallParentFollower(World& world)
 {
     if (world.HasResource<ParentFollower>())
         return;
-    PartitionFollowers& followers = world.HasResource<PartitionFollowers>() ? world.GetResource<PartitionFollowers>()
-                                                                            : world.AddResource<PartitionFollowers>();
+    PartitionFollowers& followers = world.EnsureResource<PartitionFollowers>();
     world.AddResource<ParentFollower>(ParentFollower{ followers.Register(nullptr, &FollowParents) });
 }

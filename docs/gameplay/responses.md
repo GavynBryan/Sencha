@@ -88,7 +88,8 @@ zone and stored as its persistent identity (clearing one the command may go
 without unsets it; one it requires cannot be cleared); new
 commands start aimed at the event's instigator, as a bumper launches whoever
 entered it. **Problems** lists what does not resolve against the project's
-vocabulary, and a volume that would sense nothing.
+vocabulary, a binding that listens to a slot its entity does not have, and a
+volume that would sense nothing.
 
 Every change is one undoable step, and bindings save exactly as written -- an
 event or verb a module no longer declares is reported, not dropped.
@@ -123,6 +124,7 @@ At most 32 bindings; more are refused with the entity's name.
 |---|---|
 | `"self"`, or left out | at the binding's own entity |
 | `{"entity": "<persistent id>"}` | at that placed entity, whenever it exists; its zone may load later |
+| `{"slot": "<key>"}` | at any entity in that slot of the binding's own entity (`entity-slots.md`) |
 | `"anywhere"` | at any entity, or at none |
 
 So a gate opens as soon as the third switch of a room is counted, without being
@@ -146,6 +148,10 @@ A binding's sequence reads `self` -- the entity it belongs to -- and `source`
 vector, a gameplay tag, a number. A tag condition, `{"tag": "<port>", "tags":
 {"all", "any", "none"}}`, matches a tag port hierarchically, so an attack
 tagged `lf.ctx.attack.charge.strong` satisfies `any: [lf.ctx.attack.charge]`.
+
+A value may also be `{"slot": "<key>"}`: the entity in that slot of the binding's
+own entity. In a prefab, name the other members this way and not by id, so that
+each copy acts on its own (`entity-slots.md`).
 
 ### Conditions
 
@@ -287,10 +293,10 @@ and policy, the tick it happened in, and the occurrence.
 | announced by a subscriber during the drain | the next tick's pass |
 
 The pass runs ahead of every engine system that applies what a command asks for
-(`ResponsesSystem::Order`), so an ability, a time scale or a movement order asked
-for by a response takes effect on that tick. A game's own system that applies
-queued requests says the same of itself: `order.After<ResponsesSystem>()`.
-Without it, the request may wait a tick.
+(`logic/CommandOrder.h`), as the graphs' pass after it does, so an ability, a
+time scale or a movement order asked for by a response takes effect on that
+tick. A game's own system that applies queued requests says the same of itself,
+with `OrderAfterCommandsAreRun(order)`. Without it, the request may wait a tick.
 
 Within a pass, responses run first-in first-out, each sequence's commands in
 authored order. An occurrence that several bindings answer is one entry per
@@ -328,7 +334,8 @@ Cooldowns start when conditions held.
 |---|---|
 | recipient alive, its zone in logic | re-gated on live state, run, state recorded |
 | recipient destroyed since | runs what it captured; records nothing, there being nothing to record on |
-| recipient's zone detached or dormant | abandoned; where the event happened does not matter |
+| recipient's zone dormant | waits, and runs first at the pass after it wakes; where the event happened does not matter |
+| recipient gone with its zone | abandoned here, and saved with the zone, which it comes back with |
 | the event's declaration changed since | abandoned: the payload was encoded against the old one |
 | the entity's bindings replaced since | abandoned |
 
@@ -428,9 +435,37 @@ never an authored member. A level entity's responses are then kept like any
 other `Saved` component, as a patch against what the level authored
 (`docs/gameplay/saves.md`), so state is remembered per binding key; a binding
 whose key is gone takes its state with it. The authored form, which Kyusu
-writes, holds no state. Cooldowns and waiting responses are transient. When an
+writes, holds no state. When an
 entity's bindings change at runtime or in Kyusu, state follows the key, and
 only while the binding's text is unchanged.
+
+What cools and what waits to run are kept in `ResponseMemory`
+(`logic/ResponseMemory.h`), a World resource, and saved with the binding they are of:
+
+```json
+"cooling": [{ "remaining_ticks": 24, "instigator": "3f…" }],
+"waiting": [{ "event": "test.struck", "at": "9a…", "payload": { … }, "turn": 3 }]
+```
+
+- A cooldown is the ticks that are left. One that holds back a single instigator
+  names it by identity, so it holds whoever comes back as it; for one without an
+  identity nothing is written.
+- A waiting response keeps its event and its turn, so several run in the order they
+  were admitted. It takes its commands and slots from the entity as it is then.
+- `Responses::Remembers` is set for as long as there is any of it, which tells a
+  zone's capture that the row alone does not say what to write.
+
+Responses that wait for a sleeping zone, or were loaded with one that has not run
+yet, are not counted against `logic.responses.queue_capacity`. They were each
+admitted within it, and go ahead of the queue when their zone runs. A zone that
+sleeps hears nothing, so what waits for one is at most what the queue held as it fell
+asleep, plus what a save brought.
+
+A cooldown runs down while its zone sleeps, and stands still while its zone is
+unloaded. A graph's wait stands still in both (`docs/gameplay/logic-graphs.md`).
+
+What a save says of a binding that does not read is left out and reported; the
+binding's other state is kept.
 
 ### Hot reload
 
@@ -488,17 +523,19 @@ and conditions mean what they mean for any binding.
 
 ### Availability
 
-`ResponsesSystem::Availability(subject, occurrence)` asks whether a subject's
-responses would answer an event now, without announcing it: nothing is
-queued or changed, and it evaluates with its own runner and ports, so
-it is safe from inside a running response. The bindings that listen to the
-subject by name are its responses too, unless their zone runs no logic; those
-that listen anywhere are not, or an alarm that hears every use would make every
-wall usable. So such an alarm hears the uses of things that answer a use, and not
-a press at a bare wall, which is no use of anything. `FindUseCandidate`
+`AuthoredEventDispatcher::Availability(subject, event)` asks whether anything
+would answer an event at a subject now, without announcing it: responses, and a
+logic graph that waits for it (`docs/gameplay/logic-graphs.md`). Nothing is
+queued or changed, and responses evaluate it with a runner and ports of
+their own, so it is safe from inside a running response. The bindings that listen
+to the subject by name, or have it in the slot they listen to, are its responses
+too, unless their zone runs no logic; those that listen anywhere are not, or an
+alarm that hears every use would make every wall usable. So such an alarm hears
+the uses of things that answer a use, and not a press at a bare wall, which is no
+use of anything. `FindUseCandidate`
 (`logic/InteractUse.h`) is the verb's own lookup with that answer attached: what
 a press would reach for, for a prompt to name. The answer has three levels --
-`Unanswered` (no binding answers: not a candidate), `Blocked`, `Available` --
+`Unanswered` (nothing answers: not a candidate), `Blocked`, `Available` --
 and says whether runtime state was part of it:
 
 | | Disabled, consumed, cooldown | Conditions | `Available` means |
@@ -540,7 +577,7 @@ costs and asserts that warmed paths do not allocate.
 ## Inspector keys
 
 `ResponsesEditorAdapter` keys each binding's rows `b.<key>.`: `on`, `from`,
-`from_entity` while it listens to another entity, `enabled`, `once`, `cooldown`, `cooldown_scope`, and `s.` followed by the sequence's own
+`from_entity` while it listens to another entity, `from_slot` while it listens to a slot, `enabled`, `once`, `cooldown`, `cooldown_scope`, and `s.` followed by the sequence's own
 keys. `VerbSequenceRows` (`editor/common/src/vocabulary/VerbSequenceRows.h`)
 keys a sequence's rows so an edit names what it changes: `conditions` and
 `commands` are the lists, `c<i>` and `k<i>` their entries; a command has

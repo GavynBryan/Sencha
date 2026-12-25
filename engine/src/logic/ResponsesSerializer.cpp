@@ -3,12 +3,14 @@
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/FourCC.h>
 #include <ecs/World.h>
+#include <logic/ResponseMemory.h>
 #include <logic/ResponseSet.h>
 #include <logic/Responses.h>
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/TypedComponentSerializer.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <span>
 #include <string>
@@ -21,6 +23,8 @@ namespace
 constexpr std::string_view kBindingsKey = "bindings";
 constexpr std::string_view kEnabledKey = "enabled";
 constexpr std::string_view kConsumedKey = "consumed";
+constexpr std::string_view kCoolingKey = "cooling";
+constexpr std::string_view kWaitingKey = "waiting";
 
 bool WriteBindings(IWriteArchive& archive, const JsonValue& bindings)
 {
@@ -51,7 +55,8 @@ void SetMember(JsonValue& binding, std::string_view key, JsonValue value)
     binding.AsObject().emplace_back(std::string(key), std::move(value));
 }
 
-JsonValue WithState(const JsonValue& authored, const ResponseSetStore& sets, const Responses& state)
+JsonValue WithState(const JsonValue& authored, const ResponseSetStore& sets, const Responses& state,
+                    const World& world, EntityId entity)
 {
     JsonValue bindings = authored;
     const std::span<const ResponseBindingDesc> described = sets.Bindings(state.Set);
@@ -66,30 +71,62 @@ JsonValue WithState(const JsonValue& authored, const ResponseSetStore& sets, con
             SetMember(*binding, kEnabledKey, JsonValue((state.Disabled & bit) == 0));
         if ((state.Consumed & bit) != 0)
             SetMember(*binding, kConsumedKey, JsonValue(true));
+        if (state.Remembers == 0)
+            continue;
+        SavedResponseMemory remembered = SaveResponseMemory(world, entity, described[i].KeyHash);
+        if (!remembered.Cooling.empty())
+            SetMember(*binding, kCoolingKey, std::move(remembered.Cooling));
+        if (!remembered.Waiting.empty())
+            SetMember(*binding, kWaitingKey, std::move(remembered.Waiting));
     }
     return bindings;
 }
 
-std::vector<std::string> TakeConsumed(JsonValue& bindings)
+struct BindingState
 {
-    std::vector<std::string> consumed;
+    std::string Key;
+    bool Consumed = false;
+    SavedResponseMemory Remembered;
+};
+
+// Takes member `key` out of `binding`; null when it has none.
+JsonValue TakeMember(JsonValue& binding, std::string_view key)
+{
+    JsonValue::Object& members = binding.AsObject();
+    const auto found =
+        std::ranges::find(members, key, [](const auto& member) { return std::string_view(member.first); });
+    if (found == members.end())
+        return {};
+    JsonValue taken = std::move(found->second);
+    members.erase(found);
+    return taken;
+}
+
+// One that is no list is a list of one, which its reader finds broken.
+JsonValue::Array ListIn(JsonValue value)
+{
+    if (value.IsArray())
+        return std::move(value.AsArray());
+    return value.IsNull() ? JsonValue::Array{} : JsonValue::Array{ std::move(value) };
+}
+
+// Leaves the bindings as they were authored.
+std::vector<BindingState> TakeStates(JsonValue& bindings)
+{
+    std::vector<BindingState> states;
     if (!bindings.IsObject())
-        return consumed;
+        return states;
     for (auto& [name, binding] : bindings.AsObject())
     {
         if (!binding.IsObject())
             continue;
-        auto& members = binding.AsObject();
-        const auto found = std::ranges::find(members, kConsumedKey, [](const auto& member) {
-            return std::string_view(member.first);
-        });
-        if (found == members.end())
-            continue;
-        if (found->second.IsBool() && found->second.AsBool())
-            consumed.push_back(name);
-        members.erase(found);
+        const JsonValue consumed = TakeMember(binding, kConsumedKey);
+        states.push_back({ .Key = name,
+                           .Consumed = consumed.IsBool() && consumed.AsBool(),
+                           .Remembered = { .Cooling = ListIn(TakeMember(binding, kCoolingKey)),
+                                           .Waiting = ListIn(TakeMember(binding, kWaitingKey)) } });
     }
-    return consumed;
+    return states;
 }
 
 class ResponsesSerializer final : public TypedComponentSerializer<Responses>
@@ -118,14 +155,18 @@ public:
         }
         const ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>();
         if (context.Purpose == SceneRecordPurpose::Save && bindings != nullptr && definitions != nullptr
-            && (responses->Consumed != 0 || responses->Disabled != definitions->Sets.StartsDisabled(responses->Set)))
-            return WriteBindings(archive, WithState(*bindings, definitions->Sets, *responses));
+            && (responses->Consumed != 0 || responses->Remembers != 0
+                || responses->Disabled != definitions->Sets.StartsDisabled(responses->Set)))
+            return WriteBindings(archive, WithState(*bindings, definitions->Sets, *responses, world, entity));
         return WriteBindings(archive, bindings != nullptr ? *bindings : EmptyResponseBindings());
     }
 
     bool SaveDefault(IWriteArchive& archive) const override { return WriteBindings(archive, EmptyResponseBindings()); }
 
-    bool SavedFormFromRowAlone() const override { return true; }
+    bool SavedFormFromRowAlone(const void* row) const override
+    {
+        return static_cast<const Responses*>(row)->Remembers == 0;
+    }
 
     bool LoadIntoWorld(IReadArchive& archive, EntityId entity, World& world,
                        SceneSerializationContext& context) override
@@ -138,15 +179,31 @@ public:
         if (!archive.Ok())
             return false;
 
-        const std::vector<std::string> consumed = TakeConsumed(bindings);
+        const std::vector<BindingState> states = TakeStates(bindings);
         ResponseDefinitions& definitions = ResponseDefinitionsOf(world);
         Responses responses{};
         responses.Set = definitions.Sets.Intern(bindings, definitions.Sequences);
         responses.Disabled = definitions.Sets.StartsDisabled(responses.Set);
         const std::span<const ResponseBindingDesc> described = definitions.Sets.Bindings(responses.Set);
-        for (const std::string& key : consumed)
-            if (const int index = FindResponseBinding(described, ResponseKeyHash(key)); index >= 0)
+        ResponseMemory& memory = ResponseMemoryOf(world);
+        memory.Forget(entity);
+        for (const BindingState& state : states)
+        {
+            const std::uint64_t key = ResponseKeyHash(state.Key);
+            const int index = FindResponseBinding(described, key);
+            if (index < 0)
+                continue;
+            if (state.Consumed)
                 responses.Consumed |= 1u << static_cast<std::uint32_t>(index);
+            const LoadedResponseMemory loaded = LoadResponseMemory(world, entity, key, state.Remembered);
+            if (loaded.Any)
+                responses.Remembers = 1;
+            if (loaded.Broken)
+                context.Logging->GetLogger<SceneSerializationContext>().Warn(
+                    "Responses: some of what '{}' waited for or was cooling from does not read, and is forgotten", state.Key);
+        }
+        if (responses.Remembers != 0)
+            memory.Remembering.push_back(entity);
         // What did not read is kept as authored and reported; the rest still loads.
         for (const std::string& error : definitions.Sets.Diagnostics(responses.Set))
             context.Logging->GetLogger<SceneSerializationContext>().Warn("Responses: {}", error);

@@ -12,7 +12,6 @@
 #include <input/InputActionSource.h>
 #include <math/Vec.h>
 
-#include <authored/VerbId.h>
 #include <core/handle/Handle.h>
 
 #include <cstdint>
@@ -78,12 +77,6 @@ enum class AbilityRecordState : std::uint8_t
     Lingering,
 };
 
-struct AbilityHeldLease
-{
-    VerbId Lease;
-    std::uint8_t Op = 0;
-};
-
 struct AbilityRecord
 {
     AbilityActivationKey Key;
@@ -104,8 +97,6 @@ struct AbilityRecord
     // A bit per once-group already paid.
     std::uint8_t PaidGroups = 0;
     bool CooldownStarted = false;
-    std::uint8_t LeaseCount = 0;
-    AbilityHeldLease Leases[kAbilityRecordLeaseCapacity] = {};
     std::uint8_t OwnedTagCount = 0;
     GameplayTagId OwnedTags[kAbilityOwnedTagCapacity] = {};
     EntityId Instigator;

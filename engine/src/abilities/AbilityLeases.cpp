@@ -3,36 +3,32 @@
 #include <abilities/AbilityDefinition.h>
 #include <authored/VerbDispatcher.h>
 
-#include <algorithm>
-
-LeaseOwner AbilityLeaseOwner(EntityId actor, const AbilityRecord& record, std::uint8_t op)
+namespace
 {
-    return LeaseOwner{ .Entity = actor, .Key = (record.Identity & ~std::uint64_t{ 0xFF }) | op };
+VerbInvocationSource LettingGoFor(EntityId actor, const AbilityRecord& record, std::uint64_t tick)
+{
+    return { .Producer = actor, .Instigator = record.Instigator, .Tick = tick };
+}
+} // namespace
+
+LeaseKeys AbilityLeaseKeys(EntityId actor, const AbilityRecord& record)
+{
+    return { actor, "ability", record.Identity };
 }
 
-void ReleaseAbilityLeases(VerbDispatcher* verbs, EntityId actor, AbilityRecord& record, std::uint64_t tick)
+void ReleaseAbilityLeases(VerbDispatcher* verbs, EntityId actor, const AbilityRecord& record, std::uint64_t tick)
 {
-    const VerbInvocationSource source{ .Producer = actor, .Instigator = record.Instigator, .Tick = tick };
-    while (record.LeaseCount > 0)
-    {
-        const AbilityHeldLease held = record.Leases[--record.LeaseCount];
-        if (verbs != nullptr)
-            (void)verbs->ReleaseLease(held.Lease, AbilityLeaseOwner(actor, record, held.Op), source);
-    }
+    if (verbs != nullptr)
+        verbs->ReleaseLeases(AbilityLeaseKeys(actor, record), LettingGoFor(actor, record, tick));
 }
 
-void ReleasePhaseAbilityLeases(VerbDispatcher* verbs, EntityId actor, AbilityRecord& record,
+void ReleasePhaseAbilityLeases(VerbDispatcher* verbs, EntityId actor, const AbilityRecord& record,
                                const AbilityDefinition& definition, std::uint64_t tick)
 {
-    const VerbInvocationSource source{ .Producer = actor, .Instigator = record.Instigator, .Tick = tick };
-    for (std::size_t i = record.LeaseCount; i-- > 0;)
-    {
-        const AbilityHeldLease held = record.Leases[i];
-        if (definition.Ops[held.Op].ForActivation)
-            continue;
-        std::copy(record.Leases + i + 1, record.Leases + record.LeaseCount, record.Leases + i);
-        --record.LeaseCount;
-        if (verbs != nullptr)
-            (void)verbs->ReleaseLease(held.Lease, AbilityLeaseOwner(actor, record, held.Op), source);
-    }
+    if (verbs == nullptr)
+        return;
+    const LeaseKeys keys = AbilityLeaseKeys(actor, record);
+    verbs->ReleaseLeases(keys, LettingGoFor(actor, record, tick), [&](const HeldLease& held) {
+        return !definition.Ops[keys.NumberOf(held.Owner)].ForActivation;
+    });
 }

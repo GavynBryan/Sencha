@@ -362,7 +362,7 @@ Which of them is told, and which each machine works out for itself:
 | What | Told by |
 |---|---|
 | a held or placed effect, a trail, a socket's | nobody: what it follows is replicated with its gravity frame, and is drawn there |
-| what a response, a reaction or an animation's gameplay event shows | the relayed verb, `NetCosmeticVerb::GravityFrame`. These run on the authority alone |
+| what a response, a logic graph, a reaction or an animation's gameplay event shows | the relayed verb, `NetCosmeticVerb::GravityFrame`. These run on the authority alone |
 | a cue in an actor's log | the replicated entry. The owner's guess of it falls by the owner's own frame, and is matched with the authority's entry whichever way each falls |
 | an animation's cosmetic event, a footstep, a splash | nobody: every machine makes it for itself |
 | what a game shows on an authored event it hears | nobody: a client announces those its own simulation makes, and what it shows of them it shows alone |

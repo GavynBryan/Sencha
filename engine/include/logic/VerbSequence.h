@@ -34,6 +34,8 @@ struct VerbSequenceDesc
 {
     std::vector<AuthoredConditionDesc> Conditions;
     std::vector<LogicStepDesc> Commands;
+    // The slots of its own entity that they read.
+    std::vector<std::string> Slots;
 };
 
 // The authored form: {"conditions": [...], "commands": [...]}. Every element is
@@ -46,10 +48,11 @@ bool ReadVerbSequence(const JsonValue& authored,
 
 [[nodiscard]] JsonValue EmptyVerbSequence();
 
-// Its inputs are the ports it compiled against, then what its commands answer.
+// Its inputs are the ports it compiled against, then the slots it reads, then what its commands answer.
 struct CompiledVerbSequence
 {
     std::uint16_t Ports = 0;
+    std::vector<std::string> Slots;
     // The conditions that must hold, in authored order; the rest are their children.
     std::vector<std::uint16_t> Required;
     // The first step is the first command, when there is one.

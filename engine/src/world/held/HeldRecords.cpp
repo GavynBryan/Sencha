@@ -8,6 +8,7 @@
 #include <world/held/Held.h>
 #include <world/held/HeldRecordForms.h>
 #include <world/held/HeldRecordIndex.h>
+#include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/identity/PersistentIdMint.h>
 #include <world/scene/SceneInstance.h>
@@ -143,12 +144,10 @@ namespace
 
 HeldRecordIndex& InstallHeldRecords(World& world)
 {
-    HeldRecordIndex& index = world.HasResource<HeldRecordIndex>() ? world.GetResource<HeldRecordIndex>()
-                                                                  : world.AddResource<HeldRecordIndex>();
+    HeldRecordIndex& index = world.EnsureResource<HeldRecordIndex>();
     if (!index.Follower.IsValid())
     {
-        PartitionFollowers& followers = world.HasResource<PartitionFollowers>() ? world.GetResource<PartitionFollowers>()
-                                                                                : world.AddResource<PartitionFollowers>();
+        PartitionFollowers& followers = world.EnsureResource<PartitionFollowers>();
         index.Follower = followers.Register(nullptr, &FollowHolders);
     }
     return index;
@@ -317,6 +316,7 @@ void ParkHeldRecords(World& world, ZoneStateScope scope, std::span<const EntityI
             (void)EnsurePersistentId(world, record);
     memory->RecordHeld(scope, WriteHeldRecords(world, durableClosure, *encoding->Serializers, *encoding->Context),
                        WriteHeldRecords(world, sessionClosure, *encoding->Serializers, *encoding->Context));
+    const PersistentEntityIndex::Leaving leaving(world.TryGetResource<PersistentEntityIndex>());
     for (const std::vector<EntityId>* closure : { &durableClosure, &sessionClosure })
         for (auto record = closure->rbegin(); record != closure->rend(); ++record)
             if (world.IsAlive(*record))

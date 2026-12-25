@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -62,6 +63,7 @@ class TestDoors
 public:
     VerbAnswer Answer;
     std::vector<TestOpened> Opened;
+    std::function<void(EntityId)> WhenOpened;
     AuthoredQueryStatus Known = AuthoredQueryStatus::Value;
     bool Ready = true;
 
@@ -74,6 +76,8 @@ public:
         (void)invocation.Arguments->TryGetFloat(1, opened.Amount);
         if (invocation.Result != nullptr)
             *invocation.Result = AuthoredValue::Entity(opened.Target);
+        if (WhenOpened)
+            WhenOpened(EntityId(opened.Target));
         return {};
     }
 
@@ -87,7 +91,9 @@ public:
 class LogicGraphWorld
 {
 public:
-    LogicGraphWorld()
+    // In `host`, or in a World of its own.
+    explicit LogicGraphWorld(World* host = nullptr)
+        : Entities(host != nullptr ? *host : Own.emplace())
     {
         Entities.RegisterComponent<Collider>();
         Entities.RegisterComponent<PhysicsJoint>();
@@ -141,8 +147,9 @@ public:
 
     LoggingProvider Logging;
     CapturedLog& Log = Logging.AddSink<CapturedLog>();
-    World Entities;
-    GameplayTagRegistry& Tags = Entities.AddResource<GameplayTagRegistry>();
+    std::optional<World> Own;
+    World& Entities;
+    GameplayTagRegistry& Tags = Entities.EnsureResource<GameplayTagRegistry>();
     DataAssetTypeRegistry Types;
     DataSchemaRegistry Schemas;
     DataAssetCache Data;

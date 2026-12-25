@@ -37,8 +37,7 @@ namespace
 
     CounterSaturation& SaturationOf(World& world)
     {
-        return world.HasResource<CounterSaturation>() ? world.GetResource<CounterSaturation>()
-                                                      : world.AddResource<CounterSaturation>();
+        return world.EnsureResource<CounterSaturation>();
     }
 
 }
