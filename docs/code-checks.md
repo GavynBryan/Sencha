@@ -14,7 +14,7 @@ is clean: the first two guard decisions, the last two say where to look.
 
 Counts below were taken on `a6010346f`.
 
-**In a game.** The last three read `engine/` and `editor/` unless `--root` and `--trees`
+**In a game.** The last three read `engine/`, `cook/` and `editor/` unless `--root` and `--trees`
 name another tree, so a game runs the same checks over its own source, from the engine
 checkout's `scripts/` or an SDK's `share/sencha/code-checks/`:
 
@@ -42,6 +42,10 @@ checked. Rules J, K and L guard the physics boundary:
   `physics/` names a vehicle type. The pull request that adds vehicle seats or prediction
   adds its directory.
 
+Rule N keeps the cook out of the engine: nothing in `engine/` includes a cook header or
+names the library. `scripts/check_engine_holds_no_cook.sh` (ctest `engine_holds_no_cook`)
+asks the same of what was built, by looking for the cook's symbols in the engine's.
+
 ```sh
 bash scripts/check_engine_layering.sh .
 ```
@@ -55,7 +59,7 @@ added by the pull request that creates them.
 ## Complexity
 
 Cyclomatic complexity from [lizard](https://github.com/terryyin/lizard) over
-`engine/` and `editor/`. A function over 15 must be listed in
+`engine/`, `cook/` and `editor/`. A function over 15 must be listed in
 `scripts/complexity_baseline.tsv`, and a listed function may not rise above its
 count. Entries are keyed by file and qualified name, not line, so moving a function
 inside its file keeps its entry; overloads share a key and are compared largest to
@@ -128,7 +132,7 @@ type and fails, as the one for vehicles does, belongs in `check_engine_layering.
 
 ## Function catalogue
 
-`function_catalogue.py` lists every function in `engine/` and `editor/` from
+`function_catalogue.py` lists every function in `engine/`, `cook/` and `editor/` from
 universal-ctags output and the source text, with no build, in about five seconds.
 For each it records:
 
