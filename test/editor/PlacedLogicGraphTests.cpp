@@ -24,7 +24,7 @@
 namespace
 {
 constexpr std::string_view kAmbush = R"({
-    "parameters": [{ "key": "delay", "default": 2.0 }, { "key": "waves", "type": "integer", "default": 3 }],
+    "parameters": [{ "key": "delay", "default": 2.0 }, { "key": "waves", "default": 3 }],
     "slots": [{ "key": "gate", "label": "Gate", "component": "Collider" },
               { "key": "guards", "label": "Guards", "most": 2, "optional": true }],
     "states": [{ "key": "waiting" }] })";
