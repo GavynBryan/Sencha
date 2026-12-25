@@ -65,8 +65,7 @@ void SceneComponentSerialization::AwaitEntityReferences(World& world, EntityId o
                                                         const void* component,
                                                         std::span<const UnresolvedEntityReference> unresolved)
 {
-    PendingReferences& pending = world.HasResource<PendingReferences>() ? world.GetResource<PendingReferences>()
-                                                                         : world.AddResource<PendingReferences>();
+    PendingReferences& pending = world.EnsureResource<PendingReferences>();
     for (const UnresolvedEntityReference& reference : unresolved)
     {
         const std::ptrdiff_t offset =

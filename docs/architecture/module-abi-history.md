@@ -4519,3 +4519,16 @@ and returns an `AuthoredEventAvailability`, in place of `ResponsesSystem::Availa
 `OrderBeforeCommandsAreApplied` and `OrderAfterCommandsAreRun` are the declared places of a system that runs commands.
 `BoundedRing::Push` takes its value, and `ListPool.h` gains `HeldList`. A save
 gains the `sencha.entity_slots` component of an entity that has it. No wire or cooked format changes.
+
+## v257
+
+**What a graph and a response were doing is saved.** A `LogicGraph` saves where it stands (`LogicGraphSnapshot`,
+`LogicGraphProgress`), and `Responses` what waits and what is cooling (`ResponseMemory`), so both go on after a load, after
+their zone unloads and comes home, and after an edit in the editor. `ResponsesSystem` keeps its queue and its cooldowns in
+that memory, and is no longer copyable.
+
+`IComponentSerializer::SavedFormFromRowAlone` is given the row, so that a component can answer for one entity and not for
+its type. `SnapshotOf` takes the `VerbDispatcher` and `LogicGraphProgress` keeps a pointer to it, so that a save asks each hold how it
+stands. `World::EnsureResource<T>` finds a resource or adds it. `JsonWholeNumber<T>` reads a whole number that fits, or
+none. Older saves load, and what they do not say starts afresh; an older build ignores the new keys. No wire or
+cooked format changes.

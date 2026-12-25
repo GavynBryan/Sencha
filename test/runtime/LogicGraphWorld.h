@@ -91,7 +91,9 @@ public:
 class LogicGraphWorld
 {
 public:
-    LogicGraphWorld()
+    // In `host`, or in a World of its own.
+    explicit LogicGraphWorld(World* host = nullptr)
+        : Entities(host != nullptr ? *host : Own.emplace())
     {
         Entities.RegisterComponent<Collider>();
         Entities.RegisterComponent<PhysicsJoint>();
@@ -145,8 +147,9 @@ public:
 
     LoggingProvider Logging;
     CapturedLog& Log = Logging.AddSink<CapturedLog>();
-    World Entities;
-    GameplayTagRegistry& Tags = Entities.AddResource<GameplayTagRegistry>();
+    std::optional<World> Own;
+    World& Entities;
+    GameplayTagRegistry& Tags = Entities.EnsureResource<GameplayTagRegistry>();
     DataAssetTypeRegistry Types;
     DataSchemaRegistry Schemas;
     DataAssetCache Data;

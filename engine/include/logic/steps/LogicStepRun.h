@@ -21,6 +21,9 @@ protected:
     ~LogicStepMemory() = default;
 };
 
+// One bit each in LogicChoicePlace::Taken.
+inline constexpr std::uint32_t kMostLogicOptions = 32;
+
 // Where a choice is among its options.
 struct LogicChoicePlace
 {

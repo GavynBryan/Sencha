@@ -109,7 +109,6 @@ void SensorEventSystem::ZoneResidency(ZoneResidencyContext& ctx)
 SensorEventSystem& RegisterSensorEventSystem(EngineSchedule& schedule, World& world, AuthoredEventDispatcher& events,
                                              LoggingProvider& logging)
 {
-    if (world.TryGetResource<SensorInteractions>() == nullptr)
-        world.AddResource<SensorInteractions>();
+    world.EnsureResource<SensorInteractions>();
     return schedule.Register<SensorEventSystem>(events, logging.GetLogger<SensorEventSystem>());
 }

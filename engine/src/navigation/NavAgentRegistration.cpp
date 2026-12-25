@@ -18,8 +18,7 @@ void RegisterNavigationAgents(EngineSchedule& schedule, RuntimeWorld& runtime, J
     // The engine emits world-link navigation links, and walking through is the only
     // way across; an agent still needs the kind to plan through one.
     World& world = runtime.Entities();
-    if (!world.HasResource<GameplayTagRegistry>())
-        world.AddResource<GameplayTagRegistry>();
+    world.EnsureResource<GameplayTagRegistry>();
     const std::optional<GameplayTagId> kind = world.GetResource<GameplayTagRegistry>().RegisterTag(kNavWorldLinkTraversal);
     assert(kind.has_value() && "the world-link traversal kind is a valid tag name");
     if (kind)

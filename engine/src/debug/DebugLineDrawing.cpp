@@ -34,8 +34,7 @@ DebugLineList* DebugLineDrawing::Begin(World& world)
     if (!asked && !HasDrawn)
         return nullptr;
     HasDrawn = asked;
-    if (!world.HasResource<DebugLineChannels>())
-        world.AddResource<DebugLineChannels>();
+    world.EnsureResource<DebugLineChannels>();
     DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
     DebugLineList& lines = channels.Lines(channels.Channel(Channel));
     lines.Clear();

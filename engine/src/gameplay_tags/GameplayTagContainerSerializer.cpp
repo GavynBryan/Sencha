@@ -57,7 +57,7 @@ public:
             && WriteGameplayTags(archive, *tags, *tagRegistry);
     }
 
-    bool SavedFormFromRowAlone() const override { return true; }
+    bool SavedFormFromRowAlone(const void* /*row*/) const override { return true; }
 
     bool SaveDefault(IWriteArchive& archive) const override
     {

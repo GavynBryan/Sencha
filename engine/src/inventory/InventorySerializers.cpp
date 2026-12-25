@@ -39,7 +39,7 @@ namespace
             return SceneComponentSerialization::AuthoredRuntimeFieldsOf<ItemEntry>();
         }
 
-        bool SavedFormFromRowAlone() const override { return std::is_trivially_copyable_v<ItemEntry>; }
+        bool SavedFormFromRowAlone(const void* /*row*/) const override { return std::is_trivially_copyable_v<ItemEntry>; }
 
         bool Save(IWriteArchive& archive, EntityId entity, const World& world,
                   SceneSerializationContext& context) const override

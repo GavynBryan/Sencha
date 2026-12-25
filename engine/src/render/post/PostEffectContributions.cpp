@@ -9,8 +9,7 @@
 
 void SetPostEffect(World& world, PostEffectId effect, PostEffectContribution contribution)
 {
-    if (!world.HasResource<PostEffectContributions>())
-        world.AddResource<PostEffectContributions>();
+    world.EnsureResource<PostEffectContributions>();
     (void)world.GetResource<PostEffectContributions>().ByEffect.Set(effect, std::move(contribution));
 }
 

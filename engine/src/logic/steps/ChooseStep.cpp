@@ -34,9 +34,6 @@ constexpr std::array<ChoiceOrderName, 4> kChoiceOrders = { {
     { "in_order", ChoiceOrder::InOrder },
 } };
 
-// One bit each in LogicChoicePlace::Taken.
-constexpr std::size_t kMostOptions = 32;
-
 struct ChooseOptionDesc
 {
     std::vector<AuthoredConditionDesc> When;
@@ -89,8 +86,8 @@ bool ReadChooseStep(const JsonValue& authored, const std::string& where, LogicSt
     const JsonValue* options = authored.Find("options");
     if (options == nullptr || !options->IsArray() || options->AsArray().empty())
         return reading.Refuse(where, "'options' is a list");
-    if (options->AsArray().size() > kMostOptions)
-        return reading.Refuse(where, std::format("chooses among at most {} options", kMostOptions));
+    if (options->AsArray().size() > kMostLogicOptions)
+        return reading.Refuse(where, std::format("chooses among at most {} options", kMostLogicOptions));
     bool ok = true;
     for (std::size_t i = 0; i < options->AsArray().size(); ++i)
         ok = ReadChooseOption(options->AsArray()[i], std::format("{} option {}", where, i + 1), i + 1, out,
@@ -103,7 +100,7 @@ bool CompileChooseStep(const LogicStepDesc& desc, const std::string& where, Logi
                        CompiledLogicStep& out)
 {
     const ChooseStepDesc& authored = LogicBodyOf<ChooseStepDesc>(desc);
-    CompiledChooseStep compiled{ .Order = authored.Order, .Options = {}, .Place = compilation.AddChoice() };
+    CompiledChooseStep compiled{ .Order = authored.Order, .Options = {}, .Place = compilation.AddChoice(out) };
     for (std::size_t i = 0; i < authored.Options.size(); ++i)
         compiled.Options.push_back(
             { .When = compilation.Values.EachCondition(authored.Options[i].When,

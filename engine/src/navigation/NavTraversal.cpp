@@ -93,8 +93,7 @@ const NavTraversalExecutor* NavTraversalExecutors::Resolve(const GameplayTagRegi
 
 bool RegisterNavTraversal(World& world, GameplayTagId kind, NavTraversalExecutor executor)
 {
-    if (!world.HasResource<NavTraversalExecutors>())
-        world.AddResource<NavTraversalExecutors>();
+    world.EnsureResource<NavTraversalExecutors>();
     return world.GetResource<NavTraversalExecutors>().Register(kind, executor);
 }
 
@@ -187,8 +186,7 @@ NavTraversalResult NavTraverseByAbility(NavTraversalFrame& frame)
         }
         queue->Push({ .Kind = AbilityRequestKind::Activate, .Actor = frame.Agent, .Ability = ability,
                       .Instigator = frame.Agent });
-        if (!world.HasResource<NavAbilityCrossings>())
-            world.AddResource<NavAbilityCrossings>();
+        world.EnsureResource<NavAbilityCrossings>();
         ForgetCrossing(world, frame.Agent);
         world.GetResource<NavAbilityCrossings>().Active.push_back(crossing);
         frame.Memory = ability.Value + 1;

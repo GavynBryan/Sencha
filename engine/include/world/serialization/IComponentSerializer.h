@@ -85,8 +85,8 @@ struct IComponentSerializer
     // The saved form of a default-constructed component, written with no World or assets; false when there is none.
     virtual bool SaveDefault(IWriteArchive&) const { return false; }
 
-    // Whether equal bytes of the component always write the same saved form, so a capture may keep an unchanged row's last result.
-    virtual bool SavedFormFromRowAlone() const { return false; }
+    // Whether every row equal to `row`, null for a tag, writes the same saved form, so a capture may keep its last result.
+    virtual bool SavedFormFromRowAlone(const void* /*row*/) const { return false; }
 
     // Whether an entity built from `cooked` has a transform nothing can recompute, so a save keeps it.
     virtual bool HoldsPlacement(const JsonValue&) const { return false; }

@@ -129,8 +129,7 @@ void PerceptionSystem::FixedLogic(FixedLogicContext& ctx)
 {
     World& world = ctx.Entities;
     const PerceptionSenses& senses = EnsurePerceptionSenses(world);
-    if (!world.HasResource<PerceptionFrame>())
-        world.AddResource<PerceptionFrame>();
+    world.EnsureResource<PerceptionFrame>();
     PerceptionFrame& frame = world.GetResource<PerceptionFrame>();
 
     Impl->Stats = {};

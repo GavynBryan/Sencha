@@ -144,12 +144,10 @@ namespace
 
 HeldRecordIndex& InstallHeldRecords(World& world)
 {
-    HeldRecordIndex& index = world.HasResource<HeldRecordIndex>() ? world.GetResource<HeldRecordIndex>()
-                                                                  : world.AddResource<HeldRecordIndex>();
+    HeldRecordIndex& index = world.EnsureResource<HeldRecordIndex>();
     if (!index.Follower.IsValid())
     {
-        PartitionFollowers& followers = world.HasResource<PartitionFollowers>() ? world.GetResource<PartitionFollowers>()
-                                                                                : world.AddResource<PartitionFollowers>();
+        PartitionFollowers& followers = world.EnsureResource<PartitionFollowers>();
         index.Follower = followers.Register(nullptr, &FollowHolders);
     }
     return index;

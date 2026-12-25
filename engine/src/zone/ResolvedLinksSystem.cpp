@@ -74,8 +74,7 @@ ResolvedLinksSystem::ResolvedLinksSystem(RuntimeWorld& runtime, ConsoleRegistry*
                                "aperture with where the link carries it." })
 {
     World& world = runtime.Entities();
-    if (!world.HasResource<ResolvedLinks>())
-        world.AddResource<ResolvedLinks>();
+    world.EnsureResource<ResolvedLinks>();
     if (console == nullptr)
         return;
     (void)console->RegisterCommand({
