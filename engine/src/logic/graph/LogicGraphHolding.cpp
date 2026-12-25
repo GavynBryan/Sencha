@@ -297,7 +297,7 @@ void LogicGraphHolding::LetGo()
 void LogicGraphHolding::LetGoOfOthers(std::span<const std::uint16_t> kept)
 {
     Host.Verbs.ReleaseLeases(Keys, SourceFor({}), [&](const HeldLease& lease) {
-        return !std::ranges::contains(kept, Keys.NumberOf(lease.Owner));
+        return std::ranges::find(kept, Keys.NumberOf(lease.Owner)) == kept.end();
     });
 }
 

@@ -2423,7 +2423,7 @@ TEST_F(ResponsesFixture, ACooldownIsSavedAsTheTicksThatAreLeftAndGoesOn)
         Tick();
     EXPECT_TRUE(serializer->SavedFormFromRowAlone(&StateOf(target)));
     EXPECT_TRUE(serializer->SavedFormFromRowAlone(&StateOf(loaded)));
-    EXPECT_FALSE(JsonStringify(SavedOf(loaded)).contains("cooling"));
+    EXPECT_EQ(JsonStringify(SavedOf(loaded)).find("cooling"), std::string::npos);
 }
 
 TEST_F(ResponsesFixture, ACooldownOfOneInstigatorIsThatOnesWhenItComesBack)

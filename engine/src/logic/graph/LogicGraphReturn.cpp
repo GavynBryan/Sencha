@@ -229,10 +229,8 @@ private:
         const LogicStepPart part = Run.StepOf(step).Kind->Part;
         if (part == LogicStepPart::Wait)
             return LogicFlow::Status::Waiting;
-        const bool started = std::ranges::contains(From.Flows, static_cast<std::uint16_t>(index),
-                                                   &LogicGraphSnapshot::Flow::Parent);
-        const bool runs = std::ranges::contains(From.Parts, static_cast<std::uint16_t>(index),
-                                                &LogicGraphSnapshot::Part::RunBy);
+        const bool started = std::ranges::count(From.Flows, index, &LogicGraphSnapshot::Flow::Parent) > 0;
+        const bool runs = std::ranges::count(From.Parts, index, &LogicGraphSnapshot::Part::RunBy) > 0;
         if ((part == LogicStepPart::RunGraph && runs) || (part == LogicStepPart::Join && started))
             return LogicFlow::Status::Joining;
         return std::nullopt;
@@ -278,9 +276,9 @@ private:
         std::uint16_t next = 0;
         for (LogicHold& hold : Run.Holds)
         {
-            if (hold.Is != LogicHold::Status::Free && std::ranges::contains(kept, hold.Number))
+            if (hold.Is != LogicHold::Status::Free && std::ranges::find(kept, hold.Number) != kept.end())
                 continue;
-            while (std::ranges::contains(kept, next))
+            while (std::ranges::find(kept, next) != kept.end())
                 ++next;
             hold.Number = next++;
         }
@@ -350,7 +348,7 @@ private:
     {
         const LogicPartRun& run = Run.Parts[part];
         if (run.Is != LogicPartRun::Status::Running || run.State == kNoLogicState
-            || std::ranges::contains(ToRestart, part, &Restart::Part))
+            || std::ranges::find(ToRestart, part, &Restart::Part) != ToRestart.end())
             return;
         const CompiledLogicState& state = Run.StateOf(run);
         for (std::uint16_t step = state.FirstHold; step < state.EndStep; ++step)

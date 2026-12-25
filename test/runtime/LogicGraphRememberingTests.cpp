@@ -251,7 +251,7 @@ TEST(LogicGraphRemembering, GoesOnFromASaveTakenAtAnyTickAsIfItHadNeverStopped)
             stage.Happen(tick);
             whole.push_back(stage.Run(tick));
         }
-        ASSERT_TRUE(std::ranges::any_of(whole, [](const std::string& did) { return did.contains("opened "); }))
+        ASSERT_TRUE(std::ranges::any_of(whole, [](const std::string& did) { return Says(did, "opened "); }))
             << play.Name << " does nothing";
         for (int after = 1; after < kTicks; ++after)
             for (const bool late : { false, true })
@@ -405,7 +405,7 @@ TEST(LogicGraphRemembering, EachOfAListGoesOnWithTheListItBeganWith)
     std::string opened;
     for (const std::string& line : did)
         opened += line;
-    EXPECT_TRUE(opened.contains("33:1") && opened.contains("34:1") && opened.contains("35:1")) << opened;
+    EXPECT_TRUE(Says(opened, "33:1") && Says(opened, "34:1") && Says(opened, "35:1")) << opened;
 }
 
 TEST(LogicGraphRemembering, ASaveThatDoesNotHangTogetherIsRefusedWhole)
