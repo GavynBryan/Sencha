@@ -111,7 +111,7 @@ void ReplaceInValues(JsonValue& value, std::string_view member, std::string_view
     for (auto& [name, held] : value.AsObject())
         if (name == member && held.IsString() && held.AsString() == from)
             held = JsonValue(std::string(to));
-        else
+        else if (name != "const" || member == "param")
             ReplaceInValues(held, member, from, to);
 }
 } // namespace
