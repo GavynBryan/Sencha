@@ -165,7 +165,7 @@ protected:
                                                                        .Logging = &Logging,
                                                                        .Queries = Queries.get() });
         Schedule.After<ProjectileSystem, ResponsesSystem>();
-        Launcher.emplace(*System);
+        Launcher.emplace(WorldState, *System);
         Launched = BindAuthoredApi(Dispatcher.get(), nullptr, *Launcher);
         Striker.emplace(WorldState, Loop,
                         StrikeOperations::Services{ .Physics = &Physics, .Responses = Responses, .Queries = Queries.get() });
@@ -781,10 +781,10 @@ TEST_F(ProjectileFixture, ScatterIsChosenByTheSeedAloneAndStaysInsideItsCone)
 TEST_F(ProjectileFixture, AnInstigatorsSeedIsItsOwnWhateverElseLaunchesThatTick)
 {
     const EntityId other = WorldState.CreateEntity();
-    (void)System->NextSeed(other, 6);
-    (void)System->NextSeed(other, 6);
-    const std::uint64_t first = System->NextSeed(Shooter, 6);
-    const std::uint64_t second = System->NextSeed(Shooter, 6);
+    (void)NextShotSeed(WorldState, other, 6);
+    (void)NextShotSeed(WorldState, other, 6);
+    const std::uint64_t first = NextShotSeed(WorldState, Shooter, 6);
+    const std::uint64_t second = NextShotSeed(WorldState, Shooter, 6);
     EXPECT_NE(first, second) << "two launches in one tick scatter apart";
 
     // The same tick on a machine where nobody else fired.

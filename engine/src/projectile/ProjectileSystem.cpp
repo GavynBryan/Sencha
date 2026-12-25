@@ -29,7 +29,6 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
-#include <strike/ShotSeeds.h>
 #include <strike/StrikeArea.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
@@ -184,11 +183,6 @@ std::optional<Projectile> ProjectileSystem::AuthoredOf(AssetId prefab) const
     if (!SceneComponentSerialization::LoadFields(archive, projectile, context, Entities))
         return std::nullopt;
     return projectile;
-}
-
-std::uint64_t ProjectileSystem::NextSeed(EntityId instigator, std::uint64_t tick)
-{
-    return NextShotSeed(*Entities, instigator, tick);
 }
 
 std::optional<std::uint32_t> ProjectileSystem::Resolve(AssetId prefab, EntityId root)

@@ -150,7 +150,7 @@ void EngineVocabularyBindings::BindGravity(VerbDispatcher& verbs, AuthoredQueryD
 
 void EngineVocabularyBindings::BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs)
 {
-    Projectiles = std::make_unique<ProjectileOperations>(projectiles);
+    Projectiles = std::make_unique<ProjectileOperations>(Entities, projectiles);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Projectiles));
 }
 

@@ -187,8 +187,6 @@ public:
     [[nodiscard]] std::optional<Projectile> AuthoredOf(AssetId prefab) const;
     // Ends a flight where it is, striking nothing more and reporting no stop.
     void Recall(EntityId projectile, std::uint64_t tick);
-    // A scatter seed for `instigator`'s next launch on `tick` (NextShotSeed). Each call counts one shot.
-    [[nodiscard]] std::uint64_t NextSeed(EntityId instigator, std::uint64_t tick);
 
     void FixedLogic(FixedLogicContext& ctx);
     [[nodiscard]] const World& GetWorld() const { return *Entities; }

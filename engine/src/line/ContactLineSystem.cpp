@@ -23,6 +23,7 @@
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
 #include <span/Span.h>
+#include <strike/ShotSeeds.h>
 #include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
@@ -202,7 +203,7 @@ VerbAdmission ContactLineSystem::LaunchTip(ContactLineState& state, const Contac
     if (at)
         launch.Direction = *at - origin;
     launch.MaxDistance = authored.MaxLength;
-    launch.Seed = Host.Projectiles->NextSeed(state.Instigator, tick);
+    launch.Seed = NextShotSeed(*Entities, state.Instigator, tick);
     ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
     state.Projectile = Host.Projectiles->Launch(launch, &result);
     return ProjectileLaunchAdmission(result);
