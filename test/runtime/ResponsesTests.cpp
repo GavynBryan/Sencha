@@ -530,22 +530,7 @@ protected:
         return entity;
     }
 
-    void StopLogic(StoragePartitionId zone) { ChangeLogic(zone, true, false); }
-    void StartLogic(StoragePartitionId zone) { ChangeLogic(zone, false, true); }
-
     const Responses& StateOf(EntityId entity) { return *WorldState.TryGet<Responses>(entity); }
-
-    void ChangeLogic(StoragePartitionId zone, bool before, bool now)
-    {
-        ZoneResidencyChange change;
-        change.Kind = ZoneResidencyChangeKind::ParticipationChanged;
-        change.Zone = ZoneId{ 1 };
-        change.Partition = zone;
-        change.Previous.Logic = before;
-        change.Current.Logic = now;
-        ZoneResidencyContext residency{ .Config = Config, .Entities = WorldState, .Changes = { &change, 1 } };
-        Schedule.RunZoneResidency(residency);
-    }
 
     // The physics step's sample at the current tick: these pairs are occupied.
     void Sample(std::initializer_list<SensorPair> occupied)
@@ -590,14 +575,22 @@ protected:
         Tick();
     }
 
-    void Residency(ZoneResidencyChangeKind kind, StoragePartitionId partition, ZoneId zone = ZoneId{ 1 })
+    void Residency(ZoneResidencyChangeKind kind, StoragePartitionId partition, ZoneId zone = ZoneId{ 1 },
+                   ZoneParticipation now = {})
     {
         ZoneResidencyChange change;
         change.Kind = kind;
         change.Zone = zone;
         change.Partition = partition;
+        change.Current = now;
         ZoneResidencyContext residency{ .Config = Config, .Entities = WorldState, .Changes = { &change, 1 } };
         Schedule.RunZoneResidency(residency);
+    }
+
+    void StopLogic(StoragePartitionId zone) { Residency(ZoneResidencyChangeKind::ParticipationChanged, zone); }
+    void StartLogic(StoragePartitionId zone)
+    {
+        Residency(ZoneResidencyChangeKind::ParticipationChanged, zone, ZoneId{ 1 }, ZoneParticipation{ .Logic = true });
     }
 
     VerbAdmission SetEnabled(EntityId entity, std::string_view binding, bool enabled)
