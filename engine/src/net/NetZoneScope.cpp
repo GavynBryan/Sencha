@@ -284,6 +284,14 @@ NetZoneScopeState NetZoneScope::StateOf(ZoneId zone) const
     return held == nullptr ? NetZoneScopeState::None : held->State;
 }
 
+bool NetZoneScope::MayBeToldOf(ZoneId zone, std::span<const ZoneId> streamed) const
+{
+    if (!zone.IsValid())
+        return true;
+    return std::ranges::binary_search(streamed, zone.Value, {}, &ZoneId::Value) ? CanReceive(zone)
+                                                                                : HasConfirmedUngated(zone);
+}
+
 bool NetZoneScope::CanReceive(ZoneId zone) const
 {
     if (!zone.IsValid())

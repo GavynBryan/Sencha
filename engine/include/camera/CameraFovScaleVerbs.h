@@ -57,11 +57,13 @@ public:
                 SENCHA_MIN(0) SENCHA_UNITS("s") float hold = 0.0f,
             SENCHA_ARG("release") SENCHA_LABEL("Release") SENCHA_DESCRIPTION("Easing back to the camera's own.")
                 SENCHA_MIN(0) SENCHA_UNITS("s") float release = 0.0f,
-            SENCHA_ARG("subject") SENCHA_LABEL("Subject")
+            SENCHA_TARGET("subject") SENCHA_LABEL("Subject")
                 SENCHA_DESCRIPTION("Only the view this entity owns presents it; every view when unset.")
                     std::optional<EntityId> subject = std::nullopt);
     SENCHA_LEASE_RELEASE("camera.fov_scale.hold")
     VerbAdmission EndHold(const VerbInvocation& invocation);
+
+    [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
     VerbAdmission Start(const VerbInvocation& invocation, bool held, float scale, const CameraEnvelope& envelope,

@@ -142,7 +142,11 @@ struct LogicGraphRun
     std::uint64_t Now = 0;
     std::uint64_t NextOrder = 0;
     std::uint64_t NextSerial = 0;
+    // Counts up with everything it does, so that whoever tells of it knows when to tell again.
+    std::uint64_t Changes = 0;
     std::vector<AuthoredValue> Values;
+    // On a machine that is only told how far it has got: the places of values it was not told, ascending.
+    std::vector<std::uint32_t> Untold;
     std::vector<LogicPartRun> Parts;
     std::vector<LogicFlow> Flows;
     std::vector<LogicHold> Holds;

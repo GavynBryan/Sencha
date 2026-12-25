@@ -34,6 +34,7 @@
 #include <input/PlatformEventRouter.h>
 #include <net/ReplicationLayout.h>
 #include <net/NetCosmeticRelay.h>
+#include <net/NetHeldVerbs.h>
 #include <net/NetCVarSync.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/ClientPrediction.h>
@@ -182,6 +183,7 @@ public:
     // session like everything else that is session-transient.
     [[nodiscard]] NetCVarPublisher& CVarPublisher() { return CVarPublisherState; }
     [[nodiscard]] NetCosmeticRelay& Cosmetics() { return CosmeticRelayState; }
+    [[nodiscard]] NetLastingFactState& LastingFacts() { return LastingFactState; }
     // The input channel's per-peer arrival buffers, and the client half that
     // fills the wire. Session-transient for the same reason.
     [[nodiscard]] PeerCommandRuntime& PeerCommands() { return PeerCommandState; }
@@ -673,6 +675,7 @@ private:
     NetMessageRouter NetMessageState;
     NetCVarPublisher CVarPublisherState;
     NetCosmeticRelay CosmeticRelayState;
+    NetLastingFactState LastingFactState;
     PeerCommandRuntime PeerCommandState;
     NetStats NetStatsState;
     NetZoneStreaming ZoneStreamingState;
