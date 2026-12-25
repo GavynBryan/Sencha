@@ -42,7 +42,7 @@ public:
                                          const AssetCatalog& catalog, const DataSourceReader& read = {});
 
     // Loads the value's declared dependencies and has the entry hold them; one
-    // that cannot load fails the commit and is named in the result.
+    // that cannot load and is not optional fails the commit and is named in the result.
     [[nodiscard]] AssetCommitResult<DataAssetHandle> CommitTyped(AssetStaging&& staged, AssetSystem& assets);
     [[nodiscard]] AssetReloadOutcome CommitReload(AssetStaging&& staged, AssetSystem& assets);
 
@@ -51,8 +51,8 @@ public:
     [[nodiscard]] bool CommitReload(AssetStaging&& staged);
 
 private:
-    // The dependency that did not load, or empty when every one did.
-    [[nodiscard]] std::string LoadDependencies(const AssetStaging& staged, AssetSystem& assets,
+    // The dependency it cannot do without that did not load, or empty.
+    [[nodiscard]] std::string LoadDependencies(AssetStaging& staged, AssetSystem& assets,
                                                std::vector<AssetLease>& out);
     [[nodiscard]] DataAssetHandle Commit(AssetStaging&& staged, std::vector<AssetLease> dependencies);
     [[nodiscard]] bool Reload(AssetStaging&& staged, std::vector<AssetLease> dependencies);

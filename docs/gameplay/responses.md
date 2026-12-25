@@ -196,8 +196,9 @@ What is written wrongly is reported, and never lets more run than was meant:
   `on_failure` is `stop`, that does not read, the command has a member its
   kind does not take, which may be that one misspelled, or it says nothing that it does
   and does not say `continue`.
-- **More than 4,096 values or 8,192 conditions** in one response, each part of a
-  condition counted, is reported as it compiles, and none of its commands run.
+- **More than 4,096 commands, 4,096 values or 8,192 conditions** in one response,
+  each part of a condition counted, is reported as it compiles, and none of its
+  commands run.
 - **An `if`** with a condition, or a part of one, that does not resolve is a
   command that fails: neither its `then` nor its `else` runs.
 

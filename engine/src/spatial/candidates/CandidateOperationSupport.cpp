@@ -77,8 +77,7 @@ namespace candidate_operation
 
     std::string_view StringOr(const JsonValue& arguments, std::string_view key, std::string_view fallback)
     {
-        const JsonValue* value = arguments.Find(key);
-        return value != nullptr && value->IsString() ? std::string_view(value->AsString()) : fallback;
+        return arguments.TextOr(key, fallback);
     }
 
     bool BoolOr(const JsonValue& arguments, std::string_view key, bool fallback)

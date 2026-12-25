@@ -38,6 +38,11 @@ Vec2d SizeOf(const MapBox& box)
     return { box.Width, UpToGrid(rows + Metrics::kPadding) };
 }
 
+float LabelWidth(const MapArrow& arrow)
+{
+    return std::min(static_cast<float>(arrow.Label.size()) * kLetterWidth, kMostLabelWidth) + 2.0f * Metrics::kPadding;
+}
+
 // Boxes in columns: one the arrows lead to is a column after the first that leads to it. A box
 // nothing before it leads to begins a group of its own, below. Where a box was put by hand
 // changes nothing here, so putting one moves no other.
@@ -45,7 +50,8 @@ class ColumnPlacing
 {
 public:
     explicit ColumnPlacing(const BoxMap& map)
-        : Next(map.Boxes.size())
+        : Arrows(map.Arrows)
+        , Next(map.Boxes.size())
         , Placed(map.Boxes.size(), false)
     {
         for (const MapArrow& arrow : map.Arrows)
@@ -71,7 +77,7 @@ private:
         float left = 0.0f;
         float bottom = top;
         Placed[first] = true;
-        for (std::vector<std::size_t> column = { first }; !column.empty(); column = After(column))
+        for (std::vector<std::size_t> column = { first }; !column.empty();)
         {
             float width = 0.0f;
             float y = top;
@@ -82,9 +88,25 @@ private:
                 width = std::max(width, Sizes[box].X);
             }
             bottom = std::max(bottom, y - kBetweenBoxes);
-            left += UpToGrid(width) + kBetweenRanks;
+            std::vector<std::size_t> after = After(column);
+            left += UpToGrid(width) + RoomBetween(column, after);
+            column = std::move(after);
         }
         return bottom;
+    }
+
+    // Enough for the widest label of an arrow between the two columns to lie clear of both.
+    float RoomBetween(const std::vector<std::size_t>& column, const std::vector<std::size_t>& after) const
+    {
+        const auto holds = [](const std::vector<std::size_t>& boxes, std::size_t box) {
+            return std::ranges::find(boxes, box) != boxes.end();
+        };
+        float room = kBetweenRanks;
+        for (const MapArrow& arrow : Arrows)
+            if (!arrow.Label.empty() && ((holds(column, arrow.From) && holds(after, arrow.To))
+                                         || (holds(after, arrow.From) && holds(column, arrow.To))))
+                room = std::max(room, UpToGrid((LabelWidth(arrow) * 0.5f + Metrics::kPadding) / kLabelAlong));
+        return room;
     }
 
     std::vector<std::size_t> After(const std::vector<std::size_t>& column)
@@ -101,6 +123,7 @@ private:
         return after;
     }
 
+    const std::vector<MapArrow>& Arrows;
     std::vector<std::vector<std::size_t>> Next;
     std::vector<Vec2d> Sizes;
     std::vector<bool> Placed;
@@ -159,9 +182,7 @@ std::vector<Vec2d> RouteOf(const MapArrow& arrow, const AmongAlike& alike, const
 
 Rect2d LabelOf(const MapArrow& arrow, const std::vector<Vec2d>& route)
 {
-    const float text = static_cast<float>(arrow.Label.size()) * kLetterWidth;
-    const Vec2d size(std::min(text, kMostLabelWidth) + 2.0f * Metrics::kPadding, Metrics::kNote);
-    return Rect2d::FromCenterSize(PointAlongRoute(route, kLabelAlong), size);
+    return Rect2d::FromCenterSize(PointAlongRoute(route, kLabelAlong), { LabelWidth(arrow), Metrics::kNote });
 }
 } // namespace
 

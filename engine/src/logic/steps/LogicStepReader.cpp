@@ -39,7 +39,7 @@ bool ReadStep(const JsonValue& authored, std::span<const std::string_view> share
     const LogicStepKind* kind = LogicStepKindOf(authored);
     if (kind == nullptr || !reading.TakesKind(*kind))
         return reading.Refuse(place, std::format("says what it does with one of {}", KindsTaken(reading)));
-    out.About = AuthoredTextMember(authored, kind->What.Name);
+    out.About = authored.TextOr(kind->What.Name);
     const std::string where = out.About.empty() ? place : std::format("{} '{}'", place, out.About);
     if (!HasItsMembers(authored, *kind, shared, where, reading))
     {
@@ -77,7 +77,7 @@ private:
         LogicStepDesc step;
         step.Key = key;
         // One nobody can read stops unless it says to go on: it may have meant to.
-        step.StopsOnFailure = !authored.IsObject() || AuthoredTextMember(authored, "on_failure") != "continue";
+        step.StopsOnFailure = !authored.IsObject() || authored.TextOr("on_failure") != "continue";
         step.Exits.push_back({ .Name = "next", .To = next });
         LogicStepReading reading(Reading, LogicStepSpelling::Line);
         const bool ok = authored.IsObject() ? ReadStep(authored, {}, key, step, reading)
@@ -137,7 +137,7 @@ bool LogicStepReading::Choice(const JsonValue& authored, const LogicStepMember& 
     out = 0;
     if (authored.Find(member.Name) == nullptr)
         return true;
-    const auto chosen = std::ranges::find(member.Choices, AuthoredTextMember(authored, member.Name),
+    const auto chosen = std::ranges::find(member.Choices, authored.TextOr(member.Name),
                                           &LogicMemberChoice::Name);
     if (chosen != member.Choices.end())
     {

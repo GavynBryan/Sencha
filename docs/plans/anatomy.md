@@ -1,6 +1,6 @@
 # Bodies: hits that follow the pose, ragdolls, and feet that find the floor
 
-Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1, B2 and B3 are built; nothing after them is.
+Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B4 are built; nothing after them is.
 Scope: how a character's body is described, what reads that description, and how it is edited.
 Code read at `b22028b87` (ABI 221); Loss Function at `38d2897`. Numbers marked *est.* are not measured.
 A second reviewer read it against the code, then its author did; what changed is at the end.
@@ -94,13 +94,13 @@ designer can see and change, and the tool has to be the model rather than a list
   "data": {
     "skeleton": "asset://meshes/praying_man/praying_man.sskel",
     "mass": 90,
-    "parts": {
-      "pelvis": { "bone": "Bone.001", "region": "lf.region.torso",
-                  "shapes": [ { "type": "capsule", "radius": 0.16, "half_height": 0.03 } ] },
-      "shin_l": { "bone": "Bone.010", "hangs_from": "thigh_l", "region": "lf.region.leg",
-                  "shapes": [ { "type": "capsule", "radius": 0.06, "half_height": 0.16 } ],
-                  "joint": { "type": "hinge", "axis": [-1, 0, 0], "min": 0, "max": 130, "grip": 0.1 } }
-    },
+    "parts": [
+      { "name": "pelvis", "bone": "Bone.001", "region": "lf.region.torso",
+        "shapes": [ { "type": "capsule", "radius": 0.16, "half_height": 0.03 } ] },
+      { "name": "shin_l", "bone": "Bone.010", "hangs_from": "thigh_l", "region": "lf.region.leg",
+        "shapes": [ { "type": "capsule", "radius": 0.06, "half_height": 0.16 } ],
+        "joint": { "type": "hinge", "axis": [-1, 0, 0], "min": 0, "max": 130, "grip": 0.1 } }
+    ],
     "limbs": {
       "leg_l": { "tip": "foot_l", "does": "plants" },
       "head":  { "tip": "head", "from": "chest", "does": "looks" }
@@ -110,7 +110,8 @@ designer can see and change, and the tool has to be the model rather than a list
 ```
 
 Parts are keyed by name, so a variant changes one part through the existing composition
-(`docs/assets/composition.md`). Bones bind through the lookup sockets use, with the same located
+(`docs/assets/composition.md`): a list where they are first written, a map of names where a variant patches them.
+Sizes are metres in the bone's frame, with the scale the skeleton was exported at taken out (his is 0.27). Bones bind through the lookup sockets use, with the same located
 warning for a bone that is missing or named twice. Left and right are matched by where parts stand, so
 nothing about mirroring is stored. A shape can name its own region where it differs from its part's, which
 is how one torso has a front and a back. The rig names its anatomy, and a `Ragdoll` can name one

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 
@@ -36,3 +37,7 @@ private:
     static constexpr int kAmbiguous = -1;
     std::unordered_map<std::string_view, int, TransparentStringHash, std::equal_to<>> ByName;
 };
+
+// Why `joint` names no one joint of `skeleton`, as a sentence without its stop.
+[[nodiscard]] std::string DescribeJointNameFault(SkeletonJointNames::Status status, std::string_view skeleton,
+                                                 std::string_view joint);
