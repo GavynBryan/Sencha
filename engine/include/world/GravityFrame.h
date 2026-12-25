@@ -7,6 +7,7 @@
 #include <world/WorldGravity.h>
 
 #include <cstddef>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -56,7 +57,10 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 [[nodiscard]] bool FallsAsTheWorldDoes(const World& world, EntityId entity);
 
 // What == is not: -0 and +0 are equal and are other bytes in a save, a snapshot and a hash.
-[[nodiscard]] bool SameFrameBytes(const GravityFrame& a, const GravityFrame& b);
+[[nodiscard]] inline bool SameFrameBytes(const GravityFrame& a, const GravityFrame& b)
+{
+    return std::memcmp(&a, &b, sizeof(GravityFrame)) == 0;
+}
 
 // `rotation` as a frame stores it, equal bytes for equal frames. None for one that is not finite, or whose
 // squared length is too small for a float (a length under 1e-19) or too large for one (over 1e19).
@@ -66,11 +70,24 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // GravityOf(world, entity): anything that falls or stands. GravityIn: the same, in a loop that already
 // holds the world's answer and each entity's frame.
 [[nodiscard]] Gravity GravityOf(const World& world, EntityId entity);
-[[nodiscard]] Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame);
+[[nodiscard]] inline Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame);
 
 // The entity's up: exactly the world's where it falls as the world does.
-[[nodiscard]] Vec3d UpOf(const GravityFrame& frame);
+[[nodiscard]] inline Vec3d UpOf(const GravityFrame& frame);
 [[nodiscard]] Vec3d UpOf(const World& world, EntityId entity);
+// UpOf calls it for a frame that does not fall as the world does.
+[[nodiscard]] Vec3d TurnedUpOf(const GravityFrame& frame);
+
+inline Vec3d UpOf(const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : TurnedUpOf(frame);
+}
+
+inline Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? worldGravity
+                                      : Gravity{ .Up = TurnedUpOf(frame), .Strength = worldGravity.Strength };
+}
 
 // The turn itself, at length one whatever the frame holds, and the identity for zero. Nothing outside
 // GravityFrame.cpp reads `Rotation` to turn by, since a hostile authority may have sent one of any length.

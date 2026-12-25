@@ -27,6 +27,8 @@ struct PresentationSample
 {
     Transform3f Pose;
     std::uint32_t Serial = 0;
+    // Drawn from before that jump, whose side its live components are on already.
+    bool BeforeLatestJump = false;
 };
 
 [[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);

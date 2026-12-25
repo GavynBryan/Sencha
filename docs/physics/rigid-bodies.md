@@ -97,7 +97,8 @@ alone would not do, since a turn about up needs a zero and a direction has none 
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
 (`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
-(`docs/gameplay/projectiles.md`, "Which way it falls"). Rigid bodies and particles are
+(`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
+(`docs/particles/runtime.md`, "Which way they fall"). Rigid bodies are
 still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water

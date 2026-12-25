@@ -1,6 +1,7 @@
 #include <zone/CrossingAdmission.h>
 
 #include <ecs/World.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/ZoneTransfer.h>
@@ -132,6 +133,11 @@ void RecordStandingZone(World& world, std::span<const EntityId> group, const Cro
     if (displaced == nullptr)
         displaced = &world.AddResource<DisplacedEntities>();
     (void)displaced->Record(world, group, entered.ExitZone, *entered.ExitPartition);
+}
+
+GravityFrame GravityPast(const ResolvedLink& link, DockSide entered, const GravityFrame& before)
+{
+    return link.Gravity == LinkGravity::Carried ? CarriedGravityFrame(before, MappingFrom(link, entered).Rotation) : before;
 }
 
 RigidRelocation RelocationThrough(const World& world, const ResolvedLink& link, DockSide entered)

@@ -130,8 +130,14 @@ struct QuadLook
     const ParticleEmitterFrame* Local = nullptr;
 };
 
+std::uint32_t PackedUpFor(const ParticleEmitterDefinition& emitter, const GravityFrame& gravity)
+{
+    const bool goesByUp = emitter.Facing == ParticleFacing::Upright || emitter.Facing == ParticleFacing::Flat;
+    return goesByUp ? PackOctahedral(UpOf(gravity)) : 0u;
+}
+
 QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t texture, float scale,
-                    const ParticleEmitterFrame* local)
+                    std::uint32_t packedUp, const ParticleEmitterFrame* local)
 {
     return { .Emitter = &emitter,
              .Coverage = 1.0f - emitter.Additive,
@@ -139,7 +145,7 @@ QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t text
              .Appearance = texture | (emitter.FlipbookColumns - 1) << 12 | (emitter.FlipbookRows - 1) << 16
                          | LitBit(emitter),
              .Soft = SoftBits(emitter),
-             .PackedUp = PackOctahedral(Vec3d::Up()),
+             .PackedUp = packedUp,
              .Velocity = emitter.Facing == ParticleFacing::Velocity,
              .Turns = emitter.Facing == ParticleFacing::Camera || emitter.Facing == ParticleFacing::Flat,
              .Rests = emitter.Collision.Enabled,
@@ -267,6 +273,7 @@ void ParticleExtractor::Extract(const ParticleRuntime& runtime, const CameraRend
                          .Scale = view.Scale,
                          .Local = view.Local,
                          .Head = view.Head,
+                         .PackedUp = PackedUpFor(view.Definition, view.Gravity),
                          .Count = view.State.Count + (view.Head != nullptr ? 1u : 0u),
                          .Centre = bounds.Center() };
         if (view.Definition.Render == ParticleRenderMode::Mesh)
@@ -470,7 +477,8 @@ void ParticleExtractor::WriteAll(const ParticleRuntime& runtime, ParticleRenderF
 void ParticleExtractor::Write(const ParticleRuntime& runtime, const WriteRange& range, Scratch&,
                               ParticleRenderFrame& out) const
 {
-    const QuadLook look = QuadLookOf(*range.Of->Definition, range.Texture, range.Of->Scale, range.Of->Local);
+    const Unit& unit = *range.Of;
+    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.PackedUp, unit.Local);
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     ParticleRenderInstance* record = out.Instances.data() + range.Out;
     ForEachFrom(runtime.Blocks(), range.Block, range.First, range.Count,
@@ -481,7 +489,7 @@ void ParticleExtractor::WriteSorted(const ParticleRuntime& runtime, const WriteR
                                     ParticleRenderFrame& out) const
 {
     const Unit& unit = *range.Of;
-    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.Local);
+    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.PackedUp, unit.Local);
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     // Local-space particles are sorted against the camera brought into their space.
     const Vec3d sortFrom = unit.Local != nullptr

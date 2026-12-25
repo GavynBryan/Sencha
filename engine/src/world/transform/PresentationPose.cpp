@@ -120,8 +120,8 @@ PresentationSample SampleAt(const World& world, EntityId entity, double alpha, P
         if (const WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
         {
             const std::uint32_t serial = RelocationSerialOf(world, entity);
-            return { resolve(*history, alpha),
-                     DrawnBeforeLatestJump(*history, BlendFraction(alpha)) ? serial - 1u : serial };
+            const bool before = DrawnBeforeLatestJump(*history, BlendFraction(alpha));
+            return { resolve(*history, alpha), before ? serial - 1u : serial, before };
         }
     }
     // Composed from the inputs: WorldTransform holds whichever domain swept it last.
@@ -137,7 +137,7 @@ PresentationSample SampleAt(const World& world, EntityId entity, double alpha, P
         }
         const PresentationSample above = SampleAt(world, parent->Entity, alpha, resolve, depth + 1);
         return { above.Pose * InheritedPresentationOffset(world, entity, parent->Entity) * local->Value,
-                 above.Serial };
+                 above.Serial, above.BeforeLatestJump };
     }
     if (world.IsRegistered<WorldTransform>())
     {

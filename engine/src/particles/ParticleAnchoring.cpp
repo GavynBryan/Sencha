@@ -3,7 +3,10 @@
 #include <attach/Attachment.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationPose.h>
 
 #include <algorithm>
@@ -17,11 +20,43 @@ ParticleEndPolicy LossPolicyOf(const ParticleRuntime& runtime, const ParticleEff
     const bool hidden = !runtime.WasPresented(instance);
     return instance.Space == ParticleSimulationSpace::Local && hidden ? ParticleEndPolicy::Destroy : instance.OnLost;
 }
+
+// Asked once a frame, so that where nobody's gravity is turned no emitter has its root looked up.
+bool AnyGravityIsTurned(const World& world)
+{
+    bool turned = false;
+    if (world.IsRegistered<GravityFrame>())
+        world.ForEachComponent<GravityFrame>(
+            [&](EntityId, const GravityFrame& frame) { turned = turned || !FallsAsTheWorldDoes(frame); });
+    const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    return turned || (relocations != nullptr && std::ranges::any_of(relocations->All(), [](const FrameRelocation& jump) {
+                          return jump.Up != Vec3d::Up();
+                      }));
+}
+
+// Which way what `anchor` gives off falls: as the root it hangs from does on the side of a link it is `drawn` on. The
+// root's own frame is the far side's from the tick it crosses in.
+GravityFrame DrawnGravityOf(const World& world, EntityId anchor, const PresentationSample& drawn,
+                            const ParticleEffectInstance& instance)
+{
+    const EntityId root = PresentationRootOf(world, anchor);
+    if (!drawn.BeforeLatestJump)
+        return GravityFrameOf(world, root);
+    const bool drawnWhereLastPlaced = instance.PlacedIn != 0 && instance.AnchorSerial == drawn.Serial;
+    if (drawnWhereLastPlaced)
+        return instance.Frame.Gravity;
+    const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    const FrameRelocation* jump =
+        relocations != nullptr ? relocations->Find(root, RelocationSerialOf(world, root)) : nullptr;
+    return jump != nullptr ? CarriedGravityFrame(GravityFrame{}, ShortestTurnFromUp(jump->Up))
+                           : GravityFrameOf(world, root);
+}
 } // namespace
 
 void ParticleAnchoring::Place(World& world, const StoragePartitionSet& visible, double alpha,
                               ParticleRuntime& runtime, DataAssetCache& effects)
 {
+    SomeGravityIsTurned = AnyGravityIsTurned(world);
     NoteRelocations(world, runtime);
     SweepPlaced(world, visible, alpha, runtime, effects);
 
@@ -136,5 +171,7 @@ void ParticleAnchoring::PlaceAtAnchor(World& world, double alpha, ParticleRuntim
     frame.Origin = pose.TransformPoint(anchor.Offset.Position);
     frame.Rotation = (pose.Rotation * anchor.Offset.Rotation).Normalized();
     frame.Axis = frame.Rotation.RotateVector(Vec3d::Up());
+    if (SomeGravityIsTurned || !FallsAsTheWorldDoes(instance->Frame.Gravity))
+        frame.Gravity = DrawnGravityOf(world, anchor.Entity, sample, *instance);
     runtime.Place(effect, frame, sample.Serial);
 }

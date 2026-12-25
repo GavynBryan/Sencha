@@ -2480,21 +2480,19 @@ described in `docs/navigation/runtime.md`, "Agents".
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
 
-## Particle quads locked to an axis other than world up
+## Particle quads drawn along the surface struck
 
-- **What:** `upright` and `flat` facing lock to world up, so a splash ring cannot
-  lie on a wall or a ceiling, and a contact effect played facing a surface's
-  normal still lies flat on the ground.
-- **Where:** `QuadOf` in `engine/src/render/extract/ParticleExtraction.cpp`.
+- **What:** `upright` and `flat` quads stand and lie by the way up of whatever gives them off. A contact effect played
+  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
+  or a slope.
+- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
   The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only the choice of axis is
-  missing.
+  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
 - **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
   facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (world
-  up, or the instance's normal, `ParticleEmitterFrame::Axis`, taken when the
-  particle is drawn) and write it into `Axis`; a flat quad on a normal keeps its
-  turn in the high half of `EmissiveShape`, so the record does not grow.
+- **Trigger:** the first such effect authored. Add an authored axis choice (the way up, or the instance's normal,
+  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
+  its turn in the high half of `EmissiveShape`, so the record does not grow.
 
 ## The aperture test for emitters far from every link
 
@@ -3247,13 +3245,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** the loose objects a character on a wall drops, throws or carries, and the particles it gives off, fall to
-  the World's floor, and a seat it leaves puts it out upright. Its shots fall its own way. What it carries is held
+- **What:** the loose objects a character on a wall drops, throws or carries fall to
+  the World's floor, and a seat it leaves puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
   upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
   with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
-  `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
+- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
   Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
   floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).

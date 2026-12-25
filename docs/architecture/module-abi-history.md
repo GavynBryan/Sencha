@@ -4288,3 +4288,13 @@ whatever goes through it, its gravity included. The rule of a link that tilts wh
 copy to what something launches and `EnsureGravityFrameForTilt` one to what a relocation takes the gravity of, both only where up
 is not the World's. A relocation given `GravityCarriedBy` may therefore add a component to its root. No save, wire, scene or
 cooked format changes: `GravityFrame` was already saved and sent, for any entity that has one.
+
+## v243
+
+**Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`: `ParticleEmitterFrame::Gravity`
+for an emitter's own, `ParticleLinkedState::Gravity` past a link, and `ParticleSpawnRequest::Gravity` to start with.
+`ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces that way up.
+`GravityPast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
+`BeforeLatestJump`.
+
+No save, wire, scene or cooked format changes.

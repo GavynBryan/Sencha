@@ -876,8 +876,9 @@ DataFieldSchema EmitterSchema()
         "facing", "Facing", "Which way each particle's quad turns.",
         { { "camera", "Camera", "Faces the camera, turned by its rotation" },
           { "velocity", "Velocity", "Long along the way it moves, stretched by its speed" },
-          { "upright", "Upright", "Stands straight up, turning only to face the camera" },
-          { "flat", "Flat", "Lies flat facing up, turned by its rotation" } },
+          { "upright", "Upright",
+            "Stands straight up, as up is for what gives it off, turning only to face the camera" },
+          { "flat", "Flat", "Lies flat on the floor of what gives it off, turned by its rotation" } },
         false);
     facing.Default = std::string("camera");
 
@@ -958,7 +959,9 @@ DataFieldSchema EmitterSchema()
         Range("size", "Size", "How wide it is drawn, least and most.", "m", false),
         Range("rotation", "Rotation", "Its starting turn, least and most.", "deg", false),
         Range("spin", "Spin", "How fast it turns, least and most.", "deg/s", false),
-        Number("gravity", "Gravity", "Multiplies the world's gravity.", 0.0, -100.0, 100.0),
+        Number("gravity", "Gravity",
+               "How much of the world's gravity pulls it to the floor of what gives it off. Negative rises.", 0.0,
+               -100.0, 100.0),
         DataField::Vector("acceleration", "Acceleration", "Added to gravity, in world space.", 3, false),
         Number("drag", "Drag", "How quickly it slows, per second.", 0.0, 0.0, kMaxDrag, "1/s"),
         Number("wind", "Wind", "How strongly the wind carries it, through its drag: 1 drifts with the wind.", 0.0, 0.0,

@@ -15,6 +15,7 @@
 #include <particles/ParticleBlockPool.h>
 #include <particles/ParticleEffect.h>
 #include <render/decal_marks/DecalMarkDefinition.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/WorldPartitionIds.h>
@@ -83,6 +84,7 @@ struct ParticleEnvironment
 {
     // What colliding emitters strike; with none, nothing collides.
     const PhysicsQueries* Collision = nullptr;
+    // The World's. Each state of particles falls that hard, down by its own gravity frame.
     ::Gravity Gravity{};
     // The air's velocity in world space, m/s.
     Vec3d Wind = Vec3d::Zero();
@@ -151,6 +153,7 @@ struct ParticleSpawnRequest
 {
     DataAssetHandle Effect;
     Vec3d Point = Vec3d::Zero();
+    // Zero for its own up.
     Vec3d Normal = Vec3d::Up();
     std::uint64_t Seed = 0;
     // Above 0 and at most 1: it only shrinks, as every bound is taken at the authored size.
@@ -161,6 +164,8 @@ struct ParticleSpawnRequest
     ParticleEndPolicy OnLost = ParticleEndPolicy::Expire;
     LeaseOwner Holder{};
     ParticleAnchor Anchor{};
+    // Which way its particles fall. An anchored one takes its anchor's instead, each time it is placed.
+    GravityFrame Gravity{};
     // How many contacts led to it: zero for anything content started.
     std::uint8_t Depth = 0;
 };
@@ -207,8 +212,8 @@ struct ParticleUpdateStats
     // Anchored instances emitting their far rate this update.
     std::uint32_t EffectsFar = 0;
     std::uint32_t Crossings = 0;
-    // Past kMaxLinkedParticleStates: particles expired at an aperture, and
-    // anchors whose crossing laid no path through it.
+    // Past kMaxLinkedParticleStates: particles expired at an aperture, anchors whose crossing laid no path
+    // through it, and emitters whose particles turned with them at a jump.
     std::uint32_t RefusedCrossings = 0;
     float SteppedSeconds = 0.0f;
     float DroppedSeconds = 0.0f;
@@ -244,13 +249,16 @@ struct ParticleEmitterState
 };
 
 // Particles of one emitter that passed through a link: in front of the far
-// aperture of `Link` entered at `Entered`, as seen from where the emitter is. It
-// emits nothing and retires with its last particle.
+// aperture of `Link` entered at `Entered`, as seen from where the emitter is, all
+// falling the same way. It emits nothing and retires with its last particle.
 struct ParticleLinkedState
 {
+    // Invalid for what an emitter left behind where it jumped to another gravity.
     LinkId Link{};
     DockSide Entered = DockSide::A;
     std::uint32_t Emitter = 0;
+    // Fixed when the state is made.
+    GravityFrame Gravity{};
     ParticleEmitterState State;
 };
 
@@ -274,6 +282,8 @@ struct ParticlePathPassage
     Vec3d Exit = Vec3d::Zero();
     // Turns the far side's directions back to the near side's.
     Quatf Back = Quatf::Identity();
+    // Which way what it spawns on the near side falls.
+    GravityFrame GravityBefore{};
 };
 
 // What an instance holds apart because its particles or its anchor passed a link
@@ -295,6 +305,8 @@ struct ParticleEmitterFrame
     Vec3d Origin = Vec3d::Zero();
     Quatf Rotation = Quatf::Identity();
     Vec3d Axis = Vec3d::Up();
+    // Which way the particles in its emitters' own states fall.
+    GravityFrame Gravity{};
 };
 
 struct ParticleEffectInstance
@@ -338,6 +350,8 @@ struct ParticleEmitterView
 {
     const ParticleEmitterDefinition& Definition;
     const ParticleEmitterState& State;
+    // Which way the state's particles fall.
+    const GravityFrame& Gravity;
     std::uint32_t EffectSlot = 0;
     // Changes whenever the slot holds a different compiled effect.
     std::uint32_t EffectSerial = 0;
@@ -458,14 +472,14 @@ public:
             for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
                 if (instance.Emitters[emitter].Count > 0)
                     visit(ParticleEmitterView{ slot.Effect->Emitters[emitter], instance.Emitters[emitter],
-                                               instance.EffectSlot, slot.Serial, emitter, instance.Scale,
-                                               local ? &instance.Frame : nullptr, RibbonHeadOf(instance, emitter) });
+                                               instance.Frame.Gravity, instance.EffectSlot, slot.Serial, emitter,
+                                               instance.Scale, local ? &instance.Frame : nullptr, RibbonHeadOf(instance, emitter) });
             if (linked) [[unlikely]]
                 for (const ParticleLinkedState& state : LinkedStatesOf(instance))
                     if (state.State.Count > 0)
                         visit(ParticleEmitterView{ slot.Effect->Emitters[state.Emitter], state.State,
-                                                   instance.EffectSlot, slot.Serial, state.Emitter, instance.Scale,
-                                                   nullptr, nullptr });
+                                                   state.Gravity, instance.EffectSlot, slot.Serial, state.Emitter,
+                                                   instance.Scale, nullptr, nullptr });
         });
     }
 
@@ -520,6 +534,14 @@ private:
         Transform3f Mapping = Transform3f::Identity();
     };
 
+    // An instance placed this frame after a relocation noted for it.
+    struct RelocatedInstance
+    {
+        ParticleEffectHandle Effect;
+        // Which way its anchor fell where it was last placed.
+        GravityFrame GravityBefore{};
+    };
+
     void Refresh(DataAssetCache& effects);
     [[nodiscard]] const RelocationNote* NoteFor(ParticleEffectHandle effect) const;
     // Its linked states, given an entry when it has none; the table holds one an instance at most.
@@ -531,11 +553,16 @@ private:
     [[nodiscard]] const ParticlePathPassage* PassageOf(const ParticleEffectInstance& instance) const;
     // Sets every world-space state's FastestSquared from the particles it holds.
     void MeasureFastest();
+    void MeasureFastest(ParticleEffectInstance& instance);
     // Turns each Relocated path into a path through the link its anchor passed, or a jump.
     void ResolveRelocations(std::span<const ResolvedLink> links);
     // Swaps each emitter's particles with its linked state's for an anchor that entered `link` at
-    // `entered`. False, and nothing changed, past kMaxLinkedParticleStates.
-    bool Rehome(ParticleEffectInstance& instance, LinkId link, DockSide entered);
+    // `entered` and fell by `gravityBefore` until then. False, and nothing changed, past
+    // kMaxLinkedParticleStates.
+    bool Rehome(ParticleEffectInstance& instance, LinkId link, DockSide entered, const GravityFrame& gravityBefore);
+    // Before a jump that turns its gravity: what its emitters hold goes on falling by `gravityBefore`, in
+    // linked states of no link. With none left to give, it falls the new way, counted.
+    void LeaveFalling(ParticleEffectInstance& instance, const GravityFrame& gravityBefore);
     // Marks the states whose particles may reach an aperture this update.
     void FindApertures(const ParticleEnvironment& environment, double seconds, double elapsed);
     [[nodiscard]] const Vec3d* RibbonHeadOf(const ParticleEffectInstance& instance, std::uint32_t emitter) const;
@@ -602,8 +629,8 @@ private:
     std::vector<ParticleContactMark> MarksToLeave;
     std::vector<ParticleEffectHandle> StartedThisFrame;
     std::vector<ParticleEffectHandle> Retiring;
-    // Placed this frame after a relocation noted for them; at most one entry an instance.
-    std::vector<ParticleEffectHandle> Relocating;
+    // At most one entry an instance.
+    std::vector<RelocatedInstance> Relocating;
     // At most one an instance; cleared when Advance has consumed them.
     std::vector<RelocationNote> RelocationNotes;
     // Reserved to Limits().Effects when first used, so an entry never moves.
@@ -644,6 +671,7 @@ private:
     {
         ParticleEffectInstance* Instance = nullptr;
         ParticleEmitterState* State = nullptr;
+        const GravityFrame* Gravity = nullptr;
         std::uint32_t Emitter = 0;
         std::uint32_t Block = 0;
         std::uint32_t Count = 0;
