@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 // The newest Capacity() values, oldest first. Storage is sized once, so recording
@@ -17,22 +19,55 @@ public:
     {
     }
 
-    void Push(const T& value)
+    void Push(T value)
     {
-        if (Live == Entries.size())
+        if (IsFull())
             ++Dropped;
         else
             ++Live;
-        Entries[Next] = value;
+        Entries[Next] = std::move(value);
         Next = (Next + 1) % Entries.size();
+    }
+
+    // Stays where it is while others are pushed, until the ring is full.
+    [[nodiscard]] T& Oldest()
+    {
+        assert(Live != 0);
+        return Entries[SlotOf(0)];
+    }
+
+    void PopOldest()
+    {
+        assert(Live != 0);
+        Entries[SlotOf(0)] = T{};
+        --Live;
+    }
+
+    // Takes out those `isGone` answers true for, keeps the others in order, and answers how many went.
+    template<typename F>
+    std::size_t EraseIf(F&& isGone)
+    {
+        std::size_t kept = 0;
+        const std::size_t first = SlotOf(0);
+        for (std::size_t offset = 0; offset < Live; ++offset)
+        {
+            T& entry = Entries[(first + offset) % Entries.size()];
+            if (isGone(std::as_const(entry)))
+                entry = T{};
+            else if (kept++ != offset)
+                std::swap(Entries[(first + kept - 1) % Entries.size()], entry);
+        }
+        const std::size_t erased = Live - kept;
+        Live = kept;
+        Next = (first + kept) % Entries.size();
+        return erased;
     }
 
     template<typename F>
     void ForEach(F&& visit) const
     {
-        const std::size_t oldest = (Next + Entries.size() - Live) % Entries.size();
         for (std::size_t offset = 0; offset < Live; ++offset)
-            visit(Entries[(oldest + offset) % Entries.size()]);
+            visit(Entries[SlotOf(offset)]);
     }
 
     [[nodiscard]] std::vector<T> Snapshot() const
@@ -44,6 +79,8 @@ public:
     }
 
     [[nodiscard]] std::size_t Size() const { return Live; }
+    [[nodiscard]] bool IsEmpty() const { return Live == 0; }
+    [[nodiscard]] bool IsFull() const { return Live == Entries.size(); }
     [[nodiscard]] std::size_t Capacity() const { return Entries.size(); }
     [[nodiscard]] std::size_t DroppedCount() const { return Dropped; }
 
@@ -55,6 +92,12 @@ public:
     }
 
 private:
+    // Of the entry `offset` after the oldest.
+    [[nodiscard]] std::size_t SlotOf(std::size_t offset) const
+    {
+        return (Next + Entries.size() - Live + offset) % Entries.size();
+    }
+
     std::vector<T> Entries;
     std::size_t Next = 0;
     std::size_t Live = 0;
