@@ -4405,3 +4405,13 @@ switch margin, the band width and the interrupt, and `WholeTable` is gone. `Sele
 
 An edit of a tactic's file that changes its ability or claim stops an agent running it at its next decision. It went on
 with the old one until it next chose another. No save, wire, scene or cooked format changes.
+
+## v252
+
+**Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
+far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
+(`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
+its own decision system before `TargetAimSystem`.
+
+New: `ThrowAngleTo`, `AimAlong` and `StepAim`. `MotionPredictionShape` gains `Up`, and `decision.predicted_position` follows
+its target along the target's own ground. No save, wire or cooked format changes.

@@ -180,6 +180,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "SoundBlocker",        0x477635D61118FCBEull, MakeFourCC('S','B','L','K'), 0x10427324EFF1C088ull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
     { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x736DAFE90534837Eull },
+    { "TargetAim",           0x4028ACFFB7BEB6CEull, MakeFourCC('T','A','I','M'), 0x262B457A7F20EC0Bull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },
     { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x2F358003864E196Bull },
     { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0xA9C1371616B78853ull },
