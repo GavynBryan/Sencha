@@ -53,7 +53,9 @@ wires, which wait and go on. What answers at once and is then over is a response
 - **`start`** is the state it begins in; the first one when left out.
 - A state's **`exits`** lead `to` another state, or are the `end`. One is taken
   when its `on_event` is heard and its `when` holds, or, with no event, once
-  its `when` holds. A list of conditions with nothing in it holds, wherever one stands.
+  its `when` holds. An empty list of
+  conditions holds: an exit's or an option's `when`, an `if`, a response's
+  `conditions`. A `wait_until`, an `all` and an `any` may not be empty.
 - A state's **`holds`** last exactly as long as it does.
 
 Reading checks each step's form, its wires and the limits, and reports every
