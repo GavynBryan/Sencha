@@ -42,7 +42,10 @@ private:
     [[nodiscard]] bool CanPassAtOnce(std::size_t step) const;
     // A flow that starts at `head` can end in the same tick.
     [[nodiscard]] bool EndsAtOnce(std::size_t head) const;
-    [[nodiscard]] std::vector<std::vector<std::size_t>> WiresWithoutWaiting() const;
+    // Every wire into a branch, and those of `onward`: with Passing, the ones a flow can take without waiting.
+    [[nodiscard]] std::vector<std::vector<std::size_t>> InsideAnd(
+        const std::vector<std::vector<std::size_t>>& onward) const;
+    [[nodiscard]] std::size_t LongestRunFrom(std::size_t start) const;
     [[nodiscard]] std::size_t FlowsFrom(std::size_t head) const;
     [[nodiscard]] std::size_t FlowsAt(std::size_t step) const;
 
