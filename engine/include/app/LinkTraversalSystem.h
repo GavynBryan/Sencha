@@ -14,12 +14,12 @@
 #include <utility>
 #include <vector>
 
+class AuthoredEventDispatcher;
 class BodiesAtApertures;
 class BodyCarrySystem;
 class ConsoleRegistry;
 class Logger;
 class PhysicsWorld;
-class ResponsesSystem;
 class RigidBodyBinding;
 class RuntimeWorld;
 class SeatSystem;
@@ -43,7 +43,7 @@ public:
         BodiesAtApertures* AtApertures = nullptr;
         SeatSystem* Seats = nullptr;
         BodyCarrySystem* Carry = nullptr;
-        ResponsesSystem* Responses = nullptr;
+        AuthoredEventDispatcher* Events = nullptr;
         // The level's streaming runtime, which changes with the level; null when none.
         std::function<WorldPartitionRuntime*()> Streaming;
         ConsoleRegistry* Console = nullptr;
@@ -166,4 +166,4 @@ private:
 struct ResolvedLink;
 
 // link.crossed, the character as instigator, at both of the link's apertures.
-void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, EntityId instigator);
+void AnnounceLinkCrossed(AuthoredEventDispatcher& events, const ResolvedLink& link, EntityId instigator);

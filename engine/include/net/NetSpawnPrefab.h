@@ -52,6 +52,9 @@ static_assert(std::is_trivially_copyable_v<NetSpawnPrefab>,
 
 // Names `scene` as the prefab `root` is, unless it already names one.
 void NameNetSpawnPrefab(World& world, EntityId root, AssetId scene);
+// Has a spawned prefab's root travel, and every other machine build the prefab for it. A run-time entity a save
+// brought back needs it again.
+void ReplicateSpawnedPrefab(World& world, EntityId root, AssetId scene);
 // Names the prefab a spawned group came from, read off its SceneInstance.
 // False when the group has none: a body built in code has no asset to name.
 bool NameNetSpawnPrefabOf(World& world, EntityId root);

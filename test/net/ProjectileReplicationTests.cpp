@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include "ReplicatedPair.h"
 #include "StubPrefabSpawner.h"
 #include "../support/LinkedZonesFixture.h"
 
@@ -14,18 +15,14 @@
 #include <ecs/WorldComponentSchema.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
-#include <net/ReplicationChangeStore.h>
 #include <net/ReplicationInterpolation.h>
-#include <net/ReplicationSnapshot.h>
 #include <physics/PhysicsWorld.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
 #include <projectile/ProjectileSystem.h>
 #include <render/StaticMeshComponent.h>
 #include <runtime/RuntimeFrameLoop.h>
-#include <world/ComponentRegistrar.h>
 #include <world/GravityFrame.h>
-#include <world/RuntimeComponentSchema.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
@@ -39,7 +36,6 @@
 
 namespace
 {
-constexpr std::size_t kSnapshotBytes = 64 * 1024;
 const AssetId kBolt{ 0xB017 };
 
 std::vector<EntityId> BuildBolt(World& world, StoragePartitionId partition)
@@ -54,90 +50,11 @@ std::vector<EntityId> BuildBolt(World& world, StoragePartitionId partition)
     world.AddComponent<Projectile>(root, projectile);
     return { root };
 }
-
-struct SealedTables
-{
-    SealedTables()
-    {
-        ComponentRegistrar components(&Schema, nullptr, &Layout);
-        RegisterEngineComponents(components);
-        Schema.Seal();
-        Layout.Seal();
-    }
-
-    WorldComponentSchema Schema;
-    ReplicationLayout Layout;
-};
-
-// Two worlds from one sealed schema, with a snapshot carried between them as
-// bytes; see ReplicationSnapshotTests for the harness this is the shape of. The
-// authority is a runtime world, with zones and links, when asked for one.
-struct Pair
-{
-    explicit Pair(bool runtime = false)
-        : Runtime(runtime ? std::make_unique<RuntimeWorld>(Tables.Schema) : nullptr)
-        , Authority(Runtime != nullptr ? Runtime->Entities() : Plain)
-    {
-        if (Runtime == nullptr)
-            Schema.Apply(Plain);
-        Schema.Apply(Client);
-    }
-
-    SealedTables Tables;
-    WorldComponentSchema& Schema = Tables.Schema;
-    ReplicationLayout& Layout = Tables.Layout;
-    std::unique_ptr<RuntimeWorld> Runtime;
-    World Plain;
-    World& Authority;
-    World Client;
-    ReplicationAuthorityIdentity Identity;
-    ReplicationChangeStore Changes;
-    std::uint64_t Generation = 0;
-    ReplicationPeerState Peer;
-    ReplicationClientIdentity ClientIdentity;
-    NetSnapshotAck ClientAck;
-    std::vector<std::byte> Scratch = std::vector<std::byte>(kSnapshotBytes);
-
-    void Replicate(std::uint64_t tick, INetPrefabSpawner& prefabs, ReplicationInterpolation& interpolation)
-    {
-        Changes.Update(Authority, Layout, Identity, ++Generation);
-        SnapshotWriteRequest write;
-        write.Changes = &Changes;
-        write.Layout = &Layout;
-        write.Peer = &Peer;
-        write.Tick = tick;
-        write.Sequence = Peer.NextSnapshotSequence();
-        const SnapshotWriteResult written = ReplicationWriteSnapshot(write, std::span(Scratch));
-        ASSERT_TRUE(written.Ok);
-
-        SnapshotApplyRequest apply;
-        apply.Target = &Client;
-        apply.Schema = &Schema;
-        apply.Layout = &Layout;
-        apply.Identity = &ClientIdentity;
-        apply.Prefabs = &prefabs;
-        apply.Interpolation = &interpolation;
-        const SnapshotApplyResult applied =
-            ReplicationApplySnapshot(apply, std::span(Scratch).subspan(0, written.BytesWritten));
-        ASSERT_TRUE(applied.Ok()) << SnapshotApplyErrorToString(applied.Error);
-        if (applied.Complete())
-        {
-            ClientAck.Observe(applied.Sequence);
-            Peer.Acknowledge(ClientAck);
-        }
-    }
-
-    [[nodiscard]] EntityId Mirror(EntityId authorityEntity) const
-    {
-        const NetEntityId id = Identity.TryFind(authorityEntity);
-        return id.IsValid() ? ClientIdentity.TryResolve(id) : EntityId{};
-    }
-};
 } // namespace
 
 TEST(ProjectileReplication, AClientBuildsTheProjectilesPrefabAndKnowsWhoLaunchedItAndWhenItFlew)
 {
-    Pair pair;
+    ReplicatedPair pair;
     StubPrefabSpawner authorityPrefabs;
     StubPrefabSpawner clientPrefabs;
     authorityPrefabs.Register(kBolt, BuildBolt);
@@ -253,7 +170,7 @@ struct BoltSeenThroughALink
 
     [[nodiscard]] GravityFrame FrameOnTheAuthority() const { return GravityFrameOf(Machines.Authority, Bolt); }
 
-    Pair Machines{ true };
+    ReplicatedPair Machines{ true };
     StubPrefabSpawner AuthorityPrefabs;
     StubPrefabSpawner ClientPrefabs;
     ReplicationInterpolation Interpolation;

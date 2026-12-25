@@ -40,6 +40,8 @@ public:
     // The record `path` names when it is of `expectedType`. A lookup, so it
     // says nothing about an absence; LoadLease records why a load failed.
     [[nodiscard]] const AssetRecord* Resolve(std::string_view path, AssetType expectedType) const;
+    // The id a reference has, or the one its path resolves to; invalid when nothing does.
+    [[nodiscard]] AssetId IdOf(const AssetRef& reference, AssetType expectedType) const;
 
     // True if `path` currently has a live entry in the store for `type`,
     // without touching its refcount. The hot-reload driver uses this to skip

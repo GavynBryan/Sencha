@@ -338,6 +338,14 @@ bool AssetSystem::Reload(AssetStaging&& staged)
     return true;
 }
 
+AssetId AssetSystem::IdOf(const AssetRef& reference, AssetType expectedType) const
+{
+    if (reference.Id.IsValid() || reference.Path.empty())
+        return reference.Id;
+    const AssetRecord* record = Resolve(reference.Path, expectedType);
+    return record != nullptr ? record->Id : AssetId{};
+}
+
 const AssetRecord* AssetSystem::Resolve(std::string_view path, AssetType expectedType) const
 {
     if (path.empty())

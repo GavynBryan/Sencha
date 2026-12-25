@@ -19,6 +19,7 @@
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
@@ -156,10 +157,16 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
     Generated.push_back(BindAuthoredApi(&verbs, &queries, lines));
 }
 
-void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
-                                               VerbDispatcher& verbs, const LocalCollisionSets* sets)
+void EngineVocabularyBindings::BindFluidSolids(FluidSolidSystem& solids, VerbDispatcher& verbs)
 {
-    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, sets);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, solids));
+}
+
+void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
+                                               AuthoredEventDispatcher& events, VerbDispatcher& verbs,
+                                               const LocalCollisionSets* sets)
+{
+    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, events, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 

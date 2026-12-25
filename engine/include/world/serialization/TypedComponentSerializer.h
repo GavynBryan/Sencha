@@ -4,6 +4,7 @@
 #include <ecs/ComponentTypeId.h>
 #include <ecs/World.h>
 #include <world/serialization/IComponentSerializer.h>
+#include <world/serialization/WriteLoadedRow.h>
 
 #include <cstring>
 #include <vector>
@@ -50,11 +51,10 @@ struct TypedComponentSerializer : IComponentSerializer
     }
 
 protected:
-    // A batch importer may have made the row at its final signature already.
-    static bool Place(World& world, EntityId entity, const T& value)
+    static bool Place(World& world, EntityId entity, const T& value, const SceneSerializationContext& context)
     {
         if (world.HasComponent<T>(entity))
-            return world.InitializeComponent<T>(entity, value);
+            return WriteLoadedRow(world, entity, value, context.Rows);
         world.AddComponent<T>(entity, value);
         return true;
     }

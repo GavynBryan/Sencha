@@ -4,6 +4,7 @@
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredNameResolver.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredSchema.h>
@@ -13,7 +14,6 @@
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <math/geometry/3d/ShortestTurnFromUp.h>
@@ -493,12 +493,12 @@ void ContactLineSystem::Strike(EntityId line, const ContactLineState& state, Gam
                                .HasPoint = true, .HasDirection = true };
     if (state.Effect.IsValid() && world.HasComponent<AttributeSet>(target))
         (void)ApplyEffect(world, target, state.Effect, now, LeaseOwner{}, 1.0f, source);
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = state.Instigator,
-                                                             .Projectile = line,
-                                                             .Kind = kind,
-                                                             .Point = point,
-                                                             .Normal = away });
+    if (Host.Events != nullptr)
+        (void)Host.Events->Announce(target, ProjectileHit{ .Instigator = state.Instigator,
+                                                           .Projectile = line,
+                                                           .Kind = kind,
+                                                           .Point = point,
+                                                           .Normal = away });
 }
 
 void ContactLineSystem::CueAt(const ContactLineState& state, EntityId line, GameplayTagId cue, const Vec3d& point,

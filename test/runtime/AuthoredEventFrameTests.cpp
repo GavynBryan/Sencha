@@ -78,7 +78,8 @@ struct PulseSystem
     {
         AuthoredEventDispatcher* events = Host->TryAuthoredEvents();
         if (events != nullptr
-            && events->Publish(EntityId{}, FramePulse{ .Tick = static_cast<std::int64_t>(ctx.Time.TickIndex) }))
+            && events->Announce(EntityId{}, FramePulse{ .Tick = static_cast<std::int64_t>(ctx.Time.TickIndex) }).Outcome
+                == AuthoredAnnounceOutcome::Heard)
         {
             Announced->push_back(ctx.Time.TickIndex);
         }

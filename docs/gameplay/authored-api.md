@@ -12,7 +12,7 @@ bindings, and the logic graphs that come next (`docs/plans/kairo.md`):
 Each is ordinary C++ with annotations. `sencha-component-codegen` reads the
 annotations and writes the header's companion: the contract each declaration
 states and the adapter that turns authored values into a C++ call. Declaring
-the vocabulary, binding the implementation and publishing an event stay
+the vocabulary, binding the implementation and announcing an event stay
 explicit calls in the game's own code.
 
 ## Declaring
@@ -121,9 +121,9 @@ serialized.
 
 `SENCHA_TARGET("key", Component)` is an entity argument the author is
 expected to pick from entities carrying `Component`. `SENCHA_EVENT_SOURCE` says
-the same about the entity an event is published from. Both are **authoring
+the same about the entity an event is announced at. Both are **authoring
 metadata**: they decide what an editor offers, not what the runtime accepts.
-An implementation still checks the entity it was handed, and publishing an
+An implementation still checks the entity it was handed, and announcing an
 event does not check its source — a development build warns once per event
 when a source lacks the declared component, and nothing more. The named type
 itself must be a component — declared by `SENCHA_COMPONENT` or
@@ -705,27 +705,51 @@ VerbAdmission TorchSystem::Ignite(const VerbInvocation& invocation, EntityId ent
     if (torch->Lit)
         return VerbAdmission::Accepted;  // nothing changed, nothing announced
     torch->Lit = true;
-    Events_.Publish(entity, TorchLitEvent{ .Instigator = invocation.Instigator }, invocation.Id);
+    Events_.Announce(entity, TorchLitEvent{ .Instigator = invocation.Instigator }, { .Cause = invocation.Id });
     return VerbAdmission::Accepted;
 }
 ```
 
-`Publish` only queues, and only an occurrence whose payload its declaration
-allows: an unlisted enum choice or a non-finite number is refused at publish,
-with one error per event. The engine drains the queue once per fixed tick, right
-after fixed logic and before physics:
+`AuthoredEventDispatcher::Announce` is the one way to say that something
+happened, at an entity or, with an invalid one, at none. It does not say who
+hears it. Its receipt says whether anyone did:
+
+| Outcome | Means |
+|---|---|
+| `Unheard` | nobody listens for it here; nothing was encoded or queued |
+| `Heard` | someone listens for it here. `Admitted` counts the authored answers that will run, which is none when each is cooling down or had no room |
+| `Refused` | the event is not declared, its payload is not what was declared (an unlisted enum choice, a non-finite number; one error per event), the queue is full, or the dispatcher is closing. Nobody heard it, so announcing it again is safe |
+
+One happening with an end at each of several entities, such as crossing a link,
+is one `AnnounceAtEach`: each end hears it, and whoever listens anywhere hears
+it once.
+
+There are two ways to listen from C++:
+
+- **Subscribe**, to one event, at one entity or at any. A subscriber is told at
+  the drain, below. It is found by its event and entity, so a subscriber to
+  another entity costs an announcement nothing. It hears what is announced after
+  it subscribed.
+- **Receive**, for a system that judges each announcement as it is made and
+  keeps the ones it will act on (`ResponsesSystem`). `AuthoredAnnouncement::Hold`
+  encodes it on the first call and shares that one occurrence with everyone who
+  keeps it, until the last lets go. While it is offered something a receiver
+  announces nothing and adds or removes no receiver, which a debug build asserts.
+
+The engine drains the subscribers' queue once per fixed tick, right after fixed
+logic and before physics:
 
 - occurrences are delivered first in first out, each to its subscribers in the
   order they subscribed, optionally filtered to one source entity. A
   subscription is made with a handle and hears only the contract it resolved:
   if the payload's declaration changes, it stops hearing the event until it
   subscribes again;
-- anything published during the drain joins the tail and is delivered by the
+- anything announced during the drain joins the tail and is delivered by the
   same drain, until the queue is empty. A chain — rotate A, A rotated, rotate
   B, B rotated, rotate C — completes in one tick, with no call nested inside
   another. No verb dispatch is in progress during a drain, so a subscriber
   invoking a verb is an ordinary request;
-- an event published outside fixed logic, or during physics, is delivered at
+- an event announced outside fixed logic, or during physics, is delivered at
   the next tick's drain;
 - a chain completes in one tick only when the verbs it invokes act immediately.
   A verb that queues its work, as the arena's score does, applies it at the
@@ -760,8 +784,13 @@ budget, for content that legitimately does that much in one burst.
 `authored.events.queue_capacity` bounds how many occurrences may wait. The
 occurrence being delivered does not count against it, so a subscriber can
 always queue its reaction while one waiting place is free, even when the queue
-was full as the drain began. Publishing into a full queue is refused and
-counted, never dropped silently.
+was full as the drain began. An announcement a full queue has no room for is
+refused, counted and logged, never dropped silently, and refused for everyone:
+receivers are not offered it either. That is what makes announcing it again safe,
+as an attribute crossing is, since nobody hears it twice. The price is that a
+producer that does not try again loses it for its authored answers too, though it
+is the subscribers' queue that was full. Only an event with a subscriber can meet
+a full queue.
 
 ## Reading the generated code
 
@@ -787,4 +816,4 @@ The test that answers "who does what" is always a search in ordinary C++:
 | Who owns its dependencies? | The provider object's constructor. |
 | Who registered it? | The game's `OnRegisterVocabulary`. |
 | Who made it live? | The `BindAuthoredApi` call. |
-| Who announced this event? | `Publish` with the event type. |
+| Who announced this event? | `Announce` with the event type. |

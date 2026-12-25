@@ -7,7 +7,10 @@ TEST(ImmediatePipeline, WhatIsDrawnAloneIsAWholePrimitive)
 {
     constexpr std::uint32_t submitted = 12;
     const auto elements = [](VkPrimitiveTopology topology, std::uint32_t expansion = 0) {
-        return ElementsPerPrimitive({ .Topology = topology, .InstanceExpansion = expansion }, submitted);
+        ImmediatePipelineConfig config;
+        config.Topology = topology;
+        config.InstanceExpansion = expansion;
+        return ElementsPerPrimitive(config, submitted);
     };
     EXPECT_EQ(elements(VK_PRIMITIVE_TOPOLOGY_LINE_LIST), 2u);
     EXPECT_EQ(elements(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST), 3u);

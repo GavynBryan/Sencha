@@ -31,10 +31,12 @@ UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world, co
 }
 
 InteractUseOperations::InteractUseOperations(const World& world, const PhysicsWorld& physics,
-                                             ResponsesSystem& responses, const LocalCollisionSets* sets)
+                                             ResponsesSystem& responses, AuthoredEventDispatcher& events,
+                                             const LocalCollisionSets* sets)
     : Entities(&world)
     , Physics(physics)
     , Responses(&responses)
+    , Events(&events)
     , Sets(sets)
 {
 }
@@ -55,8 +57,8 @@ VerbAdmission InteractUseOperations::Use(EntityId activator, float range, std::o
     const UseCandidate candidate = FindUseCandidate(*Responses, *Entities, Physics, Sets, activator, ray, range);
     if (!candidate.Target.IsValid() || candidate.Availability.Readiness != ResponseReadiness::Available)
         return VerbAdmission::Refused;
-    const std::uint64_t refusedBefore = Responses->Stats().Refused;
-    if (Responses->Deliver(candidate.Target, InteractUse{ activator }) > 0)
+    const AuthoredEventReceipt receipt = Events->Announce(candidate.Target, InteractUse{ activator });
+    if (receipt.Admitted > 0)
         return VerbAdmission::Accepted;
-    return Responses->Stats().Refused > refusedBefore ? VerbAdmission::QueueFull : VerbAdmission::Refused;
+    return receipt.NoRoom > 0 ? VerbAdmission::QueueFull : VerbAdmission::Refused;
 }

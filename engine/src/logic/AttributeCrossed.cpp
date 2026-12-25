@@ -5,7 +5,6 @@
 #include <authored/AuthoredValueTraits.h>
 #include <core/metadata/DataSchema.h>
 #include <ecs/World.h>
-#include <logic/ResponsesSystem.h>
 
 #include <utility>
 
@@ -27,7 +26,7 @@ std::optional<AttributeCrossed> ReadAttributeCrossed(const AuthoredEventDelivery
 }
 
 void AnnounceAttributeCrossings(World& world, std::span<const AttributeCrossing> crossings,
-                                AuthoredEventDispatcher& events, ResponsesSystem* responses)
+                                AuthoredEventDispatcher& events)
 {
     const AttributeRegistry* attributes = std::as_const(world).TryGetResource<AttributeRegistry>();
     if (crossings.empty() || attributes == nullptr || !events.Registry().Find(kAuthoredEventName<AttributeCrossed>).IsValid())
@@ -41,15 +40,11 @@ void AnnounceAttributeCrossings(World& world, std::span<const AttributeCrossing>
                                       .After = crossing.After,
                                       .Direction = crossing.Fell ? ThresholdDirection::Fell : ThresholdDirection::Rose,
                                       .Instigator = crossing.Instigator };
-        if (!events.Publish(crossing.Entity, event))
-        {
-            // The first refused for an attribute is where it is offered again from.
-            if (refused == nullptr || refused->Entity != crossing.Entity || refused->Attribute != crossing.Attribute)
-                RetryAttributeCrossing(world, crossing);
-            refused = &crossing;
+        if (events.Announce(crossing.Entity, event).Outcome != AuthoredAnnounceOutcome::Refused)
             continue;
-        }
-        if (responses != nullptr)
-            (void)responses->Deliver(crossing.Entity, event);
+        // The first refused for an attribute is where it is offered again from.
+        if (refused == nullptr || refused->Entity != crossing.Entity || refused->Attribute != crossing.Attribute)
+            RetryAttributeCrossing(world, crossing);
+        refused = &crossing;
     }
 }

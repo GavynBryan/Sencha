@@ -4355,6 +4355,45 @@ itself. No save, wire, scene or cooked format changes.
 
 ## v248
 
+**An event is announced once, and whoever listens hears it.** `AuthoredEventDispatcher::Announce(entity, event,
+{.Cause, .HappenedAt})` replaces both `AuthoredEventDispatcher::Publish` and `ResponsesSystem::Deliver`; a producer that
+called both calls it once. It returns an `AuthoredEventReceipt`: `Outcome` in place of `Publish`'s bool, `Admitted` in place
+of `Deliver`'s count. `Compose` makes an announcement nobody hears, `AnnounceAtEach` one at several entities, and `Receive`
+offers a system each announcement as it is made. What nobody listens for is neither encoded nor queued, and says `Unheard`.
+A subscription hears what is announced after it was made, and no longer what was already waiting.
+
+Producers take an `AuthoredEventDispatcher` where they took a `ResponsesSystem`: `JointBreakSystem`, `BodyCarrySystem`,
+`ContactLineSystem`, `ProjectileSystem`, `LinkTraversalSystem`, `InteractUseOperations`, `AnnounceAttributeCrossings` and
+`EngineVocabularyBindings::BindInteraction`. `DeliverLinkCrossed` is `AnnounceLinkCrossed`. Those that run on a client
+announce there too; responses still run on the authority alone.
+
+`RegisterResponsesSystem` takes a `ResponsesSystem::Services`. Sensor events and `SensorInteractions` are in
+`logic/SensorEventSystem.h`, registered with `RegisterSensorEventSystem`. `ResponsesSystem::Counters` has `Offered` in place
+of `Delivered`, and no `Encoded` (`AuthoredEventDispatcher::EncodedCount`), `InvalidPayloads` or `SensorOverflows`.
+
+A response binding may say where it listens, with `from`, and its sequence reads a `source` port. Bindings written
+before mean what they did; an engine older than this refuses one that says `from`. The port `source` hides a
+payload field of that name, as `self` always did, and a binding to such an event is now reported.
+
+An event that was only published before, such as `counter.changed` at its holder, now reaches a response at that entity. One
+announced once per entity to reach many bindings is announced once, and those bindings say `"from": "anywhere"`.
+
+**A load over a component the entity has replaces it.** `OnRemove` runs for the value that was there, where it was
+forgotten and what it held was kept for good. `SceneSerializationContext` gains `Rows`, which a batch importer sets to
+`LoadedRow::Unwritten` for a row it made without a value, and `TypedComponentSerializer::Place` takes the context. No
+save, wire or cooked format changes.
+
+## v249
+
+**Part of a fluid's surface can turn solid and back.** The verb `fluid.solidify` names a prefab whose root carries the new
+`FluidSolid` and a `Collider`. The engine keeps where it is solid in a new saved and replicated component,
+`FluidSolidTile`, on spawns of that prefab (`docs/physics/fluid-volumes.md`, "Solid patches"). `PhysicsStepSystem` gives them
+their collision. `ReplicateSpawnedPrefab`, `AssetSystem::IdOf` and `AuthoredPrefabRoot` are what projectiles did for
+themselves. `CollisionShapeLease` moved to its own header. The replication table's hash changes, so a build refuses an older
+peer. Nothing already saved or cooked changes.
+
+## v250
+
 **A character is struck where its pose is.** An `anatomy` (`anatomy/AnatomyData.h`, `docs/gameplay/anatomy.md`) is a new data
 asset that says what parts a character has. `animation.rig` gains an optional `anatomy`, `AnimRigData` `AnatomyPath` and
 `AnimBoundRig` `Anatomy`. `PosedHitBodySystem` and the component `PosedHitBody` keep the parts, and hosts publish
@@ -4370,6 +4409,7 @@ since its parts are struck instead. A `CharacterController::Profile` that does n
 
 `AssetStaging`, `DataAssetCompileResult` and `DataDefinitionStaging` gain `OptionalDependencies`, what an asset loads
 without (`docs/assets/pipeline.md`, "Without a dependency"). A compile that fills none in works as before.
+`AssetSystem::LoadFailure` gains `Sources`, what the failed attempt read, and `AssetSystem` gains `WhatCouldMend`.
 `CollisionShapeDistance` joins `physics/CollisionShape.h`, and `ImmediatePipeline` loses `MaxScratchVerticesPerSubmit`: a
 submission with no room for all of it draws what fits.
 

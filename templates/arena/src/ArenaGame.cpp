@@ -6,13 +6,13 @@
 
 #include <abilities/AbilityKit.h>
 #include <app/PauseMenu.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <core/assets/AssetLease.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <ecs/World.h>
 #include <logic/Responses.h>
-#include <logic/ResponsesSystem.h>
 #include <participant/ParticipantLifecycle.h>
 #include <pawn/FirstPersonCameraSystem.h>
 #include <pawn/PawnKit.h>
@@ -131,16 +131,6 @@ namespace
 {
 constexpr std::string_view kArenaBindingsPath = "asset://data/arena.bindings.sdata";
 constexpr std::string_view kShellAwardBinding = "arena.award_red";
-
-// How many responses in the level took the request.
-std::uint32_t RequestAward(ResponsesSystem& responses, const World& world)
-{
-    std::uint32_t admitted = 0;
-    const ArenaAwardRequestedEvent request{ .Instigator = LocalParticipantOf(world) };
-    world.ForEachComponent<Responses>(
-        [&](EntityId entity, const Responses&) { admitted += responses.Deliver(entity, request); });
-    return admitted;
-}
 }
 
 // Two ways to one verb: the shell's entry invokes the game's own binding, and
@@ -190,8 +180,8 @@ void ArenaGame::InstallScore(Engine& engine)
         .RequiredPhase = ConsolePhase::GameLoaded,
         .Callback = [&engine](ConsoleExecutionContext&, std::span<const std::string>) {
             ConsoleResult result;
-            ResponsesSystem* responses = engine.Schedule().Get<ResponsesSystem>();
-            if (responses == nullptr || RequestAward(*responses, engine.World().Entities()) == 0)
+            const ArenaAwardRequestedEvent request{ .Instigator = LocalParticipantOf(engine.World().Entities()) };
+            if (engine.TryAuthoredEvents()->Announce(EntityId{}, request).Admitted == 0)
             {
                 result.Status = ConsoleStatus::InvalidArguments;
                 result.Error("no response in the loaded level took arena.award_requested");

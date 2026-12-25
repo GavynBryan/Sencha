@@ -6,14 +6,13 @@
 #include <app/GameContexts.h>
 #include <assets/runtime/AssetSystem.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredNameResolver.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/serialization/JsonArchive.h>
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
-#include <logic/ResponsesSystem.h>
 #include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
@@ -31,6 +30,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <runtime/spawn/PrefabRootComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <world/GravityFrame.h>
@@ -39,7 +39,6 @@
 #include <world/relocation/Relocation.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
-#include <world/serialization/ComponentSerializer.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/CrossingAdmission.h>
@@ -169,23 +168,14 @@ AssetId ProjectileSystem::PrefabOf(std::string_view path) const
 
 AssetId ProjectileSystem::PrefabOf(const AssetRef& reference) const
 {
-    return reference.Id.IsValid() ? reference.Id : PrefabOf(reference.Path);
+    return Host.Assets != nullptr ? Host.Assets->IdOf(reference, AssetType::Scene) : reference.Id;
 }
 
 std::optional<Projectile> ProjectileSystem::AuthoredOf(AssetId prefab) const
 {
     if (Host.Prefabs == nullptr || Host.Logging == nullptr)
         return std::nullopt;
-    const std::optional<JsonValue> record =
-        Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<Projectile>());
-    if (!record.has_value())
-        return std::nullopt;
-    SceneSerializationContext context(*Host.Logging);
-    JsonReadArchive archive(*record);
-    Projectile projectile;
-    if (!SceneComponentSerialization::LoadFields(archive, projectile, context, Entities))
-        return std::nullopt;
-    return projectile;
+    return AuthoredPrefabRoot<Projectile>(*Host.Prefabs, prefab, *Entities, *Host.Logging);
 }
 
 std::uint64_t ProjectileSystem::NextSeed(EntityId instigator, std::uint64_t tick)
@@ -318,9 +308,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     SeedZoneTraversal(world, root, launch.Origin);
     // Every machine draws it: the prefab names its body, and the root alone
     // travels, as for any replicated group.
-    if (!world.HasComponent<NetReplicated>(root))
-        world.AddComponent<NetReplicated>(root, NetReplicated{});
-    NameNetSpawnPrefab(world, root, launch.Prefab);
+    ReplicateSpawnedPrefab(world, root, launch.Prefab);
 
     ++LaunchCount;
     outcome = ProjectileLaunchResult::Launched;
@@ -402,9 +390,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
         return false;
     motion->Definition = *index;
     flight->LaunchTick = tick;
-    if (!world.HasComponent<NetReplicated>(projectile))
-        world.AddComponent<NetReplicated>(projectile, NetReplicated{});
-    NameNetSpawnPrefab(world, projectile, prefab);
+    ReplicateSpawnedPrefab(world, projectile, prefab);
     return true;
 }
 
@@ -677,14 +663,14 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
                                .HasPoint = true,
                                .HasDirection = true },
                  HitScale(definition, target, part));
-    if (Host.Responses != nullptr)
-        (void)Host.Responses->Deliver(target, ProjectileHit{ .Instigator = instigator,
-                                                            .Projectile = projectile,
-                                                            .Kind = definition.Definition.HitKind,
-                                                            .Point = contact.Point,
-                                                            .Normal = contact.Normal,
-                                                            .Region = part,
-                                                            .SurfaceKind = contact.SurfaceKind });
+    if (Host.Events != nullptr)
+        (void)Host.Events->Announce(target, ProjectileHit{ .Instigator = instigator,
+                                                           .Projectile = projectile,
+                                                           .Kind = definition.Definition.HitKind,
+                                                           .Point = contact.Point,
+                                                           .Normal = contact.Normal,
+                                                           .Region = part,
+                                                           .SurfaceKind = contact.SurfaceKind });
     return true;
 }
 
