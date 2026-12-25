@@ -62,12 +62,6 @@ namespace
         return value != nullptr && value->IsNumber() ? static_cast<float>(value->AsNumber()) : fallback;
     }
 
-    std::string TextOr(const JsonValue& record, std::string_view key)
-    {
-        const JsonValue* value = record.Find(key);
-        return value != nullptr && value->IsString() ? value->AsString() : std::string{};
-    }
-
     std::string ReadThresholds(const JsonValue& entry, std::size_t i, AttributeDeclaration& declaration)
     {
         const JsonValue* thresholds = entry.Find("thresholds");
@@ -86,8 +80,8 @@ namespace
 
     std::string ReadLimits(const JsonValue& entry, std::size_t i, AttributeDeclaration& declaration)
     {
-        declaration.MinAttribute = TextOr(entry, "min_attribute");
-        declaration.MaxAttribute = TextOr(entry, "max_attribute");
+        declaration.MinAttribute = entry.TextOr("min_attribute");
+        declaration.MaxAttribute = entry.TextOr("max_attribute");
         if (declaration.MinAttribute == declaration.Name || declaration.MaxAttribute == declaration.Name)
             return std::format("$.data.attributes[{}] '{}' cannot bound itself.", i, declaration.Name);
         return ReadThresholds(entry, i, declaration);

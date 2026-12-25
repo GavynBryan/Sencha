@@ -19,6 +19,8 @@ struct DataAssetCompileResult
     std::shared_ptr<const void> Value;
     std::vector<AssetRef> Dependencies;
     std::string Error;
+    // Of Dependencies, those the value is of use without. One that does not load is told of and gone without.
+    std::vector<AssetRef> OptionalDependencies{};
 
     [[nodiscard]] bool IsValid() const
     {

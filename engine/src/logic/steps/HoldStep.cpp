@@ -19,7 +19,7 @@ struct HoldStepDesc
 bool ReadHoldStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
 {
     HoldStepDesc hold;
-    if (AuthoredTextMember(authored, "until") == out.Key)
+    if (authored.TextOr("until") == out.Key)
         return reading.Refuse(where, "'until' names another step");
     return ReadVerbCall(authored, "hold", where, hold.Call, reading)
         && reading.OptionalName(authored, "until", "a step", where, hold.Until)

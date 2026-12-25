@@ -11,8 +11,7 @@
 // Screen-space expanded line pipeline: an instanced TRIANGLE_LIST, alpha-blended
 // configuration of the shared ImmediatePipeline. Producers gather
 // EditorLineSegment lists and call Submit; each segment is one instance and the
-// vertex shader builds the ribbon quad. Oversized submissions are split into
-// scratch-sized chunks rather than dropped.
+// vertex shader builds the ribbon quad.
 class EditorWideLinePipeline
 {
 public:

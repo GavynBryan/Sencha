@@ -36,6 +36,3 @@ struct AuthoredDescReading
     // A list of names, or nothing.
     bool Names(const JsonValue* authored, std::string_view where, std::vector<std::string>& out) const;
 };
-
-// The text under `member`; empty when there is none.
-[[nodiscard]] std::string AuthoredTextMember(const JsonValue& object, std::string_view member);
