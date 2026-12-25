@@ -56,8 +56,6 @@ struct DecisionStateGraph
 
 // For a profile that Finish passed. One that lists its tactics without states has one state it never leaves.
 [[nodiscard]] DecisionStateGraph MakeDecisionStateGraph(const DecisionProfile& profile);
-// The one state of an agent that decides from a table.
-[[nodiscard]] DecisionStateGraph MakeDecisionStateGraph(const SelectionTable& table);
 
 void FindStateTimeQuestions(DecisionStateGraph& graph, const SelectionTable& table);
 

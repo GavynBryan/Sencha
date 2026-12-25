@@ -11,7 +11,6 @@
 #include <vector>
 
 class AuthoredQueryDispatcher;
-class World;
 
 enum class SelectionStatus : std::uint8_t
 {
@@ -50,7 +49,6 @@ struct SelectionResult
     std::uint32_t Option = 0;
     float Score = 0.0f;
     SelectionDecision Decision = SelectionDecision::Chosen;
-    bool Interrupted = false;
 };
 
 enum class SelectionValueStatus : std::uint8_t
@@ -116,20 +114,27 @@ struct SelectionScratch
     std::vector<std::optional<SelectionWeight>> Weights;
 };
 
+enum class SelectionMode : std::uint8_t
+{
+    Best,
+    // A seeded pick among those that score within the band width of the best.
+    PickFromBand,
+    // The first that qualifies, in the table's order, whatever the scores.
+    First,
+};
+
 // Consecutive options of a table, and how one of them is chosen.
 struct SelectionGroup
 {
     std::uint32_t First = 0;
     std::uint32_t Count = 0;
     SelectionMode Mode = SelectionMode::Best;
+    // Another option replaces the current one only when it scores this much more.
     float SwitchMargin = 0.0f;
     float BandWidth = 0.0f;
 
     [[nodiscard]] bool Contains(std::uint32_t option) const { return option >= First && option - First < Count; }
 };
-
-// Every option of the table, chosen among as the table says to.
-[[nodiscard]] SelectionGroup WholeTable(const SelectionTable& table);
 
 // What a run found of each option it weighed in `group`, a line each: unavailable, its score, or what
 // disqualified it and the value that had. `table` is the one the trace was filled from. Nothing for a
@@ -143,12 +148,12 @@ struct SelectionGroup
                                                std::uint32_t option);
 
 // One run of a table: weighs each option the first time something asks about it, and asks
-// each question once however many options need it, unless told to ask one again. Owner thread; a pure read of the World
-// and the queries it asks. Keeps references to all it is given but the context.
+// each question once however many options need it, unless told to ask one again. Owner thread; a pure read of
+// the queries it asks. Keeps references to all it is given but the context.
 class SelectionRun
 {
 public:
-    SelectionRun(const World& world, const AuthoredQueryDispatcher* queries, const SelectionTable& table,
+    SelectionRun(const AuthoredQueryDispatcher* queries, const SelectionTable& table,
                  const SelectionContext& context, SelectionScratch& scratch, SelectionTrace* trace = nullptr);
 
     // False when the context has too few entities for the table, or a current option it does not have.
@@ -168,9 +173,7 @@ private:
     [[nodiscard]] std::uint32_t PickFromBand(const SelectionGroup& group, std::uint32_t best);
     [[nodiscard]] std::optional<float> Measure(const SelectionConsideration& consideration);
     [[nodiscard]] std::optional<float> Ask(const SelectionQuestion& question);
-    [[nodiscard]] bool Interrupted() const;
 
-    const World& Entities;
     const AuthoredQueryDispatcher* Queries;
     const SelectionTable& Table;
     SelectionContext Context;

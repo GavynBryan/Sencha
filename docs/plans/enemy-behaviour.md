@@ -375,6 +375,14 @@ today the enemy goes on with the old one until it next switches, and only an edi
 is followed at once.
 *Removes:* the join by name between two files, and with it a kind of error step 1 had to report.
 
+*As built (4.7):*
+
+- A table could pick at random among options that scored nearly alike, and nothing else could. A
+  state now says it with `choose: near_best` and `band_width`, so nothing a table did is lost but
+  `interrupt`, whose place exits took.
+- An enemy running a tactic is moved only when an edit changes that tactic's ability or claim. A
+  new tag, or an edit of another tactic, leaves what it runs and its place in line alone.
+
 **4.8 A misspelled key is an error.** `arguments` and `entities` may hold any key, so the whole
 file has to be let off; the leave moves to those two fields.
 *Removes:* `AllowUnknownFields` on both schemas. Done with 4.2.

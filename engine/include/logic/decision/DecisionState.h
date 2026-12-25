@@ -20,6 +20,7 @@ inline constexpr std::uint32_t kMaxDecisionExits = 16;
 enum class DecisionChoice : std::uint8_t
 {
     Best,
+    NearBest,
     First,
 };
 
@@ -28,6 +29,8 @@ struct EnumSchema<DecisionChoice>
 {
     static constexpr std::array Values = {
         EnumValue{ DecisionChoice::Best, "best", "Best score", "The one that scores highest." },
+        EnumValue{ DecisionChoice::NearBest, "near_best", "Any near the best",
+                   "One of those that score within the band width of the best, drawn again at each decision." },
         EnumValue{ DecisionChoice::First, "first", "First that can run", "The first in the list whose needs hold." },
     };
 };
@@ -115,8 +118,12 @@ struct SENCHA_RECORD DecisionState
     DecisionChoice Choose = DecisionChoice::Best;
 
     SENCHA_FIELD("switch_margin") SENCHA_LABEL("Switch margin")
-    SENCHA_TOOLTIP("How much more another tactic must score to replace the current one.") SENCHA_MIN(0) SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("How much more another tactic must score to replace the current one, when the best is chosen.") SENCHA_MIN(0) SENCHA_OPTIONAL
     float SwitchMargin = 0.0f;
+
+    SENCHA_FIELD("band_width") SENCHA_LABEL("Band width")
+    SENCHA_TOOLTIP("How far below the best score a tactic may be and still be drawn.") SENCHA_MIN(0) SENCHA_OPTIONAL
+    float BandWidth = 0.0f;
 
     SENCHA_FIELD("stay_at_least") SENCHA_LABEL("Stay at least")
     SENCHA_TOOLTIP("Seconds before an exit that does not interrupt is taken.") SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL

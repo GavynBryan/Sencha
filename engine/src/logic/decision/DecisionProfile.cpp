@@ -47,16 +47,16 @@ namespace
 
 std::string DecisionProfile::Finish(DecisionProfile& profile)
 {
-    if (int{ !profile.States.empty() } + int{ !profile.Tactics.empty() } + int{ !profile.Table.empty() } != 1)
-        return "it chooses from one of 'states', 'tactics' and a 'table'";
+    if (profile.Name.empty())
+        return "it needs a 'name' for logs to call it";
+    if (profile.States.empty() == profile.Tactics.empty())
+        return "it chooses from 'states' or from 'tactics', one of the two";
     if (profile.Tactics.empty() && profile.SwitchMargin != 0.0f)
-        return "'switch_margin' is for its own tactics; each state has one, and so does a table";
+        return "'switch_margin' is for its own tactics; each state has one";
     if (profile.States.empty() && (!profile.Start.empty() || !profile.FromAnyState.empty()))
         return "'start' and 'from_any_state' are for a profile with states";
     if (CountTactics(profile) > kMaxSelectionOptions)
         return std::format("at most {} tactics, counting every state's", kMaxSelectionOptions);
-    if (profile.Table.empty() && profile.Name.empty())
-        return "a profile with tactics needs a 'name' for logs to call it";
     return CheckStates(profile);
 }
 
@@ -64,20 +64,4 @@ const DecisionState* DecisionProfile::FindState(std::string_view name) const
 {
     const auto found = std::ranges::find(States, name, &DecisionState::Name);
     return found != States.end() ? &*found : nullptr;
-}
-
-const DecisionOptionPlan* DecisionProfile::PlanFor(std::string_view option) const
-{
-    const auto found = std::ranges::find(Options, option, &DecisionOptionPlan::Option);
-    return found != Options.end() ? &*found : nullptr;
-}
-
-std::string DecisionProfile::AddOption(const DecisionOptionPlan& plan)
-{
-    if (Table.empty())
-        return "option '" + plan.Option + "' plans for a table the profile does not have";
-    if (PlanFor(plan.Option) != nullptr)
-        return "option '" + plan.Option + "' has two plans";
-    Options.push_back(plan);
-    return {};
 }

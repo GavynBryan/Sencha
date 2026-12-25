@@ -472,9 +472,8 @@ The cook subcommand takes over what `kyusu_batch` does for a project; do not lea
   `engine/src/core/metadata/DataSchema.cpp`.
 - **Work:** `"extends": "super"` meaning the same asset in the highest mount below this
   one; the chain keyed by mount and path so a three-deep stack is not reported as a
-  cycle; the strictness setting; merge keys on `AnimSlotMapData` rows and
-  `SelectionTableData` options.
-- **Removes:** whole-replace as the only way to change those two tables.
+  cycle; the strictness setting; merge keys on `AnimSlotMapData` rows.
+- **Removes:** whole-replace as the only way to change that table.
 - **Gate:** base plus two mods composing one asset with provenance; a mod layer naming
   a removed field loads with a warning; a mod layer that cannot compile is dropped and
   the base loads; strict mode still fails all three.
@@ -591,8 +590,7 @@ and 17.
 Confirm each in source before the ticket that leans on it.
 
 - Kyusu needs the module for exactly four things (P16).
-- Merge keys are unset on `AnimSlotMapData` rows and `SelectionTableData` options, and
-  ability definitions already use stable keys (P13).
+- Merge keys are unset on `AnimSlotMapData` rows, and ability definitions already use stable keys (P13).
 - The version check style of each cooked format other than `.smap` and `.scol` (P05).
 - Vocabulary path order lets a mod take a network key from a later base definition
   (P14). The sort by path is confirmed; the key assignment is not traced.
