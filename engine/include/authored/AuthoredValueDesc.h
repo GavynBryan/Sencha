@@ -72,6 +72,6 @@ struct AuthoredArgumentDesc
 bool ReadAuthoredValue(const JsonValue& authored, std::string_view where, AuthoredValueDesc& out,
                        const AuthoredDescReading& reading);
 
-// An object of values by argument name, or nothing. One that cannot be read is left out.
-bool ReadAuthoredArguments(const JsonValue* authored, std::string_view where, std::vector<AuthoredArgumentDesc>& out,
-                           const AuthoredDescReading& reading);
+// `member` is an object of values by argument name, or is not there. One that cannot be read is left out.
+bool ReadAuthoredArguments(const JsonValue& authored, std::string_view member, std::string_view where,
+                           std::vector<AuthoredArgumentDesc>& out, const AuthoredDescReading& reading);

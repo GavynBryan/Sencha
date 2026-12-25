@@ -916,6 +916,18 @@ TEST_F(ResponsesFixture, AResponseChoosesBetweenCommandsAndAnnounces)
     EXPECT_DOUBLE_EQ(Calls[1].Amount, 9.0);
 }
 
+TEST_F(ResponsesFixture, AnIfThatDoesNotResolveGoesNeitherWay)
+{
+    const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [
+        {"if": {"any": [{"query": "test.is_rde"}, {"query": "test.is_red", "arguments": {"target": {"port": "activator"}}}]},
+         "then": [{"verb": "test.second", "arguments": {"target": {"port": "activator"}}}],
+         "else": [{"verb": "test.second", "arguments": {"target": {"port": "activator"}}}]},
+        {"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
+    Step({ { volume, WorldState.CreateEntity() } });
+    ASSERT_EQ(Calls.size(), 1u) << "a misspelling is not an answer";
+    EXPECT_EQ(Calls[0].Verb, "test.record");
+}
+
 TEST_F(ResponsesFixture, AnUnknownVerbFailsItsCommandAndTheRestStillRun)
 {
     const EntityId volume = PlaceSensor(kAuthoredEventName<SensorEntered>, R"({"commands": [

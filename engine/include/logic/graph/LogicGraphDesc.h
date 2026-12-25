@@ -104,6 +104,8 @@ struct LogicGraphDesc
     std::vector<AssetRef> Dependencies;
 };
 
+[[nodiscard]] std::optional<std::size_t> FindLogicState(const LogicGraphDesc& graph, std::string_view key);
+
 // The asset: whoever gives it other values reads it again from what was authored.
 struct LogicGraphAsset
 {
