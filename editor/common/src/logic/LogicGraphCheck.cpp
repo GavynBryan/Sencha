@@ -70,8 +70,8 @@ DataValidationError Placed(std::string message, std::span<const NamedPlace> plac
     return { std::string(kDataPathRoot), std::move(message) };
 }
 
-// The data `graph` names, and what the graphs among it name, as their documents stand. Nothing is loaded, since a
-// scene they spawn may not load here. Of anything but a graph the compiler asks only the subtype.
+// The data `graph` names, and what the graphs among it name, as their documents stand, saved or not. Of anything
+// but a graph the compiler asks only the subtype.
 void ReadDataNamed(const LogicGraphDesc& graph, const DataDocumentStore& documents, DataAssetCache& into)
 {
     for (const AssetRef& declared : graph.Dependencies)
