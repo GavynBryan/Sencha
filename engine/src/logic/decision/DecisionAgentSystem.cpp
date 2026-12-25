@@ -188,16 +188,22 @@ namespace
                }));
     }
 
-    // The option of `to` with the name, ability and claim that `option` has in `from`.
-    [[nodiscard]] std::uint32_t FindSameOption(const BoundDecisionProfile& from, const BoundDecisionProfile& to,
+    // Whether its tactic's file has been edited to run or claim something else since the decision `last` is of.
+    [[nodiscard]] bool ChangedSince(const DecisionRecord& last, std::uint32_t option)
+    {
+        const std::vector<BoundDecisionOption>& options = last.Profile->Options;
+        return option < options.size() && options[option].ChangedIn > last.Revision;
+    }
+
+    // The option of `to` with the name, ability and claim that `option` had when the decision `last` is of was made.
+    [[nodiscard]] std::uint32_t FindSameOption(const DecisionRecord& last, const BoundDecisionProfile& to,
                                                std::uint32_t option)
     {
-        const DecisionAction* action = from.ActionOf(option);
-        if (action == nullptr)
+        const std::vector<BoundDecisionOption>& had = last.Profile->Options;
+        if (option >= had.size() || ChangedSince(last, option))
             return kNoDecisionOption;
         const auto same = std::ranges::find_if(to.Options, [&](const BoundDecisionOption& candidate) {
-            return candidate.TableName == from.Options[option].TableName && candidate.Action
-                && candidate.Action->Ability == action->Ability && candidate.Action->Claim.Tag == action->Claim.Tag;
+            return candidate.QualifiedName == had[option].QualifiedName && RunsTheSame(candidate.Action, had[option].Action);
         });
         return same != to.Options.end() ? static_cast<std::uint32_t>(same - to.Options.begin()) : kNoDecisionOption;
     }
@@ -246,7 +252,6 @@ struct DecisionAgents::State
     // In the order of their agents.
     std::vector<DecisionRecord> Records;
     SelectionScratch Selection;
-    std::vector<EntityId> EntityValues;
     std::vector<LiveAgent> LiveAgents;
     std::vector<EntityId> Targets;
     // Oldest first: the order place runs go to agents that found the budget spent.
@@ -274,12 +279,16 @@ struct DecisionAgents::State
     }
 
     // The bound profile that the state and options `agent` holds are of. Null once it has been given another, or an
-    // edit of its own, until its next decision moves it there.
+    // edit of its own or of the tactic it runs, until its next decision moves it there.
     [[nodiscard]] const BoundDecisionProfile* SettledProfile(const World& world, EntityId agent)
     {
         const BoundDecisionProfile* given = Bindings.Find(ProfileOf(world, agent));
         const DecisionRecord* record = FindRecord(agent);
-        return record == nullptr || record->Profile == given ? given : nullptr;
+        if (record == nullptr || given == nullptr)
+            return given;
+        const DecisionAgent* decisions = world.TryGet<DecisionAgent>(agent);
+        const bool settled = record->Profile == given && !ChangedSince(*record, decisions->Option);
+        return settled ? given : nullptr;
     }
 
     [[nodiscard]] const DecisionProfile* ProfileOf(const World& world, EntityId agent) const
@@ -407,19 +416,10 @@ struct DecisionAgents::State
             const GameplayTagId claim = candidate.ClaimTag;
             if (claim.IsValid() && Group.IsValid() && board != nullptr
                 && !board->CanTake(Group, claim, LeaseOwner{ self, kClaimKey },
-                                   ClaimCapacityFor(world, candidate.Action->Claim)))
+                                   ClaimCapacityFor(world, candidate.Action.Claim)))
                 unavailable |= Bit(index);
         }
         return unavailable;
-    }
-
-    void NameEntities(const BoundDecisionProfile& runtime, EntityId self, EntityId target)
-    {
-        EntityValues.clear();
-        for (const DecisionEntityRole role : runtime.Entities)
-            EntityValues.push_back(role == DecisionEntityRole::Self     ? self
-                                   : role == DecisionEntityRole::Target ? target
-                                                                        : EntityId{});
     }
 
     void Stop(World& world, EntityId self, DecisionAgent& agent)
@@ -470,28 +470,29 @@ struct DecisionAgents::State
         return ended;
     }
 
-    // Given another profile, or an edit of the one it had, it keeps its state and what it runs where the new one has
-    // them by the same names, and stops what the new one does not have.
-    void MoveToProfile(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionProfile& from,
+    // Given another profile, or an edit of the one it had or of the tactic it runs, it keeps its state and what it runs
+    // where the new one has them by the same names, and stops what the new one does not have. `last` is what it had.
+    void MoveToProfile(World& world, EntityId self, DecisionAgent& agent, const DecisionRecord& last,
                        const BoundDecisionProfile& to)
     {
         StopWaiting(self);
-        (void)NoteEnded(world, self, agent, from);
-        const std::uint32_t option = FindSameOption(from, to, agent.Option);
+        (void)NoteEnded(world, self, agent, *last.Profile);
+        const std::uint32_t option = FindSameOption(last, to, agent.Option);
         if (option == kNoDecisionOption && agent.Running.IsValid())
             Stop(world, self, agent);
         agent.Option = option;
-        agent.PlaceOption = FindSameOption(from, to, agent.PlaceOption);
-        agent.State = FindSameState(from.Graph, to.Graph, agent.State);
+        agent.PlaceOption = FindSameOption(last, to, agent.PlaceOption);
+        agent.State = FindSameState(last.Profile->Graph, to.Graph, agent.State);
         agent.Unavailable = 0;
     }
 
     // True when the agent has just begun in its profile's start state.
     bool Start(World& world, EntityId self, DecisionAgent& agent, const BoundDecisionProfile& runtime, DecisionRecord& record)
     {
-        if (record.Profile != nullptr && record.Profile != &runtime)
-            MoveToProfile(world, self, agent, *record.Profile, runtime);
+        if (record.Profile != nullptr && (record.Profile != &runtime || ChangedSince(record, agent.Option)))
+            MoveToProfile(world, self, agent, record, runtime);
         record.Profile = &runtime;
+        record.Revision = runtime.Revision;
         if (runtime.Graph.At(agent.State) != nullptr)
             return false;
         agent.State = runtime.Graph.Start;
@@ -527,7 +528,7 @@ struct DecisionAgents::State
             return;
         }
         [[maybe_unused]] const bool taken = claims->MoveTo(Group, option.ClaimTag, LeaseOwner{ self, kClaimKey },
-                                                          ClaimCapacityFor(world, option.Action->Claim));
+                                                          ClaimCapacityFor(world, option.Action.Claim));
         assert(taken);
     }
 
@@ -594,7 +595,7 @@ struct DecisionAgents::State
         const DecisionAction* placed = agent.HasDestination ? runtime.ActionOf(agent.PlaceOption) : nullptr;
         if (placed != nullptr && placed->MarksVisited && FlatDistance(agent.Destination, position) <= kVisitedMetres)
             world.GetResource<VisitedPlaces>().Record(Group, agent.Destination);
-        const PlaceChoice choice = ChoosePlace(world, self, agent, *option.Action, tick, record);
+        const PlaceChoice choice = ChoosePlace(world, self, agent, option.Action, tick, record);
         WeighedThisTick += choice.Run ? choice.Run->Weighed : 0u;
         if (!choice.Place)
         {
@@ -649,7 +650,7 @@ struct DecisionAgents::State
              DecisionRecord& record)
     {
         const BoundDecisionOption& option = runtime.Options[index];
-        const DecisionAction& action = *option.Action;
+        const DecisionAction& action = option.Action;
         const bool changed = index != agent.Option;
         if (!changed && (action.Position.empty() || !PlaceStale(runtime, agent, target, position)))
         {
@@ -689,16 +690,16 @@ struct DecisionAgents::State
         const ObservationMemoryEntry* target = ChooseTarget(world, *runtime, *due.Memory, due.Position);
         const std::optional<std::uint32_t> ended = Track(world, self, agent, *runtime, target, due.Position);
         const bool committed = IsCommitted(world, self, agent, *runtime);
-        NameEntities(*runtime, self, agent.Target);
+        const std::array entities{ self, agent.Target };
+        static_assert(entities.size() == kDecisionEntities.size());
         const std::optional<std::uint32_t> current =
             agent.Option < runtime->Options.size() ? std::optional(agent.Option) : std::nullopt;
-        SelectionRun run(world, Use.Queries, table,
-                         SelectionContext{ .Entities = EntityValues, .Current = current,
+        SelectionRun run(Use.Queries, table,
+                         SelectionContext{ .Entities = entities, .Current = current,
                                            .CurrentSeconds = agent.OptionSeconds,
                                            .Unavailable = Unavailable(world, self, *runtime, agent),
                                            .Seed = SelectionSeed(self, agent) },
                          Selection, &record.Trace);
-        record.Revision = runtime->Revision;
         record.WeighedIn = agent.State;
         const std::optional<std::uint32_t> exit =
             TakeExit(runtime->Graph, agent, { .Ended = started ? std::nullopt : ended, .Committed = committed }, run, record.Exits);
