@@ -101,6 +101,8 @@ inline constexpr float kFallAlikeRadians = 1.0e-5f;
 
 // One that turns nothing for an entity without a frame.
 [[nodiscard]] GravityFrame GravityFrameOf(const World& world, EntityId entity);
+// The frame `entity` falls by, whatever it hangs from: only a root carries one.
+[[nodiscard]] GravityFrame GravityFrameOfRoot(const World& world, EntityId entity);
 // The same in a loop over a chunk, whose `frames` are empty when its entities carry none.
 [[nodiscard]] constexpr GravityFrame GravityFrameAt(std::span<const GravityFrame> frames, std::size_t row)
 {

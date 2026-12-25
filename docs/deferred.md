@@ -2374,18 +2374,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
   its turn in the high half of `EmissiveShape`, so the record does not grow.
 
-## Which way an effect falls on another machine
+## Which way a pulse falls on another machine, just after its actor turns over
 
-- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
-  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
-  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
-  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
-  so is every machine for a held or placed effect, a shot's trail among them.
-- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
-  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
-- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
-  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
-- **Trigger:** the first game with players on several machines and a link that carries gravity.
+- **What:** a pulse's cue, as a gun that fires while its trigger is held makes, and what a phase presents fall as their
+  actor does on the machine that shows them. For another player that is the actor as drawn, some ticks behind the pulse. In the
+  ticks after that player goes through a link that carries gravity, their pulses' sparks fall the old way there. A cue
+  written to the log is told its own way (`docs/gameplay/abilitykit.md`, "Presentation").
+- **Where:** `AbilityRecord::LastPoint` and the fields beside it (`engine/include/abilities/ActiveAbilities.h`), which would
+  keep the frame of the last hit, `ActiveAbilitiesWire.h`, which would send it, and `Presenter::Record`
+  (`engine/src/abilities/AbilityPresentationSystem.cpp`), which leaves it to the actor.
+- **Why not now:** it is another record on the wire, which every firing actor changes at each publish. A frame costs it 16
+  bytes when it changes, and each of its records a bit more at each publish. What that costs a crowd wants measuring first.
+- **Trigger:** a game with players on several machines, a link that carries gravity and a gun fired while its trigger is held.
 - **Consumer:** that game.
 
 ## The aperture test for emitters far from every link

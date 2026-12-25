@@ -11,11 +11,16 @@
 #include <net/NetCosmeticRelay.h>
 #include <net/NetCosmeticVerb.h>
 #include <net/NetSession.h>
+#include <net/ReplicationCodec.h>
+#include <world/GravityFrame.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/transform/TransformComponents.h>
 
 #include <array>
 #include <cstddef>
+#include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,6 +30,11 @@
 namespace
 {
 constexpr double kTickSeconds = 1.0 / 60.0;
+
+GravityFrame StandingOn(float pitch, float roll)
+{
+    return { *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(pitch, 0.0f, roll))) };
+}
 
 DataFieldSchema Optional(DataFieldSchema inner)
 {
@@ -52,6 +62,7 @@ struct HeardSound
 {
     std::string Sound;
     EntityId Target;
+    std::optional<::GravityFrame> GravityFrame;
 };
 
 // One machine: its world, its vocabulary, and what it was asked to present.
@@ -60,6 +71,8 @@ struct Machine
     Machine()
     {
         WorldState.RegisterComponent<PersistentIdComponent>();
+        WorldState.RegisterComponent<GravityFrame>();
+        WorldState.RegisterComponent<Parent>();
         Index = &WorldState.AddResource<PersistentEntityIndex>();
         VerbRegistrationScope scope(Verbs, "test");
         (void)scope.Declare(Verb("test.sound", AuthoredScope::Cosmetic));
@@ -87,6 +100,8 @@ struct Machine
         (void)invocation.Arguments->TryGetString(0, sound);
         (void)invocation.Arguments->TryGetEntity(1, heard.Target);
         heard.Sound = sound;
+        if (invocation.GravityFrame != nullptr)
+            heard.GravityFrame = *invocation.GravityFrame;
         Heard.push_back(heard);
         return VerbAdmission::Accepted;
     }
@@ -101,6 +116,12 @@ struct Machine
     VerbInvocationResult Run(std::string sound, AuthoredValue target = {}, std::uint64_t tick = 1,
                              std::string_view verb = "test.sound", bool authorityAlone = true)
     {
+        return RunAs({ .Tick = tick, .RelayToPeers = authorityAlone }, std::move(sound), std::move(target), verb);
+    }
+
+    VerbInvocationResult RunAs(const VerbInvocationSource& source, std::string sound, AuthoredValue target = {},
+                               std::string_view verb = "test.sound")
+    {
         CompiledVerbBinding binding;
         binding.Catalog = Verbs.Catalog();
         binding.Verb = Verbs.Find(verb);
@@ -108,7 +129,7 @@ struct Machine
         binding.Constants.Resize(2);
         binding.Constants.Set(0, AuthoredValue::String(std::move(sound)));
         binding.Constants.Set(1, std::move(target));
-        return Dispatcher.Invoke(binding, {}, { .Tick = tick, .RelayToPeers = authorityAlone });
+        return Dispatcher.Invoke(binding, {}, source);
     }
 
     World WorldState;
@@ -188,7 +209,7 @@ std::vector<std::byte> Encoded(const NetCosmeticVerb& verb, const NetVerbNames& 
     definition.Arguments.Children.resize(verb.Arguments.Size());
     std::vector<std::byte> bytes(8192);
     NetWriter writer(bytes);
-    status = NetEncodeCosmeticVerb(definition, verb.Arguments, names, writer);
+    status = NetEncodeCosmeticVerb(definition, verb.Arguments, verb.GravityFrame, names, writer);
     bytes.resize(writer.Size());
     return bytes;
 }
@@ -253,6 +274,80 @@ TEST(NetCosmeticVerbWire, EveryKindOfValueThatTravelsArrivesAsItLeft)
     EXPECT_EQ(NetDecodeCosmeticVerb(trailing, names, back), NetVerbDecode::Malformed);
 }
 
+namespace
+{
+NetCosmeticVerb SoundFalling(const GravityFrame& gravityFrame)
+{
+    NetCosmeticVerb verb{ .Verb = "audio.play", .Arguments = AuthoredArguments(1), .GravityFrame = gravityFrame };
+    verb.Arguments.Set(0, AuthoredValue::Bool(true));
+    return verb;
+}
+} // namespace
+
+TEST(NetCosmeticVerbWire, AGravityFrameArrivesToTheByteAndCostsNothingWhereItTurnsNothing)
+{
+    // The name with its length, the count, and the argument with its kind.
+    constexpr std::size_t kWithoutAFrame = 2 + 10 + 1 + 2;
+    const NetVerbNames names;
+    NetCosmeticVerb back;
+    // The last one again after the others: what was decoded before leaves nothing.
+    for (const GravityFrame& sent : { GravityFrame{}, StandingOn(0.0f, 90.0f), StandingOn(37.0f, -112.0f),
+                                      GravityFrame{ *CanonicalGravityFrame(Quatf::FromAxisAngle(Vec3d::Up(), 1.0f)) },
+                                      GravityFrame{} })
+    {
+        NetVerbEncode status = NetVerbEncode::Unsendable;
+        const std::vector<std::byte> bytes = Encoded(SoundFalling(sent), names, status);
+        ASSERT_EQ(status, NetVerbEncode::Ok);
+        EXPECT_EQ(bytes.size(), TurnsNothing(sent) ? kWithoutAFrame : kWithoutAFrame + 19) << sent.Rotation;
+        ASSERT_EQ(NetDecodeCosmeticVerb(bytes, names, back), NetVerbDecode::Ok);
+        EXPECT_TRUE(SameFrameBytes(back.GravityFrame, sent)) << back.GravityFrame.Rotation << " and not " << sent.Rotation;
+
+        for (std::size_t length = 0; length < bytes.size(); ++length)
+            EXPECT_EQ(NetDecodeCosmeticVerb(std::span(bytes).first(length), names, back), NetVerbDecode::Malformed) << length;
+        std::vector<std::byte> trailing = bytes;
+        trailing.push_back(std::byte{ 0 });
+        EXPECT_EQ(NetDecodeCosmeticVerb(trailing, names, back), NetVerbDecode::Malformed);
+    }
+}
+
+TEST(NetCosmeticVerbWire, AGravityFrameThatIsNotFiniteIsTakenByNeitherEnd)
+{
+    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInfinity = std::numeric_limits<float>::infinity();
+    const NetVerbNames names;
+    for (const Quatf& rotation : { Quatf(kNaN, 0.0f, 0.0f, 1.0f), Quatf(0.0f, 0.0f, kInfinity, 1.0f) })
+    {
+        NetVerbEncode status = NetVerbEncode::Ok;
+        (void)Encoded(SoundFalling({ rotation }), names, status);
+        EXPECT_EQ(status, NetVerbEncode::Unsendable);
+    }
+
+    // As a hostile authority may write one.
+    const auto forged = [&](bool present, const Quatf& rotation) {
+        NetVerbEncode status = NetVerbEncode::Unsendable;
+        std::vector<std::byte> bytes = Encoded(SoundFalling(StandingOn(0.0f, 90.0f)), names, status);
+        NetBitWriter writer{ std::span(bytes).last(17) };
+        writer.WriteBool(present);
+        for (const float component : { rotation.X, rotation.Y, rotation.Z, rotation.W })
+            writer.WriteFloat(component);
+        NetCosmeticVerb back;
+        const NetVerbDecode decoded = NetDecodeCosmeticVerb(bytes, names, back);
+        if (decoded == NetVerbDecode::Ok)
+        {
+            EXPECT_NEAR(UpOf(back.GravityFrame).Magnitude(), 1.0f, 1.0e-6f) << rotation;
+        }
+        return decoded;
+    };
+    EXPECT_EQ(forged(true, Quatf(0.0f, 0.0f, 1.0f, 1.0f)), NetVerbDecode::Ok);
+    EXPECT_EQ(forged(true, Quatf(kNaN, 0.0f, 0.0f, 1.0f)), NetVerbDecode::Malformed);
+    EXPECT_EQ(forged(true, Quatf(0.0f, 0.0f, 0.0f, kInfinity)), NetVerbDecode::Malformed);
+    EXPECT_EQ(forged(false, Quatf::Identity()), NetVerbDecode::Malformed);
+    // Of no unit length, and taken as the component's is.
+    for (const Quatf& rotation : { Quatf(0.0f, 0.0f, 0.0f, 0.0f), Quatf(3.0f, -9.0f, 4.0f, 0.5f),
+                                   Quatf(1.0e30f, 0.0f, 1.0e30f, 0.0f), Quatf(1.0e-30f, 0.0f, 0.0f, 0.0f) })
+        EXPECT_EQ(forged(true, rotation), NetVerbDecode::Ok) << rotation;
+}
+
 TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
 {
     const NetVerbNames names;
@@ -294,6 +389,62 @@ TEST(NetCosmeticRelay, ASoundTheAuthorityStartsIsHeardOnceOnEveryMachine)
     ASSERT_EQ(joined.Client.Heard.size(), 1u);
     EXPECT_EQ(joined.Client.Heard[0].Sound, "bell");
     EXPECT_FALSE(joined.Client.Heard[0].Target.IsValid());
+}
+
+// What the authority's own content shows falls as whoever ran it does, unless that says another way, and it is shown
+// by one answer everywhere.
+TEST(NetCosmeticRelay, WhatAVerbShowsFallsTheSameWayOnEveryMachine)
+{
+    JoinedMachines joined;
+    World& host = joined.Host.WorldState;
+    const GravityFrame wall = StandingOn(0.0f, 90.0f);
+    const GravityFrame ceiling = StandingOn(180.0f, 0.0f);
+    const EntityId onTheWall = host.CreateEntity();
+    host.AddComponent<GravityFrame>(onTheWall, wall);
+    const EntityId inItsHand = host.CreateEntity();
+    host.AddComponent(inItsHand, Parent{ onTheWall });
+    const EntityId gone = host.CreateEntity();
+    host.DestroyEntity(gone);
+    const GravityFrame theWorlds;
+
+    struct Asked
+    {
+        const char* By;
+        EntityId Producer;
+        const GravityFrame* Named;
+        GravityFrame Falls;
+    };
+    for (const Asked& asked : { Asked{ "nobody", {}, nullptr, {} }, Asked{ "one that is gone", gone, nullptr, {} },
+                                Asked{ "one on a wall", onTheWall, nullptr, wall },
+                                Asked{ "what it holds", inItsHand, nullptr, wall },
+                                Asked{ "one on a wall, of what fell to the ceiling", onTheWall, &ceiling, ceiling },
+                                Asked{ "one on a wall, of what fell as the World does", onTheWall, &theWorlds, {} } })
+    {
+        SCOPED_TRACE(asked.By);
+        joined.Host.Heard.clear();
+        joined.Client.Heard.clear();
+        const VerbInvocationSource source{
+            .Producer = asked.Producer, .Tick = 1, .GravityFrame = asked.Named, .RelayToPeers = true };
+        ASSERT_TRUE(joined.Host.RunAs(source, "sparks").Accepted());
+        // Turned over since, before it is sent.
+        ASSERT_TRUE(SetGravityFrame(host, onTheWall, Quatf::FromPitchYawRollDegrees(Vec3d(-90.0f, 0.0f, 0.0f)), { "test" }));
+        (void)joined.Publish(1);
+        joined.Exchange(2);
+        joined.RunReceived();
+        ASSERT_TRUE(SetGravityFrame(host, onTheWall, wall.Rotation, { "test" }));
+
+        for (const Machine* machine : { &joined.Host, &joined.Client })
+        {
+            ASSERT_EQ(machine->Heard.size(), 1u);
+            ASSERT_TRUE(machine->Heard[0].GravityFrame.has_value());
+            EXPECT_TRUE(SameFrameBytes(*machine->Heard[0].GravityFrame, asked.Falls))
+                << (machine == &joined.Host ? "host " : "client ") << machine->Heard[0].GravityFrame->Rotation;
+        }
+    }
+
+    joined.Host.Heard.clear();
+    ASSERT_TRUE(joined.Host.RunAs({ .Producer = onTheWall, .Tick = 1 }, "hurt", {}, "test.damage").Accepted());
+    EXPECT_FALSE(joined.Host.Heard[0].GravityFrame.has_value()) << "a gameplay verb shows nothing";
 }
 
 TEST(NetCosmeticRelay, AMachineThatPresentsNothingStillPassesTheSoundOn)

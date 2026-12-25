@@ -9,10 +9,12 @@
 #include "StubPrefabSpawner.h"
 #include "../support/LinkedZonesFixture.h"
 
+#include <abilities/AbilityCueLog.h>
 #include <core/config/EngineConfig.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/ReplicationInterpolation.h>
@@ -32,6 +34,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace
@@ -43,6 +46,8 @@ std::vector<EntityId> BuildBolt(World& world, StoragePartitionId partition)
     Projectile projectile;
     projectile.Speed = 10.0f;
     projectile.Lifetime = 0.3f;
+    if (const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
+        projectile.ImpactCue = tags->FindTag("cue.struck");
     const EntityId root = world.CreateEntity(partition);
     world.AddComponent<LocalTransform>(root, LocalTransform{});
     world.AddComponent<WorldTransform>(root, WorldTransform{});
@@ -141,13 +146,16 @@ struct BoltSeenThroughALink
         AuthorityPrefabs.Register(kBolt, BuildBolt);
         ClientPrefabs.Register(kBolt, BuildBolt);
         System.emplace(authority, ProjectileSystem::Services{ .Physics = &Physics, .Prefabs = &AuthorityPrefabs });
-        const EntityId shooter = authority.CreateEntity(PersistentStoragePartition);
-        authority.AddComponent<NetReplicated>(shooter);
-        authority.AddComponent<LocalTransform>(shooter, LocalTransform{});
-        authority.AddComponent<GravityFrame>(shooter, GravityFrame{});
-        EXPECT_TRUE(SetGravityFrame(authority, shooter, shooterStands, { "test" }));
+        for (World* world : { &authority, &Machines.Client })
+            (void)world->AddResource<GameplayTagRegistry>().RegisterTag("cue.struck");
+        Shooter = authority.CreateEntity(PersistentStoragePartition);
+        authority.AddComponent<NetReplicated>(Shooter);
+        authority.AddComponent<LocalTransform>(Shooter, LocalTransform{});
+        authority.AddComponent<AbilityCueLog>(Shooter, AbilityCueLog{});
+        authority.AddComponent<GravityFrame>(Shooter, GravityFrame{});
+        EXPECT_TRUE(SetGravityFrame(authority, Shooter, shooterStands, { "test" }));
         Bolt = System->Launch(ProjectileLaunch{ .Prefab = kBolt,
-                                                .Instigator = shooter,
+                                                .Instigator = Shooter,
                                                 .Origin = Vec3d(0.0f, 1.0f, -1.5f),
                                                 .Direction = Vec3d(0.0f, 0.0f, 1.0f),
                                                 .Tick = 1 });
@@ -178,6 +186,7 @@ struct BoltSeenThroughALink
     std::optional<ProjectileSystem> System;
     EngineConfig Config;
     RuntimeFrameLoop Frames;
+    EntityId Shooter;
     EntityId Bolt;
 };
 } // namespace
@@ -242,4 +251,49 @@ TEST(ProjectileReplication, AMirroredProjectileTakesTheGravityOfALinkWithTheTick
         EXPECT_EQ(isPast, tick == 3) << tick;
     }
     EXPECT_TRUE(seen.Machines.Client.HasComponent<GravityFrame>(mirror)) << "there to be written when it is drawn past";
+}
+
+// It goes off past the link, after whoever fired it has turned over and before that is known here.
+TEST(ProjectileReplication, WhatAShotsEndShowsFallsHereAsTheShotDidThere)
+{
+    const Quatf wall = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f));
+    const Quatf ceiling = Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f));
+    const Transform3f onAWall{ Vec3d(40.0f, 1.0f, 0.0f), wall, Vec3d::One() };
+    struct Fired
+    {
+        const char* Name;
+        LinkGravity Link;
+        Quatf From;
+        Quatf TurnsTo;
+        Quatf Falls;
+    };
+    const Quatf floor = Quatf::Identity();
+    for (const Fired& fired : { Fired{ "from the floor, carried to a wall", LinkGravity::Carried, floor, ceiling, wall },
+                                Fired{ "from the floor, its own way kept", LinkGravity::Preserved, floor, ceiling, floor },
+                                Fired{ "from a wall, its own way kept", LinkGravity::Preserved, wall, floor, wall } })
+    {
+        SCOPED_TRACE(fired.Name);
+        BoltSeenThroughALink seen(onAWall, fired.Link, fired.From);
+        World& authority = seen.Machines.Authority;
+        for (std::uint64_t tick = 1; tick <= 5; ++tick)
+        {
+            seen.FlyTick(tick);
+            if (tick == 2)
+            {
+                ASSERT_TRUE(SetGravityFrame(authority, seen.Shooter, fired.TurnsTo, { "test" }));
+            }
+            seen.Send(tick);
+        }
+        ASSERT_EQ(RelocationSerialOf(authority, seen.Bolt), 1u);
+
+        const AbilityCueLog& made = *std::as_const(authority).TryGet<AbilityCueLog>(seen.Shooter);
+        const AbilityCueLog* arrived =
+            std::as_const(seen.Machines.Client).TryGet<AbilityCueLog>(seen.Machines.Mirror(seen.Shooter));
+        ASSERT_NE(arrived, nullptr);
+        ASSERT_EQ(made.Entries[1].Seq, 1u) << "it went off";
+        ASSERT_EQ(arrived->Entries[1].Seq, 1u);
+        const Vec3d up = UpOf(GravityFrame{ *CanonicalGravityFrame(fired.Falls) });
+        EXPECT_LT((UpOf(arrived->Entries[1].GravityFrame) - up).Magnitude(), 1.0e-5f);
+        EXPECT_TRUE(SameFrameBytes(arrived->Entries[1].GravityFrame, made.Entries[1].GravityFrame));
+    }
 }

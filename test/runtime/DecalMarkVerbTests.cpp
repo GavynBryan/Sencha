@@ -129,7 +129,7 @@ VerbAdmission EncodeAndRun(MarkingMachine& here, const Strike& strike, MarkingMa
     const NetVerbNames receiver{ .EntityOf = [&](NetEntityId id) { return id == kStruck ? struckThere : EntityId{}; } };
     std::vector<std::byte> bytes(1024);
     NetWriter writer(bytes);
-    EXPECT_EQ(NetEncodeCosmeticVerb(here.Definition(), MarkingMachine::ArgumentsOf(strike), sender, writer),
+    EXPECT_EQ(NetEncodeCosmeticVerb(here.Definition(), MarkingMachine::ArgumentsOf(strike), {}, sender, writer),
               NetVerbEncode::Ok);
     NetCosmeticVerb received;
     EXPECT_EQ(NetDecodeCosmeticVerb(writer.Written(), receiver, received), NetVerbDecode::Ok);

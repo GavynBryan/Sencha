@@ -351,8 +351,9 @@ When a response runs an instant cosmetic verb (`audio.play`, `camera.shake`,
 `vfx.emit`, `decal.place`), the hosting machine presents it and sends the verb with its final
 arguments to every connected player, whose machine runs the same verb. Nothing
 is authored for this. A host that presents nothing, such as a dedicated server,
-still sends it, and the command succeeds. It is sent before the host's own
-answer is known, so one the host turns down, as when it is already playing too
+still sends it, and the command succeeds. The verb goes with the way what it shows falls: as what answered does when it
+runs, by one answer that the host's own effect takes too (`docs/particles/runtime.md`, "Which way they fall"). It is
+sent before the host's own answer is known, so one the host turns down, as when it is already playing too
 many sounds, is still presented by the others.
 
 A view's shake when an effect strikes it (`docs/gameplay/reactions.md`) and an

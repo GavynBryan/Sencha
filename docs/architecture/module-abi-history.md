@@ -4497,3 +4497,16 @@ start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by
 is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
 invocation. No save, scene or cooked format changes, and what is sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
 table's hash, though, so a build refuses an older peer.
+
+## v256
+
+**A cue and a relayed cosmetic verb are told which way they fall.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no
+longer optional: what made the cue sets it, since nothing falls back to the actor, and left alone it is the World's. The
+ability pass sets the actor's. `ReplicationCodec<AbilityCueLog>` sends it as a list. `CosmeticVerbRecord` and `NetCosmeticVerb`
+gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
+
+The dispatcher answers which way a cosmetic verb's effect falls, from the World given to `SetAuthority`:
+`VerbInvocation::GravityFrame` is set for each cosmetic verb it calls and each cosmetic lease it acquires, so an operation
+reads it and never asks the producer. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
+from, and `net/NetGravityFrame.h` puts one into a message. `kNetProtocolVersion` is 24 and the replication table hash moves.
+No save, scene or cooked format changes.

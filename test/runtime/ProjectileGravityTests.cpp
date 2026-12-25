@@ -330,12 +330,11 @@ TEST(ProjectileGravity, WhatItsImpactShowsFallsTheWayTheShotDidWhereItStruck)
                 const AbilityCueLog& log = *std::as_const(shots.Entities()).TryGet<AbilityCueLog>(shots.Shooter);
                 const AbilityCueEntry& last = log.Entries[(log.NextSeq - 1) % kAbilityCueLogCapacity];
                 EXPECT_EQ(last.Cue, struck);
-                ASSERT_TRUE(last.GravityFrame.has_value());
-                EXPECT_TRUE(SameFrameBytes(*last.GravityFrame, shots.Frame(shot)));
+                EXPECT_TRUE(SameFrameBytes(last.GravityFrame, shots.Frame(shot)));
                 const GravityFrame shooters = shots.Frame(shots.Shooter);
                 const ResolvedLink& link = *shots.Zones.Links().Find(kDoor);
                 const bool wentThrough = shots.Crossings(shot) > 0;
-                ExpectNear(UpOf(*last.GravityFrame), UpOf(wentThrough ? GravityFramePast(link, DockSide::A, shooters) : shooters));
+                ExpectNear(UpOf(last.GravityFrame), UpOf(wentThrough ? GravityFramePast(link, DockSide::A, shooters) : shooters));
             };
             shoot(rooms.HallDoor(), Vec3d(0.0f, 0.0f, -4.0f));
             shoot(rooms.RoomDoor(), Vec3d(0.0f, 0.0f, -1.5f));

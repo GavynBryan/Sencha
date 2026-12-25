@@ -115,16 +115,20 @@ TEST_F(CueBySurface, EveryVerbIsToldWhichWayThingsFellWhereItHappened)
     ASSERT_TRUE(Declare(Cue(std::format(R"("once": {}, "by_surface": [ {{ "once": {} }} ])", Say("always"), Say("other"))))
                     .empty());
     const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
-    (void)Play({ .GravityFrame = &wall });
-    (void)Play({});
+    const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
+    Entities.RegisterComponent<GravityFrame>();
+    Verbs->SetAuthority(&Entities);
+    const EntityId onTheCeiling = Entities.CreateEntity();
+    Entities.AddComponent<GravityFrame>(onTheCeiling, ceiling);
+    (void)Play({ .Actor = onTheCeiling, .GravityFrame = &wall });
+    (void)Play({ .Actor = onTheCeiling });
     ASSERT_EQ(Voice.GravityFrames.size(), 4u);
-    for (const std::size_t told : { 0u, 1u })
+    for (std::size_t verb = 0; verb < Voice.GravityFrames.size(); ++verb)
     {
-        ASSERT_TRUE(Voice.GravityFrames[told].has_value());
-        EXPECT_TRUE(SameFrameBytes(*Voice.GravityFrames[told], wall));
+        ASSERT_TRUE(Voice.GravityFrames[verb].has_value());
+        EXPECT_TRUE(SameFrameBytes(*Voice.GravityFrames[verb], verb < 2 ? wall : ceiling))
+            << verb << ": as the occurrence says, and then as its actor falls";
     }
-    EXPECT_FALSE(Voice.GravityFrames[2].has_value()) << "as its actor falls, then";
-    EXPECT_FALSE(Voice.GravityFrames[3].has_value());
 }
 
 TEST_F(CueBySurface, ARowAnswersToTheKindsUnderItsOwn)

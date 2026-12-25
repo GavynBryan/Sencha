@@ -98,6 +98,7 @@ protected:
         stores.Add(AssetType::Material, AssetArity::List, MaterialSets);
         Entities.SetResource(stores);
         Entities.RegisterComponent<LookOrientation>();
+        Entities.RegisterComponent<GravityFrame>();
         Entities.RegisterComponent<InputActionSourceRef>();
         InstallAuthoredVocabulary(Entities);
         GameplayTagRegistry& tags = Entities.GetResource<GameplayTagRegistry>();
@@ -131,6 +132,7 @@ protected:
         Entities.AddResource<InputActionState>().Configure(1);
 
         Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(Entities));
+        Verbs->SetAuthority(&Entities);
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(Entities));
         Bindings = std::make_unique<EngineVocabularyBindings>(Entities, Clock, *Verbs);
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show"), Showings));
@@ -285,18 +287,36 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
     EXPECT_EQ(Showings.Calls[1].first, 8) << "on nothing";
 }
 
-TEST_F(AbilityPresentation, AnImpactIsToldWhichWayTheShotFellAndTheActorsOwnCueIsNot)
+// The actor turns over after the tick of the cue and before it is presented.
+TEST_F(AbilityPresentation, ACueFallsAsWhatMadeItDidWhenItWasMade)
 {
+    const Quatf onTheFloor = Quatf::Identity();
+    const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
+    Entities.AddComponent<GravityFrame>(Actor, ceiling);
     const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
     const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    Grant(kShot);
     Step();
     AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .GravityFrame = wall });
-    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } }, false);
+    ASSERT_TRUE(SetGravityFrame(Entities, Actor, onTheFloor, { "test" }));
     Step();
     ASSERT_EQ(Showings.GravityFrames.size(), 2u);
-    ASSERT_TRUE(Showings.GravityFrames[0].has_value());
-    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall));
-    EXPECT_FALSE(Showings.GravityFrames[1].has_value());
+    EXPECT_TRUE(SameFrameBytes(Showings.GravityFrames[0].value(), wall)) << "a shot's impact, as the shot fell";
+    EXPECT_TRUE(SameFrameBytes(Showings.GravityFrames[1].value(), ceiling)) << "the ability's own, as the actor fell";
+}
+
+TEST_F(AbilityPresentation, APulseFallsAsTheActorDoesWhenItIsShown)
+{
+    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Grant(kAutomatic);
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(2, false);
+    ASSERT_TRUE(SetGravityFrame(Entities, Actor, wall.Rotation, { "test" }));
+    Step();
+    ASSERT_EQ(Showings.GravityFrames.size(), 1u);
+    EXPECT_TRUE(SameFrameBytes(Showings.GravityFrames[0].value(), wall));
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)

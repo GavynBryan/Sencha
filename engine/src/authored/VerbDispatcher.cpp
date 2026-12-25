@@ -4,6 +4,7 @@
 #include <authored/CosmeticVerbLog.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentEntityIndex.h>
 
@@ -149,9 +150,22 @@ VerbInvocation VerbDispatcher::Begin(VerbId verb, const VerbInvocationSource& so
     invocation.Parent = source.Parent;
     invocation.Producer = source.Producer;
     invocation.Instigator = source.Instigator;
-    invocation.GravityFrame = source.GravityFrame;
     invocation.Tick = source.Tick;
     return invocation;
+}
+
+bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source,
+                               LeaseStep step) const
+{
+    return CosmeticLog != nullptr && source.RelayToPeers && step == LeaseStep::None
+        && definition.Scope == AuthoredScope::Cosmetic;
+}
+
+GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& source) const
+{
+    if (source.GravityFrame != nullptr)
+        return *source.GravityFrame;
+    return Authority != nullptr ? GravityFrameOfRoot(*Authority, source.Producer) : GravityFrame{};
 }
 
 VerbAnswer VerbDispatcher::Call(Implementation& entry, const VerbInvocation& invocation)
@@ -337,8 +351,7 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         && !IsSimulationAuthority(*Authority))
         return reject(VerbAdmission::NotAuthority);
 
-    const bool relayed = CosmeticLog != nullptr && source.RelayToPeers && step == LeaseStep::None
-        && definition.Scope == AuthoredScope::Cosmetic;
+    const bool relayed = IsRelayed(definition, source, step);
     Implementation* entry = Find(binding.Verb);
     // An implementation bound against an older contract is not offered a newer
     // binding: the catalog moved, the content recompiled, and the code that
@@ -349,8 +362,14 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
 
     if (const VerbAnswer resolved = ResolveArguments(binding, inputs); !resolved.Accepted())
         return reject(resolved);
+    GravityFrame shownWith;
+    if (definition.Scope == AuthoredScope::Cosmetic)
+    {
+        shownWith = GravityFrameShownWith(source);
+        invocation.GravityFrame = &shownWith;
+    }
     if (relayed)
-        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick);
+        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick, shownWith);
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;

@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredValue.h>
 #include <authored/VerbId.h>
+#include <world/GravityFrame.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,8 @@ struct CosmeticVerbRecord
     VerbId Verb;
     AuthoredArguments Arguments;
     std::uint64_t Tick = 0;
+    // What the verb showed here fell by this.
+    ::GravityFrame GravityFrame{};
 };
 
 // Cosmetic verbs the authority's own producers ran, for the machines that do not run those producers.
@@ -25,7 +28,8 @@ public:
 
     // Past kCapacity it keeps what it has and counts this one. An entity the level placed is kept by its placed
     // identity, which names it on every machine and after it is destroyed here; without a world every entity is kept as it is.
-    void Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick);
+    void Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick,
+                const GravityFrame& gravityFrame);
 
     [[nodiscard]] std::vector<CosmeticVerbRecord>& Records() { return Entries; }
     [[nodiscard]] const std::vector<CosmeticVerbRecord>& Records() const { return Entries; }

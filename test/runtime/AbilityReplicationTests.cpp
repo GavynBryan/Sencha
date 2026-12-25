@@ -37,6 +37,7 @@
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/SimulationAuthority.h>
 #include <world/SimulationTimeline.h>
@@ -78,12 +79,14 @@ constexpr std::uint8_t kGlowAction = 1;
 struct Shown
 {
     std::vector<std::int64_t> Counts;
+    std::vector<GravityFrame> Falls;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         std::int64_t count = 0;
         (void)invocation.Arguments->TryGetInt(0, count);
         Counts.push_back(count);
+        Falls.push_back(*invocation.GravityFrame);
         return VerbAdmission::Accepted;
     }
 
@@ -625,6 +628,38 @@ TEST_F(AbilityReplication, ShortActivationPresentsRemotelyThroughLinger)
     EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "once";
 }
 
+// A mirrored actor's own gravity frame is that of the tick it is drawn at, which is behind the cue.
+TEST_F(AbilityReplication, ACueFallsHereAsTheHostSaysWhicheverWayItsActorIsStillDrawn)
+{
+    const GravityFrame ceiling{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))) };
+    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    Grant(kShot, "asset://abilities/shot.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    Authority.Presenter->Present(Authority.Entities, Now);
+
+    const GameplayTagId shot = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, ceiling.Rotation, { "test" }));
+    for (const GravityFrame& struck : { wall, GravityFrame{} })
+        AppendSourcedCue(Authority.Entities, Actor, 1, Actor,
+                         AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .GravityFrame = struck });
+    Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    Authority.Presenter->Present(Authority.Entities, Now);
+    Apply(Write());
+    ASSERT_TRUE(SetGravityFrame(Client.Entities, Remote(), Quatf::Identity(), { "test" }));
+    Client.Presenter->Present(Client.Entities, Now);
+
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        const std::vector<GravityFrame>& falls = machine->Showings.Falls;
+        ASSERT_EQ(falls.size(), 3u);
+        EXPECT_TRUE(SameFrameBytes(falls[0], wall));
+        EXPECT_TRUE(SameFrameBytes(falls[1], GravityFrame{})) << "a shot that fell as the World does";
+        EXPECT_TRUE(SameFrameBytes(falls[2], ceiling)) << "the ability's own";
+    }
+}
+
 TEST_F(AbilityReplication, AutomaticShotCountArrivesUnderLoss)
 {
     Grant(kAutomatic, "asset://abilities/automatic.sdata");
@@ -868,6 +903,23 @@ TEST_F(AbilityReplication, OwnerDoesNotPresentPredictedCuesTwice)
     EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "and its entry for it was not shown again";
 }
 
+TEST_F(AbilityReplication, AGuessThatFellAnotherWayThanTheAuthorityFoundIsStillItsGuess)
+{
+    Grant(kShot, "asset://abilities/shot.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Predict();
+    // The authority turns it over in a tick the client has yet to hear of.
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f)), { "test" }));
+    Lockstep({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    ASSERT_EQ(Client.Showings.Falls.size(), 1u);
+    EXPECT_TRUE(TurnsNothing(Client.Showings.Falls[0]));
+    Locksteps(20);
+    const AbilityCueLog& word = *std::as_const(Client.Entities).TryGet<AbilityCueLog>(Remote());
+    ASSERT_EQ(word.Entries[1].Seq, 1u);
+    EXPECT_FALSE(TurnsNothing(word.Entries[1].GravityFrame));
+    EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "one shot, shown once";
+}
+
 TEST_F(AbilityReplication, ServerExtraPulsesPresentLateOnTheOwner)
 {
     Grant(kAutomatic, "asset://abilities/automatic.sdata");
@@ -1068,11 +1120,12 @@ TEST(AbilityCueOccurrence, NamesEachTargetAndEachRepeat)
     AbilityCueEntry later = first;
     later.Seq = 9;
     later.Point = Vec3d(1.0f, 2.0f, 3.0f);
+    later.GravityFrame = { Quatf(1.0f, 0.0f, 0.0f, 0.0f) };
     EXPECT_NE(AbilityCueOccurrence(first), AbilityCueOccurrence(other))
         << "one op striking two targets in a tick is two occurrences";
     EXPECT_NE(AbilityCueOccurrence(first), AbilityCueOccurrence(again)) << "and striking one target twice is two";
     EXPECT_EQ(AbilityCueOccurrence(first), AbilityCueOccurrence(later))
-        << "a guess names its occurrence as the authority does, whatever its serial or place";
+        << "a guess names its occurrence as the authority does, whatever its serial, its place or the way it falls";
 }
 
 TEST_F(AbilityReplication, AGuessedCueHidesOnlyTheAuthorityEntryItGuessed)

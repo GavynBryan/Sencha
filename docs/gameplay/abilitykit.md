@@ -663,11 +663,12 @@ Three channels carry what happened, all in replicated state:
   op, the tick and the place (a hit's point, normal and entity, an entity, or a
   vector). An op run over a target list makes one entry per target, and an entry
   carries its ordinal among the op's entries at that target that tick, counted by
-  the pass rather than read back from the ring. What presents one falls the way the actor does, unless the entry says
-  another way, as a shot's impact does ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
+  the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
+  presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
+  Code that appends one with `AppendSourcedCue` sets that (`AbilityCueEntry::GravityFrame`); left alone it is the World's.
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
-  automatic weapon costs no log entries.
+  automatic weapon costs no log entries. What presents one falls as the actor does on that machine.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes.
 
@@ -694,7 +695,8 @@ ability by `AbilityRegistry::WireKey` (its path's `NameWireKey`), a tag by
 `WireTag`, an entity as a wire entity. Each record is split into runs by how often
 they change, so a pulse resends only its count and hit, and the hit is sent at
 `kAbilityHitPointBits` and `kAbilityHitNormalBits` (about three centimetres and a
-degree). A receiving machine gets the cue log and presentation state with the
+degree). The way each cue falls is a list beside the log's entries, which costs one bit where nobody's gravity is turned
+(`docs/plans/networking.md`, section 7.5). A receiving machine gets the cue log and presentation state with the
 records (`ActiveAbilities` derives both), and presents them with the same
 `AbilityPresentationSystem` and the same first-sight rule.
 
@@ -776,7 +778,7 @@ guess stays until the authority's copy stops running.
 
 The owner presents its guesses at once: discrete cues go to its machine-local
 `AbilityPredictedCues`, never the replicated log, and the presenter remembers each
-occurrence (`AbilityCueOccurrence`: activation, op, tick, target and ordinal) so
+occurrence (`AbilityCueOccurrence`: activation, op, tick, target and ordinal, and not where it is or which way it falls) so
 the authority's entry for it is not presented again, and an entry the guess did not
 make, such as a target only the authority struck, still is. Records are followed by identity, not slot, and one
 that went away and comes back on the wire is not presented again.

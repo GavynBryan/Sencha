@@ -39,6 +39,7 @@
 #include <logic/SensorEventSystem.h>
 #include <logic/SensorEvents.h>
 #include <logic/steps/LogicLimits.h>
+#include <net/NetCosmeticVerb.h>
 #include <physics/JointBinding.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/PhysicsRegistration.h>
@@ -53,6 +54,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/held/Held.h>
@@ -381,6 +383,8 @@ protected:
         registrar.Add<PersistentIdComponent>();
         registrar.Add<Held>();
         registrar.Add<Counter>();
+        registrar.Add<Parent>();
+        registrar.Add<GravityFrame>();
         RegisterPhysicsComponents(registrar);
         WorldState.AddResource<PersistentEntityIndex>();
         (void)InstallHeldRecords(WorldState);
@@ -2679,4 +2683,57 @@ TEST_F(ResponsesFixture, ASoundAResponsePlaysIsLoggedForTheOtherMachines)
     EXPECT_TRUE(log.Records()[0].Arguments.TryGetEntity(0, target));
     EXPECT_EQ(target, bell);
     EXPECT_EQ(Calls.size(), 1u);
+}
+
+namespace
+{
+// A machine's own way of presenting a verb: it notes which way what is shown falls.
+struct ShownFalling
+{
+    std::vector<GravityFrame> Falls;
+
+    VerbAdmission Invoke(const VerbInvocation& invocation)
+    {
+        Falls.push_back(*invocation.GravityFrame);
+        return VerbAdmission::Accepted;
+    }
+};
+} // namespace
+
+// The bell hangs from something that stands on a wall. Another machine runs no response, and shows what it is sent.
+TEST_F(ResponsesFixture, WhatAResponseShowsFallsAsWhatAnsweredDoesOnEveryMachine)
+{
+    const EntityId bell = PlaceSensor("sensor.enter", R"({"commands": [
+        {"verb": "test.sound", "arguments": {"target": {"port": "self"}}}]})");
+    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const EntityId onTheWall = WorldState.CreateEntity();
+    WorldState.AddComponent<GravityFrame>(onTheWall, wall);
+    WorldState.AddComponent(bell, Parent{ onTheWall });
+
+    ShownFalling here;
+    ShownFalling there;
+    VerbDispatcher otherMachine(*Verbs);
+    const VerbBindingToken shownHere = Dispatcher->Bind(Verbs->Find("test.sound"), here);
+    const VerbBindingToken shownThere = otherMachine.Bind(Verbs->Find("test.sound"), there);
+    CosmeticVerbLog log;
+    Dispatcher->SetAuthority(&WorldState);
+    Dispatcher->SetCosmeticLog(&log);
+    Step({ { bell, WorldState.CreateEntity() } });
+    ASSERT_EQ(log.Records().size(), 1u);
+
+    const CosmeticVerbRecord& record = log.Records()[0];
+    const NetVerbNames names{ .IdOf = [](EntityId) { return NetEntityId{ 7 }; },
+                              .EntityOf = [&](NetEntityId) { return bell; } };
+    std::array<std::byte, 256> bytes;
+    NetWriter writer(bytes);
+    ASSERT_EQ(NetEncodeCosmeticVerb(*Verbs->Get(record.Verb), record.Arguments, record.GravityFrame, names, writer),
+              NetVerbEncode::Ok);
+    NetCosmeticVerb arrived;
+    ASSERT_EQ(NetDecodeCosmeticVerb(writer.Written(), names, arrived), NetVerbDecode::Ok);
+    ASSERT_EQ(NetRunCosmeticVerb(arrived, otherMachine), VerbAdmission::Accepted);
+
+    ASSERT_EQ(here.Falls.size(), 1u);
+    ASSERT_EQ(there.Falls.size(), 1u);
+    EXPECT_TRUE(SameFrameBytes(here.Falls[0], wall));
+    EXPECT_TRUE(SameFrameBytes(there.Falls[0], wall));
 }

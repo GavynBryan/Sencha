@@ -324,8 +324,9 @@ gravity bit for bit.
 | What | Its way down |
 |---|---|
 | an emitter's own particles, held or placed | the root's of the entity it follows, as it is drawn this frame (`ParticleEmitterFrame::GravityFrame`, set each frame it is placed). A child, a socket or a carried mesh has none of its own |
-| what `vfx.emit` plays | that of the entity that asked (`VerbInvocation::Producer`, or its root), unless the invocation says another (`VerbInvocation::GravityFrame`). Nobody behind it: the World's |
-| a shot's impact | the shot's where it struck (`AbilityCueEntry::GravityFrame`), whatever it struck and whichever way its launcher falls by then |
+| what `vfx.emit` plays | `VerbInvocation::GravityFrame`, which the dispatcher fills: what the source names, or that of the entity that asked (`VerbInvocationSource::Producer`, or its root). Nobody behind it: the World's |
+| a cue in an actor's log | that of what made it, when it did (`AbilityCueEntry::GravityFrame`): the actor's for a cue of its ability, the shot's where it struck for an impact, whatever it struck and whichever way its launcher falls by then |
+| a pulse's cue, and what a phase presents | the actor's, as it is on the machine that shows it |
 | a splash | the World's, as the water's is |
 | a contact effect | that of the particle that struck, where it struck |
 | a linked state | fixed when it is made (Through a link) |
@@ -333,8 +334,12 @@ gravity bit for bit.
 - **As it is drawn.** An entity's frame is the far side's from the tick it crosses in, but frames of that
   tick may still draw it before the opening (`PresentationSample::BeforeLatestJump`). Its emitters go by the
   side drawn: what they were last placed with, or for one first placed then, the up its root had before the crossing.
+  Two crossings in one tick are drawn as one, from before the first.
   That is kept with the pose drawn (`RootUpBeforeCrossing`, `world/transform/PresentationPose.h`), and for as long: the
-  frame's relocation record is gone by the next frame, which may run no tick and still draw the near side. Once a frame `ParticleAnchoring` asks whether anything in the World falls
+  frame's relocation record is gone by the next frame, which may run no tick and still draw the near side. A snap, as a
+  mirror or a correction makes, keeps no up from before it. An emitter first placed between one and the capture that closes
+  its tick falls by the root's frame as that is by then, though it is drawn where the root was.
+- **What it costs.** Once a frame `ParticleAnchoring` asks whether anything in the World falls
   its own way: where nothing does, no emitter's root is looked up.
 - **A one-shot effect goes by the live frame.** What `vfx.emit` plays starts at the point it is given, which is the
   tick's own and not one drawn, so it takes the gravity frame of whoever asked as that is then. An anchored effect is
@@ -348,8 +353,26 @@ gravity bit for bit.
   one pull to it, the new one, so what the old pull gave has to be in that speed.
 - **Not turned:** the wind, an emitter's `acceleration` and turbulence are in world space for everybody.
 - **On another machine** a held or placed effect falls as it does on the authority, since the frame of what it follows is
-  replicated. A cue and a cosmetic verb do not carry a way down (`docs/deferred.md`, "Which way an effect falls
-  on another machine").
+  replicated. One that starts once falls as the authority found it does, and is told so (On another machine).
+
+#### On another machine
+
+Which of them is told, and which each machine works out for itself:
+
+| What | Told by |
+|---|---|
+| a held or placed effect, a trail, a socket's | nobody: what it follows is replicated with its gravity frame, and is drawn there |
+| what a response, a reaction or an animation's gameplay event shows | the relayed verb, `NetCosmeticVerb::GravityFrame`. These run on the authority alone |
+| a cue in an actor's log | the replicated entry. The owner's guess of it falls by the owner's own frame, and is matched with the authority's entry whichever way each falls |
+| an animation's cosmetic event, a footstep, a splash | nobody: every machine makes it for itself |
+| what a game shows on an authored event it hears | nobody: a client announces those its own simulation makes, and what it shows of them it shows alone |
+| a pulse's cue, and what a phase presents | nobody. For some ticks after its actor turns over it is shown falling the old way (`docs/deferred.md`, "Which way a pulse falls on another machine, just after its actor turns over") |
+
+A client cannot work out from what it has which way a cue fell. The entry names no shot, and a mirrored actor's frame is
+that of the tick it is drawn at, which is behind the cue. So a cue is told even where it fell as its actor did. A frame that turns
+nothing is not sent, and what comes without one falls by that. There is one encoding, `GravityFrame`'s own schema: the log
+sends a list of them, and `NetGravityFrame` (`net/NetGravityFrame.h`) puts one into a message. What it costs is in
+`docs/plans/networking.md`, section 7.5.
 
 ### Wind and turbulence
 
@@ -1387,11 +1410,7 @@ none of those.
 - `vfx.emit` refuses an effect that is not resident. Content that names an
   effect (a cue presentation, an ability) declares it as a dependency and loads
   it; a console `verb vfx.emit` line names an effect nothing may have loaded.
-- Effects reach only the machine that presents the cue; authority-originated
-  cosmetic events do not reach remote clients (`docs/deferred.md`).
 - An emitter turned over where it is turns the fall of what it had in the air, which a shot in the air does not do.
-- On a machine that mirrors it, a shot's impact falls as its launcher does, and what a response starts falls the World's
-  way (`docs/deferred.md`, "Which way an effect falls on another machine").
 - The particle workspace's preview has no World, and falls by the default.
 - A billboard whose centre has not crossed an aperture is cut by the aperture
   surface's depth, and drawn whole on the far side once it has: for one step

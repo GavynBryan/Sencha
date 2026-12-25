@@ -648,6 +648,7 @@ no migration; this list is what each version changed.
 | 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). A record says which components it introduces, and leaves out their runs at the default (section 6.3). |
 | 22 | The owner is told how rough the ground under it is (`SupportState`). |
 | 23 | `RelocationTurns` also says after which relocations what is drawn of the body needs righting (`NeedsRightingBits`). |
+| 24 | A cue and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 
 ---
 
@@ -1480,6 +1481,16 @@ the later sample is reached. A frame that arrives with no pose, because the body
 of the last pose. A track handed to prediction gives the pawn the authority's frame, and a prediction
 shadow is seeded from it. The machine that predicts a pawn has the authority's frame put back at each correction,
 before it replays.
+
+**What starts once is told which way it falls.** A cue and a relayed verb arrive ahead of the tick their maker is drawn
+at, so each brings the gravity frame its effect falls by (`docs/particles/runtime.md`, "On another machine"). It is
+encoded and checked as the component is, through its schema: one that is not finite makes the message malformed, and any
+other length is taken. One that turns nothing is not sent.
+
+| | Nobody turned | Turned |
+|---|---|---|
+| a new entry of `AbilityCueLog` (457 bits before) | 1 bit more: the list of frames is as it was | 16 bytes and at most 17 bits, the first time a slot of the ring falls that way. A slot written over by a cue that falls the same way sends none |
+| a relayed cosmetic verb | nothing more: a bit of its argument count says so | 19 bytes more |
 
 The interpolation owns a mirror's authoritative serial in every case. A track
 that starts without one takes the world's value: a pawn that stops being

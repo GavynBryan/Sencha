@@ -5,8 +5,10 @@
 #include <authored/VerbRegistry.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetChannel.h>
+#include <net/NetGravityFrame.h>
 
 #include <bit>
+#include <optional>
 #include <utility>
 
 namespace
@@ -27,6 +29,10 @@ enum class WireValue : std::uint8_t
     Entity = 10,
     PersistentEntity = 11,
 };
+
+// In the byte that counts the arguments: a gravity frame follows them.
+constexpr std::uint8_t kHasGravityFrame = 0x80;
+static_assert(kNetMaxVerbArguments < kHasGravityFrame);
 
 void WriteKind(NetWriter& writer, WireValue kind)
 {
@@ -273,26 +279,32 @@ bool FitsDeclaredField(const AuthoredValue& value, const DataFieldSchema& field)
 } // namespace
 
 NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
-                                    const NetVerbNames& names, NetWriter& out)
+                                    const GravityFrame& gravityFrame, const NetVerbNames& names, NetWriter& out)
 {
     const std::vector<DataFieldSchema>& fields = verb.Arguments.Children;
     if (verb.Name.empty() || arguments.Size() > kNetMaxVerbArguments || arguments.Size() != fields.size())
         return NetVerbEncode::Unsendable;
     out.WriteString(verb.Name, kNetMaxVerbNameBytes);
-    out.WriteU8(static_cast<std::uint8_t>(arguments.Size()));
+    const bool turned = !TurnsNothing(gravityFrame);
+    out.WriteU8(static_cast<std::uint8_t>(arguments.Size() | (turned ? kHasGravityFrame : 0u)));
     for (std::size_t slot = 0; slot < fields.size(); ++slot)
         if (const NetVerbEncode wrote = WriteValue(out, names, arguments.At(slot), fields[slot]);
             wrote != NetVerbEncode::Ok)
             return wrote;
+    if (turned && !NetWriteGravityFrame(out, gravityFrame))
+        return NetVerbEncode::Unsendable;
     return out.Overflowed() ? NetVerbEncode::Unsendable : NetVerbEncode::Ok;
 }
 
 NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetVerbNames& names, NetCosmeticVerb& out)
 {
     NetReader reader(bytes);
-    std::uint8_t count = 0;
-    if (!reader.ReadString(out.Verb, kNetMaxVerbNameBytes) || out.Verb.empty() || !reader.ReadU8(count)
-        || count > kNetMaxVerbArguments)
+    std::uint8_t countAndFlag = 0;
+    if (!reader.ReadString(out.Verb, kNetMaxVerbNameBytes) || out.Verb.empty() || !reader.ReadU8(countAndFlag))
+        return NetVerbDecode::Malformed;
+    const bool turned = (countAndFlag & kHasGravityFrame) != 0;
+    const std::size_t count = countAndFlag & (kHasGravityFrame - 1u);
+    if (count > kNetMaxVerbArguments)
         return NetVerbDecode::Malformed;
     out.Arguments.Resize(count);
     NetVerbDecode overall = NetVerbDecode::Ok;
@@ -306,6 +318,10 @@ NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetV
             overall = read;
         out.Arguments.Set(slot, std::move(value));
     }
+    const std::optional<GravityFrame> gravityFrame = turned ? NetReadGravityFrame(reader) : GravityFrame{};
+    if (!gravityFrame)
+        return NetVerbDecode::Malformed;
+    out.GravityFrame = *gravityFrame;
     return reader.AtEnd() ? overall : NetVerbDecode::Malformed;
 }
 
@@ -343,5 +359,5 @@ VerbAdmission NetRunCosmeticVerb(const NetCosmeticVerb& verb, VerbDispatcher& di
     binding.Verb = id;
     binding.Revision = verbs.Revision(id);
     binding.Constants = verb.Arguments;
-    return dispatcher.Invoke(binding, {}, { .Scope = AuthoredScope::Cosmetic }).Status;
+    return dispatcher.Invoke(binding, {}, { .Scope = AuthoredScope::Cosmetic, .GravityFrame = &verb.GravityFrame }).Status;
 }

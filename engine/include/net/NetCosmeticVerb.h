@@ -5,6 +5,7 @@
 #include <ecs/EntityId.h>
 #include <net/NetProtocol.h>
 #include <net/ReplicationSnapshot.h>
+#include <world/GravityFrame.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +27,8 @@ struct NetCosmeticVerb
 {
     std::string Verb;
     AuthoredArguments Arguments;
+    // The authority's own: what the verb shows falls by it here as it did there.
+    ::GravityFrame GravityFrame{};
 };
 
 // How a machine's entities and tags are named on the wire. IdOf is invalid for an entity with no wire identity, which
@@ -44,14 +47,16 @@ enum class NetVerbEncode : std::uint8_t
     Ok,
     // It names an entity that has no wire identity yet and gains one when it is first published.
     Unnamed,
-    // Too long, or holding what never travels: a record, an array, a tag no other machine can look up, or an entity
-    // none is ever told of, where the argument does not say to leave it out.
+    // Too long, or holding what never travels: a record, an array, a tag no other machine can look up, a gravity frame
+    // that is not finite, or an entity none is ever told of, where the argument does not say to leave it out.
     Unsendable,
 };
 
-// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated.
+// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated. A gravity frame that
+// turns nothing adds nothing: a verb without one is shown by that.
 [[nodiscard]] NetVerbEncode NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
-                                                  const NetVerbNames& names, NetWriter& out);
+                                                  const GravityFrame& gravityFrame, const NetVerbNames& names,
+                                                  NetWriter& out);
 
 enum class NetVerbDecode : std::uint8_t
 {

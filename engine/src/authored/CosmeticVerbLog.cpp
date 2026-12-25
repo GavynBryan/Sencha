@@ -18,14 +18,15 @@ AuthoredValue WithPlacedIdentity(const World& world, const AuthoredValue& value)
 }
 } // namespace
 
-void CosmeticVerbLog::Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick)
+void CosmeticVerbLog::Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick,
+                             const GravityFrame& gravityFrame)
 {
     if (Entries.size() >= kCapacity)
     {
         ++Refused;
         return;
     }
-    CosmeticVerbRecord& record = Entries.emplace_back(CosmeticVerbRecord{ verb, arguments, tick });
+    CosmeticVerbRecord& record = Entries.emplace_back(CosmeticVerbRecord{ verb, arguments, tick, gravityFrame });
     if (world == nullptr)
         return;
     for (std::size_t slot = 0; slot < arguments.Size(); ++slot)

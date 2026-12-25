@@ -10,6 +10,7 @@
 #include <authored/VerbDispatcher.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <world/GravityFrame.h>
 
 #include <algorithm>
 #include <cassert>
@@ -614,7 +615,8 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
                                            .Tick = Now.TickIndex, .Point = place.Point, .Normal = place.Normal,
                                            .Target = place.Target,
                                            .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index,
-                                                                     place.Target) });
+                                                                     place.Target),
+                                           .GravityFrame = GravityFrameOfRoot(Entities, actor.Entity) });
         Trace(traced);
         return true;
     }
