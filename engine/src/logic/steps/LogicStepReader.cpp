@@ -105,8 +105,11 @@ bool ReadWiredStep(const JsonValue& authored, const std::string& place, LogicSte
                    const AuthoredDescReading& reading)
 {
     LogicStepReading wired(reading, LogicStepSpelling::Keys);
-    return wired.Exit("next", authored.Find("next"), place, out)
-        && ReadStep(authored, kWiredMembers, place, out, wired);
+    if (!wired.Exit("next", authored.Find("next"), place, out)
+        || !ReadStep(authored, kWiredMembers, place, out, wired))
+        return false;
+    return out.Kind->Part != LogicStepPart::Finish || authored.Find("next") == nullptr
+        || reading.Refuse(place, "the flow ends at it, so it has no 'next'");
 }
 } // namespace
 

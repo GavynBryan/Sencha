@@ -14,7 +14,7 @@ bool ReadAnnounceStep(const JsonValue& authored, const std::string& where, Logic
     const JsonValue* at = authored.Find("at");
     return reading.Name(authored, "announce", "a declared event", where, announce.Event)
         && (at == nullptr || ReadAuthoredValue(*at, where, announce.At.emplace(), reading))
-        && ReadAuthoredArguments(authored.Find("with"), where, announce.With, reading)
+        && ReadAuthoredArguments(authored, "with", where, announce.With, reading)
         && SetLogicBody(out, std::move(announce));
 }
 

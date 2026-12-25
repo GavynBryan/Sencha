@@ -32,20 +32,22 @@ bool ReadIfStep(const JsonValue& authored, const std::string& where, LogicStepDe
     const bool read = asked.IsObject()
         ? ReadAuthoredCondition(asked, std::format("{} condition", where), conditions.emplace_back(), reading)
         : ReadAuthoredConditions(authored, "if", std::format("{} condition", where), conditions, reading);
-    return reading.Exit("then", authored.Find("then"), where, out)
-        && reading.Exit("else", authored.Find("else"), where, out)
-        && reading.Exit("unknown", authored.Find("unknown"), where, out) && read
-        && SetLogicBody(out, std::move(conditions));
+    if (!reading.Exit("then", authored.Find("then"), where, out)
+        || !reading.Exit("else", authored.Find("else"), where, out)
+        || !reading.Exit("unknown", authored.Find("unknown"), where, out) || !read)
+        return false;
+    // What cannot be told yet is not so, unless it has a way of its own.
+    out.Exits[Unknown].LikeExit = Else;
+    return SetLogicBody(out, std::move(conditions));
 }
 
 bool CompileIfStep(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
                    CompiledLogicStep& out)
 {
-    // What cannot be told yet is not so, unless it has a way of its own.
-    if (desc.Exits[Unknown].To.empty())
-        out.Exits[Unknown] = out.Exits[Else];
-    return SetLogicBody(out, CompiledIfStep{ compilation.Values.EachCondition(LogicBodyOf<IfStepDesc>(desc),
-                                                                              std::format("{} condition", where)) });
+    CompiledIfStep compiled{ compilation.Values.EachCondition(LogicBodyOf<IfStepDesc>(desc),
+                                                              std::format("{} condition", where)) };
+    // One that does not resolve is not the same as one that does not hold: neither way is what was meant.
+    return compilation.Values.AllResolved(compiled.Conditions) && SetLogicBody(out, std::move(compiled));
 }
 
 LogicStepResult RunIfStep(const CompiledLogicStep& step, LogicStepRun& run)
