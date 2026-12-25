@@ -324,6 +324,31 @@ TEST(AudioVerbs, LettingGoOfALoopPlaysItsEndAndThenMakesRoom)
     letGo(true);
 }
 
+TEST(AudioVerbs, ALoopTakenAgainTakesThePlaceOfTheOneBefore)
+{
+    SoundWorld scene{ SoundTestContent::Bus("Sfx", 2) };
+    if (!scene.Sounds.CanPlay())
+        GTEST_SKIP() << "no audio backend";
+    scene.Publish(scene.Entities);
+    for (const char* name : { "rain", "storm", "other" })
+        (void)scene.AddTone(name);
+    const AssetRef rain{ .Type = AssetType::Data, .Path = "asset://sounds/rain.sdata" };
+    const AssetRef storm{ .Type = AssetType::Data, .Path = "asset://sounds/storm.sdata" };
+    const AssetRef other{ .Type = AssetType::Data, .Path = "asset://sounds/other.sdata" };
+    AudioOperations audio(scene.Entities);
+    VerbInvocation held;
+    held.Owner.Entity = scene.Entities.CreateEntity();
+    EXPECT_EQ(audio.Loop(held, { &rain }), VerbAdmission::Accepted);
+    EXPECT_EQ(audio.Loop(held, { &storm }), VerbAdmission::Accepted);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (audio.Play({ &other }) != VerbAdmission::Accepted)
+    {
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline) << "both loops still hold the bus's two places";
+        scene.Frame();
+        std::this_thread::yield();
+    }
+}
+
 TEST(SoundPlayer, WithNoDeviceNothingPlaysAndLengthsAreStillKnown)
 {
     SoundTestContent content(SoundTestContent::NoDevice());

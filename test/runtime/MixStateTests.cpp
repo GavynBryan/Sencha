@@ -277,6 +277,27 @@ TEST(AudioVerbs, AMixLastsAsLongAsTheLeaseAndNoLongerThanItsHolder)
     EXPECT_FALSE(inForce());
 }
 
+TEST(DataAssetHolds, AnOwnerThatHoldsAnotherLetsGoOfTheOneBefore)
+{
+    World world;
+    const DataAssetHandle calm{ .Index = 1, .Generation = 1 };
+    const DataAssetHandle fight{ .Index = 2, .Generation = 1 };
+    const PresentationOwner first{ .Writer = { 1 }, .Holder = { .Entity = world.CreateEntity(), .Key = 1 } };
+    const PresentationOwner second{ .Writer = first.Writer, .Holder = { .Entity = first.Holder.Entity, .Key = 2 } };
+    const auto holdersOf = [&](DataAssetHandle asset) {
+        std::size_t holders = 0;
+        ForEachDataAssetHeld<MixState>(world, [&](DataAssetHandle held, const std::vector<DataAssetHold>& by) {
+            holders += held == asset ? by.size() : 0;
+        });
+        return holders;
+    };
+    HoldDataAsset<MixState>(world, calm, first);
+    HoldDataAsset<MixState>(world, calm, second);
+    HoldDataAsset<MixState>(world, fight, first);
+    EXPECT_EQ(holdersOf(calm), 1u) << "the other holder's";
+    EXPECT_EQ(holdersOf(fight), 1u);
+}
+
 TEST(MixStates, WhatHeldThemAndWhatFadedThemLeaveNothingBehind)
 {
     MixWorld scene;

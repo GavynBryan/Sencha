@@ -60,6 +60,7 @@ void StopLogicGraph(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphSc
 [[nodiscard]] bool LogicGraphWouldAct(LogicGraphRun& run, const LogicHeardEvent& heard, const LogicGraphHost& host,
                                       LogicGraphScratch& scratch);
 
-// Whether anything in it listens for `heard` where it happened, now or in another state.
-[[nodiscard]] bool LogicGraphListensFor(LogicGraphRun& run, const LogicHeardEvent& heard, const LogicGraphHost& host,
-                                        LogicGraphScratch& scratch);
+// Whether anything in it listens for `heard` where it happened, now or in another state. Not known where that rests on
+// a value this machine was not told.
+[[nodiscard]] ConditionAnswer LogicGraphListensFor(LogicGraphRun& run, const LogicHeardEvent& heard,
+                                                   const LogicGraphHost& host, LogicGraphScratch& scratch);

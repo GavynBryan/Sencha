@@ -35,7 +35,7 @@
 // Bumped on any wire change. There are no cross-version sessions: the handshake
 // refuses a mismatch with a reason rather than trying to negotiate, which is
 // the only honest posture while the format is still moving.
-inline constexpr std::uint16_t kNetProtocolVersion = 23;
+inline constexpr std::uint16_t kNetProtocolVersion = 24;
 
 // Every message begins with this so a decoder can dispatch before it trusts
 // anything else. Values are explicit because they are wire format: reordering
@@ -88,7 +88,9 @@ enum class NetPayloadKind : std::uint8_t
     DesyncHash = 6,
     // Authority to client: cosmetic verbs its content ran, for this machine to run too. See NetCosmeticVerb.h.
     CosmeticVerb = 7,
-    // 8 .. 63 are unallocated and the engine's: whatever the protocol grows
+    // Authority to client: what holds until it changes, such as a hold its content takes. See NetLastingFacts.h.
+    LastingFacts = 8,
+    // 9 .. 63 are unallocated and the engine's: whatever the protocol grows
     // next takes numbers from here.
 };
 

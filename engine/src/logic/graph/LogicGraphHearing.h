@@ -23,15 +23,16 @@ public:
     [[nodiscard]] std::optional<ConditionsSettled> Judge(const CompiledHeardEvent& listens, const LogicHeardEvent& heard,
                                                          LogicPlace place);
     // Whether anything in the graph listens for it where it happened, in whatever state and on whatever terms.
-    [[nodiscard]] bool IsListenedFor(const LogicHeardEvent& heard);
+    [[nodiscard]] ConditionAnswer IsListenedFor(const LogicHeardEvent& heard);
     // Keeps its payload where the steps after it read it.
     void Keep(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place);
 
     [[nodiscard]] PersistableRef InstigatorOf(const CompiledHeardEvent& listens, const LogicHeardEvent& heard) const;
 
 private:
-    [[nodiscard]] bool HappenedThere(const CompiledHeardEvent& listens, const LogicHeardEvent& heard,
-                                     LogicPlace place);
+    // Not known where the place it listens at is a value this machine was not told.
+    [[nodiscard]] ConditionAnswer HappenedThere(const CompiledHeardEvent& listens, const LogicHeardEvent& heard,
+                                                LogicPlace place);
 
     LogicGraphRun& Run;
     const LogicGraphHost& Host;

@@ -114,6 +114,11 @@ For new ECS code, prefer the overview and cookbooks. Use the migration and
 decision records when you are changing core storage, scheduling, or lifecycle
 behavior.
 
+## Network Docs
+
+- `docs/architecture/lasting-facts.md` says how other machines learn what is so
+  until it changes: what content holds, and how far each logic graph has got.
+
 ## Asset Docs
 
 - `docs/assets/pipeline.md` is the working plan for the asset pipeline: the

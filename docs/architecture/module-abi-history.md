@@ -4560,3 +4560,20 @@ takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmF
 The mesh pass draws a view with `RenderLightSet::NeedsReflectionPipelines` by pipelines of their own.
 `MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
 format changes.
+
+## v260
+
+**A client is told what lasts.** Network protocol 24. The authority names lasting facts (`NetFactPublisher`), and a client
+keeps the latest of each (`NetFactStore`), whenever it joined. Two things are told so: a cosmetic lease that is held,
+which a client holds as well (`PresentedHolds`, `NetHeldVerbPresenter`), and where a logic graph stands, so that a client can
+answer questions about it. `Engine::LastingFacts()` reaches both ends.
+
+**A cosmetic lease names what it is on.** One with an `EntityId` argument needs `SENCHA_TARGET` on it, and its provider
+an `AuthoredWorld()`, or the generator refuses it. `ParticleRuntime::Release` takes the World as well. `NetSession::Send`
+and `NetChannelSet::Send` take whose share of the reliable window a message comes out of (`NetReliableUse`).
+
+`NetVerbNames` is `NetWireNames`, with `Find` for a placed entity, in `net/NetAuthoredValue.h` with `NetWriteAuthoredValue`
+and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeResult` and `NetDecodeResult`, which tell too long
+(`OverLimit`) from what never travels, and an entity that is not here (`Absent`) from a tag this build lacks (`Unknown`). An ability's
+sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
+`kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.

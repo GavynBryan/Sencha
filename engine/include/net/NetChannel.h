@@ -105,6 +105,19 @@ inline constexpr std::size_t kNetAckHistoryBits = 32;
 // messages are in flight at once, which is exactly when it is hardest to
 // diagnose.
 inline constexpr std::size_t kNetReliableWindow = kNetAckHistoryBits;
+// What content started, and what is so of it, have this much of a peer's window each, so that neither keeps the
+// other out and a quarter is always left for its zones and cvars.
+inline constexpr std::size_t kNetCosmeticReliableShare = kNetReliableWindow / 2;
+inline constexpr std::size_t kNetFactReliableShare = kNetReliableWindow / 4;
+
+// Whose share of the window a reliable message comes out of.
+enum class NetReliableUse : std::uint8_t
+{
+    // All of it: zones, cvars, a game's own messages.
+    Session,
+    CosmeticVerbs,
+    LastingFacts,
+};
 
 // Incomplete reassemblies held at once. Each one a peer starts and never
 // finishes costs memory until it is evicted.
@@ -138,8 +151,9 @@ public:
     // Queues a message, fragmented if it does not fit one datagram. Unreliable
     // is fire-and-forget; reliable is retained until acked.
     // False when the message is larger than the channel allows, or when the
-    // reliable window is full.
-    [[nodiscard]] bool Send(NetChannelKind kind, std::span<const std::byte> message);
+    // reliable window has no room for that use of it.
+    [[nodiscard]] bool Send(NetChannelKind kind, std::span<const std::byte> message,
+                            NetReliableUse use = NetReliableUse::Session);
 
     // Everything to put on the wire now, including resends whose timer has
     // expired. `nowSeconds` is passed rather than read so the whole layer is
@@ -168,6 +182,7 @@ private:
     struct Outbound
     {
         std::uint16_t Sequence = 0;
+        NetReliableUse Use = NetReliableUse::Session;
         std::vector<std::byte> Packet;
         double LastSentSeconds = -1.0;
         bool EverSent = false;
@@ -185,6 +200,7 @@ private:
         std::vector<bool> Seen;
     };
 
+    [[nodiscard]] bool HasReliableRoom(NetReliableUse use, std::size_t datagrams) const;
     void AckOutbound(std::uint16_t ack, std::uint32_t ackBits);
     [[nodiscard]] std::vector<std::vector<std::byte>> ReceiveUnreliable(std::span<const std::byte> packet,
                                                                       std::uint16_t sequence, NetDecodeError& error);
