@@ -66,25 +66,24 @@ LogicGraphProblem Placed(std::string message, std::span<const NamedPlace> places
     return { std::string(kDataPathRoot), std::move(message) };
 }
 
-// The graphs it runs, loaded for as long as this is kept.
-std::vector<DataAssetCacheHandle> LoadGraphsRun(const LogicGraphDesc& graph, RuntimeAssets& assets)
+std::vector<AssetLease> LoadGraphsRun(const LogicGraphDesc& graph, RuntimeAssets& assets)
 {
-    std::vector<DataAssetCacheHandle> loaded;
+    std::vector<AssetLease> loaded;
     for (const AssetRef& named : graph.Dependencies)
         if (named.Type == AssetType::Data)
-            loaded.push_back(assets.DataAssets.AcquireOwned(named.Path));
+            loaded.push_back(assets.Assets.LoadLease(named.Path, AssetType::Data));
     return loaded;
 }
 } // namespace
 
 std::vector<LogicGraphProblem> CheckLogicGraph(const JsonValue& data, std::string_view path, const World& names,
-                                               RuntimeAssets& assets)
+                                               RuntimeAssets& assets, std::vector<AssetLease>& runs)
 {
     std::vector<std::string> messages;
     LogicGraphDesc graph;
     if (ReadLogicGraph(data, {}, graph, messages))
     {
-        const std::vector<DataAssetCacheHandle> run = LoadGraphsRun(graph, assets);
+        runs = LoadGraphsRun(graph, assets);
         CompiledLogicGraph compiled;
         (void)CompileLogicGraph(graph, path, LogicStepEnvironmentOf(names, &assets.Registry, &assets.DataAssets),
                                 compiled, messages);

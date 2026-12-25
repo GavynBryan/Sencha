@@ -134,7 +134,7 @@ private:
             return Last;
         Last = { .Data = data, .Path = path, .Names = Vocabulary.Revision(), .Documents = Documents.Revision(),
                  .Outline = std::make_unique<LogicGraphOutline>(data, names, LogicGraphsIn(Documents)),
-                 .Problems = CheckLogicGraph(data, path, names.Names(), Assets) };
+                 .Problems = CheckLogicGraph(data, path, names.Names(), Assets, GraphsRun) };
         return Last;
     }
 
@@ -198,6 +198,7 @@ private:
     DataDocumentStore& Documents;
     ProjectVocabulary& Vocabulary;
     mutable ReadGraph Last;
+    mutable std::vector<AssetLease> GraphsRun;
 };
 } // namespace
 
