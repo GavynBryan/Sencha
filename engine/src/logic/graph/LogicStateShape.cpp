@@ -124,7 +124,7 @@ bool LogicStateShape::CheckReached(std::vector<std::string>& errors) const
 
 bool LogicStateShape::CheckEveryLoopWaits(std::vector<std::string>& errors) const
 {
-    const std::vector<std::size_t> loop = FindLoop(WiresWithoutWaiting());
+    const std::vector<std::size_t> loop = FindLoop(InsideAnd(Passing));
     if (loop.empty())
         return true;
     std::string way;
@@ -139,21 +139,30 @@ LogicGraphMeasure LogicStateShape::Measure() const
 {
     LogicGraphMeasure measure{ .Steps = State.Holds, .Flows = 0, .LongestRun = 0, .EndsAtOnce = false };
     for (std::size_t i = 0; i < BranchOf.size(); ++i)
-    {
-        const LogicGraphMeasure run = GraphRunBy(i);
-        measure.Steps += 1 + run.Steps;
-        measure.LongestRun += Branches[*BranchOf[i]].Times * (1 + run.LongestRun);
-    }
+        measure.Steps += 1 + GraphRunBy(i).Steps;
     for (const std::size_t start : Starts())
+    {
         measure.Flows += FlowsFrom(start);
+        measure.LongestRun += LongestRunFrom(start);
+    }
     return measure;
+}
+
+std::size_t LogicStateShape::LongestRunFrom(std::size_t start) const
+{
+    const std::vector<bool> run = ReachableFrom(std::span(&start, 1), InsideAnd(Onward));
+    std::size_t steps = 0;
+    for (std::size_t i = 0; i < run.size(); ++i)
+        if (run[i])
+            steps += Branches[*BranchOf[i]].Times * (1 + GraphRunBy(i).LongestRun);
+    return steps;
 }
 
 std::vector<bool> LogicStateShape::ReachedAtOnce() const
 {
     std::vector<std::size_t> starts = Starts();
     std::erase_if(starts, [this](std::size_t start) { return !State.Steps[start].Shape.OnEntering; });
-    return ReachableFrom(starts, WiresWithoutWaiting());
+    return ReachableFrom(starts, InsideAnd(Passing));
 }
 
 std::vector<std::size_t> LogicStateShape::Starts() const
@@ -221,11 +230,12 @@ bool LogicStateShape::EndsAtOnce(std::size_t head) const
     return false;
 }
 
-std::vector<std::vector<std::size_t>> LogicStateShape::WiresWithoutWaiting() const
+std::vector<std::vector<std::size_t>> LogicStateShape::InsideAnd(
+    const std::vector<std::vector<std::size_t>>& onward) const
 {
     std::vector<std::vector<std::size_t>> wires = Inside;
     for (std::size_t i = 0; i < wires.size(); ++i)
-        wires[i].insert(wires[i].end(), Passing[i].begin(), Passing[i].end());
+        wires[i].insert(wires[i].end(), onward[i].begin(), onward[i].end());
     return wires;
 }
 
