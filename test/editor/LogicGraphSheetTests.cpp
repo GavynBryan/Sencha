@@ -340,16 +340,27 @@ TEST_F(LogicGraphSheetTest, EveryKindOfStepOfferedCanBeAdded)
 
 TEST_F(LogicGraphSheetTest, AGraphThatRunsAnotherIsReadWithThatOneAsItIs)
 {
-    std::ofstream(Root / "graphs/inner.sdata") << DocumentOf(
-        R"({ "states": [{ "key": "one", "steps": [{ "key": "begin", "on_enter": true, "next": "end" }, { "key": "end", "end": true }] }] })");
+    // What the inner one spawns does not load here, as a game's own prefab may not.
+    std::filesystem::create_directories(Root / "prefabs");
+    std::ofstream(Root / "prefabs/broken.smap") << "no scene";
+    const std::string inner = DocumentOf(R"({ "slots": [{ "key": "door" }], "states": [{ "key": "one", "steps": [
+        { "key": "begin", "on_enter": true, "next": "keep" },
+        { "key": "keep", "hold": "scene.spawn_hold", "next": "end",
+          "arguments": { "scene": { "asset": "asset://prefabs/broken.smap" }, "at": { "slot": "door" } } },
+        { "key": "end", "end": true }] }] })");
     const auto running = [](std::string_view graph) {
         return DocumentOf(std::format(R"({{ "states": [{{ "key": "one", "steps": [{{ "key": "begin", "on_enter": true, "next": "run" }},
-            {{ "key": "run", "graph": {{ "data": "asset://graphs/{}.sdata" }} }}] }}] }})", graph));
+            {{ "key": "run", "graph": {{ "data": "asset://graphs/{}.sdata" }}, "slots": {{ "door": {{ "port": "self" }} }} }}] }}] }})", graph));
     };
-    Show("outer", running("inner"));
+    Show("inner", inner);
+    DataDocument& outer = Show("outer", running("inner"));
     EXPECT_TRUE(Problems().empty()) << Problems().front();
-    EXPECT_NE(Assets.DataAssets.TryGet<LogicGraphAsset>(Assets.DataAssets.Find("asset://graphs/inner.sdata"), kLogicGraphType), nullptr)
-        << "it is not loaded again for every edit";
+
+    Lift = &Open("asset://graphs/inner.sdata");
+    ASSERT_EQ(Give("$.data.slots[0].key", "entrance"), PropertyEditResult::Applied);
+    Lift = &Open(outer.VirtualPath());
+    EXPECT_EQ(Problems().size(), 1u) << "the other is read with what is not saved yet";
+
     Show("lost", running("nowhere"));
     EXPECT_EQ(Problems().size(), 1u);
 }
