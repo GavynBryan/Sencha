@@ -1,0 +1,66 @@
+# Boxes and arrows
+
+Some things are read as boxes with labelled arrows between them: the states of a
+logic graph, the steps inside one, the states of an enemy. One map shows them all.
+It knows boxes, arrows and a pointer, and nothing of what they stand for.
+
+It is split so that everything but the last part tests without a window.
+
+| Part | What it holds |
+|---|---|
+| `map/BoxMap` | What to show, in plain values: `MapBox` and `MapArrow`, each with its owner's key |
+| `map/BoxMapLayout`, `map/ArrowRoute` | Where every box is and the way every arrow takes, in map units |
+| `map/MapView` | Which part is seen, and how large: map units to window pixels and back |
+| `map/BoxMapPointer` | A press through to its release, and what it asks for |
+| `map/BoxMapCanvas` | These together, on a rectangle of the window |
+| `map/MapDrawing`, `presenters/MapSurface` | A picture in window pixels, and the document that shows it |
+
+## Using it
+
+An owner builds a `BoxMap` from its document after every change and gives it to
+`BoxMapCanvas::Show`. It hands the canvas its input, and `MapSurface` what the canvas
+draws. When a gesture is finished `OnInput` answers with what it asks for (`MapAsk`),
+and the owner does that as one command, or refuses. **The map changes nothing
+itself:** a box that was dragged goes back where it was unless its owner puts it there.
+
+Boxes and arrows are named by key. A gesture holds keys, never places in a list, so a
+map that changes under a held pointer cannot move the wrong box.
+
+## Where boxes go
+
+A box without a place of its own is put a column after the first box that leads to it,
+in the order of the arrows. One that nothing leads to starts a group below the others.
+The columns are worked out as if no box had been put by hand, so putting one moves no
+other. Boxes are placed and moved in steps of 10 units, and a box drawn at a scale of
+one is 200 pixels wide with 11-pixel text.
+
+An arrow leaves from an **outlet**, a named place on a box's right side, and curves into
+the left of the other. One without an outlet runs straight from edge to edge, beside any
+other between the same two boxes; one back to its own box is a loop on top.
+
+## What the hands do
+
+| | |
+|---|---|
+| Click | Select; with Ctrl or Shift, turn on or off |
+| Double click on a box | Open it |
+| Drag a box | Move it, with the others when it is selected |
+| Drag from an outlet | Draw an arrow: to a box, or to the ground, which the owner may take as a new box |
+| Drag an arrow's end | Lead it elsewhere; on the ground, to nothing |
+| Drag over the ground | Select what it touches |
+| Middle or right drag | Pan |
+| Wheel | Zoom about the pointer, from a quarter to twice the size |
+
+Escape, or the window losing focus, ends any of them with nothing asked for. While
+something is held no key reaches anything else.
+
+## What is drawn
+
+Only what lies on the ground is drawn, and text that would be under 5 pixels is left
+out. A map is laid out again whenever it is shown and after every event, in time
+proportional to its boxes and arrows.
+
+`MapSurface` takes a `MapDrawing`, not a `BoxMap`: plates and text, lines over those,
+and marks over the lines, each in one of five tones. Kyusu's world map is drawn by it
+too (`level_editor/src/ui/WorldMapDrawing`), from zones at their footprint, and is seen
+through the same `MapView`.

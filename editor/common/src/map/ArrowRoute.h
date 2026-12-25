@@ -1,0 +1,20 @@
+#pragma once
+
+#include <math/geometry/2d/Rect2d.h>
+
+#include <span>
+#include <vector>
+
+// The way an arrow takes, as the points of a line.
+
+// Out to the right of `from`, and into the left side of `to` at its title.
+[[nodiscard]] std::vector<Vec2d> RouteToBox(Vec2d from, const Rect2d& to);
+// Out to the right of `from`, and to the left of `to`.
+[[nodiscard]] std::vector<Vec2d> RouteToPoint(Vec2d from, Vec2d to);
+// Straight, from edge to edge, `aside` to the right of the line between the middles.
+[[nodiscard]] std::vector<Vec2d> RouteBetweenBoxes(const Rect2d& from, const Rect2d& to, float aside);
+// Out of the top of a box and back in.
+[[nodiscard]] std::vector<Vec2d> RouteBackToBox(const Rect2d& box, float aside);
+
+// The point a `fraction` of the way along.
+[[nodiscard]] Vec2d PointAlongRoute(std::span<const Vec2d> route, float fraction);

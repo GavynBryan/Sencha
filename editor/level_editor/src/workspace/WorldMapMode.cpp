@@ -50,7 +50,6 @@ const WorldMap* WorldMapMode::LayOut(const Rect2d& content, bool visible)
     const std::vector<ZoneGraphEdge> edges = ZoneGraphEdges(Workspace.World);
     Map = LayOutWorldMap(Workspace.World, edges,
                          { .Area = area,
-                           .Margin = 0.0f,
                            .MinimumPlate = 18.0f * scale,
                            .Camera = view != nullptr ? std::optional<Vec3d>(view->Camera.Position) : std::nullopt,
                            .Problems = problems });

@@ -47,7 +47,8 @@ test/       GoogleTest-based engine tests.
 - `docs/editor/level-design.md` applies it to the Level Design workspace.
 - `docs/editor/particle-workspace.md` is the particle workspace (Hoshi): emitter
   editing, curves over life and the preview on the real runtime;
-  `docs/editor/curve-editing.md` is the shared key-curve math and lanes.
+  `docs/editor/curve-editing.md` is the shared key-curve math and lanes, and
+  `docs/editor/boxes-and-arrows.md` the shared map of boxes joined by arrows.
 
 ## Code Checks
 

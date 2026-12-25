@@ -25,6 +25,7 @@ public:
     void Reset();
 
     [[nodiscard]] bool Active() const { return Current != Phase::Idle; }
+    [[nodiscard]] bool IsDragging() const { return Current == Phase::Dragging; }
     [[nodiscard]] const PointerEvent& PressPointer() const { return Pressed; }
 
 private:
