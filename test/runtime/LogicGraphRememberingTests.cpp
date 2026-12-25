@@ -544,6 +544,25 @@ TEST(LogicGraphRemembering, AStateThatStartedAgainAndHasNotRunSinceIsSavedAsItSt
     EXPECT_EQ(loaded.Log.Count("starts again"), 0u);
 }
 
+TEST(LogicGraphRemembering, AStepSaidNotToHaveRunThatStartedOthersStartsItsStateAgain)
+{
+    const Play play{ "both", Alone(R"({"key": "first", "all_of": ["left", "right"]}, {"key": "left", "wait": 5},
+        {"key": "right", "wait": 5})"), {}, {} };
+    Stage first(play);
+    (void)first.Run(1);
+    JsonValue saved = *JsonParse(first.Save());
+    JsonValue::Object& members = saved.AsObject();
+    const auto flows = std::ranges::find(members, "flows", [](const auto& member) { return std::string_view(member.first); });
+    ASSERT_NE(flows, members.end());
+    ASSERT_EQ(flows->second.AsArray().size(), 3u);
+    flows->second.AsArray().front().AsObject().emplace_back("ready", true);
+    Stage second(play);
+    second.Restore(JsonStringify(saved));
+    (void)second.Run(2);
+    EXPECT_EQ(second.World.Log.Count("state 'only' starts again"), 1u);
+    EXPECT_EQ(JsonParse(second.Save())->Find("flows")->AsArray().size(), 3u);
+}
+
 TEST(LogicGraphRemembering, AValueWithoutANameIsNobodys)
 {
     const Play play{ "opens", Alone(R"({"key": "first", "wait": 0.1, "next": "say"}, )" + Opening("say", "1")), {}, {} };
