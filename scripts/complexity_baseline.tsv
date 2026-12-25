@@ -360,7 +360,7 @@
 31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
 39	engine/src/authored/AuthoredValue.cpp	AuthoredValueSatisfiesField
 31	engine/src/authored/AuthoredValueText.cpp	AuthoredValueText
-30	engine/src/authored/VerbBindingCompiler.cpp	CompileReference
+28	engine/src/authored/VerbBindingCompiler.cpp	CompileReference
 21	engine/src/authored/VerbBindingCompiler.cpp	CompileVerbBinding
 21	engine/src/authored/VerbBindingData.cpp	CompileVerbBindings
 19	engine/src/authored/VerbBindingData.cpp	ParseVerbBindingArgument

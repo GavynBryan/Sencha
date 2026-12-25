@@ -61,7 +61,7 @@ bool BindCandidateEvaluation(const CandidateEvaluationDesc& desc,
         if (desc.Slots[index].Query.empty())
             continue;
         std::optional<CandidateEvaluation::SlotQuery> query =
-            BindSlotQuery(desc.Slots[index], static_cast<std::uint8_t>(index), environment.Queries, errors);
+            BindSlotQuery(desc.Slots[index], static_cast<std::uint8_t>(index), environment, errors);
         ok = ok && query.has_value();
         if (query)
             bound.SlotQueries_.push_back(std::move(*query));

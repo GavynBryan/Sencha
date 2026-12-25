@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
 #include <span>
 #include <utility>
 
@@ -126,6 +127,7 @@ void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, 
         if (option.Action)
             AddPlace(*option.Action);
     ReportStateProblems(bound, table);
+    ReportTagsPastTheMost(bound);
     if (Hooks.Bound)
         Hooks.Bound(profile);
 }
@@ -161,6 +163,16 @@ void DecisionBindings::ReportStateProblems(const BoundDecisionProfile& bound, co
     for (const std::string& problem :
          FindDecisionStateProblems(bound.Graph, table, queries, bound.Profile.DecisionSeconds))
         Use.Log->Warn("{}: {}", DecisionProfileText(bound.Profile), problem);
+}
+
+void DecisionBindings::ReportTagsPastTheMost(const BoundDecisionProfile& bound) const
+{
+    std::set<GameplayTagId> carried;
+    for (const BoundDecisionOption& option : bound.Options)
+        carried.insert(option.Tags.begin(), option.Tags.end());
+    if (carried.size() > kMostTacticTags)
+        Report(std::format("{} has tactics that carry {} tags, and {} is the most: decision.seconds_since_tactic forgets the rest",
+                           DecisionProfileText(bound.Profile), carried.size(), kMostTacticTags));
 }
 
 void DecisionBindings::ReportUnusedPlans(const DecisionProfile& profile, const SelectionTable& table) const
