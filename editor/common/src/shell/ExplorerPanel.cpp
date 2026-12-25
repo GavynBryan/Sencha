@@ -248,7 +248,7 @@ void ExplorerPanel::Publish(IWorkspace* workspace)
         const char* branch = item.Branch == ExplorerBranch::Open     ? "open"
                            : item.Branch == ExplorerBranch::Closed ? "closed"
                                                                    : "";
-        UiRow row{ item.Label, outline ? std::string(branch) : item.Image, "" };
+        UiRow row{ item.Label, outline ? std::string(branch) : item.Image, item.Note };
         row.Key = item.Key;
         row.Depth = item.Depth;
         row.Selected = item.Current;

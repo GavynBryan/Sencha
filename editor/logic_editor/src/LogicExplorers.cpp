@@ -26,9 +26,12 @@ OutlineNode GroupOf(std::string title)
 void AppendChoices(const LogicStepPlace& place, std::vector<OutlineNode>& nodes)
 {
     std::map<std::string, std::vector<OutlineNode>, std::less<>> groups;
-    for (const std::string& choice : AddLogicStepVerb("add", {}, place).Choices)
+    const PropertyVerb add = AddLogicStepVerb("add", {}, place);
+    for (std::size_t i = 0; i < add.Choices.size(); ++i)
     {
-        OutlineNode node{ .Key = std::format("{}{}", place.Holding ? kHold : kStep, choice), .Label = choice };
+        const std::string& choice = add.Choices[i];
+        OutlineNode node{ .Key = std::format("{}{}", place.Holding ? kHold : kStep, choice), .Label = choice,
+                          .Note = add.ChoiceNotes[i] };
         const std::size_t dot = choice.find('.');
         if (place.Holding || dot == std::string::npos)
         {

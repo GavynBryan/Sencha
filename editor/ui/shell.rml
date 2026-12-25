@@ -210,6 +210,7 @@
         </div>
         <div id="explorer_items">
             <div class="explorer_item theme-row" data-for="item : explorer_items" data-class-selected="item.selected"
+                 data-class-noted="item.detail != ''"
                  data-style-padding-left="(item.depth * 12 + 6) + 'dp'"
                  data-event-click="shell_explorer_pick(item.key, ev.shift_key, ev.ctrl_key)"
                  data-event-dblclick="shell_explorer_commit(item.key)">
@@ -221,6 +222,7 @@
                     <span data-if="item.value == 'closed'">&#xf0da;</span><span data-if="item.value == 'open'">&#xf0d7;</span>
                 </span>
                 <span class="item_label">{{item.label}}</span>
+                <span class="item_note theme-dim" data-if="item.detail != ''">{{item.detail}}</span>
                 <div class="marks" data-if="explorer_shape == 'outline'">
                     <span data-for="mark : item.parts" data-attr-class="'mark icon icon-' + mark"
                           data-event-click="shell_explorer_mark(item.key, it_index)"></span>

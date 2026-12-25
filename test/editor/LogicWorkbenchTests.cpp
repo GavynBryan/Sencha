@@ -322,6 +322,7 @@ TEST_F(LogicWorkbenchTest, TheExplorersListTheGraphAndEverythingAStateTakes)
     {
         if (node.Key.starts_with(kLogicGroupKey))
             continue;
+        EXPECT_FALSE(node.Note.empty()) << node.Key << " says nothing of what it does";
         const LogicStepChosen chosen = LogicStepOfNode(node.Key);
         const std::string_view list = chosen.Held ? "holds" : "steps";
         const std::size_t had = In(1, list).size();

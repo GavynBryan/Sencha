@@ -42,7 +42,7 @@ the whole graph's.
 Escape lets go of whatever is held, then of what is selected, then leaves the state.
 
 Three explorers: **Graphs** (A) opens another, **States and Steps** (E) is the whole
-graph as an outline, and **Add a Step** (O) lists every kind of step, verb and lease. A
+graph as an outline, and **Add a Step** (O) lists every kind of step, verb and lease, with what each does. A
 step chosen there goes where a wire was let go, or after the selected step and before
 the one it led to, or on its own.
 
