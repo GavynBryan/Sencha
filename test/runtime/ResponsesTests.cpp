@@ -71,6 +71,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1519,7 +1520,7 @@ TEST_F(ResponsesFixture, AResponsePastTheMostConditionsSaysSoAndRunsNothing)
             + R"(], "commands": [{"verb": "test.record", "arguments": {"target": {"port": "activator"}}}]})");
         Step({ { volume, WorldState.CreateEntity() } });
         const ResponseDefinitions& definitions = ResponseDefinitionsOf(WorldState);
-        const std::vector<std::string>& problems =
+        const std::span<const std::string> problems =
             definitions.Sequences.Diagnostics(definitions.Sets.Bindings(StateOf(volume).Set).front().Sequence);
         const bool fits = count == kMostLogicConditions;
         EXPECT_EQ(Calls.empty(), !fits);
