@@ -202,7 +202,8 @@ All in fixed logic, after the responses of the tick, ordered with `After<>`:
 2. `AbilitySystem` -- the pass ("Runtime"); on a client, its predicted pass.
 3. `EffectRestoreSystem` -- a loaded entity's kept effects, on its first tick.
 4. Movement's composition, then `AttributeResolveSystem` and `EffectLifetimeSystem`,
-   then `EffectReactionSystem`.
+   then `EffectReactionSystem`. Where there are inventories, `InventorySystem` runs before
+   `EffectLifetimeSystem`, so what a removed item was doing ends in the same tick.
 5. `AbilityPresentationSystem`, where something presents.
 6. After fixed logic and its event drain, before destroyed entities go:
    `SettleAttributes`, then `attribute.crossed` for each crossing ("Settling").

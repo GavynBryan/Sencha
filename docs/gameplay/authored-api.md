@@ -458,8 +458,8 @@ change to any of them moves its revision.
   answers `Step = Release` and never looks for dead holders. Code that holds
   something without a verb has nobody to do this for it and lets go itself, from
   the `OnRemove` of the component that holds. An effect is the exception: equipment
-  and others apply them with an owner and no verb, so `TickEffects` ends one whose
-  owner is gone, in the tick it went.
+  and others apply them with an owner and no verb, so `TickEffects` also ends one
+  whose owner is gone, on its next pass.
 - **What one holder holds.** An entity can hold for several things at once: two
   abilities, what presents them, a graph. Each numbers its leases with
   `LeaseKeys`, a range no other holder of that entity uses, made from what kind
