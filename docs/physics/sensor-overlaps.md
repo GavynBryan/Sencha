@@ -272,8 +272,6 @@ is how a cooked trigger volume carries its sensor.
 A static sensor follows the authored world pose. Kinematic bodies (including
 sensors) follow the existing kinematic push contract. Dynamic bodies (including
 sensors) own their simulated pose and write it back; authored pose writes must
-not override them. Collider configuration is creation-time state, not a live
-mutation API: editing `Collider.IsTrigger`, shape, mesh, or body motion does not
-reconfigure a resident backend body. A fresh simulation binds the configuration supplied by its ECS
-components. Generic runtime collider reconciliation is recorded in
-`docs/deferred.md`; trigger-specific recreation would duplicate that owner.
+not override them. An edited `Collider` makes the body again, and the sensor's
+pairs are of entities, so they stay (`docs/physics/rigid-bodies.md`, "Editing a
+live body").
