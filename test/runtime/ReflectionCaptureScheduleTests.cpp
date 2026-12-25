@@ -37,10 +37,10 @@ void DrawFrame(ReflectionCaptureSchedule& schedule, const std::vector<PlacedRefl
                std::uint32_t faces = 1)
 {
     schedule.Update({ .Volumes = volumes, .FaceBudget = faces, .Seconds = kFrameSeconds });
-    schedule.ConfirmFacesDrawn();
+    schedule.ConfirmJobDone();
 }
 
-// The volume whose picture the next frame takes whole.
+// The volume whose picture the next frames finish, at all its faces in one and its slot in another.
 std::optional<std::uint32_t> NextPictured(ReflectionCaptureSchedule& schedule,
                                           const std::vector<PlacedReflectionVolume>& volumes)
 {
@@ -48,7 +48,8 @@ std::optional<std::uint32_t> NextPictured(ReflectionCaptureSchedule& schedule,
     if (!schedule.Job())
         return std::nullopt;
     const std::uint32_t pictured = schedule.Job()->Volume.Key.Entity.Index;
-    schedule.ConfirmFacesDrawn();
+    schedule.ConfirmJobDone();
+    DrawFrame(schedule, volumes);
     return pictured;
 }
 
@@ -108,7 +109,7 @@ TEST(ReflectionCaptureSchedule, AHolderKeepsItsSlotFromOneThatRanksTheSame)
         EXPECT_TRUE(schedule.CubeOf(KeyOf(index)).has_value()) << index;
 }
 
-TEST(ReflectionCaptureSchedule, FacesAreDrawnAsTheBudgetAllowsAndTheSixthCompletesThePicture)
+TEST(ReflectionCaptureSchedule, FacesAreDrawnAsTheBudgetAllowsAndTheirSlotIsFilledInAFrameOfItsOwn)
 {
     ReflectionCaptureSchedule schedule;
     const std::vector<PlacedReflectionVolume> volumes{ VolumeAt(0, 1.0f) };
@@ -123,15 +124,21 @@ TEST(ReflectionCaptureSchedule, FacesAreDrawnAsTheBudgetAllowsAndTheSixthComplet
     ASSERT_TRUE(job.has_value());
     EXPECT_EQ(job->FirstFace, 0u);
     EXPECT_EQ(job->FaceCount, 4u);
-    EXPECT_FALSE(job->CompletesThePicture());
-    schedule.ConfirmFacesDrawn();
+    EXPECT_FALSE(job->FillsSlot());
+    schedule.ConfirmJobDone();
 
     job = update(4);
     ASSERT_TRUE(job.has_value());
     EXPECT_EQ(job->FirstFace, 4u);
     EXPECT_EQ(job->FaceCount, 2u);
-    EXPECT_TRUE(job->CompletesThePicture());
-    schedule.ConfirmFacesDrawn();
+    EXPECT_FALSE(job->FillsSlot());
+    schedule.ConfirmJobDone();
+
+    job = update(4);
+    ASSERT_TRUE(job.has_value());
+    EXPECT_TRUE(job->FillsSlot());
+    EXPECT_EQ(job->FaceCount, 0u);
+    schedule.ConfirmJobDone();
 
     EXPECT_FALSE(update(4).has_value()) << "nothing is out of date";
 }
@@ -171,7 +178,7 @@ TEST(ReflectionCaptureSchedule, ACubeShowsOnceItIsWholeAndFadesIn)
 {
     ReflectionCaptureSchedule schedule;
     const std::vector<PlacedReflectionVolume> volumes{ VolumeAt(0, 1.0f) };
-    for (std::uint32_t face = 0; face + 1 < kReflectionCubeFaces; ++face)
+    for (std::uint32_t face = 0; face < kReflectionCubeFaces; ++face)
         DrawFrame(schedule, volumes);
     EXPECT_FALSE(schedule.CubeOf(KeyOf(0)).has_value());
 
@@ -199,12 +206,31 @@ TEST(ReflectionCaptureSchedule, AVolumeThatChangesDuringItsCaptureIsTakenAgainAf
     ASSERT_TRUE(schedule.Job().has_value());
     EXPECT_EQ(schedule.Job()->FirstFace, 1u);
     EXPECT_EQ(schedule.Job()->Volume.CapturePoint, before) << "all six from one place";
-    schedule.ConfirmFacesDrawn();
+    schedule.ConfirmJobDone();
+    DrawFrame(schedule, volumes);
     EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, before);
 
     EXPECT_EQ(NextPictured(schedule, volumes), 0u);
     EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, volumes.front().CapturePoint);
     EXPECT_EQ(NextPictured(schedule, volumes), std::nullopt);
+}
+
+TEST(ReflectionCaptureSchedule, TheFrameThatFillsASlotSeesTheNewPictureFromWhereItWasTaken)
+{
+    ReflectionCaptureSchedule schedule;
+    std::vector<PlacedReflectionVolume> volumes{ VolumeAt(0, 1.0f) };
+    EXPECT_EQ(NextPictured(schedule, volumes), 0u);
+    const Vec3d before = volumes.front().CapturePoint;
+
+    volumes.front() = VolumeAt(0, 2.0f, 2);
+    DrawFrame(schedule, volumes, kReflectionCubeFaces);
+    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, before) << "the slot still holds the old picture";
+
+    schedule.Update({ .Volumes = volumes, .Seconds = kFrameSeconds });
+    ASSERT_TRUE(schedule.Job()->FillsSlot());
+    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, volumes.front().CapturePoint) << "views are built before it is filled";
+    schedule.DropJob();
+    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, before) << "a frame with no job fills nothing";
 }
 
 TEST(ReflectionCaptureSchedule, AChangeThatIsUndoneDuringACaptureStillCounts)
@@ -265,7 +291,7 @@ TEST(ReflectionCaptureSchedule, AVolumeThatLeavesGivesUpItsSlotAndItsCapture)
     schedule.Update({ .Volumes = arriving, .Seconds = kFrameSeconds });
     ASSERT_TRUE(schedule.Job().has_value());
     EXPECT_EQ(schedule.Job()->FirstFace, 0u) << "none of the other room's faces are in it";
-    schedule.ConfirmFacesDrawn();
+    schedule.ConfirmJobDone();
 
     schedule.Update({ .Seconds = kFrameSeconds });
     EXPECT_FALSE(schedule.Job().has_value());

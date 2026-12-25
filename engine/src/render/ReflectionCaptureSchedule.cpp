@@ -16,7 +16,7 @@ void ReflectionCaptureSchedule::Update(const Frame& frame)
     MarkWhatChanged();
     if (Current.FacesDrawn == 0)
         BeginNextCapture();
-    ChooseFaces(frame.FaceBudget);
+    ChooseJob(frame.FaceBudget);
 }
 
 void ReflectionCaptureSchedule::RankVolumes(const Frame& frame)
@@ -96,25 +96,25 @@ void ReflectionCaptureSchedule::BeginNextCapture()
                            .Volume = next->Volume };
 }
 
-void ReflectionCaptureSchedule::ChooseFaces(std::uint32_t budget)
+void ReflectionCaptureSchedule::ChooseJob(std::uint32_t faceBudget)
 {
     FrameJob.reset();
-    if (Current.State == CaptureState::Idle || budget == 0)
+    if (Current.State == CaptureState::Idle || faceBudget == 0)
         return;
     FrameJob = ReflectionCaptureJob{ .Volume = Current.Volume,
                                      .FirstFace = Current.FacesDrawn,
-                                     .FaceCount = std::min(budget, kReflectionCubeFaces - Current.FacesDrawn),
+                                     .FaceCount = std::min(faceBudget, kReflectionCubeFaces - Current.FacesDrawn),
                                      .Slot = Current.Slot };
 }
 
-void ReflectionCaptureSchedule::ConfirmFacesDrawn()
+void ReflectionCaptureSchedule::ConfirmJobDone()
 {
     if (!FrameJob)
         return;
-    const bool isWhole = FrameJob->CompletesThePicture();
+    const bool isInItsSlot = FrameJob->FillsSlot();
     Current.FacesDrawn += FrameJob->FaceCount;
     FrameJob.reset();
-    if (!isWhole)
+    if (!isInItsSlot)
         return;
 
     Slot& slot = Slots[Current.Slot];
@@ -129,8 +129,9 @@ std::optional<ReflectionCube> ReflectionCaptureSchedule::CubeOf(RenderEntityKey 
     const std::optional<std::uint32_t> held = SlotHeldBy(volume);
     if (!held || !IsShown(Slots[*held]))
         return std::nullopt;
+    const PlacedReflectionVolume& pictured = IsFilledThisFrame(*held) ? FrameJob->Volume : Slots[*held].Pictured;
     return ReflectionCube{ .Slot = *held,
-                           .CapturePoint = Slots[*held].Pictured.CapturePoint,
+                           .CapturePoint = pictured.CapturePoint,
                            .Weight = std::min(Slots[*held].ShownSeconds / kFadeInSeconds, 1.0f) };
 }
 
@@ -153,6 +154,11 @@ void ReflectionCaptureSchedule::Release(std::uint32_t slot)
 bool ReflectionCaptureSchedule::IsShown(const Slot& slot)
 {
     return slot.State == SlotState::Shown || slot.State == SlotState::ShownOutOfDate;
+}
+
+bool ReflectionCaptureSchedule::IsFilledThisFrame(std::uint32_t slot) const
+{
+    return FrameJob && FrameJob->FillsSlot() && FrameJob->Slot == slot;
 }
 
 std::optional<std::uint32_t> ReflectionCaptureSchedule::SlotHeldBy(RenderEntityKey volume) const

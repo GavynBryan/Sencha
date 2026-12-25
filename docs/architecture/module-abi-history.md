@@ -4483,3 +4483,16 @@ its own decision system before `TargetAimSystem`.
 
 New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
 and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.
+
+## v255
+
+**Lit surfaces and fluids in a reflection volume reflect the picture of their room.** The SDK installs
+`reflection_sampling.glsli`, with which a game's own material shader does the same (`ReflectRoom`, `RoomReflectance`), and
+`ReflectionVolume` is on Kyusu's create list.
+
+A material with no ORM texture is as metallic as its `metallic_factor` says. It was never metallic before, whatever the
+factor, which is 0 unless a material sets it.
+
+A finished picture goes into its slot in the frame after its last face, as a job of its own: `ReflectionCaptureJob::FillsSlot`
+takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`. No save, wire, scene or cooked
+format changes.

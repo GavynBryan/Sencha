@@ -39,6 +39,7 @@ void main()
 | A world position's place in clip space | `frame.EyeRelativeViewProjection * vec4(p - frame.ViewPositionTime.xyz, 1.0)`; the block holds no matrix that takes `p` itself ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | The material's factors and four texture slots | `pushData`, with `SampleBaseColor`, `ResolveEmission` and the other samplers |
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
+| The room, in a reflection volume | `ReflectRoom(worldPos, direction, roughness)` in `reflection_sampling.glsli`, with its `Weight`, 0 outside every volume; `RoomReflectance` for how much of it a surface shows ([reflections.md](reflections.md#what-a-surface-shows-of-it)) |
 | How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_behind.glsli`, for a shader registered with `SceneReads::Depth`. 10 km where the view has no depth to sample, as in a linked view |
 | What the opaque scene looks like at another pixel of the view | `SceneColorAt(pixel)` there, for a shader registered with `SceneReads::Color`, and only where `HasSceneColor()`: never in a linked view or an editor one |
 | Lit, masked, blended and decal variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_COMPOSITE` constants |

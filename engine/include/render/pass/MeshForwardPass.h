@@ -90,9 +90,19 @@ enum class MaterialComposite : std::uint32_t
     return MaterialComposite::Opaque;
 }
 
-// The state one layer's pipeline has before it is given shaders, a layout and formats: an
-// OpaquePipelineId's bits, and 1 for items drawn in part.
-[[nodiscard]] GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant, std::size_t inPart);
+// What a draw's shaders do beyond its layer and material, each 0 for without and 1 for with. A view that
+// needs none of it runs shaders that hold none of it.
+struct MeshDrawVariant
+{
+    std::size_t DrawnInPart = 0;
+    std::size_t LightImages = 0;
+    std::size_t RoomReflections = 0;
+};
+inline constexpr std::size_t kRoomReflectionVariantCount = 2;
+
+// The state one layer's pipeline has before it is given shaders, a layout and formats, by an OpaquePipelineId's bits.
+[[nodiscard]] GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t pipelineId,
+                                                          MeshDrawVariant variant);
 
 class MeshForwardPass
 {
@@ -183,14 +193,10 @@ private:
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     void ClearForOverdraw(const FrameContext& frame, std::span<const DrawContext> queues) const;
 #endif
-    // `inPart` is a variant DrawnInPartVariant chooses: 1 for items drawn in part.
-    // `images` is a light image variant, LightImageVariantOf.
-    [[nodiscard]] bool EnsureShadedPipelines(const FrameContext& frame, MeshLayer layer, std::size_t inPart,
-                                             std::size_t images);
+    [[nodiscard]] bool EnsureShadedPipelines(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant);
     [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t inPart,
-                                            std::size_t images);
+    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, MeshDrawVariant variant);
 #endif
     // Created when a link is first active or an item drawn in part first queued, so a game with
     // neither pays nothing for them. All modules or none.
@@ -200,8 +206,10 @@ private:
     void DestroyShaders(std::size_t inPart);
     void DestroyLightImageShaders();
     // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
-    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, MeshLayer layer, std::size_t inPart,
-                                     std::size_t images);
+    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant);
+    // For every layer: any may be the first to draw with it. Not when drawn in part, until that family is there.
+    [[nodiscard]] bool EnsureVariantOfEveryLayer(const FrameContext& frame, MeshDrawVariant variant);
+    [[nodiscard]] bool EnsureVariantWholeAndInPart(const FrameContext& frame, MeshDrawVariant variant);
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
     // The families the view's items draw with, for each variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer);
@@ -209,10 +217,12 @@ private:
     {
         return ::DrawnClipPlane(DrawnInPartFamily, item.ClipPlane);
     }
-    // The variant an item draws with: 1 when drawn in part, unless the family for them did not build.
-    [[nodiscard]] std::size_t DrawnInPartVariant(const RenderQueueItem& item) const
+    // The view's, and drawn in part if the item is, unless the family for that did not build.
+    [[nodiscard]] MeshDrawVariant VariantOf(const RenderQueueItem& item) const
     {
-        return DrawnInPartFamily == OnDemandFamilyState::Ready && item.IsDrawnInPart() ? 1u : 0u;
+        MeshDrawVariant variant = ViewVariant;
+        variant.DrawnInPart = DrawnInPartFamily == OnDemandFamilyState::Ready && item.IsDrawnInPart() ? 1u : 0u;
+        return variant;
     }
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx);
     // Returns how many instances the slice had room for. A short grant is a prefix of the draw
@@ -294,8 +304,10 @@ private:
     };
     std::array<LightImageShaders, kClipVariantCount> LightImageShaderSets;
     OnDemandFamilyState LightImageFamily = OnDemandFamilyState::NotBuilt;
-    // The view's light image variant, for the family selection; zero when the family failed.
-    std::size_t ActiveLightImages = 0;
+    // Needs no modules of its own: a specialization constant tells its pipelines from the others.
+    OnDemandFamilyState RoomReflectionFamily = OnDemandFamilyState::NotBuilt;
+    // What every draw of the view has, of the families that built.
+    MeshDrawVariant ViewVariant{};
     // The DrawContext's slot, for the frame uniform and the family selection.
     std::uint8_t ActiveOutlineSlot = 0;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
@@ -307,31 +319,34 @@ private:
     // depth test on, depth write off, premultiplied over.
     struct LayerPipelines
     {
+        template <std::size_t Count>
+        using ByReflectionsAndClip = std::array<ByClip<Count>, kRoomReflectionVariantCount>;
         // One variant per OpaquePipelineId: lit and unlit, back-face culled and
         // double-sided, opaque and alpha-masked.
-        ByClip<kOpaquePipelineCount> Opaque;
-        ByClip<kOverOpaquePipelineCount> Decal;
-        ByClip<kOverOpaquePipelineCount> Blended;
+        ByReflectionsAndClip<kOpaquePipelineCount> Opaque;
+        ByReflectionsAndClip<kOverOpaquePipelineCount> Decal;
+        ByReflectionsAndClip<kOverOpaquePipelineCount> Blended;
 
+        // The variant's light images choose the shader, so they are not looked at here.
         template <typename BuildFn>
-        [[nodiscard]] bool Ensure(MeshLayer layer, std::size_t inPart, const AttachmentFormatKey& formats,
+        [[nodiscard]] bool Ensure(MeshLayer layer, MeshDrawVariant variant, const AttachmentFormatKey& formats,
                                   BuildFn&& build)
         {
             switch (layer)
             {
-                case MeshLayer::Opaque: return Opaque[inPart].Ensure(formats, build);
-                case MeshLayer::Decal: return Decal[inPart].Ensure(formats, build);
-                case MeshLayer::Blended: return Blended[inPart].Ensure(formats, build);
+                case MeshLayer::Opaque: return Opaque[variant.RoomReflections][variant.DrawnInPart].Ensure(formats, build);
+                case MeshLayer::Decal: return Decal[variant.RoomReflections][variant.DrawnInPart].Ensure(formats, build);
+                case MeshLayer::Blended: return Blended[variant.RoomReflections][variant.DrawnInPart].Ensure(formats, build);
             }
             return false;
         }
-        [[nodiscard]] VkPipeline Get(MeshLayer layer, std::size_t inPart, OpaquePipelineId id) const
+        [[nodiscard]] VkPipeline Get(MeshLayer layer, MeshDrawVariant variant, OpaquePipelineId id) const
         {
             switch (layer)
             {
-                case MeshLayer::Opaque: return Opaque[inPart].Get(static_cast<std::size_t>(id));
-                case MeshLayer::Decal: return Decal[inPart].Get(OverOpaquePipelineIndex(id));
-                case MeshLayer::Blended: return Blended[inPart].Get(OverOpaquePipelineIndex(id));
+                case MeshLayer::Opaque: return Opaque[variant.RoomReflections][variant.DrawnInPart].Get(static_cast<std::size_t>(id));
+                case MeshLayer::Decal: return Decal[variant.RoomReflections][variant.DrawnInPart].Get(OverOpaquePipelineIndex(id));
+                case MeshLayer::Blended: return Blended[variant.RoomReflections][variant.DrawnInPart].Get(OverOpaquePipelineIndex(id));
             }
             return VK_NULL_HANDLE;
         }

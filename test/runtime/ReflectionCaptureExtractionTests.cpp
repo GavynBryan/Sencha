@@ -79,7 +79,7 @@ struct PicturedRoom
                      partition);
     }
 
-    // Leaves the frame's faces to be read, and counts them drawn when asked.
+    // Leaves the frame's faces to be read.
     void Extract(std::uint32_t faces = kReflectionCubeFaces)
     {
         Frame.BeginFrame();
@@ -96,7 +96,15 @@ struct PicturedRoom
     void TakePicture()
     {
         Extract();
-        Frame.Schedule.ConfirmFacesDrawn();
+        FinishPicture();
+    }
+
+    // Once the faces that are left have been extracted.
+    void FinishPicture()
+    {
+        Frame.Schedule.ConfirmJobDone();
+        Extract();
+        Frame.Schedule.ConfirmJobDone();
     }
 
     [[nodiscard]] bool NothingIsOutOfDate()
@@ -156,7 +164,7 @@ TEST(ReflectionCaptureExtraction, DrawsAsManyFacesAsTheFrameMay)
     room.PlaceVolume();
     room.Extract(2);
     EXPECT_EQ(room.Frame.Faces().size(), 2u);
-    room.Frame.Schedule.ConfirmFacesDrawn();
+    room.Frame.Schedule.ConfirmJobDone();
     room.Extract(6);
     EXPECT_EQ(room.Frame.Faces().size(), 4u);
 }
@@ -168,6 +176,7 @@ TEST(ReflectionCaptureExtraction, AFrameThatIsNotExtractedDrawsNoFacesOfTheLast)
     room.Extract();
     room.Frame.BeginFrame();
     EXPECT_TRUE(room.Frame.Faces().empty());
+    EXPECT_FALSE(room.Frame.Schedule.Job().has_value());
 }
 
 TEST(ReflectionCaptureExtraction, DrawsOnlyWhatStandsStill)
@@ -261,7 +270,7 @@ TEST(ReflectionCaptureExtraction, TheRoomIsPicturedAgainWhenALightGetsItsShadowA
 
     room.GiveItsShadow(lamp);
     EXPECT_FALSE(room.NothingIsOutOfDate());
-    room.Frame.Schedule.ConfirmFacesDrawn();
+    room.FinishPicture();
 
     room.Shadows.Reset();
     EXPECT_TRUE(room.NothingIsOutOfDate());
@@ -278,7 +287,7 @@ TEST(ReflectionCaptureExtraction, APictureTakenWithoutAShadowTheLightOnceHadIsTa
     room.Shadows.Reset();
     room.Frame.Schedule.InvalidateAll();
     while (!room.NothingIsOutOfDate())
-        room.Frame.Schedule.ConfirmFacesDrawn();
+        room.FinishPicture();
 
     room.GiveItsShadow(lamp);
     EXPECT_FALSE(room.NothingIsOutOfDate());
@@ -297,12 +306,12 @@ TEST(ReflectionCaptureExtraction, APictureTakenWithAnOldShadowIsTakenAgainWhenTh
     EXPECT_TRUE(room.NothingIsOutOfDate());
     room.Frame.Schedule.InvalidateAll();
     while (!room.NothingIsOutOfDate())
-        room.Frame.Schedule.ConfirmFacesDrawn();
+        room.FinishPicture();
 
     room.GiveItsShadow(lamp);
     EXPECT_FALSE(room.NothingIsOutOfDate());
     while (!room.NothingIsOutOfDate())
-        room.Frame.Schedule.ConfirmFacesDrawn();
+        room.FinishPicture();
     room.GiveItsShadow(lamp);
     EXPECT_TRUE(room.NothingIsOutOfDate());
 }
@@ -320,6 +329,7 @@ TEST(ReflectionCaptureExtraction, PicturesAreLitByTheMainViewsSettings)
         EXPECT_EQ(face.Lights.AmbientSky, room.Main.Lights.AmbientSky);
         EXPECT_TRUE(face.Lights.SkyEnabled);
         EXPECT_EQ(face.Lights.ReflectionVolumeCount, 0u) << "a picture reflects nothing itself";
+        EXPECT_FALSE(face.Lights.RoomsMayBeReflected);
     }
 }
 
@@ -346,6 +356,28 @@ TEST(ReflectionCaptureExtraction, AViewGetsThePicturedVolumesOfItsPartitionsInOr
     onlyTheRoom.Add(kRoom);
     EXPECT_EQ(seenIn(room.Visible), (std::vector<float>{ 2.0f, 1.0f, 0.0f }));
     EXPECT_EQ(seenIn(onlyTheRoom), (std::vector<float>{ 1.0f, 0.0f }));
+}
+
+TEST(ReflectionCaptureExtraction, OnlyAViewWithAVolumeThatIsOrWillBePicturedMayReflect)
+{
+    PicturedRoom room;
+    room.PlaceVolume(Vec3d(0.0f, 0.0f, 0.0f), 1, kHall);
+    const auto mayReflect = [&](const StoragePartitionSet& partitions) {
+        RenderLightSet lights;
+        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, lights);
+        return lights.RoomsMayBeReflected;
+    };
+    StoragePartitionSet onlyTheRoom;
+    onlyTheRoom.Add(kRoom);
+    room.Extract(0);
+    EXPECT_FALSE(mayReflect(room.Visible)) << "no pictures are taken";
+    room.Extract();
+    EXPECT_TRUE(mayReflect(room.Visible)) << "its pipelines are built before the picture is done";
+    EXPECT_FALSE(mayReflect(onlyTheRoom)) << "the volume stands in the hall";
+
+    room.FinishPicture();
+    room.Extract(0);
+    EXPECT_TRUE(mayReflect(room.Visible)) << "a picture taken before is still shown";
 }
 
 TEST(ReflectionCaptureExtraction, TheRoomIsPicturedAgainWhenAZoneInReachArrives)

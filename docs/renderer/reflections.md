@@ -1,8 +1,9 @@
 # Reflections
 
-A **reflection volume** is a box a designer fits to a room. Its surfaces are to reflect a picture of
-that room, taken by the running game. The pictures are taken; so far only the debug views
-`reflections` and `reflection_blur` of `render.debug.view` show them.
+A **reflection volume** is a box a designer fits to a room. Every lit surface and fluid in it reflects a picture of
+that room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or
+stone surface shows it the more the flatter it is looked along. One outside every volume looks as it would without them.
+In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections: press Play.
 
 ## The volume
 
@@ -24,18 +25,44 @@ same calls give the same answers, whatever order the volumes are listed in.
 
 - **Slots.** Eight volumes hold a cube each, those nearest the eye. One that holds a slot counts as a
   quarter nearer than it is, so two as far away do not trade it. The rest are counted
-  (`VolumesWithoutSlot`), and are to look as they would with no volume.
-- **One picture at a time**, a few faces a frame, into a working cube that goes into the slot when its
-  sixth face is drawn. A slot holds a whole picture or none. All six faces are taken from the place the
+  (`VolumesWithoutSlot`), and look as they would with no volume.
+- **One picture at a time**, a few faces a frame, into a working cube that goes into the slot in the frame
+  after the last of them. A slot holds a whole picture or none. All six faces are taken from the place the
   volume had at the first. Until that one is drawn, another volume may still go before it.
+- **Filling the slot is a job of its own**, `FillsSlot`, because views are built before anything is drawn and say where
+  each picture was taken from. Faces can be put off after that, and filling cannot, so the frame that fills
+  a slot already shows the new picture from its own place (`CubeOf`).
 - **Whose turn.** Volumes with no picture yet go first, the nearest before the others. Then those out of
   date, the one with the oldest picture first, so one that never settles cannot keep the rest waiting.
-- **Drawn or not.** The faces come again next frame unless `ConfirmFacesDrawn` is called, so a frame with
+- **Done or not.** The job comes again next frame unless `ConfirmJobDone` is called, so a frame with
   no room for them loses nothing.
 - **Fading in.** A volume's first picture fades in over a quarter of a second. A later one replaces it.
   The weight is in the view's block; the debug view leaves it out and shows the picture whole.
 - **Leaving.** A volume that is no longer listed gives up its slot, and the picture under way if it is
   its own.
+
+## What a surface shows of it
+
+`reflection_sampling.glsli` holds all of it, for the mesh shader, the fluid's and a game's own.
+
+- **Where to look.** The eye's ray, mirrored by the surface, is followed to the side of the box it meets
+  (`PointOnBoxAlong`), and the picture is read towards that point from the place it was taken. So a lamp shows in the floor
+  under it, not where a far-off one would. This is exact for the room's sides. What stands in the middle of the
+  room is shown as if it were painted on the wall behind it, and so out of place, as is a room that is no box.
+- **How blurred.** By the surface's roughness, from the slot's levels.
+- **How strongly.** `RoomReflectance`: 4% straight on, or a metal's own colour, rising along the surface to
+  all of it. A rough surface rises less, to `1 - roughness`, or every painted wall would be a mirror at its far end.
+  A material's `specular_factor` scales it as it does the lights' highlights, so a full mirror has it at 1; the default is 0.5.
+  Its occlusion, painted and baked, darkens it.
+- **Metal loses its diffuse light** in a volume, ambient and lights' alike, since real metal has none. Outside one it
+  keeps it, having nothing to reflect. As the first picture fades in, the one gives way to the other.
+- **A fluid** seen from above shows the room where it would show the ambient colour. From below it mirrors its own depths, as before.
+
+The first volume whose box holds the point counts, and the box ends sharply. Fit it to the walls and let the boxes of two rooms
+meet in the doorway: a floor that runs on through shows a line where they do.
+
+A lamp shows twice in a smooth surface: its mesh, if it has one that glows, in the picture, and the light itself as a
+highlight. They fall on the same place when the light is at its mesh.
 
 ## What a picture shows
 
@@ -61,7 +88,7 @@ A picture reflects nothing itself: metal seen in it is lit but dull.
 
 `ReflectionCaptureFeature` draws a face with an ordinary camera (`ReflectionFaceCamera`) into a target in the scene's own
 formats, so the scene's pipelines serve it. A cube's faces are seen from outside, so `ReflectionCaptureRecorder` copies the
-image into the working cube mirrored left to right. When the sixth is in, the whole cube is blurred into the slot's
+image into the working cube mirrored left to right. The frame after the last, the whole cube is blurred into the slot's
 layers of the cube array of the lighting set ([features-and-passes.md](features-and-passes.md#the-lighting-set)). One queue
 orders this after the frames that still read the slot, so nothing waits for a frame to retire.
 
@@ -71,16 +98,16 @@ shadow was dropped. Otherwise they wait for the next one, which is logged when i
 none, so a level that keeps them waiting needs a smaller number or a larger scratch.
 
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
-whose box a point is in (`ReflectionVolumeAt`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
+whose box a point is in (`HoldsPoint`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
 walls fitted to it are inside.
 
 ## The blur
 
 A slot has seven levels, from 128 texels a side to 2. The first is the picture as it was drawn, for a mirror. Each further
 one is the picture as a rougher surface shows it, the last at roughness 1; a shader reads between two of them at
-`roughness * (levels - 1)` (`SampleReflectionToward`).
+`roughness * (REFLECTION_CUBE_LEVELS - 1)` (`SampleReflectionToward`).
 
-`ReflectionBlurPass` writes all seven in one go, in the frame that draws the sixth face. A texel of a blurred level is a
+`ReflectionBlurPass` writes all seven in one go, in the frame that fills the slot. A texel of a blurred level is a
 weighted mean of up to 32 directions, spread as the lights' highlight is at that roughness (`SpecularExponent`), so a lamp's
 highlight and the lamp's reflection are as wide as each other. A direction behind the surface is left out, and the others
 count by the cosine of their angle to the surface's normal.

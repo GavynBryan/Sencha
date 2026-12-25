@@ -19,7 +19,7 @@ struct PlacedReflectionVolume
     std::uint64_t Content = 0;
 };
 
-// The faces a frame draws, all of one volume.
+// What a frame does for one volume's picture: some of its faces, or once all are drawn, the slot it goes into.
 struct ReflectionCaptureJob
 {
     // As it was when its first face was drawn.
@@ -28,8 +28,7 @@ struct ReflectionCaptureJob
     std::uint32_t FaceCount = 0;
     std::uint32_t Slot = 0;
 
-    // The slot is to be filled once these are drawn.
-    [[nodiscard]] bool CompletesThePicture() const { return FirstFace + FaceCount == kReflectionCubeFaces; }
+    [[nodiscard]] bool FillsSlot() const { return FirstFace == kReflectionCubeFaces; }
 };
 
 // A picture that surfaces in the volume can show.
@@ -61,11 +60,13 @@ public:
 
     void Update(const Frame& frame);
 
-    // Comes again next frame unless ConfirmFacesDrawn is called.
+    // Comes again next frame unless ConfirmJobDone is called.
     [[nodiscard]] const std::optional<ReflectionCaptureJob>& Job() const { return FrameJob; }
-    void ConfirmFacesDrawn();
+    void ConfirmJobDone();
+    // For a frame that has no Update of its own.
+    void DropJob() { FrameJob.reset(); }
 
-    // None until the volume's first picture is done.
+    // As this frame's surfaces see it, the job done. None until the volume's first picture is in its slot.
     [[nodiscard]] std::optional<ReflectionCube> CubeOf(RenderEntityKey volume) const;
     [[nodiscard]] std::uint32_t VolumesWithoutSlot() const { return WithoutSlot; }
 
@@ -120,10 +121,11 @@ private:
     void AssignSlots();
     void MarkWhatChanged();
     void BeginNextCapture();
-    void ChooseFaces(std::uint32_t budget);
+    void ChooseJob(std::uint32_t faceBudget);
 
     void Release(std::uint32_t slot);
     [[nodiscard]] static bool IsShown(const Slot& slot);
+    [[nodiscard]] bool IsFilledThisFrame(std::uint32_t slot) const;
     [[nodiscard]] std::optional<std::uint32_t> SlotHeldBy(RenderEntityKey volume) const;
     [[nodiscard]] std::uint32_t FirstFreeSlot() const;
 

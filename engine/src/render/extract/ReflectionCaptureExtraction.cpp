@@ -26,6 +26,7 @@ void CollectReflectedZones(const World& world, const StoragePartitionSet& partit
 
 void ReflectionCaptureExtraction::Extract(const ReflectionCaptureInputs& inputs, ReflectionCaptureFrame& frame)
 {
+    TakesPictures = inputs.FacesPerFrame != 0;
     ListVolumes(inputs.Entities, inputs.Visible);
     if (!Listed.empty())
     {
@@ -118,8 +119,11 @@ void ReflectionCaptureExtraction::AppendPictured(const StoragePartitionSet& part
 {
     for (const ListedVolume& volume : Listed)
     {
-        const std::optional<ReflectionCube> cube = schedule.CubeOf(volume.Placed.Key);
-        if (cube && partitions.Contains(volume.Partition))
+        if (!partitions.Contains(volume.Partition))
+            continue;
+        if (TakesPictures)
+            lights.RoomsMayBeReflected = true;
+        if (const std::optional<ReflectionCube> cube = schedule.CubeOf(volume.Placed.Key))
             (void)lights.AddReflectionVolume(
                 MakeGpuReflectionVolume(volume.Placed.Box, cube->CapturePoint, cube->Slot, cube->Weight));
     }

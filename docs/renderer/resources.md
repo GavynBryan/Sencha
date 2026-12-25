@@ -78,7 +78,7 @@ default:
 |---|---|
 | base color | `pushData.BaseColor` alone |
 | normal | the interpolated geometric normal, no TBN work |
-| ORM | `(1, 1, 0)`: unoccluded, fully rough, non-metallic |
+| ORM | `(1, 1, 1)`: unoccluded, and as rough and as metallic as the material's factors say |
 | emissive | `vec3(1)` scaled by the emissive factor |
 | lightmap | baked direct term is zero |
 | AO | 1.0, ambient unmodulated |

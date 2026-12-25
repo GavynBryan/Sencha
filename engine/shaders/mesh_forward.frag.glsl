@@ -5,6 +5,7 @@
 #include "mesh_view.glsli"
 #include "shadow_sampling.glsli"
 #include "probe_sampling.glsli"
+#include "reflection_sampling.glsli"
 #include "mesh_material.glsli"
 #include "lighting.glsli"
 #include "mesh_clip_fragment.glsli"
@@ -35,16 +36,24 @@ void main()
     vec3 ambientColor = mix(frame.AmbientGround.rgb, frame.AmbientSky.rgb, hemi);
     ambientColor = SampleProbeAmbient(inWorldPos, normal, ambientColor);
     ambientColor = max(ambientColor, vec3(max(frame.MinAmbient, 0.0)));
-    // Baked AO joins the material's own occlusion channel on the ambient
-    // term only; direct light, baked direct, and emission stay untouched.
-    vec3 lit = baseColor.rgb * ambientColor * clamp(orm.r, 0.0, 1.0)
-        * SampleBakedAo();
-
     float roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
     float metallic = clamp(pushData.MetallicFactor * orm.b, 0.0, 1.0);
     float specularExponent = SpecularExponent(roughness);
     vec3 specularTint = mix(vec3(1.0), baseColor.rgb, metallic);
     float diffuseWrap = max(frame.DiffuseWrap, 0.0);
+
+    RoomReflection room = ReflectRoom(inWorldPos, reflect(-viewDirection, normal), roughness);
+    // Metal scatters no light. In no volume it is shown as if it did, with nothing there to reflect.
+    vec3 diffuseColor = baseColor.rgb * (1.0 - metallic * room.Weight);
+
+    // Baked AO joins the material's own occlusion channel on the light of the
+    // surroundings only; direct light, baked direct, and emission stay untouched.
+    float materialAo = clamp(orm.r, 0.0, 1.0);
+    float bakedAo = SampleBakedAo();
+    vec3 lit = diffuseColor * ambientColor * materialAo * bakedAo;
+    float roomShare = room.Weight * pushData.SpecularIntensity * materialAo * bakedAo;
+    lit += room.Radiance * roomShare
+        * RoomReflectance(baseColor.rgb, metallic, roughness, dot(normal, viewDirection));
 
     bool chartedReceiver = pushData.LightmapTextureIndex != 0xFFFFFFFFu;
     uint count = min(frame.LightCount, MAX_LIGHTS);
@@ -60,7 +69,7 @@ void main()
             light, inWorldPos, normal, viewDirection, diffuseWrap,
             specularExponent, shadowVisibility);
 
-        lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
+        lit += diffuseColor * terms.Diffuse * terms.Radiance;
         lit += specularTint * terms.Specular * terms.Radiance;
     }
 
@@ -78,7 +87,7 @@ void main()
         DirectLightTerms terms = EvaluateDirectLight(
             image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
             specularExponent, shadowVisibility);
-        lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
+        lit += diffuseColor * terms.Diffuse * terms.Radiance;
         lit += specularTint * terms.Specular * terms.Radiance;
     }
 #endif
@@ -87,7 +96,7 @@ void main()
     // that fed this term are skipped by the loop above on charted receivers,
     // so it does not double-count. Zero on unbaked meshes.
     if (frame.BakedDirectEnabled != 0u)
-        lit += baseColor.rgb * SampleBakedDirect();
+        lit += diffuseColor * SampleBakedDirect();
 
     outColor = MeshOutput(lit, emission, baseColor.a);
 }

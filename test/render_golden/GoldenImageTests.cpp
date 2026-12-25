@@ -419,6 +419,16 @@ TEST(GoldenImage, APictureOfARoomBlursWithRoughness)
                  .ExtraArgs = "+set render.debug.view reflection_blur +set render_host.camera.pose 0,0,3.5,0,0" });
 }
 
+// A mirror shows the far wall with its sign, a block of brushed metal the same blurred, a dark floor the more the
+// flatter it is looked along, and still water the lamp above it. Paced, so that the picture has faded in by then.
+TEST(GoldenImage, SurfacesReflectTheRoomTheyAreIn)
+{
+    CheckScene({ .Name = "reflecting_metal", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose -2.6,0.2,1.2,-10,-12" });
+    CheckScene({ .Name = "reflecting_floor_and_water", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose 0.4,-0.6,3.6,0,-10" });
+}
+
 // The scanlines and the bent edges cross the authored UI as they cross the scene.
 TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 {

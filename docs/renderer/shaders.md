@@ -42,7 +42,7 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `scene_behind.glsli` | include | that along the eye's ray, and the scene's colour, for a material shader |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
 | `probe_sampling.glsli` | include | probe volume selection and SH evaluation |
-| `reflection_sampling.glsli` | include | which reflection volume holds a point, and what its picture shows of it |
+| `reflection_sampling.glsli` | include | which reflection volume holds a point, and what a surface there shows of its picture |
 | `tonemap.glsli` | include | exposure and the shoulder curve, included only by `output_present.frag` |
 | `display_encode.glsli` | include | the sRGB encode for a target the hardware does not encode |
 
@@ -81,7 +81,8 @@ graph TD
   light --> reach
   light --> lobe[specular_lobe.glsli]
   blur[reflection_blur.comp.glsl] --> lobe
-  dbg --> refl[reflection_sampling.glsli]
+  frag --> refl[reflection_sampling.glsli]
+  dbg --> refl
   refl -.reads.-> frame
   pf[particle_billboard.frag.glsl] --> frame
   pf --> sd[scene_depth.glsli]
@@ -238,7 +239,9 @@ both bool, and `MATERIAL_COMPOSITE` (`constant_id = 2`), an int, are declared on
 `mesh_material.glsli` for every shader that includes it, with `MESH_DRAWN_IN_PART`
 (`constant_id = 3`), true in the drawn-in-part family: it compiles in the test against
 the openings a draw is cut at, so an ordinary draw has no discard and keeps early
-depth rejection. `MATERIAL_COMPOSITE` says how a colour meets what is under it: opaque,
+depth rejection. `ROOMS_MAY_BE_REFLECTED` (`constant_id = 4`) is in `reflection_sampling.glsli` and true for a view with a
+reflection volume; a view without one runs a shader that holds none of the reflecting. The two are the parts of
+`MeshDrawVariant` that share a module. `MATERIAL_COMPOSITE` says how a colour meets what is under it: opaque,
 blended or decal (`MaterialComposite` in `MeshForwardPass.h`). `MeshOutput` there is the
 one place a mesh fragment's colour is assembled: the clipped variant is cut there, a
 blended colour is written premultiplied, so emission adds at full strength whatever the
@@ -262,7 +265,7 @@ There is no reflection step. Three mechanisms hold the contract:
    the total size of each. Adding a field in the wrong place fails the build.
 2. **Hand-mirrored caps.** `engine/shaders/mesh_view.glsli` opens with
    `MAX_LIGHTS`, `MAX_LIGHT_IMAGES`, `MAX_SPOT_SHADOWS`, `MAX_POINT_SHADOWS`,
-   `MAX_PROBE_VOLUMES`, and `PROBE_VOLUME_CHANNELS`, with a comment pointing at the C++ header. These
+   `MAX_PROBE_VOLUMES`, `MAX_REFLECTION_VOLUMES`, `REFLECTION_CUBE_LEVELS`, and `PROBE_VOLUME_CHANNELS`, with a comment pointing at the C++ header. These
    are not generated; changing one side without the other produces a silently
    wrong UBO.
 3. **`std140` discipline.** The frame block is a plain uniform block, so it obeys
