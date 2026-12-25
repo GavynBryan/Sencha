@@ -298,14 +298,14 @@ TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
     Lift = &Open(kExpress);
     DataDocument& express = *Lift;
     ASSERT_NE(express.WholeData(), nullptr);
-    std::string settle;
+    std::string pause;
     for (const PropertyNode& row : All())
-        if (row.Key.ends_with("{settle}.wait") || row.Key.ends_with("{settle}.wait.value"))
-            settle = row.Key;
-    ASSERT_FALSE(settle.empty()) << "an inherited step is keyed by its key";
-    ASSERT_EQ(Give(settle, "0.25"), PropertyEditResult::Applied);
+        if (row.Key.ends_with("{pause}.wait") || row.Key.ends_with("{pause}.wait.value"))
+            pause = row.Key;
+    ASSERT_FALSE(pause.empty()) << "an inherited step is keyed by its key";
+    ASSERT_EQ(Give(pause, "0.25"), PropertyEditResult::Applied);
     const std::string stated = Said(*express.Data());
-    EXPECT_NE(stated.find("settle"), std::string::npos) << stated;
+    EXPECT_NE(stated.find("pause"), std::string::npos) << stated;
     EXPECT_EQ(stated.find("race"), std::string::npos) << "what it leaves alone it does not state: " << stated;
 }
 

@@ -320,6 +320,7 @@ bool LogicWorkbench::Take(const MapAsk& ask)
 
 void LogicWorkbench::OpenPart(const std::string& key)
 {
+    (void)Read();
     const JsonValue* data = Data();
     if (data == nullptr)
         return;
