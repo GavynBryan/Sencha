@@ -22,6 +22,10 @@ vec3 StandardLighting(LitSurface surface)
     ambientColor = SampleProbeAmbient(inWorldPos, surface.Normal, ambientColor);
     ambientColor = max(ambientColor, vec3(max(frame.MinAmbient, 0.0)));
 
+    float specularExponent = SpecularExponent(surface.Roughness);
+    vec3 specularTint = mix(vec3(1.0), surface.BaseColor, surface.Metallic);
+    float diffuseWrap = max(frame.DiffuseWrap, 0.0);
+
     RoomReflection room = ReflectRoom(inWorldPos, reflect(-viewDirection, surface.Normal), surface.Roughness);
     // Metal scatters no light, but outside every volume it keeps what it scatters, or it would be black.
     vec3 diffuseColor = surface.BaseColor * (1.0 - surface.Metallic * room.Weight);
@@ -29,16 +33,12 @@ vec3 StandardLighting(LitSurface surface)
     // Baked AO joins the material's own occlusion channel on the light of the
     // surroundings only; direct light, baked direct, and emission stay untouched.
     float bakedAo = SampleBakedAo();
-    vec3 lit = diffuseColor * ambientColor * surface.Occlusion * bakedAo;
-    float roomStrength = room.Weight * pushData.SpecularIntensity * surface.Occlusion * bakedAo;
+    float roomStrength = room.Weight * pushData.SpecularIntensity;
     // A double-sided surface seen from behind keeps its front's normal, so the cosine may be negative.
     float facing = abs(dot(surface.Normal, viewDirection));
-    lit += room.Radiance * roomStrength
+    vec3 lit = diffuseColor * ambientColor + room.Radiance * roomStrength
         * RoomReflectance(surface.BaseColor, surface.Metallic, surface.Roughness, facing);
-
-    float specularExponent = SpecularExponent(surface.Roughness);
-    vec3 specularTint = mix(vec3(1.0), surface.BaseColor, surface.Metallic);
-    float diffuseWrap = max(frame.DiffuseWrap, 0.0);
+    lit = lit * surface.Occlusion * bakedAo;
 
     bool chartedReceiver = pushData.LightmapTextureIndex != 0xFFFFFFFFu;
     uint count = min(frame.LightCount, MAX_LIGHTS);
