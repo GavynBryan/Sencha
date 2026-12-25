@@ -25,7 +25,7 @@ struct ConditionListPlace
                                                     const AuthoringNames& names);
 // The list `owner` has under `member`, made one if it is not.
 [[nodiscard]] JsonValue& ConditionListIn(JsonValue& owner, std::string_view member);
-// False when refused, whatever `conditions` then holds.
+// `conditions` may be one condition alone, and stays so. False when refused, whatever it then holds.
 [[nodiscard]] bool SetAuthoredCondition(JsonValue& conditions, const AuthoringNames& names, std::string_view key,
                                         std::string_view value);
 // "add", "remove" or a move, at the condition `key` names, or at the list itself for an empty one.

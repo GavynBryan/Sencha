@@ -59,9 +59,12 @@ std::optional<JsonValue> SetVerbSequenceValue(const JsonValue& sequence, const A
 {
     JsonValue edited = sequence;
     if (!key.starts_with('k'))
-        return SetAuthoredCondition(ConditionListIn(edited, kConditions), names, key, value)
+    {
+        JsonValue* conditions = FindMember(edited, kConditions);
+        return conditions != nullptr && SetAuthoredCondition(*conditions, names, key, value)
             ? std::optional(std::move(edited))
             : std::nullopt;
+    }
     JsonValue& commands = CommandsIn(edited);
     const std::vector<LogicStepDesc> steps = LogicCommandSteps(&commands);
     return SetCommandValue(commands, { .Names = names, .Steps = steps }, key, value) ? std::optional(std::move(edited))
