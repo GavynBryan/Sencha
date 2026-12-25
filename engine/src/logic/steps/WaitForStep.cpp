@@ -1,0 +1,42 @@
+#include "LogicStepKindList.h"
+
+#include <logic/steps/HeardEvent.h>
+#include <logic/steps/LogicStepCompiler.h>
+#include <logic/steps/LogicStepReader.h>
+
+namespace
+{
+bool ReadWaitForStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
+{
+    HeardEventDesc event;
+    return reading.OptionalName(authored, "as", "the event", where, out.As)
+        && ReadHeardEvent(authored, "wait_for", where, event, reading) && SetLogicBody(out, std::move(event));
+}
+
+std::optional<DataFieldSchema> WaitForStepResult(const LogicStepDesc& desc, const LogicStepEnvironment& environment)
+{
+    return HeardEventPayload(LogicBodyOf<HeardEventDesc>(desc), environment.Events);
+}
+
+bool CompileWaitForStep(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
+                        CompiledLogicStep& out)
+{
+    CompiledHeardEvent compiled;
+    return CompileHeardEvent(LogicBodyOf<HeardEventDesc>(desc), where, out.Result, compilation.Values,
+                             compilation.Environment().Events, compiled)
+        && SetLogicBody(out, std::move(compiled));
+}
+} // namespace
+
+const LogicStepKind kWaitForStep{
+    .Member = "wait_for",
+    .Label = "Wait for an event",
+    .Summary = "Waits until an event happens at an entity, or anywhere.",
+    .Part = LogicStepPart::Wait,
+    .Members = kHeardEventMembers,
+    .InCommands = false,
+    .Read = ReadWaitForStep,
+    .Result = WaitForStepResult,
+    .Compile = CompileWaitForStep,
+    .Run = nullptr,
+};

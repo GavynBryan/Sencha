@@ -4435,14 +4435,65 @@ format changes.
 
 ## v252
 
+**A character is struck where its pose is.** An `anatomy` (`anatomy/AnatomyData.h`, `docs/gameplay/anatomy.md`) is a new data
+asset that says what parts a character has. `animation.rig` gains an optional `anatomy`, `AnimRigData` `AnatomyPath` and
+`AnimBoundRig` `Anatomy`. `PosedHitBodySystem` and the component `PosedHitBody` keep the parts, and hosts publish
+`AnatomyBindings`. A character whose rig names no anatomy is struck on its capsule as before.
+
+`HitRegionResolver` gains `RegionStruck`, which takes a `HitStrike`. A game's gun should ask it, where it called `Resolve`
+with two metres added: that misses the region a part names. **It also has to ask as a shot**: `kShotQuery` as the query's
+`Collision`, or the `Shot` profile for `physics.trace`. A ray on the default filter still strikes the capsule first and
+names no part.
+
+`PhysicsWorld::SetCollisionFilter` on a character's capsule no longer lets shots through a character that has an anatomy,
+since its parts are struck instead. A `CharacterController::Profile` that does not meet `Shot` does, on both.
+
+`AssetStaging`, `DataAssetCompileResult` and `DataDefinitionStaging` gain `OptionalDependencies`, what an asset loads
+without (`docs/assets/pipeline.md`, "Without a dependency"). A compile that fills none in works as before.
+`AssetSystem::LoadFailure` gains `Sources`, what the failed attempt read, and `AssetSystem` gains `WhatCouldMend`.
+`CollisionShapeDistance` joins `physics/CollisionShape.h`, and `ImmediatePipeline` loses `MaxScratchVerticesPerSubmit`: a
+submission with no room for all of it draws what fits.
+
+`physics.debug.draw` draws every body (`debug/PhysicsBodyLines.h`), from `CollectBodyPrimitives` (`physics/BodyPrimitives.h`).
+`WireCircle` and the wire shapes are in `math/geometry/3d/WireShapes.h`, `SkeletonJointNames` in `anim/SkeletonJointNames.h`,
+and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and `NearestAtOrAbove`
+(`world/transform/NearestAbove.h`) finds what an entity hangs from. No save, wire, scene or existing cooked format changes.
+
+## v253
+
+**Every authored list of steps has one form.** A response's commands are `LogicStepDesc` and compile into a
+`CompiledLogicSteps` table, in place of `SequenceCommandDesc` and `CompiledSequenceCommand`. Each kind of step is one
+`LogicStepKind`, listed by `LogicStepKinds()`. `SequenceValueDesc`, `SequenceConditionDesc` and what goes with them are
+`AuthoredValueDesc`, `AuthoredConditionDesc` and `AuthoredArgumentDesc` in `authored/`, compiled by `AuthoredValueCompiler`.
+`VerbSequenceEnvironment` holds a `LogicStepEnvironment`, and `SequenceOutcome` a `LogicFlowOutcome` in place of its counts.
+
+**The `logic.graph` asset** is read, checked and compiled (`LogicGraphDesc`, `MeasureLogicGraph`, `CompileLogicGraph`);
+nothing runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an event authored data names, and
+`logic.signalled` is the one a `signal` step announces. A command may branch on why it was refused, with `on_refused`;
+responses written before mean what they did, and one holds at most 4,096 commands (`kMostTableSteps`). A graph's slot names
+a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
+format changes.
+
+## v254
+
+**Aiming at a target is the engine's.** A new component, `TargetAim`, says how fast a deciding entity turns its look, how
+far it leads, how far off it is at first, the projectile it aims for and the tag that holds its look
+(`docs/gameplay/target-aim.md`). A game registers its system with `RegisterTargetAim`, after `RegisterPhysics`, and orders
+its own decision system before `TargetAimSystem`.
+
+New: `ThrowAngleTo`, `AimAlong`, `StepAim` and `NavAbilityCrossingOf`. `MotionPredictionShape` gains `Up`,
+and `decision.predicted_position` follows its target along the target's own ground. No save, wire or cooked format changes.
+
+## v255
+
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
-strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, and names and
-scales the region struck; `ApplyStrikeEffect` and `TakesStrikeEffects` are the one rule for what a strike's effect
-reaches. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or `strike.area` reaches.
-`ProjectileSystem::HitScale` and `ProjectileSystem::NextSeed` are gone: every launch and trace draws from `NextShotSeed`
-(`strike/ShotSeeds.h`), a World resource, and `ProjectileOperations` takes the World it seeds in. The verbs
-`strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and announce through
-the `AuthoredEventDispatcher` their `Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
+strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
+region struck with `HitRegionResolver::RegionStruck` and scales it; `ApplyStrikeEffect` and `TakesStrikeEffects` are the
+one rule for what a strike's effect reaches. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or
+`strike.area` reaches. `ProjectileSystem::HitScale` and `ProjectileSystem::NextSeed` are gone: every launch and trace
+draws from `NextShotSeed` (`strike/ShotSeeds.h`), a World resource, and `ProjectileOperations` takes the World it seeds
+in. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and
+announce through the `AuthoredEventDispatcher` their `Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
 
 `movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
 `MovementOperations::Impulse` takes `alongGround` last.

@@ -219,7 +219,7 @@ private:
         // The part of a body made of parts it met; none for any other body.
         GameplayTagId Region{};
         bool Level = false;
-        // The swept path, which hit regions are resolved along.
+        // The swept path, which placed hit regions are resolved along.
         Vec3d From = Vec3d::Zero();
         Vec3d Direction = Vec3d::Forward();
     };

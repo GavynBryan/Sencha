@@ -336,7 +336,7 @@ music ends and the wave goes, with no step written for any of them.
 | History | 4,096 entries for the world | the oldest is overwritten |
 
 A graph runs whole or not at all in a tick, never half. So the most steps one graph can run without waiting is
-counted at load, with each list at its fullest, and more than 4,096 is a load error. A graph that loads can
+counted at load, each of its flows begun once and each list at its fullest, and more than 4,096 is a load error. A graph that loads can
 always run.
 
 ## Naming
@@ -408,6 +408,7 @@ reads as it is. A command may then also name its exits, which is how a response 
 One shared walk answers both, and Kairo does not write another. Settles "A sequence branching on a command's
 refusal reason".
 *Fixtures:* a lock-in; a timed puzzle; a storm; a lift with calls from two floors; a graph used inside another.
+*Done.* `docs/gameplay/logic-graphs.md` lists the steps and the limits. A kind of step is an entry in `engine/src/logic/steps/`.
 
 **5. Running it.** A `LogicGraph` component (asset, slots, settings), a store in the World for what is running,
 and one system after responses and before movement. History is here and not in an editor ticket: what ran,

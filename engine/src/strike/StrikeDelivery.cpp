@@ -53,14 +53,3 @@ float StrikeDelivery::Scale(AuthoredQueryHandle query, EntityId target, Gameplay
         return 1.0f;
     return static_cast<float>(scale);
 }
-
-GameplayTagId StrikeDelivery::Region(const World& world, EntityId target, GameplayTagId struck, const Vec3d& from,
-                                     const Vec3d& direction, float distance)
-{
-    if (struck.IsValid())
-        return struck;
-    // Past the surface by a body's depth, so a part behind the one met first is still crossed.
-    constexpr float kRegionDepth = 2.0f;
-    const std::optional<HitRegionHit> region = Regions.Resolve(world, target, from, direction, distance + kRegionDepth);
-    return region ? region->Region : GameplayTagId{};
-}

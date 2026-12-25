@@ -224,20 +224,22 @@ its own entity's frame and a gameplay tag. It belongs to its entity or its
 entity's parent, so a character's head is a child entity placed at the head. It
 collides with nothing and no query sees it.
 
-A strike resolves afterwards (`HitRegionResolver`, `physics/HitRegionResolver.h`):
-along the projectile's path from where it was this tick, past the contact by
-2 m, the part of the struck entity the ray enters first wins, ties going to the
-higher priority. `RaycastShape` in `physics/PhysicsQueries.h` is the one-shape
-ray test it uses. The region rides `projectile.hit`, and the projectile's
+`HitRegionResolver::RegionStruck` (`physics/HitRegionResolver.h`) says which part a
+strike landed on, for projectiles, `strike.trace` and a game's own guns. A
+character with an anatomy is struck on a part that names its region itself
+(`docs/gameplay/anatomy.md`), and that is the answer. Otherwise it looks for a
+`HitRegion`: along the path from where the projectile was this tick, past the
+contact by 2 m, the part of the struck entity the ray enters first wins, ties
+going to the higher priority. `RaycastShape` in `physics/PhysicsQueries.h` is the
+one-shape ray test it uses. The region rides `projectile.hit`, and the projectile's
 `hit_scale_query`, if any, is asked `{target, region, kind}` before effects
 apply; an answer that is not a finite non-negative number applies them as
 authored. A strike that crosses no part has no region. Splash has none and is
 never scaled.
 
-What a region means is the game's: the engine never names a head. Regions sit
-where the entity stands, so they follow a character's capsule and turn, not its
-animation; regions anchored to joints wait for an animated enemy
-(`docs/deferred.md`).
+What a region means is the game's: the engine never names a head. A `HitRegion` sits
+where its entity stands, so it suits a character with no skeleton. One that is
+animated has an anatomy, whose parts move with its pose.
 
 ## Across machines
 

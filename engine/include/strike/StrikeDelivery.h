@@ -68,11 +68,11 @@ public:
     // answer that is not a finite number of at least zero.
     [[nodiscard]] float Scale(AuthoredQueryHandle query, EntityId target, GameplayTagId region, GameplayTagId kind);
 
-    // The region struck: the part the hit names, else the HitRegion of `target` a
-    // path from `from` along `direction` meets first, looking a body's depth past
-    // where it struck, `distance` along. None when neither says.
-    [[nodiscard]] GameplayTagId Region(const World& world, EntityId target, GameplayTagId struck, const Vec3d& from,
-                                       const Vec3d& direction, float distance);
+    // The region `strike` landed on (`HitRegionResolver::RegionStruck`).
+    [[nodiscard]] GameplayTagId Region(const World& world, const HitStrike& strike)
+    {
+        return Regions.RegionStruck(world, strike);
+    }
 
 private:
     AuthoredEventDispatcher* Events;

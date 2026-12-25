@@ -291,7 +291,7 @@ PropertyVerb AddConditionVerb(const VerbSequenceVocabulary& vocabulary, std::siz
     if (!SequencePortsOfKind(vocabulary.Ports, DataFieldKind::GameplayTag).empty())
         offer(kTagCondition, "A tag the occurrence carries, such as the attack that made it.");
     offer(kValueCondition, "A port or a query's answer, compared with another value.");
-    if (depth + 1 < kSequenceConditionDepth)
+    if (depth + 1 < kAuthoredConditionDepth)
         for (const ConditionGroup& group : kGroups)
             offer(group.Choice, group.Note);
     for (const std::string_view query : ConditionQueries(vocabulary))
@@ -417,7 +417,7 @@ std::optional<JsonValue> StartedCondition(std::string_view choice, const VerbSeq
 bool AddWithin(JsonValue& within, const VerbSequenceVocabulary& vocabulary, std::size_t depth, std::string_view choice)
 {
     std::optional<JsonValue> started = StartedCondition(choice, vocabulary);
-    if (!started || (GroupOf(*started) != nullptr && depth + 1 >= kSequenceConditionDepth))
+    if (!started || (GroupOf(*started) != nullptr && depth + 1 >= kAuthoredConditionDepth))
         return false;
     if (within.IsArray())
         within.AsArray().push_back(std::move(*started));

@@ -259,7 +259,6 @@
 21	engine/src/abilities/AbilityCommit.cpp	AbilityPass::CheckResources
 19	engine/src/abilities/AbilityCommit.cpp	AbilityPass::Commit
 28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
-22	engine/src/abilities/AbilityDefinitionData.cpp	Checker::Graph
 16	engine/src/abilities/AbilityDefinitionData.cpp	Checker::Phases
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
@@ -315,7 +314,7 @@
 20	engine/src/anim/AnimRequests.cpp	IssueAnimRequest
 24	engine/src/anim/AnimRigBinding.cpp	AnimRigBinder::BindDerivation
 18	engine/src/anim/AnimRigBinding.cpp	AnimRigBindings::IsCurrent
-54	engine/src/anim/AnimRigData.cpp	Compile
+52	engine/src/anim/AnimRigData.cpp	Compile
 20	engine/src/anim/AnimRigRisk.cpp	MeasureAnimRigRisk
 28	engine/src/anim/AnimRigTimingIdentity.cpp	AnimRigTimingIdentity
 25	engine/src/anim/AnimRootMotionSource.cpp	PlaybackFromRequests
@@ -459,7 +458,7 @@
 33	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
 23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
 27	engine/src/perception/SightScan.cpp	SightScan::Run
-17	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
+16	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 18	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
 18	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
@@ -507,7 +506,7 @@
 90	engine/src/zone/WorldPartitionManifest.cpp	ReadWorldPartitionManifest
 25	engine/src/zone/WorldPartitionManifest.cpp	WriteWorldPartitionManifest
 81	engine/src/zone/WorldPartitionRuntime.cpp	WorldPartitionRuntime::Update
-106	engine/src/zone/WorldPartitionValidation.cpp	ValidateWorldPartitionManifest
+85	engine/src/zone/WorldPartitionValidation.cpp	ValidateWorldPartitionManifest
 21	engine/src/zone/ZoneDemand.cpp	AccumulateSourceDemand
 33	engine/src/zone/ZoneDemand.cpp	ComputeZoneDemand
 19	engine/src/zone/ZoneDemand.cpp	ComputeZoneHopRanks

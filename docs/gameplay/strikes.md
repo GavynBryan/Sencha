@@ -18,10 +18,10 @@ strike makes belongs to what made it, and goes to the instigator's cue log with
 
 ## Where it struck
 
-`StrikeDelivery::Region` names the part struck. A hit on a body made of parts
-names its part itself (`RaycastHit::Region`, `docs/physics/rigid-bodies.md`).
-Otherwise the target's `HitRegion`s are tried along the strike's path, a body's
-depth past where it struck (`HitRegionResolver`, `docs/gameplay/projectiles.md`).
+`StrikeDelivery::Region` names the part struck, as
+`HitRegionResolver::RegionStruck` answers it (`docs/gameplay/projectiles.md`,
+"Hit regions"): the part the hit names itself, as a character's anatomy does,
+else the target's `HitRegion` the strike's path goes into.
 
 `StrikeDelivery::Scale` asks a hit scale query `{target, region, kind}` what a
 strike there counts for. An answer that is not a finite number of at least zero

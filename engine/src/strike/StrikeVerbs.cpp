@@ -80,8 +80,11 @@ void StrikeOperations::StrikeAlong(EntityId instigator, EffectId effect, Authore
 {
     World& world = *Entities;
     const EntityId target = end.Hit.Entity;
-    const GameplayTagId region =
-        Delivery.Region(world, target, end.Hit.Region, end.LegFrom, end.LegDirection, end.LegDistance);
+    const GameplayTagId region = Delivery.Region(world, { .Target = target,
+                                                          .Region = end.Hit.Region,
+                                                          .From = end.LegFrom,
+                                                          .Direction = end.LegDirection,
+                                                          .Distance = end.LegDistance });
     const float scale = Delivery.Scale(scaleQuery, target, region, kind);
     const std::array<StrikeEffect, 1> effects{ StrikeEffect{ .Effect = effect, .Scale = scale } };
     const ::Strike strike{ .Target = target,

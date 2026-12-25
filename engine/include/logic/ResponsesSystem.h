@@ -185,7 +185,7 @@ private:
     [[nodiscard]] bool SpentThisPass(const Activation& activation) const;
     void DropAnswered();
     void ReportRefusal(World& world, ResponseDefinitions& definitions, const Activation& activation,
-                       const CompiledVerbSequence& sequence, const SequenceOutcome& outcome);
+                       const CompiledVerbSequence& sequence, const LogicFlowOutcome& outcome);
 
     World& Entities;
     Services Host;

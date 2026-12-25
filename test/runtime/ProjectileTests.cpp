@@ -37,6 +37,7 @@
 #include <net/NetTickEstimator.h>
 #include <net/ReplicationInterpolation.h>
 #include <particles/ParticleEmitterComponent.h>
+#include <physics/BodyParts.h>
 #include <physics/PhysicsWorld.h>
 #include <strike/ShotSeeds.h>
 #include <strike/StrikeVerbs.h>
@@ -62,9 +63,11 @@
 #include <world/WorldGravity.h>
 
 #include <cmath>
+#include <format>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -242,20 +245,29 @@ protected:
         });
     }
 
-    // A static box with an entity of its own, which can carry attributes and tags.
-    EntityId Box(const Vec3d& centre, const Vec3d& half, bool damageable = true,
-                 CollisionFilter collision = kWorldCollision, GameplayTagId surface = {})
+    EntityId Placed(const Vec3d& centre)
     {
         const EntityId entity = WorldState.CreateEntity();
         WorldState.AddComponent<LocalTransform>(entity, LocalTransform{ Transform3f{ centre, Quatf::Identity(),
                                                                                      Vec3d::One() } });
         WorldState.AddComponent<WorldTransform>(entity, WorldTransform{ Transform3f{ centre, Quatf::Identity(),
                                                                                      Vec3d::One() } });
-        if (damageable)
-        {
-            WorldState.AddComponent<AttributeSet>(entity, AttributeSet{});
-            (void)WorldState.TryGet<AttributeSet>(entity)->Add(Health, 100.0f);
-        }
+        return entity;
+    }
+
+    EntityId Living(const Vec3d& centre)
+    {
+        const EntityId entity = Placed(centre);
+        WorldState.AddComponent<AttributeSet>(entity, AttributeSet{});
+        (void)WorldState.TryGet<AttributeSet>(entity)->Add(Health, 100.0f);
+        return entity;
+    }
+
+    // A static box with an entity of its own, which can carry attributes and tags.
+    EntityId Box(const Vec3d& centre, const Vec3d& half, bool damageable = true,
+                 CollisionFilter collision = kWorldCollision, GameplayTagId surface = {})
+    {
+        const EntityId entity = damageable ? Living(centre) : Placed(centre);
         BodyDesc body;
         body.Shape = CollisionShape::MakeBox(half);
         body.Position = centre;
@@ -271,14 +283,8 @@ protected:
     // A walking character, bound to its mover as the physics step binds one.
     EntityId Character(const Vec3d& centre)
     {
-        const EntityId entity = WorldState.CreateEntity();
-        WorldState.AddComponent<LocalTransform>(entity, LocalTransform{ Transform3f{ centre, Quatf::Identity(),
-                                                                                     Vec3d::One() } });
-        WorldState.AddComponent<WorldTransform>(entity, WorldTransform{ Transform3f{ centre, Quatf::Identity(),
-                                                                                     Vec3d::One() } });
+        const EntityId entity = Living(centre);
         WorldState.AddComponent<CharacterController>(entity, CharacterController{ .Radius = 0.4f, .Height = 1.8f });
-        WorldState.AddComponent<AttributeSet>(entity, AttributeSet{});
-        (void)WorldState.TryGet<AttributeSet>(entity)->Add(Health, 100.0f);
         Movers.Reconcile(WorldState, Logic);
         return entity;
     }
@@ -705,6 +711,29 @@ TEST_F(ProjectileFixture, AStrikeNamesTheRegionItLandsOnAndScalesItsEffectsByThe
     (void)Launch(Vec3d(3.0f, 0.0f, 5.0f).Normalized());
     Ticks(8);
     EXPECT_FLOAT_EQ(HealthOf(low), 90.0f) << "a strike that misses the head applies as authored";
+}
+
+TEST_F(ProjectileFixture, APartOfABodyThatIsStruckSaysTheRegionAndNoPlacedOneIsAsked)
+{
+    const GameplayTagId torso = *Tags->RegisterTag("Test.Region.Torso");
+    const std::pair<Vec3d, GameplayTagId> ways[] = { { Vec3d(1.0f, 0.0f, 0.0f), Head }, { Vec3d(0.0f, 0.0f, 1.0f), torso } };
+    for (const float radius : { 0.0f, 0.1f })
+    {
+        Bolt([radius](Projectile& p) { p.Radius = radius; p.HitScaleQuery = "test.region_scale"; });
+        for (const auto& [way, region] : ways)
+        {
+            SCOPED_TRACE(std::format("radius {}, region {}", radius, Tags->GetName(region)));
+            const Vec3d at = way * (radius > 0.0f ? -4.0f : 4.0f);
+            const EntityId target = Living(at);
+            HeadOf(target, at, 0.6f);
+            const BodyPart part{ .Shape = CollisionShape::MakeSphere(0.3f), .Region = region };
+            ASSERT_TRUE(Physics.AddBodyOfParts({ .Parts = { &part, 1 }, .Position = at, .UserData = PackEntity(target) })
+                            .IsValid());
+            (void)Launch(at.Normalized());
+            Ticks(8);
+            EXPECT_FLOAT_EQ(HealthOf(target), region == Head ? 80.0f : 90.0f);
+        }
+    }
 }
 
 TEST_F(ProjectileFixture, ALaunchPastCapacityIsRefusedUntilOneEnds)

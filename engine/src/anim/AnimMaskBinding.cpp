@@ -70,19 +70,11 @@ void AnimRigBinder::BindMasks(const AnimRigData& rig, const SkeletonData* skelet
             const AnimMaskOp& op = ops[m];
             const SkeletonJointNames::Match found = jointNames.Find(op.Joint);
             const std::string at = std::format("{}[{}].joint", field, m);
-            if (found.Result == SkeletonJointNames::Status::Unknown)
+            if (found.Result != SkeletonJointNames::Status::Found)
             {
-                Error("anim.mask.joint_unknown", Out.RigPath, at,
-                      std::format("'{}' has no joint named '{}'.", rig.SkeletonPath, op.Joint));
-                ok = false;
-                continue;
-            }
-            if (found.Result == SkeletonJointNames::Status::Ambiguous)
-            {
-                Error("anim.mask.joint_ambiguous", Out.RigPath, at,
-                      std::format("'{}' has more than one joint named '{}'; reimport it so every joint has "
-                                  "its own name.",
-                                  rig.SkeletonPath, op.Joint));
+                const bool unknown = found.Result == SkeletonJointNames::Status::Unknown;
+                Error(unknown ? "anim.mask.joint_unknown" : "anim.mask.joint_ambiguous", Out.RigPath, at,
+                      DescribeJointNameFault(found.Result, rig.SkeletonPath, op.Joint) + ".");
                 ok = false;
                 continue;
             }

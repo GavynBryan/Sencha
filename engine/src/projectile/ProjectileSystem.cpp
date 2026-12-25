@@ -629,8 +629,11 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
 
     const EntityId target = contact.Entity;
     const GameplayTagId kind = definition.Definition.HitKind;
-    const GameplayTagId region =
-        Delivery.Region(world, target, contact.Region, contact.From, contact.Direction, contact.Distance);
+    const GameplayTagId region = Delivery.Region(world, { .Target = target,
+                                                          .Region = contact.Region,
+                                                          .From = contact.From,
+                                                          .Direction = contact.Direction,
+                                                          .Distance = contact.Distance });
     const float scale = Delivery.Scale(definition.HitScale, target, region, kind);
     const std::array<StrikeEffect, 2> effects{
         StrikeEffect{ .Effect = definition.HitEffect, .Scale = scale },

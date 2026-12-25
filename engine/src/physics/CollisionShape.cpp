@@ -1,5 +1,8 @@
 #include <physics/CollisionShape.h>
 
+#include <math/geometry/3d/AabbDistance.h>
+#include <math/geometry/Segment.h>
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -33,22 +36,18 @@ float CollisionShapeReach(const CollisionShape& shape, const Vec3d& unitDirectio
     return shape.Center.Dot(unitDirection) + extent;
 }
 
-bool CollisionShapeHolds(const CollisionShape& shape, const Vec3d& point)
+float CollisionShapeDistance(const CollisionShape& shape, const Vec3d& point)
 {
     const Vec3d own = shape.Orientation.Inverse().RotateVector(point - shape.Center);
-    switch (shape.Type)
-    {
-    case CollisionShapeType::Sphere: return own.SqrMagnitude() <= shape.Radius * shape.Radius;
-    case CollisionShapeType::Box:
-        return std::abs(own.X) <= shape.HalfExtents.X && std::abs(own.Y) <= shape.HalfExtents.Y
-            && std::abs(own.Z) <= shape.HalfExtents.Z;
-    case CollisionShapeType::Capsule:
-    {
-        const Vec3d fromAxis(own.X, std::max(std::abs(own.Y) - shape.HalfHeight, 0.0f), own.Z);
-        return fromAxis.SqrMagnitude() <= shape.Radius * shape.Radius;
-    }
-    }
-    return false;
+    if (shape.Type == CollisionShapeType::Box)
+        return DistanceToBounds(own, Aabb3d(-shape.HalfExtents, shape.HalfExtents));
+    const Vec3d end = Vec3d::Up() * (shape.Type == CollisionShapeType::Capsule ? shape.HalfHeight : 0.0f);
+    return std::max(0.0f, std::sqrt(SqrDistanceToSegment(own, -end, end)) - shape.Radius);
+}
+
+bool CollisionShapeHolds(const CollisionShape& shape, const Vec3d& point)
+{
+    return CollisionShapeDistance(shape, point) <= 0.0f;
 }
 
 float CollisionShapeVolume(const CollisionShape& shape)

@@ -331,6 +331,9 @@ struct AnimBoundRig
     SkeletonHandle Skeleton;
     std::uint32_t JointCount = 0;
 
+    // What the rig names for its parts, bound above anim/. A change to it does not rebind the rig.
+    DataAssetHandle Anatomy;
+
     // Only the sockets whose joint resolved; the rest are diagnosed and absent.
     std::vector<AnimBoundSocket> Sockets;
     std::unordered_map<std::string, RigSocketIndex, TransparentStringHash, std::equal_to<>> SocketsByName;

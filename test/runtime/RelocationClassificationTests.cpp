@@ -1,3 +1,4 @@
+#include <anatomy/PosedHitBodySystem.h>
 #include <ecs/WorldComponentSchema.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsRegistration.h>
@@ -10,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -121,6 +123,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.flight_session",
     "sencha.local_look_control",
     "sencha.aim_facing",
+    "sencha.target_aim",
     "sencha.input_action_source_ref",
     "sencha.participant_control",
     "sencha.local_participant",
@@ -169,6 +172,7 @@ struct ClassifiedWorld
         , Runtime(Schema)
     {
         InstallPhysicsBackendRelocation(Runtime.Entities(), Physics, Movers);
+        Struck.emplace(Runtime.Entities(), PosedHitBodySystem::Services{ .Physics = &Physics, .Movers = &Movers });
     }
 
     static WorldComponentSchema EngineSchema()
@@ -191,6 +195,7 @@ struct ClassifiedWorld
     PhysicsWorld Physics;
     CharacterMoverPool Movers{ Physics };
     RuntimeWorld Runtime;
+    std::optional<PosedHitBodySystem> Struck;
 };
 
 bool Exempt(std::string_view name)
