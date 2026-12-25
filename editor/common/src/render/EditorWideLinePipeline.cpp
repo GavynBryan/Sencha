@@ -55,20 +55,7 @@ void EditorWideLinePipeline::Submit(const FrameContext& frame,
                                     std::string_view source)
 {
     (void)source;
-    if (segments.empty())
-        return;
-
-    // Chunk to the scratch slice so a huge selection degrades to more draws
-    // instead of a dropped overlay. If the frame's scratch truly runs out the
-    // shared pipeline logs the drop with its own counts.
-    const std::size_t maxPerSubmit = Pipeline.MaxScratchVerticesPerSubmit();
-    if (maxPerSubmit == 0)
-        return;
-    for (std::size_t offset = 0; offset < segments.size(); offset += maxPerSubmit)
-    {
-        const std::size_t count = std::min(maxPerSubmit, segments.size() - offset);
-        Pipeline.Submit(frame, region, camera, segments.subspan(offset, count), onTop);
-    }
+    Pipeline.Submit(frame, region, camera, segments, onTop);
 }
 
 void EditorWideLinePipeline::Teardown()

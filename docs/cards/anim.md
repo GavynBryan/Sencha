@@ -17,7 +17,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 ## 3. Outputs
 
-- `AnimPoseState` (`engine/include/anim/AnimPoseState.h:50`): the sampled skeleton pose, consumed by render skinning and attachments.
+- `AnimPoseState` (`engine/include/anim/AnimPoseState.h:50`): the sampled skeleton pose, consumed by render skinning, attachments and anatomy.
 - Animation events, drained by `DrainAnimEvents` (`engine/include/anim/AnimEventSystem.h:94`): consumed by the verb dispatcher.
 - Root motion samples: consumed by movement's `RootMotionSystem`.
 - `AnimDecisionLog`: why each layer chose what it did, consumed by the animation preview and inspectors.

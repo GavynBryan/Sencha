@@ -1,6 +1,7 @@
 #include <world/RuntimeComponentSchema.h>
 
 #include <abilities/AbilityKit.h>
+#include <anatomy/AnatomyRegistration.h>
 #include <anim/AnimationRegistration.h>
 #include <attach/AttachmentComponentRegistration.h>
 #include <audio/AudioComponentRegistration.h>
@@ -58,6 +59,7 @@ namespace
         InventoryComponents,
         EquipmentComponents,
         AnimationComponents,
+        AnatomyComponents,
         SightComponents,
         PerceptionComponents,
         ProjectileComponents,
@@ -119,6 +121,7 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
     RegisterInventoryComponents(registrar);
     RegisterEquipmentComponents(registrar);
     RegisterAnimationComponents(registrar);
+    RegisterAnatomyComponents(registrar);
     RegisterSightComponents(registrar);
     RegisterPerceptionComponents(registrar);
     RegisterProjectileComponents(registrar);

@@ -736,9 +736,9 @@ do the work and delete the entry.
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`,
-  `LightWalk` and `JumpExecutionSystem`.
-- **Impact:** the same few lines in six places.
+- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`, `LightWalk` and
+  `JumpExecutionSystem`.
+- **Impact:** the same few lines in five places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -924,17 +924,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   prefab flown on the command timeline; match it to the authority's projectile
   by instigator and launch tick when that arrives, and retire the guess. The
   guess strikes nothing.
-
-## Hit regions that follow animation
-
-- **What:** a `HitRegion` sits where its entity stands, so a character's parts
-  follow its capsule and turn but not its pose. An authority without a window
-  poses a character that carries `AnimSimulatedPoseConsumer`; nothing brings it yet.
-- **Where:** `physics/components/HitRegion.h`, `HitRegionResolver`; poses in
-  `anim/AnimPosePool.h`.
-- **Trigger:** the first animated character whose parts must move with its
-  pose, such as a crouch or a reaching arm a shot should miss. That consumer
-  derives `AnimSimulatedPoseConsumer` and reads the slot's `Simulated` pose.
 
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
