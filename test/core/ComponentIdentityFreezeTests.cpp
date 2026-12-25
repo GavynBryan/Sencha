@@ -225,9 +225,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move added
-// FluidSolidTile, the solid parts of a fluid's surface.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x68E817E41ECA9220ULL;
+// it is a deliberate act with a reason, never a side effect: the last move was
+// AbilityCueLog's size in memory, whose entries keep a gravity frame that is not sent.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xC367D5E500F84EA0ULL;
 
 struct EngineVocabulary
 {

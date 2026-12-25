@@ -4417,4 +4417,6 @@ start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by
 
 **A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
 is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
-invocation. No save, wire, scene or cooked format changes: an `AbilityCueEntry` is sent without its `GravityFrame`.
+invocation. No save, scene or cooked format changes, and what is
+sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
+table's hash, though, so a build refuses an older peer.
