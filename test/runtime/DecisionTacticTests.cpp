@@ -236,11 +236,14 @@ TEST(DecisionTactics, AnEditThatChangesWhatATacticClaimsMovesTheAgentsPlaceToThe
     const EntityId agent = SquadAgents(world, 1).front();
     world.StepWithAbilities(30);
     const GameplayTagId squad = tags.FindTag(kSquad);
-    ASSERT_TRUE(board.Holds(world.Entities, squad, before, agent)) << world.Agents->Describe(agent);
+    ASSERT_TRUE(board.Holds(squad, before, agent)) << world.Agents->Describe(agent);
     world.EditTactic(kRush, R"({ "ability": "asset://abilities/test/act.sdata", "claim": { "tag": "test.claim.charge", "count": 1 } })");
     world.StepWithAbilities(30);
-    EXPECT_FALSE(board.Holds(world.Entities, squad, before, agent)) << world.Agents->Describe(agent);
-    EXPECT_TRUE(board.Holds(world.Entities, squad, after, agent)) << world.Agents->Describe(agent);
+    EXPECT_FALSE(board.Holds(squad, before, agent)) << world.Agents->Describe(agent);
+    EXPECT_TRUE(board.Holds(squad, after, agent)) << world.Agents->Describe(agent);
+
+    world.Entities.DestroyEntity(agent);
+    EXPECT_EQ(board.Count(squad, after), 0u) << "an agent that ends leaves its place";
 }
 
 TEST(DecisionTactics, ATacticEditedAsItsAgentIsGivenAnotherProfileIsNotMistakenForWhatItRan)
