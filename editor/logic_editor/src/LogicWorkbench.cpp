@@ -9,6 +9,7 @@
 #include "map/LogicMapKeys.h"
 #include "text/PathLeaf.h"
 
+#include <assets/runtime/RuntimeAssets.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
 
