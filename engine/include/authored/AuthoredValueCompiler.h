@@ -68,6 +68,8 @@ public:
     // Whether each of `conditions`, and every part of it, resolved.
     [[nodiscard]] bool AllResolved(std::span<const std::uint16_t> conditions) const;
 
+    // Invalid, once reported, when the World has no such component.
+    [[nodiscard]] ComponentId ComponentOf(std::string_view identity, std::string_view where);
     // Null, once reported, when there is no such name to read here.
     [[nodiscard]] const AuthoredName* Find(const AuthoredNameDesc& name, std::string_view where);
 
