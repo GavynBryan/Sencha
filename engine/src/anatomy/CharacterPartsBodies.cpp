@@ -43,7 +43,7 @@ void CharacterPartsBodies::Settle(const World& world, EntityId character, Physic
     const auto found = Characters.find(character);
     if (Simulation == nullptr || found == Characters.end())
         return;
-    // The profile's own answer, since the capsule's is what this changes and in a seat there is no capsule.
+    // From the profile: what the capsule meets now may be what this left it with.
     const CharacterController* controller = world.TryGetIfRegistered<CharacterController>(character);
     const CollisionFilter own = controller != nullptr ? CharacterCollision(world, *controller) : kShotTargetCollision;
     const std::uint32_t shots = own.Meets & CollisionChannels::Shot;

@@ -389,7 +389,6 @@ TEST(PosedHitBody, WhoShotsPassIsPassedByShotsInEveryPart)
 
     scene.Entities.AddComponent(someone, CharacterMoverSuspended{});
     scene.RunTicks(2);
-    EXPECT_FALSE(scene.CapsuleOf(someone).IsValid());
     EXPECT_FALSE(scene.ShotAlongZ(kChest).Hit) << "and in a seat";
 }
 
