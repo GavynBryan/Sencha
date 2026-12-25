@@ -203,6 +203,11 @@ void ApplyPulses(World& world, std::vector<EffectPassState::Pulse>& pulses)
     pulses.clear();
 }
 
+bool HasLostItsTargetOrOwner(const World& world, const ActiveEffect& effect)
+{
+    return !world.IsAlive(effect.Target) || (effect.Owner.IsSet() && !world.IsAlive(effect.Owner.Entity));
+}
+
 void TickEffectsImpl(
     World& world,
     const StoragePartitionSet* partitions)
@@ -222,7 +227,7 @@ void TickEffectsImpl(
         {
             ActiveEffect& ae = effects[i];
             const EntityId self = world.ResolveEntityIndex(indices[i]);
-            if (!world.IsAlive(ae.Target) || (ae.Owner.IsSet() && !world.IsAlive(ae.Owner.Entity)))
+            if (HasLostItsTargetOrOwner(world, ae))
             {
                 state.Ending.push_back(self);
                 continue;
