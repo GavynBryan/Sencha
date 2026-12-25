@@ -4532,3 +4532,15 @@ its type. `SnapshotOf` takes the `VerbDispatcher` and `LogicGraphProgress` keeps
 stands. `World::EnsureResource<T>` finds a resource or adds it. `JsonWholeNumber<T>` reads a whole number that fits, or
 none. Older saves load, and what they do not say starts afresh; an older build ignores the new keys. No wire or
 cooked format changes.
+
+## v258
+
+**A client is told what lasts.** Network protocol 24. The authority names lasting facts (`NetFactPublisher`), and a client
+keeps the latest of each (`NetFactStore`), whenever it joined. Two things are told so: a cosmetic lease that is held,
+which a client holds as well (`PresentedHolds`, `NetHeldVerbPresenter`), and where a logic graph stands, so that a client can
+answer questions about it. `Engine::LastingFacts()` reaches both ends.
+
+`NetVerbNames` is `NetWireNames`, with `Find` for a placed entity, in `net/NetAuthoredValue.h` with `NetWriteAuthoredValue`
+and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeResult` and `NetDecodeResult`. An ability's
+sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
+`kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
