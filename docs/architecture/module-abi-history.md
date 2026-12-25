@@ -4486,6 +4486,20 @@ and `decision.predicted_position` follows its target along the target's own grou
 
 ## v255
 
+**Particles fall the way what gives them off falls.** Each state of particles has a `GravityFrame`, a member of that
+name: in `ParticleEmitterFrame` for an emitter's own, in `ParticleLinkedState` past a link, and in `ParticleSpawnRequest` to
+start with. `ParticleEmitterView` names it, and `upright` and `flat` quads go by it. A request with no normal faces its up.
+`GravityFramePast` (`zone/CrossingAdmission.h`) says what a link leaves of a gravity frame, and `PresentationSample` gains
+`BeforeLatestJump`. A drawn pose keeps the up its root had before the crossing it is blended over: `WorldTransformHistory` gains
+`CrossingRootUpBefore` (12 bytes), `PoseCarry` and `RelocationFrame` gain `RootUpBefore`, and `RootUpBeforeCrossing` answers.
+
+**A cosmetic verb can be told which way things fall.** `VerbInvocation` and `VerbInvocationSource` gain `GravityFrame`, for when it
+is not the way the producer falls, and `CueOccurrence` and `AbilityCueEntry` gain the same. `ParticleOperations::Emit` takes the
+invocation. No save, scene or cooked format changes, and what is sent stays the same: an `AbilityCueEntry` goes without its `GravityFrame`. The log's size in memory is a part of the replication
+table's hash, though, so a build refuses an older peer.
+
+## v256
+
 **Lit surfaces and fluids in a reflection volume reflect the picture of their room.** The SDK installs
 `reflection_sampling.glsli`, with which a game's own material shader does the same (`ReflectRoom`, `RoomReflectance`), and
 `ReflectionVolume` is on Kyusu's create list.
@@ -4494,5 +4508,8 @@ A material with no ORM texture is as metallic as its `metallic_factor` says. It 
 factor, which is 0 unless a material sets it.
 
 A finished picture goes into its slot in the frame after its last face, as a job of its own: `ReflectionCaptureJob::FillsSlot`
-takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`. No save, wire, scene or cooked
+takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`.
+
+The mesh pass draws a view with `RenderLightSet::RoomsMayBeReflected` by pipelines of their own.
+`MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
 format changes.

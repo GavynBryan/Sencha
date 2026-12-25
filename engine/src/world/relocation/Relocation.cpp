@@ -97,7 +97,6 @@ namespace
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, const RelocationFrame& frame)
     {
         const EntityId root = frame.Group.front();
-        const Vec3d up = UpOf(world, root);
         std::vector<FrameRelocation> records;
         records.reserve(frame.Group.size());
         for (std::size_t index = 0; index < frame.Group.size(); ++index)
@@ -107,7 +106,7 @@ namespace
                                                .PoseMapping = frame.PoseMapping,
                                                .AimTurnInFrame = frame.Turns[index].Aim,
                                                .Before = ComposeWorldTransform(world, frame.Group[index]),
-                                               .Up = up,
+                                               .Up = frame.RootUpBefore,
                                                .TickFraction = frame.TickFraction });
         return records;
     }
@@ -189,6 +188,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
                                  .PoseMapping = poseMapping,
                                  .RootBefore = rootBefore,
+                                 .RootUpBefore = UpOf(world, root),
                                  .TickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f),
                                  .GravityCarriedBy = relocation.GravityCarriedBy,
                                  .Group = group,

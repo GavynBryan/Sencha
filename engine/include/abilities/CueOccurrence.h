@@ -9,6 +9,8 @@
 #include <span>
 #include <string_view>
 
+struct GravityFrame;
+
 // One time a cue happened, as the bindings presenting it read it.
 struct CueOccurrence
 {
@@ -22,6 +24,8 @@ struct CueOccurrence
     float Strength = 1.0f;
     // What the surface at Point is made of. With none, a presenter that has physics looks for it.
     GameplayTagId SurfaceKind{};
+    // What presents it falls by this; null when it falls as Actor does.
+    const ::GravityFrame* GravityFrame = nullptr;
 };
 
 // What a binding may read of an occurrence, as it names it with {"port": ...}.

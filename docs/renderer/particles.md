@@ -175,8 +175,8 @@ each record, and the one vertex shader builds three shapes from them
 |---|---|---|
 | `camera` (default) | facing: along the camera's right and up, turned | the turn |
 | `velocity` | axial: long along the particle's velocity, turned about it to face the camera | the velocity's direction (turned into world space for a local-space particle), and the stretch: `min(speed x stretch, max_stretch) / 2` metres added to the half length |
-| `upright` | axial along world up, with no stretch | world up |
-| `flat` | across world up, lying flat, turned in its plane | world up and the turn |
+| `upright` | axial along the up of its state's gravity frame, with no stretch | that up |
+| `flat` | across that same up, lying flat, turned in its plane | that up and the turn |
 
 An axial quad is long along its axis *as seen across the line of sight*: the
 shader projects the axis onto the plane facing the camera and scales the stretch
@@ -430,9 +430,8 @@ moving emitter and a tumbling chunk move, so extraction tests cover them.
   orientation.
 - Mesh particles are drawn from their mesh's whole index range: section masks
   and per-section materials do not apply.
-- `upright` and `flat` lock to world up only: a splash on a wall or a ceiling
-  cannot lie on its surface (`docs/deferred.md`, "Particle quads locked to an
-  axis other than world up").
+- `upright` and `flat` go by the up of whatever emits them, not by the surface: a splash from somebody on the
+  floor cannot lie on a wall (`docs/deferred.md`, "Particle quads drawn along the surface struck").
 - An axial quad turns toward the camera's position, which under an
   orthographic camera is close to, not exactly, its view direction; an upright
   quad seen from straight above turns with the camera's up.
