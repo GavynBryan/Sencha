@@ -7,6 +7,7 @@
 #include <authored/VerbDispatcher.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <logic/CommandOrder.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 
@@ -37,6 +38,11 @@ ArenaScoreSystem::ArenaScoreSystem(ArenaScoreOperation& operation, VerbDispatche
     , Events(events)
     , Log(log)
 {
+}
+
+void ArenaScoreSystem::Order(SystemOrder& order)
+{
+    OrderAfterCommandsAreRun(order);
 }
 
 void ArenaScoreSystem::FixedLogic(FixedLogicContext& ctx)

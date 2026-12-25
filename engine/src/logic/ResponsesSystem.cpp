@@ -7,6 +7,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/EntityText.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <logic/CommandOrder.h>
 #include <logic/Responses.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
@@ -477,6 +478,11 @@ void ResponsesSystem::ZoneResidency(ZoneResidencyContext& ctx)
             return world.IsAlive(recipient) && world.GetEntityPartition(recipient) == change.Partition;
         });
     }
+}
+
+void ResponsesSystem::Order(SystemOrder& order)
+{
+    OrderBeforeCommandsAreApplied(order);
 }
 
 void ResponsesSystem::Shutdown()

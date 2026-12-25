@@ -27,6 +27,7 @@ class DataAssetCache;
 class EngineSchedule;
 class Logger;
 class LoggingProvider;
+class SystemOrder;
 struct FixedLogicContext;
 struct Responses;
 struct ZoneResidencyContext;
@@ -48,6 +49,8 @@ public:
     };
 
     ResponsesSystem(World& world, const Services& services, Logger& log);
+
+    static void Order(SystemOrder& order);
 
     void FixedLogic(FixedLogicContext& ctx);
     void ZoneResidency(ZoneResidencyContext& ctx);
