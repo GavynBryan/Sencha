@@ -17,8 +17,9 @@ struct LogicStepKind;
 struct LogicExitDesc
 {
     std::string Name;
-    // The step it leads to. Empty ends the flow for `next`, and means `next` for any other.
+    // The step it leads to. Empty ends the flow for `next`; any other then leads where LikeExit does.
     std::string To;
+    std::size_t LikeExit = 0;
     // It starts steps this one joins again, rather than leading away.
     bool Inside = false;
 };
@@ -64,11 +65,12 @@ struct LogicStepDesc
     // The kind's own description.
     std::shared_ptr<const void> Body;
 
-    // Where an exit leads once `next` stands in for one left out; empty ends the flow.
+    // Where an exit leads once another stands in for one left out; empty ends the flow.
     [[nodiscard]] std::string_view LeadsTo(std::size_t exit) const
     {
-        const LogicExitDesc& own = Exits[exit];
-        return own.To.empty() && !own.Inside ? Exits.front().To : own.To;
+        while (exit != 0 && Exits[exit].To.empty() && !Exits[exit].Inside)
+            exit = Exits[exit].LikeExit;
+        return Exits[exit].To;
     }
     [[nodiscard]] bool TakesExit(std::size_t exit) const { return exit != 0 || !Shape.NextIsDefault; }
 };
