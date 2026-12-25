@@ -369,8 +369,9 @@ TEST_F(EntityReferenceTest, AResponsesCommandIsAimedAtAnEntityInAnotherZoneThrou
     };
     const auto stored = [&]() -> std::string {
         const JsonValue* authored = ResponseBindingsSource(components, lever.Entity);
-        const JsonValue* argument = authored->Find("shake")->Find("sequence")->Find("commands")->AsArray()[0]
-                                        .Find("arguments")->Find("subject");
+        const JsonValue* arguments =
+            authored->Find("shake")->Find("sequence")->Find("commands")->AsArray()[0].Find("arguments");
+        const JsonValue* argument = arguments != nullptr ? arguments->Find("subject") : nullptr;
         return argument != nullptr ? JsonStringify(*argument) : std::string("unset");
     };
     const PropertyNode aimed = subject();
