@@ -12,6 +12,7 @@ add_library(ability_authoring STATIC
     src/authoring/AbilityPreviewLanes.cpp
     src/authoring/AbilityPreviewSession.cpp
     src/authoring/AbilityProblemProperties.cpp
+    src/authoring/AbilityReadables.cpp
     src/authoring/AbilityRecipes.cpp
     src/authoring/AbilityStageStrokes.cpp
     src/authoring/AbilityStrip.cpp
