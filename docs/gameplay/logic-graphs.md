@@ -290,8 +290,7 @@ A step or a hold that failed is logged once for each entity, step and answer
 (`logic.graphs.log_refusals`).
 
 `AuthoredEventDispatcher::Availability` counts a graph as it counts responses
-(`docs/gameplay/responses.md`, "Availability"), on the authority: another machine
-runs no graph, so a player's Use prompt there does not count one. *Available* when something in it
+(`docs/gameplay/responses.md`, "Availability"): *available* when something in it
 would act on the event now, *blocked* when something in it listens for that event
 there but not in this state, or not on these terms.
 
