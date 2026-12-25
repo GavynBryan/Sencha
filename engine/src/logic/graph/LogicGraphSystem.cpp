@@ -285,8 +285,10 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host, const StoragePar
 
 void LogicGraphSystem::PutOff(Placed& placed, std::uint64_t tick)
 {
-    placed.TurnDueSince = std::min(placed.TurnDueSince, tick);
     ++Counts.PutOff;
+    if (placed.TurnDueSince != kNotPutOff)
+        return;
+    placed.TurnDueSince = tick;
     Did.Push({ .Tick = tick, .Self = placed.Run.Self, .Graph = placed.Run.Graph, .Did = LogicGraphDid::PutOff });
 }
 
