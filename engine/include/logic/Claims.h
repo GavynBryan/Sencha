@@ -25,6 +25,12 @@ public:
     // one now, already did, or one of `capacity` was free.
     bool Take(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
               std::uint32_t capacity);
+    // Whether Take would answer true.
+    [[nodiscard]] bool CanTake(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
+                               std::uint32_t capacity) const;
+    // Take, letting go of every other place `holder` has; it keeps those when there is none to take.
+    bool MoveTo(const World& world, GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder,
+                std::uint32_t capacity);
     void Release(GameplayTagId group, GameplayTagId claim, const LeaseOwner& holder);
     void ReleaseAll(const LeaseOwner& holder);
 
@@ -39,6 +45,8 @@ private:
         GameplayTagId Group;
         GameplayTagId Claim;
         LeaseOwner Holder;
+
+        bool operator==(const Place&) const = default;
     };
 
     void Prune(const World& world);
