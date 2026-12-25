@@ -238,7 +238,7 @@ public:
     // Waiting occurrences, not counting the one being delivered. Applied once
     // the queue is empty.
     void SetCapacity(std::size_t capacity);
-    [[nodiscard]] std::size_t Capacity() const { return Ring.size() - 1; }
+    [[nodiscard]] std::size_t Capacity() const { return Queue.Capacity() - 1; }
 
     // Consecutive exhausted drains before a chain is quarantined.
     void SetQuarantineAfter(std::size_t drains) { QuarantineAfter = drains == 0 ? 1 : drains; }
@@ -253,7 +253,7 @@ public:
     [[nodiscard]] bool IsAdmitting() const { return Admitting; }
 
     [[nodiscard]] bool IsDraining() const { return Draining; }
-    [[nodiscard]] std::size_t Queued() const { return Count; }
+    [[nodiscard]] std::size_t Queued() const { return Queue.Size(); }
     [[nodiscard]] std::size_t SubscriptionCount() const { return Subscribers.LiveCount(); }
     [[nodiscard]] std::uint64_t RefusedCount() const { return Refused; }
     // Payloads encoded: at most one for each place an event is announced at.
@@ -350,7 +350,6 @@ private:
     void Deliver(const Waiting& waiting, std::uint64_t tick);
     void ApplyPendingCapacity();
     void HandleExhaustion(std::uint64_t tick, AuthoredEventDrainResult& result);
-    void Discard(AuthoredEventSequence root, std::size_t& discarded);
     void ReportTrace(const char* heading) const;
     void CheckSource(AuthoredEventId event, EntityId source);
     [[nodiscard]] static bool ReportOnce(std::vector<bool>& reported, AuthoredEventId event);
@@ -365,9 +364,7 @@ private:
 
     // One slot more than Capacity(), which the occurrence being delivered
     // occupies. Never resized while anything is queued.
-    std::vector<Waiting> Ring;
-    std::size_t Head = 0;
-    std::size_t Count = 0;
+    BoundedRing<Waiting> Queue{ kDefaultCapacity + 1 };
     std::size_t PendingCapacity = 0;
 
     AuthoredEventSubscribers Subscribers;
