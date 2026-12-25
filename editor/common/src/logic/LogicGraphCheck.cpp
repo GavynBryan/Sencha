@@ -1,15 +1,19 @@
 #include "logic/LogicGraphCheck.h"
 
+#include "data/DataDocumentStore.h"
 #include "data/DataPath.h"
 #include "data/JsonObjectEdit.h"
 #include "logic/LogicGraphOutline.h"
 
-#include <assets/runtime/RuntimeAssets.h>
+#include <assets/data/DataAssetCache.h>
 #include <logic/graph/LogicGraphCompiler.h>
+#include <logic/graph/LogicGraphDesc.h>
 
 #include <array>
 #include <cctype>
 #include <format>
+#include <memory>
+#include <optional>
 
 namespace
 {
@@ -66,27 +70,48 @@ LogicGraphProblem Placed(std::string message, std::span<const NamedPlace> places
     return { std::string(kDataPathRoot), std::move(message) };
 }
 
-std::vector<AssetLease> LoadGraphsRun(const LogicGraphDesc& graph, RuntimeAssets& assets)
+// The data `graph` names, and what the graphs among it name, as their documents stand. Nothing is loaded, since a
+// scene they spawn may not load here. Of anything but a graph the compiler asks only the subtype.
+void ReadDataNamed(const LogicGraphDesc& graph, const DataDocumentStore& documents, DataAssetCache& into)
 {
-    std::vector<AssetLease> loaded;
-    for (const AssetRef& named : graph.Dependencies)
-        if (named.Type == AssetType::Data)
-            loaded.push_back(assets.Assets.LoadLease(named.Path, AssetType::Data));
-    return loaded;
+    for (const AssetRef& declared : graph.Dependencies)
+    {
+        const AssetRef named = documents.Current(declared);
+        if (named.Type != AssetType::Data || into.Find(declared.Path).IsValid() || documents.IsAbstract(named.Path))
+            continue;
+        std::optional<JsonValue> data = documents.ComposedData(named.Path);
+        if (!data)
+            continue;
+        const std::string subtype = documents.SubtypeOf(named.Path);
+        auto authored = std::make_shared<const JsonValue>(std::move(*data));
+        if (subtype != kLogicGraphType)
+        {
+            (void)into.Register(declared.Path, subtype, std::move(authored));
+            continue;
+        }
+        auto run = std::make_shared<LogicGraphDesc>();
+        std::vector<std::string> itsOwn;
+        if (!ReadLogicGraph(*authored, {}, *run, itsOwn))
+            continue;
+        (void)into.Register(declared.Path, subtype,
+                            std::make_shared<const LogicGraphAsset>(
+                                LogicGraphAsset{ .Graph = run, .Authored = std::move(authored) }));
+        ReadDataNamed(*run, documents, into);
+    }
 }
 } // namespace
 
 std::vector<LogicGraphProblem> CheckLogicGraph(const JsonValue& data, std::string_view path, const World& names,
-                                               RuntimeAssets& assets, std::vector<AssetLease>& runs)
+                                               const AssetRegistry& assets, const DataDocumentStore& documents)
 {
     std::vector<std::string> messages;
     LogicGraphDesc graph;
     if (ReadLogicGraph(data, {}, graph, messages))
     {
-        runs = LoadGraphsRun(graph, assets);
+        DataAssetCache named;
+        ReadDataNamed(graph, documents, named);
         CompiledLogicGraph compiled;
-        (void)CompileLogicGraph(graph, path, LogicStepEnvironmentOf(names, &assets.Registry, &assets.DataAssets),
-                                compiled, messages);
+        (void)CompileLogicGraph(graph, path, LogicStepEnvironmentOf(names, &assets, &named), compiled, messages);
     }
     const std::vector<NamedPlace> places = PlacesIn(data);
     std::vector<LogicGraphProblem> problems;
