@@ -231,20 +231,21 @@ void LogicGraphSystem::TakeCompiles(const LogicGraphHost& host)
 
 void LogicGraphSystem::PutOff(Placed& placed, std::uint64_t tick)
 {
-    placed.PutOff = true;
+    placed.TurnDueSince = std::min(placed.TurnDueSince, tick);
     ++Counts.PutOff;
     Did.Push({ .Tick = tick, .Self = placed.Run.Self, .Graph = placed.Run.Graph, .Did = LogicGraphDid::PutOff });
 }
 
-// Those put off in the last tick keep their order among themselves, ahead of the rest.
+// Whoever has waited longest first, so that none waits for ever however many are placed before it.
 void LogicGraphSystem::CollectTurns(const StoragePartitionSet& awake)
 {
     Turns.clear();
-    for (const bool putOff : { true, false })
-        for (const std::unique_ptr<Placed>& placed : Graphs)
-            if (placed->PutOff == putOff && placed->Run.Graph != nullptr && Entities.IsAlive(placed->Run.Self)
-                && awake.Contains(Entities.GetEntityPartition(placed->Run.Self)))
-                Turns.push_back(placed.get());
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        if (placed->Run.Graph != nullptr && Entities.IsAlive(placed->Run.Self)
+            && awake.Contains(Entities.GetEntityPartition(placed->Run.Self)))
+            Turns.push_back(placed.get());
+    if (std::ranges::any_of(Turns, [](const Placed* placed) { return placed->TurnDueSince != kNotPutOff; }))
+        std::ranges::stable_sort(Turns, {}, &Placed::TurnDueSince);
 }
 
 void LogicGraphSystem::RunAll(const FixedLogicContext& ctx, const LogicGraphHost& host)
@@ -260,7 +261,7 @@ void LogicGraphSystem::RunAll(const FixedLogicContext& ctx, const LogicGraphHost
             PutOff(*placed, host.Tick);
             continue;
         }
-        placed->PutOff = false;
+        placed->TurnDueSince = kNotPutOff;
         spent += TickLogicGraph(placed->Run, host, Scratch);
         KeepRecords();
     }

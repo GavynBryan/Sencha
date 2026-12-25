@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -78,6 +79,8 @@ public:
     [[nodiscard]] std::vector<std::string> DescribeWaiting(EntityId entity = {});
 
 private:
+    static constexpr std::uint64_t kNotPutOff = std::numeric_limits<std::uint64_t>::max();
+
     // One LogicGraph and what runs for it.
     struct Placed
     {
@@ -92,7 +95,8 @@ private:
         // The compile it was last given.
         std::uint64_t Revision = 0;
         std::uint64_t Seed = 0;
-        bool PutOff = false;
+        // Since which tick its turn has not come.
+        std::uint64_t TurnDueSince = kNotPutOff;
         bool Still = false;
         LogicGraphRun Run;
     };

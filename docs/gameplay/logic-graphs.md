@@ -232,7 +232,7 @@ and when it is over, and is counted in `LogicGraphSystem::Counters`.
 
 | | | Past it |
 |---|---|---|
-| `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, with their events kept. A graph is never stopped half way |
+| `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, longest waiting first, with their events kept. A graph is never stopped half way |
 | `logic.graphs.event_capacity` | 256 events kept for one graph until it runs | the event is refused, and the receipt of whoever announced it says so |
 
 ## Adding a kind of step

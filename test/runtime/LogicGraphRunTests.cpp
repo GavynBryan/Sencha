@@ -192,7 +192,7 @@ TEST(LogicGraphRun, AHoldThatIsRefusedGoesTheWayOfFailed)
     world.Tick();
     EXPECT_EQ(world.Amounts(), (std::vector<double>{ 2 }));
     EXPECT_TRUE(std::ranges::any_of(world.DidOn(gate), [](const std::string& line) {
-        return line.starts_with("first (test.task)") && Says(line, "refused");
+        return line.starts_with("only/first (test.task)") && Says(line, "refused");
     }));
 }
 
@@ -276,7 +276,7 @@ TEST(LogicGraphRun, RunsAnotherGraphWholeWithSlotsAndSettingsOfItsOwn)
 TEST(LogicGraphRun, AConditionThatCannotBeToldGoesItsOwnWay)
 {
     RunningLogicGraphs world;
-    world.Doors.Known = AuthoredQueryStatus::Unavailable;
+    world.Doors.Known = AuthoredQueryStatus::NotYetKnown;
     (void)world.Place(OneState(
         R"({"key": "first", "if": [{"query": "test.ready"}], "then": "yes", "else": "no", "unknown": "ask"}, )"
         + Open("yes", 1) + ", " + Open("no", 2)
@@ -400,11 +400,25 @@ TEST(LogicGraphSystem, GraphsWhoseTurnDoesNotComeRunFirstNextTickWithTheirEvents
     EXPECT_TRUE(world.Log.Count("logic.graphs.step_budget") > 0);
     world.Tick();
     EXPECT_EQ(opened(), (std::vector<EntityId>{ gates[0], gates[1] })) << "those that waited go before the first";
+    EXPECT_EQ(world.System->Counters().PutOff, 4u);
     world.Tick();
     EXPECT_EQ(opened(), gates);
     world.System->SetStepBudget(LogicGraphSystem::kStepBudget);
     world.Tick(2);
-    EXPECT_TRUE(world.Log.Count("every graph has its turn again; 3 turns were put off") > 0);
+    EXPECT_TRUE(world.Log.Count("every graph has its turn again; 6 turns were put off") > 0);
+}
+
+TEST(LogicGraphSystem, NoGraphWaitsForEverBehindBusyOnes)
+{
+    RunningLogicGraphs world;
+    const std::string busy = OneState(Open("first", 1, "pause") + R"(, {"key": "pause", "wait": 0, "next": "first"})");
+    std::vector<EntityId> gates;
+    for (std::uint64_t i = 1; i <= 4; ++i)
+        gates.push_back(world.Place(busy, {}, i));
+    world.System->SetStepBudget(1);
+    world.Tick(12);
+    for (const EntityId gate : gates)
+        EXPECT_EQ(std::ranges::count(world.Doors.Opened, gate, &TestOpened::Target), 3) << "every fourth tick is its own";
 }
 
 TEST(LogicGraphSystem, RefusesAnEventItHasNoRoomForAndTellsWhoeverAnnouncedIt)
@@ -547,8 +561,8 @@ TEST(LogicGraphSystem, SaysWhatEachIsWaitingFor)
     ASSERT_EQ(lines.size(), 5u);
     EXPECT_EQ(lines[1], "  is in state shut");
     EXPECT_EQ(lines[2], "  leaves shut by 'ready' when condition 1: no;");
-    EXPECT_EQ(lines[3], "  pause waits 1.50 s more");
-    EXPECT_EQ(lines[4], "  lamp (test.lamp) waits for what it is on to be here");
+    EXPECT_EQ(lines[3], "  shut/pause waits 1.50 s more");
+    EXPECT_EQ(lines[4], "  shut/lamp (test.lamp) waits for what it is on to be here");
     EXPECT_GT(world.System->DescribeWaiting().size(), lines.size());
 }
 
