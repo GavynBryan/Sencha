@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/VerbInvocation.h>
+#include <authored/VerbRegistry.h>
 #include <core/containers/BoundedRing.h>
 #include <ecs/EntityId.h>
 #include <logic/graph/CompiledLogicGraph.h>
@@ -9,8 +10,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-
-class VerbRegistry;
 
 enum class LogicGraphDid : std::uint8_t
 {
