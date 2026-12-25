@@ -472,6 +472,8 @@ struct NavAgentSystem::State
 
     void Adopt(World& world, EntityId agent, const NavAgentRequest& order, NavAgentProgress& progress)
     {
+        if (!order.Id.IsValid() && order.Kind != NavDestinationKind::None)
+            world.TryGet<NavAgentRequest>(agent)->Id = NextOrderId(order, progress);
         AbortCrossing(world, agent, progress);
         Queue.Remove(agent);
         Slots.Release(progress.RouteSlot);
@@ -501,7 +503,7 @@ struct NavAgentSystem::State
         NavAgentProgress* progress = world.TryGet<NavAgentProgress>(agent);
         if (order == nullptr || progress == nullptr)
             return;
-        if (order->Id != progress->Request)
+        if (!IsTakenUp(*order, *progress))
             Adopt(world, agent, *order, *progress);
         if (!IsActivePhase(progress->Phase))
             return;

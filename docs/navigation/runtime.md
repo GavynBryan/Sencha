@@ -240,7 +240,8 @@ does no work.
 `CancelNavigation` are the only ones to give an order, by writing
 `NavAgentRequest`; the follower adds how it ended. Each order gets a
 fresh per-agent `NavRequestId`, and `NavAgentProgress::Request` names the order
-its other fields describe. `ReadNavigation(world, agent, id)` answers for one
+its other fields describe. `ReadLatestNavigation(world, agent)` answers for whatever order the
+agent has, and `ReadNavigation(world, agent, id)` for one
 order: `Superseded` once another replaced it, so an old order's outcome is never
 read as a new one's. Content does the same through the `navigation.move_to`,
 `navigation.approach` and `navigation.stop` verbs and the `navigation.phase`,
@@ -265,9 +266,9 @@ gives it again.
 
 A save keeps the order (`docs/gameplay/saves.md`, "Characters and actors"):
 its kind, point, target, whether it follows, its arrive radius, speed
-scale and how it ended, all run-time fields, and not its id. A loaded order with a destination
-and no id takes one as it is added (`ComponentTraits<NavAgentRequest>::OnAdd`),
-so the follower adopts it; its route is planned again. A loaded entity target
+scale and how it ended, all run-time fields, and not its id. The follower takes up a loaded
+order as a new one, whatever it was doing, and gives it the next id (`IsTakenUp`,
+`NextOrderId`); its route is planned again. A loaded entity target
 not resident yet (a body lands frames after its zone) is awaited in
 `PendingReferences`, and while it is, the sweep and the planner hold the order
 in `Planning` instead of ending it as `TargetLost`. A new order forgets what
