@@ -8,6 +8,7 @@
 #include <authored/AuthoredComparison.h>
 #include <authored/AuthoredSchema.h>
 #include <core/identity/Id.h>
+#include <core/json/JsonEquals.h>
 
 #include <algorithm>
 #include <format>
@@ -191,7 +192,11 @@ std::optional<JsonValue> ConstantTyped(const DataFieldSchema& field, const JsonV
     if (HoldsEntities(field))
         return std::nullopt;
     std::optional<JsonValue> constant = AuthoredConstantFromText(field, text);
-    return constant && current != nullptr ? std::optional(WithModifiersOf(*current, std::move(*constant))) : constant;
+    if (!constant || current == nullptr)
+        return constant;
+    if (JsonEquals(UnwrappedAuthoredConstant(*current), UnwrappedAuthoredConstant(*constant)))
+        return *current;
+    return WithModifiersOf(*current, std::move(*constant));
 }
 
 std::optional<JsonValue> ValueSet(const AuthoredValueUse& use, const JsonValue* current, std::string_view value)
