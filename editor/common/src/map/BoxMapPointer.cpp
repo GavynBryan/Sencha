@@ -51,6 +51,8 @@ BoxMapPointer::Took BoxMapPointer::Take(const InputEvent& event, const Shown& sh
     const bool lostFocus = std::holds_alternative<FocusLostEvent>(event);
     if (lostFocus || (key != nullptr && key->Key == SDLK_ESCAPE))
         Cancel();
+    if (lostFocus)
+        Leave();
     // While something is held no key reaches anything else.
     return { wasHeld && !lostFocus ? InputConsumed::Yes : InputConsumed::No };
 }
@@ -180,7 +182,7 @@ MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
 // An end let go where it was, or on the box it already leads to, asks for nothing.
 MapAsk BoxMapPointer::Reconnected(const Shown& shown) const
 {
-    if ((At - Held.End).Magnitude() <= shown.Reach / shown.View.Scale)
+    if ((At - From).Magnitude() <= shown.Reach / shown.View.Scale)
         return {};
     std::optional<std::string> to = KeyOfBoxAt(shown, At);
     const auto arrow = std::ranges::find(shown.Map.Arrows, Held.Key, &MapArrow::Key);

@@ -20,7 +20,7 @@ constexpr float kBetweenRounds = 6.0f;
 
 constexpr float kMostLabelWidth = 160.0f;
 // Of an ordinary letter, and no less: the text is measured only when it is drawn.
-constexpr float kLetterWidth = 6.0f;
+constexpr float kLetterWidth = 7.0f;
 // Nearer the box an arrow leaves than the one it reaches, where several often meet.
 constexpr float kLabelAlong = 0.4f;
 

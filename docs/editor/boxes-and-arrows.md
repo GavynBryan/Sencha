@@ -38,8 +38,9 @@ one is 200 pixels wide with 11-pixel text.
 
 An arrow leaves from an **outlet**, a named place on a box's right side, and curves into
 the left of the other. One without an outlet runs straight from edge to edge, beside any
-other between the same two boxes; one back to its own box is a loop on top. However many
-join the same two boxes, no two lie on each other: they move closer together.
+other between the same two boxes; one back to its own box is a loop on top, or goes round the
+box when it leaves from an outlet. However many join the same two boxes, no two lie on each
+other: they move closer together. Only two from the same outlet to the same box do.
 
 ## What the hands do
 
@@ -61,7 +62,8 @@ something is held no key reaches anything else.
 
 Only what lies on the ground is drawn, and text that would be under 5 pixels is left
 out. A map is laid out again whenever it is shown and after every event, in time
-proportional to its boxes and arrows.
+proportional to its boxes and arrows, and while a selection is dragged, to its boxes for
+each one held.
 
 `MapSurface` takes a `MapDrawing`, not a `BoxMap`: plates and text, lines over those,
 and marks over the lines, each in one of five tones. Kyusu's world map is drawn by it

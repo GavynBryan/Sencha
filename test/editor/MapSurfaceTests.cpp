@@ -48,7 +48,7 @@ protected:
     {
         for (const UiDrawFrame& frame : Ui->Frames())
             for (const UiDrawCommand& command : frame.Commands)
-                if (command.Geometry)
+                if (command.Geometry && command.ClipMask == UiClipMaskOp::None)
                     for (const UiVertex& vertex : command.Geometry->Vertices)
                         if (vertex.ColorSrgbPremultiplied[3] > 0 && where.Contains(vertex.Position + command.Translation))
                             return true;
