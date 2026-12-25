@@ -2,7 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
-#include <physics/CollisionShape.h>
+#include <physics/CollisionShapeLease.h>
 
 #include <cstddef>
 #include <span>
@@ -12,35 +12,6 @@ class CollisionShapeCache;
 class Logger;
 class World;
 struct SmapCollision;
-
-// Keeps one shape in a cache until it goes. The cache must outlive it.
-class CollisionShapeLease
-{
-public:
-    CollisionShapeLease() = default;
-    CollisionShapeLease(CollisionShapeCache& cache, CollisionShapeHandle shape)
-        : Cache(&cache)
-        , Shape(shape)
-    {
-    }
-    ~CollisionShapeLease();
-
-    CollisionShapeLease(CollisionShapeLease&& other) noexcept
-        : Cache(std::exchange(other.Cache, nullptr))
-        , Shape(std::exchange(other.Shape, {}))
-    {
-    }
-    CollisionShapeLease& operator=(CollisionShapeLease&& other) noexcept
-    {
-        std::swap(Cache, other.Cache);
-        std::swap(Shape, other.Shape);
-        return *this;
-    }
-
-private:
-    CollisionShapeCache* Cache = nullptr;
-    CollisionShapeHandle Shape;
-};
 
 struct ZoneCollision
 {

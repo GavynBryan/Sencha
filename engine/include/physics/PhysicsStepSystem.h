@@ -7,6 +7,7 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/FluidBuoyancy.h>
+#include <physics/FluidSolidColliders.h>
 #include <physics/JointBinding.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
@@ -61,6 +62,7 @@ public:
 private:
     CollisionShapeCache Shapes;
     PhysicsWorld Simulation;
+    FluidSolidColliders FluidSolids;
     RigidBodyBinding Bodies;
     VehicleBinding Vehicles;
     JointBinding Joints;
