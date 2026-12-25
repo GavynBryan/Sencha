@@ -44,6 +44,12 @@ slot by its key and leaves the others:
 A response captures its slots when it is admitted, so one that runs after its
 own entity ended still finds its gate.
 
+## Filling them in Kyusu
+
+**Add slot** adds one by name; renaming one does not change the responses that
+read it. An entity is picked from a list of every loaded zone's. The last row of a
+slot adds one, an entity is in it once, and clearing a row takes it out.
+
 ## Where they are kept
 
 The component's row holds a handle to a list in `EntitySlotStore`, a World
