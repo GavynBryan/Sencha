@@ -50,11 +50,17 @@ BeamOperations::BeamOperations(World& world, const FixedSimulationLoop& clock, c
 {
 }
 
-VerbAdmission BeamOperations::Show(const BeamSpec& spec, const CameraEffectTiming& timing)
+VerbAdmission BeamOperations::Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
+                                    const CameraEffectTiming& timing)
 {
     BeamState* beams = Entities->TryGetResource<BeamState>();
     if (beams == nullptr)
         return VerbAdmission::Unavailable;
+    LeasedMesh drawn;
+    if (const LeasedMeshResult leased = LeaseMesh(*Entities, mesh, material, drawn); leased != LeasedMeshResult::Leased)
+        return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
+    spec.Mesh = drawn.MeshHandle();
+    spec.Materials = drawn.MaterialsHandle();
     return AdmissionOf(beams->Show(*Entities, spec, timing));
 }
 
@@ -64,18 +70,14 @@ VerbAdmission BeamOperations::Beam(const VerbInvocation& invocation, EntityId fr
 {
     if (!IsFinite(point) || fade > seconds)
         return VerbAdmission::InvalidArguments;
-    LeasedMesh drawn;
-    if (const LeasedMeshResult leased = LeaseMesh(*Entities, mesh, material, drawn); leased != LeasedMeshResult::Leased)
-        return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
     const BeamSpec spec{ .From = from,
                          .Socket = socket.value_or(""),
                          .Offset = offset.value_or(Vec3d::Zero()),
                          .To = { .Anchor = SpanAnchor::Point, .Offset = point },
-                         .Mesh = drawn.MeshHandle(),
-                         .Materials = drawn.MaterialsHandle(),
                          .Width = width };
     const CameraEnvelope shown{ .Hold = seconds - fade, .Release = fade };
-    return Show(spec, CameraEffectTiming::Once(shown, CameraEffectTickOf(invocation, *Clock), EntityId{}));
+    return Drawn(mesh, material, spec,
+                 CameraEffectTiming::Once(shown, CameraEffectTickOf(invocation, *Clock), EntityId{}));
 }
 
 VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId from, const AssetRef& mesh,
@@ -87,9 +89,6 @@ VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId fr
     const std::optional<SpanEnd> end = EndOf(from, endFollows, point, endTarget, range);
     if (!end)
         return VerbAdmission::InvalidArguments;
-    LeasedMesh drawn;
-    if (const LeasedMeshResult leased = LeaseMesh(*Entities, mesh, material, drawn); leased != LeasedMeshResult::Leased)
-        return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
     const DataAssetCache* effects = Verbs->GetDataAssets();
     const DataAssetHandle effect =
         endEffect && effects != nullptr ? effects->Find((*endEffect).Reference->Path) : DataAssetHandle{};
@@ -97,13 +96,11 @@ VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId fr
                          .Socket = socket.value_or(""),
                          .Offset = offset.value_or(Vec3d::Zero()),
                          .To = *end,
-                         .Mesh = drawn.MeshHandle(),
-                         .Materials = drawn.MaterialsHandle(),
                          .Width = width,
                          .EndEffect = effect };
     const CameraEnvelope held{ .Attack = attack, .Release = release };
-    return Show(spec,
-                CameraEffectTiming::Held(held, CameraEffectTickOf(invocation, *Clock), EntityId{}, invocation.Owner));
+    return Drawn(mesh, material, spec,
+                 CameraEffectTiming::Held(held, CameraEffectTickOf(invocation, *Clock), EntityId{}, invocation.Owner));
 }
 
 VerbAdmission BeamOperations::EndHold(const VerbInvocation& invocation)

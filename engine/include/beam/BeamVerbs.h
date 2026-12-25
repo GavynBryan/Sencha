@@ -111,9 +111,9 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    // The beam's mesh and material as handles, held for the call; false when either is not there.
-    [[nodiscard]] bool Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec& spec) const;
-    VerbAdmission Show(const BeamSpec& spec, const CameraEffectTiming& timing);
+    // Shows `spec` drawn with `mesh` and `material`, which are leased for the call.
+    VerbAdmission Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
+                        const CameraEffectTiming& timing);
 
     World* Entities;
     const FixedSimulationLoop* Clock;
