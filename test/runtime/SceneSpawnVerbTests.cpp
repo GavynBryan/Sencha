@@ -242,6 +242,12 @@ TEST(SceneSpawn, OneStillComingAsTheLevelChangesNeverArrivesAndNobodyIsTold)
     level.Zone.Drain();
     EXPECT_TRUE(level.Heard.Ends.empty()) << "whoever stands there now did not ask for it";
     EXPECT_TRUE(level.Roots().empty());
+
+    ASSERT_TRUE(level.Verbs.Spawn(kGuardScene, level.Altar()).Answer().Accepted());
+    level.Zone.Drain();
+    level.Zone.Drain();
+    ASSERT_EQ(level.Heard.Ends.size(), 1u) << "one asked for since comes as ever";
+    EXPECT_TRUE(level.Heard.Ends[0].Root.IsValid());
 }
 
 TEST(SceneSpawn, ASceneThatCannotStayFailsAndLeavesNothingBehind)
