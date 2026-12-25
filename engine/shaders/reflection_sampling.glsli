@@ -4,9 +4,17 @@ layout(set = 2, binding = 3) uniform samplerCubeArray ReflectionCubes;
 // False compiles the reflecting out, for a view with nothing to reflect: MeshDrawVariant::RoomReflections.
 layout(constant_id = 4) const bool ROOMS_MAY_BE_REFLECTED = false;
 
-bool HoldsPoint(GpuReflectionVolume volume, vec3 worldPos)
+// The first that holds the point counts. Keep the read of the volume inside the loop: by an index of each pixel's own
+// it costs far more.
+bool FindReflectionVolume(vec3 worldPos, out GpuReflectionVolume volume)
 {
-    return all(greaterThanEqual(worldPos, volume.BoxMinSlot.xyz)) && all(lessThanEqual(worldPos, volume.BoxMaxWeight.xyz));
+    for (uint index = 0u; index < frame.ReflectionVolumeCount; ++index)
+    {
+        volume = frame.ReflectionVolumes[index];
+        if (all(greaterThanEqual(worldPos, volume.BoxMinSlot.xyz)) && all(lessThanEqual(worldPos, volume.BoxMaxWeight.xyz)))
+            return true;
+    }
+    return false;
 }
 
 // What a surface of that roughness shows of a world point in the room, by the volume's picture.
@@ -31,20 +39,13 @@ struct RoomReflection
     float Weight;
 };
 
-// Reads the volume inside the loop, where every pixel is at the same one: past it, each reads its own, which costs far more.
 RoomReflection ReflectRoom(vec3 worldPos, vec3 direction, float roughness)
 {
-    if (!ROOMS_MAY_BE_REFLECTED)
+    GpuReflectionVolume volume;
+    if (!ROOMS_MAY_BE_REFLECTED || !FindReflectionVolume(worldPos, volume))
         return RoomReflection(vec3(0.0), 0.0);
-    for (uint index = 0u; index < frame.ReflectionVolumeCount; ++index)
-    {
-        GpuReflectionVolume volume = frame.ReflectionVolumes[index];
-        if (!HoldsPoint(volume, worldPos))
-            continue;
-        vec3 reflected = PointOnBoxAlong(volume, worldPos, direction);
-        return RoomReflection(SampleReflectionToward(volume, reflected, roughness), volume.BoxMaxWeight.w);
-    }
-    return RoomReflection(vec3(0.0), 0.0);
+    vec3 reflected = PointOnBoxAlong(volume, worldPos, direction);
+    return RoomReflection(SampleReflectionToward(volume, reflected, roughness), volume.BoxMaxWeight.w);
 }
 
 // How far a surface's reflectance has risen: from 0 seen straight on to 1 seen along it.

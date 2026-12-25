@@ -41,7 +41,7 @@ public:
     // Gives a view of `partitions` those of the volumes last extracted that stand there and have a picture, in
     // order of precedence, and says whether it may reflect one now or soon.
     void AppendPictured(const StoragePartitionSet& partitions, const ReflectionCaptureSchedule& schedule,
-                        RenderLightSet& lights) const;
+                        ViewDrawn view, RenderLightSet& lights) const;
 
 private:
     struct ListedVolume

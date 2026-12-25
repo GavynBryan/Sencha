@@ -53,7 +53,7 @@ void main()
     vec3 lit = diffuseColor * ambientColor * materialAo * bakedAo;
     float roomShare = room.Weight * pushData.SpecularIntensity * materialAo * bakedAo;
     lit += room.Radiance * roomShare
-        * RoomReflectance(baseColor.rgb, metallic, roughness, dot(normal, viewDirection));
+        * RoomReflectance(baseColor.rgb, metallic, roughness, abs(dot(normal, viewDirection)));
 
     bool chartedReceiver = pushData.LightmapTextureIndex != 0xFFFFFFFFu;
     uint count = min(frame.LightCount, MAX_LIGHTS);

@@ -99,11 +99,12 @@ void ReflectionCaptureSchedule::BeginNextCapture()
 void ReflectionCaptureSchedule::ChooseJob(std::uint32_t faceBudget)
 {
     FrameJob.reset();
-    if (Current.State == CaptureState::Idle || faceBudget == 0)
+    const std::uint32_t facesLeft = kReflectionCubeFaces - Current.FacesDrawn;
+    if (Current.State == CaptureState::Idle || (faceBudget == 0 && facesLeft != 0))
         return;
     FrameJob = ReflectionCaptureJob{ .Volume = Current.Volume,
                                      .FirstFace = Current.FacesDrawn,
-                                     .FaceCount = std::min(faceBudget, kReflectionCubeFaces - Current.FacesDrawn),
+                                     .FaceCount = std::min(faceBudget, facesLeft),
                                      .Slot = Current.Slot };
 }
 
@@ -124,12 +125,14 @@ void ReflectionCaptureSchedule::ConfirmJobDone()
     Current = {};
 }
 
-std::optional<ReflectionCube> ReflectionCaptureSchedule::CubeOf(RenderEntityKey volume) const
+std::optional<ReflectionCube> ReflectionCaptureSchedule::CubeOf(RenderEntityKey volume,
+                                                                ViewDrawn view) const
 {
     const std::optional<std::uint32_t> held = SlotHeldBy(volume);
     if (!held || !IsShown(Slots[*held]))
         return std::nullopt;
-    const PlacedReflectionVolume& pictured = IsFilledThisFrame(*held) ? FrameJob->Volume : Slots[*held].Pictured;
+    const bool seesTheJobDone = view == ViewDrawn::AfterTheJob && IsFilledThisFrame(*held);
+    const PlacedReflectionVolume& pictured = seesTheJobDone ? FrameJob->Volume : Slots[*held].Pictured;
     return ReflectionCube{ .Slot = *held,
                            .CapturePoint = pictured.CapturePoint,
                            .Weight = std::min(Slots[*held].ShownSeconds / kFadeInSeconds, 1.0f) };

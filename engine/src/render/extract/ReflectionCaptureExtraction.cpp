@@ -114,7 +114,7 @@ void ReflectionCaptureExtraction::ExtractFace(const ReflectionCaptureInputs& inp
 }
 
 void ReflectionCaptureExtraction::AppendPictured(const StoragePartitionSet& partitions,
-                                                 const ReflectionCaptureSchedule& schedule,
+                                                 const ReflectionCaptureSchedule& schedule, ViewDrawn view,
                                                  RenderLightSet& lights) const
 {
     for (const ListedVolume& volume : Listed)
@@ -123,7 +123,7 @@ void ReflectionCaptureExtraction::AppendPictured(const StoragePartitionSet& part
             continue;
         if (TakesPictures)
             lights.RoomsMayBeReflected = true;
-        if (const std::optional<ReflectionCube> cube = schedule.CubeOf(volume.Placed.Key))
+        if (const std::optional<ReflectionCube> cube = schedule.CubeOf(volume.Placed.Key, view))
             (void)lights.AddReflectionVolume(
                 MakeGpuReflectionVolume(volume.Placed.Box, cube->CapturePoint, cube->Slot, cube->Weight));
     }

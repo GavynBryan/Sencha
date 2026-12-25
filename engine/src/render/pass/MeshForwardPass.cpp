@@ -428,7 +428,8 @@ bool MeshForwardPass::EnsureShadedPipelines(const FrameContext& frame, MeshLayer
                           MakeShadedPipeline(shaders.Vertex, fragment, PipelineLayout, frame, pipelineId, variant, layer),
                           ShadedPipelineName(layer, pipelineId));
     };
-    return ShadedPipelines[variant.LightImages].Ensure(layer, variant, frame.AttachmentFormats(), build);
+    LayerPipelines& pipelines = ShadedPipelines[variant.LightImages][variant.RoomReflections];
+    return pipelines.Ensure(layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
 }
 
 bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart)
@@ -689,7 +690,8 @@ VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const Mate
         if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item, layer);
             custom != VK_NULL_HANDLE)
             return custom;
-    return ShadedPipelines[variant.LightImages].Get(layer, variant, item.Pipeline);
+    const LayerPipelines& pipelines = ShadedPipelines[variant.LightImages][variant.RoomReflections];
+    return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
 }
 
 VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
@@ -720,8 +722,9 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
                           MakeShadedPipeline(vertex, family.Fragment, PipelineLayout, frame, pipelineId, variant, layer),
                           type->Name.c_str());
     };
+    LayerPipelines& pipelines = family.Pipelines[variant.RoomReflections];
     const bool built = family.Fragment.IsValid() && vertex.IsValid()
-        && family.Pipelines.Ensure(layer, variant, frame.AttachmentFormats(), build);
+        && pipelines.Ensure(layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
     if (!built)
     {
         family.Failed = true;
@@ -730,7 +733,7 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
                        type->Name);
         return VK_NULL_HANDLE;
     }
-    return family.Pipelines.Get(layer, variant, item.Pipeline);
+    return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
 }
 
 ShaderHandle MeshForwardPass::MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,

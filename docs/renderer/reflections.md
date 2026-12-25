@@ -1,6 +1,6 @@
 # Reflections
 
-A **reflection volume** is a box a designer fits to a room. Every lit surface and fluid in it reflects a picture of
+A **reflection volume** is a box a designer fits to a room. Every lit mesh and fluid in it reflects a picture of
 that room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or
 stone surface shows it the more the flatter it is looked along. One outside every volume looks as it would without them.
 In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections: press Play.
@@ -31,7 +31,8 @@ same calls give the same answers, whatever order the volumes are listed in.
   volume had at the first. Until that one is drawn, another volume may still go before it.
 - **Filling the slot is a job of its own**, `FillsSlot`, because views are built before anything is drawn and say where
   each picture was taken from. Faces can be put off after that, and filling cannot, so the frame that fills
-  a slot already shows the new picture from its own place (`CubeOf`).
+  a slot already shows the new picture from its own place. What is seen through a link is drawn before the slot is filled,
+  and shows the old picture from the old place (`ViewDrawn`). A first picture shows from the frame after.
 - **Whose turn.** Volumes with no picture yet go first, the nearest before the others. Then those out of
   date, the one with the oldest picture first, so one that never settles cannot keep the rest waiting.
 - **Done or not.** The job comes again next frame unless `ConfirmJobDone` is called, so a frame with
@@ -99,11 +100,11 @@ orders this after the frames that still read the slot, so nothing waits for a fr
 
 The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
 shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
-`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures. A frame draws all of its faces or
+`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures, but for putting a finished one in its slot. A frame draws all of its faces or
 none, so a level that keeps them waiting needs a smaller number or a larger scratch.
 
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
-whose box a point is in (`HoldsPoint`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
+whose box a point is in (`FindReflectionVolume`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
 walls fitted to it are inside.
 
 ## The blur

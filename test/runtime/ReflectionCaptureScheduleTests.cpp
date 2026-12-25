@@ -61,6 +61,11 @@ std::vector<std::uint32_t> PicturedUntilNoneIsOutOfDate(ReflectionCaptureSchedul
         pictured.push_back(*next);
     return pictured;
 }
+
+std::optional<ReflectionCube> CubeInTheMainView(const ReflectionCaptureSchedule& schedule, RenderEntityKey volume)
+{
+    return schedule.CubeOf(volume, ViewDrawn::AfterTheJob);
+}
 } // namespace
 
 TEST(ReflectionCaptureSchedule, TheNearestEightHaveCubesAndTheRestAreCounted)
@@ -72,7 +77,7 @@ TEST(ReflectionCaptureSchedule, TheNearestEightHaveCubesAndTheRestAreCounted)
     const std::vector<std::uint32_t> nearestFirst{ 0, 1, 2, 3, 4, 5, 6, 7 };
     EXPECT_EQ(PicturedUntilNoneIsOutOfDate(schedule, volumes), nearestFirst);
     EXPECT_EQ(schedule.VolumesWithoutSlot(), 2u);
-    EXPECT_FALSE(schedule.CubeOf(KeyOf(8)).has_value());
+    EXPECT_FALSE(CubeInTheMainView(schedule, KeyOf(8)).has_value());
 
     volumes.erase(volumes.begin(), volumes.begin() + 2);
     DrawFrame(schedule, volumes);
@@ -87,12 +92,12 @@ TEST(ReflectionCaptureSchedule, ASlotIsTakenOnlyByAVolumeAQuarterNearer)
 
     volumes.push_back(VolumeAt(20, 6.5f));
     DrawFrame(schedule, volumes);
-    EXPECT_TRUE(schedule.CubeOf(KeyOf(7)).has_value()) << "8 m away and holding, against 6.5 m";
+    EXPECT_TRUE(CubeInTheMainView(schedule, KeyOf(7)).has_value()) << "8 m away and holding, against 6.5 m";
 
     volumes.back() = VolumeAt(20, 5.5f);
     DrawFrame(schedule, volumes);
-    EXPECT_FALSE(schedule.CubeOf(KeyOf(7)).has_value()) << "8 m away and holding, against 5.5 m";
-    EXPECT_FALSE(schedule.CubeOf(KeyOf(20)).has_value()) << "it has a slot and no picture yet";
+    EXPECT_FALSE(CubeInTheMainView(schedule, KeyOf(7)).has_value()) << "8 m away and holding, against 5.5 m";
+    EXPECT_FALSE(CubeInTheMainView(schedule, KeyOf(20)).has_value()) << "it has a slot and no picture yet";
 }
 
 TEST(ReflectionCaptureSchedule, AHolderKeepsItsSlotFromOneThatRanksTheSame)
@@ -106,7 +111,7 @@ TEST(ReflectionCaptureSchedule, AHolderKeepsItsSlotFromOneThatRanksTheSame)
     volumes.push_back(VolumeAt(0, 0.0f));
     DrawFrame(schedule, volumes);
     for (std::uint32_t index = 1; index <= kMaxReflectionCubes; ++index)
-        EXPECT_TRUE(schedule.CubeOf(KeyOf(index)).has_value()) << index;
+        EXPECT_TRUE(CubeInTheMainView(schedule, KeyOf(index)).has_value()) << index;
 }
 
 TEST(ReflectionCaptureSchedule, FacesAreDrawnAsTheBudgetAllowsAndTheirSlotIsFilledInAFrameOfItsOwn)
@@ -180,18 +185,18 @@ TEST(ReflectionCaptureSchedule, ACubeShowsOnceItIsWholeAndFadesIn)
     const std::vector<PlacedReflectionVolume> volumes{ VolumeAt(0, 1.0f) };
     for (std::uint32_t face = 0; face < kReflectionCubeFaces; ++face)
         DrawFrame(schedule, volumes);
-    EXPECT_FALSE(schedule.CubeOf(KeyOf(0)).has_value());
+    EXPECT_FALSE(CubeInTheMainView(schedule, KeyOf(0)).has_value());
 
     DrawFrame(schedule, volumes);
-    ASSERT_TRUE(schedule.CubeOf(KeyOf(0)).has_value());
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->Weight, 0.0f);
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, volumes.front().CapturePoint);
+    ASSERT_TRUE(CubeInTheMainView(schedule, KeyOf(0)).has_value());
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->Weight, 0.0f);
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->CapturePoint, volumes.front().CapturePoint);
 
     DrawFrame(schedule, volumes);
-    EXPECT_NEAR(schedule.CubeOf(KeyOf(0))->Weight, kFrameSeconds / ReflectionCaptureSchedule::kFadeInSeconds, 1e-5f);
+    EXPECT_NEAR(CubeInTheMainView(schedule, KeyOf(0))->Weight, kFrameSeconds / ReflectionCaptureSchedule::kFadeInSeconds, 1e-5f);
 
     schedule.Update({ .Volumes = volumes, .Seconds = 1.0f });
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->Weight, 1.0f);
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->Weight, 1.0f);
 }
 
 TEST(ReflectionCaptureSchedule, AVolumeThatChangesDuringItsCaptureIsTakenAgainAfterIt)
@@ -208,10 +213,10 @@ TEST(ReflectionCaptureSchedule, AVolumeThatChangesDuringItsCaptureIsTakenAgainAf
     EXPECT_EQ(schedule.Job()->Volume.CapturePoint, before) << "all six from one place";
     schedule.ConfirmJobDone();
     DrawFrame(schedule, volumes);
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, before);
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->CapturePoint, before);
 
     EXPECT_EQ(NextPictured(schedule, volumes), 0u);
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, volumes.front().CapturePoint);
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->CapturePoint, volumes.front().CapturePoint);
     EXPECT_EQ(NextPictured(schedule, volumes), std::nullopt);
 }
 
@@ -224,13 +229,32 @@ TEST(ReflectionCaptureSchedule, TheFrameThatFillsASlotSeesTheNewPictureFromWhere
 
     volumes.front() = VolumeAt(0, 2.0f, 2);
     DrawFrame(schedule, volumes, kReflectionCubeFaces);
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, before) << "the slot still holds the old picture";
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->CapturePoint, before) << "the slot still holds the old picture";
 
     schedule.Update({ .Volumes = volumes, .Seconds = kFrameSeconds });
     ASSERT_TRUE(schedule.Job()->FillsSlot());
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, volumes.front().CapturePoint) << "views are built before it is filled";
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->CapturePoint, volumes.front().CapturePoint)
+        << "views are built before it is filled";
+    EXPECT_EQ(schedule.CubeOf(KeyOf(0), ViewDrawn::BeforeTheJob)->CapturePoint, before)
+        << "a view drawn before it is filled samples the old picture";
     schedule.DropJob();
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->CapturePoint, before) << "a frame with no job fills nothing";
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->CapturePoint, before) << "a frame with no job fills nothing";
+}
+
+TEST(ReflectionCaptureSchedule, AFinishedPictureReachesItsSlotThoughNoMoreAreTaken)
+{
+    ReflectionCaptureSchedule schedule;
+    const std::vector<PlacedReflectionVolume> volumes{ VolumeAt(0, 1.0f) };
+    schedule.Update({ .Volumes = volumes, .FaceBudget = kReflectionCubeFaces - 1, .Seconds = kFrameSeconds });
+    schedule.ConfirmJobDone();
+    schedule.Update({ .Volumes = volumes, .FaceBudget = 0, .Seconds = kFrameSeconds });
+    EXPECT_FALSE(schedule.Job().has_value()) << "a face is left to draw";
+
+    schedule.Update({ .Volumes = volumes, .FaceBudget = 1, .Seconds = kFrameSeconds });
+    schedule.ConfirmJobDone();
+    schedule.Update({ .Volumes = volumes, .FaceBudget = 0, .Seconds = kFrameSeconds });
+    ASSERT_TRUE(schedule.Job().has_value());
+    EXPECT_TRUE(schedule.Job()->FillsSlot());
 }
 
 TEST(ReflectionCaptureSchedule, AChangeThatIsUndoneDuringACaptureStillCounts)
@@ -306,10 +330,10 @@ TEST(ReflectionCaptureSchedule, InvalidatedPicturesAreTakenAgainAndShownUntilThe
 
     schedule.InvalidateAll();
     schedule.Update({ .Volumes = volumes, .Seconds = kFrameSeconds });
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->Weight, 1.0f);
-    EXPECT_EQ(schedule.CubeOf(KeyOf(1))->Weight, 1.0f);
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->Weight, 1.0f);
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(1))->Weight, 1.0f);
     EXPECT_EQ(PicturedUntilNoneIsOutOfDate(schedule, volumes), (std::vector<std::uint32_t>{ 0, 1 }));
-    EXPECT_EQ(schedule.CubeOf(KeyOf(0))->Weight, 1.0f) << "a new picture of the same room does not fade in";
+    EXPECT_EQ(CubeInTheMainView(schedule, KeyOf(0))->Weight, 1.0f) << "a new picture of the same room does not fade in";
 }
 
 TEST(ReflectionCaptureSchedule, TheOrderVolumesAreListedInDoesNotCount)
@@ -328,8 +352,8 @@ TEST(ReflectionCaptureSchedule, TheOrderVolumesAreListedInDoesNotCount)
         DrawFrame(other, reversed);
         for (const PlacedReflectionVolume& volume : volumes)
         {
-            const std::optional<ReflectionCube> a = one.CubeOf(volume.Key);
-            const std::optional<ReflectionCube> b = other.CubeOf(volume.Key);
+            const std::optional<ReflectionCube> a = CubeInTheMainView(one, volume.Key);
+            const std::optional<ReflectionCube> b = CubeInTheMainView(other, volume.Key);
             ASSERT_EQ(a.has_value(), b.has_value()) << volume.Key.Entity.Index << " in frame " << frame;
             if (a)
             {

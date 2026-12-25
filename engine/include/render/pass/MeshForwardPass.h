@@ -319,40 +319,38 @@ private:
     // depth test on, depth write off, premultiplied over.
     struct LayerPipelines
     {
-        template <std::size_t Count>
-        using ByReflectionsAndClip = std::array<ByClip<Count>, kRoomReflectionVariantCount>;
         // One variant per OpaquePipelineId: lit and unlit, back-face culled and
         // double-sided, opaque and alpha-masked.
-        ByReflectionsAndClip<kOpaquePipelineCount> Opaque;
-        ByReflectionsAndClip<kOverOpaquePipelineCount> Decal;
-        ByReflectionsAndClip<kOverOpaquePipelineCount> Blended;
+        ByClip<kOpaquePipelineCount> Opaque;
+        ByClip<kOverOpaquePipelineCount> Decal;
+        ByClip<kOverOpaquePipelineCount> Blended;
 
-        // The variant's light images choose the shader, so they are not looked at here.
         template <typename BuildFn>
-        [[nodiscard]] bool Ensure(MeshLayer layer, MeshDrawVariant variant, const AttachmentFormatKey& formats,
+        [[nodiscard]] bool Ensure(MeshLayer layer, std::size_t inPart, const AttachmentFormatKey& formats,
                                   BuildFn&& build)
         {
             switch (layer)
             {
-                case MeshLayer::Opaque: return Opaque[variant.RoomReflections][variant.DrawnInPart].Ensure(formats, build);
-                case MeshLayer::Decal: return Decal[variant.RoomReflections][variant.DrawnInPart].Ensure(formats, build);
-                case MeshLayer::Blended: return Blended[variant.RoomReflections][variant.DrawnInPart].Ensure(formats, build);
+                case MeshLayer::Opaque: return Opaque[inPart].Ensure(formats, build);
+                case MeshLayer::Decal: return Decal[inPart].Ensure(formats, build);
+                case MeshLayer::Blended: return Blended[inPart].Ensure(formats, build);
             }
             return false;
         }
-        [[nodiscard]] VkPipeline Get(MeshLayer layer, MeshDrawVariant variant, OpaquePipelineId id) const
+        [[nodiscard]] VkPipeline Get(MeshLayer layer, std::size_t inPart, OpaquePipelineId id) const
         {
             switch (layer)
             {
-                case MeshLayer::Opaque: return Opaque[variant.RoomReflections][variant.DrawnInPart].Get(static_cast<std::size_t>(id));
-                case MeshLayer::Decal: return Decal[variant.RoomReflections][variant.DrawnInPart].Get(OverOpaquePipelineIndex(id));
-                case MeshLayer::Blended: return Blended[variant.RoomReflections][variant.DrawnInPart].Get(OverOpaquePipelineIndex(id));
+                case MeshLayer::Opaque: return Opaque[inPart].Get(static_cast<std::size_t>(id));
+                case MeshLayer::Decal: return Decal[inPart].Get(OverOpaquePipelineIndex(id));
+                case MeshLayer::Blended: return Blended[inPart].Get(OverOpaquePipelineIndex(id));
             }
             return VK_NULL_HANDLE;
         }
     };
+    using LayerPipelinesByRoomReflections = std::array<LayerPipelines, kRoomReflectionVariantCount>;
     // By light image variant.
-    std::array<LayerPipelines, kLightImageVariantCount> ShadedPipelines;
+    std::array<LayerPipelinesByRoomReflections, kLightImageVariantCount> ShadedPipelines;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;
     // Discarding behind a plane needs the fragment code, so without clip distances a
@@ -362,7 +360,7 @@ private:
         ShaderHandle Fragment;
         // Of a shader with a vertex stage of its own.
         std::array<ShaderHandle, kClipVariantCount> Vertex;
-        LayerPipelines Pipelines;
+        LayerPipelinesByRoomReflections Pipelines;
         bool Failed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;

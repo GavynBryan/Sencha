@@ -40,6 +40,13 @@ struct ReflectionCube
     float Weight = 0.0f;
 };
 
+// Whether a view is drawn before the frame's job, and so sees the slot it fills as it was, or after it.
+enum class ViewDrawn : std::uint8_t
+{
+    BeforeTheJob,
+    AfterTheJob,
+};
+
 // Which volumes hold a cube slot, whose picture is taken next, and which faces of it a frame draws.
 // docs/renderer/reflections.md.
 class ReflectionCaptureSchedule
@@ -66,8 +73,8 @@ public:
     // For a frame that has no Update of its own.
     void DropJob() { FrameJob.reset(); }
 
-    // As this frame's surfaces see it, the job done. None until the volume's first picture is in its slot.
-    [[nodiscard]] std::optional<ReflectionCube> CubeOf(RenderEntityKey volume) const;
+    // As a view of this frame sees it. None until the volume's first picture is confirmed to be in its slot.
+    [[nodiscard]] std::optional<ReflectionCube> CubeOf(RenderEntityKey volume, ViewDrawn view) const;
     [[nodiscard]] std::uint32_t VolumesWithoutSlot() const { return WithoutSlot; }
 
     // Every picture is taken again, and shown until then.

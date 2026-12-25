@@ -341,7 +341,7 @@ TEST(ReflectionCaptureExtraction, AViewGetsThePicturedVolumesOfItsPartitionsInOr
     room.PlaceVolume(Vec3d(2.0f, 0.0f, 0.0f), 3, kHall);
     const auto seenIn = [&](const StoragePartitionSet& partitions) {
         RenderLightSet lights;
-        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, lights);
+        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
         std::vector<float> centres;
         for (std::uint32_t index = 0; index < lights.ReflectionVolumeCount; ++index)
             centres.push_back(lights.ReflectionVolumes[index].CapturePoint.X);
@@ -364,7 +364,7 @@ TEST(ReflectionCaptureExtraction, OnlyAViewWithAVolumeThatIsOrWillBePicturedMayR
     room.PlaceVolume(Vec3d(0.0f, 0.0f, 0.0f), 1, kHall);
     const auto mayReflect = [&](const StoragePartitionSet& partitions) {
         RenderLightSet lights;
-        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, lights);
+        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
         return lights.RoomsMayBeReflected;
     };
     StoragePartitionSet onlyTheRoom;
