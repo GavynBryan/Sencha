@@ -134,6 +134,6 @@ TEST(ProjectTemplate, AFolderThatCannotBeReadIsAFailureNotAShorterProject)
     if (readsAnything)
         GTEST_SKIP() << "run by a user no permission stops";
     EXPECT_FALSE(created);
-    EXPECT_FALSE(error.empty());
+    EXPECT_NE(error.find("could not read"), std::string::npos) << error;
 }
 #endif
