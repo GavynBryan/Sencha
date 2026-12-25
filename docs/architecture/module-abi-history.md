@@ -4467,8 +4467,9 @@ and `ZoneResidencyChange` gains `LeavesPhysics`. `JsonValue` gains `TextOr`, and
 `AuthoredValueDesc`, `AuthoredConditionDesc` and `AuthoredArgumentDesc` in `authored/`, compiled by `AuthoredValueCompiler`.
 `VerbSequenceEnvironment` holds a `LogicStepEnvironment`, and `SequenceOutcome` a `LogicFlowOutcome` in place of its counts.
 
-**The `logic.graph` asset** is read, checked and compiled (`LogicGraphDesc`, `MeasureLogicGraph`, `CompileLogicGraph`); nothing
-runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an event authored data names, and `logic.signalled` is
-the one a `signal` step announces. A command may branch on why it was refused, with `on_refused`; responses written
-before mean what they did, and one holds at most 4,096 commands (`kMostLogicSteps`). A graph's slot names a component by its identity, and a graph does not compile when the World
-has no such component. No save, wire or cooked format changes.
+**The `logic.graph` asset** is read, checked and compiled (`LogicGraphDesc`, `MeasureLogicGraph`, `CompileLogicGraph`);
+nothing runs one yet. `AuthoredEventDispatcher::AnnounceAuthored` announces an event authored data names, and
+`logic.signalled` is the one a `signal` step announces. A command may branch on why it was refused, with `on_refused`;
+responses written before mean what they did, and one holds at most 4,096 commands (`kMostTableSteps`). A graph's slot names
+a component by its identity, and a graph does not compile when the World has no such component. No save, wire or cooked
+format changes.
