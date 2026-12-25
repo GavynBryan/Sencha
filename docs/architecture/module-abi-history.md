@@ -4542,3 +4542,8 @@ told.
 
 **A material shader can use the built-in lighting.** `standard_lighting.glsli` is new among the shader includes: a shader
 fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked format changes.
+
+## v260
+
+**The edge of a solid patch can be uneven.** `FluidSolid` gains the optional `unevenness`, which is 0 unless authored. A
+scene that holds one is cooked again. No save or wire format changes.
