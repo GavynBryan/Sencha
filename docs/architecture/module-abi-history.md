@@ -4578,7 +4578,17 @@ and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeRe
 sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
 `kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
 
-## v263
+## v261
+
+**A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
+(`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
+`MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
+`BodyDesc` gains `IsFollowed`, `PhysicsWorld` the same question of a body, and `CollectDynamicBodies` is
+`CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
+and not how (`BodyCarryWire`), and `CarriedPairs` is new. Net protocol 25. No save, scene or
+cooked format changes.
+
+## v262
 
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
 strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
