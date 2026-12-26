@@ -152,7 +152,7 @@ TEST(AnatomyData, AFaultNamesThePart)
         { root + "," + part("a", R"("hangs_from": "b",)") + "," + part("b", R"("hangs_from": "a",)"),
           "$.data.parts[1].hangs_from", "'a' hangs from itself" },
         { root + "," + part("a", R"("hangs_from": "a",)"), "$.data.parts[1].hangs_from", "'a' hangs from itself" },
-        { root + "," + part("other", ""), "$.data.parts[1].hangs_from", "'root' and 'other'" },
+        { root + "," + part("other", ""), "$.data.parts[1].hangs_from", "'other' hangs from nothing, as 'root' does" },
         { root + "," + root, "$.data.parts", "root" },
         { R"({ "name": "flat", "bone": "b", "shapes": [ { "type": "sphere" } ] })", "$.data.parts[0].shapes[0]",
           "'flat' has a shape with no size" },
@@ -176,6 +176,39 @@ TEST(AnatomyData, AFaultNamesThePart)
         EXPECT_NE(said.find(fault.Says), std::string::npos) << said << "\nexpected " << fault.Says;
     }
     EXPECT_EQ(definitions.FaultIn(root), "none");
+}
+
+TEST(AnatomyData, EverythingWrongIsSaidOfItsPartAndABodyWithNothingWrongIsTheOneThatLoads)
+{
+    const auto part = [](const char* name, std::int16_t from) {
+        return AnatomyPart{ .Name = name, .Bone = "b", .HangsFrom = from, .Joint = {},
+                            .Shapes = { { .Shape = CollisionShape::MakeSphere(0.1f), .Region = {} } } };
+    };
+    AnatomyData body{ .SkeletonPath = "asset://figure/figure.sskel",
+                      .Parts = { part("root", kHangsFromNothing), part("arm", 0), part("hand", 1), part("leg", 0) } };
+    EXPECT_TRUE(FaultsOf(body).empty());
+
+    body.Parts[1].Joint = { .Kind = AnatomyJointKind::Hinge };
+    body.Parts[2].Shapes[0].Region = "a..b";
+    body.Parts[3].HangsFrom = 3;
+    body.Mass = 0.0f;
+    const std::vector<AnatomyFault> faults = FaultsOf(body);
+    ASSERT_EQ(faults.size(), 4u);
+    EXPECT_EQ(faults[0].Kind, AnatomyFaultKind::Weight);
+    EXPECT_EQ(faults[0].Part, std::nullopt);
+    EXPECT_EQ(faults[1].Kind, AnatomyFaultKind::Joint);
+    EXPECT_EQ(faults[1].Part, 1u);
+    EXPECT_EQ(faults[1].Field, "$.data.parts[1].joint");
+    EXPECT_EQ(faults[2].Kind, AnatomyFaultKind::Region);
+    EXPECT_EQ(faults[2].Part, 2u);
+    EXPECT_EQ(faults[3].Kind, AnatomyFaultKind::Ring);
+    EXPECT_EQ(faults[3].Part, 3u);
+    EXPECT_EQ(faults[3].Text, "hangs from itself, through the parts between");
+
+    const std::vector<AnatomyFault> none = FaultsOf({});
+    ASSERT_EQ(none.size(), 2u);
+    EXPECT_EQ(none[0].Kind, AnatomyFaultKind::Skeleton);
+    EXPECT_EQ(none[1].Kind, AnatomyFaultKind::NoParts);
 }
 
 TEST(AnatomyData, WhatNoSchemaHasCheckedReadsAsWhatItSaysAndNothingForTheRest)
@@ -247,7 +280,7 @@ TEST(AnatomyData, HoldsAsManyPartsAndShapesAsItSaysAndNoMore)
     EXPECT_EQ(definitions.FaultIn(Chain(parts, 2)), "none");
     EXPECT_NE(definitions.FaultIn(Chain(parts + 1, 1)).find("at most 32"), std::string::npos);
     const std::string over = definitions.FaultIn(Chain(parts - 10, 3));
-    EXPECT_NE(over.find("'p21' there are more than 64 shapes"), std::string::npos) << over;
+    EXPECT_NE(over.find("It has 66 shapes, and a body has at most 64."), std::string::npos) << over;
 }
 
 TEST(AnatomyData, ARigLoadsTheAnatomyItNames)

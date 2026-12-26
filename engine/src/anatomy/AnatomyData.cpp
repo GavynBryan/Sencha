@@ -179,25 +179,29 @@ AnatomyPart ReadPart(const JsonValue& data)
     return part;
 }
 
-// Empty when there is nothing wrong with it.
-std::string FaultOfJoint(const AnatomyPart& part)
+AnatomyFault AnatomyFaultAt(AnatomyFaultKind kind, std::string field, std::string text)
 {
-    const AnatomyJoint& joint = part.Joint;
+    return { .Kind = kind, .Part = {}, .Text = std::move(text), .Field = std::move(field) };
+}
+
+std::optional<AnatomyFault> FaultOfJoint(const AnatomyJoint& joint)
+{
     if (joint.Kind == AnatomyJointKind::Stiff)
-        return {};
+        return std::nullopt;
     if (joint.Axis == Vec3d::Zero())
-        return std::format(".joint.axis '{}' names no axis for its joint to turn about.", part.Name);
+        return AnatomyFaultAt(AnatomyFaultKind::Joint, ".joint.axis", "names no axis for its joint to turn about");
     const JointFrame frame{ .Axis = joint.Axis, .Normal = OrthonormalBasisOf(joint.Axis).first };
-    JointFault fault = JointFault::None;
-    if (joint.Kind == AnatomyJointKind::Hinge)
-        fault = FaultOf(HingeConstraintDesc{ .FrameInA = frame, .FrameInB = frame, .MinAngle = joint.MinTurn,
-                                             .MaxAngle = joint.MaxTurn });
-    else
-        fault = FaultOf(SwingTwistConstraintDesc{ .FrameInA = frame, .FrameInB = frame, .MaxSwing = joint.Swing,
-                                                  .MinTwist = joint.MinTurn, .MaxTwist = joint.MaxTurn });
+    const JointFault fault = joint.Kind == AnatomyJointKind::Hinge
+                               ? FaultOf(HingeConstraintDesc{ .FrameInA = frame, .FrameInB = frame,
+                                                              .MinAngle = joint.MinTurn, .MaxAngle = joint.MaxTurn })
+                               : FaultOf(SwingTwistConstraintDesc{ .FrameInA = frame, .FrameInB = frame,
+                                                                   .MaxSwing = joint.Swing, .MinTwist = joint.MinTurn,
+                                                                   .MaxTwist = joint.MaxTurn });
     if (fault == JointFault::None)
-        return {};
-    return std::format(".joint '{}': {}", part.Name, DescribeJointFault(fault));
+        return std::nullopt;
+    std::string_view why = DescribeJointFault(fault);
+    why.remove_suffix(why.ends_with('.') ? 1 : 0);
+    return AnatomyFaultAt(AnatomyFaultKind::Joint, ".joint", std::format("has a joint that cannot be made. {}", why));
 }
 
 // The backend takes a box with no thickness, for floors, and a part of a body has to weigh something.
@@ -207,33 +211,23 @@ bool HasThickness(const CollisionShape& shape)
     return shape.Type != CollisionShapeType::Box || std::min({ half.X, half.Y, half.Z }) > 0.0f;
 }
 
-std::string FaultOfShapes(const AnatomyPart& part)
+std::optional<AnatomyFault> FaultOfShapes(const AnatomyPart& part)
 {
-    GameplayTagRegistry tagSyntax;
     if (part.Shapes.empty())
-        return std::format(".shapes '{}' has no shape for a shot to strike.", part.Name);
+        return AnatomyFaultAt(AnatomyFaultKind::Shape, ".shapes", "has no shape for a shot to strike");
+    GameplayTagRegistry tagSyntax;
     for (std::size_t s = 0; s < part.Shapes.size(); ++s)
     {
         const AnatomyShape& shape = part.Shapes[s];
         const BodyPart made{ .Shape = shape.Shape };
         if (!HasThickness(shape.Shape) || FaultOf(std::span(&made, 1)) != BodyPartsFault::None)
-            return std::format(".shapes[{}] '{}' has a shape with no size.", s, part.Name);
+            return AnatomyFaultAt(AnatomyFaultKind::Shape, std::format(".shapes[{}]", s), "has a shape with no size");
         GameplayTagError error;
         if (!shape.Region.empty() && !tagSyntax.RegisterTag(shape.Region, &error))
-            return std::format(".shapes[{}].region '{}': {}", s, part.Name, error.Message);
+            return AnatomyFaultAt(AnatomyFaultKind::Region, std::format(".shapes[{}].region", s),
+                      std::format("names a region that is no tag. {}", error.Message));
     }
-    return {};
-}
-
-std::string FaultOfPart(const AnatomyPart& part)
-{
-    if (part.Name.empty())
-        return ".name A part has a name.";
-    if (part.Bone.empty())
-        return std::format(".bone '{}' names no bone.", part.Name);
-    if (std::string fault = FaultOfShapes(part); !fault.empty())
-        return fault;
-    return FaultOfJoint(part);
+    return std::nullopt;
 }
 
 const AnatomyPart* FindPart(const std::vector<AnatomyPart>& parts, std::string_view name)
@@ -254,63 +248,76 @@ bool HangsFromItself(const std::vector<AnatomyPart>& parts, const AnatomyPart& p
     return false;
 }
 
-// After every part hangs from what it names.
-std::string FaultOfHanging(const std::vector<AnatomyPart>& parts)
+// `root` is the first that hangs from nothing.
+std::optional<AnatomyFault> FaultOfHanging(const std::vector<AnatomyPart>& parts, const AnatomyPart& part,
+                                           const AnatomyPart* root)
 {
-    const AnatomyPart* root = nullptr;
-    for (std::size_t p = 0; p < parts.size(); ++p)
-    {
-        const AnatomyPart& part = parts[p];
-        const std::string at = std::format("$.data.parts[{}]", p);
-        if (HangsFromItself(parts, part))
-            return std::format("{}.hangs_from '{}' hangs from itself, through the parts between.", at, part.Name);
-        if (part.HangsFrom != kHangsFromNothing)
-            continue;
-        if (root != nullptr)
-            return std::format("{}.hangs_from '{}' and '{}' both hang from nothing, and only one part may.", at,
-                               root->Name, part.Name);
-        if (part.Joint.Kind != AnatomyJointKind::Stiff)
-            return std::format("{}.joint '{}' hangs from nothing, so it has no joint.", at, part.Name);
-        root = &part;
-    }
-    return {};
+    if (HangsFromItself(parts, part))
+        return AnatomyFaultAt(AnatomyFaultKind::Ring, ".hangs_from", "hangs from itself, through the parts between");
+    if (part.HangsFrom != kHangsFromNothing)
+        return std::nullopt;
+    if (&part != root)
+        return AnatomyFaultAt(AnatomyFaultKind::Loose, ".hangs_from",
+                  std::format("hangs from nothing, as '{}' does, and only one part may", root->Name));
+    if (part.Joint.Kind != AnatomyJointKind::Stiff)
+        return AnatomyFaultAt(AnatomyFaultKind::Joint, ".joint", "hangs from nothing, so it has no joint");
+    return std::nullopt;
 }
 
-std::string FaultOfParts(const std::vector<AnatomyPart>& parts, std::span<const JsonValue> written)
+std::optional<AnatomyFault> FaultOfPart(const std::vector<AnatomyPart>& parts, const AnatomyPart& part,
+                                        const AnatomyPart* root)
 {
-    if (parts.empty())
-        return "$.data.parts An anatomy has at least one part.";
+    if (part.Name.empty())
+        return AnatomyFaultAt(AnatomyFaultKind::Name, ".name", "has no name");
+    if (FindPart(parts, part.Name) != &part)
+        return AnatomyFaultAt(AnatomyFaultKind::Name, ".name", "has the name of another part");
+    if (part.Bone.empty())
+        return AnatomyFaultAt(AnatomyFaultKind::Bone, ".bone", "names no bone");
+    if (std::optional<AnatomyFault> fault = FaultOfShapes(part))
+        return fault;
+    if (std::optional<AnatomyFault> fault = FaultOfJoint(part.Joint))
+        return fault;
+    return FaultOfHanging(parts, part, root);
+}
+
+void AppendFaultsOfRoom(const std::vector<AnatomyPart>& parts, std::vector<AnatomyFault>& faults)
+{
     std::size_t shapes = 0;
-    for (std::size_t p = 0; p < parts.size(); ++p)
-    {
-        const AnatomyPart& part = parts[p];
-        std::string fault = FaultOfPart(part);
-        if (fault.empty() && FindPart(parts, part.Name) != &part)
-            fault = std::format(".name Two parts are named '{}'.", part.Name);
+    for (const AnatomyPart& part : parts)
         shapes += part.Shapes.size();
-        if (fault.empty() && shapes > kMostBodyParts)
-            fault = std::format(".shapes With '{}' there are more than {} shapes, the most a body has.", part.Name,
-                                kMostBodyParts);
-        if (!fault.empty())
-            return std::format("$.data.parts[{}]{}", p, fault);
-    }
+    if (parts.size() > kMostAnatomyParts)
+        faults.push_back(AnatomyFaultAt(AnatomyFaultKind::Room, "$.data.parts",
+                                        std::format("It has {} parts, and a body has at most {}.", parts.size(),
+                                                    kMostAnatomyParts)));
+    if (shapes > kMostBodyParts)
+        faults.push_back(AnatomyFaultAt(AnatomyFaultKind::Room, "$.data.parts",
+                                        std::format("It has {} shapes, and a body has at most {}.", shapes, kMostBodyParts)));
+}
+
+// Read, such a part hangs from nothing: only the file still says from what.
+std::string FaultOfHolderNames(const std::vector<AnatomyPart>& parts, std::span<const JsonValue> written)
+{
     for (std::size_t p = 0; p < parts.size(); ++p)
         if (const std::string_view named = written[p].TextOr("hangs_from");
             !named.empty() && FindPart(parts, named) == nullptr)
             return std::format("$.data.parts[{}].hangs_from '{}' hangs from '{}', which is not a part.", p, parts[p].Name,
                                named);
-    return FaultOfHanging(parts);
+    return {};
+}
+
+std::string AsRefusal(const AnatomyData& anatomy, const AnatomyFault& fault)
+{
+    return fault.Part ? std::format("{} '{}' {}.", fault.Field, anatomy.Parts[*fault.Part].Name, fault.Text)
+                      : std::format("{} {}", fault.Field, fault.Text);
 }
 
 DataAssetCompileResult Compile(const JsonValue& data)
 {
     auto anatomy = std::make_shared<AnatomyData>(ReadAnatomy(data));
-    if (anatomy->SkeletonPath.empty())
-        return { {}, {}, "$.data.skeleton The parts name bones, so the anatomy names the skeleton they belong to." };
-    if (!(anatomy->Mass > 0.0f))
-        return { {}, {}, "$.data.mass The character's weight is above zero." };
-    if (std::string fault = FaultOfParts(anatomy->Parts, ElementsOf(data, "parts")); !fault.empty())
+    if (std::string fault = FaultOfHolderNames(anatomy->Parts, ElementsOf(data, "parts")); !fault.empty())
         return { {}, {}, std::move(fault) };
+    if (const std::vector<AnatomyFault> faults = FaultsOf(*anatomy); !faults.empty())
+        return { {}, {}, AsRefusal(*anatomy, faults.front()) };
     std::vector<AssetRef> dependencies{ { AssetType::Skeleton, anatomy->SkeletonPath } };
     return { std::move(anatomy), std::move(dependencies), {} };
 }
@@ -329,6 +336,29 @@ AnatomyData ReadAnatomy(const JsonValue& data)
             if (const AnatomyPart* held = FindPart(anatomy.Parts, named))
                 anatomy.Parts[p].HangsFrom = static_cast<std::int16_t>(held - anatomy.Parts.data());
     return anatomy;
+}
+
+std::vector<AnatomyFault> FaultsOf(const AnatomyData& anatomy)
+{
+    std::vector<AnatomyFault> faults;
+    if (anatomy.SkeletonPath.empty())
+        faults.push_back(AnatomyFaultAt(AnatomyFaultKind::Skeleton, "$.data.skeleton",
+                                        "The parts name bones, so the anatomy names the skeleton they belong to."));
+    if (!(anatomy.Mass > 0.0f))
+        faults.push_back(AnatomyFaultAt(AnatomyFaultKind::Weight, "$.data.mass", "The character's weight is above zero."));
+    if (anatomy.Parts.empty())
+        faults.push_back(AnatomyFaultAt(AnatomyFaultKind::NoParts, "$.data.parts", "An anatomy has at least one part."));
+    AppendFaultsOfRoom(anatomy.Parts, faults);
+    const auto root = std::ranges::find(anatomy.Parts, kHangsFromNothing, &AnatomyPart::HangsFrom);
+    for (std::size_t p = 0; p < anatomy.Parts.size(); ++p)
+        if (std::optional<AnatomyFault> fault =
+                FaultOfPart(anatomy.Parts, anatomy.Parts[p], root != anatomy.Parts.end() ? &*root : nullptr))
+        {
+            fault->Part = p;
+            fault->Field = std::format("$.data.parts[{}]{}", p, fault->Field);
+            faults.push_back(*std::move(fault));
+        }
+    return faults;
 }
 
 void RegisterAnatomyData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas)

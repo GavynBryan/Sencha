@@ -68,11 +68,13 @@ as its default.
 
 ### What is refused
 
-Loading refuses these, naming the asset and the part, and an anatomy already loaded stays as it was:
+Loading refuses these, naming the asset and the part, and an anatomy already loaded stays as it was. `FaultsOf` is the one
+judgement of it, for the loader and for the editor's Body lens:
 
 - more than 32 parts, or more than 64 shapes in all, the most one body holds
 - a part with no shape, or a shape with no size
-- two parts of one name, one that hangs from a part that is not there, a ring, or two that hang from nothing
+- two parts of one name, one that hangs from a part that is not there, a ring, or two that hang from nothing. That a holder's
+  name is no part's is the one fault only the file can show, so loading looks for it itself
 - a hinge or a cone with no axis or with limits that do not hold the bind pose
 
 A bone that the skeleton does not have, or has twice, is known only once there is a skeleton. It is a warning, once,
