@@ -107,10 +107,15 @@ BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
 
 BeamResult BeamState::Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const
 {
-    const AttachPlacement placement{ .Offset = Transform3f(spec.Offset, Quatf::Identity(), Vec3d::One()),
-                                     .Owner = { Writer, holder } };
-    const AttachResult result = spec.Socket.empty() ? AttachToOrigin(world, spec.From, anchor, placement)
-                                                    : AttachToSocket(world, spec.From, spec.Socket, anchor, placement);
+    AttachPlacement placement{ .Offset = Transform3f(spec.Offset, Quatf::Identity(), Vec3d::One()),
+                               .Owner = { Writer, holder } };
+    AttachResult result = spec.Socket.empty() ? AttachToOrigin(world, spec.From, anchor, placement)
+                                              : AttachToSocket(world, spec.From, spec.Socket, anchor, placement);
+    if (spec.WithoutSocket && (result == AttachResult::RootUnposable || result == AttachResult::SocketUnknown))
+    {
+        placement.Offset.Position = *spec.WithoutSocket;
+        result = AttachToOrigin(world, spec.From, anchor, placement);
+    }
     return result == AttachResult::Attached || result == AttachResult::Updated ? BeamResult::Shown
                                                                                : BeamResult::NoStart;
 }

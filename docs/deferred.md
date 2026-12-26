@@ -930,7 +930,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   where its ray leaves the shooter's side, so a tracer drawn from it stops at the aperture as well.
 - **Impact:** a beam aimed through a portal is drawn to the aperture and no further; nothing of
   it shows on the far side.
-- **Trigger:** the ice ray (ticket 8), whose beam must show on the far side. Then a span takes a
+- **Trigger:** the first level with a world link in which somebody holds a beam. Then a span takes a
   list of points, as a link passage gives them, and draws one mesh per leg.
 
 ## A cosmetic verb an ability invokes, on machines that do not run it

@@ -36,3 +36,17 @@ struct FluidSample
 // would choose there. Fluid beside the point is not found.
 [[nodiscard]] std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& queries,
                                                     const Vec3d& point, float reach);
+
+struct FluidSurfaceHit
+{
+    EntityId Volume;
+    Plane Surface;
+    // Metres along the ray.
+    float Distance = 0.0f;
+};
+
+// Where a ray first goes through the surface of a fluid, from either side. The side of a volume is no surface, nor
+// is one that lies inside another fluid.
+[[nodiscard]] std::optional<FluidSurfaceHit> FluidSurfaceAlong(const World& world, const PhysicsQueries& queries,
+                                                               const Vec3d& origin, const Vec3d& unitDirection,
+                                                               float length);

@@ -263,7 +263,7 @@
 31	engine/src/assets/static_mesh/MeshValidation.cpp	ValidateMeshGeometry
 22	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
-25	engine/src/attach/Attachment.cpp	PlaceAttachments
+18	engine/src/attach/Attachment.cpp	PlaceAttachments
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 29	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField

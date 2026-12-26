@@ -8,14 +8,16 @@ and a machine that presents nothing answers `unavailable`.
 
 | Verb | Shows |
 |---|---|
-| `vfx.beam {from, point, mesh, material, socket, offset, width = 0.0625, seconds = 0.125, fade = 0}` | a beam to a point for `seconds`, narrowing away over the last `fade` of them |
-| `vfx.beam_hold {from, mesh, material, end_follows = point, point, end_target, range = 30, socket, offset, width = 0.0625, end_effect, attack = 0, release = 0}` | a beam while held, widening over `attack` and narrowing over `release` once let go |
+| `vfx.beam {from, point, mesh, material, socket, offset, without_socket, width = 0.0625, seconds = 0.125, fade = 0}` | a beam to a point for `seconds`, narrowing away over the last `fade` of them |
+| `vfx.beam_hold {from, mesh, material, end_follows = point, point, end_target, range = 30, socket, offset, without_socket, width = 0.0625, end_effect, attack = 0, release = 0}` | a beam while held, widening over `attack` and narrowing over `release` once let go |
 
 The mesh is one metre long along +Z, centred, and one metre across; the beam
 scales its length to the distance and its width to `width`. It starts at
 `from`'s socket, or its origin, `offset` metres from it in the socket's space,
 and follows it as it is drawn, so a beam from a rifle's muzzle stays on the
-muzzle however the rifle moves between ticks.
+muzzle however the rifle moves between ticks. A body with a `SocketStandIn`
+(`docs/gameplay/attachments.md`) starts it at the view model's muzzle. A `from` with no
+such socket shows no beam, unless `without_socket` says how many metres from its origin to start.
 
 A held beam's end follows `point`, the entity `end_target` where it is drawn,
 or `aim`: `range` metres along the aim of `from`. `end_effect` is a particle
