@@ -5,6 +5,7 @@
 #include "data/DataEnvelopeProperties.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/PropertySheet.h"
+#include "properties/AssetCandidates.h"
 #include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
@@ -368,6 +369,16 @@ TEST_F(ComposedPropertiesTest, AConflictBetweenFragmentsIsSettledByTakingOnesVal
     ASSERT_EQ(Child->Act("$.data.duration", "take", "asset://effects/lasting.sdata"), PropertyEditResult::Applied);
     EXPECT_TRUE(LocalIs(R"({ "duration": "infinite" })"));
     EXPECT_TRUE(Tunic->IsSemanticallyValid()) << Tunic->ValidationErrors().front().Message;
+}
+
+TEST_F(ComposedPropertiesTest, WhatIsAbstractIsNeverPickedAsAnAssetWhateverItsSubtype)
+{
+    for (const std::string_view subtype : { std::string_view(), kEffectDefinitionType })
+    {
+        const std::vector<AssetCandidate> found = FindAssetCandidates(Assets.Registry, AssetType::Data, subtype);
+        ASSERT_EQ(found.size(), 1u) << subtype;
+        EXPECT_EQ(found.front().Path, kTunic);
+    }
 }
 
 TEST_F(ComposedPropertiesTest, TheEnvelopeRowsChooseWhatADefinitionExtendsAndIncludes)
